@@ -393,7 +393,8 @@ fn a_7z_is_made_added_to_and_undone() {
     write(&c.proj.join("sub/deep/c.txt"), "c\n");
     let stop = AtomicBool::new(false);
     let (op, _) = c.ws.begin_archive_op();
-    let made = c.ws.archive_create(&c.root.id, &["sub".to_string()], CreateFormat::SevenZ, op, &stop, &|_| {}).unwrap();
+    let made =
+        c.ws.archive_create(&c.root.id, &["sub".to_string()], CreateFormat::SevenZ, None, op, &stop, &|_| {}).unwrap();
     assert_eq!(made.top, ["sub.7z"]);
     let l = c.ws.preview_archive(&c.root.id, "sub.7z").unwrap();
     assert_eq!((l.format, l.write), (ArchiveFormat::SevenZ, ArchiveWrite::InPlace));
@@ -475,9 +476,134 @@ fn an_encrypted_7z_opens_with_the_password_kept_until_its_tab_closes() {
         c.ws.archive_lock(r, rel);
         assert_eq!(c.ws.preview_archive_entry(r, rel, 0).err(), Some(FsErrorCode::Encrypted));
     }
-    // A zip's passwords are not read here.
-    put(&c, "a.zip", &zip(&[("a", b"x")]));
-    assert_eq!(c.ws.archive_unlock(r, "a.zip", "x".into()), Err(FsErrorCode::Unsupported));
+    // A tar's are none.
+    let mut t = tar::Builder::new(Vec::new());
+    let mut h = tar::Header::new_gnu();
+    h.set_size(1);
+    h.set_cksum();
+    t.append_data(&mut h, "a", &b"x"[..]).unwrap();
+    put(&c, "a.tar", &t.into_inner().unwrap());
+    assert_eq!(c.ws.archive_unlock(r, "a.tar", "x".into()), Err(FsErrorCode::Unsupported));
+    no_temps(&c);
+}
+
+/// A zip of `parts` whose files are encrypted with `password`: ZipCrypto, or WinZip AES-256.
+fn locked_zip(parts: &[(&str, &[u8])], password: &str, aes: bool) -> Vec<u8> {
+    use zip::unstable::write::FileOptionsExt;
+    let plain = zip::write::SimpleFileOptions::default();
+    let secret = if aes {
+        plain.with_aes_encryption(zip::AesMode::Aes256, password)
+    } else {
+        plain.with_deprecated_encryption(password.as_bytes()).unwrap()
+    };
+    let mut z = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, body) in parts {
+        if let Some(dir) = name.strip_suffix('/') {
+            z.add_directory(dir, plain).unwrap();
+            continue;
+        }
+        z.start_file(*name, secret).unwrap();
+        z.write_all(body).unwrap();
+    }
+    z.finish().unwrap().into_inner()
+}
+
+/// A zip's entries with their bodies (`password` opens the encrypted ones), in its order.
+fn zip_bodies(c: &Corpus, rel: &str, password: Option<&str>) -> Vec<(String, Vec<u8>, bool)> {
+    let mut a = zip::ZipArchive::new(std::fs::File::open(c.proj.join(rel)).unwrap()).unwrap();
+    (0..a.len())
+        .map(|i| {
+            let encrypted = a.by_index_raw(i).unwrap().encrypted();
+            let mut f = match password {
+                Some(p) if encrypted => a.by_index_decrypt(i, p.as_bytes()).unwrap(),
+                _ => a.by_index(i).unwrap(),
+            };
+            let mut body = Vec::new();
+            f.read_to_end(&mut body).unwrap();
+            (f.name().unwrap().to_string(), body, encrypted)
+        })
+        .collect()
+}
+
+#[test]
+fn an_encrypted_zip_opens_with_its_password_and_files_added_to_it_are_encrypted() {
+    let c = corpus();
+    let r = &c.root.id;
+    for (aes, rel) in [(false, "crypto.zip"), (true, "aes.zip")] {
+        put(&c, rel, &locked_zip(&[("d/", b""), ("d/a.txt", b"alpha\n"), ("b.txt", b"beta\n")], "пароль", aes));
+        let l = c.ws.preview_archive(r, rel).unwrap();
+        assert!(l.encrypted && !l.names_encrypted, "{rel}");
+        assert_eq!(c.ws.preview_archive_entry(r, rel, 1).err(), Some(FsErrorCode::Encrypted));
+        assert_eq!(extract(&c, rel, &[], "", "x", Clash::Ask).err(), Some(FsErrorCode::Encrypted));
+        assert_eq!(add(&c, rel, &["ok.txt"], "", Clash::Ask).err(), Some(FsErrorCode::Encrypted));
+        assert_eq!(c.ws.archive_unlock(r, rel, "parol".into()), Ok(false), "{rel}");
+        assert_eq!(c.ws.archive_unlock(r, rel, "пароль".into()), Ok(true), "{rel}");
+        assert_eq!(c.ws.preview_archive_entry(r, rel, 1).unwrap().1, b"alpha\n");
+        let into = format!("{rel}-out");
+        let d = done(extract(&c, rel, &[], "", &into, Clash::Ask));
+        assert_eq!((d.files, read(&c, &format!("{into}/d/a.txt")).as_str()), (2, "alpha\n"));
+        // Added: AES-256 with the same password.
+        done(add(&c, rel, &["ok.txt"], "d", Clash::Ask));
+        let got = zip_bodies(&c, rel, Some("пароль"));
+        let ok = got.iter().find(|(n, _, _)| n == "d/ok.txt").unwrap();
+        assert_eq!((ok.1.as_slice(), ok.2), (&b"hello\n"[..], true));
+        c.ws.archive_lock(r, rel);
+    }
+    no_temps(&c);
+}
+
+#[test]
+fn a_new_archive_gets_a_password_and_an_archive_changes_and_loses_it() {
+    let c = corpus();
+    let r = &c.root.id;
+    write(&c.proj.join("sub/b.txt"), "b\n");
+    let stop = AtomicBool::new(false);
+    let secret = |s: &str| monolith_preview::archive::Secret::new(s.to_string());
+    for (format, rel) in [(CreateFormat::Zip, "sub.zip"), (CreateFormat::SevenZ, "sub.7z")] {
+        let (op, _) = c.ws.begin_archive_op();
+        let one = secret("one");
+        let made =
+            c.ws.archive_create(r, &["sub".to_string()], format, Some((&one, true)), op, &stop, &|_| {}).unwrap();
+        assert_eq!(made.top, [rel]);
+        // Its names are encrypted too (a 7z), its files always: opened only with it.
+        match format {
+            CreateFormat::SevenZ => assert_eq!(c.ws.preview_archive(r, rel).err(), Some(FsErrorCode::Encrypted)),
+            _ => assert!(c.ws.preview_archive(r, rel).unwrap().encrypted),
+        }
+        assert_eq!(c.ws.archive_unlock(r, rel, "one".into()), Ok(true));
+        let names: Vec<String> = listed(&c, rel).into_iter().map(|(n, _)| n).collect();
+        assert!(names.contains(&"sub/b.txt".to_string()), "{names:?}");
+        // Changed: the old one no longer opens it; the new one is kept for it.
+        let (op, _) = c.ws.begin_archive_op();
+        let d = c.ws.archive_password(r, rel, Some(secret("two")), false, op, &stop, &|_| {}).unwrap();
+        assert_eq!(d.undo, UndoKind::Full);
+        assert!(!c.ws.preview_archive(r, rel).unwrap().names_encrypted);
+        let body = listed(&c, rel).into_iter().find(|(n, _)| n == "sub/b.txt").unwrap().1;
+        assert_eq!(body, b"b\n");
+        c.ws.archive_lock(r, rel);
+        assert_eq!(c.ws.archive_unlock(r, rel, "one".into()), Ok(false));
+        assert_eq!(c.ws.archive_unlock(r, rel, "two".into()), Ok(true));
+        // Undo brings the old one back and forgets the new.
+        c.ws.archive_undo(d.op, 0).unwrap();
+        assert_eq!(c.ws.archive_unlock(r, rel, "one".into()), Ok(true));
+        // Without its password nothing changes.
+        c.ws.archive_lock(r, rel);
+        let (op, _) = c.ws.begin_archive_op();
+        let r2 = c.ws.archive_password(r, rel, None, false, op, &stop, &|_| {});
+        assert_eq!(r2.err(), Some(FsErrorCode::Encrypted));
+        // Removed.
+        assert_eq!(c.ws.archive_unlock(r, rel, "one".into()), Ok(true));
+        let (op, _) = c.ws.begin_archive_op();
+        c.ws.archive_password(r, rel, None, false, op, &stop, &|_| {}).unwrap();
+        c.ws.archive_lock(r, rel);
+        let l = c.ws.preview_archive(r, rel).unwrap();
+        assert!(!l.encrypted && l.entries.iter().all(|e| e.is_dir || e.previewable), "{rel}");
+    }
+    // A tar holds no password.
+    let (op, _) = c.ws.begin_archive_op();
+    let p = secret("x");
+    let tgz = c.ws.archive_create(r, &["sub".to_string()], CreateFormat::TarGz, Some((&p, false)), op, &stop, &|_| {});
+    assert_eq!(tgz.err(), Some(FsErrorCode::Unsupported));
     no_temps(&c);
 }
 
@@ -486,7 +612,8 @@ fn compressed_tars_are_written_again_and_packages_never() {
     let c = corpus();
     let stop = AtomicBool::new(false);
     let (op, _) = c.ws.begin_archive_op();
-    let made = c.ws.archive_create(&c.root.id, &["src".to_string()], CreateFormat::TarGz, op, &stop, &|_| {}).unwrap();
+    let made =
+        c.ws.archive_create(&c.root.id, &["src".to_string()], CreateFormat::TarGz, None, op, &stop, &|_| {}).unwrap();
     assert_eq!(made.top, ["src.tar.gz"]);
     write(&c.proj.join("src/main.rs"), "changed\n");
     let Ok(ArchiveRun::Ask { plan }) = add(&c, "src.tar.gz", &["src/main.rs"], "src", Clash::Ask) else { panic!() };
@@ -510,7 +637,7 @@ fn compressing_names_the_archive_and_leaves_out_protected_files() {
         [(CreateFormat::Zip, "sub.zip"), (CreateFormat::TarZst, "sub.tar.zst"), (CreateFormat::Zip, "sub (1).zip")]
     {
         let (op, _) = c.ws.begin_archive_op();
-        let d = c.ws.archive_create(&c.root.id, &["sub".to_string()], format, op, &stop, &|_| {}).unwrap();
+        let d = c.ws.archive_create(&c.root.id, &["sub".to_string()], format, None, op, &stop, &|_| {}).unwrap();
         assert_eq!(d.top, [name]);
         let l = c.ws.preview_archive(&c.root.id, name).unwrap();
         let names: Vec<&str> = l.entries.iter().map(|e| e.path.as_str()).collect();
@@ -519,11 +646,12 @@ fn compressing_names_the_archive_and_leaves_out_protected_files() {
     }
     // A file keeps its stem; several are named after their folder.
     let (op, _) = c.ws.begin_archive_op();
-    let d = c.ws.archive_create(&c.root.id, &["ok.txt".to_string()], CreateFormat::Zip, op, &stop, &|_| {}).unwrap();
+    let d =
+        c.ws.archive_create(&c.root.id, &["ok.txt".to_string()], CreateFormat::Zip, None, op, &stop, &|_| {}).unwrap();
     assert_eq!(d.top, ["ok.zip"]);
     let (op, _) = c.ws.begin_archive_op();
     let two = ["src/main.rs".to_string(), "ok.txt".to_string()];
-    let d = c.ws.archive_create(&c.root.id, &two, CreateFormat::Zip, op, &stop, &|_| {}).unwrap();
+    let d = c.ws.archive_create(&c.root.id, &two, CreateFormat::Zip, None, op, &stop, &|_| {}).unwrap();
     assert_eq!(d.top, ["src/src.zip"]);
     assert_eq!(zip_names(&c, "src/src.zip"), ["main.rs", "ok.txt"]);
     // Undo takes the new archive away.
@@ -533,8 +661,16 @@ fn compressing_names_the_archive_and_leaves_out_protected_files() {
     // A protected name is never a source.
     let (op, _) = c.ws.begin_archive_op();
     assert!(
-        c.ws.archive_create(&c.root.id, &[".credentials.json".to_string()], CreateFormat::Zip, op, &stop, &|_| {})
-            .is_err()
+        c.ws.archive_create(
+            &c.root.id,
+            &[".credentials.json".to_string()],
+            CreateFormat::Zip,
+            None,
+            op,
+            &stop,
+            &|_| {}
+        )
+        .is_err()
     );
 }
 
@@ -556,7 +692,7 @@ fn compressing_takes_ignored_files_git_and_generated_folders() {
     let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(w.join("held.txt")).unwrap();
     let stop = AtomicBool::new(false);
     let (op, _) = c.ws.begin_archive_op();
-    let d = c.ws.archive_create(&c.root.id, &["w".to_string()], CreateFormat::Zip, op, &stop, &|_| {}).unwrap();
+    let d = c.ws.archive_create(&c.root.id, &["w".to_string()], CreateFormat::Zip, None, op, &stop, &|_| {}).unwrap();
     drop(held);
     let mut names = zip_names(&c, "w.zip");
     names.sort();

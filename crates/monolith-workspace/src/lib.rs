@@ -13,8 +13,8 @@
 //! - **Watching**: one watcher per root, filtered and throttled (`watch.rs`).
 //! - **Writes**: saving text with its encoding and a version check (`write.rs`), and
 //!   New, Rename and move, Duplicate and Delete to the Recycle Bin (`ops.rs`), and archive
-//!   extraction, adding and compressing with their Undo (`archive.rs`). Writes never follow a
-//!   link, the root's own folders included.
+//!   extraction, adding, compressing and its password, with their Undo (`archive.rs`). Writes
+//!   never follow a link, the root's own folders included.
 //! - **Held files** (`held.rs`): the same held folders for one file outside the roots, for the
 //!   settings writer of the adapter.
 //! - **Quick open and find in files**: a file index per folder kept current by the

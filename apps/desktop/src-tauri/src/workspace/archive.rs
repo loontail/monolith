@@ -1,12 +1,13 @@
 //! The archive commands: extracting entries into a project folder, adding files to an
-//! archive, compressing files into a new one, Stop and Undo. Each runs only from the user's own
+//! archive, compressing files into a new one (with a password, for a zip or a 7z), setting,
+//! changing or removing an archive's password, Stop and Undo. Each runs only from the user's own
 //! action in the window (a drop, a menu item, a button) and through `monolith-workspace`, whose
 //! write path refuses protected and view-only names, never follows a link, asks before it
 //! replaces (`Clash::Ask` brings the plan back) and sends a replaced file to the Recycle Bin.
-//! Progress goes over the call's channel; its first event names the operation for Stop. An
-//! encrypted 7z's password, typed in Monolith's own dialog, is checked and kept in the core's memory
-//! until the archive's tab closes (`archive_unlock`, `archive_lock`). Nothing here writes to a chat
-//! (hard constraint 4).
+//! Progress goes over the call's channel; its first event names the operation for Stop. An encrypted archive's password (a 7z's, a zip's), typed in
+//! Monolith's own dialog, is checked and kept in the core's memory until the archive's tab closes
+//! (`archive_unlock`, `archive_lock`); a new one comes with the call that sets it. Nothing here
+//! writes to a chat (hard constraint 4).
 
 use std::path::Path;
 use std::sync::Arc;
@@ -15,7 +16,7 @@ use monolith_core::RootId;
 use monolith_core::archive::{ArchiveDone, ArchiveEvent, ArchiveRun, Clash, CreateFormat, UndoDone};
 use monolith_core::workspace::RootInfo;
 use monolith_workspace::Workspace;
-use monolith_workspace::archive::{AddRequest, ExtractRequest};
+use monolith_workspace::archive::{AddRequest, ExtractRequest, Secret};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 use tauri::ipc::Channel;
@@ -135,9 +136,26 @@ pub async fn archive_add(
     .await
 }
 
+/// A password the user typed (twice) in Monolith's own dialog for a new archive: its files are
+/// encrypted with it (AES-256), a 7z's names too with `names`. It goes into the core's memory for
+/// the call only, never written or logged.
+#[derive(Clone, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct NewLock {
+    pub password: String,
+    pub names: bool,
+}
+
+impl std::fmt::Debug for NewLock {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NewLock").field("names", &self.names).finish_non_exhaustive()
+    }
+}
+
 /// Compresses files and folders of one folder into a new archive beside them (the next free
 /// name). It takes them as they are on disk, ignored files, `.git` and generated folders too;
-/// protected files and links stay out.
+/// protected files and links stay out. With `lock` (a zip or a 7z; a tar takes none:
+/// `unsupported`) its files are encrypted with the password the user typed.
 #[tauri::command]
 #[specta::specta]
 pub async fn archive_create(
@@ -145,13 +163,40 @@ pub async fn archive_create(
     root: RootId,
     paths: Vec<String>,
     format: CreateFormat,
+    lock: Option<NewLock>,
     events: Channel<ArchiveEvent>,
 ) -> Result<ArchiveDone, CommandError> {
-    run(&ws, events, move |ws, op, stop, on| ws.archive_create(&root, &paths, format, op, stop, on).map_err(fs_error))
-        .await
+    let lock = lock.map(|l| (Secret::new(l.password), l.names));
+    run(&ws, events, move |ws, op, stop, on| {
+        let lock = lock.as_ref().map(|(s, names)| (s, *names));
+        ws.archive_create(&root, &paths, format, lock, op, stop, on).map_err(fs_error)
+    })
+    .await
 }
 
-/// The password the user typed in Monolith's own dialog for an encrypted archive (a 7z's AES):
+/// Sets, changes or removes the password of the zip or 7z `path` (null: removed), typed twice in
+/// Monolith's own dialog: the archive is written again with every entry packed again under it
+/// (the password kept for it opens the old entries; `encrypted` when none is). The new password is
+/// kept in the core's memory for the archive until its tab closes, never written or logged.
+#[tauri::command]
+#[specta::specta]
+pub async fn archive_password(
+    ws: Ws<'_>,
+    root: RootId,
+    path: String,
+    password: Option<String>,
+    names: bool,
+    events: Channel<ArchiveEvent>,
+) -> Result<ArchiveDone, CommandError> {
+    let password = password.map(Secret::new);
+    run(&ws, events, move |ws, op, stop, on| {
+        ws.archive_password(&root, &path, password, names, op, stop, on).map_err(fs_error)
+    })
+    .await
+}
+
+/// The password the user typed in Monolith's own dialog for an encrypted archive (a 7z's AES, a
+/// zip's ZipCrypto or WinZip AES):
 /// checked against the archive, and when right kept in memory for it until `archive_lock` (its
 /// tab closed). Never written, never logged. False for a wrong one; `unsupported` for an archive
 /// whose passwords are not read here.

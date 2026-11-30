@@ -10,21 +10,29 @@ description = "Bounded readers for file previews: spreadsheets, databases, docum
 
 [dependencies]
 monolith-core.workspace = true
+aes.workspace = true
 brotli-decompressor.workspace = true
 calamine.workspace = true
 encoding_rs.workspace = true
 flate2.workspace = true
+hmac.workspace = true
 image = { workspace = true, features = ["tiff", "tga", "dds", "qoi", "pnm", "hdr", "exr"] }
 lzma-rust2.workspace = true
+pbkdf2.workspace = true
 quick-xml.workspace = true
 rusqlite = { workspace = true, features = ["hooks", "limits", "serialize"] }
 ruzstd.workspace = true
 saphyr-parser.workspace = true
 serde_json.workspace = true
 sevenz-rust2.workspace = true
+sha1.workspace = true
 snap.workspace = true
 toml.workspace = true
 zeroize.workspace = true
+
+[dev-dependencies]
+# Encrypted zips for the tests, written by the zip crate itself.
+zip = { workspace = true, features = ["aes-crypto"] }
 
 [lints]
 workspace = true

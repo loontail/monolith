@@ -1,10 +1,12 @@
 //! The 7z writer: LZMA2 at 7-Zip's Fast level, in chunks packed by up to [`THREADS`] threads;
 //! files up to [`SOLID_FILE`] wait in memory and go into one solid block together (up to
 //! [`SOLID_BLOCK`]), a larger file streams into a block of its own. Copying an old 7z copies its
-//! packed blocks byte for byte; only a block that loses an entry is unpacked, and its other
-//! entries are packed again. An encrypted old 7z (AES-256: its header, or any of its blocks) is
-//! copied only with its password, and what is added or packed again is encrypted with it, its
-//! header too where the old one's was: adding files never leaves an archive less closed.
+//! packed blocks byte for byte, their entries under the names they keep; only a block that loses
+//! an entry is unpacked, and its other entries are packed again. An encrypted old 7z (AES-256: its
+//! header, or any of its blocks) is copied only with its password, and what is added or packed
+//! again is encrypted with it, its header too where the old one's was: adding files never leaves
+//! an archive less closed. With a [`Lock`] of its own (a new archive with a password, or a password
+//! set, changed or removed: every block unpacked and packed again) the write's lock is the one.
 //!
 //! On 60 MB of sources and packages Fast with four threads packs some 40 MB/s to 17 %; Normal
 //! packs to 15 % at a quarter of that speed, too slow for a project with its `node_modules` or
@@ -18,7 +20,7 @@ use sevenz_rust2::{
     SourceReader,
 };
 
-use crate::write::{COPY_ENTRIES, Exact, Feed, ReadSeek, Sink};
+use crate::write::{COPY_ENTRIES, Exact, Feed, Keep, Lock, Old, Sink};
 use crate::{ArchiveError, Result};
 
 /// A file this small waits in memory for a solid block.
@@ -115,10 +117,13 @@ pub(crate) struct SevenSink<'a, W: Write + Seek> {
     /// Entries waiting for their solid block, with their bytes.
     batch: Vec<(ArchiveEntry, Vec<u8>)>,
     batch_bytes: u64,
+    /// The write has a lock of its own (or none, explicitly): an old archive's never takes its
+    /// place.
+    fixed: bool,
 }
 
 impl<'a, W: Write + Seek> SevenSink<'a, W> {
-    pub(crate) fn new(out: W, feed: Feed<'a>) -> Result<Self> {
+    pub(crate) fn new(out: W, feed: Feed<'a>, lock: Option<Lock<'_>>) -> Result<Self> {
         let mut w = ArchiveWriter::new(out).map_err(seven_error)?;
         let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).clamp(1, THREADS);
         let options = match u32::try_from(threads) {
@@ -128,7 +133,11 @@ impl<'a, W: Write + Seek> SevenSink<'a, W> {
         let lzma = EncoderConfiguration::new(EncoderMethod::LZMA2).with_options(EncoderOptions::Lzma2(options));
         w.set_content_methods(vec![lzma.clone()]);
         w.set_encrypt_header(false);
-        Ok(Self { w, feed, lzma, batch: Vec::new(), batch_bytes: 0 })
+        let mut sink = Self { w, feed, lzma, batch: Vec::new(), batch_bytes: 0, fixed: lock.is_some() };
+        if let Some(lock) = lock {
+            sink.encrypt(Password::from(lock.password), lock.names);
+        }
+        Ok(sink)
     }
 
     /// What is packed from here on is encrypted with `password` (AES-256 over LZMA2), and the
@@ -211,15 +220,10 @@ impl<W: Write + Seek> Sink for SevenSink<'_, W> {
         self.push(entry, 0, &mut io::empty())
     }
 
-    fn copy(
-        &mut self,
-        old: &mut dyn ReadSeek,
-        password: Option<&str>,
-        keep: &mut dyn FnMut(&str) -> bool,
-    ) -> Result<u32> {
-        let mut src = old;
+    fn copy(&mut self, old: Old<'_>, keep: Keep<'_>) -> Result<u32> {
+        let mut src = old.data;
         src.rewind()?;
-        let password = password.filter(|p| !p.is_empty()).map_or_else(Password::empty, Password::from);
+        let password = old.password.filter(|p| !p.is_empty()).map_or_else(Password::empty, Password::from);
         let (archive, sealed) = old_header(&mut src, &password)?;
         let files = &archive.files;
         let map = &archive.stream_map;
@@ -234,10 +238,26 @@ impl<W: Write + Seek> Sink for SevenSink<'_, W> {
             if password.is_empty() {
                 return Err(ArchiveError::Encrypted);
             }
-            self.encrypt(password.clone(), sealed);
+            if !self.fixed && !old.recode {
+                self.encrypt(password.clone(), sealed);
+            }
         }
-        let kept: Vec<bool> =
-            files.iter().map(|f| if f.is_directory { keep(&format!("{}/", f.name)) } else { keep(&f.name) }).collect();
+        // The name each entry keeps (a folder's without its `/`), or none.
+        let kept: Vec<Option<String>> = files
+            .iter()
+            .enumerate()
+            .map(|(j, f)| {
+                if f.is_directory {
+                    keep(j, &format!("{}/", f.name)).map(|n| n.trim_end_matches('/').to_string())
+                } else {
+                    keep(j, &f.name)
+                }
+            })
+            .collect();
+        let renamed = |j: usize, e: &ArchiveEntry| ArchiveEntry {
+            name: kept.get(j).cloned().flatten().unwrap_or_else(|| e.name.clone()),
+            ..e.clone()
+        };
         let mut copied = 0u32;
         let mut i = 0usize;
         while i < n {
@@ -253,16 +273,21 @@ impl<W: Write + Seek> Sink for SevenSink<'_, W> {
             i = end;
             self.feed.check()?;
             let data: Vec<usize> = (start..end).filter(|j| files[*j].has_stream).collect();
-            let Some(last) = data.iter().rev().copied().find(|j| kept[*j]) else { continue };
-            if data.iter().all(|j| kept[*j]) {
-                // Every entry stays: the block as it is packed.
+            let Some(last) = data.iter().rev().copied().find(|j| kept[*j].is_some()) else { continue };
+            if !old.recode && data.iter().all(|j| kept[*j].is_some()) {
+                // Every entry stays: the block as it is packed, its entries under their names.
                 self.flush()?;
-                self.w.push_raw_block(&archive, block, &mut src, |e| e.name.clone()).map_err(seven_error)?;
+                let names: Vec<String> = data.iter().map(|j| renamed(*j, &files[*j]).name).collect();
+                let mut next = names.into_iter();
+                self.w
+                    .push_raw_block(&archive, block, &mut src, |e| next.next().unwrap_or_else(|| e.name.clone()))
+                    .map_err(seven_error)?;
                 (self.feed.progress)(files[start].compressed_size);
                 copied += data.len() as u32;
                 continue;
             }
-            // One goes: the block is unpacked and those that stay are packed again.
+            // One goes, or all are packed again: the block is unpacked and those that stay are
+            // packed again.
             let mut at = start;
             let mut failed: Option<ArchiveError> = None;
             let encrypted = archive.is_file_encrypted(start);
@@ -274,9 +299,9 @@ impl<W: Write + Seek> Sink for SevenSink<'_, W> {
                     failed = Some(ArchiveError::Damaged);
                     return Err(sevenz_rust2::Error::Other("out of order".into()));
                 }
-                if entry.has_stream && kept[j] {
+                if entry.has_stream && kept[j].is_some() {
                     let mut body = Watched { inner: body, failed: false };
-                    if let Err(e) = self.push(entry.clone(), entry.size, &mut body) {
+                    if let Err(e) = self.push(renamed(j, entry), entry.size, &mut body) {
                         // An encrypted block whose bytes fail to unpack: a wrong password.
                         failed = Some(match e {
                             ArchiveError::Io(_) if encrypted && body.failed => ArchiveError::Encrypted,
@@ -296,8 +321,8 @@ impl<W: Write + Seek> Sink for SevenSink<'_, W> {
         }
         // Folders and empty files.
         for (j, f) in files.iter().enumerate() {
-            if !f.has_stream && kept[j] {
-                self.push(f.clone(), 0, &mut io::empty())?;
+            if !f.has_stream && kept[j].is_some() {
+                self.push(renamed(j, f), 0, &mut io::empty())?;
                 copied += 1;
             }
         }
@@ -320,7 +345,7 @@ mod tests {
 
     fn build(fill: impl FnOnce(&mut dyn Sink) -> Result<()>) -> Vec<u8> {
         let stop = AtomicBool::new(false);
-        write(Kind::SevenZ, Cursor::new(Vec::new()), &stop, &|_| {}, fill).unwrap().into_inner()
+        write(Kind::SevenZ, Cursor::new(Vec::new()), None, &stop, &|_| {}, fill).unwrap().into_inner()
     }
 
     fn header(bytes: &[u8]) -> Archive {
@@ -347,6 +372,16 @@ mod tests {
 
     fn owned(list: &[(&str, &[u8])]) -> Vec<(String, Vec<u8>)> {
         list.iter().map(|(n, b)| (n.to_string(), b.to_vec())).collect()
+    }
+
+    /// An old 7z's bytes copied as they are packed, opened with `password`.
+    fn packed<'a>(bytes: &'a mut Cursor<Vec<u8>>, password: Option<&'a str>) -> Old<'a> {
+        Old { data: bytes, password, recode: false }
+    }
+
+    /// Keeps every entry under its name.
+    fn all(_: usize, name: &str) -> Option<String> {
+        Some(name.to_string())
     }
 
     #[test]
@@ -385,24 +420,29 @@ mod tests {
         let stop = AtomicBool::new(false);
         let moved = Mutex::new(0u64);
         let mut seen = Vec::new();
-        let new = write(Kind::SevenZ, Cursor::new(Vec::new()), &stop, &|n| *moved.lock().unwrap() += n, |s| {
-            let n = s.copy(&mut Cursor::new(old.clone()), None, &mut |name| {
-                seen.push(name.to_string());
-                true
+        let mut bytes = Cursor::new(old.clone());
+        let new = write(Kind::SevenZ, Cursor::new(Vec::new()), None, &stop, &|n| *moved.lock().unwrap() += n, |s| {
+            let n = s.copy(Old { data: &mut bytes, password: None, recode: false }, &mut |i, name| {
+                seen.push((i, name.to_string()));
+                Some(name.to_string())
             })?;
             assert_eq!(n, 4);
             Ok(())
         })
         .unwrap()
         .into_inner();
-        assert_eq!(seen, ["d/", "d/a", "d/b", "big"]);
+        let want = [(0, "d/"), (1, "d/a"), (2, "d/b"), (3, "big")].map(|(i, n)| (i, n.to_string()));
+        assert_eq!(seen, want);
         assert!(*moved.lock().unwrap() < 64 << 10, "{} bytes were unpacked", moved.lock().unwrap());
         let mut got = entries(&new);
         got.sort();
         assert_eq!(got, owned(&[("big", &big), ("d/", b""), ("d/a", b"a"), ("d/b", b"b")]));
         // `d/a` goes: its block is unpacked and `d/b` packed again; the large file's block is copied.
+        let mut bytes = Cursor::new(old.clone());
         let new = build(|s| {
-            let n = s.copy(&mut Cursor::new(old.clone()), None, &mut |name| name != "d/a")?;
+            let n = s.copy(Old { data: &mut bytes, password: None, recode: false }, &mut |_, name| {
+                (name != "d/a").then(|| name.to_string())
+            })?;
             assert_eq!(n, 3);
             s.file("d/a", None, 3, &mut &b"new"[..])
         });
@@ -412,14 +452,88 @@ mod tests {
     }
 
     #[test]
+    fn moved_entries_keep_their_packed_blocks_under_new_names() {
+        let big = vec![1u8; (SOLID_FILE + 1) as usize];
+        let old = build(|s| {
+            s.dir("d", None)?;
+            s.file("d/a", None, 1, &mut &b"a"[..])?;
+            s.file("d/b", None, 1, &mut &b"b"[..])?;
+            s.file("d/empty", None, 0, &mut &b""[..])?;
+            s.file("big", None, big.len() as u64, &mut &big[..])
+        });
+        let stop = AtomicBool::new(false);
+        let moved = Mutex::new(0u64);
+        let mut bytes = Cursor::new(old.clone());
+        let new = write(Kind::SevenZ, Cursor::new(Vec::new()), None, &stop, &|n| *moved.lock().unwrap() += n, |s| {
+            s.copy(Old { data: &mut bytes, password: None, recode: false }, &mut |_, name| {
+                Some(match name.strip_prefix("d/") {
+                    Some(rest) => format!("e/{rest}"),
+                    None if name == "big" => "x/big".to_string(),
+                    None => name.to_string(),
+                })
+            })
+            .map(drop)
+        })
+        .unwrap()
+        .into_inner();
+        // Nothing was unpacked.
+        assert!(*moved.lock().unwrap() < 64 << 10);
+        let mut got = entries(&new);
+        got.sort();
+        assert_eq!(got, owned(&[("e/", b""), ("e/a", b"a"), ("e/b", b"b"), ("e/empty", b""), ("x/big", &big)]));
+    }
+
+    #[test]
+    fn a_7z_gets_a_password_changes_it_and_loses_it() {
+        let plain = build(|s| {
+            s.dir("d", None)?;
+            s.file("d/a", None, 3, &mut &b"aaa"[..])?;
+            s.file("b", None, 3, &mut &b"bbb"[..])
+        });
+        let want = owned(&[("b", b"bbb"), ("d/", b""), ("d/a", b"aaa")]);
+        let recode = |bytes: &[u8], from: Option<&str>, to: Option<Lock<'_>>| -> Result<Vec<u8>> {
+            let stop = AtomicBool::new(false);
+            let mut src = Cursor::new(bytes.to_vec());
+            write(Kind::SevenZ, Cursor::new(Vec::new()), to, &stop, &|_| {}, |s| {
+                s.copy(Old { data: &mut src, password: from, recode: true }, &mut all).map(drop)
+            })
+            .map(Cursor::into_inner)
+        };
+        // Set, names too.
+        let set = recode(&plain, None, Some(Lock { password: "one", names: true })).unwrap();
+        assert!(matches!(
+            Archive::read(&mut Cursor::new(&set), &Password::empty()),
+            Err(sevenz_rust2::Error::PasswordRequired)
+        ));
+        let mut got = entries_with(&set, Password::from("one"));
+        got.sort();
+        assert_eq!(got, want);
+        // Changed, the names left open.
+        let changed = recode(&set, Some("one"), Some(Lock { password: "two", names: false })).unwrap();
+        let h = Archive::read(&mut Cursor::new(&changed), &Password::empty()).unwrap();
+        assert!((0..h.files.len()).filter(|i| h.files[*i].has_stream).all(|i| h.is_file_encrypted(i)));
+        let mut got = entries_with(&changed, Password::from("two"));
+        got.sort();
+        assert_eq!(got, want);
+        assert!(matches!(recode(&changed, Some("one"), None), Err(ArchiveError::Encrypted)));
+        // Removed.
+        let open = recode(&changed, Some("two"), None).unwrap();
+        let h = Archive::read(&mut Cursor::new(&open), &Password::empty()).unwrap();
+        assert!((0..h.files.len()).all(|i| !h.is_file_encrypted(i)));
+        let mut got = entries(&open);
+        got.sort();
+        assert_eq!(got, want);
+    }
+
+    #[test]
     fn a_large_file_that_changes_size_fails_the_write() {
         let stop = AtomicBool::new(false);
         let data = vec![0u8; (SOLID_FILE + 5) as usize];
-        let short = write(Kind::SevenZ, Cursor::new(Vec::new()), &stop, &|_| {}, |s| {
+        let short = write(Kind::SevenZ, Cursor::new(Vec::new()), None, &stop, &|_| {}, |s| {
             s.file("a", None, data.len() as u64 + 1, &mut &data[..])
         });
         assert!(matches!(short, Err(ArchiveError::Changed)));
-        let long = write(Kind::SevenZ, Cursor::new(Vec::new()), &stop, &|_| {}, |s| {
+        let long = write(Kind::SevenZ, Cursor::new(Vec::new()), None, &stop, &|_| {}, |s| {
             s.file("a", None, SOLID_FILE + 1, &mut &data[..])
         });
         assert!(matches!(long, Err(ArchiveError::Changed)));
@@ -431,8 +545,9 @@ mod tests {
         let at = old.len() - 3;
         old[at] ^= 0xFF;
         let stop = AtomicBool::new(false);
-        let r = write(Kind::SevenZ, Cursor::new(Vec::new()), &stop, &|_| {}, |s| {
-            s.copy(&mut Cursor::new(old.clone()), None, &mut |_| true).map(drop)
+        let mut bytes = Cursor::new(old.clone());
+        let r = write(Kind::SevenZ, Cursor::new(Vec::new()), None, &stop, &|_| {}, |s| {
+            s.copy(packed(&mut bytes, None), &mut all).map(drop)
         });
         assert!(matches!(r, Err(ArchiveError::Damaged)), "{r:?}");
     }
@@ -444,8 +559,9 @@ mod tests {
             s.file("empty/none.txt", None, 0, &mut &b""[..])
         });
         assert_eq!(entries(&old), owned(&[("empty/", b""), ("empty/none.txt", b"")]));
+        let mut bytes = Cursor::new(old.clone());
         let new = build(|s| {
-            assert_eq!(s.copy(&mut Cursor::new(old.clone()), None, &mut |_| true)?, 2);
+            assert_eq!(s.copy(packed(&mut bytes, None), &mut all)?, 2);
             s.file("a.txt", None, 1, &mut &b"a"[..])
         });
         let mut got = entries(&new);
@@ -468,9 +584,9 @@ mod tests {
 
     fn copied(old: &[u8], password: Option<&str>, keep: fn(&str) -> bool) -> Result<Vec<u8>> {
         let stop = AtomicBool::new(false);
-        let old = old.to_vec();
-        write(Kind::SevenZ, Cursor::new(Vec::new()), &stop, &|_| {}, |s| {
-            s.copy(&mut Cursor::new(old), password, &mut |n| keep(n))?;
+        let mut bytes = Cursor::new(old.to_vec());
+        write(Kind::SevenZ, Cursor::new(Vec::new()), None, &stop, &|_| {}, |s| {
+            s.copy(packed(&mut bytes, password), &mut |_, n| keep(n).then(|| n.to_string()))?;
             s.file("new", None, 3, &mut &b"new"[..])
         })
         .map(Cursor::into_inner)

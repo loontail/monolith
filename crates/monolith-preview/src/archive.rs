@@ -30,8 +30,8 @@ const RATIO: u64 = 200;
 const RATIO_MIN: u64 = 10 << 20;
 const NAME_CAP: usize = 1024;
 
-/// A password the user typed for an archive (a 7z's AES). It stays in memory: its `Debug` shows
-/// nothing, and its bytes are wiped when it is dropped.
+/// A password the user typed for an archive (a 7z's AES, a zip's ZipCrypto or WinZip AES). It
+/// stays in memory: its `Debug` shows nothing, and its bytes are wiped when it is dropped.
 #[derive(Clone)]
 pub struct Secret(zeroize::Zeroizing<String>);
 
@@ -44,7 +44,7 @@ impl Secret {
         self.0.is_empty()
     }
 
-    /// The password itself, for the 7z reader and writer only.
+    /// The password itself, for the archive readers and writers only.
     pub fn text(&self) -> &str {
         self.0.as_str()
     }
@@ -56,11 +56,15 @@ impl std::fmt::Debug for Secret {
     }
 }
 
-/// Whether `password` opens the archive `r` holds (see [`sevenz::check_password`]); `Unsupported`
-/// for a format whose passwords are not read here.
+/// Whether `password` opens the archive `r` holds (see [`sevenz::check_password`],
+/// [`zip::check_password`]); `Unsupported` for a format whose passwords are not read here.
 pub fn check_password<R: Read + Seek>(r: &mut R, password: &Secret) -> Result<bool> {
     match detect(r)? {
         ArchiveFormat::SevenZ => sevenz::check_password(r, password),
+        ArchiveFormat::Zip => {
+            let dir = zip::read_dir(r, LIST_CAP)?;
+            zip::check_password(r, &dir, password)
+        }
         _ => Err(FsErrorCode::Unsupported),
     }
 }
@@ -182,15 +186,19 @@ pub fn write_of(format: ArchiveFormat, name: &str, stub: bool) -> ArchiveWrite {
 }
 
 /// Lists an archive. `name` is the file's own name (a single compressed file is listed as it
-/// without its last extension); `password` opens a 7z's encrypted header, and its encrypted
-/// entries are previewable with it.
+/// without its last extension); `password` opens a 7z's encrypted header, and the encrypted
+/// entries of a 7z or a zip are previewable with it.
 pub fn list<R: Read + Seek>(r: &mut R, name: &str, password: Option<&Secret>) -> Result<ArchiveListing> {
     let format = detect(r)?;
     let mut stub = false;
+    let given = password.is_some_and(|p| !p.is_empty());
+    let mut sealed = false;
+    let mut locked = false;
     let (entries, total, truncated) = match format {
         ArchiveFormat::Zip => {
             let dir = zip::read_dir(r, LIST_CAP)?;
             stub = dir.has_stub();
+            locked = dir.entries.iter().any(zip::ZipEntry::encrypted);
             let list: Vec<ArchiveEntry> = dir
                 .entries
                 .iter()
@@ -205,7 +213,7 @@ pub fn list<R: Read + Seek>(r: &mut R, name: &str, password: Option<&Secret>) ->
                     unsafe_path: is_unsafe_path(&e.name),
                     encrypted: e.encrypted(),
                     link: e.link.then(String::new),
-                    previewable: !e.is_dir() && !e.link && e.readable(),
+                    previewable: !e.is_dir() && !e.link && e.known() && (given || !e.encrypted()),
                 })
                 .collect();
             let total = dir.declared.max(list.len() as u64);
@@ -234,6 +242,8 @@ pub fn list<R: Read + Seek>(r: &mut R, name: &str, password: Option<&Secret>) ->
         }
         ArchiveFormat::SevenZ => {
             let z = SevenZ::read(r, password)?;
+            sealed = z.sealed();
+            locked = sealed || (0..z.len()).any(|i| z.facts(i).is_some_and(|f| f.encrypted));
             let list: Vec<ArchiveEntry> = (0..z.len().min(LIST_CAP))
                 .filter_map(|i| {
                     let f = z.facts(i)?;
@@ -281,6 +291,8 @@ pub fn list<R: Read + Seek>(r: &mut R, name: &str, password: Option<&Secret>) ->
         total: u32::try_from(total).unwrap_or(u32::MAX),
         unpacked,
         write: write_of(format, name, stub),
+        encrypted: locked,
+        names_encrypted: sealed,
     })
 }
 
@@ -310,7 +322,7 @@ fn inner_name<R: Read + Seek>(r: &mut R, f: ArchiveFormat, name: &str) -> Result
 
 /// One entry's name and bytes, at most `cap`, and whether there was more. `allow` sees the
 /// entry's stored name before anything of it is unpacked (a credential file's name is refused);
-/// `password` opens a 7z's encrypted header and entry.
+/// `password` opens a 7z's encrypted header and entry, and a zip's encrypted entry.
 pub fn read<R: Read + Seek>(
     r: &mut R,
     name: &str,
@@ -330,7 +342,7 @@ pub fn read<R: Read + Seek>(
                 return Err(FsErrorCode::Invalid);
             }
             check(&e.name)?;
-            let (body, more) = zip::read_entry(r, &dir, e, cap)?;
+            let (body, more) = zip::read_entry(r, &dir, e, cap, password)?;
             Ok((e.name.clone(), body, more))
         }
         ArchiveFormat::Tar | ArchiveFormat::TarGz | ArchiveFormat::TarXz | ArchiveFormat::TarZst => {
@@ -392,7 +404,7 @@ pub struct Item<'a> {
     pub packed: u64,
     pub mtime_ms: Option<i64>,
     pub encrypted: bool,
-    /// Encrypted where a password would open it here (a 7z's), and none was given.
+    /// Encrypted where a password would open it here (a 7z's, a zip's), and none was given.
     pub locked: bool,
     /// Its bytes can be unpacked here (a file, a known method, not encrypted or opened by the
     /// password given).
@@ -429,7 +441,7 @@ pub struct Caps {
 /// the file's own name, as for [`list`]. True when the walk reached the archive's end (or the
 /// visitor stopped it); false at a cap or where the archive broke off. A 7z's visitor is asked
 /// about a whole block's entries before it reads the bytes of any ([`SevenZ::each`]); `password`
-/// opens its encrypted header and entries.
+/// opens its encrypted header and entries, and a zip's encrypted entries.
 pub fn each<R: Read + Seek>(
     r: &mut R,
     name: &str,
@@ -441,6 +453,7 @@ pub fn each<R: Read + Seek>(
     match format {
         ArchiveFormat::Zip => {
             let dir = zip::read_dir(r, caps.entries)?;
+            let given = password.filter(|p| !p.is_empty());
             for (i, e) in dir.entries.iter().enumerate() {
                 let kind = if e.link {
                     ItemKind::Link
@@ -449,6 +462,7 @@ pub fn each<R: Read + Seek>(
                 } else {
                     ItemKind::File
                 };
+                let opens = !e.encrypted() || given.is_some();
                 let item = Item {
                     index: i as u32,
                     name: &e.name,
@@ -457,13 +471,15 @@ pub fn each<R: Read + Seek>(
                     packed: e.packed,
                     mtime_ms: e.mtime_ms,
                     encrypted: e.encrypted(),
-                    locked: false,
-                    readable: kind == ItemKind::File && e.readable(),
+                    locked: e.encrypted() && e.known() && given.is_none() && kind == ItemKind::File,
+                    readable: kind == ItemKind::File && e.known() && opens,
                 };
                 match visitor.wants(&item) {
                     Want::Skip => {}
                     Want::Stop => return Ok(true),
-                    Want::Take if item.readable => zip::stream_entry(r, &dir, e, |data| visitor.take(&item, data))?,
+                    Want::Take if item.readable => {
+                        zip::stream_entry(r, &dir, e, given, |data| visitor.take(&item, data))?;
+                    }
                     Want::Take => return Err(FsErrorCode::Unsupported),
                 }
             }
@@ -755,6 +771,145 @@ mod tests {
         }
         let z = build(&[Part::new("a", "x")]);
         assert_eq!(list(&mut Cursor::new(&z), "a.zip", None).unwrap().write, W::InPlace);
+    }
+
+    /// How a test zip's files are encrypted.
+    #[derive(Clone, Copy, Debug)]
+    enum Lock {
+        ZipCrypto,
+        Aes(::zip::AesMode),
+    }
+
+    /// A zip written by the zip crate: `src/` plain, the files encrypted with `password` by `lock`
+    /// (deflated, or stored with `stored`), and `open.txt` plain.
+    fn locked_zip(password: &str, lock: Lock, stored: bool) -> Vec<u8> {
+        use ::zip::unstable::write::FileOptionsExt;
+        use ::zip::write::SimpleFileOptions;
+        let mut z = ::zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let method = if stored { ::zip::CompressionMethod::Stored } else { ::zip::CompressionMethod::Deflated };
+        let plain = SimpleFileOptions::default().compression_method(method);
+        let secret = match lock {
+            Lock::ZipCrypto => plain.with_deprecated_encryption(password.as_bytes()).unwrap(),
+            Lock::Aes(mode) => plain.with_aes_encryption(mode, password),
+        };
+        z.add_directory("src", plain).unwrap();
+        z.start_file("src/a.txt", secret).unwrap();
+        z.write_all(&b"hello ".repeat(400)).unwrap();
+        z.start_file("b.txt", secret).unwrap();
+        z.write_all(b"bye").unwrap();
+        z.start_file("open.txt", plain).unwrap();
+        z.write_all(b"open").unwrap();
+        z.finish().unwrap().into_inner()
+    }
+
+    fn secret(s: &str) -> Secret {
+        Secret::new(s.to_string())
+    }
+
+    #[test]
+    fn encrypted_zip_entries_open_with_their_password_only() {
+        let locks = [
+            Lock::ZipCrypto,
+            Lock::Aes(::zip::AesMode::Aes128),
+            Lock::Aes(::zip::AesMode::Aes192),
+            Lock::Aes(::zip::AesMode::Aes256),
+        ];
+        for lock in locks {
+            for stored in [false, true] {
+                let what = format!("{lock:?} stored {stored}");
+                let z = locked_zip("пароль 1", lock, stored);
+                let right = secret("пароль 1");
+                let wrong = secret("пароль 2");
+                // Without it: listed, marked, not previewable; the plain entry reads.
+                let l = list(&mut Cursor::new(&z), "a.zip", None).unwrap();
+                assert!(l.encrypted && !l.names_encrypted, "{what}");
+                let shown: Vec<(&str, bool, bool)> =
+                    l.entries.iter().map(|e| (e.path.as_str(), e.encrypted, e.previewable)).collect();
+                assert_eq!(
+                    shown,
+                    [
+                        ("src/", false, false),
+                        ("src/a.txt", true, false),
+                        ("b.txt", true, false),
+                        ("open.txt", false, true)
+                    ],
+                    "{what}"
+                );
+                assert_eq!(read(&mut Cursor::new(&z), "a.zip", 2, 100), Err(FsErrorCode::Encrypted), "{what}");
+                assert_eq!(read(&mut Cursor::new(&z), "a.zip", 3, 100).unwrap().1, b"open");
+                // A wrong one reads nothing.
+                let got = super::read(&mut Cursor::new(&z), "a.zip", 1, 1 << 20, Some(&wrong), &|_| true);
+                assert_eq!(got.err(), Some(FsErrorCode::Encrypted), "{what}");
+                assert_eq!(check_password(&mut Cursor::new(&z), &wrong), Ok(false), "{what}");
+                // The right one.
+                assert_eq!(check_password(&mut Cursor::new(&z), &right), Ok(true), "{what}");
+                let l = list(&mut Cursor::new(&z), "a.zip", Some(&right)).unwrap();
+                assert!(l.entries.iter().filter(|e| !e.is_dir).all(|e| e.previewable), "{what}");
+                let got = super::read(&mut Cursor::new(&z), "a.zip", 1, 1 << 20, Some(&right), &|_| true).unwrap();
+                assert_eq!(got.1, b"hello ".repeat(400), "{what}");
+                let mut v = Collect { pick: |_: &str| true, seen: vec![], taken: vec![] };
+                let caps = Caps { entries: 100, bytes: 1 << 20 };
+                assert!(each(&mut Cursor::new(&z), "a.zip", caps, Some(&right), &mut v).unwrap());
+                assert_eq!(
+                    v.taken.iter().map(|(n, b)| (n.as_str(), b.len())).collect::<Vec<_>>(),
+                    [("src/a.txt", 2400), ("b.txt", 3), ("open.txt", 4)],
+                    "{what}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn an_extraction_without_the_password_sees_the_entries_locked() {
+        struct Seen(Vec<(bool, bool)>);
+        impl Visitor for Seen {
+            fn wants(&mut self, item: &Item<'_>) -> Want {
+                self.0.push((item.locked, item.readable));
+                Want::Skip
+            }
+            fn take(&mut self, _: &Item<'_>, _: &mut dyn Read) -> Result<()> {
+                Ok(())
+            }
+        }
+        let z = locked_zip("pw", Lock::Aes(::zip::AesMode::Aes256), false);
+        let mut v = Seen(Vec::new());
+        each(&mut Cursor::new(&z), "a.zip", Caps { entries: 100, bytes: 1 << 20 }, None, &mut v).unwrap();
+        assert_eq!(v.0, [(false, false), (true, false), (true, false), (false, true)]);
+    }
+
+    #[test]
+    fn a_damaged_encrypted_entry_fails_its_check() {
+        for lock in [Lock::ZipCrypto, Lock::Aes(::zip::AesMode::Aes256)] {
+            let mut z = locked_zip("pw", lock, true);
+            // A byte in the middle of `src/a.txt`'s 2400 stored bytes.
+            let at = z.windows(9).position(|w| w == b"src/a.txt").unwrap() + 9 + 1000;
+            z[at] ^= 0x01;
+            let got = super::read(&mut Cursor::new(&z), "a.zip", 1, 1 << 20, Some(&secret("pw")), &|_| true);
+            assert_eq!(got.err(), Some(FsErrorCode::Encrypted), "{lock:?}");
+        }
+    }
+
+    #[test]
+    fn broken_encrypted_zips_never_panic() {
+        let pw = secret("pw");
+        for lock in [Lock::ZipCrypto, Lock::Aes(::zip::AesMode::Aes256)] {
+            let base = locked_zip("pw", lock, false);
+            for i in (0..base.len()).step_by(5) {
+                let mut bad = base.clone();
+                bad[i] ^= 0x5A;
+                let r = crate::guarded(|| {
+                    if let Ok(l) = list(&mut Cursor::new(&bad), "x.zip", Some(&pw)) {
+                        for e in &l.entries {
+                            let _ =
+                                super::read(&mut Cursor::new(&bad), "x.zip", e.index, 1 << 20, Some(&pw), &|_| true);
+                        }
+                    }
+                    let _ = check_password(&mut Cursor::new(&bad), &pw);
+                    Ok(())
+                });
+                assert_eq!(r, Ok(()), "byte {i} of {lock:?}");
+            }
+        }
     }
 
     #[test]

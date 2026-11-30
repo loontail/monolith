@@ -2,12 +2,16 @@
 //! archive of gigabytes is listed by reading its end only. Written here instead of taken from
 //! the `zip` crate because every count and size has to be capped before anything is allocated
 //! (that crate reads a whole central directory and unpacks an entry to whatever it holds).
-//! Stored, deflated and zstd entries; nothing is ever written.
+//! Stored, deflated and zstd entries, encrypted ones with the user's password (ZipCrypto and
+//! WinZip AES, `zipcrypt.rs`); nothing is ever written.
 
 use std::io::{Read, Seek, SeekFrom};
+use std::time::Instant;
 
 use monolith_core::workspace::FsErrorCode;
 
+use crate::archive::{SCAN_TIME, Secret};
+use crate::zipcrypt::{self, Checked};
 use crate::{Result, u16_le, u32_le, u64_le};
 
 /// Bytes of a central directory read at most.
@@ -16,6 +20,19 @@ const DIRECTORY_CAP: u64 = 64 << 20;
 const EOCD_MAX: u64 = 22 + 65_535;
 /// The largest zstd window an entry may ask for.
 const ZSTD_WINDOW: u64 = 32 << 20;
+/// The method of a WinZip AES entry (the real one is in its extra field).
+const AES_METHOD: u16 = 99;
+
+/// A WinZip AES entry's extra field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WinZipAes {
+    /// 1 (AE-1: the CRC is kept) or 2 (AE-2: it is not).
+    pub version: u16,
+    /// 1, 2 or 3: 128, 192 or 256 bits.
+    pub strength: u8,
+    /// How the data is packed under the encryption.
+    pub method: u16,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ZipEntry {
@@ -28,6 +45,10 @@ pub struct ZipEntry {
     pub mtime_ms: Option<i64>,
     /// A symbolic link (its content is the target).
     pub link: bool,
+    pub crc: u32,
+    /// The DOS time as stored (ZipCrypto checks its high byte with a data descriptor).
+    pub dos_time: u16,
+    pub aes: Option<WinZipAes>,
     offset: u64,
 }
 
@@ -40,9 +61,25 @@ impl ZipEntry {
         self.flags & 0x0041 != 0
     }
 
-    /// Stored, deflated or zstd.
+    /// How its bytes are packed: under WinZip AES, the method its extra field names.
+    fn packing(&self) -> u16 {
+        match self.aes {
+            Some(a) if self.method == AES_METHOD => a.method,
+            _ => self.method,
+        }
+    }
+
+    /// Stored, deflated or zstd, and not encrypted, or encrypted the way a password opens here
+    /// (ZipCrypto, WinZip AES; not PKWARE's strong encryption).
+    pub fn known(&self) -> bool {
+        let scheme = !self.encrypted()
+            || (self.flags & 0x0040 == 0 && (self.method != AES_METHOD || self.aes.is_some_and(|a| a.strength <= 3)));
+        matches!(self.packing(), 0 | 8 | 93) && scheme
+    }
+
+    /// Its bytes unpack here without a password.
     pub fn readable(&self) -> bool {
-        matches!(self.method, 0 | 8 | 93) && !self.encrypted()
+        self.known() && !self.encrypted()
     }
 }
 
@@ -140,6 +177,7 @@ fn entry(h: &[u8], name: &[u8], extra: &[u8]) -> ZipEntry {
     let mut size = u64::from(u32_le(h, 24).unwrap_or(0));
     let mut offset = u64::from(u32_le(h, 42).unwrap_or(0));
     let mut mtime_ms = dos_time(u16_le(h, 14).unwrap_or(0), u16_le(h, 12).unwrap_or(0));
+    let mut aes = None;
     let mut e = 0usize;
     while let (Some(id), Some(len)) = (u16_le(extra, e), u16_le(extra, e + 2)) {
         let Some(body) = extra.get(e + 4..e + 4 + len as usize) else { break };
@@ -162,6 +200,12 @@ fn entry(h: &[u8], name: &[u8], extra: &[u8]) -> ZipEntry {
                     mtime_ms = Some(i64::from(t.cast_signed()) * 1000);
                 }
             }
+            // WinZip AES: version, "AE", strength, the method under it.
+            0x9901 if body.len() >= 7 && &body[2..4] == b"AE" => {
+                if let (Some(version), Some(method)) = (u16_le(body, 0), u16_le(body, 5)) {
+                    aes = Some(WinZipAes { version, strength: body[4], method });
+                }
+            }
             _ => {}
         }
         e += 4 + len as usize;
@@ -176,6 +220,9 @@ fn entry(h: &[u8], name: &[u8], extra: &[u8]) -> ZipEntry {
         size,
         mtime_ms,
         link: matches!(made_by, 3 | 19) && (external >> 16) & 0o170_000 == 0o120_000,
+        crc: u32_le(h, 16).unwrap_or(0),
+        dos_time: u16_le(h, 12).unwrap_or(0),
+        aes,
         offset,
     }
 }
@@ -209,16 +256,28 @@ fn dos_time(date: u16, time: u16) -> Option<i64> {
     Some((days(y, m, d) * 86_400 + secs) * 1000)
 }
 
-/// The unpacked bytes of an entry, at most `cap`, and whether there was more.
-pub fn read_entry<R: Read + Seek>(r: &mut R, dir: &ZipDir, e: &ZipEntry, cap: u64) -> Result<(Vec<u8>, bool)> {
+/// A read error as this crate tells it: bytes a password does not open are `Encrypted`.
+pub fn read_error(e: &std::io::Error) -> FsErrorCode {
+    if zipcrypt::is_bad_key(e) { FsErrorCode::Encrypted } else { FsErrorCode::Damaged }
+}
+
+/// The unpacked bytes of an entry, at most `cap`, and whether there was more; `password` opens an
+/// encrypted one.
+pub fn read_entry<R: Read + Seek>(
+    r: &mut R,
+    dir: &ZipDir,
+    e: &ZipEntry,
+    cap: u64,
+    password: Option<&Secret>,
+) -> Result<(Vec<u8>, bool)> {
     let mut out = Vec::new();
-    let more = with_entry(r, dir, e, |data| {
-        data.take(cap).read_to_end(&mut out).map_err(io)?;
+    let more = with_entry(r, dir, e, password, |data| {
+        data.take(cap).read_to_end(&mut out).map_err(|e| read_error(&e))?;
         if (out.len() as u64) < cap {
             return Ok(false);
         }
         let mut one = [0u8; 1];
-        Ok(data.read(&mut one).map_err(io)? > 0)
+        Ok(data.read(&mut one).map_err(|e| read_error(&e))? > 0)
     })?;
     Ok((out, more))
 }
@@ -226,32 +285,72 @@ pub fn read_entry<R: Read + Seek>(r: &mut R, dir: &ZipDir, e: &ZipEntry, cap: u6
 /// Unpacks an entry without keeping it: how many bytes it really holds, up to `cap`.
 /// `TooLarge` beyond.
 pub fn measure<R: Read + Seek>(r: &mut R, dir: &ZipDir, e: &ZipEntry, cap: u64) -> Result<u64> {
-    with_entry(r, dir, e, |data| {
+    with_entry(r, dir, e, None, |data| {
         let n = std::io::copy(&mut data.take(cap + 1), &mut std::io::sink()).map_err(io)?;
         if n > cap { Err(FsErrorCode::TooLarge) } else { Ok(n) }
     })
 }
 
 /// Unpacks an entry as a stream: `f` reads as much of it as it wants (an extraction caps what
-/// it writes itself).
+/// it writes itself); `password` opens an encrypted one.
 pub fn stream_entry<R: Read + Seek, T>(
     r: &mut R,
     dir: &ZipDir,
     e: &ZipEntry,
+    password: Option<&Secret>,
     f: impl FnOnce(&mut dyn Read) -> Result<T>,
 ) -> Result<T> {
-    with_entry(r, dir, e, f)
+    with_entry(r, dir, e, password, f)
+}
+
+/// Unpacked at most to tell a password right from wrong (its entry's CRC or code is checked at its
+/// end; beyond, only the check bytes before its data tell).
+const CHECK_CAP: u64 = 64 << 20;
+
+/// Whether `password` opens the encrypted entries of a zip: the one quickest to read whole is read
+/// (to [`CHECK_CAP`]) and checked. True when none is encrypted; `Unsupported` when those that are
+/// use an encryption not read here.
+pub fn check_password<R: Read + Seek>(r: &mut R, dir: &ZipDir, password: &Secret) -> Result<bool> {
+    let locked = || dir.entries.iter().filter(|e| e.encrypted() && !e.is_dir());
+    let Some(e) = locked().filter(|e| e.known() && !e.link).min_by_key(|e| e.packed) else {
+        return if locked().next().is_some() { Err(FsErrorCode::Unsupported) } else { Ok(true) };
+    };
+    let deadline = Instant::now() + SCAN_TIME;
+    let read = with_entry(r, dir, e, Some(password), |data| {
+        let mut buf = vec![0u8; 64 << 10];
+        let mut left = CHECK_CAP;
+        while left > 0 && Instant::now() < deadline {
+            let want = buf.len().min(usize::try_from(left).unwrap_or(usize::MAX));
+            match data.read(&mut buf[..want]) {
+                Ok(0) => break,
+                Ok(n) => left -= n as u64,
+                Err(e) => return Err(read_error(&e)),
+            }
+        }
+        Ok(())
+    });
+    match read {
+        Ok(()) => Ok(true),
+        Err(FsErrorCode::Encrypted) => Ok(false),
+        Err(e) => Err(e),
+    }
 }
 
 fn with_entry<R: Read + Seek, T>(
     r: &mut R,
     dir: &ZipDir,
     e: &ZipEntry,
+    password: Option<&Secret>,
     f: impl FnOnce(&mut dyn Read) -> Result<T>,
 ) -> Result<T> {
-    if e.encrypted() {
-        return Err(FsErrorCode::Encrypted);
+    if e.encrypted() && !e.known() {
+        return Err(FsErrorCode::Unsupported);
     }
+    let password = match password {
+        Some(p) if !p.is_empty() => Some(p),
+        _ if e.encrypted() => return Err(FsErrorCode::Encrypted),
+        _ => None,
+    };
     let at = dir.base.checked_add(e.offset).ok_or(FsErrorCode::Damaged)?;
     let h = read_at(r, at, 30)?;
     if h.len() < 30 || !h.starts_with(b"PK\x03\x04") {
@@ -259,13 +358,43 @@ fn with_entry<R: Read + Seek, T>(
     }
     let skip = u64::from(u16_le(&h, 26).unwrap_or(0)) + u64::from(u16_le(&h, 28).unwrap_or(0));
     r.seek(SeekFrom::Start(at + 30 + skip)).map_err(io)?;
-    let mut raw = std::io::BufReader::new(r.take(e.packed));
-    match e.method {
+    let raw = r.take(e.packed);
+    let Some(password) = password.filter(|_| e.encrypted()) else { return unpack(e.packing(), raw, false, f) };
+    match e.aes.filter(|_| e.method == AES_METHOD) {
+        Some(aes) => {
+            let data = zipcrypt::winzip_aes(raw, password, aes.strength, e.packed)
+                .map_err(|_| FsErrorCode::Damaged)?
+                .ok_or(FsErrorCode::Encrypted)?;
+            // AE-2 keeps no CRC: its code says it all.
+            let crc = (aes.version != 2).then_some(e.crc);
+            unpack(aes.method, data, true, |inner| f(&mut Checked::new(inner, crc)))
+        }
+        None => {
+            // The check byte: the CRC's high byte, or the time's where a data descriptor follows
+            // (some writers use the CRC's even then).
+            let mut checks = vec![(e.crc >> 24) as u8];
+            if e.flags & 0x0008 != 0 {
+                checks.push((e.dos_time >> 8) as u8);
+            }
+            let data = zipcrypt::zip_crypto(raw, password, &checks)
+                .map_err(|_| FsErrorCode::Damaged)?
+                .ok_or(FsErrorCode::Encrypted)?;
+            unpack(e.method, data, true, |inner| f(&mut Checked::new(inner, Some(e.crc))))
+        }
+    }
+}
+
+/// `raw` unpacked by `method`, handed to `f`; `decrypted`: bytes that make no sense were read
+/// with a wrong password.
+fn unpack<T>(method: u16, raw: impl Read, decrypted: bool, f: impl FnOnce(&mut dyn Read) -> Result<T>) -> Result<T> {
+    let mut raw = std::io::BufReader::new(raw);
+    match method {
         0 => f(&mut raw),
         8 => f(&mut flate2::bufread::DeflateDecoder::new(raw)),
         93 => {
-            let mut z = ruzstd::decoding::StreamingDecoder::new_with_max_window_size(raw, ZSTD_WINDOW)
-                .map_err(|_| FsErrorCode::Damaged)?;
+            let failed = if decrypted { FsErrorCode::Encrypted } else { FsErrorCode::Damaged };
+            let mut z =
+                ruzstd::decoding::StreamingDecoder::new_with_max_window_size(raw, ZSTD_WINDOW).map_err(|_| failed)?;
             f(&mut z)
         }
         _ => Err(FsErrorCode::Unsupported),
@@ -395,10 +524,10 @@ mod tests {
         assert_eq!(d.entries.len(), 3);
         assert!(!d.truncated);
         assert!(d.entries[1].is_dir());
-        assert_eq!(read_entry(&mut c, &d, &d.entries[0], 100).unwrap(), (b"hello".to_vec(), false));
-        let (body, more) = read_entry(&mut c, &d, &d.entries[2], 4999).unwrap();
+        assert_eq!(read_entry(&mut c, &d, &d.entries[0], 100, None).unwrap(), (b"hello".to_vec(), false));
+        let (body, more) = read_entry(&mut c, &d, &d.entries[2], 4999, None).unwrap();
         assert_eq!((body.len(), more), (4999, true));
-        assert!(!read_entry(&mut c, &d, &d.entries[2], 5000).unwrap().1);
+        assert!(!read_entry(&mut c, &d, &d.entries[2], 5000, None).unwrap().1);
         assert_eq!(d.entries[0].mtime_ms, dos_time(0x5A21, 0));
     }
 
@@ -410,7 +539,7 @@ mod tests {
         z[n - 2..].copy_from_slice(&5u16.to_le_bytes());
         z.extend_from_slice(b"PK\x05\x06!");
         let (mut c, d) = open(&z);
-        assert_eq!(read_entry(&mut c, &d, &d.entries[0], 10).unwrap().0, b"1");
+        assert_eq!(read_entry(&mut c, &d, &d.entries[0], 10, None).unwrap().0, b"1");
     }
 
     #[test]
@@ -421,7 +550,7 @@ mod tests {
         let z = build(&[p]);
         assert!(z.len() < 64 << 10);
         let (mut c, d) = open(&z);
-        let (body, more) = read_entry(&mut c, &d, &d.entries[0], 1 << 20).unwrap();
+        let (body, more) = read_entry(&mut c, &d, &d.entries[0], 1 << 20, None).unwrap();
         assert_eq!((body.len(), more), (1 << 20, true));
         assert_eq!(measure(&mut c, &d, &d.entries[0], 1 << 20), Err(FsErrorCode::TooLarge));
         assert_eq!(measure(&mut c, &d, &d.entries[0], 32 << 20), Ok(20 << 20));
@@ -430,7 +559,7 @@ mod tests {
         p.claim = Some(u32::MAX - 1);
         let z = build(&[p]);
         let (mut c, d) = open(&z);
-        assert_eq!(read_entry(&mut c, &d, &d.entries[0], 1 << 40).unwrap().0, b"ab");
+        assert_eq!(read_entry(&mut c, &d, &d.entries[0], 1 << 40, None).unwrap().0, b"ab");
     }
 
     #[test]
@@ -448,12 +577,12 @@ mod tests {
         let z = build(&[p]);
         let (mut c, d) = open(&z);
         assert!(d.entries[0].encrypted() && !d.entries[0].readable());
-        assert_eq!(read_entry(&mut c, &d, &d.entries[0], 10), Err(FsErrorCode::Encrypted));
+        assert_eq!(read_entry(&mut c, &d, &d.entries[0], 10, None), Err(FsErrorCode::Encrypted));
         let mut z = build(&[Part::new("x", "1")]);
         let at = z.windows(4).position(|w| w == b"PK\x01\x02").unwrap();
         z[at + 10] = 14;
         let (mut c, d) = open(&z);
-        assert_eq!(read_entry(&mut c, &d, &d.entries[0], 10), Err(FsErrorCode::Unsupported));
+        assert_eq!(read_entry(&mut c, &d, &d.entries[0], 10, None), Err(FsErrorCode::Unsupported));
     }
 
     #[test]
@@ -471,7 +600,7 @@ mod tests {
                 let mut c = Cursor::new(&bad[..]);
                 if let Ok(d) = read_dir(&mut c, 10) {
                     for e in &d.entries {
-                        let _ = read_entry(&mut c, &d, e, 1000);
+                        let _ = read_entry(&mut c, &d, e, 1000, None);
                     }
                 }
             }

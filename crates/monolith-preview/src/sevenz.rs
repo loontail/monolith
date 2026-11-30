@@ -714,11 +714,13 @@ mod tests {
             assert_eq!(got.1, b"hello");
             assert_eq!(bodies(&z, Some(&right)).len(), 3);
         }
-        // Nothing encrypted: any password is right, and no other format takes one.
+        // Nothing encrypted: any password is right, and a tar takes none.
         let plain = build(PARTS, true);
         assert_eq!(archive::check_password(&mut Cursor::new(&plain), &right), Ok(true));
         let zip = crate::zip::fixture::build(&[crate::zip::fixture::Part::new("a", "x")]);
-        assert_eq!(archive::check_password(&mut Cursor::new(&zip), &right), Err(FsErrorCode::Unsupported));
+        assert_eq!(archive::check_password(&mut Cursor::new(&zip), &right), Ok(true));
+        let tar = crate::tar::fixture::archive(&[crate::tar::fixture::entry("a", b'0', b"x", None)]);
+        assert_eq!(archive::check_password(&mut Cursor::new(&tar), &right), Err(FsErrorCode::Unsupported));
         assert_eq!(format!("{right:?}"), "Secret(..)");
     }
 

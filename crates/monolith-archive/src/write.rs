@@ -1,14 +1,21 @@
 //! Writing an archive: a new one from files and folders, or a copy of an existing one with
-//! entries left out and others added (the only way to change a compressed tar, and the safe way
-//! to change any archive: the new one is written beside the old and takes its place at the end).
+//! entries left out, renamed and others added (the only way to change a compressed tar, and the
+//! safe way to change any archive: the new one is written beside the old and takes its place at
+//! the end).
 //!
 //! - **zip**: deflate; entries of the old archive are copied as they are stored (nothing is
-//!   unpacked, so a bomb inside stays packed).
+//!   unpacked, so a bomb inside stays packed), under a new name where they move. With a [`Lock`]
+//!   files are encrypted with AES-256 (WinZip AE-2); an old encrypted zip's entries keep their own
+//!   encryption, and what is added to it is encrypted with its password.
 //! - **tar, tar.gz, tar.zst**: GNU headers; the old archive's headers are copied byte for byte,
-//!   its long names and PAX records with the entry they belong to. zstd is written at ruzstd's one
-//!   level ("fastest", about zstd's level 1), as one frame.
+//!   its long names and PAX records with the entry they belong to (a moved entry gets a header of
+//!   its new name). zstd is written at ruzstd's one level ("fastest", about zstd's level 1), as
+//!   one frame. A tar holds no password.
 //! - **7z**: LZMA2, small files together in solid blocks (`seven.rs`); an old archive's packed
-//!   blocks are copied as they are.
+//!   blocks are copied as they are, their entries under their new names.
+//!
+//! Setting, changing or removing a password copies with [`Old::recode`]: every entry is unpacked
+//! (with the old password) and packed again under the new lock, or none.
 //!
 //! Every file is read for exactly the size it was given: one that grows or shrinks meanwhile
 //! fails the whole write rather than leave a broken entry. A stop flag ends it between chunks.
@@ -17,11 +24,43 @@ use std::io::{self, BufReader, Read, Seek, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use tar::{EntryType, Header};
-use zip::write::SimpleFileOptions;
-use zip::{CompressionMethod, DateTime, ZipArchive, ZipWriter};
+use zeroize::Zeroizing;
+use zip::write::{FileOptions, SimpleFileOptions};
+use zip::{AesMode, CompressionMethod, DateTime, ZipArchive, ZipWriter};
 
 use crate::seven::SevenSink;
 use crate::{ArchiveError, Result};
+
+/// The password a new archive's files are encrypted with: the user typed it in Monolith's own
+/// dialog, and nothing here keeps it past the write.
+#[derive(Clone, Copy)]
+pub struct Lock<'a> {
+    pub password: &'a str,
+    /// A 7z's header too, so its names need the password (a zip's names are never encrypted).
+    pub names: bool,
+}
+
+impl std::fmt::Debug for Lock<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Lock").field("names", &self.names).finish_non_exhaustive()
+    }
+}
+
+/// An archive of the same kind written again: its entries go into the new one.
+pub struct Old<'a> {
+    pub data: &'a mut dyn ReadSeek,
+    /// What opens its encrypted entries (a 7z's header too).
+    pub password: Option<&'a str>,
+    /// Every entry is unpacked and packed again under the new archive's lock, or none (a password
+    /// set, changed or removed). Without it entries are copied as they are packed, encrypted or
+    /// not, and what is added to an encrypted archive is encrypted with its password.
+    pub recode: bool,
+}
+
+/// Which entries of an old archive stay and under which name: it is asked with each entry's place
+/// and stored name (a folder's with `/`), and answers the name it keeps (the same or a new one,
+/// a folder's with `/`), or none for an entry that goes.
+pub type Keep<'a> = &'a mut dyn FnMut(usize, &str) -> Option<String>;
 
 /// Entries an archive that is copied may have.
 pub const COPY_ENTRIES: usize = 200_000;
@@ -72,33 +111,33 @@ pub trait Sink {
     fn file(&mut self, name: &str, mtime_ms: Option<i64>, size: u64, data: &mut dyn Read) -> Result<()>;
     /// A folder.
     fn dir(&mut self, name: &str, mtime_ms: Option<i64>) -> Result<()>;
-    /// The entries of `old`, an archive of the same kind, that `keep` answers yes for (it sees
-    /// each entry's stored name, `/` after a folder's), copied unchanged; how many were copied.
-    /// `password` opens an encrypted 7z, and what is added after it is encrypted with it too.
-    fn copy(
-        &mut self,
-        old: &mut dyn ReadSeek,
-        password: Option<&str>,
-        keep: &mut dyn FnMut(&str) -> bool,
-    ) -> Result<u32>;
+    /// The entries of `old` that `keep` keeps, under the names it gives; how many were copied.
+    fn copy(&mut self, old: Old<'_>, keep: Keep<'_>) -> Result<u32>;
 }
 
 /// How far a write is: bytes moved so far, unpacked.
 pub type Progress<'a> = &'a (dyn Fn(u64) + Sync);
 
-/// Writes an archive of `kind` into `out`: `fill` adds what goes in. Returns `out` once the
-/// archive is complete (flushed, not synced).
+/// Writes an archive of `kind` into `out`: `fill` adds what goes in, its files encrypted with
+/// `lock` (a zip or a 7z; a tar refuses one as `Unsupported`). Returns `out` once the archive is
+/// complete (flushed, not synced).
 pub fn write<W: Write + Seek + Send>(
     kind: Kind,
     out: W,
+    lock: Option<Lock<'_>>,
     stop: &AtomicBool,
     progress: Progress<'_>,
     fill: impl FnOnce(&mut dyn Sink) -> Result<()>,
 ) -> Result<W> {
     let feed = Feed { stop, progress };
+    let lock = lock.filter(|l| !l.password.is_empty());
+    if lock.is_some() && !matches!(kind, Kind::Zip | Kind::SevenZ) {
+        return Err(ArchiveError::Unsupported);
+    }
     match kind {
         Kind::Zip => {
-            let mut sink = ZipSink { z: ZipWriter::new(out), feed };
+            let password = lock.map(|l| Zeroizing::new(l.password.to_string()));
+            let mut sink = ZipSink { z: ZipWriter::new(out), feed, password, fixed: lock.is_some(), closed: false };
             fill(&mut sink)?;
             let mut out = sink.z.finish().map_err(zip_error)?;
             out.flush()?;
@@ -124,7 +163,7 @@ pub fn write<W: Write + Seek + Send>(
             Ok(())
         }),
         Kind::SevenZ => {
-            let mut sink = SevenSink::new(io::BufWriter::with_capacity(CHUNK, out), feed)?;
+            let mut sink = SevenSink::new(io::BufWriter::with_capacity(CHUNK, out), feed, lock)?;
             fill(&mut sink)?;
             sink.finish()?.into_inner().map_err(|e| ArchiveError::Io(e.into_error()))
         }
@@ -345,16 +384,98 @@ fn dos_time(mtime_ms: Option<i64>) -> DateTime {
 struct ZipSink<'a, W: Write + Seek> {
     z: ZipWriter<W>,
     feed: Feed<'a>,
+    /// What new files are encrypted with (AES-256).
+    password: Option<Zeroizing<String>>,
+    /// The password is the write's own: an old archive's never takes its place.
+    fixed: bool,
+    /// The old archive is encrypted and its password was not given: nothing is added to it.
+    closed: bool,
+}
+
+/// A zip entry's options: deflated, AES-256 with `password`.
+fn zip_options<'k>(password: Option<&'k str>, size: u64, mtime: DateTime, mode: u32) -> FileOptions<'k, 'static, ()> {
+    let options = SimpleFileOptions::default()
+        .compression_method(CompressionMethod::Deflated)
+        .unix_permissions(mode)
+        .large_file(size >= 0xFFFF_0000)
+        .last_modified_time(mtime);
+    match password {
+        Some(p) => options.with_aes_encryption(AesMode::Aes256, p),
+        None => options,
+    }
+}
+
+/// An error reading an old entry: where it was encrypted, bytes that fail to unpack or to check
+/// were read with a wrong password.
+fn old_entry_error(e: zip::result::ZipError, encrypted: bool) -> ArchiveError {
+    use zip::result::ZipError as Z;
+    match e {
+        Z::InvalidPassword => ArchiveError::Encrypted,
+        Z::UnsupportedArchive(_) => ArchiveError::Unsupported,
+        Z::Io(e) if encrypted && e.kind() != io::ErrorKind::Interrupted => match ArchiveError::from(e) {
+            ArchiveError::Io(_) => ArchiveError::Encrypted,
+            ours => ours,
+        },
+        e => zip_error(e),
+    }
+}
+
+impl<W: Write + Seek> ZipSink<'_, W> {
+    /// Copies entry `i` of `archive` unpacked, under `name`, encrypted with the sink's password.
+    fn recode<R: Read + Seek>(
+        &mut self,
+        archive: &mut ZipArchive<R>,
+        i: usize,
+        name: &str,
+        password: Option<&str>,
+    ) -> Result<()> {
+        let raw = archive.by_index_raw(i).map_err(zip_error)?;
+        let encrypted = raw.encrypted();
+        let (is_dir, link, size) = (raw.is_dir(), raw.is_symlink(), raw.size());
+        let mtime = raw.last_modified().filter(DateTime::is_valid).unwrap_or_default();
+        let mode = raw.unix_mode().map_or(if is_dir { 0o755 } else { 0o644 }, |m| m & 0o777);
+        if is_dir {
+            drop(raw);
+            let options = SimpleFileOptions::default().unix_permissions(mode).last_modified_time(mtime);
+            return self.z.add_directory(name.trim_end_matches('/'), options).map_err(zip_error);
+        }
+        if link {
+            // A link's target is metadata, never a file's bytes: it stays as it is stored.
+            return self.z.raw_copy_file_rename(raw, name).map_err(zip_error);
+        }
+        drop(raw);
+        let mut file = match (encrypted, password) {
+            (true, Some(p)) => archive.by_index_decrypt(i, p.as_bytes()),
+            (true, None) => return Err(ArchiveError::Encrypted),
+            (false, _) => archive.by_index(i),
+        }
+        .map_err(|e| old_entry_error(e, encrypted))?;
+        let password = self.password.as_deref().map(String::as_str);
+        let options = zip_options(password, size, mtime, mode);
+        self.z.start_file(name, options).map_err(zip_error)?;
+        let feed = self.feed;
+        let mut buf = vec![0u8; CHUNK];
+        loop {
+            feed.check()?;
+            let n = file.read(&mut buf).map_err(|e| old_entry_error(zip::result::ZipError::Io(e), encrypted))?;
+            if n == 0 {
+                break;
+            }
+            self.z.write_all(&buf[..n])?;
+            (feed.progress)(n as u64);
+        }
+        Ok(())
+    }
 }
 
 impl<W: Write + Seek> Sink for ZipSink<'_, W> {
     fn file(&mut self, name: &str, mtime_ms: Option<i64>, size: u64, data: &mut dyn Read) -> Result<()> {
         self.feed.check()?;
-        let options = SimpleFileOptions::default()
-            .compression_method(CompressionMethod::Deflated)
-            .unix_permissions(0o644)
-            .large_file(size >= 0xFFFF_0000)
-            .last_modified_time(dos_time(mtime_ms));
+        if self.closed {
+            return Err(ArchiveError::Encrypted);
+        }
+        let password = self.password.as_deref().map(String::as_str);
+        let options = zip_options(password, size, dos_time(mtime_ms), 0o644);
         self.z.start_file(name, options).map_err(zip_error)?;
         let feed = self.feed;
         feed.exact(data, &mut self.z, size)
@@ -363,29 +484,47 @@ impl<W: Write + Seek> Sink for ZipSink<'_, W> {
     fn dir(&mut self, name: &str, mtime_ms: Option<i64>) -> Result<()> {
         self.feed.check()?;
         let options = SimpleFileOptions::default().unix_permissions(0o755).last_modified_time(dos_time(mtime_ms));
-        self.z.add_directory(name, options).map_err(zip_error)
+        self.z.add_directory(name.trim_end_matches('/'), options).map_err(zip_error)
     }
 
-    fn copy(
-        &mut self,
-        old: &mut dyn ReadSeek,
-        _password: Option<&str>,
-        keep: &mut dyn FnMut(&str) -> bool,
-    ) -> Result<u32> {
-        let mut archive = ZipArchive::new(BufReader::new(old)).map_err(zip_error)?;
+    fn copy(&mut self, old: Old<'_>, keep: Keep<'_>) -> Result<u32> {
+        let password = old.password.filter(|p| !p.is_empty());
+        let mut archive = ZipArchive::new(BufReader::new(old.data)).map_err(zip_error)?;
         if archive.len() > COPY_ENTRIES {
             return Err(ArchiveError::TooLarge);
+        }
+        // Entries are named by their place in the central directory: two of one name would move
+        // the places this reader gives.
+        if archive.has_duplicate_names() {
+            return Err(ArchiveError::Unsupported);
+        }
+        let encrypted = (0..archive.len()).any(|i| archive.by_index_raw(i).is_ok_and(|f| f.encrypted()));
+        if encrypted && !self.fixed && !old.recode {
+            // What is added is encrypted with the archive's password; without it the entries are
+            // still copied (moved, left out), but no file is added.
+            match password {
+                Some(p) => self.password = Some(Zeroizing::new(p.to_string())),
+                None => self.closed = true,
+            }
         }
         let mut copied = 0u32;
         for i in 0..archive.len() {
             self.feed.check()?;
             let file = archive.by_index_raw(i).map_err(zip_error)?;
-            let name = String::from_utf8_lossy(file.name_raw()).into_owned();
-            if !keep(&name) {
+            let stored = String::from_utf8_lossy(file.name_raw()).into_owned();
+            let Some(name) = keep(i, &stored) else { continue };
+            if old.recode {
+                drop(file);
+                self.recode(&mut archive, i, &name, password)?;
+                copied += 1;
                 continue;
             }
             let packed = file.compressed_size();
-            self.z.raw_copy_file(file).map_err(zip_error)?;
+            if name == stored {
+                self.z.raw_copy_file(file).map_err(zip_error)?;
+            } else {
+                self.z.raw_copy_file_rename(file, &name).map_err(zip_error)?;
+            }
             (self.feed.progress)(packed);
             copied += 1;
         }
@@ -424,12 +563,9 @@ impl<W: Write> Sink for TarSink<'_, W> {
         Ok(())
     }
 
-    fn copy(
-        &mut self,
-        old: &mut dyn ReadSeek,
-        _password: Option<&str>,
-        keep: &mut dyn FnMut(&str) -> bool,
-    ) -> Result<u32> {
+    fn copy(&mut self, old: Old<'_>, keep: Keep<'_>) -> Result<u32> {
+        // A tar has no password to set, change or remove; its entries are copied as they are.
+        let old = old.data;
         old.rewind()?;
         let input = BufReader::with_capacity(CHUNK, old);
         match self.kind {
@@ -471,17 +607,32 @@ fn pax_path(data: &[u8]) -> Option<String> {
     None
 }
 
+/// A PAX record block without its `path` record (a moved entry's header names it), or none when
+/// nothing else was in it.
+fn pax_without_path(data: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut rest = data;
+    while !rest.is_empty() {
+        let space = rest.iter().position(|b| *b == b' ')?;
+        let len: usize = std::str::from_utf8(&rest[..space]).ok()?.parse().ok()?;
+        let record = rest.get(..len)?;
+        if !record[space + 1..].starts_with(b"path=") {
+            out.extend_from_slice(record);
+        }
+        rest = rest.get(len..)?;
+    }
+    (!out.is_empty()).then_some(out)
+}
+
 /// Copies the entries of an unpacked tar stream: each entry with the long-name and PAX records
-/// before it, byte for byte, or none of them.
-fn copy_tar<W: Write, R: Read>(
-    b: &mut tar::Builder<W>,
-    input: R,
-    keep: &mut dyn FnMut(&str) -> bool,
-    feed: Feed<'_>,
-) -> Result<(u32, R)> {
+/// before it, byte for byte, or none of them. A moved entry gets a header of its new name (and a
+/// long-name record where it needs one), its other PAX records kept. Entries are counted as a
+/// listing counts them: the records are not entries of their own.
+fn copy_tar<W: Write, R: Read>(b: &mut tar::Builder<W>, input: R, keep: Keep<'_>, feed: Feed<'_>) -> Result<(u32, R)> {
     let mut archive = tar::Archive::new(input);
     let mut copied = 0u32;
     let mut seen = 0usize;
+    let mut index = 0usize;
     {
         let entries = archive.entries().map_err(|_| ArchiveError::Damaged)?.raw(true);
         let mut pending: Vec<(Header, Vec<u8>)> = Vec::new();
@@ -526,16 +677,36 @@ fn copy_tar<W: Write, R: Read>(
             let pax =
                 pending.iter().filter(|(p, _)| p.entry_type() == EntryType::XHeader).find_map(|(_, d)| pax_path(d));
             let name = pax.or(long).unwrap_or_else(|| String::from_utf8_lossy(&entry.path_bytes()).into_owned());
-            if !keep(&name) {
+            let at = index;
+            index += 1;
+            let Some(new) = keep(at, &name) else {
                 pending.clear();
                 continue;
-            }
-            for (ph, data) in pending.drain(..) {
-                b.append(&ph, data.as_slice())?;
-            }
+            };
             let size = h.entry_size().map_err(|_| ArchiveError::Damaged)?;
             let mut exact = Exact { inner: &mut entry, left: size, feed };
-            b.append(&h, &mut exact)?;
+            if new == name {
+                for (ph, data) in pending.drain(..) {
+                    b.append(&ph, data.as_slice())?;
+                }
+                b.append(&h, &mut exact)?;
+            } else {
+                for (mut ph, data) in pending.drain(..) {
+                    match ph.entry_type() {
+                        EntryType::GNULongName => {}
+                        EntryType::XHeader => {
+                            if let Some(rest) = pax_without_path(&data) {
+                                ph.set_size(rest.len() as u64);
+                                ph.set_cksum();
+                                b.append(&ph, rest.as_slice())?;
+                            }
+                        }
+                        _ => b.append(&ph, data.as_slice())?,
+                    }
+                }
+                let mut h = h;
+                b.append_data(&mut h, &new, &mut exact)?;
+            }
             copied += 1;
         }
     }
@@ -552,7 +723,7 @@ mod tests {
 
     fn build(kind: Kind, fill: impl FnOnce(&mut dyn Sink) -> Result<()>) -> Vec<u8> {
         let stop = AtomicBool::new(false);
-        write(kind, Cursor::new(Vec::new()), &stop, &|_| {}, fill).unwrap().into_inner()
+        write(kind, Cursor::new(Vec::new()), None, &stop, &|_| {}, fill).unwrap().into_inner()
     }
 
     fn sample(s: &mut dyn Sink) -> Result<()> {
@@ -605,41 +776,57 @@ mod tests {
         assert_eq!((t.year(), t.month(), t.day(), t.hour(), t.minute()), (2023, 11, 14, 22, 13));
     }
 
+    /// An old archive's bytes, copied as they are packed.
+    fn old(bytes: &mut Cursor<Vec<u8>>) -> Old<'_> {
+        Old { data: bytes, password: None, recode: false }
+    }
+
+    /// Names and bodies of a zip (`password` opens its encrypted entries).
+    fn zip_entries(bytes: &[u8], password: Option<&str>) -> Vec<(String, Vec<u8>)> {
+        let mut a = ZipArchive::new(Cursor::new(bytes)).unwrap();
+        (0..a.len())
+            .map(|i| {
+                let mut f = match password {
+                    Some(p) if a.by_index_raw(i).unwrap().encrypted() => a.by_index_decrypt(i, p.as_bytes()).unwrap(),
+                    _ => a.by_index(i).unwrap(),
+                };
+                let mut body = Vec::new();
+                f.read_to_end(&mut body).unwrap();
+                (f.name().unwrap().to_string(), body)
+            })
+            .collect()
+    }
+
+    /// Names and bodies of an archive of `kind` (not a 7z).
+    fn entries_of(kind: Kind, new: &[u8]) -> Vec<(String, Vec<u8>)> {
+        match kind {
+            Kind::Zip => zip_entries(new, None),
+            Kind::Tar => tar_entries(new),
+            Kind::TarGz => tar_entries(flate2::read::GzDecoder::new(new)),
+            Kind::TarZst => tar_entries(&unzst(new)[..]),
+            // The 7z order of a copy is its own (seven.rs).
+            Kind::SevenZ => unreachable!(),
+        }
+    }
+
     #[test]
     fn a_copy_keeps_entries_and_leaves_out_the_replaced() {
         for kind in [Kind::Zip, Kind::Tar, Kind::TarGz, Kind::TarZst] {
-            let old = build(kind, sample);
+            let mut bytes = Cursor::new(build(kind, sample));
             let long = format!("deep/{}/x.txt", "n".repeat(150));
             let mut names = Vec::new();
             let new = build(kind, |s| {
-                let n = s.copy(&mut Cursor::new(old.clone()), None, &mut |name| {
-                    names.push(name.to_string());
-                    name != "src/main.rs"
+                let n = s.copy(old(&mut bytes), &mut |i, name| {
+                    names.push((i, name.to_string()));
+                    (name != "src/main.rs").then(|| name.to_string())
                 })?;
                 assert_eq!(n, 2, "{kind:?}");
                 s.file("src/main.rs", None, 3, &mut &b"new"[..])
             });
-            assert_eq!(names, ["src/", "src/main.rs", long.as_str()], "{kind:?}");
-            let entries: Vec<(String, Vec<u8>)> = match kind {
-                Kind::Zip => {
-                    let mut a = ZipArchive::new(Cursor::new(new)).unwrap();
-                    (0..a.len())
-                        .map(|i| {
-                            let mut f = a.by_index(i).unwrap();
-                            let mut body = Vec::new();
-                            f.read_to_end(&mut body).unwrap();
-                            (f.name().unwrap().to_string(), body)
-                        })
-                        .collect()
-                }
-                Kind::Tar => tar_entries(&new[..]),
-                Kind::TarGz => tar_entries(flate2::read::GzDecoder::new(&new[..])),
-                Kind::TarZst => tar_entries(&unzst(&new)[..]),
-                // The 7z order of a copy is its own (seven.rs).
-                Kind::SevenZ => unreachable!(),
-            };
+            let want = [(0, "src/".to_string()), (1, "src/main.rs".to_string()), (2, long.clone())];
+            assert_eq!(names, want, "{kind:?}");
             assert_eq!(
-                entries,
+                entries_of(kind, &new),
                 [
                     ("src/".to_string(), vec![]),
                     (long.clone(), b"hi".to_vec()),
@@ -648,6 +835,139 @@ mod tests {
                 "{kind:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_copy_moves_entries_to_their_new_names() {
+        let long = format!("deep/{}/x.txt", "n".repeat(150));
+        let longer = format!("far/{}/y.txt", "m".repeat(160));
+        for kind in [Kind::Zip, Kind::Tar, Kind::TarGz, Kind::TarZst] {
+            let mut bytes = Cursor::new(build(kind, sample));
+            let new = build(kind, |s| {
+                let n = s.copy(old(&mut bytes), &mut |_, name| {
+                    Some(match name {
+                        "src/" => "lib/".to_string(),
+                        "src/main.rs" => "lib/main.rs".to_string(),
+                        n if n == long => longer.clone(),
+                        n => n.to_string(),
+                    })
+                })?;
+                assert_eq!(n, 3, "{kind:?}");
+                s.dir("empty", None)
+            });
+            assert_eq!(
+                entries_of(kind, &new),
+                [
+                    ("lib/".to_string(), vec![]),
+                    ("lib/main.rs".to_string(), b"fn main() {}".to_vec()),
+                    (longer.clone(), b"hi".to_vec()),
+                    ("empty/".to_string(), vec![]),
+                ],
+                "{kind:?}"
+            );
+        }
+        // A PAX path gives way to the new name; the other records stay.
+        let mut raw = Vec::new();
+        {
+            let mut b = tar::Builder::new(&mut raw);
+            let pax = b"16 path=pax.txt\n12 uid=1000\n";
+            let mut x = Header::new_ustar();
+            x.set_entry_type(EntryType::XHeader);
+            x.set_size(pax.len() as u64);
+            x.set_cksum();
+            b.append(&x, &pax[..]).unwrap();
+            let mut h = Header::new_ustar();
+            h.set_path("short").unwrap();
+            h.set_size(2);
+            h.set_cksum();
+            b.append(&h, &b"ok"[..]).unwrap();
+            b.finish().unwrap();
+        }
+        let mut bytes = Cursor::new(raw);
+        let mut seen = Vec::new();
+        let new = build(Kind::Tar, |s| {
+            s.copy(old(&mut bytes), &mut |_, n| {
+                seen.push(n.to_string());
+                Some("moved/pax.txt".to_string())
+            })
+            .map(drop)
+        });
+        assert_eq!(seen, ["pax.txt"]);
+        assert_eq!(tar_entries(&new[..]), [("moved/pax.txt".to_string(), b"ok".to_vec())]);
+        assert!(new.windows(8).any(|w| w == b"uid=1000"));
+    }
+
+    #[test]
+    fn a_zip_is_written_with_a_password_and_written_again_without() {
+        let stop = AtomicBool::new(false);
+        let lock = Lock { password: "пароль", names: false };
+        let z = write(Kind::Zip, Cursor::new(Vec::new()), Some(lock), &stop, &|_| {}, sample).unwrap().into_inner();
+        let mut a = ZipArchive::new(Cursor::new(&z)).unwrap();
+        assert!(a.by_index_raw(1).unwrap().encrypted());
+        assert!(!a.by_index_raw(0).unwrap().encrypted(), "a folder holds no bytes to encrypt");
+        assert!(matches!(a.by_index_decrypt(1, b"wrong"), Err(zip::result::ZipError::InvalidPassword)));
+        let want = zip_entries(&build(Kind::Zip, sample), None);
+        assert_eq!(zip_entries(&z, Some("пароль")), want);
+        // Files added to it are encrypted with its password.
+        let mut bytes = Cursor::new(z.clone());
+        let added = write(Kind::Zip, Cursor::new(Vec::new()), None, &stop, &|_| {}, |s| {
+            s.copy(Old { data: &mut bytes, password: Some("пароль"), recode: false }, &mut |_, n| {
+                Some(n.into())
+            })?;
+            s.file("more.txt", None, 4, &mut &b"more"[..])
+        })
+        .unwrap()
+        .into_inner();
+        let mut a = ZipArchive::new(Cursor::new(&added)).unwrap();
+        assert!(a.by_name_decrypt("more.txt", b"wrong").is_err());
+        let mut more = String::new();
+        a.by_name_decrypt("more.txt", "пароль".as_bytes()).unwrap().read_to_string(&mut more).unwrap();
+        assert_eq!(more, "more");
+        // Without its password its entries still move, but nothing is added to it.
+        let mut bytes = Cursor::new(z.clone());
+        let moved = write(Kind::Zip, Cursor::new(Vec::new()), None, &stop, &|_| {}, |s| {
+            s.copy(old(&mut bytes), &mut |_, n| Some(format!("in/{n}"))).map(drop)
+        })
+        .unwrap()
+        .into_inner();
+        let mut a = ZipArchive::new(Cursor::new(&moved)).unwrap();
+        let mut main = String::new();
+        a.by_name_decrypt("in/src/main.rs", "пароль".as_bytes()).unwrap().read_to_string(&mut main).unwrap();
+        assert_eq!(main, "fn main() {}");
+        let mut bytes = Cursor::new(z.clone());
+        let r = write(Kind::Zip, Cursor::new(Vec::new()), None, &stop, &|_| {}, |s| {
+            s.copy(old(&mut bytes), &mut |_, n| Some(n.into()))?;
+            s.file("more.txt", None, 4, &mut &b"more"[..])
+        });
+        assert!(matches!(r, Err(ArchiveError::Encrypted)));
+        // A new password: every file unpacked and packed again under it; none: plain again.
+        for (to, wrong) in [(Some(Lock { password: "new", names: false }), "пароль"), (None, "")] {
+            let mut bytes = Cursor::new(z.clone());
+            let recoded = write(Kind::Zip, Cursor::new(Vec::new()), to, &stop, &|_| {}, |s| {
+                s.copy(Old { data: &mut bytes, password: Some("пароль"), recode: true }, &mut |_, n| {
+                    Some(n.into())
+                })
+                .map(drop)
+            })
+            .unwrap()
+            .into_inner();
+            let mut a = ZipArchive::new(Cursor::new(&recoded)).unwrap();
+            assert_eq!(a.by_index_raw(1).unwrap().encrypted(), to.is_some());
+            if to.is_some() {
+                assert!(a.by_index_decrypt(1, wrong.as_bytes()).is_err());
+            }
+            assert_eq!(zip_entries(&recoded, to.map(|l| l.password)), want);
+        }
+        // A wrong old password recodes nothing.
+        let mut bytes = Cursor::new(z.clone());
+        let r = write(Kind::Zip, Cursor::new(Vec::new()), None, &stop, &|_| {}, |s| {
+            s.copy(Old { data: &mut bytes, password: Some("wrong"), recode: true }, &mut |_, n| Some(n.into()))
+                .map(drop)
+        });
+        assert!(matches!(r, Err(ArchiveError::Encrypted)), "{r:?}");
+        // A tar holds no password.
+        let r = write(Kind::TarGz, Cursor::new(Vec::new()), Some(lock), &stop, &|_| {}, sample);
+        assert!(matches!(r, Err(ArchiveError::Unsupported)));
     }
 
     #[test]
@@ -665,7 +985,8 @@ mod tests {
             b.append(&h, &b"x"[..]).unwrap();
             b.finish().unwrap();
         }
-        let new = build(Kind::Tar, |s| s.copy(&mut Cursor::new(raw.clone()), None, &mut |_| true).map(drop));
+        let mut bytes = Cursor::new(raw.clone());
+        let new = build(Kind::Tar, |s| s.copy(old(&mut bytes), &mut |_, n| Some(n.into())).map(drop));
         assert_eq!(&new[..512], &raw[..512]);
     }
 
@@ -674,9 +995,10 @@ mod tests {
         for kind in [Kind::Zip, Kind::Tar, Kind::SevenZ] {
             let stop = AtomicBool::new(false);
             let short =
-                write(kind, Cursor::new(Vec::new()), &stop, &|_| {}, |s| s.file("a", None, 5, &mut &b"abc"[..]));
+                write(kind, Cursor::new(Vec::new()), None, &stop, &|_| {}, |s| s.file("a", None, 5, &mut &b"abc"[..]));
             assert!(matches!(short, Err(ArchiveError::Changed)), "{kind:?}");
-            let long = write(kind, Cursor::new(Vec::new()), &stop, &|_| {}, |s| s.file("a", None, 2, &mut &b"abc"[..]));
+            let long =
+                write(kind, Cursor::new(Vec::new()), None, &stop, &|_| {}, |s| s.file("a", None, 2, &mut &b"abc"[..]));
             assert!(matches!(long, Err(ArchiveError::Changed)), "{kind:?}");
         }
     }
@@ -685,7 +1007,8 @@ mod tests {
     fn a_stop_ends_the_write() {
         for kind in [Kind::Zip, Kind::TarGz, Kind::TarZst, Kind::SevenZ] {
             let stop = AtomicBool::new(true);
-            let r = write(kind, Cursor::new(Vec::new()), &stop, &|_| {}, |s| s.file("a", None, 3, &mut &b"abc"[..]));
+            let r =
+                write(kind, Cursor::new(Vec::new()), None, &stop, &|_| {}, |s| s.file("a", None, 3, &mut &b"abc"[..]));
             assert!(matches!(r, Err(ArchiveError::Stopped)), "{kind:?}");
         }
     }
