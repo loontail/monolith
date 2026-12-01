@@ -1,12 +1,9 @@
-// The pages of the Context panel (32a, 32b, review 4-1 item 1): which page leads back to which, MCP
-// tools by server, and Loaded's summary.
+// The pages of the Context panel (32a, 32b, review 4-1 item 1): which page leads back to which, and
+// MCP tools by server.
 
 import { describe, expect, it } from 'vitest';
 import { contextReportOf, type ContextReport } from '$lib/chat/events';
-import { i18n } from '$lib/i18n/index.svelte';
-import { isContextPage, loadedSummary, mcpByServer, parentOf, toolName } from './pages';
-
-const t = i18n.t;
+import { isContextPage, mcpByServer, parentOf, toolName } from './pages';
 
 const report = (over: Record<string, unknown> = {}): ContextReport => {
   const r = contextReportOf({
@@ -64,15 +61,5 @@ describe('MCP tools (32b)', () => {
     // A recording's names are scrubbed apart from their server's: the tool's own part stays.
     expect(toolName('mcp__connector_15__tool_16', 'connector_17')).toBe('tool_16');
     expect(toolName('plain', 'x')).toBe('plain');
-  });
-});
-
-describe('Loaded', () => {
-  it('its summary counts what the chat loaded, the kinds it has', () => {
-    expect(loadedSummary({ servers: 5, skills: 6, files: 2, hooks: 3 }, t)).toBe(
-      '5 servers · 6 skills · 2 files · 3 hooks',
-    );
-    expect(loadedSummary({ servers: 1, skills: 0, files: 1, hooks: 0 }, t)).toBe('1 server · 1 file');
-    expect(loadedSummary({ servers: 0, skills: 0, files: 0, hooks: 0 }, t)).toBeNull();
   });
 });

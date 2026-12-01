@@ -51,14 +51,8 @@ export const context = area(['ctx.'], {
   'ctx.size.agentsNote': 'Their names and descriptions',
 
   // Counts.
-  'ctx.home.servers.one': '1 server',
-  'ctx.home.servers.many': '{count} servers',
   'ctx.home.skills.one': '1 skill',
   'ctx.home.skills.many': '{count} skills',
-  'ctx.home.files.one': '1 file',
-  'ctx.home.files.many': '{count} files',
-  'ctx.home.hooks.one': '1 hook',
-  'ctx.home.hooks.many': '{count} hooks',
   'ctx.tools.count.one': '1 tool',
   'ctx.tools.count.many': '{count} tools',
 

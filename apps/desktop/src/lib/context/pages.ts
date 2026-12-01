@@ -1,6 +1,5 @@
 // The pages of the Context panel and what they show of the CLI's context report: which page leads
-// back to which, the MCP servers' tools by server, and the Loaded page's summary. Pure; the words
-// come from the caller's `t`.
+// back to which, and the MCP servers' tools by server. Pure; the words come from the caller's `t`.
 
 import type { ContextReport } from '$lib/chat/events';
 import type { Translate } from './format';
@@ -66,20 +65,4 @@ export function mcpByServer(report: ContextReport | null): ServerTools[] {
   return byTokens(
     [...out.values()].map((s) => ({ ...s, tools: byTokens(s.tools), deferred: byTokens(s.deferred) })),
   );
-}
-
-// ---- Loaded ----
-
-/** Loaded's summary under its title: "5 servers · 6 skills · 2 files · 3 hooks", the kinds it has. */
-export function loadedSummary(
-  counts: { servers: number; skills: number; files: number; hooks: number },
-  t: Translate,
-): string | null {
-  const parts = [
-    counts.servers > 0 ? counted(counts.servers, 'ctx.home.servers.one', 'ctx.home.servers.many', t) : null,
-    counts.skills > 0 ? counted(counts.skills, 'ctx.home.skills.one', 'ctx.home.skills.many', t) : null,
-    counts.files > 0 ? counted(counts.files, 'ctx.home.files.one', 'ctx.home.files.many', t) : null,
-    counts.hooks > 0 ? counted(counts.hooks, 'ctx.home.hooks.one', 'ctx.home.hooks.many', t) : null,
-  ].filter((x): x is string => x !== null);
-  return parts.length > 0 ? parts.join(' · ') : null;
 }
