@@ -17,10 +17,6 @@ const COMMANDS: &[GitCommand] = &[
     ("filter", |f, id| {
         crate::git::find::filter(&f.open(id)?, &["0".repeat(40)], &super::find::any(), None, &mut |_| true).map(drop)
     }),
-    ("changes", |f, id| {
-        let query = crate::git::views::ChangesQuery { text: "x".into(), case: false, regex: false };
-        crate::git::find::changes(&f.open(id)?, &["0".repeat(40)], &super::find::any(), &query, &mut |_| true).map(drop)
-    }),
     ("commit view", |f, id| read::commit_view(&f.open(id)?, &"0".repeat(40)).map(drop)),
     ("range view", |f, id| read::range_view(&f.open(id)?, &"0".repeat(40), &"0".repeat(40)).map(drop)),
     ("diff", |f, id| diff(f, id, &DiffSource::Unstaged { path: "src/lib.rs".into(), from: None }).map(drop)),

@@ -1,23 +1,13 @@
 // A checkout's Find: what its graph is filtered by (`find.ts`) and the branches in Solo or hidden,
 // until they are cleared or the app starts again; the commits the conditions keep, read again when
 // they or the tips change; each author's commits and the whole history's as the bars of a
-// histogram; the look into what commits changed, which runs on Enter, says how far it got and stops
-// on Stop; whether its strip over the graph shows: once it was opened, and while anything filters,
-// so what filters is always in sight; it goes with all of that at once. Under Only matches, the
-// runs of hidden commits that were shown again. Only Only matches is kept, for every checkout
-// (`GitStorage`).
+// histogram; whether its strip over the graph shows: once it was opened, and while anything
+// filters, so what filters is always in sight; it goes with all of that at once. Under Only
+// matches, the runs of hidden commits that were shown again. Only Only matches is kept, for every
+// checkout (`GitStorage`).
 
 import { untrack } from 'svelte';
-import {
-  gitApi,
-  gitChannel,
-  type AuthorCount,
-  type ChangeHit,
-  type ChangesChunk,
-  type FilterChunk,
-  type GitApi,
-  type GitError,
-} from './api';
+import { gitApi, gitChannel, type AuthorCount, type FilterChunk, type GitApi, type GitError } from './api';
 import { errorOf } from './errors';
 import {
   authorKey,
@@ -36,20 +26,6 @@ import type { GitStorage } from './storage';
 export const BARS = 30;
 /** How long typing may pause before the commits are read again, ms. */
 export const WAIT_MS = 200;
-
-/** The look into what commits changed, as far as it got. */
-export interface ChangesSearch {
-  /** What was looked for. */
-  readonly text: string;
-  readonly running: boolean;
-  readonly done: number;
-  readonly total: number;
-  readonly hits: readonly ChangeHit[];
-  readonly stopped: boolean;
-  /** The history has more commits than are looked into. */
-  readonly more: boolean;
-  readonly error: GitError | null;
-}
 
 export interface FindDeps {
   api: GitApi;
@@ -81,7 +57,6 @@ export class FindState {
   opened = $state.raw<ReadonlySet<string>>(EMPTY);
   busy = $state(false);
   error = $state.raw<GitError | null>(null);
-  search = $state.raw<ChangesSearch | null>(null);
   /** Its text field is to take the focus (Ctrl+F); the strip takes it and says so. */
   wantsFocus = $state(false);
   /** The graph's way to the previous or the next commit that is kept; set while it shows. */
@@ -91,12 +66,7 @@ export class FindState {
   readonly #deps: FindDeps;
   #asked = '';
   #read = 0;
-  #searchRead = 0;
   #timer: ReturnType<typeof setTimeout> | null = null;
-  #tips: readonly string[] = [];
-  /** Every author a read counted, by key: the counts follow the text, the words typed do not. */
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- read when words are typed, never shown
-  readonly #everyone = new Map<string, AuthorCount>();
 
   constructor(repo: string, deps: Pick<FindDeps, 'storage'> & Partial<FindDeps>) {
     this.#repo = repo;
@@ -112,16 +82,9 @@ export class FindState {
 
   set conditions(next: Conditions) {
     if (next === this.#conditions) return;
-    const before = this.#conditions;
     this.#conditions = next;
     // Other conditions hide other runs.
     this.opened = EMPTY;
-    // Found in the changes under other conditions is not what these find.
-    if (
-      this.search &&
-      (before.text !== next.text || before.changes !== next.changes || !sameStructure(before, next))
-    )
-      this.#dropSearch();
   }
 
   /** The conditions with some others. */
@@ -155,36 +118,27 @@ export class FindState {
     this.#deps.storage.setFindHide(on);
   }
 
-  /** Some condition filters the graph, or a look into the changes was made. */
+  /** Some condition filters the graph. */
   get active(): boolean {
-    return filters(this.#conditions) || this.search !== null;
+    return filters(this.#conditions);
   }
 
-  /** Something filters, the branches in Solo or hidden too, or a text waits to be looked for. */
+  /** Something filters, the branches in Solo or hidden too. */
   get filtering(): boolean {
-    return this.active || this.#focus !== null || this.#conditions.text.trim() !== '';
+    return this.active || this.#focus !== null;
   }
 
   /** The commits that are lit; null: no filter of Find (Solo aside). */
   readonly lit: ReadonlySet<string> | null = $derived.by(() => {
-    const { search } = this;
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- made again with what it is of
-    if (search) return new Set(search.hits.map((h) => h.id));
     if (!filters(this.#conditions)) return null;
     return this.matched ?? EMPTY;
   });
 
   /** Each lit commit's place among them, from 1, newest first. */
   readonly #places: ReadonlyMap<string, number> = $derived.by(() => {
-    const ids = this.search ? this.search.hits.map((h) => h.id) : this.order;
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- made again with what it is of
-    return new Map(ids.map((id, i) => [id, i + 1]));
+    return new Map(this.order.map((id, i) => [id, i + 1]));
   });
-
-  /** Every author a read of this run counted, for the words typed (`author:kim`). */
-  get everyone(): readonly AuthorCount[] {
-    return [...this.#everyone.values()];
-  }
 
   /** A commit's place among those lit, from 1; 0: it is not one of them. */
   placeOf(id: string): number {
@@ -205,8 +159,6 @@ export class FindState {
 
   /** Every condition and the branches' focus go; the strip stays. */
   clear(): void {
-    this.stopChanges();
-    this.#dropSearch();
     this.conditions = NO_CONDITIONS;
     this.focus = null;
   }
@@ -241,16 +193,9 @@ export class FindState {
     this.open(false);
   }
 
-  /** Filter by this file, or its folder (`dir/`). */
-  byPath(path: string): void {
-    const { paths } = this.#conditions;
-    if (!paths.includes(path)) this.set({ paths: [...paths, path] });
-    this.open(false);
-  }
-
   /** Search commits for what was typed elsewhere: the text, in the messages, hashes and authors. */
   searchText(text: string): void {
-    this.set({ text, changes: false });
+    this.set({ text });
     this.open();
   }
 
@@ -270,7 +215,6 @@ export class FindState {
     const conditions = this.#conditions;
     const open = this.shown;
     untrack(() => {
-      this.#tips = tips;
       const wanted = filters(conditions);
       if (!wanted && !open) {
         if (this.#timer !== null) clearTimeout(this.#timer);
@@ -322,7 +266,6 @@ export class FindState {
         this.total = r.data.total;
         this.more = r.data.more;
         this.authors = r.data.authors;
-        for (const author of r.data.authors) this.#everyone.set(author.key, author);
         this.bars = { counts: r.data.days, days: Math.max(1, r.data.barDays) };
         this.error = null;
       } else if (r.error.code !== 'cancelled') {
@@ -339,88 +282,10 @@ export class FindState {
     }
   }
 
-  // ---- The look into changes ----
-
-  /** Looks into what the commits the other conditions keep changed, for the text (Enter). */
-  async searchChanges(): Promise<void> {
-    const c = this.#conditions;
-    const text = c.text.trim();
-    if (!c.changes || text === '') return;
-    const read = ++this.#searchRead;
-    this.search = {
-      text,
-      running: true,
-      done: 0,
-      total: 0,
-      hits: [],
-      stopped: false,
-      more: false,
-      error: null,
-    };
-    const channel = this.#deps.channel<ChangesChunk>();
-    channel.onmessage = (chunk) => {
-      const now = this.search;
-      if (read !== this.#searchRead || !now) return;
-      this.search = { ...now, done: chunk.done, total: chunk.total, hits: [...now.hits, ...chunk.hits] };
-    };
-    try {
-      const r = await this.#deps.api.gitSearchChanges(
-        this.#repo,
-        [...this.#tips],
-        filterOf(c, Date.now()),
-        { text, case: c.cased, regex: c.regex },
-        channel,
-      );
-      const now = this.search;
-      if (read !== this.#searchRead || !now) return;
-      if (r.status === 'ok')
-        this.search = {
-          ...now,
-          running: false,
-          done: r.data.done,
-          total: r.data.total,
-          stopped: r.data.stopped,
-          more: r.data.more,
-        };
-      else
-        this.search = {
-          ...now,
-          running: false,
-          stopped: true,
-          error: r.error.code === 'cancelled' ? null : r.error,
-        };
-    } catch (e) {
-      const now = this.search;
-      if (read === this.#searchRead && now) this.search = { ...now, running: false, error: errorOf(e) };
-    }
-  }
-
-  /** Stop: what was found so far stays. */
-  stopChanges(): void {
-    if (this.search?.running) void this.#deps.api.gitSearchStop(this.#repo).catch(() => undefined);
-  }
-
-  #dropSearch(): void {
-    if (!this.search) return;
-    this.stopChanges();
-    this.#searchRead++;
-    this.search = null;
-  }
-
   /** The checkout is not listed any more. */
   stop(): void {
     if (this.#timer !== null) clearTimeout(this.#timer);
     this.#timer = null;
     this.#read++;
-    this.stopChanges();
   }
-}
-
-function sameStructure(a: Conditions, b: Conditions): boolean {
-  return (
-    a.cased === b.cased &&
-    a.regex === b.regex &&
-    a.merges === b.merges &&
-    JSON.stringify([a.when, a.authors, a.paths]) === JSON.stringify([b.when, b.authors, b.paths])
-  );
 }

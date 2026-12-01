@@ -5,9 +5,10 @@
   // address of it), a merge as a hollow ring of its line's colour, a stash as a box, the uncommitted
   // changes as a dashed ring. The marks stand on the lines with no gap, so a line between two commits
   // is seen whole; the selected row's mark has a ring of the text's colour, parted from it by the row's
-  // ground. Lanes wider than the column move with the column's scroll (`--graph-x`). Under Solo or Hide
-  // a faint row's mark and the lines from faint commits are drawn faint; the mark keeps a disc of the
-  // ground under it, so no line shows through.
+  // ground. Lanes wider than the column move with the column's scroll (`--graph-x`). A faint row's mark
+  // is drawn faint, and so are the lines it is told of: under Solo or Hide those from faint commits,
+  // under Find every line of a faint row; the mark keeps a disc of the ground under it, so no line
+  // shows through.
   import { IdentityPicture, Tip } from '$lib/components/ui';
   import { Archive } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
@@ -41,9 +42,9 @@
     work?: boolean;
     /** The row is selected: its mark has a ring. */
     selected?: boolean;
-    /** Its commit is faint (Solo, Hide): its mark is. */
+    /** Its commit is faint (Solo, Hide, Find): its mark is. */
     faint?: boolean;
-    /** The pieces drawn faint: those of lines from faint commits. */
+    /** The pieces drawn faint. */
     faintPieces?: ReadonlySet<Piece>;
   }
 

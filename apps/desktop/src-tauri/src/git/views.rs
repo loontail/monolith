@@ -521,15 +521,6 @@ pub struct GraphEnd {
 
 // ---- Finding and filtering ----
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub enum MergesFilter {
-    #[default]
-    All,
-    Only,
-    Without,
-}
-
 /// Where a filter's text is looked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -542,8 +533,7 @@ pub struct TextIn {
     pub authors: bool,
 }
 
-/// The commits a filter of the graph keeps: each condition that is given, and of the authors and
-/// paths any.
+/// The commits a filter of the graph keeps: each condition that is given, and of the authors any.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphFilter {
@@ -559,9 +549,6 @@ pub struct GraphFilter {
     /// Author time: from, and before.
     pub since: Option<Timestamp>,
     pub until: Option<Timestamp>,
-    /// Files, folders or masks (`*`, `?`, `[`) from the top level, `/` between names.
-    pub paths: Vec<String>,
-    pub merges: MergesFilter,
 }
 
 /// The bars of the When histogram: `count` of them over the whole history, the last one ending at
@@ -606,56 +593,6 @@ pub struct FilterEnd {
     pub days: Vec<u32>,
     /// The days each bar holds.
     pub bar_days: u32,
-}
-
-/// What is looked for in what commits changed.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct ChangesQuery {
-    pub text: String,
-    pub case: bool,
-    /// A pattern a changed line matches (`-G`); else a text whose count changed (`-S`).
-    pub regex: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct ChangeLine {
-    pub path: String,
-    /// Added; else taken away.
-    pub added: bool,
-    pub text: String,
-}
-
-/// A commit whose changes hold the text, with a few of the lines that do.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct ChangeHit {
-    pub id: Oid,
-    pub lines: Vec<ChangeLine>,
-    /// Further lines that hold it.
-    pub more: u32,
-}
-
-/// How far the look into changes got, and what it found since the last chunk.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct ChangesChunk {
-    pub done: u32,
-    pub total: u32,
-    pub hits: Vec<ChangeHit>,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, specta::Type)]
-#[serde(rename_all = "camelCase")]
-pub struct ChangesEnd {
-    pub done: u32,
-    pub total: u32,
-    pub found: u32,
-    /// The history has more commits than are looked into.
-    pub more: bool,
-    /// Stop ended it.
-    pub stopped: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]

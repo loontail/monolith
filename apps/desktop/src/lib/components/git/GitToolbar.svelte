@@ -1,15 +1,14 @@
 <script lang="ts">
   // The Git tab's toolbar: over the refs the repository (or the worktree) it shows, where there is a
-  // choice; the branches are the refs' own. The tools centred over the graph, Find last (Filtered,
-  // with how many kinds of condition, while it filters), nothing over the commit column; as wide as
-  // the tab gives them.
+  // choice; the branches are the refs' own. The tools centred over the graph, Find last (pressed while
+  // its strip shows, how many kinds of condition filter at its icon; its name and width stay, so
+  // nothing moves), nothing over the commit column; as wide as the tab gives them.
   import { Divider, fullText, Pressable } from '$lib/components/ui';
   import {
     ArrowDownToLine,
     ArrowUpFromLine,
     Branch,
     ChevronDown,
-    ListFilter,
     Pop,
     Redo2,
     RotateCw,
@@ -121,10 +120,8 @@
     else void repo.pop();
   }
 
-  /** Kinds of condition Find filters by, the branches' focus and a look into the changes among them. */
-  let filtered = $derived(
-    repo ? kindsOf(repo.find.conditions) + (repo.focus ? 1 : 0) + (repo.find.search ? 1 : 0) : 0,
-  );
+  /** Kinds of condition Find filters by, the branches' focus among them. */
+  let filtered = $derived(repo ? kindsOf(repo.find.conditions) + (repo.focus ? 1 : 0) : 0);
 
   function toggleFind() {
     if (!repo) return;
@@ -237,12 +234,10 @@
       <Divider vertical />
       <ToolButton
         id="find"
-        icon={filtered > 0 ? ListFilter : Search}
-        label={t(filtered > 0 ? 'git.find.filtered' : 'git.find.tool')}
+        icon={Search}
+        label={t('git.find.tool')}
         tip={filtered > 0
-          ? t('git.find.filteredTip', {
-              what: summaryOf(repo.find.conditions, repo.focus, repo.find.search !== null),
-            })
+          ? t('git.find.filteredTip', { what: summaryOf(repo.find.conditions, repo.focus) })
           : t('git.find.toolTip')}
         keys={['Ctrl', 'F']}
         on={repo.find.shown}

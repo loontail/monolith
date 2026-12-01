@@ -1,9 +1,10 @@
 // Solo and Hide of branches in the graph. Nothing moves and nothing is read again: in Solo what the
-// picked branches do not reach is drawn faint, in Hide what only the hidden branches reach. A
-// branch is named as its row of the refs is (`local main`, `remote origin/main`); a local branch
-// brings its upstream along where that stands at another commit (one pill, two tips). The faint
-// rows' lines are found the same way for Find (`faintOf`), whose filter starts where the focus
-// says (`scopeOf`). Pure.
+// picked branches do not reach is drawn faint, in Hide what only the hidden branches reach; a lit
+// branch's line stays lit through the faint rows of others. A branch is named as its row of the
+// refs is (`local main`, `remote origin/main`); a local branch brings its upstream along where that
+// stands at another commit (one pill, two tips). The faint rows' lines are found the same way for
+// Find (`faintOf`), whose faint rows are faint whole, and whose filter starts where the focus says
+// (`scopeOf`). Pure.
 
 import type { LocalRef, Tip } from './api';
 import type { CellRow, Piece } from './graph/layout';
@@ -158,13 +159,16 @@ export function dimmedOf(
 
 /**
  * The rows `faint` says are faint (by their commit), and the pieces of the lines from them; `work`:
- * the row of the uncommitted changes is faint, `head` the commit its line goes to.
+ * the row of the uncommitted changes is faint, `head` the commit its line goes to. `whole`: a faint
+ * row's every piece is faint, the lines from lit commits that pass it or end in it too; a lit row
+ * draws them as ever.
  */
 export function faintOf(
   rows: FocusRows,
   faint: (commit: FocusRows['commits'][number]) => boolean,
   work: boolean,
   head: string | null,
+  whole = false,
 ): { rows: Set<string>; pieces: Set<Piece> } {
   const dim = new Set<string>();
   const pieces = new Set<Piece>();
@@ -176,7 +180,7 @@ export function faintOf(
     const next: boolean[] = [];
     for (const piece of rows.cells[i]?.pieces ?? []) {
       const own = piece.kind === 'out' ? off : (lanes[piece.from] ?? off);
-      if (own) pieces.add(piece);
+      if (own || (whole && off)) pieces.add(piece);
       // A line that joins another on its way to the same parent: lit where either is.
       if (piece.kind !== 'into') next[piece.to] = (next[piece.to] ?? true) && own;
     }

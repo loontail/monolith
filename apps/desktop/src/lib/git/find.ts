@@ -1,9 +1,8 @@
 // What Find in the Git tab filters a repository's graph by: the text (in the messages, the hashes
-// and the authors, or in what the commits changed), the time, the authors, the paths and the
-// merges; how they become the core's filter; the marks of the found words; the bars of the time
-// histogram; and the words that can be typed for them (`author:kim since:7d`). Conditions of
-// different kinds hold together, several values of one kind any of them. The branches are Solo
-// (`solo.ts`), beside. Days are the user's local ones. Pure.
+// and the authors, as it is typed), the time and the authors; how they become the core's filter;
+// the marks of the found words; the bars of the time histogram. Conditions of different kinds hold
+// together, several authors any of them. The branches are Solo (`solo.ts`), beside. Days are the
+// user's local ones. Pure.
 
 import type { GraphFilter } from './api';
 
@@ -18,8 +17,6 @@ export type When =
   | { readonly kind: 'range'; readonly from: number | null; readonly to: number | null }
   | { readonly kind: 'tag'; readonly name: string; readonly at: number };
 
-export type Merges = 'all' | 'only' | 'without';
-
 /** An author as a filter names them (`key`: the address in lower case), and what is shown. */
 export interface FindAuthor {
   readonly key: string;
@@ -29,26 +26,19 @@ export interface FindAuthor {
 export interface Conditions {
   /** Looked for in the messages, the hashes and the authors. */
   readonly text: string;
-  /** The text is looked for in what the commits changed instead: slow, on Enter. */
-  readonly changes: boolean;
   /** Letter case counts. */
   readonly cased: boolean;
   readonly regex: boolean;
   readonly when: When;
   readonly authors: readonly FindAuthor[];
-  readonly paths: readonly string[];
-  readonly merges: Merges;
 }
 
 export const NO_CONDITIONS: Conditions = {
   text: '',
-  changes: false,
   cased: false,
   regex: false,
   when: { kind: 'any' },
   authors: [],
-  paths: [],
-  merges: 'all',
 };
 
 /** How a filter names an author: the address in lower case, or the name without one (as the core). */
@@ -89,43 +79,32 @@ export function rangeOf(when: When, now: number): { since: number | null; until:
   }
 }
 
-/** The text filters the graph now: the changes are looked into on Enter only. */
-const textCounts = (c: Conditions) => c.text.trim() !== '' && !c.changes;
-
 /** The kinds of condition that are given: the badge of the toolbar's Find counts them. */
 export function kindsOf(c: Conditions): number {
-  return [
-    textCounts(c),
-    c.when.kind !== 'any',
-    c.authors.length > 0,
-    c.paths.length > 0,
-    c.merges !== 'all',
-  ].filter(Boolean).length;
+  return [c.text.trim() !== '', c.when.kind !== 'any', c.authors.length > 0].filter(Boolean).length;
 }
 
-/** Some condition filters the graph (the text in the changes once it was looked for aside). */
+/** Some condition filters the graph. */
 export const filters = (c: Conditions) => kindsOf(c) > 0;
 
-/** The core's filter of the conditions; in the changes its text is not one. */
+/** The core's filter of the conditions. */
 export function filterOf(c: Conditions, now: number): GraphFilter {
   const { since, until } = rangeOf(c.when, now);
   return {
-    text: textCounts(c) ? c.text.trim() : '',
+    text: c.text.trim(),
     lookIn: { messages: true, hashes: true, authors: true },
     case: c.cased,
     regex: c.regex,
     authors: c.authors.map((a) => a.key),
     since,
     until,
-    paths: [...c.paths],
-    merges: c.merges,
   };
 }
 
 /** The places of the text in a subject, to mark: plain, or a pattern's matches; [] when none. */
 export function marksOf(subject: string, c: Conditions): readonly (readonly [number, number])[] {
   const text = c.text.trim();
-  if (text === '' || c.changes) return [];
+  if (text === '') return [];
   let re: RegExp;
   try {
     re = c.regex
@@ -155,94 +134,12 @@ export function piecesOf(subject: string, marks: readonly (readonly [number, num
   return out;
 }
 
-// ---- Words that can be typed ----
-
-/** What typed words set; the rest of the text stays the text. */
-export interface Taken {
-  readonly text: string;
-  readonly set: Partial<Conditions>;
-  /** `branch:` names, for Solo. */
-  readonly branches: readonly string[];
-}
-
-/** `7d`, `7 days`, `2w`, `today`, `yesterday`, a date `2026-11-01`: the start of that day; null. */
-export function dayIn(word: string, now: number): number | null {
-  const w = word.trim().toLowerCase();
-  if (w === 'today') return dayOf(now);
-  if (w === 'yesterday') return daysAfter(now, -1);
-  const span = /^(\d{1,4})\s*(d|days?|w|weeks?|m|months?)$/u.exec(w);
-  if (span) {
-    const n = Number(span[1]);
-    const unit = span[2]?.[0] === 'w' ? 7 : span[2]?.[0] === 'm' ? 30 : 1;
-    return daysAfter(now, 1 - n * unit);
-  }
-  const date = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(w);
-  if (date) {
-    const at = new Date(Number(date[1]), Number(date[2]) - 1, Number(date[3])).getTime();
-    return Number.isNaN(at) ? null : at;
-  }
-  return null;
-}
-
-/**
- * Takes the words `author:`, `since:`, `until:`, `path:`, `branch:`, `merges:` and `in:changes`
- * out of a text: each that is followed by a space, or every one with `all` (Enter). An author is
- * named as it was typed until the counts name them (`authors`).
- */
-export function takeWords(
-  text: string,
-  c: Conditions,
-  now: number,
-  all: boolean,
-  authors: readonly { key: string; name: string; email: string }[] = [],
-): Taken | null {
-  const set: { -readonly [K in keyof Conditions]?: Conditions[K] } = {};
-  const branches: string[] = [];
-  let since: number | null = c.when.kind === 'range' ? c.when.from : null;
-  let until: number | null = c.when.kind === 'range' ? c.when.to : null;
-  let took = false;
-  const rest = text.replace(
-    /(^|\s)(author|since|until|path|branch|merges|in):("[^"]*"|\S+)(?=\s|$)/giu,
-    (whole, lead: string, name: string, raw: string, at: number) => {
-      const end = at + whole.length;
-      if (!all && end >= text.length) return whole;
-      const value = raw.replace(/^"|"$/gu, '').trim();
-      const kind = name.toLowerCase();
-      if (value === '') return whole;
-      if (kind === 'author') {
-        const v = value.toLowerCase();
-        const known =
-          authors.find((a) => a.key === v || a.email.toLowerCase() === v) ??
-          authors.find((a) => a.name.toLowerCase() === v) ??
-          authors.find((a) => a.name.toLowerCase().includes(v) || a.email.toLowerCase().includes(v));
-        const author = known ? { key: known.key, name: known.name } : { key: v, name: value };
-        const list = set.authors ?? c.authors;
-        set.authors = list.some((a) => a.key === author.key) ? list : [...list, author];
-      } else if (kind === 'since' || kind === 'until') {
-        const day = dayIn(value, now);
-        if (day === null) return whole;
-        if (kind === 'since') since = day;
-        else until = day;
-        set.when = { kind: 'range', from: since, to: until };
-      } else if (kind === 'path') {
-        const list = set.paths ?? c.paths;
-        set.paths = list.includes(value) ? list : [...list, value];
-      } else if (kind === 'branch') branches.push(value);
-      else if (kind === 'merges') {
-        const v = value.toLowerCase();
-        if (v === 'only' || v === 'without' || v === 'all') set.merges = v;
-        else if (v === 'no' || v === 'none') set.merges = 'without';
-        else return whole;
-      } else if (kind === 'in') {
-        if (value.toLowerCase() !== 'changes') return whole;
-        set.changes = true;
-      }
-      took = true;
-      return lead;
-    },
-  );
-  if (!took) return null;
-  return { text: rest.replace(/\s{2,}/gu, ' ').trimStart(), set, branches };
+/** The start of the local day a date field gives (`2026-11-01`); null for anything else. */
+export function dayIn(text: string): number | null {
+  const date = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(text.trim());
+  if (!date) return null;
+  const at = new Date(Number(date[1]), Number(date[2]) - 1, Number(date[3])).getTime();
+  return Number.isNaN(at) ? null : at;
 }
 
 /** Whether `when` is the range of one day, and which. */

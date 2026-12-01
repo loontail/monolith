@@ -6,8 +6,7 @@
 //! - [`registry`]: a project's repositories and their ids for this run. Every command takes an
 //!   id, never a path, and asks the workspace guard again.
 //! - [`read`]: what the views show. No read changes the git folder, reaches the network or runs
-//!   a program the repository names. [`find`]: the commits a filter of the graph keeps, and the
-//!   look into what commits changed.
+//!   a program the repository names. [`find`]: the commits a filter of the graph keeps.
 //! - [`ops`]: operations, as data, on the user's click (hard constraint 4).
 //! - [`folders`]: making a folder a repository, trusting one of another Windows user.
 //! - [`prompts`]: what SSH asks the user for an operation the user started (the Prompt dialog).

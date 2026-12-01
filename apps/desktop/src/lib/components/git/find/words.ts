@@ -65,15 +65,12 @@ export function branchWords(focus: Focus): string {
 }
 
 /** "Kim · Last 7 days": every condition that is given, the branches' focus too. */
-export function summaryOf(c: Conditions, focus: Focus | null, changes: boolean): string {
+export function summaryOf(c: Conditions, focus: Focus | null): string {
   const parts: string[] = [];
   const text = visibleText(c.text.trim());
-  if (text !== '' && c.changes && changes) parts.push(t('git.find.inChanges', { text }));
-  else if (text !== '' && !c.changes) parts.push(t('git.find.quoted', { text }));
+  if (text !== '') parts.push(t('git.find.quoted', { text }));
   if (c.authors.length > 0) parts.push(c.authors.map((a) => visibleText(a.name)).join(', '));
   if (c.when.kind !== 'any') parts.push(whenWords(c.when));
-  if (c.paths.length > 0) parts.push(namesWords(c.paths));
-  if (c.merges !== 'all') parts.push(t(c.merges === 'only' ? 'git.find.onlyMerges' : 'git.find.noMerges'));
   if (focus) {
     const names = focus.names.map((n) => visibleText(branch(n))).join(', ');
     parts.push(t(focus.mode === 'solo' ? 'git.find.solo' : 'git.find.hiddenBranches', { names }));
@@ -86,11 +83,10 @@ export function summaryOf(c: Conditions, focus: Focus | null, changes: boolean):
  * matches"; "Reading…"; empty when Find filters nothing.
  */
 export function countWords(find: FindState, selected: string | null): string {
-  const { search } = find;
   if (find.lit === null) return '';
-  if (!search && find.matched === null) return t('git.find.reading');
-  const n = search ? search.hits.length : find.count;
-  if (n === 0) return search?.running ? '' : t('git.find.none');
+  if (find.matched === null) return t('git.find.reading');
+  const n = find.count;
+  if (n === 0) return t('git.find.none');
   const at = selected === null ? 0 : find.placeOf(selected);
   return at > 0
     ? t('git.find.count', { n: figure(at), total: figure(n) })

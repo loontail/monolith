@@ -3,8 +3,9 @@
 // block scroll with the files; a branch here and on a remote is one pill, which under the pointer
 // shows the names at its commit whole, each a pill that acts on its name; a worktree's pill has the
 // chats in it beside it; an author stands on the lane, as their picture from the connected host or
-// their letters; Solo is Find's Branch chip; under Only matches the uncommitted changes stay and a
-// run of hidden commits opens.
+// their letters; Solo is Find's Branch chip; the toolbar's Find keeps its name while Find filters; a
+// row Find does not keep is faint whole, its lines too; under Only matches the uncommitted changes
+// stay and a run of hidden commits opens.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -26,6 +27,7 @@ import RefsOf from './RefsColumn.svelte';
 import PaneOf from './WorkingPane.svelte';
 import UpstreamOf from './dialogs/UpstreamDialog.svelte';
 import StripOf from './find/FindStrip.svelte';
+import ToolbarOf from './GitToolbar.svelte';
 
 type View = Component<Record<string, unknown>>;
 const GraphRow = RowOf as unknown as View;
@@ -34,6 +36,7 @@ const RefsColumn = RefsOf as unknown as View;
 const WorkingPane = PaneOf as unknown as View;
 const UpstreamDialog = UpstreamOf as unknown as View;
 const FindStrip = StripOf as unknown as View;
+const GitToolbar = ToolbarOf as unknown as View;
 
 let repo: RepoState;
 
@@ -707,6 +710,63 @@ describe('Solo of a branch', () => {
     expect(repo.focus).toBeNull();
     expect(all('[data-find-chip="branch"][data-find-set]')).toHaveLength(0);
     expect(all('[data-git-faint]')).toHaveLength(0);
+  });
+});
+
+describe("the toolbar's Find", () => {
+  it('keeps its name while Find filters, pressed, the count at its icon', async () => {
+    await repo.needRefs();
+    const find = repo.find;
+    onTestFinished(() => find.close());
+    show(GitToolbar, { projectId: ATLAS, repo });
+    await settle();
+    const tool = () => $('[data-git-tool="find"]');
+    const icon = () => tool().querySelector('svg')?.getAttribute('class');
+    const before = icon();
+    expect([tool().getAttribute('aria-label'), all('[data-git-tool-badge]').length]).toEqual(['Find', 0]);
+    find.byAuthor('Kim', 'k.kim@work.example');
+    find.set({ when: { kind: 'today' } });
+    await settle();
+    expect(tool().getAttribute('aria-label')).toBe('Find');
+    expect(icon()).toBe(before);
+    expect(tool().getAttribute('aria-pressed')).toBe('true');
+    expect($('[data-git-tool-badge]').textContent?.trim()).toBe('2');
+  });
+});
+
+describe("Find's faint rows", () => {
+  it('are faint whole, the lines of kept commits through them too, under Only matches as well', async () => {
+    await repo.needRefs();
+    const stop = repo.look('tab');
+    onTestFinished(stop);
+    const find = repo.find;
+    onTestFinished(() => {
+      find.hide = false;
+      find.close();
+    });
+    show(GraphView, { projectId: ATLAS, repo, visible: true });
+    await settle();
+    find.byAuthor('Kim', 'k.kim@work.example');
+    const refs = repo.refs;
+    if (!refs) throw new Error('no refs');
+    find.follow(scopeOf(null, refs.tips, refs.locals, repo.graph.head));
+    for (let i = 0; i < 20 && find.matched === null; i++) await settle();
+    await settle();
+    const lines = (faint: boolean) =>
+      all(
+        `[data-git-rows] [data-git-row]${faint ? '[data-git-faint]' : ':not([data-git-faint])'} [data-git-lanes] path`,
+      );
+    const lit = (paths: HTMLElement[]) => paths.filter((p) => !p.classList.contains('faint'));
+    expect(lines(true).length).toBeGreaterThan(0);
+    expect(lit(lines(true))).toEqual([]);
+    expect(lit(lines(false)).length).toBeGreaterThan(0);
+    // A run shown again under Only matches is faint whole too.
+    find.hide = true;
+    await settle();
+    all('[data-git-gap]')[0]?.click();
+    await settle();
+    expect(lines(true).length).toBeGreaterThan(0);
+    expect(lit(lines(true))).toEqual([]);
   });
 });
 

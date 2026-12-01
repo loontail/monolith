@@ -103,6 +103,21 @@ describe('Solo and Hide of branches', () => {
     expect(m1.map((p) => off.pieces.has(p))).toEqual([true, false, true]);
   });
 
+  it('makes a faint row faint whole where asked, and draws a lit row as ever', () => {
+    const graph = rows();
+    const off = faintOf(graph, (c) => c.id !== 'f1' && c.id !== 'f2', true, 'm3', true);
+    const drawn = (i: number) =>
+      (graph.cells[i]?.pieces ?? []).map(
+        (p) => `${p.kind} ${p.from}>${p.to} ${off.pieces.has(p) ? 'faint' : 'lit'}`,
+      );
+    // The stash and m1 are faint: the branch's line from the lit f2 past the stash, and from the lit
+    // f1 into m1, are faint there too.
+    expect(drawn(2)).toEqual(['through 0>0 faint', 'through 1>1 faint', 'out 2>2 faint']);
+    expect(drawn(5)).toEqual(['into 0>0 faint', 'into 1>0 faint', 'out 0>0 faint']);
+    // f1 is lit: the branch's line comes into it lit, main's from the faint m2 passes faint.
+    expect(drawn(4)).toEqual(['through 0>0 faint', 'into 1>1 lit', 'out 1>1 lit']);
+  });
+
   it('has Find start where the focus says', () => {
     expect(scopeOf(null, TIPS, LOCALS, 'm3').sort()).toEqual(['f1', 'f2', 'm3']);
     expect(scopeOf({ mode: 'solo', names: ['local fix'] }, TIPS, LOCALS, 'm3').sort()).toEqual(['f1', 'f2']);

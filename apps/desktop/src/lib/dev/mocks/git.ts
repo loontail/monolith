@@ -46,7 +46,7 @@ import { fakeGitApi, ok, refused } from '$lib/git/fake';
 import { filesOf } from '$lib/git/picks';
 import type { ProjectRepo } from '$lib/git-profiles/contract';
 import { MockFiles } from './gitFiles';
-import { changesOf, filterCommits, keepsAll } from './gitFind';
+import { filterCommits, keepsAll } from './gitFind';
 import { ATLAS, BILLING } from './reference';
 import { wait, type MockArea } from './registry';
 import type { MockWorld } from './world';
@@ -760,8 +760,6 @@ class MockGit {
   #asking = new Map<number, (answer: string | null) => void>();
   #prompt = 0;
   #outputs = new Map<number, string>();
-  /** The look into changes running in each repository: Stop sets `stopped`. */
-  #searches = new Map<string, { stopped: boolean }>();
 
   constructor(world: MockWorld) {
     this.#world = world;
@@ -1971,46 +1969,6 @@ class MockGit {
         if (found.ids.length > 0 && !keepsAll(filter)) channel.onmessage({ ids: found.ids });
         return ok(found.end);
       },
-      gitSearchChanges: async (id, tips, filter, query, channel) => {
-        const repo = this.find(id);
-        if (!repo) return refused('repoUnknown');
-        const c = repo.content;
-        const wanted = this.#reach(c, tips);
-        const kept = filterCommits(
-          c.commits.filter((x) => wanted.has(x.id)),
-          { ...filter, text: '' },
-          null,
-        );
-        if ('error' in kept) return refused('invalid', kept.error);
-        const commits = c.commits.filter((x) => kept.ids.includes(x.id));
-        const search = { stopped: false };
-        const older = this.#searches.get(id);
-        if (older) older.stopped = true;
-        this.#searches.set(id, search);
-        const total = commits.length;
-        channel.onmessage({ done: 0, total, hits: [] });
-        const BATCH = 4;
-        let done = 0;
-        let found = 0;
-        for (let at = 0; at < total; at += BATCH) {
-          await wait(250);
-          if (search.stopped) break;
-          const batch = commits.slice(at, at + BATCH);
-          const hits = changesOf(batch, query);
-          done += batch.length;
-          found += hits.length;
-          channel.onmessage({ done, total, hits });
-          // Held where it is for a picture of it running.
-          if (this.#world.flags.has('git-search-slow') && done >= total / 3)
-            await new Promise<void>(() => {});
-        }
-        return ok({ done, total, found, more: false, stopped: search.stopped });
-      },
-      gitSearchStop: async (id) => {
-        const search = this.#searches.get(id);
-        if (search) search.stopped = true;
-        return ok(null);
-      },
       gitCommitView: async (id, commit) => {
         await wait(25);
         const repo = this.find(id);
@@ -2270,7 +2228,6 @@ export const git: MockArea = {
     'git-graph-load': 'the history is on its way',
     'git-graph-failed': 'the history cannot be read',
     'git-filter-slow': 'Find’s filter of the commits does not answer',
-    'git-search-slow': 'the look into the changes stops a third of the way and stays there',
     'git-blame-slow': 'Blame’s answer takes 3 s, as git’s on a file of a long history',
     'git-big': '20 000 commits',
     'git-lanes': 'an octopus merge of fourteen branches: more lanes than their column has room for',

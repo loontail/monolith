@@ -13,7 +13,6 @@ import {
   oneDay,
   piecesOf,
   rangeOf,
-  takeWords,
   type Conditions,
 } from './find';
 
@@ -23,20 +22,15 @@ const at = (month: number, day: number) => new Date(2026, month - 1, day).getTim
 const c = (more: Partial<Conditions> = {}): Conditions => ({ ...NO_CONDITIONS, ...more });
 
 describe('the conditions of Find', () => {
-  it('count the kinds that filter; the text in the changes not before it is looked for', () => {
+  it('count the kinds that filter', () => {
     expect(kindsOf(c())).toBe(0);
     expect(filters(c())).toBe(false);
     expect(kindsOf(c({ text: 'resize' }))).toBe(1);
-    expect(kindsOf(c({ text: 'resize', changes: true }))).toBe(0);
     expect(kindsOf(c({ text: '  ' }))).toBe(0);
-    const many = c({
-      text: 'x',
-      when: { kind: 'today' },
-      authors: [{ key: 'kim@x', name: 'Kim' }],
-      paths: ['crates/'],
-      merges: 'only',
-    });
-    expect(kindsOf(many)).toBe(5);
+    // Words that once meant conditions are text like any other.
+    expect(kindsOf(c({ text: 'author:kim in:changes' }))).toBe(1);
+    const many = c({ text: 'x', when: { kind: 'today' }, authors: [{ key: 'kim@x', name: 'Kim' }] });
+    expect(kindsOf(many)).toBe(3);
   });
 
   it('are local days', () => {
@@ -73,14 +67,7 @@ describe('the conditions of Find', () => {
   });
 
   it("become the core's filter", () => {
-    const filter = filterOf(
-      c({
-        text: ' resize ',
-        authors: [{ key: 'kim@x', name: 'Kim' }],
-        merges: 'without',
-      }),
-      NOW,
-    );
+    const filter = filterOf(c({ text: ' resize ', authors: [{ key: 'kim@x', name: 'Kim' }] }), NOW);
     expect(filter).toEqual({
       text: 'resize',
       lookIn: { messages: true, hashes: true, authors: true },
@@ -89,10 +76,8 @@ describe('the conditions of Find', () => {
       authors: ['kim@x'],
       since: null,
       until: null,
-      paths: [],
-      merges: 'without',
     });
-    expect(filterOf(c({ text: 'clamp(', changes: true }), NOW).text).toBe('');
+    expect(filterOf(c({ text: 'since:7d clamp(' }), NOW).text).toBe('since:7d clamp(');
   });
 
   it('mark the found words of a subject, plain or as a pattern', () => {
@@ -105,7 +90,6 @@ describe('the conditions of Find', () => {
     expect(marksOf(subject, c({ text: 'res?ize', regex: true, cased: true }))).toEqual([[15, 21]]);
     expect(marksOf(subject, c({ text: '(' }))).toEqual([]);
     expect(marksOf(subject, c({ text: '(', regex: true }))).toEqual([]);
-    expect(marksOf(subject, c({ text: 'resize', changes: true }))).toEqual([]);
     expect(piecesOf('a resize b', [[2, 8]])).toEqual([
       { text: 'a ', hit: false },
       { text: 'resize', hit: true },
@@ -113,37 +97,11 @@ describe('the conditions of Find', () => {
     ]);
   });
 
-  it('read days as they are typed', () => {
-    expect(dayIn('today', NOW)).toBe(at(11, 30));
-    expect(dayIn('yesterday', NOW)).toBe(at(11, 29));
-    expect(dayIn('7d', NOW)).toBe(at(11, 24));
-    expect(dayIn('2 weeks', NOW)).toBe(at(11, 17));
-    expect(dayIn('2026-11-01', NOW)).toBe(at(11, 1));
-    expect(dayIn('soon', NOW)).toBeNull();
-  });
-
-  it('take typed words out of the text, each once it is followed by a space', () => {
-    const authors = [{ key: 'kim@x', name: 'Kim Lee', email: 'kim@x' }];
-    expect(takeWords('author:kim', c(), NOW, false, authors)).toBeNull();
-    const kim = takeWords('author:kim resize', c(), NOW, false, authors);
-    expect(kim?.text).toBe('resize');
-    expect(kim?.set.authors).toEqual([{ key: 'kim@x', name: 'Kim Lee' }]);
-    const all = takeWords(
-      'since:7d until:2026-11-29 path:crates/pty/ merges:only in:changes branch:main clamp(',
-      c(),
-      NOW,
-      true,
-    );
-    expect(all?.text).toBe('clamp(');
-    expect(all?.set).toMatchObject({
-      when: { kind: 'range', from: at(11, 24), to: at(11, 29) },
-      paths: ['crates/pty/'],
-      merges: 'only',
-      changes: true,
-    });
-    expect(all?.branches).toEqual(['main']);
-    // An author nobody counted is kept as typed; a word that means nothing stays in the text.
-    expect(takeWords('author:Ann ', c(), NOW, false)?.set.authors).toEqual([{ key: 'ann', name: 'Ann' }]);
-    expect(takeWords('since:soon x', c(), NOW, true)).toBeNull();
+  it('read the days of the date fields', () => {
+    expect(dayIn('2026-11-01')).toBe(at(11, 1));
+    expect(dayIn(' 2026-11-29 ')).toBe(at(11, 29));
+    expect(dayIn('7d')).toBeNull();
+    expect(dayIn('today')).toBeNull();
+    expect(dayIn('')).toBeNull();
   });
 });
