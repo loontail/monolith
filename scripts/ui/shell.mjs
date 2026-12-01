@@ -265,8 +265,8 @@ export const scenes = {
   'side-marks': mock('sidebar-states,unseen:m3', (page) => pause(page, 500)),
   // The rhythm of the side bar: more room between its blocks and its groups than inside them (4 over
   // the switcher, 10 under it, 14 over the list, 12 over a group's name after another group, 6 over
-  // Settings), a group's name nearer its rows than what is over it, and every chat's title where New
-  // chat's words stand, with a status or without.
+  // Settings), a group's name nearer its rows than what is over it, and every chat's title where its
+  // group's name starts, with a status or without (a status follows the title, before the account).
   'side-rhythm': checked('side-rhythm', 'ref,open:done', async (page) => {
     await pause(page, 900);
     const side = '[data-side-bar]';
@@ -322,10 +322,23 @@ export const scenes = {
       );
     const titles = await startOf('[data-chat-row] [data-chat-status]');
     same('New chat’s words', await startOf('[data-side-row="new"]'), [43]);
-    same('every chat’s title', titles, titles.map(() => 43));
+    same('the groups’ names', await startOf('[data-side-label]'), [18, 18]);
+    same('every chat’s title', titles, titles.map(() => 18));
     const marked = await page.locator(`${side} [data-chat-row][data-chat-mark]`).count();
     const plain = await page.locator(`${side} [data-chat-row]:not([data-chat-mark])`).count();
     if (marked === 0 || plain === 0) throw new Error(`${marked} titles with a status, ${plain} without`);
+    // A status stands after its title, in one column before the accounts.
+    const after = await page.locator(`${side} [data-chat-row][data-chat-mark]`).evaluateAll((all) =>
+      all.map((row) => {
+        const title = row.querySelector('[data-chat-title]')?.getBoundingClientRect();
+        const mark = row.querySelector('[data-mark]')?.getBoundingClientRect();
+        const account = row.querySelector('[data-account-avatar]')?.getBoundingClientRect();
+        return title && mark && account && title.right <= mark.left && mark.right <= account.left
+          ? Math.round(account.left - mark.left)
+          : null;
+      }),
+    );
+    same('each status between its title and its account', after, after.map(() => 22));
   }),
   // The switcher's list: the pinned projects, then the others by use, each once.
   'side-switch': mock('ref,open:done', async (page) => {

@@ -14,7 +14,7 @@
     StateMark,
     fullText,
   } from '$lib/components/ui';
-  import { FileSearch } from '$lib/components/ui/icons';
+  import { FileSearch, MessageSquare } from '$lib/components/ui/icons';
   import { accountLetter } from '$lib/accounts/names';
   import { chatMark, markText } from '$lib/attention/marks';
   import { minute } from '$lib/git/minute.svelte';
@@ -270,13 +270,13 @@
 
 {#snippet state(chat: SessionListItem)}
   {@const mark = chatMark(chat, sessions.get(chat.session.id), ui.unseen.has(chat.session.id))}
-  <!-- As on the chat's tile in the side bar. -->
-  <span class="grid w-4 place-items-center">
-    <StateMark
-      state={mark ? TILE_STATUS[mark] : 'none'}
-      label={mark ? markText(mark, chat, t, minute.now) : undefined}
-    />
-  </span>
+  <!-- As the chat's tab has it: its icon, as every row here has its own, and its status (as its
+       tile in the side bar says it) in the icon's place; no empty room at rest. -->
+  {#if mark}
+    <StateMark state={TILE_STATUS[mark]} label={markText(mark, chat, t, minute.now)} class="w-4" />
+  {:else}
+    <MessageSquare size={16} class="shrink-0" />
+  {/if}
 {/snippet}
 
 {#snippet more(to: SearchScope)}
