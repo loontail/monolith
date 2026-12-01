@@ -586,24 +586,27 @@ mod tests {
 
     #[test]
     fn worktree_chats_run_at_the_projects_place_and_ports_overlap() {
+        // The subfolder is stored with backslashes; the folder is this system's.
+        let base =
+            PathBuf::from(if cfg!(windows) { r"D:\dh\worktrees\abc\cedar-3f2" } else { "/dh/worktrees/abc/cedar-3f2" });
         let w = Worktree {
             id: WorktreeId::new("w1"),
             project_id: ProjectId::new("p1"),
-            path: PathBuf::from(r"D:\dh\worktrees\abc\cedar-3f2"),
+            path: base.clone(),
             branch: "monolith/cedar-3f2".into(),
             base: "main".into(),
             base_commit: None,
-            main_checkout: PathBuf::from(r"C:\src\repo"),
+            main_checkout: PathBuf::from(if cfg!(windows) { r"C:\src\repo" } else { "/src/repo" }),
             subdir: r"packages\app".into(),
             ports: Some(PortRange { start: 41000, count: 10 }),
             created_at: Timestamp(1),
             removed_at: None,
         };
-        assert_eq!(w.chat_dir(), PathBuf::from(r"D:\dh\worktrees\abc\cedar-3f2\packages\app"));
+        assert_eq!(w.chat_dir(), base.join("packages").join("app"));
         let top = Worktree { subdir: String::new(), ..w.clone() };
         assert_eq!(top.chat_dir(), top.path);
         let sneaky = Worktree { subdir: r"..\..\elsewhere".into(), ..w };
-        assert_eq!(sneaky.chat_dir(), PathBuf::from(r"D:\dh\worktrees\abc\cedar-3f2\elsewhere"));
+        assert_eq!(sneaky.chat_dir(), base.join("elsewhere"));
         let a = PortRange { start: 41000, count: 10 };
         assert_eq!(a.end(), 41009);
         assert!(a.overlaps(&PortRange { start: 41009, count: 10 }));
