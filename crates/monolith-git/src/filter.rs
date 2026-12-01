@@ -1,6 +1,6 @@
 //! Finding commits in a history, and keeping some of them in the graph: one pass of `log` over the
 //! commits the tips reach, each told apart here by the text of its message, its id or its author,
-//! by who wrote it and by when (author time, as the graph shows it). Conditions of different kinds
+//! by who wrote it and by when (commit time, as the graph shows it and orders by). Conditions of different kinds
 //! hold together, values of one kind any of them. The same pass counts each author's commits under
 //! the other conditions, and the commits of each day of the whole history under the others than
 //! time.
@@ -51,7 +51,7 @@ pub struct CommitFilter {
     pub text: Option<TextQuery>,
     /// Who wrote them, by [`author_key`]: any of them.
     pub authors: Vec<String>,
-    /// Author time, seconds since 1970: from, and before.
+    /// Commit time, seconds since 1970: from, and before.
     pub since: Option<i64>,
     pub until: Option<i64>,
 }
@@ -295,7 +295,8 @@ impl Git {
             return Ok(tally.read);
         }
         let body = tally.text.as_ref().is_some_and(|t| t.messages);
-        let format = if body { "--format=%H%x00%an%x00%ae%x00%at%x00%B" } else { "--format=%H%x00%an%x00%ae%x00%at" };
+        // Commit time, the time the graph's order goes by (a rebased commit's author time is older).
+        let format = if body { "--format=%H%x00%an%x00%ae%x00%ct%x00%B" } else { "--format=%H%x00%an%x00%ae%x00%ct" };
         let args = ["log", "-z", "--no-decorate", "--no-notes", format, "--ignore-missing", "--stdin"];
         let spec = self.read_spec(dir, &args).stdin(tips_input(tips)?).long().cancel(cancel);
         let mut fields = Fields::new(if body { 5 } else { 4 });
@@ -355,7 +356,13 @@ mod tests {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(&path, text).unwrap();
         git_ok(git, repo, &["add", "-A"]);
-        git_ok(git, repo, &["commit", "-q", &format!("--author={who}"), &format!("--date=@{at} +0000"), "-m", message]);
+        // Written and committed at `at`: the filter goes by commit time.
+        let dated = crate::testing::with_env(&[("GIT_COMMITTER_DATE", &format!("@{at} +0000"))]).unwrap();
+        git_ok(
+            &dated,
+            repo,
+            &["commit", "-q", &format!("--author={who}"), &format!("--date=@{at} +0000"), "-m", message],
+        );
         head(git, repo)
     }
 

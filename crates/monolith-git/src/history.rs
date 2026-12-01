@@ -85,7 +85,10 @@ pub struct HistoryCommit {
     pub parents: Vec<String>,
     pub author: String,
     pub email: String,
+    /// Author time: when it was written.
     pub at: i64,
+    /// Commit time: when it entered the history, the time the order goes by.
+    pub committed: i64,
     pub subject: String,
     /// The file's path in that commit.
     pub path: String,
@@ -409,7 +412,7 @@ impl Git {
             "--no-notes",
             "--no-ext-diff",
             "--no-textconv",
-            "--format=%x01%H%x00%P%x00%an%x00%ae%x00%at%x00%s%x00",
+            "--format=%x01%H%x00%P%x00%an%x00%ae%x00%at%x00%ct%x00%s%x00",
             &count,
             start,
             "--",
@@ -491,6 +494,7 @@ struct Logged {
     author: String,
     email: String,
     at: i64,
+    committed: i64,
     subject: String,
     files: Vec<Entry>,
 }
@@ -545,6 +549,7 @@ fn follow(logged: Vec<Logged>, path: &str, renames: &[Rename]) -> Vec<HistoryCom
             author: c.author,
             email: c.email,
             at: c.at,
+            committed: c.committed,
             subject: c.subject,
             path,
             from,
@@ -565,7 +570,7 @@ fn status_entries<'a>(fields: &mut std::iter::Peekable<impl Iterator<Item = &'a 
     }
 }
 
-/// `\x01 id, parents, name, e-mail, time, subject`, then its files. Read field by field, so no
+/// `\x01 id, parents, name, e-mail, author time, commit time, subject`, then its files. Read field by field, so no
 /// name and no subject can pass for a commit.
 fn parse_log(bytes: &[u8]) -> Vec<Logged> {
     let text = String::from_utf8_lossy(bytes);
@@ -574,7 +579,7 @@ fn parse_log(bytes: &[u8]) -> Vec<Logged> {
     while let Some(field) = fields.next() {
         let Some(id) = field.strip_prefix('\u{1}').filter(|id| is_commit_id(id)) else { continue };
         let mut next = || fields.next().unwrap_or_default().to_string();
-        let (parents, author, email, at, subject) = (next(), next(), next(), next(), next());
+        let (parents, author, email, at, committed, subject) = (next(), next(), next(), next(), next(), next());
         let mut files = Vec::new();
         status_entries(&mut fields, &mut files);
         out.push(Logged {
@@ -583,6 +588,7 @@ fn parse_log(bytes: &[u8]) -> Vec<Logged> {
             author: cut(&author, MAX_NAME),
             email: cut(&email, MAX_NAME),
             at: at.trim().parse().unwrap_or(0),
+            committed: committed.trim().parse().unwrap_or(0),
             subject: cut(&subject, MAX_SUBJECT),
             files,
         });
@@ -937,22 +943,22 @@ mod tests {
     fn no_name_and_no_subject_passes_for_a_commit() {
         let (id, other) = ("a".repeat(40), "b".repeat(40));
         let first =
-            format!("\u{1}{id}\0{other}\0\u{1}{other}\0me@x\x007\0\u{1}{other}\0\0R100\0\u{1}{other}\0new.txt\0");
-        let merge = format!("\u{1}{id}\0{other} {id}\0A\0a@x\x001\0merge\0\0");
-        let both = format!("\u{1}{other}\0\0An\0a@x\x006\0second\0\0\nM\0old.txt\0M\0new.txt\0");
+            format!("\u{1}{id}\0{other}\0\u{1}{other}\0me@x\x007\x0070\0\u{1}{other}\0\0R100\0\u{1}{other}\0new.txt\0");
+        let merge = format!("\u{1}{id}\0{other} {id}\0A\0a@x\x001\x0010\0merge\0\0");
+        let both = format!("\u{1}{other}\0\0An\0a@x\x006\x0060\0second\0\0\nM\0old.txt\0M\0new.txt\0");
         let list = parse_log(format!("{first}{merge}{both}").as_bytes());
-        let got: Vec<(&str, usize, &str, &str, i64, usize)> = list
+        let got: Vec<(&str, usize, &str, &str, i64, i64, usize)> = list
             .iter()
             .map(|c| {
                 let subject = c.subject.trim_start_matches('\u{1}');
-                (c.id.as_str(), c.parents.len(), c.author.as_str(), subject, c.at, c.files.len())
+                (c.id.as_str(), c.parents.len(), c.author.as_str(), subject, c.at, c.committed, c.files.len())
             })
             .collect();
         let named = format!("\u{1}{other}");
         let want = [
-            (id.as_str(), 1, named.as_str(), other.as_str(), 7, 1),
-            (id.as_str(), 2, "A", "merge", 1, 0),
-            (other.as_str(), 0, "An", "second", 6, 2),
+            (id.as_str(), 1, named.as_str(), other.as_str(), 7, 70, 1),
+            (id.as_str(), 2, "A", "merge", 1, 10, 0),
+            (other.as_str(), 0, "An", "second", 6, 60, 2),
         ];
         assert_eq!(got, want);
         let renamed = ('R', "new.txt".to_string(), Some(format!("\u{1}{other}")));
@@ -968,6 +974,7 @@ mod tests {
             author: "A".into(),
             email: String::new(),
             at: i64::from(n),
+            committed: i64::from(n),
             subject: format!("c{n}"),
             files: files.iter().map(|&(l, p, f)| (l, p.to_string(), f.map(str::to_string))).collect(),
         };

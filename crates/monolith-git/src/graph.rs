@@ -15,8 +15,11 @@ pub struct GraphCommit {
     pub parents: Vec<String>,
     pub author: String,
     pub email: String,
-    /// Author time, seconds since 1970.
+    /// Author time, seconds since 1970: when it was written.
     pub at: i64,
+    /// Commit time, seconds since 1970: when it entered the history (later than `at` for a commit
+    /// that was rebased, amended or applied), the time the graph's order goes by.
+    pub committed: i64,
     pub subject: String,
 }
 
@@ -44,8 +47,8 @@ pub struct GraphRead {
     pub stopped: bool,
 }
 
-const FORMAT: &str = "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%s";
-const FIELDS: usize = 6;
+const FORMAT: &str = "--format=%H%x00%P%x00%an%x00%ae%x00%at%x00%ct%x00%s";
+const FIELDS: usize = 7;
 /// The tips on stdin are at most this many (a repository with more refs shows the first ones).
 const MAX_TIPS: usize = 20_000;
 /// The longest subject and name handed on, in characters.
@@ -96,7 +99,8 @@ impl Records {
                     author: cut(&f[2], MAX_NAME),
                     email: cut(&f[3], MAX_NAME),
                     at: f[4].trim().parse().unwrap_or(0),
-                    subject: cut(&f[5], MAX_SUBJECT),
+                    committed: f[5].trim().parse().unwrap_or(0),
+                    subject: cut(&f[6], MAX_SUBJECT),
                 };
                 if each(commit).is_break() {
                     return Ok(ControlFlow::Break(()));
@@ -254,7 +258,8 @@ mod tests {
     #[test]
     fn records_survive_any_split_of_the_stream() {
         let (a, b) = ("a".repeat(40), "b".repeat(40));
-        let raw = format!("{a}\0{b} {b}\0Ann\0ann@x\x001700000000\0Merge x\0{b}\0\0Bö\0b@x\x00bad\0\0");
+        let raw =
+            format!("{a}\0{b} {b}\0Ann\0ann@x\x001700000000\x001700000600\0Merge x\0{b}\0\0Bö\0b@x\x00bad\0bad\0\0");
         for size in [1, 2, 7, 1000] {
             let mut records = Records::default();
             let mut out = Vec::new();
@@ -267,10 +272,11 @@ mod tests {
             }
             assert_eq!(out.len(), 2, "{size}");
             assert_eq!((out[0].parents.len(), out[0].at, out[0].email.as_str()), (2, 1_700_000_000, "ann@x"));
+            assert_eq!(out[0].committed, 1_700_000_600, "when it entered the history");
             assert_eq!((out[1].author.as_str(), out[1].at, out[1].subject.as_str()), ("Bö", 0, ""));
         }
         let mut records = Records::default();
-        assert!(records.feed(b"no\0\0\0\0\0\0", &mut |_| ControlFlow::Continue(())).is_err());
+        assert!(records.feed(b"no\0\0\0\0\0\0\0", &mut |_| ControlFlow::Continue(())).is_err());
     }
 
     #[test]
