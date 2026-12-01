@@ -1741,13 +1741,16 @@ export const scenes = {
     await choose(page, 'New worktree');
     await pause(page, 600);
   }),
-  // Without a name Create says what it waits for, at the foot's left.
+  // Without a name Create says what it waits for in its tooltip; the foot has no words of it.
   'git-dialog-worktree-empty': tab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-row="local task/usage-ring"]'));
     await choose(page, 'New worktree');
     await page.locator('[data-worktree-branch]').fill('');
-    await page.locator('[data-dialog-why]').waitFor();
-    await pause(page, 400);
+    const create = page.locator('[role="dialog"] button[type="submit"][data-why]');
+    await create.waitFor();
+    same('no words at the foot', await page.locator('[data-dialog-why]').count(), 0);
+    await create.hover();
+    await pause(page, 700);
   }),
   // An existing branch, and the new chat in it ticked (Git offers it; New chat starts in it anyway).
   'git-dialog-worktree-existing': tab('', async (page) => {

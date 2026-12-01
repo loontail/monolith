@@ -1077,11 +1077,11 @@ export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
    */
   sign?: Snippet;
   /**
-   * Cancel, then the action. An action that waits for something has its `why`, which the foot also
-   * shows at its left; one that Enter presses has the hint "Enter".
+   * Cancel, then the action. An action that waits for something has its `why`, its own tooltip (the
+   * foot says nothing of it); one that Enter presses has the hint "Enter".
    */
   actions?: Snippet<[Gate]>;
-  /** Left in the footer. */
+  /** A control of its own at the footer's left (a check, Copy); never words about the action. */
   aside?: Snippet;
   onclose: (reason: CloseReason) => void;
   /**

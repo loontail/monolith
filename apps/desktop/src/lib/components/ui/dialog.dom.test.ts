@@ -237,12 +237,14 @@ describe('a dialog', () => {
     expect(document.getElementById(id)?.textContent?.trim()).toBe('Where it fetches from');
   });
 
-  it('whose action waits says why at the left of its foot, and its keys once it can be used', async () => {
+  it('whose action waits says why in its own tooltip only, and its keys once it can be used', async () => {
     show(Settling, { log, kind: 'waits' });
     await click('#opener');
     const add = () => all('button').find((b) => b.textContent?.trim().startsWith('Add'));
-    expect($('[data-dialog-why]').textContent?.trim()).toBe('Type a name');
-    expect($('[data-dialog-why]').getAttribute('aria-hidden')).toBe('true');
+    // The foot's left holds what stands aside, never words about the action.
+    expect(all('[data-dialog-why]')).toEqual([]);
+    expect($('#aside').parentElement?.textContent?.trim()).toBe('Help');
+    expect(add()?.getAttribute('data-tip')).toBe('Type a name');
     expect(add()?.getAttribute('aria-description')).toBe('Type a name');
     expect(add()?.textContent?.trim()).toBe('Add');
     const field = $('#name') as HTMLInputElement;

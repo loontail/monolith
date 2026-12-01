@@ -1,6 +1,6 @@
 // The dialogs of one field: Rename opens on the name as it is, without
-// saying it is taken, its foot saying what it waits for; another name that is taken says so, and
-// Rename waits for a new one.
+// saying it is taken, its tooltip saying what it waits for (the foot says nothing); another name
+// that is taken says so, and Rename waits for a new one.
 
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -33,13 +33,18 @@ function rename(value: string) {
   flushSync();
 }
 
-const why = () => all('[data-dialog-why]')[0]?.textContent?.trim() ?? null;
 const off = (button: HTMLButtonElement) => button.getAttribute('aria-disabled') === 'true' || button.disabled;
 
 const action = () => {
   const button = all('button').find((b) => b.textContent?.trim().startsWith('Rename'));
   if (!button) throw new Error('no Rename');
   return button as HTMLButtonElement;
+};
+
+/** What the action says it waits for: its tooltip; the foot has no words of it. */
+const why = () => {
+  expect(all('[data-dialog-why]')).toEqual([]);
+  return action().getAttribute('data-tip');
 };
 
 async function type(text: string) {

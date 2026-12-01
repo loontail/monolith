@@ -11,15 +11,10 @@ export interface RowLabel {
   readonly describedby: string | undefined;
 }
 
-/** The foot of a dialog, where its action says what it waits for. */
-export interface DialogFoot {
-  /** Says why the action cannot be used yet; the returned function takes it back. */
-  readonly wait: (why: string) => () => void;
-}
-
 interface Around {
   readonly row?: RowLabel;
-  readonly foot?: DialogFoot;
+  /** The buttons are a dialog's foot: Cancel and its action. */
+  readonly foot?: true;
   /** A button; kept in development only. */
   readonly button?: true;
   /** A menu or popover; kept in development only. */
@@ -63,13 +58,13 @@ export function noRowLabel(): void {
 }
 
 /** The buttons in here are a dialog's: Cancel and its action. */
-export function setDialogFoot(foot: DialogFoot): void {
-  setContext<Around>(KEY, { ...around(), foot });
+export function setDialogFoot(): void {
+  setContext<Around>(KEY, { ...around(), foot: true });
 }
 
-/** The foot of the dialog this button stands in. */
-export function dialogFoot(): DialogFoot | undefined {
-  return around().foot;
+/** This button stands in a dialog's foot. */
+export function dialogFoot(): boolean {
+  return around().foot === true;
 }
 
 /** What is pressed or typed in stands in no button: one press would use both. Throws in development. */

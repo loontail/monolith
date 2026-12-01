@@ -199,9 +199,15 @@ const newFolder = async (page, shot) => {
   await pause(page, 400);
   await page.locator('[data-pick-add][data-value="new-folder"]').click();
   await pause(page, 500);
-  // Without a name Create waits, and says for what at the foot's left.
-  same('what Create waits for', await page.locator('[data-dialog-why]').innerText(), 'Type a name');
-  if (shot) await shot('side-new-folder-empty');
+  // Without a name Create waits and says for what in its tooltip; the foot has no words of it.
+  const create = page.locator('[role="dialog"] button[type="submit"]');
+  same('what Create waits for', await create.getAttribute('data-tip'), 'Type a name');
+  same('no words at the foot', await page.locator('[data-dialog-why]').count(), 0);
+  if (shot) {
+    await create.hover();
+    await pause(page, 700);
+    await shot('side-new-folder-empty');
+  }
   await page.locator('[data-new-folder-name]').fill('beacon');
   await pause(page, 200);
   same(
@@ -374,7 +380,9 @@ export const scenes = {
     await openClone(page);
     await pickRepo(page, 'h-personal-github:loontail-labs/launcher');
     await page.locator('[data-clone-taken]').waitFor({ timeout: 3000 });
-    same('why at the foot', (await page.locator('[data-dialog-why]').innerText()).trim(), 'Pick another name');
+    const why = await page.locator('[data-clone-do]').getAttribute('data-tip');
+    same('why in Clone’s tooltip', why, 'Pick another name');
+    same('no words at the foot', await page.locator('[data-dialog-why]').count(), 0);
     same('the free name', (await page.locator('[data-clone-free]').innerText()).trim(), 'Use launcher-2');
     await shot('side-clone-taken');
     await page.locator('[data-clone-free]').click();

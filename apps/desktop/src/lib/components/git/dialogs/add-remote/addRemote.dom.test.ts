@@ -163,13 +163,15 @@ describe('Add a remote', () => {
     expect(ops).toEqual([]);
   });
 
-  it('waits for what the tab asks, and says so at the foot', async () => {
+  it('waits for what the tab asks, and says so in the action’s tooltip', async () => {
     await opened();
     await click(tab('By address'));
-    expect($('[data-dialog-why]').textContent?.trim()).toBe('Type an address');
+    expect($('[data-remote-submit]').getAttribute('data-tip')).toBe('Type an address');
+    expect($('[data-remote-submit]').getAttribute('aria-description')).toBe('Type an address');
+    expect(all('[data-dialog-why]')).toEqual([]);
     expect($('[data-remote-options]').textContent?.trim()).toBe('Fetch after adding');
     await click(tab('From your integrations'));
-    expect(all('[data-dialog-why]')).toEqual([]);
+    expect($('[data-remote-submit]').getAttribute('data-tip')).toBe(null);
   });
 
   it('creates a repository without a push unless ticked, and keeps what the host refused in the form', async () => {

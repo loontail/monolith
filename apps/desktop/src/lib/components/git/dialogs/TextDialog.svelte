@@ -1,6 +1,6 @@
 <script lang="ts">
   // A dialog of one field: a new name, an address, a message. While the field is empty or says what
-  // it said, the action waits and the foot says for what; Enter presses it.
+  // it said, the action waits and its tooltip says for what; Enter presses it.
   import { Button, Dialog, Field, Input } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { untrack } from 'svelte';
