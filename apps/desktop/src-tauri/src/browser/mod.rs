@@ -137,26 +137,41 @@ fn app_chords() -> Vec<Chord> {
 
 /// The pane's own chords, whatever the app's are bound to: the address, a new tab, reload, the
 /// developer tools, back and forward, find and its next and previous match, and zoom (with the main
-/// keys, where a plus may be a shifted one, and the numeric ones).
+/// keys, where a plus may be a shifted one, and the numeric ones). Back and forward are Alt+← and
+/// Alt+→ on Windows, ⌘[ and ⌘] on macOS (Option+arrow moves by word there).
 fn pane_chords() -> Vec<Chord> {
     const VK_F3: u16 = 0x72;
     const VK_F5: u16 = 0x74;
     const VK_F12: u16 = 0x7B;
-    const VK_LEFT: u16 = 0x25;
-    const VK_RIGHT: u16 = 0x27;
     const VK_OEM_PLUS: u16 = 0xBB;
     const VK_OEM_MINUS: u16 = 0xBD;
     const VK_NUMPAD0: u16 = 0x60;
     const VK_ADD: u16 = 0x6B;
     const VK_SUBTRACT: u16 = 0x6D;
     let plain = |key: u16| Chord { ctrl: false, shift: false, alt: false, key };
-    let alt = |key: u16| Chord { alt: true, ..plain(key) };
     let shift = |chord: Chord| Chord { shift: true, ..chord };
     let mut out: Vec<Chord> = ['L', 'T', 'R', 'F', '0'].map(|c| ctrl(letter(c))).to_vec();
     out.extend([VK_OEM_PLUS, VK_OEM_MINUS, VK_NUMPAD0, VK_ADD, VK_SUBTRACT].map(ctrl));
     out.extend([plain(VK_F3), shift(plain(VK_F3)), shift(ctrl(VK_OEM_PLUS))]);
-    out.extend([plain(VK_F5), plain(VK_F12), alt(VK_LEFT), alt(VK_RIGHT)]);
+    out.extend([plain(VK_F5), plain(VK_F12)]);
+    out.extend(back_and_forward());
     out
+}
+
+/// Alt+← and Alt+→.
+#[cfg(not(target_os = "macos"))]
+fn back_and_forward() -> [Chord; 2] {
+    const VK_LEFT: u16 = 0x25;
+    const VK_RIGHT: u16 = 0x27;
+    [VK_LEFT, VK_RIGHT].map(|key| Chord { ctrl: false, shift: false, alt: true, key })
+}
+
+/// ⌘[ and ⌘] (a chord's ctrl is ⌘ on macOS).
+#[cfg(target_os = "macos")]
+fn back_and_forward() -> [Chord; 2] {
+    const VK_OEM_4: u16 = 0xDB;
+    const VK_OEM_6: u16 = 0xDD;
+    [VK_OEM_4, VK_OEM_6].map(ctrl)
 }
 
 /// Whether a page may ever hand a chord to the app. Never the keys that send, stop or answer a
@@ -843,7 +858,19 @@ pub async fn browser_focus(
     blocking(move || match tab {
         Some(tab) => browser.require()?.focus(tab).map_err(engine_error),
         None => {
-            window.as_ref().set_focus().map_err(|e| CommandError::new(CommandErrorKind::Platform, None, e.to_string()))
+            let platform = |e: String| CommandError::new(CommandErrorKind::Platform, None, e);
+            window.as_ref().set_focus().map_err(|e| platform(e.to_string()))?;
+            // macOS: the window was key already; the keyboard goes from the page's view to the
+            // app's own webview.
+            #[cfg(target_os = "macos")]
+            window
+                .with_webview(|webview| {
+                    if let Err(e) = crate::platform::focus_view(webview.inner() as isize) {
+                        tracing::warn!(error = %e, "the keyboard stays in the page");
+                    }
+                })
+                .map_err(|e| platform(e.to_string()))?;
+            Ok(())
         }
     })
     .await

@@ -18,6 +18,7 @@ import type {
 } from '$lib/ipc/bindings';
 import type { MessageKey } from '$lib/i18n/index.svelte';
 import { codeOfVirtualKey } from '$lib/keys/chord';
+import { isMac } from '$lib/platform';
 import type { ThemeSetting } from '$lib/theme.svelte';
 
 export type BrowserStatus = BrowserStatus_Serialize;
@@ -386,7 +387,28 @@ const WITH_CTRL: Readonly<Record<string, PaneKey>> = {
  */
 const signOf = (e: PaneKeyEvent): string | undefined => (/^(?:Key|Digit)/u.test(e.code) ? undefined : e.key);
 
+/**
+ * The pane's key a press is, or null. On macOS ⌘ stands for Ctrl, back and forward are ⌘[ and ⌘]
+ * (Option+arrow moves by word in a field), and Control is the page's.
+ */
 export function paneKey(e: PaneKeyEvent): PaneKey | null {
+  if (!isMac()) return windowsPaneKey(e);
+  if (e.ctrlKey || e.altKey) return null;
+  // The keys that type [ and ] (a layout that types a plus there zooms, as on Windows).
+  const bracket = (sign: string) => e.key === undefined || e.key === sign;
+  if (e.metaKey && !e.shiftKey && e.code === 'BracketLeft' && bracket('[')) return 'back';
+  if (e.metaKey && !e.shiftKey && e.code === 'BracketRight' && bracket(']')) return 'forward';
+  return windowsPaneKey({
+    code: e.code,
+    key: e.key,
+    ctrlKey: e.metaKey,
+    metaKey: false,
+    altKey: false,
+    shiftKey: e.shiftKey,
+  });
+}
+
+function windowsPaneKey(e: PaneKeyEvent): PaneKey | null {
   if (e.metaKey) return null;
   if (e.altKey) {
     if (e.ctrlKey || e.shiftKey) return null;

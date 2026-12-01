@@ -155,6 +155,9 @@ const VIRTUAL: Readonly<Record<string, number>> = {
   NumpadSubtract: 0x6d,
   Equal: 0xbb,
   Minus: 0xbd,
+  // Back and forward on macOS (⌘[ and ⌘]).
+  BracketLeft: 0xdb,
+  BracketRight: 0xdd,
 };
 
 function virtualKey(code: string): number | null {

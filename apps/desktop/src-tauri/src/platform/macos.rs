@@ -299,6 +299,26 @@ pub fn to_front(window: isize) -> io::Result<bool> {
     })
 }
 
+/// Makes `view` (an NSView pointer as an integer: the app's own webview) the first responder of
+/// its window, so the keyboard leaves whatever view had it (a page of the browser pane).
+pub fn focus_view(view: isize) -> io::Result<()> {
+    if view == 0 {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "no view"));
+    }
+    on_main(move |_mtm| {
+        let ptr = view as *mut objc2_app_kit::NSView;
+        // SAFETY: the pointer is the app's own webview, which lives as long as its window; it is
+        // retained for the call, on the main thread.
+        let Some(view) = (unsafe { Retained::retain(ptr) }) else { return Err(io::Error::other("no view")) };
+        let Some(window) = view.window() else { return Err(io::Error::other("the view has no window")) };
+        if window.makeFirstResponder(Some(&view)) {
+            Ok(())
+        } else {
+            Err(io::Error::other("the view refused the keyboard"))
+        }
+    })
+}
+
 /// The app is the active one and this window its key window.
 pub fn in_front(window: isize) -> io::Result<bool> {
     if window == 0 {

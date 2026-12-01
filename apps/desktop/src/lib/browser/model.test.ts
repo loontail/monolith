@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import inputKinds from '../../../../../fixtures/browser/input-kinds.json';
 import { en } from '$lib/i18n/en';
+import { useOs } from '$lib/platform';
 import { KeymapStore } from '$lib/stores/keymap.svelte';
 import {
   addBlocked,
@@ -413,5 +414,32 @@ describe('downloads, identities, search', () => {
     expect(sizeDone(1.5 * 1024 ** 3, 4.7e9)).toBe('1.5');
     expect(sizeDone(44 * 1024, 88 * 1024)).toBe('44');
     expect(sizeDone(100, 512)).toBe('100');
+  });
+});
+
+describe('the pane keys on macOS', () => {
+  afterEach(() => useOs(null));
+  const press = (code: string, init: Partial<KeyboardEvent> = {}) => ({
+    code,
+    ctrlKey: false,
+    shiftKey: false,
+    altKey: false,
+    metaKey: false,
+    ...init,
+  });
+
+  it('take ⌘ for Ctrl, ⌘[ and ⌘] for back and forward, and leave Control and Option to the page', () => {
+    useOs('macos');
+    expect(paneKey(press('KeyL', { metaKey: true }))).toBe('address');
+    expect(paneKey(press('KeyT', { metaKey: true }))).toBe('newTab');
+    expect(paneKey(press('Equal', { metaKey: true, key: '=' }))).toBe('zoomIn');
+    expect(paneKey(press('BracketLeft', { metaKey: true, key: '[' }))).toBe('back');
+    expect(paneKey(press('BracketRight', { metaKey: true, key: ']' }))).toBe('forward');
+    // A layout that types a plus on that key zooms.
+    expect(paneKey(press('BracketRight', { metaKey: true, key: '+' }))).toBe('zoomIn');
+    expect(paneKey(press('F5'))).toBe('reload');
+    expect(paneKey(press('KeyL', { ctrlKey: true }))).toBeNull();
+    expect(paneKey(press('ArrowLeft', { altKey: true }))).toBeNull();
+    expect(paneKey(press('KeyR', { metaKey: true, ctrlKey: true }))).toBeNull();
   });
 });
