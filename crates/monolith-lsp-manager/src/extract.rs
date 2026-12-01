@@ -208,8 +208,9 @@ fn npm_folder(folder: &str) -> Result<String, ExtractError> {
     Ok(rel)
 }
 
-/// The largest window an xz archive may ask for (the xz tool's own presets go up to 64 MiB).
-const XZ_WINDOW: u32 = 64 << 10;
+/// The most memory (KiB) an xz archive may ask for: xz's own presets go up to a 64 MiB dictionary,
+/// which needs 65 MiB (zls's builds); the archive is the verified one by then.
+const XZ_MEMORY_KIB: u32 = 128 << 10;
 
 /// A tar.gz; with `npm`, the single top folder becomes that folder (`node_modules/<package>`).
 fn tgz(archive: &Path, dest: &Path, caps: &Caps, npm: Option<&str>) -> Result<Vec<FileEntry>, ExtractError> {
@@ -220,7 +221,7 @@ fn tgz(archive: &Path, dest: &Path, caps: &Caps, npm: Option<&str>) -> Result<Ve
 /// A tar.xz.
 fn txz(archive: &Path, dest: &Path, caps: &Caps) -> Result<Vec<FileEntry>, ExtractError> {
     let file = File::open(archive).map_err(io_err)?;
-    tar(lzma_rust2::XzReader::new_mem_limit(io::BufReader::new(file), true, XZ_WINDOW), dest, caps, None)
+    tar(lzma_rust2::XzReader::new_mem_limit(io::BufReader::new(file), true, XZ_MEMORY_KIB), dest, caps, None)
 }
 
 /// The entries of a tar stream; with `npm`, the single top folder becomes that folder.
