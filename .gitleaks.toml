@@ -23,3 +23,13 @@ condition = "AND"
 paths = ['''apps/desktop/src/lib/keys/[^/]+\.ts''']
 regexTarget = "secret"
 regexes = ['''^(?:Ctrl\+)?(?:Alt\+)?(?:Shift\+)?(?:Key[A-Z]|Digit[0-9]|F[0-9]{1,2}|Tab|Backquote|Comma|Period|Slash|Enter|Space|Backspace)$''']
+
+# The made-up key id of the minisign public key that the updater's tests build ("untrusted
+# comment: minisign public key: 0123456789ABCDEF"). Allowed only as that exact id and only in
+# those two files.
+[[allowlists]]
+description = "updater test public key id"
+condition = "AND"
+paths = ['''apps/desktop/src-tauri/src/updates\.rs''', '''scripts/release\.test\.mjs''']
+regexTarget = "secret"
+regexes = ['''^0123456789ABCDEF$''']
