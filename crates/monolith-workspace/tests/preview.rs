@@ -2,7 +2,6 @@
 //! files stay closed inside archives too, what a preview keeps goes with its tab or scope, and
 //! hostile files are codes.
 
-#![cfg(windows)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;

@@ -4,8 +4,8 @@
 //! The folder is the caller's (an account's settings folder, a project): its own place may be
 //! reached through links, as a root's may, so the chain starts at its final path. Below it
 //! nothing is followed: the folders of `rel` are held without delete sharing while the
-//! [`HeldFile`] lives (`write.rs` "The chain"), and a link or a file with a second name is
-//! [`HeldError::Link`]. The file is read once when it is opened; [`HeldFile::replace`] writes a
+//! [`HeldFile`] lives (`write.rs` "The chain"; on Unix each step opens its path again with no
+//! link followed instead), and a link or a file with a second name is [`HeldError::Link`]. The file is read once when it is opened; [`HeldFile::replace`] writes a
 //! temp file beside it, compares the file on disk with what was read and only then swaps it in,
 //! so an edit that came between is a conflict and nothing is written.
 //!
@@ -32,52 +32,20 @@ impl From<FsErrorCode> for HeldError {
 
 /// Opens `rel` below `folder` and reads it when it is there, at most `cap` bytes. Folders of
 /// `rel` that are missing are made by [`HeldFile::replace`].
-#[cfg(windows)]
 pub fn open(folder: &Path, rel: &[&str], cap: u64) -> Result<HeldFile, HeldError> {
     imp::open(folder, rel, cap)
 }
 
-#[cfg(not(windows))]
-pub fn open(_folder: &Path, _rel: &[&str], _cap: u64) -> Result<HeldFile, HeldError> {
-    Err(HeldError::Code(FsErrorCode::Unavailable))
-}
-
-#[cfg(windows)]
 pub use imp::HeldFile;
 
 /// Moves `rel` below `folder` (a folder or a file, never a link or a second name of a file) to the
-/// Recycle Bin, with its folders held while it goes: a skill's folder, a command's file (Settings,
-/// Tools). `Unavailable` where the volume has no Recycle Bin, `InUse` while a program holds it.
-#[cfg(windows)]
+/// Recycle Bin (the Trash on macOS), with its folders held while it goes: a skill's folder, a
+/// command's file (Settings, Tools). `Unavailable` where the volume has no Recycle Bin (and on
+/// Linux), `InUse` while a program holds it.
 pub fn recycle(folder: &Path, rel: &[&str]) -> Result<(), HeldError> {
     imp::recycle(folder, rel)
 }
 
-#[cfg(not(windows))]
-pub fn recycle(_folder: &Path, _rel: &[&str]) -> Result<(), HeldError> {
-    Err(HeldError::Code(FsErrorCode::Unavailable))
-}
-
-/// Nothing is held where this is not built for yet.
-#[cfg(not(windows))]
-pub enum HeldFile {}
-
-#[cfg(not(windows))]
-impl HeldFile {
-    pub fn bytes(&self) -> Option<&[u8]> {
-        match *self {}
-    }
-
-    pub fn is_read_only(&self) -> bool {
-        match *self {}
-    }
-
-    pub fn replace(self, _bytes: &[u8]) -> Result<(), HeldError> {
-        match self {}
-    }
-}
-
-#[cfg(windows)]
 mod imp {
     use std::io::{Read, Write};
     use std::path::Path;
@@ -85,9 +53,9 @@ mod imp {
     use monolith_core::workspace::FsErrorCode;
 
     use super::HeldError;
-    use crate::win::{self, Handle, Info};
+    use crate::os::{self, Handle, Info};
     use crate::write::{Chain, ChainError, hold_below, retry, write_temp};
-    use crate::{guard, paths, win_write as ww};
+    use crate::{guard, os_write as ww, paths};
 
     impl From<ChainError> for HeldError {
         fn from(e: ChainError) -> HeldError {
@@ -127,8 +95,8 @@ mod imp {
             return Err(HeldError::Code(FsErrorCode::Invalid));
         };
         let given = paths::verbatim(folder).ok_or(FsErrorCode::Invalid)?;
-        let handle = win::open_meta(&given, false).map_err(|e| io(&e))?;
-        let folder = win::final_path(&handle).map_err(|e| io(&e))?;
+        let handle = os::open_meta(&given, false).map_err(|e| io(&e))?;
+        let folder = os::final_path(&handle).map_err(|e| io(&e))?;
         drop(handle);
         // The deepest folder there is.
         let mut depth = dirs.len();
@@ -161,20 +129,20 @@ mod imp {
             return Err(HeldError::Code(FsErrorCode::Invalid));
         };
         let given = paths::verbatim(folder).ok_or(FsErrorCode::Invalid)?;
-        let handle = win::open_meta(&given, false).map_err(|e| io(&e))?;
-        let folder = win::final_path(&handle).map_err(|e| io(&e))?;
+        let handle = os::open_meta(&given, false).map_err(|e| io(&e))?;
+        let folder = os::final_path(&handle).map_err(|e| io(&e))?;
         drop(handle);
         let chain = hold_below(&folder, dirs)?;
         let target = chain.child(name);
-        let handle = win::open_meta(&target, true).map_err(|e| io(&e))?;
-        if win::link_target(&handle).map_err(|e| io(&e))?.is_some() {
+        let handle = os::open_meta(&target, true).map_err(|e| io(&e))?;
+        if os::link_target(&handle).map_err(|e| io(&e))?.is_some() {
             return Err(HeldError::Link);
         }
-        let info = win::info(&handle).map_err(|e| io(&e))?;
+        let info = os::info(&handle).map_err(|e| io(&e))?;
         if !info.is_dir() && info.links > 1 {
             return Err(HeldError::Link);
         }
-        let real = win::final_path(&handle).map_err(|e| io(&e))?;
+        let real = os::final_path(&handle).map_err(|e| io(&e))?;
         if paths::comps(&real) != paths::comps(&target) {
             return Err(HeldError::Code(FsErrorCode::Denied));
         }
@@ -182,17 +150,15 @@ mod imp {
         if !ww::recycle_bin_available(&folder) {
             return Err(HeldError::Code(FsErrorCode::Unavailable));
         }
-        ww::recycle(&[paths::display(&target)], 0).map_err(|e| match e.raw_os_error() {
-            Some(32 | 33) => HeldError::Code(FsErrorCode::InUse),
-            _ => HeldError::Code(FsErrorCode::Unavailable),
-        })?;
+        ww::recycle(&[paths::display(&target)], 0)
+            .map_err(|e| HeldError::Code(if os::in_use(&e) { FsErrorCode::InUse } else { FsErrorCode::Unavailable }))?;
         drop(chain);
         Ok(())
     }
 
     /// What lies at `path`, not followed; `None` when nothing does.
     fn found(path: &str) -> Result<Option<(Handle, Info)>, HeldError> {
-        let handle = match win::open_meta(path, true) {
+        let handle = match os::open_meta(path, true) {
             Ok(h) => h,
             Err(e) => {
                 return match guard::io_code(&e) {
@@ -201,10 +167,10 @@ mod imp {
                 };
             }
         };
-        if win::link_target(&handle).map_err(|e| io(&e))?.is_some() {
+        if os::link_target(&handle).map_err(|e| io(&e))?.is_some() {
             return Err(HeldError::Link);
         }
-        let info = win::info(&handle).map_err(|e| io(&e))?;
+        let info = os::info(&handle).map_err(|e| io(&e))?;
         if info.is_dir() {
             return Err(HeldError::Code(FsErrorCode::Denied));
         }
@@ -213,7 +179,7 @@ mod imp {
             return Err(HeldError::Link);
         }
         // The name is the file's own one, not a short-name alias.
-        let real = win::final_path(&handle).map_err(|e| io(&e))?;
+        let real = os::final_path(&handle).map_err(|e| io(&e))?;
         if paths::comps(&real) != paths::comps(path) {
             return Err(HeldError::Code(FsErrorCode::Denied));
         }
@@ -239,7 +205,7 @@ mod imp {
             if info.size > self.cap {
                 return Err(HeldError::Code(FsErrorCode::TooLarge));
             }
-            let mut file = retry(|| win::reopen_read(&handle))?;
+            let mut file = retry(|| os::reopen_read(&handle))?;
             let mut bytes = Vec::new();
             // It may have grown since.
             Read::by_ref(&mut file).take(self.cap + 1).read_to_end(&mut bytes).map_err(|e| io(&e))?;
@@ -254,8 +220,8 @@ mod imp {
             while self.depth < self.dirs.len() {
                 match ww::create_dir(&self.chain.child(&self.dirs[self.depth])) {
                     Ok(()) => {}
-                    // ERROR_ALREADY_EXISTS: it came meanwhile.
-                    Err(e) if e.raw_os_error() == Some(183) => {}
+                    // It came meanwhile.
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
                     Err(e) => return Err(io(&e)),
                 }
                 let dirs: Vec<&str> = self.dirs[..=self.depth].iter().map(String::as_str).collect();
@@ -297,9 +263,9 @@ mod imp {
                         code => code.into(),
                     })
                 }
-                (None, None) => ww::move_new(tmp, target, true).map_err(|e| match e.raw_os_error() {
-                    // ERROR_FILE_EXISTS, ERROR_ALREADY_EXISTS: a file came meanwhile.
-                    Some(80 | 183) => conflict,
+                (None, None) => ww::move_new(tmp, target, true).map_err(|e| match e.kind() {
+                    // A file came meanwhile.
+                    std::io::ErrorKind::AlreadyExists => conflict,
                     _ => io(&e),
                 }),
                 _ => Err(conflict),
@@ -308,7 +274,7 @@ mod imp {
     }
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -331,9 +297,15 @@ mod tests {
         (tmp, file)
     }
 
+    /// A link to a folder: a junction on Windows, a symbolic link on Unix.
     fn junction(at: &Path, to: &Path) {
-        let made = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(at).arg(to).output().unwrap();
-        assert!(made.status.success(), "{made:?}");
+        #[cfg(windows)]
+        {
+            let made = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(at).arg(to).output().unwrap();
+            assert!(made.status.success(), "{made:?}");
+        }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(to, at).unwrap();
     }
 
     fn read_only(file: &Path, on: bool) {
@@ -400,6 +372,8 @@ mod tests {
         assert_eq!(names(file.parent().unwrap()), ["settings.json"], "no temp file stays");
     }
 
+    /// Windows holds the folders; Unix cannot, and checks the path again as it writes.
+    #[cfg(windows)]
     #[test]
     fn its_folders_cannot_go_while_it_is_held() {
         let (tmp, file) = project();
@@ -431,15 +405,17 @@ mod tests {
         assert!(open(tmp.path(), REL, CAP).is_ok());
         // Nor be a symbolic link, where this user may make one.
         std::fs::remove_file(&file).unwrap();
-        if std::os::windows::fs::symlink_file(outside.path().join("settings.json"), &file).is_ok() {
+        #[cfg(windows)]
+        let made = std::os::windows::fs::symlink_file(outside.path().join("settings.json"), &file);
+        #[cfg(unix)]
+        let made = std::os::unix::fs::symlink(outside.path().join("settings.json"), &file);
+        if made.is_ok() {
             assert_eq!(code(open(tmp.path(), REL, CAP)), Some(HeldError::Link));
         }
     }
 
     #[test]
     fn read_only_busy_and_large_files_are_refused() {
-        use std::os::windows::fs::OpenOptionsExt;
-
         let (tmp, file) = project();
         read_only(&file, true);
         let held = open(tmp.path(), REL, CAP).unwrap();
@@ -452,9 +428,14 @@ mod tests {
         assert_eq!(held.replace(b"{ }"), Err(HeldError::Code(FsErrorCode::ReadOnly)));
         read_only(&file, false);
 
-        let exclusive = std::fs::OpenOptions::new().read(true).write(true).share_mode(0).open(&file).unwrap();
-        assert_eq!(code(open(tmp.path(), REL, CAP)), Some(HeldError::Code(FsErrorCode::InUse)));
-        drop(exclusive);
+        // Held by another program without sharing (Windows only: Unix has no such hold).
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            let exclusive = std::fs::OpenOptions::new().read(true).write(true).share_mode(0).open(&file).unwrap();
+            assert_eq!(code(open(tmp.path(), REL, CAP)), Some(HeldError::Code(FsErrorCode::InUse)));
+            drop(exclusive);
+        }
         assert_eq!(code(open(tmp.path(), REL, 1)), Some(HeldError::Code(FsErrorCode::TooLarge)));
         assert_eq!(std::fs::read(&file).unwrap(), b"{}");
         // A folder in its place.
@@ -474,6 +455,7 @@ mod tests {
         assert!(code(open(Path::new(r"\\.\pipe\x"), &["x"], CAP)).is_some());
     }
 
+    #[cfg(windows)]
     #[test]
     fn a_replaced_file_keeps_its_attributes() {
         use std::os::windows::fs::MetadataExt;
@@ -485,6 +467,27 @@ mod tests {
         let meta = std::fs::metadata(&file).unwrap();
         assert_eq!(meta.file_attributes() & 0x2, 0x2, "hidden");
         assert_eq!(meta.creation_time(), created);
+    }
+
+    /// A replaced file keeps its permissions, and on macOS the Finder's hidden flag.
+    #[cfg(unix)]
+    #[test]
+    fn a_replaced_file_keeps_its_permissions() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let (tmp, file) = project();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o640)).unwrap();
+        #[cfg(target_os = "macos")]
+        assert!(std::process::Command::new("chflags").arg("hidden").arg(&file).status().unwrap().success());
+        open(tmp.path(), REL, CAP).unwrap().replace(b"{ }").unwrap();
+        let meta = std::fs::metadata(&file).unwrap();
+        assert_eq!(meta.permissions().mode() & 0o777, 0o640);
+        assert_eq!(std::fs::read(&file).unwrap(), b"{ }");
+        #[cfg(target_os = "macos")]
+        {
+            use std::os::macos::fs::MetadataExt;
+            assert_ne!(meta.st_flags() & 0x8000, 0, "hidden");
+        }
     }
 
     /// Only a plain entry goes to the Recycle Bin: never a link, nor what lies behind one, nor a

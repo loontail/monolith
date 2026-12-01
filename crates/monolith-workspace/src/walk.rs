@@ -4,9 +4,9 @@
 //! and a little more:
 //!
 //! - **Never followed.** The start folder is resolved by the guard; every folder below it is
-//!   opened by its path without following it ([`win::open_dir_nofollow`]), and a symbolic
-//!   link or junction is reported as an entry but never entered (pnpm's `node_modules`
-//!   junctions, a link to a share).
+//!   opened by its path without following it (the OS layer's `open_dir_nofollow`), and a
+//!   symbolic link or junction is reported as an entry but never entered (pnpm's
+//!   `node_modules` junctions and symbolic links, a link to a share).
 //! - **Never listed:** protected names anywhere, paths the deny list refuses (checked by path
 //!   only in folders where a path can be denied, [`DenyRules::may_deny_below`]) and the save
 //!   path's temp files.
@@ -34,16 +34,10 @@ use crate::deny::DenyRules;
 use crate::gitignore::{self, Chain};
 use crate::roots::Root;
 use crate::watch::{NOISE_ANYWHERE, NOISE_TOP, is_save_temp};
-use crate::{FsResult, guard, paths, win};
+use crate::{FsResult, guard, os, paths};
 
 /// Entries one folder lists at most in a walk (a listing for the tree caps at 20 000).
 pub const FOLDER_CAP: usize = 200_000;
-/// `IsReparseTagNameSurrogate`: symbolic links and mount points (junctions), not cloud
-/// placeholders or deduplicated files.
-const NAME_SURROGATE: u32 = 0x2000_0000;
-/// `FILE_ATTRIBUTE_OFFLINE`, `FILE_ATTRIBUTE_RECALL_ON_OPEN`, `FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`:
-/// a placeholder whose data is not on this computer (reading it would download it).
-pub(crate) const NOT_LOCAL: u32 = 0x0000_1000 | 0x0004_0000 | 0x0040_0000;
 /// VCS folders never walked (their contents are not the project's files).
 pub(crate) const VCS: &[&str] = &[".GIT", ".HG", ".SVN"];
 
@@ -95,7 +89,7 @@ pub(crate) fn read_small(
     if r.info.is_dir() || r.info.size > cap {
         return None;
     }
-    let mut f = win::reopen_read(&r.handle).ok()?;
+    let mut f = os::reopen_read(&r.handle).ok()?;
     let mut buf = Vec::new();
     f.by_ref().take(cap).read_to_end(&mut buf).ok()?;
     Some(String::from_utf8_lossy(&buf).into_owned())
@@ -167,7 +161,7 @@ impl Walk<'_> {
         if !r.info.is_dir() {
             return Err(FsErrorCode::Invalid);
         }
-        let dir = win::open_dir(&r.handle, &r.final_path).map_err(|e| guard::io_code(&e))?;
+        let dir = os::open_dir(&r.handle, &r.final_path).map_err(|e| guard::io_code(&e))?;
         let parts: Vec<String> = r.parts.clone();
         let chain = if self.include_ignored {
             Chain::default()
@@ -217,12 +211,12 @@ impl Walk<'_> {
         let loaded_own = job.opened.is_some();
         let dir = match job.opened {
             Some(f) => f,
-            None => match win::open_dir_nofollow(&job.path) {
+            None => match os::open_dir_nofollow(&job.path) {
                 Ok(f) => f,
                 Err(_) => return false,
             },
         };
-        let Ok((raw, truncated)) = win::list_dir(&dir, FOLDER_CAP) else { return false };
+        let Ok((raw, truncated)) = os::list_dir(&dir, FOLDER_CAP) else { return false };
         drop(dir);
         let parts: Vec<&str> = job.parts.iter().map(String::as_str).collect();
         let chain = if self.include_ignored || loaded_own {
@@ -251,7 +245,7 @@ impl Walk<'_> {
                 continue;
             }
             let is_dir = e.is_dir();
-            let link = e.reparse_tag.is_some_and(|t| t & NAME_SURROGATE != 0);
+            let link = e.is_link();
             let comps = if check_paths || (is_dir && !link) {
                 let mut c = job.comps.clone();
                 c.push(folded.clone());
@@ -277,13 +271,7 @@ impl Walk<'_> {
             if self.exclude.is_some_and(|g| g.is_match(&rel)) {
                 continue;
             }
-            let found = Found {
-                is_dir,
-                link,
-                size: if is_dir { 0 } else { e.size },
-                not_local: e.attributes & NOT_LOCAL != 0,
-                rel,
-            };
+            let found = Found { is_dir, link, size: if is_dir { 0 } else { e.size }, not_local: e.not_local(), rel };
             if is_dir && !link {
                 let mut child_parts = job.parts.clone();
                 child_parts.push(e.name.clone());

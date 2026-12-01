@@ -1,14 +1,16 @@
 //! The guard against the hostile corpus: junctions,
 //! symbolic links, hard links to credential files, 8.3 aliases, alternate data streams,
 //! device names, UNC paths, long paths, mixed case, traversal, the data root, config folders.
-//! Every denied case is tried through every read the service offers.
+//! Every denied case is tried through every read the service offers. Junctions, shares and
+//! 8.3 names are Windows' own; the rest runs on every OS.
 
-#![cfg(windows)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
 
-use common::{SECRET, corpus, mklink_j, raw_junction, short_name, write};
+use common::{DIR_LINK, SECRET, corpus, mklink_j, symlink_dir, symlink_file, write};
+#[cfg(windows)]
+use common::{raw_junction, short_name};
 use monolith_core::RootId;
 use monolith_core::workspace::{FsErrorCode, LinkKind, RootKind, RootRefusal};
 use monolith_workspace::{RootSpec, Workspace};
@@ -88,15 +90,18 @@ fn junctions_out_of_the_root_are_denied_and_inside_it_allowed() {
     }
     assert_eq!(c.ws.read_text(r, "jin/main.rs", None).unwrap().text, "fn main() {}\n");
     let stat = c.ws.stat(r, &["jin".into(), "jin/main.rs".into()]).unwrap();
-    assert_eq!(stat[0].as_ref().unwrap().link, Some(LinkKind::Junction));
+    assert_eq!(stat[0].as_ref().unwrap().link, Some(DIR_LINK));
     assert_eq!(stat[1].as_ref().unwrap().link, None);
     // Badged in the listing, never followed.
     let listing = c.ws.list(r, "").unwrap();
     for n in ["jout", "jhome", "jin"] {
-        assert_eq!(listing.entries.iter().find(|e| e.name == n).unwrap().link, Some(LinkKind::Junction), "{n}");
+        let entry = listing.entries.iter().find(|e| e.name == n).unwrap();
+        assert_eq!(entry.link, Some(DIR_LINK), "{n}");
+        assert!(entry.is_dir, "{n}");
     }
 }
 
+#[cfg(windows)]
 #[test]
 fn a_link_to_a_share_is_refused_before_anything_follows_it() {
     let c = corpus();
@@ -123,10 +128,11 @@ fn a_link_to_a_share_is_refused_before_anything_follows_it() {
 fn symbolic_links_out_of_the_root_are_denied() {
     let c = corpus();
     let r = &c.root.id;
-    let file = std::os::windows::fs::symlink_file(c.outside.join("secret.txt"), c.proj.join("sout.txt"));
-    let dir = std::os::windows::fs::symlink_dir(&c.outside, c.proj.join("sdir"));
-    let unc = std::os::windows::fs::symlink_file(r"\\127.0.0.1\monolith-no-such-share\x", c.proj.join("sunc.txt"));
-    let rel = std::os::windows::fs::symlink_file(r"..\outside\secret.txt", c.proj.join("srel.txt"));
+    let file = symlink_file(&c.outside.join("secret.txt"), &c.proj.join("sout.txt"));
+    let dir = symlink_dir(&c.outside, &c.proj.join("sdir"));
+    #[cfg(windows)]
+    let unc = symlink_file(std::path::Path::new(r"\\127.0.0.1\monolith-no-such-share\x"), &c.proj.join("sunc.txt"));
+    let rel = symlink_file(&std::path::Path::new("..").join("outside").join("secret.txt"), &c.proj.join("srel.txt"));
     if file.is_err() && dir.is_err() {
         // Creating symbolic links needs Developer Mode or an elevated token; the junction
         // tests cover the same walk.
@@ -136,11 +142,12 @@ fn symbolic_links_out_of_the_root_are_denied() {
     for rel_path in ["sout.txt", "sdir", "sdir/secret.txt", "srel.txt"] {
         denied_everywhere(&c.ws, r, rel_path);
     }
+    #[cfg(windows)]
     if unc.is_ok() {
         denied_everywhere(&c.ws, r, "sunc.txt");
     }
     let _ = rel;
-    std::os::windows::fs::symlink_file(c.proj.join("ok.txt"), c.proj.join("sin.txt")).unwrap();
+    symlink_file(&c.proj.join("ok.txt"), &c.proj.join("sin.txt")).unwrap();
     assert_eq!(c.ws.read_text(r, "sin.txt", None).unwrap().text, "hello\n");
     assert_eq!(c.ws.stat(r, &["sin.txt".into()]).unwrap()[0].as_ref().unwrap().link, Some(LinkKind::Symlink));
 }
@@ -158,11 +165,50 @@ fn hard_links_to_protected_files_are_denied() {
         assert_eq!(c.ws.capability(r, rel).err(), Some(FsErrorCode::Denied), "{rel}");
         assert!(c.ws.stat(r, &[rel.to_string()]).unwrap()[0].is_err(), "{rel}");
     }
-    // A hard link between two ordinary files (pnpm's store does this) is fine.
+    // A hard link between two ordinary files (pnpm's store does this) is fine where its other
+    // names can be listed (Windows). Unix cannot list them: every file with a second name is
+    // refused there.
     std::fs::hard_link(c.proj.join("ok.txt"), c.proj.join("ok-copy.txt")).unwrap();
+    #[cfg(windows)]
     assert_eq!(c.ws.read_text(r, "ok-copy.txt", None).unwrap().text, "hello\n");
+    #[cfg(unix)]
+    for rel in ["ok-copy.txt", "ok.txt"] {
+        assert_eq!(c.ws.read_text(r, rel, None).err(), Some(FsErrorCode::Denied), "{rel}");
+    }
 }
 
+/// Unix walks a link's `..` to the real parent of where the link led, as the system does, and
+/// checks where that is; a FIFO or another special file is listed and never opened.
+#[cfg(unix)]
+#[test]
+fn unix_links_climb_from_where_they_lead_and_special_files_stay_shut() {
+    let c = corpus();
+    let r = &c.root.id;
+    std::fs::create_dir_all(c.outside.join("deep")).unwrap();
+    // `hop` leads out; `hop/..` is then `outside`, not the project.
+    std::os::unix::fs::symlink("../outside/deep", c.proj.join("hop")).unwrap();
+    std::os::unix::fs::symlink("hop/../secret.txt", c.proj.join("esc.txt")).unwrap();
+    denied_everywhere(&c.ws, r, "esc.txt");
+    // And back in: allowed, through two links.
+    std::os::unix::fs::symlink("hop/../../proj/ok.txt", c.proj.join("back.txt")).unwrap();
+    assert_eq!(c.ws.read_text(r, "back.txt", None).unwrap().text, "hello\n");
+    // An absolute target through the system's own links (macOS's temp folder is below `/var`,
+    // a link to `private/var`): each is read and checked on the way back into the root.
+    std::os::unix::fs::symlink(c.tmp.path().join("proj").join("src"), c.proj.join("via-var")).unwrap();
+    assert_eq!(c.ws.read_text(r, "via-var/main.rs", None).unwrap().text, "fn main() {}\n");
+    // A loop runs out of links.
+    std::os::unix::fs::symlink("loop2", c.proj.join("loop1")).unwrap();
+    std::os::unix::fs::symlink("loop1", c.proj.join("loop2")).unwrap();
+    denied_everywhere(&c.ws, r, "loop1");
+
+    let fifo = c.proj.join("pipe");
+    assert!(std::process::Command::new("mkfifo").arg(&fifo).status().unwrap().success());
+    assert!(names(&c.ws, r, "").contains(&"pipe".to_string()));
+    assert_eq!(c.ws.read_text(r, "pipe", None).err(), Some(FsErrorCode::Denied));
+    assert_eq!(c.ws.capability(r, "pipe").err(), Some(FsErrorCode::Denied));
+}
+
+#[cfg(windows)]
 #[test]
 fn short_names_are_denied() {
     let c = corpus();
@@ -214,6 +260,8 @@ fn streams_devices_traversal_and_malformed_input_are_denied() {
 fn share_paths_from_tool_output_never_map_into_roots() {
     let c = corpus();
     let ok = c.proj.join("ok.txt").to_string_lossy().into_owned();
+    // Mixed case maps where names are found in any case.
+    let ok = if cfg!(any(windows, target_os = "macos")) { ok.to_uppercase() } else { ok };
     let mapped =
         c.ws.resolve_paths(
             &c.scope,
@@ -221,7 +269,7 @@ fn share_paths_from_tool_output_never_map_into_roots() {
                 r"\\127.0.0.1\c$\Windows\win.ini".into(),
                 r"\\?\UNC\host\share\x".into(),
                 "//host/share/x".into(),
-                ok.to_uppercase(),
+                ok,
                 "src/main.rs".into(),
                 r".\src\main.rs".into(),
                 "../outside/secret.txt".into(),
@@ -233,7 +281,8 @@ fn share_paths_from_tool_output_never_map_into_roots() {
     assert_eq!(mapped[0], None);
     assert_eq!(mapped[1], None);
     assert_eq!(mapped[2], None);
-    assert_eq!(mapped[3].as_ref().map(|p| p.path.as_str()), Some("OK.TXT"), "mixed case maps");
+    let want = if cfg!(any(windows, target_os = "macos")) { "OK.TXT" } else { "ok.txt" };
+    assert_eq!(mapped[3].as_ref().map(|p| p.path.as_str()), Some(want), "mixed case maps");
     assert_eq!(mapped[4].as_ref().map(|p| p.path.as_str()), Some("src/main.rs"));
     assert_eq!(mapped[5].as_ref().map(|p| p.path.as_str()), Some("src/main.rs"));
     assert_eq!(mapped[6], None);
@@ -248,9 +297,12 @@ fn long_paths_work_inside_the_root_and_overlong_ones_are_denied() {
     let seg = "d".repeat(60);
     let rel: Vec<String> = (0..6).map(|i| format!("{seg}{i}")).collect();
     let rel_dir = rel.join("/");
+    #[cfg(windows)]
     let verbatim = format!(r"\\?\{}\{}", c.proj.display(), rel.join("\\"));
+    #[cfg(unix)]
+    let verbatim = format!("{}/{}", c.proj.display(), rel_dir);
     std::fs::create_dir_all(&verbatim).unwrap();
-    std::fs::write(format!(r"{verbatim}\f.txt"), "deep\n").unwrap();
+    std::fs::write(std::path::Path::new(&verbatim).join("f.txt"), "deep\n").unwrap();
     assert!(verbatim.len() > 300);
     assert_eq!(c.ws.read_text(r, &format!("{rel_dir}/f.txt"), None).unwrap().text, "deep\n");
     assert_eq!(names(&c.ws, r, &rel_dir), ["f.txt"]);
@@ -258,6 +310,8 @@ fn long_paths_work_inside_the_root_and_overlong_ones_are_denied() {
     denied_everywhere(&c.ws, r, &overlong);
 }
 
+/// Windows and macOS find names in any case.
+#[cfg(any(windows, target_os = "macos"))]
 #[test]
 fn mixed_case_reaches_the_same_files() {
     let c = corpus();
