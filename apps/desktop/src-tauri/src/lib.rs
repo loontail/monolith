@@ -8,6 +8,8 @@
 //! later problem lands in the (redacted) log.
 
 mod accounts;
+#[cfg(target_os = "macos")]
+mod app_menu;
 mod attachments;
 mod autostart;
 mod browser;
@@ -222,7 +224,11 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         .manage(Arc::clone(&instance))
         .manage(git_view)
         .invoke_handler(specta.invoke_handler())
-        .on_menu_event(tray::on_menu)
+        .on_menu_event(tray::on_menu);
+    // macOS: the menu bar's own menus (app_menu.rs), in place of Tauri's default one.
+    #[cfg(target_os = "macos")]
+    let app = app.menu(app_menu::build);
+    let app = app
         .setup(move |app| {
             specta.mount_events(app);
             git_profiles::tell(app.handle(), &profiles.0, &profiles.1);
@@ -273,6 +279,10 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
             tauri::WindowEvent::ThemeChanged(_) => look::follow(app),
             _ => {}
         },
+        // macOS: a click on the Dock icon, or another start through Finder, while the window is in
+        // the tray (the system keeps one instance of an app bundle and tells it so).
+        #[cfg(target_os = "macos")]
+        tauri::RunEvent::Reopen { has_visible_windows: false, .. } => tray::show_main(app),
         tauri::RunEvent::Exit => {
             // Also an exit that is not the user's quit: the window goes and never comes back from
             // here, and another start waits for the end.
