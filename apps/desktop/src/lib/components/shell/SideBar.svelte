@@ -21,6 +21,7 @@
   import ProjectSwitch from './ProjectSwitch.svelte';
   import { shownProject, sideRows, waitingByProject } from './side';
   import SideList from './SideList.svelte';
+  import { TRAFFIC_LIGHTS_ROOM } from './trafficLights';
   import { side } from './sideState.svelte';
   import { noCore, readAgain, ready } from './start';
 
@@ -134,7 +135,10 @@
     data-measure="side-bar"
   >
     <div
-      class={['flex h-11 w-full shrink-0 items-center gap-[9px]', isMac() ? 'pl-[80px]' : 'pl-[11px]']}
+      class={[
+        'flex h-11 w-full shrink-0 items-center gap-[9px]',
+        win.buttonsAtLeft ? TRAFFIC_LIGHTS_ROOM : 'pl-[11px]',
+      ]}
       data-tauri-drag-region="deep"
       data-measure="title-left"
     >
@@ -150,13 +154,16 @@
         data-side-toggle
         data-side-row="toggle"
       />
-      <span
-        class={cn('flex items-center gap-[9px] transition-opacity', !win.focused && 'opacity-50')}
-        data-brand
-      >
-        <BrandMark />
-        <span class="brand font-semibold">{t('app.brand')}</span>
-      </span>
+      <!-- macOS: the traffic lights stand where the brand would, and the window says its name. -->
+      {#if !isMac()}
+        <span
+          class={cn('flex items-center gap-[9px] transition-opacity', !win.focused && 'opacity-50')}
+          data-brand
+        >
+          <BrandMark />
+          <span class="brand font-semibold">{t('app.brand')}</span>
+        </span>
+      {/if}
     </div>
 
     {#if !app.loaded}

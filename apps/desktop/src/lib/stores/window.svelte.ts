@@ -2,9 +2,12 @@
 // app (tests, a plain browser) every call is a no-op.
 
 import { getCurrentWindow, type Window } from '@tauri-apps/api/window';
+import { isMac } from '$lib/platform';
 
 export class WindowStore {
   maximized = $state(false);
+  /** The window fills its own screen (macOS full screen: no traffic lights). */
+  fullscreen = $state(false);
   /** The document has the focus. */
   #document = $state(true);
   /** Whether a page of the browser pane has it (`followEngine`). */
@@ -19,6 +22,14 @@ export class WindowStore {
    */
   get engineFocused(): boolean {
     return this.#engine();
+  }
+
+  /**
+   * The system draws its buttons at the window's left, over the page: macOS's traffic lights,
+   * except in full screen, where they are gone. The bands there leave them room.
+   */
+  get buttonsAtLeft(): boolean {
+    return isMac() && !this.fullscreen;
   }
 
   /** The user is in this window: in its document or in a page of the browser pane. */
@@ -52,11 +63,16 @@ export class WindowStore {
     } catch {
       return () => cleanups.forEach((c) => c());
     }
-    const sync = () =>
+    const sync = () => {
       this.#window
         ?.isMaximized()
         .then((m) => (this.maximized = m))
         .catch(() => {});
+      this.#window
+        ?.isFullscreen()
+        .then((f) => (this.fullscreen = f))
+        .catch(() => {});
+    };
     void sync();
     let disposed = false;
     this.#window

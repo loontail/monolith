@@ -6,15 +6,17 @@
   // buttons' line. The brand stands over the side bar's column only. The whole bar drags the window
   // (Tauri's `deep`): buttons and tabs opt out by themselves, a double click on free space maximizes.
   // On macOS the system draws its own buttons at the window's left (the traffic lights), so there
-  // are no controls at the right, and a folded side bar leaves their room before the toggle.
+  // are no controls at the right, and a folded side bar leaves their room before the toggle (not in
+  // full screen, where they are gone).
   import { IconButton } from '$lib/components/ui';
   import { BottomPanel, SideBar as SideBarIcon } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { isMac } from '$lib/platform';
-  import { keymap, layout } from '$lib/stores';
+  import { keymap, layout, win } from '$lib/stores';
   import { toggleSideBar } from './actions';
   import { ready } from './start';
   import TabStrip from './TabStrip.svelte';
+  import { TRAFFIC_LIGHTS_ROOM } from './trafficLights';
   import WindowControls from './WindowControls.svelte';
 
   const t = i18n.t;
@@ -26,7 +28,7 @@
   data-measure="title-bar"
 >
   {#if !layout.sideBar}
-    <div class={['flex shrink-0 items-center pr-1.5', isMac() ? 'pl-[80px]' : 'pl-[11px]']}>
+    <div class={['flex shrink-0 items-center pr-1.5', win.buttonsAtLeft ? TRAFFIC_LIGHTS_ROOM : 'pl-[11px]']}>
       <IconButton
         label={t('shell.window.side')}
         keys={keymap.caps('leftSide')}
@@ -43,7 +45,8 @@
   <!-- Always free for dragging the window, however many tabs are open. -->
   <div class="min-w-14 flex-1" aria-hidden="true" data-drag-gap></div>
 
-  <div class="flex shrink-0 items-center">
+  <!-- No window controls on macOS: the last button keeps the band's own margin from the edge. -->
+  <div class={['flex shrink-0 items-center', isMac() && 'pr-[11px]']}>
     <IconButton
       label={t('shell.window.terminal')}
       keys={keymap.caps('terminal')}
