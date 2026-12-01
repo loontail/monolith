@@ -214,6 +214,7 @@ describe('a call’s window', () => {
     expect(html).toContain('data-mark="denied"');
     expect(textOf(html)).toContain('Denied by Auto mode');
     expect(textOf(html)).toContain('Deletes files outside the project ⟨U+202E⟩');
+    expect(textOf(html)).toContain('Holds hidden characters, shown as codes');
     // A denied call ran nothing: no output.
     expect(html).not.toContain('data-tool-output>');
     const alone = timeline(

@@ -23,7 +23,7 @@
   import { DiffRows, type DiffLine } from '$lib/components/ui';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import { ticking } from '$lib/agents/clock.svelte';
-  import { agentFacts, gitChips, patchOf, readFacts, resourceLinks } from '$lib/chat/cards';
+  import { agentFacts, gitChips, patchOf, readFacts, resourceLinks, shellFacts } from '$lib/chat/cards';
   import { foldContext } from '$lib/cards/diff';
   import { formatBytes } from '$lib/chat/composer';
   import { formatClock, formatSpan, formatTook } from '$lib/chat/format';
@@ -276,6 +276,7 @@
   let pdf = $derived(read && (read.type === 'pdf' || read.type === 'parts') ? read : null);
   let resources = $derived(call ? resourceLinks(call.result?.structured) : []);
   let git = $derived(call && !call.denial ? gitChips(call.result?.structured) : []);
+  let shell = $derived(call?.toolKind === 'bash' ? shellFacts(call.result?.structured) : null);
 </script>
 
 <section
@@ -506,6 +507,11 @@
           {#await import('./cards/ResourceLinks.svelte') then m}<m.default links={resources} />{/await}
         </div>
       {/if}
+      {#if open && call?.result?.truncated}
+        <p class="border-t border-line px-3 py-1.5 text-label text-muted">
+          {t('work.outputCut', { size: formatBytes(call.result.bytes) })}
+        </p>
+      {/if}
       {#if (more || shrinks) && onToggle}
         <Pressable
           class="flex h-7 w-full items-center gap-1.5 px-3 text-left text-label text-muted over:bg-hover over:text-fg"
@@ -535,6 +541,7 @@
       <Ban size={14} class="shrink-0 text-error" />
       <span class="shrink-0 text-error">{t(denial ? denialLabel(denial) : 'work.denied')}</span>
       {#if why}<span class="min-w-0 truncate text-muted italic">“<VisibleText text={why} />”</span>{/if}
+      {#if denial?.hiddenCharacters}<span class="shrink-0 text-attention">{t('work.deniedHidden')}</span>{/if}
     {:else if mark === 'stopped'}
       <span class="text-muted">{t('line.stopped')}</span>
     {:else if kind === 'terminal' && call && call.phase !== 'running'}
@@ -550,6 +557,7 @@
           />{code === null ? t('ui.mark.failed') : t('work.exit', { code })}{/if}
       </span>
       {#if formatTook(stepTook(step))}<span>{formatTook(stepTook(step))}</span>{/if}
+      {#if shell?.interrupted}<span class="text-attention">{t('work.shell.interrupted')}</span>{/if}
       {#if git.length > 0}<GitChips chips={git} />{/if}
     {:else if mark === 'failed'}
       <CircleX size={14} class="shrink-0 text-error" />
@@ -568,6 +576,12 @@
         ]
           .filter(Boolean)
           .join(' · ')}
+      </span>
+    {:else if read?.type === 'unchanged' || read?.type === 'notebook'}
+      <span>
+        {read.type === 'unchanged'
+          ? t('work.read.unchanged')
+          : t('work.read.notebook', { count: read.cells ?? 0 })}
       </span>
     {:else if range}
       <span>
@@ -604,7 +618,7 @@
       </Pressable>
     {/if}
   {/snippet}
-  {#if mark === 'working' || waits || mark === 'denied' || mark === 'stopped' || mark === 'failed' || agent || range || answer || facts.length > 0 || (kind === 'terminal' && call && call.phase !== 'running')}
+  {#if mark === 'working' || waits || mark === 'denied' || mark === 'stopped' || mark === 'failed' || agent || range || answer || facts.length > 0 || read?.type === 'unchanged' || read?.type === 'notebook' || (kind === 'terminal' && call && call.phase !== 'running')}
     <footer
       class="flex min-h-[30px] min-w-0 items-center gap-2 pr-1.5 pl-3 text-label whitespace-nowrap text-faint tabular-nums"
       data-window-status
