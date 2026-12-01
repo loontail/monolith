@@ -194,24 +194,23 @@ export const scenes = {
     // Longer than the dialog's settle time: the Add button is armed.
     await pause(page, 800);
   }),
-  ...both('stools-add-server-ask', '', async (page) => {
+  // The first registry that is on lists its servers as the dialog opens.
+  ...both('stools-add-server-list', '', async (page) => {
     await add(page);
-    await page.locator('[data-tools-find] input').fill('weather');
-    await page.keyboard.press('Enter');
-    await page.locator('[data-tools-allow]').waitFor();
+    await page.locator('[data-tools-entry]').first().waitFor();
     await pause(page, 300);
   }),
   ...both('stools-add-server-results', '', async (page) => {
     await add(page);
+    await page.locator('[data-tools-entry]').first().waitFor();
     await page.locator('[data-tools-find] input').fill('weather');
     await page.keyboard.press('Enter');
-    await page.locator('[data-tools-allow] button').click();
     await page.locator('[data-tools-entry]').first().waitFor();
     await pause(page, 300);
   }),
 
   // The dialog is centred as it opens, then keeps its top: the segments stay under the pointer as
-  // the kind changes, and the field under the caret as the search asks and its results come.
+  // the kind changes, and the field under the caret as the first list and a search's results come.
   'stools-add-steady': checked(
     'stools-add-steady',
     'ref,open:working,tabs:git=atlas+chat,panel:agents,settings:tools',
@@ -228,12 +227,11 @@ export const scenes = {
         same(`the segments on ${kind}`, await top(segments), at);
       }
       const fieldAt = await top(field);
+      await page.locator('[data-tools-entry]').first().waitFor();
+      await pause(page, 300);
+      same('the field with the first list', await top(field), fieldAt);
       await page.locator(field).fill('weather');
       await page.keyboard.press('Enter');
-      await page.locator('[data-tools-allow]').waitFor();
-      await pause(page, 300);
-      same('the field while the search asks', await top(field), fieldAt);
-      await page.locator('[data-tools-allow] button').click();
       await page.locator('[data-tools-entry]').first().waitFor();
       await pause(page, 300);
       same('the field with the results', await top(field), fieldAt);

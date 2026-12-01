@@ -81,7 +81,7 @@
     {#if flow.error}
       <p class="text-error wrap-anywhere" role="alert">{failureText(t, flow.editing, flow.error)}</p>
     {:else if flow.segment === 'server'}
-      <ServerForm flow={s} />
+      <ServerForm flow={s} browse={!flow.editing} />
     {:else if flow.segment === 'skill'}
       <SkillForm flow={flow.skill} />
     {:else if flow.segment === 'plugin'}

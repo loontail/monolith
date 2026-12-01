@@ -1094,7 +1094,8 @@ pub struct McpOutcome {
 // Registries
 // ---------------------------------------------------------------------------------------
 
-/// One registry the library knows. Off until the user turns it on.
+/// One registry the library knows: a known one on until the user turns it off, the user's own as
+/// the user set it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]

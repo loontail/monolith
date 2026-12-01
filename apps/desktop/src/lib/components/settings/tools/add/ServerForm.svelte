@@ -21,23 +21,21 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ServerAdd } from '$lib/tools/add.svelte';
   import { failureText } from '$lib/tools/errors';
+  import { onMount } from 'svelte';
   import { reasonKey, stateKey, type FieldRow } from '$lib/tools/servers';
   import McpReview from './McpReview.svelte';
   import Registries from './Registries.svelte';
   import ScopeSelect from './ScopeSelect.svelte';
 
-  let { flow }: { flow: ServerAdd } = $props();
+  /** `browse`: a new server's dialog, which shows what the first registry that is on lists. */
+  let { flow, browse = false }: { flow: ServerAdd; browse?: boolean } = $props();
   const t = i18n.t;
 
-  let host = $derived.by(() => {
-    const first = flow.registries?.[0];
-    if (!first) return '';
-    try {
-      return new URL(first.url).host;
-    } catch {
-      return first.url;
-    }
+  onMount(() => {
+    if (browse) void flow.browse();
   });
+
+  let first = $derived(visibleLine(flow.registries?.[0]?.name ?? ''));
   let editing = $derived(flow.replaces !== null);
   let which = $derived<'env' | 'headers'>(flow.form.runs === 'command' ? 'env' : 'headers');
   let outcome = $derived.by(() => {
@@ -118,11 +116,11 @@
       <!-- "By hand" stands beside the field. -->
       <ErrorState scale="row" text={t('tools.server.notWords')} />
     </CardList>
-  {:else if flow.asking}
-    <CardList density="settings" data-tools-allow>
-      <SettingRow label={t('tools.server.allow', { host })}>
-        <Button size="sm" busy={flow.savingRegistry} onclick={(e: MouseEvent) => void flow.allow(e)}>
-          {t('tools.server.allowButton')}
+  {:else if flow.allOff}
+    <CardList density="settings" data-tools-all-off>
+      <SettingRow label={t('tools.server.allOff')}>
+        <Button size="sm" busy={flow.savingRegistry} onclick={(e: MouseEvent) => void flow.turnOn(e)}>
+          {t('tools.server.turnOn', { name: first })}
         </Button>
       </SettingRow>
     </CardList>

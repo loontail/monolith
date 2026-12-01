@@ -224,7 +224,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         .manage(office)
         .manage(shells)
         .manage(Arc::clone(&lsp))
-        // MCP registries: off until the user turns one on; a request is a click.
+        // MCP registries: the known ones on until the user turns them off; nothing asked at the start.
         .manage(Arc::new(registry::Registries::default()))
         // "Check for updates": only where the build has a feed, only on a click.
         .manage(Arc::new(updates::Updates::default()))

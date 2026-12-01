@@ -141,10 +141,10 @@ const REGISTRIES: McpRegistry[] = [
     id: 'official',
     name: 'MCP Registry',
     url: 'https://registry.modelcontextprotocol.io',
-    on: false,
+    on: true,
     custom: false,
   },
-  { id: 'github', name: 'GitHub MCP Registry', url: 'https://api.mcp.github.com', on: false, custom: false },
+  { id: 'github', name: 'GitHub MCP Registry', url: 'https://api.mcp.github.com', on: true, custom: false },
 ];
 
 const ENTRIES: RegistryEntry[] = [
@@ -610,7 +610,7 @@ function port(world: MockWorld): ToolsPort {
     addRegistry: async (_name, url) => {
       core.registries = [
         ...core.registries,
-        { id: `custom-${core.registries.length}`, name: url, url, on: false, custom: true },
+        { id: `custom-${core.registries.length}`, name: url, url, on: true, custom: true },
       ];
       return ok(core.registries);
     },

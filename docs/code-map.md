@@ -71,7 +71,7 @@ Where things live and which lists must change together. Shorthand: `app/` = `app
 - Trust: `adapter/trust.rs` (`inspect`, `fingerprint`, `SCHEME`; `trust/scan.rs`, `trust/frontmatter.rs`); `app/trust.rs` (`project_trust_status`, `project_trust_accept`, `require_trusted`, `inherits`, `rebase_after_own_edit`).
 - Settings files: only `adapter/settings_edit.rs` (`SettingsFile`, `SettingsOp`, etag, `json_edit.rs`, `monolith_workspace::held`; tests `settings_edit/tests.rs`), wrapped by `app/settings_files.rs::edit` (`&UserAction`, emits `ToolsChanged`). Rules: `adapter/rules.rs` → `app/permission_rules.rs`.
 - Own setup: `extcli::is_own_setup`; refusals `ownSetup`/`ownSetupConfirm`; UI `ui/stores/ownSetup.svelte.ts`, `ui/components/settings/OwnSetup.svelte`.
-- Extensions and library: `adapter/extcli.rs` (`ExtCommand`, `FORBIDDEN_ARGS`), `extmcp.rs`, `mcp_registry.rs`, `tools.rs`, `skills_admin.rs`; app `extensions.rs`, `context.rs`, `tools.rs`, `library.rs`, `mcp_library.rs`, `registry.rs` (HTTP over `Fetcher::for_registries`).
+- Extensions and library: `adapter/extcli.rs` (`ExtCommand`, `FORBIDDEN_ARGS`), `extmcp.rs`, `mcp_registry.rs`, `tools.rs`, `skills_admin.rs`; app `extensions.rs`, `context.rs`, `tools.rs`, `library.rs`, `mcp_library.rs`, `registry.rs` (HTTP over `Fetcher::for_registries`; the known registries on by default, `Saved.off`; UI `ui/tools/add.svelte.ts` `ServerAdd.browse` lists the first one as Add opens).
 
 ## UI app structure (`ui/`)
 
@@ -167,7 +167,7 @@ Where things live and which lists must change together. Shorthand: `app/` = `app
 
 ## Guards (proof values and source scans)
 
-- `UserAction`/`ViewOpen` (`adapter/structured/control.rs`): `UserAction::clicked(` only in `#[tauri::command]` fns. Scans: `user_actions_come_only_from_click_handlers` (`app/sessions/mod.rs`; add every new CLI-writing or network call to its `guarded` list) and `user_actions_come_only_from_user_entry_points` (control.rs).
+- `UserAction`/`ViewOpen` (`adapter/structured/control.rs`): `UserAction::clicked(` only in `#[tauri::command]` fns. Scans: `user_actions_come_only_from_click_handlers` (`app/sessions/mod.rs`; add every new call that writes to a CLI or changes the user's setup to its `guarded` list; the app's own requests need no click) and `user_actions_come_only_from_user_entry_points` (control.rs).
 - `production_sources()` twins: `app/source_scan.rs` and `adapter/source_scan.rs`; keep identical.
 - `BrowserClick::clicked("name")` only in the browser command of that name (`clicks_are_made_by_their_own_commands`, `app/browser/tests.rs`, fixed name list); LSP `clicks_come_only_from_command_handlers` (`app/lsp_manager.rs`), UI `ui/lsp/lsp.test.ts`.
 - No account offers on limits or errors: `ui/c5.test.ts` (`SCANNED`), `ui/accounts/c5.test.ts`, `ui/attention/c5.test.ts`; add new refusal or limit components there.

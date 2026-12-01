@@ -3,8 +3,9 @@
 // Edit of a server or a hook is the same dialog with what is known of it.
 //
 // The rules it keeps (hard constraint 4):
-// - Opening asks nothing. A registry is asked only on a click, and only once the user allowed it; the
-//   plugin lists are read when Plugin is chosen (a click).
+// - Opening lists the first registry that is on (the known ones are on until the user turns them off).
+//   Search words go to it when the user sends them (Enter or Search), never while they are typed: the
+//   same field takes a pasted command or key. The plugin lists are read when Plugin is chosen (a click).
 // - What runs is the plan on screen: a changed form is planned again, the core refuses anything else,
 //   and the button that runs it takes a click only once it was there to be read (`Gate`).
 // - What the user typed lives in the form only and is gone once it was handed over (an Edit's failed
@@ -110,8 +111,8 @@ export class ServerAdd {
   page = $state.raw<RegistryPage | null>(null);
   searching = $state(false);
   searchError = $state.raw<CommandError | null>(null);
-  /** The search waits for the user to allow the first registry. */
-  asking = $state(false);
+  /** Every registry is turned off: nothing is listed or searched until one is on. */
+  allOff = $state(false);
   /** The field reads as a command line or a key, not as search words: it is not sent. */
   notWords = $state(false);
   savingRegistry = $state(false);
@@ -188,9 +189,18 @@ export class ServerAdd {
     } else this.registriesError = result.error;
   }
 
+  /** The dialog opened on the field: the list of the first registry that is on, without words. */
+  async browse(): Promise<void> {
+    if (this.phase !== 'find' || this.searching || this.page || this.query.trim() !== '') return;
+    if (!this.registries) await this.loadRegistries();
+    const registry = this.registry;
+    this.allOff = registry === null && (this.registries?.length ?? 0) > 0;
+    if (registry) await this.#ask(registry, '');
+  }
+
   /** Search (a click, Enter in the field): a command or an address typed whole fills the form; search
-   * words go in one request to the first registry that is on (with none on, the opt-in row asks
-   * first); what reads as a command line or a key is never sent. */
+   * words go in one request to the first registry that is on (with none on, the row says so); what
+   * reads as a command line or a key is never sent. */
   async search(event: UserEvent): Promise<void> {
     const words = this.query.trim();
     if (!clicked(event) || this.searching || words === '') return;
@@ -203,11 +213,11 @@ export class ServerAdd {
     this.notWords = false;
     if (!this.registries) await this.loadRegistries();
     const registry = this.registry;
-    if (!registry) {
-      this.asking = this.registries !== null && this.registries.length > 0;
-      return;
-    }
-    this.asking = false;
+    this.allOff = registry === null && (this.registries?.length ?? 0) > 0;
+    if (registry) await this.#ask(registry, words);
+  }
+
+  async #ask(registry: McpRegistry, words: string): Promise<void> {
     const token = ++this.#search;
     this.searching = true;
     this.searchError = null;
@@ -219,13 +229,14 @@ export class ServerAdd {
     else this.searchError = result.error;
   }
 
-  /** "Allow" of the opt-in row (a click): the first registry is turned on, then searched. */
-  async allow(event: UserEvent): Promise<void> {
+  /** "Turn on" of the row that says every registry is off (a click): the first one is turned on, then
+   * asked for what the field holds, or its list. */
+  async turnOn(event: UserEvent): Promise<void> {
     const first = this.registries?.[0];
     if (!clicked(event) || !first || this.savingRegistry) return;
     if (!(await this.setRegistry(first.id, true, event))) return;
-    this.asking = false;
-    await this.search(event);
+    if (this.query.trim() === '') await this.browse();
+    else await this.search(event);
   }
 
   async #saveRegistries(call: () => Promise<Result<McpRegistry[]>>): Promise<boolean> {
@@ -236,6 +247,11 @@ export class ServerAdd {
     if (result.status === 'ok') {
       this.registries = result.data;
       this.registriesError = null;
+      // What a registry now off answered goes; one that is on lists again.
+      const shown = this.page?.registryId;
+      if (shown !== undefined && !result.data.some((r) => r.id === shown && r.on)) this.page = null;
+      this.allOff = this.allOff && this.registry === null;
+      void this.browse();
       return true;
     }
     this.registriesError = result.error;
@@ -248,7 +264,7 @@ export class ServerAdd {
     return this.#saveRegistries(() => this.ctx.port().setRegistry(id, on));
   }
 
-  /** The user's own registry (a click), off until its switch is turned on. */
+  /** The user's own registry (a click), on from its add until its switch is turned off. */
   addRegistry(name: string, url: string, event: UserEvent): Promise<boolean> {
     if (!clicked(event)) return Promise.resolve(false);
     return this.#saveRegistries(() => this.ctx.port().addRegistry(name, url));

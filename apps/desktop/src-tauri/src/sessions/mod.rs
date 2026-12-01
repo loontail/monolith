@@ -493,10 +493,9 @@ mod tests {
             ".adapter.usage_probe(",
             ".adapter.models_probe(",
             "stop_for_account(&rt, &by",
-            // Every MCP change, and every request to a registry.
+            // Every MCP change.
             ".adapter.ext_mcp_add(",
             ".adapter.ext_mcp_remove(",
-            "registries.search(",
             // Every edit of a settings file.
             "settings_files::edit(",
             // A hook kept out of its file, and a skill made, copied or removed.
