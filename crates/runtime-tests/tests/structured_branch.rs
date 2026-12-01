@@ -187,9 +187,9 @@ async fn a_branch_from_an_earlier_answer_resumes_the_parent_at_its_entry() {
         .clone();
     let entry = answer.payload["uuid"].as_str().expect("the answer names its transcript entry").to_string();
     let from = prec.mark();
-    parent_chat.send(text("now the word harbor")).await.unwrap();
+    parent_chat.send(text("now the word marigold")).await.unwrap();
     prec.next_kind(from, EventKind::TurnCompleted).await;
-    assert!(std::fs::read_to_string(&parent_file).unwrap().contains("harbor"));
+    assert!(std::fs::read_to_string(&parent_file).unwrap().contains("marigold"));
     let before = sha256(&parent_file);
 
     let mut branch = branch_of(&h, &profile, &parent_session(&h, &profile, &parent_chat), &source);
@@ -217,10 +217,11 @@ async fn a_branch_from_an_earlier_answer_resumes_the_parent_at_its_entry() {
     );
     assert!(!args.iter().any(|a| FORBIDDEN_FLAGS.contains(&a.as_str())), "{args:?}");
 
-    // The fork holds the first turn up to that answer's entry, and nothing of the second.
+    // The fork holds the first turn up to that answer's entry, and nothing of the second (a word
+    // fake-claude's filler never says, so only the second message can bring it).
     let kept = std::fs::read_to_string(transcript(&config, &own).expect("the fork's transcript")).unwrap();
     assert!(kept.contains("lantern") && kept.contains(&entry), "{kept}");
-    assert!(!kept.contains("harbor"), "{kept}");
+    assert!(!kept.contains("marigold"), "{kept}");
 
     // The user's message goes on in the branch's own conversation; the parent is untouched.
     let from = rec.mark();
