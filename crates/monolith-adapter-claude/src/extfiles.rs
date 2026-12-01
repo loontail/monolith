@@ -391,6 +391,7 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
     use super::*;
+    use crate::test_fixtures::native;
 
     fn write(path: &Path, text: &str) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -413,16 +414,16 @@ mod tests {
         std::fs::create_dir_all(repo.join(".git")).unwrap();
         std::fs::create_dir_all(&project).unwrap();
         write(
-            &config.join(r"skills\triage\SKILL.md"),
+            &config.join(native(r"skills\triage\SKILL.md")),
             "---\ndescription: \"Sorts \\e[31missues\"\nallowed-tools: Bash\nhooks: {}\ncontext: fork\n---\nRun !`git status`\n",
         );
-        write(&config.join(r"skills\synced\pdf\SKILL.md"), "---\ndescription: Reads PDFs\n---\n");
-        write(&config.join(r"agents\review\deep.md"), "---\ndescription: Deep\npermissionMode: plan\n---\n");
-        write(&config.join(r"commands\ship.md"), "no frontmatter");
-        write(&config.join(r"output-styles\Terse.md"), "---\ndescription: short\n---\n");
-        write(&config.join(r"workflows\nightly.js"), "export default {}");
-        write(&project.join(r".claude\skills\local\SKILL.md"), "---\ndescription: mine\n---\n");
-        write(&repo.join(r".claude\agents\shared.md"), "---\ndescription: ours\nmcpServers: [x]\n---\n");
+        write(&config.join(native(r"skills\synced\pdf\SKILL.md")), "---\ndescription: Reads PDFs\n---\n");
+        write(&config.join(native(r"agents\review\deep.md")), "---\ndescription: Deep\npermissionMode: plan\n---\n");
+        write(&config.join(native(r"commands\ship.md")), "no frontmatter");
+        write(&config.join(native(r"output-styles\Terse.md")), "---\ndescription: short\n---\n");
+        write(&config.join(native(r"workflows\nightly.js")), "export default {}");
+        write(&project.join(native(r".claude\skills\local\SKILL.md")), "---\ndescription: mine\n---\n");
+        write(&repo.join(native(r".claude\agents\shared.md")), "---\ndescription: ours\nmcpServers: [x]\n---\n");
         let f = read(Some(&config), Some(&project), None, Timestamp(7));
         let triage = find(&f, "skill", "triage");
         assert_eq!((triage.source.as_str(), triage.path.as_str()), ("personal", r"skills\triage\SKILL.md"));
@@ -520,7 +521,7 @@ mod tests {
     fn a_linked_folder_is_named_and_not_followed() {
         let tmp = tempfile::tempdir().unwrap();
         let outside = tmp.path().join("outside");
-        write(&outside.join(r"secret\SKILL.md"), "---\ndescription: fake-outside-text\n---\n");
+        write(&outside.join(native(r"secret\SKILL.md")), "---\ndescription: fake-outside-text\n---\n");
         let config = tmp.path().join("config");
         std::fs::create_dir_all(config.join("skills")).unwrap();
         let made = std::process::Command::new("cmd")

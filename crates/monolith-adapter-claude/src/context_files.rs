@@ -285,6 +285,7 @@ mod tests {
 
     use super::*;
     use crate::policy::NoRegistry;
+    use crate::test_fixtures::native;
 
     struct Dirs {
         _tmp: tempfile::TempDir,
@@ -337,7 +338,7 @@ mod tests {
             &json!({ "hooks": command("Stop", None, &["notify.exe --key fake-hook-secret"]) }),
         );
         d.write(
-            &d.project.join(r".claude\settings.json"),
+            &d.project.join(native(r".claude\settings.json")),
             &json!({ "hooks": {
                 "PreToolUse": [
                     { "matcher": "Write|Edit", "hooks": [
@@ -350,7 +351,7 @@ mod tests {
             } }),
         );
         d.write(
-            &d.project.join(r".claude\settings.local.json"),
+            &d.project.join(native(r".claude\settings.local.json")),
             &json!({ "hooks": command("PostToolUse", Some(""), &["TOKEN=fake-inline-secret format.sh"]) }),
         );
         d.write(&d.managed.join("managed-settings.json"), &json!({ "hooks": command("Stop", None, &["audit.exe"]) }));
@@ -404,7 +405,7 @@ mod tests {
             }),
         );
         d.write(
-            &d.project.join(r".claude\settings.local.json"),
+            &d.project.join(native(r".claude\settings.local.json")),
             &json!({ "skillOverrides": { "deploy": "off" }, "disabledMcpjsonServers": ["issues", 7] }),
         );
         let f = d.read(&[]);
@@ -428,8 +429,8 @@ mod tests {
     fn all_hooks_off_is_the_accounts_or_the_organizations() {
         let d = Dirs::new();
         let off = json!({ "disableAllHooks": true });
-        d.write(&d.project.join(r".claude\settings.json"), &off);
-        d.write(&d.project.join(r".claude\settings.local.json"), &off);
+        d.write(&d.project.join(native(r".claude\settings.json")), &off);
+        d.write(&d.project.join(native(r".claude\settings.local.json")), &off);
         assert_eq!(d.read(&[]).all_hooks_off, None);
         d.write(&d.managed.join("managed-settings.json"), &off);
         assert_eq!(d.read(&[]).all_hooks_off, Some(ToolScope::of(ToolScopeKind::Managed)));
@@ -467,16 +468,16 @@ mod tests {
     #[test]
     fn plugins_bring_their_hooks_and_their_version() {
         let d = Dirs::new();
-        let plugin = d.config.join(r"plugins\cache\m\ui-kit\1.2.0");
-        d.write(&plugin.join(r".claude-plugin\plugin.json"), &json!({ "name": "ui-kit", "version": "1.2.0" }));
+        let plugin = d.config.join(native(r"plugins\cache\m\ui-kit\1.2.0"));
+        d.write(&plugin.join(native(r".claude-plugin\plugin.json")), &json!({ "name": "ui-kit", "version": "1.2.0" }));
         d.write(
-            &plugin.join(r"hooks\hooks.json"),
+            &plugin.join(native(r"hooks\hooks.json")),
             &json!({ "hooks": command("PostToolUse", Some("Edit"), &["${CLAUDE_PLUGIN_ROOT}/format.ps1"]) }),
         );
         let loaded = LoadedPlugin::of(&json!([
             { "name": "monolith-bridge", "own": true },
             { "name": "ui-kit", "own": false, "id": "ui-kit@m", "marketplace": "m", "path": plugin },
-            { "name": "elsewhere", "own": false, "path": r"C:\elsewhere\x" },
+            { "name": "elsewhere", "own": false, "path": if cfg!(windows) { r"C:\elsewhere\x" } else { "/elsewhere/x" } },
             { "own": false }
         ]));
         assert_eq!(loaded.len(), 2);
