@@ -1,7 +1,7 @@
 // DEV ONLY. The filter of the graph over the mocks' commits, as the core answers it: the same
-// conditions, counts and bars.
+// conditions and counts, each day's too.
 
-import type { AuthorCount, DayRange, FilterEnd, GraphFilter } from '$lib/git/api';
+import type { AuthorCount, DayCounts, FilterEnd, GraphFilter } from '$lib/git/api';
 
 export interface FindCommit {
   readonly id: string;
@@ -43,7 +43,7 @@ export type Filtered = { ids: string[]; end: FilterEnd } | { error: string };
 export function filterCommits(
   commits: readonly FindCommit[],
   filter: GraphFilter,
-  days: DayRange | null,
+  days: DayCounts | null,
 ): Filtered {
   const text = filter.text.trim();
   const look = filter.lookIn;
@@ -52,9 +52,9 @@ export function filterCommits(
   if (text.includes('\n')) return { error: 'not a text to look for' };
   const authors = new Set(filter.authors.map((a) => a.toLowerCase()));
   const counts = new Map<string, AuthorCount>();
-  /** The commits of each day before the histogram's end, and the oldest day of any. */
+  /** The commits of each day back from the end, and the oldest day of any. */
   const perDay = new Map<number, number>();
-  let oldest = 0;
+  let oldest: number | null = null;
   const ids: string[] = [];
   for (const c of commits) {
     const words =
@@ -73,18 +73,13 @@ export function filterCommits(
     }
     if (days && c.at > 0) {
       const back = Math.floor(Math.max(0, days.end - 1 - c.at) / DAY);
-      oldest = Math.max(oldest, back);
+      oldest = Math.max(oldest ?? 0, back);
       if (words && who) perDay.set(back, (perDay.get(back) ?? 0) + 1);
     }
     if (words && when && who) ids.push(c.id);
   }
-  const count = days ? Math.max(1, days.count) : 0;
-  const span = Math.floor(oldest / Math.max(1, count)) + 1;
-  const bars: number[] = Array.from({ length: count }, () => 0);
-  for (const [back, n] of perDay) {
-    const bar = count - 1 - Math.floor(back / span);
-    if (bar >= 0) bars[bar] = (bars[bar] ?? 0) + n;
-  }
+  const byDay: number[] = Array.from({ length: oldest === null ? 0 : oldest + 1 }, () => 0);
+  for (const [back, n] of perDay) byDay[(oldest ?? 0) - back] = n;
   return {
     ids,
     end: {
@@ -92,8 +87,7 @@ export function filterCommits(
       total: commits.length,
       more: false,
       authors: [...counts.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
-      days: bars,
-      barDays: days ? span : 1,
+      days: byDay,
     },
   };
 }

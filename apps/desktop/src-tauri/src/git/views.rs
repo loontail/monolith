@@ -588,13 +588,12 @@ pub struct GraphFilter {
     pub until: Option<Timestamp>,
 }
 
-/// The bars of the When histogram: `count` of them over the whole history, the last one ending at
-/// `end` (the end of the user's today).
+/// The commits are counted by day: each day before `end` (the end of the user's today), back to
+/// the oldest commit's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
-pub struct DayRange {
+pub struct DayCounts {
     pub end: Timestamp,
-    pub count: u32,
 }
 
 /// Commits a filter keeps, newest first.
@@ -625,11 +624,9 @@ pub struct FilterEnd {
     pub more: bool,
     /// Most commits first.
     pub authors: Vec<AuthorCount>,
-    /// The commits of each bar of the asked-for histogram the conditions other than time keep, the
-    /// oldest bar first.
+    /// The commits of each day the conditions other than time keep, from the oldest commit's day to
+    /// the last before the asked-for end, oldest first.
     pub days: Vec<u32>,
-    /// The days each bar holds.
-    pub bar_days: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]

@@ -66,4 +66,14 @@ export const ui = area(['ui.'], {
   'ui.status.removed': 'Removed',
   // Where a renamed or copied file came from, in the letter's tooltip.
   'ui.status.from': '{from} -> {to}',
+  // A calendar (`Calendar`): its arrows, the titles that open the months and the years.
+  'ui.calendar.previousMonth': 'Previous month',
+  'ui.calendar.nextMonth': 'Next month',
+  'ui.calendar.previousYear': 'Previous year',
+  'ui.calendar.nextYear': 'Next year',
+  'ui.calendar.earlierYears': 'Earlier years',
+  'ui.calendar.laterYears': 'Later years',
+  'ui.calendar.chooseMonth': 'Choose a month of {year}',
+  'ui.calendar.chooseYear': 'Choose a year',
+  'ui.calendar.years': '{from} – {to}',
 });

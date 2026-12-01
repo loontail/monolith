@@ -1665,3 +1665,35 @@ export interface DiffRowsProps extends Plain {
   text?: Snippet<[string]>;
   onunfold?: (row: number) => void;
 }
+
+export interface CalendarProps {
+  /** Months side by side. */
+  months?: number;
+  /** The first day of the first month shown. */
+  shown?: number;
+  /** The range drawn: its first and its last day; either side may be open (null). */
+  from?: number | null;
+  to?: number | null;
+  /**
+   * The first end of a range that is being picked: the days from it to the one under the pointer
+   * or the keys are drawn lighter, until the second end is picked.
+   */
+  anchor?: number | null;
+  /** The last day that can be picked (today); those after it are off. */
+  last: number;
+  /** The first month that can be shown (‹ stops there); null: any. */
+  first?: number | null;
+  /** The days drawn paler (no commits that day), and the months. */
+  faint?: (day: number) => boolean;
+  faintMonth?: (month: number) => boolean;
+  /** What a screen reader hears of a day besides its date ("no commits"). */
+  dayWords?: (day: number) => string;
+  /** The first day of a week, 0 Sunday. */
+  weekStart?: number;
+  label: string;
+  /** A day was clicked, or chosen with Enter or Space (`keys`). */
+  onpick: (day: number, keys: boolean) => void;
+  /** The day under the pointer or the keys while `anchor` waits; null: none. */
+  onpreview?: (day: number | null) => void;
+  class?: string;
+}

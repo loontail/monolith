@@ -2,8 +2,8 @@
 //! commits the tips reach, each told apart here by the text of its message, its id or its author,
 //! by who wrote it and by when (author time, as the graph shows it). Conditions of different kinds
 //! hold together, values of one kind any of them. The same pass counts each author's commits under
-//! the other conditions, and the commits of the whole history under the others than time as bars
-//! of some days each.
+//! the other conditions, and the commits of each day of the whole history under the others than
+//! time.
 
 use std::collections::{HashMap, HashSet};
 use std::ops::ControlFlow;
@@ -23,8 +23,8 @@ pub const MAX_AUTHORS: usize = 100;
 pub const MAX_MATCHED: u32 = 200_000;
 /// Authors counted and handed on, most commits first.
 pub const MAX_AUTHOR_COUNTS: usize = 200;
-/// Bars of the When histogram at most.
-pub const MAX_BARS: u32 = 366;
+/// Days counted back at most (a hundred years): an older commit is in none.
+pub const MAX_DAYS: i64 = 36_600;
 /// The biggest compiled pattern.
 const REGEX_SIZE: usize = 1 << 20;
 const DAY: i64 = 86_400;
@@ -56,13 +56,11 @@ pub struct CommitFilter {
     pub until: Option<i64>,
 }
 
-/// The bars of the When histogram: `count` of them over the whole history, the last one ending at
-/// `end` (seconds since 1970, the end of the user's today), each as many days as the oldest commit
-/// needs.
+/// The commits are counted by day: each day before `end` (seconds since 1970, the end of the user's
+/// today), back to the oldest commit's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct DayBins {
+pub struct DayCounts {
     pub end: i64,
-    pub count: u32,
 }
 
 /// An author and the commits of theirs the other conditions keep.
@@ -83,11 +81,9 @@ pub struct FilterRead {
     pub more: bool,
     /// Most commits first, at most [`MAX_AUTHOR_COUNTS`].
     pub authors: Vec<AuthorCount>,
-    /// Commits of each bar of the asked-for histogram the conditions other than time keep, the
-    /// oldest bar first; none without one.
+    /// For [`DayCounts`]: the commits of each day the conditions other than time keep, from the
+    /// oldest commit's day to the last before the end, oldest first; none without them or commits.
     pub days: Vec<u32>,
-    /// The days each bar holds.
-    pub bar_days: u32,
     /// It was cancelled, or its consumer had enough.
     pub stopped: bool,
 }
@@ -198,11 +194,11 @@ struct Tally<'a> {
     filter: &'a CommitFilter,
     text: Option<TextTest>,
     authors: HashSet<String>,
-    days: Option<DayBins>,
-    /// The commits of each day before the histogram's end the conditions other than time keep.
+    days: Option<DayCounts>,
+    /// The commits of each day back from the end the conditions other than time keep.
     per_day: HashMap<i64, u32>,
-    /// The days before the end of the oldest commit read, whatever the conditions.
-    oldest: i64,
+    /// The days back from the end of the oldest commit read, whatever the conditions.
+    oldest: Option<i64>,
     read: FilterRead,
     counts: HashMap<String, AuthorCount>,
 }
@@ -229,14 +225,17 @@ impl Tally<'_> {
             });
             count.count += 1;
         }
-        // A commit of the future counts as today's; one without a time is in no bar.
-        if let Some(bins) = self.days
+        // A commit of the future counts as today's; one without a time, or older than the days
+        // counted, is in no day.
+        if let Some(days) = self.days
             && at > 0
         {
-            let back = (bins.end - 1 - at).max(0) / DAY;
-            self.oldest = self.oldest.max(back);
-            if text && who {
-                *self.per_day.entry(back).or_insert(0) += 1;
+            let back = (days.end - 1 - at).max(0) / DAY;
+            if back < MAX_DAYS {
+                self.oldest = Some(self.oldest.map_or(back, |o| o.max(back)));
+                if text && who {
+                    *self.per_day.entry(back).or_insert(0) += 1;
+                }
             }
         }
         let kept = text && when && who;
@@ -246,32 +245,28 @@ impl Tally<'_> {
         kept
     }
 
-    /// The days counted into bars of the same number of days each, enough for the oldest commit.
-    fn bars(&mut self) {
-        let Some(bins) = self.days else { return };
-        let count = i64::from(bins.count.max(1));
-        let span = self.oldest / count + 1;
-        let mut days = vec![0; usize::try_from(count).unwrap_or(0)];
+    /// The days in order, from the oldest commit's to the last before the end.
+    fn count_days(&mut self) {
+        let (Some(_), Some(oldest)) = (self.days, self.oldest) else { return };
+        let mut days = vec![0; usize::try_from(oldest + 1).unwrap_or(0)];
         for (back, n) in &self.per_day {
-            let bar = usize::try_from(count - 1 - back / span).unwrap_or(usize::MAX);
-            if let Some(slot) = days.get_mut(bar) {
+            if let Some(slot) = usize::try_from(oldest - back).ok().and_then(|i| days.get_mut(i)) {
                 *slot += n;
             }
         }
         self.read.days = days;
-        self.read.bar_days = u32::try_from(span).unwrap_or(u32::MAX);
     }
 }
 
 impl Git {
     /// The commits `tips` reach that `filter` keeps, newest first, handed to `each` (at most
-    /// [`MAX_MATCHED`]); with the authors' counts and, for `days`, the commits of each bar.
+    /// [`MAX_MATCHED`]); with the authors' counts and, for `days`, the commits of each day.
     pub fn filter_commits(
         &self,
         dir: &Path,
         tips: &[String],
         filter: &CommitFilter,
-        days: Option<DayBins>,
+        days: Option<DayCounts>,
         cancel: &CancelToken,
         each: &mut dyn FnMut(&str) -> ControlFlow<()>,
     ) -> Result<FilterRead, GitError> {
@@ -286,19 +281,17 @@ impl Git {
             }
             _ => None,
         };
-        let days = days.map(|d| DayBins { count: d.count.clamp(1, MAX_BARS), ..d });
         let mut tally = Tally {
             filter,
             authors: filter.authors.iter().map(|a| a.trim().to_lowercase()).collect(),
             days,
             per_day: HashMap::new(),
-            oldest: 0,
+            oldest: None,
             read: FilterRead::default(),
             counts: HashMap::new(),
             text,
         };
         if tips.is_empty() {
-            tally.bars();
             return Ok(tally.read);
         }
         let body = tally.text.as_ref().is_some_and(|t| t.messages);
@@ -338,7 +331,7 @@ impl Git {
             Err(GitError::Cancelled { .. }) => stopped = true,
             Err(e) => return Err(e),
         }
-        tally.bars();
+        tally.count_days();
         let mut read = tally.read;
         read.stopped = stopped;
         let mut authors: Vec<AuthorCount> = tally.counts.into_values().collect();
@@ -373,7 +366,7 @@ mod tests {
                 repo,
                 tips,
                 filter,
-                Some(DayBins { end: 1_700_000_000 + 3 * DAY, count: 3 }),
+                Some(DayCounts { end: 1_700_000_000 + 3 * DAY }),
                 &CancelToken::new(),
                 &mut |id| {
                     ids.push(id.to_string());
@@ -473,20 +466,23 @@ mod tests {
         let (_, read) = filtered(&git, &repo, &tips, &CommitFilter { authors: vec![kim], since, ..Default::default() });
         let counts: Vec<(&str, u32)> = read.authors.iter().map(|a| (a.name.as_str(), a.count)).collect();
         assert_eq!(counts, [("Test", 2), ("Kim Lee", 1), ("Sam Reed", 1)]);
-        assert_eq!((read.days, read.bar_days), (vec![1, 1, 0], 1), "Kim's commits by day, whatever the time");
+        assert_eq!(read.days, [1, 1, 0], "Kim's commits by day, whatever the time");
         assert_eq!((read.matched, read.total), (1, 6));
-        // Fewer bars than days of history: each holds as many days as the oldest commit needs.
-        let bars = |end: i64, count: u32| {
-            let kim = CommitFilter { authors: vec![author_key("", "kim@x.invalid")], ..Default::default() };
-            let days = Some(DayBins { end, count });
+        // Every day from the oldest commit's to the end's, the empty ones too; none asked, none.
+        let kim = CommitFilter { authors: vec![author_key("", "kim@x.invalid")], ..Default::default() };
+        let days = |filter: &CommitFilter, days: Option<DayCounts>| {
             let read =
-                git.filter_commits(&repo, &tips, &kim, days, &CancelToken::new(), &mut |_| ControlFlow::Continue(()));
-            let read = read.unwrap();
-            (read.days, read.bar_days)
+                git.filter_commits(&repo, &tips, filter, days, &CancelToken::new(), &mut |_| ControlFlow::Continue(()));
+            read.unwrap().days
         };
-        assert_eq!(bars(1_700_000_000 + 3 * DAY, 2), (vec![1, 1], 2));
-        assert_eq!(bars(1_700_000_000 + 3 * DAY, 1), (vec![2], 3));
-        assert_eq!(bars(1_700_000_000 + 10 * DAY, 4), (vec![1, 1, 0, 0], 3), "the oldest bar holds the oldest day");
+        assert_eq!(days(&kim, Some(DayCounts { end: 1_700_000_000 + 10 * DAY })), [1, 1, 0, 0, 0, 0, 0, 0, 0, 0]);
+        let all = CommitFilter::default();
+        assert_eq!(
+            days(&all, Some(DayCounts { end: 1_700_000_000 + 2 * DAY })),
+            [2, 4],
+            "what is made later is the last day's"
+        );
+        assert!(days(&kim, None).is_empty());
 
         // What git must not take.
         for bad in [

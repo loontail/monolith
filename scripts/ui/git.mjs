@@ -140,6 +140,31 @@ const chipPick = async (page, id, value) => {
 /** What a chip says: "Author: Kim", "Branch". */
 const chipLabel = (page, id) =>
   page.locator(`[data-find-chip="${id}"] button`).first().getAttribute('aria-label');
+/** A day of the Date chip's calendar. */
+const dayCell = (menu, year, month, date) =>
+  menu.locator(`[data-day="${new Date(year, month - 1, date).getTime()}"]`);
+/** What a date field holds, and what stands pale in it. */
+const dateField = async (menu, side) => {
+  const input = menu.locator(`input[data-find-${side}]`);
+  return [await input.inputValue(), await input.getAttribute('placeholder')];
+};
+/** The months the calendar shows: "October 2026". */
+const shownMonths = (menu) =>
+  menu.locator('[data-calendar-month]').evaluateAll((all) => all.map((m) => m.dataset.calendarMonth));
+/** The days on the band of a range, as their dates. */
+const banded = (menu) =>
+  menu
+    .locator('.cell:is(.from, .in, .to, .one) [data-day]')
+    .evaluateAll((all) => all.map((d) => new Date(Number(d.dataset.day)).toDateString().slice(4, 10)));
+/** The element that has the focus, by what marks it. */
+const focusedMark = (page) =>
+  page.evaluate(() => {
+    const el = document.activeElement;
+    if (!el) return '';
+    if (el.hasAttribute('data-day')) return `day ${new Date(Number(el.getAttribute('data-day'))).getDate()}`;
+    const marks = ['data-find-from', 'data-find-to', 'data-find-last-count'];
+    return marks.find((a) => el.hasAttribute(a)) ?? el.tagName;
+  });
 /** "Check out a branch" from Search: the branches' list opens at the refs' filter. */
 const checkOut = async (page) => {
   await ready(page);
@@ -730,25 +755,220 @@ export const scenes = {
     same('checked', await menu.locator('[data-pick-row][aria-checked="true"]').count(), 1);
     same('the chip', await chipLabel(page, 'author'), 'Author: Kim');
   }),
-  'git-find-date': tab('', async (page) => {
+  // The Date chip over a long history: From and To to type a date in, two months of the app's own
+  // calendar (a day without commits paler, today ringed, the days after it off), and Rolling.
+  // Opened with nothing chosen, the focus in From.
+  'git-find-date-open': tab('git-history', async (page) => {
     await findOpen(page);
-    await chipPick(page, 'author', 'k.kim@work.example');
-    await chipPick(page, 'date', '7');
     const menu = await chipMenu(page, 'date');
-    same('bars', await menu.locator('[data-find-bars] rect').count(), 30);
-    same('the chip', await chipLabel(page, 'date'), 'Date: 7 days');
+    same('the focus', await focusedMark(page), 'data-find-from');
+    same('two months, the second this one', await shownMonths(menu), ['October 2026', 'November 2026']);
+    same('the fields', [await dateField(menu, 'from'), await dateField(menu, 'to')], [
+      ['', 'Pick the first day'],
+      ['', 'Pick the last day'],
+    ]);
+    same('no browser calendar', await page.locator('input[type="date"]').count(), 0);
+    same('days without commits', await menu.locator('.num.faint').count(), 22);
+    same('today', await menu.locator('[aria-current="date"]').textContent().then((t) => t.trim()), '24');
+    same('after today, off', await menu.locator('[data-day]:disabled').count(), 6);
+    const rolling = menu.locator('[data-find-rolling] [data-pick-row]');
+    same('Rolling', await rolling.evaluateAll((all) => all.map((r) => r.dataset.value)), [
+      'today',
+      'yesterday',
+      '7',
+      '30',
+      'year',
+      'tag',
+    ]);
+    same('nothing rolls yet', await menu.locator('[data-find-rolling] svg.lucide-check').count(), 0);
   }),
-  'git-find-between': tab('', async (page) => {
+  // A range in two clicks: the first is From, the focus goes to To; under the pointer the band runs
+  // lighter across both months to the day it is at, which To shows pale. The filter is the same.
+  'git-find-date-picking': tab('git-history', async (page) => {
     await findOpen(page);
     const menu = await chipMenu(page, 'date');
-    await menu.locator('[data-pick-row][data-value="range"]').click();
-    await pause(page, 500);
-    same('a range at once', (await chipLabel(page, 'date')).startsWith('Date: '), true);
-    same('its dates', await menu.locator('input[data-find-from]').inputValue().then((v) => v.length), 10);
-    // A bar's click: its days.
-    const bars = await menu.locator('[data-find-bars]').boundingBox();
-    await page.mouse.click(bars.x + bars.width - 2, bars.y + bars.height - 2);
+    await dayCell(menu, 2026, 10, 26).click();
+    await pause(page, 200);
+    same('From', await dateField(menu, 'from'), ['Oct 26, 2026', 'Pick the first day']);
+    same('the focus', await focusedMark(page), 'data-find-to');
+    same('the filter waits', await chipLabel(page, 'date'), 'Date');
+    await dayCell(menu, 2026, 11, 13).hover();
+    await pause(page, 200);
+    same('To, pale', await dateField(menu, 'to'), ['', 'Nov 13, 2026']);
+    same('the band', (await banded(menu)).length, 19);
+    same('lighter', await menu.locator('.cell.lighter').count() > 0, true);
+    same('the end it would be', await menu.locator('.num.dashed').count(), 1);
+  }),
+  // The second click: the range is set, the graph and the chip follow at once; the menu stays.
+  'git-find-between': tab('git-history', async (page) => {
+    await findOpen(page);
+    const menu = await chipMenu(page, 'date');
+    await dayCell(menu, 2026, 10, 26).click();
+    await dayCell(menu, 2026, 11, 13).click();
+    await pause(page, 600);
+    same('the chip', await chipLabel(page, 'date'), 'Date: Oct 26 – Nov 13');
+    same('the fields', [await dateField(menu, 'from'), await dateField(menu, 'to')].map(([v]) => v), [
+      'Oct 26, 2026',
+      'Nov 13, 2026',
+    ]);
+    same('the ends', await menu.locator('.num.edge').count(), 2);
+    same('still open', await menu.isVisible(), true);
+    same('the recent ones faint', (await page.locator('[data-git-rows] [data-git-faint]').count()) > 5, true);
+    // A third day starts another range.
+    await dayCell(menu, 2026, 11, 2).click();
+    await pause(page, 200);
+    same('another one waits', await dateField(menu, 'to'), ['', 'Pick the last day']);
+    same('the filter as it was', await chipLabel(page, 'date'), 'Date: Oct 26 – Nov 13');
+    await dayCell(menu, 2026, 11, 2).click();
     await pause(page, 400);
+    same('one day', await chipLabel(page, 'date'), 'Date: Nov 2');
+    await dayCell(menu, 2026, 11, 9).click();
+    await dayCell(menu, 2026, 11, 20).click();
+    await pause(page, 400);
+    same('in one month', await chipLabel(page, 'date'), 'Date: Nov 9 – 20');
+    await press(page, 'Escape');
+    same('closed', await menu.isVisible(), false);
+    await page.locator('[data-find-chip="date"] button').first().click();
+    await pause(page, 300);
+    await dayCell(menu, 2026, 10, 26).click();
+    await dayCell(menu, 2026, 11, 13).click();
+    await pause(page, 600);
+  }),
+  // Rolling: a time that moves with today. Last 7 days closes the menu; open again it is ticked,
+  // its days on the band up to today, From pale, To "Today".
+  'git-find-date': tab('git-history', async (page) => {
+    await findOpen(page);
+    await chipPick(page, 'date', '7');
+    same('the chip', await chipLabel(page, 'date'), 'Date: 7 days');
+    const menu = await chipMenu(page, 'date');
+    same('ticked', await menu.locator('[data-pick-row][data-value="7"] svg.lucide-check').count(), 1);
+    same('the fields', [await dateField(menu, 'from'), await dateField(menu, 'to')], [
+      ['', 'Nov 18, 2026'],
+      ['', 'Today'],
+    ]);
+    same('the band', (await banded(menu)).length, 7);
+  }),
+  // Its own Last [n] [unit]: 2 weeks, then ↑ in the number; the chip names it.
+  'git-find-date-rolling': tab('git-history', async (page, tools) => {
+    await findOpen(page);
+    let menu = await chipMenu(page, 'date');
+    await menu.locator('[data-find-last-set]').click();
+    await pause(page, 400);
+    same('the chip', await chipLabel(page, 'date'), 'Date: 2 weeks');
+    same('closed', await menu.isVisible(), false);
+    menu = await chipMenu(page, 'date');
+    same('ticked', await menu.locator('[data-find-last] svg.lucide-check').count(), 1);
+    same('the fields', [await dateField(menu, 'from'), await dateField(menu, 'to')], [
+      ['', 'Nov 11, 2026'],
+      ['', 'Today'],
+    ]);
+    same('the band', (await banded(menu)).length, 14);
+    await tools.shot('git-find-date-rolling-1-weeks');
+    await menu.locator('input[data-find-last-count]').click();
+    await press(page, 'ArrowUp');
+    same('more', await chipLabel(page, 'date'), 'Date: 3 weeks');
+    await menu.locator('[data-find-last-span]').click();
+    await page.getByRole('menuitemradio', { name: 'months' }).click();
+    await pause(page, 400);
+    same('months', await chipLabel(page, 'date'), 'Date: 3 months');
+    same('the menu stays', await menu.isVisible(), true);
+    await menu.locator('input[data-find-last-count]').fill('18');
+    await pause(page, 400);
+    same('a year and a half', await chipLabel(page, 'date'), 'Date: 18 months');
+  }),
+  // A typed date: the months jump to it, Enter sets it and goes to To; there the range is set.
+  'git-find-date-typed': tab('git-history', async (page, tools) => {
+    await findOpen(page);
+    const menu = await chipMenu(page, 'date');
+    await page.keyboard.type('jun 2 2025');
+    await pause(page, 300);
+    same('June 2025 in sight', await shownMonths(menu), ['June 2025', 'July 2025']);
+    await tools.shot('git-find-date-typed-1-from');
+    await press(page, 'Enter');
+    same('to To', await focusedMark(page), 'data-find-to');
+    same('From', await dateField(menu, 'from'), ['Jun 2, 2025', 'Pick the first day']);
+    same('the filter waits', await chipLabel(page, 'date'), 'Date');
+    await page.keyboard.type('7/18/2025');
+    await press(page, 'Enter');
+    await pause(page, 400);
+    same('the chip', await chipLabel(page, 'date'), 'Date: Jun 2 – Jul 18, 2025');
+    same('the band', (await banded(menu)).length, 47);
+  }),
+  // What is no date says so, red; nothing changes. One after today neither.
+  'git-find-date-invalid': tab('git-history', async (page, tools) => {
+    await findOpen(page);
+    const menu = await chipMenu(page, 'date');
+    await page.keyboard.type('feb 31');
+    await press(page, 'Enter');
+    const why = async () => (await menu.locator('[data-find-wrong]').textContent()).trim();
+    same('invalid', await menu.locator('input[data-find-from]').getAttribute('aria-invalid'), 'true');
+    same('it says why', (await why()).startsWith('Not a date'), true);
+    same('the focus stays', await focusedMark(page), 'data-find-from');
+    same('nothing set', await chipLabel(page, 'date'), 'Date');
+    await tools.shot('git-find-date-invalid-1-not-a-date');
+    await menu.locator('input[data-find-from]').fill('');
+    await page.keyboard.type('dec 3 2026');
+    await press(page, 'Enter');
+    same('after today', await why(), 'Dec 3, 2026 is after today');
+  }),
+  // The keys alone: ↓ into the days, the arrows, Enter twice; Tab to Rolling, ↓ and Enter.
+  'git-find-date-keys': tab('git-history', async (page) => {
+    await findOpen(page);
+    const menu = await chipMenu(page, 'date');
+    await press(page, 'ArrowDown');
+    same('into the days, at today', await focusedMark(page), 'day 24');
+    await press(page, 'ArrowUp', 'ArrowLeft', 'Enter');
+    same('From', await dateField(menu, 'from'), ['Nov 16, 2026', 'Pick the first day']);
+    await press(page, 'Home', 'Enter');
+    same('a range back to its Sunday', await chipLabel(page, 'date'), 'Date: Nov 15 – 16');
+    await press(page, 'PageUp');
+    same('a month back', await focusedMark(page), 'day 15');
+    same('October in sight', (await shownMonths(menu))[0], 'October 2026');
+    await press(page, 'Shift+PageUp');
+    same('a year back', await shownMonths(menu), ['October 2025', 'November 2025']);
+    await press(page, 'Tab');
+    await press(page, 'ArrowDown', 'ArrowDown', 'Enter');
+    await pause(page, 300);
+    same('Yesterday', await chipLabel(page, 'date'), 'Date: Yesterday');
+    same('closed', await menu.isVisible(), false);
+  }),
+  // A month's title opens its year's months, their title the years; a month picked shows there.
+  'git-find-date-months': tab('git-history', async (page, tools) => {
+    await findOpen(page);
+    const menu = await chipMenu(page, 'date');
+    await menu.locator('[data-calendar-month="October 2026"] [data-calendar-title]').click();
+    await pause(page, 200);
+    const open = menu.locator('[data-calendar-cell]:not(:disabled)');
+    same('the months of 2026', await menu.locator('[data-calendar-months="2026"] [data-calendar-cell]').count(), 12);
+    same('December not yet', await menu.locator('[data-calendar-cell="11"]').isDisabled(), true);
+    await tools.shot('git-find-date-months-1-year');
+    await menu.locator('[data-calendar-title]').click();
+    await pause(page, 200);
+    same('the years from the first', await open.allTextContents(), [
+      '2024',
+      '2025',
+      '2026',
+    ]);
+    await menu.locator('[data-calendar-cell]', { hasText: '2025' }).click();
+    await menu.locator('[data-calendar-cell="5"]').click();
+    await pause(page, 200);
+    same('June 2025 where October was', await shownMonths(menu), ['June 2025', 'July 2025']);
+    // Esc in the months goes back to the days; the menu stays.
+    await menu.locator('[data-calendar-month="July 2025"] [data-calendar-title]').click();
+    await press(page, 'Escape');
+    same('the days again', await shownMonths(menu), ['June 2025', 'July 2025']);
+    same('still open', await menu.isVisible(), true);
+  }),
+  // The window's least size: the menu stays inside it, beside its chip.
+  'git-find-date-narrow': tab('git-history', async (page, tools) => {
+    await tools.resize(900, 560);
+    await pause(page, 400);
+    await findOpen(page);
+    const menu = await chipMenu(page, 'date');
+    const box = await menu.boundingBox();
+    const chip = await page.locator('[data-find-chip="date"]').boundingBox();
+    same('inside the window', box.x >= 8 && box.x + box.width <= 892 && box.y + box.height <= 552, true);
+    same('under its chip', Math.abs(box.y - (chip.y + chip.height) - 4) <= 1, true);
   }),
   'git-find-branch': tab('', async (page) => {
     await findOpen(page);
