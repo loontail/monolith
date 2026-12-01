@@ -244,6 +244,13 @@ async fn a_busy_chat_is_not_restarted() {
     assert_eq!(h.chat_starts().len(), 1, "still the first process");
     monolith_core::SessionHandle::interrupt(&chat).await.unwrap();
     rec.wait_from(from, "idle", |e| state(e, "idle")).await;
+    // The restart waits until nothing in the process may be lost, the CLI's own idle state
+    // included, which may come just after the chat's.
+    let deadline = std::time::Instant::now() + TIMEOUT;
+    while !chat.may_close() {
+        assert!(std::time::Instant::now() < deadline, "{:?}", chat.close_facts());
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
     assert!(restarts(&rec, from).is_empty());
     assert!(chat.extension_choices_pending());
     turn(&chat, &mut rec, "now").await;

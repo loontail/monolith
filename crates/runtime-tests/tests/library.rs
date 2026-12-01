@@ -8,12 +8,14 @@
 mod common;
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use common::{Harness, Options};
 use monolith_adapter_claude::adapter::ClaudeAdapter;
 use monolith_adapter_claude::extcli::{self, ExtFolder};
+use monolith_adapter_claude::plugin::permission_path;
 use monolith_adapter_claude::structured::{UserAction, ViewOpen};
 use monolith_core::library::{LibraryAction, LibraryLists, LibraryOutcome, LibraryScope, MarketplaceTier};
 use monolith_core::{Profile, Timestamp, error::CoreError};
@@ -315,13 +317,18 @@ async fn project_scopes_need_the_projects_trust() {
     assert_eq!(l.installed[0].scope.as_deref(), Some("local"));
     let local_file = std::fs::read_to_string(h.project.path.join(".claude").join("settings.local.json")).unwrap();
     assert!(local_file.contains("\"lint-rules@acme-tools\": true"), "{local_file}");
-    let cwd = h.log_events("start").last().unwrap()["cwd"].as_str().unwrap().to_lowercase();
-    assert!(cwd.ends_with("project"), "{cwd}");
+    let cwd = last_cwd(&h);
+    assert!(cwd.ends_with("project"), "{}", cwd.display());
     // The account-level list runs in the account's own folder and does not see it.
     let l = lists(&h.adapter, &p, &ExtFolder::Account).await;
     assert!(l.installed.is_empty());
-    let cwd = h.log_events("start").last().unwrap()["cwd"].as_str().unwrap().to_lowercase();
-    assert!(cwd.ends_with(r"\extensions"), "{cwd}");
+    let cwd = last_cwd(&h);
+    assert!(cwd.ends_with(extcli::ACCOUNT_FOLDER), "{}", cwd.display());
+}
+
+/// The folder the fake's newest process ran in, as it reported it.
+fn last_cwd(h: &Harness) -> PathBuf {
+    PathBuf::from(h.log_events("start").last().unwrap()["cwd"].as_str().unwrap())
 }
 
 /// Enable, disable, uninstall with and without its data, marketplace removal and update.
@@ -458,12 +465,37 @@ async fn the_account_probe_runs_in_an_empty_folder_only() {
     let probe = h.adapter.ext_probe(&click(), &view, &p, &ExtFolder::Account).await.unwrap();
     assert_eq!(probe.servers[0]["name"], "fake-mcp");
     let start = h.chat_starts().pop().unwrap();
-    assert!(start["cwd"].as_str().unwrap().to_lowercase().ends_with(r"\extensions"), "{start}");
+    assert!(Path::new(start["cwd"].as_str().unwrap()).ends_with(extcli::ACCOUNT_FOLDER), "{start}");
     let dir = h.paths.profile_root(&p.id).join(extcli::ACCOUNT_FOLDER);
     std::fs::write(dir.join(".mcp.json"), r#"{"mcpServers":{"x":{"command":"x"}}}"#).unwrap();
     let e = h.adapter.ext_probe(&click(), &view, &p, &ExtFolder::Account).await.unwrap_err();
     assert_eq!(code(&e), Some("trustRequired"));
     assert_eq!(h.chat_starts().len(), 1);
+}
+
+/// The CLI runs in the real path of its folder (on macOS the temporary folder is behind the `/var`
+/// link to `/private/var`): the deny rules name the account's files and Monolith's folders the way
+/// the CLI sees them as well as the way Monolith names them, so a tool call reaches them by
+/// neither.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn the_deny_rules_name_the_folders_as_the_cli_sees_them() {
+    let h = Harness::new(Options { temp_as_named: true, ..Options::default() }).await;
+    let p = h.signed_in_profile().await;
+    let view = ViewOpen::visible("library_mcp_probe");
+    h.adapter.ext_probe(&click(), &view, &p, &ExtFolder::Account).await.unwrap();
+    let start = h.chat_starts().pop().unwrap();
+    let argv: Vec<&str> = start["argv"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    // The CLI's working folder is `<root>/profiles/<id>/extensions`.
+    let seen_root = Path::new(start["cwd"].as_str().unwrap()).ancestors().nth(3).unwrap();
+    let config = h.paths.profile_config_dir(&p.id);
+    let config = config.strip_prefix(&h.paths.root).unwrap();
+    for root in [h.paths.root.as_path(), seen_root] {
+        let credentials = permission_path(&root.join(config).join(".credentials.json")).unwrap();
+        let runtime = permission_path(&root.join("runtime")).unwrap();
+        for rule in [format!("Read({credentials})"), format!("Edit({credentials})"), format!("Read({runtime}/**)")] {
+            assert!(argv.contains(&rule.as_str()), "{rule} in {argv:?}");
+        }
+    }
 }
 
 // --- log capture -----------------------------------------------------------------------

@@ -346,17 +346,23 @@ pub fn disallowed_tools_args(deny: &[String], main_checkout: &[String]) -> Vec<S
 /// pair for `<root>/**`. With the in-repository location the worktree is inside the
 /// checkout, so the pairs go to each top-level entry except the one holding the worktree
 /// (a top-level entry created later is not covered). Read stays
-/// allowed.
+/// allowed. The checkout in each of its forms ([`permission_paths`]).
 pub fn main_checkout_rules(root: &Path, worktree: &Path) -> Result<Vec<String>, PluginError> {
     let mut out = Vec::new();
     let pair = |out: &mut Vec<String>, pattern: &str| {
         out.push(format!("Edit({pattern})"));
         out.push(format!("Write({pattern})"));
     };
-    let base = permission_path(root)?;
+    let given = permission_path(root)?;
+    let mut roots = vec![root.to_path_buf()];
+    roots.extend(real_path(root).filter(|real| permission_path(real).is_ok_and(|r| r != given)));
     let inside = relative_inside(worktree, root);
     match inside.as_deref().and_then(|rel| rel.split(['\\', '/']).find(|p| !p.is_empty())) {
-        None => pair(&mut out, &format!("{base}/**")),
+        None => {
+            for r in &roots {
+                pair(&mut out, &format!("{}/**", permission_path(r)?));
+            }
+        }
         Some(holder) => {
             let mut entries: Vec<(String, bool)> = std::fs::read_dir(root)?
                 .flatten()
@@ -368,11 +374,13 @@ pub fn main_checkout_rules(root: &Path, worktree: &Path) -> Result<Vec<String>, 
                 .collect();
             entries.sort();
             for (name, dir) in entries {
-                let p = permission_path(&root.join(&name))?;
-                if dir {
-                    pair(&mut out, &format!("{p}/**"));
-                } else {
-                    pair(&mut out, &p);
+                for r in &roots {
+                    let p = permission_path(&r.join(&name))?;
+                    if dir {
+                        pair(&mut out, &format!("{p}/**"));
+                    } else {
+                        pair(&mut out, &p);
+                    }
                 }
             }
         }
@@ -435,6 +443,41 @@ pub fn permission_path(path: &Path) -> Result<String, PluginError> {
     Ok(out)
 }
 
+/// The rule forms of `path` ([`permission_path`]): the path as given and, where a symbolic link on
+/// the way leads elsewhere, its real path too. Off Windows the CLI runs in the real path of its
+/// folder (the system resolves links in a working folder: `/private/var/…` for `/var/…` on
+/// macOS), so a tool call may name a file in either form, and a rule in one form only would let
+/// the other through.
+pub fn permission_paths(path: &Path) -> Result<Vec<String>, PluginError> {
+    let mut out = vec![permission_path(path)?];
+    if let Some(real) = real_path(path).and_then(|p| permission_path(&p).ok())
+        && !out.contains(&real)
+    {
+        out.push(real);
+    }
+    Ok(out)
+}
+
+/// `path` with the links of the folders on its way resolved as far as they exist, the rest as
+/// given (it may not exist yet). The last part stays as given too: the rule's own file, an
+/// account file among them, is never looked at.
+#[cfg(not(windows))]
+fn real_path(path: &Path) -> Option<PathBuf> {
+    let (parent, name) = (path.parent()?, path.file_name()?);
+    parent.ancestors().find_map(|base| {
+        let real = std::fs::canonicalize(base).ok()?;
+        let rest = parent.strip_prefix(base).ok()?;
+        Some(if rest.as_os_str().is_empty() { real.join(name) } else { real.join(rest).join(name) })
+    })
+}
+
+/// Windows keeps a working folder as it was given (a junction on the way stays in the path the
+/// CLI sees), so the path as given is the only form.
+#[cfg(windows)]
+fn real_path(_: &Path) -> Option<PathBuf> {
+    None
+}
+
 /// `//<drive>` and the rest of a drive path with `/` separators.
 #[cfg(windows)]
 fn rule_root(raw: &str) -> Option<(String, String)> {
@@ -463,11 +506,20 @@ fn rule_pair(out: &mut Vec<String>, pattern: &str) {
     out.push(format!("Edit({pattern})"));
 }
 
+/// [`rule_pair`] for each form of `path` ([`permission_paths`]), `suffix` (`/**` or nothing)
+/// after it.
+fn rule_pairs(out: &mut Vec<String>, path: &Path, suffix: &str) -> Result<(), PluginError> {
+    for p in permission_paths(path)? {
+        rule_pair(out, &format!("{p}{suffix}"));
+    }
+    Ok(())
+}
+
 /// The restriction-only deny rules: every other profile's `profiles\<id>\` and
 /// `attachments\<id>\`, other accounts' folders and files outside `profiles\` (the adopted
 /// default login), the session's own account files, and all of `runtime\`, `db\`,
-/// `browser\`, `git\` and `bin\` (Monolith's own programs). Never allow rules, never Bash
-/// rules.
+/// `browser\`, `git\` and `bin\` (Monolith's own programs), each in each of its forms
+/// ([`permission_paths`]). Never allow rules, never Bash rules.
 pub fn deny_rules(plan: &SessionPlan<'_>) -> Result<Vec<String>, PluginError> {
     let mut out = Vec::new();
     let mut others: Vec<&ProfileId> = plan.other_profiles.iter().filter(|p| *p != plan.profile).collect();
@@ -477,27 +529,25 @@ pub fn deny_rules(plan: &SessionPlan<'_>) -> Result<Vec<String>, PluginError> {
         if !other.is_valid() {
             continue;
         }
-        rule_pair(&mut out, &format!("{}/**", permission_path(&plan.paths.profile_root(other))?));
-        rule_pair(&mut out, &format!("{}/**", permission_path(&plan.paths.attachments().join(other.as_str()))?));
+        rule_pairs(&mut out, &plan.paths.profile_root(other), "/**")?;
+        rule_pairs(&mut out, &plan.paths.attachments().join(other.as_str()), "/**")?;
     }
     for dir in plan.other_account_dirs {
-        match permission_path(dir) {
-            Ok(p) => rule_pair(&mut out, &format!("{p}/**")),
-            Err(e) => tracing::debug!(error = %e, "another account's folder is not a local path; no deny rule"),
+        if let Err(e) = rule_pairs(&mut out, dir, "/**") {
+            tracing::debug!(error = %e, "another account's folder is not a local path; no deny rule");
         }
     }
     for file in plan.other_account_files {
-        match permission_path(file) {
-            Ok(p) => rule_pair(&mut out, &p),
-            Err(e) => tracing::debug!(error = %e, "another account's file is not a local path; no deny rule"),
+        if let Err(e) = rule_pairs(&mut out, file, "") {
+            tracing::debug!(error = %e, "another account's file is not a local path; no deny rule");
         }
     }
     for file in plan.account.credential_files() {
-        rule_pair(&mut out, &permission_path(&file)?);
+        rule_pairs(&mut out, &file, "")?;
     }
     let paths = plan.paths;
     for dir in [paths.runtime(), paths.db(), paths.browser(), paths.git(), paths.bin()] {
-        rule_pair(&mut out, &format!("{}/**", permission_path(&dir)?));
+        rule_pairs(&mut out, &dir, "/**")?;
     }
     out.dedup();
     Ok(out)
@@ -646,6 +696,12 @@ mod tests {
     /// The user's home folder on this OS, and its rule form.
     fn home() -> (&'static Path, &'static str) {
         if cfg!(windows) { (Path::new(r"C:\Users\u"), "//c/Users/u") } else { (Path::new("/Users/u"), "//Users/u") }
+    }
+
+    /// A temporary folder by its real path, as the desktop adds a project (macOS keeps temporary
+    /// folders behind the `/var` link to `/private/var`); on Windows as it is.
+    fn real_dir(dir: &Path) -> PathBuf {
+        if cfg!(windows) { dir.to_path_buf() } else { std::fs::canonicalize(dir).unwrap() }
     }
 
     /// A path that is not local on this OS (a share on Windows, a relative path elsewhere).
@@ -1042,7 +1098,7 @@ mod tests {
         assert!(!rules.iter().any(|r| r.starts_with("Read(")), "reading the checkout stays allowed");
 
         let tmp = tempfile::tempdir().unwrap();
-        let repo = tmp.path().join("repo");
+        let repo = real_dir(tmp.path()).join("repo");
         std::fs::create_dir_all(repo.join("src")).unwrap();
         std::fs::create_dir_all(repo.join(".monolith").join("worktrees").join("x")).unwrap();
         std::fs::write(repo.join("README.md"), "r").unwrap();
@@ -1059,6 +1115,52 @@ mod tests {
         );
         assert!(!rules.iter().any(|r| r.contains(".monolith")), "the worktree stays writable");
         assert!(main_checkout_rules(&not_local("repo"), Path::new(worktree)).is_err());
+    }
+
+    /// A data root or a checkout reached through a link: off Windows the CLI runs in the real
+    /// path, so every rule names it as well, files that do not exist yet included. Windows keeps
+    /// the path as given.
+    #[test]
+    fn rules_name_a_linked_folder_by_its_real_path_too() {
+        let tmp = tempfile::tempdir().unwrap();
+        let real = real_dir(tmp.path()).join("real");
+        std::fs::create_dir_all(real.join("repo").join("src")).unwrap();
+        std::fs::create_dir_all(real.join("repo").join(".monolith").join("worktrees").join("x")).unwrap();
+        // Through the link, and below the temporary folder as the system names it (on macOS the
+        // `/var` link too).
+        let linked = tmp.path().join("linked");
+        crate::test_fixtures::link_dir(&real, &linked);
+        let real_forms = !cfg!(windows);
+
+        let paths = Paths::resolve(Some(&linked.join("dh")), tmp.path(), true);
+        let session = SessionId::new("s-link");
+        let own = ProfileId::new("ab12cd34");
+        let config = paths.profile_config_dir(&own);
+        let others = [ProfileId::new("zz99yy88")];
+        let rules = deny_rules(&plan(&paths, &session, &own, &config, &others)).unwrap();
+        let (given, resolved) = (permission_path(&linked).unwrap(), permission_path(&real).unwrap());
+        for rest in ["/dh/profiles/ab12cd34/claude/.credentials.json", "/dh/profiles/zz99yy88/**", "/dh/runtime/**"] {
+            for tool in ["Read", "Edit"] {
+                assert!(rules.contains(&format!("{tool}({given}{rest})")), "{rules:?}");
+                assert_eq!(rules.contains(&format!("{tool}({resolved}{rest})")), real_forms, "{rules:?}");
+            }
+        }
+        assert_eq!(permission_paths(&real.join("dh")).unwrap().len(), 1, "a real path has one form");
+
+        let checkout = linked.join("repo");
+        let outside = paths.worktrees().join("abc").join("cedar-3f2");
+        let pair = |base: &str, rest: &str| [format!("Edit({base}{rest})"), format!("Write({base}{rest})")];
+        let mut expected = pair(&given, "/repo/**").to_vec();
+        if real_forms {
+            expected.extend(pair(&resolved, "/repo/**"));
+        }
+        assert_eq!(main_checkout_rules(&checkout, &outside).unwrap(), expected);
+        let inside = checkout.join(".monolith").join("worktrees").join("x");
+        let mut expected = pair(&given, "/repo/src/**").to_vec();
+        if real_forms {
+            expected.extend(pair(&resolved, "/repo/src/**"));
+        }
+        assert_eq!(main_checkout_rules(&checkout, &inside).unwrap(), expected);
     }
 
     /// The rules travel in `--settings` and in `--disallowedTools`; under a managed

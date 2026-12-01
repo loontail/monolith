@@ -57,6 +57,9 @@ pub struct Options {
     pub chat_control_timeout: Option<Duration>,
     /// Chats: register the plugin's Elicitation hook (the app's default unless set).
     pub elicitation_hook: Option<bool>,
+    /// The temporary folder as the system names it rather than by its real path: on macOS behind
+    /// the `/var` link to `/private/var`, while the CLI runs in the real path of its folder.
+    pub temp_as_named: bool,
 }
 
 impl Default for Options {
@@ -72,6 +75,7 @@ impl Default for Options {
             chat_input_wait: None,
             chat_control_timeout: None,
             elicitation_hook: None,
+            temp_as_named: false,
         }
     }
 }
@@ -86,7 +90,13 @@ impl Options {
 
 impl Harness {
     pub async fn new(options: Options) -> Harness {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = if options.temp_as_named || cfg!(windows) {
+            tempfile::tempdir().unwrap()
+        } else {
+            // By its real path, the one fake-claude reports its working folder in and the desktop
+            // gives a project (macOS keeps temporary folders behind the `/var` link).
+            tempfile::tempdir_in(std::fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap()
+        };
         let root = tmp.path().join("dh");
         let home = tmp.path().join("home");
         let temp = tmp.path().join("temp");
@@ -454,6 +464,30 @@ impl Harness {
     /// The fake's `start` log lines of structured runs (`-p` first), in order.
     pub fn chat_starts(&self) -> Vec<serde_json::Value> {
         self.log_events("start").into_iter().filter(|l| l["argv"][0] == "-p").collect()
+    }
+
+    /// Waits until the newest structured process read what its launch writes by itself
+    /// ([`chat::LAUNCH_REQUESTS`]). The reads after `initialize` go out as the chat turns idle,
+    /// so stdin lines counted at `idle` may not hold them yet.
+    pub async fn wait_launch_requests(&self) {
+        let pid = self.chat_starts().last().expect("a structured process")["pid"].clone();
+        let deadline = Instant::now() + TIMEOUT;
+        loop {
+            let mut read: Vec<String> = self
+                .log_events("stdin")
+                .into_iter()
+                .filter(|l| l["pid"] == pid && l["type"] == "control_request")
+                .filter_map(|l| l["subtype"].as_str().map(str::to_string))
+                .filter(|s| chat::LAUNCH_REQUESTS.contains(&s.as_str()))
+                .collect();
+            read.sort();
+            read.dedup();
+            if read == chat::LAUNCH_REQUESTS {
+                return;
+            }
+            assert!(Instant::now() < deadline, "the launch's requests, so far: {read:?}");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
     }
 }
 

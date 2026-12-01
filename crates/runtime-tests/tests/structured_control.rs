@@ -487,6 +487,7 @@ async fn before_its_first_init_a_process_is_gated_on_the_profiles_record() {
     let (chat, mut rec) = h.open_chat(&newer, &profile, None, Some(h.trusted()));
     chat.launch().await.unwrap();
     chat_idle(&mut rec).await;
+    h.wait_launch_requests().await;
     let before = control_subtypes(&h).len();
     assert!(chat.read(&UserAction::clicked("test"), widget()).await.is_err());
     let refused = rec.wait("refused", |e| is_other(e, "controlRequestRefused")).await;

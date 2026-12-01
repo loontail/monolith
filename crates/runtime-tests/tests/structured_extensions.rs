@@ -525,9 +525,9 @@ async fn the_clis_mcp_login_signs_in_and_a_reconnect_connects() {
     assert_eq!(ran[0]["name"], "docs");
     assert_eq!(ran[0]["console"], false);
     assert_eq!(ran[0]["no_browser"], false);
-    let cwd = ran[0]["cwd"].as_str().unwrap().to_lowercase();
-    assert!(cwd.ends_with("\\login"), "the profile's own folder: {cwd}");
-    assert!(!cwd.contains(&h.project.path.display().to_string().to_lowercase()));
+    let cwd = ran[0]["cwd"].as_str().unwrap();
+    assert!(std::path::Path::new(cwd).ends_with("login"), "the profile's own folder: {cwd}");
+    assert!(!cwd.to_lowercase().contains(&h.project.path.display().to_string().to_lowercase()));
     // Then the click's reconnect: connected.
     let from = rec.mark();
     chat.mcp_reconnect(&click("session_mcp_sign_in"), "docs").await.unwrap();
