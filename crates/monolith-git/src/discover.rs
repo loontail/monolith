@@ -241,7 +241,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 fn key(path: &Path) -> String {
     let s = path.to_string_lossy().replace('/', "\\");
     let s = s.trim_end_matches('\\');
-    if cfg!(windows) { s.to_lowercase() } else { s.to_string() }
+    if crate::FOLDS_CASE { s.to_lowercase() } else { s.to_string() }
 }
 
 #[cfg(test)]
