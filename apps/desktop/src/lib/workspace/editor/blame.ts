@@ -1,10 +1,10 @@
 // Blame in the editor: a gutter left of the numbers with who wrote each line. Every committed line
 // has a bar as strong as its change is new (git/blame.ts `heatOf`); the author's first word and the
 // age stand on the first line of each run of one commit, and a gap parts one run's bar from the
-// next. The column is as wide from the start as with git's answer, and until that answer each line
-// holds a placeholder, so the text never moves when it comes. Each mark sits at the start of its
-// line and follows the edits; a line whose text is no longer what git blamed says nothing, as one
-// that is not committed. Its card and the way to the commit are the host's
+// next. The column is as wide from the start as with git's answer, so the text never moves when it
+// comes; a line git has not told yet is empty, and fills in as it is told. Each mark sits at the
+// start of its line and follows the edits; a line whose text is no longer what git blamed says
+// nothing, as one that is not committed. Its card and the way to the commit are the host's
 // (components/file/FileBlame.svelte): the pointer over a mark, a click on one, and the keys' way
 // (the text's menu asks for the commit of the caret's line) are told to it.
 
@@ -31,8 +31,6 @@ export const BLAME_PX = 120;
 /** The bar at the column's end, and the room between it and the words. */
 const BAR_PX = 3;
 const BAR_GAP_PX = 6;
-/** The lengths of the placeholders' lines, one line after another. */
-const BONES = [64, 52, 60, 72, 48, 66, 58];
 
 /** Blame's extensions, in a compartment of the registry (setup.ts): empty while the tab is in Edit. */
 export const blameSlot = new Compartment();
@@ -79,11 +77,9 @@ interface Blamed {
   marks: RangeSet<LineMark>;
   /** What the ages are counted to. */
   now: number;
-  /** Git has answered, with lines or without: until then each line holds a placeholder. */
-  told: boolean;
 }
 
-const NONE: Blamed = { marks: RangeSet.empty, now: 0, told: false };
+const NONE: Blamed = { marks: RangeSet.empty, now: 0 };
 
 const setLines = StateEffect.define<{ lines: readonly BlamedLine[]; now: number }>();
 const setNow = StateEffect.define<number>();
@@ -99,7 +95,7 @@ const blamed = StateField.define<Blamed>({
         for (const l of e.value.lines)
           if (l.line >= 1 && l.line <= doc.lines)
             ranges.push(new LineMark(l.commit, l.text).range(doc.line(l.line).from));
-        next = { marks: RangeSet.of(ranges, true), now: e.value.now, told: true };
+        next = { marks: RangeSet.of(ranges, true), now: e.value.now };
       } else if (e.is(setNow) && e.value !== next.now) next = { ...next, now: e.value };
     }
     return next;
@@ -175,28 +171,6 @@ class Who extends GutterMarker {
   }
 }
 
-/** A line's place while git has not answered: a line of words to come and a grey bar. */
-class Wait extends GutterMarker {
-  constructor(readonly width: number) {
-    super();
-  }
-
-  override eq(other: GutterMarker): boolean {
-    return other instanceof Wait && other.width === this.width;
-  }
-
-  override toDOM(): Node {
-    const el = document.createElement('span');
-    el.className = 'cm-blameMark cm-blameWait';
-    el.dataset.gitBlameWait = '';
-    const bone = document.createElement('span');
-    bone.className = 'cm-blameBone';
-    bone.style.width = `${this.width}px`;
-    el.append(bone, bar());
-    return el;
-  }
-}
-
 function bar(): HTMLElement {
   const el = document.createElement('i');
   el.className = 'cm-blameBar';
@@ -233,23 +207,9 @@ const theme = EditorView.theme({
       { backgroundColor: `var(--blame-heat-${step})` },
     ]),
   ),
-  '.cm-blameWait': { cursor: 'default' },
-  '.cm-blameWait .cm-blameBar': { backgroundColor: 'var(--selected)' },
-  // Skeleton's look (components/ui/Skeleton.svelte), in the middle of the line's first row.
-  '.cm-blameBone': {
-    flexShrink: '0',
-    height: '12px',
-    marginTop: 'calc((var(--lh-code) - 12px) / 2)',
-    borderRadius: '4px',
-    backgroundColor: 'var(--selected)',
-    animation: 'cm-blame-breathe 1.6s ease-in-out infinite',
-  },
-  '@keyframes cm-blame-breathe': { '0%, 100%': { opacity: '1' }, '50%': { opacity: '0.5' } },
-  '@media (prefers-reduced-motion: reduce)': { '.cm-blameBone': { animation: 'none' } },
   // Without the theme's colours the runs are still seen apart.
   '@media (forced-colors: active)': {
-    '.cm-blameBar, .cm-blameBone': { forcedColorAdjust: 'none', backgroundColor: 'CanvasText' },
-    '.cm-blameWait .cm-blameBar': { backgroundColor: 'GrayText' },
+    '.cm-blameBar': { forcedColorAdjust: 'none', backgroundColor: 'CanvasText' },
   },
 });
 
@@ -265,10 +225,6 @@ export function blameGutter(hooks: BlameHooks): Extension {
         lineMarker(view, line) {
           const value = view.state.field(blamed, false);
           if (!value) return null;
-          if (!value.told) {
-            const n = view.state.doc.lineAt(line.from).number;
-            return new Wait(BONES[(n - 1) % BONES.length] ?? 0);
-          }
           const commit = commitAt(view.state, value, line.from);
           if (!commit) return null;
           const above = line.from > 0 ? commitAt(view.state, value, line.from - 1) : null;

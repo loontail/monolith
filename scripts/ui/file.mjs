@@ -257,21 +257,44 @@ export const scenes = {
     await page.locator('[data-git-blame-card] button:focus').waitFor({ timeout: 10_000 });
     await pause(page, 300);
   }),
-  // Blame before git answers (git-blame-slow: 3 s): the column is there at once, a placeholder on
-  // each line, and the code stands where it stands with the answer.
+  // Blame while git tells it (git-blame-slow: a commit's lines at a time over 3 s): the text and the
+  // column are there at once, nothing stands in for the lines to come, the newest commit's lines
+  // come first, and the code stands where it stands with the whole answer.
   'file-blame-wait': mock(`${FLAGS},git-blame-slow`, async (page, { shot }) => {
     await editor(page);
     const box = (selector) => page.locator(`[data-file-tab] ${selector}`).first().boundingBox();
+    const marks = page.locator('[data-file-tab] [data-git-blame-who]');
+    // Nothing but the lines git told, from the click to the whole answer.
+    const told = () =>
+      page.evaluate(() => {
+        const all = [...document.querySelectorAll('[data-file-tab] .cm-blameMark')];
+        if (all.some((m) => !(m instanceof HTMLElement) || m.dataset.gitBlameWho === undefined))
+          throw new Error('something stands in for a line git did not tell');
+        return new Set(all.map((m) => (m instanceof HTMLElement ? m.dataset.gitBlameWho : ''))).size;
+      });
     await page.getByRole('tab', { name: 'Blame' }).click();
-    await page.locator('[data-file-tab] [data-git-blame-wait]').first().waitFor({ timeout: 2_000 });
+    await page.locator('[data-file-tab] .cm-blameGutter').waitFor({ timeout: 2_000 });
     const [code, column] = [await box('.cm-content'), await box('.cm-blameGutter')];
-    same('the column before git answers', column?.width, 120);
-    await pause(page, 300);
+    same('the column before git tells every line', column?.width, 120);
+    // The newest commits' lines, the rest still empty.
+    await marks.first().waitFor({ timeout: 5_000 });
+    const first = await told();
+    await pause(page, 150);
     await shot('wait');
-    await page.locator('[data-file-tab] [data-git-blame-who]').first().waitFor({ timeout: 10_000 });
-    if (await page.locator('[data-file-tab] [data-git-blame-wait]').count()) throw new Error('a placeholder stayed');
+    for (let n = first; n < 3; n = await told()) await pause(page, 100);
     same('where the code starts once git answers', (await box('.cm-content'))?.x, code?.x);
     same('the column once git answers', (await box('.cm-blameGutter'))?.width, 120);
+    await pause(page, 300);
+  }),
+  // Blame read ahead (git-blame-slow: 3 s): the file shows in Edit for a while; Blame then has its
+  // lines as it opens, with no wait for git.
+  'file-blame-ahead': mock(`${FLAGS},git-blame-slow`, async (page) => {
+    await editor(page);
+    // The read waits for the page to be idle and takes git's 3 s.
+    await pause(page, 4_500);
+    await page.getByRole('tab', { name: 'Blame' }).click();
+    const marks = page.locator('[data-file-tab] [data-git-blame-who]');
+    await marks.first().waitFor({ timeout: 300 });
     await pause(page, 300);
   }),
   // The bars in Fog.

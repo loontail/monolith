@@ -34,11 +34,11 @@ use super::journal;
 use super::registry::{self, Access, GitView, Opened, access, folder_state, read_for_views, without_git};
 use super::state::{options, set_options};
 use super::views::{
-    Author, BlameCommit, BlameView, BlobSide, ChangeEntry, ChangeGroup, CommitView, ConflictKind, ConflictSide,
-    ConflictView, DiffLine, DiffLineKind, DiffSource, DiffWhat, FileDiff, FolderState, GraphChunk, GraphEnd, GraphRow,
-    HeadKind, HeadView, HistoryPage, HistoryRow, Hunk, InProgress, LocalRef, Located, Oid, ParentRef, PushInfo,
-    RangeView, RefsView, RemoteGroup, RemoteRef, RemoteView, RepoBrief, RepoDetail, RepoLevel, StashRef, SubState,
-    TagRef, Tip, TipKind, Upstream, WorktreeRef,
+    Author, BlameCommit, BlamePart, BlameRun, BlameView, BlobSide, ChangeEntry, ChangeGroup, CommitView, ConflictKind,
+    ConflictSide, ConflictView, DiffLine, DiffLineKind, DiffSource, DiffWhat, FileDiff, FolderState, GraphChunk,
+    GraphEnd, GraphRow, HeadKind, HeadView, HistoryPage, HistoryRow, Hunk, InProgress, LocalRef, Located, Oid,
+    ParentRef, PushInfo, RangeView, RefsView, RemoteGroup, RemoteRef, RemoteView, RepoBrief, RepoDetail, RepoLevel,
+    StashRef, SubState, TagRef, Tip, TipKind, Upstream, WorktreeRef,
 };
 use super::{blocking, git_error, in_threads, invalid, lock, protected};
 use crate::runtime::{CommandError, Runtime};
@@ -958,13 +958,35 @@ pub(super) fn in_head(rt: &Runtime, view: &GitView, repo: &str, path: &str) -> R
     read_for_views(view, &o, |o| o.git.in_head(&o.checkout, path).map_err(git_error))
 }
 
-pub(super) fn blame(
+/// How often a streaming blame sends what git told meanwhile: the view fills in, the channel is
+/// not flooded with parts of a run or two.
+const BLAME_PARTS: Duration = Duration::from_millis(40);
+
+fn blame_commit(c: &monolith_git::blame::BlameCommit) -> BlameCommit {
+    BlameCommit {
+        id: c.id.clone(),
+        author: Author { name: c.author.clone(), email: c.email.clone() },
+        time: secs(c.at),
+        summary: c.summary.clone(),
+        uncommitted: c.uncommitted,
+    }
+}
+
+fn blame_refused(e: BlameError) -> CommandError {
+    match e {
+        BlameError::NotTracked => CommandError::refused("notTracked", "this file is not committed yet"),
+        BlameError::Git(e) => git_error(e),
+    }
+}
+
+/// The repository open for a blame of `path`, which no hidden file is.
+fn blame_opened(
     rt: &Runtime,
     view: &GitView,
     repo: &str,
     path: &str,
     rev: Option<&str>,
-) -> Result<BlameView, CommandError> {
+) -> Result<Opened, CommandError> {
     check_path(path)?;
     rev.map_or(Ok(()), check_id)?;
     let o = view.open(rt, repo)?;
@@ -972,26 +994,51 @@ pub(super) fn blame(
     if if rev.is_none() { hidden.on_disk(path) } else { hidden.touched(path) } {
         return Err(refuse_protected());
     }
-    let refused = |e: BlameError| match e {
-        BlameError::NotTracked => CommandError::refused("notTracked", "this file is not committed yet"),
-        BlameError::Git(e) => git_error(e),
-    };
-    let b = read_for_views(view, &o, |o| o.git.blame(&o.checkout, path, rev).map_err(refused))?;
-    Ok(BlameView {
-        commits: b
-            .commits
-            .into_iter()
-            .map(|c| BlameCommit {
-                id: c.id,
-                author: Author { name: c.author, email: c.email },
-                time: secs(c.at),
-                summary: c.summary,
-                uncommitted: c.uncommitted,
-            })
-            .collect(),
-        lines: b.lines,
-        truncated: b.truncated,
-    })
+    Ok(o)
+}
+
+fn blame_view(b: monolith_git::blame::Blame) -> BlameView {
+    BlameView { commits: b.commits.iter().map(blame_commit).collect(), lines: b.lines, truncated: b.truncated }
+}
+
+/// The blame without its parts.
+#[cfg(test)]
+pub(super) fn blame(
+    rt: &Runtime,
+    view: &GitView,
+    repo: &str,
+    path: &str,
+    rev: Option<&str>,
+) -> Result<BlameView, CommandError> {
+    blame_streamed(rt, view, repo, path, rev, &mut |_| {})
+}
+
+/// The commit of every line, what git told sent on as it streams, at most every [`BLAME_PARTS`];
+/// the answer is the whole of it. What was sent cannot be taken back: a blame that nobody looks at
+/// any more ends (`cancelled`) rather than start over.
+pub(super) fn blame_streamed(
+    rt: &Runtime,
+    view: &GitView,
+    repo: &str,
+    path: &str,
+    rev: Option<&str>,
+    send: &mut dyn FnMut(BlamePart),
+) -> Result<BlameView, CommandError> {
+    let o = blame_opened(rt, view, repo, path, rev)?.for_views(view);
+    let mut pending = BlamePart::default();
+    let mut sent: Option<Instant> = None;
+    let b = o
+        .git
+        .blame_streamed(&o.checkout, path, rev, &mut |part| {
+            pending.commits.extend(part.commits.iter().map(blame_commit));
+            pending.runs.extend(part.runs.iter().map(|r| BlameRun { line: r.line, count: r.count, commit: r.commit }));
+            if sent.is_none_or(|at| at.elapsed() >= BLAME_PARTS) {
+                send(std::mem::take(&mut pending));
+                sent = Some(Instant::now());
+            }
+        })
+        .map_err(blame_refused)?;
+    Ok(blame_view(b))
 }
 
 pub(super) fn history(
@@ -1247,7 +1294,8 @@ pub async fn git_blob(
     blocking(move || blob_bytes(&rt, &view, &repo, &side)).await
 }
 
-/// The commit of every line of a file (`notTracked` when git does not know it).
+/// The commit of every line of a file (`notTracked` when git does not know it); what git tells on
+/// the way, the newest changes first, comes on `on_part`.
 #[tauri::command]
 #[specta::specta]
 pub async fn git_blame(
@@ -1256,9 +1304,16 @@ pub async fn git_blame(
     repo: String,
     path: String,
     rev: Option<Oid>,
+    on_part: Channel<BlamePart>,
 ) -> Result<BlameView, CommandError> {
     let (rt, view) = (Arc::clone(&rt), Arc::clone(&view));
-    blocking(move || blame(&rt, &view, &repo, &path, rev.as_deref())).await
+    blocking(move || {
+        blame_streamed(&rt, &view, &repo, &path, rev.as_deref(), &mut |part| {
+            // A view that went away reads the answer, or nothing.
+            let _ = on_part.send(part);
+        })
+    })
+    .await
 }
 
 /// Whether HEAD holds a file: a file's tab offers its Blame and History then.

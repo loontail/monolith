@@ -48,6 +48,7 @@
   import { untrack } from 'svelte';
   import { LoadingState } from '$lib/components/ui';
   import { git } from '$lib/git';
+  import { AHEAD_MS, blameState, blames, whenIdle } from '$lib/git/blames.svelte';
   import { seemsInHead } from '$lib/git/marks';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -61,6 +62,7 @@
   import { isPage } from '$lib/workspace/preview';
   import type { TabViewProps } from '../shell/registry';
   import CannotShow from '../viewers/CannotShow.svelte';
+  import { loadBlameCode } from './blameCode';
   import FileHeader from './FileHeader.svelte';
   import FileStrip from './FileStrip.svelte';
 
@@ -188,6 +190,18 @@
   $effect(() => {
     if (!visible || !doc || !placed) return;
     return (found?.repo ?? git.checkoutOf(tab.projectId, doc.path))?.look('panel');
+  });
+  // Blame opens at once: while the tab shows a file it can blame, the blame of the file as it is
+  // now is read ahead when the page is idle (its checkout is looked at meanwhile), and Blame's code
+  // is loaded.
+  let blamable = $derived(modes.includes('blame'));
+  $effect(() => {
+    if (!visible || !found || !blamable) return;
+    const state = blameState(found.repo, found.path);
+    if (state !== null) return blames.ahead(found.repo, found.path, state);
+  });
+  $effect(() => {
+    if (visible && blamable) return whenIdle(loadBlameCode, AHEAD_MS);
   });
   let labels = $derived<Readonly<Record<FileMode, string>>>({
     preview: t('file.mode.preview'),

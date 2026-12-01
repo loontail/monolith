@@ -5,6 +5,8 @@
 // two pictures. Names and texts are made up.
 
 import type {
+  BlamePart,
+  BlameRun,
   BlameView,
   ChangeEntry,
   ConflictView,
@@ -324,6 +326,23 @@ const CONFLICTS: Readonly<Record<string, string>> = {
 };
 const IMAGE_NAME = /\.(png|jpe?g|gif|webp)$/iu;
 const BINARY_NAME = /\.(png|jpe?g|gif|webp|bin)$/iu;
+
+/**
+ * A blame as git tells it with `--incremental`: each commit with its runs of lines, in the blame's
+ * order (the newest first).
+ */
+export function blameParts(blame: BlameView): BlamePart[] {
+  return blame.commits.map((commit, at) => {
+    const runs: BlameRun[] = [];
+    blame.lines.forEach((of, line) => {
+      if (of !== at) return;
+      const last = runs.at(-1);
+      if (last && last.line + last.count === line) last.count++;
+      else runs.push({ line, count: 1, commit: at });
+    });
+    return { commits: [commit], runs };
+  });
+}
 
 export class MockFiles {
   readonly #models = new Map<string, FileModel>();

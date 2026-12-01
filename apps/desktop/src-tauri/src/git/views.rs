@@ -838,10 +838,29 @@ pub struct BlameCommit {
 #[serde(rename_all = "camelCase")]
 pub struct BlameView {
     pub commits: Vec<BlameCommit>,
-    /// The position in `commits` of each line.
+    /// The position in `commits` of each line (4 294 967 295: one git did not tell, where it stopped).
     pub lines: Vec<u32>,
     /// More than 200 000 lines.
     pub truncated: bool,
+}
+
+/// Lines git gave one commit: `count` lines from `line` (0-based), of the commit at `commit`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BlameRun {
+    pub line: u32,
+    pub count: u32,
+    pub commit: u32,
+}
+
+/// What a blame told since its last part, as git tells it (the newest changes first): the commits
+/// it found, which follow those of the parts before in the blame's list, and the runs of lines it
+/// gave a commit.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BlamePart {
+    pub commits: Vec<BlameCommit>,
+    pub runs: Vec<BlameRun>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
