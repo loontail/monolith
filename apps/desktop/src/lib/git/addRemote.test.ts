@@ -205,7 +205,8 @@ describe('the lists', () => {
 
   it('search a cut list on its host for what is typed, once typing rests', async () => {
     const { model, api } = await opened({
-      gitRemoteRepos: (_repo, hostId) => ok(list(hostId, [repo('sreed/atlas')], { truncated: hostId === 'gh' })),
+      gitRemoteRepos: (_repo, hostId) =>
+        ok(list(hostId, [repo('sreed/atlas')], { truncated: hostId === 'gh' })),
       gitRemoteSearch: (_repo, hostId, text) => ok(list(hostId, [repo(`sreed/${text}-old`)])),
     });
     const searched = vi.spyOn(api, 'gitRemoteSearch');
