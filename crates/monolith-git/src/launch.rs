@@ -244,7 +244,8 @@ mod tests {
     #[test]
     fn a_child_has_no_terminal_and_what_it_started_ends_with_it() {
         // Its own session: no terminal to ask on, whatever the tests run in.
-        let mut p = StdLauncher.spawn(&sh("if (exec 3</dev/tty) 2>/dev/null; then echo tty; else echo none; fi")).unwrap();
+        let mut p =
+            StdLauncher.spawn(&sh("if (exec 3</dev/tty) 2>/dev/null; then echo tty; else echo none; fi")).unwrap();
         let mut out = String::new();
         p.stdout().unwrap().read_to_string(&mut out).unwrap();
         assert_eq!(p.wait(Duration::from_secs(10)).unwrap(), Some(Exit { code: Some(0) }));
