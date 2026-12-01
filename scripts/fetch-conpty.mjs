@@ -21,10 +21,10 @@
 // When the package version changes, update scripts/lib/conpty-pins.json (the version and every
 // hash) and re-run the ConPTY tests in crates/monolith-pty.
 
-import { isAbsolute, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { isAbsolute } from 'node:path';
 
 import { fetchConpty } from './lib/conpty.mjs';
+import { isMainModule } from './lib/main-module.mjs';
 
 async function main(argv) {
   let cacheRoot = null;
@@ -42,7 +42,7 @@ async function main(argv) {
   return result.code;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainModule(import.meta)) {
   main(process.argv.slice(2)).then(
     (code) => {
       process.exitCode = code;

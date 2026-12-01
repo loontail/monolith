@@ -14,8 +14,9 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { runPnpm } from './check-npm-licenses.mjs';
+import { isMainModule } from './lib/main-module.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const viewers = join(repoRoot, 'apps', 'desktop', 'src-viewers');
@@ -253,7 +254,7 @@ function main(argv) {
   return 0;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (isMainModule(import.meta)) {
   try {
     process.exitCode = main(process.argv.slice(2));
   } catch (error) {

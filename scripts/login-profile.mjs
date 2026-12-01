@@ -20,15 +20,15 @@
 // Example: node scripts/login-profile.mjs spike-a
 
 import { mkdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { fileURLToPath } from 'node:url';
 
 import { assertDevProfileId, childEnvironment, providerVariableNotices, SANDBOX_PROFILE_ID } from './lib/dev-env.mjs';
 import { selectClaudeExecutable } from './lib/dev-claude.mjs';
 import { assertScratchWorkingDirectory, initializeDevProfile, scratchRoot } from './lib/dev-paths.mjs';
 import { runInteractive } from './lib/dev-process.mjs';
 import { userDefaultEnvironment } from './lib/user-env.mjs';
+import { isMainModule } from './lib/main-module.mjs';
 
 const USAGE = 'Usage: node scripts/login-profile.mjs <id> [--claude <path to claude>]';
 
@@ -101,7 +101,7 @@ async function main(argv) {
   return 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainModule(import.meta)) {
   main(process.argv.slice(2)).then(
     (code) => {
       process.exitCode = code;

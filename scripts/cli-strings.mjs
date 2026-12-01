@@ -24,6 +24,8 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { isMainModule } from './lib/main-module.mjs';
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ID = '[A-Za-z_$][\\w$]*';
 
@@ -248,4 +250,4 @@ function main(args) {
   return 0;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exit(main(process.argv.slice(2)));
+if (isMainModule(import.meta)) process.exit(main(process.argv.slice(2)));

@@ -17,8 +17,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 
 import { childEnvironment, compareVersions, GATE_VERSION, SANDBOX_PROFILE_ID } from './lib/dev-env.mjs';
 import { assertDevProfileSignedIn, claudeInstallCandidates, claudeVersion, isClaudeLauncher } from './lib/dev-claude.mjs';
@@ -26,6 +25,7 @@ import { devProfilePaths, initializeDevProfile, scratchRoot } from './lib/dev-pa
 import { spawnPlan, which } from './lib/dev-process.mjs';
 import { userDefaultEnvironment } from './lib/user-env.mjs';
 import { regQueryValues } from './lib/windows.mjs';
+import { isMainModule } from './lib/main-module.mjs';
 
 let failed = false;
 const colours = process.stdout.isTTY && !process.env.NO_COLOR;
@@ -161,7 +161,7 @@ async function main(argv) {
   return failed ? 1 : 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainModule(import.meta)) {
   main(process.argv.slice(2)).then(
     (code) => {
       process.exitCode = code;
