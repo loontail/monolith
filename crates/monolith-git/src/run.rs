@@ -105,27 +105,78 @@ pub(crate) fn absolute_local(dir: &str) -> Option<PathBuf> {
     ok.then(|| PathBuf::from(d))
 }
 
+/// Where installers put git on macOS, after `PATH`: Homebrew (Apple silicon, then Intel, where the
+/// git-scm installer puts it too), MacPorts, and the Command Line Tools' stand-in.
+const MACOS_INSTALLS: [&str; 4] = ["/opt/homebrew/bin/git", "/usr/local/bin/git", "/opt/local/bin/git", XCODE_STAND_IN];
+/// macOS's `/usr/bin/git` runs the git of the active developer folder; where there is none it asks
+/// the user to install the Command Line Tools instead. It counts only when that folder has a git,
+/// which is told from files, without starting it.
+const XCODE_STAND_IN: &str = "/usr/bin/git";
+/// Where `xcode-select --switch` keeps the active developer folder.
+const XCODE_SELECT_LINK: &str = "/var/db/xcode_select_link";
+/// The developer folders used when none is chosen, in the order they are looked for.
+const DEVELOPER_FOLDERS: [&str; 2] =
+    ["/Applications/Xcode.app/Contents/Developer", "/Library/Developer/CommandLineTools"];
+
 /// Where `git.exe` is, from an environment block (module docs of `lib.rs`): the absolute
 /// `PATH` entries in order, then `%ProgramFiles%`, `%ProgramW6432%` and
-/// `%LOCALAPPDATA%\Programs` `\Git\cmd\git.exe`. `is_file` is the file check (tests).
+/// `%LOCALAPPDATA%\Programs` `\Git\cmd\git.exe`; on macOS the folders of [`MACOS_INSTALLS`]. A
+/// stand-in without its Command Line Tools is passed over. `is_file` is the file check (tests).
 pub fn locate_in(env: &[(String, String)], is_file: &dyn Fn(&Path) -> bool) -> Option<PathBuf> {
+    let selected = if cfg!(target_os = "macos") { std::fs::read_link(XCODE_SELECT_LINK).ok() } else { None };
+    locate_with(env, is_file, selected.as_deref())
+}
+
+/// [`locate_in`] with the developer folder `xcode-select` chose, if any (macOS).
+fn locate_with(env: &[(String, String)], is_file: &dyn Fn(&Path) -> bool, selected: Option<&Path>) -> Option<PathBuf> {
     let exe = if cfg!(windows) { "git.exe" } else { "git" };
     let sep = if cfg!(windows) { ';' } else { ':' };
     let from_path =
         value(env, "PATH").into_iter().flat_map(|p| p.split(sep)).filter_map(absolute_local).map(|dir| dir.join(exe));
-    let installs = [("ProgramFiles", ""), ("ProgramW6432", ""), ("LOCALAPPDATA", "Programs")]
+    let windows = [("ProgramFiles", ""), ("ProgramW6432", ""), ("LOCALAPPDATA", "Programs")]
         .into_iter()
+        .filter(|_| cfg!(windows))
         .filter_map(|(var, sub)| value(env, var).and_then(absolute_local).map(|d| (d, sub)))
         .map(|(d, sub)| {
             let base = if sub.is_empty() { d } else { d.join(sub) };
             base.join("Git").join("cmd").join(exe)
         });
-    from_path.chain(installs).find(|p| is_file(p))
+    let macos = MACOS_INSTALLS.into_iter().filter(|_| cfg!(target_os = "macos")).map(PathBuf::from);
+    let usable = |p: &PathBuf| is_file(p) && (!is_stand_in(p) || developer_git(env, is_file, selected));
+    from_path.chain(windows).chain(macos).find(usable)
 }
 
-/// [`locate_in`] with the file system.
+/// The Command Line Tools' stand-in (macOS).
+fn is_stand_in(path: &Path) -> bool {
+    cfg!(target_os = "macos") && path == Path::new(XCODE_STAND_IN)
+}
+
+/// The active developer folder has a git: `DEVELOPER_DIR`, else the one `xcode-select` chose, else
+/// Xcode's or the Command Line Tools' (macOS).
+fn developer_git(env: &[(String, String)], is_file: &dyn Fn(&Path) -> bool, selected: Option<&Path>) -> bool {
+    let has_git = |dir: &Path| {
+        // `DEVELOPER_DIR` may name Xcode itself rather than its developer folder.
+        is_file(&dir.join("usr/bin/git")) || is_file(&dir.join("Contents/Developer/usr/bin/git"))
+    };
+    match value(env, "DEVELOPER_DIR").and_then(absolute_local) {
+        Some(dir) => has_git(&dir),
+        None => match selected {
+            Some(dir) => has_git(dir),
+            None => DEVELOPER_FOLDERS.iter().any(|d| has_git(Path::new(d))),
+        },
+    }
+}
+
+/// [`locate_in`] with the file system. On macOS a stand-in whose Command Line Tools are not there
+/// is [`GitError::NoDeveloperTools`], so the user is told what to install.
 pub fn locate(env: &[(String, String)]) -> Result<PathBuf, GitError> {
-    locate_in(env, &|p| p.is_file()).ok_or(GitError::Missing)
+    if let Some(found) = locate_in(env, &|p| p.is_file()) {
+        return Ok(found);
+    }
+    if is_stand_in(Path::new(XCODE_STAND_IN)) && Path::new(XCODE_STAND_IN).is_file() {
+        return Err(GitError::NoDeveloperTools);
+    }
+    Err(GitError::Missing)
 }
 
 /// Stops a run from another thread.
@@ -1067,6 +1118,7 @@ mod tests {
     use super::*;
     use crate::testing::{git, git_ok, git_that_leaves, init_repo};
 
+    #[cfg(any(windows, target_os = "macos"))]
     fn env(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
         pairs.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())).collect()
     }
@@ -1130,6 +1182,34 @@ mod tests {
         // UNC entries are skipped.
         let e = env(&[("PATH", r"\\server\share\bin")]);
         assert_eq!(locate_in(&e, &|_| true), None);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn git_is_found_in_path_then_install_folders_and_a_stand_in_needs_its_tools() {
+        let found = |e: &[(String, String)], files: &[&str], selected: Option<&str>| {
+            locate_with(e, &|p: &Path| files.iter().any(|x| p == Path::new(x)), selected.map(Path::new))
+        };
+        let clt = "/Library/Developer/CommandLineTools/usr/bin/git";
+        // A relative entry never counts; PATH order wins over the install folders.
+        let e = env(&[("PATH", ".:repo/bin:/usr/bin:/opt/homebrew/bin")]);
+        let got = found(&e, &["./git", "repo/bin/git", "/usr/bin/git", clt, "/opt/homebrew/bin/git"], None);
+        assert_eq!(got, Some(PathBuf::from("/usr/bin/git")));
+        // The stand-in without the Command Line Tools would ask to install them: passed over.
+        assert_eq!(found(&e, &["/usr/bin/git", "/opt/homebrew/bin/git"], None), Some("/opt/homebrew/bin/git".into()));
+        assert_eq!(found(&e, &["/usr/bin/git"], None), None);
+        // Not on PATH (an app started from the Dock): the install folders.
+        let e = env(&[("PATH", "/usr/bin:/bin")]);
+        assert_eq!(found(&e, &["/usr/local/bin/git"], None), Some("/usr/local/bin/git".into()));
+        assert_eq!(found(&env(&[]), &["/usr/bin/git", clt], None), Some("/usr/bin/git".into()));
+        // The developer folder that counts: DEVELOPER_DIR, else xcode-select's choice.
+        let xcode = "/Applications/Xcode.app/Contents/Developer/usr/bin/git";
+        assert_eq!(found(&e, &["/usr/bin/git", clt], Some("/Applications/Xcode.app/Contents/Developer")), None);
+        assert!(found(&e, &["/usr/bin/git", xcode], Some("/Applications/Xcode.app/Contents/Developer")).is_some());
+        let beta = env(&[("PATH", "/usr/bin"), ("DEVELOPER_DIR", "/Applications/Xcode-beta.app")]);
+        let beta_git = "/Applications/Xcode-beta.app/Contents/Developer/usr/bin/git";
+        assert!(found(&beta, &["/usr/bin/git", beta_git], None).is_some());
+        assert_eq!(found(&beta, &["/usr/bin/git", clt], None), None);
     }
 
     #[test]

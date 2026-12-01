@@ -3,7 +3,9 @@
 //! **Running git.**
 //! - [`locate`] finds `git.exe` once, as an absolute path: the first `git.exe` in the
 //!   absolute `PATH` entries of the user's default environment block, then the standard
-//!   Git for Windows install folders of that block. Relative `PATH` entries are skipped,
+//!   Git for Windows install folders of that block (on macOS Homebrew's, MacPorts' and the
+//!   Command Line Tools' `/usr/bin/git`, which counts only when the tools are installed: it would
+//!   ask to install them instead of running). Relative `PATH` entries are skipped,
 //!   so a repository cannot plant a `git.exe` through the current folder. [`Git::new`]
 //!   checks `git --version` against [`MIN_VERSION`].
 //! - [`Git::invocation`] ([`invocation`]) is the only place that builds arguments and

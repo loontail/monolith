@@ -771,7 +771,8 @@ mod tests {
         two.hosts[0].method = SignInMethod::GithubCli;
         let identity = b.identity(Some(&two), ProcessUse::Network);
         assert_eq!(pair(&identity, "credential.helper"), [""]);
-        assert_eq!(pair(&identity, "credential.https://gitlab.com.helper"), ["manager"]);
+        let manager = b.tools.credential_manager_helper().unwrap();
+        assert_eq!(pair(&identity, "credential.https://gitlab.com.helper"), [manager.as_str()]);
         assert!(pair(&identity, "credential.https://github.com.helper")[0].contains("auth git-credential"));
         for url in ["https://github.com", "https://gitlab.com"] {
             assert_eq!(pair(&identity, &format!("credential.{url}.namespace")), ["monolith-work"]);

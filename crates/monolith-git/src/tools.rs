@@ -1,7 +1,9 @@
 //! The programs that sign in, connect and sign beside git: Git Credential Manager, the GitHub
 //! and GitLab command lines, SSH and GPG. Each
 //! is found like git itself: in git's own folder, in an absolute `PATH` entry of the user's
-//! block, or where its installer puts it. A repository's folder is never searched.
+//! block, or where its installer puts it (on macOS Homebrew's, MacPorts' and the installers' own
+//! folders, which an app started from the Dock does not have on its `PATH`). A repository's
+//! folder is never searched.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -31,7 +33,8 @@ pub struct Tools {
     pub ssh_keygen: Option<PathBuf>,
     pub ssh_keyscan: Option<PathBuf>,
     pub ssh_add: Option<PathBuf>,
-    /// Git's own shell, which starts the SSH command git would start.
+    /// Git's own shell, which starts the SSH command git would start (Git for Windows' `sh`,
+    /// `/bin/sh` elsewhere).
     pub sh: Option<PathBuf>,
     pub gpg: Option<PathBuf>,
     /// Monolith's own prompt for SSH's questions (`monolith-relay`), when it is installed: SSH
@@ -43,6 +46,16 @@ pub struct Tools {
 fn exe(name: &str) -> String {
     if cfg!(windows) { format!("{name}.exe") } else { name.to_string() }
 }
+
+/// Where installers put programs on macOS that an app started from the Dock has no `PATH` to:
+/// Homebrew (Apple silicon, then Intel and the installers that share its folder), MacPorts.
+const MACOS_BIN: [&str; 3] = ["/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin"];
+/// Git Credential Manager's macOS installer keeps it in a folder of its own.
+const MACOS_GCM: &str = "/usr/local/share/gcm-core";
+/// GPG Suite's own folder (macOS).
+const MACOS_GPG: &str = "/usr/local/MacGPG2/bin";
+/// The shell git is built to start its helpers with on Unix.
+const UNIX_SH: &str = "/bin/sh";
 
 /// A path as git and its shell take it.
 pub fn slashed(path: &Path) -> String {
@@ -64,6 +77,8 @@ impl Tools {
             let root = root.as_deref()?;
             dirs.iter().map(|d| root.join(native_path(d)).join(exe(name))).find(|p| p.is_file())
         };
+        // OpenSSH's own folder, where the block's `PATH` leaves it out (Unix).
+        let system = |name: &str| Some(Path::new("/usr/bin").join(name)).filter(|p| cfg!(unix) && p.is_file());
         if let Some(dir) = front {
             let stand_in = |name: &str| Some(dir.join(exe(name))).filter(|p| p.is_file());
             // Keys are made and read by git's own tools: they reach no host.
@@ -72,10 +87,10 @@ impl Tools {
                 gh: stand_in("fake-gh"),
                 glab: stand_in("fake-glab"),
                 ssh: stand_in("fake-ssh"),
-                ssh_keygen: in_git(&["usr/bin"], "ssh-keygen"),
+                ssh_keygen: in_git(&["usr/bin"], "ssh-keygen").or_else(|| system("ssh-keygen")),
                 ssh_keyscan: stand_in("fake-ssh-keyscan"),
                 ssh_add: None,
-                sh: in_git(&["usr/bin", "bin"], "sh"),
+                sh: own_shell(root.as_deref()),
                 gpg: stand_in("fake-gpg"),
                 prompt: None,
                 git_root: root,
@@ -86,13 +101,26 @@ impl Tools {
             let sep = if cfg!(windows) { ';' } else { ':' };
             path.split(sep).filter_map(absolute_local).map(|d| d.join(exe(name))).find(|p| p.is_file())
         };
+        // Folders of the user's block (Windows).
         let installed = |places: &[(&str, &str)], name: &str| {
             let folder = |(var, rest): &(&str, &str)| {
                 Some(git.variable(var).and_then(absolute_local)?.join(native_path(rest)).join(exe(name)))
             };
-            places.iter().filter_map(folder).find(|p| p.is_file())
+            places.iter().filter(|_| cfg!(windows)).filter_map(folder).find(|p| p.is_file())
+        };
+        // Fixed folders (macOS).
+        let macos = |dirs: &[&str], name: &str| {
+            dirs.iter()
+                .filter(|_| cfg!(target_os = "macos"))
+                .map(|d| Path::new(d).join(exe(name)))
+                .find(|p| p.is_file())
         };
         let mingw = ["mingw64/bin", "clangarm64/bin", "mingw64/libexec/git-core", "mingw32/bin"];
+        let mut gcm_dirs = vec![MACOS_GCM];
+        gcm_dirs.extend(MACOS_BIN);
+        let mut gpg_dirs = MACOS_BIN.to_vec();
+        gpg_dirs.push(MACOS_GPG);
+        let ssh_tool = |name: &str| in_git(&["usr/bin"], name).or_else(|| on_path(name)).or_else(|| system(name));
         Tools {
             credential_manager: in_git(&mingw, "git-credential-manager")
                 .or_else(|| on_path("git-credential-manager"))
@@ -105,38 +133,44 @@ impl Tools {
                         ],
                         "git-credential-manager",
                     )
-                }),
-            gh: on_path("gh").or_else(|| {
-                installed(&[("ProgramFiles", "GitHub CLI"), ("LOCALAPPDATA", "Microsoft/WinGet/Links")], "gh")
-            }),
-            glab: on_path("glab").or_else(|| {
-                installed(
-                    &[
-                        ("ProgramFiles", "glab"),
-                        ("ProgramFiles(x86)", "glab"),
-                        ("LOCALAPPDATA", "Programs/glab"),
-                        ("LOCALAPPDATA", "Microsoft/WinGet/Links"),
-                    ],
-                    "glab",
-                )
-            }),
-            ssh: in_git(&["usr/bin"], "ssh").or_else(|| on_path("ssh")),
-            ssh_keygen: in_git(&["usr/bin"], "ssh-keygen").or_else(|| on_path("ssh-keygen")),
-            ssh_keyscan: in_git(&["usr/bin"], "ssh-keyscan").or_else(|| on_path("ssh-keyscan")),
-            ssh_add: in_git(&["usr/bin"], "ssh-add").or_else(|| on_path("ssh-add")),
-            sh: in_git(&["usr/bin", "bin"], "sh"),
-            gpg: in_git(&["usr/bin"], "gpg").or_else(|| on_path("gpg")),
+                })
+                .or_else(|| macos(&gcm_dirs, "git-credential-manager")),
+            gh: on_path("gh")
+                .or_else(|| {
+                    installed(&[("ProgramFiles", "GitHub CLI"), ("LOCALAPPDATA", "Microsoft/WinGet/Links")], "gh")
+                })
+                .or_else(|| macos(&MACOS_BIN, "gh")),
+            glab: on_path("glab")
+                .or_else(|| {
+                    installed(
+                        &[
+                            ("ProgramFiles", "glab"),
+                            ("ProgramFiles(x86)", "glab"),
+                            ("LOCALAPPDATA", "Programs/glab"),
+                            ("LOCALAPPDATA", "Microsoft/WinGet/Links"),
+                        ],
+                        "glab",
+                    )
+                })
+                .or_else(|| macos(&MACOS_BIN, "glab")),
+            ssh: ssh_tool("ssh"),
+            ssh_keygen: ssh_tool("ssh-keygen"),
+            ssh_keyscan: ssh_tool("ssh-keyscan"),
+            ssh_add: ssh_tool("ssh-add"),
+            sh: own_shell(root.as_deref()),
+            gpg: in_git(&["usr/bin"], "gpg").or_else(|| on_path("gpg")).or_else(|| macos(&gpg_dirs, "gpg")),
             prompt: None,
             git_root: root,
         }
     }
 
-    /// The value of a `credential.helper` entry that runs Git Credential Manager. Git finds its
-    /// own by name; any other is named by its path.
+    /// The value of a `credential.helper` entry that runs Git Credential Manager. Git for Windows
+    /// finds its own by name; any other, and every one elsewhere (an installer's folder is often
+    /// not on the `PATH` of an app started from the Dock), is named by its path.
     pub fn credential_manager_helper(&self) -> Option<String> {
         let path = self.credential_manager.as_deref()?;
         let name = path.file_stem()?.to_string_lossy();
-        if name.eq_ignore_ascii_case("git-credential-manager") {
+        if cfg!(windows) && name.eq_ignore_ascii_case("git-credential-manager") {
             return Some("manager".to_string());
         }
         Some(format!("!{}", quoted(&slashed(path))?))
@@ -150,6 +184,16 @@ impl Tools {
             .map(|d| root.join(native_path(d)).join(exe("git-askpass")))
             .find(|p| p.is_file())
     }
+}
+
+/// The shell git starts helpers and the SSH command with: Git for Windows' own `sh` in its folder,
+/// `/bin/sh` on Unix.
+fn own_shell(root: Option<&Path>) -> Option<PathBuf> {
+    if cfg!(windows) {
+        let root = root?;
+        return ["usr/bin", "bin"].iter().map(|d| root.join(native_path(d)).join(exe("sh"))).find(|p| p.is_file());
+    }
+    Some(PathBuf::from(UNIX_SH)).filter(|p| cfg!(unix) && p.is_file())
 }
 
 /// A helper value that runs Git Credential Manager.
@@ -309,7 +353,7 @@ mod tests {
         std::fs::write(front.join(exe("fake-gcm")), "").unwrap();
         let tools = Tools::find(&git, Some(&front));
         assert_eq!((tools.gh.clone(), tools.ssh.clone(), tools.gpg.clone()), (None, None, None));
-        assert_eq!(tools.sh.is_some(), cfg!(windows), "git's own shell");
+        assert!(tools.sh.is_some(), "git's own shell");
         let helper = tools.credential_manager_helper().unwrap();
         assert!(helper.starts_with("!'") && helper.ends_with("fake-gcm.exe'") == cfg!(windows), "{helper}");
         assert!(is_credential_manager(&helper, &tools));
@@ -339,12 +383,10 @@ mod tests {
         assert!(keeps_tokens("wincred") && !keeps_tokens("!'C:/gh.exe' auth git-credential") && !keeps_tokens(""));
         assert_eq!(quoted("C:/a b").as_deref(), Some("'C:/a b'"));
         assert_eq!(quoted("C:/o'hara"), None);
-        assert_eq!(
-            Tools { credential_manager: Some("x/git-credential-manager.exe".into()), ..Tools::default() }
-                .credential_manager_helper()
-                .as_deref(),
-            Some("manager")
-        );
+        let manager = Tools { credential_manager: Some("x/git-credential-manager.exe".into()), ..Tools::default() };
+        let named = if cfg!(windows) { "manager" } else { "!'x/git-credential-manager.exe'" };
+        assert_eq!(manager.credential_manager_helper().as_deref(), Some(named));
+        assert!(is_credential_manager(named, &manager));
     }
 
     #[test]
