@@ -667,8 +667,9 @@ describe('one agent', () => {
     expect(text('[data-agent-view="b1"] [data-agent-title]')).toBe('npm run dev');
     expect(text('[data-agent-command]')).toBe('$ npm run dev');
     expect(document.querySelector('[data-agent-command] button')).not.toBeNull();
+    // A stop past midnight names its day (the test runs at any hour).
     expect(text('[data-agent-numbers]')).toMatch(
-      /^Running 0:\d\d · stops at \d\d:\d\d · started by this chat$/u,
+      /^Running 0:\d\d · stops at (?:\p{L}+ )?\d\d:\d\d · started by this chat$/u,
     );
     expect(text('[data-agent-output-text]')).toContain('VITE v8.3.8 ready in 312 ms');
     // In its colours, as a terminal draws them; no escape of them shows.
