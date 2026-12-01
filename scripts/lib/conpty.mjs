@@ -205,7 +205,19 @@ export async function fetchConpty(cacheRoot, { say = (text) => console.error(`fe
     }
     return verified(final);
   } finally {
-    rmSync(staging, { recursive: true, force: true });
+    removeStaging(staging, say);
+  }
+}
+
+/**
+ * Removes the staging folder. An antivirus scanning a new file can hold it for a moment, so the
+ * removal is retried; a failure is reported and never replaces the run's result.
+ */
+function removeStaging(dir, say) {
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch (e) {
+    say(`WARNING: could not remove ${dir}: ${e.message}`);
   }
 }
 
