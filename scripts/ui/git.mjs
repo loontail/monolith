@@ -762,6 +762,59 @@ export const scenes = {
     same('the chip', await chipLabel(page, 'branch'), 'Branch: task/git-hunks');
     same('the marks of Solo among the refs', await page.locator('[data-ref-focus="solo"]').count(), 2);
   }),
+  // The field takes its row whole; where the selected commit is among those kept, the steps, Only
+  // matches and × stand at the right end of the chips' row, and go under the chips together where
+  // the row has no room for them. A narrow strip has Only matches as its eye alone.
+  'git-find-row': tab('', async (page, tools) => {
+    const boxes = () =>
+      page.evaluate(() => {
+        const box = (el) => {
+          const r = el?.getBoundingClientRect();
+          return r ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width } : null;
+        };
+        const one = (selector) => box(document.querySelector(selector));
+        return {
+          strip: one('[data-find-strip]'),
+          field: box(document.querySelector('[data-find-strip] input[data-find-text]')?.parentElement),
+          chips: one('[data-find-strip] [role="group"]'),
+          steps: one('[data-find-steps]'),
+          close: one('[data-find-close]'),
+          only: one('[data-find-only]'),
+        };
+      });
+    const near = (a, b) => Math.abs(a - b) <= 1;
+    const middle = (b) => (b.top + b.bottom) / 2;
+    /** Whatever the width: the field across the strip, × at its right end, the steps on one line. */
+    const holds = (b, where) => {
+      same(`${where}, the field across the strip`, near(b.field.width, b.strip.width - 16), true);
+      same(`${where}, × under the field's end`, near(b.close.right, b.field.right), true);
+      same(`${where}, the steps on one line`, b.steps.bottom - b.steps.top <= 30, true);
+    };
+    await tools.resize(1600, 900);
+    await findOpen(page);
+    await chipPick(page, 'author', 'k.kim@work.example');
+    await chipPick(page, 'date', '7');
+    await page.locator('input[data-find-text]').click();
+    await press(page, 'Enter', 'Enter');
+    same('the count', (await page.locator('[data-find-count]').textContent()).trim(), '2 of 5');
+    let b = await boxes();
+    holds(b, 'wide');
+    same('wide, in the chips’ row', near(middle(b.steps), middle(b.chips)), true);
+    same('wide, Only matches says so', (await page.locator('[data-find-only]').innerText()).trim(), 'Only matches');
+    await tools.shot('git-find-row-1-wide');
+    await tools.resize(1280, 820);
+    await pause(page, 500);
+    b = await boxes();
+    holds(b, '1280');
+    same('1280, its eye alone', near(b.only.width, 26), true);
+    same('1280, still named', await page.getByRole('button', { name: 'Only matches', exact: true }).count(), 1);
+    await tools.shot('git-find-row-2-1280');
+    await tools.resize(900, 560);
+    await pause(page, 500);
+    b = await boxes();
+    holds(b, 'narrow');
+    same('narrow, under the chips together', b.steps.top >= b.chips.bottom, true);
+  }),
   // The field is plain text over the messages, hashes and authors: what once was a word of a filter
   // (`author:kim`) is looked for as it is, and sets no chip.
   'git-find-plain': tab('', async (page) => {
