@@ -215,8 +215,13 @@ fn tool_row(id: ProgramId, env: &Env, cwd: &Path, runner: &dyn CommandRunner) ->
 
 /// Git, found as the Git view finds it (blocking).
 fn git_row(env: &Env, cwd: &Path, runner: &dyn CommandRunner) -> ProgramRow {
+    git_row_of(monolith_git::locate(env).ok(), env, cwd, runner)
+}
+
+/// [`git_row`] of the git found at `program`, if one was.
+fn git_row_of(program: Option<PathBuf>, env: &Env, cwd: &Path, runner: &dyn CommandRunner) -> ProgramRow {
     let mut row = ProgramRow { required: Some(MIN_VERSION.to_string()), ..ProgramRow::new(ProgramId::Git) };
-    let Ok(program) = monolith_git::locate(env) else { return row };
+    let Some(program) = program else { return row };
     let version = ask(runner, &program, env, cwd).as_deref().and_then(GitVersion::parse);
     row.state = match version {
         Some(v) if v < MIN_VERSION => ProgramState::Old,
@@ -454,8 +459,13 @@ mod tests {
             assert_eq!((row.state, row.version.as_deref()), (state, version), "{text}");
             assert_eq!(row.required, Some(MIN_VERSION.to_string()));
         }
-        let none = git_row(&env(&[("PATH", &t.path().join("none"))]), t.path(), &Says::new(0, ""));
-        assert_eq!(none.state, ProgramState::Missing);
+        // Where git's search finds none: on macOS it also looks in fixed install folders, which
+        // this machine's own git may fill, so the search sees only the test's folder.
+        let nowhere = env(&[("PATH", &t.path().join("none"))]);
+        let found = monolith_git::locate_in(&nowhere, &|p| p.starts_with(t.path()) && p.is_file());
+        assert_eq!(found, None);
+        let none = git_row_of(found, &nowhere, t.path(), &Says::new(0, ""));
+        assert_eq!((none.state, none.path), (ProgramState::Missing, None));
     }
 
     fn candidate(path: &str, version: Option<&str>, meets_gate: bool) -> InstallCandidate {
