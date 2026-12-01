@@ -25,7 +25,7 @@
   {@render children()}
   {#if !first}
     <span
-      class="pointer-events-none absolute top-0 left-[7.5px] w-px bg-line-strong"
+      class="pointer-events-none absolute top-0 left-[7px] w-px bg-edge"
       style:height="{middle - SIGN / 2 - GAP}px"
       aria-hidden="true"
       data-line="above"
@@ -33,7 +33,7 @@
   {/if}
   {#if !last}
     <span
-      class="pointer-events-none absolute bottom-0 left-[7.5px] w-px bg-line-strong"
+      class="pointer-events-none absolute bottom-0 left-[7px] w-px bg-edge"
       style:top="{middle + SIGN / 2 + GAP}px"
       aria-hidden="true"
       data-line="below"
