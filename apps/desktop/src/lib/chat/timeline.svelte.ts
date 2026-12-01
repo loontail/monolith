@@ -29,6 +29,7 @@ import { todosOf } from './events';
 import { ChatTokens, type AgentStand } from '$lib/usage/chatTokens.svelte';
 import type { ModelUsage } from '$lib/usage/tokens';
 import { goalAfter } from './lifecycle';
+import { SvelteMap } from 'svelte/reactivity';
 import { MarkdownStream } from './markdownStream';
 import { TurnOutput } from './output.svelte';
 import { toolDiffs, type ToolPhase } from './tools';
@@ -106,16 +107,7 @@ abstract class StreamedItem {
     this.parent = parent;
     this.startedAt = startedAt;
   }
-}
 
-export class TextItem extends StreamedItem {
-  readonly kind = 'text';
-  /** An interrupt cut the block: its text is what streamed until then. */
-  interrupted = $state(false);
-  /** The structured copy of a typed `/context` or `/usage` answer: shown as a table. */
-  report = $state.raw<AnswerReport | null>(null);
-  /** The code of the error it is the CLI's own sentence about; null for an answer. */
-  apiError = $state<string | null>(null);
   #md = new MarkdownStream();
   #finished: string | null = null;
   #final: Block[] = [];
@@ -130,12 +122,31 @@ export class TextItem extends StreamedItem {
     }
     return this.#final;
   });
+
+  /** The model reply it is a block of (its key is `t:<message>:<block>` or `th:<message>:<block>`). */
+  get messageId(): string {
+    return this.key.slice(this.key.indexOf(':') + 1, this.key.lastIndexOf(':'));
+  }
+}
+
+export class TextItem extends StreamedItem {
+  readonly kind = 'text';
+  /** An interrupt cut the block: its text is what streamed until then. */
+  interrupted = $state(false);
+  /** The structured copy of a typed `/context` or `/usage` answer: shown as a table. */
+  report = $state.raw<AnswerReport | null>(null);
+  /** The code of the error it is the CLI's own sentence about; null for an answer. */
+  apiError = $state<string | null>(null);
+  /** Its entry in the CLI's transcript (a truncating fork starts there); null where not known. */
+  uuid = $state<string | null>(null);
 }
 
 export class ThinkingItem extends StreamedItem {
   readonly kind = 'thinking';
   redacted = $state(false);
   endedAt = $state<number | null>(null);
+  /** The CLI's estimate of its tokens (`thinking_tokens`): it grows while the block streams. */
+  estimate = $state<number | null>(null);
   /** There is something to read in it. */
   readonly readable: boolean = $derived(!this.redacted && this.text.trim() !== '');
 }
@@ -484,6 +495,11 @@ export class ChatTimeline {
   readonly tokens = new ChatTokens();
   /** What the model wrote in the turn that runs (the live line's tokens). */
   readonly output = new TurnOutput();
+  /**
+   * The exact output of each model reply of the main conversation, by its message id (its
+   * `message_delta`: `outputProgress` live, `usageUpdated` stored): its last text says it.
+   */
+  readonly replies = new SvelteMap<string, number>();
   /** The latest context breakdown an open Usage view asked for, with its time. */
   contextReport = $state.raw<{ report: ContextReport; at: number } | null>(null);
   /** Finished edits and writes, oldest first (the Changes panel). */
@@ -852,7 +868,11 @@ export class ChatTimeline {
       case 'thinkingProgress': {
         if (e.messageId !== null) this.output.thinking(e.messageId, e.blockIndex, e.estimatedTokens);
         if (e.messageId !== null && e.blockIndex !== null) {
-          if (this.#byKey.has(`th:${e.messageId}:${e.blockIndex}`)) break;
+          const known = this.#byKey.get(`th:${e.messageId}:${e.blockIndex}`);
+          if (known instanceof ThinkingItem) {
+            if (e.estimatedTokens > 0) known.estimate = Math.max(known.estimate ?? 0, e.estimatedTokens);
+            break;
+          }
           // The block began now: it shows at once, timed from here.
           this.#streamed(
             'thinking',
@@ -895,9 +915,13 @@ export class ChatTimeline {
         if (item instanceof TextItem && e.type === 'text') {
           if (e.report) item.report = e.report;
           item.apiError = e.apiError;
+          item.uuid = e.uuid;
         }
         if (item instanceof ThinkingItem) {
           item.redacted = e.type === 'thinking' && e.redacted;
+          // The CLI's last estimate, kept with the block (a replay has no live estimate).
+          if (e.type === 'thinking' && e.estimatedTokens !== null && e.estimatedTokens > 0)
+            item.estimate = e.estimatedTokens;
           item.endedAt = e.ts;
           // Its own start and length (partial messages on): exact, also in a replay.
           if (e.type === 'thinking' && e.startedAt !== null && e.startedAt > 0) {
@@ -1234,10 +1258,12 @@ export class ChatTimeline {
         if (e.messageId && e.usage) {
           this.tokens.main(e.messageId, e.model, e.usage);
           this.output.exact(e.messageId, e.usage.output);
+          this.replies.set(e.messageId, e.usage.output);
         }
         break;
       case 'outputProgress':
         this.output.exact(e.messageId, e.outputTokens);
+        this.replies.set(e.messageId, e.outputTokens);
         break;
       case 'agentUsage':
         this.tokens.agent(e.toolUseId, e.messageId, e.model, e.usage, e.agentId);

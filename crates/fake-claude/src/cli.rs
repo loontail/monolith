@@ -57,6 +57,7 @@ const ROOT: &[Spec] = &[
     val(&["--session-id"], "session-id", "<uuid>"),
     Spec { names: &["-r", "--resume"], key: "resume", kind: Kind::Optional, meta: "[value]", choices: &[] },
     flag(&["--fork-session"], "fork-session"),
+    val(&["--resume-session-at"], "resume-session-at", "<message id>"),
     val(&["-n", "--name"], "name", "<name>"),
     choice(&["--permission-mode"], "permission-mode", "<mode>", PERMISSION_MODES),
     val(&["--model"], "model", "<model>"),
@@ -741,6 +742,8 @@ mod tests {
             "chat",
             "--resume",
             "--fork-session",
+            "--resume-session-at",
+            "00000000-0000-4000-8000-000000000049",
         ]))
         .unwrap() else {
             panic!("not root")
@@ -749,6 +752,7 @@ mod tests {
         assert_eq!(p.values("add-dir"), ["x", "y"]);
         assert_eq!(p.value("resume"), Some(""));
         assert!(p.flag("fork-session"));
+        assert_eq!(p.value("resume-session-at"), Some("00000000-0000-4000-8000-000000000049"));
         assert!(p.positionals.is_empty());
     }
 

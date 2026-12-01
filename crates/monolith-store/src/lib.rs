@@ -672,6 +672,49 @@ impl Store {
         row.map(|(seq, item)| Ok((to_u64(seq, "event seq")?, item))).transpose()
     }
 
+    /// The latest stored event of `kind` in a session whose item id is `item` ("Branch from
+    /// here" on an answer names its text, `<messageId>:<blockIndex>`).
+    pub fn event_of_item(
+        &self,
+        session: &SessionId,
+        kind: &monolith_core::EventKind,
+        item: &str,
+    ) -> Result<Option<Event>> {
+        let (kind, kind_value) = split_tagged(kind, "type", "value")?;
+        let row = self
+            .lock()
+            .prepare_cached(
+                "SELECT seq, ts, kind, kind_value, source, payload, raw, turn_id, item_id
+                 FROM events WHERE session_id = ?1 AND kind = ?2 AND kind_value IS ?3 AND item_id = ?4
+                 ORDER BY seq DESC LIMIT 1",
+            )?
+            .query_row(params![session.as_str(), kind, kind_value, item], EventRow::read)
+            .optional()?;
+        row.map(|row| row.into_event(session)).transpose()
+    }
+
+    /// Events of `kind` in a session with `seq > after_seq`, in order, at most `limit` (a branch
+    /// from an answer reads the conversations the chat started after it this way).
+    pub fn events_of_kind(
+        &self,
+        session: &SessionId,
+        kind: &monolith_core::EventKind,
+        after_seq: u64,
+        limit: u32,
+    ) -> Result<Vec<Event>> {
+        let (kind, kind_value) = split_tagged(kind, "type", "value")?;
+        let after = i64::try_from(after_seq).unwrap_or(i64::MAX);
+        let conn = self.lock();
+        let mut stmt = conn.prepare_cached(
+            "SELECT seq, ts, kind, kind_value, source, payload, raw, turn_id, item_id
+             FROM events WHERE session_id = ?1 AND kind = ?2 AND kind_value IS ?3 AND seq > ?4
+             ORDER BY seq LIMIT ?5",
+        )?;
+        let rows =
+            stmt.query_map(params![session.as_str(), kind, kind_value, after, i64::from(limit)], EventRow::read)?;
+        rows.map(|row| row?.into_event(session)).collect()
+    }
+
     /// Keeps the newest `keep` events of `kind` in a session and deletes the older ones with
     /// their search rows; returns how many went. For kinds a chat can produce without end
     /// (hook runs). Like a purge it leaves holes in the numbering and never lowers the last
@@ -723,19 +766,7 @@ impl Store {
             "SELECT seq, ts, kind, kind_value, source, payload, raw, turn_id, item_id
              FROM events WHERE session_id = ?1 AND seq > ?2 AND seq <= ?4 ORDER BY seq LIMIT ?3",
         )?;
-        let rows = stmt.query_map(params![session.as_str(), after, i64::from(limit), up_to], |row| {
-            Ok(EventRow {
-                seq: row.get(0)?,
-                ts: row.get(1)?,
-                kind: row.get(2)?,
-                kind_value: row.get(3)?,
-                source: row.get(4)?,
-                payload: row.get(5)?,
-                raw: row.get(6)?,
-                turn_id: row.get(7)?,
-                item_id: row.get(8)?,
-            })
-        })?;
+        let rows = stmt.query_map(params![session.as_str(), after, i64::from(limit), up_to], EventRow::read)?;
         rows.map(|row| row?.into_event(session)).collect()
     }
 
@@ -1040,6 +1071,21 @@ struct EventRow {
 }
 
 impl EventRow {
+    /// A row of `SELECT seq, ts, kind, kind_value, source, payload, raw, turn_id, item_id`.
+    fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<EventRow> {
+        Ok(EventRow {
+            seq: row.get(0)?,
+            ts: row.get(1)?,
+            kind: row.get(2)?,
+            kind_value: row.get(3)?,
+            source: row.get(4)?,
+            payload: row.get(5)?,
+            raw: row.get(6)?,
+            turn_id: row.get(7)?,
+            item_id: row.get(8)?,
+        })
+    }
+
     fn into_event(self, session: &SessionId) -> Result<Event> {
         Ok(Event {
             seq: to_u64(self.seq, "event seq")?,

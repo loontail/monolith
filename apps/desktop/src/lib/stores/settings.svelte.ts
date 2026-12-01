@@ -105,7 +105,7 @@ const SETTINGS: {
   'ui.codeFont': { unset: DEFAULT_CODE_FONT, read: oneOf(CODE_FONTS) },
   'ui.keymap': { unset: {}, read: (value) => record<KeymapSetting>(value) },
   'chat.defaultPermission': { unset: 'default', read: oneOf(START_MODES) },
-  'chat.thinkingSummaries': { unset: false, read: flag },
+  'chat.thinkingSummaries': { unset: true, read: flag },
   'chat.checklist': { unset: true, read: flag },
   'chat.defaults.claude': { unset: { model: null, effort: null, ultracode: false }, read: chatDefaults },
   'git.pull': { unset: 'rebase', read: oneOf(PULLS) },

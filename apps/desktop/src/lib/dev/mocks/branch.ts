@@ -1,6 +1,7 @@
 // DEV ONLY. Branch chat in the dev mocks: `session_branch` makes a new chat of the same
 // account that continues the source (its first message on the same click comes as a normal
-// send), and `session_lineage` / `session_lineage_events` read the parents' stored events up
+// send), from its latest message or from one of its answers (an earlier one resumes at that
+// answer's transcript entry, as `branch.rs` `branch_point` does), and `session_lineage` / `session_lineage_events` read the parents' stored events up
 // to each fork point. The `branched` flag seeds m7, a branch of m1 with an exchange of its own;
 // `branch-busy` refuses every fork with `sourceBusy`.
 
@@ -20,16 +21,51 @@ function latestPrompt(s: MockSession): string | null {
   return null;
 }
 
-function origin(world: MockWorld, source: MockChat, at: number): ForkOrigin_Serialize {
+/**
+ * Where a fork from an answer (`<messageId>:<blockIndex>`) starts: the whole conversation when
+ * nothing of it follows that answer, else that answer's transcript entry and its event's seq; null
+ * for what is no answer of the main conversation with an entry.
+ */
+function answerAt(s: MockSession, item: string): { seq: number; resumeAt?: string } | null {
+  const at = s.events.findIndex((e) => {
+    const p = e.payload as Record<string, unknown> | null;
+    return (
+      e.kind.type === 'agentText' &&
+      `${String(p?.messageId)}:${String(p?.blockIndex)}` === item &&
+      !p?.parentToolUseId &&
+      !p?.apiError &&
+      typeof p?.uuid === 'string'
+    );
+  });
+  const found = s.events[at];
+  if (!found) return null;
+  // What moves the conversation on: the kept part ends before the first of them after the answer.
+  const moves = (e: (typeof s.events)[number]) =>
+    ['agentText', 'agentThinking', 'userPrompt', 'toolCallStarted', 'compactionStarted'].includes(
+      e.kind.type === 'other' ? e.kind.value : e.kind.type,
+    );
+  const next = s.events.slice(at + 1).find(moves);
+  if (!next) return { seq: s.seq };
+  const kept = s.events.slice(at, s.events.indexOf(next)).at(-1) ?? found;
+  return { seq: kept.seq, resumeAt: String((found.payload as Record<string, unknown>).uuid) };
+}
+
+function origin(
+  world: MockWorld,
+  source: MockChat,
+  at: number,
+  point: { seq: number; resumeAt?: string } | null = null,
+): ForkOrigin_Serialize {
   return {
     parent: source.id,
     parentProfile: source.profileId,
     parentVendorSession: `00000000-0000-4000-8000-${source.id.padStart(12, '0').slice(-12)}`,
-    forkPointSeq: world.session(source).seq,
+    forkPointSeq: point?.seq ?? world.session(source).seq,
     parentTitle: source.title,
     kind: 'branch',
     at,
     failed: false,
+    ...(point?.resumeAt ? { resumeAt: point.resumeAt } : {}),
   };
 }
 
@@ -105,8 +141,9 @@ export const branch: MockArea = {
             'sourceBusy',
             'the chat is busy (a turn, an open request or a launch); fork it when it has finished',
           );
-        if (fromItem !== null && fromItem !== latestPrompt(s))
-          return fail('branchPointUnavailable', 'a fork starts from the chat’s latest message');
+        const point = fromItem !== null && fromItem !== latestPrompt(s) ? answerAt(s, fromItem) : null;
+        if (fromItem !== null && fromItem !== latestPrompt(s) && point === null)
+          return fail('branchPointUnavailable', 'a fork starts from the latest message or an answer');
         const refused = world.gate(source.worktreeId ?? source.projectId);
         if (refused) return refused;
         const chat: MockChat = {
@@ -117,7 +154,7 @@ export const branch: MockArea = {
           status: { state: 'starting' },
           minutesAgo: 0,
           ...(source.worktreeId ? { worktreeId: source.worktreeId } : {}),
-          fork: origin(world, source, Date.now()),
+          fork: origin(world, source, Date.now(), point),
         };
         world.chats = [chat, ...world.chats];
         const b = world.session(chat);

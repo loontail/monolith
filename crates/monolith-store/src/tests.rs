@@ -808,6 +808,25 @@ fn a_branch_reads_its_parents_events_up_to_the_fork_point() -> TestResult {
     store.append_event(&mut other)?;
     assert_eq!(store.latest_of_kind(&sid("s1"), &EventKind::Other("titleChanged".into()))?.map(|x| x.0), Some(7));
     assert_eq!(store.last_seq(&sid("s1"))?, Some(7));
+    // An answer by its item id, of its kind only: the latest such event, payload and all.
+    let text = store.event_of_item(&sid("s1"), &EventKind::AgentText, "u-5")?.unwrap();
+    assert_eq!((text.seq, text.kind, text.payload), (5, EventKind::AgentText, json!({ "ts": 5 })));
+    assert_eq!(text.item_id.as_ref().map(|i| i.as_str()), Some("u-5"));
+    assert!(store.event_of_item(&sid("s1"), &EventKind::AgentText, "u-4")?.is_none(), "a user message");
+    assert!(store.event_of_item(&sid("s1"), &EventKind::AgentText, "u-9")?.is_none());
+    assert!(store.event_of_item(&sid("s2"), &EventKind::AgentText, "u-5")?.is_none(), "another chat's");
+    let mut again = event("s1", 8, EventKind::AgentText);
+    again.item_id = Some(ItemId::new("u-5"));
+    store.append_event(&mut again)?;
+    assert_eq!(store.event_of_item(&sid("s1"), &EventKind::AgentText, "u-5")?.map(|e| e.seq), Some(8));
+    // One kind after a seq, in order and bounded.
+    let of_kind = |kind: &EventKind, after, limit| -> Result<Vec<u64>> {
+        Ok(store.events_of_kind(&sid("s1"), kind, after, limit)?.iter().map(|e| e.seq).collect())
+    };
+    assert_eq!(of_kind(&EventKind::AgentText, 0, 100)?, vec![2, 3, 5, 6, 8]);
+    assert_eq!(of_kind(&EventKind::AgentText, 3, 2)?, vec![5, 6]);
+    assert_eq!(of_kind(&EventKind::Other("titleChanged".into()), 0, 100)?, vec![7]);
+    assert!(of_kind(&EventKind::UserPrompt, 4, 100)?.is_empty());
     Ok(())
 }
 
@@ -823,6 +842,7 @@ fn a_fork_origin_round_trips_and_outlives_its_parent() -> TestResult {
         parent_profile: ProfileId::new("alpha"),
         parent_vendor_session: "0b3f6d2e-6a4b-4f2c-9c1e-2d7a8b9c0d1e".into(),
         fork_point_seq: 3,
+        resume_at: None,
         parent_title: "The parent".into(),
         kind: monolith_core::ForkKind::Branch,
         at: Timestamp(6000),

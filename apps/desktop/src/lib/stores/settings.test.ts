@@ -35,7 +35,7 @@ describe('SettingsStore', () => {
       ['notifications.finished', false],
       ['notifications.limitResets', true],
       ['window.keepInTray', true],
-      ['chat.thinkingSummaries', false],
+      ['chat.thinkingSummaries', true],
       ['chat.checklist', true],
       ['git.backgroundFetch', false],
     ];

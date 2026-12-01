@@ -40,9 +40,14 @@ export function isQuiet(item: WorkItem): boolean {
   return item.kind === 'tool' && (item.toolKind === 'todo' || item.toolKind === 'checklist');
 }
 
-/** Thinking worth a step: it can be read, or it took its time. */
-function isThought(item: ThinkingItem): boolean {
-  return item.readable || item.streaming || (item.endedAt ?? item.startedAt) - item.startedAt >= 1000;
+/** Thinking worth a message: it can be read, it runs, it took its time, or the CLI counted it. */
+export function isThought(item: ThinkingItem): boolean {
+  return (
+    item.readable ||
+    item.streaming ||
+    (item.endedAt ?? item.startedAt) - item.startedAt >= 1000 ||
+    (item.estimate ?? 0) > 0
+  );
 }
 
 /** A call that stands alone says something its group would hide. */

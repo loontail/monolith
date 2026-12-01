@@ -266,19 +266,19 @@ export const scrollChat = async (page, fraction) => {
     await pause(page, 250);
   }
 };
-/** A step of opened work by its kind (`read`, `edit`, `group`, `agent`, …), with these words. */
+/** A call's window by its kind (`read`, `edit`, `bash`, `agent`, …), with these words. */
 export const step = (page, kind, text) => {
-  const rows = page.locator(`[data-step="${kind}"]`);
-  return (text ? rows.filter({ hasText: text }) : rows).locator('button[aria-labelledby]');
+  const windows = page.locator(`[data-tool-window][data-step="${kind}"]`);
+  return text ? windows.filter({ hasText: text }) : windows;
 };
-/** Opens every folded line of work of the conversation on screen, the last first. */
-export const openWork = async (page) => {
-  const lines = page.locator('[role="log"][aria-label="Conversation"] [data-work][aria-expanded="false"]');
-  for (let n = await lines.count(); n > 0; n--) {
-    await lines.last().click();
-    await pause(page, 200);
-  }
+/** Shows whole the window of `kind` with these words: its own "Show all", where it has one. */
+export const showWhole = async (page, kind, text) => {
+  const more = step(page, kind, text).last().locator('[data-window-more][aria-expanded="false"]');
+  if ((await more.count()) > 0) await more.click();
+  await pause(page, 200);
 };
+/** Nothing of the conversation folds any more: every call is its window (kept for older scenes). */
+export const openWork = async (page) => pause(page, 0);
 /** The longest frame while `run` goes on, ms. */
 export const longestFrame = async (page, run, ms = 1000) => {
   await page.evaluate(() => {

@@ -26,6 +26,12 @@
           "types": [
             "string"
           ]
+        },
+        "uuid": {
+          "count": 25,
+          "types": [
+            "string"
+          ]
         }
       },
       "recordings": [
@@ -89,6 +95,12 @@
         },
         "durationMs": {
           "count": 22,
+          "types": [
+            "number"
+          ]
+        },
+        "estimatedTokens": {
+          "count": 18,
           "types": [
             "number"
           ]

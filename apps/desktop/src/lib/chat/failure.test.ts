@@ -188,11 +188,9 @@ describe('a turn that ends without its result', () => {
       items: t.items,
       running: false,
       open: { has: () => false },
-      held: () => false,
       card: () => undefined,
       confirmed: () => false,
       live: () => null,
-      waiting: () => false,
     });
     expect(rows.map((r) => (r.kind === 'line' ? `line:${r.line.kind}` : r.kind))).toEqual([
       'user',
@@ -200,7 +198,6 @@ describe('a turn that ends without its result', () => {
       'user',
       'line:restart',
       'text',
-      'foot',
     ]);
     // The reply is the turn of the message it answers.
     const turns = splitTurns(t.items);

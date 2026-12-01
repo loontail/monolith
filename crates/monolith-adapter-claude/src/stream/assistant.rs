@@ -21,7 +21,8 @@
 //!   with `aborted: true` and the text so far: it is the block's final text, marked
 //!   `interrupted`.
 //! - **Thinking time.** A thinking block's final event carries `startedAt` and
-//!   `durationMs` from its `content_block_start`.
+//!   `durationMs` from its `content_block_start`, and `estimatedTokens`: the last
+//!   `system/thinking_tokens` estimate of that block (none came: no field).
 //! - **Tool input.** While a `tool_use` block's input streams, transient
 //!   `toolInputProgress { toolUseId, name, kind, messageId, blockIndex, bytes, started? }`
 //!   events count the bytes (one at the start, then every [`TOOL_INPUT_STEP`] bytes).
@@ -34,6 +35,10 @@
 //! - **Reports.** The answer to a typed `/context` or `/usage` carries a structured
 //!   copy (`context_usage`, `usage_report`); its text block's `agentText` carries the
 //!   bounded projection as `contextReport` or `usageReport` ([`super::usage`]).
+//! - **Entry uuid.** An `agentText` carries `uuid`, the `assistant` line's own uuid as the CLI
+//!   wrote it (only when it has a UUID's shape): with partial messages on there is one line per
+//!   content block, so it names that block's transcript entry, the point a branch from that
+//!   answer resumes at (`--resume-session-at`).
 
 use monolith_core::{Event, EventKind, EventSource, ItemId, Timestamp};
 use serde_json::{Value, json};
@@ -208,6 +213,9 @@ impl StreamMapper {
                     if let Some((key, value)) = report.take() {
                         p[key] = value;
                     }
+                    if let Some(uuid) = s(v, "uuid").and_then(crate::vendor::entry_uuid) {
+                        p["uuid"] = Value::String(uuid.to_string());
+                    }
                     let mut e = self.event(ts, EventKind::AgentText, p);
                     e.item_id = Some(ItemId::new(item.clone()));
                     out.events.push(e);
@@ -226,6 +234,9 @@ impl StreamMapper {
                     {
                         p["startedAt"] = json!(started.0);
                         p["durationMs"] = json!((ts.0 - started.0).max(0));
+                        if let Some(tokens) = self.thinking_estimate {
+                            p["estimatedTokens"] = json!(tokens);
+                        }
                     }
                     let mut e = self.event(ts, EventKind::AgentThinking, p);
                     e.item_id = Some(ItemId::new(item.clone()));
@@ -281,6 +292,7 @@ impl StreamMapper {
                         // (the text is often omitted) or the final block arrives.
                         self.open_thinking = Some(index);
                         self.thinking_started = Some((index, ts));
+                        self.thinking_estimate = None;
                         out.events.push(self.event(
                             ts,
                             EventKind::AgentThinkingProgress,
@@ -702,6 +714,22 @@ mod tests {
         assert_eq!(kinds(&a), vec![EventKind::ToolCallStarted]);
         let late = m.map(&ev(json!({ "type": "content_block_delta", "index": 0, "delta": { "type": "input_json_delta", "partial_json": "x".repeat(2000) } })), Timestamp(6));
         assert!(late.events.is_empty(), "the call's own row took over");
+    }
+
+    /// Each text names its own transcript entry: the uuid of the `assistant` line that carried
+    /// its block, as written; one that is no UUID is left out.
+    #[test]
+    fn a_text_carries_the_uuid_of_its_entry() {
+        let mut m = mapper();
+        let entry = "0e7c5b8e-4c61-4f6a-9a0b-4a3a1e2f6d10";
+        let a = m.map(&json!({ "type": "assistant", "uuid": entry, "message": { "id": "m1", "content": [{ "type": "text", "text": "Done." }] }, "parent_tool_use_id": null }), Timestamp(1));
+        assert_eq!(a.events[0].payload, json!({ "messageId": "m1", "blockIndex": 0, "text": "Done.", "uuid": entry }));
+        let sub = m.map(&json!({ "type": "assistant", "uuid": "1e7c5b8e-4c61-4f6a-9a0b-4a3a1e2f6d10", "message": { "id": "m2", "content": [{ "type": "text", "text": "x" }] }, "parent_tool_use_id": "toolu_1" }), Timestamp(2));
+        assert_eq!(sub.events[0].payload["uuid"], "1e7c5b8e-4c61-4f6a-9a0b-4a3a1e2f6d10");
+        let odd = m.map(&json!({ "type": "assistant", "uuid": "u-1", "message": { "id": "m3", "content": [{ "type": "text", "text": "y" }] } }), Timestamp(3));
+        assert!(odd.events[0].payload.get("uuid").is_none());
+        let thinking = m.map(&json!({ "type": "assistant", "uuid": entry, "message": { "id": "m4", "content": [{ "type": "thinking", "thinking": "" }] } }), Timestamp(4));
+        assert!(thinking.events[0].payload.get("uuid").is_none(), "texts only");
     }
 
     /// `assistant.supersedes` names earlier message uuids.
