@@ -507,7 +507,7 @@ export function skillDetail(item: SkillItem, t: Translate): KeyValue[] {
       value: t('ctx.skill.noFile', { program: t('ctx.program') }),
       tone: 'muted',
     });
-  if (item.tokens !== null) out.push({ key: t('ctx.key.list'), value: share(item.tokens) });
+  if (item.tokens !== null) out.push({ key: t('ctx.key.inContext'), value: share(item.tokens) });
   return out;
 }
 

@@ -111,7 +111,7 @@ export const context = area(['ctx.'], {
   'ctx.key.headers': 'Headers',
   'ctx.key.from': 'From',
   'ctx.key.file': 'File',
-  'ctx.key.list': 'List',
+  'ctx.key.inContext': 'In context',
   'ctx.key.lastRun': 'Last run',
   'ctx.key.matches': 'Matches',
   'ctx.none': 'none',
