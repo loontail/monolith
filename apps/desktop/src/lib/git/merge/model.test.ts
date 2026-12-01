@@ -97,14 +97,20 @@ describe('the merge tool’s model', () => {
 
   it('keeps what the tool holds as text in any encoding, and reads it back for the same conflicts', () => {
     const model = modelOf(MERGE);
-    const kept = { text: 'top\nmé\nmiddle\n\n', blocks: [{ from: 4, to: 7, picks: wholeSide('a', 2), typed: true }] };
+    const kept = {
+      text: 'top\nmé\nmiddle\n\n',
+      blocks: [{ from: 4, to: 7, picks: wholeSide('a', 2), typed: true }],
+    };
     const two = { ...kept, blocks: [...kept.blocks, { from: 14, to: 15, picks: NO_PICKS, typed: false }] };
     const text = keptText(two);
     expect(text).toMatch(/^[\x20-\x7e]*$/u);
     expect(readKept(text, model)).toEqual(two);
     expect(readKept(keptText(kept), model), 'another file’s conflicts').toBeNull();
     expect(readKept('top\n<<<<<<< HEAD\n', model), 'last time’s plain text').toBeNull();
-    const far = { ...two, blocks: [{ ...two.blocks[0], picks: { a: [5], b: null, order: ['a'] } }, two.blocks[1]] };
+    const far = {
+      ...two,
+      blocks: [{ ...two.blocks[0], picks: { a: [5], b: null, order: ['a'] } }, two.blocks[1]],
+    };
     expect(readKept(keptText(far as never), model), 'a line the hunk has not').toBeNull();
   });
 });
