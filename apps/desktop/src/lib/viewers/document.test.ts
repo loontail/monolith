@@ -4,7 +4,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ANSWER_MS, FrameDocument, type Opened } from './document.svelte';
 import { frames, type Lease } from './frames.svelte';
-import { VIEW_ORIGIN, type FromFrame } from './protocol';
+import { VIEW_ORIGIN } from './frames.svelte';
+import type { FromFrame } from './protocol';
 
 type Posted = { type: string; doc?: number };
 

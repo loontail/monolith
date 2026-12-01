@@ -42,7 +42,7 @@ pub fn file_version(path: &Path) -> Option<String> {
     let sections = usize::from(u16_at(&coff, 6)?);
     let optional = u64::from(u16_at(&coff, 20)?);
     let table = read_at(&mut file, header + 24 + optional, sections * 40)?;
-    let resources = table.chunks_exact(40).find(|s| &s[..6] == b".rsrc\0")?;
+    let resources = table.as_chunks::<40>().0.iter().find(|s| &s[..6] == b".rsrc\0")?;
     let (size, start) = (u64::from(u32_at(resources, 16)?), u64::from(u32_at(resources, 20)?));
     if size > MAX_SECTION {
         return None;

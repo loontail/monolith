@@ -56,7 +56,7 @@ pub fn create_main(app: &App, data_dir: PathBuf, viewers: &Arc<viewproto::Viewer
     let builder = builder.with_environment(main_environment::create(&data_dir)?);
     let window = builder
         .on_navigation(move |url| {
-            let allowed = navigation::is_allowed(url, dev_url.as_ref());
+            let allowed = navigation::is_allowed(url, dev_url.as_ref()) || frame_navigation(url);
             if !allowed {
                 tracing::warn!(scheme = url.scheme(), host = url.host_str().unwrap_or(""), "navigation blocked");
             }
@@ -99,6 +99,15 @@ pub fn create_main(app: &App, data_dir: PathBuf, viewers: &Arc<viewproto::Viewer
     window.show().context("cannot show the main window")?;
     window_state::shown(&window, restored);
     Ok(())
+}
+
+/// macOS: wry asks the same question for every frame, so a viewer frame's own pages (and the HTML
+/// view's nested document) are allowed here too; Windows asks for them apart
+/// (`FrameNavigationStarting`, `viewproto::frame_may_navigate`). The top document cannot be sent
+/// there by a frame (the frames are sandboxed without top navigation), and a viewer page without a
+/// parent does nothing.
+fn frame_navigation(url: &tauri::Url) -> bool {
+    cfg!(target_os = "macos") && viewproto::frame_may_navigate(url.as_str())
 }
 
 /// The page is gone (another is loaded, or its process ended), and what it held with it: the edits
@@ -447,7 +456,7 @@ pub enum ViewerHandlerError {
     #[error("WebView2: {0}")]
     WebView2(String),
     /// There is no implementation on this platform yet (refused, never approximated).
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     #[error("viewer frames are not ported to this platform yet")]
     Unsupported,
 }
@@ -462,7 +471,17 @@ pub fn install_viewer_handler(
     viewer_frames::install(webview, pages)
 }
 
-#[cfg(not(windows))]
+/// macOS: the viewer origin is a Tauri protocol registered with the app (`viewproto::register`), so
+/// there is nothing to install on the webview.
+#[cfg(target_os = "macos")]
+pub fn install_viewer_handler(
+    _webview: &tauri::webview::PlatformWebview,
+    _pages: Arc<viewproto::Pages>,
+) -> Result<(), ViewerHandlerError> {
+    Ok(())
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn install_viewer_handler(
     _webview: &tauri::webview::PlatformWebview,
     _pages: Arc<viewproto::Pages>,

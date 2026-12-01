@@ -219,7 +219,7 @@ pub fn link_target(h: &Handle) -> io::Result<Option<LinkTarget>> {
     let (path_start, relative) =
         if tag == TAG_SYMLINK { (20, u32_at(16).ok_or_else(bad)? & SYMLINK_FLAG_RELATIVE != 0) } else { (16, false) };
     let raw = bytes.get(path_start + sub_off..path_start + sub_off + sub_len).ok_or_else(bad)?;
-    let units: Vec<u16> = raw.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+    let units: Vec<u16> = raw.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
     let substitute = String::from_utf16(&units).map_err(|_| bad())?;
     Ok(Some(LinkTarget { tag, substitute, relative }))
 }

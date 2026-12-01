@@ -12,15 +12,9 @@
 //   request is a read inside the same root through the guard.
 
 export const PROTOCOL_VERSION = 1;
-export const VIEW_ORIGIN = 'http://monolith-view.localhost';
 
 export type ViewerPage = 'pdf' | 'html' | 'model';
 export const PAGES: readonly ViewerPage[] = ['pdf', 'html', 'model'];
-export const PAGE_URL: Readonly<Record<ViewerPage, string>> = {
-  pdf: `${VIEW_ORIGIN}/pdf/`,
-  html: `${VIEW_ORIGIN}/html/`,
-  model: `${VIEW_ORIGIN}/model/`,
-};
 
 const MIB = 1024 * 1024;
 /** Above this a PDF goes to its frame as a capability URL instead of bytes (the
@@ -253,7 +247,11 @@ function viewState(x: unknown): ViewState | null | undefined {
 
 /** A capability URL as `fs_capability_url` makes it, and nothing else. */
 export function isCapabilityUrl(x: unknown): x is string {
-  return typeof x === 'string' && /^http:\/\/monolith-fs\.localhost\/c\/[A-Za-z0-9_-]{16,128}$/u.test(x);
+  // The monolith-fs protocol as Tauri serves it on Windows, and on macOS and Linux.
+  return (
+    typeof x === 'string' &&
+    /^(?:http:\/\/monolith-fs\.localhost|monolith-fs:\/\/localhost)\/c\/[A-Za-z0-9_-]{16,128}$/u.test(x)
+  );
 }
 
 function command(x: unknown): Command | null {

@@ -281,7 +281,7 @@ fn type_line(shell: &Shell, line: &str) {
 }
 
 fn parse_set_output(raw: &[u8]) -> Vec<(String, String)> {
-    let units: Vec<u16> = raw.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+    let units: Vec<u16> = raw.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
     let text = String::from_utf16_lossy(&units);
     text.lines()
         .filter(|l| !l.is_empty())

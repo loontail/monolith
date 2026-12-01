@@ -3,8 +3,7 @@
 // back; the cap evicts the least recently used hidden frame.
 
 import { describe, expect, it } from 'vitest';
-import { CAPS, FramePool, lastView } from './frames.svelte';
-import { VIEW_ORIGIN } from './protocol';
+import { CAPS, FramePool, lastView, VIEW_ORIGIN } from './frames.svelte';
 
 type Posted = { message: unknown; origin: string; transfer: unknown[] };
 

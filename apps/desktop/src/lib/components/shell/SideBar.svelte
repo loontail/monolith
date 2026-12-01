@@ -13,6 +13,7 @@
   import { chatMark } from '$lib/attention/marks';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId } from '$lib/ipc/client';
+  import { isMac } from '$lib/platform';
   import { app, keymap, layout, projectMeta, sessions, ui, waitingChats, win } from '$lib/stores';
   import { cn } from '$lib/utils';
   import { addProject, newChat, toggleSideBar } from './actions';
@@ -133,7 +134,7 @@
     data-measure="side-bar"
   >
     <div
-      class="flex h-11 w-full shrink-0 items-center gap-[9px] pl-[11px]"
+      class={['flex h-11 w-full shrink-0 items-center gap-[9px]', isMac() ? 'pl-[80px]' : 'pl-[11px]']}
       data-tauri-drag-region="deep"
       data-measure="title-left"
     >

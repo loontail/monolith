@@ -257,7 +257,8 @@ impl Book {
                         }
                         // MULRK
                         0x00BD => {
-                            for (i, c) in d.get(4..d.len().saturating_sub(2)).unwrap_or(&[]).chunks_exact(6).enumerate()
+                            for (i, c) in
+                                d.get(4..d.len().saturating_sub(2)).unwrap_or(&[]).as_chunks::<6>().0.iter().enumerate()
                             {
                                 let xf = u16::from_le_bytes([c[0], c[1]]);
                                 let (s, n) = self.number(rk(u32::from_le_bytes([c[2], c[3], c[4], c[5]])), xf);
@@ -362,7 +363,7 @@ fn chars(d: &[u8], n: usize, wide: bool, out: &mut String) -> Option<usize> {
     if wide {
         let raw = d.get(..n * 2)?;
         out.extend(
-            char::decode_utf16(raw.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])))
+            char::decode_utf16(raw.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)))
                 .map(|c| c.unwrap_or('\u{fffd}')),
         );
         Some(n * 2)

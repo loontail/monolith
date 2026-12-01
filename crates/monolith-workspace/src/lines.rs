@@ -229,8 +229,8 @@ pub fn read_lines(f: &mut File, ix: &LineIndex, start: u64, count: u64) -> io::R
 fn next_break(b: &[u8], unit: Unit) -> Option<usize> {
     match unit {
         Unit::Byte => memchr::memchr(b'\n', b),
-        Unit::Utf16Le => b.chunks_exact(2).position(|u| u == [b'\n', 0]).map(|k| k * 2),
-        Unit::Utf16Be => b.chunks_exact(2).position(|u| u == [0, b'\n']).map(|k| k * 2),
+        Unit::Utf16Le => b.as_chunks::<2>().0.iter().position(|u| *u == [b'\n', 0]).map(|k| k * 2),
+        Unit::Utf16Be => b.as_chunks::<2>().0.iter().position(|u| *u == [0, b'\n']).map(|k| k * 2),
     }
 }
 

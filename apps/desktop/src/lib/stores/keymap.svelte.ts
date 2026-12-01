@@ -6,7 +6,7 @@
 import {
   BINDABLE_ACTIONS,
   FIXED_ACTIONS,
-  KEPT_CHORDS,
+  keptChords,
   type ActionId,
   type BindableAction,
   type BindableId,
@@ -59,16 +59,21 @@ type Overrides = Readonly<Partial<Record<BindableId, string | null>>>;
 const BY_ID: ReadonlyMap<string, BindableAction> = new Map(BINDABLE_ACTIONS.map((a) => [a.id, a]));
 const FIXED: ReadonlyMap<string, FixedAction> = new Map(FIXED_ACTIONS.map((a) => [a.id, a]));
 
-/** The chords that are never bound: the fixed ones, the aliases, the system's and text editing's. */
-const RESERVED: ReadonlySet<string> = new Set([
-  ...KEPT_CHORDS,
-  ...FIXED_ACTIONS.flatMap((a) => [a.chord, ...(a.aliases ?? [])]),
-  ...BINDABLE_ACTIONS.flatMap((a) => a.aliases ?? []),
-]);
+/**
+ * The chords that are never bound: the fixed ones, the aliases, the system's and text editing's
+ * (per OS, so asked each time).
+ */
+function reserved(): ReadonlySet<string> {
+  return new Set([
+    ...keptChords(),
+    ...FIXED_ACTIONS.flatMap((a) => [a.chord, ...(a.aliases ?? [])]),
+    ...BINDABLE_ACTIONS.flatMap((a) => a.aliases ?? []),
+  ]);
+}
 
 /** Why `c` cannot be bound to an action of `group`; null: it can. */
 function problem(c: Chord, group: BindableAction['group']): 'needsModifier' | 'reserved' | null {
-  if (!bindableKey(c.code) || RESERVED.has(formatChord(c))) return 'reserved';
+  if (!bindableKey(c.code) || reserved().has(formatChord(c))) return 'reserved';
   const modified = c.ctrl || c.alt || isFunctionKey(c.code);
   if (group === 'everywhere') {
     if (!modified) return 'needsModifier';

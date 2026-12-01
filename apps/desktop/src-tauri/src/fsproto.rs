@@ -38,8 +38,10 @@ pub const WHOLE_MAX: u64 = 32 << 20;
 /// No script, no style sheet, no frame, no connection; inline styles and data images for
 /// SVG; `sandbox` makes the document an opaque origin without scripts.
 pub const SANDBOX_CSP: &str = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox";
-/// The viewer frames' origin, allowed for `/c/` only.
-pub const VIEW_ORIGIN: &str = "http://monolith-view.localhost";
+/// The viewer frames' origin, allowed for `/c/` only: how Tauri spells a custom scheme on Windows
+/// (`http://<scheme>.localhost`) and on macOS and Linux (`<scheme>://localhost`).
+pub const VIEW_ORIGIN: &str =
+    if cfg!(windows) { "http://monolith-view.localhost" } else { "monolith-view://localhost" };
 /// The app origin on Windows (`tauri://localhost` elsewhere).
 pub const APP_ORIGINS: [&str; 2] = ["http://tauri.localhost", "tauri://localhost"];
 

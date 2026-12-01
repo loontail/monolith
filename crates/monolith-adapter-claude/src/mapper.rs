@@ -193,7 +193,7 @@ fn suggestion_option(index: usize, sugg: &Value, ctx: &DecisionContext<'_>) -> O
                 ("addRules", Some("allow")) if dest == "session" => format!("Allow {rules} {phrase}"),
                 ("addRules", Some("allow")) => format!("Always allow {rules} {phrase}"),
                 (_, Some(behavior)) => {
-                    format!("Allow, and {} {behavior} rules {rules} {phrase}", &kind[..kind.len() - 5].to_lowercase())
+                    format!("Allow, and {} {behavior} rules {rules} {phrase}", kind[..kind.len() - 5].to_lowercase())
                 }
                 _ => return None,
             }

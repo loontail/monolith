@@ -16,7 +16,16 @@ const ports = devServerPorts(process.env.MONOLITH_DEV_PORT);
 const { port, hmrPort, isolated } = ports;
 // The page's CSP in dev: the shipped policy plus the HMR socket (scripts/lib/dev-csp.mjs).
 const tauriConf = JSON.parse(readFileSync(new URL('./src-tauri/tauri.conf.json', import.meta.url), 'utf8'));
-const policy = devServerCsp(tauriConf.app.security.csp, hmrSources(ports, host));
+// Tauri merges tauri.macos.conf.json over it on macOS, where the app's own protocols are
+// `<scheme>://localhost` instead of Windows' `http://<scheme>.localhost`.
+const macConf =
+  process.platform === 'darwin'
+    ? JSON.parse(readFileSync(new URL('./src-tauri/tauri.macos.conf.json', import.meta.url), 'utf8'))
+    : null;
+const policy = devServerCsp(
+  macConf?.app?.security?.csp ?? tauriConf.app.security.csp,
+  hmrSources(ports, host),
+);
 
 // https://vite.dev/config/
 export default defineConfig(() => ({

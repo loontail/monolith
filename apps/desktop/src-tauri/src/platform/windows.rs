@@ -533,7 +533,7 @@ fn registry_read(root: HKEY, path: PCWSTR, name: &str, flags: REG_ROUTINE_FLAGS)
 /// A string value (REG_SZ, or REG_EXPAND_SZ expanded).
 fn registry_text(root: HKEY, path: PCWSTR, name: &str) -> io::Result<Option<String>> {
     Ok(registry_read(root, path, name, RRF_RT_REG_SZ)?.map(|data| {
-        let units: Vec<u16> = data.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        let units: Vec<u16> = data.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
         let end = units.iter().position(|c| *c == 0).unwrap_or(units.len());
         String::from_utf16_lossy(&units[..end])
     }))

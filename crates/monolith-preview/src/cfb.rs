@@ -49,7 +49,7 @@ impl<'a> Cfb<'a> {
         let mut fat = Vec::new();
         for id in ids {
             let Some(s) = sector_at(b, sector, id) else { break };
-            fat.extend(s.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])));
+            fat.extend(s.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c)));
             // No more entries than the file has sectors.
             if fat.len() >= max {
                 fat.truncate(max);
@@ -79,9 +79,9 @@ impl<'a> Cfb<'a> {
     }
 
     fn entries(&self) -> impl Iterator<Item = Entry> + '_ {
-        self.dir.chunks_exact(128).map(|e| {
+        self.dir.as_chunks::<128>().0.iter().map(|e| {
             let n = usize::from(u16_le(e, 64).unwrap_or(0)).min(64);
-            let units: Vec<u16> = e[..n].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+            let units: Vec<u16> = e[..n].as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
             Entry {
                 name: String::from_utf16_lossy(&units).trim_end_matches('\0').to_string(),
                 start: u32_le(e, 116).unwrap_or(FREE),
