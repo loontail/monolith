@@ -41,8 +41,14 @@ struct Dirs {
 impl Dirs {
     fn new() -> Dirs {
         let tmp = tempfile::tempdir().unwrap();
-        let cwd = tmp.path().join("project");
-        let config = tmp.path().join("config");
+        // The fake reports its working folder as the system gives it: on macOS the temporary
+        // folder's real path (/private/var/…, not the /var/… link).
+        #[cfg(unix)]
+        let root = tmp.path().canonicalize().unwrap();
+        #[cfg(not(unix))]
+        let root = tmp.path().to_path_buf();
+        let cwd = root.join("project");
+        let config = root.join("config");
         std::fs::create_dir_all(&cwd).unwrap();
         std::fs::create_dir_all(&config).unwrap();
         Dirs { _tmp: tmp, cwd, config }
