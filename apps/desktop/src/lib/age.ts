@@ -29,6 +29,17 @@ export function shortAge(at: number, now: number): string {
   return i18n.t(step?.[2] ?? 'git.age.years', { n });
 }
 
+/**
+ * The time of a commit's row: when it entered the history, and when it was written where that is
+ * a minute or more earlier (a rebased, amended or applied commit).
+ */
+export function commitTime(at: number, written: number): string {
+  const committed = fullTime(at);
+  return at - written >= MINUTE
+    ? i18n.t('git.graph.writtenEarlier', { committed, written: fullTime(written) })
+    : committed;
+}
+
 /** "12 min ago", "now". */
 export function longAge(at: number, now: number): string {
   const age = shortAge(at, now);

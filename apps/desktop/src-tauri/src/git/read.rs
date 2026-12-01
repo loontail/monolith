@@ -668,7 +668,14 @@ impl Chunks<'_> {
                 next
             }
         };
-        self.chunk.rows.push(GraphRow { id: c.id, parents: c.parents, author, at: secs(c.at), subject: c.subject });
+        self.chunk.rows.push(GraphRow {
+            id: c.id,
+            parents: c.parents,
+            author,
+            at: secs(c.committed),
+            written: secs(c.at),
+            subject: c.subject,
+        });
         if self.chunk.rows.len() >= if self.sent { ROWS } else { FIRST_ROWS } {
             return self.flush();
         }
@@ -1092,7 +1099,8 @@ pub(super) fn history(
                 id: c.id,
                 parents: c.parents,
                 author: Author { name: c.author, email: c.email },
-                at: secs(c.at),
+                at: secs(c.committed),
+                written: secs(c.at),
                 subject: c.subject,
                 path: c.path,
                 from: c.from,

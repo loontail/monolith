@@ -4919,7 +4919,10 @@ export type GraphRow = {
 	parents: string[],
 	/**  The position in the authors of all chunks so far. */
 	author: number,
+	/**  When it entered the history (commit time), the time the graph's order goes by. */
 	at: Timestamp,
+	/**  When it was written (author time): earlier than `at` for a rebased, amended or applied commit. */
+	written: Timestamp,
 	subject: string,
 };
 
@@ -4974,7 +4977,10 @@ export type HistoryRow_Deserialize = {
 	/**  The commits of the history it comes after: the file's graph is drawn with them. */
 	parents: string[],
 	author: Author,
+	/**  When it entered the history (commit time), the time the order goes by. */
 	at: Timestamp,
+	/**  When it was written (author time): earlier than `at` for a rebased, amended or applied commit. */
+	written: Timestamp,
 	subject: string,
 	/**  The file's path in that commit. */
 	path: string,
@@ -4988,7 +4994,10 @@ export type HistoryRow_Serialize = {
 	/**  The commits of the history it comes after: the file's graph is drawn with them. */
 	parents: string[],
 	author: Author,
+	/**  When it entered the history (commit time), the time the order goes by. */
 	at: Timestamp,
+	/**  When it was written (author time): earlier than `at` for a rebased, amended or applied commit. */
+	written: Timestamp,
 	subject: string,
 	/**  The file's path in that commit. */
 	path: string,

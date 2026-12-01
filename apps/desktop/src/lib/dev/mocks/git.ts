@@ -2044,7 +2044,7 @@ class MockGit {
           const rows: GraphRow[] = page.slice(i, i + size).map((x) => {
             let author = authors.findIndex((a) => a.email === x.author.email);
             if (author < 0) author = authors.push(x.author) - 1;
-            return { id: x.id, parents: x.parents, author, at: x.at, subject: x.subject };
+            return { id: x.id, parents: x.parents, author, at: x.at, written: x.at, subject: x.subject };
           });
           channel.onmessage({ authors: authors.slice(known), rows });
           i += size;

@@ -204,7 +204,7 @@ export function fakeGitApi(over: Partial<GitApi> = {}): GitApi {
       if (rows)
         onChunk.onmessage({
           authors: [{ name: 'Pe', email: 'pe@example.invalid' }],
-          rows: [{ id: OID, parents: [], author: 0, at: 0, subject: 'init' }],
+          rows: [{ id: OID, parents: [], author: 0, at: 0, written: 0, subject: 'init' }],
         });
       return ok({ total: rows ? 1 : 0, more: false, ordered: true });
     },

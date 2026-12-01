@@ -352,6 +352,7 @@ describe('a file in the centre (2.7)', () => {
       parents: [(from + i + 1).toString(16).padStart(40, '0')],
       author: { name: 'Sam', email: 'sam@example.invalid' },
       at: Date.now(),
+      written: Date.now(),
       subject: `Commit ${from + i}`,
       path: 'session.rs',
       from: null,

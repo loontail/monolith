@@ -693,6 +693,7 @@ export class MockFiles {
           parents: parents.map((p) => commits[p]?.id ?? ''),
           author: c.author,
           at: c.at,
+          written: c.at,
           subject: c.subject,
           path: n >= 3 && renamed ? before : path,
           from: n === 2 && renamed ? before : null,

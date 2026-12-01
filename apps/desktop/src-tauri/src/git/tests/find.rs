@@ -44,7 +44,8 @@ fn a_filter_keeps_commits_and_counts_their_authors_and_days() {
     f.write("crates/pty/a.rs", "let x = 1;\n");
     f.git(&f.repo, &["add", "-A"]);
     let author = "Ki Other <Ki@example.invalid>";
-    f.git(&f.repo, &["commit", "-q", "--author", author, "--date", "@1700000100 +0000", "-m", "Clamp resize [limits]"]);
+    let date = "@1700000100 +0000";
+    f.git_dated(date, &f.repo, &["commit", "-q", "--author", author, "--date", date, "-m", "Clamp resize [limits]"]);
     let second = f.head();
     let o = f.open(&id).unwrap();
     let tips = vec![second.clone()];

@@ -217,6 +217,17 @@ impl Fixture {
         text
     }
 
+    /// A command whose commits enter the history at `date` (`GIT_COMMITTER_DATE`; `--date` sets
+    /// when they were written).
+    pub fn git_dated(&self, date: &str, dir: &Path, args: &[&str]) -> String {
+        let mut env = self.env.clone();
+        env.retain(|(k, _)| k != "GIT_COMMITTER_DATE");
+        env.push(("GIT_COMMITTER_DATE".to_string(), date.to_string()));
+        let (ok, text) = run_git(&self.exe, &env, dir, args);
+        assert!(ok, "git {args:?}: {text}");
+        text
+    }
+
     /// A command that may fail (a merge that stops).
     pub fn git_try(&self, dir: &Path, args: &[&str]) -> bool {
         run_git(&self.exe, &self.env, dir, args).0

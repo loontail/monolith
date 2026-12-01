@@ -535,7 +535,10 @@ pub struct GraphRow {
     pub parents: Vec<Oid>,
     /// The position in the authors of all chunks so far.
     pub author: u32,
+    /// When it entered the history (commit time), the time the graph's order goes by.
     pub at: Timestamp,
+    /// When it was written (author time): earlier than `at` for a rebased, amended or applied commit.
+    pub written: Timestamp,
     pub subject: String,
 }
 
@@ -681,7 +684,10 @@ pub struct HistoryRow {
     /// The commits of the history it comes after: the file's graph is drawn with them.
     pub parents: Vec<Oid>,
     pub author: Author,
+    /// When it entered the history (commit time), the time the order goes by.
     pub at: Timestamp,
+    /// When it was written (author time): earlier than `at` for a rebased, amended or applied commit.
+    pub written: Timestamp,
     pub subject: String,
     /// The file's path in that commit.
     pub path: String,
