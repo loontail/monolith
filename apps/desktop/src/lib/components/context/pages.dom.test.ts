@@ -166,5 +166,7 @@ describe('the home and its pages', () => {
     expect(layout.context.open).toContain('hooks');
     await click('[data-context-back]');
     expect(page()).toBe('home');
+    // The focus goes back to the Show that opened it.
+    expect(document.activeElement?.getAttribute('data-reveals')).toBe('needs:hook:h-format');
   });
 });
