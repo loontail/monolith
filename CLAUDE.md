@@ -29,11 +29,11 @@ Windows-first desktop cockpit (Tauri 2 + Svelte 5, Rust core) that hosts the use
 
 ## Agent rules
 - Never run `claude auth login` or `/login`, never touch credential files, never script prompts or keystrokes into an interactive real `claude`.
-- Every real `claude` goes through `scripts/clean-env.ps1 -ProfileId <dev-id>` in a throwaway cwd under `%LOCALAPPDATA%\Monolith-dev\scratch\`, never in this repo.
-- Dev and test data: `%LOCALAPPDATA%\Monolith-dev\` (`MONOLITH_HOME` in debug builds); automated tests use a temp dir.
+- Every real `claude` goes through `node scripts/clean-env.mjs --profile-id <dev-id>` in a throwaway cwd under `<dev root>/scratch/`, never in this repo.
+- Dev and test data: the dev root, `%LOCALAPPDATA%\Monolith-dev\` on Windows, `~/Library/Application Support/Monolith-dev/` on macOS (`MONOLITH_HOME` in debug builds); automated tests use a temp dir.
 - Ask first: global installs, `claude update`/`install`, PATH, registry, anything under `%USERPROFILE%\.claude*`, real Monolith data.
 - Commit without asking (Conventional Commits, one logical change each); never push, add remotes or rewrite history.
-- Fixtures use placeholders (`<user>`) for user names and paths; `scripts/scan-sensitive.ps1` enforces it.
+- Fixtures use placeholders (`<user>`) for user names and paths; `scripts/scan-sensitive.mjs` enforces it.
 - In a worktree, .NET file calls in PowerShell (`[IO.File]::ReadAllText`, `WriteAllText` and the like) take absolute paths only: a relative path resolves against the process directory (this checkout), not `cd`/`Set-Location`, and edits the wrong tree.
 - Portability (the app will be ported to macOS and Linux):
   - OS calls (`windows`, `webview2-com`, `std::os::windows`, registry, Win32) only in the files listed under "OS-specific code" in `docs/code-map.md`.
@@ -41,15 +41,15 @@ Windows-first desktop cockpit (Tauri 2 + Svelte 5, Rust core) that hosts the use
   - A non-Windows function without a real implementation returns a typed error, never an empty or default value.
 
 ## Dev loop
-- Scripts: `powershell -NoProfile -ExecutionPolicy Bypass -File <script>`.
-- Clean env for any real `claude` or the dev app: `scripts\clean-env.ps1 [-ProfileId <id>] [-WorkingDirectory <dir>] -- [NAME=VALUE ...] <command> ...` (`-ShowEnvironment` lists names). Without `-ProfileId` the throwaway profile `sandbox` is used. For `claude` it enforces the gate, a cwd under `scratch\`, and for sessions a signed-in claude.ai dev profile plus a generated `--settings` guard; NAME=VALUE takes allowlisted names only; `FAKE_CLAUDE_*` knobs pass only when `MONOLITH_DEV_CLAUDE_EXE` is the workspace-built fake-claude.
-- Dev profile sign-in (the user runs it in their own window): `scripts\login-profile.ps1 <id>`.
-- Pre-commit hook: `.githooks/pre-commit` (gitleaks + `scripts/scan-sensitive.ps1`); enable with `git config core.hooksPath .githooks`.
-- `pnpm dev` (= `pnpm -C apps/desktop tauri dev`) started in the background through `scripts/clean-env.ps1`; with fake-claude: `scripts\clean-env.ps1 -- MONOLITH_DEV_CLAUDE_EXE=target\debug\fake-claude.exe pnpm dev` (only the workspace-built fake-claude passes).
-- Gate (CI runs the same script): `scripts\check.ps1 [-Only <steps>] [-Skip <steps>] [-Fast] [-List]`, steps comma-separated. Steps: fmt, clippy, cargo-test, deny (`deny.toml`), lint, svelte-check, js-test (`pnpm -C apps/desktop lint|check|test`), script-test (`node --test scripts/*.test.mjs`), npm-licenses (`scripts/check-npm-licenses.mjs`, deny.toml's allow list), gitleaks, scan-sensitive, cli-drift (`node scripts/cli-strings.mjs --check`: reads the installed claude.exe's embedded JavaScript, never runs it; WARN when its version has no `fixtures/claude/<version>` folder, SKIP without a binary), plugin-validate (SKIP without `plugins/claude-bridge` or an at-gate CLI; never a session). `-Fast` skips cargo-test, deny, js-test and script-test. Prints PASS/FAIL/SKIP/WARN per step; exit 1 on any FAIL. `deny` needs network for the advisory DB.
+- Scripts: `node scripts/<script>.mjs`, one implementation for Windows and macOS.
+- Clean env for any real `claude` or the dev app: `node scripts/clean-env.mjs [--profile-id <id>] [--working-directory <dir>] -- [NAME=VALUE ...] <command> ...` (`--show-environment` lists names). The base is the user's default environment (Windows: the registry's; macOS: the login shell's), never this shell's. Without `--profile-id` the throwaway profile `sandbox` is used. For `claude` it enforces the gate, a cwd under `<dev root>/scratch/`, and for sessions a signed-in claude.ai dev profile plus a generated `--settings` guard; NAME=VALUE takes allowlisted names only; `FAKE_CLAUDE_*` knobs pass only when `MONOLITH_DEV_CLAUDE_EXE` is the workspace-built fake-claude.
+- Dev profile sign-in (the user runs it in their own window): `node scripts/login-profile.mjs <id>`.
+- Pre-commit hook: `.githooks/pre-commit` (gitleaks + `scripts/scan-sensitive.mjs`); enable with `git config core.hooksPath .githooks`.
+- `pnpm dev` (= `pnpm -C apps/desktop tauri dev`) started in the background through `scripts/clean-env.mjs`; with fake-claude: `node scripts/clean-env.mjs -- MONOLITH_DEV_CLAUDE_EXE=target/debug/fake-claude pnpm dev` (`fake-claude.exe` on Windows; only the workspace-built fake-claude passes).
+- Gate (CI runs the same script on Windows and macOS): `node scripts/check.mjs [--only <steps>] [--skip <steps>] [--fast] [--list]`, steps comma-separated. Steps: fmt, clippy, cross-clippy (`node scripts/cross-clippy.mjs`: clippy for the other desktop OS), cargo-test, deny (`deny.toml`), lint, svelte-check, js-test (`pnpm -C apps/desktop lint|check|test`), script-test (`node --test scripts/*.test.mjs`), npm-licenses (`scripts/check-npm-licenses.mjs`, deny.toml's allow list), gitleaks, scan-sensitive, cli-drift (`node scripts/cli-strings.mjs --check`: reads the installed claude's embedded JavaScript, never runs it; WARN when its version has no `fixtures/claude/<version>` folder, SKIP without a binary), plugin-validate (SKIP without `plugins/claude-bridge` or an at-gate CLI; never a session). `--fast` skips cargo-test, deny, js-test and script-test. Prints PASS/FAIL/SKIP/WARN per step; exit 1 on any FAIL. `deny` needs network for the advisory DB.
 - Logs: stdout in debug builds and `<MONOLITH_HOME>\logs\`; filter with `RUST_LOG`.
-- UI check (debug builds only): `MONOLITH_DEV_CDP=1`, then `node scripts/ui-snapshot.mjs [--port=<cdp>] [--scenario=…]` writes `target/ui/`; `--launch=http://127.0.0.1:<vite>/` captures dev-mock scenarios without Tauri.
-- Agents' dev apps never use the user's ports 1420, 1421 or 9222 and never the user's data root. Run from your own worktree: `scripts\clean-env.ps1 -- MONOLITH_DEV_CLAUDE_EXE=target\debug\fake-claude.exe MONOLITH_HOME=%LOCALAPPDATA%\Monolith-dev\<wp> MONOLITH_DEV_PORT=<p> MONOLITH_DEV_CDP=1 MONOLITH_DEV_CDP_PORT=<c> pnpm dev`.
+- UI check (debug builds only): `MONOLITH_DEV_CDP=1`, then `node scripts/ui-snapshot.mjs [--port=<cdp>] [--scenario=…]` writes `target/ui/` (WebView2's CDP: Windows only); `--launch=http://127.0.0.1:<vite>/` or `--launch=build` captures dev-mock scenarios without Tauri, on macOS too.
+- Agents' dev apps never use the user's ports 1420, 1421 or 9222 and never the user's data root. Run from your own worktree: `node scripts/clean-env.mjs -- MONOLITH_DEV_CLAUDE_EXE=target/debug/fake-claude MONOLITH_HOME=<dev root>/<wp> MONOLITH_DEV_PORT=<p> MONOLITH_DEV_CDP=1 MONOLITH_DEV_CDP_PORT=<c> pnpm dev`.
   - Vite runs on `<p>` with HMR on `<p>+1`, both on loopback.
   - Without `MONOLITH_DEV_PORT`, `pnpm dev` is plain `tauri dev` on 1420.
   - A second app from the same worktree needs `node scripts/dev.mjs -- --target-dir target/<name>`, which runs without the native helpers.
@@ -62,5 +62,5 @@ Windows-first desktop cockpit (Tauri 2 + Svelte 5, Rust core) that hosts the use
 - `apps/desktop/`: `src-tauri/` thin Tauri shell, `src/` SvelteKit SPA
 - `plugins/claude-bridge/`: embedded bridge plugin/mod template
 - `fixtures/claude/<version>/`: scrubbed payloads (raw captures in git-ignored `fixtures/raw/`)
-- `scripts/`: clean-env, login-profile, scan-sensitive, check, check-npm-licenses, ui-snapshot (scenes in `scripts/ui/`), `lib/MonolithDev.psm1`
+- `scripts/`: clean-env, login-profile, dev-doctor, scan-sensitive, check, cross-clippy, check-npm-licenses, prepare-native, fetch-conpty, ui-snapshot (scenes in `scripts/ui/`); shared code in `lib/` (`dev-env.mjs` Appendix B lists, `user-env.mjs`, `dev-paths.mjs`, `dev-process.mjs`, `dev-claude.mjs`, `windows.mjs`)
 - `docs/`: code-map.md, constraints.md

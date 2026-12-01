@@ -342,22 +342,15 @@ fn fetch_bundled() -> Result<PathBuf, String> {
     use std::process::{Command, Stdio};
 
     let root = cache_root()?;
-    // The shared build helper (scripts/prepare-native.ps1 uses it too).
-    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("scripts").join("fetch-conpty.ps1");
-    let powershell = system_root().join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
-    let mut cmd = Command::new(&powershell);
-    cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"])
-        .arg(&script)
-        .arg("-CacheRoot")
-        .arg(&root)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    // The shared build helper (scripts/prepare-native.mjs uses it too), run by the node on PATH.
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("scripts").join("fetch-conpty.mjs");
+    let mut cmd = Command::new("node");
+    cmd.arg(&script).arg("--cache-root").arg(&root).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let child = {
         let _lock = monolith_pty::spawn_lock();
-        cmd.spawn().map_err(|e| format!("cannot start {}: {e}", powershell.display()))?
+        cmd.spawn().map_err(|e| format!("cannot start node: {e}"))?
     };
-    let out = child.wait_with_output().map_err(|e| format!("fetch-conpty.ps1: {e}"))?;
+    let out = child.wait_with_output().map_err(|e| format!("fetch-conpty.mjs: {e}"))?;
     let stdout = String::from_utf8_lossy(&out.stdout);
     let stderr = String::from_utf8_lossy(&out.stderr);
     match out.status.code() {
@@ -366,8 +359,8 @@ fn fetch_bundled() -> Result<PathBuf, String> {
             .filter_map(|l| l.trim().strip_prefix("CONPTY="))
             .next_back()
             .map(PathBuf::from)
-            .ok_or_else(|| format!("fetch-conpty.ps1 printed no CONPTY= line: {stdout}")),
+            .ok_or_else(|| format!("fetch-conpty.mjs printed no CONPTY= line: {stdout}")),
         Some(2) => Err(format!("the ConPTY package could not be downloaded (offline?): {}", stderr.trim())),
-        code => panic!("fetch-conpty.ps1 failed ({code:?}): {}{}", stdout.trim(), stderr.trim()),
+        code => panic!("fetch-conpty.mjs failed ({code:?}): {}{}", stdout.trim(), stderr.trim()),
     }
 }

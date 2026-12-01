@@ -43,22 +43,12 @@ test('the tauri dev override moves the devUrl', () => {
   assert.equal(tauriConf.build.devUrl, 'http://localhost:1420');
 });
 
-test('clean-env allows the two dev-port names and still refuses others', { skip: process.platform !== 'win32' }, () => {
+test('clean-env allows the two dev-port names and still refuses others', () => {
   const run = (...assignments) =>
-    spawnSync(
-      'powershell.exe',
-      [
-        '-NoProfile',
-        '-ExecutionPolicy',
-        'Bypass',
-        '-File',
-        join(root, 'scripts', 'clean-env.ps1'),
-        '-ShowEnvironment',
-        '--',
-        ...assignments,
-      ],
-      { encoding: 'utf8', timeout: 120_000 },
-    );
+    spawnSync(process.execPath, [join(root, 'scripts', 'clean-env.mjs'), '--show-environment', '--', ...assignments], {
+      encoding: 'utf8',
+      timeout: 120_000,
+    });
   const allowed = run('MONOLITH_DEV_PORT=1441', 'MONOLITH_DEV_CDP_PORT=9241');
   assert.equal(allowed.status, 0, allowed.stderr);
   assert.match(allowed.stdout, /^\s+MONOLITH_DEV_PORT$/m);

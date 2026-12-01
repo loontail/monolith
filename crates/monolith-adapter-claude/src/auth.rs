@@ -168,7 +168,7 @@ pub fn parse_auth_status(stdout: &str, exit_code: Option<i32>) -> Result<AuthSta
 }
 
 /// The JSON object starting at the first line that begins with `{` (other lines may
-/// precede it, as in scripts/lib/MonolithDev.psm1 ConvertFrom-JsonOutput).
+/// precede it, as in scripts/lib/dev-env.mjs parseJsonOutput).
 fn first_json_object(text: &str) -> Option<Value> {
     let mut offset = 0;
     for line in text.split_inclusive('\n') {

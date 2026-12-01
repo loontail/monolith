@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "identifier": "dev.monolith.desktop",
   "build": {
-    "beforeDevCommand": "powershell -NoProfile -ExecutionPolicy Bypass -File ../../scripts/prepare-native.ps1 && pnpm -C src-viewers build && pnpm dev",
+    "beforeDevCommand": "node ../../scripts/prepare-native.mjs && pnpm -C src-viewers build && pnpm dev",
     "devUrl": "http://localhost:1420",
     "beforeBuildCommand": "pnpm build",
     "frontendDist": "../build"

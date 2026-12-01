@@ -2,10 +2,10 @@
 //! followed, one name only) and where an open file really is; on Windows also the
 //! `CREATE_UNICODE_ENVIRONMENT` block and argument quoting.
 //!
-//! Protected folder, Windows (ported from scripts/lib/MonolithDev.psm1
-//! Initialize-ProtectedDirectory): exactly two allow entries, the current user's SID and
-//! SYSTEM, each with full control, inherited by subfolders and files, and the DACL protected
-//! (no inheritance from the parent). Files created below such a folder inherit both entries.
+//! Protected folder, Windows (the dev scripts apply it too: scripts/lib/windows.mjs
+//! ensureProtectedDacl): exactly two allow entries, the current user's SID and SYSTEM, each
+//! with full control, inherited by subfolders and files, and the DACL protected (no
+//! inheritance from the parent). Files created below such a folder inherit both entries.
 //!
 //! Protected folder, elsewhere: owned by the current user with mode `0700` (nobody else may
 //! list, enter or create anything in it), so whatever is created below it, whatever its own

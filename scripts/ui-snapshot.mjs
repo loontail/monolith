@@ -10,9 +10,11 @@
 //   node scripts/ui-snapshot.mjs --scenario=mocks   (every scenario that uses the dev mocks)
 //   node scripts/ui-snapshot.mjs --scenario=ref:*   (every scenario whose name starts so)
 //   node scripts/ui-snapshot.mjs --mocks=<flags> [actions]   (one capture with the dev mocks)
-//   node scripts/ui-snapshot.mjs --launch=build --scenario=...   (a headless Edge of its own over a
-//       development build of the UI: dev-mock captures without a Tauri build or a dev server)
+//   node scripts/ui-snapshot.mjs --launch=build --scenario=...   (a headless browser of its own over
+//       a development build of the UI: dev-mock captures without a Tauri build or a dev server;
+//       Edge on Windows, Chrome or Edge elsewhere)
 //   node scripts/ui-snapshot.mjs --launch=<url> --scenario=...   (the same over a Vite dev server)
+//   Capturing the running app (no --launch) needs WebView2's CDP port: Windows only.
 //   ... --look=theme:light,text:large,font:consolas   (dev mocks: the look to capture in)
 //   ... --against=<reference folder>   (writes compare.html: the reference beside the captures of
 //       the ref: scenes; with --launch also one picture per screen in compare/)
@@ -189,9 +191,20 @@ const runs = requested
       },
     ];
 
-// --launch: a headless Edge of its own (temporary profile) at the window's size, over a build of
-// the UI or a server that runs already. The launched browser is closed at the end; nothing else
-// is touched.
+// Without --launch the app's own webview is driven over CDP, which only WebView2 offers: the
+// macOS (WKWebView) and Linux (WebKitGTK) webviews have no such port.
+if (!launch && process.platform !== 'win32') {
+  console.error(
+    'ui-snapshot: capturing the running app needs the debugging port of WebView2, the Windows webview; ' +
+      `the ${process.platform === 'darwin' ? 'macOS webview (WKWebView)' : 'webview of this OS'} has none. ` +
+      'Here, capture the dev-mock scenes in a browser of their own: --launch=build or --launch=<Vite dev server URL>.',
+  );
+  process.exit(2);
+}
+
+// --launch: a headless browser of its own (temporary profile) at the window's size, over a build
+// of the UI or a server that runs already. The launched browser is closed at the end; nothing
+// else is touched.
 let served = null;
 if (launch === 'build') {
   const folder = join(root, 'target', 'ui-app');
@@ -204,12 +217,23 @@ if (launch === 'build') {
     process.exit(2);
   }
 }
+/** A headless browser of our own: Edge on Windows, else the first of Chrome and Edge installed. */
+async function launchBrowser() {
+  const channels = process.platform === 'win32' ? ['msedge'] : ['chrome', 'msedge'];
+  const errors = [];
+  for (const channel of channels) {
+    try {
+      return await chromium.launch({ channel, headless: true });
+    } catch (e) {
+      errors.push(`${channel}: ${String(e?.message ?? e).split('\n')[0]}`);
+    }
+  }
+  console.error(`ui-snapshot: cannot launch ${channels.join(' or ')} for --launch.`);
+  for (const error of errors) console.error(error);
+  process.exit(2);
+}
 const browser = launch
-  ? await chromium.launch({ channel: 'msedge', headless: true }).catch((e) => {
-      console.error('ui-snapshot: cannot launch Edge for --launch.');
-      console.error(String(e?.message ?? e));
-      process.exit(2);
-    })
+  ? await launchBrowser()
   : await chromium.connectOverCDP(endpoint).catch((e) => {
       console.error(
         `ui-snapshot: cannot reach ${endpoint}; start a debug build with MONOLITH_DEV_CDP=1` +

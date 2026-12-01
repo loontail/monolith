@@ -1,4 +1,5 @@
-//! Finding the user's installed CLI by absolute path (ported from scripts/lib/MonolithDev.psm1).
+//! Finding the user's installed CLI by absolute path (the dev scripts find it the same way:
+//! scripts/lib/dev-claude.mjs).
 //!
 //! Windows, in this order: `claude.exe` in each PATH entry of the user's default
 //! environment; for a PATH entry with an npm `claude.cmd` shim, the package's real

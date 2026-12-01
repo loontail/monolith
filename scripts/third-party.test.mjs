@@ -100,11 +100,12 @@ test('a text that several share stands once, with their names', () => {
 });
 
 test('the console host is named with its version, and a change of it is noticed', () => {
-  const pins = readFileSync(join(root, 'scripts', 'lib', 'ConptyPins.psm1'), 'utf8');
+  const pins = JSON.parse(readFileSync(join(root, 'scripts', 'lib', 'conpty-pins.json'), 'utf8'));
   const host = consoleHost(pins);
   assert.match(host.version, /^\d+\.\d+\.\d+$/);
   assert.equal(host.license, 'MIT');
-  assert.throws(() => consoleHost(pins.replace('(MIT)', '(other)')), /which console host/);
+  assert.throws(() => consoleHost({ ...pins, license: 'other' }), /which console host/);
+  assert.throws(() => consoleHost({ ...pins, package: 'Other' }), /which console host/);
 });
 
 test('the installer has it, and its build writes it first', () => {

@@ -34,9 +34,10 @@ The caller passes `ConptySource::Bundled(<install dir>\conpty.dll)`;
 console host a session uses, for logs and Settings.
 
 Signature checks of the shipped files belong to the build and packaging step:
-`scripts/prepare-native.ps1` (run by `pnpm dev` and the installer build) takes the files only
-from the cache that `scripts/fetch-conpty.ps1` verifies by pinned SHA-256 and Authenticode on
-every run; the tests below verify the same files the same way.
+`scripts/prepare-native.mjs` (run by `pnpm dev` and the installer build) takes the files only
+from the cache that `scripts/fetch-conpty.mjs` verifies by pinned SHA-256 on every run; the
+tests below verify the same files the same way. The pins name exact bytes whose Microsoft
+Authenticode signature is checked when they are recorded (see the bump steps below).
 
 ## Behaviour
 
@@ -102,20 +103,21 @@ pipes (`pipes`, `env` and `grandchild` modes).
   (modes are listed at the top of the file). Cargo builds it for the integration tests and
   passes its path as `CARGO_BIN_EXE_pty-test-child`, so it is always current; crates that
   depend on monolith-pty never build it. It is never shipped.
-- **Bundled ConPTY.** The first bundled test runs `scripts/fetch-conpty.ps1` (shared with the build helper
-  `scripts/prepare-native.ps1`), which
+- **Bundled ConPTY.** The first bundled test runs `node scripts/fetch-conpty.mjs` (shared with the build helper
+  `scripts/prepare-native.mjs`), which
   downloads the pinned package from `api.nuget.org` into
   `%LOCALAPPDATA%\Monolith-dev\cache\conpty\1.25.261109001\` (override the root with
   `MONOLITH_CONPTY_CACHE`), extracts `conpty.dll`, `x64\OpenConsole.exe` and
   `arm64\OpenConsole.exe` into the runtime layout (plus `win-arm64\conpty.dll` for arm64
   bundles) and checks the package and each file against pinned SHA-256 hashes
-  (`scripts/lib/ConptyPins.psm1`) and a valid Microsoft Authenticode signature. A cache that
+  (`scripts/lib/conpty-pins.json`). A cache that
   already exists is verified, not downloaded again; files missing from it are filled in. Offline, the bundled tests print a `SKIP` line and
-  pass; set `MONOLITH_REQUIRE_BUNDLED_CONPTY=1` (CI) to make that a failure. A hash or
-  signature mismatch always fails.
+  pass; set `MONOLITH_REQUIRE_BUNDLED_CONPTY=1` (CI) to make that a failure. A hash mismatch
+  always fails.
 - **Both sources.** Every session behaviour runs as `<test>::inbox` and `<test>::bundled`. That
   sequences no terminal knows pass through is asserted on the bundled source only.
 
-When the package version changes: update the version and every pinned hash in
-`scripts/lib/ConptyPins.psm1`, re-run these tests, and update
+When the package version changes: check on Windows that every new file carries a valid
+Microsoft Authenticode signature (the file's Properties, Digital Signatures), update the
+version and every pinned hash in `scripts/lib/conpty-pins.json`, re-run these tests, and update
 THIRD_PARTY_NOTICES.

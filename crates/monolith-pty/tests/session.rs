@@ -1,7 +1,7 @@
 //! Integration tests: real pseudo consoles with the test child (`tests/bin/pty_test_child.rs`).
 //!
 //! Every behaviour runs with the inbox ConPTY and, when the pinned package is available
-//! (`scripts/fetch-conpty.ps1`), with the bundled one; the bundled variant prints a SKIP
+//! (`scripts/fetch-conpty.mjs`), with the bundled one; the bundled variant prints a SKIP
 //! line and passes when it is offline. On macOS `inbox` is the system's pseudo terminal, and
 //! there is no bundled variant.
 

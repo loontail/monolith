@@ -82,7 +82,7 @@ pub const ALLOWED_SETTINGS_KEYS: &[&str] = &[
 ];
 
 /// Keys that must never appear in the generated settings (hard constraints 2-4 and 7;
-/// scripts/lib/MonolithDev.psm1 ForbiddenSettingsKeys).
+/// scripts/lib/dev-env.mjs FORBIDDEN_SETTINGS_KEYS).
 pub const FORBIDDEN_SETTINGS_KEYS: &[&str] = &[
     "apiKeyHelper",
     "awsAuthRefresh",
@@ -1196,29 +1196,29 @@ mod tests {
     }
 
     /// The generator's allowlist, the choices' keys and the dev scripts' guard stay together:
-    /// every key the psm1 refuses in a caller's `--settings` is forbidden here too, and none
-    /// of them is allowlisted.
+    /// every key the dev scripts refuse in a caller's `--settings` is forbidden here too, and
+    /// none of them is allowlisted.
     #[test]
     fn the_allowlist_and_the_dev_scripts_guard_agree() {
         for key in crate::choices::CHOICE_SETTINGS_KEYS {
             assert!(ALLOWED_SETTINGS_KEYS.contains(key), "{key}");
             assert!(!FORBIDDEN_SETTINGS_KEYS.contains(key), "{key}");
         }
-        let psm1 =
-            std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/lib/MonolithDev.psm1"))
+        let scripts =
+            std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/lib/dev-env.mjs"))
                 .unwrap();
-        let block = psm1.split("$script:ForbiddenSettingsKeys = @(").nth(1).unwrap();
-        let block = &block[..block.find("\n)").unwrap()];
+        let block = scripts.split("export const FORBIDDEN_SETTINGS_KEYS = [").nth(1).unwrap();
+        let block = &block[..block.find("\n];").unwrap()];
         let names: Vec<String> = block
             .lines()
-            .filter(|l| !l.trim_start().starts_with('#'))
+            .filter(|l| !l.trim_start().starts_with("//"))
             .flat_map(|l| l.split(','))
             .map(|n| n.trim().trim_matches('\'').to_string())
             .filter(|n| !n.is_empty())
             .collect();
         assert!(names.len() >= 10, "{names:?}");
         for name in &names {
-            assert!(FORBIDDEN_SETTINGS_KEYS.contains(&name.as_str()), "{name} is refused by the psm1 only");
+            assert!(FORBIDDEN_SETTINGS_KEYS.contains(&name.as_str()), "{name} is refused by the dev scripts only");
             assert!(!ALLOWED_SETTINGS_KEYS.contains(&name.as_str()), "{name}");
         }
     }

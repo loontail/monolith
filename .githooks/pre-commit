@@ -2,6 +2,7 @@
 # Monolith pre-commit hook: gitleaks secret scan + personal-data scan.
 # Enable once per clone: git config core.hooksPath .githooks
 # The gitleaks part warns and skips while gitleaks is not installed.
+# POSIX sh: Git for Windows runs hooks with its own sh, so this one file serves Windows and macOS.
 
 repo_root=$(git rev-parse --show-toplevel) || exit 1
 
@@ -15,12 +16,8 @@ else
   echo "pre-commit: warning: gitleaks is not installed; secret scan skipped." >&2
 fi
 
-if command -v powershell.exe >/dev/null 2>&1; then
-  ps=powershell.exe
-elif command -v pwsh >/dev/null 2>&1; then
-  ps=pwsh
-else
-  echo "pre-commit: PowerShell not found; cannot run scripts/scan-sensitive.ps1." >&2
+if ! command -v node >/dev/null 2>&1; then
+  echo "pre-commit: node not found; cannot run scripts/scan-sensitive.mjs." >&2
   exit 1
 fi
-"$ps" -NoProfile -ExecutionPolicy Bypass -File "$repo_root/scripts/scan-sensitive.ps1" -Staged || exit 1
+node "$repo_root/scripts/scan-sensitive.mjs" --staged || exit 1

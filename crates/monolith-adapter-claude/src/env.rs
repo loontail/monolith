@@ -1,5 +1,5 @@
 //! The spawn environment of every `claude` Monolith starts (docs/constraints.md Appendix B;
-//! ported from scripts/lib/MonolithDev.psm1).
+//! the dev scripts apply the same rules: scripts/lib/dev-env.mjs).
 //!
 //! 1. Base: the user's default environment ([`user_default_environment`]: the block a fresh
 //!    Explorer-started process gets on Windows, the login shell's environment on macOS and

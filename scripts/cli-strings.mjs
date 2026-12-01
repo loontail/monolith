@@ -7,11 +7,13 @@
 // (crates/monolith-adapter-claude/tests/cli_strings.rs) compares it with what the mapper and
 // the session know, so a new subtype shows up right after a CLI update.
 //
-// Usage: node scripts/cli-strings.mjs [--exe <claude.exe>] [--check] [--version-only]
+// Usage: node scripts/cli-strings.mjs [--exe <claude binary>] [--check] [--version-only]
 //   --check         compare with the fixture of the binary's version instead of writing it;
 //                   exit 1 when it differs, 3 when no fixture folder exists for that version
 //   --version-only  print the binary's version and exit
-// Without --exe: %USERPROFILE%\.local\bin\claude.exe. Never starts the binary.
+// Without --exe: the native installer's binary, %USERPROFILE%\.local\bin\claude.exe on Windows
+// and ~/.local/bin/claude on macOS and Linux (a link to its versions/ folder). The Windows PE
+// and the macOS Mach-O carry the same bundle as text. Never starts the binary.
 //
 // The schemas are minified zod: `u({type:x("system"),subtype:x("init"),…})` (`x` a literal,
 // `U([...])` an enum); the names of the helpers differ between versions, so only the shapes
@@ -201,10 +203,15 @@ export function extract(whole) {
   };
 }
 
-/** The installed binary: `--exe`, else the user's `.local\bin\claude.exe`. */
+/** The native installer's binary on `platform`: `.local/bin/claude` (`claude.exe` on Windows). */
+export function defaultExe(platform = process.platform, home = homedir()) {
+  return join(home, '.local', 'bin', platform === 'win32' ? 'claude.exe' : 'claude');
+}
+
+/** The installed binary: `--exe`, else the native installer's. */
 function exePath(args) {
   const i = args.indexOf('--exe');
-  return i >= 0 ? args[i + 1] : join(homedir(), '.local', 'bin', 'claude.exe');
+  return i >= 0 ? args[i + 1] : defaultExe();
 }
 
 function main(args) {
