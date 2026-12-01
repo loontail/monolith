@@ -1,5 +1,5 @@
 // Worktree chats: the registry the chat header and
-// New chat's project menu read, the dialog of a new
+// New chat's branch plate read, the dialog of a new
 // worktree and the removal dialog. Reads (the plan, the list, the removal checks) run when the user
 // opens a menu or a dialog. Every write is a method a click calls: create (git runs the repository's
 // hooks, only after the project's trust, hard constraint 10), remove (after its checks) and Open folder.
@@ -26,7 +26,7 @@ import type { TrustPrompt } from './sessions.svelte';
 
 type Translate = (key: MessageKey, params?: Params) => string;
 
-/** A new worktree, asked for in New chat's project menu or in Git. */
+/** A new worktree, asked for on New chat's branch plate or in Git. */
 export interface NewWorktree {
   projectId: ProjectId;
   /** The listed repository; null: the one the project folder is in. */
@@ -145,8 +145,8 @@ export class WorktreesStore {
   // A new worktree
 
   /**
-   * Opens the dialog with a fresh plan (its name is new per plan): "New worktree" in New chat's
-   * project menu, and Git's.
+   * Opens the dialog with a fresh plan (its name is new per plan): "New worktree" on New chat's
+   * branch plate, and Git's.
    */
   async askCreate(request: NewWorktree): Promise<void> {
     this.create = { request, plan: null, busy: true, error: null };

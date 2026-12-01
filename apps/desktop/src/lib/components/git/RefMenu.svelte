@@ -94,7 +94,7 @@
     });
   }
 
-  /** A chat in the worktree: New chat with it chosen in the project menu. */
+  /** A chat in the worktree: New chat with it chosen on its branch plate. */
   function chatIn(id: string) {
     sessions.home.pickWorktree(projectId, id);
     ui.newChat(projectId);

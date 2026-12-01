@@ -203,7 +203,7 @@ export class HomeStore {
     if (this.bypass && this.bypass.projectId !== projectId) this.bypass = null;
   }
 
-  /** The project menu's pick of a worktree (null: the project's own folder). */
+  /** The branch plate's pick of a worktree (null: the project's own folder). */
   pickWorktree(projectId: ProjectId, id: WorktreeId | null): void {
     this.worktreePick = id === null ? null : { id, projectId };
   }
