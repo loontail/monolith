@@ -3,7 +3,7 @@
 //! - inside Monolith's data root, except its ordinary user files (the worktrees, the accounts'
 //!   skills, agents, commands, rules and instructions) and the attachments root of the chat that
 //!   asks;
-//! - inside a denied tree (the vendor's `%APPDATA%` folder);
+//! - inside a denied tree (the vendor's application folders: [`vendor_trees`]);
 //! - a protected entry of a profile config folder (the vendor's skip list, relative to the
 //!   folder: credentials, account files, `backups/`, `remote-settings`, `policy-limits`, IDE
 //!   locks); skills, agents and the rest of the folder stay visible;
@@ -33,11 +33,12 @@ pub struct DenyRulesSpec {
     /// Folders and files inside the data root that are ordinary user files (the worktrees, an
     /// account's skills). One that is a link leads nowhere else.
     pub data_root_allowed: Vec<PathBuf>,
-    /// Trees denied whole (`%APPDATA%\Anthropic`).
+    /// Trees denied whole ([`vendor_trees`]: `%APPDATA%\Anthropic`, on macOS the
+    /// vendor's folders in `~/Library/Application Support`).
     pub denied_trees: Vec<PathBuf>,
-    /// Profile config folders (`%USERPROFILE%\.claude`, each profile's `CLAUDE_CONFIG_DIR`).
+    /// Profile config folders (`.claude` in [`user_home`], each profile's `CLAUDE_CONFIG_DIR`).
     pub config_dirs: Vec<PathBuf>,
-    /// The user's home folder (`%USERPROFILE%`): `.config.json` right inside it is denied.
+    /// The user's home folder ([`user_home`]): `.config.json` right inside it is denied.
     pub user_home: Option<PathBuf>,
     /// Names denied anywhere, matched as component prefixes, case-insensitively.
     pub names_anywhere: Vec<String>,
@@ -90,6 +91,41 @@ impl Place {
 fn final_form(verbatim: &str) -> Option<String> {
     let h = crate::os::open_meta(verbatim, false).ok()?;
     crate::os::final_path(&h).ok()
+}
+
+/// The user's home folder: `%USERPROFILE%` on Windows, `$HOME` on macOS and Linux. Its
+/// `.claude` folder is the default profile config folder and `.config.json` right inside it is
+/// denied.
+pub fn user_home() -> Option<PathBuf> {
+    #[cfg(windows)]
+    let name = "USERPROFILE";
+    #[cfg(not(windows))]
+    let name = "HOME";
+    std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from)
+}
+
+/// The vendor's application folders for this user, denied whole (hard constraint 2): on
+/// Windows `%APPDATA%\Anthropic`; on macOS `Anthropic` in `~/Library/Application Support` (the
+/// same place there) and `Claude` beside it (the vendor's desktop app keeps its account data
+/// there). None is known on Linux.
+pub fn vendor_trees() -> Vec<PathBuf> {
+    #[cfg(windows)]
+    {
+        std::env::var_os("APPDATA")
+            .filter(|v| !v.is_empty())
+            .map(|a| PathBuf::from(a).join("Anthropic"))
+            .into_iter()
+            .collect()
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let support = user_home().map(|h| h.join("Library").join("Application Support"));
+        support.into_iter().flat_map(|s| [s.join("Anthropic"), s.join("Claude")]).collect()
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        Vec::new()
+    }
 }
 
 /// The resolved rules.
@@ -406,5 +442,12 @@ mod tests {
         ] {
             assert!(!denied(&r, p), "{p}");
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_vendor_folders_on_macos_are_in_application_support() {
+        let support = user_home().unwrap().join("Library").join("Application Support");
+        assert_eq!(vendor_trees(), [support.join("Anthropic"), support.join("Claude")]);
     }
 }
