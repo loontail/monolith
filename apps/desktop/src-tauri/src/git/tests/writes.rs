@@ -207,6 +207,40 @@ fn a_link_to_a_folder_brings_nothing_of_it_into_the_index() {
     }
 }
 
+/// Git keeps a symbolic link as the link itself: nothing of the folder it leads to comes into the
+/// index or a stash, and a discard does not take the link.
+#[cfg(unix)]
+#[test]
+fn a_symbolic_link_to_a_folder_brings_nothing_of_it_into_the_index() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let outside = f.tmp.path().join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("secret.txt"), "s\n").unwrap();
+    link(&f.repo.join("link"), &outside);
+    let in_index = || f.git(&f.repo, &["ls-files", "-s"]);
+    // Git itself refuses a path beyond the link.
+    let through = f.op(&id, stage(&["link/secret.txt"])).unwrap();
+    assert!(!matches!(through, OpResult::Done { .. }), "{through:?}");
+    done(f.op(&id, GitOp::StageAll));
+    let index = in_index();
+    assert!(!index.contains("secret") && index.contains("120000 "), "the link as a link: {index}");
+    assert!(f.detail(&id).files.iter().all(|c| !c.path.starts_with("link/")), "{:?}", f.detail(&id).files);
+    f.git(&f.repo, &["reset", "-q"]);
+    f.write("mine.txt", "m\n");
+    done(f.op(&id, GitOp::StashPush { message: None, paths: None, staged: false }));
+    assert!(outside.join("secret.txt").is_file() && !f.repo.join("mine.txt").exists());
+    assert!(!f.git(&f.repo, &["show", "--name-only", "stash@{0}^3"]).contains("secret"));
+    // The stash took the link along; a new one for the discard.
+    assert!(std::fs::symlink_metadata(f.repo.join("link")).is_err());
+    link(&f.repo.join("link"), &outside);
+    f.write("mine.txt", "m\n");
+    let _ = f.op(&id, GitOp::DiscardAll);
+    // A link goes to the Trash in the Finder, where its target is plain to see; never from here.
+    assert_eq!(code(f.answer(&id, GitOp::DiscardAll, OpAnswer::Yes)).as_deref(), Some("denied"));
+    assert!(outside.join("secret.txt").is_file() && f.repo.join("mine.txt").exists() && f.binned().is_empty());
+}
+
 #[test]
 fn a_write_while_another_runs_in_the_same_checkout_is_refused() {
     let Some(f) = fixture() else { return };

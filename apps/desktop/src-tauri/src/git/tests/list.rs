@@ -77,9 +77,8 @@ fn projects_that_share_a_checkout_keep_what_each_knows_of_it() {
     }
 }
 
-#[cfg(windows)]
 #[test]
-fn a_project_behind_a_junction_lists_its_repositories() {
+fn a_project_behind_a_link_lists_its_repositories() {
     let Some(f) = fixture() else { return };
     let real = f.tmp.path().join("real").join("atlas");
     f.init(&real);

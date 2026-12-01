@@ -1303,9 +1303,8 @@ mod tests {
         assert!(inside.join("notes.md").is_file() && beside.is_dir());
     }
 
-    #[cfg(windows)]
     #[test]
-    fn a_junction_inside_the_worktree_leaves_its_target_untouched() {
+    fn a_link_inside_the_worktree_leaves_its_target_untouched() {
         let Some(f) = fixture() else { return };
         trust_project(&f);
         let w = create(&f).worktree;
@@ -1314,14 +1313,7 @@ mod tests {
         std::fs::write(precious.join("keep.txt"), "keep").unwrap();
         // In an ignored folder, where package managers put theirs (node_modules).
         std::fs::create_dir_all(w.path.join("target")).unwrap();
-        let status = std::process::Command::new("cmd")
-            .args(["/C", "mklink", "/J"])
-            .arg(w.path.join("target").join("link"))
-            .arg(&precious)
-            .stdout(std::process::Stdio::null())
-            .status()
-            .unwrap();
-        assert!(status.success());
+        crate::git::tests::link(&w.path.join("target").join("link"), &precious);
         let check = check_blocking(&f.rt, &w.id).unwrap();
         assert!(check.can_remove, "{:?}", check.checks);
         let done = remove_blocking(&f.rt, &w.id, &["outsideSessions".into()]).unwrap();
@@ -1429,9 +1421,8 @@ mod tests {
         assert!(plan.checkout.is_some_and(|c| same_path(Path::new(&c), &sub)));
     }
 
-    #[cfg(windows)]
     #[test]
-    fn a_project_behind_a_junction_gets_worktrees_too() {
+    fn a_project_behind_a_link_gets_worktrees_too() {
         let Some(f) = fixture() else { return };
         let link = f.tmp.path().join("link");
         crate::git::tests::link(&link, &f.repo);
