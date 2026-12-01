@@ -119,9 +119,8 @@ mod tests {
         let Some(git) = git() else { return };
         let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
-        std::fs::create_dir_all(repo.join(".git/hooks")).unwrap();
-        std::fs::write(repo.join(".git/hooks/pre-commit"), "#!/bin/sh\nexit 1\n").unwrap();
-        std::fs::write(repo.join(".git/hooks/commit-msg"), "#!/bin/sh\nexit 1\n").unwrap();
+        crate::testing::write_program(&repo.join(".git/hooks"), "pre-commit", "#!/bin/sh\nexit 1\n");
+        crate::testing::write_program(&repo.join(".git/hooks"), "commit-msg", "#!/bin/sh\nexit 1\n");
         std::fs::write(repo.join("a.txt"), "a\n").unwrap();
         git_ok(&git, &repo, &["add", "a.txt"]);
         let refused = git.commit(&repo, &new("refused", false, false), &go().run()).unwrap_err();
@@ -137,11 +136,10 @@ mod tests {
         let Some(git) = git() else { return };
         let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
-        std::fs::create_dir_all(repo.join(".git/hooks")).unwrap();
         let said = "echo \"warning: could not open directory 'a/b/': Filename too long\" >&2\n\
                     echo 'a/b/c.txt: Filename too long' >&2\necho 'fatal: Unable to process path a/b/c.txt' >&2\n";
         for hook in ["pre-commit", "post-commit"] {
-            std::fs::write(repo.join(".git/hooks").join(hook), format!("#!/bin/sh\n{said}exit 0\n")).unwrap();
+            crate::testing::write_program(&repo.join(".git/hooks"), hook, &format!("#!/bin/sh\n{said}exit 0\n"));
         }
         std::fs::write(repo.join("a.txt"), "a\n").unwrap();
         git_ok(&git, &repo, &["add", "a.txt"]);

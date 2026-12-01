@@ -506,7 +506,7 @@ mod tests {
         let Some(mut b) = Bench::new(git()) else { return };
         let mark = b.tmp.path().join("signed");
         let script = b.tmp.path().join("sign.sh");
-        std::fs::write(&script, format!("#!/bin/sh\ntouch '{}'\nexit 1\n", slashed(&mark))).unwrap();
+        crate::testing::write_program(b.tmp.path(), "sign.sh", &format!("#!/bin/sh\ntouch '{}'\nexit 1\n", slashed(&mark)));
         b.set("gpg.program", &slashed(&script));
         b.set("commit.gpgsign", "true");
         b.set("user.signingkey", "ABCD");

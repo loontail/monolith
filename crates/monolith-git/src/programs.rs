@@ -318,7 +318,8 @@ fn present(folder: &Path, names: &[&str]) -> Result<Vec<(String, PathBuf)>, GitE
                 continue;
             }
             let real = reach::follow(&file, folder).ok_or_else(far)?;
-            if real.is_file() {
+            // A file git would not run (on Unix one without the execute bit) is no hook.
+            if crate::launch::is_runnable(&real) {
                 out.push(((*name).to_string(), file));
                 break;
             }
@@ -361,8 +362,7 @@ mod tests {
     }
 
     fn hook(dir: &Path, name: &str, text: &str) {
-        std::fs::create_dir_all(dir).unwrap();
-        std::fs::write(dir.join(name), text).unwrap();
+        crate::testing::write_program(dir, name, text);
     }
 
     #[test]
