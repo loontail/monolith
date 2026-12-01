@@ -1,5 +1,6 @@
 // The folders, processes and CLI checks of the dev scripts (scripts/lib/dev-paths.mjs,
-// dev-process.mjs, dev-claude.mjs). Temporary folders only; no real claude is ever started.
+// dev-process.mjs, dev-claude.mjs). Temporary folders only; no real claude is ever started. The
+// Windows-only tests start cmd.exe, Node and Windows PowerShell as the scripts do there.
 // Run: node --test scripts/
 import assert from 'node:assert/strict';
 import { chmodSync, linkSync, lstatSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
@@ -17,7 +18,7 @@ import {
   resolveDevGitToolsFolder,
   selectClaudeExecutable,
 } from './lib/dev-claude.mjs';
-import { assertScratchWorkingDirectory, devRoot, initializeProtectedDirectory, pathInside, samePath } from './lib/dev-paths.mjs';
+import { assertScratchWorkingDirectory, devRoot, initializeProtectedDirectory, isLink, pathInside, samePath } from './lib/dev-paths.mjs';
 import {
   appendPath,
   assertBatchSafeArguments,
@@ -27,7 +28,10 @@ import {
   resolveCommandOnPath,
   runCaptured,
   spawnPlan,
+  which,
+  WINDOWS_FILLED_IN_NAMES,
 } from './lib/dev-process.mjs';
+import { ensureProtectedDacl, system32 } from './lib/windows.mjs';
 
 const windows = process.platform === 'win32';
 const exe = (name) => (windows ? `${name}.exe` : name);
@@ -56,21 +60,33 @@ test('paths: inside and the same, by full path', () => {
   assert.equal(samePath(join(dir, 'a', '.'), `${join(dir, 'a')}/`), true);
 });
 
-test('claude runs only below <dev root>/scratch, without links on the way', { skip: windows }, () => {
+test('claude runs only below <dev root>/scratch, without links on the way', () => {
   const root = join(dir, 'devroot');
   mkdirSync(join(root, 'scratch', 'ok'), { recursive: true });
   assertScratchWorkingDirectory(join(root, 'scratch', 'ok'), root);
   assertScratchWorkingDirectory(join(root, 'scratch', 'not-yet', 'there'), root);
+  // Windows paths are the same in any case.
+  if (windows) assertScratchWorkingDirectory(join(root.toUpperCase(), 'SCRATCH', 'ok'), root);
   assert.throws(() => assertScratchWorkingDirectory(join(root, 'elsewhere'), root), /use a throwaway folder under/);
   assert.throws(() => assertScratchWorkingDirectory(join(root, 'scratch', '..', 'x'), root), /use a throwaway folder under/);
   mkdirSync(join(dir, 'outside'));
-  symlinkSync(join(dir, 'outside'), join(root, 'scratch', 'link'));
+  // A junction on Windows (it needs no privilege); a symbolic link elsewhere (the type is ignored).
+  symlinkSync(join(dir, 'outside'), join(root, 'scratch', 'link'), 'junction');
+  assert.equal(isLink(join(root, 'scratch', 'link')), true);
+  assert.equal(isLink(join(root, 'scratch', 'ok')), false);
   assert.throws(() => assertScratchWorkingDirectory(join(root, 'scratch', 'link', 'deeper'), root), /is a junction or symbolic link/);
+  assert.throws(() => assertScratchWorkingDirectory(join(root, 'scratch', 'link'), root), /is a junction or symbolic link/);
 });
 
-test('a protected folder is private to the user', { skip: windows }, () => {
+test('a protected folder is private to the user', () => {
   const path = join(dir, 'profiles');
   mkdirSync(path, { mode: 0o755 });
+  if (windows) {
+    initializeProtectedDirectory(path);
+    // The DACL it was given is the protected one (windows.test.mjs reads it back with icacls).
+    assert.equal(ensureProtectedDacl(path), 'kept');
+    return;
+  }
   chmodSync(path, 0o755);
   initializeProtectedDirectory(path);
   assert.equal(lstatSync(path).mode & 0o777, 0o700);
@@ -92,6 +108,82 @@ test('commands are found on the child\'s PATH, executable files only', { skip: w
   assert.equal(resolveCommandOnPath('./bin/tool', env, dir), join(bin, 'tool'));
   assert.throws(() => resolveCommandOnPath('./bin/plain', env, dir), /is not executable/);
   assert.throws(() => resolveCommandOnPath('missing', env, dir), /was not found/);
+});
+
+test("Windows: commands resolve through PATHEXT on the child's PATH, never in the current folder", { skip: !windows }, () => {
+  const bin = join(dir, 'win-bin');
+  const cwd = join(dir, 'win-cwd');
+  file(join(bin, 'tool.cmd'), '@echo off\r\n');
+  file(join(bin, 'only.bat'), '@echo off\r\n');
+  file(join(bin, 'notes.txt'), 'text');
+  file(join(cwd, 'here.cmd'), '@echo off\r\n');
+  const env = new EnvMap({ Path: `${bin};relative`, PATHEXT: '.COM;.EXE;.BAT;.CMD' }, { caseInsensitive: true });
+  const same = (a, b) => assert.equal(a.toLowerCase(), b.toLowerCase());
+  same(resolveCommandOnPath('tool', env, cwd), join(bin, 'tool.cmd'));
+  same(resolveCommandOnPath('TOOL.CMD', env, cwd), join(bin, 'tool.cmd'));
+  same(resolveCommandOnPath('only', env, cwd), join(bin, 'only.bat'));
+  assert.throws(() => resolveCommandOnPath('notes.txt', env, cwd), /only \.exe, \.com, \.cmd and \.bat can be started/);
+  // A bare name is never looked for in the current folder; a path is, against the caller's.
+  assert.throws(() => resolveCommandOnPath('here', env, cwd), /was not found on the user's PATH/);
+  same(resolveCommandOnPath('.\\here', env, cwd), join(cwd, 'here.cmd'));
+  same(which('tool', { PATH: bin, PATHEXT: '.EXE;.CMD' }), join(bin, 'tool.cmd'));
+  assert.equal(which('here', { PATH: bin, PATHEXT: '.EXE;.CMD' }), null);
+});
+
+/** This process's values of the names Node would otherwise fill in, plus `extra`. */
+function windowsBase(extra = {}) {
+  const env = new EnvMap([], { caseInsensitive: true });
+  for (const name of WINDOWS_FILLED_IN_NAMES) if (process.env[name] !== undefined) env.set(name, process.env[name]);
+  for (const [name, value] of Object.entries(extra)) env.set(name, value);
+  return env;
+}
+
+test('Windows: a .cmd gets its arguments back as given, a trailing backslash included', { skip: !windows }, () => {
+  const folder = join(dir, 'win-batch');
+  file(join(folder, 'echo-args.js'), 'process.stdout.write(JSON.stringify(process.argv.slice(2)));\n');
+  // Paths through the environment and %~dp0: cmd.exe reads a batch file in the console's code page.
+  const cmd = file(join(folder, 'echo-args.cmd'), '@"%MONOLITH_TEST_NODE%" "%~dp0echo-args.js" %*\r\n');
+  const plan = spawnPlan(cmd, ['a']);
+  assert.equal(plan.file.toLowerCase(), system32('cmd.exe').toLowerCase());
+  assert.deepEqual(plan.args.slice(0, 3), ['/d', '/s', '/c']);
+  const args = ['plain', 'with space', 'C:\\dir with space\\', 'C:\\no-space\\', ''];
+  const r = runCaptured(cmd, args, { env: windowsBase({ MONOLITH_TEST_NODE: process.execPath }), cwd: folder });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), args);
+});
+
+test('Windows: a child gets exactly the environment it is given, or is not started', { skip: !windows }, () => {
+  const env = windowsBase({ ONLY: 'this' });
+  const r = runCaptured(process.execPath, ['-e', 'process.stdout.write(JSON.stringify(Object.keys(process.env)))'], { env, cwd: dir });
+  assert.equal(r.status, 0, r.stderr);
+  const upper = (names) => names.map((name) => name.toUpperCase()).sort();
+  assert.deepEqual(upper(JSON.parse(r.stdout)), upper(env.names()));
+  if (process.env.USERNAME !== undefined) {
+    env.delete('USERNAME');
+    assert.throws(() => runCaptured(process.execPath, ['-e', ''], { env, cwd: dir }), /has no USERNAME: Windows would copy it/);
+  }
+});
+
+test('Windows: launchers and shims are told from the real claude.exe', { skip: !windows }, () => {
+  const real = bigNative(join(dir, 'win-real', 'claude.exe'));
+  assert.equal(isClaudeLauncher(real), false);
+  assert.equal(isClaudeLauncher(file(join(dir, 'win-small', 'claude.exe'), Buffer.from('MZ\x90\x00', 'latin1'))), true, 'too small');
+  const notPe = file(join(dir, 'win-not-pe', 'claude.exe'), 'not an image');
+  truncateSync(notPe, 21 * 1024 * 1024);
+  assert.equal(isClaudeLauncher(notPe), true, 'no PE header');
+  const scoop = bigNative(join(dir, 'win-scoop', 'claude.exe'));
+  file(join(dir, 'win-scoop', 'claude.shim'), 'path = elsewhere');
+  assert.equal(isClaudeLauncher(scoop), true, 'a scoop shim');
+  const shim = file(join(dir, 'win-cmd', 'claude.cmd'), '@echo off\r\n');
+  assert.equal(isClaudeLauncher(shim), true, 'a .cmd');
+
+  // npm's claude.cmd stands for the package's own claude.exe.
+  const npm = join(dir, 'win-npm');
+  file(join(npm, 'claude.cmd'), '@echo off\r\n');
+  const packaged = bigNative(join(npm, 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe'));
+  const env = new EnvMap({ Path: `${npm};${join(dir, 'win-real')}`, USERPROFILE: join(dir, 'win-home') }, { caseInsensitive: true });
+  assert.deepEqual(claudeInstallCandidates(env), [packaged, real]);
+  assert.throws(() => selectClaudeExecutable({ env, preferred: shim, cwd: dir }), /start the real claude\.exe, not a shim/);
 });
 
 test('arguments cmd.exe would misread are refused for batch targets', () => {
