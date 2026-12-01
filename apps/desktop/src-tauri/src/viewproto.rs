@@ -49,6 +49,7 @@ use crate::fsproto;
 pub const ORIGIN: &str = fsproto::VIEW_ORIGIN;
 /// Hosts answered with a 404 only: `https:` matches a CSP `http:` source, and nothing else
 /// handles these URLs, so without an answer the request would go to 127.0.0.1:443.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub const SINKS: [&str; 2] = ["https://monolith-view.localhost", "https://monolith-fs.localhost"];
 
 mod bundle {
@@ -150,6 +151,7 @@ impl Served {
         self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
     }
 
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn reason(&self) -> &'static str {
         match self.status {
             200 => "OK",
@@ -194,6 +196,7 @@ impl Pages {
 
     /// Whether `uri` belongs to this handler (the view origin or a sink); everything else is
     /// left to wry.
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn claims(uri: &str) -> bool {
         std::iter::once(ORIGIN).chain(SINKS).any(|origin| {
             uri.strip_prefix(origin).is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '?', '#']))

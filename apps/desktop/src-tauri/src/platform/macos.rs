@@ -265,18 +265,22 @@ pub fn wsl_distribution() -> io::Result<Option<String>> {
     unsupported("WSL")
 }
 
+#[allow(dead_code)]
 pub fn registry_string(_key: StartupKey, _name: &str) -> io::Result<Option<String>> {
     unsupported("the registry")
 }
 
+#[allow(dead_code)]
 pub fn registry_binary(_key: StartupKey, _name: &str) -> io::Result<Option<Vec<u8>>> {
     unsupported("the registry")
 }
 
+#[allow(dead_code)]
 pub fn set_registry_string(_key: StartupKey, _name: &str, _value: &str) -> io::Result<()> {
     unsupported("the registry")
 }
 
+#[allow(dead_code)]
 pub fn delete_registry_value(_key: StartupKey, _name: &str) -> io::Result<()> {
     unsupported("the registry")
 }

@@ -724,8 +724,14 @@ fn draw_overlay(app: &AppHandle) {
         return;
     }
     let Some(window) = app.get_webview_window(MAIN_LABEL) else { return };
-    let icon = badge_icon(count).map(|rgba| tauri::image::Image::new_owned(rgba, BADGE, BADGE));
-    match window.set_overlay_icon(icon) {
+    #[cfg(windows)]
+    let shown = window.set_overlay_icon(badge_icon(count).map(|rgba| tauri::image::Image::new_owned(rgba, BADGE, BADGE)));
+    // macOS: the Dock tile's own badge says the number.
+    #[cfg(target_os = "macos")]
+    let shown = window.set_badge_label((count > 0).then(|| count.to_string()));
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let shown = window.set_badge_count((count > 0).then_some(i64::from(count)));
+    match shown {
         Ok(()) => tracing::debug!(count, "taskbar count"),
         Err(e) => {
             tracing::warn!(error = %e, "cannot set the taskbar count");

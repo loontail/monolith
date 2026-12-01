@@ -213,6 +213,7 @@ const SHOW_EVERY: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// The name of a data root's event (a kernel object of the logon session, not a file). The root is
 /// hashed: names are public to every process of the session, and one spelling is one name.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn show_event_name(root: &Path) -> String {
     let root = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
     let digest = Sha256::digest(root.to_string_lossy().to_lowercase().as_bytes());

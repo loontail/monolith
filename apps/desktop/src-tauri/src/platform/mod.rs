@@ -27,6 +27,7 @@ pub use self::windows::{
 /// A name Git Credential Manager gives an entry of `namespace` for `address` (`https://host`
 /// with its port, if any): `<namespace>:https://[account@]host[/path]`, a path such as its
 /// renewal token's. Another host whose name only starts the same is not it.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn is_host_entry(name: &str, namespace: &str, address: &str) -> bool {
     let (Some(rest), Some(host)) = (
         name.strip_prefix(namespace).and_then(|r| r.strip_prefix(':')).and_then(|r| r.strip_prefix("https://")),
@@ -55,6 +56,7 @@ pub enum SettingsPage {
 /// The two registry keys of the current user behind "Open when Windows starts" (autostart.rs);
 /// Monolith writes no other key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub enum StartupKey {
     /// The commands Windows starts at sign-in.
     Run,

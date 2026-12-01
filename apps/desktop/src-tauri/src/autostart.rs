@@ -24,9 +24,15 @@ use serde::{Deserialize, Serialize};
 use crate::platform::{self, StartupKey};
 use crate::runtime::{CommandError, CommandErrorKind};
 
+// On macOS the login item stands in for these values (`system_read`), so the registry's logic is
+// unused there; it stays compiled so its tests run on every OS.
+
 /// The value's name under both keys. The installer's hooks know it (a test compares them).
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 const RELEASE_VALUE: &str = "Monolith";
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 const DEV_VALUE: &str = "Monolith (dev)";
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 const VALUE: &str = if cfg!(debug_assertions) { DEV_VALUE } else { RELEASE_VALUE };
 
 /// Why an entry that is there does not start the app.
@@ -49,6 +55,7 @@ pub struct AutostartView {
 }
 
 /// The view of a `Run` value and of Windows' mark on it, for the executable at `exe`.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 fn view_of(run: Option<&str>, approved: Option<&[u8]>, exe: &str) -> AutostartView {
     let ours = run.is_some_and(|command| same_path(program_of(command), exe));
     let off = approved.and_then(|mark| mark.first()).is_some_and(|first| first % 2 == 1);
@@ -57,6 +64,7 @@ fn view_of(run: Option<&str>, approved: Option<&[u8]>, exe: &str) -> AutostartVi
 
 /// The program of a `Run` command: what stands in quotes, else the whole text (a path written
 /// without quotes may hold spaces, and Monolith writes no arguments).
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 fn program_of(command: &str) -> &str {
     let command = command.trim();
     match command.strip_prefix('"') {
@@ -66,11 +74,13 @@ fn program_of(command: &str) -> &str {
 }
 
 /// Windows paths, so case does not matter.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 fn same_path(a: &str, b: &str) -> bool {
     !a.is_empty() && a.to_lowercase() == b.to_lowercase()
 }
 
 /// The two values (the registry; a fake in tests).
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 trait Startup {
     fn run(&self) -> io::Result<Option<String>>;
     fn set_run(&self, command: &str) -> io::Result<()>;
@@ -79,6 +89,7 @@ trait Startup {
     fn delete_approved(&self) -> io::Result<()>;
 }
 
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 struct Registry;
 
 impl Startup for Registry {
@@ -103,12 +114,14 @@ impl Startup for Registry {
     }
 }
 
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 fn read(startup: &impl Startup, exe: &str) -> io::Result<AutostartView> {
     Ok(view_of(startup.run()?.as_deref(), startup.approved()?.as_deref(), exe))
 }
 
 /// Switches the entry on (Windows' "turned off" mark goes too) or off, and reads it again: the
 /// answer is what the system has, not what was asked.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 fn write(startup: &impl Startup, exe: &str, on: bool) -> io::Result<AutostartView> {
     if on {
         startup.set_run(&format!("\"{exe}\""))?;
@@ -122,6 +135,7 @@ fn write(startup: &impl Startup, exe: &str, on: bool) -> io::Result<AutostartVie
     read(startup, exe)
 }
 
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 fn this_exe() -> io::Result<String> {
     let exe = std::env::current_exe()?;
     // A path that is not Unicode would come back changed from the registry.
