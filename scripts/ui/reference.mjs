@@ -123,6 +123,6 @@ export const SCREENS = Object.entries(SECTIONS).flatMap(([section, screens]) =>
 );
 
 export const THEMES = [
-  { id: 'dark', name: 'Black', prefix: 'ref' },
+  { id: 'dark', name: 'Dusk', prefix: 'ref' },
   { id: 'light', name: 'Fog', prefix: 'ref-light' },
 ];

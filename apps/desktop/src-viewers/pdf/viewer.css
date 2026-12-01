@@ -1,5 +1,5 @@
 /* The PDF viewer page. A file, not an inline <style>: the page's CSP allows inline
-   styles, but nothing here needs them. Its colours are the app's tokens, Black and Fog
+   styles, but nothing here needs them. Its colours are the app's tokens, Dusk and Fog
    (main.ts loads src/styles/tokens.css; the page's root carries `data-theme`).
    The pages list is a left column of 220 px on the side colour, as every viewer's left list;
    the pages end with room for the host's floating bar. */

@@ -92,7 +92,7 @@ const AT = {
   error: "ref,attach-failed,open:working,panel:agents",
 };
 
-/** A scene in Black and in Fog (`-light`), in the reference's window, to lie beside its pictures. */
+/** A scene in Dusk and in Fog (`-light`), in the reference's window, to lie beside its pictures. */
 const both = (name, flags, run = (page) => pause(page, 900)) => {
   const sized = async (page, tools) => {
     await tools.resize(WINDOW.width, WINDOW.height);

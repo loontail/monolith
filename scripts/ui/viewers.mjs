@@ -1,5 +1,5 @@
 // Scenes of a file's Preview: one per row of the
-// viewers' table, in Black and in Fog (`-light`), over the dev mocks' `previews` world. Each opens its
+// viewers' table, in Dusk and in Fog (`-light`), over the dev mocks' `previews` world. Each opens its
 // file from a code span of the chat's answer, waits for its viewer, and measures the floating bar where
 // the viewer has one: 40 high, radius 12, 16 px over the bottom of the viewer. The viewer frames
 // (PDF, EPUB chapters, static HTML, 3D) need the core's viewer origin, so here they show their
@@ -120,7 +120,7 @@ const preview = async (page) => {
   if ((await chip.count()) > 0 && (await chip.getAttribute('aria-selected')) !== 'true') await chip.click();
 };
 
-/** The scene in Black and in Fog; `more` adds flags of the mocks. */
+/** The scene in Dusk and in Fog; `more` adds flags of the mocks. */
 const both = (name, run, sizes, more = '') => {
   const at = ['demo,previews,open:m1', more].filter(Boolean).join(',');
   return {

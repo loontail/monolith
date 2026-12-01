@@ -1,4 +1,4 @@
-/* The 3D model page. Its colours are the app's tokens, Black and Fog (main.ts loads
+/* The 3D model page. Its colours are the app's tokens, Dusk and Fog (main.ts loads
    src/styles/tokens.css; the page's root carries `data-theme`); the canvas paints its own ground,
    grid and axes in them too (tones.ts reads them for the worker). */
 

@@ -1,5 +1,5 @@
 // Scenes of Search, the notices, the problems of the app and the first steps.
-// Each in Black and in Fog (`-light`); the checked ones fail the run when the window does not do
+// Each in Dusk and in Fog (`-light`); the checked ones fail the run when the window does not do
 // what it must.
 
 import { checked, mock, pause, press, same } from './lib.mjs';

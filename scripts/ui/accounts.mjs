@@ -122,7 +122,7 @@ const continueIn = (label, wait = 700) => async (page) => {
   await pause(page, wait);
 };
 const openContinue = continueIn('Claude Personal');
-/** A scene of a move, in Black and in Fog. */
+/** A scene of a move, in Dusk and in Fog. */
 const moves = (name, flags, run) =>
   Object.fromEntries(['', ',theme:light'].map((look, i) => [i === 0 ? name : `${name}-light`, mock(`${flags}${look}`, run)]));
 const handOff = async (page) => {
@@ -190,7 +190,7 @@ export const scenes = {
   }),
   ...ref('slink', { run: openLink, sizes: { ...WINDOW, ...LINK } }),
   ...ref('acc', { run: openChip, sizes: { ...CHIP, ...MENU } }),
-  // The card's limits in words (item 22, A), in Black and in Fog. Claude Work at its five hours'
+  // The card's limits in words (item 22, A), in Dusk and in Fog. Claude Work at its five hours'
   // limit: until when, in amber; Claude Personal's row names its week.
   ...moves(
     'acc-limit',

@@ -1,20 +1,19 @@
-// The terminal's look: the palette's side surface, its text colour and 16 colours, the code font and
+// The terminal's look: the theme's side surface, its text colour and 16 colours, the code font and
 // text size (`lib/palette.ts`). A change of the look
 // reaches open terminals (./controller.ts).
 
 import type { ITerminalOptions } from '@xterm/xterm';
 import { codeMetrics, terminalTheme } from '$lib/palette';
-import { codeFamily, lookNow, paletteOf } from '$lib/theme.svelte';
+import { codeFamily, lookNow } from '$lib/theme.svelte';
 
 /** Lines kept above the screen (memory is bounded by this). */
 export const SCROLLBACK = 10_000;
 
 /** What follows the app's look. */
 export function terminalLook(): Pick<ITerminalOptions, 'theme' | 'fontFamily' | 'fontSize'> {
-  const now = lookNow();
-  const { textSize, codeFont } = now;
+  const { theme, textSize, codeFont } = lookNow();
   return {
-    theme: terminalTheme(paletteOf(now)),
+    theme: terminalTheme(theme),
     fontFamily: codeFamily(codeFont),
     fontSize: codeMetrics(textSize).fontSize,
   };

@@ -239,12 +239,12 @@ export const scenes = {
           row: row.getBoundingClientRect().height,
         };
       });
-    const dark = { ground: 'rgb(18, 18, 18)', ink: 'rgb(244, 244, 244)', cursor: 'rgb(244, 244, 244)' };
+    const dark = { ground: 'rgb(31, 34, 39)', ink: 'rgb(230, 236, 242)', cursor: 'rgb(230, 236, 242)' };
     const light = { ground: 'rgb(232, 235, 239)', ink: 'rgb(21, 25, 30)', cursor: 'rgb(21, 25, 30)' };
     await page.locator('[data-composer] textarea').first().focus();
     await pause(page);
     const before = await look();
-    same('Black', { ...before, row: 0 }, { ...dark, row: 0 });
+    same('Dusk', { ...before, row: 0 }, { ...dark, row: 0 });
     const pick = async (words) => {
       await page.keyboard.press('Control+KeyK');
       await pause(page);
@@ -256,7 +256,7 @@ export const scenes = {
     await pick('Theme: Fog');
     same('Fog', { ...(await look()), row: 0 }, { ...light, row: 0 });
     await shot('terminal-look-fog');
-    await pick('Theme: Black');
-    same('Black again', await look(), before);
+    await pick('Theme: Dusk');
+    same('Dusk again', await look(), before);
   }),
 };

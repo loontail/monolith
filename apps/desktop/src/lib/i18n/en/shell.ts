@@ -193,7 +193,7 @@ export const shell = area(['shell.'], {
   'shell.command.sideBar': 'Hide or show the sidebar',
   'shell.command.addProject': 'Add project',
   'shell.command.settings': 'Settings',
-  'shell.command.themeBlack': 'Theme: Black',
+  'shell.command.themeDusk': 'Theme: Dusk',
   'shell.command.themeFog': 'Theme: Fog',
   'shell.command.themeSystem': 'Theme: System',
   'shell.command.linkAccount': 'Link an AI account',

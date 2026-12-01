@@ -24,7 +24,7 @@ const require = createRequire(join(root, 'apps', 'desktop', 'package.json'));
 export const mock = (mocks, run = async () => {}) => ({ mocks, run });
 
 /**
- * A part of a screen of the reference: `ref:<id>` in Black and `ref-light:<id>` in Fog, on the mocks'
+ * A part of a screen of the reference: `ref:<id>` in Dusk and `ref-light:<id>` in Fog, on the mocks'
  * world `ref`, 1440 x 900, at half past seven in the evening. The screen's own flags (reference.mjs)
  * open its chat, tabs and panel. `flags` are the area's on top of them, `run(page, tools)` does what
  * only a click does, and `sizes` is what the page must measure (sizes.mjs `checkSizes`): one pixel

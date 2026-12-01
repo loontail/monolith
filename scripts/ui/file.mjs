@@ -53,7 +53,7 @@ const words = (page) =>
 /** What the popover of the name does. */
 const doing = (page) =>
   page.locator('[data-file-popover] [data-do]').evaluateAll((all) => all.map((el) => el.dataset.do));
-/** A scene in Black and in Fog. */
+/** A scene in Dusk and in Fog. */
 const themes = (name, { mocks, run }) => ({
   [name]: mock(mocks, run),
   [`${name}-light`]: mock(`${mocks},theme:light`, run),

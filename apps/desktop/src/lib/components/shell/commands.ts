@@ -192,7 +192,7 @@ export const COMMANDS: readonly Command[] = [
     words: 'rules allow ask deny',
     run: () => ui.openSettings('permissions'),
   },
-  theme('dark', 'shell.command.themeBlack', Moon),
+  theme('dark', 'shell.command.themeDusk', Moon),
   theme('light', 'shell.command.themeFog', Sun),
   theme('system', 'shell.command.themeSystem', SunMoon),
   ADD_GIT_PROFILE,

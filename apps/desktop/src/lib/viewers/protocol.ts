@@ -45,9 +45,6 @@ export const NAME_MAX = 255;
 export const PAGES_MAX = 100_000;
 
 export type Theme = 'dark' | 'light';
-/** What the dark theme is drawn in (`DARK_PALETTES` of lib/theme.svelte.ts, the same list). */
-export const DARK_PALETTES = ['zinc', 'ember', 'midnight', 'dusk', 'pine', 'indigo', 'contrast'] as const;
-export type DarkPalette = (typeof DARK_PALETTES)[number];
 
 /** Where a document was: restored when its frame is made again. */
 export interface ViewState {
@@ -100,7 +97,6 @@ export type ToFrame =
       name: string;
       size: number;
       theme: Theme;
-      palette: DarkPalette;
       state: ViewState | null;
       /** The bytes (transferred), or for a PDF above TRANSFER_MAX a capability URL. */
       data: ArrayBuffer | null;
@@ -109,7 +105,7 @@ export type ToFrame =
   | { v: 1; type: 'command'; doc: number; command: Command }
   | { v: 1; type: 'password'; doc: number; password: string }
   | { v: 1; type: 'resource'; doc: number; req: number; mime: string; data: ArrayBuffer | null }
-  | { v: 1; type: 'theme'; theme: Theme; palette: DarkPalette }
+  | { v: 1; type: 'theme'; theme: Theme }
   | { v: 1; type: 'reset' };
 
 export type DocStatus = 'loading' | 'shown' | 'failed' | 'needPassword' | 'wrongPassword';
@@ -330,15 +326,14 @@ export function parseToFrame(data: unknown): ToFrame | null {
       const name = str(m.name, NAME_MAX);
       const size = int(m.size, 0, Number.MAX_SAFE_INTEGER);
       const theme = oneOf(m.theme, ['dark', 'light'] as const);
-      const palette = oneOf(m.palette, DARK_PALETTES);
       const state = viewState(m.state);
       const bytes = buffer(m.data, BUFFER_CAP);
       const url = m.url === null ? null : isCapabilityUrl(m.url) ? m.url : undefined;
-      if (d === null || name === null || size === null || theme === null || palette === null) return null;
+      if (d === null || name === null || size === null || theme === null) return null;
       if (state === undefined || bytes === undefined || url === undefined) return null;
       // Exactly one source.
       if ((bytes === null) === (url === null)) return null;
-      return { v: 1, type: 'open', doc: d, name, size, theme, palette, state, data: bytes, url };
+      return { v: 1, type: 'open', doc: d, name, size, theme, state, data: bytes, url };
     }
     case 'command': {
       const d = doc(m);
@@ -361,8 +356,7 @@ export function parseToFrame(data: unknown): ToFrame | null {
     }
     case 'theme': {
       const theme = oneOf(m.theme, ['dark', 'light'] as const);
-      const palette = oneOf(m.palette, DARK_PALETTES);
-      return theme === null || palette === null ? null : { v: 1, type: 'theme', theme, palette };
+      return theme === null ? null : { v: 1, type: 'theme', theme };
     }
     case 'reset':
       return { v: 1, type: 'reset' };
