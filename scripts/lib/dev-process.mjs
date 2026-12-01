@@ -161,6 +161,37 @@ export function spawnPlan(file, args) {
 
 const envObject = (env) => (env instanceof EnvMap ? env.toObject() : env);
 
+/**
+ * Names Node (libuv) adds to a Windows child's environment from this process's own when the
+ * environment it is given lacks them.
+ */
+export const WINDOWS_FILLED_IN_NAMES = [
+  'HOMEDRIVE', 'HOMEPATH', 'LOGONSERVER', 'PATH', 'SYSTEMDRIVE', 'SYSTEMROOT', 'TEMP', 'USERDOMAIN', 'USERNAME',
+  'USERPROFILE', 'WINDIR',
+];
+
+/**
+ * Throws when a child started with `env` on Windows would get a value of this process's
+ * environment: a name of WINDOWS_FILLED_IN_NAMES that `env` lacks and this process has. The
+ * child gets exactly `env`, or it is not started.
+ */
+export function assertNothingFilledIn(env, { platform = process.platform, own = process.env } = {}) {
+  if (platform !== 'win32' || env == null) return;
+  // Node leaves out a name whose value is undefined.
+  const given = new Set(
+    Object.entries(envObject(env))
+      .filter(([, value]) => value !== undefined)
+      .map(([name]) => name.toUpperCase()),
+  );
+  const ownNames = new Set(Object.keys(own).map((name) => name.toUpperCase()));
+  const missing = WINDOWS_FILLED_IN_NAMES.filter((name) => !given.has(name) && ownNames.has(name));
+  if (missing.length > 0) {
+    throw new Error(
+      `The child environment has no ${missing.join(', ')}: Windows would copy ${missing.length === 1 ? 'it' : 'them'} from this process's environment, so nothing is started.`,
+    );
+  }
+}
+
 /** The exit code of a child that ended by a signal (POSIX: 128 + its number). */
 export const signalExitCode = (signal) => 128 + (osConstants.signals[signal] ?? 0);
 
@@ -169,6 +200,7 @@ export const signalExitCode = (signal) => 128 + (osConstants.signals[signal] ?? 
  * code. While it runs, this process ignores Ctrl+C so the child alone decides what it means.
  */
 export function runInteractive(file, args, { env, cwd }) {
+  assertNothingFilledIn(env);
   const plan = spawnPlan(file, args);
   return new Promise((resolvePromise, reject) => {
     const ignore = () => {};
@@ -196,6 +228,7 @@ export function runInteractive(file, args, { env, cwd }) {
  * `input` is written to its stdin before stdin closes.
  */
 export function runCaptured(file, args, { env, cwd, input = '', timeout } = {}) {
+  assertNothingFilledIn(env);
   const plan = spawnPlan(file, args);
   const r = spawnSync(plan.file, plan.args, {
     ...plan.options,

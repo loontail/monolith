@@ -21,6 +21,7 @@ import { assertScratchWorkingDirectory, devRoot, initializeProtectedDirectory, p
 import {
   appendPath,
   assertBatchSafeArguments,
+  assertNothingFilledIn,
   pathEntries,
   quoteWindowsArgument,
   resolveCommandOnPath,
@@ -115,6 +116,20 @@ test('Windows arguments are quoted as the C runtime reads them back', () => {
     ['x\\"y', '"x\\\\\\"y"'],
   ];
   for (const [arg, quoted] of cases) assert.equal(quoteWindowsArgument(arg), quoted, arg);
+});
+
+test('a Windows child never gets a value of this process for a name its environment lacks', () => {
+  const own = { Path: 'C:\\mine', USERNAME: 'me', HOMEDRIVE: 'C:', SystemRoot: 'C:\\Windows' };
+  const full = { PATH: 'C:\\x', username: 'u', HOMEDRIVE: 'D:', SYSTEMROOT: 'C:\\Windows' };
+  // LOGONSERVER, TEMP and the others are missing on both sides: nothing would be copied.
+  assertNothingFilledIn(new EnvMap(full, { caseInsensitive: true }), { platform: 'win32', own });
+  assert.throws(
+    () => assertNothingFilledIn({ PATH: 'C:\\x', SYSTEMROOT: 'C:\\Windows' }, { platform: 'win32', own }),
+    /has no HOMEDRIVE, USERNAME: Windows would copy them from this process's environment/,
+  );
+  // A name with an undefined value is not passed at all.
+  assert.throws(() => assertNothingFilledIn({ ...full, PATH: undefined }, { platform: 'win32', own }), /has no PATH: .* copy it /);
+  assertNothingFilledIn({}, { platform: 'darwin', own });
 });
 
 test('a child gets exactly the environment it is given', { skip: windows }, () => {
