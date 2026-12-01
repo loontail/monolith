@@ -248,6 +248,10 @@ pub fn restore(window: &WebviewWindow, kept: Option<Bounds>) -> tauri::Result<Op
 /// The window is on screen. One that opened maximized goes back to its own place, not to the one it
 /// was made at: maximized while hidden, Windows has not seen that place.
 pub fn shown(window: &WebviewWindow, restored: Option<Restored>) {
+    // macOS keeps the frame a window had before it was zoomed and goes back to it by itself.
+    if cfg!(target_os = "macos") {
+        return;
+    }
     let Some(Restored { x, y, width, height }) = restored else { return };
     let handle = crate::ipc::folders::window_handle(window);
     if let Err(e) = crate::platform::set_restored_place(handle, x, y, width, height) {
