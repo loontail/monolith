@@ -592,7 +592,8 @@ pub fn folder_state(access: &Access, dir: &Path) -> FolderState {
 /// The folder's state when git itself cannot run.
 pub fn without_git(e: &GitError) -> FolderState {
     match e {
-        GitError::Missing => FolderState::GitMissing,
+        // macOS: only the stand-in of the Command Line Tools is there, which would ask to install them.
+        GitError::Missing | GitError::NoDeveloperTools => FolderState::GitMissing,
         GitError::TooOld { found } => FolderState::GitTooOld { found: found.to_string() },
         e => FolderState::Broken { code: e.code().to_string(), detail: e.line() },
     }

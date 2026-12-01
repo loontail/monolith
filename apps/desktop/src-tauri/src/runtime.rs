@@ -43,7 +43,7 @@ const DEV_FAKE_KNOB_PREFIX: &str = "FAKE_CLAUDE_";
 /// SSH's prompt for an operation the user started, next to `monolith.exe` (bundle
 /// `externalBin`; `pnpm dev` and `cargo build` put the workspace build there). At start it is
 /// copied to `<MONOLITH_HOME>\bin\` ([`install_relay`]) and git's SSH is given that copy.
-pub const RELAY_FILE: &str = "monolith-relay.exe";
+pub const RELAY_FILE: &str = if cfg!(windows) { "monolith-relay.exe" } else { "monolith-relay" };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]

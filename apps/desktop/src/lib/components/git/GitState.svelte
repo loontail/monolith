@@ -1,6 +1,7 @@
 <script lang="ts">
   // Why a folder or a repository shows no changes, and what can be done: the same states fill the panel
   // and the tab (where a folder without a repository is `GitCreate`). None of them hides itself.
+  import { isMac } from '$lib/platform';
   import { EmptyState, ErrorState, LoadingState } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
   import { git } from '$lib/git';
@@ -19,7 +20,8 @@
 
   let { projectId, where, view = null }: Props = $props();
   const t = i18n.t;
-  const INSTALL = 'https://git-scm.com/downloads/win';
+  // Git for Windows, or on macOS the page that names the Command Line Tools and Homebrew.
+  const INSTALL = isMac() ? 'https://git-scm.com/downloads/mac' : 'https://git-scm.com/downloads/win';
 
   let project = $derived(git.project(projectId));
   let path = $derived(visibleText(view?.path ?? app.project(projectId)?.path ?? ''));
