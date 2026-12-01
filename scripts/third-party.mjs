@@ -98,11 +98,11 @@ export function shippedPackages(report) {
 
 const byName = (a, b) => a.name.localeCompare(b.name) || a.version.localeCompare(b.version);
 
-/** The console host's version and licence (scripts/lib/ConptyPins.psm1). */
+/** The console host's version and licence (scripts/lib/conpty-pins.json, parsed). */
 export function consoleHost(pins) {
-  const version = /^\$script:Version = '([^']+)'/m.exec(pins)?.[1];
-  if (!version || !pins.includes('Microsoft.Windows.Console.ConPTY (MIT)'))
-    throw new Error('scripts/lib/ConptyPins.psm1 does not say which console host ships, and its licence');
+  const version = pins?.version;
+  if (!/^\d+\.\d+\.\d+$/.test(version ?? '') || pins.package !== 'Microsoft.Windows.Console.ConPTY' || pins.license !== 'MIT')
+    throw new Error('scripts/lib/conpty-pins.json does not say which console host ships, and its licence');
   return {
     name: 'Microsoft.Windows.Console.ConPTY (conpty.dll, OpenConsole.exe)',
     version,
@@ -208,7 +208,7 @@ function main(argv) {
   const withTexts = (entries) => entries.map((e) => ({ ...e, texts: licenseTexts(e.folder) }));
   const crates = withTexts(shippedCrates(metadata));
   const packages = withTexts(shippedPackages(runPnpm(pnpm, ['-r', 'licenses', 'list', '--prod', '--json'])));
-  const pins = readFileSync(join(repoRoot, 'scripts', 'lib', 'ConptyPins.psm1'), 'utf8');
+  const pins = JSON.parse(readFileSync(join(repoRoot, 'scripts', 'lib', 'conpty-pins.json'), 'utf8'));
   const dist = join(viewers, 'dist');
   const carried = licenseFilesUnder(dist);
   if (carried.length === 0) throw new Error('the viewer pages are not built (pnpm -C apps/desktop/src-viewers build)');
