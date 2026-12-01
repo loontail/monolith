@@ -168,6 +168,8 @@ export type {
   Author,
   AuthorCount,
   BlameCommit,
+  BlamePart,
+  BlameRun,
   BlameView,
   BlobSide,
   ChangeGroup,

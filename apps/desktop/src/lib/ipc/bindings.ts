@@ -1155,8 +1155,11 @@ export const commands = {
 	gitDiff: (repo: string, source: DiffSource_Deserialize, context: number | null, options?: InvokeOptions) => typedError<FileDiff_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_diff", { repo, source, context }, options)),
 	/**  A file's bytes on one side (pictures), at most 16 MiB. */
 	gitBlob: (repo: string, side: BlobSide, options?: InvokeOptions) => typedError<ArrayBuffer, CommandError_Serialize>(__TAURI_INVOKE("git_blob", { repo, side }, options)),
-	/**  The commit of every line of a file (`notTracked` when git does not know it). */
-	gitBlame: (repo: string, path: string, rev: string | null, options?: InvokeOptions) => typedError<BlameView, CommandError_Serialize>(__TAURI_INVOKE("git_blame", { repo, path, rev }, options)),
+	/**
+	 *  The commit of every line of a file (`notTracked` when git does not know it); what git tells on
+	 *  the way, the newest changes first, comes on `on_part`.
+	 */
+	gitBlame: (repo: string, path: string, rev: string | null, onPart: Channel<BlamePart>, options?: InvokeOptions) => typedError<BlameView, CommandError_Serialize>(__TAURI_INVOKE("git_blame", { repo, path, rev, onPart }, options)),
 	/**  The commits that changed a file, through its renames. */
 	gitFileHistory: (repo: string, path: string, rev: string | null, skip: number, options?: InvokeOptions) => typedError<HistoryPage_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_file_history", { repo, path, rev, skip }, options)),
 	/**  Whether HEAD holds a file: a file's tab offers its Blame and History then. */
@@ -2083,9 +2086,26 @@ export type BlameCommit = {
 	uncommitted: boolean,
 };
 
+/**
+ *  What a blame told since its last part, as git tells it (the newest changes first): the commits
+ *  it found, which follow those of the parts before in the blame's list, and the runs of lines it
+ *  gave a commit.
+ */
+export type BlamePart = {
+	commits: BlameCommit[],
+	runs: BlameRun[],
+};
+
+/**  Lines git gave one commit: `count` lines from `line` (0-based), of the commit at `commit`. */
+export type BlameRun = {
+	line: number,
+	count: number,
+	commit: number,
+};
+
 export type BlameView = {
 	commits: BlameCommit[],
-	/**  The position in `commits` of each line. */
+	/**  The position in `commits` of each line (4 294 967 295: one git did not tell, where it stopped). */
 	lines: number[],
 	/**  More than 200 000 lines. */
 	truncated: boolean,

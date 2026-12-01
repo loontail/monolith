@@ -25,6 +25,7 @@
   import { visibleText } from '$lib/cards/visibleText';
   import { setSplit } from '$lib/git';
   import type { DiffWhat } from '$lib/git/api';
+  import { AHEAD_MS, blameState, blames, whenIdle } from '$lib/git/blames.svelte';
   import { split } from '$lib/git/changes';
   import { fileTarget, notInWorkTree, openCommit } from '$lib/git/open';
   import type { Centre, RepoState } from '$lib/git/repo.svelte';
@@ -37,6 +38,7 @@
   import { isText, modesOf } from '$lib/workspace/modes';
   import { openFile } from '$lib/workspace/open';
   import { rootOf } from '$lib/workspace/roots';
+  import { loadBlameCode } from '../file/blameCode';
   import FileHistory from './FileHistory.svelte';
 
   interface Props {
@@ -122,6 +124,19 @@
   let previewed = $derived(present && modesOf(place.name, null).includes('preview'));
   /** The menu of a narrow column is open. */
   let more = $state(false);
+
+  // Blame opens the file's tab at once: while the file shows here, the blame of it as it is now is
+  // read ahead when the page is idle, and Blame's code is loaded.
+  $effect(() => {
+    if (!visible || !textual) return;
+    const state = blameState(repo, source.path);
+    const read = state === null ? () => {} : blames.ahead(repo, source.path, state);
+    const code = whenIdle(loadBlameCode, AHEAD_MS);
+    return () => {
+      read();
+      code();
+    };
+  });
 
   /** The root of the file's tab: its folders are named as that tab's header names them. */
   let root = $state.raw<RootInfo | null>(null);

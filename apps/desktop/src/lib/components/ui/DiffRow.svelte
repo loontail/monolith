@@ -2,9 +2,13 @@
   // Plain strings: some hundred rows come at once.
   const ROW =
     'relative focus-inset flex h-(--lh-code) items-center gap-2.5 px-[18px] font-mono text-code whitespace-pre';
-  /** Unchanged lines are quiet; what changed is in the text's colour on its tint. */
+  /**
+   * Unchanged lines of plain text are quiet, of code in the text's colour as the editor draws them;
+   * what changed is in the text's colour on its tint.
+   */
   const ROOT = {
     context: `${ROW} text-faint`,
+    code: `${ROW} text-fg`,
     add: `${ROW} bg-diff-add text-fg`,
     del: `${ROW} bg-diff-del text-fg`,
     hunk: `${ROW} bg-diff-hunk text-faint`,
@@ -21,9 +25,10 @@
     picked: `relative -ml-[18px] w-[calc(var(--diff-gutter,24px)+18px)] ${CELL} bg-selected text-fg`,
   };
   const FOLD = 'focus-inset flex h-7 items-center border-y border-line px-[18px] text-label text-faint';
-  /** The sign of a change, in its colour, beside the number. */
   /** A token's colour; a comment on a tint is muted, its own colour is too faint there. */
-  const tokenClass = (token: string) => (token === 'comment' ? 'text-muted' : `syn-${token}`);
+  const tokenClass = (token: string, tinted: boolean) =>
+    token === 'comment' && tinted ? 'text-muted' : `syn-${token}`;
+  /** The sign of a change, in its colour, beside the number. */
   const SIGN = {
     add: 'w-2 shrink-0 text-change-add select-none',
     del: 'w-2 shrink-0 text-change-del select-none',
@@ -34,9 +39,9 @@
 <script lang="ts">
   // One row of a diff: as drawn, one column of numbers at the left (the new number, a removed line's
   // old one; a half of a split diff its side's), the sign of a change beside it, then the text: an
-  // unchanged line quiet, a changed one in the text's colour on its tint, in its syntax colours
-  // where the view has them. A picked line has its number cell filled. What was added and removed is
-  // also said in words.
+  // unchanged line quiet unless it is code, a changed one in the text's colour on its tint, every
+  // line in its syntax colours where the view has them. A picked line has its number cell filled.
+  // What was added and removed is also said in words.
   import { i18n } from '$lib/i18n/index.svelte';
   import Pressable from './Pressable.svelte';
   import type { DiffRowProps } from './types';
@@ -47,6 +52,7 @@
     selected = false,
     current = false,
     runs = null,
+    code = false,
     text,
     onunfold,
   }: DiffRowProps = $props();
@@ -73,7 +79,7 @@
   <div class="focus-inset flex h-7 items-center px-[18px] text-label text-muted">{row.text}</div>
 {:else}
   <div
-    class={ROOT[row.kind]}
+    class={row.kind === 'context' && code ? ROOT.code : ROOT[row.kind]}
     data-diff={row.kind}
     data-diff-picked={selected ? '' : undefined}
     aria-current={current || selected ? 'true' : undefined}
@@ -95,9 +101,9 @@
       </span>
     {/if}
     <span class="relative select-text">
-      {#if runs && row.kind !== 'context'}
+      {#if runs}
         {#each runs as run, i (i)}
-          {#if run.token}<span class={tokenClass(run.token)}>
+          {#if run.token}<span class={tokenClass(run.token, row.kind !== 'context')}>
               {@render words(run.text)}
             </span>{:else}{@render words(run.text)}{/if}
         {/each}

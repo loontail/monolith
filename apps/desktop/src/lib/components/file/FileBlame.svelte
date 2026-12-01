@@ -1,8 +1,10 @@
 <script lang="ts">
   // A file's Blame: the editor as in Edit, with who wrote each line of the saved file last in a
-  // gutter left of the numbers (workspace/editor/blame.ts), its placeholders until git answers. The
-  // pointer over a line's mark brings its commit's card after 300 ms; a click opens the commit in
-  // the Git tab. The text's menu brings
+  // gutter left of the numbers (workspace/editor/blame.ts). The text is there at once; so is the
+  // column, empty until git tells its lines, which fill in as it does, the newest changes first. A
+  // blame read before for the file as it is (the tab reads it ahead, $lib/git/blames) shows at once.
+  // The pointer over a line's mark brings its commit's card after 300 ms; a click opens the commit
+  // in the Git tab. The text's menu brings
   // the card of the caret's line with the focus in it, Open commit there. What keeps the lines
   // from being told (no repository, a file git does not track, one too long, lines git counts
   // otherwise, a failure) is a strip over the text, which stays editable.
@@ -10,9 +12,9 @@
   import { Button, Strip } from '$lib/components/ui';
   import { CircleX, Info } from '$lib/components/ui/icons';
   import { git } from '$lib/git';
-  import { gitApi, type BlameCommit, type GitError } from '$lib/git/api';
+  import type { BlameCommit, GitError } from '$lib/git/api';
   import { commitsOf, gitLinesOf, keptLines } from '$lib/git/blame';
-  import { errorOf } from '$lib/git/errors';
+  import { type BlameRead, blameState, blames } from '$lib/git/blames.svelte';
   import { LocatedFile } from '$lib/git/located.svelte';
   import { minute } from '$lib/git/minute.svelte';
   import { openCommit } from '$lib/git/open';
@@ -79,7 +81,7 @@
     const now = minute.now;
     untrack(() => buffer.apply({ effects: blameNow(now) }));
   });
-  // No repository git reads the file in: no answer is coming, the placeholders go.
+  // No repository git reads the file in: no lines are coming, and none that were stay.
   $effect(() => {
     const at = file.located;
     if (at && at.kind !== 'found') untrack(() => buffer.apply({ effects: blameLines([], minute.now) }));
@@ -94,89 +96,104 @@
     | { kind: 'failed'; error: GitError };
 
   let got = $state.raw<Got>({ kind: 'reading' });
-  let turn = 0;
 
   /**
    * git's lines laid on the editor's text: the saved one, and where each of its lines is now. A line
-   * of git's with a lone `\r` is several of the editor's, each told the same commit.
+   * of git's with a lone `\r` is several of the editor's, each told the same commit. `count`: git's
+   * whole answer has that many lines, which the saved text must have too; null: what git told so far.
    */
-  function lay(commits: readonly (BlameCommit | null)[]): boolean {
+  function lay(commitOf: (line: number) => BlameCommit | null, count: number | null): boolean {
     const saved = buffer.saved;
     const ends = Array.from(buffer.savedBreaks, (code) => kindOf(code) !== 'cr');
     const of = gitLinesOf(saved.lines, saved.line(saved.lines).text, ends);
-    if (of.reduce((most, g) => Math.max(most, g + 1), 0) !== commits.length) return false;
+    if (count !== null && of.reduce((most, g) => Math.max(most, g + 1), 0) !== count) return false;
     const before = Array.from({ length: saved.lines }, (_, i) => saved.line(i + 1).text);
     const now = buffer.state.doc;
     const after = now.eq(saved) ? before : Array.from({ length: now.lines }, (_, i) => now.line(i + 1).text);
     const at = after === before ? before.map((_, i) => i + 1) : keptLines(before, after);
     const lines: BlamedLine[] = [];
     of.forEach((g, i) => {
-      const [commit, line] = [commits[g], at[i]];
+      const [commit, line] = [g < 0 ? null : commitOf(g), at[i]];
       if (commit && line) lines.push({ line, commit, text: before[i] ?? '' });
     });
     buffer.apply({ effects: blameLines(lines, minute.now) });
     return true;
   }
 
-  async function read(repoId: string, path: string): Promise<void> {
-    const mine = ++turn;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const r = await gitApi
-        .gitBlame(repoId, path, null)
-        .catch((e: unknown) => ({ status: 'error' as const, error: errorOf(e) }));
-      if (mine !== turn) return;
-      if (r.status === 'error') {
-        if (r.error.code === 'notTracked') got = { kind: 'said', text: 'git.blame.notTracked' };
-        else if (r.error.code !== 'cancelled') got = { kind: 'failed', error: r.error };
-        buffer.apply({ effects: blameLines([], minute.now) });
+  const clear = () => buffer.apply({ effects: blameLines([], minute.now) });
+
+  /** The file's state in its checkout: another state is another read. */
+  let stateKey = $derived(found && repo ? blameState(repo, found.path) : null);
+  /** The read on the text; one that was read before (or ahead) is there at once. */
+  let read = $state.raw<BlameRead | null>(null);
+  /** The read that was asked for again, its file having changed under git's read. */
+  let again: BlameRead | null = null;
+  /** The whole answer of a read is on the text: a newer read shows once it is whole too. */
+  let whole = false;
+  $effect(() => {
+    const [at, s, shown] = [found, stateKey, visible];
+    if (!at || s === null || !shown) return;
+    untrack(() => (read = blames.read(at.repo.id, at.path, s)));
+  });
+  $effect(() => {
+    const r = read;
+    if (!r) return;
+    void r.told;
+    untrack(() => show(r));
+  });
+
+  function show(r: BlameRead): void {
+    const { answer, error } = r;
+    if (error) {
+      // Nobody looked for a moment (the checkout's last view went): what is on the text stays, and
+      // a Blame that shows reads again; a hidden one does when it shows.
+      if (error.code === 'cancelled') {
+        if (visible && found && stateKey !== null) read = blames.read(found.repo.id, found.path, stateKey);
         return;
       }
-      if (r.data.truncated) {
+      got =
+        error.code === 'notTracked'
+          ? { kind: 'said', text: 'git.blame.notTracked' }
+          : { kind: 'failed', error };
+      whole = false;
+      clear();
+      return;
+    }
+    if (answer) {
+      if (answer.truncated) {
         got = { kind: 'said', text: 'git.blame.long' };
-        buffer.apply({ effects: blameLines([], minute.now) });
+        whole = false;
+        clear();
+        return;
+      }
+      const commits = commitsOf(answer);
+      if (lay((g) => commits[g] ?? null, commits.length)) {
+        got = { kind: 'ok' };
+        whole = true;
         return;
       }
       // The file changed between its save and git's read: once more; then it is said.
-      if (lay(commitsOf(r.data))) {
-        got = { kind: 'ok' };
+      if (again !== r && found && stateKey !== null) {
+        again = read = blames.again(found.repo.id, found.path, stateKey);
         return;
       }
-      if (attempt === 1) {
-        got = { kind: 'said', text: 'git.blame.unlaid' };
-        buffer.apply({ effects: blameLines([], minute.now) });
-        return;
-      }
+      got = { kind: 'said', text: 'git.blame.unlaid' };
+      whole = false;
+      clear();
+      return;
     }
+    // What git told so far, the newest changes first, where no whole answer is on the text.
+    if (whole || r.commits.length === 0) return;
+    got = { kind: 'reading' };
+    lay((g) => {
+      const at = r.lines[g];
+      const commit = at === undefined ? undefined : r.commits[at];
+      return commit && !commit.uncommitted ? commit : null;
+    }, null);
   }
 
-  /**
-   * What makes the blame another: HEAD, this file's entries in the state; and while the saved file
-   * differs from HEAD, every read of the state, since a write may keep its counts.
-   */
-  let key = $derived.by(() => {
-    if (!found || !repo) return null;
-    const path = found.path;
-    const entries = repo.detail?.files.filter((e) => e.path === path) ?? [];
-    const head = repo.detail?.brief.head.oid ?? '';
-    const changes = entries.map((e) => `${e.group}${e.letter}${e.added}:${e.removed}`).join();
-    const written = entries.length > 0 ? repo.version : '';
-    return `${repo.id}|${path}|${head}|${changes}|${written}`;
-  });
-  let readKey: string | null = null;
-  $effect(() => {
-    const k = key;
-    const shown = visible;
-    untrack(() => {
-      if (!shown || k === null || k === readKey || !found) return;
-      readKey = k;
-      void read(found.repo.id, found.path);
-    });
-  });
-  $effect(() => () => void turn++);
-
-  function again(): void {
-    readKey = null;
-    if (found) void read(found.repo.id, found.path);
+  function retry(): void {
+    if (found && stateKey !== null) read = blames.again(found.repo.id, found.path, stateKey);
     else void file.find();
   }
 
@@ -256,7 +273,7 @@
           {t('file.git.create')}
         </Button>
       {:else if shown.act === 'retry'}
-        <Button size="strip" variant="quiet" onclick={again}>{t('file.do.retry')}</Button>
+        <Button size="strip" variant="quiet" onclick={retry}>{t('file.do.retry')}</Button>
       {/if}
     {/snippet}
   </Strip>

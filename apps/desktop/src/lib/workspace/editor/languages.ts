@@ -47,6 +47,8 @@ const EXTRA: Readonly<Record<string, string>> = {
   ps1: 'PowerShell',
   psm1: 'PowerShell',
   psd1: 'PowerShell',
+  pyi: 'Python',
+  zsh: 'Shell',
 };
 
 /**

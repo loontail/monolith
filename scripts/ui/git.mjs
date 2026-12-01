@@ -1615,6 +1615,43 @@ export const scenes = {
       }),
     ]),
   ),
+  // A commit's file whose diff shows: its row filled from one edge of the card to the other, rounded
+  // as the card where it meets the card's corners, as a selected row of Files and Search; a row the
+  // pointer is on, and in the tree a folder's. In the list the first file, in the tree the first
+  // file under the first folder, which the pointer is on.
+  ...Object.fromEntries(
+    ['list', 'tree'].flatMap((shape) =>
+      [
+        ['', ''],
+        ['-light', 'theme:light'],
+      ].map(([suffix, flags]) => [
+        `git-commit-${shape}-picked${suffix}`,
+        tab(flags, async (page) => {
+          await page.locator('[data-git-rows] [data-git-row]', { hasText: 'Portability audit and plan' }).click();
+          const pane = page.locator('[data-git-column] [data-git-details]');
+          await pane.locator('[data-git-files] [data-file-row]').first().waitFor();
+          await pane.getByRole('radio', { name: shape === 'tree' ? 'Tree' : 'List' }).click();
+          await pause(page, 300);
+          const file = pane.locator('[data-git-files] [data-file-row]').first();
+          await (shape === 'tree' ? file : file.locator('button').first()).click();
+          await page.locator('[data-git-file]').waitFor({ timeout: 10_000 });
+          same('the file shows', await file.getAttribute('aria-selected'), 'true');
+          const card = await pane.locator('[data-git-files] [data-card]').boundingBox();
+          const box = await file.boundingBox();
+          same('edge to edge', [Math.round(box?.x ?? 0), Math.round(box?.width ?? 0)], [
+            Math.round((card?.x ?? 0) + 1),
+            Math.round((card?.width ?? 0) - 2),
+          ]);
+          const other =
+            shape === 'tree'
+              ? pane.locator('[data-git-files] [data-tree-folder]').first()
+              : pane.locator('[data-git-files] [data-file-row]').nth(2);
+          await other.hover();
+          await pause(page, 300);
+        }),
+      ]),
+    ),
+  ),
   // Several commits of one branch: how many, on what, by whom, when; their files together.
   'git-several-files': tab('', async (page) => {
     const pick = (subject) => page.locator('[data-git-rows] [data-git-row]', { hasText: subject });

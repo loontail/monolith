@@ -8,8 +8,8 @@ use monolith_store::CommitOrder;
 use super::*;
 use crate::git::state::set_options;
 use crate::git::views::{
-    BlobSide, ChangeEntry, ChangeGroup, CommitView, ConflictKind, DiffLineKind, DiffSource, DiffWhat, FileDiff,
-    GraphChunk, GraphEnd, HeadKind, InProgress, RefsView, TipKind, UndoOff,
+    BlameView, BlobSide, ChangeEntry, ChangeGroup, CommitView, ConflictKind, DiffLineKind, DiffSource, DiffWhat,
+    FileDiff, GraphChunk, GraphEnd, HeadKind, InProgress, RefsView, TipKind, UndoOff,
 };
 
 impl Fixture {
@@ -708,6 +708,24 @@ fn blame_and_history_of_a_file() {
     assert_eq!((of(0).id.as_str(), of(0).summary.as_str()), (first.as_str(), "first"));
     assert_eq!((of(1).id.as_str(), of(1).author.name.as_str()), (second.as_str(), "Ki"));
     assert!(of(2).uncommitted && !of(0).uncommitted && !blame.truncated);
+    // As it streams, the parts are the answer: every commit once, every line once.
+    let mut parts = Vec::new();
+    let streamed = read::blame_streamed(&f.rt, &f.view, &id, "b.txt", None, &mut |p| parts.push(p)).unwrap();
+    // The same, but for the time of the lines not committed, which is git's "now".
+    let ids = |b: &BlameView| b.lines.iter().map(|at| b.commits[*at as usize].id.clone()).collect::<Vec<_>>();
+    assert_eq!(ids(&streamed), ids(&blame));
+    assert!(!parts.is_empty());
+    let commits: Vec<_> = parts.iter().flat_map(|p| p.commits.clone()).collect();
+    let mut lines = [u32::MAX; 3];
+    for run in parts.iter().flat_map(|p| p.runs.iter()) {
+        lines[run.line as usize..(run.line + run.count) as usize].fill(run.commit);
+    }
+    // What came after the last part sent is in the answer only.
+    let told = lines.iter().filter(|l| **l != u32::MAX).count();
+    assert!(told > 0 && commits.len() <= streamed.commits.len());
+    for (line, at) in lines.iter().enumerate().filter(|(_, at)| **at != u32::MAX) {
+        assert_eq!(commits[*at as usize], streamed.commits[streamed.lines[line] as usize], "line {line}");
+    }
     let at = read::blame(&f.rt, &f.view, &id, "a.txt", Some(&first)).unwrap();
     assert_eq!(at.lines, [0, 0]);
     f.write("new.txt", "x\n");

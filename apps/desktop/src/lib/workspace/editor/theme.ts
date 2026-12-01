@@ -59,6 +59,10 @@ const RUST_PRIMITIVES: ReadonlySet<string> = new Set([
   'f32',
   'f64',
 ]);
+/** The node `@lezer/rust` makes of every type's name, a primitive one's too. */
+export const RUST_TYPE_NODE = 'TypeIdentifier';
+/** A type's name that is one of Rust's primitive types: it takes the keyword colour. */
+export const isRustPrimitive = (name: string): boolean => RUST_PRIMITIVES.has(name);
 const primitiveMark = Decoration.mark({ class: 'syn-keyword' });
 
 function primitivesOnScreen(view: EditorView): DecorationSet {
@@ -69,8 +73,8 @@ function primitivesOnScreen(view: EditorView): DecorationSet {
       from,
       to,
       enter: (node) => {
-        if (node.name !== 'TypeIdentifier') return;
-        if (RUST_PRIMITIVES.has(view.state.sliceDoc(node.from, node.to)))
+        if (node.name !== RUST_TYPE_NODE) return;
+        if (isRustPrimitive(view.state.sliceDoc(node.from, node.to)))
           builder.add(node.from, node.to, primitiveMark);
       },
     });

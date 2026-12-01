@@ -45,7 +45,7 @@ import type {
 import { fakeGitApi, ok, refused } from '$lib/git/fake';
 import { filesOf } from '$lib/git/picks';
 import type { ProjectRepo } from '$lib/git-profiles/contract';
-import { MockFiles } from './gitFiles';
+import { blameParts, MockFiles } from './gitFiles';
 import { filterCommits, keepsAll } from './gitFind';
 import { ATLAS, BILLING } from './reference';
 import { wait, type MockArea } from './registry';
@@ -2029,15 +2029,23 @@ class MockGit {
         const [current, incoming] = this.#sides(repo.content);
         return ok<ConflictView>(this.files.conflict(path, current, incoming));
       },
-      gitBlame: async (id, path, rev) => {
-        await wait(this.#world.flags.has('git-blame-slow') ? 3_000 : 40);
+      gitBlame: async (id, path, rev, onPart) => {
+        const slow = this.#world.flags.has('git-blame-slow');
+        await wait(slow ? 400 : 40);
         const repo = this.find(id);
         if (!repo) return refused('repoUnknown');
         const c = repo.content;
         const untracked = c.files.some((f) => f.path === path && f.untracked);
         const from = rev ? c.commits.findIndex((x) => x.id === rev) : 0;
         const blame = untracked ? null : this.files.blame(id, path, c.commits.slice(Math.max(0, from)));
-        return blame ? ok(blame) : refused('notTracked', 'this file is not committed yet');
+        if (!blame) return refused('notTracked', 'this file is not committed yet');
+        // As git tells a file of a long history: a commit's lines at a time, the newest first.
+        if (slow)
+          for (const part of blameParts(blame)) {
+            onPart?.onmessage?.(part);
+            await wait(650);
+          }
+        return ok(blame);
       },
       gitInHead: async (id, path) => {
         await wait(10);
@@ -2228,7 +2236,8 @@ export const git: MockArea = {
     'git-graph-load': 'the history is on its way',
     'git-graph-failed': 'the history cannot be read',
     'git-filter-slow': 'Find’s filter of the commits does not answer',
-    'git-blame-slow': 'Blame’s answer takes 3 s, as git’s on a file of a long history',
+    'git-blame-slow':
+      'Blame’s answer takes 3 s and comes a commit at a time, as git’s on a file of a long history',
     'git-big': '20 000 commits',
     'git-lanes': 'an octopus merge of fourteen branches: more lanes than their column has room for',
     'git-many': '3 000 changed files',
@@ -2237,6 +2246,7 @@ export const git: MockArea = {
     'git-diff-states': 'a changed picture, a binary file and a submodule among the changes',
     'git-refs-many': '150 branches, 300 remote branches and 400 tags',
     'git-diff-big': 'the change of session.rs is 20 000 lines long',
+    'git-diff-code': 'the change of session.rs is code of every kind, a comment and a string over two lines',
     'git-merge-agent':
       'the merge of the usage ring is an agent’s: “Merge branch …: what it brought”, of a branch gone since',
     'git-identity-own': 'the repository commits as Git says, as nobody of the Git profiles',

@@ -6,12 +6,14 @@ import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import { git } from '$lib/git';
-import { useGitApi, gitBindings } from '$lib/git/api';
+import { useGitApi, gitBindings, type BlamePart } from '$lib/git/api';
+import { blames } from '$lib/git/blames.svelte';
 import {
   change,
   fakeGitApi,
   fileDiff,
   ok as gitOk,
+  refused as gitRefused,
   REPO_ID,
   repoBrief,
   repoDetail,
@@ -113,6 +115,7 @@ afterEach(async () => {
   app.projects = [];
   useWorkspace(workspaceBindings);
   useGitApi(gitBindings);
+  blames.forget();
   vi.restoreAllMocks();
 });
 
@@ -619,7 +622,7 @@ describe('Diff, Blame and History of a file', () => {
     );
     await settle();
     expect(document.querySelector('[data-file-blame-strip]')).toBeNull();
-    expect(document.querySelectorAll('[data-git-blame-wait]')).toHaveLength(0);
+    expect(document.querySelectorAll('[data-git-blame-who]')).toHaveLength(0);
   });
 
   it('go through the lines with the keys, and Enter opens one in Edit', async () => {
@@ -728,7 +731,7 @@ describe('Diff, Blame and History of a file', () => {
     expect(document.querySelector('[data-code-editor]')).not.toBeNull();
   });
 
-  it('Blame holds each line’s place until git answers, then gives each committed line a bar by its age', async () => {
+  it('Blame’s column is there at once, empty; git’s lines fill it in as they come, each committed one with a bar by its age', async () => {
     const [minute, day] = [60_000, 86_400_000];
     const commit = (id: string, name: string, ago: number) => ({
       id: id.repeat(40),
@@ -737,19 +740,21 @@ describe('Diff, Blame and History of a file', () => {
       summary: name,
       uncommitted: false,
     });
-    // Git answers when the test lets it.
+    const commits = [
+      commit('a', 'Sam', 10 * minute),
+      commit('b', 'Kim', 3 * day),
+      commit('c', 'Lee', 400 * day),
+    ];
+    // Git tells its parts and answers when the test lets it.
+    let tell: (part: BlamePart) => void = () => {};
     let answer = (): void => {};
     const answered = new Promise<void>((resolve) => (answer = resolve));
     useGitApi(
       fakeGitApi({
         gitRepo: () => gitOk(repoDetail()),
-        gitBlame: async () => {
+        gitBlame: async (_repo, _path, _rev, onPart) => {
+          tell = (part) => onPart.onmessage(part);
           await answered;
-          const commits = [
-            commit('a', 'Sam', 10 * minute),
-            commit('b', 'Kim', 3 * day),
-            commit('c', 'Lee', 400 * day),
-          ];
           return gitOk({ lines: [0, 0, 1, 1, 2], truncated: false, commits });
         },
       }),
@@ -764,12 +769,20 @@ describe('Diff, Blame and History of a file', () => {
       visible: true,
     });
     const marks = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)];
-    // Every line of the text, the empty one after the last break too, holds a placeholder.
-    await vi.waitFor(() => expect(marks('[data-git-blame-wait]')).toHaveLength(6), { timeout: 10_000 });
+    // The text and the column, as wide as it is with the lines; nothing stands in for them.
+    await vi.waitFor(() => expect(marks('.cm-blameGutter')).toHaveLength(1), { timeout: 10_000 });
+    await settle();
     expect(marks('[data-git-blame-who]')).toEqual([]);
+    expect(marks('.cm-blameGutter .cm-blameMark')).toEqual([]);
+    // The newest change first: its lines, and the others still empty.
+    tell({ commits: [commits[0] as (typeof commits)[number]], runs: [{ line: 0, count: 2, commit: 0 }] });
+    await vi.waitFor(() => expect(marks('[data-git-blame-who]')).toHaveLength(2), { timeout: 10_000 });
+    expect(marks('[data-git-blame-who]').map((m) => m.dataset.gitBlameWho)).toEqual([
+      'a'.repeat(40),
+      'a'.repeat(40),
+    ]);
     answer();
     await vi.waitFor(() => expect(marks('[data-git-blame-who]')).toHaveLength(5), { timeout: 10_000 });
-    expect(marks('[data-git-blame-wait]')).toEqual([]);
     // [step, who, the run's first line under another's bar]: a bar on each line, words on a run's first.
     expect(
       marks('[data-git-blame-who]').map((m) => [
@@ -785,6 +798,91 @@ describe('Diff, Blame and History of a file', () => {
       ['2', null, false, 1],
       ['4', 'Lee', true, 1],
     ]);
+  });
+
+  it('Blame read ahead while the tab shows the text opens at once, and is read once for the file as it is', async () => {
+    const commits = [
+      {
+        id: 'a'.repeat(40),
+        author: { name: 'Sam', email: 'sam@example.invalid' },
+        time: Date.now() - 86_400_000,
+        summary: 'Add the five lines',
+        uncommitted: false,
+      },
+    ];
+    const asked = vi.fn();
+    useGitApi(
+      fakeGitApi({
+        gitRepo: () => gitOk(repoDetail()),
+        gitBlame: async (_repo, path) => {
+          asked(path);
+          return gitOk({ lines: [0, 0, 0, 0, 0], truncated: false, commits });
+        },
+      }),
+    );
+    await git.ensure('p1');
+    const { tab } = await tabOf('src/a.rs');
+    layout.patch(tab.id, { mode: 'edit' });
+    mountOf(FileTab, {
+      get tab() {
+        return current(tab.id);
+      },
+      visible: true,
+    });
+    // In Edit: once the page is idle, the blame is read.
+    await vi.waitFor(() => expect(asked).toHaveBeenCalledTimes(1), { timeout: 10_000 });
+    expect(document.querySelector('[data-git-blame-who]')).toBeNull();
+    // Blame: the lines are there as it opens, and git is not asked again.
+    layout.patch(tab.id, { mode: 'blame' });
+    await vi.waitFor(() => expect(document.querySelectorAll('[data-git-blame-who]')).toHaveLength(5), {
+      timeout: 10_000,
+    });
+    expect(asked).toHaveBeenCalledTimes(1);
+    // Edit and Blame again: the same lines, read once.
+    layout.patch(tab.id, { mode: 'edit' });
+    await settle();
+    layout.patch(tab.id, { mode: 'blame' });
+    await vi.waitFor(() => expect(document.querySelectorAll('[data-git-blame-who]')).toHaveLength(5));
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it('Blame whose read ended with the checkout’s last view for a moment reads again while it shows', async () => {
+    const commits = [
+      {
+        id: 'a'.repeat(40),
+        author: { name: 'Sam', email: 'sam@example.invalid' },
+        time: Date.now() - 86_400_000,
+        summary: 'Add the five lines',
+        uncommitted: false,
+      },
+    ];
+    // The first read ends as the core ends one that nobody looks at any more.
+    const asked = vi.fn();
+    useGitApi(
+      fakeGitApi({
+        gitRepo: () => gitOk(repoDetail()),
+        gitBlame: () => {
+          asked();
+          return asked.mock.calls.length === 1
+            ? gitRefused('cancelled')
+            : gitOk({ lines: [0, 0, 0, 0, 0], truncated: false, commits });
+        },
+      }),
+    );
+    await git.ensure('p1');
+    const { tab } = await tabOf('src/a.rs');
+    layout.patch(tab.id, { mode: 'blame' });
+    mountOf(FileTab, {
+      get tab() {
+        return current(tab.id);
+      },
+      visible: true,
+    });
+    await vi.waitFor(() => expect(document.querySelectorAll('[data-git-blame-who]')).toHaveLength(5), {
+      timeout: 10_000,
+    });
+    expect(asked).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('[data-file-blame-strip]')).toBeNull();
   });
 
   it('History lists the commits without the names of branches, and opens one in the Git tab', async () => {

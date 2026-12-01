@@ -1413,6 +1413,11 @@ export interface TreeRowProps extends Plain {
   status?: FileStatus | null;
   /** The name in the row's own colour: in a list of changes the letter alone says what changed. */
   plain?: boolean;
+  /**
+   * It reaches from one edge of its card to the other, as a list's row in a card does: no corners of
+   * its own (the card rounds it where it meets the card's), what ends it as far in as a list's counts.
+   */
+  flush?: boolean;
   selected?: boolean;
   /** It has the tree's focus, where that is not the document's. */
   focused?: boolean;
@@ -1624,8 +1629,13 @@ export interface DiffRowProps {
   selected?: boolean;
   /** What an action of the view applies to (`aria-current`); it is not drawn. */
   current?: boolean;
-  /** A changed line's text in its syntax colours; without them it is plain. */
+  /** The line's text in its syntax colours; without them it is plain. */
   runs?: readonly DiffRun[] | null;
+  /**
+   * The line is code (its file has a grammar): unchanged, it is in the text's colour as in the editor,
+   * not quiet, also before its colours come.
+   */
+  code?: boolean;
   /** Renders the text of a line (hidden characters shown). */
   text?: Snippet<[string]>;
   onunfold?: () => void;
