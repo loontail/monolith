@@ -57,6 +57,9 @@ pub struct Options {
     pub chat_control_timeout: Option<Duration>,
     /// Chats: register the plugin's Elicitation hook (the app's default unless set).
     pub elicitation_hook: Option<bool>,
+    /// The temporary folder as the system names it rather than by its real path: on macOS behind
+    /// the `/var` link to `/private/var`, while the CLI runs in the real path of its folder.
+    pub temp_as_named: bool,
 }
 
 impl Default for Options {
@@ -72,6 +75,7 @@ impl Default for Options {
             chat_input_wait: None,
             chat_control_timeout: None,
             elicitation_hook: None,
+            temp_as_named: false,
         }
     }
 }
@@ -86,7 +90,7 @@ impl Options {
 
 impl Harness {
     pub async fn new(options: Options) -> Harness {
-        let tmp = if cfg!(windows) {
+        let tmp = if options.temp_as_named || cfg!(windows) {
             tempfile::tempdir().unwrap()
         } else {
             // By its real path, the one fake-claude reports its working folder in and the desktop
