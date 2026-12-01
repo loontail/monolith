@@ -48,9 +48,10 @@ const nativeKind = () => ({ win32: 'pe', darwin: 'macho' })[process.platform] ??
 
 /**
  * True when `path` is not the real native claude. Windows: not an .exe, an app execution alias
- * or link (WindowsApps), a small launcher, or a scoop/bun shim. macOS and Linux: what the path
- * resolves to (the native installer links ~/.local/bin/claude to its versions/ folder) is not a
- * large native executable (npm's JavaScript entry, a shell wrapper).
+ * or link (WindowsApps), a small launcher, a scoop/bun shim, or not a PE image. macOS and
+ * Linux: what the path resolves to (the native installer links ~/.local/bin/claude to its
+ * versions/ folder) is not a large native executable its owner may run (npm's JavaScript entry,
+ * a shell wrapper).
  */
 export function isClaudeLauncher(path) {
   if (windows()) {
@@ -59,7 +60,8 @@ export function isClaudeLauncher(path) {
     if (pathInside(path, join(localAppData(), 'Microsoft', 'WindowsApps'))) return true;
     if (statSync(path).size < MINIMUM_CLAUDE_BYTES) return true;
     const dir = dirname(path);
-    return existsSync(join(dir, 'claude.shim')) || existsSync(join(dir, 'claude.bunx'));
+    if (existsSync(join(dir, 'claude.shim')) || existsSync(join(dir, 'claude.bunx'))) return true;
+    return binaryKind(path) !== 'pe';
   }
   let real;
   try {
@@ -67,14 +69,21 @@ export function isClaudeLauncher(path) {
   } catch {
     return true;
   }
-  if (!isFile(real) || statSync(real).size < MINIMUM_CLAUDE_BYTES) return true;
+  if (!isFile(real)) return true;
+  const stat = statSync(real);
+  if (stat.size < MINIMUM_CLAUDE_BYTES || (stat.mode & 0o100) === 0) return true;
   return binaryKind(real) !== nativeKind();
 }
 
+/** Homebrew's folders of programs on macOS, after the native installer's. */
+const SYSTEM_BIN_DIRS = ['/opt/homebrew/bin', '/usr/local/bin'];
+
 /**
- * The installs of claude in detection order: the child's PATH (Windows: real claude.exe files,
+ * The installs of claude in detection order. Windows: the child's PATH (real claude.exe files,
  * and npm's claude.cmd shims mapped to the package's claude.exe), then the native installer's
- * ~/.local/bin. Shims are listed too; isClaudeLauncher tells them apart.
+ * %USERPROFILE%\.local\bin. macOS and Linux: `claude` in each PATH entry and, for an npm prefix's
+ * `<prefix>/bin`, the package's own binary; then ~/.local/bin; then Homebrew's folders (macOS).
+ * Shims are listed too; isClaudeLauncher tells them apart.
  */
 export function claudeInstallCandidates(env) {
   const result = [];
@@ -99,9 +108,13 @@ export function claudeInstallCandidates(env) {
     if (windows() && isFile(join(dir, 'claude.cmd'))) {
       add(join(dir, 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe'));
     }
+    if (!windows() && basename(dir) === 'bin') {
+      add(join(dirname(dir), 'lib', 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude'));
+    }
   }
   const home = windows() ? env.get('USERPROFILE') : env.get('HOME');
   if (home) add(join(home, '.local', 'bin', claudeFileName()));
+  if (process.platform === 'darwin') for (const dir of SYSTEM_BIN_DIRS) add(join(dir, 'claude'));
   return result;
 }
 

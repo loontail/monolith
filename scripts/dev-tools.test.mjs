@@ -153,8 +153,16 @@ test('launchers and shims are told from the real claude', { skip: windows }, () 
   assert.equal(isClaudeLauncher(small), true, 'too small for the real CLI');
   assert.equal(isClaudeLauncher(join(dir, 'dangling')), true);
 
-  const env = new EnvMap({ PATH: [join(dir, 'npm'), bin].join(':'), HOME: join(dir, 'home') });
-  assert.deepEqual(claudeInstallCandidates(env), [npm, join(bin, 'claude')]);
+  // An npm prefix: its bin/claude is the JavaScript entry, the package holds the native binary.
+  const prefix = join(dir, 'prefix');
+  const packaged = bigNative(join(prefix, 'lib', 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude'));
+  file(join(prefix, 'bin', 'claude'), '#!/usr/bin/env node\n', 0o755);
+  const env = new EnvMap({ PATH: [join(dir, 'npm'), join(prefix, 'bin'), bin].join(':'), HOME: join(dir, 'home') });
+  const mine = claudeInstallCandidates(env).filter((p) => p.startsWith(dir));
+  assert.deepEqual(mine, [npm, join(prefix, 'bin', 'claude'), packaged, join(bin, 'claude')]);
+  assert.equal(isClaudeLauncher(packaged), false);
+  chmodSync(packaged, 0o644);
+  assert.equal(isClaudeLauncher(packaged), true, 'not executable by its owner');
   // An explicit launcher is refused before anything runs.
   assert.throws(() => selectClaudeExecutable({ env, preferred: npm, cwd: dir }), /is a launcher shim/);
   assert.throws(() => selectClaudeExecutable({ env: new EnvMap({ PATH: join(dir, 'nothing'), HOME: join(dir, 'nothing') }), cwd: dir }), /No claude/);
