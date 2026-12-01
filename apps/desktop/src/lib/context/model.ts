@@ -37,8 +37,6 @@ export interface KeyValue {
   mono?: boolean;
   /** Free text (why something failed): it wraps and is never cut; names, paths and commands are. */
   wrap?: boolean;
-  /** Opens what it names (a file). */
-  open?: string;
 }
 
 // ---- Sources ----
@@ -499,11 +497,10 @@ export function skillDetail(item: SkillItem, t: Translate): KeyValue[] {
     offHere: 'ctx.skill.offHere',
     offSettings: 'ctx.skill.offSettings',
   };
+  // Where it comes from stands in its row already. The CLI names the file of a skill that has one,
+  // where it answers on its own stdio (its detail's button opens it); a built-in skill has none.
   const out: KeyValue[] = [{ key: t('ctx.key.state'), value: t(STATE[item.state]) }];
-  if (item.source) out.push({ key: t('ctx.key.from'), value: item.source });
-  // The CLI names the file of a skill that has one, where it answers on its own stdio; a built-in
-  // skill has none.
-  if (item.path) out.push({ key: t('ctx.key.file'), value: item.path, mono: true, open: item.path });
+  if (item.path) out.push({ key: t('ctx.key.file'), value: item.path, mono: true });
   else if (item.builtIn)
     out.push({
       key: t('ctx.key.file'),
@@ -843,7 +840,6 @@ export interface PluginItem extends Row {
    */
   plugin: string | null;
   state: PluginState;
-  version: string | null;
   from: string | null;
   why: string | null;
 }
@@ -898,14 +894,13 @@ export function pluginItems(input: PluginInput, t: Translate): PluginItem[] {
     else if (id !== null && wasOff.has(id) && input.running) state = 'onNext';
     else state = error !== null ? 'failed' : 'loaded';
     const own = info.get(name);
-    const version = own?.version ?? null;
     out.push({
       key: `plugin:${id ?? name}`,
       plugin: id,
       name,
-      source: version,
+      // Its version, as the row's source.
+      source: own?.version ?? null,
       state,
-      version,
       from: marketplace ?? own?.from ?? null,
       why: error === null ? null : (errors.get(error) ?? null),
       mark: state === 'failed' ? 'failed' : state === 'loaded' ? 'done' : 'off',
@@ -935,6 +930,7 @@ export function pluginItems(input: PluginInput, t: Translate): PluginItem[] {
   return out;
 }
 
+/** The key/value lines of a plugin's detail; its version stands in its row. */
 export function pluginDetail(item: PluginItem, t: Translate): KeyValue[] {
   const STATE: Record<PluginState, Parameters<Translate>[0]> = {
     loaded: 'ctx.plugin.loaded',
@@ -947,7 +943,6 @@ export function pluginDetail(item: PluginItem, t: Translate): KeyValue[] {
     { key: t('ctx.key.state'), value: t(STATE[item.state]), tone: item.state === 'failed' ? 'error' : 'fg' },
   ];
   if (item.why) out.push({ key: t('ctx.key.why'), value: item.why, wrap: true });
-  if (item.version) out.push({ key: t('ctx.key.version'), value: item.version });
   if (item.from) out.push({ key: t('ctx.key.from'), value: item.from });
   return out;
 }

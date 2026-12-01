@@ -417,25 +417,20 @@ describe('skills, instructions, agents and plugins (2.1)', () => {
     expect(byName('triage-plus').switchable).toBe(false);
     expect(byName('docs').switchable).toBe(false);
     expect(byName('pdf').switchable).toBe(true);
-    expect(skillDetail(byName('release-notes'), t).map((x) => [x.key, x.value, x.open ?? null])).toEqual([
-      ['State', 'Loaded', null],
-      ['From', 'project', null],
-      [
-        'File',
-        'C:\\src\\atlas\\.claude\\skills\\release-notes\\SKILL.md',
-        'C:\\src\\atlas\\.claude\\skills\\release-notes\\SKILL.md',
-      ],
-      ['List', '0.1k', null],
+    // Where it comes from stands in its row; its file opens with the detail's button.
+    expect(skillDetail(byName('release-notes'), t).map((x) => [x.key, x.value])).toEqual([
+      ['State', 'Loaded'],
+      ['File', 'C:\\src\\atlas\\.claude\\skills\\release-notes\\SKILL.md'],
+      ['List', '0.1k'],
     ]);
     // A built-in skill has no file; one whose file the CLI did not name says nothing of it.
     expect(byName('simplify').builtIn).toBe(true);
     expect(skillDetail(byName('simplify'), t).map((x) => [x.key, x.value])).toEqual([
       ['State', 'Available'],
-      ['From', 'built in'],
       ['File', 'None, built into Claude Code'],
       ['List', '0.1k'],
     ]);
-    expect(skillDetail(byName('pdf'), t).map((x) => x.key)).toEqual(['State', 'From', 'List']);
+    expect(skillDetail(byName('pdf'), t).map((x) => x.key)).toEqual(['State', 'List']);
     expect(skillDetail(byName('zeta'), t)[0]?.value).toBe('Off in this chat');
     expect(skillDetail(byName('deploy'), t)[0]?.value).toBe('Off in settings');
   });

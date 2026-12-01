@@ -109,7 +109,6 @@ export const context = area(['ctx.'], {
   'ctx.key.address': 'Address',
   'ctx.key.variables': 'Variables',
   'ctx.key.headers': 'Headers',
-  'ctx.key.version': 'Version',
   'ctx.key.from': 'From',
   'ctx.key.file': 'File',
   'ctx.key.list': 'List',

@@ -1,6 +1,7 @@
 <script lang="ts">
-  // A skill's detail: its state, where it comes from, its file and what its list entry costs; "Open
-  // SKILL.md" opens the file in an editor tab where Claude Code named it (a built-in skill has none).
+  // A skill's detail: its state, its file and what its list entry costs (where it comes from stands
+  // in its row); "Open SKILL.md" opens the file in an editor tab where Claude Code named it (a
+  // built-in skill has none).
   // "Turn off here" for the skills `skillOverrides` reaches, "Turn on here" for one this chat turned
   // off. A skill goes to the running process at once. The button keeps the focus while the click
   // runs, and the focus goes to the one that takes its place.
@@ -30,7 +31,7 @@
   }
 </script>
 
-<KeyValues rows={skillDetail(item, t)} {onopen} />
+<KeyValues rows={skillDetail(item, t)} />
 {#if item.path || off || canOff}
   <div class="flex items-center gap-2">
     {#if item.path}
