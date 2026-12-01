@@ -1,7 +1,8 @@
 <script lang="ts" generics="V extends string">
   // One of two or three short words, in one control; `sm` is the compact one of a header's row of
   // pills (Unified or Split), as high as they are; `icons` the one of a card's head that shows each
-  // choice by its icon alone (List or Tree), its word in the tooltip.
+  // choice by its icon alone (List or Tree), its word in the tooltip. A segment's radius is the
+  // track's less the padding it stands in.
   import { mergeProps, RadioGroup } from 'bits-ui';
   import { cn } from '$lib/utils';
   import { fromKey, toKey } from './choice';
@@ -59,7 +60,7 @@
               ? 'w-6 justify-center rounded-xs'
               : small
                 ? 'relative hit-area rounded-full px-2 text-caption leading-[18px]'
-                : 'px-[11px] text-label leading-5 [border-radius:5px]',
+                : 'px-[11px] text-label leading-5 rounded-xs',
           )}
         >
           {#if item.leading}{@render item.leading()}{:else if Icon}<Icon

@@ -342,7 +342,7 @@ describe('what the styles define', () => {
     // (the terminal's selection), or the 3D scene's from the model page (src-viewers/model/tones.ts).
     const tones = pages.find((f) => f.path.endsWith('model/tones.ts'))?.text ?? '';
     const read = new Set([
-      ...Object.keys(TOKENS.zinc),
+      ...Object.keys(TOKENS.dark),
       ...[...tones.matchAll(/'([a-z][a-z0-9-]*)'/g)].map((m) => m[1] as string),
     ]);
     expect(
@@ -392,10 +392,13 @@ describe('the focus', () => {
       'ui/Textarea.svelte',
       'ui/Window.svelte',
     ]);
-    // The border of a focused field is the focus colour, a step over its edge, in any of the three
-    // forms; not the text colour, which stands out like a frame.
+    // The border of a focused field is a step over its edge (`edge-focus`), or the focus colour where
+    // the keys moved it, in any of the three forms; not the text colour, which stands out like a frame.
     expect(
-      hits(components, /(?:focus|focus-visible|focus-within):(?:border|ring)-(?!focus(?![\w-]))[a-z][\w-]*/g),
+      hits(
+        components,
+        /(?:focus|focus-visible|focus-within):(?:border|ring)-(?!(?:edge-)?focus(?![\w-]))[a-z][\w-]*/g,
+      ),
     ).toEqual([]);
     expect(hits(components, /:focus\]:(?:border(?:-[trblxy])?|ring)-(?:fg|primary)(?![\w-])/g)).toEqual([]);
   });

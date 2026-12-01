@@ -11,7 +11,7 @@
   };
   /**
    * The numbers are faint, and muted on the tints, where faint is under 4.5:1 on a card
-   * (muted: 6.9:1 in Black, 5.6:1 in Fog). A picked line's cell is filled to the row's edge.
+   * (muted: 7.6:1 in Dusk, 5.6:1 in Fog). A picked line's cell is filled to the row's edge.
    */
   const CELL = 'shrink-0 text-right tabular-nums select-none';
   const NUMBER = {

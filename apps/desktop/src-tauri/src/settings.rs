@@ -27,11 +27,8 @@ macro_rules! setting_keys {
 }
 
 setting_keys! {
-    /// "dark" (the default, shown as Black), "light" (shown as Fog) or "system".
+    /// "dark" (the default, shown as Dusk), "light" (shown as Fog) or "system".
     UiTheme = "ui.theme",
-    /// The palette the dark theme is drawn in (Settings › Appearance): "zinc" (the default),
-    /// "ember", "midnight", "dusk", "pine", "indigo" or "contrast". Fog has one.
-    UiDarkPalette = "ui.darkPalette",
     /// "small", "normal" (the default) or "large": Settings, Appearance, Size.
     UiTextSize = "ui.textSize",
     /// The code font by id: "geistMono" (the default), "cascadiaMono", "cascadiaCode",
@@ -90,7 +87,6 @@ setting_keys! {
 }
 
 pub(crate) const THEMES: [&str; 3] = ["dark", "light", "system"];
-pub(crate) const DARK_PALETTES: [&str; 7] = ["zinc", "ember", "midnight", "dusk", "pine", "indigo", "contrast"];
 pub(crate) const TEXT_SIZES: [&str; 3] = ["small", "normal", "large"];
 const CODE_FONTS: [&str; 6] = ["geistMono", "cascadiaMono", "cascadiaCode", "jetBrainsMono", "firaCode", "consolas"];
 /// What a new chat may start in; bypass is never among them.
@@ -171,7 +167,6 @@ impl SettingKey {
             | SettingKey::NotificationsFinished => Some(false),
             SettingKey::WindowKeepInTray => Some(!dev_instance()),
             SettingKey::UiTheme
-            | SettingKey::UiDarkPalette
             | SettingKey::UiTextSize
             | SettingKey::UiCodeFont
             | SettingKey::UiKeymap
@@ -186,7 +181,6 @@ impl SettingKey {
     pub fn validate(self, value: &Value) -> Result<(), String> {
         match self {
             SettingKey::UiTheme => one_of(value, &THEMES),
-            SettingKey::UiDarkPalette => one_of(value, &DARK_PALETTES),
             SettingKey::UiTextSize => one_of(value, &TEXT_SIZES),
             SettingKey::UiCodeFont => one_of(value, &CODE_FONTS),
             SettingKey::UiKeymap => validate_keymap(value),
@@ -309,6 +303,8 @@ mod tests {
         assert!(serde_json::from_str::<SettingKey>("\"ui.defaultProfile\"").is_err());
         // The UI is English only: the language key is gone.
         assert!(serde_json::from_str::<SettingKey>("\"ui.language\"").is_err());
+        // One dark theme: the key of its palettes is gone, and a value stored under it is never read.
+        assert!(serde_json::from_str::<SettingKey>("\"ui.darkPalette\"").is_err());
     }
 
     #[test]
@@ -336,9 +332,6 @@ mod tests {
         assert!(SettingKey::UiTheme.validate(&Value::from(1)).is_err());
         assert!(SettingKey::UiTheme.validate(&Value::from("Dark")).is_err());
         assert!(SettingKey::UiTheme.validate(&Value::Null).is_err());
-        assert!(SettingKey::UiDarkPalette.validate(&Value::from("ember")).is_ok());
-        assert!(SettingKey::UiDarkPalette.validate(&Value::from("graphite")).is_err());
-        assert!(SettingKey::UiDarkPalette.validate(&Value::from("obsidian")).is_err());
         let size = SettingKey::UiTextSize;
         assert_eq!(serde_json::to_string(&size).unwrap(), "\"ui.textSize\"");
         assert_eq!(size.as_str(), "ui.textSize");

@@ -7,12 +7,7 @@ import { terminalTheme } from '$lib/palette';
 import { applyLook, codeFamily, type LookSettings } from '$lib/theme.svelte';
 import { openTerminal, type OpenTerminal } from './testing';
 
-const NORMAL: LookSettings = {
-  theme: 'dark',
-  darkPalette: 'zinc',
-  textSize: 'normal',
-  codeFont: 'geistMono',
-};
+const NORMAL: LookSettings = { theme: 'dark', textSize: 'normal', codeFont: 'geistMono' };
 const apply = (chosen: Partial<LookSettings>) =>
   applyLook(
     { dataset: {}, style: { setProperty: () => {}, removeProperty: () => '' } } as unknown as HTMLElement,
@@ -36,17 +31,17 @@ const options = () => open.view.term.options;
 describe('a change of the look', () => {
   it('recolours an open terminal and keeps its selection', async () => {
     await open.write('PS one\r\nPS two\r\n');
-    expect(options().theme).toEqual(terminalTheme('zinc'));
+    expect(options().theme).toEqual(terminalTheme('dark'));
     open.view.term.select(3, 1, 3);
     apply({ theme: 'light' });
-    expect(options().theme).toEqual(terminalTheme('fog'));
+    expect(options().theme).toEqual(terminalTheme('light'));
     expect(open.view.term.getSelection()).toBe('two');
     // What xterm.js draws with, not only what it was told.
     const viewport = open.view.host.querySelector<HTMLElement>('.xterm-scrollable-element');
-    expect(viewport?.style.backgroundColor).toBe(terminalTheme('fog').background);
-    // Black's palette too.
-    apply({ darkPalette: 'midnight' });
-    expect(options().theme).toEqual(terminalTheme('midnight'));
+    expect(viewport?.style.backgroundColor).toBe(terminalTheme('light').background);
+    // And back to Dusk.
+    apply({ theme: 'dark' });
+    expect(options().theme).toEqual(terminalTheme('dark'));
   });
 
   it('follows the text size and the code font, and fits again', () => {

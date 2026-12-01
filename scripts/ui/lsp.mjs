@@ -1,5 +1,5 @@
 // Scenes of the language servers in the editor,
-// in Black and in Fog (`-light`), over the dev mocks' world `ref`, where a host in memory runs Rust's
+// in Dusk and in Fog (`-light`), over the dev mocks' world `ref`, where a host in memory runs Rust's
 // server for session.rs: a trusted folder starts it without a question; a server that stops, a folder
 // without trust and a program inside the folder each have their strip; problems and references fill
 // the Files panel's lists.
@@ -19,7 +19,7 @@ const editor = async (page) => {
   await pause(page, 400);
 };
 
-/** The scene in Black and in Fog. */
+/** The scene in Dusk and in Fog. */
 const both = (name, flags, run, sizes) => {
   const at = [FILE, flags].filter(Boolean).join(",");
   return {

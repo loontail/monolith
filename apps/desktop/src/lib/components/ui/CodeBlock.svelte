@@ -13,7 +13,8 @@
 <div class={cn('overflow-hidden rounded-md border border-line surface-card', className)} {...rest}>
   <div class="flex h-[30px] items-center gap-2 pr-0.5 pl-[13px]">
     <span class="min-w-0 flex-1 truncate text-label text-muted">{language ?? ''}</span>
-    <CopyButton text={code} size="sm" tip="left" />
+    <!-- 3 px into the card's 8: 4 round, never more than the 5 that leaves. -->
+    <CopyButton text={code} size="sm" tip="left" class="rounded-xs" />
   </div>
   <pre
     class="overflow-x-auto px-[13px] py-2.5 font-mono text-code text-fg select-text focus-inset"

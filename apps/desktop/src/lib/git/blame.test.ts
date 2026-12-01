@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DAY, HOUR, MONTH, WEEK } from '$lib/age';
 import { contrast, mix, parseHex, TOKENS, type Rgb } from '$lib/palette';
-import { PALETTES } from '$lib/theme.svelte';
+import { DRAWN_THEMES } from '$lib/theme.svelte';
 import type { BlameCommit } from './api';
 import { commitsOf, gitLinesOf, HEAT_STEPS, heatOf, keptLines, nameOf } from './blame';
 const commit = (id: string, name: string, days: number, uncommitted = false): BlameCommit => ({
@@ -59,7 +59,7 @@ describe('Blame of a text (2.7)', () => {
       return Number(share);
     });
     const rgb = (color: string): Rgb => parseHex(color) ?? [0, 0, 0];
-    for (const theme of PALETTES) {
+    for (const theme of DRAWN_THEMES) {
       const t = TOKENS[theme];
       const ground = rgb(t.ground);
       const steps = shares.map((share) => mix(rgb(t.line), rgb(t['blame-heat']), share / 100));

@@ -66,12 +66,14 @@
       {/if}
     </div>
     {#if onclose}
-      <!-- A cross that closes says so itself; one that does something else (Cancel) says what. -->
+      <!-- A cross that closes says so itself; one that does something else (Cancel) says what. It
+           stands 9 px into the card's 12: 3 round. -->
       <IconButton
         label={closeLabel ?? t('ui.close')}
         icon={X}
         size="sm"
         tip={closeLabel ? 'top' : false}
+        corner="2xs"
         class="-my-[5px] -mr-0.5"
         disabled={closeOff}
         onclick={onclose}

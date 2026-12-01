@@ -75,7 +75,7 @@ async function forceStates(page) {
 }
 
 /**
- * Where a control at rest does not draw its edge in `--edge` (calm, about 2.2:1): the frame
+ * Where a control at rest does not draw its edge in `--edge` (calm, about 1.8:1): the frame
  * of a field, a text area or the card that is one, a select's button, a box, a ring, a switch that
  * is off. In both halves; before any state is forced.
  */
@@ -692,13 +692,6 @@ const SCENES = {
   'design:gallery': gallery('', true),
   'design:gallery-small': gallery('text:small', false),
   'design:gallery-large': gallery('text:large', false),
-  // Black's other palettes: every primitive, its edges and what is off in each.
-  ...Object.fromEntries(
-    ['ember', 'midnight', 'dusk', 'pine', 'indigo', 'contrast'].map((palette) => [
-      `design:gallery-${palette}`,
-      gallery(`palette:${palette}`, false),
-    ]),
-  ),
   'design:gallery-125': scaled(1.25),
   'design:gallery-200': scaled(2),
   'design:gallery-motion-off': motionOff,

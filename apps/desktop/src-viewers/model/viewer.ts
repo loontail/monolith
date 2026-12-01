@@ -169,7 +169,7 @@ export class Viewer {
     this.invalidate();
   }
 
-  /** The app's theme, and the scene's colours anew where the dark palette changed with it. */
+  /** The app's theme, and the scene's colours as the page reads them now. */
   theme(theme: Theme, tones?: SceneTones): void {
     this.#theme = theme;
     if (tones) this.#tones = tones;

@@ -21,6 +21,7 @@
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
   --color-edge: var(--edge);
+  --color-edge-focus: var(--edge-focus);
   --color-focus: var(--focus);
   --color-fg: var(--fg);
   --color-nav: var(--fg-nav);
@@ -102,11 +103,18 @@
   --text-code: var(--fs-code);
   --text-code--line-height: var(--lh-code);
 
+  /* What stands inset in a rounded box takes the box's radius less the inset, never more: a 24 px
+     button 4 px into a field of 8 is 4 round, a menu's row of 6 stands 7 px (edge and padding)
+     into its panel of 13. What shares a box's edge shares its radius. */
   --radius-*: initial;
+  --radius-2xs: 3px;
   --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 8px;
   --radius-lg: 12px;
+  /* A menu's or a popover's panel, and a bar that floats over a view: its rows' and controls' 6 and
+     the 7 px they stand in. */
+  --radius-pop: 13px;
   --radius-xl: 14px;
 
   --shadow-*: initial;
@@ -167,7 +175,7 @@
 }
 
 /* A mark drawn as a filled dot. Amber and green are under 3:1 on Fog's surfaces, so there they
-   have an inner edge that is not; in Black the edge is transparent. */
+   have an inner edge that is not; in Dusk the edge is transparent. */
 @utility dot-attention {
   background-color: var(--attention-fill);
   box-shadow: inset 0 0 0 1px var(--edge-attention);
@@ -279,16 +287,11 @@
   }
 }
 
-/* The ground of a filled button that is off (`Button`, `IconButton`): a step off the card's, and in
-   the high-contrast palette a dashed edge too (`--edge-disabled`, clear in the others). Under forced
-   colours its edge is the system's, drawn whole as every button's. */
+/* The ground of a filled button that is off (`Button`, `IconButton`): a step off the card's, with no
+   edge of its own. Under forced colours its edge is the system's, as every button's. */
 @utility disabled-fill {
   background-color: var(--fill-disabled);
-  border-color: var(--edge-disabled);
-  border-style: dashed;
-  @media (forced-colors: active) {
-    border-style: solid;
-  }
+  border-color: transparent;
 }
 
 /* The tint of a control under the pointer or the press, over whatever ground it has. */
@@ -574,6 +577,7 @@ html[data-pane-live] [data-overlay='popover'] {
     --line: CanvasText;
     --line-strong: CanvasText;
     --edge: CanvasText;
+    --edge-focus: CanvasText;
     --focus: CanvasText;
     --fg: CanvasText;
     --fg-nav: CanvasText;

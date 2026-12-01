@@ -52,7 +52,7 @@ const SIZES = {
 
 const LIST = 'ref,open:working,tabs:git=atlas+inbox';
 
-/** A scene in Black and in Fog (`-light`). */
+/** A scene in Dusk and in Fog (`-light`). */
 const both = (name, flags, run = (page) => pause(page, 900)) => ({
   [name]: mock(flags, run),
   [`${name}-light`]: mock(`${flags},theme:light`, run),

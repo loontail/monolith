@@ -24,7 +24,7 @@ A Windows-first desktop cockpit for Claude Code: many chats at once, across proj
 
 **Browser and terminal.** A browser pane (WebView2) in a tab or beside the chat, with browser profiles kept apart, the project's local servers, find, zoom, downloads and site permissions. A terminal panel with one shell per tab.
 
-**The window.** One tab strip for chats, files, Git, browser pages and pages of the app; a side bar of projects and chats; Search (Ctrl+K) over chats, files, commands and settings; rebindable keys; the Black and Fog themes and three text sizes. AI accounts, Git profiles and browser profiles are three separate lists, and none is derived from another.
+**The window.** One tab strip for chats, files, Git, browser pages and pages of the app; a side bar of projects and chats; Search (Ctrl+K) over chats, files, commands and settings; rebindable keys; the Dusk and Fog themes and three text sizes. AI accounts, Git profiles and browser profiles are three separate lists, and none is derived from another.
 
 ## What Monolith never does
 

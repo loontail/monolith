@@ -42,6 +42,8 @@
       pill: { true: 'rounded-full pr-2.5 pl-[3px]' },
       /** A ghost one keeps its look at rest while its menu is open. */
       steady: { true: '', false: '' },
+      /** Inset in a box's corner: the box's radius less the inset. */
+      corner: { '2xs': 'rounded-2xs', xs: 'rounded-xs', sm: 'rounded-sm' },
     },
     compoundVariants: [
       { variant: 'ghost', steady: false, class: 'aria-expanded:bg-hover aria-expanded:text-fg' },
@@ -74,6 +76,7 @@
     full = false,
     pill = false,
     steady = false,
+    corner,
     busy = false,
     why,
     disabled,
@@ -98,7 +101,7 @@
   {disabled}
   aria-keyshortcuts={ariaKeys(keys?.split(' '))}
   {...rest}
-  class={cn(look({ size, variant, full, pill, steady }), className)}
+  class={cn(look({ size, variant, full, pill, steady, corner }), className)}
 >
   {#if Icon}
     {#if busy}{@render spinner(ICON[size])}{:else}<Icon size={ICON[size]} class="shrink-0" />{/if}

@@ -29,8 +29,8 @@ const LINK = {
 const CHIP = { 'account-chip': { h: 26, radius: 13 } };
 const MENU = {
   // The chosen design (item 22, A): 20 px wider than before, for a label column of 76 px.
-  'the account menu': { at: '[data-overlay="menu"]', w: 340, radius: 12, pad: '6px' },
-  'the card of its own account': { at: '[data-account-card]', w: 326, radius: 8, pad: '12px 10px 12px 12px' },
+  'the account menu': { at: '[data-overlay="menu"]', w: 340, radius: 13, pad: '6px' },
+  'the card of its own account': { at: '[data-account-card]', w: 326, radius: 6, pad: '12px 10px 12px 12px' },
   'its avatar': { at: '[data-account-card] [data-identity]', w: 34, h: 34, radius: 17 },
   'a window’s name': { at: '[data-account-limits] > span:first-child', w: 76 },
   'a window’s bar': { at: '[data-account-limits] [role="meter"]', h: 5 },
@@ -122,7 +122,7 @@ const continueIn = (label, wait = 700) => async (page) => {
   await pause(page, wait);
 };
 const openContinue = continueIn('Claude Personal');
-/** A scene of a move, in Black and in Fog. */
+/** A scene of a move, in Dusk and in Fog. */
 const moves = (name, flags, run) =>
   Object.fromEntries(['', ',theme:light'].map((look, i) => [i === 0 ? name : `${name}-light`, mock(`${flags}${look}`, run)]));
 const handOff = async (page) => {
@@ -190,7 +190,7 @@ export const scenes = {
   }),
   ...ref('slink', { run: openLink, sizes: { ...WINDOW, ...LINK } }),
   ...ref('acc', { run: openChip, sizes: { ...CHIP, ...MENU } }),
-  // The card's limits in words (item 22, A), in Black and in Fog. Claude Work at its five hours'
+  // The card's limits in words (item 22, A), in Dusk and in Fog. Claude Work at its five hours'
   // limit: until when, in amber; Claude Personal's row names its week.
   ...moves(
     'acc-limit',

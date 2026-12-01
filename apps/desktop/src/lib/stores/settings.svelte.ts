@@ -10,15 +10,12 @@ import type { ShellKind } from '$lib/ipc/bindings';
 import { EFFORTS, type Effort, type PermissionMode } from '$lib/runtime/types';
 import {
   CODE_FONTS,
-  DARK_PALETTES,
   DEFAULT_CODE_FONT,
-  DEFAULT_DARK_PALETTE,
   DEFAULT_TEXT_SIZE,
   DEFAULT_THEME,
   TEXT_SIZES,
   THEMES,
   type CodeFont,
-  type DarkPalette,
   type TextSize,
   type ThemeSetting,
 } from '$lib/theme.svelte';
@@ -50,7 +47,6 @@ export type KeymapSetting = Record<string, string | null>;
 /** What each setting is. */
 export interface SettingValues {
   'ui.theme': ThemeSetting;
-  'ui.darkPalette': DarkPalette;
   'ui.textSize': TextSize;
   'ui.codeFont': CodeFont;
   'ui.keymap': KeymapSetting;
@@ -100,7 +96,6 @@ const SETTINGS: {
   };
 } = {
   'ui.theme': { unset: DEFAULT_THEME, read: oneOf(THEMES) },
-  'ui.darkPalette': { unset: DEFAULT_DARK_PALETTE, read: oneOf(DARK_PALETTES) },
   'ui.textSize': { unset: DEFAULT_TEXT_SIZE, read: oneOf(TEXT_SIZES) },
   'ui.codeFont': { unset: DEFAULT_CODE_FONT, read: oneOf(CODE_FONTS) },
   'ui.keymap': { unset: {}, read: (value) => record<KeymapSetting>(value) },
@@ -256,9 +251,6 @@ export class SettingsStore {
 
   get theme(): ThemeSetting {
     return this.get('ui.theme');
-  }
-  get darkPalette(): DarkPalette {
-    return this.get('ui.darkPalette');
   }
   get textSize(): TextSize {
     return this.get('ui.textSize');

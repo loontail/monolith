@@ -1,9 +1,7 @@
-//! How the window looks before its page runs: the theme, the dark palette, the
-//! text size and the code font the user chose, read before the window is built, so that it opens
-//! without a flash of the other theme.
+//! How the window looks before its page runs: the theme, the text size and the code font the user
+//! chose, read before the window is built, so that it opens without a flash of the other theme.
 //!
-//! - The window's ground is the theme's (in the dark one, its palette's): what shows before the
-//!   page draws, at an edge that is being
+//! - The window's ground is the theme's: what shows before the page draws, at an edge that is being
 //!   dragged, and while a page that ended is loaded again. Its theme is the user's, or the system's
 //!   with System; the page's colour scheme follows it (Tauri). Both follow the setting and the system
 //!   ([`follow`]).
@@ -21,25 +19,17 @@ use tauri::utils::config::Color;
 use tauri::{AppHandle, Manager, Theme, WebviewWindow};
 
 use crate::ipc::AppState;
-use crate::settings::{DARK_PALETTES, SettingKey, TEXT_SIZES, THEMES, chosen};
+use crate::settings::{SettingKey, TEXT_SIZES, THEMES, chosen};
 use crate::store::StoreHandle;
 use crate::window::MAIN_LABEL;
 
 /// Where the page keeps the look it applied last (`LOOK_KEY` in src/lib/theme.svelte.ts).
 const LOOK_KEY: &str = "monolith.look";
 
-/// The grounds of Fog and of Black in each of its palettes, Zinc first (src/styles/tokens.css
+/// The grounds of Dusk, the dark theme, and of Fog, the light one (src/styles/tokens.css
 /// `--ground`).
+const DUSK: Color = Color(0x26, 0x2a, 0x30, 0xff);
 const FOG: Color = Color(0xf5, 0xf7, 0xf9, 0xff);
-const BLACK: [(&str, Color); 7] = [
-    ("zinc", Color(0x1b, 0x1b, 0x1b, 0xff)),
-    ("ember", Color(0x1d, 0x1b, 0x19, 0xff)),
-    ("midnight", Color(0x0f, 0x15, 0x24, 0xff)),
-    ("dusk", Color(0x26, 0x2a, 0x30, 0xff)),
-    ("pine", Color(0x12, 0x1a, 0x19, 0xff)),
-    ("indigo", Color(0x17, 0x15, 0x1f, 0xff)),
-    ("contrast", Color(0x0b, 0x0b, 0x0c, 0xff)),
-];
 
 /// The family each code font means, in the order of src/lib/theme.svelte.ts.
 const FAMILIES: [(&str, &str); 6] = [
@@ -66,10 +56,10 @@ fn font_stack(id: &str) -> String {
     stack.join(", ")
 }
 
-fn ground(theme: Theme, palette: &str) -> Color {
+fn ground(theme: Theme) -> Color {
     match theme {
         Theme::Light => FOG,
-        _ => BLACK.iter().find(|(known, _)| *known == palette).unwrap_or(&BLACK[0]).1,
+        _ => DUSK,
     }
 }
 
@@ -78,7 +68,6 @@ fn ground(theme: Theme, palette: &str) -> Color {
 pub struct Look {
     /// "dark", "light" or "system".
     theme: String,
-    dark_palette: String,
     text_size: String,
     code_font: String,
 }
@@ -91,7 +80,6 @@ impl Look {
         let or = |key, default: &str| chosen(store, key).unwrap_or_else(|| default.to_string());
         Look {
             theme: or(SettingKey::UiTheme, "dark"),
-            dark_palette: or(SettingKey::UiDarkPalette, "zinc"),
             text_size: or(SettingKey::UiTextSize, "normal"),
             code_font: or(SettingKey::UiCodeFont, "geistMono"),
         }
@@ -102,21 +90,16 @@ impl Look {
         let hex = |c: Color| format!("#{:02x}{:02x}{:02x}", c.0, c.1, c.2);
         let fonts: serde_json::Map<String, serde_json::Value> =
             FAMILIES.iter().map(|(id, _)| ((*id).to_string(), font_stack(id).into())).collect();
-        let mut grounds: serde_json::Map<String, serde_json::Value> =
-            BLACK.iter().map(|(palette, c)| ((*palette).to_string(), hex(*c).into())).collect();
-        grounds.insert("fog".into(), hex(FOG).into());
         let args = serde_json::json!({
             "chosen": {
                 "theme": self.theme,
-                "darkPalette": self.dark_palette,
                 "textSize": self.text_size,
                 "codeFont": self.code_font,
             },
             "themes": THEMES,
-            "darkPalettes": DARK_PALETTES,
             "textSizes": TEXT_SIZES,
             "fonts": fonts,
-            "grounds": grounds,
+            "grounds": { "dark": hex(DUSK), "light": hex(FOG) },
             "key": LOOK_KEY,
         });
         format!("({})({args});", SCRIPT.trim_end())
@@ -133,7 +116,7 @@ impl Look {
 
     /// The ground under the system's theme.
     pub fn ground(&self, system: Theme) -> Color {
-        ground(self.theme().unwrap_or(system), &self.dark_palette)
+        ground(self.theme().unwrap_or(system))
     }
 
     /// Gives the window and its page their theme, and both the ground of that theme.
@@ -177,55 +160,35 @@ mod tests {
 
     #[test]
     fn the_script_carries_the_choice_and_nothing_else() {
-        let look = Look::read(&store(&[
-            ("ui.theme", "light"),
-            ("ui.darkPalette", "pine"),
-            ("ui.textSize", "large"),
-            ("ui.codeFont", "consolas"),
-        ]));
+        let look = Look::read(&store(&[("ui.theme", "light"), ("ui.textSize", "large"), ("ui.codeFont", "consolas")]));
         let script = look.script();
         // The template, called with one object of JSON.
         let call = script.strip_prefix(&format!("({})(", SCRIPT.trim_end())).unwrap();
         let args: Value = serde_json::from_str(call.strip_suffix(");").unwrap()).unwrap();
         assert_eq!(
             args["chosen"],
-            serde_json::json!({ "theme": "light", "darkPalette": "pine", "textSize": "large", "codeFont": "consolas" })
+            serde_json::json!({ "theme": "light", "textSize": "large", "codeFont": "consolas" })
         );
         assert_eq!(args["themes"], serde_json::json!(["dark", "light", "system"]));
-        assert_eq!(
-            args["darkPalettes"],
-            serde_json::json!(["zinc", "ember", "midnight", "dusk", "pine", "indigo", "contrast"])
-        );
         assert_eq!(args["textSizes"], serde_json::json!(["small", "normal", "large"]));
         assert_eq!(
             args["fonts"]["consolas"],
             "Consolas, 'Geist Mono Variable', 'Cascadia Mono', ui-monospace, monospace"
         );
-        assert_eq!(args["grounds"]["zinc"], "#1b1b1b");
-        assert_eq!(args["grounds"]["pine"], "#121a19");
-        assert_eq!(args["grounds"]["fog"], "#f5f7f9");
+        // A ground for each theme.
+        assert_eq!(args["grounds"], serde_json::json!({ "dark": "#262a30", "light": "#f5f7f9" }));
         assert_eq!(args["key"], LOOK_KEY);
-        assert_eq!(args.as_object().unwrap().len(), 7);
+        assert_eq!(args.as_object().unwrap().len(), 6);
         // Every code font the script may take from the page is one a setting may hold.
         let fonts = args["fonts"].as_object().unwrap();
         assert_eq!(fonts.len(), FAMILIES.len());
         for id in fonts.keys() {
             assert!(SettingKey::UiCodeFont.validate(&Value::from(id.as_str())).is_ok(), "{id}");
         }
-        for (list, key) in [
-            (&args["themes"], SettingKey::UiTheme),
-            (&args["darkPalettes"], SettingKey::UiDarkPalette),
-            (&args["textSizes"], SettingKey::UiTextSize),
-        ] {
+        for (list, key) in [(&args["themes"], SettingKey::UiTheme), (&args["textSizes"], SettingKey::UiTextSize)] {
             for value in list.as_array().unwrap() {
                 assert!(key.validate(value).is_ok(), "{value}");
             }
-        }
-        // A ground for every palette the script may take, and for Fog.
-        let grounds = args["grounds"].as_object().unwrap();
-        assert_eq!(grounds.len(), DARK_PALETTES.len() + 1);
-        for palette in DARK_PALETTES {
-            assert!(grounds.contains_key(palette), "{palette}");
         }
         // Not in the viewer frames.
         assert!(SCRIPT.contains("if (window.top !== window) return;"));
@@ -235,25 +198,9 @@ mod tests {
     #[test]
     fn a_stored_value_nobody_chose_reads_as_the_default() {
         let default = Look::read(&store(&[]));
-        assert_eq!(
-            default,
-            Look {
-                theme: "dark".into(),
-                dark_palette: "zinc".into(),
-                text_size: "normal".into(),
-                code_font: "geistMono".into()
-            }
-        );
+        assert_eq!(default, Look { theme: "dark".into(), text_size: "normal".into(), code_font: "geistMono".into() });
         let bad = "'); alert(1); ('";
-        assert_eq!(
-            Look::read(&store(&[
-                ("ui.theme", bad),
-                ("ui.darkPalette", bad),
-                ("ui.textSize", bad),
-                ("ui.codeFont", bad)
-            ])),
-            default
-        );
+        assert_eq!(Look::read(&store(&[("ui.theme", bad), ("ui.textSize", bad), ("ui.codeFont", bad)])), default);
         let number = StoreHandle::memory(false);
         number.setting_set("ui.theme", &Value::from(7)).unwrap();
         assert_eq!(Look::read(&number), default);
@@ -266,18 +213,17 @@ mod tests {
         assert_eq!(theme("light"), Some(Theme::Light));
         assert_eq!(theme("system"), None);
         let ground = |chosen: &str, system| Look::read(&store(&[("ui.theme", chosen)])).ground(system);
-        let zinc = BLACK[0].1;
         for system in [Theme::Dark, Theme::Light] {
-            assert_eq!(ground("dark", system), zinc);
+            assert_eq!(ground("dark", system), DUSK);
             assert_eq!(ground("light", system), FOG);
         }
-        assert_eq!((ground("system", Theme::Dark), ground("system", Theme::Light)), (zinc, FOG));
-        // The dark ground is the palette's; Fog has one.
-        let midnight = |theme: &str| {
-            Look::read(&store(&[("ui.theme", theme), ("ui.darkPalette", "midnight")])).ground(Theme::Dark)
-        };
-        assert_eq!(midnight("dark"), Color(0x0f, 0x15, 0x24, 0xff));
-        assert_eq!(midnight("light"), FOG);
+        assert_eq!((ground("system", Theme::Dark), ground("system", Theme::Light)), (DUSK, FOG));
+        // A palette the dark theme was drawn in before is never read: the dark theme is Dusk.
+        for palette in ["zinc", "graphite", "ember", "midnight", "contrast"] {
+            let look = Look::read(&store(&[("ui.theme", "dark"), ("ui.darkPalette", palette)]));
+            assert_eq!(look.ground(Theme::Light), DUSK, "{palette}");
+            assert!(!look.script().contains(palette), "{palette}");
+        }
     }
 
     /// The page reads its look from what the script put on the root element, so both spell it alike.
@@ -296,7 +242,6 @@ mod tests {
         assert!(theme.contains(&format!("const FALLBACKS = [{}, 'ui-monospace', 'monospace'];", fallbacks.join(", "))));
         for default in [
             "DEFAULT_THEME: ThemeSetting = 'dark'",
-            "DEFAULT_DARK_PALETTE: DarkPalette = 'zinc'",
             "DEFAULT_TEXT_SIZE: TextSize = 'normal'",
             "DEFAULT_CODE_FONT: CodeFont = 'geistMono'",
         ] {
@@ -310,12 +255,10 @@ mod tests {
             u32::from_str_radix(&value[..6], 16).unwrap()
         };
         let hex = |c: Color| u32::from(c.0) << 16 | u32::from(c.1) << 8 | u32::from(c.2);
-        assert_eq!(ground("[data-theme='dark'] {"), hex(BLACK[0].1));
-        for (palette, color) in &BLACK[1..] {
-            assert_eq!(ground(&format!("[data-theme='dark'][data-palette='{palette}'] {{")), hex(*color), "{palette}");
-        }
-        assert_eq!(BLACK.map(|(palette, _)| palette), DARK_PALETTES);
+        assert_eq!(ground("[data-theme='dark'] {"), hex(DUSK));
         assert_eq!(ground("[data-theme='light'] {"), hex(FOG));
+        // One dark theme: no other set of colours for it.
+        assert!(!tokens.contains("data-palette"));
         // Nothing in the page's own source decides it, and the page takes the script's ground away.
         let html = ui("app.html");
         assert!(!html.contains("data-theme") && !html.contains("color-scheme"));

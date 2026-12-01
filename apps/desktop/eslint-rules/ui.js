@@ -64,7 +64,7 @@ const uiTokens = {
       alpha: '"{{name}}": a colour at a share of its own; use a named token (a soft ground: --*-soft).',
       old: '"{{name}}" is a name from before the redesign (design-system.md 5.9 has the new one).',
       size: '"{{name}}": use a named text size (text-caption to text-hero, text-code).',
-      radius: '"{{name}}": use rounded-xs, -sm, -md, -lg, -xl or -full.',
+      radius: '"{{name}}": use rounded-2xs, -xs, -sm, -md, -lg, -pop, -xl or -full.',
       layer: '"{{name}}": use a named layer (z-sticky to z-tip).',
       motion: '"{{name}}": transitions take their time and ease from the theme.',
       shadow: '"{{name}}": only shadow-pop and shadow-window exist.',

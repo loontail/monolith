@@ -9,7 +9,7 @@ import { tv } from '../tv';
  * by the pointer, the focused pick is not lit yet.
  */
 export const menuPanel =
-  'z-pop min-w-[200px] overflow-x-hidden overflow-y-auto rounded-lg border border-line-strong surface-card p-1.5 text-base text-fg shadow-pop outline-hidden select-none [--field:var(--ground)] [&[data-quiet]_[data-highlighted]]:bg-transparent data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98]';
+  'z-pop min-w-[200px] overflow-x-hidden overflow-y-auto rounded-pop border border-line-strong surface-card p-1.5 text-base text-fg shadow-pop outline-hidden select-none [--field:var(--ground)] [&[data-quiet]_[data-highlighted]]:bg-transparent data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98]';
 
 /**
  * 2 px between a row and the row before it: a lit row and the one beside it never touch. Every kind

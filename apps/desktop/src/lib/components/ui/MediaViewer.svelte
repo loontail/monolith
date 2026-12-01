@@ -332,10 +332,12 @@
             data-media-beside
           >
             <Dialog.Title class="sr-only">{label}</Dialog.Title>
+            <!-- What floats over the picture is round as a popover (13): its buttons stand 5 px in,
+                 the strip's pictures 7, and keep their 6. -->
             <div class="flex min-w-0 items-center gap-3 p-3" data-media-beside>
               <div class="flex min-w-0 flex-1" data-media-beside>
                 <p
-                  class="flex h-[36px] min-w-0 items-center gap-2.5 rounded-md border border-line-strong surface-card px-3"
+                  class="flex h-[36px] min-w-0 items-center gap-2.5 rounded-pop border border-line-strong surface-card px-3"
                 >
                   <span class="min-w-0 truncate" data-media-label>{item?.label ?? ''}</span>
                   {#if several}
@@ -346,7 +348,7 @@
                 </p>
               </div>
               <div
-                class="flex shrink-0 items-center gap-0.5 rounded-md border border-line-strong surface-card p-1"
+                class="flex shrink-0 items-center gap-0.5 rounded-pop border border-line-strong surface-card p-1"
                 role="toolbar"
                 aria-label={t('ui.media.zoom')}
               >
@@ -386,7 +388,7 @@
                 />
               </div>
               <div
-                class="flex shrink-0 items-center gap-0.5 rounded-md border border-line-strong surface-card p-1"
+                class="flex shrink-0 items-center gap-0.5 rounded-pop border border-line-strong surface-card p-1"
                 data-media-actions
               >
                 {@render actions?.()}
@@ -483,7 +485,7 @@
               <div class="flex min-w-0 justify-center px-3 pb-3" data-media-beside>
                 <div
                   bind:this={strip}
-                  class="flex max-w-full gap-1.5 overflow-x-auto rounded-md border border-line-strong surface-card p-1.5"
+                  class="flex max-w-full gap-1.5 overflow-x-auto rounded-pop border border-line-strong surface-card p-1.5"
                   role="list"
                   aria-label={t('ui.media.all')}
                   {@attach watchStrip}

@@ -141,7 +141,8 @@
 <Menu.Root kind="pick" bind:open={() => open, show}>
   <Menu.Trigger disabled={off}>
     {#snippet child({ props })}
-      <!-- At rest under its open menu, as drawn; "Choose a Git profile" is never cut. -->
+      <!-- At rest under its open menu, as drawn; "Choose a Git profile" is never cut. In the foot of
+           the commit's card (its anchor) it stands 5 px into the card's 8: 3 round. -->
       <Button
         {...props}
         bind:ref={chip}
@@ -149,6 +150,7 @@
         size="sm"
         chevron
         steady
+        corner={anchor ? '2xs' : undefined}
         class={face.kind === 'none' ? 'max-w-[200px]' : 'max-w-[170px]'}
         disabled={off}
         aria-label={face.kind === 'none' || face.kind === 'unknown'

@@ -421,11 +421,13 @@
 {#snippet row()}
   <FilePick accept={ACCEPT} multiple onpick={(picked) => void attach(picked)}>
     {#snippet children({ open })}
+      <!-- In the card of New chat it stands 9 px into the card's 14: 4 round. -->
       <IconButton
         size="sm"
         label={t('composer.attach')}
         icon={Paperclip}
         {disabled}
+        corner={card ? 'xs' : undefined}
         tip="top"
         onclick={open}
         data-attach
@@ -455,7 +457,9 @@
       bind:this={field}
       class={cn(
         'relative min-w-0 rounded-xl border border-edge surface-card transition-colors',
-        dragging ? 'border-dashed veil-hover' : 'has-[textarea:focus]:border-focus',
+        dragging
+          ? 'border-dashed veil-hover'
+          : 'has-[textarea:focus]:border-edge-focus keys:has-[textarea:focus]:border-focus',
       )}
       data-composer
       data-composer-card
@@ -481,7 +485,9 @@
         'relative flex min-w-0 items-end gap-1 rounded-xl border border-edge surface-card p-[7px] transition-colors',
         // A drag: the edge dashed, also while the box has the focus, the hover tint, and "Drop to
         // attach" in place of what the field holds.
-        dragging ? 'border-dashed veil-hover' : 'focus-within:border-focus',
+        dragging
+          ? 'border-dashed veil-hover'
+          : 'focus-within:border-edge-focus keys:focus-within:border-focus',
       )}
       data-composer
       data-measure="composer-field"

@@ -32,7 +32,7 @@
   {...tipProps({ text: label, keys })}
   {...mergeProps(rest, { onclick: toggle })}
   class={cn(
-    'relative hit-area inline-grid h-[22px] w-6 shrink-0 place-items-center rounded-sm border border-transparent font-mono text-code leading-none transition-colors select-none before:content-[attr(data-sign)]',
+    'relative hit-area inline-grid h-[22px] w-6 shrink-0 place-items-center rounded-xs border border-transparent font-mono text-code leading-none transition-colors select-none before:content-[attr(data-sign)]',
     pressed
       ? 'bg-selected text-fg forced-colors:border-[Highlight]'
       : 'text-muted over:bg-hover over:text-fg down:veil-pressed',

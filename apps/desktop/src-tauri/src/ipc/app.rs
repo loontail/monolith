@@ -99,7 +99,7 @@ pub async fn settings_set(
         SettingKey::ChatThinkingSummaries | SettingKey::ChatChecklist => {
             settings::hand_to_chats(&rt.store, &rt.adapter);
         }
-        SettingKey::UiTheme | SettingKey::UiDarkPalette => crate::look::follow(&app),
+        SettingKey::UiTheme => crate::look::follow(&app),
         SettingKey::WindowKeepInTray => crate::tray::follow_setting(&app, &rt),
         SettingKey::NotificationsNeedsYou => crate::notifications::draw(&app),
         _ => {}

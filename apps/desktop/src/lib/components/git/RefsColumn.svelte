@@ -364,7 +364,7 @@
       {#if filter.trim() !== ''}
         <div class="mt-2 rounded-md border border-line surface-card p-1">
           <Pressable
-            class="flex w-full items-center gap-2 rounded-sm px-2 py-1 text-left text-row over:bg-hover"
+            class="flex w-full items-center gap-2 rounded-2xs px-2 py-1 text-left text-row over:bg-hover"
             onclick={searchCommits}
             data-find-search-commits
           >

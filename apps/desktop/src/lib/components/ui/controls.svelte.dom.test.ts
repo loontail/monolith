@@ -11,6 +11,7 @@ import {
   Field,
   FieldToggle,
   FilePick,
+  FolderField,
   fullText,
   IconButton,
   Input,
@@ -287,6 +288,23 @@ describe('buttons', () => {
     expect(classes(IconButton, icon)).toEqual(['aria-expanded:text-fg', 'aria-expanded:bg-hover']);
     // The bar's More is in the text colour while open (`active`), without a ground.
     expect(classes(IconButton, { ...icon, steady: true, active: true })).toEqual(['aria-expanded:text-fg']);
+  });
+
+  it('one in a box’s corner takes the box’s radius less its inset, and no other', () => {
+    const radii = (component: unknown, props: Record<string, unknown>) =>
+      [...one(show(component, props), 'button').classList].filter((c) => c.startsWith('rounded-'));
+    const label = { children: words('Choose…'), variant: 'ghost', size: 'sm' };
+    expect(radii(Button, label)).toEqual(['rounded-md']);
+    expect(radii(Button, { ...label, corner: 'xs' })).toEqual(['rounded-xs']);
+    const icon = { label: 'Clear', icon: Plus, size: 'xs' };
+    expect(radii(IconButton, icon)).toEqual(['rounded-sm']);
+    expect(radii(IconButton, { ...icon, corner: '2xs' })).toEqual(['rounded-2xs']);
+    // In a field of 8, 4 px from its edge: 4. A search field's cross, 5 px in: 3.
+    const rounded = (el: Element) => [...el.classList].filter((c) => c.startsWith('rounded-'));
+    const folder = show(FolderField, { label: 'In', path: 'C:\\src', choose: 'Choose…', onchoose: () => {} });
+    expect(rounded(one(folder, '[data-folder-choose]'))).toEqual(['rounded-xs']);
+    const search = show(SearchField, { placeholder: 'Find', value: 'size' });
+    expect(rounded(one(search, 'button[aria-label="Clear"]'))).toEqual(['rounded-2xs']);
   });
 
   it('a panel button says what its mark says', () => {

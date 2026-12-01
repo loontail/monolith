@@ -52,7 +52,7 @@
   <Input size="xs" class="w-[160px]" aria-label="Tiny" value="resize.rs" data-measure="input-xs" />
   <!-- A bare field is a strip's: the strip shows its focus. -->
   <div
-    class="flex h-[30px] w-[180px] items-center rounded-md border border-line px-2.5 focus-within:border-focus"
+    class="flex h-[30px] w-[180px] items-center rounded-md border border-line px-2.5 focus-within:border-edge-focus keys:focus-within:border-focus"
   >
     <Input bare aria-label="Bare" placeholder="Find in page" />
   </div>
@@ -85,7 +85,7 @@
   <SearchField class="w-[160px]" placeholder="Off" value="resize" disabled />
   <SearchField class="w-[160px]" placeholder="Read" value="resize" readonly />
   <span
-    class="grid w-[300px] rounded-lg border border-line-strong p-1.5 surface-card [--field:var(--ground)]"
+    class="grid w-[300px] rounded-pop border border-line-strong p-1.5 surface-card [--field:var(--ground)]"
   >
     <SearchField size="pop" placeholder="Find a file" value="" data-measure="search-pop" />
   </span>
@@ -105,7 +105,8 @@
   </SearchField>
 </Row>
 <Row name="toggles">
-  <span class="flex items-center gap-1 rounded-md border border-line-strong p-1 surface-card">
+  <!-- As they stand in a field: 4 px into its 8. -->
+  <span class="flex items-center gap-1 rounded-md border border-line-strong p-[3px] surface-card">
     {#each [false, true] as pressed (pressed)}
       <FieldToggle label="Match case" text="Aa" {pressed} onchange={() => undefined} />
       {#each ['hover', 'hover active', 'focus-visible'] as force (force)}
@@ -128,7 +129,7 @@
   </span>
   <!-- A bare field's edge and focus are its card's. -->
   <span
-    class="grid w-[300px] rounded-md border border-edge px-3.5 py-[11px] surface-card transition-colors focus-within:border-focus"
+    class="grid w-[300px] rounded-md border border-edge px-3.5 py-[11px] surface-card transition-colors focus-within:border-edge-focus keys:focus-within:border-focus"
   >
     <Textarea bare bind:value={message} minHeight={70} maxHeight={120} aria-label="Message" />
   </span>

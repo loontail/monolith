@@ -7,7 +7,7 @@ import { readNames } from './names.mjs';
 import { checkFit, checkSizes, GALLERY_SIZES, LAYER_SIZES } from './sizes.mjs';
 
 const SECTION = {
-  dark: 'Black: Menus, popovers and dialogs',
+  dark: 'Dusk: Menus, popovers and dialogs',
   light: 'Fog: Menus, popovers and dialogs',
 };
 const pause = (page, ms = 250) => page.waitForTimeout(ms);
@@ -419,7 +419,7 @@ async function walkDialogs(page, opener) {
 
 /** Unfolding a diff takes its button away, not the focus. */
 async function walkDiff(page) {
-  const diff = page.locator('section[aria-label="Black: Bars, code and diffs"] [aria-label="cut"]');
+  const diff = page.locator('section[aria-label="Dusk: Bars, code and diffs"] [aria-label="cut"]');
   await diff.getByRole('button', { name: 'Show all' }).focus();
   await page.keyboard.press('Enter');
   await pause(page, 120);
@@ -512,7 +512,7 @@ async function longestTask(page, run) {
 /** 400 rows of a diff open and scroll without a frame over 16 ms. The best of some tries: the machine has other work. */
 async function longDiff(page, tools) {
   await openLayers(page, tools);
-  const section = page.locator('section[aria-label="Black: Bars, code and diffs"]');
+  const section = page.locator('section[aria-label="Dusk: Bars, code and diffs"]');
   const opener = section.locator('[data-open-long]');
   await opener.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await pause(page, 500);

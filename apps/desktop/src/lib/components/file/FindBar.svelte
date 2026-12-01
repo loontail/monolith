@@ -125,9 +125,10 @@
   let why = $derived(buffer.doc.writable ? undefined : t('file.readOnly'));
 </script>
 
+<!-- Over the text as a popover (13 round): its fields and buttons stand 7 px in and keep their 6. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (its keys are those of what stands in it) -->
 <div
-  class="absolute top-2 right-[18px] z-sticky grid w-[360px] max-w-[calc(100%-36px)] gap-1.5 rounded-md border border-line-strong surface-card p-1.5"
+  class="absolute top-2 right-[18px] z-sticky grid w-[360px] max-w-[calc(100%-36px)] gap-1.5 rounded-pop border border-line-strong surface-card p-1.5"
   role="search"
   aria-label={t('file.find.label')}
   {onkeydown}
@@ -212,6 +213,7 @@
       <Button
         size="sm"
         variant="quiet"
+        corner="sm"
         {why}
         onclick={() => {
           if (buffer.view) replaceOne(buffer.view, findWords);
@@ -222,6 +224,7 @@
       <Button
         size="sm"
         variant="quiet"
+        corner="sm"
         {why}
         onclick={() => {
           if (buffer.view) replaceAll(buffer.view, findWords);

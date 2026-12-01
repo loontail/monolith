@@ -275,10 +275,7 @@
           <Tab tab={head} active={head.id === layout.active.id} stop={head.id === stop} />
           {#if docs.length > 0}
             <!-- The head, then what the project has open. -->
-            <span
-              class="mx-1.5 h-5 w-px shrink-0 self-center bg-line-strong"
-              aria-hidden="true"
-              data-tab-divider
+            <span class="mx-1.5 h-5 w-px shrink-0 self-center bg-line" aria-hidden="true" data-tab-divider
             ></span>
             <div
               bind:this={list}

@@ -40,7 +40,7 @@ const TOOLBAR = {
 };
 const COLUMNS = {
   'git-refs': { w: 228, h: 800 },
-  'git-ref': { w: 197, h: 28, radius: 6 },
+  'git-ref': { w: 197, h: 28, radius: 3 },
   'git-commits': { w: 364, h: 800 },
 };
 // Each column pads its own content: the rows and the head have none of their own.
@@ -252,7 +252,7 @@ export const scenes = {
       await pause(page, 400);
     }),
     sizes: {
-      'the menu of repositories': { at: '[data-overlay="menu"]', w: 340, radius: 12, pad: '6px' },
+      'the menu of repositories': { at: '[data-overlay="menu"]', w: 340, radius: 13, pad: '6px' },
       'a row of one line': {
         at: '[role="menuitemradio"]:not(:has(.text-label))',
         w: 326,
@@ -275,7 +275,7 @@ export const scenes = {
     }),
     sizes: {
       ...TOOLBAR,
-      'the menu of repositories': { at: '[data-overlay="menu"]', w: 340, radius: 12, pad: '6px' },
+      'the menu of repositories': { at: '[data-overlay="menu"]', w: 340, radius: 13, pad: '6px' },
     },
   }),
   ...ref('gitr', {

@@ -1,7 +1,7 @@
 <script lang="ts">
   // A folder that is picked, not typed: its label over one field that shows the path, cut on the left
   // where it says least, with the button that opens the system's picker inside it at the right; what
-  // the folder makes, under it.
+  // the folder makes, under it. The button stands 4 px into the field's 8: 4 round.
   import { cn } from '$lib/utils';
   import Button from './Button.svelte';
   import { CornerDownRight, Folder } from './icons';
@@ -41,7 +41,8 @@
     <Button
       variant="ghost"
       size="sm"
-      class="h-6 rounded-sm"
+      corner="xs"
+      class="h-6"
       {disabled}
       aria-describedby="{uid}-path"
       onclick={onchoose}

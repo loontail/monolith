@@ -1,7 +1,7 @@
 // Scenes of a file's Preview: one per row of the
-// viewers' table, in Black and in Fog (`-light`), over the dev mocks' `previews` world. Each opens its
+// viewers' table, in Dusk and in Fog (`-light`), over the dev mocks' `previews` world. Each opens its
 // file from a code span of the chat's answer, waits for its viewer, and measures the floating bar where
-// the viewer has one: 40 high, radius 12, 16 px over the bottom of the viewer. The viewer frames
+// the viewer has one: 40 high, radius 13, 16 px over the bottom of the viewer. The viewer frames
 // (PDF, EPUB chapters, static HTML, 3D) need the core's viewer origin, so here they show their
 // states. The player plays the mocks' own video and tune from data addresses. An HTML file previews
 // without the browser only where the engine shows no pages (`browser-off`). A file no viewer reads
@@ -11,12 +11,12 @@
 
 import { findInChat, mock, pause, same } from './lib.mjs';
 
-/** The floating bar of a viewer (DS: radius 12, 40 high, padding 0 6). */
+/** The floating bar of a viewer (radius 13 as a popover's, 40 high, padding 0 6). */
 const BAR = {
   'the viewer bar': {
     at: '[data-file-preview] [data-viewer-bar]',
     h: 40,
-    radius: 12,
+    radius: 13,
     pad: '0px 6px',
   },
 };
@@ -120,7 +120,7 @@ const preview = async (page) => {
   if ((await chip.count()) > 0 && (await chip.getAttribute('aria-selected')) !== 'true') await chip.click();
 };
 
-/** The scene in Black and in Fog; `more` adds flags of the mocks. */
+/** The scene in Dusk and in Fog; `more` adds flags of the mocks. */
 const both = (name, run, sizes, more = '') => {
   const at = ['demo,previews,open:m1', more].filter(Boolean).join(',');
   return {

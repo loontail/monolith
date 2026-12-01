@@ -195,12 +195,13 @@ export const editorTheme = EditorView.theme({
     boxShadow: 'var(--depth-pop)',
   },
   '.cm-tooltip .cm-tooltip-section:not(:first-child)': { borderTopColor: 'var(--line)' },
-  // The list stands inside its panel and a lit row is rounded, as a menu's: 4 px in and 4 px round
-  // under the panel's 8, and 2 px from the next, so a lit row never touches the one beside it.
+  // The list stands inside its panel and a lit row is rounded, as a menu's: 5 px in (the panel's edge
+  // and padding) and 3 round under the panel's 8, and 2 px from the next, so a lit row never touches
+  // the one beside it.
   '.cm-tooltip.cm-tooltip-autocomplete > ul': { padding: '4px' },
   '.cm-tooltip.cm-tooltip-autocomplete > ul > li': {
     padding: '2px 8px',
-    borderRadius: '4px',
+    borderRadius: '3px',
     fontFamily: 'var(--font-mono)',
     cursor: 'default',
   },
@@ -254,7 +255,8 @@ export const editorTheme = EditorView.theme({
     padding: '2px 6px',
     fontSize: SMALL,
   },
-  '.cm-textfield:focus': { borderColor: 'var(--focus)', outline: 'none' },
+  '.cm-textfield:focus': { borderColor: 'var(--edge-focus)', outline: 'none' },
+  ':root[data-keys] & .cm-textfield:focus': { borderColor: 'var(--focus)' },
   '.cm-button, .cm-button:active': {
     backgroundImage: 'none',
     backgroundColor: 'var(--selected)',

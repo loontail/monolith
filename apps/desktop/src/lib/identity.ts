@@ -1,5 +1,5 @@
 // Who is who: the colours, letters and signs of accounts, Git and browser profiles, authors and
-// hosts. They are data, not theme: the same colour in Black and Fog, never the only carrier (a
+// hosts. They are data, not theme: the same colour in Dusk and Fog, never the only carrier (a
 // letter and a name stand beside them), and away from the colours of states. Only #rrggbb ever
 // reaches a style.
 
@@ -321,11 +321,11 @@ export function identityMark(color: string): IdentityMark {
     underWhite(lightness, -0.08, chroma * 0.92, hue - 6),
   ];
   const ring = [fromOklch(lightness + 0.08, chroma, hue + 25), fromOklch(lightness - 0.04, chroma, hue - 6)];
-  // Over Zinc's card in the dark theme: the tint and its initials are opaque, so they read alike in
-  // every dark palette.
+  // Over the theme's card: the tint and its initials are opaque, so they read alike on every ground
+  // of the theme.
   const inside = (theme: Theme) => {
     const { tint, ink, toward } = INSIDE[theme];
-    const ground = shown(mix(parseHex(TOKENS[theme === 'dark' ? 'zinc' : 'fog'].card) ?? BLACK, rgb, tint));
+    const ground = shown(mix(parseHex(TOKENS[theme].card) ?? BLACK, rgb, tint));
     return { ground: toHex(ground), ink: toHex(inkOver(rgb, toward, ink, ground)) };
   };
   const [from, mid, to] = fill.map(toHex) as [string, string, string];
@@ -395,7 +395,7 @@ export interface IdentityPicture {
 
 /** The hues of the states (amber, green, red): no tone of a picture goes near them. */
 const STATE_HUES = (['attention-fill', 'ok-fill', 'error-fill'] as const).map(
-  (token) => toOklch(parseHex(TOKENS.zinc[token]) ?? BLACK)[2],
+  (token) => toOklch(parseHex(TOKENS.dark[token]) ?? BLACK)[2],
 );
 
 /** Degrees between two hues. */

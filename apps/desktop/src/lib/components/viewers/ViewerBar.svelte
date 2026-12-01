@@ -1,6 +1,6 @@
 <script lang="ts">
   // A viewer's one floating bar: bottom centre, 16 px over the bottom of the
-  // viewer, 40 high, radius 12, `card` with a `lineStrong` border and the popover shadow, padding
+  // viewer, 40 high, radius 13, `card` with a `lineStrong` border and the popover shadow, padding
   // 0 6, small icon buttons and short values. It never fades (nothing hides itself), but over a
   // video in full screen, while it plays and the pointer rests (`away`). It lies over the viewer
   // frames (z-bar over their host). Its parent is `relative`; scrolling viewers end with 72 px of
@@ -49,7 +49,8 @@
     tabindex="-1"
     aria-label={label}
     class={cn(
-      'flex h-10 max-w-full min-w-0 items-center gap-0.5 rounded-lg border border-line-strong surface-card px-1.5 shadow-pop',
+      // Over the view as a popover: its controls of 26 stand 7 px into its 13 and are 6 round.
+      'flex h-10 max-w-full min-w-0 items-center gap-0.5 rounded-pop border border-line-strong surface-card px-1.5 shadow-pop',
       // A bar of a set width is made to fit it: its line's time shows over it.
       width === undefined && 'overflow-x-auto',
       !away && 'pointer-events-auto',

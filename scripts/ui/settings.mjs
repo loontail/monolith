@@ -11,11 +11,12 @@ const WINDOW = {
   "settings-window": { w: 1040, h: 720, radius: 14 },
   "settings-nav-row": { w: 195, h: 30, radius: 6, pad: "0px 10px" },
   "the settings menu": { at: "[data-settings] > div:first-child", w: 216 },
+  // 10 px into the window's 14: 4 round.
   "the close button": {
     at: '[data-settings] button[aria-label^="Close"]',
     w: 30,
     h: 30,
-    radius: 6,
+    radius: 4,
   },
 };
 const ROWS = {
@@ -365,41 +366,36 @@ export const scenes = {
     await pause(page, 250);
   }),
   "settings-font-gone": at("appearance", ",font-gone"),
-  // Black's palette: a picture of each, Zinc chosen at first; a pick applies at once, and the Black
-  // tile is drawn in it.
-  "settings-palette": at("appearance", "", async (page, { shot } = {}) => {
-    const row = page.locator('[data-setting-row="palette"]');
-    await expectThat(
-      page,
-      "seven, Zinc chosen",
-      () => {
-        const radios = [
-          ...document.querySelectorAll('[data-setting-row="palette"] [role="radio"]'),
-        ];
-        const names = radios.map((r) => r.textContent.trim()).join(",");
-        const chosen = radios.find((r) => r.getAttribute("aria-checked") === "true");
-        return (
-          (names === "Zinc,Ember,Midnight,Dusk,Pine,Indigo,Contrast" &&
-            chosen?.textContent.trim() === "Zinc") ||
-          `${names}; ${chosen?.textContent}`
-        );
-      },
-    );
-    await row.getByRole("radio", { name: "Midnight" }).click();
+  // One dark theme: the tiles are Dusk, Fog and System (Fog chosen here), and nothing picks colours
+  // for the dark one; Dusk applies with its own ground.
+  "settings-themes": at("appearance", ",theme:light", async (page) => {
+    await expectThat(page, "Dusk, Fog and System, Fog chosen", () => {
+      const radios = [
+        ...document.querySelectorAll('[data-setting-row="theme"] [role="radio"]'),
+      ];
+      const names = radios.map((r) => r.textContent.trim()).join(",");
+      const chosen = radios.find((r) => r.getAttribute("aria-checked") === "true");
+      const palette = document.querySelector('[data-setting-row="palette"]');
+      return (
+        (names === "Dusk,Fog,System" &&
+          chosen?.textContent.trim() === "Fog" &&
+          palette === null) ||
+        `${names}; ${chosen?.textContent}; ${palette ? "a palette row" : ""}`
+      );
+    });
+    await page.getByRole("radio", { name: "Dusk" }).click();
     await pause(page, 250);
     await expectThat(
       page,
-      "the palette applies",
+      "Dusk applies",
       () =>
-        (document.documentElement.dataset.palette === "midnight" &&
+        (document.documentElement.dataset.theme === "dark" &&
+          document.documentElement.dataset.palette === undefined &&
           getComputedStyle(document.documentElement)
             .getPropertyValue("--ground")
-            .trim() === "#0f1524") ||
+            .trim() === "#262a30") ||
         JSON.stringify(document.documentElement.dataset),
     );
-    await shot?.("settings-palette-midnight");
-    await row.getByRole("radio", { name: "Zinc" }).click();
-    await pause(page, 250);
   }),
   "settings-look": at("appearance", "", async (page) => {
     // Each applies at once, with the arrows too.

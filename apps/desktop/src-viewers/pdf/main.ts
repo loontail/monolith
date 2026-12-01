@@ -22,7 +22,6 @@ import {
   listen,
   send,
   type Command,
-  type DarkPalette,
   type DocError,
   type FindResult,
   type Theme,
@@ -125,9 +124,8 @@ function report(): void {
   });
 }
 
-function setTheme(theme: Theme, palette: DarkPalette): void {
+function setTheme(theme: Theme): void {
   document.documentElement.dataset.theme = theme;
-  document.documentElement.dataset.palette = palette;
 }
 
 async function close(): Promise<void> {
@@ -146,7 +144,7 @@ async function open(m: Extract<ToFrame, { type: 'open' }>): Promise<void> {
   doc = m.doc;
   const mine = doc;
   pendingState = m.state;
-  setTheme(m.theme, m.palette);
+  setTheme(m.theme);
   send({ v: 1, type: 'received', doc, bytes: m.data?.byteLength ?? 0 });
   send({ v: 1, type: 'status', doc, status: 'loading', error: null });
   const options = {
@@ -347,7 +345,7 @@ listen('pdf', (m) => {
       if (m.doc === doc && answerPassword) answerPassword(m.password);
       return;
     case 'theme':
-      setTheme(m.theme, m.palette);
+      setTheme(m.theme);
       return;
     case 'reset':
       doc = 0;

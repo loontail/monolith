@@ -81,7 +81,7 @@
             {...mergeProps(props, rest)}
             aria-label={label}
             class={cn(
-              'flex h-[min(720px,calc(100vh-48px))] w-[min(1040px,calc(100vw-48px))] overflow-hidden rounded-xl border border-line-strong surface-ground text-base text-fg shadow-window outline-none',
+              'flex h-[min(720px,calc(100vh-48px))] w-[min(1040px,calc(100vw-48px))] overflow-hidden rounded-xl border border-line surface-ground text-base text-fg shadow-window outline-none',
               className,
             )}
           >
@@ -99,11 +99,12 @@
               <div class="flex min-h-0 flex-1 flex-col">{@render children()}</div>
               <!-- The last stop of the Tab key, above the page. -->
               <div class="order-first flex h-12 shrink-0 items-center justify-end px-3">
-                <!-- A cross that closes says so itself: no tooltip. -->
+                <!-- A cross that closes says so itself: no tooltip. 10 px into the window's 14: 4 round. -->
                 <IconButton
                   label={closeLabel ?? t('ui.close')}
                   icon={X}
                   tip={false}
+                  corner="xs"
                   onclick={() => onclose('button')}
                 />
               </div>

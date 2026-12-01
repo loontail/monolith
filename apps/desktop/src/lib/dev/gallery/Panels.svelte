@@ -98,9 +98,9 @@
             <span class="text-muted">Command</span><span class="mono">node server.js, 3 arguments</span>
             <span class="text-muted">Variables</span><span class="mono">TRACKER_TOKEN, TRACKER_URL</span>
           </div>
-          <div class="border-t border-line-strong">
+          <div class="border-t border-line">
             {#each [['search_issues', 'reads', '2 × 0.4 s'], ['create_issue', 'writes', ''], ['comment', 'writes', '']] as [tool, what, time] (tool)}
-              <div class="flex min-h-7 items-center gap-2.5 border-b border-line-strong">
+              <div class="flex min-h-7 items-center gap-2.5 border-b border-line">
                 <span class="mono min-w-0 flex-1 truncate">{tool}</span>
                 <span class={what === 'writes' ? 'text-attention' : 'text-muted'}>{what}</span>
                 <span class="w-16 text-right text-muted tabular-nums">{time}</span>
@@ -246,7 +246,7 @@
             <Textarea bind:value={message} bare minHeight={70} aria-label="Message" />
           </div>
           <div class="flex items-center gap-1 py-[5px] pr-[13px] pl-1">
-            <Button variant="ghost" size="sm" chevron>
+            <Button variant="ghost" size="sm" chevron class="rounded-2xs">
               {#snippet leading()}<ProfileRing initials="Pe" color={RINGS[0]} size={20} />{/snippet}
               Personal
             </Button>

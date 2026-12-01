@@ -71,11 +71,13 @@
       {/snippet}
     </Popover.Trigger>
     {#if set && onclear}
+      <!-- 3 px into the chip's 6: 3 round. -->
       <IconButton
         label={t('git.find.drop', { what: label })}
         icon={X}
         size="xs"
         iconSize={12}
+        corner="2xs"
         class="ml-0.5"
         onclick={onclear}
         data-find-chip-clear
@@ -96,7 +98,7 @@
     color: var(--fg);
   }
   .chip.is-open {
-    border-color: var(--focus);
+    border-color: var(--edge-focus);
     color: var(--fg);
   }
   @media (forced-colors: active) {

@@ -218,7 +218,7 @@
     class="w-full"
     bind:value={theme}
     items={[
-      { value: 'dark', label: 'Black', preview: black },
+      { value: 'dark', label: 'Dusk', preview: dusk },
       { value: 'light', label: 'Fog', preview: fog },
       { value: 'system', label: 'System', preview: system },
     ]}
@@ -286,7 +286,7 @@
 {#snippet gitlab()}<HostLogo kind="gitlab" />{/snippet}
 {#snippet bitbucket()}<HostLogo kind="bitbucket" />{/snippet}
 
-{#snippet black()}
+{#snippet dusk()}
   <span class="flex h-full" data-theme="dark">
     <span class="w-[30%] border-r border-line surface-side"></span><span class="flex-1 surface-ground"></span>
   </span>
@@ -298,7 +298,7 @@
 {/snippet}
 {#snippet system()}
   <span class="relative block h-full overflow-hidden">
-    {@render black()}
+    {@render dusk()}
     <span class="slant absolute inset-0 surface-ground" data-theme="light"></span>
   </span>
 {/snippet}

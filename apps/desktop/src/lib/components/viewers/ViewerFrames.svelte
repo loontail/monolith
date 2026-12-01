@@ -29,11 +29,10 @@
     previewTabs.sweep(open);
   });
 
-  // The app's theme and dark palette reach every frame.
+  // The app's theme reaches every frame.
   $effect(() => {
     const theme = look.theme;
-    const palette = look.darkPalette;
-    untrack(() => frames.theme({ theme, palette }));
+    untrack(() => frames.theme({ theme }));
   });
 </script>
 

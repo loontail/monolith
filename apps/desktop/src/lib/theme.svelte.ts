@@ -1,32 +1,20 @@
-// How the app looks: the theme (Black or Fog), Black's palette, the text size and the code font.
+// How the app looks: the theme (Dusk or Fog), the text size and the code font.
 // The settings store holds what the user chose;
 // `applyLook` puts it on <html>, where styles/tokens.css reads it, and into `look`, which is
 // what is applied now: xterm.js, CodeMirror and the viewer frames follow it.
 
 import { untrack } from 'svelte';
 
-export type ThemeSetting = 'dark' | 'light' | 'system'; // stored; shown as Black, Fog, System
+export type ThemeSetting = 'dark' | 'light' | 'system'; // stored; shown as Dusk, Fog, System
+/** The theme drawn: Dusk, the dark one, or Fog, the light one. */
 export type Theme = 'dark' | 'light';
-/** The colours Black is drawn in; Fog has one set. */
-export type DarkPalette = 'zinc' | 'ember' | 'midnight' | 'dusk' | 'pine' | 'indigo' | 'contrast';
-/** The colours in use: Fog's in the light theme, the chosen palette's in the dark one. */
-export type Palette = DarkPalette | 'fog';
 export type TextSize = 'small' | 'normal' | 'large';
 export type CodeFont =
   'geistMono' | 'cascadiaMono' | 'cascadiaCode' | 'jetBrainsMono' | 'firaCode' | 'consolas';
 
 export const THEMES: readonly ThemeSetting[] = ['dark', 'light', 'system'];
-export const DARK_PALETTES: readonly DarkPalette[] = [
-  'zinc',
-  'ember',
-  'midnight',
-  'dusk',
-  'pine',
-  'indigo',
-  'contrast',
-];
-/** Every set of colours: the dark palettes, then Fog. */
-export const PALETTES: readonly Palette[] = [...DARK_PALETTES, 'fog'];
+/** Both themes as they are drawn, each with its own colours (styles/tokens.css, lib/palette.ts). */
+export const DRAWN_THEMES: readonly Theme[] = ['dark', 'light'];
 export const TEXT_SIZES: readonly TextSize[] = ['small', 'normal', 'large'];
 export const CODE_FONTS: readonly CodeFont[] = [
   'geistMono',
@@ -38,14 +26,12 @@ export const CODE_FONTS: readonly CodeFont[] = [
 ];
 
 export const DEFAULT_THEME: ThemeSetting = 'dark';
-export const DEFAULT_DARK_PALETTE: DarkPalette = 'zinc';
 export const DEFAULT_TEXT_SIZE: TextSize = 'normal';
 export const DEFAULT_CODE_FONT: CodeFont = 'geistMono';
 
 /** The look the user chose. */
 export interface LookSettings {
   theme: ThemeSetting;
-  darkPalette: DarkPalette;
   textSize: TextSize;
   codeFont: CodeFont;
 }
@@ -53,11 +39,6 @@ export interface LookSettings {
 export function effectiveTheme(setting: ThemeSetting, prefersDark: boolean): Theme {
   if (setting === 'system') return prefersDark ? 'dark' : 'light';
   return setting;
-}
-
-/** The colours a theme is drawn in: Fog's, or the dark palette's. */
-export function paletteOf({ theme, darkPalette }: { theme: Theme; darkPalette: DarkPalette }): Palette {
-  return theme === 'light' ? 'fog' : darkPalette;
 }
 
 /** The family each id means; a stored value is never a family name. Geist Mono ships with the app. */
@@ -121,7 +102,6 @@ export function installedFonts(width: ((family: string) => number) | null = canv
 /** The look that is applied, for everything that cannot read a CSS variable. */
 export class Look {
   theme = $state<Theme>('dark');
-  darkPalette = $state<DarkPalette>(DEFAULT_DARK_PALETTE);
   textSize = $state<TextSize>('normal');
   codeFont = $state<CodeFont>('geistMono');
 
@@ -129,7 +109,6 @@ export class Look {
   constructor(root: HTMLElement | null) {
     if (!root) return;
     if (root.dataset.theme === 'light') this.theme = 'light';
-    this.darkPalette = DARK_PALETTES.find((p) => p === root.dataset.palette) ?? DEFAULT_DARK_PALETTE;
     this.textSize = TEXT_SIZES.find((size) => size === root.dataset.textSize) ?? 'normal';
     const family = root.style.getPropertyValue('--code-font').trim();
     this.codeFont = CODE_FONTS.find((font) => codeFamily(font) === family) ?? 'geistMono';
@@ -143,10 +122,9 @@ export const look = new Look(typeof document === 'undefined' ? null : document.d
  * follow it with `onLook` (a terminal, an editor, a document's frame): the effect that builds
  * such a view must not build it anew when the look changes.
  */
-export function lookNow(): Readonly<Pick<Look, 'theme' | 'darkPalette' | 'textSize' | 'codeFont'>> {
+export function lookNow(): Readonly<Pick<Look, 'theme' | 'textSize' | 'codeFont'>> {
   return untrack(() => ({
     theme: look.theme,
-    darkPalette: look.darkPalette,
     textSize: look.textSize,
     codeFont: look.codeFont,
   }));
@@ -176,30 +154,21 @@ export const LOOK_KEY = 'monolith.look';
  * effect that calls this depends on the settings and the system's theme only.
  */
 export function applyLook(root: HTMLElement, chosen: LookSettings, prefersDark: boolean): void {
-  const { theme: setting, darkPalette, textSize, codeFont } = chosen;
+  const { theme: setting, textSize, codeFont } = chosen;
   const theme = effectiveTheme(setting, prefersDark);
   root.dataset.theme = theme;
-  // Read with the dark theme only, so it stays while Fog is on.
-  root.dataset.palette = darkPalette;
   root.dataset.textSize = textSize;
   root.style.setProperty('--code-font', codeFamily(codeFont));
   // The ground the window started with (src-tauri/src/look.rs): from here on the stylesheet's.
   root.style.removeProperty('background-color');
   try {
-    sessionStorage.setItem(LOOK_KEY, JSON.stringify({ theme: setting, darkPalette, textSize, codeFont }));
+    sessionStorage.setItem(LOOK_KEY, JSON.stringify({ theme: setting, textSize, codeFont }));
   } catch {
     // No storage: a page loaded again starts in the look of the window's start.
   }
   untrack(() => {
-    if (
-      look.theme === theme &&
-      look.darkPalette === darkPalette &&
-      look.textSize === textSize &&
-      look.codeFont === codeFont
-    )
-      return;
+    if (look.theme === theme && look.textSize === textSize && look.codeFont === codeFont) return;
     look.theme = theme;
-    look.darkPalette = darkPalette;
     look.textSize = textSize;
     look.codeFont = codeFont;
     for (const listener of [...listeners]) listener();

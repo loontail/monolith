@@ -66,12 +66,18 @@ export const scenes = {
     await noRing(page, 'a window’s Show all after a click');
   }),
 
-  // The composer's border with the focus is the focus colour, not the text colour.
+  // The composer's border with the focus of a click is a step over its edge, the focus colour where
+  // the keys brought the focus back; never the text colour.
   'look-composer': checked('look-composer', CHAT, async (page) => {
+    const border = () => page.locator('[data-composer]').evaluate((el) => getComputedStyle(el).borderTopColor);
     await chatBox(page).click();
     await pause(page, 200);
-    const border = await page.locator('[data-composer]').evaluate((el) => getComputedStyle(el).borderTopColor);
-    same('the composer’s border with the focus', border, await token(page, 'focus', '[data-composer]'));
+    same('the composer’s border after a click', await border(), await token(page, 'edge-focus', '[data-composer]'));
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await pause(page, 200);
+    same('the focus is back in the composer', await chatBox(page).evaluate((el) => el === document.activeElement), true);
+    same('its border from the keys', await border(), await token(page, 'focus', '[data-composer]'));
   }),
 
   // A row of the Files tree clicked shows no ring; the arrows show a quiet one.

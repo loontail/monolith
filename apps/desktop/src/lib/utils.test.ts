@@ -34,15 +34,21 @@ describe('cn', () => {
     expect(cn('z-pop', 'z-tip')).toBe('z-tip');
     expect(cn('shadow-pop', 'shadow-none')).toBe('shadow-none');
     expect(cn('rounded-md', 'rounded-xs')).toBe('rounded-xs');
+    expect(cn('rounded-lg', 'rounded-pop')).toBe('rounded-pop');
+    expect(cn('rounded-pop', 'rounded-2xs')).toBe('rounded-2xs');
     expect(cn('p-2', false, undefined, 'p-4')).toBe('p-4');
   });
 });
 
 describe('the merge configuration', () => {
-  it('knows every text size and shadow of the theme', () => {
+  it('knows every text size, shadow and radius of the theme', () => {
     const known = twMergeExtension.extend.theme;
     expect([...known.text, 'base'].sort()).toEqual(names('text').sort());
     expect([...known.shadow].sort()).toEqual(names('shadow').sort());
+    // What is not a T-shirt size has to be named.
+    expect([...known.radius].sort()).toEqual(
+      names('radius').filter((n) => !/^\d*(?:xs|sm|md|lg|xl)$/.test(n)),
+    );
   });
 
   it('knows every surface, dot and layer', () => {
