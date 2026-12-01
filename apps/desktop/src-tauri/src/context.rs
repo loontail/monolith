@@ -151,7 +151,8 @@ mod tests {
 
     impl Fixture {
         fn new() -> Fixture {
-            let tmp = tempfile::tempdir().unwrap();
+            // By its real path, as a project's folder is kept and the CLI reports its files.
+            let tmp = crate::git::tests::tempdir();
             let paths = Paths { root: tmp.path().join("home") };
             let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::sqlite_in_memory().unwrap()));
             let profile = Profile {
@@ -197,8 +198,13 @@ mod tests {
             self.rt.db().unwrap().append_event(&mut e).unwrap();
         }
 
+        /// `rel`, written with `\`, in the test's folder: one component per part.
+        fn at(&self, rel: &str) -> PathBuf {
+            self.tmp.path().join(rel.split('\\').collect::<PathBuf>())
+        }
+
         fn file(&self, rel: &str) -> PathBuf {
-            let path = self.tmp.path().join(rel);
+            let path = self.at(rel);
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(&path, "text").unwrap();
             path
@@ -219,8 +225,8 @@ mod tests {
         assert_eq!(f.open(&project).unwrap_err(), "notReported");
         let parent = f.file("CLAUDE.md");
         let skill = f.file(r"atlas\.claude\skills\notes\SKILL.md");
-        let gone = f.tmp.path().join(r"atlas\rules\gone.md");
-        let gone_outside = f.tmp.path().join("gone.md");
+        let gone = f.at(r"atlas\rules\gone.md");
+        let gone_outside = f.at("gone.md");
         let shown = |p: &Path| p.display().to_string();
         f.report(json!({
             "memoryFiles": [{ "path": shown(&project) }, { "path": shown(&parent) }, { "path": shown(&gone) },
@@ -285,7 +291,7 @@ mod tests {
     fn a_linked_folder_of_the_account_opens_nothing() {
         let f = Fixture::new();
         let secret = f.file(r"home\db\monolith.sqlite");
-        let skills = f.tmp.path().join(r"home\profiles\ab12cd34\claude\skills");
+        let skills = f.at(r"home\profiles\ab12cd34\claude\skills");
         let made = std::process::Command::new("cmd")
             .args(["/d", "/c", "mklink", "/J"])
             .arg(&skills)

@@ -350,6 +350,24 @@ impl Runtime {
         Runtime::for_tests_with(paths, store, Arc::new(adapter))
     }
 
+    /// A CLI in `dir` that the adapter's file checks take and that is never started (unit tests
+    /// whose command runner plays it): this system's program name, a native image's first bytes,
+    /// executable where that matters.
+    #[cfg(test)]
+    pub fn stand_in_cli(dir: &Path) -> PathBuf {
+        use monolith_adapter_claude::detect::EXE_NAME;
+        let magic: &[u8] = if cfg!(windows) {
+            b"MZ"
+        } else if cfg!(target_os = "macos") {
+            &[0xcf, 0xfa, 0xed, 0xfe]
+        } else {
+            b"\x7fELF"
+        };
+        let exe = dir.join(EXE_NAME);
+        crate::git::tests::write_program_bytes(&exe, &[magic, b": a test stands in for it"].concat());
+        exe
+    }
+
     /// A runtime over `paths`, `store` and an adapter of the test's own (unit tests).
     #[cfg(test)]
     pub fn for_tests_with(paths: &Paths, store: Arc<StoreHandle>, adapter: Arc<ClaudeAdapter>) -> Arc<Runtime> {

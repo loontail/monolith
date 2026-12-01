@@ -405,11 +405,13 @@ mod tests {
             path: std::path::PathBuf::from(path),
             repo: None,
         };
-        store.upsert_project(&project("b", r"D:\b")).unwrap();
-        store.upsert_project(&project("a", r"C:\a")).unwrap();
+        // The same folder with a trailing separator, on Windows with `/` for `\`.
+        let (b, a, b_again) = if cfg!(windows) { (r"D:\b", r"C:\a", "D:/b/") } else { ("/d/b", "/c/a", "/d/b/") };
+        store.upsert_project(&project("b", b)).unwrap();
+        store.upsert_project(&project("a", a)).unwrap();
         assert_eq!(store.list_projects().unwrap().iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["a", "b"]);
-        assert!(matches!(store.upsert_project(&project("c", "D:/b/")), Err(StoreError::Invalid(_))));
-        assert_eq!(store.find_project_by_path(Path::new("D:/b/")).unwrap().map(|p| p.id), Some(ProjectId::new("b")));
+        assert!(matches!(store.upsert_project(&project("c", b_again)), Err(StoreError::Invalid(_))));
+        assert_eq!(store.find_project_by_path(Path::new(b_again)).unwrap().map(|p| p.id), Some(ProjectId::new("b")));
         store.delete_project(&ProjectId::new("b")).unwrap();
         assert_eq!(store.get_project(&ProjectId::new("b")).unwrap(), None);
         assert_eq!(store.get_project(&ProjectId::new("a")).unwrap().map(|p| p.id), Some(ProjectId::new("a")));

@@ -631,11 +631,16 @@ mod tests {
     }
 
     /// A Marksman on this PC, in `dir`, switched on. It stays up until its input closes: it is
-    /// `findstr server`, which reads stdin for a pattern.
+    /// `findstr server` on Windows and `grep server` elsewhere, which read stdin for a pattern.
     fn marksman_in(w: &World, dir: &Path) {
         std::fs::create_dir_all(dir).unwrap();
-        let windows = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-        std::fs::copy(Path::new(&windows).join("System32").join("findstr.exe"), dir.join("marksman.exe")).unwrap();
+        let (program, name) = if cfg!(windows) {
+            let windows = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+            (Path::new(&windows).join("System32").join("findstr.exe"), "marksman.exe")
+        } else {
+            (PathBuf::from("/usr/bin/grep"), "marksman")
+        };
+        std::fs::copy(program, dir.join(name)).unwrap();
         PATH.set(dir.to_path_buf());
         w.lsp.manager.set_on(&UserClick::clicked("test"), "markdown", true, &test_env()).unwrap();
     }
@@ -780,27 +785,33 @@ mod tests {
 
     #[test]
     fn project_local_compares_by_components() {
-        let root = Path::new(r"C:\work\proj");
+        // A fixture's Windows path as this system writes it: `C:\work` is `/work` elsewhere.
+        let native = |path: &str| {
+            if cfg!(windows) { PathBuf::from(path) } else { PathBuf::from(path[2..].replace('\\', "/")) }
+        };
+        let root = &native(r"C:\work\proj");
         let mut l = ServerLaunch {
             server: "x".into(),
             name: "x".into(),
-            program: PathBuf::from(r"C:\tools\server.exe"),
+            program: native(r"C:\tools\server.exe"),
             args: vec!["--stdio".into()],
             env_additions: vec![],
             version: None,
             source: monolith_lsp_manager::launch::LaunchSource::Found,
         };
         assert!(!project_local(&l, root));
-        l.program = PathBuf::from(r"c:\WORK\Proj\node_modules\.bin\x.exe");
+        l.program = native(r"c:\WORK\Proj\node_modules\.bin\x.exe");
         assert!(project_local(&l, root));
-        l.program = PathBuf::from(r"\\?\C:\work\proj\x.exe");
-        assert!(project_local(&l, root));
-        l.program = PathBuf::from(r"C:\work\proj\..\other\x.exe");
+        if cfg!(windows) {
+            l.program = PathBuf::from(r"\\?\C:\work\proj\x.exe");
+            assert!(project_local(&l, root));
+        }
+        l.program = native(r"C:\work\proj\..\other\x.exe");
         assert!(!project_local(&l, root));
-        l.program = PathBuf::from(r"C:\work\project2\x.exe");
+        l.program = native(r"C:\work\project2\x.exe");
         assert!(!project_local(&l, root));
-        l.program = PathBuf::from(r"C:\node\node.exe");
-        l.args = vec![r"C:\work\proj\node_modules\ts\cli.js".into(), "--stdio".into()];
+        l.program = native(r"C:\node\node.exe");
+        l.args = vec![native(r"C:\work\proj\node_modules\ts\cli.js").display().to_string(), "--stdio".into()];
         assert!(project_local(&l, root));
     }
 

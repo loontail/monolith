@@ -407,20 +407,25 @@ mod tests {
         ]
     }
 
-    fn root() -> &'static Path {
-        Path::new(r"C:\src\atlas")
+    /// A fixture's Windows path as this system writes it: `C:\src\atlas` is `/src/atlas` elsewhere.
+    fn native(path: &str) -> String {
+        if cfg!(windows) { path.to_string() } else { path.strip_prefix("C:").unwrap_or(path).replace('\\', "/") }
+    }
+
+    fn root() -> PathBuf {
+        PathBuf::from(native(r"C:\src\atlas"))
     }
 
     #[test]
     fn goal_done_and_next_come_from_the_events() {
         let mut events = vec![prompt("Fix the flaky migration test. It fails on CI every third run.\nMore lines.")];
-        events.extend(write("t1", "Edit", r"C:\src\atlas\db\migrate.rs"));
-        events.extend(write("t2", "Write", r"C:\src\atlas\db\tests\migrate.rs"));
-        events.extend(write("t3", "Write", r"C:\Users\someone\.ssh\config"));
-        events.extend(write("t4", "Read", r"C:\src\atlas\README.md"));
+        events.extend(write("t1", "Edit", &native(r"C:\src\atlas\db\migrate.rs")));
+        events.extend(write("t2", "Write", &native(r"C:\src\atlas\db\tests\migrate.rs")));
+        events.extend(write("t3", "Write", &native(r"C:\Users\someone\.ssh\config")));
+        events.extend(write("t4", "Read", &native(r"C:\src\atlas\README.md")));
         events.push(done("The race was in the lock.\n\nHere is the code:\n```rust\nfn x() {}\n```"));
         events.push(prompt("Now update the docs"));
-        let facts = Facts::read(&events, root());
+        let facts = Facts::read(&events, &root());
         assert_eq!(facts.files, ["db/migrate.rs", "db/tests/migrate.rs"], "only written files inside the project");
         let text = facts.summary(None, Some("monolith/fix-migration"));
         assert_eq!(
@@ -433,7 +438,7 @@ mod tests {
         // Answered, the latest request is part of the goal.
         let mut answered = events.clone();
         answered.push(done("Updated."));
-        let text = Facts::read(&answered, root()).summary(None, None);
+        let text = Facts::read(&answered, &root()).summary(None, None);
         assert_eq!(
             text,
             "Goal: Fix the flaky migration test. Last asked: Now update the docs. \
@@ -455,7 +460,7 @@ mod tests {
             ),
             done("Found it."),
         ];
-        let text = Facts::read(&events, root()).summary(Some("Fix flaky migration"), None);
+        let text = Facts::read(&events, &root()).summary(Some("Fix flaky migration"), None);
         assert_eq!(
             text,
             "Goal: Fix flaky migration. Done: Find the race. Found it. Next: Add a test; Update the docs."
@@ -470,7 +475,7 @@ mod tests {
             done(&format!("{long}\n\nsecond paragraph")),
             prompt(&long),
         ];
-        let text = Facts::read(&events, root()).summary(None, Some("main\u{0007}"));
+        let text = Facts::read(&events, &root()).summary(None, Some("main\u{0007}"));
         assert!(text.chars().count() <= MAX_SUMMARY + "\n\nBranch: main".len());
         assert!(!text.contains('\u{202e}') && !text.contains('\u{0007}'), "{text:?}");
         assert!(text.ends_with("Branch: main"));
@@ -479,21 +484,23 @@ mod tests {
 
     #[test]
     fn an_empty_chat_has_an_empty_summary_and_paths_stay_inside() {
-        assert_eq!(Facts::read(&[], root()).summary(None, None), "");
-        assert_eq!(in_project(r"C:\SRC\atlas\a\b.rs", root()).as_deref(), Some("a/b.rs"));
-        assert_eq!(in_project(r"src\lib.rs", root()).as_deref(), Some("src/lib.rs"));
-        assert_eq!(in_project(r"..\other\x.rs", root()), None);
-        assert_eq!(in_project(r"C:\src\atlas-other\x.rs", root()), None);
-        assert_eq!(in_project("C:/src/atlas/a/b.rs", root()).as_deref(), Some("a/b.rs"));
-        assert_eq!(in_project(r"C:\src\atlas", root()), None, "the folder itself is no file of it");
-        assert_eq!(in_project(r"C:\src\atlas\a\..\..\x.rs", root()), None);
+        assert_eq!(Facts::read(&[], &root()).summary(None, None), "");
+        let inside = |path: &str, root: &Path| in_project(&native(path), root);
+        let root = &root();
+        assert_eq!(inside(r"C:\SRC\atlas\a\b.rs", root).as_deref(), Some("a/b.rs"));
+        assert_eq!(inside(r"src\lib.rs", root).as_deref(), Some("src/lib.rs"));
+        assert_eq!(inside(r"..\other\x.rs", root), None);
+        assert_eq!(inside(r"C:\src\atlas-other\x.rs", root), None);
+        assert_eq!(inside("C:/src/atlas/a/b.rs", root).as_deref(), Some("a/b.rs"));
+        assert_eq!(inside(r"C:\src\atlas", root), None, "the folder itself is no file of it");
+        assert_eq!(inside(r"C:\src\atlas\a\..\..\x.rs", root), None);
         // Names whose lowercase is longer or shorter than they are (KELVIN SIGN, dotted I): the
         // agent's own name comes back, whole.
-        assert_eq!(in_project("C:\\src\\atlas\\\u{212A}.rs", root()).as_deref(), Some("\u{212A}.rs"));
-        assert_eq!(in_project("C:\\src\\atlas\\\u{130}x.rs", root()).as_deref(), Some("\u{130}x.rs"));
-        let turkish = Path::new("C:\\src\\\u{130}zmir");
-        assert_eq!(in_project("C:\\SRC\\\u{130}ZMIR\\a.rs", turkish).as_deref(), Some("a.rs"));
-        assert_eq!(in_project("C:\\src\\\u{130}zmir2\\a.rs", turkish), None);
+        assert_eq!(inside("C:\\src\\atlas\\\u{212A}.rs", root).as_deref(), Some("\u{212A}.rs"));
+        assert_eq!(inside("C:\\src\\atlas\\\u{130}x.rs", root).as_deref(), Some("\u{130}x.rs"));
+        let turkish = &PathBuf::from(native("C:\\src\\\u{130}zmir"));
+        assert_eq!(inside("C:\\SRC\\\u{130}ZMIR\\a.rs", turkish).as_deref(), Some("a.rs"));
+        assert_eq!(inside("C:\\src\\\u{130}zmir2\\a.rs", turkish), None);
         assert_eq!(first_sentence("One. Two.", 200), "One.");
         assert_eq!(first_sentence("v1.2 is out", 200), "v1.2 is out");
     }

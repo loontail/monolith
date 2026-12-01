@@ -110,8 +110,7 @@ fn world() -> World {
 
 /// A run over `paths` with this CLI and a new database.
 fn runtime(paths: &Paths, cli: &Arc<Cli>) -> Arc<Runtime> {
-    let exe = paths.root.join("claude.exe");
-    std::fs::write(&exe, b"MZ: a test stands in for it").unwrap();
+    let exe = Runtime::stand_in_cli(&paths.root);
     let mut config = AdapterConfig::new(paths.clone(), "0.0.0-test", "ab".repeat(32));
     config.exe_override = Some(exe);
     config.min_exe_bytes = 0;
