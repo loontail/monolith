@@ -77,16 +77,15 @@ fn projects_that_share_a_checkout_keep_what_each_knows_of_it() {
     }
 }
 
-#[cfg(windows)]
 #[test]
-fn a_project_behind_a_junction_lists_its_repositories() {
+fn a_project_behind_a_link_lists_its_repositories() {
     let Some(f) = fixture() else { return };
     let real = f.tmp.path().join("real").join("atlas");
     f.init(&real);
     f.init(&real.join("libs").join("a"));
     let inside = real.join("wt").join("inside");
     f.git(&real, &["worktree", "add", "-q", "-b", "inside", inside.to_str().unwrap()]);
-    junction(&f.tmp.path().join("link"), &f.tmp.path().join("real"));
+    link(&f.tmp.path().join("link"), &f.tmp.path().join("real"));
     let link = f.tmp.path().join("link").join("atlas");
     let list = f.list_at("linked", &link);
     assert_eq!(list.folder, FolderState::Ok);

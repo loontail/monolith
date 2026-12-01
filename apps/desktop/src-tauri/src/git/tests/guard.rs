@@ -81,9 +81,9 @@ fn a_project_folder_the_guard_refuses_lists_nothing_and_says_why() {
     assert_eq!(list.folder, data_root);
     assert!(list.repos.is_empty());
     f.none_registered("in");
-    // The same through a junction outside the data root.
+    // The same through a link outside the data root.
     let alias = f.tmp.path().join("alias");
-    junction(&alias, &inside);
+    link(&alias, &inside);
     assert_eq!(f.list_at("alias", &alias).folder, data_root);
     // A folder the guard allows, for contrast.
     let list = f.list();
@@ -95,13 +95,13 @@ fn an_id_stops_working_when_its_folder_comes_to_lead_to_a_refused_one() {
     let Some(f) = fixture() else { return };
     let id = f.root_id();
     assert!(f.detail_at(&id, RepoLevel::Full).is_ok());
-    // The project folder is replaced by a junction to a repository in the data root.
+    // The project folder is replaced by a link to a repository in the data root.
     let inside = f.refused("proj");
     f.init(&inside);
     std::fs::write(inside.join("src").join("lib.rs"), "changed\n").unwrap();
     let entry = f.view.entry(&id).unwrap();
     std::fs::rename(&f.repo, f.tmp.path().join("moved")).unwrap();
-    junction(&f.repo, &inside);
+    link(&f.repo, &inside);
     for (name, run) in COMMANDS {
         // The first refusal forgets the id, so each command gets it again.
         f.view.put_back(&entry);
@@ -294,7 +294,7 @@ fn files_in_denied_places_are_never_staged_shown_or_committed_from_here() {
     // The list would refresh the rules from the fixture's own data root: registered directly.
     f.view.ws.set_rules(&spec);
     let id = f.view.put_at(&top, &f.project.id).id.clone();
-    junction(&top.join("link"), &data.join("db"));
+    link(&top.join("link"), &data.join("db"));
     std::fs::hard_link(data.join("db").join("x.txt"), top.join("alias.txt")).unwrap();
     for path in ["dh/db/x.txt", "dh", "link/x.txt", "alias.txt"] {
         assert_eq!(code(f.op(&id, stage(path))).as_deref(), Some("denied"), "{path}");

@@ -610,8 +610,7 @@ fn a_program_that_changed_after_the_question_is_asked_about_again() {
     let log = f.tmp.path().join("ran.log");
     let to = log.display().to_string().replace('\\', "/");
     let hook = |name: &str, text: &str| {
-        std::fs::create_dir_all(f.repo.join(".git/hooks")).unwrap();
-        std::fs::write(f.repo.join(".git/hooks").join(name), format!("#!/bin/sh\necho {text} >> '{to}'\n")).unwrap();
+        write_program(&f.repo.join(".git/hooks").join(name), &format!("#!/bin/sh\necho {text} >> '{to}'\n"));
     };
     hook("pre-commit", "shown");
     f.write("a.txt", "a\n");
@@ -729,8 +728,7 @@ fn programs_of_a_repository_run_once_they_are_allowed() {
     let log = f.tmp.path().join("ran.log");
     let to = log.display().to_string().replace('\\', "/");
     let hook = |text: &str| {
-        std::fs::create_dir_all(f.repo.join(".git/hooks")).unwrap();
-        std::fs::write(f.repo.join(".git/hooks/pre-commit"), format!("#!/bin/sh\necho {text} >> '{to}'\n")).unwrap();
+        write_program(&f.repo.join(".git/hooks/pre-commit"), &format!("#!/bin/sh\necho {text} >> '{to}'\n"));
     };
     hook("one");
     f.write("a.txt", "a\n");
@@ -774,13 +772,12 @@ fn programs_of_a_repository_run_once_they_are_allowed() {
 fn a_trusted_projects_hooks_are_accepted_at_first_sight() {
     let Some(f) = fixture() else { return };
     let id = f.root_id();
-    std::fs::create_dir_all(f.repo.join(".git/hooks")).unwrap();
-    std::fs::write(f.repo.join(".git/hooks/post-commit"), "#!/bin/sh\nexit 0\n").unwrap();
+    write_program(&f.repo.join(".git/hooks/post-commit"), "#!/bin/sh\nexit 0\n");
     f.trust();
     f.write("a.txt", "a\n");
     done(f.op(&id, GitOp::StageAll));
     done(f.op(&id, GitOp::Commit { message: "trusted".into(), amend: false, skip_hooks: false }));
-    std::fs::write(f.repo.join(".git/hooks/post-commit"), "#!/bin/sh\nexit 1\n").unwrap();
+    write_program(&f.repo.join(".git/hooks/post-commit"), "#!/bin/sh\nexit 1\n");
     f.write("b.txt", "b\n");
     done(f.op(&id, GitOp::StageAll));
     let asked = need(f.op(&id, GitOp::Commit { message: "changed".into(), amend: false, skip_hooks: false }));
@@ -792,8 +789,7 @@ fn a_failed_hook_says_which_one_and_keeps_the_output() {
     let Some(f) = fixture() else { return };
     let id = f.root_id();
     f.trust();
-    std::fs::create_dir_all(f.repo.join(".git/hooks")).unwrap();
-    std::fs::write(f.repo.join(".git/hooks/pre-commit"), "#!/bin/sh\necho 'lint: 3 problems' >&2\nexit 1\n").unwrap();
+    write_program(&f.repo.join(".git/hooks/pre-commit"), "#!/bin/sh\necho 'lint: 3 problems' >&2\nexit 1\n");
     f.write("a.txt", "a\n");
     done(f.op(&id, GitOp::StageAll));
     let failure = failed(f.op(&id, GitOp::Commit { message: "m".into(), amend: false, skip_hooks: false }));
@@ -811,9 +807,7 @@ fn a_cancelled_operation_leaves_no_lock_of_its_own() {
     f.trust();
     let began = f.tmp.path().join("began");
     let mark = began.display().to_string().replace('\\', "/");
-    std::fs::create_dir_all(f.repo.join(".git/hooks")).unwrap();
-    std::fs::write(f.repo.join(".git/hooks/post-checkout"), format!("#!/bin/sh\necho x > '{mark}'\nsleep 30\n"))
-        .unwrap();
+    write_program(&f.repo.join(".git/hooks/post-checkout"), &format!("#!/bin/sh\necho x > '{mark}'\nsleep 30\n"));
     let head = f.head();
     let result = std::thread::scope(|s| {
         let switched = s.spawn(|| f.op(&id, GitOp::BranchCreate { name: "slow".into(), start: None, switch: true }));

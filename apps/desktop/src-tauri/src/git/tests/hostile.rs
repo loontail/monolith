@@ -115,9 +115,8 @@ impl Trap {
 
     /// Every hook in a hooks folder.
     fn hooks(&self, folder: &Path) {
-        std::fs::create_dir_all(folder).unwrap();
         for name in HOOKS {
-            std::fs::write(folder.join(name), format!("#!/bin/sh\n{}\n", self.line(name))).unwrap();
+            write_program(&folder.join(name), &format!("#!/bin/sh\n{}\n", self.line(name)));
         }
     }
 }

@@ -130,6 +130,11 @@ fn relative(folder: &Path, top: &Path) -> String {
     }
 }
 
+/// [`relative`] as the removal dialog names it: with this system's separator.
+fn shown_relative(folder: &Path, top: &Path) -> String {
+    relative(folder, top).replace('\\', std::path::MAIN_SEPARATOR_STR)
+}
+
 /// Runs one change of a repository as an operation of this run. Its locks may be another git's: a
 /// worktree's are elsewhere.
 fn operation<T>(
@@ -732,7 +737,7 @@ fn checks(rt: &Runtime, git: &Git, w: &Worktree) -> Result<Vec<RemovalItem>, Com
     out.push(listed("liveChats", live));
     // A CLI worktree inside this one would go with the folder, its uncommitted work too.
     let inside = cli_worktrees_near(git, w).into_iter().filter(|c| path_within(Path::new(&c.path), &w.path));
-    out.push(listed("cliWorktrees", inside.map(|c| relative(Path::new(&c.path), &w.path)).collect()));
+    out.push(listed("cliWorktrees", inside.map(|c| shown_relative(Path::new(&c.path), &w.path)).collect()));
     // Terminals and the CLI's agent view are not visible from here (say so).
     out.push(unknown("outsideSessions", "sessions started outside Monolith cannot be seen"));
     out.push(lock_check(git, &w.main_checkout, &w.path));
@@ -813,7 +818,7 @@ pub(crate) fn check_listed(rt: &Runtime, view: &GitView, repo: &str, path: &str)
         let c = Path::new(&c.path);
         path_within(c, &w.path) && !same_path(c, &w.path)
     });
-    checks.push(listed("cliWorktrees", inside.map(|c| relative(Path::new(&c.path), &w.path)).collect()));
+    checks.push(listed("cliWorktrees", inside.map(|c| shown_relative(Path::new(&c.path), &w.path)).collect()));
     checks.push(unknown("outsideSessions", "sessions started outside Monolith cannot be seen"));
     checks.push(lock_item(w.locked.clone()));
     checks.extend(approvals_check(&w.path));
@@ -1014,7 +1019,7 @@ pub async fn worktree_remove(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::git::tests::{isolated_env, launcher, plain_repo};
+    use crate::git::tests::{isolated_env, launcher, plain_repo, tempdir, write_program};
     use monolith_core::Paths;
 
     /// Test setup only (commits happen in temporary repositories).
@@ -1044,7 +1049,7 @@ mod tests {
     /// that logs each run, a `.worktreeinclude` and ignored files, registered as a project.
     /// `None` when the machine has no usable git.
     fn fixture() -> Option<Fixture> {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = tempdir();
         let env = isolated_env(tmp.path());
         let git = match Git::discover_with(env.clone(), launcher()) {
             Ok(g) => g,
@@ -1063,7 +1068,7 @@ mod tests {
         let hook_log = tmp.path().join("hook.log");
         let log = hook_log.display().to_string().replace('\\', "/");
         let hook = format!("#!/bin/sh\necho ran >> '{log}'\n");
-        std::fs::write(repo.join(".githooks").join("post-checkout"), hook).unwrap();
+        write_program(&repo.join(".githooks").join("post-checkout"), &hook);
         run_git(&env, &exe, &repo, &["init", "-q", "-b", "main"]);
         run_git(&env, &exe, &repo, &["config", "core.hooksPath", ".githooks"]);
         run_git(&env, &exe, &repo, &["add", "-A"]);
@@ -1298,9 +1303,8 @@ mod tests {
         assert!(inside.join("notes.md").is_file() && beside.is_dir());
     }
 
-    #[cfg(windows)]
     #[test]
-    fn a_junction_inside_the_worktree_leaves_its_target_untouched() {
+    fn a_link_inside_the_worktree_leaves_its_target_untouched() {
         let Some(f) = fixture() else { return };
         trust_project(&f);
         let w = create(&f).worktree;
@@ -1309,14 +1313,7 @@ mod tests {
         std::fs::write(precious.join("keep.txt"), "keep").unwrap();
         // In an ignored folder, where package managers put theirs (node_modules).
         std::fs::create_dir_all(w.path.join("target")).unwrap();
-        let status = std::process::Command::new("cmd")
-            .args(["/C", "mklink", "/J"])
-            .arg(w.path.join("target").join("link"))
-            .arg(&precious)
-            .stdout(std::process::Stdio::null())
-            .status()
-            .unwrap();
-        assert!(status.success());
+        crate::git::tests::link(&w.path.join("target").join("link"), &precious);
         let check = check_blocking(&f.rt, &w.id).unwrap();
         assert!(check.can_remove, "{:?}", check.checks);
         let done = remove_blocking(&f.rt, &w.id, &["outsideSessions".into()]).unwrap();
@@ -1424,12 +1421,11 @@ mod tests {
         assert!(plan.checkout.is_some_and(|c| same_path(Path::new(&c), &sub)));
     }
 
-    #[cfg(windows)]
     #[test]
-    fn a_project_behind_a_junction_gets_worktrees_too() {
+    fn a_project_behind_a_link_gets_worktrees_too() {
         let Some(f) = fixture() else { return };
         let link = f.tmp.path().join("link");
-        crate::git::tests::junction(&link, &f.repo);
+        crate::git::tests::link(&link, &f.repo);
         for (id, path, subdir) in [("linked", link.clone(), ""), ("linked-src", link.join("src"), "src")] {
             let project = Project { id: ProjectId::new(id), name: id.into(), path, repo: None };
             f.rt.db().unwrap().upsert_project(&project).unwrap();

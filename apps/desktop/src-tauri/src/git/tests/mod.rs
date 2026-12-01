@@ -394,7 +394,7 @@ pub fn fixture() -> Option<Fixture> {
 
 /// [`fixture`] with more variables in git's environment block (the app's git only).
 pub fn fixture_with(more: &[(&str, &str)], store: StoreHandle) -> Option<Fixture> {
-    let tmp = tempfile::tempdir().unwrap();
+    let tmp = tempdir();
     let env = isolated_env(tmp.path());
     let mut app = env.clone();
     app.extend(more.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())));
@@ -438,11 +438,43 @@ pub fn named(list: &RepoList, name: &str) -> RepoView {
     list.repos.iter().find(|r| r.name == name).cloned().unwrap_or_else(|| panic!("no {name}: {list:?}"))
 }
 
-/// `link` as a junction to `target` (no privilege needed).
-pub fn junction(link: &Path, target: &Path) {
-    let done =
-        Command::new("cmd").args(["/C", "mklink", "/J"]).arg(link).arg(target).stdout(Stdio::null()).status().unwrap();
-    assert!(done.success());
+/// A temporary folder by its real path, the one git and the workspace guard report (macOS keeps
+/// temporary files behind the `/var` link to `/private/var`).
+pub fn tempdir() -> tempfile::TempDir {
+    if cfg!(windows) {
+        return tempfile::tempdir().unwrap();
+    }
+    tempfile::tempdir_in(std::fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap()
+}
+
+/// A file git runs as a program (a hook): executable where that matters, as git runs no hook
+/// without the bit.
+pub fn write_program(file: &Path, text: &str) {
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(file, text).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+}
+
+/// `link` to the folder `target` with no privilege needed: a junction on Windows, a symbolic link
+/// elsewhere.
+pub fn link(link: &Path, target: &Path) {
+    #[cfg(windows)]
+    {
+        let done = Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(link)
+            .arg(target)
+            .stdout(Stdio::null())
+            .status()
+            .unwrap();
+        assert!(done.success());
+    }
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(target, link).unwrap();
 }
 
 pub fn code<T>(result: Result<T, CommandError>) -> Option<String> {

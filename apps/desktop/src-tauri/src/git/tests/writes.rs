@@ -36,9 +36,7 @@ fn commit(message: &str, amend: bool) -> GitOp {
 impl Fixture {
     /// A hook of the repository's own folder that runs `script`.
     fn hook(&self, name: &str, script: &str) {
-        let hooks = self.repo.join(".git").join("hooks");
-        std::fs::create_dir_all(&hooks).unwrap();
-        std::fs::write(hooks.join(name), format!("#!/bin/sh\n{script}\n")).unwrap();
+        write_program(&self.repo.join(".git").join("hooks").join(name), &format!("#!/bin/sh\n{script}\n"));
     }
 }
 
@@ -184,7 +182,7 @@ fn a_link_to_a_folder_brings_nothing_of_it_into_the_index() {
     let outside = f.tmp.path().join("outside");
     std::fs::create_dir_all(&outside).unwrap();
     std::fs::write(outside.join("secret.txt"), "s\n").unwrap();
-    junction(&f.repo.join("junction"), &outside);
+    link(&f.repo.join("junction"), &outside);
     let in_index = || f.git(&f.repo, &["ls-files"]).contains("secret");
     assert_eq!(code(f.op(&id, stage(&["junction"]))).as_deref(), Some("invalid"));
     assert_eq!(code(f.op(&id, stage(&["junction/secret.txt"]))).as_deref(), Some("invalid"));
@@ -207,6 +205,40 @@ fn a_link_to_a_folder_brings_nothing_of_it_into_the_index() {
         let _ = f.op(&id, GitOp::StageAll);
         assert!(!in_index());
     }
+}
+
+/// Git keeps a symbolic link as the link itself: nothing of the folder it leads to comes into the
+/// index or a stash, and a discard does not take the link.
+#[cfg(unix)]
+#[test]
+fn a_symbolic_link_to_a_folder_brings_nothing_of_it_into_the_index() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let outside = f.tmp.path().join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("secret.txt"), "s\n").unwrap();
+    link(&f.repo.join("link"), &outside);
+    let in_index = || f.git(&f.repo, &["ls-files", "-s"]);
+    // Git itself refuses a path beyond the link.
+    let through = f.op(&id, stage(&["link/secret.txt"])).unwrap();
+    assert!(!matches!(through, OpResult::Done { .. }), "{through:?}");
+    done(f.op(&id, GitOp::StageAll));
+    let index = in_index();
+    assert!(!index.contains("secret") && index.contains("120000 "), "the link as a link: {index}");
+    assert!(f.detail(&id).files.iter().all(|c| !c.path.starts_with("link/")), "{:?}", f.detail(&id).files);
+    f.git(&f.repo, &["reset", "-q"]);
+    f.write("mine.txt", "m\n");
+    done(f.op(&id, GitOp::StashPush { message: None, paths: None, staged: false }));
+    assert!(outside.join("secret.txt").is_file() && !f.repo.join("mine.txt").exists());
+    assert!(!f.git(&f.repo, &["show", "--name-only", "stash@{0}^3"]).contains("secret"));
+    // The stash took the link along; a new one for the discard.
+    assert!(std::fs::symlink_metadata(f.repo.join("link")).is_err());
+    link(&f.repo.join("link"), &outside);
+    f.write("mine.txt", "m\n");
+    let _ = f.op(&id, GitOp::DiscardAll);
+    // A link goes to the Trash in the Finder, where its target is plain to see; never from here.
+    assert_eq!(code(f.answer(&id, GitOp::DiscardAll, OpAnswer::Yes)).as_deref(), Some("denied"));
+    assert!(outside.join("secret.txt").is_file() && f.repo.join("mine.txt").exists() && f.binned().is_empty());
 }
 
 #[test]

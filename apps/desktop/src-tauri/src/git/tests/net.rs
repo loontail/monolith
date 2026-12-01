@@ -631,8 +631,7 @@ fn the_background_fetch_is_off_by_default_and_quiet_when_on() {
     assert!(!fetcher.is_out(&o), "the background may fetch there again");
     // A program of the repository the user did not accept keeps it off.
     let hook = r.f.repo.join(".git").join("hooks").join("reference-transaction");
-    std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
-    std::fs::write(&hook, "#!/bin/sh\nexit 0\n").unwrap();
+    write_program(&hook, "#!/bin/sh\nexit 0\n");
     r.f.git(&r.f.repo, &["remote", "set-url", "origin", r.bare.to_str().unwrap()]);
     let o = r.f.open(&r.id).unwrap();
     assert_eq!(crate::git::fetcher::Fetcher::default().fetch(&r.f.rt, &o), Fetched::Skipped);
@@ -712,8 +711,7 @@ fn an_update_of_submodules_asks_about_what_it_would_run_in_them() {
     // A hook and a setting of the submodule's own, also once it is not checked out: the update
     // takes up its git folder again.
     let kept = f.repo.join(".git").join("modules").join("lib");
-    std::fs::create_dir_all(kept.join("hooks")).unwrap();
-    std::fs::write(kept.join("hooks").join("post-checkout"), format!("#!/bin/sh\necho hook >> '{to}'\n")).unwrap();
+    write_program(&kept.join("hooks").join("post-checkout"), &format!("#!/bin/sh\necho hook >> '{to}'\n"));
     f.git(
         &f.repo.join("lib"),
         &["config", "remote.origin.uploadpack", &format!("echo ran >> '{to}'; git-upload-pack")],
