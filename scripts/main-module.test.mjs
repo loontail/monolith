@@ -30,7 +30,7 @@ function scriptFiles(folder) {
 
 test('no script compares its own path with process.argv[1]', () => {
   const own = join(root, 'scripts', 'lib', 'main-module.mjs');
-  const files = [...scriptFiles(join(root, 'scripts')), ...scriptFiles(join(root, 'apps', 'desktop', 'scripts'))];
+  const files = [join(root, 'scripts'), join(root, 'apps', 'desktop', 'scripts'), join(root, 'apps', 'desktop', 'src-viewers', 'scripts')].flatMap(scriptFiles);
   const compared = files.filter((file) => {
     if (file === own) return false;
     return /process\.argv\[1\][^\n]*import\.meta\.url|import\.meta\.url[^\n]*process\.argv\[1\]/.test(readFileSync(file, 'utf8'));
