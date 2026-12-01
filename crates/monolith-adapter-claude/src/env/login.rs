@@ -39,9 +39,13 @@ const MAX_OUTPUT: usize = 4 << 20;
 /// it was nested and the last command (`env`). A process started later sets its own.
 const SHELL_OWN: &[&str] = &["PWD", "OLDPWD", "SHLVL", "_"];
 /// The names of Monolith's own environment that the launchd-like environment takes over, as
-/// launchd and a terminal hand them to every process the user starts: the locale (a terminal
-/// sets it) and the user's SSH agent socket (launchd's). Neither says anything about a client.
-const FROM_OWN_PROCESS: &[&str] = &["LANG", "SSH_AUTH_SOCK"];
+/// launchd hands it to every process the user starts: the user's SSH agent socket. It says
+/// nothing about a client.
+const FROM_OWN_PROCESS: &[&str] = &["SSH_AUTH_SOCK"];
+/// The locale the login shell starts with, as a terminal sets one (a Dock-started app has none):
+/// English, so programs speak as the app does, in UTF-8, so a shell edits and shows any text. The
+/// user's own shell files may set another.
+pub const SHELL_LANG: &str = "en_US.UTF-8";
 
 /// What the account database says about the current user.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -112,21 +116,18 @@ fn user_temp_dir() -> Option<String> {
     None
 }
 
-/// A value of [`FROM_OWN_PROCESS`] that may pass: a locale name, or an absolute socket path.
+/// A value of [`FROM_OWN_PROCESS`] that may pass: an absolute socket path.
 fn plausible(name: &str, value: &str) -> bool {
     match name {
-        "LANG" => {
-            (1..=64).contains(&value.len())
-                && value.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-' | b'@'))
-        }
         "SSH_AUTH_SOCK" => value.starts_with('/') && !value.contains('\n'),
         _ => false,
     }
 }
 
 /// The environment launchd gives a process the Dock or Finder starts: `HOME`, `USER`, `LOGNAME`
-/// and `SHELL` from the account record, the per-user `TMPDIR`, [`LAUNCHD_PATH`], and the
-/// [`FROM_OWN_PROCESS`] names `own` holds (checked by [`plausible`]).
+/// and `SHELL` from the account record, the per-user `TMPDIR`, [`LAUNCHD_PATH`], [`SHELL_LANG`]
+/// as a terminal sets it, and the [`FROM_OWN_PROCESS`] names `own` holds (checked by
+/// [`plausible`]).
 pub(super) fn launchd_environment(account: &Account, own: &[(String, String)]) -> Vec<(String, String)> {
     let mut env = vec![
         ("HOME".to_string(), account.home.display().to_string()),
@@ -138,6 +139,7 @@ pub(super) fn launchd_environment(account: &Account, own: &[(String, String)]) -
         env.push(("TMPDIR".to_string(), tmp));
     }
     env.push(("PATH".to_string(), LAUNCHD_PATH.to_string()));
+    env.push(("LANG".to_string(), SHELL_LANG.to_string()));
     for name in FROM_OWN_PROCESS {
         if let Some((_, value)) = own.iter().find(|(k, v)| k == name && plausible(name, v)) {
             env.push(((*name).to_string(), value.clone()));
@@ -378,8 +380,11 @@ mod tests {
         assert!(env.contains(&("PATH".to_string(), LAUNCHD_PATH.to_string())));
         assert!(env.contains(&("SHELL".to_string(), "/bin/zsh".to_string())));
         // A value that is no locale name or socket path stays out.
-        let odd = launchd_environment(&a, &pairs(&[("LANG", "en_US.UTF-8; rm -rf ~"), ("SSH_AUTH_SOCK", "relative")]));
-        assert!(!odd.iter().any(|(k, _)| k == "LANG" || k == "SSH_AUTH_SOCK"));
+        let odd = launchd_environment(&a, &pairs(&[("LANG", "ru_RU.UTF-8"), ("SSH_AUTH_SOCK", "relative")]));
+        assert!(!odd.iter().any(|(k, _)| k == "SSH_AUTH_SOCK"));
+        // The locale is English in UTF-8 whatever this process has: the app speaks English.
+        assert!(odd.contains(&("LANG".to_string(), SHELL_LANG.to_string())));
+        assert_eq!(odd.iter().filter(|(k, _)| k == "LANG").count(), 1);
     }
 
     #[test]

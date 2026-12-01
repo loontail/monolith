@@ -5,7 +5,8 @@
 // macOS and Linux: the environment of the user's login shell, as a terminal window gets it.
 // The shell (the account record's, not $SHELL; /bin/sh when it names none) starts from a
 // launchd-like environment (HOME, USER, LOGNAME, SHELL, TMPDIR, PATH=/usr/bin:/bin:/usr/sbin:/sbin,
-// and LANG and SSH_AUTH_SOCK as this process has them, when they look like a locale and a socket)
+// LANG=en_US.UTF-8 as a terminal sets one, and SSH_AUTH_SOCK as this process has it, when it looks
+// like a socket)
 // in a session of its own, runs as `-l -i -c` and prints its environment between two markers;
 // after a timeout, or when it fails, the launchd-like environment itself is the base. The app
 // builds the same base in crates/monolith-adapter-claude/src/env/login.rs.
@@ -28,15 +29,19 @@ const MAX_OUTPUT = 4 * 1024 * 1024;
 /** Variables that describe the shell that printed the environment, not the user's environment. */
 export const SHELL_SESSION_NAMES = ['PWD', 'OLDPWD', 'SHLVL', '_'];
 /**
- * Names of this process's environment the launchd-like one takes over, as launchd and a terminal
- * hand them to every process of the user: the locale and the user's SSH agent socket. Neither
- * says anything about a client.
+ * Names of this process's environment the launchd-like one takes over, as launchd hands it to
+ * every process of the user: the user's SSH agent socket. It says nothing about a client.
  */
-export const FROM_OWN_PROCESS = ['LANG', 'SSH_AUTH_SOCK'];
+export const FROM_OWN_PROCESS = ['SSH_AUTH_SOCK'];
 
-/** A value of FROM_OWN_PROCESS that may pass: a locale name, or an absolute socket path. */
+/**
+ * The locale the login shell starts with, as a terminal sets one: English, as the app speaks, in
+ * UTF-8, so a shell edits and shows any text. The user's own shell files may set another.
+ */
+export const SHELL_LANG = 'en_US.UTF-8';
+
+/** A value of FROM_OWN_PROCESS that may pass: an absolute socket path. */
 export function plausible(name, value) {
-  if (name === 'LANG') return /^[A-Za-z0-9_.@-]{1,64}$/.test(value);
   if (name === 'SSH_AUTH_SOCK') return value.startsWith('/') && !value.includes('\n');
   return false;
 }
@@ -68,6 +73,7 @@ export function minimalEnvironment({ user = account(), tmpdir = darwinUserTempDi
   env.set('SHELL', user.shell);
   if (tmpdir) env.set('TMPDIR', tmpdir);
   env.set('PATH', LAUNCHD_PATH);
+  env.set('LANG', SHELL_LANG);
   for (const name of FROM_OWN_PROCESS) {
     const value = own[name];
     if (typeof value === 'string' && plausible(name, value)) env.set(name, value);

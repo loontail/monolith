@@ -34,13 +34,15 @@ test('the minimal environment is launchd-like', () => {
     SHELL: '/bin/zsh',
     TMPDIR: '/var/folders/x/T/',
     PATH: LAUNCHD_PATH,
-    LANG: 'ru_RU.UTF-8',
+    // English in UTF-8, whatever this process has: the app speaks English.
+    LANG: 'en_US.UTF-8',
     SSH_AUTH_SOCK: '/private/tmp/com.apple.launchd.x/Listeners',
   });
   assert.equal(env.caseInsensitive, false);
-  // Only what looks like a locale and a socket path passes.
+  // Only what looks like a socket path passes.
   const odd = minimalEnvironment({ user, tmpdir: null, own: { LANG: 'x; rm -rf', SSH_AUTH_SOCK: 'relative' } });
-  assert.deepEqual(odd.names(), ['HOME', 'USER', 'LOGNAME', 'SHELL', 'PATH']);
+  assert.deepEqual(odd.names(), ['HOME', 'USER', 'LOGNAME', 'SHELL', 'PATH', 'LANG']);
+  assert.equal(odd.get('LANG'), 'en_US.UTF-8');
 });
 
 test('entries between the markers, NUL-separated, values with newlines and equals signs', () => {
