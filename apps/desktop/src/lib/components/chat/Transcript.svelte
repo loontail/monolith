@@ -245,13 +245,9 @@
    */
   function forkOf(row: Extract<ViewRow, { kind: 'text' }>): (() => void) | undefined {
     const item: TextItem = row.item;
-    if (
-      forkFrom === null ||
-      !sessions.available ||
-      item.parent !== null ||
-      item.streaming ||
-      row.end === null
-    )
+    // A parent's history above a branch is read-only.
+    const history = row.key.startsWith('parent:');
+    if (forkFrom === null || !sessions.available || item.parent !== null || item.streaming || history)
       return undefined;
     if (row.last) return () => void forkAndFocus(id, forkFrom?.itemId ?? null);
     // A cut answer may not be in the CLI's transcript; one stored before Monolith kept its entry has none.

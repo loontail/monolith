@@ -39,15 +39,15 @@ function answerAt(s: MockSession, item: string): { seq: number; resumeAt?: strin
   });
   const found = s.events[at];
   if (!found) return null;
-  const later = s.events
-    .slice(at + 1)
-    .some((e) =>
-      ['agentText', 'userPrompt', 'toolCallStarted'].includes(
-        e.kind.type === 'other' ? e.kind.value : e.kind.type,
-      ),
+  // What moves the conversation on: the kept part ends before the first of them after the answer.
+  const moves = (e: (typeof s.events)[number]) =>
+    ['agentText', 'agentThinking', 'userPrompt', 'toolCallStarted', 'compactionStarted'].includes(
+      e.kind.type === 'other' ? e.kind.value : e.kind.type,
     );
-  if (!later) return { seq: s.seq };
-  return { seq: found.seq, resumeAt: String((found.payload as Record<string, unknown>).uuid) };
+  const next = s.events.slice(at + 1).find(moves);
+  if (!next) return { seq: s.seq };
+  const kept = s.events.slice(at, s.events.indexOf(next)).at(-1) ?? found;
+  return { seq: kept.seq, resumeAt: String((found.payload as Record<string, unknown>).uuid) };
 }
 
 function origin(

@@ -33,13 +33,15 @@
   /** The pointer or the keys came to the message: its buttons are made. */
   function arm(node: HTMLElement): () => void {
     const group = node.closest('[data-message-group]') ?? node;
-    const on = () => (armed = true);
-    group.addEventListener('pointerenter', on);
-    group.addEventListener('focusin', on);
-    return () => {
-      group.removeEventListener('pointerenter', on);
-      group.removeEventListener('focusin', on);
+    // A row the list drew again under a pointer that stands still hears it move.
+    const kinds = ['pointerenter', 'pointermove', 'focusin'] as const;
+    const off = () => kinds.forEach((kind) => group.removeEventListener(kind, on));
+    const on = () => {
+      armed = true;
+      off();
     };
+    kinds.forEach((kind) => group.addEventListener(kind, on));
+    return off;
   }
 </script>
 
