@@ -269,7 +269,10 @@
             </span>
           {/if}
           {#if source}
-            <span class="min-w-0 shrink-[2] truncate text-label text-faint" data-step-source>
+            <span
+              class="min-w-0 shrink-[2] truncate text-label text-faint @max-[420px]/step:hidden"
+              data-step-source
+            >
               <VisibleText text={source.text} />
             </span>
           {/if}
@@ -345,7 +348,7 @@
         onclick={openAgent}
         data-step-agent
       >
-        {t('work.taskOpen')}<ArrowUpRight size={14} />
+        <span class="@max-[420px]/step:sr-only">{t('work.taskOpen')}</span><ArrowUpRight size={14} />
       </Pressable>
     {/if}
     {#if opens && onToggle}

@@ -178,7 +178,9 @@ export function bodyOf(step: Step, whole: boolean): Body {
     case 'terminal': {
       const given = str(obj(item.input)?.command) ?? '';
       const command = given.includes('\n') || given.length > COMMAND_CHARS ? given : null;
-      const output = item.phase === 'running' || item.denial ? [] : linesOf(result || failed);
+      // The exit code a failure begins with is its row's.
+      const said = result || failed.replace(/^Exit code \d+\r?\n?/u, '');
+      const output = item.phase === 'running' || item.denial ? [] : linesOf(said);
       if (command === null && output.length === 0) break;
       const { shown, cut } = lastOf(output, TERMINAL_LINES, whole);
       return { kind: 'terminal', command, output: shown, cut };

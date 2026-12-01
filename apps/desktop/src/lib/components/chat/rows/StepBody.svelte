@@ -102,7 +102,9 @@
   let agentSays = $derived.by(() => {
     if (!agent) return '';
     const tools = agentDone?.tools ?? agent.toolCount;
+    // Its kind first: a narrow row (the Agents panel) leaves it out.
     return [
+      agent.agentType,
       agent.backgrounded ? t('work.inBackground') : '',
       agentDone?.model ? (modelName(agentDone.model) ?? agentDone.model) : '',
       tools ? t(tools === 1 ? 'work.tools.one' : 'work.tools', { count: tools }) : '',
