@@ -12,7 +12,6 @@ import {
   chatMark,
   MARK_NAME,
   markText,
-  strongest,
   type ChatMark,
   type LiveFacts,
   type MarkItem,
@@ -62,15 +61,6 @@ describe('the mark of a chat', () => {
     expect(chatMark(idle, null, true)).toBe('result');
     expect(chatMark(chat('c', 'p', exited), null, true)).toBe('result');
     expect(chatMark(chat('c', 'p', exited), null, false)).toBeNull();
-  });
-
-  it('is summed up for a collapsed project', () => {
-    expect(strongest(['result', null, 'failed', 'working', 'needsYou'])).toBe('needsYou');
-    expect(strongest(['result', 'failed', 'working'])).toBe('working');
-    expect(strongest(['result', 'failed'])).toBe('failed');
-    expect(strongest([null, 'result'])).toBe('result');
-    expect(strongest([null, null])).toBeNull();
-    expect(strongest([])).toBeNull();
   });
 
   it('has a name; a turn the app cut says so', () => {

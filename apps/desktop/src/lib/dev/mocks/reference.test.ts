@@ -3,8 +3,9 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { needsYouChats, waitingCard } from '$lib/attention/inbox';
-import { chatMark, strongest } from '$lib/attention/marks';
+import { chatMark } from '$lib/attention/marks';
 import { composerProject } from '$lib/chats';
+import { projectMarks } from '$lib/components/shell/side';
 import { gitApi } from '$lib/git/api';
 import type { SessionListItem } from '$lib/ipc/client';
 import { lspPort } from '$lib/lsp/port';
@@ -75,9 +76,12 @@ describe('the world of the approved picture', () => {
       [CHAT.invoice]: 'needsYou',
       [CHAT.audit]: 'working',
     });
-    const of = (project: string) =>
-      strongest(chats.filter((c) => c.session.projectId === project).map((c) => mark(c.session.id)));
-    expect([LOONTAIL, BILLING, ADMIN].map(of)).toEqual(['working', 'needsYou', null]);
+    const projects = projectMarks(chats, (c) => mark(c.session.id));
+    expect([LOONTAIL, BILLING, ADMIN].map((p) => projects.get(p) ?? null)).toEqual([
+      'working',
+      'needsYou',
+      null,
+    ]);
   });
 
   it('has two chats that need the user, the longer wait first, with their cards', async () => {

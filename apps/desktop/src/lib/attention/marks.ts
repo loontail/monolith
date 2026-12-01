@@ -11,7 +11,7 @@ import { rowState } from '$lib/chats';
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { LimitStop, SessionListItem } from '$lib/ipc/client';
 
-/** Strongest first: the order `strongest` and a collapsed project use. */
+/** Strongest first, as `chatMark` decides. */
 export const CHAT_MARKS = ['needsYou', 'working', 'failed', 'result'] as const;
 export type ChatMark = (typeof CHAT_MARKS)[number];
 
@@ -51,14 +51,6 @@ export function chatMark(
   if (state === 'working' || agentsWorking(live)) return 'working';
   if (state === 'error' || state === 'interrupted' || item.limitStop) return 'failed';
   return state === 'result' ? 'result' : null;
-}
-
-/** The strongest of several marks (a collapsed project shows its chats' strongest). */
-export function strongest(marks: Iterable<ChatMark | null>): ChatMark | null {
-  let best: ChatMark | null = null;
-  for (const mark of marks)
-    if (mark && (best === null || CHAT_MARKS.indexOf(mark) < CHAT_MARKS.indexOf(best))) best = mark;
-  return best;
 }
 
 /** A mark's name, for its tooltip and the screen reader. */
