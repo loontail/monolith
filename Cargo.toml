@@ -135,6 +135,13 @@ ring = "0.17.14"
 blake2 = "0.11.0"
 # The WebView2 COM interfaces, at the version tauri-runtime-wry 2.12 uses.
 webview2-com = "0.39.1"
+# The workspace guard's Unix calls: no-follow opens, *at calls, F_GETPATH, no-replace renames.
+rustix = { version = "=1.1.6", default-features = false, features = ["std", "fs"] }
+# macOS file flags (fchflags) for the workspace's read-only and hidden flags.
+libc = "=0.2.191"
+# The Trash and the user's region on macOS, through Foundation (NSFileManager, NSLocale).
+objc2 = "=0.6.5"
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std"] }
 windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_Security",

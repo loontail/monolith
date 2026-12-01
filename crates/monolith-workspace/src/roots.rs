@@ -12,8 +12,10 @@ use monolith_core::workspace::{FsErrorCode, RootInfo, RootKind, RootRefusal};
 use crate::deny::DenyRules;
 use crate::paths;
 
-/// The protocol's origin as the main webview sees it on Windows.
-pub const FS_ORIGIN: &str = "http://monolith-fs.localhost";
+/// The protocol's origin as the main webview sees it: Tauri serves a custom scheme as
+/// `http://<scheme>.localhost` on Windows (WebView2) and as `<scheme>://localhost` on macOS
+/// and Linux (WebKit). A protocol name, not a path.
+pub const FS_ORIGIN: &str = if cfg!(windows) { "http://monolith-fs.localhost" } else { "monolith-fs://localhost" };
 
 /// What the shell asks for.
 #[derive(Clone, Debug)]
@@ -38,7 +40,7 @@ pub struct Root {
     pub is_file: bool,
     /// URL token (32 hex digits).
     pub token: String,
-    /// The final path, verbatim (`\\?\C:\…`).
+    /// The final path, verbatim (`\\?\C:\…`; on Unix `/…`).
     pub verbatim: String,
     /// [`paths::comps`] of `verbatim`.
     pub comps: Vec<String>,
@@ -78,18 +80,17 @@ pub fn is_token(s: &str) -> bool {
 }
 
 /// Checks and canonicalizes a root: it exists, is a folder (a file for `Pick`), is on a
-/// drive or a share, and is not denied. Returns its final path.
-#[cfg(windows)]
+/// drive or a share (an absolute path on Unix), and is not denied. Returns its final path.
 pub fn check_root(rules: &DenyRules, spec: &RootSpec) -> Result<(String, bool), FsErrorCode> {
-    use crate::win;
+    use crate::os;
     let v = paths::verbatim(&spec.path).ok_or(FsErrorCode::Invalid)?;
-    let h = win::open_meta(&v, false).map_err(|e| crate::guard::io_code(&e))?;
-    let final_path = win::final_path(&h).map_err(|e| crate::guard::io_code(&e))?;
+    let h = os::open_meta(&v, false).map_err(|e| crate::guard::io_code(&e))?;
+    let final_path = os::final_path(&h).map_err(|e| crate::guard::io_code(&e))?;
     let comps = paths::comps(&final_path);
     if !paths::is_drive(&comps) && paths::share(&comps).is_none() {
         return Err(FsErrorCode::Denied);
     }
-    let info = win::info(&h).map_err(|e| crate::guard::io_code(&e))?;
+    let info = os::info(&h).map_err(|e| crate::guard::io_code(&e))?;
     let is_file = !info.is_dir();
     if is_file != (spec.kind == RootKind::Pick) {
         return Err(FsErrorCode::Invalid);
@@ -102,17 +103,12 @@ pub fn check_root(rules: &DenyRules, spec: &RootSpec) -> Result<(String, bool), 
         return Err(FsErrorCode::Denied);
     }
     if is_file && info.links > 1 {
-        let names = win::link_names(&final_path).map_err(|_| FsErrorCode::Denied)?;
+        let names = os::link_names(&final_path).map_err(|_| FsErrorCode::Denied)?;
         if names.iter().any(|n| rules.is_denied(&paths::comps(n), &[])) {
             return Err(FsErrorCode::Denied);
         }
     }
     Ok((final_path, is_file))
-}
-
-#[cfg(not(windows))]
-pub fn check_root(_rules: &DenyRules, _spec: &RootSpec) -> Result<(String, bool), FsErrorCode> {
-    Err(FsErrorCode::Unavailable)
 }
 
 /// Why [`check_root`] refuses `spec`, or `None` when it does not. The data folder is told
@@ -131,15 +127,9 @@ fn ends_in_data_root(rules: &DenyRules, spec: &RootSpec) -> bool {
 }
 
 /// The final path of an existing `verbatim` path, links followed.
-#[cfg(windows)]
 fn final_form(verbatim: &str) -> Option<String> {
-    let h = crate::win::open_meta(verbatim, false).ok()?;
-    crate::win::final_path(&h).ok()
-}
-
-#[cfg(not(windows))]
-fn final_form(_verbatim: &str) -> Option<String> {
-    None
+    let h = crate::os::open_meta(verbatim, false).ok()?;
+    crate::os::final_path(&h).ok()
 }
 
 /// The deny rules below a folder that is not a root itself: the work tree of a repository
@@ -209,10 +199,18 @@ mod tests {
         assert!(!is_token("abc"));
     }
 
+    #[cfg(windows)]
     #[test]
     fn names() {
         assert_eq!(root_name(r"\\?\C:\Users\U\Proj"), "Proj");
         assert_eq!(root_name(r"\\?\C:\"), "C:");
         assert_eq!(root_name(r"\\?\UNC\srv\share"), r"\\srv\share");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn names() {
+        assert_eq!(root_name("/Users/u/Proj"), "Proj");
+        assert_eq!(root_name("/"), "/");
     }
 }

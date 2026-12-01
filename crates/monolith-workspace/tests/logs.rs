@@ -3,7 +3,6 @@
 //! target, and the capture may not hold a path, a file name, a byte of content or a token.
 //! Its own test binary, so the global subscriber sees the watcher threads too.
 
-#![cfg(windows)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;

@@ -4,7 +4,6 @@
 //! `only` and context; replace only over the version the search showed, and its undo only over
 //! the version the replace left.
 
-#![cfg(windows)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;

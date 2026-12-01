@@ -3,26 +3,32 @@
 //! 1. **Input.** A root plus a relative path with `/`: no empty, `.` or `..` components;
 //!    no `:` (drives, alternate data streams), `\`, wildcards, quotes, NUL or control
 //!    characters; no component ending in `.` or a space; no device names with any
-//!    extension (`CON.txt`); at most 32 760 characters. A component with a credential name
-//!    is refused before anything is opened.
-//! 2. **Join** to the root's final path (verbatim, so long paths work).
+//!    extension (`CON.txt`); at most 32 760 characters. The same names on every OS, so a
+//!    project reads alike on Windows and macOS. A component with a credential name is
+//!    refused before anything is opened.
+//! 2. **Join** to the root's final path (verbatim on Windows, so long paths work).
 //! 3. **Walk** the components below the root without following links: each symbolic link
 //!    or mount point on the way has its target read and checked the same way, from its
 //!    drive root, before anything follows it. A target on a share (or in any form that is
 //!    not a local drive or volume) is refused there, so no request ever goes to another
-//!    machine (opening `\\host\share` sends the user's NTLM credentials; ide I5).
+//!    machine (opening `\\host\share` sends the user's NTLM credentials; ide I5). On Unix a
+//!    target is walked as the system walks it (`..` goes to the real parent of the folder
+//!    reached), and is looked up only in folders on a local file system (no network volume,
+//!    no automounter's folder).
 //! 4. **Open** for attributes only, with every share mode (Monolith never blocks Claude, git
-//!    or the user); folders with backup semantics. Reparse points are followed.
+//!    or the user); folders with backup semantics. Reparse points are followed. On Unix the
+//!    walk's own result (every link replaced by where it leads) is opened with no link
+//!    followed at all, so a link swapped in after the walk is refused.
 //! 5. **Resolve** the final path of that handle (`GetFinalPathNameByHandleW`, normalized,
-//!    which expands 8.3 names). It must lie in this root or in another root of the same
-//!    scope, compared component-wise and case-insensitively. Without a link on the way it
-//!    must also name the same components as the request: an 8.3 alias (or any other
-//!    second name for a component) is refused.
+//!    which expands 8.3 names; `F_GETPATH` on macOS). It must lie in this root or in another
+//!    root of the same scope, compared component-wise and case-insensitively. Without a link
+//!    on the way it must also name the same components as the request: an 8.3 alias (or any
+//!    other second name for a component) is refused.
 //! 6. **UNC.** A share path is refused unless the root is on that share.
 //! 7. **Deny** by the rules (`deny.rs`).
 //! 8. **Hard links.** A file with more than one link is refused when any of its names is
-//!    denied (or the names cannot be listed).
-//! 9. The caller reads through [`crate::win::reopen_read`] on the same handle, so nothing
+//!    denied (or the names cannot be listed, which on Unix they never can).
+//! 9. The caller reads through the OS layer's `reopen_read` on the same handle, so nothing
 //!    is opened by path between the checks and the read.
 //!
 //! Failures carry only a code: never the path, never the OS message.
@@ -33,10 +39,9 @@ use std::sync::Arc;
 use monolith_core::workspace::{FsErrorCode, RootKind};
 
 use crate::deny::DenyRules;
+use crate::os;
 use crate::paths;
 use crate::roots::Root;
-#[cfg(windows)]
-use crate::win;
 
 /// The longest path Windows opens (verbatim paths), in UTF-16 units, less a little room.
 pub const MAX_PATH_UNITS: usize = 32_760;
@@ -88,29 +93,17 @@ pub fn check_relative(rel: &str) -> Result<Vec<&str>, FsErrorCode> {
 
 /// An OS error as a code.
 pub fn io_code(e: &io::Error) -> FsErrorCode {
-    match e.raw_os_error() {
-        // FILE_NOT_FOUND, PATH_NOT_FOUND, BAD_NETPATH, BAD_NET_NAME, DIRECTORY (a file where
-        // a folder was expected), INVALID_NAME.
-        Some(2 | 3 | 53 | 67 | 267 | 123) => FsErrorCode::NotFound,
-        // ACCESS_DENIED, FILENAME_EXCED_RANGE, CANT_ACCESS_FILE, CANT_RESOLVE_FILENAME (a link
-        // loop), NOT_A_REPARSE_POINT.
-        Some(5 | 206 | 1920 | 1921 | 4390) => FsErrorCode::Denied,
-        // SHARING_VIOLATION, LOCK_VIOLATION, USER_MAPPED_FILE.
-        Some(32 | 33 | 1224) => FsErrorCode::InUse,
-        _ => match e.kind() {
-            io::ErrorKind::NotFound => FsErrorCode::NotFound,
-            io::ErrorKind::PermissionDenied => FsErrorCode::Denied,
-            _ => FsErrorCode::Unavailable,
-        },
-    }
+    os::error_code(e).unwrap_or_else(|| match e.kind() {
+        io::ErrorKind::NotFound => FsErrorCode::NotFound,
+        io::ErrorKind::PermissionDenied => FsErrorCode::Denied,
+        _ => FsErrorCode::Unavailable,
+    })
 }
 
 /// A path that passed every check, with the handle that was checked.
 pub struct Resolved {
-    #[cfg(windows)]
-    pub handle: win::Handle,
-    #[cfg(windows)]
-    pub info: win::Info,
+    pub handle: os::Handle,
+    pub info: os::Info,
     /// The final path, verbatim.
     pub final_path: String,
     /// The checked components of the request.
@@ -138,7 +131,6 @@ fn exempt<'a>(root: &'a Root, siblings: &'a [Arc<Root>]) -> Vec<&'a [String]> {
 }
 
 /// Steps 1-8 for `rel` in `root`; `siblings` are the other roots of its scope.
-#[cfg(windows)]
 pub fn resolve(
     rules: &DenyRules,
     root: &Arc<Root>,
@@ -157,9 +149,9 @@ pub fn resolve(
         return Err(FsErrorCode::Denied);
     }
     let mut budget = LINK_BUDGET;
-    let linked = walk(&root.verbatim, &parts, &mut budget)?;
-    let handle = win::open_meta(&requested, false).map_err(|e| io_code(&e))?;
-    let final_path = win::final_path(&handle).map_err(|e| io_code(&e))?;
+    let (resolved, linked) = walk(&root.verbatim, &parts, &mut budget, false)?;
+    let handle = os::open_checked(&requested, &resolved).map_err(|e| io_code(&e))?;
+    let final_path = os::final_path(&handle).map_err(|e| io_code(&e))?;
     let comps = paths::comps(&final_path);
     check_final(rules, root, siblings, &comps)?;
     if !linked && !same_names(&comps, &root.comps, &parts) {
@@ -170,16 +162,16 @@ pub fn resolve(
         .find(|r| if r.is_file { comps == r.comps } else { paths::within(&comps, &r.comps) })
         .cloned()
         .ok_or(FsErrorCode::Denied)?;
-    let info = win::info(&handle).map_err(|e| io_code(&e))?;
+    let info = os::info(&handle).map_err(|e| io_code(&e))?;
     if !info.is_dir() && info.links > 1 {
-        let names = win::link_names(&final_path).map_err(|_| FsErrorCode::Denied)?;
+        let names = os::link_names(&final_path).map_err(|_| FsErrorCode::Denied)?;
         let ex = exempt(root, siblings);
         if names.is_empty() || names.iter().any(|n| rules.is_denied(&paths::comps(n), &ex)) {
             return Err(FsErrorCode::Denied);
         }
         // The names were listed by path: the checked handle must still be one of them, or
         // the path was swapped for another file in between.
-        let now = paths::comps(&win::final_path(&handle).map_err(|e| io_code(&e))?);
+        let now = paths::comps(&os::final_path(&handle).map_err(|e| io_code(&e))?);
         if !names.iter().any(|n| paths::comps(n) == now) {
             return Err(FsErrorCode::Denied);
         }
@@ -195,16 +187,6 @@ pub fn resolve(
     })
 }
 
-#[cfg(not(windows))]
-pub fn resolve(
-    _rules: &DenyRules,
-    _root: &Arc<Root>,
-    _siblings: &[Arc<Root>],
-    _rel: &str,
-) -> Result<Resolved, FsErrorCode> {
-    Err(FsErrorCode::Unavailable)
-}
-
 /// Links one request may pass through, nested targets included.
 const LINK_BUDGET: u32 = 32;
 
@@ -215,88 +197,42 @@ fn same_names(final_comps: &[String], root: &[String], parts: &[&str]) -> bool {
 }
 
 /// Step 3 for `parts` below `base` (a checked final path): opens each prefix without
-/// following it and checks the target of every link found. Returns whether one was found.
-#[cfg(windows)]
-fn walk(base: &str, parts: &[&str], budget: &mut u32) -> Result<bool, FsErrorCode> {
+/// following it and checks the target of every link found. Returns where the path really
+/// leads (every link replaced by its checked target) and whether a link was found.
+/// `in_link`: `parts` are a link's target, looked up only where `os::may_look_in` lets them;
+/// `.` and `..` come only from there (the input check refuses them in a request).
+fn walk(base: &str, parts: &[&str], budget: &mut u32, in_link: bool) -> Result<(String, bool), FsErrorCode> {
     let mut cur = base.to_string();
     let mut linked = false;
     for p in parts {
+        match *p {
+            "." => continue,
+            // The real parent: everything up to here is a real path, every link on it replaced.
+            ".." => {
+                cur = paths::parent(&cur).ok_or(FsErrorCode::Denied)?;
+                continue;
+            }
+            _ => {}
+        }
+        if in_link && !os::may_look_in(&cur) {
+            return Err(FsErrorCode::Denied);
+        }
         let parent = cur.clone();
         cur = paths::join(&cur, &[p]);
-        let h = win::open_meta(&cur, true).map_err(|e| io_code(&e))?;
-        let Some(target) = win::link_target(&h).map_err(|e| io_code(&e))? else { continue };
+        let h = os::open_meta(&cur, true).map_err(|e| io_code(&e))?;
+        let Some(target) = os::link_target(&h).map_err(|e| io_code(&e))? else { continue };
         linked = true;
         if *budget == 0 {
             return Err(FsErrorCode::Denied);
         }
         *budget -= 1;
-        let abs = if target.relative {
-            relative_target(&parent, &target.substitute).ok_or(FsErrorCode::Denied)?
-        } else {
-            local_target(&target.substitute).ok_or(FsErrorCode::Denied)?
-        };
-        // A drive letter may be a mapped share, a WebDAV drive or a `subst` of a share.
-        let drive =
-            abs.strip_prefix(r"\\?\").and_then(|r| r.chars().next()).filter(|_| abs.as_bytes().get(5) == Some(&b':'));
-        if let Some(letter) = drive
-            && !win::drive_is_local(letter)
-        {
-            return Err(FsErrorCode::Denied);
-        }
-        verify(&abs, budget)?;
-        // The rest resolves where the link points, as Windows does: a relative link further
+        let (start, comps) = os::link_destination(&parent, &target).ok_or(FsErrorCode::Denied)?;
+        let comps: Vec<&str> = comps.iter().map(String::as_str).collect();
+        // The rest resolves where the link points, as the system does: a relative link further
         // down is taken against its real folder.
-        cur = abs;
+        cur = walk(&start, &comps, budget, true)?.0;
     }
-    Ok(linked)
-}
-
-/// Checks every component of an absolute verbatim path from its drive (or volume) root.
-#[cfg(windows)]
-fn verify(abs: &str, budget: &mut u32) -> Result<(), FsErrorCode> {
-    let rest = abs.strip_prefix(r"\\?\").ok_or(FsErrorCode::Denied)?;
-    let mut it = rest.split('\\').filter(|c| !c.is_empty());
-    let first = it.next().ok_or(FsErrorCode::Denied)?;
-    let comps: Vec<&str> = it.collect();
-    if comps.iter().any(|c| *c == "." || *c == "..") {
-        return Err(FsErrorCode::Denied);
-    }
-    walk(&format!(r"\\?\{first}\"), &comps, budget).map(|_| ())
-}
-
-/// A link's absolute substitute name as a verbatim path on a local drive or volume; `None`
-/// for shares (`\??\UNC\…`), device paths and anything unexpected.
-pub fn local_target(substitute: &str) -> Option<String> {
-    let rest = substitute.strip_prefix(r"\??\").or_else(|| substitute.strip_prefix(r"\\?\"))?;
-    let first = rest.split('\\').next()?;
-    let drive = first.len() == 2 && first.as_bytes()[1] == b':' && first.as_bytes()[0].is_ascii_alphabetic();
-    let volume =
-        first.len() > 8 && first.get(..7).is_some_and(|p| p.eq_ignore_ascii_case("Volume{")) && first.ends_with('}');
-    (drive || volume).then(|| format!(r"\\?\{}", rest.trim_end_matches('\\')))
-}
-
-/// A relative link target, resolved lexically against the link's folder (`parent`, a
-/// verbatim path); `None` when it climbs above the drive or is not relative.
-pub fn relative_target(parent: &str, target: &str) -> Option<String> {
-    if target.starts_with('\\') || target.contains(':') {
-        return None;
-    }
-    let rest = parent.strip_prefix(r"\\?\")?;
-    let mut parts: Vec<&str> = rest.split('\\').filter(|c| !c.is_empty()).collect();
-    for c in target.split(['\\', '/']).filter(|c| !c.is_empty()) {
-        match c {
-            "." => {}
-            ".." => {
-                // The drive itself stays.
-                if parts.len() <= 1 {
-                    return None;
-                }
-                parts.pop();
-            }
-            c => parts.push(c),
-        }
-    }
-    Some(format!(r"\\?\{}", parts.join("\\")))
+    Ok((cur, linked))
 }
 
 /// Steps 5-7 on a final path: a drive path or the root's own share, inside a root of the
@@ -396,37 +332,16 @@ mod tests {
     }
 
     #[test]
-    fn link_targets() {
-        assert_eq!(local_target(r"\??\C:\x\y").as_deref(), Some(r"\\?\C:\x\y"));
-        assert_eq!(local_target(r"\??\Volume{1-2}\x").as_deref(), Some(r"\\?\Volume{1-2}\x"));
-        assert_eq!(local_target(r"\??\UNC\host\share\x"), None);
-        assert_eq!(local_target(r"\\host\share"), None);
-        assert_eq!(local_target(r"\Device\Mup\host\share"), None);
-        assert_eq!(local_target(r"C:\x"), None);
-        assert_eq!(relative_target(r"\\?\C:\a\b", r"..\c\.\d").as_deref(), Some(r"\\?\C:\a\c\d"));
-        assert_eq!(relative_target(r"\\?\C:\a", r"..\..\x"), None);
-        assert_eq!(relative_target(r"\\?\C:\a", r"\\host\x"), None);
-        assert_eq!(relative_target(r"\\?\C:\a", r"D:x"), None);
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn the_system_drive_is_local_and_unused_letters_are_not() {
-        let system = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
-        assert!(crate::win::drive_is_local(system.chars().next().unwrap()));
-        let unused = ('D'..='Z').rev().find(|l| !std::path::Path::new(&format!("{l}:\\")).exists());
-        if let Some(l) = unused {
-            assert!(!crate::win::drive_is_local(l), "{l}:");
-        }
-        assert!(!crate::win::drive_is_local('1'));
-    }
-
-    #[test]
     fn aliases_are_names_the_request_did_not_use() {
-        let root = crate::paths::comps(r"C:\r");
-        assert!(same_names(&crate::paths::comps(r"C:\R\Sub\File.txt"), &root, &["sub", "file.TXT"]));
-        assert!(!same_names(&crate::paths::comps(r"C:\r\.credentials.json"), &root, &["CREDEN~1.JSO"]));
-        assert!(!same_names(&crate::paths::comps(r"C:\r\a\b"), &root, &["a"]));
+        #[cfg(windows)]
+        let (r, upper) = (r"\\?\C:\r", r"\\?\C:\R");
+        #[cfg(unix)]
+        let (r, upper) = ("/r", "/R");
+        let at = |base: &str, parts: &[&str]| crate::paths::comps(&crate::paths::join(base, parts));
+        let root = crate::paths::comps(r);
+        assert!(same_names(&at(upper, &["Sub", "File.txt"]), &root, &["sub", "file.TXT"]));
+        assert!(!same_names(&at(r, &[".credentials.json"]), &root, &["CREDEN~1.JSO"]));
+        assert!(!same_names(&at(r, &["a", "b"]), &root, &["a"]));
     }
 
     #[test]

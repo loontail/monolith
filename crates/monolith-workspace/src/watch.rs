@@ -350,7 +350,7 @@ impl Watchers {
             .map_err(|_| FsErrorCode::Unavailable)?;
         let (target, mode) = if root.is_file {
             // A picked file: its folder, not recursively (the handler keeps only the file).
-            let parent = root.verbatim.rsplit_once('\\').map(|(p, _)| p.to_string()).unwrap_or_default();
+            let parent = crate::paths::parent(&root.verbatim).unwrap_or_default();
             (parent, RecursiveMode::NonRecursive)
         } else {
             (root.verbatim.clone(), RecursiveMode::Recursive)
@@ -443,7 +443,6 @@ mod tests {
         }
     }
 
-    #[cfg(windows)]
     #[test]
     fn save_temp_files_are_not_news() {
         let temp = crate::write::temp_name("main.rs").unwrap();

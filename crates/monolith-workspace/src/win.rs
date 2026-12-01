@@ -1,7 +1,8 @@
 //! The Win32 calls the guard and the reads need: open with full sharing and no
 //! data access, the normalized final path of a handle, file information, re-opening the
-//! same file object for reading, listing a folder from its handle, and a file's hard-link
-//! names. Errors are plain `io::Error`s with the OS code; callers map them to codes and
+//! same file object for reading, listing a folder from its handle, a file's hard-link
+//! names, where a link leads and how OS errors read as codes. `unix.rs` offers the same
+//! interface. Errors are plain `io::Error`s with the OS code; callers map them to codes and
 //! never log them with a path.
 
 use std::fs::File;
@@ -20,10 +21,18 @@ use windows::Win32::Storage::FileSystem::{
 };
 use windows::core::{PCWSTR, PWSTR};
 
+use monolith_core::workspace::{FsErrorCode, LinkKind};
+
 /// `IO_REPARSE_TAG_MOUNT_POINT` (junctions and volume mount points).
 pub const TAG_MOUNT_POINT: u32 = 0xA000_0003;
 /// `IO_REPARSE_TAG_SYMLINK`.
 pub const TAG_SYMLINK: u32 = 0xA000_000C;
+/// `IsReparseTagNameSurrogate`: symbolic links and mount points (junctions), not cloud
+/// placeholders or deduplicated files.
+const NAME_SURROGATE: u32 = 0x2000_0000;
+/// `FILE_ATTRIBUTE_OFFLINE`, `FILE_ATTRIBUTE_RECALL_ON_OPEN`, `FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`:
+/// a placeholder whose data is not on this computer (reading it would download it).
+const NOT_LOCAL: u32 = 0x0000_1000 | 0x0004_0000 | 0x0040_0000;
 
 /// Rust's Windows default, so Monolith never blocks Claude, git or the user.
 pub(crate) const SHARE_ALL: FILE_SHARE_MODE =
@@ -132,6 +141,14 @@ impl Info {
     pub fn is_read_only(&self) -> bool {
         self.attributes & FILE_ATTRIBUTE_READONLY.0 != 0
     }
+    /// A cloud placeholder whose data is not on this computer.
+    pub fn not_local(&self) -> bool {
+        self.attributes & NOT_LOCAL != 0
+    }
+    /// The file's identity: its volume serial and file index.
+    pub fn file_id(&self) -> (u64, u64) {
+        (u64::from(self.volume), self.index)
+    }
 }
 
 pub fn info(h: &Handle) -> io::Result<Info> {
@@ -163,6 +180,30 @@ pub fn reparse_tag(h: &Handle) -> io::Result<Option<u32>> {
     }
     .map_err(os_error)?;
     Ok((t.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0).then_some(t.ReparseTag))
+}
+
+fn link_kind_of(tag: u32) -> Option<LinkKind> {
+    match tag {
+        TAG_MOUNT_POINT => Some(LinkKind::Junction),
+        TAG_SYMLINK => Some(LinkKind::Symlink),
+        _ => None,
+    }
+}
+
+/// The badge of a handle opened without following: a junction, a symbolic link, or none.
+pub fn link_kind(h: &Handle) -> Option<LinkKind> {
+    reparse_tag(h).ok().flatten().and_then(link_kind_of)
+}
+
+/// The handle names a name surrogate itself (a symbolic link, a mount point and the like).
+pub fn is_link(h: &Handle) -> bool {
+    reparse_tag(h).ok().flatten().is_some_and(|t| t & NAME_SURROGATE != 0)
+}
+
+/// The guard's last open, after its walk checked every link on the way: the requested path,
+/// links followed by the system (`resolved`, the walk's own result, is what Unix opens).
+pub fn open_checked(requested: &str, _resolved: &str) -> io::Result<Handle> {
+    open_meta(requested, false)
 }
 
 /// `FSCTL_GET_REPARSE_POINT` (FILE_ANY_ACCESS).
@@ -284,8 +325,7 @@ pub fn open_dir_nofollow(path: &str) -> io::Result<File> {
     }
     .map_err(os_error)?;
     let h = Handle(h);
-    // IsReparseTagNameSurrogate: symbolic links, mount points and the like.
-    if !info(&h)?.is_dir() || reparse_tag(&h)?.is_some_and(|t| t & 0x2000_0000 != 0) {
+    if !info(&h)?.is_dir() || reparse_tag(&h)?.is_some_and(|t| t & NAME_SURROGATE != 0) {
         return Err(io::Error::from_raw_os_error(5));
     }
     let raw = h.0;
@@ -311,6 +351,22 @@ impl RawEntry {
     }
     pub fn is_hidden(&self) -> bool {
         self.attributes & FILE_ATTRIBUTE_HIDDEN.0 != 0
+    }
+    /// The entry's badge: a junction, a symbolic link, or none.
+    pub fn link_kind(&self) -> Option<LinkKind> {
+        self.reparse_tag.and_then(link_kind_of)
+    }
+    /// A name surrogate (a symbolic link or a mount point): a walk lists it and never enters it.
+    pub fn is_link(&self) -> bool {
+        self.reparse_tag.is_some_and(|t| t & NAME_SURROGATE != 0)
+    }
+    /// Any reparse point, cloud placeholders included: a scan does not enter it.
+    pub fn is_reparse(&self) -> bool {
+        self.reparse_tag.is_some()
+    }
+    /// A cloud placeholder whose data is not on this computer.
+    pub fn not_local(&self) -> bool {
+        self.attributes & NOT_LOCAL != 0
     }
 }
 
@@ -485,4 +541,175 @@ pub fn locale_tld() -> Option<Vec<u8>> {
     let region = name.rsplit('-').next()?;
     (region.len() == 2 && region.chars().all(|c| c.is_ascii_alphabetic()))
         .then(|| region.to_ascii_lowercase().into_bytes())
+}
+
+/// Where a link leads, for the guard's walk: the drive or volume root its target starts from
+/// and the components below it. A relative target is resolved lexically against the link's
+/// folder `parent` (a verbatim path). `None` refuses the link: a target on a share (`\??\UNC\…`),
+/// a device path, a drive letter that is a mapped share, a WebDAV drive or a `subst` of a share,
+/// `.` or `..` in an absolute target, or anything unexpected.
+pub fn link_destination(parent: &str, target: &LinkTarget) -> Option<(String, Vec<String>)> {
+    let abs =
+        if target.relative { relative_target(parent, &target.substitute)? } else { local_target(&target.substitute)? };
+    let drive =
+        abs.strip_prefix(r"\\?\").and_then(|r| r.chars().next()).filter(|_| abs.as_bytes().get(5) == Some(&b':'));
+    if let Some(letter) = drive
+        && !drive_is_local(letter)
+    {
+        return None;
+    }
+    let rest = abs.strip_prefix(r"\\?\")?;
+    let mut it = rest.split('\\').filter(|c| !c.is_empty());
+    let first = it.next()?;
+    let comps: Vec<String> = it.map(str::to_string).collect();
+    if comps.iter().any(|c| c == "." || c == "..") {
+        return None;
+    }
+    Some((format!(r"\\?\{first}\"), comps))
+}
+
+/// Windows checks a link's whole target in [`link_destination`]: any folder on the way may be
+/// looked in.
+pub fn may_look_in(_dir: &str) -> bool {
+    true
+}
+
+/// A link's absolute substitute name as a verbatim path on a local drive or volume; `None`
+/// for shares (`\??\UNC\…`), device paths and anything unexpected.
+pub fn local_target(substitute: &str) -> Option<String> {
+    let rest = substitute.strip_prefix(r"\??\").or_else(|| substitute.strip_prefix(r"\\?\"))?;
+    let first = rest.split('\\').next()?;
+    let drive = first.len() == 2 && first.as_bytes()[1] == b':' && first.as_bytes()[0].is_ascii_alphabetic();
+    let volume =
+        first.len() > 8 && first.get(..7).is_some_and(|p| p.eq_ignore_ascii_case("Volume{")) && first.ends_with('}');
+    (drive || volume).then(|| format!(r"\\?\{}", rest.trim_end_matches('\\')))
+}
+
+/// A relative link target, resolved lexically against the link's folder (`parent`, a
+/// verbatim path); `None` when it climbs above the drive or is not relative.
+pub fn relative_target(parent: &str, target: &str) -> Option<String> {
+    if target.starts_with('\\') || target.contains(':') {
+        return None;
+    }
+    let rest = parent.strip_prefix(r"\\?\")?;
+    let mut parts: Vec<&str> = rest.split('\\').filter(|c| !c.is_empty()).collect();
+    for c in target.split(['\\', '/']).filter(|c| !c.is_empty()) {
+        match c {
+            "." => {}
+            ".." => {
+                // The drive itself stays.
+                if parts.len() <= 1 {
+                    return None;
+                }
+                parts.pop();
+            }
+            c => parts.push(c),
+        }
+    }
+    Some(format!(r"\\?\{}", parts.join("\\")))
+}
+
+/// Where a write's chain may start (from `paths::split_root`): a share the root is on (the
+/// user put it there), or a drive letter that names a local volume, not a mapped share, a
+/// WebDAV drive or a `subst` of a share.
+pub fn chain_start_ok(start: &str) -> bool {
+    if start.starts_with(r"\\?\UNC\") {
+        return true;
+    }
+    start.strip_prefix(r"\\?\").and_then(|r| r.chars().next()).is_some_and(drive_is_local)
+}
+
+/// A mount point of a local volume (`\??\Volume{…}\`): how a root under a mounted folder
+/// got its final path, and the one reparse point the root's own chain may hold.
+pub fn own_chain_link_ok(target: &LinkTarget) -> bool {
+    target.tag == TAG_MOUNT_POINT && target.substitute.get(..11).is_some_and(|p| p.eq_ignore_ascii_case(r"\??\Volume{"))
+}
+
+/// An OS error as a code, where the code is the OS's own; `None` leaves it to the error's kind.
+pub fn error_code(e: &io::Error) -> Option<FsErrorCode> {
+    Some(match e.raw_os_error()? {
+        // FILE_NOT_FOUND, PATH_NOT_FOUND, BAD_NETPATH, BAD_NET_NAME, DIRECTORY (a file where
+        // a folder was expected), INVALID_NAME.
+        2 | 3 | 53 | 67 | 267 | 123 => FsErrorCode::NotFound,
+        // ACCESS_DENIED, FILENAME_EXCED_RANGE, CANT_ACCESS_FILE, CANT_RESOLVE_FILENAME (a link
+        // loop), NOT_A_REPARSE_POINT.
+        5 | 206 | 1920 | 1921 | 4390 => FsErrorCode::Denied,
+        // SHARING_VIOLATION, LOCK_VIOLATION, USER_MAPPED_FILE.
+        32 | 33 | 1224 => FsErrorCode::InUse,
+        _ => return None,
+    })
+}
+
+/// `ERROR_SHARING_VIOLATION`, `ERROR_LOCK_VIOLATION`, `ERROR_UNABLE_TO_REMOVE_REPLACED`,
+/// `ERROR_UNABLE_TO_MOVE_REPLACEMENT`: another program holds the file for a moment.
+pub fn transient(e: &io::Error) -> bool {
+    matches!(e.raw_os_error(), Some(32 | 33 | 1175 | 1176))
+}
+
+/// `ERROR_SHARING_VIOLATION`, `ERROR_LOCK_VIOLATION`: another program holds the file.
+pub fn in_use(e: &io::Error) -> bool {
+    matches!(e.raw_os_error(), Some(32 | 33))
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::*;
+
+    #[test]
+    fn link_targets() {
+        assert_eq!(local_target(r"\??\C:\x\y").as_deref(), Some(r"\\?\C:\x\y"));
+        assert_eq!(local_target(r"\??\Volume{1-2}\x").as_deref(), Some(r"\\?\Volume{1-2}\x"));
+        assert_eq!(local_target(r"\??\UNC\host\share\x"), None);
+        assert_eq!(local_target(r"\\host\share"), None);
+        assert_eq!(local_target(r"\Device\Mup\host\share"), None);
+        assert_eq!(local_target(r"C:\x"), None);
+        assert_eq!(relative_target(r"\\?\C:\a\b", r"..\c\.\d").as_deref(), Some(r"\\?\C:\a\c\d"));
+        assert_eq!(relative_target(r"\\?\C:\a", r"..\..\x"), None);
+        assert_eq!(relative_target(r"\\?\C:\a", r"\\host\x"), None);
+        assert_eq!(relative_target(r"\\?\C:\a", r"D:x"), None);
+    }
+
+    #[test]
+    fn destinations_start_at_the_volume_root() {
+        let vol = LinkTarget { tag: TAG_MOUNT_POINT, substitute: r"\??\Volume{1-2}\".into(), relative: false };
+        assert_eq!(link_destination(r"\\?\C:\r", &vol), Some((r"\\?\Volume{1-2}\".into(), vec![])));
+        let unc = LinkTarget { tag: TAG_SYMLINK, substitute: r"\??\UNC\h\s\x".into(), relative: false };
+        assert_eq!(link_destination(r"\\?\C:\r", &unc), None);
+        let dots = LinkTarget { tag: TAG_SYMLINK, substitute: r"\??\C:\a\..\b".into(), relative: false };
+        assert_eq!(link_destination(r"\\?\C:\r", &dots), None);
+        let system = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+        let rel = LinkTarget { tag: TAG_SYMLINK, substitute: r"..\x\y".into(), relative: true };
+        assert_eq!(
+            link_destination(&format!(r"\\?\{system}\a\b"), &rel),
+            Some((format!(r"\\?\{system}\"), vec!["a".into(), "x".into(), "y".into()]))
+        );
+    }
+
+    #[test]
+    fn the_system_drive_is_local_and_unused_letters_are_not() {
+        let system = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+        assert!(drive_is_local(system.chars().next().unwrap()));
+        let unused = ('D'..='Z').rev().find(|l| !std::path::Path::new(&format!("{l}:\\")).exists());
+        if let Some(l) = unused {
+            assert!(!drive_is_local(l), "{l}:");
+            assert!(!chain_start_ok(&format!(r"\\?\{l}:\")));
+        }
+        assert!(!drive_is_local('1'));
+        assert!(chain_start_ok(&format!(r"\\?\{system}\")));
+        assert!(chain_start_ok(r"\\?\UNC\srv\share\"));
+    }
+
+    #[test]
+    fn volume_mounts_are_the_one_allowed_link() {
+        let vol = LinkTarget { tag: TAG_MOUNT_POINT, substitute: r"\??\Volume{1-2-3}\".into(), relative: false };
+        assert!(own_chain_link_ok(&vol));
+        let dir = LinkTarget { tag: TAG_MOUNT_POINT, substitute: r"\??\C:\x".into(), relative: false };
+        assert!(!own_chain_link_ok(&dir));
+        let unc = LinkTarget { tag: TAG_MOUNT_POINT, substitute: r"\??\UNC\h\s".into(), relative: false };
+        assert!(!own_chain_link_ok(&unc));
+        let sym = LinkTarget { tag: TAG_SYMLINK, substitute: r"\??\Volume{1}\".into(), relative: false };
+        assert!(!own_chain_link_ok(&sym));
+    }
 }

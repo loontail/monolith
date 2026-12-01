@@ -25,7 +25,7 @@ const CHUNK: usize = 4 * 1024 * 1024;
 pub struct LineIndex {
     /// The file's volume serial and index: an incremental pass continues only on the same
     /// file.
-    pub file: (u32, u64),
+    pub file: (u64, u64),
     /// Bytes indexed.
     pub len: u64,
     /// Line breaks seen.
@@ -64,7 +64,7 @@ fn fill(f: &mut File, buf: &mut [u8]) -> io::Result<usize> {
 /// at a size up to `size`.
 pub fn build(
     f: &mut File,
-    file: (u32, u64),
+    file: (u64, u64),
     size: u64,
     prior: Option<&LineIndex>,
     tld: Option<&[u8]>,
