@@ -246,7 +246,7 @@ impl ClaudeAdapter {
         let account = match (&profile.home_dir, &user_profile) {
             (Some(dir), _) => crate::plugin::OwnAccount::Profile { config_dir: dir },
             (None, Some(home)) => crate::plugin::OwnAccount::Default { user_profile: home },
-            (None, None) => return Err(AdapterError::Invalid("USERPROFILE is not set".into())),
+            (None, None) => return Err(AdapterError::Invalid(format!("{} is not set", crate::env::HOME_VAR))),
         };
         let session = login_runtime_id(&profile.id);
         let plan = crate::plugin::SessionPlan {
@@ -322,7 +322,7 @@ impl ClaudeAdapter {
         self.base_env()
             .ok()?
             .into_iter()
-            .find(|(k, _)| k.eq_ignore_ascii_case("USERPROFILE"))
+            .find(|(k, _)| k.eq_ignore_ascii_case(crate::env::HOME_VAR))
             .map(|(_, v)| PathBuf::from(v))
             .filter(|p| !p.as_os_str().is_empty())
     }

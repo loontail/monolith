@@ -11,14 +11,18 @@ use serde::{Deserialize, Serialize};
 
 use crate::ids::{ProfileId, ProjectId};
 
-/// Where a key was read, highest rank first for the managed tiers (remote, HKLM, files, HKCU;
-/// the remote tier is never readable and is not listed).
+/// Where a key was read, highest rank first for the managed tiers (remote, MDM: HKLM or the
+/// managed preferences, files, HKCU; the remote tier is never readable and is not listed).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub enum PolicySourceKind {
     /// `HKLM\SOFTWARE\Policies\ClaudeCode`, value `Settings` (an admin source).
     MachineRegistry,
+    /// macOS managed preferences of an MDM profile:
+    /// `/Library/Managed Preferences/<user>/com.anthropic.claudecode.plist`, else the device-level
+    /// one (an admin source, in HKLM's place).
+    ManagedPreferences,
     /// `C:\Program Files\ClaudeCode\managed-settings.json` or a `managed-settings.d\*.json`
     /// drop-in (an admin source).
     ManagedFile,
@@ -42,6 +46,7 @@ impl PolicySourceKind {
         matches!(
             self,
             PolicySourceKind::MachineRegistry
+                | PolicySourceKind::ManagedPreferences
                 | PolicySourceKind::ManagedFile
                 | PolicySourceKind::ManagedMcp
                 | PolicySourceKind::UserRegistry
@@ -52,6 +57,7 @@ impl PolicySourceKind {
     pub fn as_str(self) -> &'static str {
         match self {
             PolicySourceKind::MachineRegistry => "machineRegistry",
+            PolicySourceKind::ManagedPreferences => "managedPreferences",
             PolicySourceKind::ManagedFile => "managedFile",
             PolicySourceKind::ManagedMcp => "managedMcp",
             PolicySourceKind::UserRegistry => "userRegistry",
@@ -263,6 +269,7 @@ mod tests {
     fn names_match_the_wire_names() {
         for kind in [
             PolicySourceKind::MachineRegistry,
+            PolicySourceKind::ManagedPreferences,
             PolicySourceKind::ManagedFile,
             PolicySourceKind::ManagedMcp,
             PolicySourceKind::UserRegistry,
@@ -273,6 +280,8 @@ mod tests {
             assert_eq!(serde_json::to_value(kind).unwrap_or_default(), kind.as_str());
         }
         assert!(PolicySourceKind::UserRegistry.is_managed());
+        assert!(PolicySourceKind::ManagedPreferences.is_managed());
+        assert!(PolicySourceKind::ManagedPreferences < PolicySourceKind::ManagedFile, "MDM ranks over the file");
         assert!(!PolicySourceKind::UserSettings.is_managed());
         for effect in [
             PolicyEffect::BypassUnavailable,

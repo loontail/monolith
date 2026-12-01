@@ -133,13 +133,17 @@ rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "
 # Test-only minisign signatures (Ed25519 over BLAKE2b-512) for the manager's fixture releases.
 ring = "0.17.14"
 blake2 = "0.11.0"
+# macOS managed preferences (an MDM profile's plist) read by the adapter's policy reader: the
+# version already in the tree, without serde.
+plist = { version = "=1.10.4", default-features = false }
 # The WebView2 COM interfaces, at the version tauri-runtime-wry 2.12 uses.
 webview2-com = "0.39.1"
 # The workspace guard's Unix calls: no-follow opens, *at calls, F_GETPATH, no-replace renames.
 rustix = { version = "=1.1.6", default-features = false, features = ["std", "fs"] }
 # Unix system calls the standard library and rustix do not offer: pseudo terminals,
 # posix_spawn, waitid, sessions and macOS libproc (the PTY host, the fake CLI's terminal
-# modes), file flags (fchflags), the single-instance lock and FIFO.
+# modes), file flags (fchflags), the single-instance lock and FIFO, the user's account record
+# and login shell, owner-only modes, O_NOFOLLOW opens and F_GETPATH (the adapter).
 libc = "=0.2.191"
 # The Trash and the user's region on macOS, through Foundation (NSFileManager, NSLocale).
 objc2 = "=0.6.5"
