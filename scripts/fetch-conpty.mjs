@@ -8,8 +8,10 @@
 // Monolith ships next to an x64 monolith.exe; the win-arm64 conpty.dll is kept apart for arm64
 // builds (scripts/prepare-native.mjs stages it as conpty.dll there).
 //
-// The package is checked against its pinned SHA-256 before anything is extracted, and every
-// file against its own (scripts/lib/conpty.mjs says how a cache is verified and filled in).
+// The package is downloaded with Node's fetch; on Windows, when that fails, with Windows'
+// curl.exe, which trusts the Windows certificate store and takes HTTPS_PROXY. It is checked
+// against its pinned SHA-256 before anything is extracted, and every file against its own
+// (scripts/lib/conpty.mjs says how a cache is verified and filled in).
 //
 // On success the last output line is CONPTY=<absolute path of the win-x64 conpty.dll>.
 //
