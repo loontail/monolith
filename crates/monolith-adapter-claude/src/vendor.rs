@@ -98,7 +98,6 @@ mod tests {
         assert!(!has_transcript(&tmp.path().join("other"), ID));
     }
 
-    #[cfg(windows)]
     #[test]
     fn a_junction_in_projects_is_not_followed() {
         let tmp = tempfile::tempdir().unwrap();
@@ -107,15 +106,7 @@ mod tests {
         let outside = tmp.path().join("outside");
         std::fs::create_dir_all(&outside).unwrap();
         std::fs::write(outside.join(format!("{ID}.jsonl")), b"{}\n").unwrap();
-        let link = projects_dir(&config).join("D--proj");
-        let status = std::process::Command::new("cmd")
-            .args(["/C", "mklink", "/J"])
-            .arg(&link)
-            .arg(&outside)
-            .stdout(std::process::Stdio::null())
-            .status()
-            .unwrap();
-        assert!(status.success());
+        crate::test_fixtures::link_dir(&outside, &projects_dir(&config).join("D--proj"));
         assert!(!has_transcript(&config, ID));
     }
 }

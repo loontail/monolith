@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 publish = false
-description = "ConPTY host: spawn, resize, write, read loop, OSC parsing, terminal query replies, frame batching, Job Objects"
+description = "Pseudo-console host (ConPTY, Unix pseudo terminals): spawn, resize, write, read loop, frame batching, Job Objects and sessions"
 autobins = false
 
 [dependencies]
@@ -15,6 +15,9 @@ tracing.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = ["Win32_System_SystemInformation"] }
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -154,6 +154,36 @@ pub fn pick_save_file(
     })
 }
 
+/// Opens a Finder window on the item's folder with the item selected (Show in Finder).
+pub fn reveal(path: &Path) -> io::Result<()> {
+    std::fs::symlink_metadata(path)?;
+    let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+    NSWorkspace::sharedWorkspace().activateFileViewerSelectingURLs(&NSArray::from_retained_slice(&[url]));
+    Ok(())
+}
+
+/// The system's save panel opened in `folder` with `name` suggested, any file type; it asks
+/// before it names a file that exists. Blocking, as [`pick_save_file`].
+pub fn save_file_in(_owner: isize, folder: &Path, name: &str) -> io::Result<Option<PathBuf>> {
+    let (folder, name) = (folder.to_string_lossy().into_owned(), name.to_owned());
+    on_main(move |mtm| {
+        let panel = NSSavePanel::savePanel(mtm);
+        panel.setCanCreateDirectories(true);
+        // A folder that is not there leaves the panel where the system would open it.
+        if std::path::Path::new(&folder).is_dir() {
+            panel.setDirectoryURL(Some(&NSURL::fileURLWithPath_isDirectory(&NSString::from_str(&folder), true)));
+        }
+        if !name.is_empty() {
+            panel.setNameFieldStringValue(&NSString::from_str(&name));
+        }
+        NSApplication::sharedApplication(mtm).activate();
+        if panel.runModal() != NSModalResponseOK {
+            return Ok(None);
+        }
+        Ok(panel.URL().and_then(|url| file_path(&url)))
+    })
+}
+
 fn file_path(url: &NSURL) -> Option<PathBuf> {
     if !url.isFileURL() {
         return None;
@@ -173,6 +203,46 @@ pub fn open_folder(dir: &Path) -> io::Result<()> {
     } else {
         Err(io::Error::other("Finder could not show the folder"))
     }
+}
+
+/// The app's own login item ("Open at login"), as System Settings › General › Login Items has it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoginItem {
+    On,
+    Off,
+    /// Registered, but the user turned it off in System Settings.
+    TurnedOff,
+}
+
+/// The app's login item now. Unsupported for a build that is no app bundle (a development run):
+/// the system has no item for it.
+pub fn login_item() -> io::Result<LoginItem> {
+    use objc2_service_management::{SMAppService, SMAppServiceStatus};
+    // SAFETY: SMAppService exists from macOS 13 on, and the app needs 14.
+    let status = unsafe { SMAppService::mainAppService().status() };
+    match status {
+        SMAppServiceStatus::Enabled => Ok(LoginItem::On),
+        SMAppServiceStatus::RequiresApproval => Ok(LoginItem::TurnedOff),
+        SMAppServiceStatus::NotRegistered => Ok(LoginItem::Off),
+        _ => unsupported("a login item for a build that is no app bundle"),
+    }
+}
+
+/// Registers or removes the app's login item, and reads it again: the answer is what the system
+/// has, not what was asked.
+pub fn set_login_item(on: bool) -> io::Result<LoginItem> {
+    use objc2_service_management::SMAppService;
+    if login_item()? == LoginItem::On && on {
+        return Ok(LoginItem::On);
+    }
+    // SAFETY: as in `login_item`.
+    let service = unsafe { SMAppService::mainAppService() };
+    // SAFETY: as above; the calls report failures as an NSError.
+    let result = unsafe { if on { service.registerAndReturnError() } else { service.unregisterAndReturnError() } };
+    if let Err(e) = result {
+        return Err(io::Error::other(e.localizedDescription().to_string()));
+    }
+    login_item()
 }
 
 /// There is no registry; every question about one is refused.
@@ -195,18 +265,22 @@ pub fn wsl_distribution() -> io::Result<Option<String>> {
     unsupported("WSL")
 }
 
+#[allow(dead_code)]
 pub fn registry_string(_key: StartupKey, _name: &str) -> io::Result<Option<String>> {
     unsupported("the registry")
 }
 
+#[allow(dead_code)]
 pub fn registry_binary(_key: StartupKey, _name: &str) -> io::Result<Option<Vec<u8>>> {
     unsupported("the registry")
 }
 
+#[allow(dead_code)]
 pub fn set_registry_string(_key: StartupKey, _name: &str, _value: &str) -> io::Result<()> {
     unsupported("the registry")
 }
 
+#[allow(dead_code)]
 pub fn delete_registry_value(_key: StartupKey, _name: &str) -> io::Result<()> {
     unsupported("the registry")
 }

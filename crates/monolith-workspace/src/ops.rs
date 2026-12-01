@@ -1,5 +1,5 @@
 //! File operations: New File, New Folder, Rename and move inside one
-//! root, Duplicate, and Delete to the Recycle Bin. Each holds its chains as the write path
+//! root, Duplicate, and Delete to the Recycle Bin (the Trash on macOS). Each holds its chains as the write path
 //! does (`write.rs`: no link is followed, the root's own folders included), refuses
 //! protected and view-only names on both ends, and refuses to move or remove a folder that
 //! carries something Monolith must not touch:
@@ -13,8 +13,10 @@
 //! A move never leaves its root: the call names one root, and a target reached through a
 //! junction into another root is refused because writes never pass links. A link itself
 //! may be renamed but is not deleted from here (Explorer shows where it points). Delete always
-//! goes to the Recycle Bin (one shell operation, so Explorer's Undo brings the items back);
-//! a volume without one refuses it, so nothing is ever deleted for good from here.
+//! goes to the Recycle Bin (one shell operation, so Explorer's Undo brings the items back) or,
+//! on macOS, the Trash (item by item, each one checked again as it goes; Put Back brings it
+//! back); a volume without one, and Linux, refuse it, so nothing is ever deleted for good from
+//! here.
 
 use std::io::Write;
 
@@ -23,7 +25,7 @@ use monolith_core::workspace::FsErrorCode;
 
 use crate::deny::DenyRules;
 use crate::write::{self, Chain, check_place, hold_chain, target_parts};
-use crate::{FsResult, Workspace, guard, paths, win, win_write as ww};
+use crate::{FsResult, Workspace, guard, os, os_write as ww, paths};
 
 /// Entries the folder scan before a move or a delete looks at, at most.
 pub const SCAN_CAP: usize = 20_000;
@@ -40,7 +42,7 @@ fn folder_movable(rules: &DenyRules, verbatim: &str, name: &str) -> FsResult<()>
     let mut stack = vec![(verbatim.to_string(), 0usize)];
     while let Some((dir, depth)) = stack.pop() {
         let f = ww::open_list(&dir).map_err(|e| guard::io_code(&e))?;
-        let (entries, truncated) = win::list_dir(&f, SCAN_CAP + 1 - seen).map_err(|e| guard::io_code(&e))?;
+        let (entries, truncated) = os::list_dir(&f, SCAN_CAP + 1 - seen).map_err(|e| guard::io_code(&e))?;
         drop(f);
         seen += entries.len();
         if truncated || seen > SCAN_CAP {
@@ -53,7 +55,7 @@ fn folder_movable(rules: &DenyRules, verbatim: &str, name: &str) -> FsResult<()>
             {
                 return Err(FsErrorCode::Denied);
             }
-            if e.is_dir() && e.reparse_tag.is_none() {
+            if e.is_dir() && !e.is_reparse() {
                 stack.push((paths::join(&dir, &[&e.name]), depth + 1));
             }
         }
@@ -88,8 +90,8 @@ impl Workspace {
         let target = chain.child(name);
         check_place(&rules, &root, &siblings, &target)?;
         let made = if is_dir { ww::create_dir(&target) } else { ww::create_new(&target).map(drop) };
-        made.map_err(|e| match e.raw_os_error() {
-            Some(80 | 183) => FsErrorCode::Exists,
+        made.map_err(|e| match e.kind() {
+            std::io::ErrorKind::AlreadyExists => FsErrorCode::Exists,
             _ => guard::io_code(&e),
         })?;
         tracing::debug!(root = %root.id, is_dir, "an entry was created");
@@ -119,8 +121,8 @@ impl Workspace {
         check_place(&rules, &root, &siblings, &src)?;
         check_place(&rules, &root, &siblings, &dst)?;
         drop(source(&rules, &src, from_name)?);
-        ww::move_new(&src, &dst, false).map_err(|e| match e.raw_os_error() {
-            Some(80 | 183) => FsErrorCode::Exists,
+        ww::move_new(&src, &dst, false).map_err(|e| match e.kind() {
+            std::io::ErrorKind::AlreadyExists => FsErrorCode::Exists,
             _ => guard::io_code(&e),
         })?;
         tracing::debug!(root = %root.id, "an entry was renamed");
@@ -143,13 +145,13 @@ impl Workspace {
         if r.info.is_dir() {
             return Err(FsErrorCode::Invalid);
         }
-        let mut src = win::reopen_read(&r.handle).map_err(|e| guard::io_code(&e))?;
+        let mut src = os::reopen_read(&r.handle).map_err(|e| guard::io_code(&e))?;
         let (file, tmp) = write::write_temp(&chain, to_name, |f| std::io::copy(&mut src, f).and_then(|_| f.flush()))?;
         drop(file);
         if let Err(e) = ww::move_new(&tmp, &dst, true) {
             let _ = ww::delete_file(&tmp);
-            return Err(match e.raw_os_error() {
-                Some(80 | 183) => FsErrorCode::Exists,
+            return Err(match e.kind() {
+                std::io::ErrorKind::AlreadyExists => FsErrorCode::Exists,
                 _ => guard::io_code(&e),
             });
         }
@@ -207,8 +209,8 @@ impl Workspace {
             }
             match ww::remove_dir(&target) {
                 Ok(()) => gone += 1,
-                // Not empty (145): something stayed in it, so it stays too.
-                Err(e) if e.raw_os_error() == Some(145) => {}
+                // Not empty: something stayed in it, so it stays too.
+                Err(e) if e.kind() == std::io::ErrorKind::DirectoryNotEmpty => {}
                 Err(e) => return Err(guard::io_code(&e)),
             }
         }
@@ -218,8 +220,10 @@ impl Workspace {
         Ok(gone)
     }
 
-    /// Moves files and folders to the Recycle Bin in one shell operation, after checking
-    /// every one of them; `owner` is the window the shell's own dialogs belong to (0: none).
+    /// Moves files and folders to the Recycle Bin in one shell operation (to the Trash on
+    /// macOS), after checking every one of them; `owner` is the window the shell's own dialogs
+    /// belong to (0: none; unused on macOS). `Unavailable` where the volume has none, and on
+    /// Linux.
     pub fn trash(&self, id: &RootId, rels: &[String], owner: isize) -> FsResult<()> {
         if rels.len() > TRASH_CAP {
             return Err(FsErrorCode::Invalid);
@@ -250,10 +254,8 @@ impl Workspace {
         if !ww::recycle_bin_available(&root.verbatim) {
             return Err(FsErrorCode::Unavailable);
         }
-        ww::recycle(&targets, owner).map_err(|e| match e.raw_os_error() {
-            Some(32 | 33) => FsErrorCode::InUse,
-            _ => FsErrorCode::Unavailable,
-        })?;
+        ww::recycle(&targets, owner)
+            .map_err(|e| if os::in_use(&e) { FsErrorCode::InUse } else { FsErrorCode::Unavailable })?;
         drop(chains);
         tracing::debug!(root = %root.id, count = targets.len(), "entries went to the Recycle Bin");
         Ok(())

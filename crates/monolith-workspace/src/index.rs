@@ -487,8 +487,8 @@ fn is_link_here(root: &Root, parts: &[&str]) -> bool {
     let mut cur = root.verbatim.clone();
     for (i, p) in parts.iter().enumerate() {
         cur = paths::join(&cur, &[p]);
-        let Ok(h) = crate::win::open_meta(&cur, true) else { return false };
-        let link = crate::win::reparse_tag(&h).ok().flatten().is_some_and(|t| t & 0x2000_0000 != 0);
+        let Ok(h) = crate::os::open_meta(&cur, true) else { return false };
+        let link = crate::os::is_link(&h);
         if link != (i + 1 == parts.len()) {
             return false;
         }

@@ -30,7 +30,7 @@ use monolith_preview::sheet::{Sheet, Workbook};
 use monolith_preview::sqlite::Database;
 use monolith_preview::{archive, docx, font, notebook, odf, pptx, tree};
 
-use crate::{FsResult, Workspace, guard, kinds, text, version_tag, win};
+use crate::{FsResult, Workspace, guard, kinds, os, text, version_tag};
 
 /// How much of an entry's start is looked at to tell text from bytes.
 const ENTRY_HEAD: usize = 64 << 10;
@@ -57,7 +57,7 @@ struct Entry {
     root: RootId,
     path: String,
     /// The file's identity and exact version.
-    file: (u32, u64),
+    file: (u64, u64),
     tag: String,
     slot: Slot,
     held: Held,
@@ -153,7 +153,7 @@ struct Opened {
     root: RootId,
     path: String,
     name: String,
-    file: (u32, u64),
+    file: (u64, u64),
     tag: String,
     size: u64,
     f: Source,
@@ -214,10 +214,10 @@ impl Workspace {
             root: id.clone(),
             path: rel.to_string(),
             name,
-            file: (r.info.volume, r.info.index),
+            file: r.info.file_id(),
             tag: version_tag(r.info.size, r.info.write_time),
             size: r.info.size,
-            f: Source::File(win::reopen_read(&r.handle).map_err(|e| guard::io_code(&e))?),
+            f: Source::File(os::reopen_read(&r.handle).map_err(|e| guard::io_code(&e))?),
         })
     }
 

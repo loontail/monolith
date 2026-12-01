@@ -1,8 +1,9 @@
 //! The Win32 calls of the write path: chain folders held without delete sharing,
 //! new files, `ReplaceFileW`, moves without replacing, folders (made, and removed when empty),
 //! attributes, the folder
-//! scan's listing handle and the Recycle Bin (`IFileOperation`). Errors are plain
-//! `io::Error`s with the OS code; callers map them to codes and never log them with a path.
+//! scan's listing handle and the Recycle Bin (`IFileOperation`). `unix_write.rs` offers the
+//! same interface. Errors are plain `io::Error`s with the OS code; callers map them to codes
+//! and never log them with a path.
 
 use std::fs::File;
 use std::io;
@@ -119,8 +120,8 @@ pub fn delete_file(path: &str) -> io::Result<()> {
 }
 
 /// Clears the read-only attribute (the user agreed to overwrite the file).
-pub fn clear_read_only(path: &str, attributes: u32) -> io::Result<()> {
-    let rest = attributes & !FILE_ATTRIBUTE_READONLY.0;
+pub fn clear_read_only(path: &str, info: &Info) -> io::Result<()> {
+    let rest = info.attributes & !FILE_ATTRIBUTE_READONLY.0;
     let attrs = if rest == 0 { FILE_ATTRIBUTE_NORMAL.0 } else { rest };
     let w = wide(path);
     // SAFETY: a NUL-terminated string.

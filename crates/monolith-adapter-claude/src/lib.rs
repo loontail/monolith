@@ -29,7 +29,8 @@
 //!   files per click, every other byte as it was.
 //! - [`rules`]: the permission rules those files and the organization's hold.
 //! - [`mapper`]: decision payloads to interaction cards and the answers to them.
-//! - [`platform`]: Windows helpers (protected DACL, environment block, argument quoting).
+//! - [`platform`]: OS helpers (protected folder: a DACL on Windows, owner-only elsewhere; plain-file
+//!   open; environment block, argument quoting).
 //! - [`policy`]: the read-only managed-policy reader and its key table.
 //! - [`runner`]: the injectable command runner used by `detect` and `auth`.
 //! - [`vendor`]: checks for vendor conversation ids and transcript paths (Resume targets).

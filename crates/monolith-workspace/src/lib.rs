@@ -4,15 +4,15 @@
 //!   dialog ([`Workspace::add_root`]); each has a `RootId` and a random URL token per run.
 //! - **The guard** (`guard.rs`) runs on every operation: input checks, the final path of
 //!   the opened handle inside the roots of the scope, UNC refusal, the deny list
-//!   (`deny.rs`: Monolith's data root, profile config folders, the vendor's `%APPDATA%`
-//!   folder, credential names anywhere) and the hard-link check. Reads use the checked
+//!   (`deny.rs`: Monolith's data root, profile config folders, the vendor's application
+//!   folders, credential names anywhere) and the hard-link check. Reads use the checked
 //!   handle.
 //! - **Reads**: text with its encoding, byte ranges, batched stat, ignore-aware listings,
 //!   file kinds, CSV pages, a line index for large text, capability URLs and the files the
 //!   `monolith-fs` protocol serves, thumbnails.
 //! - **Watching**: one watcher per root, filtered and throttled (`watch.rs`).
 //! - **Writes**: saving text with its encoding and a version check (`write.rs`), and
-//!   New, Rename and move, Duplicate and Delete to the Recycle Bin (`ops.rs`), and archive
+//!   New, Rename and move, Duplicate and Delete to the Recycle Bin or the Trash (`ops.rs`), and archive
 //!   extraction, adding, compressing, changes inside an archive (`archive_edit.rs` plans them)
 //!   and its password, with their Undo (`archive.rs`). Writes never follow a link, the root's
 //!   own folders included.
@@ -27,39 +27,43 @@
 //! Nothing here logs a path or file contents: errors are [`FsErrorCode`]s, and
 //! the few log lines carry root ids and counts.
 //!
-//! Windows only for now: the file operations exist only in Windows builds.
+//! The OS calls live in `win.rs` and `win_write.rs` on Windows and in `unix.rs` and
+//! `unix_write.rs` on macOS and Linux, behind one interface (`os` and `os_write` here); every
+//! other module is the same on each.
 
-#[cfg(windows)]
 pub mod archive;
 pub mod archive_edit;
 pub mod deny;
 mod gitignore;
 pub mod guard;
 pub mod held;
-#[cfg(windows)]
 mod index;
 pub mod kinds;
 mod lines;
-#[cfg(windows)]
 pub mod ops;
 pub mod paths;
-#[cfg(windows)]
 pub mod preview;
 pub mod roots;
-#[cfg(windows)]
 pub mod search;
 mod table;
 pub mod text;
 pub mod thumb;
-#[cfg(windows)]
+#[cfg(unix)]
+mod unix;
+#[cfg(unix)]
+mod unix_write;
 mod walk;
 pub mod watch;
 #[cfg(windows)]
 mod win;
 #[cfg(windows)]
 mod win_write;
-#[cfg(windows)]
 pub mod write;
+
+#[cfg(unix)]
+use {unix as os, unix_write as os_write};
+#[cfg(windows)]
+use {win as os, win_write as os_write};
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs::File;
@@ -69,8 +73,8 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use monolith_core::RootId;
 use monolith_core::workspace::{
-    FileKind, FileVersion, FsEntry, FsErrorCode, FsListing, FsStat, LineIndexInfo, LinkKind, RootInfo, RootKind,
-    RootPath, RootRefusal, TablePage, TextFile, TextLines,
+    FileKind, FileVersion, FsEntry, FsErrorCode, FsListing, FsStat, LineIndexInfo, RootInfo, RootKind, RootPath,
+    RootRefusal, TablePage, TextFile, TextLines,
 };
 
 pub use deny::{ConfigEntryProtected, DenyRules, DenyRulesSpec};
@@ -109,7 +113,6 @@ pub fn reading_a_preview() -> bool {
 pub type FsResult<T> = Result<T, FsErrorCode>;
 
 /// What takes deleted files in place of the Recycle Bin.
-#[cfg(windows)]
 type Bin = Box<dyn Fn(&[String]) -> FsResult<()> + Send + Sync>;
 
 /// Entries one listing returns at most.
@@ -191,33 +194,25 @@ pub struct Workspace {
     /// among them), which [`Workspace::unwatch_all`] ends.
     asked: Mutex<HashSet<WatchId>>,
     /// What open previews page through.
-    #[cfg(windows)]
     previews: preview::Previews,
     /// The file indexes for quick open.
-    #[cfg(windows)]
     indexes: index::Indexes,
     /// Running searches' cancel flags.
     searches: Mutex<HashMap<u64, Arc<AtomicBool>>>,
     /// The undo entries of replaces in files (in memory only).
-    #[cfg(windows)]
     undos: Mutex<search::Undos>,
     next_search: AtomicU64,
     /// The user's locale as a hint for the encoding guess.
     tld: Option<Vec<u8>>,
     /// Takes deleted files in place of the Recycle Bin.
-    #[cfg(windows)]
     bin: std::sync::OnceLock<Bin>,
     /// Running archive operations and their Undo.
-    #[cfg(windows)]
     archives: archive::Ops,
 }
 
 impl Workspace {
     pub fn new(spec: &DenyRulesSpec) -> Workspace {
-        #[cfg(windows)]
-        let tld = win::locale_tld();
-        #[cfg(not(windows))]
-        let tld = None;
+        let tld = os::locale_tld();
         Workspace {
             rules: RwLock::new(Arc::new(DenyRules::resolve(spec))),
             roots: Mutex::new(Vec::new()),
@@ -226,18 +221,13 @@ impl Workspace {
             tables: Mutex::new(Cache::default()),
             watchers: watch::Watchers::default(),
             asked: Mutex::new(HashSet::new()),
-            #[cfg(windows)]
             previews: preview::Previews::default(),
-            #[cfg(windows)]
             indexes: index::Indexes::default(),
             searches: Mutex::new(HashMap::new()),
-            #[cfg(windows)]
             undos: Mutex::new(search::Undos::default()),
             next_search: AtomicU64::new(0),
             tld,
-            #[cfg(windows)]
             bin: std::sync::OnceLock::new(),
-            #[cfg(windows)]
             archives: archive::Ops::default(),
         }
     }
@@ -254,12 +244,9 @@ impl Workspace {
             }
             Err(_) => false,
         };
-        #[cfg(windows)]
         if changed {
             self.indexes.clear(self);
         }
-        #[cfg(not(windows))]
-        let _ = changed;
     }
 
     fn rules(&self) -> Arc<DenyRules> {
@@ -351,11 +338,8 @@ impl Workspace {
         if let Ok(mut t) = self.tables.lock() {
             t.entries.retain(|((r, _), _)| !gone.contains(r));
         }
-        #[cfg(windows)]
         self.previews.forget(&gone);
-        #[cfg(windows)]
         self.archives.forget(&gone);
-        #[cfg(windows)]
         self.indexes.forget(&gone, self);
         let ended = self.watchers.forget(&gone);
         if let Ok(mut asked) = self.asked.lock() {
@@ -396,10 +380,7 @@ impl Workspace {
             .map(|r| r.comps.clone())
             .collect()
     }
-}
 
-#[cfg(windows)]
-impl Workspace {
     /// A small file read whole through the guard (`.gitignore`), or `None`.
     fn read_small(&self, root: &Arc<Root>, siblings: &[Arc<Root>], rel: &str, cap: u64) -> Option<String> {
         walk::read_small(&self.rules(), root, siblings, rel, cap)
@@ -446,8 +427,8 @@ impl Workspace {
         if !r.info.is_dir() {
             return Err(FsErrorCode::Invalid);
         }
-        let dir = win::open_dir(&r.handle, &r.final_path).map_err(|e| guard::io_code(&e))?;
-        let (raw, truncated) = win::list_dir(&dir, LIST_CAP).map_err(|e| guard::io_code(&e))?;
+        let dir = os::open_dir(&r.handle, &r.final_path).map_err(|e| guard::io_code(&e))?;
+        let (raw, truncated) = os::list_dir(&dir, LIST_CAP).map_err(|e| guard::io_code(&e))?;
         drop(dir);
         let parts: Vec<&str> = r.parts.iter().map(String::as_str).collect();
         let chain = gitignore::Chain::load(&parts, |p| self.read_small(&root, &siblings, p, gitignore::FILE_CAP));
@@ -465,11 +446,7 @@ impl Workspace {
                 continue;
             }
             let is_dir = e.is_dir();
-            let link = match e.reparse_tag {
-                Some(win::TAG_MOUNT_POINT) => Some(LinkKind::Junction),
-                Some(win::TAG_SYMLINK) => Some(LinkKind::Symlink),
-                _ => None,
-            };
+            let link = e.link_kind();
             let mut rel_parts = parts.clone();
             rel_parts.push(&e.name);
             let ignored =
@@ -514,13 +491,7 @@ impl Workspace {
         let mime = if is_dir { "" } else { kinds::serve_mime(&name, head.as_deref()) };
         let link = if r.redirected {
             let requested = paths::join(&root.verbatim, &r.parts.iter().map(String::as_str).collect::<Vec<_>>());
-            win::open_meta(&requested, true).ok().and_then(|h| win::reparse_tag(&h).ok().flatten()).and_then(
-                |t| match t {
-                    win::TAG_MOUNT_POINT => Some(LinkKind::Junction),
-                    win::TAG_SYMLINK => Some(LinkKind::Symlink),
-                    _ => None,
-                },
-            )
+            os::open_meta(&requested, true).ok().and_then(|h| os::link_kind(&h))
         } else {
             None
         };
@@ -600,7 +571,7 @@ impl Workspace {
         if r.info.size > TEXT_CAP {
             return Err(FsErrorCode::TooLarge);
         }
-        let mut f = win::reopen_read(&r.handle).map_err(|e| guard::io_code(&e))?;
+        let mut f = os::reopen_read(&r.handle).map_err(|e| guard::io_code(&e))?;
         let mut bytes = Vec::with_capacity(usize::try_from(r.info.size).unwrap_or(0));
         f.by_ref().take(TEXT_CAP + 1).read_to_end(&mut bytes).map_err(|e| guard::io_code(&e))?;
         if bytes.len() as u64 > TEXT_CAP {
@@ -630,7 +601,7 @@ impl Workspace {
         if r.info.is_dir() {
             return Err(FsErrorCode::Invalid);
         }
-        let f = win::reopen_read(&r.handle).map_err(|e| guard::io_code(&e))?;
+        let f = os::reopen_read(&r.handle).map_err(|e| guard::io_code(&e))?;
         read_at(&f, offset, len)
     }
 
@@ -658,7 +629,7 @@ impl Workspace {
             return Err(FsErrorCode::Invalid);
         }
         let key = (id.clone(), rel.to_string());
-        let file = (r.info.volume, r.info.index);
+        let file = r.info.file_id();
         let prior = self.lines.lock().map_err(|_| FsErrorCode::Unavailable)?.get(&key);
         if let Some(p) = &prior
             && p.file == file
@@ -666,7 +637,7 @@ impl Workspace {
         {
             return Ok((Arc::clone(p), r));
         }
-        let mut f = win::reopen_read(&r.handle).map_err(|e| guard::io_code(&e))?;
+        let mut f = os::reopen_read(&r.handle).map_err(|e| guard::io_code(&e))?;
         let ix = lines::build(&mut f, file, r.info.size, prior.as_deref(), self.tld.as_deref())
             .map_err(|e| guard::io_code(&e))?;
         let ix = Arc::new(ix);
@@ -677,7 +648,7 @@ impl Workspace {
     /// Lines `start .. start + count` of an indexed text (indexing it first if needed).
     pub fn read_lines(&self, id: &RootId, rel: &str, start: u64, count: u64) -> FsResult<TextLines> {
         let (ix, r) = self.line_index_of(id, rel)?;
-        let mut f = win::reopen_read(&r.handle).map_err(|e| guard::io_code(&e))?;
+        let mut f = os::reopen_read(&r.handle).map_err(|e| guard::io_code(&e))?;
         let lines = lines::read_lines(&mut f, &ix, start, count).map_err(|e| guard::io_code(&e))?;
         Ok(TextLines { start, lines, total: ix.lines() })
     }
@@ -689,9 +660,9 @@ impl Workspace {
             return Err(FsErrorCode::Invalid);
         }
         let key = (id.clone(), rel.to_string());
-        let file = (r.info.volume, r.info.index);
+        let file = r.info.file_id();
         let tag = version_tag(r.info.size, r.info.write_time);
-        let mut f = win::reopen_read(&r.handle).map_err(|e| guard::io_code(&e))?;
+        let mut f = os::reopen_read(&r.handle).map_err(|e| guard::io_code(&e))?;
         let cached = self.tables.lock().map_err(|_| FsErrorCode::Unavailable)?.get(&key);
         let ix = match cached {
             Some(ix) if ix.file == file && ix.tag == tag => ix,
@@ -748,7 +719,7 @@ impl Workspace {
         let name = r.parts.last().cloned().unwrap_or_else(|| r.name());
         let head = if kinds::kind_from_name(&name).is_none() { Some(read_head(&r.handle, 64)?) } else { None };
         let mime = kinds::serve_mime(&name, head.as_deref());
-        let file = win::reopen_read(&r.handle).map_err(|e| guard::io_code(&e))?;
+        let file = os::reopen_read(&r.handle).map_err(|e| guard::io_code(&e))?;
         Ok(Served { file, size: r.info.size, tag: version_tag(r.info.size, r.info.write_time), name, mime })
     }
 
@@ -782,8 +753,8 @@ impl Workspace {
         Self::served(&r)
     }
 
-    /// The final path of a file or folder in a root, as Windows shows it, for Show in Explorer
-    /// (the user's click) and for Git.
+    /// The final path of a file or folder in a root, as the system shows it, for Show in
+    /// Explorer or Reveal in Finder (the user's click) and for Git.
     pub fn external_target(&self, id: &RootId, rel: &str) -> FsResult<(std::path::PathBuf, bool)> {
         let r = self.resolve(id, rel)?;
         Ok((std::path::PathBuf::from(paths::display(&r.final_path)), r.info.is_dir()))
@@ -831,7 +802,6 @@ impl Workspace {
     }
 }
 
-#[cfg(windows)]
 impl index::Host for Workspace {
     fn subscribe(
         &self,
@@ -879,26 +849,24 @@ fn sha256_hex(bytes: &[u8]) -> String {
 }
 
 /// The first `n` bytes of a checked file (for sniffing a type).
-#[cfg(windows)]
-fn read_head(h: &win::Handle, n: u64) -> FsResult<Vec<u8>> {
-    let f = win::reopen_read(h).map_err(|e| guard::io_code(&e))?;
+fn read_head(h: &os::Handle, n: u64) -> FsResult<Vec<u8>> {
+    let f = os::reopen_read(h).map_err(|e| guard::io_code(&e))?;
     read_at(&f, 0, n)
 }
 
 /// Up to `len` bytes at `offset` (positional reads; the file cursor is not used).
 pub fn read_at(f: &File, offset: u64, len: u64) -> FsResult<Vec<u8>> {
+    #[cfg(unix)]
+    use std::os::unix::fs::FileExt;
     #[cfg(windows)]
     use std::os::windows::fs::FileExt;
     let mut buf = vec![0u8; usize::try_from(len).map_err(|_| FsErrorCode::Invalid)?];
     let mut got = 0usize;
     while got < buf.len() {
+        #[cfg(unix)]
+        let n = f.read_at(&mut buf[got..], offset + got as u64).map_err(|e| guard::io_code(&e))?;
         #[cfg(windows)]
         let n = f.seek_read(&mut buf[got..], offset + got as u64).map_err(|e| guard::io_code(&e))?;
-        #[cfg(not(windows))]
-        let n = {
-            let _ = (f, offset);
-            0
-        };
         if n == 0 {
             break;
         }

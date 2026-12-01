@@ -36,9 +36,19 @@ resvg.workspace = true
 # the Recycle Bin for Delete (IFileOperation and SHQueryRecycleBinW in UI_Shell, COM).
 windows = { workspace = true, features = ["Win32_Globalization", "Win32_System_Com", "Win32_UI_Shell"] }
 
+[target.'cfg(unix)'.dependencies]
+# The guard and the writes on Unix: openat-relative opens without following links,
+# F_GETPATH, statfs, renames that never replace, fcopyfile.
+rustix.workspace = true
+
 [target.'cfg(target_os = "macos")'.dependencies]
 # The FSEvents backend: notify's macOS watcher needs it named once default features are off.
 notify = { workspace = true, features = ["macos_fsevent"] }
+# The Finder's flags (fchflags, UF_HIDDEN, UF_IMMUTABLE) and MNT_LOCAL.
+libc.workspace = true
+# The Trash (NSFileManager trashItemAtURL) and the user's region (NSLocale) for the encoding guess.
+objc2.workspace = true
+objc2-foundation = { workspace = true, features = ["NSError", "NSFileManager", "NSLocale", "NSString", "NSURL"] }
 
 [dev-dependencies]
 rusqlite = { workspace = true, features = ["serialize"] }

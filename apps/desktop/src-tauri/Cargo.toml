@@ -94,6 +94,8 @@ objc2-app-kit = { workspace = true, features = [
 ] }
 dispatch2.workspace = true
 security-framework.workspace = true
+# "Open at login": the app's own login item (autostart.rs).
+objc2-service-management.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 # The single-instance lock (flock) and its request FIFO (instance.rs); the user's home folder.

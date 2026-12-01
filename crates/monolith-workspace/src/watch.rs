@@ -137,6 +137,18 @@ pub fn looks_short(name: &str) -> bool {
         && ext.chars().count() <= 3
 }
 
+/// A rename whose event does not say which side the path is (FSEvents on macOS reports the old
+/// and the new name alike; ReadDirectoryChangesW says `From` and `To`).
+fn unpaired_rename(k: &EventKind) -> bool {
+    matches!(k, EventKind::Modify(ModifyKind::Name(RenameMode::Any)))
+}
+
+/// Which side of an unpaired rename a path is: the new name when something is there now (its
+/// own entry, not followed; nothing is opened), else the old one.
+fn rename_side(path: &std::path::Path) -> FsChangeKind {
+    if path.symlink_metadata().is_ok() { FsChangeKind::Created } else { FsChangeKind::Removed }
+}
+
 fn kind_of(k: &EventKind) -> Option<FsChangeKind> {
     Some(match k {
         EventKind::Create(_) => FsChangeKind::Created,
@@ -318,7 +330,10 @@ impl Watchers {
                         match classify(&rules, &handler_root, p, &ex) {
                             Filtered::Drop => {}
                             Filtered::Git => git = true,
-                            Filtered::Path(path) => changes.push(FsChange { path, kind }),
+                            Filtered::Path(path) => {
+                                let kind = if unpaired_rename(&event.kind) { rename_side(p) } else { kind };
+                                changes.push(FsChange { path, kind });
+                            }
                         }
                     }
                     if !changes.is_empty() || git {
@@ -335,7 +350,7 @@ impl Watchers {
             .map_err(|_| FsErrorCode::Unavailable)?;
         let (target, mode) = if root.is_file {
             // A picked file: its folder, not recursively (the handler keeps only the file).
-            let parent = root.verbatim.rsplit_once('\\').map(|(p, _)| p.to_string()).unwrap_or_default();
+            let parent = crate::paths::parent(&root.verbatim).unwrap_or_default();
             (parent, RecursiveMode::NonRecursive)
         } else {
             (root.verbatim.clone(), RecursiveMode::Recursive)
@@ -428,7 +443,6 @@ mod tests {
         }
     }
 
-    #[cfg(windows)]
     #[test]
     fn save_temp_files_are_not_news() {
         let temp = crate::write::temp_name("main.rs").unwrap();

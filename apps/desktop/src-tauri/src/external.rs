@@ -102,7 +102,14 @@ pub mod platform {
     }
 }
 
-#[cfg(not(windows))]
+/// macOS: Finder selects the item (NSWorkspace), and the save panel is the system's
+/// (platform/macos.rs runs both).
+#[cfg(target_os = "macos")]
+pub mod platform {
+    pub use crate::platform::{reveal as show_in_explorer, save_file_in as save_file};
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub mod platform {
     use std::io;
     use std::path::{Path, PathBuf};
@@ -118,7 +125,7 @@ pub mod platform {
     }
 }
 
-#[cfg(all(test, not(windows)))]
+#[cfg(all(test, not(any(windows, target_os = "macos"))))]
 mod tests {
     use std::path::Path;
 

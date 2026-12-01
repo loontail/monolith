@@ -4,12 +4,18 @@
 //! Sources, all read-only, in rank order (first wins):
 //!
 //! 1. server-managed settings (remote): never readable; the CLI's refusals show them;
-//! 2. `HKLM\SOFTWARE\Policies\ClaudeCode`, value `Settings` (JSON in REG_SZ or REG_EXPAND_SZ);
-//! 3. `C:\Program Files\ClaudeCode\managed-settings.json`, then `managed-settings.d\*.json`
-//!    merged after it in alphabetical order (hidden and non-`.json` files skipped); the
-//!    legacy `C:\ProgramData\ClaudeCode` file is not read;
+//! 2. MDM: on Windows `HKLM\SOFTWARE\Policies\ClaudeCode`, value `Settings` (JSON in REG_SZ or
+//!    REG_EXPAND_SZ); on macOS the managed preferences of a configuration profile,
+//!    `/Library/Managed Preferences/<user>/com.anthropic.claudecode.plist`, else the device-level
+//!    `/Library/Managed Preferences/com.anthropic.claudecode.plist` (the first one there that
+//!    can be read is the document; one that cannot be read before it is a note), as JSON the way
+//!    `plutil -convert json` gives it (a date or data value makes it unreadable);
+//! 3. `managed-settings.json` in [`MANAGED_DIR`] (`C:\Program Files\ClaudeCode`,
+//!    `/Library/Application Support/ClaudeCode` on macOS, `/etc/claude-code` on Linux), then
+//!    `managed-settings.d/*.json` merged after it in alphabetical order (hidden and non-`.json`
+//!    files skipped); the legacy `C:\ProgramData\ClaudeCode` file is not read;
 //! 4. `HKCU\SOFTWARE\Policies\ClaudeCode`, value `Settings`, only when no admin document
-//!    (2 or 3) is present.
+//!    (2 or 3) is present (Windows only).
 //!
 //! Under the default `managedSourcesBehavior` ("first-wins") only the highest present
 //! managed source applies; an admin document that exists but cannot be read still counts
@@ -25,8 +31,10 @@
 //! that cannot be read makes the view "policy may apply" (`may_apply_unknown`).
 //!
 //! Never `.claude.json`, `.credentials.json` or another credential file name ([`is_never_read`]);
-//! nothing here writes anything anywhere. The registry goes through [`PolicyRegistry`], so
-//! tests use a fake and never read the real registry or `C:\Program Files`.
+//! nothing here writes anything anywhere. The registry goes through [`PolicyRegistry`] and the
+//! managed preferences through [`ManagedPreferences`], so tests use fakes and never read the real
+//! registry, `/Library` or `C:\Program Files`. Where the CLI reads no registry (macOS, Linux) or
+//! no managed preferences (Windows, Linux), the system readers find nothing, as the CLI does.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -40,8 +48,17 @@ use serde_json::Value;
 
 use crate::detect::Version;
 
-/// The machine's managed-settings folder.
+/// The machine's managed-settings folder, where the CLI of this OS reads it.
+#[cfg(windows)]
 pub const MANAGED_DIR: &str = r"C:\Program Files\ClaudeCode";
+#[cfg(target_os = "macos")]
+pub const MANAGED_DIR: &str = "/Library/Application Support/ClaudeCode";
+#[cfg(not(any(windows, target_os = "macos")))]
+pub const MANAGED_DIR: &str = "/etc/claude-code";
+/// The preferences domain of an MDM configuration profile (macOS).
+pub const PREFERENCES_DOMAIN: &str = "com.anthropic.claudecode";
+/// Where macOS keeps the managed preferences a configuration profile installs.
+pub const MANAGED_PREFERENCES_DIR: &str = "/Library/Managed Preferences";
 pub const MANAGED_SETTINGS: &str = "managed-settings.json";
 pub const DROP_IN_DIR: &str = "managed-settings.d";
 pub const MANAGED_MCP: &str = "managed-mcp.json";
@@ -112,7 +129,7 @@ impl PolicyRegistry for NoRegistry {
 }
 
 /// The machine's registry, read-only (`RegGetValueW` on the 64-bit view, never expanded,
-/// never opened for writing).
+/// never opened for writing). Elsewhere there is no registry and the CLI reads none: absent.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SystemRegistry;
 
@@ -127,6 +144,136 @@ impl PolicyRegistry for SystemRegistry {
             let _ = hive;
             RegistryRead::Absent
         }
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// Managed preferences (macOS)
+
+/// One read of a managed preferences plist.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PreferencesRead {
+    /// No file.
+    Absent,
+    /// The plist as JSON, as `plutil -convert json` makes it.
+    Json(Value),
+    /// Larger than [`MAX_DOCUMENT_BYTES`].
+    TooLarge,
+    /// The OS refused the read, or it is not a file.
+    Unreadable,
+    /// Not a property list, or one with a value JSON has no form for (a date or data value).
+    Invalid,
+}
+
+/// One managed preferences plist and what reading it gave.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PreferencesDocument {
+    pub path: PathBuf,
+    pub read: PreferencesRead,
+}
+
+/// Read-only access to the managed preferences of an MDM configuration profile. The app uses
+/// [`SystemPreferences`]; tests pass a fake.
+pub trait ManagedPreferences: Send + Sync {
+    /// The plists in the order the CLI reads them: the user's own, then the device's.
+    fn documents(&self) -> Vec<PreferencesDocument>;
+}
+
+/// No managed preferences (tests, and the adapter's default configuration).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct NoPreferences;
+
+impl ManagedPreferences for NoPreferences {
+    fn documents(&self) -> Vec<PreferencesDocument> {
+        Vec::new()
+    }
+}
+
+/// The machine's managed preferences: on macOS the per-user plist under
+/// [`MANAGED_PREFERENCES_DIR`] (when the account has a name), then the device-level one; read as
+/// files, never written. Elsewhere the CLI reads none: no documents.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct SystemPreferences;
+
+impl ManagedPreferences for SystemPreferences {
+    fn documents(&self) -> Vec<PreferencesDocument> {
+        #[cfg(target_os = "macos")]
+        {
+            let user = crate::env::login::account().ok().map(|a| a.name);
+            mac::preference_paths(Path::new(MANAGED_PREFERENCES_DIR), user.as_deref())
+                .into_iter()
+                .map(|path| PreferencesDocument { read: mac::read_plist(&path), path })
+                .collect()
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            Vec::new()
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod mac {
+    use std::path::{Path, PathBuf};
+
+    use serde_json::Value;
+
+    use super::{MAX_DOCUMENT_BYTES, PREFERENCES_DOMAIN, PreferencesRead};
+
+    /// `<dir>/<user>/<domain>.plist` (when there is a user name), then `<dir>/<domain>.plist`.
+    pub(super) fn preference_paths(dir: &Path, user: Option<&str>) -> Vec<PathBuf> {
+        let file = format!("{PREFERENCES_DOMAIN}.plist");
+        let own = user.filter(|u| !u.is_empty() && !u.contains(['/', '\0']) && *u != "." && *u != "..");
+        own.map(|u| dir.join(u).join(&file)).into_iter().chain(std::iter::once(dir.join(file))).collect()
+    }
+
+    /// Reads one plist (XML, binary or ASCII) as a file, capped, and converts it to JSON.
+    pub(super) fn read_plist(path: &Path) -> PreferencesRead {
+        let meta = match std::fs::metadata(path) {
+            Ok(m) => m,
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory) => {
+                return PreferencesRead::Absent;
+            }
+            Err(_) => return PreferencesRead::Unreadable,
+        };
+        if !meta.is_file() {
+            return PreferencesRead::Unreadable;
+        }
+        if meta.len() > MAX_DOCUMENT_BYTES {
+            return PreferencesRead::TooLarge;
+        }
+        let bytes = match std::fs::read(path) {
+            Ok(b) if b.len() as u64 > MAX_DOCUMENT_BYTES => return PreferencesRead::TooLarge,
+            Ok(b) => b,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return PreferencesRead::Absent,
+            Err(_) => return PreferencesRead::Unreadable,
+        };
+        parse_plist(&bytes)
+    }
+
+    pub(super) fn parse_plist(bytes: &[u8]) -> PreferencesRead {
+        match plist::Value::from_reader(std::io::Cursor::new(bytes)) {
+            Ok(value) => json_of(value).map_or(PreferencesRead::Invalid, PreferencesRead::Json),
+            Err(_) => PreferencesRead::Invalid,
+        }
+    }
+
+    /// The JSON form of a plist value; `None` for a date, data, a UID or a real JSON cannot hold.
+    fn json_of(value: plist::Value) -> Option<Value> {
+        Some(match value {
+            plist::Value::Dictionary(d) => {
+                Value::Object(d.into_iter().map(|(k, v)| json_of(v).map(|v| (k, v))).collect::<Option<_>>()?)
+            }
+            plist::Value::Array(a) => Value::Array(a.into_iter().map(json_of).collect::<Option<_>>()?),
+            plist::Value::Boolean(b) => Value::Bool(b),
+            plist::Value::String(s) => Value::String(s),
+            plist::Value::Integer(i) => match i.as_signed() {
+                Some(n) => Value::from(n),
+                None => Value::from(i.as_unsigned()?),
+            },
+            plist::Value::Real(r) => Value::Number(serde_json::Number::from_f64(r)?),
+            _ => return None,
+        })
     }
 }
 
@@ -211,6 +358,7 @@ pub struct PolicyConfig {
     /// The managed-settings folder; `None` reads no managed files.
     pub managed_dir: Option<PathBuf>,
     pub registry: Arc<dyn PolicyRegistry>,
+    pub preferences: Arc<dyn ManagedPreferences>,
 }
 
 impl std::fmt::Debug for PolicyConfig {
@@ -222,16 +370,26 @@ impl std::fmt::Debug for PolicyConfig {
 impl PolicyConfig {
     /// No managed sources (the profile's and the project's settings are still read).
     pub fn none() -> PolicyConfig {
-        PolicyConfig { managed_dir: None, registry: Arc::new(NoRegistry) }
+        PolicyConfig { managed_dir: None, registry: Arc::new(NoRegistry), preferences: Arc::new(NoPreferences) }
     }
 
-    /// The machine's sources: [`MANAGED_DIR`] and the registry.
+    /// The machine's sources: [`MANAGED_DIR`], the registry and the managed preferences.
     pub fn system() -> PolicyConfig {
-        PolicyConfig { managed_dir: Some(PathBuf::from(MANAGED_DIR)), registry: Arc::new(SystemRegistry) }
+        PolicyConfig {
+            managed_dir: Some(PathBuf::from(MANAGED_DIR)),
+            registry: Arc::new(SystemRegistry),
+            preferences: Arc::new(SystemPreferences),
+        }
     }
 
+    /// A folder and a registry; no managed preferences ([`PolicyConfig::with_preferences`]).
     pub fn new(managed_dir: Option<PathBuf>, registry: Arc<dyn PolicyRegistry>) -> PolicyConfig {
-        PolicyConfig { managed_dir, registry }
+        PolicyConfig { managed_dir, registry, preferences: Arc::new(NoPreferences) }
+    }
+
+    pub fn with_preferences(mut self, preferences: Arc<dyn ManagedPreferences>) -> PolicyConfig {
+        self.preferences = preferences;
+        self
     }
 }
 
@@ -448,6 +606,30 @@ impl Reader {
         }
     }
 
+    /// The managed preferences, as the CLI reads them: in order, a plist that is not there is
+    /// passed over, one that cannot be read is a note (and counts as present), and the first one
+    /// that is read is the document; none after it is looked at.
+    fn preferences(&mut self, preferences: &dyn ManagedPreferences) -> Tier {
+        let mut tier = Tier::default();
+        for doc in preferences.documents() {
+            let source = PolicySource { kind: PolicySourceKind::ManagedPreferences, location: path_text(&doc.path) };
+            let read = matches!(doc.read, PreferencesRead::Json(_));
+            let loaded = match doc.read {
+                PreferencesRead::Absent => Loaded::Absent,
+                PreferencesRead::Json(value) if value.is_object() => Loaded::Doc(value),
+                PreferencesRead::Json(_) => Loaded::Problem(PolicyProblem::NotAnObject),
+                PreferencesRead::TooLarge => Loaded::Problem(PolicyProblem::TooLarge),
+                PreferencesRead::Unreadable => Loaded::Problem(PolicyProblem::Unreadable),
+                PreferencesRead::Invalid => Loaded::Problem(PolicyProblem::Invalid),
+            };
+            self.take(&mut tier, source, loaded);
+            if read {
+                break;
+            }
+        }
+        tier
+    }
+
     fn registry(&mut self, registry: &dyn PolicyRegistry, hive: RegistryHive) -> Tier {
         let kind = match hive {
             RegistryHive::LocalMachine => PolicySourceKind::MachineRegistry,
@@ -508,6 +690,8 @@ fn is_hidden(entry: &std::fs::DirEntry) -> bool {
     entry.metadata().is_ok_and(|m| m.file_attributes() & FILE_ATTRIBUTE_HIDDEN != 0)
 }
 
+/// Off Windows a hidden file is one whose name starts with a dot, which the caller skips by its
+/// name, as the CLI does (no attribute or file flag counts).
 #[cfg(not(windows))]
 fn is_hidden(_entry: &std::fs::DirEntry) -> bool {
     false
@@ -529,9 +713,13 @@ struct Managed {
 }
 
 /// Reads the managed documents. Both admin tiers are read (for `managedSourcesBehavior`, the
-/// cross-source keys and their notes); HKCU only when neither is present.
+/// cross-source keys and their notes); HKCU only when neither is present. The MDM tier is HKLM
+/// on Windows and the managed preferences on macOS; no system has both.
 fn managed_docs(config: &PolicyConfig, reader: &mut Reader) -> Managed {
-    let machine = reader.registry(config.registry.as_ref(), RegistryHive::LocalMachine);
+    let mut machine = reader.registry(config.registry.as_ref(), RegistryHive::LocalMachine);
+    let preferences = reader.preferences(config.preferences.as_ref());
+    machine.present |= preferences.present;
+    machine.docs.extend(preferences.docs);
     let files = match &config.managed_dir {
         Some(dir) => reader.files(dir),
         None => Tier::default(),
@@ -571,7 +759,8 @@ fn own_docs(inputs: &PolicyInputs<'_>, reader: &mut Reader) -> (Option<Doc>, Vec
             (PolicySourceKind::LocalSettings, "settings.local.json"),
         ] {
             let path = dir.join(".claude").join(name);
-            if let Some(doc) = reader.settings_file(kind, &path, format!(r".claude\{name}")) {
+            let location = format!(".claude{}{name}", std::path::MAIN_SEPARATOR);
+            if let Some(doc) = reader.settings_file(kind, &path, location) {
                 project.push(doc);
             }
         }
@@ -599,7 +788,8 @@ fn version_effect(min: Option<Version>, max: Option<Version>, cli: Option<Versio
 pub fn read_view(config: &PolicyConfig, inputs: &PolicyInputs<'_>) -> PolicyView {
     let mut reader = Reader { notes: Vec::new(), unknown: false };
     let managed = managed_docs(config, &mut reader).applied;
-    let admin_kinds = [PolicySourceKind::MachineRegistry, PolicySourceKind::ManagedFile];
+    let admin_kinds =
+        [PolicySourceKind::MachineRegistry, PolicySourceKind::ManagedPreferences, PolicySourceKind::ManagedFile];
     let (user, project) = own_docs(inputs, &mut reader);
 
     let mut keys: Vec<PolicyKey> = Vec::new();
@@ -999,6 +1189,25 @@ mod tests {
         }
     }
 
+    /// Managed preferences with fixed answers, in the CLI's order (the user's, the device's).
+    #[derive(Default)]
+    struct FakePreferences(Vec<(&'static str, PreferencesRead)>);
+
+    impl FakePreferences {
+        fn json(path: &'static str, text: &str) -> (&'static str, PreferencesRead) {
+            (path, PreferencesRead::Json(serde_json::from_str(text).unwrap()))
+        }
+    }
+
+    impl ManagedPreferences for FakePreferences {
+        fn documents(&self) -> Vec<PreferencesDocument> {
+            self.0.iter().map(|(p, r)| PreferencesDocument { path: PathBuf::from(p), read: r.clone() }).collect()
+        }
+    }
+
+    const USER_PLIST: &str = "/Library/Managed Preferences/u/com.anthropic.claudecode.plist";
+    const DEVICE_PLIST: &str = "/Library/Managed Preferences/com.anthropic.claudecode.plist";
+
     /// A temporary machine: a managed folder, a profile config folder and a project.
     struct Machine {
         tmp: tempfile::TempDir,
@@ -1043,12 +1252,21 @@ mod tests {
         }
         fn read_with(&self, registry: FakeRegistry, cli: Option<Version>) -> PolicyView {
             let config = PolicyConfig::new(Some(self.managed()), Arc::new(registry));
+            self.read_config(&config, cli)
+        }
+        /// With managed preferences (and a registry that records what was read).
+        fn read_preferences(&self, preferences: FakePreferences, registry: &Arc<FakeRegistry>) -> PolicyView {
+            let config =
+                PolicyConfig::new(Some(self.managed()), registry.clone()).with_preferences(Arc::new(preferences));
+            self.read_config(&config, None)
+        }
+        fn read_config(&self, config: &PolicyConfig, cli: Option<Version>) -> PolicyView {
             let profile = ProfileId::new("p1");
             let project = ProjectId::new("j1");
             let config_dir = self.config();
             let project_dir = self.project();
             read_view(
-                &config,
+                config,
                 &PolicyInputs {
                     profile_id: &profile,
                     project_id: Some(&project),
@@ -1095,7 +1313,8 @@ mod tests {
                 ("permissions.disableBypassPermissionsMode".into(), K::LocalSettings, E::BypassUnavailable),
             ]
         );
-        assert_eq!(view.keys[1].source.location, r".claude\settings.local.json");
+        let local = if cfg!(windows) { r".claude\settings.local.json" } else { ".claude/settings.local.json" };
+        assert_eq!(view.keys[1].source.location, local);
         // Another value does nothing.
         let m = Machine::new();
         m.user_settings(r#"{ "permissions": { "disableBypassPermissionsMode": "allow" } }"#);
@@ -1204,6 +1423,174 @@ mod tests {
         let m = Machine::new();
         m.write(m.managed().join(MANAGED_MCP), "not json");
         assert_eq!(keys(&m.read(FakeRegistry::default())), one("managed-mcp.json", K::ManagedMcp, E::McpRestricted));
+    }
+
+    /// macOS: the managed preferences are the MDM tier, in HKLM's place: over the file, and with
+    /// one present HKCU is not read (there is none on macOS; the rule is the same).
+    #[test]
+    fn managed_preferences_are_the_mdm_tier() {
+        let m = Machine::new();
+        m.managed_file(r#"{ "disableAutoMode": "disable", "allowManagedHooksOnly": true }"#);
+        let registry = Arc::new(FakeRegistry::default());
+        let prefs = FakePreferences(vec![FakePreferences::json(
+            USER_PLIST,
+            r#"{ "permissions": { "disableBypassPermissionsMode": "disable" }, "enforceAnthropicSignIn": true }"#,
+        )]);
+        let view = m.read_preferences(prefs, &registry);
+        assert_eq!(
+            keys(&view),
+            vec![
+                ("permissions.disableBypassPermissionsMode".into(), K::ManagedPreferences, E::BypassUnavailable),
+                ("enforceAnthropicSignIn".into(), K::ManagedPreferences, E::SignInEnforced),
+            ],
+            "first-wins: the file is not in force, and the admin key counts from the plist"
+        );
+        assert_eq!(view.keys[0].source.location, USER_PLIST);
+        assert!(!view.may_apply_unknown);
+        assert_eq!(*registry.reads.lock().unwrap(), [RegistryHive::LocalMachine], "no HKCU under an admin tier");
+        // "merge" in either combines them.
+        let prefs = FakePreferences(vec![FakePreferences::json(
+            USER_PLIST,
+            r#"{ "managedSourcesBehavior": "merge", "disableAllHooks": true }"#,
+        )]);
+        let view = m.read_preferences(prefs, &Arc::new(FakeRegistry::default()));
+        let mut found = keys(&view);
+        found.sort();
+        assert_eq!(
+            found,
+            vec![
+                ("allowManagedHooksOnly".into(), K::ManagedFile, E::NoHookRoute),
+                ("disableAllHooks".into(), K::ManagedPreferences, E::NoHookRoute),
+                ("disableAutoMode".into(), K::ManagedFile, E::AutoUnavailable),
+            ]
+        );
+    }
+
+    /// The first plist that can be read is the document: an unreadable one before it is a note
+    /// that makes the view unknown, and none after it is looked at, even with keys.
+    #[test]
+    fn the_first_readable_plist_is_the_document() {
+        let m = Machine::new();
+        let registry = Arc::new(FakeRegistry::default());
+        let prefs = FakePreferences(vec![
+            (USER_PLIST, PreferencesRead::Unreadable),
+            FakePreferences::json(DEVICE_PLIST, r#"{ "disableAutoMode": "disable" }"#),
+        ]);
+        let view = m.read_preferences(prefs, &registry);
+        assert_eq!(keys(&view), one("disableAutoMode", K::ManagedPreferences, E::AutoUnavailable));
+        assert_eq!(view.keys[0].source.location, DEVICE_PLIST);
+        assert_eq!(view.notes.len(), 1);
+        assert_eq!(
+            (view.notes[0].source.kind, view.notes[0].problem),
+            (K::ManagedPreferences, PolicyProblem::Unreadable)
+        );
+        assert_eq!(view.notes[0].source.location, USER_PLIST);
+        assert!(view.may_apply_unknown);
+
+        // The user's plist is there and says nothing: the device's is not read.
+        let prefs = FakePreferences(vec![
+            FakePreferences::json(USER_PLIST, "{}"),
+            FakePreferences::json(DEVICE_PLIST, r#"{ "disableAutoMode": "disable" }"#),
+        ]);
+        m.managed_file(r#"{ "allowManagedHooksOnly": true }"#);
+        let view = m.read_preferences(prefs, &Arc::new(FakeRegistry::default()));
+        assert_eq!(
+            keys(&view),
+            one("allowManagedHooksOnly", K::ManagedFile, E::NoHookRoute),
+            "an empty plist is absent"
+        );
+
+        // A plist that cannot be converted, or is no dictionary, is present and unknown.
+        for (read, problem) in [
+            (PreferencesRead::Invalid, PolicyProblem::Invalid),
+            (PreferencesRead::TooLarge, PolicyProblem::TooLarge),
+            (PreferencesRead::Json(serde_json::json!([1])), PolicyProblem::NotAnObject),
+        ] {
+            let view =
+                m.read_preferences(FakePreferences(vec![(USER_PLIST, read)]), &Arc::new(FakeRegistry::default()));
+            assert!(view.keys.is_empty(), "the file is shadowed by the unreadable admin document");
+            assert_eq!(view.notes.iter().map(|n| n.problem).collect::<Vec<_>>(), [problem]);
+            assert!(view.may_apply_unknown);
+        }
+        // Absent ones are passed over.
+        let prefs =
+            FakePreferences(vec![(USER_PLIST, PreferencesRead::Absent), (DEVICE_PLIST, PreferencesRead::Absent)]);
+        let view = m.read_preferences(prefs, &Arc::new(FakeRegistry::default()));
+        assert_eq!(keys(&view), one("allowManagedHooksOnly", K::ManagedFile, E::NoHookRoute));
+        assert!(view.notes.is_empty());
+    }
+
+    #[test]
+    fn the_managed_folder_is_where_the_cli_of_this_os_reads_it() {
+        let expected = if cfg!(windows) {
+            r"C:\Program Files\ClaudeCode"
+        } else if cfg!(target_os = "macos") {
+            "/Library/Application Support/ClaudeCode"
+        } else {
+            "/etc/claude-code"
+        };
+        assert_eq!(MANAGED_DIR, expected);
+        assert_eq!(PolicyConfig::system().managed_dir.as_deref(), Some(Path::new(expected)));
+        assert!(NoPreferences.documents().is_empty());
+        #[cfg(not(target_os = "macos"))]
+        assert!(SystemPreferences.documents().is_empty(), "the CLI reads managed preferences on macOS only");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn plists_become_json_as_plutil_makes_them() {
+        let xml = br#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>permissions</key><dict><key>disableBypassPermissionsMode</key><string>disable</string></dict>
+  <key>allowedMcpServers</key><array><dict><key>serverName</key><string>docs</string></dict></array>
+  <key>enforceAnthropicSignIn</key><true/>
+  <key>cleanupPeriodDays</key><integer>30</integer>
+  <key>ratio</key><real>0.5</real>
+</dict></plist>"#;
+        let PreferencesRead::Json(v) = mac::parse_plist(xml) else { panic!("{:?}", mac::parse_plist(xml)) };
+        assert_eq!(
+            v,
+            serde_json::json!({
+                "permissions": { "disableBypassPermissionsMode": "disable" },
+                "allowedMcpServers": [{ "serverName": "docs" }],
+                "enforceAnthropicSignIn": true,
+                "cleanupPeriodDays": 30,
+                "ratio": 0.5
+            })
+        );
+        // Binary plists too.
+        let mut binary = Vec::new();
+        plist::Value::from_reader(std::io::Cursor::new(&xml[..])).unwrap().to_writer_binary(&mut binary).unwrap();
+        assert_eq!(mac::parse_plist(&binary), PreferencesRead::Json(v));
+        // A date or data value has no JSON form: the whole document is unreadable, as with plutil.
+        let dated = br#"<plist version="1.0"><dict><key>d</key><date>2026-12-01T00:00:00Z</date></dict></plist>"#;
+        assert_eq!(mac::parse_plist(dated), PreferencesRead::Invalid);
+        let data = br#"<plist version="1.0"><dict><key>d</key><data>AAEC</data></dict></plist>"#;
+        assert_eq!(mac::parse_plist(data), PreferencesRead::Invalid);
+        assert_eq!(mac::parse_plist(b"not a plist"), PreferencesRead::Invalid);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_users_plist_comes_before_the_devices_and_files_are_read_capped() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        assert_eq!(
+            mac::preference_paths(dir, Some("u")),
+            [dir.join("u").join("com.anthropic.claudecode.plist"), dir.join("com.anthropic.claudecode.plist")]
+        );
+        for odd in [None, Some(""), Some("../x"), Some("..")] {
+            assert_eq!(mac::preference_paths(dir, odd), [dir.join("com.anthropic.claudecode.plist")], "{odd:?}");
+        }
+        let file = dir.join("com.anthropic.claudecode.plist");
+        assert_eq!(mac::read_plist(&file), PreferencesRead::Absent);
+        assert_eq!(mac::read_plist(&dir.join("not-a-dir").join("x.plist")), PreferencesRead::Absent);
+        std::fs::write(&file, br#"<plist version="1.0"><dict><key>a</key><true/></dict></plist>"#).unwrap();
+        assert_eq!(mac::read_plist(&file), PreferencesRead::Json(serde_json::json!({ "a": true })));
+        std::fs::write(&file, vec![b' '; usize::try_from(MAX_DOCUMENT_BYTES).unwrap() + 1]).unwrap();
+        assert_eq!(mac::read_plist(&file), PreferencesRead::TooLarge);
+        assert_eq!(mac::read_plist(dir), PreferencesRead::Unreadable, "a folder");
     }
 
     #[test]

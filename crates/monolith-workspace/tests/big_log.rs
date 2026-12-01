@@ -2,7 +2,6 @@
 //! the temp folder and deletes it again, so it is ignored by default; run it with
 //! `cargo test -p monolith-workspace --release --test big_log -- --ignored --nocapture`.
 
-#![cfg(windows)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;

@@ -1,9 +1,10 @@
 //! The spawn environment of every `claude` Monolith starts (docs/constraints.md Appendix B;
 //! ported from scripts/lib/MonolithDev.psm1).
 //!
-//! 1. Base: the user's default environment block ([`user_default_environment`]), never
-//!    this process's environment. [`build`] itself never reads the process environment:
-//!    the caller passes the base in.
+//! 1. Base: the user's default environment ([`user_default_environment`]: the block a fresh
+//!    Explorer-started process gets on Windows, the login shell's environment on macOS and
+//!    Linux, `login.rs`), never this process's environment. [`build`] itself never reads the
+//!    process environment: the caller passes the base in.
 //! 2. Remove the [`REMOVE_PREFIXES`] and [`REMOVE_NAMES`] families (except
 //!    [`KEEP_FROM_BASE`]).
 //! 3. Add the profile folders, the terminal identity (`TERM_PROGRAM=Monolith`), the bridge
@@ -23,8 +24,13 @@ use monolith_bridge::SecretToken;
 use monolith_core::git_profile::{TOOL_ENV_SET, TOOL_ENV_UNSET};
 use monolith_core::{Paths, Profile, ToolEnvChange};
 
+#[cfg(unix)]
+pub(crate) mod login;
+
 /// Per-session bearer token of the bridge's hook route.
 pub use monolith_bridge::ENV_BRIDGE_TOKEN;
+/// The variable of the user's default environment that names their home folder.
+pub const HOME_VAR: &str = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
 /// Monolith identifies itself only as a terminal (hard constraint 3).
 pub const TERM_PROGRAM_VALUE: &str = "Monolith";
 
@@ -621,9 +627,18 @@ pub fn user_default_environment() -> Result<Vec<(String, String)>, EnvError> {
     Ok(pairs)
 }
 
-#[cfg(not(windows))]
+/// The user's default environment on macOS and Linux: what their login shell exports, started
+/// as an interactive login shell with only a launchd-like environment; that environment itself
+/// when the shell fails or takes longer than 10 s (B.1). Taken once per app run, so the first
+/// call may block for the shell's start-up: call it on a blocking thread.
+#[cfg(unix)]
 pub fn user_default_environment() -> Result<Vec<(String, String)>, EnvError> {
-    Err(EnvError::DefaultEnvironment("only implemented on Windows".into()))
+    login::user_default_environment()
+}
+
+#[cfg(not(any(windows, unix)))]
+pub fn user_default_environment() -> Result<Vec<(String, String)>, EnvError> {
+    Err(EnvError::DefaultEnvironment("not implemented on this system".into()))
 }
 
 #[cfg(test)]
@@ -809,6 +824,96 @@ mod tests {
         assert_eq!(env.inherited_config_dir(), Some(Path::new(r"C:\Users\u\.claude-work")));
         assert!(env.removed().contains(&"CCR_SESSION_ACCOUNT_EMAIL".to_string()));
         assert!(env.removed().contains(&"TRACEPARENT".to_string()));
+        env.assert_clean().unwrap();
+    }
+
+    /// Appendix B.7 on macOS: a login shell's environment (a Homebrew and nvm PATH, launchd's
+    /// TMPDIR and agent socket) that a parent Claude Code session, an IDE terminal and the user's
+    /// own exports poisoned gives exactly the expected child.
+    #[test]
+    fn a_poisoned_login_shell_environment_gives_the_exact_child() {
+        let path = "/Users/u/.local/bin:/Users/u/.nvm/versions/node/v24.1.0/bin:/opt/homebrew/bin:/usr/bin:/bin";
+        let base = pairs(&[
+            ("HOME", "/Users/u"),
+            ("USER", "u"),
+            ("LOGNAME", "u"),
+            ("SHELL", "/bin/zsh"),
+            ("TMPDIR", "/var/folders/xy/abc123/T/"),
+            ("PATH", path),
+            ("LANG", "en_US.UTF-8"),
+            ("SSH_AUTH_SOCK", "/private/tmp/com.apple.launchd.AbC/Listeners"),
+            ("NVM_DIR", "/Users/u/.nvm"),
+            ("HOMEBREW_PREFIX", "/opt/homebrew"),
+            ("HTTPS_PROXY", "http://proxy.example:8080"),
+            ("CI", "1"),
+            // Exported by the user's startup files, or left by the shell Monolith was started in.
+            ("CLAUDECODE", "1"),
+            ("CLAUDE_CODE_ENTRYPOINT", "cli"),
+            ("CLAUDE_CODE_SSE_PORT", "61234"),
+            ("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-poison"),
+            ("ANTHROPIC_API_KEY", "sk-ant-api03-poison"),
+            ("ANTHROPIC_BASE_URL", "http://127.0.0.1:9999"),
+            ("CLAUDE_CODE_USE_BEDROCK", "1"),
+            ("TERM_PROGRAM", "vscode"),
+            ("TERM_PROGRAM_VERSION", "1.99.0"),
+            ("VSCODE_GIT_IPC_HANDLE", "/var/folders/xy/vscode-git.sock"),
+            ("VSCODE_INJECTION", "1"),
+            ("TERMINAL_EMULATOR", "JetBrains-JediTerm"),
+            ("OTEL_EXPORTER_OTLP_ENDPOINT", "http://collector.example"),
+            ("DISABLE_AUTOUPDATER", "1"),
+            ("MONOLITH_BRIDGE_TOKEN", "stale-token-from-a-parent"),
+            ("CLAUDE_CONFIG_DIR", "/Users/u/.claude-work"),
+            ("CLAUDE_CODE_CLIENT_CERT", "/Users/u/certs/client.pem"),
+        ]);
+        let hook = SecretToken::new("b".repeat(64));
+        let spec = ChildEnvSpec {
+            profile: ProfileEnv::Profile {
+                config_dir: PathBuf::from("/Users/u/Library/Application Support/Monolith/profiles/ab12cd34/claude"),
+                tmp_dir: PathBuf::from("/Users/u/Library/Application Support/Monolith/profiles/ab12cd34/tmp"),
+            },
+            term_program_version: "0.1.0".into(),
+            bridge: Some(BridgeEnv { token: &hook }),
+            additions: [pairs(&[("CLAUDE_CODE_PLUGIN_DIR_WATCH", "0")]), pairs(STRUCTURED_ADDITIONS)].concat(),
+            tool_env: ToolEnvChange::default(),
+        };
+        let env = build(&base, &spec).unwrap();
+        let mut expected = pairs(&[
+            ("HOME", "/Users/u"),
+            ("USER", "u"),
+            ("LOGNAME", "u"),
+            ("SHELL", "/bin/zsh"),
+            ("TMPDIR", "/var/folders/xy/abc123/T/"),
+            ("PATH", path),
+            ("LANG", "en_US.UTF-8"),
+            ("SSH_AUTH_SOCK", "/private/tmp/com.apple.launchd.AbC/Listeners"),
+            ("NVM_DIR", "/Users/u/.nvm"),
+            ("HOMEBREW_PREFIX", "/opt/homebrew"),
+            ("HTTPS_PROXY", "http://proxy.example:8080"),
+            ("CI", "1"),
+            ("CLAUDE_CODE_CLIENT_CERT", "/Users/u/certs/client.pem"),
+            ("CLAUDE_CONFIG_DIR", "/Users/u/Library/Application Support/Monolith/profiles/ab12cd34/claude"),
+            ("CLAUDE_CODE_TMPDIR", "/Users/u/Library/Application Support/Monolith/profiles/ab12cd34/tmp"),
+            ("TERM", "xterm-256color"),
+            ("COLORTERM", "truecolor"),
+            ("TERM_PROGRAM", "Monolith"),
+            ("TERM_PROGRAM_VERSION", "0.1.0"),
+        ]);
+        expected.push(("MONOLITH_BRIDGE_TOKEN".into(), "b".repeat(64)));
+        expected.push(("CLAUDE_CODE_PLUGIN_DIR_WATCH".into(), "0".into()));
+        expected.push(("CLAUDE_CODE_STARTUP_FAILURE_RESULTS".into(), "1".into()));
+        expected.push(("CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS".into(), "1".into()));
+        assert_eq!(env.pairs(), expected.as_slice());
+        assert_eq!(
+            env.notices().provider,
+            ["ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK"]
+        );
+        assert_eq!(
+            env.notices().parent_markers,
+            ["CLAUDECODE", "CLAUDE_CODE_SSE_PORT", "TERMINAL_EMULATOR"].map(String::from)
+        );
+        assert_eq!(env.notices().inherited, ["CI"]);
+        assert!(env.notices().autoupdater);
+        assert_eq!(env.inherited_config_dir(), Some(Path::new("/Users/u/.claude-work")));
         env.assert_clean().unwrap();
     }
 
