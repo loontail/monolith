@@ -449,7 +449,7 @@ pub fn tempdir() -> tempfile::TempDir {
 
 /// A file git runs as a program (a hook): executable where that matters, as git runs no hook
 /// without the bit.
-pub fn write_program(file: &Path, text: &str) {
+pub fn write_program(file: &Path, text: impl AsRef<[u8]>) {
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(file, text).unwrap();
     #[cfg(unix)]

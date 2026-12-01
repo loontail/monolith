@@ -1356,8 +1356,7 @@ mod tests {
         for d in paths.protected_dirs() {
             std::fs::create_dir_all(d).unwrap();
         }
-        let exe = tmp.path().join("claude.exe");
-        std::fs::write(&exe, b"MZ: a test stands in for it").unwrap();
+        let exe = Runtime::stand_in_cli(tmp.path());
         let mut config = AdapterConfig::new(paths.clone(), "0.0.0-test", "ab".repeat(32));
         config.exe_override = Some(exe);
         config.min_exe_bytes = 0;
