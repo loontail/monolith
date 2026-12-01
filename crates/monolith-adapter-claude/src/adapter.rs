@@ -1173,6 +1173,7 @@ pub fn check_chat_options(start: &StartSession) -> Result<(), AdapterError> {
 
 /// The canonical spawn cwd: absolute, no `\\?\` prefix, backslashes,
 /// an uppercase drive letter, no trailing separator; must be an existing folder.
+#[cfg(windows)]
 pub fn normalize_cwd(path: &Path) -> Result<PathBuf, AdapterError> {
     let raw = path.to_string_lossy().replace('/', "\\");
     let raw = raw.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(raw);
@@ -1190,6 +1191,34 @@ pub fn normalize_cwd(path: &Path) -> Result<PathBuf, AdapterError> {
         text.pop();
     }
     let out = PathBuf::from(text);
+    if !out.is_dir() {
+        return Err(AdapterError::Invalid(format!("the project folder does not exist: {}", out.display())));
+    }
+    Ok(out)
+}
+
+/// The canonical spawn cwd off Windows: absolute (from `/`), with repeated and trailing
+/// separators and `.` parts dropped, no `..` part; must be an existing folder.
+#[cfg(not(windows))]
+pub fn normalize_cwd(path: &Path) -> Result<PathBuf, AdapterError> {
+    use std::path::Component;
+
+    let mut out = PathBuf::from("/");
+    let mut parts = path.components();
+    if parts.next() != Some(Component::RootDir) {
+        return Err(AdapterError::Invalid(format!("the project folder must be an absolute path: {}", path.display())));
+    }
+    for part in parts {
+        match part {
+            Component::Normal(name) => out.push(name),
+            _ => {
+                return Err(AdapterError::Invalid(format!(
+                    "the project folder must be a plain absolute path: {}",
+                    path.display()
+                )));
+            }
+        }
+    }
     if !out.is_dir() {
         return Err(AdapterError::Invalid(format!("the project folder does not exist: {}", out.display())));
     }
@@ -1257,6 +1286,7 @@ mod tests {
     use super::*;
 
     #[test]
+    #[cfg(windows)]
     fn cwds_are_canonical() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().join("Proj");
@@ -1270,6 +1300,23 @@ mod tests {
         assert_eq!(normalize_cwd(Path::new(&verbatim)).unwrap(), n);
         assert!(normalize_cwd(Path::new(r"\\server\share\x")).is_err());
         assert!(normalize_cwd(&tmp.path().join("missing")).is_err());
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn cwds_are_canonical() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("Proj");
+        std::fs::create_dir_all(&dir).unwrap();
+        let text = dir.display().to_string();
+        let n = normalize_cwd(Path::new(&format!("{}//", text.replace('/', "//")))).unwrap();
+        assert_eq!(n, dir);
+        assert_eq!(normalize_cwd(Path::new(&format!("{text}/./"))).unwrap(), dir);
+        assert!(normalize_cwd(Path::new(&format!("{text}/../Proj"))).is_err(), "no `..`");
+        assert!(normalize_cwd(Path::new("relative/dir")).is_err());
+        assert!(normalize_cwd(Path::new(r"C:\work")).is_err());
+        assert!(normalize_cwd(&tmp.path().join("missing")).is_err());
+        assert_eq!(normalize_cwd(Path::new("/")).unwrap(), PathBuf::from("/"));
     }
 
     /// A branch's first launch resumes the parent into the chat's own id; other
@@ -1373,9 +1420,15 @@ mod tests {
         let b_text = normalize_cwd(&b).unwrap().display().to_string();
         let file = tmp.path().join("f.txt");
         std::fs::write(&file, "x").unwrap();
+        // The same folder spelled two other ways.
+        let (again, once_more) = if cfg!(windows) {
+            (format!("{}\\", a_text.replace('\\', "/")), a_text.to_lowercase())
+        } else {
+            (format!("{a_text}/"), a_text.replace('/', "//"))
+        };
         let dirs = vec![
-            format!("{}\\", a_text.replace('\\', "/")),
-            a_text.to_lowercase(),
+            again,
+            once_more,
             b_text.clone(),
             "--dangerously-skip-permissions".to_string(),
             r"\\server\share".to_string(),
