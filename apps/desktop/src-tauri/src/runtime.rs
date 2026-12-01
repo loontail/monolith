@@ -441,9 +441,11 @@ impl Runtime {
     }
 }
 
-/// The dev override names fake-claude (`fake-claude.exe`), not a real CLI.
+/// The dev override names fake-claude (`fake-claude.exe`, `fake-claude` off Windows), not a real
+/// CLI.
 pub fn is_fake_cli(exe: &Path) -> bool {
-    exe.file_name().is_some_and(|n| n.eq_ignore_ascii_case("fake-claude.exe"))
+    const FAKE_CLI: &str = if cfg!(windows) { "fake-claude.exe" } else { "fake-claude" };
+    exe.file_name().is_some_and(|n| n.eq_ignore_ascii_case(FAKE_CLI))
 }
 
 /// The name starts with `FAKE_CLAUDE_` (any case).
@@ -750,7 +752,12 @@ mod tests {
         assert!(rt.check_cdp().is_ok(), "CDP off");
         rt.cdp = true;
         assert_eq!(rt.check_cdp().unwrap_err().code.as_deref(), Some("devCdpActive"));
-        for (exe, ok) in [(r"C:\w\target\debug\fake-claude.exe", true), (r"C:\Users\u\.local\bin\claude.exe", false)] {
+        let cases = if cfg!(windows) {
+            [(r"C:\w\target\debug\fake-claude.exe", true), (r"C:\Users\u\.local\bin\claude.exe", false)]
+        } else {
+            [("/w/target/debug/fake-claude", true), ("/Users/u/.local/bin/claude", false)]
+        };
+        for (exe, ok) in cases {
             let mut config = rt.adapter.config().clone();
             config.exe_override = Some(PathBuf::from(exe));
             rt.adapter = Arc::new(ClaudeAdapter::new(config, Err("no bridge".into())));
