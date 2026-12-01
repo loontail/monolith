@@ -2,7 +2,7 @@
 // and the chat's previews of files (rich cards, path links, a local image,
 // the path menu and the `@` picker). The viewers' own scenes are viewers.mjs.
 
-import { chatBox, findInChat, mock, openWork, pause, ref, step } from './lib.mjs';
+import { chatBox, findInChat, mock, pause, ref, showWhole, step } from './lib.mjs';
 
 // ---- The Files panel ----
 
@@ -41,8 +41,7 @@ const row = (page, path) => page.locator(`${PANEL} [data-file-row="${path}"]`);
 /** The chat's media viewer at the first page of the PDF its Read took. */
 const openMedia = async (page) => {
   await pause(page, 900);
-  await openWork(page);
-  await (await findInChat(page, step(page, 'read', 'spec.pdf'))).click();
+  await findInChat(page, step(page, 'read', 'spec.pdf'));
   await pause(page, 400);
   const thumb = await findInChat(page, page.locator('[data-pdf-card] [data-tool-images] button'));
   await thumb.click();
@@ -548,28 +547,19 @@ export const scenes = {
   // links, a local image and formulas). Each viewer opens from a code span in the answer.
   'preview-cards': mock('demo,previews,open:m1', async (page) => {
     await pause(page, 900);
-    await openWork(page);
     const read = await findInChat(page, step(page, 'read', 'session.rs'));
-    await read.click();
-    await pause(page, 400);
-    const group = step(page, 'group').last();
-    if ((await group.count()) > 0) await group.click();
-    await pause(page, 300);
-    await step(page, 'edit', 'README.md').last().click();
+    await showWhole(page, 'read', 'session.rs');
+    await showWhole(page, 'edit', 'README.md');
     await pause(page, 600);
     await read.scrollIntoViewIfNeeded();
     await pause(page, 400);
   }),
   'preview-cards-2': mock('demo,previews,open:m1', async (page) => {
     await pause(page, 900);
-    await openWork(page);
-    const group = await findInChat(page, step(page, 'group'));
-    await group.click();
-    await pause(page, 300);
     for (const kind of ['write', 'bash']) {
-      const row = step(page, kind).last();
+      const row = await findInChat(page, step(page, kind).last());
       await row.scrollIntoViewIfNeeded();
-      await row.click();
+      await showWhole(page, kind);
       await pause(page, 400);
     }
     await step(page, 'write').last().scrollIntoViewIfNeeded();

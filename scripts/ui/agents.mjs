@@ -65,9 +65,9 @@ const ONE = {
   // Its facts stand at the title's edge.
   "the facts": { at: `${PANEL} [data-agent-numbers]`, of: PANEL, x: 15 },
   "the task": { at: `${PANEL} [data-agent-task]`, pad: "9px 14px", radius: 14 },
-  // A call on the line, and a thought, which is quieter and lower.
-  "a step": { at: `${PANEL} [data-agent-feed] [data-step="read"]`, h: 30 },
-  "a thought": { at: `${PANEL} [data-agent-feed] [data-step="thought"]`, h: 26 },
+  // A call's window: its title bar; a thought's quiet label.
+  "a window's bar": { at: `${PANEL} [data-agent-feed] [data-tool-window] > header`, h: 34 },
+  "a thought's label": { at: `${PANEL} [data-agent-feed] [data-thought-label]`, h: 20 },
 };
 
 const FLAGS = "ref,open:working,tabs:git=atlas+chat";
@@ -139,23 +139,22 @@ export const scenes = {
 
   ...both("agents-list", AT.list),
   ...both("agents-one", AT.one),
-  // Its thought and its search opened, as the chat opens them: the thought's words, the output.
+  // Newest first: what it does now on top, what it was asked at the very end.
   ...both("agents-one-open", AT.one, async (page) => {
     const feed = page.locator(`${PANEL} [data-agent-feed]`);
     await feed.waitFor();
-    for (const kind of ["thought", "search"]) {
-      const step = feed.locator(`[data-step="${kind}"]`).last();
-      await step.locator('button[aria-expanded="false"]').first().click();
-    }
-    if ((await feed.locator("[data-step-details]").count()) !== 2)
-      fail("the thought and the search did not open under their rows");
+    const kinds = await feed
+      .locator(":scope > [data-feed-message]")
+      .evaluateAll((els) => els.map((el) => el.getAttribute("data-feed-message")));
+    if (kinds.at(-1) !== "task") fail(`the task is not its oldest message: ${kinds.join(", ")}`);
+    await page.locator(`${PANEL} [data-agent-view]`).evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
     await pause(page, 500);
   }),
-  // Ended: its calls, then its report as its answer; its own last text is not said twice.
+  // Ended: its report is its newest message, on top, said once.
   ...both("agents-done", AT.done, async (page) => {
-    await page.locator(`${PANEL} [data-agent-report]`).waitFor();
-    if ((await page.locator(`${PANEL} [data-agent-feed] [data-work-text]`).count()) !== 0)
-      fail("the report stands in the feed as well");
+    await page.locator(`${PANEL} [data-agent-report]`).first().waitFor();
+    if ((await page.locator(`${PANEL} [data-agent-report]`).count()) !== 1)
+      fail("the report stands in the feed twice");
     if ((await page.locator(`${PANEL} [data-agent-stop]`).count()) !== 0)
       fail("an agent that ended can be stopped");
     await pause(page, 400);
@@ -361,14 +360,11 @@ export const scenes = {
     if ((await page.locator(PANEL).count()) !== 1) fail("Esc closed the panel");
   }),
 
-  // "Started agents" in the chat opens the panel on its agents and points them out.
+  // An agent's window in the chat opens the panel on that agent's page.
   "agents-started": mock("ref,open:working", async (page) => {
     await pause(page, 700);
-    await page.locator("[data-agents-line]").last().click();
-    await page
-      .locator(`${PANEL} [data-agent-row][aria-current="true"]`)
-      .first()
-      .waitFor();
+    await page.locator("[data-window-agent]").last().click();
+    await page.locator(`${PANEL} [data-agent-view]`).first().waitFor();
     await pause(page, 200);
   }),
 
@@ -386,11 +382,10 @@ export const scenes = {
 
   // ---- The chat's side: "Started agents" and the live line ----
 
-  // A subagent launched in the background: "Started agents" while it runs after its
-  // turn, gone from the finished turn once it is done.
+  // A subagent launched in the background: its window runs on after its turn, "In background".
   "chat-bg-agent": mock("demo,bg-agent,open:m1", async (page) => {
     await pause(page, 900);
-    await page.locator("[data-agents-line]").last().scrollIntoViewIfNeeded();
+    await page.locator('[data-tool-window="agent"]').last().scrollIntoViewIfNeeded();
     await pause(page, 300);
   }),
   "chat-bg-agent-done": mock("demo,bg-agent,open:m1", (page) =>
