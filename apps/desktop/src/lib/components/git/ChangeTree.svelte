@@ -3,7 +3,9 @@
   // list (the file's icon, its status letter, its counts) under folders that fold. The tree has the
   // keys of the Files tree (up, down, Home, End, Left, Right, Enter); a click on a file opens it, on
   // a folder folds it. It is as high as the panel lets it be, at least as high as seven rows of the
-  // list, and scrolls on its own; it draws the rows that are seen.
+  // list, and scrolls on its own; it draws the rows that are seen. As the list's, a row reaches from
+  // one edge of the card to the other and has no corners of its own: the selected one, the one under
+  // the pointer and the keys' ring are as wide as the card, rounded only where the card rounds them.
   import type { Snippet } from 'svelte';
   import { CardList, TreeRow } from '$lib/components/ui';
   import type { ChangeEntry } from '$lib/git/api';
@@ -116,7 +118,7 @@
   <div
     bind:this={box}
     bind:clientHeight={height}
-    class="min-h-0 overflow-y-auto py-1 pr-1.5 focus-inset"
+    class="min-h-0 overflow-y-auto focus-inset"
     role="tree"
     aria-label={label}
     aria-activedescendant={lines.length > 0 ? id(at) : undefined}
@@ -148,6 +150,7 @@
           plain
           selected={entry !== null && selected(entry)}
           focused={keyed && i === at}
+          class="rounded-none pr-3.5"
           onclick={(e: MouseEvent) => {
             if (e.detail <= 1) press(line, i, e);
           }}
