@@ -1014,7 +1014,7 @@ pub async fn worktree_remove(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::git::tests::{isolated_env, launcher, plain_repo};
+    use crate::git::tests::{isolated_env, launcher, plain_repo, tempdir, write_program};
     use monolith_core::Paths;
 
     /// Test setup only (commits happen in temporary repositories).
@@ -1044,7 +1044,7 @@ mod tests {
     /// that logs each run, a `.worktreeinclude` and ignored files, registered as a project.
     /// `None` when the machine has no usable git.
     fn fixture() -> Option<Fixture> {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = tempdir();
         let env = isolated_env(tmp.path());
         let git = match Git::discover_with(env.clone(), launcher()) {
             Ok(g) => g,
@@ -1063,7 +1063,7 @@ mod tests {
         let hook_log = tmp.path().join("hook.log");
         let log = hook_log.display().to_string().replace('\\', "/");
         let hook = format!("#!/bin/sh\necho ran >> '{log}'\n");
-        std::fs::write(repo.join(".githooks").join("post-checkout"), hook).unwrap();
+        write_program(&repo.join(".githooks").join("post-checkout"), &hook);
         run_git(&env, &exe, &repo, &["init", "-q", "-b", "main"]);
         run_git(&env, &exe, &repo, &["config", "core.hooksPath", ".githooks"]);
         run_git(&env, &exe, &repo, &["add", "-A"]);
@@ -1429,7 +1429,7 @@ mod tests {
     fn a_project_behind_a_junction_gets_worktrees_too() {
         let Some(f) = fixture() else { return };
         let link = f.tmp.path().join("link");
-        crate::git::tests::junction(&link, &f.repo);
+        crate::git::tests::link(&link, &f.repo);
         for (id, path, subdir) in [("linked", link.clone(), ""), ("linked-src", link.join("src"), "src")] {
             let project = Project { id: ProjectId::new(id), name: id.into(), path, repo: None };
             f.rt.db().unwrap().upsert_project(&project).unwrap();

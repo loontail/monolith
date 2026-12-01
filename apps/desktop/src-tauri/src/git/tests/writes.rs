@@ -36,9 +36,7 @@ fn commit(message: &str, amend: bool) -> GitOp {
 impl Fixture {
     /// A hook of the repository's own folder that runs `script`.
     fn hook(&self, name: &str, script: &str) {
-        let hooks = self.repo.join(".git").join("hooks");
-        std::fs::create_dir_all(&hooks).unwrap();
-        std::fs::write(hooks.join(name), format!("#!/bin/sh\n{script}\n")).unwrap();
+        write_program(&self.repo.join(".git").join("hooks").join(name), &format!("#!/bin/sh\n{script}\n"));
     }
 }
 
@@ -184,7 +182,7 @@ fn a_link_to_a_folder_brings_nothing_of_it_into_the_index() {
     let outside = f.tmp.path().join("outside");
     std::fs::create_dir_all(&outside).unwrap();
     std::fs::write(outside.join("secret.txt"), "s\n").unwrap();
-    junction(&f.repo.join("junction"), &outside);
+    link(&f.repo.join("junction"), &outside);
     let in_index = || f.git(&f.repo, &["ls-files"]).contains("secret");
     assert_eq!(code(f.op(&id, stage(&["junction"]))).as_deref(), Some("invalid"));
     assert_eq!(code(f.op(&id, stage(&["junction/secret.txt"]))).as_deref(), Some("invalid"));

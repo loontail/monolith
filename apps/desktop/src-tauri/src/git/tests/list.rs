@@ -86,7 +86,7 @@ fn a_project_behind_a_junction_lists_its_repositories() {
     f.init(&real.join("libs").join("a"));
     let inside = real.join("wt").join("inside");
     f.git(&real, &["worktree", "add", "-q", "-b", "inside", inside.to_str().unwrap()]);
-    junction(&f.tmp.path().join("link"), &f.tmp.path().join("real"));
+    link(&f.tmp.path().join("link"), &f.tmp.path().join("real"));
     let link = f.tmp.path().join("link").join("atlas");
     let list = f.list_at("linked", &link);
     assert_eq!(list.folder, FolderState::Ok);

@@ -485,7 +485,7 @@ mod tests {
 
     #[cfg(windows)]
     use crate::git::tests::with_others;
-    use crate::git::tests::{isolated_env, plain_repo};
+    use crate::git::tests::{isolated_env, plain_repo, write_program};
 
     fn roots(name: &str) -> RepoRoots {
         let top = PathBuf::from(r"C:\src\atlas");
@@ -570,8 +570,7 @@ mod tests {
         assert!(state.upkeep_due(&roots));
         assert!(!state.upkeep_due(&roots));
         assert!(upkeep(&git, &repo).unwrap());
-        std::fs::create_dir_all(repo.join(".git/hooks")).unwrap();
-        std::fs::write(repo.join(".git/hooks/pre-auto-gc"), "#!/bin/sh\nexit 0\n").unwrap();
+        write_program(&repo.join(".git/hooks/pre-auto-gc"), "#!/bin/sh\nexit 0\n");
         assert!(!upkeep(&git, &repo).unwrap());
     }
 
