@@ -428,6 +428,7 @@ mod tests {
         }
     }
 
+    #[cfg(windows)]
     #[test]
     fn save_temp_files_are_not_news() {
         let temp = crate::write::temp_name("main.rs").unwrap();

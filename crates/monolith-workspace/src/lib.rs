@@ -199,6 +199,7 @@ pub struct Workspace {
     /// Running searches' cancel flags.
     searches: Mutex<HashMap<u64, Arc<AtomicBool>>>,
     /// The undo entries of replaces in files (in memory only).
+    #[cfg(windows)]
     undos: Mutex<search::Undos>,
     next_search: AtomicU64,
     /// The user's locale as a hint for the encoding guess.
@@ -230,6 +231,7 @@ impl Workspace {
             #[cfg(windows)]
             indexes: index::Indexes::default(),
             searches: Mutex::new(HashMap::new()),
+            #[cfg(windows)]
             undos: Mutex::new(search::Undos::default()),
             next_search: AtomicU64::new(0),
             tld,

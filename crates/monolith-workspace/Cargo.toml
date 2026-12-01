@@ -36,6 +36,10 @@ resvg.workspace = true
 # the Recycle Bin for Delete (IFileOperation and SHQueryRecycleBinW in UI_Shell, COM).
 windows = { workspace = true, features = ["Win32_Globalization", "Win32_System_Com", "Win32_UI_Shell"] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# The FSEvents backend: notify's macOS watcher needs it named once default features are off.
+notify = { workspace = true, features = ["macos_fsevent"] }
+
 [dev-dependencies]
 rusqlite = { workspace = true, features = ["serialize"] }
 zip.workspace = true
