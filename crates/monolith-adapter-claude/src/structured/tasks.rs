@@ -558,19 +558,25 @@ mod tests {
         assert!(output_file(&root, None, Some("conv-1"), "b2").is_some());
     }
 
-    /// `mklink /J`; false where the machine does not allow it (the test then has nothing to check).
-    #[cfg(windows)]
+    /// `mklink /J` on Windows, a symbolic link elsewhere; false where the machine does not allow
+    /// it (the test then has nothing to check).
     fn junction(link: &Path, target: &Path) -> bool {
-        std::process::Command::new("cmd")
-            .args(["/C", "mklink", "/J"])
-            .arg(link)
-            .arg(target)
-            .output()
-            .map(|o| o.status.success())
-            .unwrap_or(false)
+        #[cfg(windows)]
+        {
+            std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(link)
+                .arg(target)
+                .output()
+                .map(|o| o.status.success())
+                .unwrap_or(false)
+        }
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(target, link).is_ok()
+        }
     }
 
-    #[cfg(windows)]
     #[test]
     fn a_junction_on_the_way_is_never_followed() {
         let tmp = tempfile::tempdir().unwrap();
@@ -606,7 +612,6 @@ mod tests {
 
     /// A folder on the way swapped for a junction after [`output_file`] looked: the open handle
     /// lies outside the account's temporary folder, so the read is refused.
-    #[cfg(windows)]
     #[test]
     fn a_junction_swapped_in_after_the_look_is_caught_by_the_open_handle() {
         let tmp = tempfile::tempdir().unwrap();

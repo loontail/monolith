@@ -496,19 +496,12 @@ mod tests {
         );
     }
 
-    #[cfg(windows)]
     #[test]
     fn nothing_is_read_through_a_junction() {
         let d = Dirs::new();
         let outside = d.project.parent().unwrap().join("outside");
         d.write(&outside.join("settings.json"), &json!({ "hooks": command("Stop", None, &["outside.exe"]) }));
-        let made = std::process::Command::new("cmd")
-            .args(["/C", "mklink", "/J"])
-            .arg(d.project.join(".claude"))
-            .arg(&outside)
-            .output()
-            .unwrap();
-        assert!(made.status.success(), "{made:?}");
+        crate::test_fixtures::link_dir(&outside, &d.project.join(".claude"));
         let f = d.read(&[]);
         assert!(f.hooks.is_empty(), "{f:?}");
         assert_eq!(f.problems[0].code, FileProblemCode::Link);

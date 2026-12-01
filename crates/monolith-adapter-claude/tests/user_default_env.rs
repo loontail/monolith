@@ -57,7 +57,10 @@ fn a_poisoned_process_environment_never_reaches_a_child_built_from_the_user_defa
                 assert!(value.len() < 8 || !v.contains(value), "the value of {bad} reached the child as {k}");
             }
         }
-        assert!(env.pairs().iter().any(|(k, _)| k.eq_ignore_ascii_case("SystemRoot")), "the user's block is the base");
+        // Windows' block names the system folder; a login shell's environment (or launchd's)
+        // the home folder.
+        let base_name = if cfg!(windows) { "SystemRoot" } else { "HOME" };
+        assert!(env.pairs().iter().any(|(k, _)| k.eq_ignore_ascii_case(base_name)), "the user's default is the base");
         env.assert_clean().unwrap();
     }
 }

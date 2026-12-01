@@ -516,7 +516,6 @@ mod tests {
     }
 
     /// A linked folder is named, not followed (junctions need no privilege on Windows).
-    #[cfg(windows)]
     #[test]
     fn a_linked_folder_is_named_and_not_followed() {
         let tmp = tempfile::tempdir().unwrap();
@@ -524,13 +523,7 @@ mod tests {
         write(&outside.join(native(r"secret\SKILL.md")), "---\ndescription: fake-outside-text\n---\n");
         let config = tmp.path().join("config");
         std::fs::create_dir_all(config.join("skills")).unwrap();
-        let made = std::process::Command::new("cmd")
-            .args(["/d", "/c", "mklink", "/J"])
-            .arg(config.join(r"skills\linked"))
-            .arg(outside.join("secret"))
-            .output()
-            .unwrap();
-        assert!(made.status.success(), "{made:?}");
+        crate::test_fixtures::link_dir(&outside.join("secret"), &config.join("skills").join("linked"));
         let f = read(Some(&config), None, None, Timestamp(1));
         assert_eq!(find(&f, "skill", "linked").flags, ["link"]);
         assert!(!format!("{f:?}").contains("fake-outside-text"));
