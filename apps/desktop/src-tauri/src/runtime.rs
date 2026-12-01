@@ -364,7 +364,7 @@ impl Runtime {
             b"\x7fELF"
         };
         let exe = dir.join(EXE_NAME);
-        crate::git::tests::write_program(&exe, [magic, b": a test stands in for it"].concat());
+        crate::git::tests::write_program_bytes(&exe, &[magic, b": a test stands in for it"].concat());
         exe
     }
 
