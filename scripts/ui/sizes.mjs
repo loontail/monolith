@@ -306,14 +306,14 @@ export const LAYER_SIZES = {
   media: {
     'a picture as large as it is': { at: '[data-overlay="dialog"] img[data-media-image]', w: 480, h: 300, radius: 6 },
     'what can be done with it': { at: '[data-media-actions]', h: 36, radius: 13, pad: '4px' },
-    'the zoom': { at: '[data-overlay="dialog"] [role="toolbar"]', h: 36, radius: 8, pad: '4px' },
-    'the strip of all of them': { at: '[data-media-strip]', h: 70, radius: 8, pad: '6px' },
+    'the zoom': { at: '[data-overlay="dialog"] [role="toolbar"]', h: 36, radius: 13, pad: '4px' },
+    'the strip of all of them': { at: '[data-media-strip]', h: 70, radius: 13, pad: '6px' },
   },
 };
 
 /** What a `Select` of three accounts opens, with a row at the end that links another. */
 export const MENU_SIZES = {
-  'the menu': { at: '[data-overlay="menu"]', radius: 12 },
+  'the menu': { at: '[data-overlay="menu"]', radius: 13 },
   'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 50.1, radius: 6 },
   // The marks of accounts and Git profiles beside their two lines.
   'its mark': { at: '[role="menuitemradio"]:has(.text-label) [data-identity]', w: 24, h: 24 },

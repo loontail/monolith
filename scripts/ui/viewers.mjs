@@ -1,7 +1,7 @@
 // Scenes of a file's Preview: one per row of the
 // viewers' table, in Dusk and in Fog (`-light`), over the dev mocks' `previews` world. Each opens its
 // file from a code span of the chat's answer, waits for its viewer, and measures the floating bar where
-// the viewer has one: 40 high, radius 12, 16 px over the bottom of the viewer. The viewer frames
+// the viewer has one: 40 high, radius 13, 16 px over the bottom of the viewer. The viewer frames
 // (PDF, EPUB chapters, static HTML, 3D) need the core's viewer origin, so here they show their
 // states. The player plays the mocks' own video and tune from data addresses. An HTML file previews
 // without the browser only where the engine shows no pages (`browser-off`). A file no viewer reads
