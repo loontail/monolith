@@ -111,7 +111,13 @@ pub(crate) fn window_handle(window: &tauri::WebviewWindow) -> isize {
     window.hwnd().map(|h| h.0 as isize).unwrap_or(0)
 }
 
-#[cfg(not(windows))]
+/// The window's NSWindow pointer as an integer (platform/macos.rs takes it back), 0 for none.
+#[cfg(target_os = "macos")]
+pub(crate) fn window_handle(window: &tauri::WebviewWindow) -> isize {
+    window.ns_window().map(|w| w as isize).unwrap_or(0)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub(crate) fn window_handle(_window: &tauri::WebviewWindow) -> isize {
     0
 }

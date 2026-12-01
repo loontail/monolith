@@ -3,7 +3,6 @@
 //! archive again with its old entries and refuses signed packages; compressing leaves out
 //! protected names and links; an entry's address opens it in the previews.
 
-#![cfg(windows)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
@@ -797,7 +796,6 @@ fn compressing_names_the_archive_and_leaves_out_protected_files() {
 
 #[test]
 fn compressing_takes_ignored_files_git_and_generated_folders() {
-    use std::os::windows::fs::OpenOptionsExt;
     let c = corpus();
     let w = c.proj.join("w");
     write(&w.join(".gitignore"), "*.log\nbuild/\n");
@@ -808,12 +806,18 @@ fn compressing_takes_ignored_files_git_and_generated_folders() {
     write(&w.join("x.log"), "log\n");
     write(&w.join("src").join("a.rs"), "fn a() {}\n");
     write(&w.join(".credentials.json"), SECRET);
-    write(&w.join("held.txt"), "held\n");
-    // Another program holds one file without sharing it: it is left out and named.
-    let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(w.join("held.txt")).unwrap();
+    // Another program holds one file without sharing it: it is left out and named. (Unix has
+    // no such hold.)
+    #[cfg(windows)]
+    let held = {
+        use std::os::windows::fs::OpenOptionsExt;
+        write(&w.join("held.txt"), "held\n");
+        std::fs::OpenOptions::new().read(true).share_mode(0).open(w.join("held.txt")).unwrap()
+    };
     let stop = AtomicBool::new(false);
     let (op, _) = c.ws.begin_archive_op();
     let d = c.ws.archive_create(&c.root.id, &["w".to_string()], CreateFormat::Zip, None, op, &stop, &|_| {}).unwrap();
+    #[cfg(windows)]
     drop(held);
     let mut names = zip_names(&c, "w.zip");
     names.sort();
@@ -837,7 +841,10 @@ fn compressing_takes_ignored_files_git_and_generated_folders() {
         ]
     );
     let why: Vec<(&str, SkipReason)> = d.skipped.iter().map(|s| (s.path.as_str(), s.why)).collect();
+    #[cfg(windows)]
     assert_eq!(why, [("w/held.txt", SkipReason::Failed)]);
+    #[cfg(unix)]
+    assert_eq!(why, []);
     assert_eq!(d.files, 7);
 }
 

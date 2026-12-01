@@ -1,9 +1,11 @@
-//! monolith-pty: the ConPTY host.
+//! monolith-pty: the pseudo-console host (ConPTY on Windows, the system's pseudo terminals on
+//! Unix).
 //!
 //! CONTRACT (owned by the lead):
 //! - `PtySession::spawn` starts an absolute program with an explicit environment block
 //!   in a pseudo console from the bundled conpty.dll (absolute path; OpenConsole.exe must
-//!   exist) or the inbox one, inside a kill-on-close Job Object joined at creation.
+//!   exist) or the inbox one, inside a kill-on-close Job Object joined at creation. On Unix
+//!   the program leads a new session on a pseudo terminal, and that session is its job.
 //! - The output is never parsed: every byte reaches the terminal emulator unchanged, which
 //!   answers the program's queries itself.
 //! - Output is coalesced into frames of at least `frame_interval` (default 16 ms) or
@@ -17,7 +19,8 @@
 //!   output, a writer thread performs every input write, a frames thread owns the sink, an
 //!   exit thread closes the console; `Exited` is the last event, sent exactly once, after
 //!   which the sink is dropped.
-//! - Win32 details and the Job Object's real boundary: see `conpty.rs`.
+//! - Win32 details and the Job Object's real boundary: see `conpty.rs`. The Unix terminal:
+//!   `unix_pty.rs`; the Unix spawn and the session's real boundary: `unix.rs`.
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -25,11 +28,14 @@ use std::time::Duration;
 
 mod frames;
 #[cfg_attr(windows, path = "conpty.rs")]
-#[cfg_attr(not(windows), path = "unsupported.rs")]
+#[cfg_attr(unix, path = "unix_pty.rs")]
+#[cfg_attr(not(any(windows, unix)), path = "unsupported.rs")]
 mod host;
 pub mod process;
 pub mod replay;
 mod session;
+#[cfg(unix)]
+mod unix;
 #[cfg(windows)]
 mod win;
 
@@ -53,9 +59,10 @@ pub type Result<T> = std::result::Result<T, PtyError>;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConptySource {
     /// `conpty.dll` at this absolute path; `OpenConsole.exe` next to it or in `<arch>\`.
+    /// Windows only: elsewhere spawning refuses it with `PtyError::Conpty`.
     Bundled(PathBuf),
     /// kernel32 + conhost.exe (fallback only: an older console host, which rewrites some
-    /// sequences).
+    /// sequences). On Unix: the system's pseudo terminals, the only source there.
     Inbox,
 }
 
@@ -63,20 +70,29 @@ impl ConptySource {
     /// Additive: the shipped layout, `conpty.dll` next to the running executable with
     /// `x64\OpenConsole.exe` and `arm64\OpenConsole.exe` below it (README.md). Spawning
     /// still checks that both files exist.
+    #[cfg(windows)]
     pub fn beside_current_exe() -> Result<ConptySource> {
         let exe = std::env::current_exe()?;
         let dir = exe.parent().ok_or_else(|| PtyError::Conpty(format!("{} has no folder", exe.display())))?;
         Ok(ConptySource::Bundled(dir.join("conpty.dll")))
     }
+
+    /// Nothing is bundled on this system: its own pseudo terminals serve (`Inbox`).
+    #[cfg(not(windows))]
+    pub fn beside_current_exe() -> Result<ConptySource> {
+        Err(PtyError::Conpty("a bundled ConPTY exists only on Windows".into()))
+    }
 }
 
 #[derive(Clone, Debug)]
 pub struct PtyConfig {
-    /// Absolute path; started through lpApplicationName (no search).
+    /// Absolute path; started through lpApplicationName (no search), on Unix by `posix_spawn`.
     pub program: PathBuf,
     pub args: Vec<String>,
     /// Appended to the command line as it is, after the quoted arguments, for a program that reads
     /// its own command line instead of the MSVC rules (`cmd.exe /s /k "…"`). `None` for every other.
+    /// Windows only: a Unix program gets a vector of arguments, not a line, so there it is refused
+    /// as a configuration error (every argument goes in `args`).
     pub raw_tail: Option<String>,
     /// The complete child environment (nothing is inherited).
     pub env: Vec<(String, String)>,
@@ -84,9 +100,10 @@ pub struct PtyConfig {
     pub cols: u16,
     pub rows: u16,
     pub conpty: ConptySource,
-    /// Kill-on-close Job Object (default true).
+    /// Kill-on-close Job Object (default true); on Unix the child's session (`unix.rs`).
     pub job: bool,
-    /// Allow CREATE_BREAKAWAY_FROM_JOB children (the CLI supervisor).
+    /// Allow CREATE_BREAKAWAY_FROM_JOB children (the CLI supervisor). On Unix a descendant that
+    /// starts its own session (`setsid`) is then outside the job.
     pub breakaway_ok: bool,
     pub frame_interval: Duration,
     pub max_frame_bytes: usize,
@@ -154,7 +171,7 @@ impl PtySession {
     }
 
     /// The processes of the session's job now, the child included: what it started, and what
-    /// those started. None without a job.
+    /// those started. None without a job. On Unix: the processes of the child's session.
     pub fn process_ids(&self) -> Result<Vec<u32>> {
         session::lock(&self.job).as_ref().map_or_else(|| Ok(Vec::new()), host::Job::pids)
     }
@@ -169,7 +186,8 @@ impl PtySession {
         self.shared.resize(cols, rows)
     }
 
-    /// Closes the pseudo console; the console host then ends the session.
+    /// Closes the pseudo console; the console host then ends the session. On Unix it hangs up:
+    /// every process of the child's session gets SIGHUP (`unix_pty.rs`).
     pub fn close(&self) {
         self.shared.close();
     }
@@ -180,7 +198,8 @@ impl PtySession {
     }
 
     /// Additive: which ConPTY and console host serve this session, e.g.
-    /// `bundled <dir>\conpty.dll (host <dir>\x64\OpenConsole.exe)` (for logs and Settings).
+    /// `bundled <dir>\conpty.dll (host <dir>\x64\OpenConsole.exe)`, or on Unix the terminal's
+    /// device, `unix pty /dev/ttys004` (for logs and Settings).
     pub fn console_host(&self) -> &str {
         &self.host
     }
@@ -193,16 +212,26 @@ impl PtySession {
 
 impl Drop for PtySession {
     /// Closes the console, then the job (which kills the remaining tree). Does not wait for
-    /// the threads, so it may run inside the sink; `Exited` still arrives afterwards.
+    /// the threads, so it may run inside the sink; `Exited` still arrives afterwards. On Unix
+    /// the job goes first: it finds a descendant in a session of its own through that one's
+    /// parent, which the console's hangup could end before.
     fn drop(&mut self) {
-        self.shared.close();
         let job = session::lock(&self.job).take();
-        drop(job);
+        if cfg!(unix) {
+            drop(job);
+            self.shared.close();
+        } else {
+            self.shared.close();
+            drop(job);
+        }
     }
 }
 
 /// The process-wide lock every spawn in the app takes (conpty.dll creates the console host
-/// with inheritable handle duplicates).
+/// with inheritable handle duplicates). On Unix a pipe or terminal descriptor gets its
+/// close-on-exec flag a moment after it is made, and a spawn elsewhere in the app that does not
+/// close every other descriptor (`std::process::Command`) would hand one made meanwhile to its
+/// child.
 ///
 /// `PtySession::spawn` takes it itself; do not hold it while calling `spawn` (the lock is not
 /// re-entrant).
@@ -224,6 +253,11 @@ fn validate(config: &PtyConfig) -> Result<()> {
     if config.raw_tail.as_deref().is_some_and(|tail| tail.contains(char::from(0))) {
         return Err(PtyError::Config("the command line contains a NUL character".into()));
     }
+    if cfg!(not(windows)) && config.raw_tail.is_some() {
+        return Err(PtyError::Config(
+            "a raw command-line tail belongs to a Windows command line; every argument goes in args".into(),
+        ));
+    }
     check_size(config.cols, config.rows)?;
     if config.max_frame_bytes == 0 {
         return Err(PtyError::Config("max_frame_bytes must be at least 1".into()));
@@ -238,7 +272,8 @@ fn validate(config: &PtyConfig) -> Result<()> {
 
 /// The checks every spawn shares (pseudo console and pipes): an existing absolute
 /// program and working folder, no NUL in arguments, environment names that are non-empty,
-/// without `=` or NUL and unique (case-insensitively), values without NUL.
+/// without `=` or NUL and unique (case-insensitively on Windows, whose names are; exactly on
+/// Unix, where `http_proxy` and `HTTP_PROXY` are two variables), values without NUL.
 pub(crate) fn validate_process(
     program: &std::path::Path,
     args: &[String],
@@ -269,11 +304,11 @@ pub(crate) fn validate_process(
         if value.contains('\0') {
             return Err(PtyError::Config(format!("environment entry {i} ({name}): the value contains NUL")));
         }
-        let upper = name.to_ascii_uppercase();
-        if names.contains(&upper) {
+        let key = if cfg!(windows) { name.to_ascii_uppercase() } else { name.clone() };
+        if names.contains(&key) {
             return Err(PtyError::Config(format!("environment entry {i} ({name}): duplicate name")));
         }
-        names.push(upper);
+        names.push(key);
     }
     Ok(())
 }
@@ -347,8 +382,14 @@ mod tests {
         c.env = vec![("A".into(), "hunter2\0tail".into())];
         let m = config_error(&c);
         assert!(!m.contains("hunter2") && !m.contains("tail"), "{m}");
-        c.env = vec![("Path".into(), "a".into()), ("PATH".into(), "b".into())];
+        c.env = vec![("PATH".into(), "a".into()), ("PATH".into(), "b".into())];
         assert!(config_error(&c).contains("duplicate"));
+        c.env = vec![("Path".into(), "a".into()), ("PATH".into(), "b".into())];
+        if cfg!(windows) {
+            assert!(config_error(&c).contains("duplicate"));
+        } else {
+            validate(&c).unwrap();
+        }
         c.env = vec![];
         validate(&c).unwrap();
     }
@@ -365,6 +406,19 @@ mod tests {
         let mut c = config(dir.path());
         c.conpty = ConptySource::Bundled(PathBuf::from("conpty.dll"));
         config_error(&c);
+        let mut c = config(dir.path());
+        c.raw_tail = Some("/s /k \"echo\"".into());
+        if cfg!(windows) {
+            validate(&c).unwrap();
+        } else {
+            assert!(config_error(&c).contains("args"));
+        }
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn nothing_is_bundled_here() {
+        assert!(matches!(ConptySource::beside_current_exe(), Err(PtyError::Conpty(_))));
     }
 
     #[test]

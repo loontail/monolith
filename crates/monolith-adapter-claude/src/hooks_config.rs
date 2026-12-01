@@ -265,7 +265,6 @@ mod tests {
         }
     }
 
-    #[cfg(windows)]
     #[test]
     fn nothing_is_read_through_a_junction() {
         let tmp = tempfile::tempdir().unwrap();
@@ -275,10 +274,7 @@ mod tests {
         let outside = tmp.path().join("elsewhere");
         write(&outside.join("hooks.json"), &json!({ "hooks": hook("Elicitation") }));
         write(&outside.join("hooks").join("hooks.json"), &json!({ "hooks": hook("Elicitation") }));
-        let junction = |at: &Path, to: &Path| {
-            let made = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(at).arg(to).output().unwrap();
-            assert!(made.status.success(), "{made:?}");
-        };
+        let junction = |at: &Path, to: &Path| crate::test_fixtures::link_dir(to, at);
         let of = |p: &Path| handled_by_plugins(WANTED, &[p.to_path_buf()], std::slice::from_ref(&config));
         junction(&plugin.join("hooks"), &outside);
         assert_eq!(of(&plugin), none(), "its hooks folder is a link");

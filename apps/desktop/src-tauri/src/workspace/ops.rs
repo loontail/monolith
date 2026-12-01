@@ -159,13 +159,7 @@ pub async fn fs_trash(
     root: RootId,
     paths: Vec<String>,
 ) -> Result<(), CommandError> {
-    #[cfg(windows)]
-    let owner = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
-    #[cfg(not(windows))]
-    let owner = {
-        let _ = &window;
-        0
-    };
+    let owner = crate::ipc::folders::window_handle(&window);
     let ws = Arc::clone(&ws);
     blocking(move || ws.trash(&root, &paths, owner).map_err(fs_error)).await
 }

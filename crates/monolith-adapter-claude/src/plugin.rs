@@ -186,7 +186,8 @@ pub struct SessionPlan<'a> {
     pub other_profiles: &'a [ProfileId],
     /// Other accounts' config folders outside `profiles\` (the adopted default login's
     /// `~\.claude` or its persisted `CLAUDE_CONFIG_DIR`), denied with everything below.
-    /// Folders that are not local drive paths are skipped (rules need the `//c/` form).
+    /// Folders that are not local drive paths (absolute paths off Windows) are skipped (rules
+    /// need the `//c/` or `//Users/...` form).
     pub other_account_dirs: &'a [PathBuf],
     /// Other accounts' single files (the default login's `~\.claude.json`).
     pub other_account_files: &'a [PathBuf],
@@ -418,19 +419,13 @@ pub fn hooks_json(port: u16, decision_timeout_s: u64) -> Value {
     })
 }
 
-/// A path in the `//c/Users/<user>/...` form of Read/Edit rules (Windows
-/// paths are normalized to `/c/...`, `//` anchors at the file-system root), with the
-/// gitignore metacharacters `[ ] * ? !` escaped. Only local drive paths.
+/// A path in the `//c/Users/<user>/...` form of Read/Edit rules (Windows paths are normalized
+/// to `/c/...`; elsewhere an absolute path is itself, `/Users/<user>/...`; `//` anchors at the
+/// file-system root), with the gitignore metacharacters `[ ] * ? !` escaped. Only local drive
+/// paths on Windows, only absolute paths elsewhere.
 pub fn permission_path(path: &Path) -> Result<String, PluginError> {
     let raw = path.to_string_lossy();
-    let text = raw.strip_prefix(r"\\?\").unwrap_or(&raw);
-    let bytes = text.as_bytes();
-    if bytes.len() < 2 || !bytes[0].is_ascii_alphabetic() || bytes[1] != b':' {
-        return Err(PluginError::NotLocalPath(raw.to_string()));
-    }
-    let drive = char::from(bytes[0].to_ascii_lowercase());
-    let mut out = format!("//{drive}");
-    let rest = text[2..].replace('\\', "/");
+    let (mut out, rest) = rule_root(&raw).ok_or_else(|| PluginError::NotLocalPath(raw.to_string()))?;
     for ch in rest.trim_end_matches('/').chars() {
         if matches!(ch, '[' | ']' | '*' | '?' | '!') {
             out.push('\\');
@@ -438,6 +433,29 @@ pub fn permission_path(path: &Path) -> Result<String, PluginError> {
         out.push(ch);
     }
     Ok(out)
+}
+
+/// `//<drive>` and the rest of a drive path with `/` separators.
+#[cfg(windows)]
+fn rule_root(raw: &str) -> Option<(String, String)> {
+    let text = raw.strip_prefix(r"\\?\").unwrap_or(raw);
+    let bytes = text.as_bytes();
+    if bytes.len() < 2 || !bytes[0].is_ascii_alphabetic() || bytes[1] != b':' {
+        return None;
+    }
+    let drive = char::from(bytes[0].to_ascii_lowercase());
+    Some((format!("//{drive}"), text[2..].replace('\\', "/")))
+}
+
+/// `/` and the absolute path (so the rule starts with `//`), one separator between parts.
+#[cfg(not(windows))]
+fn rule_root(raw: &str) -> Option<(String, String)> {
+    let rest = raw.strip_prefix('/')?;
+    let parts: Vec<&str> = rest.split('/').filter(|p| !p.is_empty()).collect();
+    if parts.is_empty() {
+        return Some(("//".to_string(), String::new()));
+    }
+    Some(("/".to_string(), format!("/{}", parts.join("/"))))
 }
 
 fn rule_pair(out: &mut Vec<String>, pattern: &str) {
@@ -613,6 +631,33 @@ mod tests {
         }
     }
 
+    /// Monolith's data root on this OS, and its rule form.
+    fn app_root() -> (&'static Path, &'static str) {
+        if cfg!(windows) {
+            (Path::new(r"C:\Users\u\AppData\Local\Monolith"), "//c/Users/u/AppData/Local/Monolith")
+        } else {
+            (
+                Path::new("/Users/u/Library/Application Support/Monolith"),
+                "//Users/u/Library/Application Support/Monolith",
+            )
+        }
+    }
+
+    /// The user's home folder on this OS, and its rule form.
+    fn home() -> (&'static Path, &'static str) {
+        if cfg!(windows) { (Path::new(r"C:\Users\u"), "//c/Users/u") } else { (Path::new("/Users/u"), "//Users/u") }
+    }
+
+    /// A path that is not local on this OS (a share on Windows, a relative path elsewhere).
+    fn not_local(rest: &str) -> PathBuf {
+        if cfg!(windows) {
+            PathBuf::from(format!(r"\\server\share\{rest}"))
+        } else {
+            PathBuf::from(format!("server/share/{rest}"))
+        }
+    }
+
+    #[cfg(windows)]
     #[test]
     fn permission_paths_use_the_documented_form_and_escape_patterns() {
         assert_eq!(
@@ -627,16 +672,32 @@ mod tests {
         assert!(permission_path(Path::new("relative")).is_err());
     }
 
+    #[cfg(not(windows))]
+    #[test]
+    fn permission_paths_use_the_documented_form_and_escape_patterns() {
+        assert_eq!(
+            permission_path(Path::new("/Users/u/Library/Application Support/Monolith/profiles/ab12cd34")).unwrap(),
+            "//Users/u/Library/Application Support/Monolith/profiles/ab12cd34"
+        );
+        assert_eq!(
+            permission_path(Path::new("/Data (x86)//[odd] dir!/star*?/")).unwrap(),
+            r"//Data (x86)/\[odd\] dir\!/star\*\?"
+        );
+        assert_eq!(permission_path(Path::new("/")).unwrap(), "//");
+        assert!(permission_path(Path::new("relative")).is_err());
+        assert!(permission_path(Path::new(r"C:\Users\u")).is_err());
+    }
+
     #[test]
     fn deny_rules_cover_other_profiles_own_credentials_and_app_data() {
-        let paths = Paths::resolve(Some(Path::new(r"C:\Users\u\AppData\Local\Monolith")), Path::new(r"C:\x"), false);
+        let paths = Paths::resolve(Some(app_root().0), Path::new("unused"), false);
         let session = SessionId::new("s-1");
         let own = ProfileId::new("ab12cd34");
         let config = paths.profile_config_dir(&own);
         let others = vec![ProfileId::new("zz99yy88"), own.clone(), ProfileId::new("zz99yy88"), ProfileId::new("..")];
         let p = plan(&paths, &session, &own, &config, &others);
         let rules = deny_rules(&p).unwrap();
-        let root = "//c/Users/u/AppData/Local/Monolith";
+        let root = app_root().1;
         let expected: Vec<String> = [
             format!("{root}/profiles/zz99yy88/**"),
             format!("{root}/attachments/zz99yy88/**"),
@@ -655,30 +716,34 @@ mod tests {
         assert_eq!(rules, expected);
         assert!(!rules.iter().any(|r| r.contains("ab12cd34/**")), "own profile stays reachable");
 
-        let home = Path::new(r"C:\Users\u");
+        let (home, home_rule) = home();
         let mut d = p.clone();
         d.account = OwnAccount::Default { user_profile: home };
         let rules = deny_rules(&d).unwrap();
-        assert!(rules.contains(&"Read(//c/Users/u/.claude.json)".to_string()));
-        assert!(rules.contains(&"Edit(//c/Users/u/.claude/.credentials.json)".to_string()));
+        assert!(rules.contains(&format!("Read({home_rule}/.claude.json)")));
+        assert!(rules.contains(&format!("Edit({home_rule}/.claude/.credentials.json)")));
 
         // Review finding 5: the adopted default login's folder and account file are denied
         // to the sessions of every other profile; a non-local folder is skipped.
-        let dirs = [PathBuf::from(r"C:\Users\u\.claude"), PathBuf::from(r"\\server\share\claude")];
-        let files = [PathBuf::from(r"C:\Users\u\.claude.json")];
+        let dirs = [home.join(".claude"), not_local("claude")];
+        let files = [home.join(".claude.json")];
         let mut o = p.clone();
         o.other_account_dirs = &dirs;
         o.other_account_files = &files;
         let rules = deny_rules(&o).unwrap();
-        for r in ["Read(//c/Users/u/.claude/**)", "Edit(//c/Users/u/.claude/**)", "Read(//c/Users/u/.claude.json)"] {
-            assert!(rules.contains(&r.to_string()), "{r}");
+        for r in [
+            format!("Read({home_rule}/.claude/**)"),
+            format!("Edit({home_rule}/.claude/**)"),
+            format!("Read({home_rule}/.claude.json)"),
+        ] {
+            assert!(rules.contains(&r), "{r}");
         }
         assert!(!rules.iter().any(|r| r.contains("server")));
     }
 
     #[test]
     fn settings_carry_the_pins_and_pass_the_checks() {
-        let paths = Paths::resolve(Some(Path::new(r"C:\Users\u\AppData\Local\Monolith")), Path::new(r"C:\x"), false);
+        let paths = Paths::resolve(Some(app_root().0), Path::new("unused"), false);
         let session = SessionId::new("s1");
         let own = ProfileId::new("ab12cd34");
         let config = paths.profile_config_dir(&own);
@@ -926,9 +991,9 @@ mod tests {
             assert!(!text.contains("Bearer f"), "{}", entry.display());
         }
 
+        assert!(crate::platform::is_protected_directory(&paths.runtime()).unwrap());
         #[cfg(windows)]
         {
-            assert!(crate::platform::is_protected_directory(&paths.runtime()).unwrap());
             let info = crate::platform::read_dacl(&g.settings_file).unwrap();
             let user = crate::platform::current_user_sid().unwrap();
             let entries = info.entries.unwrap();
@@ -967,9 +1032,13 @@ mod tests {
     /// it. With the in-repository location the worktree's own folder is left out.
     #[test]
     fn main_checkout_rules_deny_edit_and_write_for_the_checkout_only() {
-        let rules =
-            main_checkout_rules(Path::new(r"C:\src\Repo"), Path::new(r"D:\dh\worktrees\abc\cedar-3f2")).unwrap();
-        assert_eq!(rules, ["Edit(//c/src/Repo/**)", "Write(//c/src/Repo/**)"]);
+        let (repo, worktree, rule) = if cfg!(windows) {
+            (r"C:\src\Repo", r"D:\dh\worktrees\abc\cedar-3f2", "//c/src/Repo")
+        } else {
+            ("/src/Repo", "/dh/worktrees/abc/cedar-3f2", "//src/Repo")
+        };
+        let rules = main_checkout_rules(Path::new(repo), Path::new(worktree)).unwrap();
+        assert_eq!(rules, [format!("Edit({rule}/**)"), format!("Write({rule}/**)")]);
         assert!(!rules.iter().any(|r| r.starts_with("Read(")), "reading the checkout stays allowed");
 
         let tmp = tempfile::tempdir().unwrap();
@@ -989,7 +1058,7 @@ mod tests {
             ]
         );
         assert!(!rules.iter().any(|r| r.contains(".monolith")), "the worktree stays writable");
-        assert!(main_checkout_rules(Path::new(r"\\server\share\repo"), Path::new(r"D:\x")).is_err());
+        assert!(main_checkout_rules(&not_local("repo"), Path::new(worktree)).is_err());
     }
 
     /// The rules travel in `--settings` and in `--disallowedTools`; under a managed
@@ -1002,12 +1071,14 @@ mod tests {
         let session = SessionId::new("s-wt");
         let own = ProfileId::new("ab12cd34");
         let config = paths.profile_config_dir(&own);
-        let main = PathBuf::from(r"C:\src\repo");
+        let (main, rule) = if cfg!(windows) { (r"C:\src\repo", "//c/src/repo") } else { ("/src/repo", "//src/repo") };
+        let main = PathBuf::from(main);
         let wt = paths.worktrees().join("abc").join("cedar-3f2");
         let mut p = plan(&paths, &session, &own, &config, &[]);
         p.main_checkout = Some(MainCheckout { root: &main, worktree: &wt, in_settings: true });
         let g = generate_session(&p).unwrap();
-        let expected = ["Edit(//c/src/repo/**)", "Write(//c/src/repo/**)"];
+        let expected = [format!("Edit({rule}/**)"), format!("Write({rule}/**)")];
+        let expected = [expected[0].as_str(), expected[1].as_str()];
         assert_eq!(g.main_checkout_rules, expected);
         let settings: Value = serde_json::from_slice(&std::fs::read(&g.settings_file).unwrap()).unwrap();
         assert_eq!(check_settings(&settings), Vec::<String>::new());
@@ -1023,7 +1094,7 @@ mod tests {
         let g = generate_session(&p).unwrap();
         let settings: Value = serde_json::from_slice(&std::fs::read(&g.settings_file).unwrap()).unwrap();
         let text = settings["permissions"]["deny"].to_string();
-        assert!(!text.contains("//c/src/repo"), "settings rules would be ignored: {text}");
+        assert!(!text.contains(rule), "settings rules would be ignored: {text}");
         let args = g.disallowed_tools_args();
         assert!(expected.iter().all(|r| args.iter().any(|a| a == r)), "the flag still carries them");
 

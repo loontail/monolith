@@ -1,8 +1,20 @@
-//! OS glue behind a small, portable surface. Windows is the supported platform; the
-//! other targets only keep the crate compiling until they are ported.
+//! OS glue behind a small, portable surface: `windows.rs` and `macos.rs`. Other targets only
+//! keep the crate compiling until they are ported.
 
+#[cfg(target_os = "macos")]
+mod macos;
 #[cfg(windows)]
 mod windows;
+
+#[cfg(target_os = "macos")]
+pub use self::macos::{
+    Hive, ask_yes_no, delete_credentials, delete_host_credentials, delete_registry_value, explicit_app_user_model_id,
+    in_front, is_plain_file, is_protected, local_app_data, open_folder, open_settings_page, open_url, pick_folder,
+    pick_save_file, protect_dir, registry_binary, registry_string, registry_value_exists, set_registry_string,
+    set_restored_place, to_front, wsl_distribution,
+};
+#[cfg(target_os = "macos")]
+pub use self::macos::{LoginItem, login_item, reveal, save_file_in, set_login_item};
 
 #[cfg(windows)]
 pub use self::windows::{
@@ -15,6 +27,7 @@ pub use self::windows::{
 /// A name Git Credential Manager gives an entry of `namespace` for `address` (`https://host`
 /// with its port, if any): `<namespace>:https://[account@]host[/path]`, a path such as its
 /// renewal token's. Another host whose name only starts the same is not it.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn is_host_entry(name: &str, namespace: &str, address: &str) -> bool {
     let (Some(rest), Some(host)) = (
         name.strip_prefix(namespace).and_then(|r| r.strip_prefix(':')).and_then(|r| r.strip_prefix("https://")),
@@ -43,6 +56,7 @@ pub enum SettingsPage {
 /// The two registry keys of the current user behind "Open when Windows starts" (autostart.rs);
 /// Monolith writes no other key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub enum StartupKey {
     /// The commands Windows starts at sign-in.
     Run,
@@ -50,7 +64,7 @@ pub enum StartupKey {
     Approved,
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 mod fallback {
     use std::io;
     use std::os::unix::fs::PermissionsExt;
@@ -172,7 +186,7 @@ mod fallback {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub use fallback::{
     Hive, ask_yes_no, delete_credentials, delete_host_credentials, delete_registry_value, explicit_app_user_model_id,
     in_front, is_plain_file, is_protected, local_app_data, open_folder, open_settings_page, open_url, pick_folder,

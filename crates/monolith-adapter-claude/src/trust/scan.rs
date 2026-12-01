@@ -507,6 +507,12 @@ fn any_file(_: &str) -> bool {
     true
 }
 
+/// A relative text of the report (`a\b\`, `.claude\CLAUDE.md`: `\` on every OS, so the
+/// fingerprint is the same everywhere) below `dir`, one component per part.
+fn join_rel(dir: &Path, rel: &str) -> PathBuf {
+    rel.split('\\').filter(|p| !p.is_empty()).fold(dir.to_path_buf(), |path, part| path.join(part))
+}
+
 /// `frontend\component.md` → `frontend/component`.
 fn display_name(rel: &str) -> String {
     let stem = if is_md(rel) { &rel[..rel.len() - 3] } else { rel };
@@ -579,7 +585,7 @@ pub(super) fn layer(place: &Place, items: &mut Vec<TrustItem>) -> Value {
     }
     let mut instructions = Vec::new();
     for rel in ["CLAUDE.md", r".claude\CLAUDE.md", "CLAUDE.local.md"] {
-        if place.dir.join(rel).is_file() {
+        if join_rel(&place.dir, rel).is_file() {
             let source = place.source(rel);
             items.push(place.mark(item("instructions", &source, &source, None)));
             instructions.push(json!(rel));
@@ -635,7 +641,7 @@ pub(super) fn nested(cwd: &Path, items: &mut Vec<TrustItem>) -> Value {
     found.sort();
     let mut canon = Map::new();
     for rel in found {
-        let place = Place { dir: cwd.join(rel.trim_end_matches('\\')), rel: rel.clone(), flag: Some("nested") };
+        let place = Place { dir: join_rel(cwd, &rel), rel: rel.clone(), flag: Some("nested") };
         canon.insert(rel, skills(&place, items));
     }
     if cut {

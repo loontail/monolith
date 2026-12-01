@@ -7,6 +7,7 @@
   import { Button, Dialog, Textarea } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { otherKey, primaryKey } from '$lib/platform';
   import type { ProjectId, ProjectWorktree } from '$lib/ipc/client';
   import { worktreeSetup } from '$lib/stores';
   import { MAX_PATTERNS, patternProblem, patternsOf, type SetupError } from '$lib/worktrees/setup.svelte';
@@ -112,7 +113,7 @@
   }
 
   function keydown(event: KeyboardEvent): void {
-    if (event.key === 'Enter' && event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey) {
+    if (event.key === 'Enter' && primaryKey(event) && !otherKey(event) && !event.altKey && !event.shiftKey) {
       event.preventDefault();
       if (!changed) void save(base);
     }

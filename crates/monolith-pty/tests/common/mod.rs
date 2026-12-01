@@ -1,12 +1,9 @@
-//! Helpers for the monolith-pty integration tests: the test child, the event recorder and the
-//! bundled ConPTY files.
+//! Helpers for the monolith-pty integration tests: the test child, the event recorder, a
+//! liveness probe and the bundled ConPTY files (Windows).
 
 #![allow(dead_code)]
 
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::OnceLock;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
@@ -24,12 +21,20 @@ pub fn system_root() -> PathBuf {
     std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"))
 }
 
+/// A variable of the explicit block besides `MONOLITH_PTY_TEST`, one the system's own programs
+/// read: its name and value.
+pub fn system_variable() -> (&'static str, String) {
+    if cfg!(windows) {
+        ("SystemRoot", system_root().to_string_lossy().into_owned())
+    } else {
+        ("LANG", "en_US.UTF-8".to_string())
+    }
+}
+
 /// The explicit child environment the tests use; nothing else is inherited.
 pub fn base_env() -> Vec<(String, String)> {
-    vec![
-        ("SystemRoot".to_string(), system_root().to_string_lossy().into_owned()),
-        ("MONOLITH_PTY_TEST".to_string(), "visible".to_string()),
-    ]
+    let (name, value) = system_variable();
+    vec![(name.to_string(), value), ("MONOLITH_PTY_TEST".to_string(), "visible".to_string())]
 }
 
 /// A config for the test child in `cwd` with the given arguments.
@@ -213,8 +218,10 @@ pub fn strip_escapes(bytes: &[u8]) -> Vec<u8> {
 }
 
 /// Handle to another process for liveness checks.
+#[cfg(windows)]
 pub struct ProcessProbe(windows::Win32::Foundation::HANDLE);
 
+#[cfg(windows)]
 impl ProcessProbe {
     pub fn open(pid: u32) -> ProcessProbe {
         use windows::Win32::System::Threading::{
@@ -246,6 +253,7 @@ impl ProcessProbe {
     }
 }
 
+#[cfg(windows)]
 impl Drop for ProcessProbe {
     fn drop(&mut self) {
         // SAFETY: the handle came from OpenProcess and is closed once.
@@ -255,13 +263,58 @@ impl Drop for ProcessProbe {
     }
 }
 
+/// Another process by pid, for liveness checks. A zombie counts as ended: the session's child
+/// stays one until its session is dropped, and a killed grandchild until someone reaps it.
+#[cfg(target_os = "macos")]
+pub struct ProcessProbe(libc::pid_t);
+
+#[cfg(target_os = "macos")]
+impl ProcessProbe {
+    pub fn open(pid: u32) -> ProcessProbe {
+        let probe = ProcessProbe(pid.cast_signed());
+        assert!(probe.runs(), "process {pid} does not run");
+        probe
+    }
+
+    /// Kills the process (cleanup for processes outside any session job).
+    pub fn kill(&self) {
+        // SAFETY: kill(2) of a process this test started.
+        unsafe { libc::kill(self.0, libc::SIGKILL) };
+    }
+
+    /// True when the process ended within `timeout`.
+    pub fn ended_within(&self, timeout: Duration) -> bool {
+        let deadline = Instant::now() + timeout;
+        loop {
+            if !self.runs() {
+                return true;
+            }
+            if Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    fn runs(&self) -> bool {
+        // SAFETY: all-zero is a valid proc_bsdshortinfo, which proc_pidinfo fills.
+        let mut info: libc::proc_bsdshortinfo = unsafe { std::mem::zeroed() };
+        let size = i32::try_from(size_of::<libc::proc_bsdshortinfo>()).unwrap_or(i32::MAX);
+        // SAFETY: `info` is `size` bytes long.
+        let n = unsafe { libc::proc_pidinfo(self.0, libc::PROC_PIDT_SHORTBSDINFO, 0, (&raw mut info).cast(), size) };
+        n == size && info.pbsi_status != libc::SZOMB
+    }
+}
+
 // --- bundled ConPTY -----------------------------------------------------------------------
 
-static BUNDLED: OnceLock<Result<PathBuf, String>> = OnceLock::new();
+#[cfg(windows)]
+static BUNDLED: std::sync::OnceLock<Result<PathBuf, String>> = std::sync::OnceLock::new();
 
 /// `conpty.dll` of the pinned, verified package, or `None` (with a SKIP line on stderr) when
 /// it cannot be downloaded. A failed verification fails the test. Set
 /// `MONOLITH_REQUIRE_BUNDLED_CONPTY=1` to fail instead of skipping (CI).
+#[cfg(windows)]
 pub fn bundled_conpty() -> Option<PathBuf> {
     match BUNDLED.get_or_init(fetch_bundled) {
         Ok(dll) => Some(dll.clone()),
@@ -275,15 +328,19 @@ pub fn bundled_conpty() -> Option<PathBuf> {
     }
 }
 
+#[cfg(windows)]
 fn cache_root() -> Result<PathBuf, String> {
     if let Some(dir) = std::env::var_os("MONOLITH_CONPTY_CACHE") {
         return Ok(PathBuf::from(dir));
     }
-    let local: OsString = std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is not set")?;
+    let local: std::ffi::OsString = std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA is not set")?;
     Ok(PathBuf::from(local).join("Monolith-dev").join("cache").join("conpty"))
 }
 
+#[cfg(windows)]
 fn fetch_bundled() -> Result<PathBuf, String> {
+    use std::process::{Command, Stdio};
+
     let root = cache_root()?;
     // The shared build helper (scripts/prepare-native.mjs uses it too), run by the node on PATH.
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("scripts").join("fetch-conpty.mjs");

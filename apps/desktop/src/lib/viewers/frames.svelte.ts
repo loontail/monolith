@@ -11,10 +11,10 @@
 // (its tab makes a new one, restored from the last view it reported). A closed tab's frame is
 // reset and kept as the kind's one warm spare, or removed.
 
+import { schemeOrigin } from '$lib/platform';
 import { lookNow } from '$lib/theme.svelte';
 import {
-  PAGE_URL,
-  VIEW_ORIGIN,
+  PAGES,
   parseFromFrame,
   type FromFrame,
   type Theme,
@@ -23,7 +23,14 @@ import {
   type ViewerPage,
 } from './protocol';
 
-export { PAGE_URL, VIEW_ORIGIN };
+/**
+ * The viewer origin: the core's `monolith-view` protocol as Tauri serves it on this OS
+ * (`http://monolith-view.localhost` on Windows, `monolith-view://localhost` elsewhere).
+ */
+export const VIEW_ORIGIN = schemeOrigin('monolith-view');
+export const PAGE_URL: Readonly<Record<ViewerPage, string>> = Object.fromEntries(
+  PAGES.map((page) => [page, `${VIEW_ORIGIN}/${page}/`]),
+) as Record<ViewerPage, string>;
 
 /** Live frames per kind. */
 export const CAPS: Readonly<Record<ViewerPage, number>> = { pdf: 4, html: 6, model: 3 };

@@ -10,7 +10,11 @@
 //!   replaced by a link after it was registered) is refused before anything follows it, so
 //!   no request reaches a share; a mount point of a local volume is the one exception. A
 //!   link below the root refuses the write too, even where the read guard lets reads
-//!   through (`FileAccess::Linked`).
+//!   through (`FileAccess::Linked`). Unix cannot hold a folder against a rename: there the
+//!   chain is checked the same way, and then every call of the write opens its path again
+//!   with no link followed on any component and acts on the name with an `*at` call that
+//!   does not follow it either (`unix_write.rs`), so a folder swapped for a link meanwhile
+//!   fails the write instead of redirecting it.
 //! - **Guarded and managed files.** Agents read `.mcp.json`, `.claude/settings.json` and
 //!   `.claude/settings.local.json` as they start: only the user's own save writes them
 //!   ([`Workspace::save_text`] with `guarded_ok`, over the version the editor read), never a
@@ -20,8 +24,9 @@
 //!   or the exact tag); anything else on disk is `Conflict` and nothing is written.
 //! - **The write.** The text is encoded first (a lossy encode is refused), written to a temp
 //!   file in the same folder and flushed, then `ReplaceFileW` swaps it in (keeping the ACL,
-//!   attributes, creation time and streams). Line breaks are written as the text carries
-//!   them; Rust never converts them.
+//!   attributes, creation time and streams; on Unix a rename, after the permissions, and on
+//!   macOS the ACL, extended attributes and hidden flag, went over). Line breaks are written
+//!   as the text carries them; Rust never converts them.
 //!
 //! Nothing here logs a path, a name or contents: failures are codes.
 
@@ -35,28 +40,23 @@ use monolith_core::RootId;
 use monolith_core::workspace::{FileAccess, FileVersion, FsErrorCode, RootInfo, SaveEncoding};
 
 use crate::deny::DenyRules;
+use crate::os::{self, Handle, Info};
+use crate::os_write as ww;
 use crate::roots::Root;
-use crate::win::{self, Handle, Info};
-use crate::win_write as ww;
 use crate::{FsResult, Workspace, filetime_ms, guard, paths, sha256_hex, text, version_tag};
 
 /// How long a chain open or a replace waits out a sharing violation, in all.
 const RETRIES: u32 = 6;
 const RETRY_PAUSE: Duration = Duration::from_millis(45);
 
-/// `ERROR_SHARING_VIOLATION`, `ERROR_LOCK_VIOLATION`, `ERROR_UNABLE_TO_REMOVE_REPLACED`,
-/// `ERROR_UNABLE_TO_MOVE_REPLACEMENT`: another program holds the file for a moment.
-fn transient(e: &std::io::Error) -> bool {
-    matches!(e.raw_os_error(), Some(32 | 33 | 1175 | 1176))
-}
-
-/// Runs `f` again while it fails with a sharing violation, then answers `InUse`.
+/// Runs `f` again while it fails with a sharing violation (another program holds the file for a
+/// moment; there are none on Unix), then answers `InUse`.
 pub(crate) fn retry<T>(mut f: impl FnMut() -> std::io::Result<T>) -> FsResult<T> {
     let mut left = RETRIES;
     loop {
         match f() {
             Ok(v) => return Ok(v),
-            Err(e) if transient(&e) => {
+            Err(e) if os::transient(&e) => {
                 left -= 1;
                 if left == 0 {
                     return Err(FsErrorCode::InUse);
@@ -105,33 +105,15 @@ impl Chain {
     }
 }
 
-/// The volume root the chain of a folder's final path starts at, and its folders below it.
+/// The volume root the chain of a folder's final path starts at (`/` on Unix), and its folders
+/// below it. A root on a share starts at the share (the user put it there); a drive letter
+/// must name a local volume (`os::chain_start_ok`).
 fn chain_start(v: &str) -> FsResult<(String, Vec<&str>)> {
-    if let Some(rest) = v.strip_prefix(r"\\?\UNC\") {
-        // A root on a share: the user put it there; the chain starts at the share.
-        let mut it = rest.split('\\').filter(|c| !c.is_empty());
-        let (server, share) = (it.next().ok_or(FsErrorCode::Denied)?, it.next().ok_or(FsErrorCode::Denied)?);
-        return Ok((format!(r"\\?\UNC\{server}\{share}\"), it.collect()));
-    }
-    let rest = v.strip_prefix(r"\\?\").ok_or(FsErrorCode::Denied)?;
-    let mut it = rest.split('\\').filter(|c| !c.is_empty());
-    let drive = it.next().ok_or(FsErrorCode::Denied)?;
-    let b = drive.as_bytes();
-    if b.len() != 2 || b[1] != b':' || !b[0].is_ascii_alphabetic() {
+    let (start, rest) = paths::split_root(v).ok_or(FsErrorCode::Denied)?;
+    if !os::chain_start_ok(&start) {
         return Err(FsErrorCode::Denied);
     }
-    // A drive letter may be a mapped share, a WebDAV drive or a `subst` of a share.
-    if !win::drive_is_local(char::from(b[0])) {
-        return Err(FsErrorCode::Denied);
-    }
-    Ok((format!(r"\\?\{drive}\"), it.collect()))
-}
-
-/// A mount point of a local volume (`\??\Volume{…}\`): how a root under a mounted folder
-/// got its final path, and the one reparse point the root's own chain may hold.
-fn is_volume_mount(target: &win::LinkTarget) -> bool {
-    target.tag == win::TAG_MOUNT_POINT
-        && target.substitute.get(..11).is_some_and(|p| p.eq_ignore_ascii_case(r"\??\Volume{"))
+    Ok((start, rest))
 }
 
 /// Holds the root's own folders from the volume root, then `parts` below it (all folders).
@@ -150,16 +132,16 @@ pub(crate) fn hold_below(folder: &str, parts: &[&str]) -> Result<Chain, ChainErr
     for (i, comp) in own.iter().chain(parts.iter()).enumerate() {
         cur = paths::join(&cur, &[comp]);
         let h = retry(|| ww::open_hold(&cur))?;
-        if let Some(target) = win::link_target(&h).map_err(|e| guard::io_code(&e))? {
+        if let Some(target) = os::link_target(&h).map_err(|e| guard::io_code(&e))? {
             let own_chain = i < own.len();
             if !own_chain {
                 return Err(ChainError::LinkBelowRoot);
             }
-            if !is_volume_mount(&target) {
+            if !os::own_chain_link_ok(&target) {
                 return Err(ChainError::Code(FsErrorCode::Denied));
             }
         }
-        let info = win::info(&h).map_err(|e| guard::io_code(&e))?;
+        let info = os::info(&h).map_err(|e| guard::io_code(&e))?;
         if !info.is_dir() {
             return Err(ChainError::Code(FsErrorCode::NotFound));
         }
@@ -168,7 +150,7 @@ pub(crate) fn hold_below(folder: &str, parts: &[&str]) -> Result<Chain, ChainErr
     // Without links on the way the last folder's final path names exactly the requested
     // components: a short (8.3) name or any other alias is refused.
     let last = held.last().ok_or(ChainError::Code(FsErrorCode::Denied))?;
-    let real = win::final_path(last).map_err(|e| guard::io_code(&e))?;
+    let real = os::final_path(last).map_err(|e| guard::io_code(&e))?;
     if paths::comps(&real) != paths::comps(&cur) {
         return Err(ChainError::Code(FsErrorCode::Denied));
     }
@@ -243,7 +225,7 @@ pub(crate) struct Existing {
 /// when its real name differs from the requested one (a short-name alias) or, for a file
 /// with hard links, when any of its names is denied.
 pub(crate) fn existing(rules: &DenyRules, verbatim: &str) -> FsResult<Option<Existing>> {
-    let handle = match win::open_meta(verbatim, true) {
+    let handle = match os::open_meta(verbatim, true) {
         Ok(h) => h,
         Err(e) => {
             return match guard::io_code(&e) {
@@ -252,14 +234,14 @@ pub(crate) fn existing(rules: &DenyRules, verbatim: &str) -> FsResult<Option<Exi
             };
         }
     };
-    let link = win::link_target(&handle).map_err(|e| guard::io_code(&e))?.is_some();
-    let info = win::info(&handle).map_err(|e| guard::io_code(&e))?;
-    let real = win::final_path(&handle).map_err(|e| guard::io_code(&e))?;
+    let link = os::link_target(&handle).map_err(|e| guard::io_code(&e))?.is_some();
+    let info = os::info(&handle).map_err(|e| guard::io_code(&e))?;
+    let real = os::final_path(&handle).map_err(|e| guard::io_code(&e))?;
     if paths::comps(&real) != paths::comps(verbatim) {
         return Err(FsErrorCode::Denied);
     }
     if !info.is_dir() && info.links > 1 {
-        let names = win::link_names(&real).map_err(|_| FsErrorCode::Denied)?;
+        let names = os::link_names(&real).map_err(|_| FsErrorCode::Denied)?;
         if names.is_empty() || names.iter().any(|n| rules.is_denied(&paths::comps(n), &[])) {
             return Err(FsErrorCode::Denied);
         }
@@ -299,7 +281,7 @@ fn same_version(found: &Existing, expected: &FileVersion) -> FsResult<bool> {
     }
     match &expected.sha256 {
         Some(want) => {
-            let mut f = win::reopen_read(&found.handle).map_err(|e| guard::io_code(&e))?;
+            let mut f = os::reopen_read(&found.handle).map_err(|e| guard::io_code(&e))?;
             let mut bytes = Vec::with_capacity(usize::try_from(found.info.size).unwrap_or(0));
             Read::by_ref(&mut f).take(found.info.size + 1).read_to_end(&mut bytes).map_err(|e| guard::io_code(&e))?;
             Ok(bytes.len() as u64 == expected.size && sha256_hex(&bytes).eq_ignore_ascii_case(want))
@@ -439,13 +421,13 @@ impl Workspace {
         let (file, tmp) = write_temp(&chain, name, |f| f.write_all(bytes))?;
         let saved = match found {
             Some(f) => {
-                let attributes = f.info.attributes;
+                let info = f.info;
                 drop(f);
                 // ReplaceFileW wants the replacement closed (it opens it without sharing).
                 drop(file);
-                let replaced = if attributes & 1 != 0 {
-                    // FILE_ATTRIBUTE_READONLY: the user agreed to overwrite (checked above).
-                    ww::clear_read_only(&target, attributes).map_err(|e| guard::io_code(&e))
+                let replaced = if info.is_read_only() {
+                    // The user agreed to overwrite (checked above).
+                    ww::clear_read_only(&target, &info).map_err(|e| guard::io_code(&e))
                 } else {
                     Ok(())
                 }
@@ -459,14 +441,14 @@ impl Workspace {
                 // The version of what is at the target now. A write that lands between the
                 // replace and this read shows as another size or hash at the next save.
                 replaced.and_then(|()| {
-                    let h = win::open_meta(&target, true).map_err(|e| guard::io_code(&e))?;
-                    win::info(&h).map_err(|e| guard::io_code(&e))
+                    let h = os::open_meta(&target, true).map_err(|e| guard::io_code(&e))?;
+                    os::info(&h).map_err(|e| guard::io_code(&e))
                 })
             }
             None => ww::move_new(&tmp, &target, true)
-                .map_err(|e| match e.raw_os_error() {
-                    // ERROR_FILE_EXISTS, ERROR_ALREADY_EXISTS: a file appeared meanwhile.
-                    Some(80 | 183) => FsErrorCode::Conflict,
+                .map_err(|e| match e.kind() {
+                    // A file appeared meanwhile.
+                    std::io::ErrorKind::AlreadyExists => FsErrorCode::Conflict,
                     _ => guard::io_code(&e),
                 })
                 // The handle names the file object now at the target.
@@ -564,18 +546,5 @@ mod tests {
         assert!(t.starts_with(".main.rs.") && t.ends_with(".monolith-tmp"));
         let long = "x".repeat(250);
         assert!(temp_name(&long).unwrap().encode_utf16().count() <= 255);
-    }
-
-    #[test]
-    fn volume_mounts_are_the_one_allowed_link() {
-        let vol =
-            win::LinkTarget { tag: win::TAG_MOUNT_POINT, substitute: r"\??\Volume{1-2-3}\".into(), relative: false };
-        assert!(is_volume_mount(&vol));
-        let dir = win::LinkTarget { tag: win::TAG_MOUNT_POINT, substitute: r"\??\C:\x".into(), relative: false };
-        assert!(!is_volume_mount(&dir));
-        let unc = win::LinkTarget { tag: win::TAG_MOUNT_POINT, substitute: r"\??\UNC\h\s".into(), relative: false };
-        assert!(!is_volume_mount(&unc));
-        let sym = win::LinkTarget { tag: win::TAG_SYMLINK, substitute: r"\??\Volume{1}\".into(), relative: false };
-        assert!(!is_volume_mount(&sym));
     }
 }

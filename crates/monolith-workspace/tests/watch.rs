@@ -2,7 +2,6 @@
 //! 100 ms, noise folders and protected names never, git metadata as a flag, large bursts
 //! as folders.
 
-#![cfg(windows)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;

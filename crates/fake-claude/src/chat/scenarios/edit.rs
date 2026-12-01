@@ -59,14 +59,15 @@ pub(super) fn target_of(prompt: &str) -> String {
     after.and_then(|w| plain_relative(w)).unwrap_or_else(|| "README.md".into())
 }
 
-/// A prompt word as a plain relative path (no `..`, no drive, no leading slash), with `\`.
+/// A prompt word as a plain relative path (no `..`, no drive, no leading slash), with the
+/// system's separator (`\` on Windows).
 pub(super) fn plain_relative(word: &str) -> Option<String> {
     let p = word.trim_matches(|c: char| matches!(c, '`' | '"' | '\'' | ',' | ';'));
     (!p.is_empty()
         && !p.contains(':')
         && !p.starts_with(['/', '\\'])
         && p.split(['/', '\\']).all(|c| !c.is_empty() && c != "." && c != ".."))
-    .then(|| p.replace('/', "\\"))
+    .then(|| p.replace(['/', '\\'], std::path::MAIN_SEPARATOR_STR))
 }
 
 /// The marker line's comment for a file name.
@@ -191,7 +192,9 @@ mod tests {
     #[test]
     fn targets_are_plain_relative_paths() {
         assert_eq!(target_of("editfile"), "README.md");
-        assert_eq!(target_of("please editfile src/main.rs now"), r"src\main.rs");
+        let src_main = Path::new("src").join("main.rs");
+        assert_eq!(target_of("please editfile src/main.rs now"), src_main.to_string_lossy());
+        assert_eq!(target_of(r"please editfile src\main.rs now"), src_main.to_string_lossy());
         assert_eq!(target_of("editcard `notes.txt`"), "notes.txt");
         for bad in ["editfile ../x", "editfile C:\\x", "editfile /etc/x", "editfile a//b", "editfile ./a"] {
             assert_eq!(target_of(bad), "README.md", "{bad}");

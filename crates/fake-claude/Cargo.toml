@@ -20,6 +20,10 @@ regex.workspace = true
 [target.'cfg(windows)'.dependencies]
 windows.workspace = true
 
+# The terminal's raw input mode in the interactive mode.
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
 [dev-dependencies]
 tempfile.workspace = true
 # The conformance test maps real fixtures and fake frames with the product's mapper.
@@ -27,6 +31,8 @@ monolith-adapter-claude.workspace = true
 monolith-core.workspace = true
 # The newest fixtures folder, payload shapes and the capture scenarios.
 scrub-fixtures.workspace = true
+# The interactive mode on a real pseudo terminal (tests/terminal.rs).
+monolith-pty.workspace = true
 
 [lints]
 workspace = true

@@ -1,7 +1,7 @@
 //! `editpair [<a> [<b>]]`: four Edits that really change two project files, two each, for
 //! the review queue (hunks in two files of one turn). The targets are the plain relative
 //! paths right after the word (no `..`, no drive, no leading slash), else `notes\alpha.txt`
-//! and `notes\beta.txt`, under the session's cwd; a missing file is created with twelve lines
+//! and `notes\beta.txt` (with `/` outside Windows), under the session's cwd; a missing file is created with twelve lines
 //! `<name> line <n>` first. In each file the first Edit appends ` (changed by fake-claude)`
 //! to the third line, the second adds the line `added by fake-claude` after the
 //! second-to-last line, each with the file's own line break. Each Edit's result is the CLI's
@@ -30,11 +30,17 @@ pub(super) fn targets_of(prompt: &str) -> (String, String) {
     let words: Vec<&str> = prompt.split_whitespace().collect();
     let at = words.iter().position(|w| w.to_lowercase().contains("editpair"));
     let named = |i: usize| at.and_then(|a| words.get(a + i)).and_then(|w| plain_relative(w));
-    let a = named(1).unwrap_or_else(|| r"notes\alpha.txt".into());
-    let b = named(2).filter(|b| !b.eq_ignore_ascii_case(&a)).unwrap_or_else(|| {
-        if a.eq_ignore_ascii_case(r"notes\beta.txt") { r"notes\alpha.txt".into() } else { r"notes\beta.txt".into() }
-    });
+    let (alpha, beta) = (default_target("alpha.txt"), default_target("beta.txt"));
+    let a = named(1).unwrap_or_else(|| alpha.clone());
+    let b = named(2)
+        .filter(|b| !b.eq_ignore_ascii_case(&a))
+        .unwrap_or_else(|| if a.eq_ignore_ascii_case(&beta) { alpha } else { beta });
     (a, b)
+}
+
+/// `notes\<name>` (`notes/<name>` outside Windows).
+fn default_target(name: &str) -> String {
+    Path::new("notes").join(name).to_string_lossy().into_owned()
 }
 
 /// The file's lines with their breaks (the last may have none).
@@ -211,10 +217,11 @@ mod tests {
 
     #[test]
     fn targets_default_and_differ() {
-        assert_eq!(targets_of("editpair"), (r"notes\alpha.txt".into(), r"notes\beta.txt".into()));
-        assert_eq!(targets_of("editpair src/a.rs src/b.rs"), (r"src\a.rs".into(), r"src\b.rs".into()));
-        assert_eq!(targets_of("editpair notes/beta.txt"), (r"notes\beta.txt".into(), r"notes\alpha.txt".into()));
-        assert_eq!(targets_of("editpair a.txt ../x"), ("a.txt".into(), r"notes\beta.txt".into()));
+        let path = |dir: &str, name: &str| Path::new(dir).join(name).to_string_lossy().into_owned();
+        assert_eq!(targets_of("editpair"), (path("notes", "alpha.txt"), path("notes", "beta.txt")));
+        assert_eq!(targets_of("editpair src/a.rs src/b.rs"), (path("src", "a.rs"), path("src", "b.rs")));
+        assert_eq!(targets_of("editpair notes/beta.txt"), (path("notes", "beta.txt"), path("notes", "alpha.txt")));
+        assert_eq!(targets_of("editpair a.txt ../x"), ("a.txt".into(), path("notes", "beta.txt")));
     }
 
     #[test]

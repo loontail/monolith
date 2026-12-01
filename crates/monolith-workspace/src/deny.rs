@@ -3,7 +3,7 @@
 //! - inside Monolith's data root, except its ordinary user files (the worktrees, the accounts'
 //!   skills, agents, commands, rules and instructions) and the attachments root of the chat that
 //!   asks;
-//! - inside a denied tree (the vendor's `%APPDATA%` folder);
+//! - inside a denied tree (the vendor's application folders: [`vendor_trees`]);
 //! - a protected entry of a profile config folder (the vendor's skip list, relative to the
 //!   folder: credentials, account files, `backups/`, `remote-settings`, `policy-limits`, IDE
 //!   locks); skills, agents and the rest of the folder stay visible;
@@ -33,11 +33,12 @@ pub struct DenyRulesSpec {
     /// Folders and files inside the data root that are ordinary user files (the worktrees, an
     /// account's skills). One that is a link leads nowhere else.
     pub data_root_allowed: Vec<PathBuf>,
-    /// Trees denied whole (`%APPDATA%\Anthropic`).
+    /// Trees denied whole ([`vendor_trees`]: `%APPDATA%\Anthropic`, on macOS the
+    /// vendor's folders in `~/Library/Application Support`).
     pub denied_trees: Vec<PathBuf>,
-    /// Profile config folders (`%USERPROFILE%\.claude`, each profile's `CLAUDE_CONFIG_DIR`).
+    /// Profile config folders (`.claude` in [`user_home`], each profile's `CLAUDE_CONFIG_DIR`).
     pub config_dirs: Vec<PathBuf>,
-    /// The user's home folder (`%USERPROFILE%`): `.config.json` right inside it is denied.
+    /// The user's home folder ([`user_home`]): `.config.json` right inside it is denied.
     pub user_home: Option<PathBuf>,
     /// Names denied anywhere, matched as component prefixes, case-insensitively.
     pub names_anywhere: Vec<String>,
@@ -87,15 +88,44 @@ impl Place {
     }
 }
 
-#[cfg(windows)]
 fn final_form(verbatim: &str) -> Option<String> {
-    let h = crate::win::open_meta(verbatim, false).ok()?;
-    crate::win::final_path(&h).ok()
+    let h = crate::os::open_meta(verbatim, false).ok()?;
+    crate::os::final_path(&h).ok()
 }
 
-#[cfg(not(windows))]
-fn final_form(_verbatim: &str) -> Option<String> {
-    None
+/// The user's home folder: `%USERPROFILE%` on Windows, `$HOME` on macOS and Linux. Its
+/// `.claude` folder is the default profile config folder and `.config.json` right inside it is
+/// denied.
+pub fn user_home() -> Option<PathBuf> {
+    #[cfg(windows)]
+    let name = "USERPROFILE";
+    #[cfg(not(windows))]
+    let name = "HOME";
+    std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from)
+}
+
+/// The vendor's application folders for this user, denied whole (hard constraint 2): on
+/// Windows `%APPDATA%\Anthropic`; on macOS `Anthropic` in `~/Library/Application Support` (the
+/// same place there) and `Claude` beside it (the vendor's desktop app keeps its account data
+/// there). None is known on Linux.
+pub fn vendor_trees() -> Vec<PathBuf> {
+    #[cfg(windows)]
+    {
+        std::env::var_os("APPDATA")
+            .filter(|v| !v.is_empty())
+            .map(|a| PathBuf::from(a).join("Anthropic"))
+            .into_iter()
+            .collect()
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let support = user_home().map(|h| h.join("Library").join("Application Support"));
+        support.into_iter().flat_map(|s| [s.join("Anthropic"), s.join("Claude")]).collect()
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        Vec::new()
+    }
 }
 
 /// The resolved rules.
@@ -240,6 +270,27 @@ mod tests {
 
     use super::*;
 
+    /// A test path written the Windows way in this OS's form: `Q:\a\b` as it is on Windows,
+    /// `/q/a/b` on Unix.
+    fn form(p: &str) -> String {
+        #[cfg(windows)]
+        return p.to_string();
+        #[cfg(unix)]
+        {
+            let p = p.strip_prefix(r"\\?\").unwrap_or(p);
+            let rest = if p.get(..3).is_some_and(|d| d.eq_ignore_ascii_case(r"Q:\")) { &p[3..] } else { p };
+            format!("/q/{}", rest.replace('\\', "/"))
+        }
+    }
+
+    fn at(p: &str) -> PathBuf {
+        PathBuf::from(form(p))
+    }
+
+    fn c(p: &str) -> Vec<String> {
+        paths::comps(&form(p))
+    }
+
     /// The skip list as the vendor adapter defines it (profiles::is_protected_entry), for
     /// tests only.
     pub fn skip_list() -> ConfigEntryProtected {
@@ -254,27 +305,27 @@ mod tests {
 
     fn rules() -> DenyRules {
         DenyRules::resolve(&DenyRulesSpec {
-            data_root: PathBuf::from(r"Q:\dh"),
-            data_root_allowed: vec![PathBuf::from(r"Q:\dh\worktrees")],
-            denied_trees: vec![PathBuf::from(r"Q:\u\AppData\Roaming\Vendor")],
-            config_dirs: vec![PathBuf::from(r"Q:\u\.claude")],
-            user_home: Some(PathBuf::from(r"Q:\u")),
+            data_root: at(r"Q:\dh"),
+            data_root_allowed: vec![at(r"Q:\dh\worktrees")],
+            denied_trees: vec![at(r"Q:\u\AppData\Roaming\Vendor")],
+            config_dirs: vec![at(r"Q:\u\.claude")],
+            user_home: Some(at(r"Q:\u")),
             names_anywhere: vec![".credentials.json".into(), ".claude.json".into(), ".oauth_refresh.lock".into()],
             config_entry_protected: skip_list(),
-            view_only_trees: vec![PathBuf::from(r"Q:\Program Files\Vendor")],
+            view_only_trees: vec![at(r"Q:\Program Files\Vendor")],
         })
     }
 
     #[test]
     fn view_only_trees_and_folders_that_hold_protected_places() {
         let r = rules();
-        assert!(r.in_view_only_tree(&paths::comps(r"Q:\Program Files\Vendor\managed-settings.json")));
-        assert!(!r.in_view_only_tree(&paths::comps(r"Q:\Program Files\Other\x.json")));
+        assert!(r.in_view_only_tree(&c(r"Q:\Program Files\Vendor\managed-settings.json")));
+        assert!(!r.in_view_only_tree(&c(r"Q:\Program Files\Other\x.json")));
         for folder in [r"Q:\u", r"Q:\", r"Q:\dh", r"Q:\u\AppData", r"Q:\Program Files"] {
-            assert!(r.holds_protected_place(&paths::comps(folder)), "{folder}");
+            assert!(r.holds_protected_place(&c(folder)), "{folder}");
         }
         for folder in [r"Q:\proj", r"Q:\dh\worktrees\w1\src", r"Q:\u\Documents"] {
-            assert!(!r.holds_protected_place(&paths::comps(folder)), "{folder}");
+            assert!(!r.holds_protected_place(&c(folder)), "{folder}");
         }
     }
 
@@ -282,21 +333,21 @@ mod tests {
     fn only_folders_near_a_protected_place_need_path_checks() {
         let r = rules();
         for dir in [r"Q:\u", r"Q:\u\.claude", r"Q:\u\.claude\skills", r"Q:\", r"Q:\dh", r"Q:\dh\worktrees\w1"] {
-            assert!(r.may_deny_below(&paths::comps(dir)), "{dir}");
+            assert!(r.may_deny_below(&c(dir)), "{dir}");
         }
         for dir in [r"Q:\proj", r"Q:\proj\src", r"Q:\u\Documents\x"] {
-            assert!(!r.may_deny_below(&paths::comps(dir)), "{dir}");
+            assert!(!r.may_deny_below(&c(dir)), "{dir}");
         }
         // The promise: wherever it says no, no entry of the folder is denied but by its name.
         for (dir, name) in [(r"Q:\proj", "a.rs"), (r"Q:\proj\src", ".config.json"), (r"Q:\u\Documents\x", "backups")] {
-            let mut p = paths::comps(dir);
+            let mut p = c(dir);
             p.push(paths::fold(name));
             assert!(!r.is_denied(&p, &[]), "{dir} {name}");
         }
     }
 
     fn denied(r: &DenyRules, p: &str) -> bool {
-        r.is_denied(&paths::comps(p), &[])
+        r.is_denied(&c(p), &[])
     }
 
     #[test]
@@ -326,24 +377,21 @@ mod tests {
         assert!(denied(&r, r"q:\dh\attachments\p\s\a.png"));
         assert!(!denied(&r, r"Q:\dh\worktrees\abc\src\main.rs"));
         assert!(!denied(&r, r"Q:\dhx\file"));
-        let own = paths::comps(r"Q:\dh\attachments\p\s");
-        assert!(!r.is_denied(&paths::comps(r"Q:\dh\attachments\p\s\a.png"), &[&own]));
-        assert!(r.is_denied(&paths::comps(r"Q:\dh\attachments\p\other\a.png"), &[&own]));
-        assert!(r.in_data_root(&paths::comps(r"Q:\dh\x")));
-        assert!(!r.in_data_root(&paths::comps(r"Q:\dh\worktrees\x")));
+        let own = c(r"Q:\dh\attachments\p\s");
+        assert!(!r.is_denied(&c(r"Q:\dh\attachments\p\s\a.png"), &[&own]));
+        assert!(r.is_denied(&c(r"Q:\dh\attachments\p\other\a.png"), &[&own]));
+        assert!(r.in_data_root(&c(r"Q:\dh\x")));
+        assert!(!r.in_data_root(&c(r"Q:\dh\worktrees\x")));
     }
 
     /// Places and single files of the data root may be allowed; a name outside it allows nothing.
     #[test]
     fn single_files_of_the_data_root_can_be_allowed() {
         let mut spec = DenyRulesSpec {
-            data_root: PathBuf::from(r"Q:\dh"),
-            data_root_allowed: vec![
-                PathBuf::from(r"Q:\dh\profiles\p\claude\CLAUDE.md"),
-                PathBuf::from(r"Q:\dh\profiles\p\claude\skills"),
-            ],
+            data_root: at(r"Q:\dh"),
+            data_root_allowed: vec![at(r"Q:\dh\profiles\p\claude\CLAUDE.md"), at(r"Q:\dh\profiles\p\claude\skills")],
             denied_trees: vec![],
-            config_dirs: vec![PathBuf::from(r"Q:\dh\profiles\p\claude")],
+            config_dirs: vec![at(r"Q:\dh\profiles\p\claude")],
             user_home: None,
             names_anywhere: vec![".credentials.json".into()],
             config_entry_protected: skip_list(),
@@ -352,7 +400,7 @@ mod tests {
         let r = DenyRules::resolve(&spec);
         for p in [r"Q:\dh\profiles\p\claude\CLAUDE.md", r"Q:\dh\profiles\p\claude\skills\x\SKILL.md"] {
             assert!(!denied(&r, p), "{p}");
-            assert!(!r.in_data_root(&paths::comps(p)), "{p}");
+            assert!(!r.in_data_root(&c(p)), "{p}");
         }
         for p in [
             r"Q:\dh\profiles\p\claude",
@@ -363,7 +411,7 @@ mod tests {
         ] {
             assert!(denied(&r, p), "{p}");
         }
-        spec.data_root_allowed = vec![PathBuf::from(r"Q:\"), PathBuf::from(r"Q:\elsewhere")];
+        spec.data_root_allowed = vec![at(r"Q:\"), at(r"Q:\elsewhere")];
         assert!(denied(&DenyRules::resolve(&spec), r"Q:\dh\x"));
     }
 
@@ -394,5 +442,12 @@ mod tests {
         ] {
             assert!(!denied(&r, p), "{p}");
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_vendor_folders_on_macos_are_in_application_support() {
+        let support = user_home().unwrap().join("Library").join("Application Support");
+        assert_eq!(vendor_trees(), [support.join("Anthropic"), support.join("Claude")]);
     }
 }

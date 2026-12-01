@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { useOs } from '$lib/platform';
 import { en } from './en';
 import { DICTIONARIES, LOCALES, format, i18n, placeholders, translate } from './index.svelte';
+import { MAC_WORDS } from './mac';
 
 describe('dictionaries', () => {
   const reference = Object.keys(en).sort();
@@ -34,6 +36,31 @@ describe('dictionaries', () => {
         expect(/<[a-z/]/i.test(value), `${locale}:${key}`).toBe(false);
       }
     }
+  });
+});
+
+describe('the words of macOS', () => {
+  afterEach(() => useOs(null));
+
+  it('replace keys of the reference with its placeholders, trimmed and without markup', () => {
+    for (const [key, value] of Object.entries(MAC_WORDS)) {
+      expect(Object.hasOwn(en, key), key).toBe(true);
+      expect(placeholders(value), key).toEqual(placeholders(en[key as keyof typeof en]));
+      expect(value.trim(), key).toBe(value);
+      expect(/<[a-z/]/i.test(value), key).toBe(false);
+      expect(value, key).not.toMatch(/Windows|Explorer|Recycle Bin/);
+    }
+  });
+
+  it('are read on macOS only', () => {
+    expect(translate('en', 'files.reveal')).toBe('Show in Explorer');
+    useOs('macos');
+    expect(translate('en', 'files.reveal')).toBe('Show in Finder');
+    expect(translate('en', 'files.archive.replaced', { n: 3 })).toBe(
+      '3 replaced: the old copies are in the Trash.',
+    );
+    // Keys without macOS words read as everywhere.
+    expect(translate('en', 'files.archive.open')).toBe(en['files.archive.open']);
   });
 });
 

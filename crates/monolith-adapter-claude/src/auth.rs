@@ -328,13 +328,14 @@ pub fn check_identity(status: &AuthStatus, expected_config_dir: Option<&Path>) -
     }
 }
 
-/// The CLI's default config folder for the default login: `%USERPROFILE%\.claude`.
+/// The CLI's default config folder for the default login: `~/.claude` (`%USERPROFILE%\.claude`).
 pub fn default_config_dir(user_profile: &Path) -> PathBuf {
     user_profile.join(".claude")
 }
 
 /// Lexical normalization: `/` to `\`, `\\?\` prefix dropped, `.` and `..` resolved,
 /// trailing separators removed, lowercase.
+#[cfg(windows)]
 pub fn normalize_path(p: &Path) -> String {
     let text = p.to_string_lossy().replace('/', "\\");
     let text = text.strip_prefix(r"\\?\UNC\").map(|r| format!(r"\\{r}")).unwrap_or(text);
@@ -353,6 +354,24 @@ pub fn normalize_path(p: &Path) -> String {
         }
     }
     format!("{prefix}\\{}", parts.join("\\")).to_lowercase()
+}
+
+/// Lexical normalization off Windows: from `/`, repeated and trailing separators dropped, `.`
+/// and `..` resolved, lowercase (the default macOS volume compares names without case, and the
+/// folder is the one Monolith named itself).
+#[cfg(not(windows))]
+pub fn normalize_path(p: &Path) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    for c in p.components() {
+        match c {
+            Component::Normal(n) => parts.push(n.to_string_lossy().to_string()),
+            Component::ParentDir => {
+                parts.pop();
+            }
+            Component::Prefix(_) | Component::RootDir | Component::CurDir => {}
+        }
+    }
+    format!("/{}", parts.join("/")).to_lowercase()
 }
 
 /// True when two paths name the same folder (lexically, or after canonicalization).
@@ -458,15 +477,19 @@ mod tests {
 
     #[test]
     fn identity_requires_claude_ai_and_the_profile_folder() {
-        let dir = Path::new(r"D:\dh\profiles\ab12cd34\claude");
-        assert_eq!(
-            check_identity(&status(Some("claude.ai"), Some(r"d:/DH/profiles/ab12cd34/claude/")), Some(dir)),
-            Ok(())
-        );
-        assert_eq!(
-            check_identity(&status(Some("claude.ai"), Some(r"\\?\D:\dh\profiles\ab12cd34\x\..\claude")), Some(dir)),
-            Ok(())
-        );
+        // The profile's folder, and two other spellings of it the CLI may report.
+        let (dir, spelled, dotted) = if cfg!(windows) {
+            (
+                r"D:\dh\profiles\ab12cd34\claude",
+                r"d:/DH/profiles/ab12cd34/claude/",
+                r"\\?\D:\dh\profiles\ab12cd34\x\..\claude",
+            )
+        } else {
+            ("/dh/profiles/ab12cd34/claude", "/dh//profiles/ab12cd34/claude/", "/dh/profiles/ab12cd34/x/../claude")
+        };
+        let dir = Path::new(dir);
+        assert_eq!(check_identity(&status(Some("claude.ai"), Some(spelled)), Some(dir)), Ok(()));
+        assert_eq!(check_identity(&status(Some("claude.ai"), Some(dotted)), Some(dir)), Ok(()));
         for m in ["api_key", "api_key_helper", "oauth_token", "third_party", "none", "Claude.ai"] {
             assert_eq!(
                 check_identity(&status(Some(m), Some(r"D:\dh\profiles\ab12cd34\claude")), Some(dir)),
@@ -486,7 +509,8 @@ mod tests {
         assert_eq!(check_identity(&out, Some(dir)), Err(IdentityMismatch::NotLoggedIn));
         assert_eq!(check_identity(&status(Some("claude.ai"), Some(r"C:\x")), None), Ok(()));
         assert_eq!(check_identity(&status(Some("claude.ai"), None), None), Err(IdentityMismatch::NoConfigDirectory));
-        assert_eq!(default_config_dir(Path::new(r"C:\Users\u")), PathBuf::from(r"C:\Users\u\.claude"));
+        let home = Path::new(if cfg!(windows) { r"C:\Users\u" } else { "/Users/u" });
+        assert_eq!(default_config_dir(home), home.join(".claude"));
         let text = IdentityMismatch::ConfigDirectory { expected: dir.into(), found: Some(r"C:\x".into()) }.to_string();
         assert!(text.contains("redirected by settings or policy"));
     }

@@ -13,6 +13,7 @@
   import { Button, FieldToggle, IconButton, Input } from '$lib/components/ui';
   import { ChevronDown, ChevronUp, X } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { isMac, primaryKey } from '$lib/platform';
   import {
     closeFind,
     countMatches,
@@ -99,7 +100,13 @@
       findWords[name] = !findWords[name];
     } else if (altKey && !ctrlKey && event.code === 'KeyL') {
       if (buffer.view) toggleScope(buffer.view);
-    } else if (ctrlKey && !altKey && !shiftKey && event.code === 'KeyH') show(!find.replace);
+    } else if (
+      isMac()
+        ? metaKey && altKey && !ctrlKey && event.code === 'KeyF'
+        : ctrlKey && !altKey && !shiftKey && event.code === 'KeyH'
+    )
+      // ⌘H hides the app on macOS: Replace is ⌥⌘F there, as in the system's editors.
+      show(!find.replace);
     else return;
     event.preventDefault();
     event.stopPropagation();
@@ -118,7 +125,7 @@
   function onreplace(event: KeyboardEvent): void {
     if (event.key !== 'Enter' || event.isComposing || !buffer.view) return;
     event.preventDefault();
-    if (event.ctrlKey && event.altKey) replaceAll(buffer.view, findWords);
+    if (primaryKey(event) && event.altKey) replaceAll(buffer.view, findWords);
     else replaceOne(buffer.view, findWords);
   }
 

@@ -17,13 +17,19 @@
 //! does not exist (another logon session) the window is still looked for by its title
 //! ([`focus_main_window`]).
 //!
+//! **On macOS and Linux** the lock is an exclusive `flock` on the same file, which the system also
+//! drops when the process ends; the event is a FIFO, `show.fifo`, in the data root, which only its
+//! user can open (the root is 0700). Writing a byte to it is the request; it carries nothing. On
+//! macOS a start through Finder or the Dock reaches the running app as a reopen instead
+//! (lib.rs), and the title search becomes "activate that process" ([`focus_main_window`]).
+//!
 //! **An instance that ends** takes some seconds (the chats get their grace, then shells, browser and
 //! language servers go) and has no window to show any more. It says so in the lock file
 //! ([`InstanceLock::mark_ending`]), and a second start then waits for the end and takes its place
 //! ([`second_start`]): what the user starts is there in the end, whoever was first.
 
 use std::fs::{File, OpenOptions};
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -61,7 +67,6 @@ pub struct Holder {
 }
 
 impl Holder {
-    #[cfg_attr(not(windows), allow(dead_code))]
     fn parse(text: &str) -> Holder {
         let mut words = text.split_whitespace();
         let pid = words.next().and_then(|w| w.parse().ok()).filter(|p| *p != 0);
@@ -98,6 +103,10 @@ pub fn acquire(root: &Path) -> io::Result<Acquired> {
     }
     match options.open(&path) {
         Ok(mut file) => {
+            #[cfg(unix)]
+            if !lock_exclusive(&file)? {
+                return Ok(Acquired::Running(read_holder(&path)));
+            }
             file.set_len(0)?;
             write!(file, "{}", std::process::id())?;
             file.flush()?;
@@ -109,8 +118,27 @@ pub fn acquire(root: &Path) -> io::Result<Acquired> {
     }
 }
 
+/// An exclusive `flock` on the open lock file, without waiting. False when another open file
+/// holds it (another process, or another open of this one). Kept until the file closes.
+#[cfg(unix)]
+fn lock_exclusive(file: &File) -> io::Result<bool> {
+    use std::os::fd::AsRawFd;
+    // SAFETY: a plain call on a descriptor this function borrows.
+    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+        return Ok(true);
+    }
+    let e = io::Error::last_os_error();
+    if e.raw_os_error() == Some(libc::EWOULDBLOCK) { Ok(false) } else { Err(e) }
+}
+
+#[cfg(unix)]
+fn read_holder(path: &Path) -> Holder {
+    std::fs::read_to_string(path).map(|text| Holder::parse(&text)).unwrap_or_default()
+}
+
 #[cfg(windows)]
 fn read_holder(path: &Path) -> Holder {
+    use std::io::Read;
     use std::os::windows::fs::OpenOptionsExt;
     let read = || -> io::Result<String> {
         let mut file = OpenOptions::new().read(true).share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE).open(path)?;
@@ -181,11 +209,11 @@ fn second_start_within(root: &Path, first: Holder, title: &str, ends_within: Dur
 }
 
 /// At most this often a request shows the window, whoever signals.
-#[cfg(windows)]
 const SHOW_EVERY: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// The name of a data root's event (a kernel object of the logon session, not a file). The root is
 /// hashed: names are public to every process of the session, and one spelling is one name.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn show_event_name(root: &Path) -> String {
     let root = std::fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
     let digest = Sha256::digest(root.to_string_lossy().to_lowercase().as_bytes());
@@ -274,25 +302,119 @@ pub fn ask_to_show(root: &Path, pid: Option<u32>) -> io::Result<bool> {
     Ok(true)
 }
 
-/// Not ported yet.
-#[cfg(not(windows))]
-#[derive(Debug)]
-pub struct ShowEvent(());
+/// The FIFO of a data root's requests.
+#[cfg(unix)]
+pub const SHOW_FIFO: &str = "show.fifo";
 
-#[cfg(not(windows))]
+/// The FIFO that asks this process, the first instance, to show its window. Opened for reading
+/// and writing, so it never reads an end of file while nobody writes.
+#[cfg(unix)]
+#[derive(Debug)]
+pub struct ShowEvent(File);
+
+#[cfg(unix)]
 impl ShowEvent {
-    pub fn create(_root: &Path) -> io::Result<ShowEvent> {
-        Err(io::Error::new(io::ErrorKind::Unsupported, "the second instance's request is not ported yet"))
+    /// Makes the FIFO of `root` (only its user may open it), replacing one a crashed instance
+    /// left. A request that comes before anyone waits is kept.
+    pub fn create(root: &Path) -> io::Result<ShowEvent> {
+        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::fs::{FileTypeExt, OpenOptionsExt};
+        let path = root.join(SHOW_FIFO);
+        match std::fs::symlink_metadata(&path) {
+            // This process holds the root: a FIFO there is a crashed instance's.
+            Ok(meta) if meta.file_type().is_fifo() => std::fs::remove_file(&path)?,
+            Ok(_) => return Err(io::Error::new(io::ErrorKind::AlreadyExists, "something else is named show.fifo")),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e),
+        }
+        let name = std::ffi::CString::new(path.as_os_str().as_bytes())
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "a NUL in the data root"))?;
+        // SAFETY: `name` is NUL-terminated and outlives the call.
+        if unsafe { libc::mkfifo(name.as_ptr(), 0o600) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let file = OpenOptions::new().read(true).write(true).custom_flags(libc::O_NOFOLLOW).open(&path)?;
+        Ok(ShowEvent(file))
     }
 
-    pub fn listen(self, _show: impl Fn() + Send + 'static) -> io::Result<()> {
-        Err(io::Error::new(io::ErrorKind::Unsupported, "the second instance's request is not ported yet"))
+    /// Waits for the next request, at most `for_ms` (`u32::MAX`: for ever), and takes every byte
+    /// that came meanwhile: requests that crowd in are one. Returns whether one came.
+    fn wait(&self, for_ms: u32) -> io::Result<bool> {
+        use std::os::fd::AsRawFd;
+        let fd = self.0.as_raw_fd();
+        let timeout = if for_ms == u32::MAX { -1 } else { i32::try_from(for_ms).unwrap_or(i32::MAX) };
+        let mut poll = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
+        // SAFETY: one pollfd that outlives the call.
+        let ready = unsafe { libc::poll(&mut poll, 1, timeout) };
+        if ready < 0 {
+            let e = io::Error::last_os_error();
+            return if e.kind() == io::ErrorKind::Interrupted { Ok(false) } else { Err(e) };
+        }
+        if ready == 0 {
+            return Ok(false);
+        }
+        let mut buf = [0u8; 64];
+        loop {
+            let mut taken = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
+            // SAFETY: the buffer outlives the call and is as long as said.
+            let n = unsafe { libc::read(fd, buf.as_mut_ptr().cast(), buf.len()) };
+            if n <= 0 {
+                break;
+            }
+            // SAFETY: as above; a zero timeout only asks whether more is there.
+            if unsafe { libc::poll(&mut taken, 1, 0) } <= 0 {
+                break;
+            }
+        }
+        Ok(true)
+    }
+
+    /// Calls `show` for every request, on a thread of its own that ends with the process.
+    pub fn listen(self, show: impl Fn() + Send + 'static) -> io::Result<()> {
+        std::thread::Builder::new()
+            .name("show-event".into())
+            .spawn(move || {
+                loop {
+                    match self.wait(u32::MAX) {
+                        Ok(true) => {
+                            show();
+                            std::thread::sleep(SHOW_EVERY);
+                        }
+                        Ok(false) => {}
+                        Err(e) => {
+                            tracing::warn!(error = %e, "a second start cannot show the window any more");
+                            return;
+                        }
+                    }
+                }
+            })
+            .map(drop)
     }
 }
 
-#[cfg(not(windows))]
-pub fn ask_to_show(_root: &Path, _pid: Option<u32>) -> io::Result<bool> {
-    Err(io::Error::new(io::ErrorKind::Unsupported, "the second instance's request is not ported yet"))
+/// Asks the instance that holds `root` to show its window: one byte into its FIFO, never blocking.
+/// `false` when that instance listens for nothing (no FIFO, or nobody reads it).
+#[cfg(unix)]
+pub fn ask_to_show(root: &Path, _pid: Option<u32>) -> io::Result<bool> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let open = OpenOptions::new()
+        .write(true)
+        .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
+        .open(root.join(SHOW_FIFO));
+    let mut fifo = match open {
+        Ok(fifo) => fifo,
+        Err(e) if e.kind() == io::ErrorKind::NotFound || e.raw_os_error() == Some(libc::ENXIO) => return Ok(false),
+        Err(e) => return Err(e),
+    };
+    if !fifo.metadata().is_ok_and(|m| std::os::unix::fs::FileTypeExt::is_fifo(&m.file_type())) {
+        return Ok(false);
+    }
+    match fifo.write(b"!") {
+        Ok(_) => Ok(true),
+        // Full: requests are waiting already.
+        Err(e) if e.kind() == io::ErrorKind::WouldBlock => Ok(true),
+        Err(e) => Err(e),
+    }
 }
 
 /// Brings the main window of process `pid` to the front (restoring it when minimized).
@@ -347,7 +469,17 @@ pub fn focus_main_window(pid: u32, title: &str) -> bool {
     true
 }
 
-#[cfg(not(windows))]
+/// Activates process `pid`, the app that holds the data root: the user just started this process,
+/// so it may hand the front over. Returns whether the system took the request.
+#[cfg(target_os = "macos")]
+pub fn focus_main_window(pid: u32, _title: &str) -> bool {
+    use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication};
+    let Ok(pid) = i32::try_from(pid) else { return false };
+    NSRunningApplication::runningApplicationWithProcessIdentifier(pid)
+        .is_some_and(|app| app.activateWithOptions(NSApplicationActivationOptions::ActivateAllWindows))
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn focus_main_window(_pid: u32, _title: &str) -> bool {
     false
 }
@@ -362,7 +494,6 @@ mod tests {
         let root = tmp.path().join("home");
         let Acquired::First(first) = acquire(&root).unwrap() else { panic!("the first acquire must win") };
         assert_eq!(std::fs::read_to_string(&first.path).unwrap(), std::process::id().to_string());
-        #[cfg(windows)]
         {
             let held = |root: &Path| match acquire(root).unwrap() {
                 Acquired::Running(holder) => holder,
@@ -405,7 +536,6 @@ mod tests {
     }
 
     /// A running first instance is asked for its window; nothing else happens to either.
-    #[cfg(windows)]
     #[test]
     fn a_second_start_asks_a_running_instance_and_leaves() {
         let tmp = tempfile::tempdir().unwrap();
@@ -418,14 +548,17 @@ mod tests {
         assert!(event.wait(0).unwrap(), "the request came");
         assert!(!event.wait(0).unwrap(), "once");
         // Without its event (another logon session) the window is looked for by its title.
+        #[cfg(unix)]
+        std::fs::remove_file(root.join(SHOW_FIFO)).unwrap();
         drop(event);
         let second = second_start(&root, holder, "Monolith test window that does not exist").unwrap();
-        assert!(matches!(second, SecondStart::Left("its window was not found")), "{second:?}");
+        // macOS activates the process itself, which may be this test's.
+        let found = cfg!(target_os = "macos") && matches!(second, SecondStart::Left("brought its window to the front"));
+        assert!(found || matches!(second, SecondStart::Left("its window was not found")), "{second:?}");
         drop(first);
     }
 
     /// The user quit and starts again at once: the start waits for the end and is the instance then.
-    #[cfg(windows)]
     #[test]
     fn a_second_start_takes_the_place_of_an_instance_that_ends() {
         let tmp = tempfile::tempdir().unwrap();
@@ -449,7 +582,6 @@ mod tests {
     }
 
     /// The request and the quit cross: asked just before the instance says that it is ending.
-    #[cfg(windows)]
     #[test]
     fn a_request_that_crosses_the_quit_is_not_lost() {
         let tmp = tempfile::tempdir().unwrap();
@@ -470,7 +602,6 @@ mod tests {
     }
 
     /// An instance that hangs while it ends keeps the root; the start gives up and says why.
-    #[cfg(windows)]
     #[test]
     fn a_second_start_does_not_wait_for_ever() {
         let tmp = tempfile::tempdir().unwrap();
@@ -498,7 +629,6 @@ mod tests {
         assert!(!name.contains(&*tmp.path().file_name().unwrap().to_string_lossy()));
     }
 
-    #[cfg(windows)]
     #[test]
     fn a_second_start_signals_the_first() {
         let tmp = tempfile::tempdir().unwrap();

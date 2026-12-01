@@ -133,8 +133,21 @@ rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "
 # Test-only minisign signatures (Ed25519 over BLAKE2b-512) for the manager's fixture releases.
 ring = "0.17.14"
 blake2 = "0.11.0"
+# macOS managed preferences (an MDM profile's plist) read by the adapter's policy reader: the
+# version already in the tree, without serde.
+plist = { version = "=1.10.4", default-features = false }
 # The WebView2 COM interfaces, at the version tauri-runtime-wry 2.12 uses.
 webview2-com = "0.39.1"
+# The workspace guard's Unix calls: no-follow opens, *at calls, F_GETPATH, no-replace renames.
+rustix = { version = "=1.1.6", default-features = false, features = ["std", "fs"] }
+# Unix system calls the standard library and rustix do not offer: pseudo terminals,
+# posix_spawn, waitid, sessions and macOS libproc (the PTY host, the fake CLI's terminal
+# modes), file flags (fchflags), the single-instance lock and FIFO, the user's account record
+# and login shell, owner-only modes, O_NOFOLLOW opens and F_GETPATH (the adapter).
+libc = "=0.2.191"
+# The Trash and the user's region on macOS, through Foundation (NSFileManager, NSLocale).
+objc2 = "=0.6.5"
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std"] }
 windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_Security",
@@ -150,6 +163,13 @@ windows = { version = "0.62", features = [
     "Win32_System_ProcessStatus",
     "Win32_System_Threading",
 ] }
+# macOS desktop: AppKit at the version tao and wry use (each crate names the classes it calls as
+# features), the main queue, and the keychain for a Git host's entries.
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std"] }
+dispatch2 = { version = "=0.3.1", default-features = false, features = ["std", "objc2"] }
+# "Open at login" (SMAppService, macOS 13+), from the same objc2 family.
+objc2-service-management = { version = "=0.3.2", default-features = false, features = ["std", "SMAppService", "objc2", "objc2-foundation"] }
+security-framework = "=3.7.0"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

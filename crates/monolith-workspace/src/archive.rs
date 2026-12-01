@@ -68,7 +68,7 @@ use monolith_preview::archive::{self as reader, Item, ItemKind, Visitor, Want};
 use crate::roots::Root;
 use crate::walk::{Found, Walk};
 use crate::write::{self, Chain, hold_chain};
-use crate::{FsResult, Workspace, guard, paths, version_tag, win, win_write as ww};
+use crate::{FsResult, Workspace, guard, os, os_write as ww, paths, version_tag};
 
 /// Entries one extraction looks at.
 pub const EXTRACT_ENTRIES: usize = 50_000;
@@ -520,8 +520,8 @@ impl Visitor for Extractor<'_> {
 
 /// The version tag of what is at `verbatim` now (not followed).
 fn tag_at(verbatim: &str) -> Option<String> {
-    let h = win::open_meta(verbatim, true).ok()?;
-    let info = win::info(&h).ok()?;
+    let h = os::open_meta(verbatim, true).ok()?;
+    let info = os::info(&h).ok()?;
     Some(version_tag(info.size, info.write_time))
 }
 
@@ -608,7 +608,7 @@ impl Workspace {
         }
         let name = r.parts.last().cloned().ok_or(FsErrorCode::Invalid)?;
         let tag = version_tag(r.info.size, r.info.write_time);
-        let f = win::reopen_read(&r.handle).map_err(|e| guard::io_code(&e))?;
+        let f = os::reopen_read(&r.handle).map_err(|e| guard::io_code(&e))?;
         Ok((f, name, tag, r.info.size))
     }
 
@@ -867,7 +867,7 @@ impl Workspace {
         if r.info.is_dir() || r.info.size > *left {
             return None;
         }
-        let mut f = win::reopen_read(&r.handle).ok()?;
+        let mut f = os::reopen_read(&r.handle).ok()?;
         let mut out = Vec::with_capacity(usize::try_from(r.info.size).unwrap_or(0));
         Read::by_ref(&mut f).take(*left + 1).read_to_end(&mut out).ok()?;
         if out.len() as u64 > *left {
@@ -1068,7 +1068,7 @@ impl Workspace {
                             return Err(ArchiveError::Stopped);
                         }
                     };
-                    let mut src = match win::reopen_read(&r.handle) {
+                    let mut src = match os::reopen_read(&r.handle) {
                         Ok(f) => f,
                         Err(e) => match guard::io_code(&e) {
                             FsErrorCode::NotFound | FsErrorCode::InUse => {
@@ -1369,8 +1369,8 @@ impl Workspace {
         let synced = file.sync_all().map_err(|e| guard::io_code(&e));
         drop(file);
         if let Err(code) = synced.and_then(|()| {
-            ww::move_new(&tmp, &target, true).map_err(|e| match e.raw_os_error() {
-                Some(80 | 183) => FsErrorCode::Exists,
+            ww::move_new(&tmp, &target, true).map_err(|e| match e.kind() {
+                std::io::ErrorKind::AlreadyExists => FsErrorCode::Exists,
                 _ => guard::io_code(&e),
             })
         }) {
@@ -1637,8 +1637,8 @@ impl Workspace {
         let parts: Vec<&str> = rel.split('/').filter(|p| !p.is_empty()).collect();
         let chain = hold_chain(root, &parts).map_err(FsErrorCode::from)?;
         let f = ww::open_list(&chain.dir).map_err(|e| guard::io_code(&e))?;
-        let (entries, _) = win::list_dir(&f, 10_000).map_err(|e| guard::io_code(&e))?;
-        Ok(entries.into_iter().filter(|e| e.is_dir() && e.reparse_tag.is_none()).map(|e| e.name).collect())
+        let (entries, _) = os::list_dir(&f, 10_000).map_err(|e| guard::io_code(&e))?;
+        Ok(entries.into_iter().filter(|e| e.is_dir() && !e.is_reparse()).map(|e| e.name).collect())
     }
 }
 

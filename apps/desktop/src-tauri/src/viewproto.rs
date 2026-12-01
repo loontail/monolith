@@ -28,6 +28,14 @@
 //! The WebView2 calls are in window.rs; this file only says what
 //! is served and where a frame may go. `https://` on the view and file hosts is answered here with a bare 404 (a CSP host
 //! source for `http:` also matches `https:`, and nothing else answers those URLs).
+//!
+//! **On macOS** the origin is `monolith-view://localhost`, and it *is* a Tauri protocol
+//! ([`register`]): WKWebView serves a scheme only through a handler set on its configuration before
+//! the webview exists, which wry owns. What keeps frames from the IPC there is what WebKit does
+//! and WebView2 does not: Tauri's scripts, and with them the invoke key, run in the main frame
+//! only (WKUserScript `forMainFrameOnly`, which wry honours on macOS), and a request without the
+//! key is dropped before the ACL is asked. The pages' policies still name no `ipc:`, and the
+//! protocol answers the `main` webview only.
 
 use std::borrow::Cow;
 use std::sync::{Arc, OnceLock};
@@ -41,6 +49,7 @@ use crate::fsproto;
 pub const ORIGIN: &str = fsproto::VIEW_ORIGIN;
 /// Hosts answered with a 404 only: `https:` matches a CSP `http:` source, and nothing else
 /// handles these URLs, so without an answer the request would go to 127.0.0.1:443.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub const SINKS: [&str; 2] = ["https://monolith-view.localhost", "https://monolith-fs.localhost"];
 
 mod bundle {
@@ -142,6 +151,7 @@ impl Served {
         self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
     }
 
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn reason(&self) -> &'static str {
         match self.status {
             200 => "OK",
@@ -186,6 +196,7 @@ impl Pages {
 
     /// Whether `uri` belongs to this handler (the view origin or a sink); everything else is
     /// left to wry.
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub fn claims(uri: &str) -> bool {
         std::iter::once(ORIGIN).chain(SINKS).any(|origin| {
             uri.strip_prefix(origin).is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '?', '#']))
@@ -269,6 +280,35 @@ fn answer(status: u16, csp: &str, ctype: Option<&'static str>, body: Cow<'static
 pub fn nothing(status: u16) -> Served {
     answer(status, NOTHING_CSP, None, Cow::Borrowed(&[]))
 }
+
+/// The viewer origin as a Tauri protocol, macOS only (see the module header): the embedded pages,
+/// for the `main` webview, with the same answers as Windows' own handler.
+#[cfg(target_os = "macos")]
+pub fn register<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
+    let pages: Arc<OnceLock<Pages>> = Arc::default();
+    builder.register_asynchronous_uri_scheme_protocol(SCHEME, move |ctx, request, responder| {
+        let served = if ctx.webview_label() == crate::window::MAIN_LABEL {
+            let pages = pages.get_or_init(|| {
+                Pages::embedded(&fsproto::origins(ctx.app_handle().config().build.dev_url.as_ref()))
+            });
+            let service_worker = request.headers().get("Service-Worker").is_some_and(|v| v == "script");
+            pages.serve(request.method().as_str(), &request.uri().to_string(), service_worker)
+        } else {
+            nothing(404)
+        };
+        let mut response = tauri::http::Response::builder().status(served.status);
+        for (name, value) in &served.headers {
+            response = response.header(*name, value);
+        }
+        responder.respond(
+            response.body(served.body.into_owned()).unwrap_or_else(|_| tauri::http::Response::new(Vec::new())),
+        );
+    })
+}
+
+/// The scheme of the viewer origin.
+#[cfg(target_os = "macos")]
+const SCHEME: &str = "monolith-view";
 
 /// Where a frame in the main webview may go (`FrameNavigationStarting`): a page of the viewer
 /// origin, or `about:blank` and `about:srcdoc` (the static HTML view's nested document). The

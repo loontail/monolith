@@ -108,17 +108,26 @@ impl Harness {
     }
 
     pub fn base_env(home: &Path, temp: &Path, lad: &Path, log: &Path, options: &Options) -> Vec<(String, String)> {
-        let root = system_root();
-        let mut env: Vec<(String, String)> = vec![
-            ("SystemRoot".into(), root.clone()),
-            ("windir".into(), root.clone()),
-            ("Path".into(), format!(r"{root}\System32;{root}")),
-            ("USERPROFILE".into(), home.display().to_string()),
-            ("LOCALAPPDATA".into(), lad.display().to_string()),
-            ("TEMP".into(), temp.display().to_string()),
-            ("TMP".into(), temp.display().to_string()),
-            ("FAKE_CLAUDE_LOG".into(), log.display().to_string()),
-        ];
+        let mut env: Vec<(String, String)> = if cfg!(windows) {
+            let root = system_root();
+            vec![
+                ("SystemRoot".into(), root.clone()),
+                ("windir".into(), root.clone()),
+                ("Path".into(), format!(r"{root}\System32;{root}")),
+                ("USERPROFILE".into(), home.display().to_string()),
+                ("LOCALAPPDATA".into(), lad.display().to_string()),
+                ("TEMP".into(), temp.display().to_string()),
+                ("TMP".into(), temp.display().to_string()),
+            ]
+        } else {
+            vec![
+                ("PATH".into(), "/usr/bin:/bin".into()),
+                ("HOME".into(), home.display().to_string()),
+                ("TMPDIR".into(), temp.display().to_string()),
+                ("LANG".into(), "en_US.UTF-8".into()),
+            ]
+        };
+        env.push(("FAKE_CLAUDE_LOG".into(), log.display().to_string()));
         for (k, v) in &options.knobs {
             env.retain(|(n, _)| n != k);
             env.push((k.clone(), v.clone()));

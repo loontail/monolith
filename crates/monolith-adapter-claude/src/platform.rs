@@ -1,10 +1,16 @@
-//! Windows helpers: the protected DACL of Monolith's data folders, the
-//! `CREATE_UNICODE_ENVIRONMENT` block and argument quoting, and a file opened as itself (no link followed, one name only).
+//! OS helpers: the protected folders of Monolith's data, a file opened as itself (no link
+//! followed, one name only) and where an open file really is; on Windows also the
+//! `CREATE_UNICODE_ENVIRONMENT` block and argument quoting.
 //!
-//! The DACL rule (the dev scripts apply it too: scripts/lib/windows.mjs ensureProtectedDacl):
-//! exactly two allow entries, the current user's SID and SYSTEM, each with full control,
-//! inherited by subfolders and files, and the DACL protected (no inheritance from the
-//! parent). Files created below such a folder inherit both entries.
+//! Protected folder, Windows (the dev scripts apply it too: scripts/lib/windows.mjs
+//! ensureProtectedDacl): exactly two allow entries, the current user's SID and SYSTEM, each
+//! with full control, inherited by subfolders and files, and the DACL protected (no
+//! inheritance from the parent). Files created below such a folder inherit both entries.
+//!
+//! Protected folder, elsewhere: owned by the current user with mode `0700` (nobody else may
+//! list, enter or create anything in it), so whatever is created below it, whatever its own
+//! mode, is reachable by its owner only. A SID or a DACL does not exist there: those calls
+//! return [`io::ErrorKind::Unsupported`].
 
 use std::io;
 use std::path::Path;
@@ -75,13 +81,13 @@ pub fn read_dacl(path: &Path) -> io::Result<DaclInfo> {
     imp::read_dacl(path)
 }
 
-/// True when `path` carries exactly the protected DACL for the current user.
+/// True when `path` is protected for the current user: exactly the protected DACL on Windows,
+/// owned by the current user with mode `0700` elsewhere.
 pub fn is_protected_directory(path: &Path) -> io::Result<bool> {
-    let user = current_user_sid()?;
-    Ok(read_dacl(path)?.is_protected_for(&user))
+    imp::is_protected_directory(path)
 }
 
-/// The current process token's user SID as a string.
+/// The current process token's user SID as a string (Windows only).
 pub fn current_user_sid() -> io::Result<String> {
     imp::current_user_sid()
 }
@@ -101,9 +107,10 @@ pub enum OpenedFile {
 }
 
 /// Opens the file at `path` for reading as it is: a link at the name is opened as the link and
-/// never followed, and what the open handle says decides (so nothing can swap the name between a
-/// look and the read). A regular file with more than one name counts as a link: a hard link has
-/// no reparse attribute, yet its bytes may be a credential file's.
+/// never followed (`FILE_FLAG_OPEN_REPARSE_POINT` on Windows, `O_NOFOLLOW` elsewhere), and what
+/// the open handle says decides (so nothing can swap the name between a look and the read). A
+/// regular file with more than one name counts as a link: a hard link has no reparse attribute
+/// and no link mode, yet its bytes may be a credential file's.
 pub fn open_plain_file(path: &Path) -> io::Result<OpenedFile> {
     imp::open_plain_file(path)
 }
@@ -115,7 +122,10 @@ pub fn final_path(file: &std::fs::File) -> io::Result<std::path::PathBuf> {
     imp::final_path(file)
 }
 
-/// Quotes one argument for CommandLineToArgvW / the MSVC runtime.
+/// Quotes one argument the way the OS's own command line reads it back: CommandLineToArgvW / the
+/// MSVC runtime on Windows, a POSIX shell's single quotes elsewhere (programs there get their
+/// arguments as a list, so this is for display only).
+#[cfg(windows)]
 pub fn quote_arg(arg: &str) -> String {
     if !arg.is_empty() && !arg.contains([' ', '\t', '"']) {
         return arg.to_string();
@@ -140,6 +150,18 @@ pub fn quote_arg(arg: &str) -> String {
     out.push_str(&"\\".repeat(backslashes * 2));
     out.push('"');
     out
+}
+
+/// Single quotes unless every character is one a shell leaves alone; a quote inside becomes
+/// `'\''`.
+#[cfg(not(windows))]
+pub fn quote_arg(arg: &str) -> String {
+    let plain =
+        |c: char| c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '_' | '-' | ',' | ':' | '=' | '@' | '+' | '%');
+    if !arg.is_empty() && arg.chars().all(plain) {
+        return arg.to_string();
+    }
+    format!("'{}'", arg.replace('\'', r"'\''"))
 }
 
 /// A command line from a program and its arguments (for display, e.g. "Continue elsewhere").
@@ -321,6 +343,11 @@ mod imp {
         Ok(DaclInfo { protected, entries: Some(entries) })
     }
 
+    pub fn is_protected_directory(path: &Path) -> io::Result<bool> {
+        let user = current_user_sid()?;
+        Ok(read_dacl(path)?.is_protected_for(&user))
+    }
+
     pub fn protect_directory(path: &Path) -> io::Result<()> {
         let user = current_user_sid()?;
         if read_dacl(path)?.is_protected_for(&user) {
@@ -427,54 +454,101 @@ mod imp {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(unix)]
 mod imp {
     use std::io;
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
     use std::path::Path;
 
     use super::{DaclInfo, OpenedFile};
 
-    fn unsupported() -> io::Error {
-        io::Error::new(io::ErrorKind::Unsupported, "Windows only")
+    /// The mode of a protected folder: read, write and search for its owner, nothing for anyone
+    /// else.
+    pub const PROTECTED_MODE: u32 = 0o700;
+
+    fn no_dacl() -> io::Error {
+        io::Error::new(io::ErrorKind::Unsupported, "SIDs and DACLs are Windows only; folders here are owner-only")
+    }
+
+    fn effective_uid() -> u32 {
+        // SAFETY: geteuid has no preconditions and cannot fail.
+        unsafe { libc::geteuid() }
     }
 
     pub fn current_user_sid() -> io::Result<String> {
-        Err(unsupported())
+        Err(no_dacl())
     }
+
     pub fn read_dacl(_: &Path) -> io::Result<DaclInfo> {
-        Err(unsupported())
-    }
-    pub fn protect_directory(_: &Path) -> io::Result<()> {
-        Err(unsupported())
+        Err(no_dacl())
     }
 
-    /// A look at the name, then the open, then the same file by device and inode (a name swapped
-    /// for a link between the two is refused as a link).
-    #[cfg(unix)]
-    pub fn open_plain_file(path: &Path) -> io::Result<OpenedFile> {
-        use std::os::unix::fs::MetadataExt;
+    /// The folder itself (a link at the name is not followed): a folder of the current user
+    /// with exactly [`PROTECTED_MODE`].
+    pub fn is_protected_directory(path: &Path) -> io::Result<bool> {
+        let meta = std::fs::symlink_metadata(path)?;
+        Ok(meta.is_dir() && meta.uid() == effective_uid() && meta.mode() & 0o7777 == PROTECTED_MODE)
+    }
 
-        let named = std::fs::symlink_metadata(path)?;
-        if named.file_type().is_symlink() {
-            return Ok(OpenedFile::Link);
+    /// Sets [`PROTECTED_MODE`] on the current user's own folder. A link, a file or a folder of
+    /// another user at the name is refused, never changed.
+    pub fn protect_directory(path: &Path) -> io::Result<()> {
+        let meta = std::fs::symlink_metadata(path)?;
+        if !meta.is_dir() {
+            return Err(io::Error::other(format!("{} is not a folder (a link is not followed)", path.display())));
         }
-        if !named.is_file() {
+        if meta.uid() != effective_uid() {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                format!("{} belongs to another user", path.display()),
+            ));
+        }
+        if meta.mode() & 0o7777 != PROTECTED_MODE {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(PROTECTED_MODE))?;
+        }
+        if !is_protected_directory(path)? {
+            return Err(io::Error::other(format!("could not make {} owner-only", path.display())));
+        }
+        Ok(())
+    }
+
+    /// `O_NOFOLLOW`: a symbolic link at the name fails the open (`ELOOP`) instead of being
+    /// followed. `O_NONBLOCK` keeps a FIFO at the name from holding the open up; it changes
+    /// nothing for a regular file. Then the open descriptor decides.
+    pub fn open_plain_file(path: &Path) -> io::Result<OpenedFile> {
+        let opened =
+            std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path);
+        let file = match opened {
+            Ok(file) => file,
+            Err(e) if e.raw_os_error() == Some(libc::ELOOP) => return Ok(OpenedFile::Link),
+            Err(e) => return Err(e),
+        };
+        let meta = file.metadata()?;
+        if !meta.file_type().is_file() {
             return Ok(OpenedFile::NotFile);
         }
-        let file = std::fs::File::open(path)?;
-        let opened = file.metadata()?;
-        if opened.dev() != named.dev() || opened.ino() != named.ino() {
-            return Ok(OpenedFile::Link);
-        }
-        if opened.nlink() != 1 {
+        if meta.nlink() != 1 {
             return Ok(OpenedFile::HardLinked);
         }
-        Ok(OpenedFile::Plain { len: opened.len(), file })
+        Ok(OpenedFile::Plain { len: meta.len(), file })
     }
 
-    #[cfg(not(unix))]
-    pub fn open_plain_file(_: &Path) -> io::Result<OpenedFile> {
-        Err(unsupported())
+    /// The kernel's own name of the descriptor (`F_GETPATH`), links resolved.
+    #[cfg(target_os = "macos")]
+    pub fn final_path(file: &std::fs::File) -> io::Result<std::path::PathBuf> {
+        use std::os::unix::ffi::OsStringExt;
+        use std::os::unix::io::AsRawFd;
+
+        let mut buf = vec![0u8; libc::PATH_MAX as usize];
+        // SAFETY: the descriptor is open for the call, and F_GETPATH writes at most MAXPATHLEN
+        // (= PATH_MAX) bytes, its terminating NUL included, into `buf`.
+        let rc = unsafe { libc::fcntl(file.as_raw_fd(), libc::F_GETPATH, buf.as_mut_ptr()) };
+        if rc == -1 {
+            return Err(io::Error::last_os_error());
+        }
+        let len = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
+        buf.truncate(len);
+        Ok(std::ffi::OsString::from_vec(buf).into())
     }
 
     /// The kernel's own name of the descriptor.
@@ -485,7 +559,38 @@ mod imp {
         std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd()))
     }
 
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    pub fn final_path(_: &std::fs::File) -> io::Result<std::path::PathBuf> {
+        Err(io::Error::new(io::ErrorKind::Unsupported, "the path of an open file is not known on this system"))
+    }
+}
+
+#[cfg(not(any(windows, unix)))]
+mod imp {
+    use std::io;
+    use std::path::Path;
+
+    use super::{DaclInfo, OpenedFile};
+
+    fn unsupported() -> io::Error {
+        io::Error::new(io::ErrorKind::Unsupported, "not supported on this system")
+    }
+
+    pub fn current_user_sid() -> io::Result<String> {
+        Err(unsupported())
+    }
+    pub fn read_dacl(_: &Path) -> io::Result<DaclInfo> {
+        Err(unsupported())
+    }
+    pub fn is_protected_directory(_: &Path) -> io::Result<bool> {
+        Err(unsupported())
+    }
+    pub fn protect_directory(_: &Path) -> io::Result<()> {
+        Err(unsupported())
+    }
+    pub fn open_plain_file(_: &Path) -> io::Result<OpenedFile> {
+        Err(unsupported())
+    }
     pub fn final_path(_: &std::fs::File) -> io::Result<std::path::PathBuf> {
         Err(unsupported())
     }
@@ -505,6 +610,7 @@ mod tests {
         assert_eq!(environment_block(&[]).unwrap(), vec![0, 0]);
     }
 
+    #[cfg(windows)]
     #[test]
     fn quoting_follows_argv_rules() {
         assert_eq!(quote_arg("plain"), "plain");
@@ -517,6 +623,96 @@ mod tests {
             command_line(Path::new(r"C:\Program Files\x\claude.exe"), &["--resume".into(), "abc".into()]),
             r#""C:\Program Files\x\claude.exe" --resume abc"#
         );
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn quoting_follows_shell_rules() {
+        assert_eq!(quote_arg("plain-1.0/x_y"), "plain-1.0/x_y");
+        assert_eq!(quote_arg("a b"), "'a b'");
+        assert_eq!(quote_arg("it's"), r"'it'\''s'");
+        assert_eq!(quote_arg("$HOME"), "'$HOME'");
+        assert_eq!(quote_arg(""), "''");
+        assert_eq!(
+            command_line(Path::new("/Users/u/My Tools/claude"), &["--resume".into(), "abc".into()]),
+            "'/Users/u/My Tools/claude' --resume abc"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn protect_directory_makes_the_folder_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("profiles");
+        protect_directory(&dir).unwrap();
+        assert!(is_protected_directory(&dir).unwrap());
+        let mode = std::fs::metadata(&dir).unwrap().permissions().mode();
+        assert_eq!(mode & 0o7777, 0o700);
+        // Idempotent, and a widened folder is narrowed again.
+        protect_directory(&dir).unwrap();
+        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(!is_protected_directory(&dir).unwrap());
+        protect_directory(&dir).unwrap();
+        assert!(is_protected_directory(&dir).unwrap());
+        // A link at the name is neither followed nor changed.
+        let link = tmp.path().join("linked");
+        std::os::unix::fs::symlink(&dir, &link).unwrap();
+        assert!(!is_protected_directory(&link).unwrap());
+        assert!(protect_directory(&link).is_err());
+        // A file at the name is refused.
+        let file = tmp.path().join("file");
+        std::fs::write(&file, "x").unwrap();
+        assert!(protect_directory(&file).is_err());
+        // There is no SID or DACL here.
+        assert_eq!(current_user_sid().unwrap_err().kind(), io::ErrorKind::Unsupported);
+        assert_eq!(read_dacl(&dir).unwrap_err().kind(), io::ErrorKind::Unsupported);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_plain_file_is_opened_and_links_fifos_and_hard_links_are_not() {
+        use std::io::Read;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("plain.txt");
+        std::fs::write(&file, "hello").unwrap();
+        match open_plain_file(&file).unwrap() {
+            OpenedFile::Plain { mut file, len } => {
+                assert_eq!(len, 5);
+                let mut text = String::new();
+                file.read_to_string(&mut text).unwrap();
+                assert_eq!(text, "hello");
+            }
+            other => panic!("{other:?}"),
+        }
+        let link = tmp.path().join("link.txt");
+        std::os::unix::fs::symlink(&file, &link).unwrap();
+        assert!(matches!(open_plain_file(&link).unwrap(), OpenedFile::Link));
+        assert!(matches!(open_plain_file(tmp.path()).unwrap(), OpenedFile::NotFile));
+        let fifo = tmp.path().join("fifo");
+        let name = std::ffi::CString::new(fifo.as_os_str().as_encoded_bytes()).unwrap();
+        // SAFETY: `name` is a NUL-terminated path that lives across the call.
+        assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o600) }, 0);
+        assert!(matches!(open_plain_file(&fifo).unwrap(), OpenedFile::NotFile), "a FIFO never holds the open");
+        let second = tmp.path().join("second.txt");
+        std::fs::hard_link(&file, &second).unwrap();
+        assert!(matches!(open_plain_file(&file).unwrap(), OpenedFile::HardLinked));
+        assert!(open_plain_file(&tmp.path().join("missing")).is_err());
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn the_final_path_resolves_links_on_the_way() {
+        let tmp = tempfile::tempdir().unwrap();
+        let real = tmp.path().join("real");
+        std::fs::create_dir_all(&real).unwrap();
+        std::fs::write(real.join("f.txt"), "x").unwrap();
+        let via = tmp.path().join("via");
+        std::os::unix::fs::symlink(&real, &via).unwrap();
+        let OpenedFile::Plain { file, .. } = open_plain_file(&via.join("f.txt")).unwrap() else { panic!() };
+        assert_eq!(final_path(&file).unwrap(), std::fs::canonicalize(real.join("f.txt")).unwrap());
     }
 
     #[test]

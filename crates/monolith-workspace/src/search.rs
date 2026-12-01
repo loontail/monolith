@@ -47,9 +47,9 @@ use monolith_core::workspace::{FileVersion, FsErrorCode, SaveEncoding};
 use crate::deny::DenyRules;
 use crate::gitignore::{self, Chain};
 use crate::roots::Root;
-use crate::walk::{Found, NOT_LOCAL, VCS, Walk, glob_set, read_small};
+use crate::walk::{Found, VCS, Walk, glob_set, read_small};
 use crate::watch::{NOISE_ANYWHERE, NOISE_TOP, is_save_temp};
-use crate::{FsResult, TEXT_CAP, Workspace, filetime_ms, guard, paths, sha256_hex, text, version_tag, win, write};
+use crate::{FsResult, TEXT_CAP, Workspace, filetime_ms, guard, os, paths, sha256_hex, text, version_tag, write};
 
 /// Batches of results go out at least this far apart.
 pub const BATCH_EVERY: Duration = Duration::from_millis(16);
@@ -375,7 +375,7 @@ impl Ctx<'_> {
                     self.counts.skipped_large.fetch_add(1, Ordering::Relaxed);
                     return None;
                 }
-                let mut file = win::reopen_read(&r.handle).ok()?;
+                let mut file = os::reopen_read(&r.handle).ok()?;
                 let mut bytes = Vec::with_capacity(usize::try_from(r.info.size).unwrap_or(0));
                 file.by_ref().take(SEARCH_FILE_CAP + 1).read_to_end(&mut bytes).ok()?;
                 drop(file);
@@ -464,13 +464,7 @@ impl Ctx<'_> {
         if r.info.is_dir() {
             return None;
         }
-        Some(Found {
-            rel,
-            is_dir: false,
-            link: r.redirected,
-            size: r.info.size,
-            not_local: r.info.attributes & NOT_LOCAL != 0,
-        })
+        Some(Found { rel, is_dir: false, link: r.redirected, size: r.info.size, not_local: r.info.not_local() })
     }
 }
 
@@ -933,7 +927,7 @@ impl Workspace {
         if r.info.size > TEXT_CAP {
             return Err(FsErrorCode::TooLarge);
         }
-        let mut f = win::reopen_read(&r.handle).map_err(|e| guard::io_code(&e))?;
+        let mut f = os::reopen_read(&r.handle).map_err(|e| guard::io_code(&e))?;
         let mut bytes = Vec::with_capacity(usize::try_from(r.info.size).unwrap_or(0));
         f.by_ref().take(TEXT_CAP + 1).read_to_end(&mut bytes).map_err(|e| guard::io_code(&e))?;
         if bytes.len() as u64 > TEXT_CAP {

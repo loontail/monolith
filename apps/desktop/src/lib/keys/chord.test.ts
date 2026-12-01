@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { en } from '$lib/i18n/en';
-import { BINDABLE_ACTIONS, FIXED_ACTIONS, KEPT_CHORDS, tabNumber } from './actions';
+import { useOs } from '$lib/platform';
+import { BINDABLE_ACTIONS, FIXED_ACTIONS, KEPT_CHORDS, keptChords, tabNumber } from './actions';
 import {
   bindableKey,
   capsOf,
@@ -114,6 +115,49 @@ describe('chords', () => {
       'Shift+KeyA',
     ])
       expect(acts(text), text).toBe(false);
+  });
+});
+
+describe('chords on macOS', () => {
+  afterEach(() => useOs(null));
+
+  it('take ⌘ as the primary modifier, and Control only with Tab and `', () => {
+    useOs('macos');
+    expect(chordOf(press({ key: 'л', code: 'KeyK', metaKey: true }))).toEqual(chord('Ctrl+KeyK'));
+    expect(chordOf(press({ code: 'KeyB', metaKey: true, altKey: true }))).toEqual(chord('Ctrl+Alt+KeyB'));
+    expect(chordOf(press({ code: 'Backquote', ctrlKey: true }))).toEqual(chord('Ctrl+Backquote'));
+    expect(chordOf(press({ code: 'Tab', ctrlKey: true, shiftKey: true }))).toEqual(chord('Ctrl+Shift+Tab'));
+    expect(chordOf(press({ code: 'Enter' }))).toEqual(chord('Enter'));
+    // Control with a key of its own is text editing's and the terminal's; ⌘Tab and ⌘` the system's.
+    expect(chordOf(press({ code: 'KeyK', ctrlKey: true }))).toBeNull();
+    expect(chordOf(press({ code: 'KeyK', ctrlKey: true, metaKey: true }))).toBeNull();
+    expect(chordOf(press({ code: 'Tab', metaKey: true }))).toBeNull();
+    expect(chordOf(press({ code: 'Backquote', metaKey: true }))).toBeNull();
+  });
+
+  it('show the system’s symbols in its order', () => {
+    useOs('macos');
+    expect(capsOf(chord('Ctrl+KeyK'))).toEqual(['⌘', 'K']);
+    expect(capsOf(chord('Ctrl+Alt+Shift+KeyB'))).toEqual(['⌥', '⇧', '⌘', 'B']);
+    expect(capsOf(chord('Ctrl+Backquote'))).toEqual(['⌃', '`']);
+    expect(capsOf(chord('Ctrl+Shift+Tab'))).toEqual(['⌃', '⇧', 'Tab']);
+    expect(capsOf(chord('Shift+Enter'))).toEqual(['⇧', 'Enter']);
+  });
+
+  it('act in a terminal with every ⌘ chord', () => {
+    useOs('macos');
+    expect(isTerminalChord(chord('Ctrl+KeyK'))).toBe(true);
+    expect(isTerminalChord(chord('Ctrl+Backquote'))).toBe(true);
+    expect(isTerminalChord(chord('Ctrl+Alt+KeyB'))).toBe(false);
+    expect(isTerminalChord(chord('Shift+Enter'))).toBe(false);
+  });
+
+  it('keep Quit, Hide, Minimize and Redo besides the kept chords of Windows', () => {
+    expect(keptChords()).toEqual(KEPT_CHORDS);
+    useOs('macos');
+    expect(keptChords()).toEqual([...KEPT_CHORDS, 'Ctrl+KeyQ', 'Ctrl+KeyH', 'Ctrl+KeyM', 'Ctrl+Shift+KeyZ']);
+    const fixed = [...BINDABLE_ACTIONS, ...FIXED_ACTIONS].flatMap((a) => [a.chord, ...(a.aliases ?? [])]);
+    for (const c of keptChords()) expect(fixed, c).not.toContain(c);
   });
 });
 

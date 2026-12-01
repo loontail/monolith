@@ -31,7 +31,7 @@ enum Source {
 /// The index of one file at one version.
 #[derive(Clone, Debug)]
 pub struct TableIndex {
-    pub file: (u32, u64),
+    pub file: (u64, u64),
     pub tag: String,
     pub delimiter: u8,
     pub header: Option<Vec<String>>,
@@ -126,7 +126,7 @@ fn decode_record(rec: &csv::ByteRecord, enc: &'static Encoding, truncated: &mut 
 /// Indexes a table file. `ext` picks tab for `.tsv` and `.tab`.
 pub fn build(
     f: &mut File,
-    file: (u32, u64),
+    file: (u64, u64),
     size: u64,
     tag: String,
     ext: Option<&str>,
