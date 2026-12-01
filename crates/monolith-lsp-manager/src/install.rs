@@ -37,7 +37,8 @@ pub struct PlanAsset {
     pub sha256: Option<String>,
     pub integrity: Option<String>,
     pub format: Format,
-    /// Where an npm tarball's content goes (`node_modules/<package>`).
+    /// Where an npm tarball's content goes (`node_modules/<package>`), or the name a `raw` or `gz`
+    /// program is kept under.
     pub dest: Option<String>,
     pub checks: Vec<Check>,
 }
@@ -81,7 +82,7 @@ impl PlanAsset {
             sha256: a.sha256.clone(),
             integrity: a.integrity.clone(),
             format: a.format,
-            dest: a.package.as_ref().map(|p| format!("node_modules/{p}")),
+            dest: a.package.as_ref().map(|p| format!("node_modules/{p}")).or_else(|| a.file.clone()),
             checks: a.checks.clone(),
         }
     }

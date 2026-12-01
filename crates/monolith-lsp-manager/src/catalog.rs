@@ -180,7 +180,7 @@ pub enum Format {
     Tgz,
     /// An npm tarball: its single top folder (`package/`) becomes `node_modules/<package>/`.
     Npm,
-    /// The file itself (an `.exe`).
+    /// The file itself (a program).
     Raw,
 }
 
@@ -209,6 +209,10 @@ pub struct Asset {
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Check {
     /// The release's API record lists the asset with this `digest` (`sha256:<hex>`).
+    /// One gzip-compressed program (rust-analyzer's macOS builds).
+    Gz,
+    /// An xz-compressed tar archive, extracted as is.
+    Txz,
     GithubDigest { api: String },
     /// A checksum file (`<hex>  <name>` lines, or a bare hash) lists the asset's SHA-256.
     Sha256File { url: String },
@@ -227,6 +231,9 @@ pub enum Check {
 pub struct RuntimeNeed {
     /// `node` (Monolith can download it), `java` or `go` (installed only).
     pub id: String,
+    /// The name a `raw` or `gz` program is kept under, where it differs from the asset's own
+    /// (a `gz` one's is its name without `.gz`).
+    pub file: Option<String>,
     /// The lowest version (`engines.node` for npm packages, `go` of a module's `go.mod`).
     pub min: String,
 }
@@ -600,6 +607,15 @@ impl Catalog {
                             Launch::Node { script, .. } => Some(script),
                             Launch::Java { .. } => None,
                         };
+                if let Some(file) = &a.file {
+                    if !matches!(a.format, Format::Raw | Format::Gz) {
+                        return Err(entry(id, format!("asset {}: only a raw or gz program is renamed", a.name)));
+                    }
+                    if crate::extract::safe_relative(file).ok().as_deref() != Some(file.as_str()) || file.contains('/')
+                    {
+                        return Err(entry(id, format!("asset {}: {file} is not a plain file name", a.name)));
+                    }
+                }
                         if let Some(rel) = rel
                             && crate::extract::safe_relative(rel).is_err()
                         {

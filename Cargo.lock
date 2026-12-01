@@ -2898,6 +2898,7 @@ dependencies = [
  "blake2",
  "flate2",
  "getrandom 0.4.3",
+ "lzma-rust2",
  "minisign-verify",
  "monolith-archive",
  "monolith-core",
