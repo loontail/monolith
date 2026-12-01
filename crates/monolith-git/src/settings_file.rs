@@ -774,17 +774,22 @@ mod tests {
         assert_eq!(SettingsError::ReadOnly.code(), "configReadOnly");
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     #[test]
     fn a_git_folder_that_leads_to_another_computer_is_not_opened() {
         let Some(b) = Bench::new("") else { return };
         let written = b.apply(&keys(PROFILE), &Written::default());
         fs::rename(&b.common, b.repo().join("moved")).unwrap();
-        let far = crate::native_path("//192.0.2.130/share/x");
-        let link = std::process::Command::new("cmd").args(["/C", "mklink", "/D"]).arg(&b.common).arg(far).output();
-        if !link.unwrap().status.success() {
-            return eprintln!("this user may not make symbolic links: nothing is tested");
+        let far = crate::native_path(&crate::testing::far(130, "share/x"));
+        #[cfg(windows)]
+        {
+            let link = std::process::Command::new("cmd").args(["/C", "mklink", "/D"]).arg(&b.common).arg(far).output();
+            if !link.unwrap().status.success() {
+                return eprintln!("this user may not make symbolic links: nothing is tested");
+            }
         }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&far, &b.common).unwrap();
         let started = std::time::Instant::now();
         let refused = [
             b.plan(&keys(PROFILE), &written).unwrap_err(),

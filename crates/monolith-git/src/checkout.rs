@@ -750,16 +750,16 @@ mod tests {
         assert!(same_path(&c.roots.top_level, &real.join("src")));
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     #[test]
     fn files_a_repository_puts_on_another_computer_are_not_opened_by_a_read() {
         let Some(git) = git() else { return };
         let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         for key in ["core.excludesFile", "core.attributesFile", "mailmap.file", "diff.orderFile", "commit.template"] {
-            git_ok(&git, &repo, &["config", key, "//192.0.2.80/share/x"]);
+            git_ok(&git, &repo, &["config", key, &testing::far(80, "share/x")]);
         }
-        git_ok(&git, &repo, &["config", "blame.ignoreRevsFile", "//192.0.2.81/share/x"]);
+        git_ok(&git, &repo, &["config", "blame.ignoreRevsFile", &testing::far(81, "share/x")]);
         std::fs::write(repo.join("README.md"), "# more\n").unwrap();
         std::fs::write(repo.join("new.txt"), "x\n").unwrap();
         let started = std::time::Instant::now();
@@ -771,7 +771,7 @@ mod tests {
         assert_eq!(crate::state::template_path(&c.roots, &c.config, None), None);
         git.commit_read(&repo, &git_ok(&git, &repo, &["rev-parse", "HEAD"])).unwrap();
         assert!(started.elapsed() < std::time::Duration::from_secs(15), "{:?}", started.elapsed());
-        git_ok(&git, &repo, &["config", "core.hooksPath", "//192.0.2.82/share/hooks"]);
+        git_ok(&git, &repo, &["config", "core.hooksPath", &testing::far(82, "share/hooks")]);
         assert!(git.hooks(&repo, &["pre-commit"]).is_err());
     }
 

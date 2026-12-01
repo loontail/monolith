@@ -538,7 +538,7 @@ mod tests {
         }
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     #[test]
     fn a_worktree_on_another_computer_is_listed_without_looking_there() {
         let Some((git, runs)) = counting() else { return };
@@ -552,13 +552,13 @@ mod tests {
         let head = git_ok(&git, &repo, &["rev-parse", "HEAD"]);
         std::fs::write(far.join("HEAD"), format!("{head}\n")).unwrap();
         std::fs::write(far.join("commondir"), "../..\n").unwrap();
-        std::fs::write(far.join("gitdir"), "//192.0.2.50/share/far/.git\n").unwrap();
+        std::fs::write(far.join("gitdir"), format!("{}\n", crate::testing::far(50, "share/far/.git"))).unwrap();
         runs.take();
         let list = git.worktrees(&repo).unwrap();
         assert!(runs.take().iter().all(|run| !run.contains("worktree")), "git would look there");
         assert_eq!(list.len(), 3);
         // A link nobody reads whole is none.
-        let long = format!("//192.0.2.51/share/far/.git{}", "\n".repeat(100_000));
+        let long = format!("{}{}", crate::testing::far(51, "share/far/.git"), "\n".repeat(100_000));
         std::fs::write(far.join("gitdir"), long).unwrap();
         assert_eq!(git.worktrees(&repo).unwrap().len(), 2);
         assert!(runs.take().iter().all(|run| !run.contains("worktree")));

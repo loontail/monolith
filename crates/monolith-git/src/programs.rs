@@ -755,18 +755,22 @@ mod tests {
         assert_eq!(shown(), ["TEXT", "other"]);
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     #[test]
     fn a_hook_on_another_computer_is_not_opened() {
         let Some(git) = git() else { return };
         let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::create_dir_all(repo.join(".git/hooks")).unwrap();
-        // Symbolic links need a privilege on Windows.
         let link = repo.join(".git/hooks/pre-commit");
-        if std::os::windows::fs::symlink_file(r"\\192.0.2.83\share\hook", &link).is_err() {
+        let far = crate::native_path(&crate::testing::far(83, "share/hook"));
+        // Symbolic links need a privilege on Windows.
+        #[cfg(windows)]
+        if std::os::windows::fs::symlink_file(&far, &link).is_err() {
             return;
         }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&far, &link).unwrap();
         let started = std::time::Instant::now();
         assert_eq!(git.hooks(&repo, ALL_HOOKS).unwrap_err().code(), "invalid");
         assert!(started.elapsed() < std::time::Duration::from_secs(10));

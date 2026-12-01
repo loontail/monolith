@@ -2,7 +2,8 @@
 //!
 //! Whoever writes into a folder decides what git opens there: a `.git` file, the links of a
 //! linked worktree, alternates, included settings, `core.worktree`. A path on another computer
-//! makes Windows sign in there as the user, and one that does not answer holds the run. Such a
+//! makes Windows sign in there as the user (macOS's automounter mounts it), and one that does not
+//! answer holds the run. Such a
 //! repository is not read, unless its folder is on that share too. Nothing here opens a path that
 //! leads out.
 
@@ -38,6 +39,9 @@ enum Far {
 }
 
 fn far(text: &str) -> Option<Far> {
+    if cfg!(target_os = "macos") {
+        return automounted(text);
+    }
     if !cfg!(windows) {
         return None;
     }
@@ -62,6 +66,32 @@ fn far(text: &str) -> Option<Far> {
         None if rest.starts_with(r".\") => Some(Far::Device),
         None => share(rest),
     }
+}
+
+/// macOS's automounter reaches another computer when a path below `/net/<host>` (its `-hosts`
+/// map, when the user turned it on) or `/Network/Servers/<host>` is first opened, and holds the
+/// run while that computer does not answer. Names are compared without case, as the system
+/// volume does; `..` is taken as the system takes it before any link.
+fn automounted(text: &str) -> Option<Far> {
+    if !text.starts_with('/') {
+        return None;
+    }
+    let mut parts: Vec<String> = Vec::new();
+    for part in text.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            p => parts.push(p.to_lowercase()),
+        }
+    }
+    let host = match parts.as_slice() {
+        [net, host, ..] if net == "net" => host,
+        [network, servers, host, ..] if network == "network" && servers == "servers" => host,
+        _ => return None,
+    };
+    Some(Far::Share(host.clone()))
 }
 
 /// `path` is on another computer, or a device, and `near` is not on that share.
@@ -448,7 +478,7 @@ mod tests {
     #[test]
     fn settings_are_read_as_git_reads_them() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let file = tmp.path().join("config");
         let name = file.display().to_string();
         for text in [
@@ -488,8 +518,6 @@ mod tests {
     #[cfg(windows)]
     mod windows {
         use super::super::*;
-        use crate::Probe;
-        use crate::testing::{counting, git_ok, init_repo, junction};
 
         #[test]
         fn paths_on_other_computers_and_devices_are_told_from_local_ones() {
@@ -520,74 +548,119 @@ mod tests {
                 assert!(leads_out(r"\\.\C:", Path::new(near)), "{near}");
             }
         }
+    }
 
-        #[test]
-        fn links_are_followed_one_by_one() {
-            let tmp = tempfile::tempdir().unwrap();
-            let root = std::fs::canonicalize(tmp.path()).unwrap();
-            std::fs::create_dir_all(root.join("real").join("deep")).unwrap();
-            junction(&root.join("link"), &root.join("real"));
-            let path = root.join("link").join(".").join("deep").join("..").join("x");
-            assert!(crate::same_path(&follow(&path, &root).unwrap(), &root.join("real").join("x")));
-            assert!(follow(Path::new("//192.0.2.41/s/x"), &root).is_none());
-            // Two that lead to each other.
-            std::fs::create_dir_all(root.join("a")).unwrap();
-            junction(&root.join("b"), &root.join("a"));
-            std::fs::remove_dir(root.join("a")).unwrap();
-            junction(&root.join("a"), &root.join("b"));
-            assert!(follow(&root.join("a").join("x"), &root).is_none());
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn paths_the_automounter_takes_elsewhere_are_told_from_local_ones() {
+        let here = Path::new("/Users/sam/src/atlas");
+        for local in ["/Users/x", "net/h/x", "/Volumes/share/x", "/network/x", "/netx/h", "", "https://h/x"] {
+            assert!(!leads_out(local, here), "{local}");
         }
+        for out in ["/net/server/x", "/NET/Server", "/net/192.0.2.1", "/x/../net/h/y", "/Network/Servers/h/x"] {
+            assert!(leads_out(out, here), "{out}");
+        }
+        // A folder on a share may lead to the same share.
+        let near = Path::new("/net/Server/proj");
+        assert!(!leads_out("/net/SERVER/other", near));
+        assert!(leads_out("/net/other/x", near));
+    }
+
+    #[test]
+    fn links_are_followed_one_by_one() {
+        use crate::testing::link;
+        let tmp = crate::testing::tempdir();
+        let root = std::fs::canonicalize(tmp.path()).unwrap();
+        std::fs::create_dir_all(root.join("real").join("deep")).unwrap();
+        link(&root.join("link"), &root.join("real"));
+        let path = root.join("link").join(".").join("deep").join("..").join("x");
+        assert!(crate::same_path(&follow(&path, &root).unwrap(), &root.join("real").join("x")));
+        #[cfg(any(windows, target_os = "macos"))]
+        assert!(follow(Path::new(&crate::testing::far(41, "s/x")), &root).is_none());
+        // Two that lead to each other.
+        std::fs::create_dir_all(root.join("a")).unwrap();
+        link(&root.join("b"), &root.join("a"));
+        std::fs::remove_dir(root.join("a")).unwrap();
+        link(&root.join("a"), &root.join("b"));
+        assert!(follow(&root.join("a").join("x"), &root).is_none());
+    }
+
+    /// Repositories whose links and settings lead to another computer.
+    #[cfg(any(windows, target_os = "macos"))]
+    mod far {
+        use super::super::*;
+        use crate::Probe;
+        use crate::testing::{counting, far, git_ok, init_repo};
 
         fn append(file: &Path, text: &str) {
             let was = std::fs::read_to_string(file).unwrap();
             std::fs::write(file, was + text).unwrap();
         }
 
+        /// `path` as a quoted value of git's settings.
+        fn quoted(path: &str) -> String {
+            format!("\"{}\"", path.replace('\\', "\\\\"))
+        }
+
+        /// The same path with the system's own separators (backslashes on Windows).
+        fn native(path: &str) -> String {
+            if cfg!(windows) { path.replace('/', "\\") } else { path.to_string() }
+        }
+
         type Break = fn(&Path);
 
         /// The addresses are documentation ones that nothing answers at.
-        const CASES: [(&str, Break); 11] = [
-            ("gitfile", |d| {
-                std::fs::rename(d.join(".git"), d.join("moved")).unwrap();
-                std::fs::write(d.join(".git"), "gitdir: //192.0.2.31/share/x\n").unwrap();
-            }),
-            ("commondir", |d| std::fs::write(d.join(".git/commondir"), "//192.0.2.32/share/x\n").unwrap()),
-            ("include", |d| append(&d.join(".git/config"), "[include]\n\tpath = //192.0.2.33/s/c\n")),
-            ("include-if", |d| {
-                append(
-                    &d.join(".git/config"),
-                    "[includeIf \"gitdir:**\"]\n\tpath = \"\\\\\\\\192.0.2.34\\\\s\\\\c\"\n",
-                );
-            }),
-            ("include-of-include", |d| {
-                append(&d.join(".git/config"), "[include]\n\tpath = ../more.inc\n");
-                std::fs::write(d.join("more.inc"), "[include]\n\tpath = %(prefix)///192.0.2.35/s/c\n").unwrap();
-            }),
-            ("worktree", |d| append(&d.join(".git/config"), "[core]\n\tworktree = //192.0.2.36/s/w\n")),
-            ("worktree-config", |d| {
-                std::fs::write(d.join(".git/config.worktree"), "[core]\n\tworktree = //192.0.2.37/s/w\n").unwrap();
-            }),
-            ("alternates", |d| {
-                std::fs::write(d.join(".git/objects/info/alternates"), "//192.0.2.38/s/objects\n").unwrap();
-            }),
-            ("alternates-of-alternates", |d| {
-                let store = d.join("store");
-                std::fs::create_dir_all(store.join("info")).unwrap();
-                std::fs::write(store.join("info/alternates"), "\"\\\\\\\\192.0.2.39\\\\s\\\\objects\"\n").unwrap();
-                std::fs::write(d.join(".git/objects/info/alternates"), format!("{}\n", store.display())).unwrap();
-            }),
-            ("long", |d| {
-                let text = format!("//192.0.2.42/share/x{}", "\n".repeat(3 << 20));
-                std::fs::write(d.join(".git/commondir"), text).unwrap();
-            }),
-            ("device", |d| append(&d.join(".git/config"), "[include]\n\tpath = //./pipe/x\n")),
-        ];
+        fn cases() -> Vec<(&'static str, Break)> {
+            let mut out: Vec<(&'static str, Break)> = vec![
+                ("gitfile", |d| {
+                    std::fs::rename(d.join(".git"), d.join("moved")).unwrap();
+                    std::fs::write(d.join(".git"), format!("gitdir: {}\n", far(31, "share/x"))).unwrap();
+                }),
+                ("commondir", |d| {
+                    std::fs::write(d.join(".git/commondir"), format!("{}\n", far(32, "share/x"))).unwrap()
+                }),
+                ("include", |d| append(&d.join(".git/config"), &format!("[include]\n\tpath = {}\n", far(33, "s/c")))),
+                ("include-if", |d| {
+                    let path = quoted(&native(&far(34, "s/c")));
+                    append(&d.join(".git/config"), &format!("[includeIf \"gitdir:**\"]\n\tpath = {path}\n"));
+                }),
+                ("include-of-include", |d| {
+                    append(&d.join(".git/config"), "[include]\n\tpath = ../more.inc\n");
+                    let path = format!("%(prefix)/{}", far(35, "s/c"));
+                    std::fs::write(d.join("more.inc"), format!("[include]\n\tpath = {path}\n")).unwrap();
+                }),
+                ("worktree", |d| append(&d.join(".git/config"), &format!("[core]\n\tworktree = {}\n", far(36, "s/w")))),
+                ("worktree-config", |d| {
+                    let text = format!("[core]\n\tworktree = {}\n", far(37, "s/w"));
+                    std::fs::write(d.join(".git/config.worktree"), text).unwrap();
+                }),
+                ("alternates", |d| {
+                    std::fs::write(d.join(".git/objects/info/alternates"), format!("{}\n", far(38, "s/objects")))
+                        .unwrap();
+                }),
+                ("alternates-of-alternates", |d| {
+                    let store = d.join("store");
+                    std::fs::create_dir_all(store.join("info")).unwrap();
+                    let path = quoted(&native(&far(39, "s/objects")));
+                    std::fs::write(store.join("info/alternates"), format!("{path}\n")).unwrap();
+                    std::fs::write(d.join(".git/objects/info/alternates"), format!("{}\n", store.display())).unwrap();
+                }),
+                ("long", |d| {
+                    let text = format!("{}{}", far(42, "share/x"), "\n".repeat(3 << 20));
+                    std::fs::write(d.join(".git/commondir"), text).unwrap();
+                }),
+            ];
+            if cfg!(windows) {
+                out.push(("device", |d| append(&d.join(".git/config"), "[include]\n\tpath = //./pipe/x\n")));
+            }
+            out
+        }
 
         #[test]
         fn git_is_not_started_where_a_link_or_a_setting_leads_out() {
             let Some((git, runs)) = counting() else { return };
-            let tmp = tempfile::tempdir().unwrap();
-            for (name, break_it) in CASES {
+            let tmp = crate::testing::tempdir();
+            for (name, break_it) in cases() {
                 let dir = init_repo(&git, &tmp.path().join(name));
                 std::fs::create_dir_all(dir.join(".git/objects/info")).unwrap();
                 assert!(check(&dir, None).is_ok(), "{name}");
@@ -605,7 +678,7 @@ mod tests {
             }
             let bare = tmp.path().join("bare.git");
             git_ok(&git, tmp.path(), &["init", "-q", "--bare", &bare.display().to_string()]);
-            append(&bare.join("config"), "[include]\n\tpath = //192.0.2.40/s/c\n");
+            append(&bare.join("config"), &format!("[include]\n\tpath = {}\n", far(40, "s/c")));
             assert!(matches!(git.probe(&bare).unwrap(), Probe::Failed { .. }));
         }
     }

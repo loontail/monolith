@@ -335,9 +335,10 @@ mod tests {
     }
 
     /// Git itself would look there for half a minute, and sign in as the user.
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     #[test]
     fn a_folder_that_leads_to_another_computer_is_left_out_of_the_changes() {
+        use crate::testing::far;
         let Some(git) = crate::testing::git() else { return };
         let tmp = crate::testing::tempdir();
         let repo = crate::testing::init_repo(&git, &tmp.path().join("repo"));
@@ -350,13 +351,14 @@ mod tests {
             std::fs::write(dir.join(file), text).unwrap();
         };
         lead("near", "y.txt", "y\n");
-        lead("[n]", ".git", "gitdir: //192.0.2.120/share/x\n");
-        lead(".hid/den", ".git", "gitdir: //192.0.2.121/share/x\n");
-        lead("common", ".git/commondir", "//192.0.2.122/share/x\n");
-        lead("de/e/e/e/e/e/ep", ".git", "gitdir: //192.0.2.125/share/x\n");
-        lead("a/b/c/d/e/sub", ".git", "gitdir: //192.0.2.123/share/x\n");
+        let gitdir = |n: u8| format!("gitdir: {}\n", far(n, "share/x"));
+        lead("[n]", ".git", &gitdir(120));
+        lead(".hid/den", ".git", &gitdir(121));
+        lead("common", ".git/commondir", &format!("{}\n", far(122, "share/x")));
+        lead("de/e/e/e/e/e/ep", ".git", &gitdir(125));
+        lead("a/b/c/d/e/sub", ".git", &gitdir(123));
         // Ignored: git does not look there either.
-        lead("target/n", ".git", "gitdir: //192.0.2.124/share/x\n");
+        lead("target/n", ".git", &gitdir(124));
         assert_eq!(far_repos(&repo), [".hid/den", "[n]", "a/b/c/d/e/sub", "common", "de/e/e/e/e/e/ep"]);
         let started = std::time::Instant::now();
         assert!(["[n]", ".hid/den", "common"].iter().all(|rel| common_dir(&repo.join(rel)).is_none()));
