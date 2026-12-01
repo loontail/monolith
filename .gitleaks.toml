@@ -14,3 +14,12 @@ regexes = [
   '''AKIAABCDEFGHIJKLMNOP''',
   '''eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIn0\.c2lnbmF0dXJlLXZhbHVl''',
 ]
+
+# Key chords as the keymap spells them (`Ctrl+Shift+KeyZ`): the generic rule reads "Key…"
+# after a modifier as a key. Allowed only as a whole chord and only in the keys' own files.
+[[allowlists]]
+description = "keymap chord spellings"
+condition = "AND"
+paths = ['''apps/desktop/src/lib/keys/[^/]+\.ts''']
+regexTarget = "secret"
+regexes = ['''^(?:Ctrl\+)?(?:Alt\+)?(?:Shift\+)?(?:Key[A-Z]|Digit[0-9]|F[0-9]{1,2}|Tab|Backquote|Comma|Period|Slash|Enter|Space|Backspace)$''']

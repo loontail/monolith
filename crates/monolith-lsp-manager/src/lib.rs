@@ -47,7 +47,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 
-use crate::catalog::{Catalog, Launch, Platform, RuntimeNeed, Server};
+use crate::catalog::{Catalog, Launch, Platform, RuntimeNeed, Server, program_file};
 use crate::detect::{Files, Found, RealFiles, Via};
 use crate::grant::UserClick;
 use crate::install::{GoJob, InstallError, Phase, Plan, Progress};
@@ -239,6 +239,8 @@ pub struct Manager {
     jobs: Jobs,
     /// Held while Node.js is installed: two servers that need it wait for one.
     node_install: Mutex<()>,
+    /// What detection reads (the file system; tests see only their own folder).
+    files: Arc<dyn Files + Send + Sync>,
 }
 
 pub use net::Fetcher;
@@ -262,6 +264,7 @@ impl Manager {
             verified: Mutex::new(HashSet::new()),
             jobs: Mutex::new(HashMap::new()),
             node_install: Mutex::new(()),
+            files: Arc::new(RealFiles),
         }
     }
 
@@ -269,6 +272,13 @@ impl Manager {
     #[doc(hidden)]
     pub fn with_platform(mut self, platform: Platform) -> Manager {
         self.platform = platform;
+        self
+    }
+
+    /// Tests: detection reads `files` (the folders an installer uses are the machine's otherwise).
+    #[doc(hidden)]
+    pub fn with_files(mut self, files: Arc<dyn Files + Send + Sync>) -> Manager {
+        self.files = files;
         self
     }
 
@@ -387,7 +397,7 @@ impl Manager {
     /// The languages of Settings. `env` is the user's default environment block (for detection).
     /// Local only.
     pub fn overview(&self, env: &[(String, String)]) -> Overview {
-        self.overview_with(env, &RealFiles)
+        self.overview_with(env, &*self.files)
     }
 
     #[doc(hidden)]
@@ -410,7 +420,7 @@ impl Manager {
         on: bool,
         env: &[(String, String)],
     ) -> Result<(), ManagerError> {
-        self.set_on_with(click, language, on, env, &RealFiles)
+        self.set_on_with(click, language, on, env, &*self.files)
     }
 
     #[doc(hidden)]
@@ -488,7 +498,7 @@ impl Manager {
         progress: &(dyn Fn(Progress) + Sync),
         env: &[(String, String)],
     ) -> Result<(), ManagerError> {
-        self.install_with(click, language, progress, env, &RealFiles)
+        self.install_with(click, language, progress, env, &*self.files)
     }
 
     #[doc(hidden)]
@@ -517,7 +527,7 @@ impl Manager {
                 go: detect::runtime(need, env, files).ok_or_else(|| missing(server, need))?,
                 target: go_target(server, g),
                 program: match &server.launch {
-                    Some(Launch::Native { program, .. }) => program.clone(),
+                    Some(Launch::Native { program, .. }) => program_file(program),
                     _ => return Err(ManagerError::Launch(format!("{} has no program", server.id))),
                 },
                 env: launch::server_env(env, &[]),
@@ -654,8 +664,8 @@ impl Manager {
             return Ok(node);
         }
         let (dir, record) = self.managed_node(&need.min).ok_or_else(|| missing(server, need))?;
-        let exe =
-            extract::find_installed(&record.files, "node.exe").ok_or_else(|| ManagerError::Tampered("node".into()))?;
+        let exe = extract::find_installed(&record.files, NODE_PROGRAM)
+            .ok_or_else(|| ManagerError::Tampered("node".into()))?;
         self.check_files(&dir, &record, std::slice::from_ref(&exe))?;
         Ok(dir.join(exe))
     }
@@ -684,18 +694,19 @@ impl Manager {
                 .ok_or_else(|| ManagerError::Tampered(server.id.clone()))
         };
         match launch {
-            Launch::Native { program, args } => Ok((file(program)?, args.clone())),
+            Launch::Native { program, args } => Ok((file(&program_file(program))?, args.clone())),
             Launch::Node { script, args } => {
                 let mut all = vec![file(script)?.to_string_lossy().into_owned()];
                 all.extend(args.iter().cloned());
                 Ok((self.node_program(server, env, files)?, all))
             }
-            Launch::Java { args } => {
+            Launch::Java { args, configs } => {
                 let need = need_of(server)?;
                 let java = detect::runtime(need, env, files).ok_or_else(|| missing(server, need))?;
                 let names: Vec<String> = record.files.iter().map(|f| f.path.clone()).collect();
                 let data = self.data_dir(&server.id, root);
-                let expanded = launch::expand_args(args, dir, &data, &names).map_err(ManagerError::Launch)?;
+                let config = configs.get(&self.platform).map(String::as_str);
+                let expanded = launch::expand_args(args, dir, &data, config, &names).map_err(ManagerError::Launch)?;
                 Ok((java, expanded))
             }
         }
@@ -726,7 +737,7 @@ impl Manager {
     /// one on this PC the user switched on. Installed files are hash-checked before their first
     /// start in this app run: a changed file refuses with `tampered`. Local only.
     pub fn resolve(&self, language: &str, root: &Path, env: &[(String, String)]) -> Result<ServerLaunch, ManagerError> {
-        self.resolve_with(language, root, env, &RealFiles)
+        self.resolve_with(language, root, env, &*self.files)
     }
 
     #[doc(hidden)]
@@ -778,9 +789,12 @@ impl Manager {
             return Vec::new();
         }
         let path = launch::env_value(env, "PATH").unwrap_or_default();
-        vec![("PATH".into(), format!("{};{path}", dir.display()))]
+        vec![("PATH".into(), format!("{}{}{path}", dir.display(), detect::PATH_SEPARATOR))]
     }
 }
+
+/// Node.js's program in its install: beside the top folder on Windows, in `bin` elsewhere.
+const NODE_PROGRAM: &str = if cfg!(windows) { "node.exe" } else { "bin/node" };
 
 /// The runtime the catalog gives every server that is not a program of its own.
 fn need_of(server: &Server) -> Result<&RuntimeNeed, ManagerError> {
@@ -798,12 +812,12 @@ fn launch_files(server: &Server, record: &InstallRecord) -> Result<Vec<PathBuf>,
         .iter()
         .chain(server.launches.values())
         .filter_map(|launch| match launch {
-            Launch::Native { program, .. } => Some(program),
-            Launch::Node { script, .. } => Some(script),
+            Launch::Native { program, .. } => Some(program_file(program)),
+            Launch::Node { script, .. } => Some(script.clone()),
             Launch::Java { .. } => None,
         })
         .map(|named| {
-            extract::find_installed(&record.files, named).ok_or_else(|| ManagerError::Tampered(server.id.clone()))
+            extract::find_installed(&record.files, &named).ok_or_else(|| ManagerError::Tampered(server.id.clone()))
         })
         .collect()
 }

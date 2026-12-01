@@ -3,7 +3,9 @@
 //! **Running git.**
 //! - [`locate`] finds `git.exe` once, as an absolute path: the first `git.exe` in the
 //!   absolute `PATH` entries of the user's default environment block, then the standard
-//!   Git for Windows install folders of that block. Relative `PATH` entries are skipped,
+//!   Git for Windows install folders of that block (on macOS Homebrew's, MacPorts' and the
+//!   Command Line Tools' `/usr/bin/git`, which counts only when the tools are installed: it would
+//!   ask to install them instead of running). Relative `PATH` entries are skipped,
 //!   so a repository cannot plant a `git.exe` through the current folder. [`Git::new`]
 //!   checks `git --version` against [`MIN_VERSION`].
 //! - [`Git::invocation`] ([`invocation`]) is the only place that builds arguments and
@@ -164,16 +166,20 @@ pub fn native_path(text: &str) -> PathBuf {
     if cfg!(windows) { PathBuf::from(text.replace('/', "\\")) } else { PathBuf::from(text) }
 }
 
-/// What two spellings of one local path have in common (case aside on Windows; separators and a
-/// trailing separator ignored). No IO.
+/// The file systems a desktop of this system starts with tell names apart without their case:
+/// NTFS on Windows, APFS and HFS+ on macOS.
+pub(crate) const FOLDS_CASE: bool = cfg!(any(windows, target_os = "macos"));
+
+/// What two spellings of one local path have in common (case aside where [`FOLDS_CASE`];
+/// separators and a trailing separator ignored). No IO.
 pub(crate) fn path_text(p: &Path) -> String {
     let s = p.to_string_lossy().replace('/', "\\");
     let s = s.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(s);
     let s = s.trim_end_matches('\\').to_string();
-    if cfg!(windows) { s.to_lowercase() } else { s }
+    if FOLDS_CASE { s.to_lowercase() } else { s }
 }
 
-/// True when two local paths name the same folder (case-insensitive on Windows,
+/// True when two local paths name the same folder (case aside where [`FOLDS_CASE`],
 /// separators and a trailing separator ignored). No IO.
 pub fn same_path(a: &Path, b: &Path) -> bool {
     path_text(a) == path_text(b)
@@ -202,8 +208,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn paths_compare_like_windows_does() {
-        assert!(same_path(Path::new(r"C:\Src\Repo\"), Path::new("c:/src/repo")) == cfg!(windows));
+    fn paths_compare_like_the_file_system_does() {
+        assert!(same_path(Path::new(r"C:\Src\Repo\"), Path::new("c:/src/repo")) == FOLDS_CASE);
+        assert_eq!(same_path(Path::new("/Users/sam/Src"), Path::new("/users/sam/src/")), FOLDS_CASE);
         assert!(path_within(Path::new(r"C:\src\repo\.git"), Path::new(r"C:\src\repo")));
         assert!(path_within(Path::new(r"C:\src\repo"), Path::new(r"C:\src\repo\")));
         assert!(!path_within(Path::new(r"C:\src\repository"), Path::new(r"C:\src\repo")));

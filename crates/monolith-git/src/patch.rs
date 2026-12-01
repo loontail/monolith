@@ -495,7 +495,7 @@ mod tests {
     impl Bench {
         fn new() -> Option<Bench> {
             let git = git()?;
-            let tmp = tempfile::tempdir().unwrap();
+            let tmp = crate::testing::tempdir();
             let repo = init_repo(&git, &tmp.path().join("repo"));
             Some(Bench { _tmp: tmp, git, repo })
         }

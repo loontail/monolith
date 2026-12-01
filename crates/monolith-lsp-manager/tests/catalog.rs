@@ -164,13 +164,20 @@ fn shipped_lockfiles_are_reviewed_and_match_their_entries() {
 }
 
 #[test]
-fn every_language_has_a_server_on_windows_x64_and_npm_servers_have_node() {
+fn every_language_has_a_server_on_windows_and_macos_and_npm_servers_have_node() {
     let c = Catalog::embedded().unwrap();
     for language in c.languages() {
-        assert!(c.for_language(&language).is_some_and(|s| s.available_on(Platform::WindowsX64)), "{language}");
+        for platform in [Platform::WindowsX64, Platform::MacosArm64, Platform::MacosX64] {
+            assert!(c.for_language(&language).is_some_and(|s| s.available_on(platform)), "{language} {platform:?}");
+        }
     }
     let node = c.get("node").unwrap();
     assert_eq!(node.kind, ServerKind::Runtime);
+    for platform in [Platform::WindowsX64, Platform::WindowsArm64, Platform::MacosArm64, Platform::MacosX64] {
+        assert!(node.available_on(platform), "Node.js on {platform:?}");
+    }
+    // Linux has no assets yet: what needs one has no download there.
+    assert!(!c.get("rust-analyzer").unwrap().available_on(Platform::LinuxX64));
     for s in &c.servers {
         if let Some(r) = &s.runtime
             && r.id == "node"

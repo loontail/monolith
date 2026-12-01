@@ -477,7 +477,7 @@ mod tests {
     #[test]
     fn a_merge_is_named_and_brings_its_message() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = conflict(&git, &tmp.path().join("repo"));
         assert_eq!(state(&git, &repo), None);
         assert_eq!(message(&git, &repo), None);
@@ -497,7 +497,7 @@ mod tests {
     #[test]
     fn a_rebase_says_branch_target_step_and_where_it_stopped() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = conflict(&git, &tmp.path().join("repo"));
         git_ok(&git, &repo, &["switch", "-q", "side"]);
         std::fs::write(repo.join("g.txt"), "g\n").unwrap();
@@ -533,7 +533,7 @@ mod tests {
     #[test]
     fn picks_reverts_patches_and_a_bisect() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = conflict(&git, &tmp.path().join("repo"));
         git_ok(&git, &repo, &["switch", "-q", "side"]);
         std::fs::write(repo.join("g.txt"), "g\n").unwrap();
@@ -578,7 +578,7 @@ mod tests {
     #[test]
     fn head_is_labelled_by_its_tag_and_its_last_move_is_known() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let first = head(&git, &repo);
         std::fs::write(repo.join("a.txt"), "a\n").unwrap();
@@ -599,7 +599,7 @@ mod tests {
     #[test]
     fn rewritten_and_pushed_commits() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::write(repo.join("a.txt"), "a\n").unwrap();
         commit_all(&git, &repo, "pushed");
@@ -621,7 +621,7 @@ mod tests {
     #[test]
     fn head_is_compared_with_any_ref() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let base = head(&git, &repo);
         std::fs::write(repo.join("a.txt"), "a\n").unwrap();
@@ -643,7 +643,7 @@ mod tests {
     #[test]
     fn templates_and_comment_lines() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let c = git.checkout(&repo).unwrap();
         assert_eq!(template_path(&c.roots, &c.config, None), None);

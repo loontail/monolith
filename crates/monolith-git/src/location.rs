@@ -185,7 +185,7 @@ mod tests {
         assert_eq!(repo_hash(Path::new(r"c:\src\repo\")), repo_hash(repo), "case and trailing separator");
         assert_eq!(repo_hash(repo).len(), 12);
         let inside = worktree_dir(Location::InRepo, root, repo, "cedar-3f2");
-        assert_eq!(inside, PathBuf::from(r"C:\src\Repo\.monolith\worktrees\cedar-3f2"));
+        assert_eq!(inside, repo.join(".monolith").join("worktrees").join("cedar-3f2"));
         assert!(Location::InRepo.needs_exclude() && !Location::MonolithHome.needs_exclude());
     }
 
@@ -228,7 +228,7 @@ mod tests {
     #[test]
     fn the_in_repo_location_adds_its_exclude_line_once() {
         let Some(git) = crate::testing::git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = crate::testing::init_repo(&git, &tmp.path().join("repo"));
         assert!(ensure_excluded(&git, &repo).unwrap());
         assert!(!ensure_excluded(&git, &repo).unwrap(), "only once");

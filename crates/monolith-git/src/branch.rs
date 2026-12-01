@@ -361,7 +361,7 @@ mod tests {
     #[test]
     fn branches_are_made_and_switched_to_with_checked_names() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let first = head(&git, &repo);
         for bad in ["", "-x", "a..b", "a b", "x.lock", "@", "a\nb"] {
@@ -385,7 +385,7 @@ mod tests {
     #[test]
     fn a_branch_is_made_at_a_commit_without_switching_to_it() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let first = head(&git, &repo);
         std::fs::write(repo.join("b.txt"), "b\n").unwrap();
@@ -406,7 +406,7 @@ mod tests {
     #[test]
     fn a_remote_branch_is_followed_by_a_local_one() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let origin = init_repo(&git, &tmp.path().join("origin"));
         git_ok(&git, &origin, &["branch", "topic"]);
         let repo = tmp.path().join("clone");
@@ -429,7 +429,7 @@ mod tests {
     #[test]
     fn a_deleted_branch_comes_back_with_its_settings() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         git_ok(&git, &repo, &["switch", "-q", "-c", "feature/x"]);
         std::fs::write(repo.join("a.txt"), "a\n").unwrap();
@@ -481,7 +481,7 @@ mod tests {
     #[test]
     fn a_branch_is_renamed_and_goes_forward_to_its_upstream_only() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         git_ok(&git, &repo, &["branch", "old"]);
         git.branch_rename(&repo, "old", "new", &go().run()).unwrap();
@@ -510,7 +510,7 @@ mod tests {
     #[test]
     fn a_branch_follows_a_remotes_branch_and_then_none() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         git_ok(&git, &repo, &["remote", "add", "origin", "https://host.example/o/r.git"]);
         git_ok(&git, &repo, &["remote", "add", "my/fork", "https://host.example/me/r.git"]);
@@ -542,7 +542,7 @@ mod tests {
     #[test]
     fn tags_are_plain_or_hold_a_message() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let at = head(&git, &repo);
         // A setting that signs every tag does not make an annotated one of a plain one.

@@ -167,7 +167,7 @@ mod tests {
     #[test]
     fn the_sides_of_a_merge() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = conflict(&git, &tmp.path().join("repo"));
         assert!(!git_try(&git, &repo, &["merge", "side"]));
         let c = git.checkout(&repo).unwrap();
@@ -184,7 +184,7 @@ mod tests {
     #[test]
     fn deleted_and_binary_sides() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::write(repo.join("pic.bin"), [0u8, 1]).unwrap();
         commit_all(&git, &repo, "base");
@@ -284,7 +284,7 @@ mod tests {
     #[test]
     fn a_merge_of_three_places_is_cut_as_git_would_take_either_side() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         for style in ["merge", "diff3", "zdiff3"] {
             let repo = three_places(&git, &tmp.path().join(style));
             git_ok(&git, &repo, &["config", "merge.conflictStyle", style]);
@@ -310,7 +310,7 @@ mod tests {
     #[test]
     fn sides_come_as_they_stand_in_the_work_tree() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = three_places(&git, &tmp.path().join("repo"));
         git_ok(&git, &repo, &["config", "core.autocrlf", "true"]);
         git_ok(&git, &repo, &["checkout", "--", "."]);
@@ -333,7 +333,7 @@ mod tests {
     #[test]
     fn links_that_point_elsewhere_are_no_text_of_either_side() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         // A link as git keeps it, without the file system making one.
         let link = |to: &str| {

@@ -105,27 +105,78 @@ pub(crate) fn absolute_local(dir: &str) -> Option<PathBuf> {
     ok.then(|| PathBuf::from(d))
 }
 
+/// Where installers put git on macOS, after `PATH`: Homebrew (Apple silicon, then Intel, where the
+/// git-scm installer puts it too), MacPorts, and the Command Line Tools' stand-in.
+const MACOS_INSTALLS: [&str; 4] = ["/opt/homebrew/bin/git", "/usr/local/bin/git", "/opt/local/bin/git", XCODE_STAND_IN];
+/// macOS's `/usr/bin/git` runs the git of the active developer folder; where there is none it asks
+/// the user to install the Command Line Tools instead. It counts only when that folder has a git,
+/// which is told from files, without starting it.
+const XCODE_STAND_IN: &str = "/usr/bin/git";
+/// Where `xcode-select --switch` keeps the active developer folder.
+const XCODE_SELECT_LINK: &str = "/var/db/xcode_select_link";
+/// The developer folders used when none is chosen, in the order they are looked for.
+const DEVELOPER_FOLDERS: [&str; 2] =
+    ["/Applications/Xcode.app/Contents/Developer", "/Library/Developer/CommandLineTools"];
+
 /// Where `git.exe` is, from an environment block (module docs of `lib.rs`): the absolute
 /// `PATH` entries in order, then `%ProgramFiles%`, `%ProgramW6432%` and
-/// `%LOCALAPPDATA%\Programs` `\Git\cmd\git.exe`. `is_file` is the file check (tests).
+/// `%LOCALAPPDATA%\Programs` `\Git\cmd\git.exe`; on macOS the folders of [`MACOS_INSTALLS`]. A
+/// stand-in without its Command Line Tools is passed over. `is_file` is the file check (tests).
 pub fn locate_in(env: &[(String, String)], is_file: &dyn Fn(&Path) -> bool) -> Option<PathBuf> {
+    let selected = if cfg!(target_os = "macos") { std::fs::read_link(XCODE_SELECT_LINK).ok() } else { None };
+    locate_with(env, is_file, selected.as_deref())
+}
+
+/// [`locate_in`] with the developer folder `xcode-select` chose, if any (macOS).
+fn locate_with(env: &[(String, String)], is_file: &dyn Fn(&Path) -> bool, selected: Option<&Path>) -> Option<PathBuf> {
     let exe = if cfg!(windows) { "git.exe" } else { "git" };
     let sep = if cfg!(windows) { ';' } else { ':' };
     let from_path =
         value(env, "PATH").into_iter().flat_map(|p| p.split(sep)).filter_map(absolute_local).map(|dir| dir.join(exe));
-    let installs = [("ProgramFiles", ""), ("ProgramW6432", ""), ("LOCALAPPDATA", "Programs")]
+    let windows = [("ProgramFiles", ""), ("ProgramW6432", ""), ("LOCALAPPDATA", "Programs")]
         .into_iter()
+        .filter(|_| cfg!(windows))
         .filter_map(|(var, sub)| value(env, var).and_then(absolute_local).map(|d| (d, sub)))
         .map(|(d, sub)| {
             let base = if sub.is_empty() { d } else { d.join(sub) };
             base.join("Git").join("cmd").join(exe)
         });
-    from_path.chain(installs).find(|p| is_file(p))
+    let macos = MACOS_INSTALLS.into_iter().filter(|_| cfg!(target_os = "macos")).map(PathBuf::from);
+    let usable = |p: &PathBuf| is_file(p) && (!is_stand_in(p) || developer_git(env, is_file, selected));
+    from_path.chain(windows).chain(macos).find(usable)
 }
 
-/// [`locate_in`] with the file system.
+/// The Command Line Tools' stand-in (macOS).
+fn is_stand_in(path: &Path) -> bool {
+    cfg!(target_os = "macos") && path == Path::new(XCODE_STAND_IN)
+}
+
+/// The active developer folder has a git: `DEVELOPER_DIR`, else the one `xcode-select` chose, else
+/// Xcode's or the Command Line Tools' (macOS).
+fn developer_git(env: &[(String, String)], is_file: &dyn Fn(&Path) -> bool, selected: Option<&Path>) -> bool {
+    let has_git = |dir: &Path| {
+        // `DEVELOPER_DIR` may name Xcode itself rather than its developer folder.
+        is_file(&dir.join("usr/bin/git")) || is_file(&dir.join("Contents/Developer/usr/bin/git"))
+    };
+    match value(env, "DEVELOPER_DIR").and_then(absolute_local) {
+        Some(dir) => has_git(&dir),
+        None => match selected {
+            Some(dir) => has_git(dir),
+            None => DEVELOPER_FOLDERS.iter().any(|d| has_git(Path::new(d))),
+        },
+    }
+}
+
+/// [`locate_in`] with the file system. On macOS a stand-in whose Command Line Tools are not there
+/// is [`GitError::NoDeveloperTools`], so the user is told what to install.
 pub fn locate(env: &[(String, String)]) -> Result<PathBuf, GitError> {
-    locate_in(env, &|p| p.is_file()).ok_or(GitError::Missing)
+    if let Some(found) = locate_in(env, &|p| p.is_file()) {
+        return Ok(found);
+    }
+    if is_stand_in(Path::new(XCODE_STAND_IN)) && Path::new(XCODE_STAND_IN).is_file() {
+        return Err(GitError::NoDeveloperTools);
+    }
+    Err(GitError::Missing)
 }
 
 /// Stops a run from another thread.
@@ -1067,6 +1118,7 @@ mod tests {
     use super::*;
     use crate::testing::{git, git_ok, git_that_leaves, init_repo};
 
+    #[cfg(any(windows, target_os = "macos"))]
     fn env(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
         pairs.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())).collect()
     }
@@ -1074,7 +1126,7 @@ mod tests {
     #[test]
     fn stderr_is_heard_as_it_comes_and_a_secret_answer_stays_small() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, tmp.path());
         let mut heard = Vec::new();
         let mut sink = |bytes: &[u8]| heard.extend_from_slice(bytes);
@@ -1132,6 +1184,34 @@ mod tests {
         assert_eq!(locate_in(&e, &|_| true), None);
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn git_is_found_in_path_then_install_folders_and_a_stand_in_needs_its_tools() {
+        let found = |e: &[(String, String)], files: &[&str], selected: Option<&str>| {
+            locate_with(e, &|p: &Path| files.iter().any(|x| p == Path::new(x)), selected.map(Path::new))
+        };
+        let clt = "/Library/Developer/CommandLineTools/usr/bin/git";
+        // A relative entry never counts; PATH order wins over the install folders.
+        let e = env(&[("PATH", ".:repo/bin:/usr/bin:/opt/homebrew/bin")]);
+        let got = found(&e, &["./git", "repo/bin/git", "/usr/bin/git", clt, "/opt/homebrew/bin/git"], None);
+        assert_eq!(got, Some(PathBuf::from("/usr/bin/git")));
+        // The stand-in without the Command Line Tools would ask to install them: passed over.
+        assert_eq!(found(&e, &["/usr/bin/git", "/opt/homebrew/bin/git"], None), Some("/opt/homebrew/bin/git".into()));
+        assert_eq!(found(&e, &["/usr/bin/git"], None), None);
+        // Not on PATH (an app started from the Dock): the install folders.
+        let e = env(&[("PATH", "/usr/bin:/bin")]);
+        assert_eq!(found(&e, &["/usr/local/bin/git"], None), Some("/usr/local/bin/git".into()));
+        assert_eq!(found(&env(&[]), &["/usr/bin/git", clt], None), Some("/usr/bin/git".into()));
+        // The developer folder that counts: DEVELOPER_DIR, else xcode-select's choice.
+        let xcode = "/Applications/Xcode.app/Contents/Developer/usr/bin/git";
+        assert_eq!(found(&e, &["/usr/bin/git", clt], Some("/Applications/Xcode.app/Contents/Developer")), None);
+        assert!(found(&e, &["/usr/bin/git", xcode], Some("/Applications/Xcode.app/Contents/Developer")).is_some());
+        let beta = env(&[("PATH", "/usr/bin"), ("DEVELOPER_DIR", "/Applications/Xcode-beta.app")]);
+        let beta_git = "/Applications/Xcode-beta.app/Contents/Developer/usr/bin/git";
+        assert!(found(&beta, &["/usr/bin/git", beta_git], None).is_some());
+        assert_eq!(found(&beta, &["/usr/bin/git", clt], None), None);
+    }
+
     #[test]
     fn the_machines_git_runs_with_the_given_environment() {
         let env: Vec<(String, String)> = std::env::vars().collect();
@@ -1151,7 +1231,7 @@ mod tests {
     #[test]
     fn output_over_the_cap_stops_a_read_and_the_child() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::write(repo.join("big.txt"), "0123456789abcde\n".repeat(64 << 10)).unwrap();
         git_ok(&git, &repo, &["add", "-A"]);
@@ -1168,7 +1248,7 @@ mod tests {
     #[test]
     fn a_stream_is_read_while_git_prints_and_can_be_left() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::write(repo.join("big.txt"), "x\n".repeat(1 << 20)).unwrap();
         git_ok(&git, &repo, &["add", "-A"]);
@@ -1186,7 +1266,7 @@ mod tests {
     #[test]
     fn a_write_waits_until_it_is_cancelled_and_a_read_until_its_limit() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         alias(&git, &repo, "wait", "sleep 30");
         let slow = |kind: Kind| RunSpec::new(git.invocation(&repo, &["wait"], kind, &ProcessIdentity::none()), kind);
@@ -1210,7 +1290,7 @@ mod tests {
     #[test]
     fn a_background_child_that_keeps_the_pipes_does_not_hold_the_run() {
         let Some(git) = git_that_leaves() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         // The child inherits both pipes and lives on for a while.
         alias(&git, &repo, "leave", "echo started; (cd /; sleep 20; echo late) & exit 0");
@@ -1225,7 +1305,7 @@ mod tests {
     #[test]
     fn a_background_child_that_goes_on_printing_does_not_hold_the_run_either() {
         let Some(git) = git_that_leaves() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         for (name, noise) in
             [("slow", "for i in $(seq 1 1200); do echo more; sleep 0.01; done"), ("fast", "timeout 12 yes more")]
@@ -1242,7 +1322,7 @@ mod tests {
     #[test]
     fn what_the_process_printed_is_handed_on_however_slow_the_consumer_is() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::write(repo.join("big.txt"), "0123456789abcde\n".repeat(64 << 10)).unwrap();
         git_ok(&git, &repo, &["add", "-A"]);
@@ -1267,7 +1347,7 @@ mod tests {
     #[test]
     fn a_loud_write_runs_to_its_end_and_keeps_the_end_of_what_it_said() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let line = "0123456789".repeat(10);
         alias(&git, &repo, "loud", &format!("for i in $(seq 1 30000); do echo {line} >&2; done; echo the end >&2"));
@@ -1391,7 +1471,7 @@ mod tests {
     #[test]
     fn output_that_is_late_is_waited_for_unless_something_may_hold_the_pipes() {
         let Some(real) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let run = |after: Duration, left: Option<bool>, kind: Kind| {
             let launcher = Box::new(Late { after, left });
             let git = Git::with_launcher(real.exe().to_path_buf(), Vec::new(), launcher).unwrap();
@@ -1450,7 +1530,7 @@ mod tests {
         let (now, most) = (Arc::default(), Arc::default());
         let launcher = Waiting { now: Arc::clone(&now), most: Arc::clone(&most) };
         let git = Git::with_launcher(real.exe().to_path_buf(), Vec::new(), Box::new(launcher)).unwrap();
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let one = |git: &Git| git.run(tmp.path(), &["rev-parse", "HEAD"], Kind::Read);
         std::thread::scope(|s| {
             let all: Vec<_> = (0..8).map(|_| s.spawn(|| one(&git))).collect();
@@ -1460,7 +1540,7 @@ mod tests {
         assert_eq!(now.load(Ordering::SeqCst), 0);
         // Writes do not wait for reads, and another folder has its own places.
         most.store(0, Ordering::SeqCst);
-        let other = tempfile::tempdir().unwrap();
+        let other = crate::testing::tempdir();
         std::thread::scope(|s| {
             for _ in 0..READS_AT_ONCE {
                 s.spawn(|| one(&git));
@@ -1515,7 +1595,7 @@ mod tests {
     #[test]
     fn stdin_reaches_git_and_a_failure_keeps_its_text() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let spec = git.read_spec(&repo, &["hash-object", "--stdin"]).stdin(b"hello\n".to_vec());
         assert_eq!(git.execute(spec).unwrap().text(), "ce013625030ba8dba906f756967f9e9ca394464a");

@@ -2,9 +2,9 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
 // `vitest/config` is vite's defineConfig plus the `test` block.
 import { defineConfig } from 'vitest/config';
-import { readFileSync } from 'node:fs';
 import process from 'node:process';
-import { devCsp, devServerCsp, hmrSources } from '../../scripts/lib/dev-csp.mjs';
+import { fileURLToPath } from 'node:url';
+import { devCsp, devServerCsp, hmrSources, shippedCsp } from '../../scripts/lib/dev-csp.mjs';
 import { devServerPorts } from '../../scripts/lib/dev-ports.mjs';
 import { woff2Only } from '../../scripts/lib/woff2-only.mjs';
 
@@ -15,15 +15,8 @@ const host = process.env.TAURI_DEV_HOST;
 const ports = devServerPorts(process.env.MONOLITH_DEV_PORT);
 const { port, hmrPort, isolated } = ports;
 // The page's CSP in dev: the shipped policy plus the HMR socket (scripts/lib/dev-csp.mjs).
-const tauriConf = JSON.parse(readFileSync(new URL('./src-tauri/tauri.conf.json', import.meta.url), 'utf8'));
-// Tauri merges tauri.macos.conf.json over it on macOS, where the app's own protocols are
-// `<scheme>://localhost` instead of Windows' `http://<scheme>.localhost`.
-const macConf =
-  process.platform === 'darwin'
-    ? JSON.parse(readFileSync(new URL('./src-tauri/tauri.macos.conf.json', import.meta.url), 'utf8'))
-    : null;
 const policy = devServerCsp(
-  macConf?.app?.security?.csp ?? tauriConf.app.security.csp,
+  shippedCsp(fileURLToPath(new URL('./src-tauri/', import.meta.url)), process.platform),
   hmrSources(ports, host),
 );
 

@@ -1,9 +1,9 @@
 # Monolith: agent guide
 
-Windows-first desktop cockpit (Tauri 2 + Svelte 5, Rust core) that hosts the user's unmodified `claude.exe` and observes it through documented extension points. Where things live: [docs/code-map.md](docs/code-map.md). The hard constraints in full: [docs/constraints.md](docs/constraints.md).
+Desktop cockpit for Windows and macOS (Tauri 2 + Svelte 5, Rust core) that hosts the user's unmodified `claude` (`claude.exe` on Windows) and observes it through documented extension points. Where things live: [docs/code-map.md](docs/code-map.md). The hard constraints in full: [docs/constraints.md](docs/constraints.md).
 
 ## Working mode
-- The product is built and the user works in the installed release build (`%LOCALAPPDATA%\Programs\Monolith`, data in `%LOCALAPPDATA%\Monolith`). The user finds bugs and asks for improvements; you fix them. The code is the source of truth.
+- The product is built and the user works in the installed release build on both machines: Windows `%LOCALAPPDATA%\Programs\Monolith`, data in `%LOCALAPPDATA%\Monolith`; macOS `/Applications/Monolith.app`, data in `~/Library/Application Support/Monolith`. The user changes code on either machine and syncs through the GitHub remote, so every change keeps both OSes building and passing. The user finds bugs and asks for improvements; you fix them. The code is the source of truth.
 - Talk to the user in Russian. Code, comments and commits in English.
 - No status file, reports, ADRs or design docs. Do not add documentation unless the user asks; keep `docs/code-map.md` true when a change moves what it names. Comments explain the code itself and never cite documents.
 
@@ -35,10 +35,11 @@ Windows-first desktop cockpit (Tauri 2 + Svelte 5, Rust core) that hosts the use
 - Commit without asking (Conventional Commits, one logical change each); never push, add remotes or rewrite history.
 - Fixtures use placeholders (`<user>`) for user names and paths; `scripts/scan-sensitive.mjs` enforces it.
 - In a worktree, .NET file calls in PowerShell (`[IO.File]::ReadAllText`, `WriteAllText` and the like) take absolute paths only: a relative path resolves against the process directory (this checkout), not `cd`/`Set-Location`, and edits the wrong tree.
-- Portability (the app will be ported to macOS and Linux):
-  - OS calls (`windows`, `webview2-com`, `std::os::windows`, registry, Win32) only in the files listed under "OS-specific code" in `docs/code-map.md`.
+- Portability (Windows and macOS ship; Linux keeps compiling):
+  - OS calls (`windows`, `webview2-com`, `std::os::windows`, registry, Win32; objc2/AppKit/WebKit, libc, libproc) only in the files listed under "OS-specific code" in `docs/code-map.md`. POSIX code under `cfg(unix)`, Apple-only under `cfg(target_os = "macos")`.
   - Never compare paths by `cfg!(windows)`.
-  - A non-Windows function without a real implementation returns a typed error, never an empty or default value.
+  - A function without a real implementation on an OS returns a typed error, never an empty or default value.
+  - Before committing, the other OS must still build: `node scripts/cross-clippy.mjs` (part of `check.mjs --fast`). UI code asks `isMac()` (`ui/platform.ts`); UI tests answer as Windows unless they call `useOs`.
 
 ## Dev loop
 - Scripts: `node scripts/<script>.mjs`, one implementation for Windows and macOS.

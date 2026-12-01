@@ -275,6 +275,42 @@ pub fn snapshot(dir: &Path) -> BTreeMap<String, (u64, std::time::SystemTime, Str
     out
 }
 
+/// A temporary folder by its real path, the one git prints (macOS keeps temporary files behind
+/// the `/var` link to `/private/var`).
+pub fn tempdir() -> tempfile::TempDir {
+    if cfg!(windows) {
+        return tempfile::tempdir().unwrap();
+    }
+    tempfile::tempdir_in(std::fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap()
+}
+
+/// A path on another computer that nothing answers at (the documentation address 192.0.2.`n`),
+/// as this system's paths name one: a share on Windows, the automounter's `/net` on macOS.
+#[cfg(any(windows, target_os = "macos"))]
+pub fn far(n: u8, rest: &str) -> String {
+    if cfg!(windows) { format!("//192.0.2.{n}/{rest}") } else { format!("/net/192.0.2.{n}/{rest}") }
+}
+
+/// A file git runs as a program (a hook, a signing program): executable where that matters.
+pub fn write_program(dir: &Path, name: &str, text: &str) {
+    std::fs::create_dir_all(dir).unwrap();
+    let file = dir.join(name);
+    std::fs::write(&file, text).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+}
+
+/// A link to a folder that needs no privilege: a junction on Windows, a symbolic link elsewhere.
+pub fn link(link: &Path, target: &Path) {
+    #[cfg(windows)]
+    junction(link, target);
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(target, link).unwrap();
+}
+
 /// A directory junction (`mklink /J`), which needs no privilege.
 #[cfg(windows)]
 pub fn junction(link: &Path, target: &Path) {

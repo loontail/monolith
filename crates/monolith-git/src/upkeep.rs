@@ -43,7 +43,7 @@ mod tests {
     #[test]
     fn housekeeping_runs_when_it_is_due() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let graph = repo.join(".git").join("objects").join("info").join("commit-graphs");
         std::fs::write(repo.join("a.txt"), "a\n").unwrap();
@@ -80,7 +80,7 @@ mod tests {
     #[test]
     fn housekeeping_that_somebody_ended_leaves_no_lock() {
         let Some(own) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&own, &tmp.path().join("repo"));
         let lock = repo.join(".git").join("objects").join("maintenance.lock");
         let git = Git::with_launcher(own.exe().to_path_buf(), own.base_env().to_vec(), Box::new(Ended(lock.clone())));

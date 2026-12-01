@@ -488,7 +488,7 @@ mod tests {
 
     fn remote() -> Option<Remote> {
         let git = git()?;
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let bare = tmp.path().join("remote.git");
         git_ok(&git, tmp.path(), &["init", "-q", "--bare", "-b", "main", bare.to_str().unwrap()]);

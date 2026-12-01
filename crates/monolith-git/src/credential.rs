@@ -582,13 +582,14 @@ mod tests {
         let own = act(false, vec![github.clone()]);
         let pinned = chain(&user, &own, &github, &tools, false);
         let pairs: Vec<String> = pinned.config.iter().map(|(k, v)| format!("{k}={v}")).collect();
+        let manager = format!("credential.https://github.com.helper={}", tools.credential_manager_helper().unwrap());
         assert_eq!(
             pairs,
             [
                 "credential.helper=",
                 "credential.https://github.com.namespace=monolith-work",
                 "credential.namespace=monolith-work",
-                "credential.https://github.com.helper=manager",
+                manager.as_str(),
                 "credential.https://github.com.username=sam-user",
                 "credential.interactive=false",
                 "core.askPass=",

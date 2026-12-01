@@ -9,8 +9,24 @@
 // the page.
 
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 export const CSP_HEADER = 'Content-Security-Policy';
+
+/**
+ * The page policy the app ships on `platform` (`process.platform`): `app.security.csp` of
+ * tauri.conf.json, or on macOS of tauri.macos.conf.json, which Tauri merges over it there (the
+ * app's protocols are `<scheme>://localhost` on macOS instead of `http://<scheme>.localhost`).
+ * @param {string} tauriDir apps/desktop/src-tauri
+ * @param {string} platform
+ * @returns {string}
+ */
+export function shippedCsp(tauriDir, platform) {
+  const read = (/** @type {string} */ name) => JSON.parse(readFileSync(join(tauriDir, name), 'utf8'));
+  const mac = platform === 'darwin' ? read('tauri.macos.conf.json')?.app?.security?.csp : undefined;
+  return mac ?? read('tauri.conf.json').app.security.csp;
+}
 
 /**
  * The websocket sources the HMR client uses. `ports` is `devServerPorts()`'s answer; `host`

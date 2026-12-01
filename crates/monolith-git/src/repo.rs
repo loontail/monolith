@@ -193,7 +193,7 @@ mod tests {
     #[test]
     fn reads_a_repository_and_makes_and_removes_a_worktree() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let roots = git.repo_roots(&repo.join("src")).unwrap().unwrap();
         assert!(crate::same_path(&roots.top_level, &repo), "{roots:?}");
@@ -238,7 +238,7 @@ mod tests {
     #[test]
     fn a_branch_is_called_by_its_whole_name_also_where_a_tag_has_it_too() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         git_ok(&git, &repo, &["tag", "v1"]);
         git_ok(&git, &repo, &["switch", "-q", "-c", "v1"]);
@@ -260,7 +260,7 @@ mod tests {
     #[test]
     fn a_new_repository_starts_on_the_users_branch() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let dir = tmp.path().join("new");
         std::fs::create_dir_all(&dir).unwrap();
         assert_eq!(git.first_branch(&dir).unwrap(), "main");

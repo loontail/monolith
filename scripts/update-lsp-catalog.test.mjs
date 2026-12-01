@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createAllowSet, readDenyAllowList } from './check-npm-licenses.mjs';
-import { bump, parseCatalog, reviewLockfile } from './update-lsp-catalog.mjs';
+import { bump, kept, parseCatalog, reviewLockfile, toml } from './update-lsp-catalog.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const catalogDir = join(root, 'crates', 'monolith-lsp-manager', 'catalog');
@@ -21,7 +21,13 @@ test('reads every entry of the shipped catalog', () => {
   assert.equal(ra.updates.kind, 'githubLatest');
   assert.deepEqual(
     ra.assets.map((a) => a.platform),
-    ['windows-x64', 'windows-arm64'],
+    ['windows-x64', 'windows-arm64', 'macos-arm64', 'macos-x64'],
+  );
+  assert.deepEqual(kept(ra.assets[2]), { platform: 'macos-arm64', format: 'gz', file: 'rust-analyzer' });
+  const node = entries.find((e) => e.id === 'node');
+  assert.deepEqual(
+    node.assets.map((a) => a.name),
+    ['node-v26.13.1-win-x64.zip', 'node-v26.13.1-win-arm64.zip', 'node-v26.13.1-darwin-arm64.tar.gz', 'node-v26.13.1-darwin-x64.tar.gz'],
   );
   assert.equal(entries.find((e) => e.id === 'tinymist').updates.tag, 'v{version}');
   assert.equal(entries.find((e) => e.id === 'yaml-language-server').npm, true);
@@ -30,6 +36,14 @@ test('reads every entry of the shipped catalog', () => {
   const gopls = entries.find((e) => e.id === 'gopls');
   assert.equal(gopls.updates.kind, 'goProxy');
   assert.deepEqual([gopls.npm, gopls.assets], [false, []]);
+});
+
+test('a proposal is written as the catalog writes an asset', () => {
+  const asset = { ...kept({ platform: 'macos-x64', format: 'raw', file: 'marksman' }), name: 'marksman-macos', url: 'https://x/m', size: 3, sha256: 'ab' };
+  assert.equal(
+    toml(asset),
+    '[[server.asset]]\nplatform = "macos-x64"\nname = "marksman-macos"\nurl = "https://x/m"\nsize = 3\nsha256 = "ab"\nformat = "raw"\nfile = "marksman"',
+  );
 });
 
 test('names and URLs follow a new version', () => {

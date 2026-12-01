@@ -190,7 +190,7 @@ mod tests {
     #[test]
     fn the_repositorys_own_programs_and_addresses_are_listed_by_what_runs() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let extra = tmp.path().join("extra.inc");
         std::fs::write(&extra, "[http \"https://h\"]\n\tproxy = evil\n[filter \"a.b\"]\n\tsmudge = evil\n").unwrap();

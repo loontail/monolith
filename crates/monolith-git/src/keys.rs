@@ -607,23 +607,20 @@ pub(crate) mod tests {
             all.into_iter().filter(|k| k.contains(".helper=")).collect()
         };
         let both = ["https://github.com/o/r", "https://gitlab.com/o/r"];
+        let manager = tools(true, false).credential_manager_helper().unwrap();
+        let github = format!("credential.https://github.com.helper=|{manager}");
+        let gitlab = format!("credential.https://gitlab.com.helper=|{manager}");
         // Only Git Credential Manager: the namespace keeps the accounts apart.
         assert!(helpers(&config_of(GLOBAL), &both, &tools(true, true)).is_empty());
         // After `gh auth setup-git` gh would answer with the account used last.
         let mut gh = GLOBAL.to_vec();
         gh.push(("global", "credential.https://github.com.helper", ""));
         gh.push(("global", "credential.https://github.com.helper", "!'C:/gh.exe' auth git-credential"));
-        assert_eq!(
-            helpers(&config_of(&gh), &both, &tools(true, true)),
-            ["credential.https://github.com.helper=|manager"]
-        );
+        assert_eq!(helpers(&config_of(&gh), &both, &tools(true, true)), [github.as_str()]);
         // A host that is not connected is kept from other helpers too.
         let mut store = GLOBAL.to_vec();
         store.push(("global", "credential.helper", "store"));
-        assert_eq!(
-            helpers(&config_of(&store), &both, &tools(true, true)),
-            ["credential.https://github.com.helper=|manager", "credential.https://gitlab.com.helper=|manager"]
-        );
+        assert_eq!(helpers(&config_of(&store), &both, &tools(true, true)), [github.as_str(), gitlab.as_str()]);
         // Without a manager git asks; a token is where it was kept.
         let store = config_of(&[("global", "credential.helper", "store")]);
         assert_eq!(helpers(&store, &both[..1], &tools(false, false)), ["credential.https://github.com.helper="]);
@@ -644,10 +641,7 @@ pub(crate) mod tests {
         let mut secret = GLOBAL.to_vec();
         secret.push(("global", "credential.helper", "store"));
         secret.push(("local", "credential.https://github.com.helper", "!f() { echo password=x; }; f"));
-        assert_eq!(
-            helpers(&config_of(&secret), &both, &tools(true, true)),
-            ["credential.https://gitlab.com.helper=|manager"]
-        );
+        assert_eq!(helpers(&config_of(&secret), &both, &tools(true, true)), [gitlab.as_str()]);
     }
 
     #[test]

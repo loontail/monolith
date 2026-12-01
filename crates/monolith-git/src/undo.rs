@@ -183,7 +183,7 @@ mod tests {
     #[test]
     fn head_moves_and_nothing_of_anybody_moves_with_it() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         write(&repo, "other.txt", "1\n2\n3\n");
         write(&repo, "gone.txt", "gone\n");
@@ -222,7 +222,7 @@ mod tests {
     #[test]
     fn an_ignored_file_in_the_way_is_not_written_over() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         write(&repo, "app.local", "tracked once\n");
         git_ok(&git, &repo, &["add", "-f", "app.local"]);
@@ -242,7 +242,7 @@ mod tests {
     #[test]
     fn what_was_done_outside_is_read_from_the_reflog() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = conflict(&git, &tmp.path().join("repo"));
         let last = || {
             let c = git.checkout(&repo).unwrap();

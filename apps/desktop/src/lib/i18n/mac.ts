@@ -42,4 +42,6 @@ export const MAC_WORDS: Readonly<Partial<Record<MessageKey, string>>> = {
   'settings.projects.foreign': 'Owned by another user of this Mac, trusted',
   'settings.projects.foreign.list': 'Folders of other users of this Mac',
   'worktree.problem.gitMissing': 'git was not found',
+  'git.state.gitMissing': 'Git is not installed: install the Command Line Tools or Git from Homebrew',
+  'file.git.missing': 'Git is not installed: install the Command Line Tools or Git from Homebrew.',
 };

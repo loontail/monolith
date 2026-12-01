@@ -6,7 +6,7 @@
   "packageManager": "pnpm@12.21.0",
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "build": "pnpm -C apps/desktop tauri build --config src-tauri/tauri.bundle.conf.json",
+    "build": "node scripts/build.mjs",
     "check": "node scripts/check.mjs",
     "test": "cargo test --workspace && pnpm -C apps/desktop test",
     "lint": "pnpm -C apps/desktop lint",

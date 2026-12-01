@@ -941,7 +941,7 @@ diff --git a/x/z b/x/z\n@@ -0,0 +1 @@\n+theirs\n";
 
     fn repo() -> Option<Repo> {
         let git = git()?;
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let dir = init_repo(&git, &tmp.path().join("repo"));
         Some(Repo { _tmp: tmp, git, dir })
     }
@@ -1150,7 +1150,7 @@ diff --git a/x/z b/x/z\n@@ -0,0 +1 @@\n+theirs\n";
     #[test]
     fn a_conflict_is_the_work_tree_against_head() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let dir = conflict(&git, &tmp.path().join("repo"));
         assert!(!git_try(&git, &dir, &["merge", "side"]));
         let d = git.diff(&git.checkout(&dir).unwrap(), &Source::Conflict { path: "f.txt" }, 3).unwrap();
@@ -1160,7 +1160,7 @@ diff --git a/x/z b/x/z\n@@ -0,0 +1 @@\n+theirs\n";
     #[test]
     fn before_the_first_commit_everything_is_added() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let dir = tmp.path().join("new");
         std::fs::create_dir_all(&dir).unwrap();
         git_ok(&git, &dir, &["init", "-q", "-b", "main"]);
@@ -1175,7 +1175,7 @@ diff --git a/x/z b/x/z\n@@ -0,0 +1 @@\n+theirs\n";
     #[test]
     fn submodules_show_the_commits_they_moved_between() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let lib = init_repo(&git, &tmp.path().join("lib"));
         let old = head(&git, &lib);
         let dir = init_repo(&git, &tmp.path().join("repo"));
@@ -1196,7 +1196,7 @@ diff --git a/x/z b/x/z\n@@ -0,0 +1 @@\n+theirs\n";
     #[test]
     fn a_partial_clone_says_what_is_not_downloaded_and_fetches_nothing() {
         let Some(git) = with_env(&[]) else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let src = init_repo(&git, &tmp.path().join("src"));
         git_ok(&git, &src, &["config", "uploadpack.allowFilter", "true"]);
         std::fs::write(src.join("README.md"), "# two\n").unwrap();
@@ -1213,14 +1213,13 @@ diff --git a/x/z b/x/z\n@@ -0,0 +1 @@\n+theirs\n";
         assert_eq!(snapshot(&part.join(".git")), before, "a read downloaded something");
     }
 
-    #[cfg(windows)]
     #[test]
     fn untracked_files_are_not_read_through_a_link_out_of_the_repository() {
         let Some(r) = repo() else { return };
         let outside = r.dir.parent().unwrap().join("outside");
         std::fs::create_dir_all(&outside).unwrap();
         std::fs::write(outside.join("x.txt"), "x\n").unwrap();
-        crate::testing::junction(&r.dir.join("linked"), &outside);
+        crate::testing::link(&r.dir.join("linked"), &outside);
         let c = r.git.checkout(&r.dir).unwrap();
         assert!(r.git.diff(&c, &Source::Untracked { path: "linked/x.txt" }, 3).is_err());
     }

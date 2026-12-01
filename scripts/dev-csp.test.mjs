@@ -12,13 +12,12 @@ import { dirname, join, resolve } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { devCspMiddleware, devServerCsp, hmrSources, withScriptHashes } from './lib/dev-csp.mjs';
+import { devCspMiddleware, devServerCsp, hmrSources, shippedCsp, withScriptHashes } from './lib/dev-csp.mjs';
 import { devServerPorts } from './lib/dev-ports.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const desktop = join(root, 'apps', 'desktop');
-const tauriConf = JSON.parse(readFileSync(join(desktop, 'src-tauri', 'tauri.conf.json'), 'utf8'));
-const shipped = tauriConf.app.security.csp;
+const shipped = shippedCsp(join(desktop, 'src-tauri'), process.platform);
 
 /** @param {string} policy */
 const directives = (policy) =>
@@ -79,10 +78,14 @@ describe('the dev policy', () => {
     const prod = directives(shipped);
     assert.deepEqual(prod['script-src'], ["'self'"]);
     assert.deepEqual(prod['connect-src'], ['ipc:', 'http://ipc.localhost']);
-    assert.deepEqual(prod['frame-src'], ['http://monolith-view.localhost']);
+    const view = process.platform === 'darwin' ? 'monolith-view://localhost' : 'http://monolith-view.localhost';
+    assert.deepEqual(prod['frame-src'], [view]);
     for (const name of ['object-src', 'base-uri', 'form-action']) assert.deepEqual(prod[name], ["'none'"], name);
     // Tauri never sends a devCsp on desktop; a second policy could only drift from this one.
-    assert.equal(tauriConf.app.security.devCsp, undefined);
+    for (const name of ['tauri.conf.json', 'tauri.macos.conf.json']) {
+      const conf = JSON.parse(readFileSync(join(desktop, 'src-tauri', name), 'utf8'));
+      assert.equal(conf.app.security.devCsp, undefined, name);
+    }
   });
 
   test('inline scripts get their hash, as the browser parses them; others get nothing', () => {

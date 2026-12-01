@@ -1,7 +1,8 @@
 //! The manager's only network client. The MCP registry client shares it
 //! ([`Fetcher::for_registries`]): the same checks, plus plain `http://` to this computer.
 //!
-//! - HTTPS only, over the OS TLS stack (SChannel through native-tls) with the system roots;
+//! - HTTPS only, over the OS TLS stack through native-tls (SChannel on Windows, Security.framework
+//!   on macOS) with the system's roots;
 //!   no cookies, no compression, a plain `Monolith/<version>` user agent, no other headers
 //!   besides `Accept`.
 //! - Redirects are followed here, not by the client: at most [`MAX_REDIRECTS`] hops, each

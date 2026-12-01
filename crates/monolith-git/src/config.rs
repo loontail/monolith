@@ -675,17 +675,19 @@ mod tests {
         }
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     #[test]
     fn files_on_other_computers_are_the_users_own_instead() {
-        let top = Path::new(r"C:\r");
-        let far = Some("//192.0.2.60/s/x");
+        let top = Path::new(if cfg!(windows) { r"C:\r" } else { "/r" });
+        let far_x = crate::testing::far(60, "s/x");
+        let far = Some(far_x.as_str());
+        let order = crate::native_path(&crate::testing::far(60, "s/order")).display().to_string();
         let c = config(&[
             ("global", "file:C:/Users/u/.gitconfig", "core.excludesfile", Some("~/ignore")),
             ("local", "file:.git/config", "core.excludesfile", far),
             ("local", "file:.git/config", "core.attributesfile", far),
             ("local", "file:.git/config", "mailmap.file", Some("people")),
-            ("local", "file:.git/config", "diff.orderfile", Some(r"\\192.0.2.60\s\order")),
+            ("local", "file:.git/config", "diff.orderfile", Some(order.as_str())),
             ("local", "file:.git/config", "blame.ignorerevsfile", far),
         ]);
         let pins = c.path_pins(top, None);
@@ -697,7 +699,7 @@ mod tests {
         // The user's own may be anywhere; so may one on the folder's own share.
         let own = config(&[("global", "file:x", "core.excludesfile", far)]);
         assert!(own.path_pins(top, None).is_empty());
-        assert!(c.path_pins(Path::new("//192.0.2.60/s/repo"), None).is_empty());
+        assert!(c.path_pins(Path::new(&crate::testing::far(60, "s/repo")), None).is_empty());
     }
 
     #[test]
@@ -773,7 +775,7 @@ mod tests {
     #[test]
     fn the_users_own_setup_is_read_without_a_repositorys() {
         let Some(git) = crate::testing::git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let c = git.user_config(tmp.path()).unwrap();
         assert_eq!(c.get("user.email"), Some("test@example.invalid"));
         assert!(c.entries().iter().all(|e| e.scope.is_protected()));
