@@ -18,7 +18,7 @@ use objc2::runtime::{AnyObject, Bool};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{NSModalResponse, NSOpenPanel};
 use objc2_foundation::{
-    NSArray, NSData, NSDictionary, NSError, NSHTTPURLResponse, NSKeyValueObservingOptions, NSObject,
+    NSArray, NSBundle, NSData, NSDictionary, NSError, NSHTTPURLResponse, NSKeyValueObservingOptions, NSObject,
     NSObjectNSKeyValueObserverRegistration, NSObjectProtocol, NSProgressReporting, NSString, NSURL,
     NSURLAuthenticationChallenge, NSURLCredential, NSURLRequest, NSURLResponse, NSURLSessionAuthChallengeDisposition,
     ns_string,
@@ -253,6 +253,14 @@ pub fn media(
         c.refused(Refused::Permission, None, &uri);
         return;
     };
+    // The system ends an app that uses the camera or the microphone without saying why in its
+    // Info.plist: without that, the page gets no.
+    if let Some(missing) = features.iter().find(|f| !described(**f)) {
+        tracing::warn!(feature = ?missing, "browser: the app's Info.plist does not say why it uses this; refused");
+        decide.call((WKPermissionDecision::Deny,));
+        c.refused(Refused::Permission, None, &uri);
+        return;
+    }
     let decided: Vec<Option<bool>> =
         features.iter().map(|f| shared.config.sites.decide(&identity, &origin, *f)).collect();
     if decided.contains(&Some(false)) {
@@ -268,6 +276,17 @@ pub fn media(
     let ask = Ask::Feature { feature: *asked, origin: origin.clone() };
     let held = Held::Feature { decide: decide.copy(), identity, origin, asked: *asked, rest: rest.to_vec() };
     hold(c.id, &shared, ask, held);
+}
+
+/// Whether the app's Info.plist says why it uses a feature (`NSCameraUsageDescription`,
+/// `NSMicrophoneUsageDescription`).
+fn described(feature: SiteFeature) -> bool {
+    let key = match feature {
+        SiteFeature::Camera => ns_string!("NSCameraUsageDescription"),
+        SiteFeature::Microphone => ns_string!("NSMicrophoneUsageDescription"),
+        SiteFeature::Location | SiteFeature::ClipboardRead => return false,
+    };
+    NSBundle::mainBundle().objectForInfoDictionaryKey(key).is_some()
 }
 
 // ---- Dialogs -----------------------------------------------------------------------------

@@ -422,10 +422,9 @@ setTimeout(() => show('confirm', confirm('harness confirm') ? 'yes' : 'no'), 300
                 run(Arc::clone(&engine), events, policy, window_number)
             }))
             .unwrap_or(false);
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                // The stores it made go with it.
-                engine.shutdown(&|_| Duration::ZERO);
-            }));
+            // On the main thread, as the app does at its exit; the stores it made go with it.
+            let ending = Arc::clone(&engine);
+            DispatchQueue::main().exec_sync(move || ending.shutdown(&|_| Duration::ZERO));
             drop(data);
             // WebKit keeps an unbundled program's stores under its name.
             let stores =
