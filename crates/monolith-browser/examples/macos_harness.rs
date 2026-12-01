@@ -193,6 +193,29 @@ setTimeout(() => show('confirm', confirm('harness confirm') ? 'yes' : 'no'), 300
         });
     }
 
+    /// A click of the left button at a point of the harness's window.
+    fn click(window_number: isize, x: f64, y: f64) {
+        DispatchQueue::main().exec_sync(move || {
+            let mtm = MainThreadMarker::new().unwrap();
+            let window = NSApplication::sharedApplication(mtm).windowWithWindowNumber(window_number).unwrap();
+            for kind in [NSEventType::LeftMouseDown, NSEventType::LeftMouseUp] {
+                let event = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+                    kind,
+                    NSPoint::new(x, y),
+                    NSEventModifierFlags::empty(),
+                    0.0,
+                    window_number,
+                    None,
+                    0,
+                    1,
+                    1.0,
+                )
+                .unwrap();
+                window.sendEvent(&event);
+            }
+        });
+    }
+
     fn target_dir() -> PathBuf {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target");
         std::fs::create_dir_all(&dir).unwrap();
@@ -219,6 +242,12 @@ setTimeout(() => show('confirm', confirm('harness confirm') ? 'yes' : 'no'), 300
         let html = page(app_port, own_port);
         serve(own, Arc::new(AtomicUsize::new(0)), move |path| match path {
             "/redirect" => http("302 Found", &format!("Location: http://127.0.0.1:{app_port}/r\r\n"), b""),
+            "/opener" => http(
+                "200 OK",
+                "Content-Type: text/html; charset=utf-8\r\n",
+                b"<!doctype html><title>opener</title><a href=\"/\" target=\"_blank\" \
+                  style=\"position: fixed; inset: 0; background: #ffd\">open</a>",
+            ),
             "/file.bin" => http(
                 "200 OK",
                 "Content-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=\"harness.bin\"\r\n",
@@ -336,6 +365,25 @@ setTimeout(() => show('confirm', confirm('harness confirm') ? 'yes' : 'no'), 300
             check("a download asks the user", false);
         }
         engine.close_tab(file.id).unwrap();
+
+        // A window the user opens with a click becomes a tab of the same identity.
+        let opener = open(Identity::Private, TabContent::Page(page_url.join("/opener").unwrap())).unwrap();
+        engine.place(Some(rect), Some(opener.id), &[]).unwrap();
+        let _ = loaded(&*engine, opener.id, Duration::from_secs(10));
+        // The middle of the pane, in the window's points from its bottom left.
+        click(window_number, 20.0 + 380.0, 560.0 - 20.0 - 260.0);
+        let popup = wait_for(
+            &events,
+            Duration::from_secs(10),
+            |e| matches!(e, EngineEvent::Tab { tab } if tab.opener == Some(opener.id)),
+        );
+        check("a click on a link with a target opens a tab of the opener", popup.is_some());
+        if let Some(EngineEvent::Tab { tab }) = popup {
+            check("the new tab has the opener's identity", tab.identity == Identity::Private);
+            let _ = loaded(&*engine, tab.id, Duration::from_secs(10));
+            engine.close_tab(tab.id).unwrap();
+        }
+        engine.close_tab(opener.id).unwrap();
 
         // A local page: its own host only, no WebRTC.
         let site = LocalSite::new(Arc::new(Files(HashMap::from([("index.html", LOCAL_PAGE)])))).unwrap();

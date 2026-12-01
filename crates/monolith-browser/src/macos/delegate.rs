@@ -438,7 +438,8 @@ impl TabDelegate {
                 action.shouldPerformDownload(),
             )
         };
-        let address = from_engine(&raw);
+        // `window.open()` without an address asks for a blank window.
+        let address = if raw.is_empty() { "about:blank".to_string() } else { from_engine(&raw) };
         // SAFETY: as above.
         let kind = match &target {
             None => RequestKind::NewWindow,
