@@ -243,8 +243,9 @@ export function pick(view: EditorView, model: MergeModel, next: readonly (readon
   const changes = next.flatMap(([index, picks]) => {
     const b = blocks[index];
     if (!b) return [];
-    // A block at the end of a file that ends without a line break keeps it so.
-    const last = b.to === end && (end === 0 || state.doc.lineAt(end).from !== end);
+    // A block that ends the file ends as its last picked line does in its side, with a line break
+    // or without one, whatever the text it replaces had (a hole always has one).
+    const last = b.to === end;
     return [{ from: b.from, to: b.to, insert: textOf(model, index, picks, last) }];
   });
   const effects = next.map(([index, picks]) => setBlock.of({ index, picks, typed: false }));

@@ -147,6 +147,29 @@ describe('the merge tool', () => {
     expect(status()).toBe('2 conflicts wait');
   });
 
+  it('ends the file as the side picked last ends it, where a conflict is its end', async () => {
+    const atEnd: MergeText = {
+      current: 'top\nmine',
+      incoming: 'top\ntheirs\n',
+      pieces: [
+        { kind: 'clean', text: 'top\n' },
+        { kind: 'conflict', current: { from: 1, to: 2 }, incoming: { from: 1, to: 2 } },
+      ],
+      rebuilt: false,
+    };
+    await withApi(() => ok(read({ merge: atEnd })));
+    await open();
+    await click(hunk('A', 1));
+    expect(output().state.doc.toString()).toBe('top\nmine');
+    await click(hunk('B', 1));
+    expect(output().state.doc.toString()).toBe('top\nmine\ntheirs\n');
+    await click(hunk('B', 1));
+    await click('[data-merge-save]');
+    expect(ops).toEqual([
+      { op: 'resolve', path: 'a.rs', how: { kind: 'text', text: 'top\nmine', version: VERSION } },
+    ]);
+  });
+
   it('takes a hunk out again, and writes the file’s own line breaks', async () => {
     await withApi(() => ok(read({ merge: merge('\r\n') })));
     await open();
