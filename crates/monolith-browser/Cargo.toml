@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 publish = false
-description = "The browser pane's engine: identities, the URL policy, the request guard, site approvals, local pages, and (Windows) own WebView2 controllers"
+description = "The browser pane's engine: identities, the URL policy, the request guard, site approvals, local pages, and own WebView2 controllers (Windows) or WKWebViews (macOS)"
 
 [features]
 # Derives specta::Type on the types that cross the IPC boundary (enabled by the desktop shell).

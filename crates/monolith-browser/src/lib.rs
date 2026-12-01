@@ -65,7 +65,8 @@ pub fn create_engine(config: EngineConfig) -> Arc<dyn BrowserEngine> {
 }
 
 /// This platform's engine. Cheap: nothing starts before the first tab. `config.parent` is the main
-/// window's content view (an `NSView` pointer); every call runs on the main thread.
+/// window's content view (an `NSView` pointer). Its work runs on the main dispatch queue, which is
+/// AppKit's thread: `config.ui` is not used.
 #[cfg(target_os = "macos")]
 pub fn create_engine(config: EngineConfig) -> Arc<dyn BrowserEngine> {
     Arc::new(macos::WebKitEngine::new(config))
