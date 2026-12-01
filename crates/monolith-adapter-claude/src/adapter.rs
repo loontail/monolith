@@ -715,7 +715,7 @@ impl ClaudeAdapter {
         };
         let mut dirs = Vec::new();
         let mut files = Vec::new();
-        if let Some(home) = value("USERPROFILE") {
+        if let Some(home) = value(crate::env::HOME_VAR) {
             dirs.push(auth::default_config_dir(&home));
             files.push(home.join(".claude.json"));
         }
@@ -865,7 +865,7 @@ impl ClaudeAdapter {
 
         let base = self.base_env()?;
         let user_profile =
-            base.iter().find(|(k, _)| k.eq_ignore_ascii_case("USERPROFILE")).map(|(_, v)| PathBuf::from(v));
+            base.iter().find(|(k, _)| k.eq_ignore_ascii_case(crate::env::HOME_VAR)).map(|(_, v)| PathBuf::from(v));
         let others = self.other_profile_ids(&profile.id);
         let (other_account_dirs, other_account_files) = self.other_accounts(&profile, &base);
         // A chat registers the plugin's Elicitation hook only
@@ -888,7 +888,7 @@ impl ClaudeAdapter {
             let account = match (&profile.home_dir, &user_profile) {
                 (Some(dir), _) => OwnAccount::Profile { config_dir: dir },
                 (None, Some(home)) => OwnAccount::Default { user_profile: home },
-                (None, None) => return Err(AdapterError::Invalid("USERPROFILE is not set".into())),
+                (None, None) => return Err(AdapterError::Invalid(format!("{} is not set", crate::env::HOME_VAR))),
             };
             let plan = SessionPlan {
                 paths: &self.config.paths,

@@ -29,6 +29,8 @@ pub(crate) mod login;
 
 /// Per-session bearer token of the bridge's hook route.
 pub use monolith_bridge::ENV_BRIDGE_TOKEN;
+/// The variable of the user's default environment that names their home folder.
+pub const HOME_VAR: &str = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
 /// Monolith identifies itself only as a terminal (hard constraint 3).
 pub const TERM_PROGRAM_VALUE: &str = "Monolith";
 
