@@ -639,8 +639,10 @@ mod tests {
 
     #[test]
     fn folder_names() {
-        assert_eq!(folder_name(Path::new(r"C:\src\monolith")), "monolith");
-        assert_eq!(folder_name(Path::new(r"C:\")), r"C:\");
+        let (folder, root) =
+            if cfg!(windows) { (r"C:\src\monolith", r"C:\") } else { ("/Users/someone/src/monolith", "/") };
+        assert_eq!(folder_name(Path::new(folder)), "monolith");
+        assert_eq!(folder_name(Path::new(root)), root, "a root is named whole");
     }
 
     #[cfg(windows)]
