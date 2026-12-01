@@ -199,9 +199,15 @@ const newFolder = async (page, shot) => {
   await pause(page, 400);
   await page.locator('[data-pick-add][data-value="new-folder"]').click();
   await pause(page, 500);
-  // Without a name Create waits, and says for what at the foot's left.
-  same('what Create waits for', await page.locator('[data-dialog-why]').innerText(), 'Type a name');
-  if (shot) await shot('side-new-folder-empty');
+  // Without a name Create waits and says for what in its tooltip; the foot has no words of it.
+  const create = page.locator('[role="dialog"] button[type="submit"]');
+  same('what Create waits for', await create.getAttribute('data-tip'), 'Type a name');
+  same('no words at the foot', await page.locator('[data-dialog-why]').count(), 0);
+  if (shot) {
+    await create.hover();
+    await pause(page, 700);
+    await shot('side-new-folder-empty');
+  }
   await page.locator('[data-new-folder-name]').fill('beacon');
   await pause(page, 200);
   same(
@@ -259,8 +265,8 @@ export const scenes = {
   'side-marks': mock('sidebar-states,unseen:m3', (page) => pause(page, 500)),
   // The rhythm of the side bar: more room between its blocks and its groups than inside them (4 over
   // the switcher, 10 under it, 14 over the list, 12 over a group's name after another group, 6 over
-  // Settings), a group's name nearer its rows than what is over it, and every chat's title where New
-  // chat's words stand, with a status or without.
+  // Settings), a group's name nearer its rows than what is over it, and every chat's title where its
+  // group's name starts, with a status or without (a status follows the title, before the account).
   'side-rhythm': checked('side-rhythm', 'ref,open:done', async (page) => {
     await pause(page, 900);
     const side = '[data-side-bar]';
@@ -316,10 +322,23 @@ export const scenes = {
       );
     const titles = await startOf('[data-chat-row] [data-chat-status]');
     same('New chat’s words', await startOf('[data-side-row="new"]'), [43]);
-    same('every chat’s title', titles, titles.map(() => 43));
+    same('the groups’ names', await startOf('[data-side-label]'), [18, 18]);
+    same('every chat’s title', titles, titles.map(() => 18));
     const marked = await page.locator(`${side} [data-chat-row][data-chat-mark]`).count();
     const plain = await page.locator(`${side} [data-chat-row]:not([data-chat-mark])`).count();
     if (marked === 0 || plain === 0) throw new Error(`${marked} titles with a status, ${plain} without`);
+    // A status stands after its title, in one column before the accounts.
+    const after = await page.locator(`${side} [data-chat-row][data-chat-mark]`).evaluateAll((all) =>
+      all.map((row) => {
+        const title = row.querySelector('[data-tile-title]')?.getBoundingClientRect();
+        const mark = row.querySelector('[data-mark]')?.getBoundingClientRect();
+        const account = row.querySelector('[data-account-avatar]')?.getBoundingClientRect();
+        return title && mark && account && title.right <= mark.left && mark.right <= account.left
+          ? Math.round(account.left - mark.left)
+          : null;
+      }),
+    );
+    same('each status between its title and its account', after, after.map(() => 22));
   }),
   // The switcher's list: the pinned projects, then the others by use, each once.
   'side-switch': mock('ref,open:done', async (page) => {
@@ -374,7 +393,9 @@ export const scenes = {
     await openClone(page);
     await pickRepo(page, 'h-personal-github:loontail-labs/launcher');
     await page.locator('[data-clone-taken]').waitFor({ timeout: 3000 });
-    same('why at the foot', (await page.locator('[data-dialog-why]').innerText()).trim(), 'Pick another name');
+    const why = await page.locator('[data-clone-do]').getAttribute('data-tip');
+    same('why in Clone’s tooltip', why, 'Pick another name');
+    same('no words at the foot', await page.locator('[data-dialog-why]').count(), 0);
     same('the free name', (await page.locator('[data-clone-free]').innerText()).trim(), 'Use launcher-2');
     await shot('side-clone-taken');
     await page.locator('[data-clone-free]').click();

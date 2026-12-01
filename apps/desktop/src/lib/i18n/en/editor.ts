@@ -114,7 +114,7 @@ export const editor = area(['file.'], {
   'file.strip.notSaved': 'Not saved: {reason}',
   'file.strip.lossy': 'Some characters do not read as {encoding}, so the file is read-only.',
   'file.strip.restored': 'Unsaved edits from last time are back.',
-  'file.strip.guarded': 'Agents read this file when they start. Saved only with Ctrl+S.',
+  'file.strip.guarded': 'Agents read this file when they start. Saved only with {save}.',
   'file.strip.managed': 'This file is managed on this computer and is read-only.',
   'file.strip.linked': 'This file is reached through a link, so it is read-only here.',
   'file.strip.root': 'This folder is read-only here.',

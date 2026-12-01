@@ -425,6 +425,32 @@ describe('a tile’s menu', () => {
     expect(document.querySelector('[data-chat-actions]')).toBeNull();
   });
 
+  it('stands over the status, which follows the title and goes before the account', async () => {
+    app.sessions = [chat('a', 'p1', {}, 2), chat('w', 'p1', { status: { state: 'working' } }, 1)];
+    show(SideBar, {});
+    await settle();
+    /** What a tile draws, in its order. */
+    const PARTS = { title: '[data-tile-title]', mark: '[data-mark]', account: '[data-account-avatar]' };
+    const parts = (id: string) =>
+      [...$(`[data-chat-row="${id}"]`).querySelectorAll(Object.values(PARTS).join(', '))].map(
+        (el) => Object.entries(PARTS).find(([, selector]) => el.matches(selector))?.[0],
+      );
+    // Nothing before the title: no room kept for a status the tile has not.
+    expect(parts('w')).toEqual(['title', 'mark', 'account']);
+    expect(parts('a')).toEqual(['title', 'account']);
+    expect($('[data-chat-row="a"] [data-tile-title]').previousElementSibling).toBeNull();
+    // Under the pointer ⋯ takes the status's place; the status is still read out.
+    const tile = $('[data-chat-tile="w"]');
+    tile.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+    await settle();
+    expect(tile.querySelector('[data-chat-menu]')).not.toBeNull();
+    expect(tile.querySelector('[data-chat-mark-place]')?.classList.contains('opacity-0')).toBe(true);
+    expect(tile.querySelector('[data-mark="working"]')?.getAttribute('aria-label')).toBe('Working');
+    tile.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
+    await settle();
+    expect(tile.querySelector('[data-chat-mark-place]')?.classList.contains('opacity-0')).toBe(false);
+  });
+
   it('is the right click’s too, one for the list', async () => {
     app.sessions = [chat('a', 'p1', {}, 2), chat('f', 'p1', { status: { state: 'failed' } }, 1)];
     show(SideBar, {});

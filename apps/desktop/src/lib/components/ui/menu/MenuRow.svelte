@@ -7,6 +7,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import { Check, ChevronRight, FileTypeIcon } from '../icons';
+  import Keys from '../Keys.svelte';
   import Spinner from '../Spinner.svelte';
   import StateMark from '../StateMark.svelte';
   import SwitchMark from '../SwitchMark.svelte';
@@ -112,5 +113,5 @@
     size={16}
     class="shrink-0"
   />{/if}
-{#if keys}<span class="shrink-0 text-label text-faint" aria-hidden="true">{keys}</span>{/if}
+{#if keys}<Keys keys={keys.split(' ')} size="sm" tone="muted" aria-hidden="true" />{/if}
 {#if more}<ChevronRight size={14} class="shrink-0 text-faint" />{/if}

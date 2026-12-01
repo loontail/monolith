@@ -15,6 +15,7 @@
   // the fence is complete (a fence that still streams stays plain, and so does one too long to
   // colour). Text and spans only.
   import { CodeBlock, ContextMenu } from '$lib/components/ui';
+  import { Copy } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { Run } from '$lib/chat/highlight';
   import { copyText } from '$lib/workspace/external';
@@ -65,6 +66,6 @@
     {/snippet}
   </ContextMenu.Trigger>
   <ContextMenu.Content>
-    <ContextMenu.Item onselect={() => void copyText(text)}>{t('ui.copy')}</ContextMenu.Item>
+    <ContextMenu.Item icon={Copy} onselect={() => void copyText(text)}>{t('ui.copy')}</ContextMenu.Item>
   </ContextMenu.Content>
 </ContextMenu.Root>

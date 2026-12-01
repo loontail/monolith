@@ -33,7 +33,7 @@
     ResizeHandle,
   } from '$lib/components/ui';
   import type { DiffRun, DiffLine as RowLine } from '$lib/components/ui';
-  import { Ban, Maximize2 } from '$lib/components/ui/icons';
+  import { Ban, Copy, Maximize2, Minus, Plus, Trash2 } from '$lib/components/ui/icons';
   import { isHidden, visibleText } from '$lib/cards/visibleText';
   import { git } from '$lib/git';
   import { gitApi, type DiffSource, type DiffWhat } from '$lib/git/api';
@@ -810,11 +810,16 @@
       </ContextMenu.Trigger>
       <ContextMenu.Content label={t('git.lines.menu')}>
         {#if menuActs === 'work'}
-          <ContextMenu.Item onselect={() => act('stage')}>{@render lineWords('stage')}</ContextMenu.Item>
+          <ContextMenu.Item icon={Plus} onselect={() => act('stage')}>
+            {@render lineWords('stage')}
+          </ContextMenu.Item>
         {:else if menuActs === 'staged'}
-          <ContextMenu.Item onselect={() => act('unstage')}>{@render lineWords('unstage')}</ContextMenu.Item>
+          <ContextMenu.Item icon={Minus} onselect={() => act('unstage')}>
+            {@render lineWords('unstage')}
+          </ContextMenu.Item>
         {/if}
         <ContextMenu.Item
+          icon={Copy}
           keys="Ctrl C"
           onselect={() => void copyText(textOf(unchanged === null ? doc.these() : [unchanged]))}
         >
@@ -822,7 +827,7 @@
         </ContextMenu.Item>
         {#if menuActs === 'work'}
           <ContextMenu.Divider />
-          <ContextMenu.Item danger keys="Del" onselect={() => act('discard')}>
+          <ContextMenu.Item icon={Trash2} danger keys="Del" onselect={() => act('discard')}>
             {t('git.lines.discard')}
           </ContextMenu.Item>
         {/if}

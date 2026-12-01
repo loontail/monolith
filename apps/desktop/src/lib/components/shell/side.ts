@@ -209,11 +209,12 @@ export const focusable = (row: SideRow): boolean =>
 // ---- The status of a tile ----
 
 /**
- * What a chat's tile draws at its start for its mark: a spinner while it works, amber for news for
- * the user (it needs them, or has a result they have not read), red when it failed, a turn was cut
- * or a limit stopped it; nothing at rest. The mark's own name goes with it (`markText`), so "New
- * result" is not read as "Needs you", and a limit says until when.
- * The tab strip's head draws the same in place of its chat icon (`Tab.svelte`).
+ * What a chat's tile draws after its title for its mark: a spinner while it works, amber for news
+ * for the user (it needs them, or has a result they have not read), red when it failed, a turn was
+ * cut or a limit stopped it; nothing at rest, and no room kept for it before the title. The mark's
+ * own name goes with it (`markText`), so "New result" is not read as "Needs you", and a limit says
+ * until when. Where a row has an icon of its own, the mark takes the icon's place: the tab strip's
+ * head (`Tab.svelte`) and Search's chat rows (`SearchList.svelte`).
  */
 export const TILE_STATUS: Readonly<Record<ChatMark, 'working' | 'needsYou' | 'failed'>> = {
   working: 'working',

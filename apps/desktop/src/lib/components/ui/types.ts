@@ -15,6 +15,7 @@ import type {
   HTMLTextareaAttributes,
 } from 'svelte/elements';
 import type { Gate, UserEvent } from '$lib/gate.svelte';
+import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { ColumnWidths } from './columns.svelte';
 import type { HostMark } from './icons/hosts';
 import type { PickControl } from './pick.svelte';
@@ -635,8 +636,21 @@ export interface StatusLetterProps extends Root {
 }
 
 export interface KeysProps extends Root {
+  /** One cap each: `['Ctrl', 'Shift', 'G']`. */
   keys: readonly string[];
-  look?: 'caps' | 'plain';
+  /** `md` on a row of its own; `sm` beside words (a menu row, a tooltip, a button, a line). */
+  size?: 'md' | 'sm';
+  /** `muted` where they only add to a row's name; `inherit` in the colour of the words around them. */
+  tone?: 'plain' | 'muted' | 'inherit';
+}
+
+export interface KeysTextProps {
+  /** A message whose placeholders of keys are `keys`' names: "Saved only with {save}." */
+  message: MessageKey;
+  /** Its other placeholders. */
+  params?: Params;
+  /** The caps of each placeholder of keys; an empty list (an action without a chord) draws none. */
+  keys: Readonly<Record<string, readonly string[]>>;
 }
 
 export interface ProgressBarProps extends Root {
@@ -1075,11 +1089,11 @@ export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
    */
   sign?: Snippet;
   /**
-   * Cancel, then the action. An action that waits for something has its `why`, which the foot also
-   * shows at its left; one that Enter presses has the hint "Enter".
+   * Cancel, then the action. An action that waits for something has its `why`, its own tooltip (the
+   * foot says nothing of it); one that Enter presses has the hint "Enter".
    */
   actions?: Snippet<[Gate]>;
-  /** Left in the footer. */
+  /** A control of its own at the footer's left (a check, Copy); never words about the action. */
   aside?: Snippet;
   onclose: (reason: CloseReason) => void;
   /**

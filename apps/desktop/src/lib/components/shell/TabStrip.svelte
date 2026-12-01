@@ -7,7 +7,7 @@
   // arrows move along the whole strip.
   import { tick, untrack } from 'svelte';
   import { ChipButton, ContextMenu, Menu } from '$lib/components/ui';
-  import { ChevronDown } from '$lib/components/ui/icons';
+  import { ArrowRightToLine, ChevronDown, Copy, ListX, X } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabRef } from '$lib/layout/strip';
   import { folderHints, type NamedFile } from '$lib/layout/title';
@@ -308,16 +308,18 @@
     <ContextMenu.Content label={t('shell.tab.menu')}>
       {#if menuFor}
         {@const tab = menuFor}
-        <ContextMenu.Item onselect={() => layout.close(tab.id)}>{t('shell.tab.close')}</ContextMenu.Item>
-        <ContextMenu.Item onselect={() => layout.closeOthers(tab.id)}>
+        <ContextMenu.Item icon={X} onselect={() => layout.close(tab.id)}>
+          {t('shell.tab.close')}
+        </ContextMenu.Item>
+        <ContextMenu.Item icon={ListX} onselect={() => layout.closeOthers(tab.id)}>
           {t('shell.tab.closeOthers')}
         </ContextMenu.Item>
-        <ContextMenu.Item onselect={() => layout.closeToRight(tab.id)}>
+        <ContextMenu.Item icon={ArrowRightToLine} onselect={() => layout.closeToRight(tab.id)}>
           {t('shell.tab.closeRight')}
         </ContextMenu.Item>
         {#if filePath(tab) !== null}
           <ContextMenu.Divider />
-          <ContextMenu.Item onselect={() => void copyText(filePath(tab) ?? '')}>
+          <ContextMenu.Item icon={Copy} onselect={() => void copyText(filePath(tab) ?? '')}>
             {t('shell.tab.copyPath')}
           </ContextMenu.Item>
         {/if}
@@ -360,7 +362,7 @@
           </Menu.Picks>
         {/each}
         <Menu.Divider />
-        <Menu.Item onselect={() => layout.closeSaved()}>{t('shell.tab.closeSaved')}</Menu.Item>
+        <Menu.Item icon={ListX} onselect={() => layout.closeSaved()}>{t('shell.tab.closeSaved')}</Menu.Item>
       </Menu.Content>
     </Menu.Root>
   {/if}

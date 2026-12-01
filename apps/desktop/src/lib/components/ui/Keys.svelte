@@ -1,46 +1,87 @@
+<script lang="ts" module>
+  /** The colour of the caps' words, as a class: one a row that is off overrides (`disabled-ink`). */
+  const TONE = { plain: 'text-fg', muted: 'text-muted', inherit: '' } as const;
+</script>
+
 <script lang="ts">
-  // The keys of a shortcut: caps in Settings and tooltips, plain text beside
-  // a row ("Ctrl K").
+  // The keys of a shortcut, wherever one is named: a cap for each key, a chord as its caps side by
+  // side (Ctrl, Shift, G). `md` stands on a row of its own (Settings › Keyboard); `sm` beside the
+  // words of a menu row, a side bar row, a list of commands, a tooltip, a button, a line of text,
+  // centred on them. `muted` where the keys only add to a row's name; `inherit` in the colour of the
+  // words around them (a button's, a line's of any tone). A cap is a faint ground of its words'
+  // colour with a faint edge under it, so it shows on any ground: a card, the side bar, a lit or a
+  // selected row, a filled button; on a row that is off it is off with it.
   import { cn } from '$lib/utils';
   import type { KeysProps } from './types';
 
-  let { keys, look = 'caps', class: className, ...rest }: KeysProps = $props();
+  let { keys, size = 'md', tone = 'plain', class: className, ...rest }: KeysProps = $props();
 </script>
 
-{#if look === 'plain'}
-  <span {...rest} class={cn('shrink-0 text-caption whitespace-nowrap text-faint', className)}>
-    {keys.join(' ')}
-  </span>
-{:else}
-  <span {...rest} class={cn('inline-flex shrink-0 items-center gap-1', className)}>
-    {#each keys as key, index (index)}
-      <!-- A space to read and copy; a flex box does not draw it. -->
-      {index > 0 ? ' ' : ''}<kbd>{key}</kbd>
-    {/each}
-  </span>
-{/if}
+<span
+  {...rest}
+  class={cn(
+    'inline-flex shrink-0 items-center whitespace-nowrap',
+    size === 'sm' ? 'gap-[3px]' : 'gap-1',
+    TONE[tone],
+    className,
+  )}
+  data-keys={size}
+  data-keys-tone={tone}
+>
+  {#each keys as key, index (index)}
+    <!-- A space to read and copy; a flex box does not draw it. -->
+    {index > 0 ? ' ' : ''}<kbd>{key}</kbd>
+  {/each}
+</span>
 
 <style>
   kbd {
+    position: relative;
     display: inline-block;
     min-width: 22px;
     height: 20px;
     padding: 0 7px;
     border-radius: var(--radius-xs);
-    background: var(--selected);
-    box-shadow: inset 0 -1px 0 var(--line-strong);
-    color: var(--fg);
     font-family: inherit;
     font-size: var(--fs-base);
     font-weight: 400;
     line-height: 20px;
     text-align: center;
     white-space: nowrap;
+    isolation: isolate;
+  }
+  [data-keys='sm'] kbd {
+    min-width: 18px;
+    height: 18px;
+    padding: 0 4px;
+    font-size: var(--fs-caption);
+    line-height: 18px;
+  }
+  /* Its ground and the edge under it, of its words' colour: faint, under the words. */
+  kbd::before,
+  kbd::after {
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: inherit;
+    content: '';
+  }
+  kbd::before {
+    background: currentColor;
+    opacity: 0.13;
+  }
+  kbd::after {
+    box-shadow: inset 0 -1px 0 currentColor;
+    opacity: 0.22;
   }
   @media (forced-colors: active) {
     kbd {
-      outline: 1px solid CanvasText;
+      outline: 1px solid currentColor;
       outline-offset: -1px;
+    }
+    kbd::before,
+    kbd::after {
+      display: none;
     }
   }
 </style>

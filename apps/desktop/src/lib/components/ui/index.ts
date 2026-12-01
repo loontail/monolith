@@ -66,6 +66,7 @@ export { default as Tag } from './Tag.svelte';
 export { default as CodeText } from './CodeText.svelte';
 export { default as Divider } from './Divider.svelte';
 export { default as Keys } from './Keys.svelte';
+export { default as KeysText } from './KeysText.svelte';
 export { default as MonoText } from './MonoText.svelte';
 export { default as PieMeter } from './PieMeter.svelte';
 export { default as ProgressBar } from './ProgressBar.svelte';

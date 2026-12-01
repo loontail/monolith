@@ -168,10 +168,27 @@ export const scenes = {
   ...ref('term', { run: drawn }),
 
   // The tree's menu, the name box with its problem, the question before Delete, an empty folder.
-  'files-menu': mock(SCREEN, async (page) => {
+  // The menu: every row with its mark, the tree's keys as caps, in five groups (open; make and
+  // change; to the chat or an archive; its path and place; Delete).
+  'files-menu': checked('files-menu', SCREEN, async (page) => {
     await unfold(page, ['crates', 'crates/runtime', 'crates/runtime/src']);
     await row(page, 'crates/runtime/src/session.rs').click({ button: 'right' });
     await pause(page, 500);
+    const menu = page.locator('[data-overlay="menu"]');
+    const rows = await menu.locator('[role="menuitem"]').evaluateAll((all) =>
+      all.map((el) => ({
+        name: el.querySelector('.truncate')?.textContent?.trim() ?? '',
+        mark: el.querySelector('svg') !== null,
+        keys: [...el.querySelectorAll('kbd')].map((cap) => cap.textContent).join(' '),
+      })),
+    );
+    same('rows without a mark', rows.filter((r) => !r.mark).map((r) => r.name), []);
+    same(
+      'the keys as caps',
+      rows.filter((r) => r.keys).map((r) => `${r.name}: ${r.keys}`),
+      ['Open: Enter', 'Rename: F2', 'Copy path: Ctrl C', 'Delete: Del'],
+    );
+    same('the groups', await menu.locator('[role="separator"]').count(), 4);
   }),
   'files-name': mock(SCREEN, async (page) => {
     await unfold(page, ['crates']);

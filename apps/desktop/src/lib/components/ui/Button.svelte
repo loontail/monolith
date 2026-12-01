@@ -57,6 +57,7 @@
   import { cn } from '$lib/utils';
   import { dialogFoot } from './around';
   import { ChevronDown } from './icons';
+  import Keys from './Keys.svelte';
   import { ariaKeys } from './press';
   import Pressable from './Pressable.svelte';
   import Spinner from './Spinner.svelte';
@@ -84,14 +85,10 @@
   // Every button's chevron is of one size, the smallest icon beside words.
   const chevronSize = 12;
 
-  // The action of a dialog says at the foot's left why it waits; its keys show once it can be used.
+  // The action of a dialog shows its keys once it can be used; until then its tooltip says why.
   const foot = dialogFoot();
   let waits = $derived(why !== undefined && why !== '');
-  let action = $derived(variant === 'primary' || variant === 'softDanger' || variant === 'danger');
   let keys = $derived(foot && (waits || disabled === true) ? undefined : hint);
-  $effect(() => {
-    if (foot && action && waits && why) return foot.wait(why);
-  });
 </script>
 
 <Pressable
@@ -113,9 +110,7 @@
   {:else}
     {@render children?.()}
   {/if}
-  {#if keys}
-    <span class="text-caption leading-none font-medium opacity-65" aria-hidden="true">{keys}</span>
-  {/if}
+  {#if keys}<Keys keys={keys.split(' ')} size="sm" tone="inherit" aria-hidden="true" />{/if}
   {#if chevron}
     {#if busy && !Icon && !leading}
       {@render spinner(chevronSize)}

@@ -208,6 +208,6 @@
   >
     <span class={['min-w-0', tip.lines && 'whitespace-pre-line']}>{tip.text}</span>
     {#if tip.note}<span class="shrink-0 text-faint">{tip.note}</span>{/if}
-    {#if tip.keys.length > 0}<Keys keys={tip.keys} />{/if}
+    {#if tip.keys.length > 0}<Keys keys={tip.keys} size="sm" />{/if}
   </div>
 {/if}

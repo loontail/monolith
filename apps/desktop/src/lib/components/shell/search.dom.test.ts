@@ -138,11 +138,12 @@ describe('with nothing typed', () => {
     expect(chatsSearch).not.toHaveBeenCalled();
   });
 
-  it('start each chat with its status as its tile in the side bar does', async () => {
+  it('start each chat with its icon, its status in the icon’s place as on its tab', async () => {
     app.sessions = [
       chat('w', 'p1', { title: 'Working one', status: { state: 'working' } }, 30),
       chat('r', 'p1', { title: 'Done one' }, 20),
       chat('f', 'p1', { title: 'Broken one', status: { state: 'failed' } }, 10),
+      chat('q', 'p1', { title: 'Quiet one' }, 5),
     ];
     ui.resultArrived('r');
     try {
@@ -159,6 +160,9 @@ describe('with nothing typed', () => {
         ['needsYou', 'New result'],
         ['failed', 'Failed'],
       ]);
+      // At rest the chat's icon, no empty room.
+      expect(mark('q')).toBeNull();
+      expect(row('chat:q').querySelector('svg.lucide-message-square')).not.toBeNull();
     } finally {
       ui.seen('r');
     }

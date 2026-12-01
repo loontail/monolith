@@ -3,7 +3,7 @@
   // menu chooses what the button does, Commit or Commit and push (kept for the checkout), and
   // switches Skip hooks and Amend for the next commit; only the button or Ctrl+Enter runs it. The
   // draft is the checkout's, so the panel and the Git tab have the same.
-  import { Button, CardList, Menu, SplitButton, Textarea } from '$lib/components/ui';
+  import { Button, CardList, Keys, Menu, SplitButton, Textarea } from '$lib/components/ui';
   import { ArrowUpFromLine, GitCommitHorizontal, PenLine, ShieldOff } from '$lib/components/ui/icons';
   import { gitProfiles } from '$lib/git-profiles';
   import { refusalText } from '$lib/git-profiles/model';
@@ -174,7 +174,8 @@
     <Menu.Content side="top" align="end" width={324} label={t('git.commit.options')}>
       <Menu.Label>
         <span class="flex items-center justify-between gap-2">
-          <span>{t('git.commit.button')}</span><span aria-hidden="true">Ctrl Enter</span>
+          <span>{t('git.commit.button')}</span>
+          <Keys keys={['Ctrl', 'Enter']} size="sm" tone="inherit" aria-hidden="true" />
         </span>
       </Menu.Label>
       <Menu.Picks

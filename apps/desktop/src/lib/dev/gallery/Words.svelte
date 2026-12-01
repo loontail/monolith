@@ -23,7 +23,8 @@
   <Keys keys={['Ctrl', 'Shift', 'G']} data-measure="keys" />
   <Keys keys={['Esc']} />
   <Keys keys={['`']} />
-  <Keys keys={['Ctrl', 'K']} look="plain" />
+  <Keys keys={['Ctrl', 'K']} size="sm" data-measure="keys-sm" />
+  <Keys keys={['F2']} size="sm" tone="muted" />
 </Row>
 <Row name="code">
   <p>Resize now goes through <CodeText>size_for</CodeText>, so the terminal never gets more.</p>

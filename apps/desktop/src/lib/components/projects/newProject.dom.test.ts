@@ -69,9 +69,10 @@ describe('New folder', () => {
     projects.making = { kind: 'folder', near: near.id };
     await until(() => all('[data-new-folder-name]').length > 0);
     expect($('[data-new-folder-place] [data-folder-path]').textContent?.trim()).toBe(parentFolder(near.path));
-    // Nothing is made without a name: Create says so.
+    // Nothing is made without a name: Create says so in its tooltip, the foot says nothing.
     expect(primary('[data-new-folder-name]').getAttribute('aria-disabled')).toBe('true');
-    expect($('[data-dialog-why]').textContent?.trim()).toBe('Type a name');
+    expect(primary('[data-new-folder-name]').getAttribute('data-tip')).toBe('Type a name');
+    expect(all('[data-dialog-why]')).toEqual([]);
     await type('[data-new-folder-name]', ' beacon ');
     expect($('[data-new-folder-place] [data-folder-hint]').textContent).toContain(
       inFolder(parentFolder(near.path), 'beacon'),
@@ -194,8 +195,9 @@ describe('Clone a repository', () => {
     if (!near) throw new Error('no project');
     const clone = vi.spyOn(gitOps, 'clone').mockResolvedValue(done());
     await openClone(near.id, 'list');
-    // Nothing to clone yet: Clone says what it waits for.
-    expect($('[data-dialog-why]').textContent?.trim()).toBe('Pick a repository');
+    // Nothing to clone yet: Clone says what it waits for in its tooltip.
+    expect(primary('[data-clone-project]').getAttribute('data-tip')).toBe('Pick a repository');
+    expect(all('[data-dialog-why]')).toEqual([]);
     await click('[data-remote-repo="h-personal-github:atlas-dev/atlas-docs"]');
     expect(($('[data-clone-name]') as HTMLInputElement).value).toBe('atlas-docs');
     await until(() => all('[data-clone-into]').length > 0);
@@ -226,7 +228,8 @@ describe('Clone a repository', () => {
     );
     expect($('[data-clone-name]').getAttribute('aria-invalid')).toBe('true');
     expect((primary('[data-clone-place]') as HTMLButtonElement).getAttribute('aria-disabled')).toBe('true');
-    expect($('[data-dialog-why]').textContent?.trim()).toBe('Pick another name');
+    expect(primary('[data-clone-place]').getAttribute('data-tip')).toBe('Pick another name');
+    expect(all('[data-dialog-why]')).toEqual([]);
     await submit('[data-clone-project]');
     expect(create).not.toHaveBeenCalled();
     await click('[data-clone-free]');

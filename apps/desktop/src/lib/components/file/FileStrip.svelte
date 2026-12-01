@@ -2,11 +2,11 @@
   // The one strip under a file's header: what keeps the file from being saved,
   // read or shown as it is, and what can be done about it. It never closes by itself, and nothing is
   // written without a click.
-  import { Button, Strip } from '$lib/components/ui';
+  import { Button, KeysText, Strip } from '$lib/components/ui';
   import { CircleX, Info, TriangleAlert } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { FileMode, TabRef } from '$lib/layout/strip';
-  import { layout } from '$lib/stores';
+  import { keymap, layout } from '$lib/stores';
   import type { Buffer } from '$lib/workspace/editor/buffer';
   import { reveal, revealLabel } from '$lib/workspace/external';
   import { activeLsp } from '$lib/workspace/lsp/active.svelte';
@@ -58,10 +58,11 @@
       server,
     }),
   );
-  let text = $derived.by(() => {
-    if (!strip) return '';
+  /** What its words say besides; the keys they name are caps. */
+  let params = $derived.by(() => {
+    if (!strip) return {};
     const reason = strip.reason ? t(strip.reason, strip.params) : '';
-    return t(strip.text, { ...strip.params, reason });
+    return { ...strip.params, reason };
   });
   let buffer = $derived(doc.buffer as Buffer | null);
 
@@ -143,7 +144,7 @@
     role={strip.tone === null ? 'status' : 'alert'}
     data-file-strip={strip.id}
   >
-    {text}
+    {#if strip}<KeysText message={strip.text} {params} keys={{ save: keymap.caps('save') }} />{/if}
     {#snippet actions()}
       {#each all as action, i (action)}
         <Button

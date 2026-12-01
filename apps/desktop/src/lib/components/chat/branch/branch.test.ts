@@ -100,9 +100,9 @@ describe('lineage dividers', () => {
 });
 
 describe('Fork from here', () => {
-  it('is an item of the bubble’s menu, only where the bubble is given it', () => {
+  it('is an item of the bubble’s menu, with the fork’s mark, only where the bubble is given it', () => {
     expect(bubbleSource).toMatch(
-      /\{#if onFork\}\s*<ContextMenu\.Item onselect=\{onFork\}>\{t\('user\.fork'\)\}/u,
+      /\{#if onFork\}\s*<ContextMenu\.Item icon=\{GitFork\} onselect=\{onFork\}>\{t\('user\.fork'\)\}/u,
     );
     const item = new UserItem('k1', 1, 'try this', [], false);
     expect(show(UserBubble, { item, onFork: () => {} })).toContain('try this');

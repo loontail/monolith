@@ -6,7 +6,7 @@
   // what may be bound and stores it (stores/keymap.svelte.ts). A control that goes away hands the focus
   // on: Reset to Undo, Undo back to Reset, Replace and Cancel to their row's keys.
   import { tick } from 'svelte';
-  import { Button, CardList, Notice, SettingRow } from '$lib/components/ui';
+  import { Button, CardList, KeysText, Notice, SettingRow } from '$lib/components/ui';
   import { Info } from '$lib/components/ui/icons';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { BINDABLE_ACTIONS, type ActionGroup, type BindableId } from '$lib/keys/actions';
@@ -16,6 +16,8 @@
   import SettingsPage from './SettingsPage.svelte';
 
   const t = i18n.t;
+  /** The keys a refusal names ("Needs Ctrl or Alt"), as caps. */
+  const MODIFIERS = { ctrl: ['Ctrl'], alt: ['Alt'] } as const;
   const groups: readonly { id: ActionGroup; label: MessageKey }[] = [
     { id: 'everywhere', label: 'settings.keys.everywhere' },
     { id: 'chat', label: 'settings.keys.inChat' },
@@ -124,12 +126,16 @@
     return action ? t(action.label) : '';
   }
 
-  function detail(id: BindableId): { text: string | undefined; tone: 'muted' | 'attention' | 'error' } {
+  /** What a row says under its name: words, or why its keys were refused, whose keys are caps. */
+  function detail(id: BindableId): {
+    text: string | undefined;
+    why?: MessageKey;
+    tone: 'muted' | 'attention' | 'error';
+  } {
     if (refused?.id === id)
-      return {
-        text: 'by' in refused ? t('settings.keys.usedBy', { action: label(refused.by) }) : t(refused.why),
-        tone: 'attention',
-      };
+      return 'by' in refused
+        ? { text: t('settings.keys.usedBy', { action: label(refused.by) }), tone: 'attention' }
+        : { text: undefined, why: refused.why, tone: 'attention' };
     if (notSaved !== undefined && changed === id)
       return { text: t('settings.state.notSaved', { reason: notSaved }), tone: 'error' };
     return { text: undefined, tone: 'muted' };
@@ -167,9 +173,10 @@
     <CardList label={t(group.label)} density="settings" data-settings-group={group.id}>
       {#each BINDABLE_ACTIONS.filter((action) => action.group === group.id) as action (action.id)}
         {@const said = detail(action.id)}
+        {#snippet why()}{#if said.why}<KeysText message={said.why} keys={MODIFIERS} />{/if}{/snippet}
         <SettingRow
           label={t(action.label)}
-          detail={said.text}
+          detail={said.why ? why : said.text}
           detailTone={said.tone}
           data-setting-row="key-{action.id}"
           data-measure="setting-row"

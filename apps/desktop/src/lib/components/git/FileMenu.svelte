@@ -1,7 +1,27 @@
 <script lang="ts">
-  // The menu of a changed file. Items that do not apply are left out;
+  // The menu of a changed file, each row with its mark. Items that do not apply are left out;
   // it acts on every selected file where that makes sense.
   import { ContextMenu } from '$lib/components/ui';
+  import {
+    ArrowLeft,
+    ArrowRight,
+    ArrowUpRight,
+    Check,
+    Copy,
+    EyeOff,
+    File,
+    FileDiff,
+    FileType,
+    Folder,
+    FolderOpen,
+    GitMerge,
+    History,
+    Minus,
+    Plus,
+    RotateCcw,
+    Stash,
+    Trash2,
+  } from '$lib/components/ui/icons';
   import type { ChangeEntry } from '$lib/git/api';
   import { sourceOf, split } from '$lib/git/changes';
   import {
@@ -53,50 +73,64 @@
 </script>
 
 {#if entry.group === 'conflict'}
-  <ContextMenu.Item onselect={() => openDiff(projectId, repo, entry, where)}>
+  <ContextMenu.Item icon={GitMerge} onselect={() => openDiff(projectId, repo, entry, where)}>
     {t('git.menu.open')}
   </ContextMenu.Item>
-  <ContextMenu.Item onselect={() => void repo.act({ op: 'resolveAll', how: 'current', paths })}>
+  <ContextMenu.Item
+    icon={ArrowLeft}
+    onselect={() => void repo.act({ op: 'resolveAll', how: 'current', paths })}
+  >
     {t('git.menu.takeCurrent')}
   </ContextMenu.Item>
-  <ContextMenu.Item onselect={() => void repo.act({ op: 'resolveAll', how: 'incoming', paths })}>
+  <ContextMenu.Item
+    icon={ArrowRight}
+    onselect={() => void repo.act({ op: 'resolveAll', how: 'incoming', paths })}
+  >
     {t('git.menu.takeIncoming')}
   </ContextMenu.Item>
-  <ContextMenu.Item keys="Space" onselect={() => void repo.act({ op: 'markResolved', paths })}>
+  <ContextMenu.Item icon={Check} keys="Space" onselect={() => void repo.act({ op: 'markResolved', paths })}>
     {t('git.menu.resolved')}
   </ContextMenu.Item>
-  <ContextMenu.Item onselect={() => void repo.act({ op: 'resolveReset', path: entry.path })}>
+  <ContextMenu.Item icon={RotateCcw} onselect={() => void repo.act({ op: 'resolveReset', path: entry.path })}>
     {t('git.menu.startOver')}
   </ContextMenu.Item>
 {:else}
   {#if there && target}
-    <ContextMenu.Item onselect={() => openFile(target)}>{t('git.menu.openFile')}</ContextMenu.Item>
+    <ContextMenu.Item icon={ArrowUpRight} onselect={() => openFile(target)}>
+      {t('git.menu.openFile')}
+    </ContextMenu.Item>
   {/if}
   {#if !entry.folder}
-    <ContextMenu.Item keys="Enter" onselect={() => openDiff(projectId, repo, entry, where)}>
+    <ContextMenu.Item icon={FileDiff} keys="Enter" onselect={() => openDiff(projectId, repo, entry, where)}>
       {t('git.menu.openDiff')}
     </ContextMenu.Item>
   {/if}
   {#if entry.group === 'unstaged'}
-    <ContextMenu.Item keys="Space" onselect={() => repo.stage(paths)}>{t('git.menu.stage')}</ContextMenu.Item>
+    <ContextMenu.Item icon={Plus} keys="Space" onselect={() => repo.stage(paths)}>
+      {t('git.menu.stage')}
+    </ContextMenu.Item>
     {#if repo.detail?.op === null}
-      <ContextMenu.Item onselect={() => repo.stash(null, paths)}>{t('git.menu.stash')}</ContextMenu.Item>
+      <ContextMenu.Item icon={Stash} onselect={() => repo.stash(null, paths)}>
+        {t('git.menu.stash')}
+      </ContextMenu.Item>
     {/if}
     {#if entry.untracked}
       <ContextMenu.Divider />
       <ContextMenu.Sub>
-        <ContextMenu.SubTrigger>{t('git.menu.ignore')}</ContextMenu.SubTrigger>
+        <ContextMenu.SubTrigger icon={EyeOff}>{t('git.menu.ignore')}</ContextMenu.SubTrigger>
         <ContextMenu.SubContent label={t('git.menu.ignore')}>
           {#if !entry.folder}
-            <ContextMenu.Item onselect={() => ignore('file')}>{t('git.menu.ignoreFile')}</ContextMenu.Item>
+            <ContextMenu.Item icon={File} onselect={() => ignore('file')}>
+              {t('git.menu.ignoreFile')}
+            </ContextMenu.Item>
           {/if}
           {#if extension}
-            <ContextMenu.Item onselect={() => ignore('extension')}>
+            <ContextMenu.Item icon={FileType} onselect={() => ignore('extension')}>
               {t('git.menu.ignoreExtension', { extension })}
             </ContextMenu.Item>
           {/if}
           {#if folder}
-            <ContextMenu.Item onselect={() => ignore('folder')}>
+            <ContextMenu.Item icon={Folder} onselect={() => ignore('folder')}>
               {t('git.menu.ignoreFolder')}
             </ContextMenu.Item>
           {/if}
@@ -104,13 +138,14 @@
       </ContextMenu.Sub>
     {/if}
   {:else}
-    <ContextMenu.Item keys="Space" onselect={() => repo.unstage(paths)}>
+    <ContextMenu.Item icon={Minus} keys="Space" onselect={() => repo.unstage(paths)}>
       {t('git.menu.unstage')}
     </ContextMenu.Item>
   {/if}
   {#if !entry.folder && entry.submodule === null && !entry.untracked}
     <ContextMenu.Divider />
     <ContextMenu.Item
+      icon={History}
       onselect={() =>
         there && target ? openHistory(target) : openCentre(projectId, repo, sourceOf(entry), 'history')}
     >
@@ -118,13 +153,19 @@
     </ContextMenu.Item>
   {/if}
   <ContextMenu.Divider />
-  <ContextMenu.Item onselect={() => void copyText(fullPath(repo.view, entry.path))}>
+  <ContextMenu.Item icon={Copy} onselect={() => void copyText(fullPath(repo.view, entry.path))}>
     {t('git.menu.copyPath')}
   </ContextMenu.Item>
-  <ContextMenu.Item onselect={() => void copyText(entry.path)}>{t('git.menu.copyRelative')}</ContextMenu.Item>
+  <ContextMenu.Item icon={Copy} onselect={() => void copyText(entry.path)}>
+    {t('git.menu.copyRelative')}
+  </ContextMenu.Item>
   {#if target && entry.letter !== 'D'}
-    <ContextMenu.Item onselect={() => void showInExplorer(target)}>{t('git.menu.explorer')}</ContextMenu.Item>
+    <ContextMenu.Item icon={FolderOpen} onselect={() => void showInExplorer(target)}>
+      {t('git.menu.explorer')}
+    </ContextMenu.Item>
   {/if}
   <ContextMenu.Divider />
-  <ContextMenu.Item danger keys="Del" onselect={discard}>{t('git.menu.discard')}</ContextMenu.Item>
+  <ContextMenu.Item icon={Trash2} danger keys="Del" onselect={discard}>
+    {t('git.menu.discard')}
+  </ContextMenu.Item>
 {/if}

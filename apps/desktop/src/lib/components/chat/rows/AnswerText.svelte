@@ -3,6 +3,7 @@
   // its own blocks (complete ones once), so a frame only touches the growing tail. A typed
   // `/context` or `/usage` answer shows its structured copy.
   import { ContextMenu } from '$lib/components/ui';
+  import { Copy } from '$lib/components/ui/icons';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import UsageAnswer from '$lib/components/usage/UsageAnswer.svelte';
   import type { TextItem } from '$lib/chat/timeline.svelte';
@@ -35,9 +36,11 @@
       {/snippet}
     </ContextMenu.Trigger>
     <ContextMenu.Content>
-      <ContextMenu.Item onselect={() => void copyText(item.text)}>{t('work.copyAnswer')}</ContextMenu.Item>
+      <ContextMenu.Item icon={Copy} onselect={() => void copyText(item.text)}>
+        {t('work.copyAnswer')}
+      </ContextMenu.Item>
       {#if selected}
-        <ContextMenu.Item onselect={() => void copyText(selected)}>
+        <ContextMenu.Item icon={Copy} onselect={() => void copyText(selected)}>
           {t('work.copySelection')}
         </ContextMenu.Item>
       {/if}

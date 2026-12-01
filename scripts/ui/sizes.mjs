@@ -104,6 +104,8 @@ export const PRIMITIVE_SIZES = {
   'ref-cut': { w: 124, h: 20, radius: 4 },
   status: { w: 14 },
   keys: { h: 20, inner: 'kbd', radius: 4 },
+  // Beside the words of a row, a tooltip or a button.
+  'keys-sm': { h: 18, inner: 'kbd', radius: 4 },
   bar: { w: 110, h: 5, radius: 3 },
   // On a selected ground, thinner, the width of its column.
   'bar-selected': { w: 216, h: 5, radius: 3 },
@@ -136,7 +138,8 @@ export const DRAWN_SIZES = {
   // Round: the radius is capped at half the height and the pixel of tolerance.
   'drawn-stop': { w: 32, h: 32, radius: 17 },
   'drawn-send': { w: 32, h: 32, radius: 17 },
-  'drawn-allow': { w: 154.6, h: 32, text: true },
+  // Its keys as two caps after its words.
+  'drawn-allow': { w: 169.2, h: 32, text: true },
   'drawn-always': { w: 113.3, h: 32, text: true },
   'drawn-deny': { w: 56.3, h: 32, text: true },
   'drawn-branch': { w: 86.6, h: 26, text: true },

@@ -435,16 +435,22 @@ export const scenes = {
       return text.includes("Used by Terminal") || text;
     });
   }),
-  "settings-keys-refused": at("keyboard", "", async (page) => {
+  // Why the keys pressed are refused, the keys it names as caps (settings-keys-modifier).
+  "settings-keys-refused": at("keyboard", "", async (page, { shot }) => {
     await record(page, "search");
     await page.keyboard.press("KeyQ");
     await pause(page, 150);
     await expectThat(page, "a bare key is refused", () => {
-      const text =
-        document.querySelector('[data-setting-row="key-search"]')
-          ?.textContent ?? "";
-      return text.includes("Needs Ctrl or Alt") || text;
+      const row = document.querySelector('[data-setting-row="key-search"]');
+      const text = row?.textContent ?? "";
+      const caps = [...(row?.querySelectorAll('[data-keys-tone="inherit"] kbd') ?? [])];
+      return (
+        (text.includes("Needs Ctrl or Alt") &&
+          caps.map((cap) => cap.textContent).join(" ") === "Ctrl Alt") ||
+        text
+      );
     });
+    await shot("settings-keys-modifier");
     await page.keyboard.press("Control+KeyC");
     await pause(page, 150);
     await expectThat(page, "a kept chord is refused", () => {
@@ -476,7 +482,8 @@ export const scenes = {
     await record(page, "terminal");
     await page.keyboard.press("Control+Alt+KeyS");
     await pause(page, 150);
-    await is("terminal", "Ctrl `");
+    // While Search has them, the keys pressed stand in the row as caps: Replace takes them.
+    await is("terminal", "Ctrl Alt S");
     await page.getByRole("button", { name: "Replace" }).click();
     await pause(page, 150);
     await is("terminal", "Ctrl Alt S");

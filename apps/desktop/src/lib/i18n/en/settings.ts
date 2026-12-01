@@ -83,7 +83,7 @@ export const settings = area(['settings.'], {
   'settings.keys.usedBy': 'Used by {action}',
   'settings.keys.replace': 'Replace',
   'settings.keys.cancel': 'Cancel',
-  'settings.keys.needsModifier': 'Needs Ctrl or Alt',
+  'settings.keys.needsModifier': 'Needs {ctrl} or {alt}',
   'settings.keys.reserved': 'Windows keeps this one',
   // What the keys of a row are called: "Search: Ctrl K".
   'settings.keys.label': '{action}: {keys}',
