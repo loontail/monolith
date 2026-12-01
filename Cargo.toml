@@ -133,6 +133,9 @@ rcgen = { version = "0.14.10", default-features = false, features = ["crypto", "
 # Test-only minisign signatures (Ed25519 over BLAKE2b-512) for the manager's fixture releases.
 ring = "0.17.14"
 blake2 = "0.11.0"
+# Unix system calls the standard library does not offer: pseudo terminals, posix_spawn,
+# waitid, sessions and macOS libproc (the PTY host and the fake CLI's terminal modes).
+libc = "0.2.191"
 # The WebView2 COM interfaces, at the version tauri-runtime-wry 2.12 uses.
 webview2-com = "0.39.1"
 windows = { version = "0.62", features = [

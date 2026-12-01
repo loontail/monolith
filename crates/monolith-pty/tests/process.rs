@@ -1,7 +1,8 @@
 //! The pipe host (`monolith_pty::process`) against the test child: stdin, stdout and stderr
-//! round trips, the explicit environment, the exit code, terminate and the job tree.
+//! round trips, the explicit environment, the exit code, terminate and the job tree (on macOS
+//! the child's session).
 
-#![cfg(windows)]
+#![cfg(any(windows, target_os = "macos"))]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
@@ -186,6 +187,40 @@ fn with_silent_breakaway_only_the_child_ends_with_the_job() {
     let survived = !grand.ended_within(Duration::from_millis(500));
     grand.kill();
     assert!(survived, "a grandchild of a silent-breakaway job died with the job");
+}
+
+/// Only the three pipe ends reach the child, not even a descriptor without close-on-exec,
+/// and it has no terminal to open (as `CREATE_NO_WINDOW` keeps a console away).
+#[cfg(unix)]
+#[test]
+fn only_the_pipes_are_inherited_and_no_terminal() {
+    use std::os::fd::AsRawFd;
+
+    let dir = tempfile::tempdir().unwrap();
+    let leak = std::fs::File::open(child_exe()).unwrap();
+    // SAFETY: clears the close-on-exec flag of a descriptor this test owns.
+    assert_ne!(unsafe { libc::fcntl(leak.as_raw_fd(), libc::F_SETFD, 0) }, -1);
+    let child = PipeChild::spawn(&config(dir.path(), &["fds"])).unwrap();
+    let out = lines(child.take_stdout().unwrap());
+    assert_eq!(out.recv_timeout(TIMEOUT).unwrap(), "FDS none");
+    assert_eq!(child.wait(Some(TIMEOUT)), Some(0));
+    drop(leak);
+
+    let child = PipeChild::spawn(&config(dir.path(), &["tty"])).unwrap();
+    let out = lines(child.take_stdout().unwrap());
+    assert_eq!(out.recv_timeout(TIMEOUT).unwrap(), "TTY ctty=false leader=true fg=false");
+    assert_eq!(child.wait(Some(TIMEOUT)), Some(0));
+}
+
+/// The exit code of a child a signal ended is 128 + the signal, as shells report it.
+#[cfg(unix)]
+#[test]
+fn a_killed_child_reports_the_signal() {
+    let dir = tempfile::tempdir().unwrap();
+    let child = PipeChild::spawn(&config(dir.path(), &["sleep"])).unwrap();
+    assert!(child.end_tree(Duration::from_secs(10)));
+    assert_eq!(child.wait(Some(TIMEOUT)), Some(128 + 9));
+    assert_eq!(child.tree_runs(), Some(false));
 }
 
 #[test]
