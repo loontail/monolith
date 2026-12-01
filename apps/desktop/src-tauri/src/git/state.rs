@@ -483,7 +483,9 @@ mod tests {
     use monolith_core::Paths;
     use monolith_store::CommitOrder;
 
-    use crate::git::tests::{isolated_env, plain_repo, with_others};
+    #[cfg(windows)]
+    use crate::git::tests::with_others;
+    use crate::git::tests::{isolated_env, plain_repo};
 
     fn roots(name: &str) -> RepoRoots {
         let top = PathBuf::from(r"C:\src\atlas");

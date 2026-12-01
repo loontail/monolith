@@ -454,7 +454,6 @@ pub(crate) mod tests {
         SettingsOp::DisableProjectServer { name: name.into(), off: true }
     }
 
-    #[cfg(windows)]
     #[tokio::test]
     async fn a_rule_removed_never_asks_for_trust_again() {
         let s = setup();
@@ -468,7 +467,6 @@ pub(crate) mod tests {
         assert_eq!(std::fs::read_to_string(s.project_file("settings.json")).unwrap(), HOOKS);
     }
 
-    #[cfg(windows)]
     #[tokio::test]
     async fn trust_follows_an_edit_that_is_the_only_change() {
         let s = setup();
@@ -489,7 +487,6 @@ pub(crate) mod tests {
         assert!(!s.trusted());
     }
 
-    #[cfg(windows)]
     #[tokio::test]
     async fn trust_does_not_follow_a_change_beside_it() {
         let s = setup();
@@ -530,7 +527,6 @@ pub(crate) mod tests {
         assert!(!s.trusted());
     }
 
-    #[cfg(windows)]
     #[tokio::test]
     async fn without_a_record_no_edit_makes_one() {
         let s = setup();
@@ -540,7 +536,6 @@ pub(crate) mod tests {
         assert_eq!(trust::status_of(&s.rt, &s.project.id, None, None).unwrap().accepted_at, None);
     }
 
-    #[cfg(windows)]
     #[tokio::test]
     async fn the_file_a_page_means_is_found_or_refused() {
         let s = setup();
@@ -567,7 +562,6 @@ pub(crate) mod tests {
         assert_eq!(run(SettingsPlace::User, ACCOUNT).await.err(), code("signInRunning"));
     }
 
-    #[cfg(windows)]
     #[tokio::test]
     async fn a_local_file_it_makes_is_kept_out_of_git() {
         let s = setup();

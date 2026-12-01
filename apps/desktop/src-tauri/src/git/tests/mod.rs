@@ -147,8 +147,10 @@ impl Launcher for Counting {
 }
 
 /// The app's launcher, told whether another git runs (the other tests' do).
+#[cfg(windows)]
 struct Others(Box<dyn Launcher>, Option<bool>);
 
+#[cfg(windows)]
 impl Launcher for Others {
     fn spawn(&self, spec: &ProcSpec) -> io::Result<Box<dyn Proc>> {
         self.0.spawn(spec)
@@ -159,6 +161,7 @@ impl Launcher for Others {
     }
 }
 
+#[cfg(windows)]
 pub fn with_others(others: Option<bool>) -> Box<dyn Launcher> {
     Box::new(Others(launcher(), others))
 }
@@ -409,9 +412,8 @@ pub fn fixture_with(more: &[(&str, &str)], store: StoreHandle) -> Option<Fixture
     let rt = Runtime::for_tests(&paths, Arc::new(store));
     rt.git.set_git(git);
     let view = Arc::new(GitView::new(crate::workspace::create(&paths, &[])));
-    // What would go to the Recycle Bin goes into a folder of the test.
+    // What would go to the Recycle Bin or the Trash goes into a folder of the test.
     let bin = tmp.path().join("bin");
-    #[cfg(windows)]
     view.ws.use_bin(move |paths| {
         std::fs::create_dir_all(&bin).map_err(|_| monolith_core::workspace::FsErrorCode::Unavailable)?;
         for path in paths {

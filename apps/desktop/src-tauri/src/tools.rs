@@ -1010,7 +1010,6 @@ mod tests {
     const HOOKS: &str = "{\r\n  \"hooks\": {\r\n    \"PreToolUse\": [\r\n      {\r\n        \"matcher\": \"Write\",\r\n        \"hooks\": [\r\n          { \"type\": \"command\", \"command\": \"pwsh -File format.ps1\" },\r\n          { \"type\": \"command\", \"command\": \"pwsh -File check-path.ps1\" }\r\n        ]\r\n      }\r\n    ]\r\n  },\r\n  \"model\": \"opus\"\r\n}\r\n";
 
     /// Accept: a hook off then on leaves the file byte for byte, and the folder's trust follows both.
-    #[cfg(windows)]
     #[tokio::test]
     async fn a_hook_off_and_on_again_is_its_file_as_it_was_and_trust_follows() {
         let s = setup();
@@ -1035,7 +1034,6 @@ mod tests {
     }
 
     /// Accept: the trust dialog comes back after a foreign change beside Monolith's own.
-    #[cfg(windows)]
     #[tokio::test]
     async fn a_foreign_change_beside_an_own_one_asks_for_the_trust_again() {
         let s = setup();
@@ -1051,7 +1049,6 @@ mod tests {
     /// Accept: the trust follows what Claude Code's own commands of Tools change in the folder (a
     /// plugin's switch, a server added to `.mcp.json`) and a skill made, and does not when something
     /// else changed beside it.
-    #[cfg(windows)]
     #[tokio::test]
     async fn trust_follows_a_plugin_a_server_and_a_skill_of_tools_alone() {
         let s = setup();
@@ -1117,7 +1114,6 @@ mod tests {
         assert!(!s.trusted(), "a foreign change beside");
     }
 
-    #[cfg(windows)]
     #[tokio::test]
     async fn a_hook_with_a_key_stays_in_its_file() {
         let s = setup();
@@ -1134,7 +1130,6 @@ mod tests {
         assert_eq!(e.code.as_deref(), Some("hookForm"));
     }
 
-    #[cfg(windows)]
     #[tokio::test]
     async fn a_hook_is_added_edited_in_place_and_moved() {
         let s = setup();
@@ -1185,7 +1180,6 @@ mod tests {
 
     /// A change of a hook the app did not finish is settled at the next read: the handler is in its
     /// file or kept, never in both and never in neither.
-    #[cfg(windows)]
     #[tokio::test]
     async fn a_hook_change_the_app_did_not_finish_is_settled() {
         let s = setup();
@@ -1241,7 +1235,6 @@ mod tests {
 
     /// A project's kept hook is every account's, and goes back into its file before the project is
     /// forgotten.
-    #[cfg(windows)]
     #[tokio::test]
     async fn a_projects_kept_hook_is_every_accounts_and_goes_back_with_the_project() {
         let s = setup();
@@ -1266,7 +1259,6 @@ mod tests {
     }
 
     /// A hook that cannot go back keeps its project.
-    #[cfg(windows)]
     #[tokio::test]
     async fn a_hook_that_cannot_go_back_keeps_its_project() {
         let s = setup();
@@ -1283,7 +1275,6 @@ mod tests {
     }
 
     /// A project that has no `.claude` yet gets one with the skill.
-    #[cfg(windows)]
     #[tokio::test]
     async fn a_skill_is_made_in_a_project_without_a_claude_folder() {
         let s = setup();
@@ -1303,11 +1294,10 @@ mod tests {
 
     fn fake_bin(root: &Path, rel: &[&str]) -> Result<(), monolith_workspace::held::HeldError> {
         SEEN.lock().unwrap().push(rel.join("/"));
-        std::fs::remove_dir_all(root.join(rel.join("\\"))).unwrap();
+        std::fs::remove_dir_all(rel.iter().fold(root.to_path_buf(), |path, part| path.join(part))).unwrap();
         Ok(())
     }
 
-    #[cfg(windows)]
     #[tokio::test]
     async fn a_skill_switch_writes_its_override_and_remove_takes_its_folder() {
         let s = setup();

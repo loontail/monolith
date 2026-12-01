@@ -310,7 +310,6 @@ mod tests {
         );
     }
 
-    #[cfg(windows)]
     impl Setup {
         /// The account's rules of a list, as the page shows them.
         fn rules(&self) -> Vec<(String, u32, String)> {
@@ -351,7 +350,6 @@ mod tests {
 
     const RULES: &str = "{\n  \"permissions\": {\n    \"allow\": [\n      \"a\",\n      \"b\",\n      \"c\",\n      \"d\"\n    ]\n  }\n}\n";
 
-    #[cfg(windows)]
     #[tokio::test]
     async fn a_signed_out_account_without_a_chat_lists_and_removes() {
         let s = setup();
@@ -366,7 +364,6 @@ mod tests {
         assert_eq!(std::fs::read_to_string(s.account_file()).unwrap(), RULES.replace("      \"b\",\n", ""));
     }
 
-    #[cfg(windows)]
     #[tokio::test]
     async fn rules_come_back_between_their_neighbours_in_any_order() {
         for order in [[0, 1, 2], [2, 1, 0], [1, 2, 0], [1, 0, 2], [0, 2, 1], [2, 0, 1]] {
@@ -391,7 +388,6 @@ mod tests {
         }
     }
 
-    #[cfg(windows)]
     #[tokio::test]
     async fn a_changed_file_is_not_written_and_an_undo_still_finds_its_place() {
         let s = setup();
@@ -413,7 +409,6 @@ mod tests {
 
     /// Review finding: Undos clicked close together in one list each wait for the one before, so
     /// none is refused and each comes back between its old neighbours.
-    #[cfg(windows)]
     #[tokio::test]
     async fn undos_close_together_each_find_their_place() {
         let s = setup();
