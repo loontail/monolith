@@ -7,9 +7,9 @@
 // For every entry with an `updates` source it asks the publisher (GitHub `releases/latest`, the
 // npm registry's `latest`, nodejs.org's `index.json`, the Go module proxy's `@latest`) and writes
 // target/lsp-catalog/report.md:
-// the newest version, and for each of the entry's Windows assets the name, URL, exact size and
-// the publisher's own SHA-256 or npm integrity, as TOML to paste into the catalog after
-// review. It never downloads a server: sizes and digests come from the publishers' records
+// the newest version, and for each of the entry's assets (every platform: Windows and macOS) the
+// name, URL, exact size and the publisher's own SHA-256 or npm integrity, with the format and
+// the kept name the catalog has now, as TOML to paste into the catalog after review. It never downloads a server: sizes and digests come from the publishers' records
 // (an npm tarball's size from a one-byte range request). An asset without a published digest
 // is reported as such; its hash needs a reviewed download. A Go server has no asset: `go install`
 // checks its modules against the Go checksum database, so only the version is proposed.
@@ -51,7 +51,7 @@ function inlineField(text, key) {
 
 /**
  * The catalog's entries: `{ id, version, updates: { kind, url, tag } | null, npm: boolean,
- * assets: [{ platform, name, url }] }`.
+ * assets: [{ platform, name, url, format, file }] }`.
  */
 export function parseCatalog(text) {
   const entries = [];
@@ -69,7 +69,7 @@ export function parseCatalog(text) {
       continue;
     }
     if (line === '[[server.asset]]' && entry) {
-      asset = { platform: null, name: null, url: null };
+      asset = { platform: null, name: null, url: null, format: null, file: null };
       entry.assets.push(asset);
       table = 'asset';
       continue;
@@ -90,6 +90,8 @@ export function parseCatalog(text) {
       asset.platform ??= value(line, 'platform');
       asset.name ??= value(line, 'name');
       asset.url ??= value(line, 'url');
+      asset.format ??= value(line, 'format');
+      asset.file ??= value(line, 'file');
     }
   }
   return entries;
@@ -143,19 +145,19 @@ async function size(url) {
 
 async function propose(entry) {
   const u = entry.updates;
-  const windows = entry.assets;
+  const assets = entry.assets;
   if (u.kind === 'githubLatest') {
     const rel = await json(u.url);
     const [prefix, suffix] = (u.tag ?? '{version}').split('{version}');
     const newTag = rel.tag_name;
     const version = newTag.slice(prefix.length, newTag.length - (suffix?.length ?? 0));
     const oldTag = (u.tag ?? '{version}').replace('{version}', entry.version);
-    const assets = windows.map((a) => {
+    const proposed = assets.map((a) => {
       const name = bump(a.name, oldTag, newTag, entry.version, version);
       const found = rel.assets.find((x) => x.name === name);
-      return { platform: a.platform, name, url: found?.browser_download_url, size: found?.size, sha256: found?.digest?.replace(/^sha256:/, '') ?? null };
+      return { ...kept(a), name, url: found?.browser_download_url, size: found?.size, sha256: found?.digest?.replace(/^sha256:/, '') ?? null };
     });
-    return { version, assets };
+    return { version, assets: proposed };
   }
   if (u.kind === 'npmLatest') {
     const rec = await json(u.url);
@@ -168,15 +170,15 @@ async function propose(entry) {
     const lts = index.find((r) => r.lts);
     const version = lts.version.replace(/^v/, '');
     const sums = await text(`https://nodejs.org/dist/${lts.version}/SHASUMS256.txt`);
-    const assets = await Promise.all(
-      windows.map(async (a) => {
+    const proposed = await Promise.all(
+      assets.map(async (a) => {
         const name = bump(a.name, '', '', entry.version, version);
         const url = bump(a.url, '', '', entry.version, version);
         const line = sums.split('\n').find((l) => l.trim().endsWith(`  ${name}`));
-        return { platform: a.platform, name, url, size: await size(url), sha256: line?.split(/\s+/)[0] ?? null };
+        return { ...kept(a), name, url, size: await size(url), sha256: line?.split(/\s+/)[0] ?? null };
       }),
     );
-    return { version, assets };
+    return { version, assets: proposed };
   }
   if (u.kind === 'goProxy') {
     const rec = await json(u.url);
@@ -185,10 +187,17 @@ async function propose(entry) {
   return null;
 }
 
-function toml(asset) {
+/** What a proposal keeps of the catalog's asset: its platform, format and kept name. */
+export function kept(asset) {
+  return { platform: asset.platform, format: asset.format ?? null, file: asset.file ?? null };
+}
+
+export function toml(asset) {
   const lines = [`[[server.asset]]`, `platform = "${asset.platform}"`, `name = "${asset.name}"`, `url = "${asset.url}"`, `size = ${asset.size}`];
   if (asset.sha256) lines.push(`sha256 = "${asset.sha256}"`);
   if (asset.integrity) lines.push(`integrity = "${asset.integrity}"`);
+  if (asset.format) lines.push(`format = "${asset.format}"`);
+  if (asset.file) lines.push(`file = "${asset.file}"`);
   if (!asset.sha256 && !asset.integrity) lines.push('# NO PUBLISHED DIGEST: needs a reviewed download');
   return lines.join('\n');
 }

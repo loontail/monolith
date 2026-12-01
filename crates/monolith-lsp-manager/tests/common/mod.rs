@@ -422,7 +422,48 @@ pub fn serve(fixture: &Fixture, entries: &[&Entry]) {
 /// A manager over `toml` with its store in `dir`.
 pub fn manager(fixture: &Fixture, dir: &Path, toml: &str) -> Manager {
     let catalog = Catalog::parse(toml).unwrap();
-    Manager::new(dir.join("lsp"), catalog, fixture.fetcher())
+    let within = std::sync::Arc::new(Within(dir.to_path_buf()));
+    Manager::new(dir.join("lsp"), catalog, fixture.fetcher()).with_files(within)
+}
+
+/// The file system below the test's own folder, and nothing of the machine's (a Node.js or a Go
+/// where installers put them).
+pub struct Within(pub PathBuf);
+
+impl monolith_lsp_manager::detect::Files for Within {
+    fn is_file(&self, path: &Path) -> bool {
+        path.starts_with(&self.0) && monolith_lsp_manager::detect::RealFiles.is_file(path)
+    }
+    fn dirs(&self, dir: &Path) -> Vec<PathBuf> {
+        if dir.starts_with(&self.0) { monolith_lsp_manager::detect::RealFiles.dirs(dir) } else { Vec::new() }
+    }
+    fn text(&self, path: &Path) -> Option<String> {
+        path.starts_with(&self.0).then(|| monolith_lsp_manager::detect::RealFiles.text(path)).flatten()
+    }
+    fn version(&self, program: &Path) -> Option<String> {
+        program.starts_with(&self.0).then(|| monolith_lsp_manager::detect::RealFiles.version(program)).flatten()
+    }
+    fn is_program(&self, path: &Path) -> bool {
+        path.starts_with(&self.0) && monolith_lsp_manager::detect::RealFiles.is_program(path)
+    }
+    fn real(&self, path: &Path) -> Option<PathBuf> {
+        monolith_lsp_manager::detect::RealFiles.real(path).filter(|real| real.starts_with(&self.0))
+    }
+}
+
+/// A program a test puts on this PC: `bytes` at `path`, executable on Unix.
+pub fn program(path: &Path, bytes: &[u8]) {
+    std::fs::write(path, bytes).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+}
+
+/// `PATH` of these folders.
+pub fn path_of(dirs: &[&Path]) -> String {
+    std::env::join_paths(dirs).unwrap().to_string_lossy().into_owned()
 }
 
 /// Every file under `dir` (relative), for "nothing installed" checks.

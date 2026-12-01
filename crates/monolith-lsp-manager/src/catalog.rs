@@ -147,11 +147,18 @@ pub struct Source {
     pub hosts: Vec<String>,
 }
 
+/// What an asset is built for. Linux has no assets in the catalog yet: a server installed from
+/// assets has no download there ([`Server::available_on`]), and the manager says so
+/// (`ManagerError::NotAvailable`); npm servers and Go's run with a Node.js or a Go found there.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Platform {
     WindowsX64,
     WindowsArm64,
+    MacosArm64,
+    MacosX64,
+    LinuxX64,
+    LinuxArm64,
     /// Platform-independent (npm packages, Java).
     Any,
 }
@@ -159,16 +166,36 @@ pub enum Platform {
 impl Platform {
     /// The platform this build runs on.
     pub fn current() -> Platform {
-        if cfg!(target_arch = "aarch64") { Platform::WindowsArm64 } else { Platform::WindowsX64 }
+        let arm = cfg!(target_arch = "aarch64");
+        if cfg!(windows) {
+            if arm { Platform::WindowsArm64 } else { Platform::WindowsX64 }
+        } else if cfg!(target_os = "macos") {
+            if arm { Platform::MacosArm64 } else { Platform::MacosX64 }
+        } else if arm {
+            Platform::LinuxArm64
+        } else {
+            Platform::LinuxX64
+        }
     }
 
     pub fn as_str(self) -> &'static str {
         match self {
             Platform::WindowsX64 => "windows-x64",
             Platform::WindowsArm64 => "windows-arm64",
+            Platform::MacosArm64 => "macos-arm64",
+            Platform::MacosX64 => "macos-x64",
+            Platform::LinuxX64 => "linux-x64",
+            Platform::LinuxArm64 => "linux-arm64",
             Platform::Any => "any",
         }
     }
+}
+
+/// A program's file name on this system: the catalog names programs without `.exe`, which
+/// Windows adds to a name that has no extension of its own.
+pub fn program_file(name: &str) -> String {
+    let last = name.rsplit('/').next().unwrap_or(name);
+    if cfg!(windows) && !last.contains('.') { format!("{name}.exe") } else { name.to_string() }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -182,6 +209,10 @@ pub enum Format {
     Npm,
     /// The file itself (a program).
     Raw,
+    /// One gzip-compressed program (rust-analyzer's macOS builds).
+    Gz,
+    /// An xz-compressed tar archive, extracted as is.
+    Txz,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -200,6 +231,9 @@ pub struct Asset {
     pub format: Format,
     /// The npm package name (format `npm`).
     pub package: Option<String>,
+    /// The name a `raw` or `gz` program is kept under, where it differs from the asset's own
+    /// (a `gz` one's is its name without `.gz`).
+    pub file: Option<String>,
     /// The publisher's own checks, verified before anything is extracted.
     #[serde(default)]
     pub checks: Vec<Check>,
@@ -209,10 +243,6 @@ pub struct Asset {
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Check {
     /// The release's API record lists the asset with this `digest` (`sha256:<hex>`).
-    /// One gzip-compressed program (rust-analyzer's macOS builds).
-    Gz,
-    /// An xz-compressed tar archive, extracted as is.
-    Txz,
     GithubDigest { api: String },
     /// A checksum file (`<hex>  <name>` lines, or a bare hash) lists the asset's SHA-256.
     Sha256File { url: String },
@@ -231,9 +261,6 @@ pub enum Check {
 pub struct RuntimeNeed {
     /// `node` (Monolith can download it), `java` or `go` (installed only).
     pub id: String,
-    /// The name a `raw` or `gz` program is kept under, where it differs from the asset's own
-    /// (a `gz` one's is its name without `.gz`).
-    pub file: Option<String>,
     /// The lowest version (`engines.node` for npm packages, `go` of a module's `go.mod`).
     pub min: String,
 }
@@ -254,25 +281,48 @@ pub enum Launch {
         #[serde(default)]
         args: Vec<String>,
     },
-    /// Java arguments; `${install}`, `${data}` (a per-folder data directory) and
-    /// `${glob:<relative pattern with one *>}` are replaced.
-    Java { args: Vec<String> },
+    /// Java arguments; `${install}`, `${data}` (a per-folder data directory),
+    /// `${glob:<relative pattern with one *>}` and `${config}` (the entry of `configs` for this
+    /// platform) are replaced.
+    Java {
+        args: Vec<String>,
+        /// A folder of the install per platform (jdtls keeps one configuration per system).
+        #[serde(default)]
+        configs: std::collections::BTreeMap<Platform, String>,
+    },
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Detect {
-    /// Executable names looked up in the absolute `PATH` entries.
+    /// Program names (without `.exe`, [`program_file`]) looked up in the absolute `PATH` entries.
     #[serde(default)]
     pub path: Vec<String>,
-    /// Folders to look in, with `{VAR}` taken from the environment block.
+    /// Folders to look in on Windows, with `{VAR}` taken from the environment block.
     #[serde(default)]
-    pub dirs: Vec<String>,
-    /// rustup's toolchains (`<RUSTUP_HOME or %USERPROFILE%\.rustup>\toolchains\*\bin`).
+    pub windows_dirs: Vec<String>,
+    /// The same on macOS.
+    #[serde(default)]
+    pub macos_dirs: Vec<String>,
+    /// rustup's toolchains (`<RUSTUP_HOME or the user's .rustup>/toolchains/*/bin`).
     #[serde(default)]
     pub rustup: bool,
-    /// A global npm install: `%APPDATA%\npm\node_modules\<package>\<script>`, run by Node.
+    /// A global npm install (`%APPDATA%\npm\node_modules\<package>\<script>` on Windows,
+    /// `<prefix>/lib/node_modules/...` elsewhere), run by Node.
     pub npm_global: Option<NpmGlobal>,
+}
+
+impl Detect {
+    /// The folders this system looks in.
+    pub fn dirs(&self) -> &[String] {
+        if cfg!(windows) {
+            &self.windows_dirs
+        } else if cfg!(target_os = "macos") {
+            &self.macos_dirs
+        } else {
+            &[]
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -557,6 +607,15 @@ impl Catalog {
                 if a.format == Format::Npm && a.package.is_none() {
                     return Err(entry(id, format!("asset {} has no npm package name", a.name)));
                 }
+                if let Some(file) = &a.file {
+                    if !matches!(a.format, Format::Raw | Format::Gz) {
+                        return Err(entry(id, format!("asset {}: only a raw or gz program is renamed", a.name)));
+                    }
+                    if crate::extract::safe_relative(file).ok().as_deref() != Some(file.as_str()) || file.contains('/')
+                    {
+                        return Err(entry(id, format!("asset {}: {file} is not a plain file name", a.name)));
+                    }
+                }
                 if crate::extract::safe_relative(&a.name).is_err() || a.name.contains('/') {
                     return Err(entry(id, format!("asset name {} is not a plain file name", a.name)));
                 }
@@ -605,17 +664,13 @@ impl Catalog {
                         let rel = match l {
                             Launch::Native { program, .. } => Some(program),
                             Launch::Node { script, .. } => Some(script),
-                            Launch::Java { .. } => None,
+                            Launch::Java { configs, .. } => {
+                                if let Some(c) = configs.values().find(|c| crate::extract::safe_relative(c).is_err()) {
+                                    return Err(entry(id, format!("configuration {c} is not a safe relative path")));
+                                }
+                                None
+                            }
                         };
-                if let Some(file) = &a.file {
-                    if !matches!(a.format, Format::Raw | Format::Gz) {
-                        return Err(entry(id, format!("asset {}: only a raw or gz program is renamed", a.name)));
-                    }
-                    if crate::extract::safe_relative(file).ok().as_deref() != Some(file.as_str()) || file.contains('/')
-                    {
-                        return Err(entry(id, format!("asset {}: {file} is not a plain file name", a.name)));
-                    }
-                }
                         if let Some(rel) = rel
                             && crate::extract::safe_relative(rel).is_err()
                         {
