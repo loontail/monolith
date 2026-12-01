@@ -505,10 +505,7 @@ mod tests {
         assert!(is_key(&key_file(&ed_key())));
         let config: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
         let shipped = config["plugins"]["updater"]["pubkey"].as_str().unwrap();
-        if !is_key(shipped) {
-            // The placeholder until the release key is made: a build with it never asks.
-            assert!(shipped.contains("NOT SET"), "{shipped}");
-        }
+        assert!(is_key(shipped), "the release's public key: {shipped}");
         for not in ["", "NOT SET", "dW50cnVzdGVk", &key_file(b"Ed"), &key_file(&[7u8; 42])] {
             assert!(!is_key(not), "{not}");
         }

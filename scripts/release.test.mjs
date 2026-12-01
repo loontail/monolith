@@ -19,6 +19,7 @@ const KEY = Buffer.from(
   `untrusted comment: minisign public key: 0123456789ABCDEF\n${Buffer.concat([Buffer.from('Ed'), Buffer.alloc(40, 7)]).toString('base64')}\n`,
 ).toString('base64');
 const keyed = { ...conf, plugins: { updater: { ...conf.plugins.updater, pubkey: KEY } } };
+const unkeyed = { ...conf, plugins: { updater: { ...conf.plugins.updater, pubkey: 'NOT SET' } } };
 
 describe('the version', () => {
   it('is major.minor of the config and the run number, so every run is newer', () => {
@@ -44,16 +45,16 @@ describe('the build config', () => {
   });
 
   it('refuses a release the apps could never update from, or that cannot sign its packages', () => {
-    assert.throws(() => buildConfig('0.1.57', { conf, env: { TAURI_SIGNING_PRIVATE_KEY: 'k' } }), /placeholder/);
+    assert.throws(() => buildConfig('0.1.57', { conf: unkeyed, env: { TAURI_SIGNING_PRIVATE_KEY: 'k' } }), /placeholder/);
     assert.throws(() => buildConfig('0.1.57', { conf: keyed, env: {} }), /TAURI_SIGNING_PRIVATE_KEY/);
     assert.throws(() => buildConfig('0.1', { conf: keyed, env: { TAURI_SIGNING_PRIVATE_KEY: 'k' } }), /version/);
   });
 
   it('knows a minisign public key from the placeholder', () => {
     assert.ok(isUpdaterKey(KEY));
-    // The shipped config holds the release key, or the placeholder that stands until it is made.
+    // The shipped config holds the release key.
     const shipped = conf.plugins.updater.pubkey;
-    assert.ok(isUpdaterKey(shipped) || shipped.startsWith('NOT SET'), shipped);
+    assert.ok(isUpdaterKey(shipped), shipped);
     for (const not of ['', 'NOT SET', null, Buffer.from('untrusted comment: x\nRWQ=\n').toString('base64')])
       assert.ok(!isUpdaterKey(not), String(not));
   });
