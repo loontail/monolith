@@ -82,6 +82,12 @@ if (fixtures) {
 
 // ---- CDP --------------------------------------------------------------------------------
 
+// Only WebView2 has a CDP port; the macOS (WKWebView) and Linux webviews have none.
+if (process.platform !== 'win32') {
+  console.error('frame-probe: the probe drives the app\'s WebView2 over CDP, which only Windows has; run it on Windows.');
+  process.exit(2);
+}
+
 let port;
 try {
   port = portFrom(option('port'), '--port') ?? DEFAULT_CDP_PORT;

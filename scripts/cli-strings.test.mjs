@@ -3,7 +3,8 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { closing, extract, topLevelKeys } from './cli-strings.mjs';
+import { join } from 'node:path';
+import { closing, defaultExe, extract, topLevelKeys } from './cli-strings.mjs';
 
 const BUNDLE = [
   'junk // Version: 2.1.999',
@@ -44,4 +45,10 @@ test('brackets skip strings, keys are the top level only', () => {
   assert.equal(closing(t, 0), t.length);
   assert.deepEqual(topLevelKeys(t), ['a', 'b', 'd']);
   assert.equal(closing('{(]', 0), -1);
+});
+
+test('the binary is the native installer\'s on each OS', () => {
+  assert.equal(defaultExe('win32', 'H'), join('H', '.local', 'bin', 'claude.exe'));
+  assert.equal(defaultExe('darwin', 'H'), join('H', '.local', 'bin', 'claude'));
+  assert.equal(defaultExe('linux', 'H'), join('H', '.local', 'bin', 'claude'));
 });
