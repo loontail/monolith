@@ -4,7 +4,7 @@
   // the commits that changed it. Preview, Edit, Blame and History open the file in a tab of its own
   // (Blame is its editor with who wrote each line), and the Git tab stays as it was. A file the work
   // tree does not have shows its History here; a commit of it opens in the graph. A file in conflict
-  // shows the conflict view with its own header. What does not apply is left out: the layout of a diff
+  // shows the merge tool with its own header. What does not apply is left out: the layout of a diff
   // that is no text, the file's tabs where there is no file, Blame and History of a submodule. Its
   // folders show themselves in the Files panel, as the file tab's do. A narrower column leaves out the
   // folders first, then shows the diff unified, without the choice, and keeps Edit beside a menu of the
@@ -175,7 +175,7 @@
   // Each view is a chunk of its own, loaded when a file first shows in it (the start loads none). Like
   // the views themselves, a moment without a picture shows nothing. One that could not be loaded says
   // so, and Try again asks for it again.
-  const conflictView = () => import('./ConflictView.svelte');
+  const conflictView = () => import('./merge/MergeTool.svelte');
   const diffView = () => import('./DiffView.svelte');
   let attempt = $state(0);
 </script>
@@ -199,9 +199,9 @@
   {#if source.kind === 'conflict'}
     {#key attempt}
       {#await conflictView()}
-        <LoadingState scale="page" text={t('git.conflict.reading')} />
-      {:then { default: ConflictView }}
-        <ConflictView repoId={repo.id} path={source.path} header {visible} {onclose} onresolved={resolved} />
+        <LoadingState scale="page" text={t('git.merge.reading')} />
+      {:then { default: MergeTool }}
+        <MergeTool repoId={repo.id} path={source.path} header {visible} {onclose} onresolved={resolved} />
       {:catch}
         {@render viewFailed()}
       {/await}

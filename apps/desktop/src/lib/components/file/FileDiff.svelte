@@ -1,8 +1,8 @@
 <script lang="ts">
   // A file's Diff, opened by a row of the Git area or of a chat's changes: the Git area's diff of the
   // file, against the last commit unless the row asked for its side, unified or split as the header
-  // says; a file in conflict shows the conflict view (its pill reads Merge), and what is typed there
-  // waits in a draft of the tab's project until it is marked resolved. Lines are picked on their
+  // says; a file in conflict shows the merge tool (its pill reads Merge), and what is picked and typed
+  // there waits in a draft of the tab's project until it is saved. Lines are picked on their
   // numbers and staged, unstaged or discarded from the bar over them; a double click or Enter opens
   // Edit at the line.
   import { untrack } from 'svelte';
@@ -59,7 +59,7 @@
     if (tab.target) openFile(tab.target, null, { mode: 'edit', line, focus: 'editor' });
   }
 
-  const conflictView = () => import('../git/ConflictView.svelte');
+  const mergeTool = () => import('../git/merge/MergeTool.svelte');
 
   /** Px under which two sides beside each other do not fit: the diff is unified (the header says). */
   const NARROW = 480;
@@ -68,10 +68,10 @@
 </script>
 
 {#if found && (conflicted || asked.kind === 'conflict')}
-  {#await conflictView()}
+  {#await mergeTool()}
     <LoadingState scale="page" text={t('file.diff.reading')} />
-  {:then { default: ConflictView }}
-    <ConflictView
+  {:then { default: MergeTool }}
+    <MergeTool
       repoId={found.repo.id}
       path={found.path}
       project={tab.projectId}

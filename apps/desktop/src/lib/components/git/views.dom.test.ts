@@ -1,6 +1,6 @@
 // The views of one file: a diff's rows, folds, picked lines
-// and their keys, its windowing; a conflict's cards, what they take, and Mark resolved; a file in place of
-// the graph, its pills and its history.
+// and their keys, its windowing; a file in place of the graph, its pills and its history. The merge
+// tool's are merge/merge.dom.test.ts.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -16,10 +16,8 @@ import {
   type GitOp,
   type OpResult,
 } from '$lib/git/api';
-import { runKeeper, useConflictKeeper } from '$lib/git/conflict/kept';
 import {
   change,
-  conflictView,
   fakeGitApi,
   fileDiff,
   ok,
@@ -35,14 +33,12 @@ import { project as testProject } from '$lib/testing';
 import { useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
 import CentreOf from './CentreFile.svelte';
 import HarnessOf from './CentreHarness.svelte';
-import ConflictOf from './ConflictView.svelte';
 import DiffOf from './DiffView.svelte';
 import ImageOf from './ImageDiff.svelte';
 
 /** The views as the page mounts them: by their props. */
 type View = Component<Record<string, unknown>>;
 const DiffView = DiffOf as unknown as View;
-const ConflictView = ConflictOf as unknown as View;
 const ImageView = ImageOf as unknown as View;
 const CentreFile = CentreOf as unknown as View;
 const CentreHarness = HarnessOf as unknown as View;
@@ -117,8 +113,6 @@ async function withApi(over: Partial<GitApi>): Promise<void> {
 
 beforeEach(() => {
   ops = [];
-  // What a conflict view kept in one case is not another's.
-  useConflictKeeper(runKeeper());
 });
 afterEach(async () => {
   await cleanup();
@@ -304,160 +298,6 @@ describe('a diff (2.4, 2.7)', () => {
     expect(await said(fileDiff({ what: 'protected' }))).toContain('This file is never shown here');
     expect(await said(fileDiff({ what: 'empty' }))).toContain('No changes');
     expect(await said(fileDiff({ what: 'empty', from: 'old.rs' }))).toContain('Renamed from old.rs');
-  });
-});
-
-describe('a conflict (2.10)', () => {
-  const TEXT = [
-    'top',
-    '<<<<<<< HEAD',
-    'mine',
-    '=======',
-    'theirs',
-    '>>>>>>> side',
-    'middle',
-    '<<<<<<< HEAD',
-    'one',
-    '=======',
-    'two',
-    '>>>>>>> side',
-    'end',
-    '',
-  ].join('\n');
-  const version = { size: TEXT.length, mtimeMs: 1, tag: 't', sha256: null };
-
-  it('shows each block as a card, takes sides, and resolves with the text and its version', async () => {
-    await withApi({
-      gitConflict: () => ok(conflictView({ path: 'a.rs', text: TEXT, version, markers: true })),
-    });
-    show(ConflictView, { repoId: REPO_ID, path: 'a.rs' });
-    await settle();
-    expect(all('[data-git-conflict-block]')).toHaveLength(2);
-    const resolve = $('[data-git-resolve]');
-    expect(resolve.getAttribute('aria-disabled') ?? resolve.getAttribute('disabled')).not.toBeNull();
-    const take = (block: number, name: string) =>
-      all(`[data-git-conflict-block="${block}"] button`).find((b) => b.textContent?.trim() === name);
-    await click(take(0, 'Take') as HTMLElement);
-    expect(all('[data-git-conflict-block]')).toHaveLength(1);
-    await click(take(0, 'Take both') as HTMLElement);
-    expect(all('[data-git-conflict-block]')).toHaveLength(0);
-    await click($('[data-git-resolve]'));
-    expect(ops).toEqual([
-      {
-        op: 'resolve',
-        path: 'a.rs',
-        how: { kind: 'text', text: 'top\nmine\nmiddle\none\ntwo\nend\n', version },
-      },
-    ]);
-  });
-
-  it('writes the resolved text in the line breaks of the file', async () => {
-    const crlf = TEXT.replaceAll('\n', '\r\n');
-    await withApi({
-      gitConflict: () => ok(conflictView({ path: 'a.rs', text: crlf, version, markers: true })),
-    });
-    show(ConflictView, { repoId: REPO_ID, path: 'a.rs' });
-    await settle();
-    const take = (name: string) =>
-      all('[data-git-conflict-block="0"] button').filter((b) => b.textContent?.trim() === name);
-    await click(take('Take')[1] as HTMLElement);
-    await click(take('Take both')[0] as HTMLElement);
-    await click($('[data-git-resolve]'));
-    expect(ops).toEqual([
-      {
-        op: 'resolve',
-        path: 'a.rs',
-        how: { kind: 'text', text: 'top\r\ntheirs\r\nmiddle\r\none\r\ntwo\r\nend\r\n', version },
-      },
-    ]);
-  });
-
-  it('keeps what was typed while the file is the same, and nothing of it once resolved', async () => {
-    let now = version;
-    await withApi({
-      gitConflict: () => ok(conflictView({ path: 'a.rs', text: TEXT, version: now, markers: true })),
-    });
-    const take = (name: string) =>
-      all('[data-git-conflict-block="0"] button').find((b) => b.textContent?.trim() === name) as HTMLElement;
-    const again = async () => {
-      await cleanup();
-      show(ConflictView, { repoId: REPO_ID, path: 'a.rs' });
-      await settle();
-      return all('[data-git-conflict-block]').length;
-    };
-    show(ConflictView, { repoId: REPO_ID, path: 'a.rs' });
-    await settle();
-    await click(take('Take'));
-    expect(await again(), 'one block is left, as it was typed').toBe(1);
-    // The file changed on disk meanwhile: it shows as it is now.
-    now = { ...version, mtimeMs: 2 };
-    expect(await again()).toBe(2);
-    await click(take('Take'));
-    await click(take('Take both'));
-    await click($('[data-git-resolve]'));
-    expect(ops.map((op) => op.op)).toEqual(['resolve']);
-    expect(await again(), 'resolved: nothing typed comes back').toBe(2);
-  });
-
-  it('offers the two ways out of a file deleted on one side, whose other version is in the work tree', async () => {
-    const left = { label: 'side', exists: false, binary: false, size: 0 };
-    await withApi({
-      gitConflict: () =>
-        ok(
-          conflictView({
-            path: 'docs/a.md',
-            kind: 'deletedByThem',
-            incoming: left,
-            text: '# a\n',
-            version,
-            markers: false,
-          }),
-        ),
-    });
-    show(ConflictView, { repoId: REPO_ID, path: 'docs/a.md' });
-    await settle();
-    expect(document.body.textContent).toContain('a.md was deleted on one side');
-    expect(all('[data-git-resolve]')).toHaveLength(0);
-    expect($('[data-code-editor]').classList.contains('hidden')).toBe(true);
-    const way = (name: string) => all('button').find((b) => b.textContent?.trim() === name) as HTMLElement;
-    expect(way('Delete')).toBeTruthy();
-    await click(way('Keep'));
-    expect(ops).toEqual([{ op: 'resolve', path: 'docs/a.md', how: { kind: 'keep' } }]);
-  });
-
-  it('follows the checkout: Start over shows the markers again, a conflict resolved elsewhere leaves', async () => {
-    const resolvedText = 'top\nmine\nmiddle\none\nend\n';
-    let text = resolvedText;
-    let gone = false;
-    let left = 0;
-    await withApi({
-      gitConflict: () =>
-        gone
-          ? refused('gone')
-          : ok(conflictView({ path: 'a.rs', text, version: { ...version, tag: text }, markers: true })),
-    });
-    show(ConflictView, { repoId: REPO_ID, path: 'a.rs', onresolved: () => left++ });
-    await settle();
-    expect(all('[data-git-conflict-block]')).toHaveLength(0);
-    // The row's Start over wrote the markers back: the next read of the checkout shows them.
-    text = TEXT;
-    git.repo(REPO_ID)?.take(repoDetail());
-    await settle();
-    expect(all('[data-git-conflict-block]')).toHaveLength(2);
-    // The same file read again keeps what the editor holds.
-    await click(
-      all('[data-git-conflict-block="0"] button').find(
-        (b) => b.textContent?.trim() === 'Take',
-      ) as HTMLElement,
-    );
-    git.repo(REPO_ID)?.take(repoDetail());
-    await settle();
-    expect(all('[data-git-conflict-block]')).toHaveLength(1);
-    // Taken from the row's menu: it is in no conflict any more.
-    gone = true;
-    git.repo(REPO_ID)?.take(repoDetail());
-    await settle();
-    expect(left).toBe(1);
   });
 });
 

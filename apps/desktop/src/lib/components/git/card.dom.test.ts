@@ -165,6 +165,7 @@ describe('what is unfinished', () => {
         total: 3,
         subject: 'Commit box keeps the draft',
         conflicts: true,
+        id: null,
       },
     });
     show(OpStatus, { projectId: ATLAS, repo, look: 'card' });

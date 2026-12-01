@@ -12,6 +12,8 @@ import type {
   DiffSource,
   FileDiff,
   HistoryPage,
+  MergePiece,
+  MergeText,
   Picks,
 } from '$lib/git/api';
 import { REFERENCE_TREES } from './referenceFiles';
@@ -222,68 +224,100 @@ const bytes = (b64: string): ArrayBuffer => {
   return out.buffer;
 };
 
-/** The conflict of session.rs in a merge: two blocks, the second with its base. */
-const SESSION_CONFLICT = [
-  '    pub fn resize(&self, cols: u16, rows: u16) {',
-  '<<<<<<< HEAD',
-  '        let (cols, rows) = size_for(cols, rows);',
-  '        self.last_size.store(pack(cols, rows));',
-  '=======',
-  '        let (cols, rows) = clamp_size(cols, rows);',
-  '>>>>>>> task/git-hunks',
-  '        self.pty.resize(cols, rows);',
-  '    }',
-  '',
-  '    pub fn replay(&self) -> Replay {',
-  '<<<<<<< HEAD',
-  '        Replay::sized(&self.ring, self.last_size.load())',
-  '||||||| base',
-  '        Replay::new(&self.ring)',
-  '=======',
-  '        Replay::new(&self.ring).with_size(self.size())',
-  '>>>>>>> task/git-hunks',
-  '    }',
-  '',
-].join('\n');
+/**
+ * A file of the merge in parts: lines both sides have, lines only the incoming side changed (merged
+ * cleanly: the output has `now`, A still `was`), and conflicts of the two.
+ */
+type Part =
+  | { readonly same: readonly string[] }
+  | { readonly was: readonly string[]; readonly now: readonly string[] }
+  | { readonly a: readonly string[]; readonly b: readonly string[] };
 
-/** The other texts of the merge's conflicts: a diff3 block and two plain ones. */
-const LIFECYCLE_CONFLICT = [
-  '/// How long a program may take to end by itself.',
-  '<<<<<<< HEAD',
-  'pub const GRACE: Duration = Duration::from_secs(2);',
-  '=======',
-  'pub const GRACE: Duration = Duration::from_millis(1500);',
-  '>>>>>>> task/git-hunks',
-  '',
-  '#[derive(Clone, Copy, Debug, PartialEq, Eq)]',
-  'pub struct Exit {',
-  '<<<<<<< HEAD',
-  '    pub code: i32,',
-  '=======',
-  '    pub code: u32,',
-  '>>>>>>> task/git-hunks',
-  '    pub forced: bool,',
-  '}',
-  '',
-].join('\n');
-const README_CONFLICT = [
-  '# atlas',
-  '<<<<<<< HEAD',
-  'A runtime for pseudo consoles, with one clamp for every size.',
-  '||||||| base',
-  'A runtime for consoles.',
-  '=======',
-  'A runtime for consoles, and their sizes.',
-  '>>>>>>> task/git-hunks',
-  '',
-].join('\n');
+/** session.rs: three conflicts, and a line that merged from the incoming side. */
+const SESSION_PARTS: readonly Part[] = [
+  { same: ['use std::sync::Arc;', ''] },
+  { was: ['use crate::ring::Ring;'], now: ['use crate::ring::{Ring, Replay};'] },
+  { same: ['', 'impl Session {', '    pub fn resize(&self, cols: u16, rows: u16) {'] },
+  {
+    a: [
+      '        let (cols, rows) = size_for(cols, rows);',
+      '        self.last_size.store(pack(cols, rows));',
+    ],
+    b: ['        let (cols, rows) = clamp_size(cols, rows);'],
+  },
+  { same: ['        self.pty.resize(cols, rows);', '    }', '', '    pub fn replay(&self) -> Replay {'] },
+  {
+    a: ['        Replay::sized(&self.ring, self.last_size.load())'],
+    b: ['        Replay::new(&self.ring).with_size(self.size())'],
+  },
+  { same: ['    }', '', '    pub fn close(&self) {', '        self.pty.kill();'] },
+  {
+    a: ['        self.ring.clear();', '        self.closed.store(true);'],
+    b: ['        self.closed.store(true);', '        self.events.send(Event::Closed);'],
+  },
+  { same: ['    }', '}'] },
+];
+
+/** lifecycle.rs: two conflicts. */
+const LIFECYCLE_PARTS: readonly Part[] = [
+  { same: ['/// How long a program may take to end by itself.'] },
+  {
+    a: ['pub const GRACE: Duration = Duration::from_secs(2);'],
+    b: ['pub const GRACE: Duration = Duration::from_millis(1500);'],
+  },
+  { same: ['', '#[derive(Clone, Copy, Debug, PartialEq, Eq)]', 'pub struct Exit {'] },
+  { a: ['    pub code: i32,'], b: ['    pub code: u32,'] },
+  { same: ['    pub forced: bool,', '}'] },
+];
+
+/** README.md: one conflict. */
+const README_PARTS: readonly Part[] = [
+  { same: ['# atlas', ''] },
+  {
+    a: ['A runtime for pseudo consoles, with one clamp for every size.'],
+    b: ['A runtime for consoles, and their sizes.'],
+  },
+];
 
 /** A file of the merge with markers in it, by its name. */
-const CONFLICTS: Readonly<Record<string, string>> = {
-  'session.rs': SESSION_CONFLICT,
-  'lifecycle.rs': LIFECYCLE_CONFLICT,
-  'README.md': README_CONFLICT,
+const CONFLICTS: Readonly<Record<string, readonly Part[]>> = {
+  'session.rs': SESSION_PARTS,
+  'lifecycle.rs': LIFECYCLE_PARTS,
+  'README.md': README_PARTS,
 };
+
+/** What the merge tool gets of a file in parts, as the core cuts it. */
+function mergeOf(parts: readonly Part[]): MergeText {
+  const a: string[] = [];
+  const b: string[] = [];
+  const pieces: MergePiece[] = [];
+  let clean: string[] = [];
+  const text = (lines: readonly string[]) => lines.map((l) => `${l}\n`).join('');
+  const flush = () => {
+    if (clean.length > 0) pieces.push({ kind: 'clean', text: text(clean) });
+    clean = [];
+  };
+  for (const part of parts) {
+    if ('same' in part) {
+      a.push(...part.same);
+      b.push(...part.same);
+      clean.push(...part.same);
+    } else if ('now' in part) {
+      a.push(...part.was);
+      b.push(...part.now);
+      clean.push(...part.now);
+    } else {
+      flush();
+      const current = { from: a.length, to: a.length + part.a.length };
+      const incoming = { from: b.length, to: b.length + part.b.length };
+      pieces.push({ kind: 'conflict', current, incoming });
+      a.push(...part.a);
+      b.push(...part.b);
+    }
+  }
+  flush();
+  return { current: text(a), incoming: text(b), pieces, rebuilt: false };
+}
 const IMAGE_NAME = /\.(png|jpe?g|gif|webp)$/iu;
 const BINARY_NAME = /\.(png|jpe?g|gif|webp|bin)$/iu;
 
@@ -613,11 +647,13 @@ export class MockFiles {
    * our version in the work tree, without markers, as git leaves it; a picture holds no text.
    */
   conflict(path: string, current: string, incoming: string): ConflictView {
-    const own = CONFLICTS[path.split('/').at(-1) ?? ''] ?? null;
-    const deleted = path.endsWith('.md') && own === null;
+    const parts = CONFLICTS[path.split('/').at(-1) ?? ''] ?? null;
+    const deleted = path.endsWith('.md') && parts === null;
     const picture = IMAGE_NAME.test(path);
     const kept = deleted ? (REFERENCE_TREES.atlas?.[path] ?? `# ${path.split('/').at(-1) ?? path}\n`) : null;
-    const text = picture ? null : (this.#resolved.get(path) ?? own ?? kept);
+    const merge = parts ? mergeOf(parts) : null;
+    // What stands for the work file's text, for its version.
+    const text = picture ? null : (merge?.current ?? kept);
     const writes = this.#writes.get(path) ?? 0;
     return {
       path,
@@ -625,14 +661,20 @@ export class MockFiles {
       current: { label: current, exists: true, binary: picture, size: 120 },
       incoming: { label: incoming, exists: !deleted, binary: picture, size: 140 },
       base: null,
-      text,
+      merge,
+      tooLarge: false,
       version:
         text === null
           ? null
           : { size: text.length, mtimeMs: writes, tag: `${text.length}:${writes}`, sha256: null },
       encoding: text === null ? null : { encoding: 'utf-8', bom: false },
-      markers: text !== null && text.includes('<<<<<<<'),
+      markers: merge !== null,
     };
+  }
+
+  /** The work file of a conflict has its markers: none has been written over them. */
+  marked(path: string): boolean {
+    return CONFLICTS[path.split('/').at(-1) ?? ''] !== undefined && !this.#resolved.has(path);
   }
 
   /** The text a conflict was resolved with. */

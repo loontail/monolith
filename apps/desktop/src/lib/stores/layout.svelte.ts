@@ -144,6 +144,9 @@ export const PANES = {
   compareSplit: { min: 200, max: 800, default: 500 },
   // The old side's share of a split diff in the Git tab, per mille.
   diffSplit: { min: 200, max: 800, default: 500 },
+  // The merge tool's: A's share of the width beside B, and the output's of the height, per mille.
+  mergeSplit: { min: 200, max: 800, default: 500 },
+  mergeOutput: { min: 200, max: 800, default: 450 },
   // Not a width either: the HTML output's share of a notebook's height, per mille.
   notebookHtml: { min: 200, max: 800, default: 450 },
   // The chat's share of the content beside a page, per mille; its own is CHAT_SHARE's.

@@ -1,5 +1,5 @@
-// Conflict markers in a file's text: where each block is, what its
-// sides hold, and the text with one side, the other or both taken. Git writes three layouts: `merge`
+// Conflict markers in a file's text: where each block is and what its
+// sides hold; the merge tool asks whether its output still has any. Git writes three layouts: `merge`
 // (current, `=======`, incoming), `diff3` and `zdiff3` (with the base after `|||||||`). A block ends at
 // the closing marker of its own length, so the longer markers of a nested conflict are its text. Pure.
 
@@ -24,8 +24,6 @@ export interface MarkerBlock {
   readonly baseLabel: string | null;
   readonly incomingLabel: string;
 }
-
-export type Take = 'current' | 'incoming' | 'both';
 
 /** A marker line: `size` times `ch`, then the end of the line or a space and a label. */
 function marker(line: string, ch: string): { size: number; label: string } | null {
@@ -106,43 +104,6 @@ export function splitLines(text: string): { lines: string[]; breaks: string[] } 
   lines.push(text.slice(at));
   breaks.push('');
   return { lines, breaks };
-}
-
-/** The lines that take a block's place. */
-export function taken(block: MarkerBlock, how: Take): Span[] {
-  if (how === 'current') return [block.current];
-  if (how === 'incoming') return [block.incoming];
-  return [block.current, block.incoming];
-}
-
-/** The text with one block replaced by the side or sides taken; its line breaks are kept. */
-export function take(text: string, block: MarkerBlock, how: Take): string {
-  const { lines, breaks } = splitLines(text);
-  const out: string[] = [];
-  const line = (i: number) => (lines[i] ?? '') + (breaks[i] ?? '');
-  for (let i = 0; i < block.start; i++) out.push(line(i));
-  const kept: number[] = taken(block, how).flatMap((s) =>
-    Array.from({ length: s.to - s.from }, (_, k) => s.from + k),
-  );
-  // Where the block was the file's end, so is what takes its place.
-  const last = breaks[block.end] === '';
-  kept.forEach((i, k) => {
-    const end = last && k === kept.length - 1;
-    out.push(end ? (lines[i] ?? '') : (lines[i] ?? '') + (breaks[i] || eolOf(breaks)));
-  });
-  for (let i = block.end + 1; i < lines.length; i++) out.push(line(i));
-  return out.join('');
-}
-
-/** The line break most lines of a text end with. */
-export function eolOf(breaks: readonly string[]): string {
-  let crlf = 0;
-  let lf = 0;
-  for (const b of breaks) {
-    if (b === '\r\n') crlf++;
-    else if (b === '\n') lf++;
-  }
-  return crlf > lf ? '\r\n' : '\n';
 }
 
 /** Markers are left in a text. */

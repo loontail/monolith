@@ -9,7 +9,7 @@ use super::*;
 use crate::git::state::set_options;
 use crate::git::views::{
     BlobSide, ChangeEntry, ChangeGroup, CommitView, ConflictKind, DiffLineKind, DiffSource, DiffWhat, FileDiff,
-    GraphChunk, GraphEnd, HeadKind, InProgress, RefsView, TipKind, UndoOff,
+    GraphChunk, GraphEnd, HeadKind, InProgress, LineSpan, MergePiece, RefsView, SideNames, TipKind, UndoOff,
 };
 
 impl Fixture {
@@ -231,6 +231,8 @@ fn what_is_unfinished_and_the_message_that_waits() {
     let c = entry(&d, "f.txt", ChangeGroup::Conflict);
     assert_eq!((c.letter.as_str(), c.conflict), ("!", Some(ConflictKind::BothChanged)));
     assert!(d.brief.conflicts);
+    assert_eq!(d.marked, ["f.txt"]);
+    assert_eq!(d.sides, Some(SideNames { current: "main".into(), incoming: "side".into() }));
 
     let v = read::conflict(&f.rt, &f.view, &id, "f.txt").unwrap();
     assert_eq!(
@@ -238,14 +240,29 @@ fn what_is_unfinished_and_the_message_that_waits() {
         (ConflictKind::BothChanged, "main", "side")
     );
     assert!(v.markers && v.base.is_some() && v.current.exists && !v.incoming.binary);
-    assert!(v.text.as_deref().is_some_and(|t| t.contains("<<<<<<<") && t.contains("SIDE")));
+    // The merge tool's sides and pieces: what merged, the one conflict, as A and B have it.
+    let m = v.merge.clone().expect("text on both sides");
+    assert_eq!((m.current.as_str(), m.incoming.as_str(), m.rebuilt), ("a\nMAIN\nc\n", "a\nSIDE\nc\n", false));
+    let one = LineSpan { from: 1, to: 2 };
+    assert_eq!(
+        m.pieces,
+        [
+            MergePiece::Clean { text: "a\n".into() },
+            MergePiece::Conflict { current: one, incoming: one },
+            MergePiece::Clean { text: "c\n".into() },
+        ]
+    );
+    assert!(!v.too_large);
     assert_eq!(v.encoding.as_ref().map(|e| (e.encoding.as_str(), e.bom)), Some(("UTF-8", false)));
     assert!(v.version.is_some_and(|v| v.sha256.is_some()));
     let d = f.diff(&id, &DiffSource::Conflict { path: "f.txt".into() });
     assert!(texts(&d, DiffLineKind::Add).contains(&"SIDE"));
     // Resolved by hand: the markers are gone, the conflict is still the index's.
     f.write("f.txt", "a\nBOTH\nc\n");
-    assert!(!read::conflict(&f.rt, &f.view, &id, "f.txt").unwrap().markers);
+    let v = read::conflict(&f.rt, &f.view, &id, "f.txt").unwrap();
+    let all = [MergePiece::Clean { text: "a\nBOTH\nc\n".into() }];
+    assert!(!v.markers && v.merge.is_some_and(|m| m.pieces == all));
+    assert!(f.detail(&id).marked.is_empty(), "Mark resolved is offered");
     f.git(&f.repo, &["add", "f.txt"]);
     assert_eq!(code(read::conflict(&f.rt, &f.view, &id, "f.txt")).as_deref(), Some("gone"));
     f.git(&f.repo, &["merge", "--abort"]);
@@ -256,7 +273,9 @@ fn what_is_unfinished_and_the_message_that_waits() {
     let Some(InProgress::Rebase { branch, onto, conflicts, .. }) = &d.op else { panic!("{:?}", d.op) };
     assert_eq!((branch.as_str(), onto.as_str(), *conflicts), ("main", "side", true));
     let v = read::conflict(&f.rt, &f.view, &id, "f.txt").unwrap();
-    assert_eq!((v.current.label.as_str(), v.incoming.label.as_str()), ("side", "\u{201c}main change\u{201d}"));
+    let stopped = f.git(&f.repo, &["rev-parse", "--short=7", "REBASE_HEAD"]);
+    assert_eq!((v.current.label.as_str(), v.incoming.label.as_str()), ("side", stopped.trim()));
+    assert_eq!(d.sides, Some(SideNames { current: "side".into(), incoming: stopped.trim().into() }));
     f.git(&f.repo, &["rebase", "--abort"]);
 
     // The user's template, unless it is in a place the guard denies.
