@@ -10,8 +10,8 @@ import { EditorState, Text } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { join, sep } from 'node:path';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { FileVersion, TextMeta } from '$lib/ipc/bindings';
 import type { TabTarget } from '$lib/layout/strip';
 import { applyPlan, type EditHost, planEdit } from './edits';
@@ -34,7 +34,8 @@ import type { CodeAction, Hover, WorkspaceEdit } from './protocol';
 import { LspServer } from './server.svelte';
 import { FakeLspPort, fakeLspExe, until } from './testkit';
 import { parseMarkdown } from '$lib/markdown';
-import { fileUri, uriKey, uriPath } from './uri';
+import { useOs } from '$lib/platform';
+import { fileUri, uriKey, uriPath, within } from './uri';
 
 const exe = fakeLspExe();
 const suite = exe ? describe : describe.skip;
@@ -42,6 +43,12 @@ const suite = exe ? describe : describe.skip;
 if (!exe && process.env.CI) throw new Error('fake-lsp is not built (cargo build -p fake-lsp).');
 if (!exe)
   console.warn('fake-lsp is not built (cargo build -p fake-lsp): the LSP end-to-end tests are skipped.');
+
+// A real process on this machine's files: the paths are the host's.
+beforeAll(() =>
+  useOs(process.platform === 'win32' ? 'windows' : process.platform === 'darwin' ? 'macos' : 'linux'),
+);
+afterAll(() => useOs(null));
 
 const MAIN = 'fn main() {   \n    let bad = helper();\n    // TODO tidy\n}';
 const LIB = 'pub fn helper() -> u32 {\n    7\n}\n';
@@ -127,8 +134,11 @@ function diskHost(w: () => World): EditHost {
     resolve: async (uri) => {
       // The guard: only files inside the folder resolve.
       const path = uriPath(uri);
-      if (!path || !path.toLowerCase().startsWith(`${dir.toLowerCase()}\\`)) return null;
-      const rel = path.slice(dir.length + 1).replaceAll('\\', '/');
+      if (!path || path === dir || !within(dir, path)) return null;
+      const rel = path
+        .slice(dir.length + 1)
+        .split(sep)
+        .join('/');
       const target: TabTarget = { scope: { kind: 'project', id: 'p1' }, base: dir, path: rel };
       return { target, rootId: 'r1', display: rel };
     },
@@ -270,7 +280,7 @@ suite('fake-lsp end to end', () => {
     });
     const files = w.problems.forProject('p1');
     expect(files).toHaveLength(1);
-    expect(files[0]?.display).toBe('src\\main.rs');
+    expect(files[0]?.display).toBe(join('src', 'main.rs'));
     expect(files[0]?.items.map((i) => [i.severity, i.line, i.code])).toEqual([
       [1, 2, 'no-bad'],
       [2, 3, null],

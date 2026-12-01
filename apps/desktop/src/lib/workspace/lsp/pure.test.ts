@@ -1,14 +1,15 @@
 import { EditorState, Text } from '@codemirror/state';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { FileVersion, TextMeta } from '$lib/ipc/bindings';
 import type { TabTarget } from '$lib/layout/strip';
+import { useOs } from '$lib/platform';
 import { applyPlan, bufferChanges, type EditHost, type Resolved, planEdit } from './edits';
 import { clientPhrases, placesOf } from './features';
 import { servedLanguage } from './languages';
 import { displayOf, itemOf, ProblemsStore } from './problems.svelte';
 import { applyTextEdits, lineStarts, offsetAt, ResponseError } from './protocol';
 import { serverRequests, UNSOLICITED } from './requests';
-import { fileUri, joinWin, uriKey, uriPath, within } from './uri';
+import { fileUri, joinPath, uriKey, uriPath, within } from './uri';
 
 describe('file URIs', () => {
   it('writes and reads Windows paths', () => {
@@ -26,7 +27,7 @@ describe('file URIs', () => {
     );
     expect(new Set(keys).size).toBe(1);
     expect(uriKey('untitled:x')).toBe('untitled:x');
-    expect(joinWin('C:\\proj', 'src/main.rs')).toBe('C:\\proj\\src\\main.rs');
+    expect(joinPath('C:\\proj', 'src/main.rs')).toBe('C:\\proj\\src\\main.rs');
     expect(within('C:\\proj', 'c:\\PROJ\\x')).toBe(true);
     expect(within('C:\\proj', 'C:\\project2\\x')).toBe(false);
   });
@@ -407,5 +408,31 @@ describe('what lsp-client says itself', () => {
     expect(state.phrase('Formatting request failed')).toBe('Format failed');
     expect(state.phrase('Signature request failed')).toBe('Signature help failed');
     expect(state.phrase('close')).toBe('Close');
+  });
+});
+
+describe('file URIs on macOS and Linux', () => {
+  afterEach(() => useOs(null));
+
+  it('are the absolute path, encoded, and come back as it', () => {
+    useOs('macos');
+    expect(fileUri('/Users/u/my proj/src/main.rs')).toBe('file:///Users/u/my%20proj/src/main.rs');
+    expect(uriPath('file:///Users/u/my%20proj/src/main.rs')).toBe('/Users/u/my proj/src/main.rs');
+    // A backslash is a character of a name there.
+    expect(uriPath(fileUri('/tmp/a\\b.rs'))).toBe('/tmp/a\\b.rs');
+    expect(uriPath('file://server/share/x')).toBeNull();
+    expect(uriPath('file://localhost/tmp/x')).toBe('/tmp/x');
+  });
+
+  it('compare without case on macOS and with it on Linux', () => {
+    useOs('macos');
+    expect(uriKey('file:///Users/U/Proj/')).toBe(uriKey('file:///users/u/proj'));
+    expect(within('/Users/u/proj', '/users/U/PROJ/src/x.rs')).toBe(true);
+    expect(within('/Users/u/proj', '/Users/u/project2/x')).toBe(false);
+    expect(joinPath('/Users/u/proj/', 'src/main.rs')).toBe('/Users/u/proj/src/main.rs');
+    useOs('linux');
+    expect(uriKey('file:///home/U/x')).not.toBe(uriKey('file:///home/u/x'));
+    expect(within('/home/u/proj', '/home/u/PROJ/x')).toBe(false);
+    expect(within('/', '/etc/x')).toBe(true);
   });
 });

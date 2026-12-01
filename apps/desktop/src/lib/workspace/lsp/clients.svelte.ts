@@ -40,7 +40,7 @@ import type { ApplyWorkspaceEditResult, CodeAction, TextEdit, WorkspaceEdit } fr
 import { LspServer } from './server.svelte';
 import { languageSettings } from './settings.svelte';
 import { lspUi } from './ui.svelte';
-import { fileUri, joinWin, uriKey, uriPath, within } from './uri';
+import { fileUri, joinPath, uriKey, uriPath, within } from './uri';
 
 /** What a folder's language server is doing for the editor. */
 export type FolderState =
@@ -611,7 +611,7 @@ export class LspClients {
           : null;
       },
       buffer: (target) => {
-        const b = bufferAt(joinWin(target.base, target.path));
+        const b = bufferAt(joinPath(target.base, target.path));
         return b ? editBuffer(b) : null;
       },
       syncedVersion: (uri) => server.workspace.versionOf(uri),
@@ -684,7 +684,7 @@ export class LspClients {
     });
     const want = uriKey(uri);
     for (let i = 0; i < 100; i++) {
-      const b = open?.view ? open : bufferAt(joinWin(r.target.base, r.target.path));
+      const b = open?.view ? open : bufferAt(joinPath(r.target.base, r.target.path));
       if (b?.view && uriKey(fileUri(b.doc.path)) === want) return b.view;
       await new Promise((res) => setTimeout(res, 50));
     }
