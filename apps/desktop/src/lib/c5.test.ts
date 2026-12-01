@@ -16,7 +16,7 @@ import { lineOf } from '$lib/chat/failure';
 import { splitTurns, turnRows, type LineData, type ViewRow } from '$lib/chat/turns';
 import { ChatTimeline, type ToolItem } from '$lib/chat/timeline.svelte';
 import { i18n } from '$lib/i18n/index.svelte';
-import ToolWindow from '$lib/components/chat/rows/ToolWindow.svelte';
+import CallStep from '$lib/components/chat/rows/CallStep.svelte';
 import TurnLineRow from '$lib/components/chat/rows/TurnLineRow.svelte';
 
 /** Words that would offer another account or an account action. */
@@ -139,7 +139,7 @@ describe('hard constraint 5: lines offer no account', () => {
     expect(html).not.toContain('rate_limit');
   });
 
-  it('a denied call’s window offers no account', () => {
+  it('a denied call’s step, opened, offers no account', () => {
     const t = new ChatTimeline((run) => run());
     t.apply(
       events(
@@ -153,8 +153,15 @@ describe('hard constraint 5: lines offer no account', () => {
       ),
     );
     const item = t.get('d') as ToolItem;
-    const html = render(ToolWindow, {
-      props: { step: { kind: 'call', key: 'd', item }, cwd: null, open: true, onToggle: () => {} },
+    const html = render(CallStep, {
+      props: {
+        step: { kind: 'call', key: 'd', item },
+        first: true,
+        last: true,
+        cwd: null,
+        open: true,
+        onToggle: () => {},
+      },
     }).body;
     expect(html).toContain('Denied by Auto mode');
     expect(html).not.toMatch(ACCOUNT_ACTIONS);
@@ -163,7 +170,7 @@ describe('hard constraint 5: lines offer no account', () => {
 
 /** The limit, error, refusal, denial and note components. A change that adds one lists it here. */
 const SCANNED =
-  /\/(chat\/rows\/(TurnLineRow|ToolWindow|RecordRow|ChatDivider|LiveLine|SpentLine)|chat\/dock\/(ChatDock|ComposerBar|ComposerNotice|ContextMeter|GoalLine|QueueList|RefusalNotice|TodoLine)|chat\/(ChatComposer|StopDialog)|composer\/(PromptBox|ModelMenu|PermissionMenu)|ChatView|context\/(ContextHome|SizePage|SkillsPage|LoadedPage|LogPage|ServerDetail|SignInInline)|usage\/UsageAnswer|agents\/[A-Za-z]+|inbox\/InboxView|shell\/(AppShell|ChatRow|FilePicker|FirstSteps|HeaderBar|Notices|PanelButtons|PlusMenu|ProblemStrip|ProjectItems|ProjectSwitch|RightPanel|SearchDialog|SearchList|SideBar|SideList|SwitchList|Tab|TabStrip|TitleBar))\.svelte$/u;
+  /\/(chat\/rows\/(TurnLineRow|CallStep|StepBody|WorkLine|RecordRow|ChatDivider)|chat\/dock\/(ChatDock|ComposerBar|ComposerNotice|ContextMeter|GoalLine|QueueList|RefusalNotice|TodoLine)|chat\/(ChatComposer|StopDialog)|composer\/(PromptBox|ModelMenu|PermissionMenu)|ChatView|context\/(ContextHome|SizePage|SkillsPage|LoadedPage|LogPage|ServerDetail|SignInInline)|usage\/UsageAnswer|agents\/[A-Za-z]+|inbox\/InboxView|shell\/(AppShell|ChatRow|FilePicker|FirstSteps|HeaderBar|Notices|PanelButtons|PlusMenu|ProblemStrip|ProjectItems|ProjectSwitch|RightPanel|SearchDialog|SearchList|SideBar|SideList|SwitchList|Tab|TabStrip|TitleBar))\.svelte$/u;
 /** What would offer an account: a picker, the account menu or sign-in flows, a fork entry. */
 const ACCOUNT_IMPORTS =
   /import[^;]*(AccountMenu|AccountPicker|AccountChip|AccountSelect|ProfilePicker|components\/accounts\/|forkAndFocus)[^;]*;/u;

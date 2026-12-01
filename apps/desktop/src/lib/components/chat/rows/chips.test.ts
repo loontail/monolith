@@ -1,7 +1,7 @@
-// The sources of windows, as markup (rendered on the server): a server's window is named after the
-// server and says the server's source; a skill's says where the skill comes from; an agent's where
-// the agent comes from. Sources come from what the chat received (init, `mcp_status`, a context
-// breakdown); one nothing reported is left out.
+// The sources of steps, as markup (rendered on the server): a server's step names the server, its
+// tooltip the server's source; a skill's says where the skill comes from; an agent's names its kind,
+// its tooltip where the agent comes from. Sources come from what the chat received (init,
+// `mcp_status`, a context breakdown); one nothing reported is left out.
 
 import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
@@ -14,7 +14,7 @@ import type { SessionEvent } from '$lib/runtime/types';
 import { emptyInit } from '$lib/stores/sessionParts';
 import { LiveSession } from '$lib/stores/sessions.svelte';
 import { ROW_SOURCES, sessionSources, type RowSources } from './sources';
-import ToolWindow from './ToolWindow.svelte';
+import CallStep from './CallStep.svelte';
 
 let seq = 0;
 const ev = (kind: string, payload: Record<string, Value>): SessionEvent => ({
@@ -89,55 +89,76 @@ function agent(agentType: string): SubagentItem {
 }
 
 const noop = () => {};
+/** What a step names beside its target: the server or the kind of agent. */
 const said = (html: string): string =>
-  /data-window-source[^>]*>([\s\S]*?)<\/span>/u
+  /data-step-source[^>]*>([\s\S]*?)<\/span>/u
     .exec(html)?.[1]
     ?.replace(/<[^>]+>/gu, '')
     .trim() ?? '';
-const win = (tool: ToolItem, s: RowSources | null = sources()) =>
-  render(ToolWindow, {
-    props: { step: { kind: 'call', key: tool.key, item: tool }, cwd: null, open: false, onToggle: noop },
+/** The tooltip of the step's row: its whole target, then where its server or agent comes from. */
+const tip = (html: string): string => {
+  const row = /<button[^>]*data-step-toggle[^>]*>/u.exec(html)?.[0] ?? '';
+  return /data-tip="([^"]*)"/u.exec(row)?.[1] ?? '';
+};
+const from = (html: string): string => tip(html).split('\n').at(-1) ?? '';
+const step = (tool: ToolItem, s: RowSources | null = sources()) =>
+  render(CallStep, {
+    props: {
+      step: { kind: 'call', key: tool.key, item: tool },
+      first: true,
+      last: true,
+      cwd: null,
+      onToggle: noop,
+    },
     context: context(s),
   }).body;
-const agentWin = (item: SubagentItem, s: RowSources | null = sources()) =>
-  render(ToolWindow, {
-    props: { step: { kind: 'agent', key: item.key, item }, cwd: null, open: false, onToggle: noop },
+const agentStep = (item: SubagentItem, s: RowSources | null = sources()) =>
+  render(CallStep, {
+    props: {
+      step: { kind: 'agent', key: item.key, item },
+      first: true,
+      last: true,
+      cwd: null,
+      onToggle: noop,
+    },
     context: context(s),
   }).body;
 
-describe('a server’s window is named after it, and says its source', () => {
+describe('a server’s step names the server, and its tooltip the server’s source', () => {
   it('a plugin server by its own name, a project server and an account connector by their sources', () => {
-    const plugin = win(call('mcp__plugin_issue-kit_tracker__search', 'mcp', {}, 'plugin:issue-kit:tracker'));
-    expect(plugin).toContain('data-tool-window="mcp"');
-    expect(said(plugin)).toBe('Plugin issue-kit');
-    expect(said(win(call('mcp__issue-tracker__comment', 'mcp', {}, 'issue-tracker')))).toBe(
-      'This project (shared)',
-    );
-    expect(said(win(call('mcp__claude_ai_Calendar__agenda', 'mcp', {}, 'claude.ai Calendar')))).toBe(
-      'Account connector',
-    );
+    const plugin = step(call('mcp__plugin_issue-kit_tracker__search', 'mcp', {}, 'plugin:issue-kit:tracker'));
+    expect(plugin).toContain('data-step="mcp"');
+    expect(said(plugin)).toBe('tracker');
+    expect(from(plugin)).toBe('Plugin issue-kit');
+    const project = step(call('mcp__issue-tracker__comment', 'mcp', {}, 'issue-tracker'));
+    expect([said(project), from(project)]).toEqual(['issue-tracker', 'This project (shared)']);
+    const account = step(call('mcp__claude_ai_Calendar__agenda', 'mcp', {}, 'claude.ai Calendar'));
+    expect([said(account), from(account)]).toEqual(['claude.ai Calendar', 'Account connector']);
   });
 
   it('a server no report names keeps its name only; outside a chat view too', () => {
-    expect(win(call('mcp__docs__lookup', 'mcp', {}, 'docs'))).not.toContain('data-window-source');
-    expect(win(call('mcp__tracker__create_issue', 'mcp', {}), null)).not.toContain('data-window-source');
+    const docs = step(call('mcp__docs__lookup', 'mcp', {}, 'docs'));
+    expect([said(docs), tip(docs)]).toEqual(['docs', 'mcp__docs__lookup']);
+    expect(said(step(call('mcp__tracker__create_issue', 'mcp', {}), null))).toBe('tracker');
   });
 });
 
-describe('a skill’s window says where the skill comes from', () => {
+describe('a skill’s step says where the skill comes from', () => {
   it('a plugin’s skill, the account’s and one a breakdown reported; none guessed', () => {
-    expect(win(call('Skill', 'skill', { skill: 'issue-kit:triage-plus' }))).toContain('(issue-kit)');
-    expect(win(call('Skill', 'skill', { skill: 'anthropic-skills:pdf' }))).toContain('(your account)');
-    expect(win(call('Skill', 'skill', { skill: 'review' }))).not.toContain('(');
+    expect(step(call('Skill', 'skill', { skill: 'issue-kit:triage-plus' }))).toContain('(issue-kit)');
+    expect(step(call('Skill', 'skill', { skill: 'anthropic-skills:pdf' }))).toContain('(your account)');
+    expect(step(call('Skill', 'skill', { skill: 'review' }))).not.toContain('(');
   });
 });
 
-describe('an agent’s window says where the agent comes from', () => {
+describe('an agent’s step names its kind, and its tooltip where the agent comes from', () => {
   it('a plugin’s agent by its name, a breakdown’s by its source, any other as built-in', () => {
-    expect(said(agentWin(agent('issue-kit:triager'), sources(null)))).toBe('Plugin issue-kit');
-    expect(said(agentWin(agent('reviewer')))).toBe('This project');
-    expect(said(agentWin(agent('Explore')))).toBe('Built-in');
-    expect(agentWin(agent('Explore'), sources(null))).not.toContain('data-window-source');
+    const plugin = agentStep(agent('issue-kit:triager'), sources(null));
+    expect([said(plugin), from(plugin)]).toEqual(['triager', 'Plugin issue-kit']);
+    expect(from(agentStep(agent('reviewer')))).toBe('This project');
+    const explore = agentStep(agent('Explore'));
+    expect([said(explore), from(explore)]).toEqual(['Explore', 'Built-in']);
+    expect(agentStep(agent('Explore'), sources(null))).not.toContain('Built-in');
   });
 });
 

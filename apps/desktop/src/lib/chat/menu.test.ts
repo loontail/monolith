@@ -177,7 +177,7 @@ describe('what a chat opens', () => {
     const callers = Object.entries(CHAT_UI)
       .filter(([, text]) => /(links|linkDialog)\.request\(/u.test(text))
       .map(([file]) => file.split('/').pop());
-    for (const name of ['Inlines.svelte', 'ToolWindow.svelte', 'ResourceLinks.svelte'])
+    for (const name of ['Inlines.svelte', 'StepBody.svelte', 'ResourceLinks.svelte'])
       expect(callers).toContain(name);
   });
 

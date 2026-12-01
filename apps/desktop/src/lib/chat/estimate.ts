@@ -1,20 +1,25 @@
 // The height a row of the transcript is assumed to have before it was measured. Cheap: it is asked
-// once for every row of a long chat, so a window's guess reads what its result says of itself (the
-// lines a Read showed, the first lines of an output), never the whole of it.
+// once for every row of a long chat, so an opened step's guess reads what its result says of itself
+// (the lines a Read showed, the last lines of an output), never the whole of it.
 
 import { readFacts } from './cards';
-import { PREVIEW_LINES, TERMINAL_LINES, windowKind } from './windows';
-import { SPACE_PX, type ViewRow, type WindowStep } from './turns';
+import { bodyKind, PREVIEW_LINES, TERMINAL_LINES } from './bodies';
+import type { Step } from './steps';
+import { SPACE_PX, type ViewRow } from './turns';
 
-/** Characters a line of the column holds, and of a message. */
+/** Characters a line of the column holds, of a message, and of a text on the line of work. */
 const LINE = 100;
 const BUBBLE_LINE = 74;
+const STEP_LINE = 96;
 const LINE_PX = 20.25;
-/** A message's line under it (its time, tokens and actions). */
+/** A message's line under it (its time, tokens and actions), and under a text on the line of work. */
 const FOOT_PX = 29;
-/** A window's frame: its title bar, its status row and their borders. */
-const BAR_PX = 35;
-const STATUS_PX = 31;
+const STEP_FOOT_PX = 24;
+/** A row of work, its line or a step, with the pixel between steps. */
+const WORK_PX = 26;
+const STEP_PX = 31;
+/** An opened step's body: its frame and the air around it, and a line of code in it. */
+const BODY_PX = 10;
 const CODE_PX = 20;
 
 const lines = (text: string, width: number): number => {
@@ -36,37 +41,35 @@ export function estimateRow(row: ViewRow): number {
   return SPACE_PX[row.space] + height(row);
 }
 
-function windowHeight(step: WindowStep, open: boolean): number {
-  if (open) return 420;
-  if (step.kind === 'denial') return BAR_PX + STATUS_PX;
-  if (step.kind === 'agent') return BAR_PX + 74 + STATUS_PX;
-  if (step.kind === 'page') return BAR_PX + 96 + STATUS_PX;
+/** An opened step's body. */
+function bodyHeight(step: Step, whole: boolean): number {
+  if (whole) return 420;
+  if (step.kind === 'denial') return BODY_PX + 40;
+  if (step.kind === 'agent') return BODY_PX + 74;
+  if (step.kind === 'page') return BODY_PX + 96;
   const item = step.item;
   const result = item.result?.text ?? item.error ?? '';
   const body = (n: number, cap: number) =>
     n === 0 ? 0 : Math.min(n, cap) * CODE_PX + 12 + (n > cap ? 28 : 0);
-  switch (windowKind(step)) {
+  switch (bodyKind(step)) {
     case 'read': {
       const facts = readFacts(item.result?.structured);
-      return BAR_PX + body(facts?.lines ?? firstLines(result, PREVIEW_LINES), PREVIEW_LINES) + STATUS_PX;
+      return BODY_PX + body(facts?.lines ?? firstLines(result, PREVIEW_LINES), PREVIEW_LINES);
     }
     case 'edit':
     case 'write':
-      return BAR_PX + 8 * CODE_PX + 12 + STATUS_PX;
+      return BODY_PX + 8 * CODE_PX + 12;
     case 'terminal':
       return (
-        BAR_PX +
-        30 +
-        body(item.phase === 'running' ? 0 : firstLines(result, TERMINAL_LINES), TERMINAL_LINES) +
-        STATUS_PX
+        BODY_PX + body(item.phase === 'running' ? 0 : firstLines(result, TERMINAL_LINES), TERMINAL_LINES)
       );
     case 'search':
     case 'files':
-      return BAR_PX + body(firstLines(result, PREVIEW_LINES), PREVIEW_LINES) * 1.2 + STATUS_PX;
+      return BODY_PX + body(firstLines(result, PREVIEW_LINES), PREVIEW_LINES) * 1.2;
     case 'plan':
-      return BAR_PX + 120;
+      return BODY_PX + 120;
     default:
-      return BAR_PX + body(firstLines(result, 4), 4) + STATUS_PX;
+      return BODY_PX + body(firstLines(result, 4), 4);
   }
 }
 
@@ -79,12 +82,16 @@ function height(row: ViewRow): number {
       );
     case 'injected':
       return 19 + lines(row.item.text, LINE) * LINE_PX;
+    case 'work':
+      return WORK_PX;
     case 'thought':
-      return 22 + (row.item.readable ? lines(row.item.text, LINE) * LINE_PX : 0) + FOOT_PX;
+      return row.item.readable ? 6 + lines(row.item.text, STEP_LINE) * LINE_PX + STEP_FOOT_PX : STEP_PX;
+    case 'note':
+      return 6 + lines(row.item.text, STEP_LINE) * LINE_PX + STEP_FOOT_PX;
+    case 'step':
+      return STEP_PX + (row.open ? bodyHeight(row.step, row.whole) : 0);
     case 'text':
       return (row.item.report ? 240 : lines(row.item.text, LINE) * LINE_PX) + FOOT_PX;
-    case 'tool':
-      return windowHeight(row.step, row.open);
     case 'record':
       return row.record.kind === 'question' ? row.record.rows.length * 62 : 26;
     case 'line':

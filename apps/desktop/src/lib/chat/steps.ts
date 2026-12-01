@@ -1,29 +1,26 @@
-// The steps of a stretch of work: its calls and thinking in order,
-// with reads and searches in a row, and edits in a row, as one step. What each says (its word, what
-// it acted on, what came of it) is here; the rows draw it (components/chat/rows/StepRow.svelte). An
-// agent's view in the Agents panel draws its own steps with the same rows (agents/feed.ts).
+// The steps of a turn's work: each call, page, agent or denied call stands on the work's line as a
+// row of its own (components/chat/rows/CallStep.svelte), in the chat and on an agent's page in the
+// Agents panel (agents/feed.ts). What each says is here: its word, what it acted on, what came of
+// it in a word, its mark, its time and the file it names.
 
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { CardEntry } from '$lib/stores/cards.svelte';
 import { patchOf, readFacts } from './cards';
-import { formatTook } from './format';
-import type { DenialItem, SubagentItem, ThinkingItem, ToolItem } from './timeline.svelte';
+import type { ChatItem, DenialItem, SubagentItem, ThinkingItem, ToolItem } from './timeline.svelte';
 import { editCounts, editPath } from './edits';
-import { fetchTarget, groupKind, toolView, verbKey, type ToolView } from './tools';
+import { fetchTarget, relativePath, toolView, verbKey, type ToolView } from './tools';
 
 export type T = (key: MessageKey, params?: Params) => string;
 
 export type WorkItem = ThinkingItem | ToolItem | SubagentItem | DenialItem;
 
 export type Step =
-  | { kind: 'thought'; key: string; item: ThinkingItem }
   | { kind: 'call'; key: string; item: ToolItem }
   /** A page: the agent that fetched it. */
   | { kind: 'page'; key: string; item: SubagentItem }
   | { kind: 'agent'; key: string; item: SubagentItem }
   /** A call that was denied before it had an item of its own. */
-  | { kind: 'denial'; key: string; item: DenialItem }
-  | { kind: 'group'; key: string; group: 'explore' | 'edit'; items: readonly ToolItem[] };
+  | { kind: 'denial'; key: string; item: DenialItem };
 
 /** An agent that fetches a page for the model is a page, not an agent. */
 export function isPage(item: SubagentItem): boolean {
@@ -40,7 +37,7 @@ export function isQuiet(item: WorkItem): boolean {
   return item.kind === 'tool' && (item.toolKind === 'todo' || item.toolKind === 'checklist');
 }
 
-/** Thinking worth a message: it can be read, it runs, it took its time, or the CLI counted it. */
+/** Thinking worth a place on the line: it can be read, it runs, it took its time, or the CLI counted it. */
 export function isThought(item: ThinkingItem): boolean {
   return (
     item.readable ||
@@ -50,86 +47,23 @@ export function isThought(item: ThinkingItem): boolean {
   );
 }
 
-/** A call that stands alone says something its group would hide. */
-function groupOf(item: WorkItem): 'explore' | 'edit' | null {
-  if (item.kind !== 'tool' || item.provisional || item.waiting || item.denial) return null;
-  return groupKind(item.toolKind);
-}
-
-export function stepsOf(items: readonly WorkItem[]): Step[] {
-  const steps: Step[] = [];
-  for (let i = 0; i < items.length; i++) {
-    const item = items[i] as WorkItem;
-    if (item.kind === 'thinking') {
-      if (isThought(item)) steps.push({ kind: 'thought', key: item.key, item });
-      continue;
-    }
-    if (item.kind === 'denial') {
-      steps.push({ kind: 'denial', key: item.key, item });
-      continue;
-    }
-    if (item.kind === 'subagent') {
-      steps.push({ kind: isPage(item) ? 'page' : 'agent', key: item.key, item });
-      continue;
-    }
-    const group = groupOf(item);
-    const run = [item];
-    while (group && i + 1 < items.length) {
-      const next = items[i + 1] as WorkItem;
-      // Thinking nobody can read does not part two reads.
-      if (next.kind === 'thinking' && !isThought(next)) {
-        i++;
-        continue;
-      }
-      if (next.kind !== 'tool' || groupOf(next) !== group) break;
-      run.push(next);
-      i++;
-    }
-    steps.push(
-      group && run.length > 1
-        ? { kind: 'group', key: `group:${item.key}`, group, items: run }
-        : { kind: 'call', key: item.key, item },
-    );
+/** The step a call, a page, an agent or a denial is; null for what is none (a call a card answers). */
+export function stepOf(item: ChatItem): Step | null {
+  switch (item.kind) {
+    case 'tool':
+      return isAsked(item) ? null : { kind: 'call', key: item.key, item };
+    case 'subagent':
+      return { kind: isPage(item) ? 'page' : 'agent', key: item.key, item };
+    case 'denial':
+      return { kind: 'denial', key: item.key, item };
+    default:
+      return null;
   }
-  return steps;
-}
-
-/** The keys of the items a step stands for. */
-export function stepKeys(step: Step): string[] {
-  return step.kind === 'group' ? step.items.map((i) => i.key) : [step.item.key];
 }
 
 /** When a call began to run: when its card was answered, if it waited for one. */
 function ranFrom(item: ToolItem): number {
   return item.ranFrom ?? item.startedAt;
-}
-
-/** When it began (a call that waited for the user's answer: when it began to run). */
-export function stepStart(step: Step): number | null {
-  if (step.kind === 'group') {
-    const first = step.items[0];
-    return first ? ranFrom(first) : null;
-  }
-  if (step.kind === 'call') return ranFrom(step.item);
-  return step.kind === 'denial' ? null : step.item.startedAt;
-}
-
-/** What opens under it: its details, its calls, or the Agents panel. */
-export function stepOpens(step: Step): 'details' | 'calls' | 'agent' | null {
-  switch (step.kind) {
-    case 'thought':
-      return step.item.readable ? 'details' : null;
-    case 'group':
-      return 'calls';
-    case 'agent':
-      return 'agent';
-    case 'denial':
-      return step.item.denial.reason || step.item.denial.message ? 'details' : null;
-    case 'call':
-      return step.item.provisional ? null : 'details';
-    default:
-      return 'details';
-  }
 }
 
 /** The view of a call, as the verbs read it. */
@@ -162,13 +96,6 @@ export function stepWords(step: Step, t: T, cwd: string | null): StepWords {
     title,
   });
   switch (step.kind) {
-    case 'thought': {
-      // "Thought for 6s": the time is the thought's whole fact, said with it.
-      const took = formatTook(stepTook(step));
-      return took && !step.item.streaming
-        ? { word: t('work.thoughtFor', { time: took }), target: '', title: '' }
-        : say(verbKey('think', step.item.streaming));
-    }
     case 'page': {
       const page = fetchTarget(step.item.input);
       return say(
@@ -178,61 +105,39 @@ export function stepWords(step: Step, t: T, cwd: string | null): StepWords {
       );
     }
     case 'agent':
-      return say(verbKey('agent', false), step.item.description || step.item.agentType);
+      return say('work.agent', step.item.description || step.item.agentType);
     case 'denial':
       return say(verbKey('use', false), step.item.toolName);
-    case 'group': {
-      const running = step.items.some((i) => i.phase === 'running');
-      return say(verbKey(step.group, running), groupSays(step.group, step.items, t));
-    }
     case 'call': {
-      const view = callView(step.item, cwd);
+      const item = step.item;
+      const view = callView(item, cwd);
       // Its input still streams: what it will act on is not known.
-      return say(view.verb, step.item.provisional ? '' : view.target, view.title);
+      if (item.provisional) return say(view.verb, '', view.title);
+      // A file by its path in the chat's folder.
+      const file = ['read', 'edit', 'write'].includes(item.toolKind) ? editPath(item) : null;
+      return say(view.verb, file ? relativePath(file, cwd) : view.target, file ?? view.title);
     }
   }
 }
 
-/** "4 files, 2 searches", "3 files". */
-function groupSays(group: 'explore' | 'edit', items: readonly ToolItem[], t: T): string {
-  const part = (n: number, one: MessageKey, many: MessageKey) =>
-    n > 0 ? t(n === 1 ? one : many, { count: n }) : null;
-  if (group === 'edit') {
-    const files = new Set(items.map((i) => (editPath(i) ?? i.key).replace(/\\/gu, '/').toLowerCase()));
-    return t(files.size === 1 ? 'tool.group.files.one' : 'tool.group.files', { count: files.size });
-  }
-  const reads = items.filter((i) => i.toolKind === 'read').length;
-  return [
-    part(reads, 'tool.group.files.one', 'tool.group.files'),
-    part(items.length - reads, 'tool.group.searches.one', 'tool.group.searches'),
-  ]
-    .filter((p) => p !== null)
-    .join(', ');
-}
-
-/** The lines an edit, or several, added and removed. */
+/** The lines an edit added and removed. */
 export function stepCounts(step: Step): { added: number; removed: number } | null {
-  const edits =
-    step.kind === 'group' && step.group === 'edit'
-      ? step.items
-      : step.kind === 'call' && (step.item.toolKind === 'edit' || step.item.toolKind === 'write')
-        ? [step.item]
-        : [];
-  const sum = { added: 0, removed: 0 };
-  for (const edit of edits) {
-    const counts = editCounts(edit);
-    sum.added += counts.added;
-    sum.removed += counts.removed;
-  }
-  return sum.added + sum.removed > 0 ? sum : null;
+  if (step.kind !== 'call' || (step.item.toolKind !== 'edit' && step.item.toolKind !== 'write')) return null;
+  const counts = editCounts(step.item);
+  return counts.added + counts.removed > 0 ? counts : null;
 }
 
-/** "12-40": the lines a read showed, when it was not all of them. */
-function readLines(item: ToolItem): string | null {
+/** "212 lines", "Lines 84–95 of 212": the lines a read showed. */
+function readLines(item: ToolItem, t: T): string | null {
   const facts = readFacts(item.result?.structured);
-  if (facts?.type !== 'text' || facts.start === null || !facts.lines) return null;
-  if (facts.start <= 1 && (facts.total === null || facts.lines >= facts.total)) return null;
-  return `${facts.start}-${facts.start + facts.lines - 1}`;
+  if (facts?.type !== 'text' || !facts.lines) return null;
+  const start = facts.start ?? 1;
+  if (start <= 1 && (facts.total === null || facts.lines >= facts.total))
+    return t(facts.lines === 1 ? 'work.lines.one' : 'work.lines', { count: facts.lines });
+  const to = start + facts.lines - 1;
+  return facts.total === null
+    ? t('work.readLines', { from: start, to })
+    : t('work.readLinesOf', { from: start, to, total: facts.total });
 }
 
 /** The exit code a failed command names. */
@@ -243,14 +148,10 @@ export function exitCode(item: ToolItem): number | null {
 }
 
 /**
- * How long a finished thought or call took, ms; null where it is not known or it still runs. A call's
- * time is its own: the wait for the user's answer is not in it.
+ * How long a finished call took, ms; null where it is not known or it still runs. Its time is its
+ * own: the wait for the user's answer is not in it.
  */
 export function stepTook(step: Step): number | null {
-  if (step.kind === 'thought') {
-    const { startedAt, endedAt } = step.item;
-    return endedAt === null ? null : Math.max(0, endedAt - startedAt);
-  }
   if (step.kind !== 'call' || step.item.denial || step.item.phase === 'running') return null;
   const { durationMs, startedAt } = step.item;
   return durationMs === null ? null : Math.max(0, startedAt + durationMs - ranFrom(step.item));
@@ -262,37 +163,28 @@ export function stepTook(step: Step): number | null {
  * waited counts from the answer.
  */
 export function stepSince(step: Step): number | null {
-  const runs = (item: ToolItem) => item.phase === 'running' && !item.provisional && !item.waiting;
   switch (step.kind) {
-    case 'thought':
-      return step.item.streaming ? step.item.startedAt : null;
-    case 'group': {
-      const first = step.items[0];
-      return first && step.items.some(runs) ? ranFrom(first) : null;
-    }
     case 'denial':
       return null;
-    case 'call':
-      return runs(step.item) ? ranFrom(step.item) : null;
+    case 'call': {
+      const item = step.item;
+      return item.phase === 'running' && !item.provisional && !item.waiting ? ranFrom(item) : null;
+    }
     default:
       return step.item.phase === 'running' ? step.item.startedAt : null;
   }
 }
 
-/** What came of it, in a word: lines, files, results, an exit code (a thought's time is its word). */
+/** What came of it, in a word: the lines a read showed, files, results. */
 export function stepFacts(step: Step, t: T, cwd: string | null): string[] {
   if (step.kind !== 'call' || step.item.denial) return [];
   const item = step.item;
   if (item.toolKind === 'read') {
-    const lines = readLines(item);
+    const lines = readLines(item, t);
     return lines ? [lines] : [];
   }
-  const out: string[] = [];
   const note = callView(item, cwd).note;
-  if (note) out.push(t(note.key, { count: note.count ?? 0, name: note.name ?? '' }));
-  const code = exitCode(item);
-  if (code !== null) out.push(t('work.exit', { code }));
-  return out;
+  return note ? [t(note.key, { count: note.count ?? 0, name: note.name ?? '' })] : [];
 }
 
 export type StepMark = 'working' | 'waits' | 'failed' | 'denied' | 'stopped' | null;
@@ -319,11 +211,6 @@ export function stepMark(step: Step, entry?: CardEntry): StepMark {
   switch (step.kind) {
     case 'denial':
       return 'denied';
-    case 'thought':
-      return step.item.streaming ? 'working' : null;
-    case 'group':
-      if (step.items.some((i) => i.phase === 'running')) return 'working';
-      return step.items.some((i) => i.phase === 'failed') ? 'failed' : null;
     case 'page':
     case 'agent':
       if (step.item.phase === 'running') return 'working';

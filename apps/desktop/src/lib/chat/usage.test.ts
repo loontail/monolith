@@ -7,7 +7,7 @@ import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import type { Value } from '$lib/ipc/client';
 import type { SessionEvent } from '$lib/runtime/types';
-import SpentLine from '$lib/components/chat/rows/SpentLine.svelte';
+import WorkLine from '$lib/components/chat/rows/WorkLine.svelte';
 import AnswerText from '$lib/components/chat/rows/AnswerText.svelte';
 import UsageAnswer from '$lib/components/usage/UsageAnswer.svelte';
 import ContextMeter from '$lib/components/chat/dock/ContextMeter.svelte';
@@ -265,15 +265,33 @@ describe('plan limits are the account’s', () => {
 
 describe('the time and tokens of a finished turn', () => {
   const none = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, thinking: 0 };
-  const line = (spent: Spent) => render(SpentLine, { props: { spent } }).body;
+  const line = (spent: Spent) =>
+    render(WorkLine, {
+      props: {
+        work: {
+          id: 'work:u:0',
+          members: [],
+          open: false,
+          opens: false,
+          auto: false,
+          spent,
+          live: null,
+          failed: 0,
+          denied: 0,
+        },
+        cwd: null,
+        onToggle: () => {},
+      },
+    }).body;
 
-  it('stand at its end as one number of tokens; no cost, no breakdown, and no setting for one', () => {
+  it('stand in its line of work as one number of tokens; no cost, no breakdown, and no setting for one', () => {
     const html = line({
       durationMs: 94_200,
       usage: { ...none, output: 6_000, input: 4_000, cacheWrite: 38_000 },
     });
-    expect(html).toContain('data-turn-spent');
-    expect(html).toContain('Turn 1m 34s · 6,000 tokens');
+    expect(html).toContain('data-work-facts');
+    expect(html).toContain('Worked');
+    expect(html).toContain('1m 34s · 6,000 tokens');
     expect(html).not.toContain('$');
     expect(html).not.toContain('data-tip');
     expect('showCostEstimate' in settings).toBe(false);

@@ -2,9 +2,9 @@
   // The line under a message, at its left: its own facts (a thought's time and token estimate, an
   // answer's tokens and time), then Copy, and Fork under an answer that can be forked from. Copy and
   // Fork show under the pointer, and while a key is on them; under the chat's last message they always
-  // stand. At the right a turn's end says what the turn took. A long chat draws many of these lines
-  // as it scrolls: the buttons are made once the pointer or the keys first come to their message
-  // (`data-message-group`), and stand from then on.
+  // stand. Under a text on the line of opened work it sits closer (`compact`). A long chat draws many
+  // of these lines as it scrolls: the buttons are made once the pointer or the keys first come to
+  // their message (`data-message-group`), and stand from then on.
   import { CopyButton, IconButton } from '$lib/components/ui';
   import { GitFork } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -21,11 +21,11 @@
     onFork?: () => void;
     /** The chat's last message: its actions stand without the pointer. */
     always?: boolean;
-    /** What the turn took, at the right. */
-    turn?: string;
+    /** Under a text on the line of opened work: closer under it. */
+    compact?: boolean;
   }
 
-  let { meta, live = false, copy, copyLabel, onFork, always = false, turn = '' }: Props = $props();
+  let { meta, live = false, copy, copyLabel, onFork, always = false, compact = false }: Props = $props();
   const t = i18n.t;
   let acts = $derived(!live && (copy !== undefined || onFork !== undefined));
   let armed = $state(false);
@@ -45,9 +45,12 @@
   }
 </script>
 
-{#if meta || acts || turn}
+{#if meta || acts}
   <div
-    class="mt-[3px] flex min-h-[26px] items-center gap-0.5 text-label whitespace-nowrap text-faint tabular-nums"
+    class={cn(
+      'flex items-center gap-0.5 text-label whitespace-nowrap text-faint tabular-nums',
+      compact ? 'min-h-6' : 'mt-[3px] min-h-[26px]',
+    )}
     data-message-foot
     {@attach arm}
   >
@@ -72,6 +75,5 @@
         {/if}
       </span>
     {/if}
-    {#if turn}<span class="ml-auto pl-3 text-muted" data-turn-spent>{turn}</span>{/if}
   </div>
 {/if}

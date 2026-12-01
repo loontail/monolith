@@ -1,27 +1,26 @@
-// One agent's own transcript, as its view in the Agents panel draws it with the chat's messages
-// (components/chat/rows/): each thought a message, each call, agent or page it started and each
-// denial a window, each text an answer, in the order they came. The view shows them newest first.
-// The CLI sends a subagent's messages whole, never streamed: a thought has no time of its own, and
-// one without text (thinking summaries off) only says that it thought, once where several follow.
-// The text that is its report is the newest message, its answer. Pure: the view draws it, nothing
-// here writes anything.
+// One agent's own work, as its view in the Agents panel draws it with the chat's steps
+// (components/chat/rows/): each thought, each call, agent or page it started, each denial and each
+// text it said between them stands on one line, in the order they came; the view shows them newest
+// first, all of them open, each step opening in place. The CLI sends a subagent's messages whole,
+// never streamed: a thought has no time of its own, and one without text (thinking summaries off)
+// only says that it thought, once where several follow. The text that is its report is its answer,
+// above the line. Pure: the view draws it, nothing here writes anything.
 
-import { isAsked } from '$lib/chat/steps';
+import { stepOf, type Step } from '$lib/chat/steps';
 import type { ChatItem, TextItem, ThinkingItem } from '$lib/chat/timeline.svelte';
-import { windowStep, type WindowStep } from '$lib/chat/turns';
 
-/** The feed shows its newest so many messages, then "Show N older messages". */
+/** The feed shows its newest so many entries, then "Show N older". */
 export const FEED_MAX = 100;
 
 export type FeedEntry =
   | { kind: 'thought'; key: string; item: ThinkingItem }
   | { kind: 'text'; key: string; item: TextItem }
-  | { kind: 'window'; key: string; step: WindowStep };
+  | { kind: 'step'; key: string; step: Step };
 
 export interface AgentFeed {
-  /** Oldest first. */
+  /** What stands on its line, oldest first; its answer is not among them. */
   entries: FeedEntry[];
-  /** Its own text that is its report, the last of the entries; null when none is. */
+  /** Its own text that is its report, which came last; null when none is. */
   answer: TextItem | null;
 }
 
@@ -45,10 +44,9 @@ export function agentFeed(items: readonly ChatItem[], report: string | null): Ag
       case 'tool':
       case 'subagent':
       case 'denial': {
-        // Its card's answer stands in the chat.
-        if (item.kind === 'tool' && isAsked(item)) break;
-        const step = windowStep(item);
-        if (step) entries.push({ kind: 'window', key: item.key, step });
+        // A call a card answers stands in the chat.
+        const step = stepOf(item);
+        if (step) entries.push({ kind: 'step', key: item.key, step });
         break;
       }
       case 'text':
@@ -64,6 +62,7 @@ export function agentFeed(items: readonly ChatItem[], report: string | null): Ag
   const last = entries.at(-1);
   const answer =
     report !== null && last?.kind === 'text' && flat(last.item.text) === flat(report) ? last.item : null;
+  if (answer) entries.pop();
   return { entries, answer };
 }
 
@@ -71,7 +70,7 @@ export function agentFeed(items: readonly ChatItem[], report: string | null): Ag
 export function feedRuns(entries: readonly FeedEntry[]): boolean {
   return entries.some((e) => {
     if (e.kind === 'thought') return e.item.streaming;
-    if (e.kind !== 'window' || e.step.kind === 'denial') return false;
+    if (e.kind !== 'step' || e.step.kind === 'denial') return false;
     return e.step.item.phase === 'running';
   });
 }

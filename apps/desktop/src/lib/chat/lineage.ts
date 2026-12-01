@@ -52,7 +52,7 @@ export function lineageRows(
     for (const row of rows) {
       const own = { ...row, key: `parent:${link.sessionId}:${row.key}`, space: spaceIn(out, row) };
       out.push(
-        own.kind === 'line' || own.kind === 'thought'
+        own.kind === 'line'
           ? { ...own, last: false }
           : own.kind === 'text'
             ? { ...own, last: false, end: null }

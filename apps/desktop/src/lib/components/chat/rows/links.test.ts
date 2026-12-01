@@ -15,7 +15,7 @@ import CodeSpan from '../../markdown/CodeSpan.svelte';
 import PathLink from '../PathLink.svelte';
 import PathsHarness from '../PathsHarness.svelte';
 import type { ChatPaths } from '../paths';
-import ToolWindow from './ToolWindow.svelte';
+import CallStep from './CallStep.svelte';
 import OutputText from './cards/OutputText.svelte';
 
 const root = {
@@ -76,7 +76,7 @@ describe('paths in a chat', () => {
     expect(html(PathLink, { path: '\\\\srv\\s\\a.rs' })).not.toContain('data-path-link');
   });
 
-  it('a Read’s window opens its file; outside the roots it does not', () => {
+  it('a Read’s step opens its file; outside the roots it does not', () => {
     const tool = new ToolItem(
       't1',
       'Read',
@@ -101,14 +101,15 @@ describe('paths in a chat', () => {
       }),
     };
     const step = (item: ToolItem) =>
-      html(ToolWindow, {
+      html(CallStep, {
         step: { kind: 'call', key: item.key, item },
+        first: true,
+        last: true,
         cwd: 'C:\\src\\app',
-        open: false,
         onToggle: () => {},
       });
-    // Its window's title bar opens it.
-    expect(step(tool)).toContain('data-window-open');
+    // The arrow at its step's right opens it.
+    expect(step(tool)).toContain('data-step-file');
     expect(step(tool)).toContain('aria-label="Open file"');
     const away = new ToolItem(
       't2',
@@ -119,7 +120,7 @@ describe('paths in a chat', () => {
       null,
       0,
     );
-    expect(step(away)).not.toContain('data-window-open');
+    expect(step(away)).not.toContain('data-step-file');
   });
 });
 

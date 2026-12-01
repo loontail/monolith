@@ -1,16 +1,18 @@
-// The transcript's rows as markup (rendered on the server, no browser): the live line with the
-// turn's clock, and a retry's without it; a call's window (waiting, its input still written, denied
-// with its reason and hidden characters, a command with its exit code and time, one that runs, its
-// long output cut); a thought and an answer with the line under them (one number of tokens, Copy and
-// Fork under the pointer, always under the last); the lines that ask approvals again, a withdrawn
-// answer, and a fresh view per chat. The clocks read a still time.
+// The transcript's rows as markup (rendered on the server, no browser): a turn's line of work
+// (what it took, in red what failed; while it runs its clock and tokens, a retry's own seconds); a
+// step on the line (waiting, its input still written, denied with its reason and hidden characters,
+// a command with its exit code and time, one that runs, its body opened in place with a long output
+// cut to its end); a thought and a text on the line, an answer with the line under it (one number
+// of tokens, Copy and Fork under the pointer, always under the last); the lines that ask approvals
+// again, a withdrawn answer, and a fresh view per chat. The clocks read a still time.
 
 import { render } from 'svelte/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Value } from '$lib/ipc/client';
 import type { SessionEvent } from '$lib/runtime/types';
 import { chatEvent, type ChatEvent } from '$lib/chat/events';
-import { windowStep, type WindowStep } from '$lib/chat/turns';
+import { stepOf, type Step } from '$lib/chat/steps';
+import type { WorkData } from '$lib/chat/turns';
 import {
   ChatTimeline,
   FailedItem,
@@ -20,11 +22,12 @@ import {
   type ChatItem,
 } from '$lib/chat/timeline.svelte';
 import AnswerMessage from './AnswerMessage.svelte';
-import LiveLine from './LiveLine.svelte';
-import ThoughtMessage from './ThoughtMessage.svelte';
-import ToolWindow from './ToolWindow.svelte';
+import CallStep from './CallStep.svelte';
+import TextStep from './TextStep.svelte';
+import ThoughtStep from './ThoughtStep.svelte';
 import TurnLineRow from './TurnLineRow.svelte';
 import WithdrawnLine from './WithdrawnLine.svelte';
+import WorkLine from './WorkLine.svelte';
 
 let seq = 0;
 function ev(
@@ -63,14 +66,42 @@ const timeline = (...list: SessionEvent[]) => {
   t.apply(events(...list));
   return t;
 };
-/** The window of an item of the chat. */
-const stepOf = (item: ChatItem | undefined): WindowStep => {
-  const step = item ? windowStep(item) : null;
-  if (!step) throw new Error('no window');
+const bash = (id: string, command: string, at: number) =>
+  ev('toolCallStarted', { toolUseId: id, name: 'Bash', kind: 'bash', input: { command } }, { ts: at });
+/** The step of an item of the chat. */
+const asStep = (item: ChatItem | undefined): Step => {
+  const step = item ? stepOf(item) : null;
+  if (!step) throw new Error('no step');
   return step;
 };
-const win = (item: ChatItem | undefined, open = false) =>
-  render(ToolWindow, { props: { step: stepOf(item), cwd: 'C:\\p', open, onToggle: noop } }).body;
+/** A step's row on its line; `open`: its body under it, `whole`: shown whole. */
+const row = (item: ChatItem | undefined, open = false, whole = false) =>
+  render(CallStep, {
+    props: {
+      step: asStep(item),
+      first: true,
+      last: true,
+      cwd: 'C:\\p',
+      open,
+      whole,
+      onToggle: noop,
+      onWhole: noop,
+    },
+  }).body;
+const work = (over: Partial<WorkData> = {}): WorkData => ({
+  id: 'work:u1:0',
+  members: ['r1'],
+  open: false,
+  opens: true,
+  auto: false,
+  spent: null,
+  live: null,
+  failed: 0,
+  denied: 0,
+  ...over,
+});
+const line = (data: WorkData, tokens = 0) =>
+  render(WorkLine, { props: { work: data, cwd: null, tokens, onToggle: noop } }).body;
 /** The clocks read a still time: a slow run cannot add a second. */
 const NOW = 1_800_000_000_000;
 const stillClock = () => {
@@ -81,42 +112,53 @@ const stillClock = () => {
   afterEach(() => vi.useRealTimers());
 };
 
-describe('the live line (2.6)', () => {
+describe('a turn’s line of work', () => {
   stillClock();
+  const spent = {
+    durationMs: 94_000,
+    usage: { input: 1, output: 6000, cacheRead: 0, cacheWrite: 0, thinking: 0 },
+  };
 
-  it('says what runs in words, then how long the turn runs; no tokens before the model wrote any', () => {
-    const html = render(LiveLine, {
-      props: { live: { kind: 'working' }, cwd: null, since: NOW - 14_000 },
-    }).body;
-    expect(textOf(html)).toBe('Working 0:14');
-    expect(html).toContain('data-live-clock');
-    expect(html).toContain('data-live="working"');
-    // It says no more than it shows: no tooltip.
-    expect(html).not.toContain('data-tip');
+  it('says what a finished turn took and wrote, one plain number of tokens, and opens', () => {
+    const html = line(work({ spent }));
+    expect(textOf(html)).toBe('Worked 1m 34s · 6,000 tokens');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('data-work="done"');
+    // Opened, it says so; with nothing to open it is no button.
+    expect(line(work({ spent, open: true }))).toContain('aria-expanded="true"');
+    expect(line(work({ spent, opens: false }))).not.toContain('aria-expanded');
   });
 
-  it('says what the model wrote in the turn so far, the number and the word: “Working 0:12 · 1.2k tokens”', () => {
-    const line = (tokens: number, since: number | null) =>
-      render(LiveLine, { props: { live: { kind: 'working' }, cwd: null, since, tokens } }).body;
-    const html = line(1_234, NOW - 12_000);
-    expect(textOf(html)).toBe('Working 0:12 · 1.2k tokens');
-    expect(html).toContain('data-live-tokens');
-    expect(textOf(line(246, NOW - 3_000))).toBe('Working 0:03 · 246 tokens');
-    // A turn the CLI went on with by itself has no clock: the count alone.
-    expect(textOf(line(80, null))).toBe('Working 80 tokens');
-    expect(line(0, null)).not.toContain('data-live-tokens');
+  it('says in red what failed and what was denied', () => {
+    const html = line(work({ spent, failed: 1, denied: 2 }));
+    expect(textOf(html)).toBe('Worked 1m 34s · 6,000 tokens · 1 failed · 2 denied');
+    expect(html).toMatch(/text-error[^>]*data-work-failed/u);
   });
 
-  it('a retry says its own seconds, without the turn’s clock beside them', () => {
-    const html = render(LiveLine, {
-      props: { live: { kind: 'retrying', at: NOW + 4_000 }, cwd: null, since: NOW - 52_000 },
-    }).body;
-    expect(textOf(html)).toBe('Retrying in 4s');
-    expect(html).not.toContain('data-live-clock');
+  it('while the turn runs: "Working", its clock and what the model wrote so far', () => {
+    const live = (state: WorkData['live']) => work({ open: true, auto: true, live: state });
+    const html = line(live({ state: { kind: 'working' }, since: NOW - 58_000 }), 2140);
+    expect(textOf(html)).toBe('Working 0:58 · 2,140 tokens');
+    expect(html).toContain('data-work="live"');
+    // No tokens before the model wrote any; a turn the CLI went on with by itself has no clock.
+    expect(textOf(line(live({ state: { kind: 'working' }, since: NOW - 3_000 })))).toBe('Working 0:03');
+    expect(textOf(line(live({ state: null, since: null }), 80))).toBe('Working 80 tokens');
+    // A retry says its own seconds, without the turn's clock.
+    expect(textOf(line(live({ state: { kind: 'retrying', at: NOW + 4_000 }, since: NOW - 52_000 })))).toBe(
+      'Retrying in 4s',
+    );
+  });
+
+  it('folded while the turn runs, says what runs', () => {
+    const t = timeline(bash('b1', 'cargo test', NOW - 5_000));
+    const item = t.get('b1');
+    if (item?.kind !== 'tool') throw new Error('no call');
+    const html = line(work({ auto: true, live: { state: { kind: 'call', item }, since: NOW - 9_000 } }));
+    expect(textOf(html)).toBe('Running cargo test 0:09');
   });
 });
 
-describe('a call’s window', () => {
+describe('a step on the line of work', () => {
   stillClock();
   const request = (toolUseId: string): Value => ({
     id: 'c1',
@@ -129,10 +171,8 @@ describe('a call’s window', () => {
     form: null,
     expiresAt: null,
   });
-  const bash = (id: string, command: string, at: number) =>
-    ev('toolCallStarted', { toolUseId: id, name: 'Bash', kind: 'bash', input: { command } }, { ts: at });
 
-  it('a command is a terminal: its folder in the title bar, the command and its output, its exit code and time', () => {
+  it('a command says its verb and itself, its exit code and time; opened, its output', () => {
     const t = timeline(
       bash('b1', 'cargo test -p runtime', 39_000),
       ev(
@@ -145,44 +185,48 @@ describe('a call’s window', () => {
         { ts: 81_000 },
       ),
     );
-    const html = win(t.get('b1'));
-    expect(html).toContain('data-tool-window="terminal"');
-    expect(textOf(html)).toContain('Terminal ~/p');
-    expect(textOf(html)).toContain('$ cargo test -p runtime test a ... ok');
+    const html = row(t.get('b1'));
+    expect(html).toContain('data-step="bash"');
+    expect(textOf(html)).toBe('Ran cargo test -p runtime exit 0 42s');
     expect(html).toContain('data-exit="0"');
-    expect(textOf(html)).toContain('exit 0 42s');
-    expect(html).toContain('aria-label="Copy output"');
+    expect(html).toContain('aria-expanded="false"');
+    // The row says the command: its body does not again.
+    const open = row(t.get('b1'), true);
+    expect(open).toContain('data-step-body="terminal"');
+    expect(textOf(open)).toContain('42s test a ... ok');
+    expect(open).not.toContain('data-step-command');
   });
 
-  it('a failed command is the window in red with its exit code', () => {
+  it('a failed command has a red sign and its exit code in red', () => {
     const t = timeline(
       bash('b1', 'rg -n MAX_COLS', 1_000),
       ev('toolCallFailed', { toolUseId: 'b1', error: 'Exit code 1' }, { ts: 1_300 }),
     );
-    const html = win(t.get('b1'));
+    const html = row(t.get('b1'));
     expect(html).toContain('data-mark="failed"');
+    expect(html).toMatch(/text-error[^>]*data-step-sign/u);
     expect(html).toContain('bg-error-soft');
     expect(html).toContain('data-exit="1"');
     expect(textOf(html)).toContain('exit 1');
   });
 
-  it('a call that runs counts its own time, a spinner for its sign and a bar under its title', () => {
+  it('a call that runs counts its own time, with a spinner for its sign', () => {
     const t = timeline(bash('b1', 'cargo test', NOW - 14_000));
-    const html = win(t.get('b1'));
-    expect(html).toMatch(/data-window-time[^>]*>0:14</u);
-    expect(html).toContain('window-run');
+    const html = row(t.get('b1'));
+    expect(html).toContain('data-step-time');
     expect(html).toContain('shimmer');
+    expect(textOf(html)).toBe('Running cargo test 0:14');
   });
 
   it('a waiting call says it waits for you (E8)', () => {
     const t = timeline(bash('t1', 'cargo test', 1_000), ev('interactionOpened', { request: request('t1') }));
-    const html = win(t.get('t1'));
+    const html = row(t.get('t1'));
     expect(html).toContain('data-mark="waits"');
-    expect(html).toContain('bg-attention-soft');
+    expect(html).toContain('text-attention');
     expect(textOf(html)).toContain('Waits for you');
   });
 
-  it('a streaming input says how much is written, and nothing else yet (E3)', () => {
+  it('a streaming input says how much is written, and opens nothing yet (E3)', () => {
     const t = timeline(
       ev(
         'toolInputProgress',
@@ -191,13 +235,13 @@ describe('a call’s window', () => {
       ),
       ev('toolInputProgress', { toolUseId: 'w1', bytes: 12_288 }, { seq: 0 }),
     );
-    const html = win(t.get('w1'));
-    expect(html).toContain('data-tool-window="write"');
-    expect(html).not.toContain('data-window-body');
-    expect(textOf(html)).toContain('12 KB');
+    const html = row(t.get('w1'));
+    expect(html).toContain('data-step="write"');
+    expect(html).not.toContain('data-step-toggle');
+    expect(textOf(html)).toBe('Writing 12 KB');
   });
 
-  it('a denial says who denied it and why, with its hidden characters shown as codes', () => {
+  it('a denial says who denied it, and opened why, with its hidden characters shown as codes', () => {
     const t = timeline(
       bash('d1', 'rm -rf ../build', 1_000),
       ev('permissionDenied', {
@@ -210,7 +254,7 @@ describe('a call’s window', () => {
       }),
       ev('toolCallFailed', { toolUseId: 'd1', error: 'Permission to use Bash has been denied.' }),
     );
-    const html = win(t.get('d1'));
+    const html = row(t.get('d1'), true);
     expect(html).toContain('data-mark="denied"');
     expect(textOf(html)).toContain('Denied by Auto mode');
     expect(textOf(html)).toContain('Deletes files outside the project ⟨U+202E⟩');
@@ -226,26 +270,35 @@ describe('a call’s window', () => {
       }),
     );
     const denial = alone.items.find((i) => i.kind === 'denial');
-    expect(textOf(win(denial))).toContain('Read Denied by a rule');
+    expect(textOf(row(denial))).toBe('Used Read Denied by a rule');
   });
 
-  it('a long output is cut inside the window, and shown whole on its "Show all"', () => {
+  it('a long output is cut to its last lines, the earlier ones shown on its own button', () => {
     const out = Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join('\n');
     const t = timeline(
       bash('b1', 'cargo test', 1_000),
       ev('toolCallFinished', { toolUseId: 'b1', result: { text: out, truncated: false, bytes: out.length } }),
     );
-    const cut = win(t.get('b1'));
-    expect(textOf(cut)).toContain('line 12');
-    expect(textOf(cut)).not.toContain('line 13 ');
-    expect(textOf(cut)).toContain('18 more lines');
-    expect(cut).toContain('aria-expanded="false"');
-    const whole = win(t.get('b1'), true);
-    expect(textOf(whole)).toContain('line 30');
+    const cut = row(t.get('b1'), true);
+    expect(textOf(cut)).toContain('18 earlier lines line 19');
+    expect(textOf(cut)).not.toContain('line 18 ');
+    expect(textOf(cut)).toContain('line 30');
+    expect(cut).toMatch(/aria-expanded="false"[^>]*data-step-more/u);
+    const whole = row(t.get('b1'), true, true);
+    expect(textOf(whole)).toContain('line 1 ');
     expect(textOf(whole)).toContain('Show less');
   });
 
-  it('a read shows the lines it read with the file’s numbers, and where they are in it', () => {
+  it('a long command is said whole in its body, as its row cuts it', () => {
+    const command = `cargo test ${'-p crate '.repeat(12)}`.trim();
+    const t = timeline(
+      bash('b1', command, 1_000),
+      ev('toolCallFinished', { toolUseId: 'b1', result: { text: 'ok', truncated: false, bytes: 2 } }),
+    );
+    expect(row(t.get('b1'), true)).toContain('data-step-command');
+  });
+
+  it('a read says the lines it read; opened, them with the file’s numbers', () => {
     const text = Array.from({ length: 3 }, (_, i) => `    ${84 + i}\tcode ${i}`).join('\n');
     const t = timeline(
       ev('toolCallStarted', {
@@ -268,14 +321,24 @@ describe('a call’s window', () => {
         },
       }),
     );
-    const html = win(t.get('r1'));
-    expect(textOf(html)).toContain('Read src/a.rs');
-    expect(textOf(html)).toContain('84 code 0');
-    expect(textOf(html)).toContain('Lines 84–86 of 212');
+    expect(textOf(row(t.get('r1')))).toBe('Read src/a.rs Lines 84–86 of 212');
+    expect(textOf(row(t.get('r1'), true))).toContain('84 code 0');
+  });
+
+  it('stands on the line: a part of it above its sign unless it is the first, below unless the last', () => {
+    const t = timeline(bash('b1', 'ls', 1_000));
+    const step = asStep(t.get('b1'));
+    const at = (first: boolean, last: boolean) =>
+      render(CallStep, { props: { step, first, last, cwd: null, onToggle: noop } }).body;
+    expect(at(true, true)).not.toContain('data-line=');
+    expect(at(true, false)).toContain('data-line="below"');
+    expect(at(true, false)).not.toContain('data-line="above"');
+    expect(at(false, true)).toContain('data-line="above"');
+    expect(at(false, false)).toMatch(/data-line="above"[\s\S]*data-line="below"/u);
   });
 });
 
-describe('a thought and an answer', () => {
+describe('a thought, a text and an answer', () => {
   stillClock();
   const thought = (text: string, estimate: number | null) => {
     const item = new ThinkingItem('th:m1:0', null, NOW - 9_000);
@@ -285,25 +348,36 @@ describe('a thought and an answer', () => {
     item.estimate = estimate;
     return item;
   };
+  const on = { first: false, last: false };
 
-  it('a thought is plain text under a quiet "Thinking", its time and the CLI’s estimate under it', () => {
-    const html = render(ThoughtMessage, { props: { item: thought('Two callers.', 640) } }).body;
-    expect(textOf(html)).toBe('Thinking Two callers. 9s · ≈640 tokens');
+  it('a thought is plain text on the line, its time and the CLI’s estimate under it', () => {
+    const html = render(ThoughtStep, { props: { item: thought('Two callers.', 640), ...on } }).body;
+    expect(textOf(html)).toBe('Two callers. 9s · ≈640 tokens');
+    expect(html).toContain('md-muted');
     // Its Copy is made when the pointer or the keys first come to it, and shows under them.
     expect(html).toContain('data-message-actions="hover"');
     expect(html).not.toContain('data-message-copy');
-    const last = render(ThoughtMessage, { props: { item: thought('Two callers.', 640), last: true } }).body;
-    expect(last).toContain('aria-label="Copy thought"');
-    // Without words it says so, and still what it took.
-    expect(textOf(render(ThoughtMessage, { props: { item: thought('', 410) } }).body)).toBe(
-      'Thinking · text not shown 9s · ≈410 tokens',
+    // Without words it is one row that says so, and still what it took.
+    expect(textOf(render(ThoughtStep, { props: { item: thought('', 410), ...on } }).body)).toBe(
+      'Thought text not shown 9s · ≈410 tokens',
     );
   });
 
   it('an agent’s thought says an estimate of its words and when it came, from the agent’s start', () => {
     const item = thought('Two callers.', null);
-    const html = render(ThoughtMessage, { props: { item, agentStart: NOW - 23_000 } }).body;
-    expect(textOf(html)).toBe('Thinking Two callers. 9s · ≈3 tokens · 0:14');
+    const html = render(ThoughtStep, { props: { item, ...on, agentStart: NOW - 23_000 } }).body;
+    expect(textOf(html)).toBe('Two callers. 9s · ≈3 tokens · 0:14');
+  });
+
+  it('a text between the steps says its reply’s tokens and time, with Copy and Fork under the pointer', () => {
+    const at = new Date(NOW);
+    at.setHours(14, 2, 0, 0);
+    const item = new TextItem('t:m1:0', null, at.getTime());
+    item.text = 'Looking.';
+    item.streaming = false;
+    const html = render(TextStep, { props: { item, ...on, tokens: 412, onFork: noop } }).body;
+    expect(textOf(html)).toBe('Looking. 412 tokens · 14:02');
+    expect(html).toContain('data-message-actions="hover"');
   });
 
   it('an answer says its reply’s exact tokens and its time, then Copy and Fork; the last one always', () => {
@@ -316,23 +390,14 @@ describe('a thought and an answer', () => {
     expect(textOf(html)).toContain('1,104 tokens · 14:02');
     expect(html).toContain('data-message-actions="hover"');
     expect(html).not.toContain('data-message-copy');
-    const last = render(AnswerMessage, {
-      props: {
-        item,
-        tokens: 1104,
-        last: true,
-        spent: {
-          durationMs: 116_000,
-          usage: { input: 1, output: 4685, cacheRead: 0, cacheWrite: 0, thinking: 0 },
-        },
-      },
-    }).body;
+    const last = render(AnswerMessage, { props: { item, tokens: 1104, last: true } }).body;
     expect(last).toContain('data-message-actions="always"');
     expect(last).toContain('aria-label="Copy answer"');
     expect(last).not.toContain('data-message-fork');
     const forks = render(AnswerMessage, { props: { item, tokens: 1104, last: true, onFork: noop } }).body;
     expect(forks).toContain('aria-label="Fork from here"');
-    expect(textOf(last)).toContain('Turn 1m 56s · 4,685 tokens');
+    // What the turn took is its line's, not the answer's.
+    expect(textOf(last)).toBe('Here it is 1,104 tokens · 14:02');
   });
 });
 

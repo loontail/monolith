@@ -1,5 +1,5 @@
 // What keeps a long chat still: the rows of a finished turn are
-// kept while nothing they were made of changed, and showing one window whole makes the rows of its
+// kept while nothing they were made of changed, and opening one turn's work makes the rows of that
 // turn alone anew. Runs in the browser build: there deriveds are cached and effects run.
 
 import { flushSync } from 'svelte';
@@ -10,7 +10,7 @@ import { chatEvent, type ChatEvent } from './events';
 import { OpenKeys } from './openKeys.svelte';
 import { ChatTimeline } from './timeline.svelte';
 import { TurnRows } from './turnCache.svelte';
-import { shownKey, viewRows, type ViewRow } from './turns';
+import { viewRows, type ViewRow } from './turns';
 
 let seq = 0;
 function ev(kind: string, payload: Record<string, Value> = {}): SessionEvent {
@@ -38,7 +38,7 @@ const turn = (n: number) => [
 ];
 
 describe('the rows of finished turns', () => {
-  it('are kept while nothing they are made of changed; one window shown whole remakes its turn only', () => {
+  it('are kept while nothing they are made of changed; one line of work opened remakes its turn only', () => {
     const timeline = new ChatTimeline((run) => run());
     timeline.apply(events(...turn(1), ...turn(2)));
     const open = new OpenKeys();
@@ -63,21 +63,23 @@ describe('the rows of finished turns', () => {
     try {
       flushSync();
       const first = rows;
-      expect(first.map((r) => r.kind)).toEqual(['user', 'tool', 'text', 'user', 'tool', 'text']);
+      expect(first.map((r) => r.kind)).toEqual(['user', 'work', 'text', 'user', 'work', 'text']);
       // A new turn: the rows of the first are the same objects (the list's first row is its copy
       // without space above it); the one before it was the last and is made anew.
       timeline.apply(events(ev('userPrompt', { text: 'ask 3', attachments: [] })));
       flushSync();
       expect(rows.slice(1, 3).every((r, i) => r === first[i + 1])).toBe(true);
-      expect(rows.slice(3, 6).map((r) => r.kind)).toEqual(['user', 'tool', 'text']);
-      // Showing the first turn's window whole remakes that turn alone.
+      expect(rows.slice(3, 6).map((r) => r.kind)).toEqual(['user', 'work', 'text']);
+      // Opening the first turn's work remakes that turn alone: its step stands under its line.
       const before = rows;
-      open.toggle([shownKey('r1')]);
+      const work = rows[1]?.kind === 'work' ? rows[1].work.id : '';
+      open.toggle([work]);
       flushSync();
-      expect(rows[1]).toMatchObject({ kind: 'tool', open: true });
-      expect(rows[3]).toBe(before[3]);
-      // Shown short again: the same rows as before, by content.
-      open.toggle([shownKey('r1')]);
+      expect(rows[1]).toMatchObject({ kind: 'work', work: { open: true } });
+      expect(rows[2]).toMatchObject({ kind: 'step', key: 'r1' });
+      expect(rows[4]).toBe(before[3]);
+      // Folded again: the same rows as before, by content.
+      open.toggle([work]);
       flushSync();
       expect(rows.map((r) => r.kind)).toEqual(before.map((r) => r.kind));
     } finally {

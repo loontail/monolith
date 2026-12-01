@@ -504,7 +504,7 @@ describe('one agent', () => {
     expect(calls).toEqual([]);
   });
 
-  it('is its own transcript in the chat’s messages, newest first; an agent it started opens here', async () => {
+  it('is its work on one line as the chat draws it, newest first; an agent it started opens here', async () => {
     const { id, emit } = await panel();
     emit([
       ev(id, 'agentThinking', {
@@ -523,21 +523,24 @@ describe('one agent', () => {
     ]);
     await settle();
     await click(row('a1'));
-    const feed = all('[data-agent-feed] > [data-feed-message]').map((el) =>
-      el.dataset.feedMessage === 'window'
-        ? (el.querySelector<HTMLElement>('[data-step]')?.dataset.step ?? 'window')
+    const feed = all('[data-agent-feed] [data-feed-message]').map((el) =>
+      el.dataset.feedMessage === 'step'
+        ? (el.querySelector<HTMLElement>('[data-step]')?.dataset.step ?? 'step')
         : el.dataset.feedMessage,
     );
     // Newest first: its text, a thought without words, its read that runs, the agent it started;
-    // what it was asked at the end.
+    // what it was asked at the end, off the line.
     expect(feed).toEqual(['text', 'thought', 'read', 'agent', 'task']);
-    expect(text('[data-agent-feed] [data-step="read"]')).toContain('Read crates/lifecycle.rs');
-    expect(text('[data-agent-feed] [data-step="read"]')).toContain('Reading');
+    expect(all('[data-agent-line] > [data-feed-message]')).toHaveLength(4);
+    // On one line: from the first sign to the last.
+    expect(all('[data-agent-line] [data-line="below"]')).toHaveLength(3);
+    expect(all('[data-agent-line] [data-line="above"]')).toHaveLength(3);
+    expect(text('[data-agent-feed] [data-step="read"]')).toContain('Reading crates/lifecycle.rs');
     // A subagent's thought came whole: it says no time of its own, only when it came.
-    expect(text('[data-agent-feed] [data-thought]')).toMatch(/^Thinking ?· ?text not shown \d+:\d\d$/u);
+    expect(text('[data-agent-feed] [data-thought]')).toMatch(/^Thought text not shown \d+:\d\d$/u);
     // Its read runs: that is what it does now, no live line besides.
     expect(document.querySelector('[data-agent-live]')).toBeNull();
-    await click($('[data-agent-feed] [data-step="agent"] [data-window-agent]'));
+    await click($('[data-agent-feed] [data-step="agent"] [data-step-agent]'));
     expect(document.querySelector('[data-agent-view="a2"]')).not.toBeNull();
     expect(calls).toEqual([]);
   });
@@ -623,7 +626,7 @@ describe('one agent', () => {
     expect(text('[data-agent-unsent]')).toBe('Claude Code does not send the steps of this agent.');
   });
 
-  it('shows its newest 100 messages; "Show N older messages" hands the focus to the first it shows', async () => {
+  it('shows its newest 100 steps; "Show N older steps" hands the focus to the first it shows', async () => {
     const reads = (id: string) =>
       Array.from({ length: 101 }, (_, i) => [
         ev(id, 'toolCallStarted', {
@@ -641,12 +644,12 @@ describe('one agent', () => {
     const { id } = await panel((chatId) => [...work(chatId), ...reads(chatId)]);
     ui.showAgent(id, 'a1');
     await settle();
-    const steps = () => all('[data-agent-feed] > [data-feed-message="window"]');
+    const steps = () => all('[data-agent-line] > [data-feed-message="step"]');
     expect(steps()).toHaveLength(100);
     // Newest first: its last read on top; the oldest it shows is the fourth of its 103.
     expect(text('[data-agent-feed] [data-step]')).toContain('f100.rs');
     expect(steps().at(-1)?.textContent).toContain('f1.rs');
-    expect(text('[data-agent-older]')).toBe('Show 3 older messages');
+    expect(text('[data-agent-older]')).toBe('Show 3 older steps');
     await click('[data-agent-older]');
     // The agent it started, the read of the chat's world and its own 101 reads.
     expect(steps()).toHaveLength(103);
@@ -760,7 +763,8 @@ describe('a picture in an agent’s steps', () => {
       }),
     ]);
     await click(row('a1'));
-    // The read's window shows its picture: the strip and the viewer load as they are first shown.
+    // The read opened in place shows its picture: the strip and the viewer load as they are first shown.
+    await click('[data-agent-line] [data-step="read"] [data-step-toggle]');
     await shown('[data-tool-images] button');
     await click('[data-tool-images] button');
     await shown('[data-media-viewer]');
