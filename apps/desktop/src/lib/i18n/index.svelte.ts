@@ -3,7 +3,9 @@
 // another language is one more dictionary with the same keys.
 // `i18n.t` is reactive: reading it in a template or $derived re-runs when the locale changes.
 
+import { isMac } from '$lib/platform';
 import { en, type Dictionary, type MessageKey } from './en';
+import { MAC_WORDS } from './mac';
 
 export type { MessageKey } from './en';
 export type Locale = 'en';
@@ -20,8 +22,10 @@ export function format(template: string, params?: Params): string {
   );
 }
 
+/** On macOS the words that differ there (./mac.ts) come first. */
 export function translate(locale: Locale, key: MessageKey, params?: Params): string {
-  return format(DICTIONARIES[locale][key] ?? en[key], params);
+  const mac = locale === 'en' && isMac() ? MAC_WORDS[key] : undefined;
+  return format(mac ?? DICTIONARIES[locale][key] ?? en[key], params);
 }
 
 /** Placeholder names used by a template, sorted (for the dictionary tests). */
