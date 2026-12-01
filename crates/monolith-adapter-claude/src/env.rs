@@ -25,7 +25,7 @@ use monolith_core::git_profile::{TOOL_ENV_SET, TOOL_ENV_UNSET};
 use monolith_core::{Paths, Profile, ToolEnvChange};
 
 #[cfg(unix)]
-mod login;
+pub(crate) mod login;
 
 /// Per-session bearer token of the bridge's hook route.
 pub use monolith_bridge::ENV_BRIDGE_TOKEN;

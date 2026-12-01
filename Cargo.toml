@@ -136,6 +136,9 @@ blake2 = "0.11.0"
 # POSIX calls off Windows (the user's account record and login shell, owner-only modes,
 # O_NOFOLLOW opens, F_GETPATH): the version already in the tree.
 libc = "=0.2.191"
+# macOS managed preferences (an MDM profile's plist) read by the adapter's policy reader: the
+# version already in the tree, without serde.
+plist = { version = "=1.10.4", default-features = false }
 # The WebView2 COM interfaces, at the version tauri-runtime-wry 2.12 uses.
 webview2-com = "0.39.1"
 windows = { version = "0.62", features = [

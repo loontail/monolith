@@ -2746,6 +2746,7 @@ dependencies = [
  "monolith-core",
  "monolith-pty",
  "monolith-workspace",
+ "plist",
  "saphyr-parser",
  "scrub-fixtures",
  "serde",

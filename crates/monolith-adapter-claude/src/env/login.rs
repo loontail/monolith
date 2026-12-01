@@ -45,15 +45,16 @@ const FROM_OWN_PROCESS: &[&str] = &["LANG", "SSH_AUTH_SOCK"];
 
 /// What the account database says about the current user.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Account {
+pub(crate) struct Account {
     pub name: String,
     pub home: PathBuf,
     /// The login shell; `/bin/sh` when the record names none (as login(1) does).
     pub shell: PathBuf,
 }
 
-/// The current user's record: `getpwuid_r(getuid())`.
-pub(super) fn account() -> Result<Account, String> {
+/// The current user's record: `getpwuid_r(getuid())` (also the user name the policy reader's
+/// per-user managed preferences are under).
+pub(crate) fn account() -> Result<Account, String> {
     // SAFETY: getuid has no preconditions and cannot fail.
     let uid = unsafe { libc::getuid() };
     let mut buf: Vec<libc::c_char> = vec![0; 4096];
