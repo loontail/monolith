@@ -9,7 +9,7 @@ import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { assertDevProfileId } from './dev-env.mjs';
-import { ensureProtectedDacl } from './windows.mjs';
+import { ensureProtectedDacl, knownLocalAppData } from './windows.mjs';
 
 /** The repository root (scripts/lib/ -> ..). */
 export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -35,11 +35,11 @@ export function pathInside(child, parent) {
 /** The user's home folder from the account database (not $HOME). */
 export const accountHome = () => userInfo().homedir;
 
-/** %LOCALAPPDATA% (Windows). */
-export function localAppData() {
-  const value = process.env.LOCALAPPDATA;
-  return value && isAbsolute(value) ? value : join(accountHome(), 'AppData', 'Local');
-}
+/**
+ * The user's LocalApplicationData folder (Windows): the known folder, as a fresh process of the
+ * user gets it in %LOCALAPPDATA%, never this process's own variable.
+ */
+export const localAppData = () => knownLocalAppData();
 
 /** The root of all dev and test data. */
 export function devRoot(platform = process.platform) {

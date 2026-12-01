@@ -6,8 +6,9 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync, deflateSync } from 'node:zlib';
+
+import { isMainModule } from './main-module.mjs';
 
 // ---- bytes -------------------------------------------------------------------------------
 
@@ -1218,7 +1219,7 @@ export function writeFiles(folder, files = modelFiles()) {
   return Object.keys(files).length;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (isMainModule(import.meta)) {
   const folder = process.argv[2];
   if (!folder) {
     console.error('usage: node scripts/lib/model-fixtures.mjs <folder>');

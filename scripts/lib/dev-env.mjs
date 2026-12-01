@@ -314,8 +314,10 @@ export function formatChildEnvironment(child) {
   const lines = [
     `Child environment: ${child.variables.size} variables, dev profile ${child.profileId} (values shown only for names Monolith sets)`,
   ];
+  // Windows names hold the spelling the base had first (Term for TERM).
+  const visible = (name) => (child.variables.caseInsensitive ? containsIgnoreCase(VISIBLE_NAMES, name) : VISIBLE_NAMES.includes(name));
   for (const name of child.variables.names().sort(byName)) {
-    lines.push(VISIBLE_NAMES.includes(name) ? `  ${name}=${child.variables.get(name)}` : `  ${name}`);
+    lines.push(visible(name) ? `  ${name}=${child.variables.get(name)}` : `  ${name}`);
   }
   const removed = child.removed.length > 0 ? [...child.removed].sort(byName).join(', ') : '(none)';
   lines.push(`Removed from the user environment: ${removed}`);

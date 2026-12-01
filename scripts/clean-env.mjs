@@ -98,6 +98,7 @@ import {
 import { assertScratchWorkingDirectory, devProfilePaths, initializeDevProfile, scratchRoot } from './lib/dev-paths.mjs';
 import { resolveCommandOnPath, runInteractive } from './lib/dev-process.mjs';
 import { userDefaultEnvironment } from './lib/user-env.mjs';
+import { isMainModule } from './lib/main-module.mjs';
 
 const USAGE =
   'Usage: node scripts/clean-env.mjs [--profile-id <id>] [--harness] [--working-directory <dir>] [--allow-below-gate] [--show-environment] [--] [NAME=VALUE ...] <command> [<args>...]';
@@ -278,7 +279,7 @@ async function main(argv) {
   return runInteractive(exe, commandArgs, { env: child.variables, cwd });
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainModule(import.meta)) {
   main(process.argv.slice(2)).then(
     (code) => {
       process.exitCode = code;

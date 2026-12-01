@@ -28,8 +28,9 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, copyFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { createAllowSet, evaluateLicense, readDenyAllowList } from './check-npm-licenses.mjs';
+import { isMainModule } from './lib/main-module.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CATALOG = join(root, 'crates', 'monolith-lsp-manager', 'catalog');
@@ -254,7 +255,7 @@ async function main(args) {
   console.log(`update-lsp-catalog: wrote ${join('target', 'lsp-catalog', 'report.md')} (${entries.length} entries)`);
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (isMainModule(import.meta)) {
   main(process.argv.slice(2)).catch((err) => {
     console.error(`update-lsp-catalog: ${err.message}`);
     process.exitCode = 1;

@@ -31,8 +31,8 @@
 //
 // A pnpm step whose package script does not exist fails. A missing tool fails its step
 // (gitleaks included). The advisory database is always fetched; offline, the deny step fails.
-// The PATH of the user's own environment (Windows: the registry's; macOS and Linux: the login
-// shell's) is appended first, so tools installed after this shell started are found; entries
+// The PATH of the user's own environment (Windows: the default block's; macOS and Linux: the
+// login shell's) is appended first, so tools installed after this shell started are found; entries
 // this process already has keep precedence. Tools are taken from PATH only, never from the
 // current folder.
 //
@@ -42,7 +42,7 @@
 // js-test and script-test. --list prints the steps and exits.
 
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { claudeInvocationKind, parseJsonOutput, SANDBOX_PROFILE_ID, childEnvironment } from './lib/dev-env.mjs';
@@ -50,6 +50,7 @@ import { selectClaudeExecutable } from './lib/dev-claude.mjs';
 import { assertScratchWorkingDirectory, devProfilePaths, initializeDevProfile, repoRoot, scratchRoot } from './lib/dev-paths.mjs';
 import { appendPath, runCaptured, runEchoed, which } from './lib/dev-process.mjs';
 import { userDefaultEnvironment } from './lib/user-env.mjs';
+import { isMainModule } from './lib/main-module.mjs';
 
 const USAGE = 'Usage: node scripts/check.mjs [--only <steps>] [--skip <steps>] [--fast] [--list]';
 
@@ -334,7 +335,7 @@ function line(entry) {
   return entry.detail ? `${text}  ${entry.detail}` : text;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainModule(import.meta)) {
   main(process.argv.slice(2)).then(
     (code) => {
       process.exitCode = code;

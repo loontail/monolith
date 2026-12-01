@@ -16,6 +16,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { crossEnv, crossTarget, stubSource } from './lib/cross-stubs.mjs';
+import { spawnPlan, which } from './lib/dev-process.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -52,8 +53,15 @@ for (const tool of ['cc', 'ar', 'rc']) {
 }
 
 const env = { ...process.env, ...crossEnv(target, tools, stubs) };
+// By its full path: Windows would look for a bare name in the current folder first.
+const cargo = which('cargo');
+if (!cargo) {
+  console.error('cross-clippy: cargo was not found on PATH');
+  process.exit(1);
+}
 console.log(`cross-clippy: ${target}`);
-const run = spawnSync('cargo', ['clippy', '--target', target, ...args], { cwd: root, env, stdio: 'inherit' });
+const plan = spawnPlan(cargo, ['clippy', '--target', target, ...args]);
+const run = spawnSync(plan.file, plan.args, { ...plan.options, cwd: root, env, stdio: 'inherit' });
 if (run.error) {
   console.error(`cross-clippy: cannot start cargo: ${run.error.message}`);
   process.exit(1);

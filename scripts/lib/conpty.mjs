@@ -5,10 +5,13 @@
 // again. A pinned SHA-256 names a file's exact bytes: the Microsoft signature of those bytes is
 // checked when the pins are recorded (crates/monolith-pty/README.md, bump steps).
 
+import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { crc32, inflateRawSync } from 'node:zlib';
+
+import { system32 } from './windows.mjs';
 
 /** { package, license, version, packageSha256, files: [{ path, entry, sha256, optional }] }. */
 export const pins = JSON.parse(readFileSync(new URL('./conpty-pins.json', import.meta.url), 'utf8'));
@@ -205,12 +208,61 @@ export async function fetchConpty(cacheRoot, { say = (text) => console.error(`fe
     }
     return verified(final);
   } finally {
-    rmSync(staging, { recursive: true, force: true });
+    removeStaging(staging, say);
   }
 }
 
-async function fetchBytes(url) {
+/**
+ * Removes the staging folder. An antivirus scanning a new file can hold it for a moment, so the
+ * removal is retried; a failure is reported and never replaces the run's result.
+ */
+function removeStaging(dir, say) {
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch (e) {
+    say(`WARNING: could not remove ${dir}: ${e.message}`);
+  }
+}
+
+async function nodeFetch(url) {
   const response = await fetch(url, { signal: AbortSignal.timeout(120_000) });
   if (!response.ok) throw new Error(`HTTP ${response.status} from ${url}`);
   return Buffer.from(await response.arrayBuffer());
+}
+
+/**
+ * The bytes at `url` through Windows' own curl.exe (Windows 10 1803 and later): it trusts the
+ * Windows certificate store, where a company's TLS-inspecting proxy puts its root, and takes
+ * HTTPS_PROXY. HTTPS only, redirects included.
+ */
+export function curlFetch(url) {
+  const curl = system32('curl.exe');
+  if (!existsSync(curl)) throw new Error(`${curl} is not there`);
+  const r = spawnSync(curl, ['--fail', '--silent', '--show-error', '--location', '--proto', '=https', '--proto-redir', '=https', '--max-time', '120', url], {
+    maxBuffer: 256 * 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: 150_000,
+    windowsHide: true,
+  });
+  if (r.error) throw new Error(`cannot run ${curl}: ${r.error.message}`);
+  if (r.status !== 0) throw new Error(`curl.exe exited with ${r.status}: ${r.stderr.toString('utf8').trim()}`);
+  return r.stdout;
+}
+
+/**
+ * The bytes at `url`: Node's fetch, and on Windows curl.exe when that fails (Node's fetch knows
+ * neither the Windows certificate store nor a proxy). What either returns is checked against the
+ * pins all the same. The parameters after `url` are for tests.
+ */
+export async function fetchBytes(url, { fetchWithNode = nodeFetch, fetchWithCurl = curlFetch, platform = process.platform } = {}) {
+  try {
+    return await fetchWithNode(url);
+  } catch (e) {
+    if (platform !== 'win32') throw e;
+    try {
+      return await fetchWithCurl(url);
+    } catch (curlError) {
+      throw new Error(`${e.message}; with curl.exe: ${curlError.message}`);
+    }
+  }
 }

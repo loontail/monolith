@@ -10,7 +10,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateRawSync } from 'node:zlib';
 
-import { conptyPin, fetchConpty, packageUrl, pins, zipEntries, zipEntryData } from './lib/conpty.mjs';
+import { conptyPin, fetchBytes, fetchConpty, packageUrl, pins, zipEntries, zipEntryData } from './lib/conpty.mjs';
 import { machineOf, TARGETS, targetOf } from './prepare-native.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -98,6 +98,21 @@ test('the cache: offline is code 2, a wrong package or a broken cache code 3', a
   const notFolder = await fetchConpty(broken, { say: (t) => said.push(t), download: async () => assert.fail('no download') });
   assert.equal(notFolder.code, 3);
   assert.match(said[0], /is not a folder/);
+});
+
+test("the package comes through Node's fetch, and on Windows through curl.exe when that fails", async () => {
+  const bytes = Buffer.from('package');
+  const fails = (why) => async () => {
+    throw new Error(why);
+  };
+  const never = async () => assert.fail('curl.exe is not needed');
+  assert.equal(await fetchBytes(packageUrl(), { fetchWithNode: async () => bytes, fetchWithCurl: never, platform: 'win32' }), bytes);
+  assert.equal(await fetchBytes(packageUrl(), { fetchWithNode: fails('self-signed certificate in chain'), fetchWithCurl: () => bytes, platform: 'win32' }), bytes);
+  await assert.rejects(
+    fetchBytes(packageUrl(), { fetchWithNode: fails('fetch failed'), fetchWithCurl: fails('curl.exe exited with 6'), platform: 'win32' }),
+    /^Error: fetch failed; with curl\.exe: curl\.exe exited with 6$/,
+  );
+  await assert.rejects(fetchBytes(packageUrl(), { fetchWithNode: fails('fetch failed'), fetchWithCurl: never, platform: 'darwin' }), /^Error: fetch failed$/);
 });
 
 test('fetch-conpty needs an absolute cache root', () => {

@@ -24,11 +24,11 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { hostname, userInfo } from 'node:os';
-import { extname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { extname, join } from 'node:path';
 
 import { repoRoot } from './lib/dev-paths.mjs';
 import { which } from './lib/dev-process.mjs';
+import { isMainModule } from './lib/main-module.mjs';
 
 /** Kind (utf8 | utf16 | binary) and text of a file's bytes. */
 export function decodeBytes(bytes) {
@@ -218,7 +218,7 @@ function main(argv) {
   return 0;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMainModule(import.meta)) {
   try {
     process.exitCode = main(process.argv.slice(2));
   } catch (e) {

@@ -14,8 +14,10 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { runPnpm } from './check-npm-licenses.mjs';
+import { which } from './lib/dev-process.mjs';
+import { isMainModule } from './lib/main-module.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const viewers = join(repoRoot, 'apps', 'desktop', 'src-viewers');
@@ -196,8 +198,11 @@ function main(argv) {
       return 1;
     }
   }
+  // By its full path: Windows would look for a bare name in the current folder first.
+  const cargo = which('cargo');
+  if (!cargo) throw new Error('cargo was not found on PATH');
   const metadata = JSON.parse(
-    execFileSync('cargo', ['metadata', '--format-version', '1', '--locked', '--filter-platform', TARGET], {
+    execFileSync(cargo, ['metadata', '--format-version', '1', '--locked', '--filter-platform', TARGET], {
       cwd: repoRoot,
       encoding: 'utf8',
       maxBuffer: 256 * 1024 * 1024,
@@ -253,7 +258,7 @@ function main(argv) {
   return 0;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+if (isMainModule(import.meta)) {
   try {
     process.exitCode = main(process.argv.slice(2));
   } catch (error) {
