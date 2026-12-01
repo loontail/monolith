@@ -274,7 +274,6 @@ export const git = area(['git.'], {
   // Find: the strip on top of the graph, its chips and their menus, and what opens it.
   'git.find.tool': 'Find',
   'git.find.toolTip': 'Find commits and filter the graph',
-  'git.find.filtered': 'Filtered',
   'git.find.filteredTip': 'The graph is filtered: {what}',
   'git.find.title': 'Find in {repo}',
   'git.find.close': 'Close and clear the filters',

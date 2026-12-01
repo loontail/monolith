@@ -789,8 +789,33 @@ export const scenes = {
     await pause(page, 500);
     same('taken as an author', await chipLabel(page, 'author'), 'Author: Kim');
     same('the field', await page.locator('input[data-find-text]').inputValue(), '');
-    same('the tool', await tool(page, 'find').getAttribute('aria-label'), 'Filtered');
+    same('the tool', await tool(page, 'find').getAttribute('aria-label'), 'Find');
     same('its count', await tool(page, 'find').locator('[data-git-tool-badge]').textContent(), '1');
+  }),
+  // The toolbar's Find keeps its name and its width while filters apply, pressed, their count at its
+  // icon: no tool moves, wide or narrow.
+  'git-find-tool': tab('', async (page, tools) => {
+    const place = async () =>
+      Object.values(await tool(page, 'find').boundingBox()).map((n) => Math.round(n));
+    await settled(page);
+    const before = await place();
+    await findOpen(page);
+    await chipPick(page, 'author', 'k.kim@work.example');
+    await chipPick(page, 'date', '7');
+    same('its place and width', await place(), before);
+    same('its name', await tool(page, 'find').getAttribute('aria-label'), 'Find');
+    same('its count', await tool(page, 'find').locator('[data-git-tool-badge]').textContent(), '2');
+    same('pressed', await tool(page, 'find').getAttribute('aria-pressed'), 'true');
+    await tools.shot('git-find-tool-1-wide');
+    await tools.resize(900, 560);
+    await pause(page, 400);
+    const narrow = await place();
+    await page.locator('[data-find-clear]').click();
+    await pause(page, 300);
+    same('narrow, its place and width', await place(), narrow);
+    await chipPick(page, 'author', 'k.kim@work.example');
+    await page.locator('[data-git-toolbar]').hover({ position: { x: 5, y: 5 } });
+    await pause(page, 300);
   }),
   // Clear: every filter goes, the strip stays; ×: the strip goes with them.
   'git-find-cleared': tab('', async (page) => {
