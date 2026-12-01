@@ -1,8 +1,8 @@
 // Scenes of one file in Git: the diff with its line strip,
 // folds, Split, picked lines and their bar, the menu of lines, pictures, submodules and binary files,
 // Blame in the file's tab and its card, a file's history, the row that closes its diff, a row's diff
-// in a narrow file tab, the conflict view in the Git tab and in a file's tab, and how a 20 000-line
-// diff scrolls.
+// in a narrow file tab, a merge that stopped on conflicts and its banners, the merge tool in the Git
+// tab and in a file's tab, and how a 20 000-line diff scrolls.
 
 import { mock, pause, ref } from './lib.mjs';
 
@@ -50,6 +50,30 @@ const groupOf = async (page, where, group) =>
       .locator(`[data-git-pane="${where}"] [data-git-files="${group}"] [data-file-row]`)
       .allInnerTexts()
   ).map((t) => t.replace(/\s+/gu, ' ').trim());
+
+/** The words of a text, its spaces as one. */
+const words = (text) => text.replace(/\s+/gu, ' ').trim();
+/** The names of the ways out a conflict's row shows where it is pointed at. */
+const waysOf = async (page, name) => {
+  const row = fileRow(page, 'tab', name);
+  await row.hover();
+  await pause(page, 150);
+  return row.locator('button[data-row-extra]').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')));
+};
+/** The merge tool of a file in conflict, opened by its row, at its first conflict. */
+const openTool = async (page, name) => {
+  await fileRow(page, 'tab', name).locator('button').first().click();
+  await page.locator(`[data-git-conflict$="${name}"] [data-merge-head]`).first().waitFor({ timeout: 10_000 });
+  await pause(page, 500);
+};
+/** The tool shows this file next. */
+const showing = (page, name) =>
+  page.locator(`[data-git-conflict$="${name}"][data-git-merge]`).waitFor({ timeout: 10_000 });
+/** The box of a conflict's hunk in A or B. */
+const tick = async (page, side, n) => {
+  await page.locator(`[data-merge-pane="${side}"] [data-merge-hunk="${n}"] button`).first().click();
+  await pause(page, 250);
+};
 
 export const scenes = {
   // The file's tab in Diff beside the panel, with the message the picture has (2.4).
@@ -338,86 +362,169 @@ export const scenes = {
     await pause(page, 300);
   }),
 
-  // A merge with two files in conflict, resolved with clicks and keys only, then committed.
-  // A merge with five files in conflict, resolved with clicks and keys only, then committed.
+  // ---- Conflicts and the merge tool ----
+
+  // A merge that stopped on conflicts: the banner over the commit panel with Abort, the group of the
+  // files in conflict with its mark and, where a row is pointed at, its ways out; the row of the
+  // uncommitted changes counts them.
+  'git-conflict-banner': tab('git-conflict', async (page) => {
+    const banner = page.locator('[data-git-pane="tab"] [data-git-banner="merge"]');
+    await banner.waitFor({ timeout: 10_000 });
+    same('the banner', words(await banner.innerText()), 'Merging task/git-hunks into main 5 files in conflict Abort');
+    same('the uncommitted changes', await page.locator('[data-git-row-conflicts]').innerText(), '5 conflicts');
+    await fileRow(page, 'tab', 'README.md').hover();
+    await pause(page, 300);
+    same('its ways out', await waysOf(page, 'README.md'), [
+      'Open in merge tool',
+      'Take current, main',
+      'Take incoming, task/git-hunks',
+    ]);
+    // A picture has no markers: Mark resolved is there.
+    same('of a picture', (await waysOf(page, 'logo.png')).at(-1), 'Mark resolved');
+  }),
+  // A rebase stopped at its second step: the banner says where, and Skip is a way out too.
+  'git-rebase-banner': tab('git-rebase', async (page) => {
+    const banner = page.locator('[data-git-pane="tab"] [data-git-banner="rebase"]');
+    await banner.waitFor({ timeout: 10_000 });
+    same(
+      'the banner',
+      words(await banner.innerText()),
+      'Rebasing task/git-hunks onto main · 2 of 3 “Commit box keeps the draft” 5 files in conflict Skip Abort',
+    );
+    same('the button', words(await page.locator('[data-git-pane="tab"] [data-git-commit]').innerText()), 'Resolve the conflicts first');
+  }),
+  // The merge tool with nothing picked: A and B over the output, whose three conflicts are holes.
+  'git-merge-tool': tab('git-conflict', async (page) => {
+    await openTool(page, 'session.rs');
+    same('where it is', await page.locator('[data-merge-position]').innerText(), 'Conflict 1 of 3');
+    same('the output', await page.locator('[data-merge-status]').innerText(), '3 conflicts wait');
+    same('the heads', await page.locator('[data-merge-head]').count(), 6);
+    same('Save waits', await page.locator('[data-merge-save]').getAttribute('aria-disabled'), 'true');
+  }),
+  // A's hunk of the first conflict ticked: its lines are the output's there.
+  'git-merge-a': tab('git-conflict', async (page) => {
+    await openTool(page, 'session.rs');
+    await tick(page, 'a', 0);
+    same('the output', await page.locator('[data-merge-status]').innerText(), '2 conflicts wait');
+    same('its lines', await page.locator('[data-merge-pane="out"] .cm-mergeA').count(), 2);
+  }),
+  // B's hunk after A's in the first conflict, a line of B in the second, A's whole in the third: Save.
+  'git-merge-ab': tab('git-conflict', async (page, { shot }) => {
+    await openTool(page, 'session.rs');
+    await tick(page, 'a', 0);
+    await tick(page, 'b', 0);
+    same('A then B', await page.locator('[data-merge-pane="out"] .cm-mergeB').count(), 1);
+    await page.locator('[data-merge-next]').click();
+    await pause(page, 300);
+    // A line's own box shows where the pointer is; Space ticks the caret's line.
+    const line = page.locator('[data-merge-pane="b"] .cm-line', { hasText: 'with_size' });
+    await line.click();
+    await pause(page, 200);
+    same('its box', await page.locator('[data-merge-pane="b"] .cm-pickBox[data-shown]:not([data-on])').count(), 1);
+    await page.keyboard.press('Space');
+    await pause(page, 200);
+    await tick(page, 'a', 2);
+    same('the output', await page.locator('[data-merge-status]').innerText(), 'Every conflict is resolved');
+    await shot('git-merge-ab-picked');
+    await page.locator('[data-merge-save]').click();
+    await showing(page, 'README.md');
+  }),
+  // What is typed into a hole is that conflict's; the head says so.
+  'git-merge-typed': tab('git-conflict', async (page) => {
+    await openTool(page, 'session.rs');
+    await page.locator('[data-merge-pane="out"] .cm-mergeHole').first().click();
+    await page.keyboard.type('        let (cols, rows) = fit(cols, rows);');
+    await pause(page, 300);
+    same('the output', await page.locator('[data-merge-status]').innerText(), '2 conflicts wait');
+    same('its head', await page.locator('[data-merge-block-head]').first().innerText(), 'Conflict 1\ntyped');
+  }),
+  // A file deleted on one side, and a picture: a card with the two ways out.
+  'git-merge-card': tab('git-conflict', async (page, { shot }) => {
+    await fileRow(page, 'tab', '0030.md').locator('button').first().click();
+    await page.locator('[data-merge-card="deletedByThem"]').waitFor({ timeout: 10_000 });
+    same('its ways', await page.locator('[data-merge-way]').allInnerTexts(), ['Keep it', 'Delete it']);
+    await shot('git-merge-card-deleted');
+    await fileRow(page, 'tab', 'logo.png').locator('button').first().click();
+    await page.locator('[data-git-conflict$="logo.png"] [data-merge-card]').waitFor({ timeout: 10_000 });
+    same('a picture’s', await page.locator('[data-merge-way]').allInnerTexts(), ['Take A', 'Take B']);
+    await pause(page, 300);
+  }),
+  // A merge with five files in conflict, resolved with clicks and keys only, then committed with the
+  // button that says what it finishes.
   'git-conflict-resolve': tab('git-conflict', async (page, { shot }) => {
-    const blocks = () => page.locator('[data-git-conflict-block]').count();
-    const resolve = async (name) => {
-      same(`blocks left in ${name}`, await blocks(), 0);
-      await page.locator('[data-git-resolve]').click();
-      await pause(page, 500);
-    };
-    const showing = (name) => page.locator(`[data-git-conflict$="${name}"]`).waitFor({ timeout: 10_000 });
-    // session.rs: the first block takes its side by a click, the last both by the keys.
-    await fileRow(page, 'tab', 'session.rs').locator('button').first().click();
-    await page.locator('[data-git-conflict-block]').first().waitFor({ timeout: 10_000 });
-    await pause(page, 400);
-    await shot('cards');
-    await page
-      .locator('[data-git-conflict-block="0"]')
-      .getByRole('button', { name: 'Take', exact: true })
-      .first()
-      .click();
-    await page.locator('.cm-content').click();
-    await page.keyboard.press('Control+End');
-    await page.keyboard.press('Shift+F7');
-    await page.keyboard.press('Alt+3');
-    await pause(page, 300);
-    await resolve('session.rs');
-    // README.md comes next: F7 to its block, Alt+2 takes what comes in.
-    await showing('README.md');
-    await page.locator('[data-git-conflict-block]').first().waitFor();
-    await page.locator('.cm-content').click();
-    await page.keyboard.press('Control+Home');
+    await openTool(page, 'session.rs');
+    await shot('merge-tool');
+    // session.rs: all of A, but the second conflict B's (F7 goes there, Enter ticks its hunk in B).
+    await page.locator('[data-merge-take-all]').click();
+    await page.getByRole('menuitem', { name: /All from A/u }).click();
     await page.keyboard.press('F7');
-    await page.keyboard.press('Alt+2');
-    await pause(page, 300);
-    await resolve('README.md');
-    // The picture has no markers: one side.
-    await showing('logo.png');
-    await page.getByRole('button', { name: 'Take current', exact: true }).click();
-    await pause(page, 500);
-    // lifecycle.rs: all of what comes in at once.
-    await showing('lifecycle.rs');
-    await page.locator('[data-git-conflict-block]').first().waitFor();
-    await page.getByRole('button', { name: 'Take all incoming', exact: true }).click();
-    await pause(page, 300);
-    await resolve('lifecycle.rs');
+    await pause(page, 200);
+    await tick(page, 'a', 1);
+    await tick(page, 'b', 1);
+    await page.keyboard.press('Control+s');
+    // README.md comes next: B's whole.
+    await showing(page, 'README.md');
+    await tick(page, 'b', 0);
+    await page.locator('[data-merge-save]').click();
+    // The picture has no text: one side.
+    await showing(page, 'logo.png');
+    await page.locator('[data-merge-way="current"]').click();
+    // lifecycle.rs: all of B.
+    await showing(page, 'lifecycle.rs');
+    await page.locator('[data-merge-take-all]').click();
+    await page.getByRole('menuitem', { name: /All from B/u }).click();
+    await page.locator('[data-merge-save]').click();
     // The file deleted on one side is kept.
-    await showing('0030.md');
-    await page.getByRole('button', { name: 'Keep', exact: true }).click();
+    await showing(page, '0030.md');
+    await page.locator('[data-merge-way="keep"]').click();
     await page.locator('[data-git-rows]').waitFor({ timeout: 10_000 });
     same('conflicts left', await page.locator('[data-git-files="Conflicts"]').count(), 0);
-    await page.locator('[data-git-pane="tab"] [data-git-commit]').click();
-    await page.getByText('Merging task/git-hunks into main').waitFor({ state: 'detached', timeout: 10_000 });
+    const button = page.locator('[data-git-pane="tab"] [data-git-commit]');
+    same('the button', words(await button.innerText()), 'Commit and merge');
+    await pause(page, 400);
+    await shot('merge-commit');
+    await button.click();
+    await page.locator('[data-git-banner]').waitFor({ state: 'detached', timeout: 10_000 });
     await pause(page, 600);
   }),
+  // A rebase that stopped: once its last file is resolved the button says Continue rebase, and it ends.
+  'git-conflict-continue': tab('git-rebase', async (page, { shot }) => {
+    for (const name of ['README.md', 'logo.png', 'lifecycle.rs', 'session.rs', '0030.md']) {
+      await fileRow(page, 'tab', name).hover();
+      await fileRow(page, 'tab', name).getByRole('button', { name: /^Take current/u }).click();
+      const left = page.locator('[data-git-pane="tab"] [data-git-files="Conflicts"] [data-file-row]', { hasText: name });
+      await left.waitFor({ state: 'detached', timeout: 10_000 });
+    }
+    const button = page.locator('[data-git-pane="tab"] [data-git-commit]');
+    same('the button', words(await button.innerText()), 'Continue rebase');
+    same('the banner', words(await page.locator('[data-git-banner-files]').innerText()), 'No conflicts left');
+    await pause(page, 400);
+    await shot('git-conflict-continue-ready');
+    await button.click();
+    await page.locator('[data-git-banner]').waitFor({ state: 'detached', timeout: 10_000 });
+    await pause(page, 600);
+  }),
+  // In the file's tab beside the panel: its Merge pill shows the merge tool.
   'git-conflict-file': panel('git-conflict', async (page) => {
     await fileRow(page, 'panel', 'session.rs').locator('button').first().click();
-    await page.locator('[data-git-conflict-block]').first().waitFor({ timeout: 10_000 });
+    await page.locator('[data-git-merge="text"] [data-merge-head]').first().waitFor({ timeout: 10_000 });
     same('chip', await page.getByRole('tab', { name: 'Merge' }).count(), 1);
     await pause(page, 300);
   }),
-  // What is typed into a conflict and not marked resolved waits in a draft: it is there again
-  // when the file's tab shows Merge after Edit.
+  // What is picked and not saved waits in a draft: it is there again when the file's tab shows
+  // Merge after Edit.
   'git-conflict-kept': panel('git-conflict', async (page) => {
-    const blocks = () => page.locator('[data-git-conflict-block]').count();
     await fileRow(page, 'panel', 'session.rs').locator('button').first().click();
-    await page.locator('[data-git-conflict-block]').first().waitFor({ timeout: 10_000 });
-    const before = await blocks();
-    await page
-      .locator('[data-git-conflict-block="0"]')
-      .getByRole('button', { name: 'Take', exact: true })
-      .first()
-      .click();
+    await page.locator('[data-git-merge="text"] [data-merge-head]').first().waitFor({ timeout: 10_000 });
+    await tick(page, 'a', 0);
     await pause(page, 700);
-    same('blocks after Take', await blocks(), before - 1);
+    same('after a tick', await page.locator('[data-merge-status]').innerText(), '2 conflicts wait');
     await page.getByRole('tab', { name: 'Edit' }).click();
     await page.locator('[data-file-mode="edit"] .cm-content').waitFor({ timeout: 10_000 });
     await page.getByRole('tab', { name: 'Merge' }).click();
-    await page.locator('[data-git-conflict-block]').first().waitFor({ timeout: 10_000 });
-    same('blocks when Merge shows again', await blocks(), before - 1);
-    await pause(page, 300);
+    await page.locator('[data-git-merge="text"] [data-merge-head]').first().waitFor({ timeout: 10_000 });
+    await pause(page, 400);
+    same('when Merge shows again', await page.locator('[data-merge-status]').innerText(), '2 conflicts wait');
   }),
 
   // A diff of 20 000 lines (6.18): rows in the page, scrolling, tints as wide as the longest line.
