@@ -998,6 +998,7 @@ mod tests {
 
     use super::*;
     use crate::policy::NoRegistry;
+    #[cfg(windows)]
     use crate::settings_edit::{Known, apply};
 
     struct Machine {

@@ -708,15 +708,21 @@ fn a_hook_is_changed_in_place_and_back() {
 // Files
 // ---------------------------------------------------------------------------------------
 
+// The file tests hold the file through `monolith_workspace::held`, which holds files on Windows
+// only so far.
+
+#[cfg(windows)]
 fn account(tmp: &tempfile::TempDir, text: &str) -> SettingsFile {
     std::fs::write(tmp.path().join("settings.json"), text).unwrap();
     SettingsFile::account(tmp.path().to_path_buf())
 }
 
+#[cfg(windows)]
 fn remove(index: usize, raw: &str) -> SettingsOp {
     SettingsOp::RemoveRule { list: RuleBehavior::Allow, index, raw: raw.into() }
 }
 
+#[cfg(windows)]
 const FILE: &str = "{\r\n  \"permissions\": { \"allow\": [\"a\", \"b\"] }\r\n}\r\n";
 
 #[cfg(windows)]
