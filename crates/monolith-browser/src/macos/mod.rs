@@ -427,7 +427,7 @@ fn ensure_slot(
         // What earlier clears and crashes left; the stores open now stay.
         let mut keep = named;
         keep.extend(ui(|u| u.slots.values().filter_map(|s| s.id.clone()).collect::<Vec<_>>()));
-        stores::collect(mtm, keep);
+        stores::collect(mtm, keep, || {});
     }
     tracing::info!(identity = %identity.key(), "browser: data store ready");
     Ok(())
@@ -778,58 +778,59 @@ fn set_scheme_of(view: &PageView, scheme: ColorScheme) {
 /// Pauses or resumes a hidden tab.
 fn suspend_tab(view: &PageView, suspended: bool) {
     let policy = if suspended { WKInactiveSchedulingPolicy::Suspend } else { WKInactiveSchedulingPolicy::None };
+    // A completion that does nothing: WebKit may call one it was not given.
+    let done = block2::RcBlock::new(|| {});
     // SAFETY: plain calls on the main thread; the preferences are the page's own.
     unsafe {
         view.configuration().preferences().setInactiveSchedulingPolicy(policy);
-        view.setAllMediaPlaybackSuspended_completionHandler(suspended, None);
+        view.setAllMediaPlaybackSuspended_completionHandler(suspended, Some(&done));
     }
 }
 
-/// Closes an identity's tabs and gives up its store; returns the persistent store's identifier.
-fn close_identity(shared: &Arc<Shared>, mtm: MainThreadMarker, identity: &Identity) -> Option<String> {
+/// Closes an identity's tabs and gives up its store.
+fn close_identity(shared: &Arc<Shared>, mtm: MainThreadMarker, identity: &Identity) {
     let ids: Vec<TabId> =
         ui(|u| u.tabs.iter().filter(|(_, t)| &t.info.identity == identity).map(|(id, _)| *id).collect());
     for id in ids {
         close_tab(shared, mtm, id, CloseReason::Host);
     }
     ask::downloads_ended(shared, identity);
-    ui(|u| u.slots.remove(identity)).and_then(|s| s.id)
+    ui(|u| u.slots.remove(identity));
 }
 
-fn close_all(shared: &Arc<Shared>, mtm: MainThreadMarker) -> Vec<(Identity, Option<String>)> {
-    let identities: Vec<Identity> = ui(|u| u.slots.keys().cloned().collect());
-    let mut out: Vec<(Identity, Option<String>)> =
-        identities.into_iter().map(|i| (i.clone(), close_identity(shared, mtm, &i))).collect();
-    // A tab whose identity's store was gone already (a popup that outlived it, say).
-    let left: Vec<TabId> = ui(|u| u.tabs.keys().copied().collect());
-    for id in left {
-        close_tab(shared, mtm, id, CloseReason::Host);
-    }
-    out.retain(|(_, id)| id.is_some());
-    out
+fn close_all(shared: &Arc<Shared>, mtm: MainThreadMarker) {
+    // What the pages leave to be released goes now, not with this turn of the run loop: WebKit
+    // removes no store a page still holds.
+    objc2::rc::autoreleasepool(|_| {
+        let identities: Vec<Identity> = ui(|u| u.slots.keys().cloned().collect());
+        for identity in identities {
+            close_identity(shared, mtm, &identity);
+        }
+        // A tab whose identity's store was gone already (a popup that outlived it, say).
+        let left: Vec<TabId> = ui(|u| u.tabs.keys().copied().collect());
+        for id in left {
+            close_tab(shared, mtm, id, CloseReason::Host);
+        }
+    });
 }
 
-/// Removes the stores of `ids` and waits up to [`REMOVE_DEADLINE`], turning the main run loop
-/// meanwhile (this is the main thread at the app's exit: their completions come through it).
-fn remove_stores_now(mtm: MainThreadMarker, ids: Vec<String>) {
-    if ids.is_empty() {
-        return;
-    }
-    let left = std::rc::Rc::new(std::cell::Cell::new(ids.len()));
-    for id in &ids {
-        let left = std::rc::Rc::clone(&left);
-        stores::remove(mtm, id, move |_| left.set(left.get().saturating_sub(1)));
-    }
+/// Removes every store of Monolith's that `keep` does not name and waits up to
+/// [`REMOVE_DEADLINE`], turning the main run loop meanwhile (this is the main thread at the app's
+/// exit: the answers come through it).
+fn collect_now(mtm: MainThreadMarker, keep: BTreeSet<String>) {
+    let done = std::rc::Rc::new(std::cell::Cell::new(false));
+    let heard = std::rc::Rc::clone(&done);
+    stores::collect(mtm, keep, move || heard.set(true));
     let until = Instant::now() + REMOVE_DEADLINE;
-    while left.get() > 0 && Instant::now() < until {
+    while !done.get() && Instant::now() < until {
         // SAFETY: turns the main run loop once, on the main thread.
         unsafe {
             NSRunLoop::currentRunLoop()
                 .runMode_beforeDate(NSDefaultRunLoopMode, &NSDate::dateWithTimeIntervalSinceNow(0.05));
         }
     }
-    if left.get() > 0 {
-        tracing::warn!(left = left.get(), "browser: data stores are left to the next start");
+    if !done.get() {
+        tracing::warn!("browser: data stores are left to the next start");
     }
 }
 
@@ -1111,41 +1112,36 @@ impl BrowserEngine for WebKitEngine {
             self.shared.stopped.store(true, Ordering::Release);
             return;
         }
-        // The stores of the identities that keep nothing go now; the next start's collection
-        // removes what is left.
-        let wanted = |closed: Vec<(Identity, Option<String>)>| -> Vec<String> {
-            closed.into_iter().filter(|(i, _)| grace_for(i).is_zero()).filter_map(|(_, id)| id).collect()
-        };
+        // The stores of the identities whose data stays; every other store of Monolith's goes now
+        // (those of identities that keep nothing, and those an earlier clear left), and the next
+        // start's collection removes what could not go.
+        let keep: BTreeSet<String> = stores::named_by(&self.shared.config.data_root)
+            .into_iter()
+            .filter(|(identity, _)| !grace_for(identity).is_zero())
+            .map(|(_, id)| id)
+            .collect();
         if let Some(mtm) = MainThreadMarker::new() {
             self.shared.stopped.store(true, Ordering::Release);
-            let closed = close_all(&self.shared, mtm);
-            remove_stores_now(mtm, wanted(closed));
+            close_all(&self.shared, mtm);
+            collect_now(mtm, keep);
             return;
         }
         let closed = self.run(|shared, mtm| {
             shared.stopped.store(true, Ordering::Release);
-            Ok(close_all(shared, mtm))
+            close_all(shared, mtm);
+            Ok(())
         });
         self.shared.stopped.store(true, Ordering::Release);
-        let ids = wanted(closed.unwrap_or_default());
-        if ids.is_empty() {
+        if closed.is_err() {
             return;
         }
-        let (tx, rx) = mpsc::sync_channel::<()>(ids.len());
+        let (tx, rx) = mpsc::sync_channel::<()>(1);
         self.shared.post(move |_, mtm| {
-            for id in ids {
-                let tx = tx.clone();
-                stores::remove(mtm, &id, move |_| {
-                    let _ = tx.try_send(());
-                });
-            }
+            stores::collect(mtm, keep, move || {
+                let _ = tx.try_send(());
+            });
         });
-        let until = Instant::now() + REMOVE_DEADLINE;
-        while let Some(left) = until.checked_duration_since(Instant::now()) {
-            if rx.recv_timeout(left).is_err() {
-                break;
-            }
-        }
+        let _ = rx.recv_timeout(REMOVE_DEADLINE);
     }
 }
 
@@ -1173,11 +1169,5 @@ mod tests {
         assert_eq!(to_engine(&url, None), url.as_str(), "a web tab loads nothing on the local scheme");
         assert_eq!(from_engine("https://example.com/"), "https://example.com/");
         assert_eq!(from_engine("monolith-localx://h/"), "monolith-localx://h/");
-    }
-
-    #[test]
-    fn the_engine_is_refused_on_the_main_thread_only() {
-        // Tests run on worker threads: a call with no main run loop times out instead.
-        assert!(MainThreadMarker::new().is_none());
     }
 }

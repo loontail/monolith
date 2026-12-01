@@ -9,12 +9,12 @@ use std::sync::{Arc, Weak};
 
 use block2::DynBlock;
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, ProtocolObject};
+use objc2::runtime::{AnyObject, ProtocolObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_foundation::{
     NSArray, NSDictionary, NSError, NSHTTPURLResponse, NSKeyValueObservingOptions, NSObject,
     NSObjectNSKeyValueObserverRegistration, NSObjectProtocol, NSString, NSURL, NSURLAuthenticationChallenge,
-    NSURLCredential, NSURLSessionAuthChallengeDisposition, ns_string,
+    NSURLCredential, NSURLProtectionSpace, NSURLSessionAuthChallengeDisposition, ns_string,
 };
 use objc2_web_kit::{
     WKDownload, WKFrameInfo, WKMediaCaptureType, WKNavigation, WKNavigationAction, WKNavigationActionPolicy,
@@ -103,6 +103,19 @@ fn address_of(url: Option<Retained<NSURL>>) -> String {
 pub fn frame_address(frame: &WKFrameInfo) -> String {
     // SAFETY: plain getters on the main thread.
     address_of(unsafe { frame.request() }.URL())
+}
+
+/// A challenge's protection space. WebKit's challenge is a wrapper that forwards its methods to
+/// the challenge it holds, so the class itself has none: the message is sent without objc2's
+/// check that it has, which would refuse it.
+pub fn protection_space(challenge: &NSURLAuthenticationChallenge) -> Option<Retained<NSURLProtectionSpace>> {
+    type Send = unsafe extern "C-unwind" fn(*const NSURLAuthenticationChallenge, Sel) -> *mut NSURLProtectionSpace;
+    // SAFETY: `protectionSpace` takes no argument and returns an object or nil, which this
+    // retains; `objc_msgSend` called with the method's own signature.
+    unsafe {
+        let send: Send = std::mem::transmute(objc2::ffi::objc_msgSend as unsafe extern "C-unwind" fn());
+        Retained::retain(send(std::ptr::from_ref(challenge), objc2::sel!(protectionSpace)))
+    }
 }
 
 /// Why a page did not load, from WebKit's error.
@@ -240,7 +253,10 @@ define_class!(
             challenge: &NSURLAuthenticationChallenge,
             handler: &DynBlock<dyn Fn(NSURLSessionAuthChallengeDisposition, *mut NSURLCredential)>,
         ) {
-            let space = challenge.protectionSpace();
+            let Some(space) = protection_space(challenge) else {
+                handler.call((NSURLSessionAuthChallengeDisposition::CancelAuthenticationChallenge, std::ptr::null_mut()));
+                return;
+            };
             let (method, host) = (space.authenticationMethod().to_string(), space.host().to_string());
             let c = self.ivars();
             let uri = format!("https://{host}/");

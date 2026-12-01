@@ -446,8 +446,8 @@ define_class!(
             challenge: &NSURLAuthenticationChallenge,
             handler: &DynBlock<dyn Fn(NSURLSessionAuthChallengeDisposition, *mut NSURLCredential)>,
         ) {
-            let method = challenge.protectionSpace().authenticationMethod().to_string();
-            let answer = if method == "NSURLAuthenticationMethodServerTrust" {
+            let method = super::delegate::protection_space(challenge).map(|s| s.authenticationMethod().to_string());
+            let answer = if method.as_deref() == Some("NSURLAuthenticationMethodServerTrust") {
                 NSURLSessionAuthChallengeDisposition::PerformDefaultHandling
             } else {
                 self.refused(Refused::SignInPrompt, None, "");
@@ -662,8 +662,10 @@ pub fn downloads_ended(shared: &Arc<Shared>, identity: &Identity) {
 pub fn cancel_download(shared: &Arc<Shared>, id: PromptId) -> EngineResult<()> {
     let (download, watch) =
         ui(|u| u.downloads.get(&id).map(|d| (d.download.clone(), d.watch.clone()))).ok_or(EngineError::NoDownload)?;
-    // SAFETY: a plain call on the main thread.
-    unsafe { download.cancel(None) };
+    // A completion that does nothing: WebKit may call one it was not given.
+    let done = RcBlock::new(|_: *mut NSData| {});
+    // SAFETY: a plain call on the main thread, with a block that outlives it.
+    unsafe { download.cancel(Some(&done)) };
     watch.stop_watching(&download);
     report_download(shared, id, Some(DownloadState::Failed));
     Ok(())

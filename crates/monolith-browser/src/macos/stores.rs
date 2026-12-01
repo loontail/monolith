@@ -13,10 +13,12 @@
 //! Monolith's identifiers carry a tag ([`TAG`]) in their first bytes, so that [`collect`] never
 //! touches a store that something else in the process made.
 
+use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::path::Path;
+use std::rc::Rc;
 
 use block2::RcBlock;
 use objc2::rc::Retained;
@@ -27,6 +29,7 @@ use objc2_web_kit::{WKContentRuleList, WKContentRuleListStore, WKWebsiteDataStor
 use super::once;
 use crate::data;
 use crate::engine::{EngineError, EngineResult};
+use crate::identity::Identity;
 
 /// The file in a profile's folder that names its WebKit store.
 pub const STORE_FILE: &str = "webkit-store";
@@ -79,6 +82,11 @@ pub fn read_or_create(dir: &Path) -> io::Result<String> {
 
 /// The identifiers the identities' folders under `root` name now.
 pub fn named(root: &Path) -> BTreeSet<String> {
+    named_by(root).into_iter().map(|(_, id)| id).collect()
+}
+
+/// The identities whose folders under `root` name a store, and its identifier.
+pub fn named_by(root: &Path) -> Vec<(Identity, String)> {
     let identities = data::identities(root).unwrap_or_default();
     let read = |dir: &Path| {
         let file = dir.join(STORE_FILE);
@@ -86,10 +94,10 @@ pub fn named(root: &Path) -> BTreeSet<String> {
         plain.then(|| fs::read_to_string(&file).ok()).flatten().map(|t| t.trim().to_ascii_uppercase())
     };
     identities
-        .iter()
-        .filter_map(|i| data::identity_dir(root, i))
-        .filter_map(|d| read(&d))
-        .filter(|id| is_ours(id))
+        .into_iter()
+        .filter_map(|i| Some((data::identity_dir(root, &i).and_then(|d| read(&d))?, i)))
+        .filter(|(id, _)| is_ours(id))
+        .map(|(id, i)| (i, id))
         .collect()
 }
 
@@ -138,19 +146,33 @@ pub fn remove(mtm: MainThreadMarker, id: &str, done: impl FnOnce(bool) + 'static
     unsafe { WKWebsiteDataStore::removeDataStoreForIdentifier_completionHandler(&id, &block, mtm) };
 }
 
-/// Removes every store of Monolith's that `keep` does not name.
-pub fn collect(mtm: MainThreadMarker, keep: BTreeSet<String>) {
+/// Removes every store of Monolith's that `keep` does not name; `done` hears when every removal
+/// has answered.
+pub fn collect(mtm: MainThreadMarker, keep: BTreeSet<String>, done: impl FnOnce() + 'static) {
+    let done = Rc::new(once(move |()| done()));
     let block = RcBlock::new(move |ids: std::ptr::NonNull<NSArray<NSUUID>>| {
         // SAFETY: WebKit hands a valid array.
         let ids = unsafe { ids.as_ref() };
         // SAFETY: the completion runs on the main thread.
         let mtm = unsafe { MainThreadMarker::new_unchecked() };
-        for id in ids.iter() {
-            let id = id.UUIDString().to_string().to_ascii_uppercase();
-            if is_ours(&id) && !keep.contains(&id) {
-                tracing::info!("browser: removing a data store no identity names");
-                remove(mtm, &id, |_| {});
-            }
+        let gone: Vec<String> = ids
+            .iter()
+            .map(|id| id.UUIDString().to_string().to_ascii_uppercase())
+            .filter(|id| is_ours(id) && !keep.contains(id))
+            .collect();
+        if gone.is_empty() {
+            return done(());
+        }
+        let left = Rc::new(Cell::new(gone.len()));
+        for id in gone {
+            tracing::info!("browser: removing a data store no identity keeps");
+            let (left, done) = (Rc::clone(&left), Rc::clone(&done));
+            remove(mtm, &id, move |_| {
+                left.set(left.get().saturating_sub(1));
+                if left.get() == 0 {
+                    done(());
+                }
+            });
         }
     });
     // SAFETY: a block that outlives the call.
@@ -210,8 +232,10 @@ pub fn compile(
 
 /// Removes a compiled list from the store (a local page's, when its tab closes).
 pub fn forget_rules(store: &WKContentRuleListStore, id: &str) {
-    // SAFETY: a string that outlives the call; no completion.
-    unsafe { store.removeContentRuleListForIdentifier_completionHandler(Some(&NSString::from_str(id)), None) };
+    // WebKit calls the completion even when it is declared optional: one that does nothing.
+    let done = RcBlock::new(|_: *mut NSError| {});
+    // SAFETY: a string and a block that outlive the call.
+    unsafe { store.removeContentRuleListForIdentifier_completionHandler(Some(&NSString::from_str(id)), Some(&done)) };
 }
 
 #[cfg(test)]
@@ -221,7 +245,6 @@ mod tests {
     use monolith_core::BrowserProfileId;
 
     use super::*;
-    use crate::identity::Identity;
 
     #[test]
     fn identifiers_are_tagged_random_and_recognized() {
