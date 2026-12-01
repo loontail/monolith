@@ -25,7 +25,8 @@ function shell(name, body) {
 const user = { username: 'u', homedir: dir, shell: '/bin/zsh' };
 
 test('the minimal environment is launchd-like', () => {
-  const env = minimalEnvironment({ user, tmpdir: '/var/folders/x/T/' });
+  const own = { LANG: 'ru_RU.UTF-8', SSH_AUTH_SOCK: '/private/tmp/com.apple.launchd.x/Listeners', CLAUDECODE: '1', HOME: '/elsewhere' };
+  const env = minimalEnvironment({ user, tmpdir: '/var/folders/x/T/', own });
   assert.deepEqual(Object.fromEntries(env.entries()), {
     HOME: dir,
     USER: 'u',
@@ -33,9 +34,13 @@ test('the minimal environment is launchd-like', () => {
     SHELL: '/bin/zsh',
     TMPDIR: '/var/folders/x/T/',
     PATH: LAUNCHD_PATH,
-    LANG: 'en_US.UTF-8',
+    LANG: 'ru_RU.UTF-8',
+    SSH_AUTH_SOCK: '/private/tmp/com.apple.launchd.x/Listeners',
   });
   assert.equal(env.caseInsensitive, false);
+  // Only what looks like a locale and a socket path passes.
+  const odd = minimalEnvironment({ user, tmpdir: null, own: { LANG: 'x; rm -rf', SSH_AUTH_SOCK: 'relative' } });
+  assert.deepEqual(odd.names(), ['HOME', 'USER', 'LOGNAME', 'SHELL', 'PATH']);
 });
 
 test('entries between the markers, NUL-separated, values with newlines and equals signs', () => {
@@ -56,7 +61,7 @@ test('the login shell is started as -l -i -c from the minimal environment, and w
     // Records its arguments, then runs the command it was given as sh would.
     `[ "$1" = "-l" ] && [ "$2" = "-i" ] && [ "$3" = "-c" ] || exit 9\nexport FROM_RC=yes\nexport PWD=/somewhere SHLVL=3\necho "rc noise"\nexec /bin/sh -c "$4"`,
   );
-  const minimal = minimalEnvironment({ user: { ...user, shell: fake }, tmpdir: undefined });
+  const minimal = minimalEnvironment({ user: { ...user, shell: fake }, tmpdir: null });
   process.env.CLAUDECODE = '1';
   try {
     const { env, warning } = await loginShellEnvironment({ minimal });
@@ -75,24 +80,28 @@ test('the login shell is started as -l -i -c from the minimal environment, and w
 });
 
 test('a shell that fails, prints nothing or hangs gives the minimal environment and says why', { skip: !posix }, async () => {
-  const minimalFor = (path) => minimalEnvironment({ user: { ...user, shell: path }, tmpdir: undefined });
+  const minimalFor = (path) => minimalEnvironment({ user: { ...user, shell: path }, tmpdir: null });
   const failing = await loginShellEnvironment({ minimal: minimalFor(shell('exit-1', 'exit 1')) });
-  assert.match(failing.warning, /exited with 1 before printing it/);
+  assert.match(failing.warning, /ended \(1\) without printing its environment/);
   assert.equal(failing.env.get('PATH'), LAUNCHD_PATH);
 
   const silent = await loginShellEnvironment({ minimal: minimalFor(shell('silent', 'echo "only noise"')) });
-  assert.match(silent.warning, /before printing it/);
+  assert.match(silent.warning, /without printing its environment/);
 
   const started = Date.now();
   const hanging = await loginShellEnvironment({ minimal: minimalFor(shell('hang', 'sleep 30')), timeoutMs: 300 });
-  assert.match(hanging.warning, /took longer than 300 ms/);
+  assert.match(hanging.warning, /printed nothing within 300 ms/);
   assert.ok(Date.now() - started < 5000);
 
-  const missing = await loginShellEnvironment({ minimal: minimalFor(join(dir, 'no-such-shell')) });
-  assert.match(missing.warning, /could not read the login shell's environment/);
+  // What a startup file leaves running does not hold the capture.
+  const daemon = await loginShellEnvironment({ minimal: minimalFor(shell('daemon', '(sleep 30) &\nexec /bin/sh -c "$4"')), timeoutMs: 5000 });
+  assert.equal(daemon.warning, null);
 
-  const relative = await loginShellEnvironment({ minimal: minimalFor('zsh') });
-  assert.match(relative.warning, /no login shell/);
+  for (const path of [join(dir, 'no-such-shell'), 'zsh', join(dir, 'not-executable')]) {
+    if (path.endsWith('not-executable')) writeFileSync(path, '#!/bin/sh\n');
+    const result = await loginShellEnvironment({ minimal: minimalFor(path) });
+    assert.match(result.warning, /could not read the login shell's environment \(the login shell .* is not an executable file\)/, path);
+  }
 });
 
 test("the user's real default environment has no marker of this process", async () => {
