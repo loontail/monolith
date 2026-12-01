@@ -179,7 +179,8 @@ export const scenes = {
     await page.getByRole("button", { name: "Close settings" }).hover();
     await pause(page, 700);
     const tip = page.locator('[role="tooltip"]');
-    if ((await tip.count()) > 0) throw new Error(`the cross says ${await tip.innerText()}`);
+    if ((await tip.count()) > 0)
+      throw new Error(`the cross says ${await tip.innerText()}`);
   }),
   // The reference.
   ...ref("set", { run: byPointer, sizes: { ...WINDOW, ...ROWS } }),
@@ -203,14 +204,16 @@ export const scenes = {
   ...ref("sedit", {
     run: async (page) => {
       await page.locator(language("go")).waitFor();
-      await page.locator('[data-setting-row="terminal-shell"] button').waitFor();
+      await page
+        .locator('[data-setting-row="terminal-shell"] button')
+        .waitFor();
       await byPointer(page);
     },
     sizes: { ...WINDOW, ...LANGUAGES },
   }),
-  // A build that can ask for a newer version has the drawn button.
+  // A build that checks for updates has the drawn button.
   ...ref("sdata", {
-    flags: "about-feed",
+    flags: "update-feed",
     run: byPointer,
     sizes: { ...WINDOW, "a settings card": ROWS["a settings card"] },
   }),
@@ -371,10 +374,14 @@ export const scenes = {
   "settings-themes": at("appearance", ",theme:light", async (page) => {
     await expectThat(page, "Dusk, Fog and System, Fog chosen", () => {
       const radios = [
-        ...document.querySelectorAll('[data-setting-row="theme"] [role="radio"]'),
+        ...document.querySelectorAll(
+          '[data-setting-row="theme"] [role="radio"]',
+        ),
       ];
       const names = radios.map((r) => r.textContent.trim()).join(",");
-      const chosen = radios.find((r) => r.getAttribute("aria-checked") === "true");
+      const chosen = radios.find(
+        (r) => r.getAttribute("aria-checked") === "true",
+      );
       const palette = document.querySelector('[data-setting-row="palette"]');
       return (
         (names === "Dusk,Fog,System" &&
@@ -439,7 +446,9 @@ export const scenes = {
     await expectThat(page, "a bare key is refused", () => {
       const row = document.querySelector('[data-setting-row="key-search"]');
       const text = row?.textContent ?? "";
-      const caps = [...(row?.querySelectorAll('[data-keys-tone="inherit"] kbd') ?? [])];
+      const caps = [
+        ...(row?.querySelectorAll('[data-keys-tone="inherit"] kbd') ?? []),
+      ];
       return (
         (text.includes("Needs Ctrl or Alt") &&
           caps.map((cap) => cap.textContent).join(" ") === "Ctrl Alt") ||
@@ -515,18 +524,15 @@ export const scenes = {
   ...both(
     "settings-about-states",
     "about",
-    ",about-old,cli-old,about-update",
+    ",about-old,cli-old,update-available",
     async (page) => {
-      await page.getByRole("button", { name: "Check for updates" }).click();
-      await page
-        .getByRole("button", { name: "Open the download page" })
-        .waitFor();
+      await page.getByRole("button", { name: "Restart to update" }).waitFor();
       await pause(page, 200);
     },
   ),
   "settings-about-missing": at(
     "about",
-    ",about-missing,cli-missing,about-feed",
+    ",about-missing,cli-missing,update-feed",
     async (page) => {
       await page.getByRole("button", { name: "Check for updates" }).click();
       await page.locator('[data-update="newest"]').waitFor();
@@ -535,7 +541,7 @@ export const scenes = {
   ),
   "settings-about-offline": at(
     "about",
-    ",about-offline,about-failed",
+    ",update-offline,about-failed",
     async (page) => {
       await page.getByRole("button", { name: "Check for updates" }).click();
       await page.locator('[data-update="noAnswer"]').waitFor();
@@ -716,21 +722,29 @@ export const scenes = {
   // A project's icon at the pencil on its mark: the icon editor's Letters with what its name suggests
   // (settings-project-look-1-letters.png); its menu's Change icon… opens the same; Escape leaves the
   // look as it was.
-  ...both("settings-project-look", "projects", "", async (page, { shot } = {}) => {
-    await page.locator("[data-project-icon] [data-mark-pen]").click();
-    const editor = page.locator('[data-icon-editor="project"]');
-    await editor.waitFor();
-    await editor.locator("[data-sign-tabs] [role=radio]", { hasText: "Letters" }).click();
-    await editor.locator("[data-letters-suggestion]").first().click();
-    await pause(page, 400);
-    await shot?.("settings-project-look-1-letters");
-    await page.keyboard.press("Escape");
-    await editor.waitFor({ state: "detached" });
-    if (!(await isOpen(page))) throw new Error("Escape of the editor closed the window");
-    await projectMenu(page, "Change icon…");
-    await editor.waitFor();
-    await pause(page, 300);
-  }),
+  ...both(
+    "settings-project-look",
+    "projects",
+    "",
+    async (page, { shot } = {}) => {
+      await page.locator("[data-project-icon] [data-mark-pen]").click();
+      const editor = page.locator('[data-icon-editor="project"]');
+      await editor.waitFor();
+      await editor
+        .locator("[data-sign-tabs] [role=radio]", { hasText: "Letters" })
+        .click();
+      await editor.locator("[data-letters-suggestion]").first().click();
+      await pause(page, 400);
+      await shot?.("settings-project-look-1-letters");
+      await page.keyboard.press("Escape");
+      await editor.waitFor({ state: "detached" });
+      if (!(await isOpen(page)))
+        throw new Error("Escape of the editor closed the window");
+      await projectMenu(page, "Change icon…");
+      await editor.waitFor();
+      await pause(page, 300);
+    },
+  ),
   // Renaming stays in Settings: by the menu and by F2, saved, refused and given up.
   "settings-project-rename": at("projects", "", async (page) => {
     await projectMenu(page, "Rename");
@@ -1018,7 +1032,9 @@ export const scenes = {
   "settings-editor-crashed": mock(
     "ref,open:working,tabs:file=atlas/crates/runtime/src/session.rs,lang-crashed",
     async (page) => {
-      await page.locator('[data-file-strip="serverStopped"]').waitFor({ timeout: 20_000 });
+      await page
+        .locator('[data-file-strip="serverStopped"]')
+        .waitFor({ timeout: 20_000 });
       await openSettings(page, "Editor and terminal");
       await says(page, language("rust"), "Stopped after 2 crashes");
       await pause(page, 200);

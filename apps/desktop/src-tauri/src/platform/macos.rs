@@ -1,7 +1,8 @@
 //! macOS helpers behind the same surface as `windows.rs`: owner-only folders, the data folder,
 //! links and folders through NSWorkspace, the system's open and save panels and its alert, the
-//! window brought to the front, and a removed Git host's entries in the login keychain; and the
-//! user's login shell and the list of shells for the terminal panel. AppKit wants the main
+//! window brought to the front, and a removed Git host's entries in the login keychain; the
+//! user's login shell and the list of shells for the terminal panel; the updated app started
+//! again. AppKit wants the main
 //! thread: the panels and the alert are run there and waited for, so call them from a thread of
 //! their own (a blocking-pool thread), as on Windows.
 //!
@@ -245,6 +246,19 @@ pub fn open_folder(dir: &Path) -> io::Result<()> {
     } else {
         Err(io::Error::other("Finder could not show the folder"))
     }
+}
+
+/// Starts the app bundle at `bundle` as a new instance through LaunchServices (`open -n`), in
+/// front, with nothing of this process: the app's update, once this one has ended (updates.rs).
+pub fn relaunch(bundle: &Path) -> io::Result<()> {
+    let status = std::process::Command::new("/usr/bin/open")
+        .arg("-n")
+        .arg(bundle)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()?;
+    if status.success() { Ok(()) } else { Err(io::Error::other(format!("open exited with {status}"))) }
 }
 
 /// The app's own login item ("Open at login"), as System Settings › General › Login Items has it.

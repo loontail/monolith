@@ -1,6 +1,7 @@
 // DEV ONLY. The app's lifetime in the dev mocks: "Open when Windows starts" as a value in
-// memory, and quits, which end nothing here. `window.__monolithDevLifetime.quit(sessions)` sends
-// what the core sends for a quit; the answers are kept there for scripts/ui-snapshot.mjs.
+// memory, and quits, which end nothing here. `window.__monolithDevLifetime.quit(sessions, update?)`
+// sends what the core sends for a quit (with `update`, the restart into that version of the app);
+// the answers are kept there for scripts/ui-snapshot.mjs.
 
 import type { AutostartView, BusySession, QuitAnswer, QuitRequested } from '$lib/runtime/types';
 import { fail, ok, type MockArea } from './registry';
@@ -10,7 +11,7 @@ interface DevLifetime {
   requested: number;
   /** The answers, as the core would hear them. */
   answers: QuitAnswer[];
-  quit(sessions: BusySession[]): void;
+  quit(sessions: BusySession[], update?: string): void;
 }
 
 export const lifetime: MockArea = {
@@ -29,9 +30,9 @@ export const lifetime: MockArea = {
     const log: DevLifetime = {
       requested: 0,
       answers: [],
-      quit: (sessions) => {
+      quit: (sessions, update) => {
         request++;
-        handlers.forEach((h) => h({ request, sessions }));
+        handlers.forEach((h) => h({ request, sessions, update: update ?? null }));
       },
     };
     (globalThis as { __monolithDevLifetime?: DevLifetime }).__monolithDevLifetime = log;

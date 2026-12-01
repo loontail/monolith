@@ -15,6 +15,8 @@ import { overlays } from '$lib/overlays.svelte';
 import { runtime } from '$lib/runtime';
 import { toolsPort } from '$lib/tools/port';
 import { ToolsStore } from '$lib/tools/store.svelte';
+import { updatesPort } from '$lib/updates/port';
+import { UpdatesStore } from '$lib/updates/store.svelte';
 import type { ProfileId } from '$lib/runtime/types';
 import { WorktreeSetupStore } from '$lib/worktrees/setup.svelte';
 import { AccountsStore, CliStore } from './accounts.svelte';
@@ -49,6 +51,8 @@ export const app = new AppStore(api);
 export const settings = new SettingsStore(api, () => app.info?.storage !== 'memory');
 export const links = new LinkPrompt(api);
 export const notices = new NoticeStore();
+/** The app's own update: the notice at the foot of the side bar, Settings › About. */
+export const updates = new UpdatesStore(updatesPort);
 export const projects = new ProjectActions(api, app, notices, i18n.t);
 /** What the side bar keeps of each project: its look, its pin, its pinned chats. */
 export const projectMeta = new ProjectMetaStore(api, (message) =>

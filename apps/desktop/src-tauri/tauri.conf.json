@@ -28,6 +28,16 @@
       "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http://monolith-fs.localhost; media-src 'self' blob: http://monolith-fs.localhost; font-src 'self' http://monolith-fs.localhost; worker-src 'self' blob:; connect-src ipc: http://ipc.localhost; frame-src http://monolith-view.localhost; object-src 'none'; base-uri 'none'; form-action 'none'"
     }
   },
+  "plugins": {
+    "updater": {
+      "pubkey": "NOT SET: the base64 .key.pub of `tauri signer generate`, see .github/workflows/release.yml",
+      "endpoints": ["https://github.com/loontail/monolith/releases/latest/download/latest.json"],
+      "requireSignedVersion": true,
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  },
   "bundle": {
     "active": true,
     "targets": ["nsis"],

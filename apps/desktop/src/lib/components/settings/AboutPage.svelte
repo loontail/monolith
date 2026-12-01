@@ -1,54 +1,97 @@
 <script lang="ts">
-  // Settings, About: the version, whether there is a
-  // newer one (only in a build that has a feed, only on a click), the programs Monolith works with, the
-  // folders it keeps, and what is wrong with the app. Nothing is downloaded, installed or updated.
+  // Settings, About: the version and its update (in a build that checks: Check for updates on a
+  // click, Restart to update once a newer one is known, and the switch of the automatic checks), the
+  // programs Monolith works with, the folders it keeps, and what is wrong with the app.
   import { onMount, tick } from 'svelte';
   import { BrandMark, Button, CardList, SettingRow } from '$lib/components/ui';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { api, type ProgramRow as Program, type UpdateInfo } from '$lib/ipc/client';
+  import { api, type ProgramRow as Program } from '$lib/ipc/client';
   import { ABOUT_PROGRAMS } from '$lib/settings/about';
-  import { app, layout, links, problems, ui } from '$lib/stores';
+  import { app, layout, problems, ui, updates } from '$lib/stores';
+  import { canRetry, failureKey, percentOf } from '$lib/updates/model';
   import { openPicked } from '$lib/workspace/open';
   import ProblemAction from '../shell/ProblemAction.svelte';
   import { ask } from './calls';
   import ProgramRow from './ProgramRow.svelte';
   import RowState from './RowState.svelte';
+  import SettingSwitch from './SettingSwitch.svelte';
   import SettingsPage from './SettingsPage.svelte';
 
   const t = i18n.t;
 
-  // ---- The version ----
+  // ---- The version and its update ----
 
-  let update = $state.raw<UpdateInfo | null>(null);
-  let noAnswer = $state<string | null>(null);
-  let checking = $state(false);
-  let checkButton = $state<HTMLButtonElement | null>(null);
-  let downloadButton = $state<HTMLButtonElement | null>(null);
+  let current = $derived(updates.state);
 
-  async function check(): Promise<void> {
-    const focused = checkButton !== null && document.activeElement === checkButton;
-    checking = true;
-    noAnswer = null;
-    const asked = await ask(() => api.appUpdateCheck());
-    checking = false;
-    if (asked.ok) update = asked.data;
-    else {
-      update = null;
-      noAnswer = asked.reason;
+  /** What is known of the update, under the notice (which always stands, hard constraint 6). */
+  let status = $derived.by((): { text: string; kind: string; failed: boolean } => {
+    if (updates.checking) return { text: '', kind: 'checking', failed: false };
+    if (updates.checkFailed) {
+      const text = t('settings.about.noAnswer', { reason: updates.checkFailed.message });
+      return { text, kind: 'noAnswer', failed: true };
     }
-    // The button that was pressed gives way to the page of the newer version: the focus goes there.
-    if (focused && update?.newer) {
-      await tick();
-      downloadButton?.focus();
+    switch (current.kind) {
+      case 'available':
+        return {
+          text: t('settings.about.available', { version: current.version }),
+          kind: 'available',
+          failed: false,
+        };
+      case 'downloading': {
+        const percent = percentOf(current.received, current.total);
+        const text = t('settings.about.downloading', { version: current.version });
+        return {
+          text: percent === null ? text : `${text} · ${Math.floor(percent)} %`,
+          kind: 'downloading',
+          failed: false,
+        };
+      }
+      case 'ready':
+        return {
+          text: t('settings.about.ready', { version: current.version }),
+          kind: 'ready',
+          failed: false,
+        };
+      case 'restarting':
+        return {
+          text: t('settings.about.restarting', { version: current.version }),
+          kind: 'restarting',
+          failed: false,
+        };
+      case 'failed': {
+        const why = t(failureKey(current.code), { reason: current.message });
+        return {
+          text: t('settings.about.failed.update', { version: current.version, why }),
+          kind: 'failed',
+          failed: true,
+        };
+      }
+      case 'none':
+        return updates.newest
+          ? { text: t('settings.about.newest'), kind: 'newest', failed: false }
+          : { text: '', kind: 'none', failed: false };
     }
-  }
+  });
 
-  /** What the check found, under the notice (which always stands, hard constraint 6). */
-  let status = $derived.by(() => {
-    if (checking) return '';
-    if (noAnswer !== null) return t('settings.about.noAnswer', { reason: noAnswer });
-    if (update?.newer) return t('settings.about.available', { version: update.latest });
-    return update ? t('settings.about.newest') : '';
+  /**
+   * The one button: Check for updates, then Restart to update once a newer version is known, Try
+   * again after a failure. It is one element, so the focus stays on it as it changes; none while the
+   * update downloads or the app restarts.
+   */
+  let action = $derived.by((): { label: string; run: () => void; primary: boolean } | null => {
+    const check = () => void updates.check();
+    const install = () => void updates.install();
+    if (updates.checking) return { label: t('settings.about.checking'), run: check, primary: false };
+    if (current.kind === 'downloading' || current.kind === 'restarting') return null;
+    if (!updates.checkFailed && (current.kind === 'available' || current.kind === 'ready'))
+      return { label: t('update.restart'), run: install, primary: true };
+    if (!updates.checkFailed && current.kind === 'failed' && canRetry(current.code))
+      return { label: t('ui.tryAgain'), run: install, primary: false };
+    return {
+      label: updates.checkFailed ? t('ui.tryAgain') : t('settings.about.check'),
+      run: check,
+      primary: false,
+    };
   });
 
   // ---- The programs, read each time the page opens ----
@@ -117,30 +160,32 @@
       <div class="text-muted" data-about-notice>{t('settings.about.notice')}</div>
       {#if app.info?.debug}<div class="text-muted">{t('settings.about.development')}</div>{/if}
       <div
-        class={['min-w-0 wrap-anywhere', noAnswer === null ? 'text-muted' : 'text-error']}
+        class={['min-w-0 wrap-anywhere', status.failed ? 'text-error' : 'text-muted']}
         role="status"
-        data-update={noAnswer !== null ? 'noAnswer' : update ? (update.newer ? 'newer' : 'newest') : 'none'}
+        data-update={status.kind}
       >
-        {status}
+        {status.text}
       </div>
     </div>
-    {#if app.info?.updateFeed}
-      {#if update?.newer && !checking}
-        {@const page = update.page}
-        <Button bind:ref={downloadButton} onclick={() => links.request(page)}>
-          {t('settings.about.download')}
-        </Button>
-      {:else}
-        <Button bind:ref={checkButton} busy={checking} onclick={() => void check()}>
-          {checking
-            ? t('settings.about.checking')
-            : noAnswer !== null
-              ? t('ui.tryAgain')
-              : t('settings.about.check')}
-        </Button>
-      {/if}
+    {#if app.info?.updateFeed && action}
+      <Button
+        variant={action.primary ? 'primary' : undefined}
+        busy={updates.checking || updates.starting}
+        onclick={action.run}
+      >
+        {action.label}
+      </Button>
     {/if}
   </div>
+
+  <CardList label={t('settings.about.updates')} density="settings" data-settings-group="updates">
+    <SettingSwitch
+      setting="updates.automatic"
+      row="updates-automatic"
+      label={t('settings.about.automatic')}
+      needs={app.info?.updateFeed ? undefined : t('settings.about.noUpdates')}
+    />
+  </CardList>
 
   <CardList label={t('settings.about.programs')} density="settings" data-settings-group="programs">
     {#if unread !== null}

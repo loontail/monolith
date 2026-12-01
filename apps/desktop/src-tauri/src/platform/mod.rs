@@ -15,7 +15,7 @@ pub use self::macos::{
 };
 #[cfg(target_os = "macos")]
 pub use self::macos::{
-    LoginItem, etc_shells, focus_view, login_item, login_shell, reveal, save_file_in, set_login_item,
+    LoginItem, etc_shells, focus_view, login_item, login_shell, relaunch, reveal, save_file_in, set_login_item,
 };
 
 #[cfg(windows)]

@@ -89,6 +89,10 @@ setting_keys! {
     /// a port of its own, [`dev_instance`]) or `false`. Closing the window hides it and the app goes
     /// on; Quit is in the tray menu and among Search's commands.
     WindowKeepInTray = "window.keepInTray",
+    /// "Check for updates automatically" (Settings › About): `true` (the default) or `false`. A
+    /// release build asks the release feed at its start and every few hours (updates.rs); "Check
+    /// for updates" asks on a click either way.
+    UpdatesAutomatic = "updates.automatic",
 }
 
 pub(crate) const THEMES: [&str; 3] = ["dark", "light", "system"];
@@ -165,7 +169,8 @@ impl SettingKey {
             | SettingKey::EditorAutosave
             | SettingKey::LspAutoUpdate
             | SettingKey::NotificationsNeedsYou
-            | SettingKey::NotificationsLimitResets => Some(true),
+            | SettingKey::NotificationsLimitResets
+            | SettingKey::UpdatesAutomatic => Some(true),
             SettingKey::GitBackgroundFetch
             | SettingKey::EditorFormatOnSave
             | SettingKey::EditorWrapLines
@@ -204,7 +209,8 @@ impl SettingKey {
             | SettingKey::NotificationsNeedsYou
             | SettingKey::NotificationsFinished
             | SettingKey::NotificationsLimitResets
-            | SettingKey::WindowKeepInTray => match value {
+            | SettingKey::WindowKeepInTray
+            | SettingKey::UpdatesAutomatic => match value {
                 Value::Bool(_) => Ok(()),
                 _ => Err("expected true or false".to_string()),
             },

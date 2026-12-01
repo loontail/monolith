@@ -3,6 +3,7 @@
 
 import type { WarningCode } from '$lib/ipc/client';
 import { okData, type MockArea } from './registry';
+import { checksUpdates } from './updates';
 
 export const app: MockArea = {
   flags: {
@@ -47,7 +48,7 @@ export const app: MockArea = {
           tauriVersion: '2.12.5',
           webviewVersion: null,
         },
-        updateFeed: ['feed', 'update', 'offline'].some((flag) => world.flags.has(`about-${flag}`)),
+        updateFeed: checksUpdates(world),
         licenses: true,
       }),
   }),

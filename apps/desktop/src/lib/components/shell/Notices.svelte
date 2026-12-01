@@ -11,12 +11,13 @@
   // until it closes); while the Settings window is open, at the foot of its page. The stack never
   // grows past its place: it scrolls, and a new notice is scrolled to. Floating, they keep clear of the
   // side bar's rail. An info goes after a while that does not pass while the pointer or the focus is
-  // on it; an error stays until it is closed.
+  // on it; an error stays until it is closed. The app's update stands last, nearest Settings, for as
+  // long as there is one (UpdateNotice).
   import { tick } from 'svelte';
   import { NoticeCard } from '$lib/components/ui';
   import { Ban, Check } from '$lib/components/ui/icons';
   import { overlays } from '$lib/overlays.svelte';
-  import { layout, notices } from '$lib/stores';
+  import { layout, notices, updates } from '$lib/stores';
   import { expires, NOTICE_MS, type Notice } from '$lib/stores/notices.svelte';
   import { cn } from '$lib/utils';
   import {
@@ -29,6 +30,7 @@
     wholeFoot,
     type NoticePlace,
   } from './notices';
+  import UpdateNotice from './UpdateNotice.svelte';
 
   let { place }: { place: NoticePlaceName } = $props();
 
@@ -45,6 +47,8 @@
   });
   let here = $derived(host === place);
   let floating = $derived(place === 'floating');
+  /** The update's card is in the stack. */
+  let update = $derived(updates.notice !== null);
 
   const goes = (notice: Notice) => (card: HTMLElement) =>
     notice.sticky ? undefined : expires(card, () => notices.dismiss(notice.id), NOTICE_MS);
@@ -92,8 +96,16 @@
   // its size (a composer that grows, the terminal dragged), a dialog has zoomed in. No timer: the
   // window stays idle while an error waits to be closed. Only while it holds a notice.
   $effect(() => {
-    if (!floating || !here || !stack || notices.items.length === 0) return;
-    void [notices.items, layout.active, layout.beside, layout.terminalOpen, layout.panelShown, overlays.list];
+    if (!floating || !here || !stack || (notices.items.length === 0 && !update)) return;
+    void [
+      notices.items,
+      update,
+      layout.active,
+      layout.beside,
+      layout.terminalOpen,
+      layout.panelShown,
+      overlays.list,
+    ];
     const moving = whatMoves();
     placeAgain();
     // Once a frame at most, after the sizes it reads were laid out.
@@ -118,7 +130,7 @@
   // In the side bar their room changes with what stands above them (a project's head comes once the
   // lists are read), and a card with it: the newest stays in view.
   $effect(() => {
-    void notices.items;
+    void [notices.items, update];
     if (place !== 'side' || !here || !stack) return;
     const sizes = new ResizeObserver(() => void keepNewest());
     for (const el of [stack, ...stack.children]) sizes.observe(el);
@@ -138,6 +150,16 @@
       });
     }
     newest = id;
+  });
+
+  // The update's card, when it comes, is scrolled to as a new notice is.
+  $effect(() => {
+    if (!here || !update) return;
+    pinned = true;
+    void tick().then(() => {
+      placeAgain();
+      return keepNewest();
+    });
   });
 </script>
 
@@ -180,5 +202,16 @@
         </NoticeCard>
       </div>
     {/each}
+    {#if update}
+      <div
+        class={cn(
+          'animate-in fade-in-0 slide-in-from-bottom-2',
+          place === 'window' && 'w-[320px] max-w-full',
+        )}
+        data-update-card
+      >
+        <UpdateNotice />
+      </div>
+    {/if}
   {/if}
 </div>

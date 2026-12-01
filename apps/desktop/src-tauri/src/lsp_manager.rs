@@ -64,7 +64,7 @@ impl LspState {
             tracing::error!(error = %e, "language servers: the embedded catalog is invalid");
             Catalog { schema: monolith_lsp_manager::catalog::SCHEMA, reviewed: String::new(), servers: Vec::new() }
         });
-        let fetcher = Fetcher::new(env!("CARGO_PKG_VERSION"));
+        let fetcher = Fetcher::new(crate::VERSION);
         let manager = Manager::new(crate::paths::lsp_dir(paths), catalog, fetcher);
         LspState {
             manager: Arc::new(manager),

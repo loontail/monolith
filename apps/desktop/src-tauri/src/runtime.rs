@@ -240,7 +240,7 @@ impl Runtime {
             });
         }
 
-        let mut config = AdapterConfig::new(paths.clone(), env!("CARGO_PKG_VERSION"), String::new());
+        let mut config = AdapterConfig::new(paths.clone(), crate::VERSION, String::new());
         config.identity_salt = salt;
         config.conpty = conpty;
         // The machine's managed-policy sources, read-only (policy.rs).

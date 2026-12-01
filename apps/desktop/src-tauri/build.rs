@@ -9,6 +9,15 @@ const APP_COMMANDS_SET: &str = "app-commands";
 fn main() {
     // Shown in app_info / About (no git or clock reads, so builds stay reproducible).
     println!("cargo:rustc-env=MONOLITH_TARGET={}", std::env::var("TARGET").unwrap_or_default());
+    // The app's version, the one the updater compares: tauri.conf.json's, or the one a release
+    // build passes with `tauri build --config` (the Tauri CLI hands it over in TAURI_CONFIG).
+    match app_version() {
+        Ok(version) => println!("cargo:rustc-env=MONOLITH_VERSION={version}"),
+        Err(e) => {
+            eprintln!("cannot read the app's version: {e}");
+            std::process::exit(1);
+        }
+    }
 
     // tauri-build links its manifest into the binary only; the unit-test executables then
     // fail to load (STATUS_ENTRYPOINT_NOT_FOUND: comctl32 v6 is missing). Embed the same
@@ -49,6 +58,33 @@ fn main() {
         eprintln!("tauri-build failed: {e:#}");
         std::process::exit(1);
     }
+}
+
+/// The `version` of tauri.conf.json, replaced by the one in `TAURI_CONFIG` (the Tauri CLI's
+/// `--config` values, merged over the files as tauri-build merges them). Plain `major.minor.patch`.
+fn app_version() -> Result<String, String> {
+    println!("cargo:rerun-if-changed=tauri.conf.json");
+    println!("cargo:rerun-if-env-changed=TAURI_CONFIG");
+    let version_of = |text: &str, what: &str| -> Result<Option<String>, String> {
+        let value: serde_json::Value = serde_json::from_str(text).map_err(|e| format!("{what}: {e}"))?;
+        Ok(value.get("version").and_then(|v| v.as_str()).map(str::to_string))
+    };
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tauri.conf.json");
+    let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+    let mut version = version_of(&text, "tauri.conf.json")?;
+    if let Ok(merged) = std::env::var("TAURI_CONFIG")
+        && let Some(given) = version_of(&merged, "TAURI_CONFIG")?
+    {
+        version = Some(given);
+    }
+    let version = version.ok_or("tauri.conf.json has no version")?;
+    let parts: Vec<&str> = version.split('.').collect();
+    let plain = parts.len() == 3
+        && parts.iter().all(|p| !p.is_empty() && p.len() <= 9 && p.bytes().all(|b| b.is_ascii_digit()));
+    if !plain {
+        return Err(format!("{version:?} is not a major.minor.patch version"));
+    }
+    Ok(version)
 }
 
 /// Writes `<OUT_DIR>/app-permissions/app-commands.toml`, the set of every `allow-<command>`,

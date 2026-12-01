@@ -32,9 +32,6 @@ pub trait Asker {
     fn label(&self) -> &'static str;
 }
 
-/// The older name of [`Asker`], which the app's update check still implements.
-pub use Asker as Grant;
-
 impl Asker for UserClick {
     fn label(&self) -> &'static str {
         self.command

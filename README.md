@@ -2,7 +2,7 @@
 
 A Windows-first desktop cockpit for Claude Code: many chats at once, across projects and AI accounts, with the Git client, editor, browser and terminals the work needs, in one window. Monolith runs the Claude Code CLI that you install and sign in to yourself, unmodified, and observes it through its documented extension points. It has no agent loop of its own, makes no model API calls and never reads, copies or stores your sign-in.
 
-**Status:** in development, version 0.1.0. There is no release yet: build it from source (below). Windows 10 and 11 (x64) for now; macOS and Linux are planned.
+**Status:** in development, version 0.1. Releases are built for Windows 10 and 11 (x64) and macOS 14 or later on Apple silicon (below); Linux is planned.
 
 ## Features
 
@@ -37,6 +37,14 @@ A Windows-first desktop cockpit for Claude Code: many chats at once, across proj
 ## Not affiliated
 
 Monolith is an independent project, not affiliated with or endorsed by Anthropic. It runs the Claude Code CLI that you install and sign in to yourself.
+
+## Install
+
+Download the latest release from [GitHub Releases](https://github.com/loontail/monolith/releases/latest): `Monolith_<version>_x64-setup.exe` for Windows, `Monolith_<version>_aarch64.dmg` for macOS (drag Monolith to Applications and start it from there). Install Claude Code yourself and sign in with its own sign-in; Monolith never installs it.
+
+The builds are not code-signed yet. Windows SmartScreen warns before the first install (More info, then Run anyway). macOS refuses the first start: open System Settings › Privacy & Security and choose Open Anyway for Monolith.
+
+Monolith checks for a newer version at its start and every six hours (Settings › About turns that off; Check for updates there asks on your click). A newer version shows at the foot of the side bar; Restart to update downloads it, checks its signature, asks about chats that still work and files that are not saved, and starts the new version.
 
 ## Building
 

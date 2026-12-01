@@ -38,6 +38,7 @@ import { sidebar } from './sidebar';
 import { states } from './states';
 import { terminal } from './terminal';
 import { trust } from './trust';
+import { updates } from './updates';
 import { usage } from './usage';
 import { workspace } from './workspace';
 import { worktrees } from './worktrees';
@@ -106,6 +107,8 @@ export const MOCK_AREAS: Readonly<Record<string, MockArea>> = {
   // Notifications and the taskbar count (no Windows here).
   attention,
   lifetime,
+  // The app's own update (its own port, $lib/updates/port); its restart asks through lifetime.
+  updates,
   // Last: it sets the sidebar's statuses after the other areas recorded their histories.
   states,
 };
