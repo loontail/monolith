@@ -123,6 +123,15 @@ test('--show-environment prints values only for the names Monolith sets', () => 
   assert.ok(lines.includes(`  CLAUDE_CONFIG_DIR=${profile.configDir}`));
   assert.ok(!lines.some((l) => l.includes('hunter2')));
   assert.equal(lines.at(-1), 'Removed from the user environment: CLAUDECODE');
+
+  // Windows keeps the base's spelling of a name Monolith sets; its value is still shown.
+  const windows = childEnvironment(new EnvMap({ Term: 'dumb', term_x: 'hidden' }, { caseInsensitive: true }), { profile });
+  const shown = formatChildEnvironment(windows);
+  assert.ok(shown.includes('  Term=xterm-256color'), shown.join('\n'));
+  assert.ok(shown.includes('  term_x'));
+  // Elsewhere another case is another variable, the user's own.
+  const posix = childEnvironment(new EnvMap({ Term: 'mine' }, { caseInsensitive: false }), { profile });
+  assert.ok(formatChildEnvironment(posix).includes('  Term'));
 });
 
 test('knob names: FAKE_CLAUDE_ plus letters, digits and underscores', () => {
