@@ -163,7 +163,7 @@ describe('hard constraint 5: lines offer no account', () => {
 
 /** The limit, error, refusal, denial and note components. A change that adds one lists it here. */
 const SCANNED =
-  //(chat/rows/(TurnLineRow|ToolWindow|RecordRow|ChatDivider|LiveLine|SpentLine)|chat/dock/(ChatDock|ComposerBar|ComposerNotice|ContextMeter|GoalLine|QueueList|RefusalNotice|TodoLine)|chat/(ChatComposer|StopDialog)|composer/(PromptBox|ModelMenu|PermissionMenu)|ChatView|context/(ContextHome|SizePage|SkillsPage|LoadedPage|LogPage|ServerDetail|SignInInline)|usage/UsageAnswer|agents/[A-Za-z]+|inbox/InboxView|shell/(AppShell|ChatRow|FilePicker|FirstSteps|HeaderBar|Notices|PanelButtons|PlusMenu|ProblemStrip|ProjectItems|ProjectSwitch|RightPanel|SearchDialog|SearchList|SideBar|SideList|SwitchList|Tab|TabStrip|TitleBar)).svelte$/u;
+  /\/(chat\/rows\/(TurnLineRow|ToolWindow|RecordRow|ChatDivider|LiveLine|SpentLine)|chat\/dock\/(ChatDock|ComposerBar|ComposerNotice|ContextMeter|GoalLine|QueueList|RefusalNotice|TodoLine)|chat\/(ChatComposer|StopDialog)|composer\/(PromptBox|ModelMenu|PermissionMenu)|ChatView|context\/(ContextHome|SizePage|SkillsPage|LoadedPage|LogPage|ServerDetail|SignInInline)|usage\/UsageAnswer|agents\/[A-Za-z]+|inbox\/InboxView|shell\/(AppShell|ChatRow|FilePicker|FirstSteps|HeaderBar|Notices|PanelButtons|PlusMenu|ProblemStrip|ProjectItems|ProjectSwitch|RightPanel|SearchDialog|SearchList|SideBar|SideList|SwitchList|Tab|TabStrip|TitleBar))\.svelte$/u;
 /** What would offer an account: a picker, the account menu or sign-in flows, a fork entry. */
 const ACCOUNT_IMPORTS =
   /import[^;]*(AccountMenu|AccountPicker|AccountChip|AccountSelect|ProfilePicker|components\/accounts\/|forkAndFocus)[^;]*;/u;
