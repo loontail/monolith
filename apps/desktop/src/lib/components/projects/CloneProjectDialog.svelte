@@ -1,68 +1,119 @@
 <script lang="ts">
-  // Clone a repository… of the project switcher: an address, the folder its clone goes in (beside the
-  // project the side bar shows, or one picked in the system's folder picker) and the Git profile it
-  // is made as: the one the core gives a clone of the address beside that project, until the user
-  // picks another. Clone makes the folder named as the repository, adds it as a project and clones into
-  // it, as the Git tab's "Clone into this folder" does an empty folder; then the project shows and
-  // its card follows. A clone that failed can be tried again into the same folder; Cancel then takes
-  // the project back out of Monolith and the core deletes the folder it made, while it is empty.
-  import { Button, Dialog, MonoText, ProgressBar } from '$lib/components/ui';
+  // Clone a repository… of the project switcher, in two tabs. Your repositories lists what the
+  // integrations of the Git profile beside the tabs reach (Add a remote's list, all of them at once);
+  // Address takes a typed one. The profile is the one the core gives a clone beside the project the
+  // side bar shows (of the typed address, on Address) until the user picks another, and the clone is
+  // made as it. Under both tabs where it goes: In, a folder the user's projects already live in or one
+  // picked in the system's picker, and the folder's name, the repository's until the user types
+  // another. What stands there is asked as soon as both are known: an empty folder takes the clone,
+  // anything else stops Clone and offers the next free name. Clone makes the folder (or takes the
+  // empty one), adds it as a project and clones into it, as the Git tab's "Clone into this folder"
+  // does an empty folder; then the project shows and a new one's card follows. A clone that failed
+  // can be tried again into the same folder; Cancel then takes a project it made back out of
+  // Monolith, and the core deletes the folder it made while it is empty.
+  import { untrack } from 'svelte';
+  import {
+    Button,
+    Dialog,
+    HostLogo,
+    Input,
+    LoadingState,
+    Pressable,
+    ProgressBar,
+    Segmented,
+    Select,
+  } from '$lib/components/ui';
+  import { CircleAlert, CornerDownRight, Folder, Link, Settings } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitOps } from '$lib/git';
   import { gitProfiles } from '$lib/git-profiles';
   import type { GitFailure } from '$lib/git/api';
+  import { addressOf, type Listed } from '$lib/git/addRemote';
+  import { AddRemote } from '$lib/git/addRemote.svelte';
   import { addressProblem, cloneName } from '$lib/git/names';
   import { Progress } from '$lib/git/ops.svelte';
   import { failureText } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
-  import type { ProjectItem } from '$lib/ipc/client';
+  import type { ProjectItem, ProjectPlace } from '$lib/ipc/client';
   import { folderNameProblem, inFolder, parentFolder } from '$lib/projects/name';
   import { app, projects } from '$lib/stores';
   import IdentityPicker from '../git-profiles/IdentityPicker.svelte';
+  import RepoList from '../git/dialogs/add-remote/RepoList.svelte';
   import AddressField from '../git/dialogs/AddressField.svelte';
   import { showProject } from '../shell/actions';
 
   const t = i18n.t;
-  const form = $props.id();
+  const uid = $props.id();
+  const form = `${uid}-form`;
+  /** How long a name rests before what stands at it is asked, ms. */
+  const REST = 120;
 
+  type Tab = 'list' | 'address';
   let open = $derived(projects.making?.kind === 'clone');
+  let tab = $state<Tab>('list');
   let address = $state('');
+  let text = $state('');
+  let picked = $state.raw<Listed | null>(null);
   let place = $state('');
+  /** Folders picked in the system's picker since it opened: the list offers them too. */
+  let chosenPlaces = $state.raw<string[]>([]);
+  /** The name the user typed, for the repository it was typed for. */
+  let edited = $state.raw<{ for: string; name: string } | null>(null);
   /** The project it was opened beside: the core's answer of a profile is asked for a clone there. */
   let near = $state<string | null>(null);
   /** The user's pick of a Git profile; null: none picked. */
   let chosen = $state<string | null>(null);
   /** The profile the core gives a clone of `url`; the last answer stays while the next is asked. */
   let given = $state.raw<{ url: string; id: string | null } | null>(null);
-  /** The project made for the clone, while the clone is not done. */
-  let made = $state.raw<ProjectItem | null>(null);
+  /** What the integrations of the listed profile reach. */
+  let model = $state.raw<AddRemote | null>(null);
+  /** What stands at a place and name, as last asked. */
+  let checked = $state.raw<{ key: string; place: ProjectPlace | { error: string } } | null>(null);
+  /** The project made for the clone, while the clone is not done; `known`: it was a project before. */
+  let made = $state.raw<{ project: ProjectItem; known: boolean } | null>(null);
   let progress = $state.raw<Progress | null>(null);
   let failure = $state.raw<GitFailure | null>(null);
   /** Why the folder could not be made. */
   let refused = $state<string | null>(null);
   let making = $state(false);
+  let now = $state(Date.now());
 
   void gitProfiles.ensure();
 
-  // Each opening starts afresh, beside the project it was opened from.
+  /** A profile has an integration that can list what it reaches. */
+  const lists = () =>
+    gitProfiles.profiles.some((p) => p.hosts.some((h) => h.method !== 'sshKey' && h.api !== 'gitOnly'));
+
+  // Each opening starts afresh, beside the project it was opened from, on the list where there is one.
   let opened = false;
   $effect.pre(() => {
     if (open === opened) return;
     opened = open;
+    untrack(() => model?.close());
+    model = null;
     if (!open) return;
     const beside = app.project(projects.making?.near ?? '') ?? app.projects[0];
     near = beside?.id ?? null;
+    tab = untrack(lists) ? 'list' : 'address';
     address = '';
+    text = '';
+    picked = null;
+    edited = null;
     chosen = null;
     given = null;
+    checked = null;
     made = null;
     failure = null;
     refused = null;
+    chosenPlaces = [];
+    now = Date.now();
     place = beside ? parentFolder(beside.path) : '';
   });
 
+  /** The address whose profile the core is asked for: none on the list, which is a profile's own. */
+  let typed = $derived(tab === 'address' ? address.trim() : '');
   $effect(() => {
-    const url = address.trim();
+    const url = typed;
     const project = near;
     // A profile made or connected to a host meanwhile may be the answer now.
     void gitProfiles.profiles;
@@ -75,21 +126,81 @@
       ended = true;
     };
   });
-  /** What the profile button shows: the pick, else the core's answer; undefined until it has one. */
+  let answer = $derived(given ? (gitProfiles.view(given.id)?.id ?? null) : undefined);
+  /**
+   * What the profile button shows: the pick, else the core's answer (on the list, else the first
+   * profile, whose integrations it lists); undefined until there is one.
+   */
   let shown = $derived(
-    gitProfiles.view(chosen)?.id ?? (given ? (gitProfiles.view(given.id)?.id ?? null) : undefined),
+    gitProfiles.view(chosen)?.id ??
+      (answer === undefined
+        ? undefined
+        : (answer ?? (tab === 'list' ? (gitProfiles.profiles[0]?.id ?? null) : null))),
   );
   /** What the clone is made as: an answer for another address is the core's to give again. */
-  let profile = $derived(
-    gitProfiles.view(chosen)?.id ?? (given?.url === address.trim() ? (shown ?? null) : null),
+  let profile = $derived(gitProfiles.view(chosen)?.id ?? (given?.url === typed ? (shown ?? null) : null));
+
+  // The list shows what the profile's integrations reach, asked once it is shown for that profile.
+  $effect(() => {
+    const id = tab === 'list' && open ? profile : null;
+    if (id === null || untrack(() => model?.profileId) === id) return;
+    untrack(() => model?.close());
+    const next = new AddRemote({ profile: id });
+    model = next;
+    picked = null;
+    void next.open();
+  });
+
+  /** The repository's name, as a folder's: the picked one's, or the address's. */
+  let repoName = $derived(tab === 'list' ? (picked?.repo.name ?? '') : cloneName(address));
+  let name = $derived(edited && edited.for === repoName ? edited.name : repoName);
+  let folder = $derived(name.trim());
+  let nameProblem = $derived(folderNameProblem(folder, t));
+  let url = $derived(
+    tab === 'list'
+      ? picked
+        ? addressOf(picked.repo, picked.host.ssh)
+        : null
+      : address.trim() !== '' && addressProblem(address) === null
+        ? address.trim()
+        : null,
   );
 
-  let name = $derived(cloneName(address));
-  let valid = $derived(
-    address.trim() !== '' && addressProblem(address) === null && name !== '' && !folderNameProblem(name, t),
-  );
-  let into = $derived(made ? made.path : place && valid ? inFolder(place, name) : null);
+  // What stands at the place and the name, asked once both are there and rested a moment.
+  let key = $derived(place && folder && nameProblem === null ? `${place}\n${folder}` : null);
+  $effect(() => {
+    const at = key;
+    const [where, called] = [place, folder];
+    if (!open || at === null || made) return;
+    let ended = false;
+    const timer = setTimeout(() => {
+      void projects.place(where, called).then((found) => {
+        if (!ended) checked = { key: at, place: found };
+      });
+    }, REST);
+    return () => {
+      ended = true;
+      clearTimeout(timer);
+    };
+  });
+  let there = $derived(checked && checked.key === key ? checked.place : null);
+  let taken = $derived(there && 'kind' in there && there.kind === 'taken' ? there : null);
+  let placeError = $derived(there && 'error' in there ? there.error : null);
+  let into = $derived(made ? made.project.path : key ? inFolder(place, folder) : null);
+
   let busy = $derived(making || progress !== null);
+  let locked = $derived(busy || made !== null);
+  let valid = $derived(url !== null && key !== null && taken === null && placeError === null);
+  /** What Clone waits for that nothing on the form says yet. */
+  let waits = $derived.by((): string | undefined => {
+    if (made) return undefined;
+    if (tab === 'list' && picked === null) return t('project.clone.pickRepo');
+    if (tab === 'address' && address.trim() === '') return t('project.clone.typeAddress');
+    if (folder === '') return t('project.clone.typeName');
+    if (place === '') return t('project.new.choosePlace');
+    if (taken) return t('project.clone.otherName');
+    return undefined;
+  });
   let phase = $derived(
     progress === null
       ? ''
@@ -98,41 +209,71 @@
         : visibleText(progress.phase ?? progress.line ?? t('git.dialog.cloning')),
   );
 
+  /**
+   * The folders the projects live in, and those picked since it opened, each once: the core's paths
+   * of the projects are canonical, so one folder is written one way.
+   */
+  let places = $derived.by(() => {
+    const all = [
+      place,
+      ...chosenPlaces,
+      ...app.projects.filter((p) => !p.missing).map((p) => parentFolder(p.path)),
+    ];
+    const out: string[] = [];
+    for (const path of all) if (path !== '' && !out.includes(path)) out.push(path);
+    return out.sort((a, b) => a.localeCompare(b));
+  });
+
+  /** The host's own words of a profile that lists nothing, or null while it may. */
+  let nothing = $derived.by((): 'noProfile' | 'noHosts' | 'gitOnly' | null => {
+    if (shown === null && gitProfiles.listed) return 'noProfile';
+    const hosts = model?.hosts;
+    if (!hosts || model?.ready.length || model?.skipped({ kind: 'all' }).length) return null;
+    return hosts.hosts.length === 0 ? 'noHosts' : 'gitOnly';
+  });
+  let label = $derived(visibleText(gitProfiles.view(profile)?.label ?? model?.hosts?.profile ?? ''));
+
   async function choose(): Promise<void> {
     const picked = await projects.pickPlace();
     if (picked) {
       place = picked;
+      chosenPlaces = [picked, ...chosenPlaces];
       refused = null;
     }
   }
 
+  function rename(next: string): void {
+    edited = { for: repoName, name: next };
+    refused = null;
+  }
+
   async function clone(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    if (!valid || !place || busy) return;
+    if (!valid || !url || busy) return;
     failure = null;
     refused = null;
-    let project = made;
-    if (!project) {
+    let target = made;
+    if (!target) {
       making = true;
-      const result = await projects.create(place, name);
+      const result = await projects.create(place, folder, true);
       making = false;
       if ('error' in result) {
         refused = result.error;
         return;
       }
-      project = result.project;
-      made = project;
+      target = result;
+      made = target;
     }
     const run = new Progress();
     progress = run;
-    const result = await gitOps.clone(project.id, address.trim(), run, profile);
+    const result = await gitOps.clone(target.project.id, url, run, profile);
     progress = null;
     if (result.kind === 'done') {
-      git.cloned(project.id);
+      git.cloned(target.project.id);
       made = null;
       projects.making = null;
-      showProject(project.id);
-      projects.added = project.id;
+      showProject(target.project.id);
+      if (!target.known) projects.added = target.project.id;
     } else if (result.kind === 'failed' && result.failure.code !== 'cancelled') failure = result.failure;
   }
 
@@ -145,58 +286,187 @@
     const left = made;
     made = null;
     projects.making = null;
-    if (left) await projects.discard(left.id);
+    if (left && !left.known) await projects.discard(left.project.id);
+  }
+
+  /** Settings at the profile, with the dialog that makes one or connects a host where that is what is missing. */
+  async function settings(dialog: 'newGitProfile' | 'connectHost' | null): Promise<void> {
+    const id = profile;
+    await cancel();
+    gitProfiles.openSettings(id, dialog);
   }
 </script>
+
+{#snippet empty(kind: 'noProfile' | 'noHosts' | 'gitOnly')}
+  <div
+    class="flex flex-1 flex-col items-center justify-center gap-1.5 rounded-md border border-line px-7 py-6 text-center"
+    data-clone-nothing={kind}
+  >
+    <div class="mb-1.5 flex gap-1.5" aria-hidden="true">
+      {#each ['github', 'gitlab', 'bitbucket'] as const as host (host)}
+        <span class="grid size-[26px] place-items-center rounded-sm bg-selected">
+          <HostLogo kind={host} size={16} />
+        </span>
+      {/each}
+    </div>
+    <p class="font-semibold">{t(`project.clone.${kind}.title`, { profile: label })}</p>
+    <p class="max-w-[400px] text-row text-muted">{t(`project.clone.${kind}.text`, { profile: label })}</p>
+    <div class="mt-2 flex flex-wrap justify-center gap-2.5">
+      <Button
+        variant="outline"
+        icon={Settings}
+        onclick={() => void settings(kind === 'noProfile' ? 'newGitProfile' : 'connectHost')}
+        data-clone-settings
+      >
+        {t('project.clone.openSettings')}
+      </Button>
+      <Button variant="ghost" icon={Link} onclick={() => (tab = 'address')}>
+        {t('project.clone.enterAddress')}
+      </Button>
+    </div>
+  </div>
+{/snippet}
 
 <Dialog
   {open}
   title={t('project.clone.title')}
+  description={t('project.clone.lead')}
+  size="lg"
   steady
   {busy}
   onclose={() => void cancel()}
   data-clone-project
 >
-  <form id={form} class="grid gap-4" onsubmit={clone}>
-    <AddressField
-      value={address}
-      disabled={busy || made !== null}
-      onchange={(text) => {
-        address = text;
-        failure = null;
-        refused = null;
-      }}
-    />
-    <div class="grid gap-1.5">
-      <span class="text-label text-muted">{t('project.new.place')}</span>
-      <div class="flex min-w-0 items-center gap-2">
-        {#if place}
-          <MonoText text={visibleText(place)} path class="flex-1" data-clone-place />
-        {:else}
-          <span class="min-w-0 flex-1 truncate text-faint">{t('project.new.nowhere')}</span>
-        {/if}
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={busy || made !== null || projects.busy}
-          onclick={() => void choose()}
-        >
-          {t('project.new.choose')}
-        </Button>
-      </div>
-      {#if into}
-        <p class="truncate text-label text-faint" data-clone-into>
-          {t('project.clone.into', { path: visibleText(into) })}
-        </p>
+  <form id={form} class="grid gap-3.5" onsubmit={clone}>
+    <div class="flex min-w-0 items-center gap-2.5" data-clone-head>
+      <Segmented
+        value={tab}
+        label={t('project.clone.tabs')}
+        items={[
+          { value: 'list', label: t('project.clone.yours') },
+          { value: 'address', label: t('project.clone.address') },
+        ]}
+        disabled={locked}
+        onchange={(next) => (tab = next)}
+        data-clone-tabs
+      />
+      <span class="min-w-2 flex-1"></span>
+      {#if gitProfiles.profiles.length > 0}
+        <span class="shrink-0 text-row text-muted">{t('project.clone.from')}</span>
+        <div class="flex min-w-0" data-clone-profile>
+          <IdentityPicker value={shown} onpick={(id) => (chosen = id)} disabled={locked} />
+        </div>
       {/if}
     </div>
-  </form>
-  {#if gitProfiles.profiles.length > 0}
-    <!-- The ring stands in the column of the address: the chip's border and padding go out to the left. -->
-    <div class="-ml-[9px] flex min-w-0" data-clone-profile>
-      <IdentityPicker value={shown} onpick={(id) => (chosen = id)} disabled={busy} />
+
+    {#if tab === 'list'}
+      <div class="flex h-[290px] min-w-0 flex-col gap-2.5" inert={locked} data-clone-list>
+        {#if nothing}
+          {@render empty(nothing)}
+        {:else if model?.hostsFailed}
+          <p
+            class="flex flex-1 items-center justify-center rounded-md border border-line px-7 text-center text-label text-error"
+          >
+            {t('project.clone.hostsFailed', { profile: label, reason: visibleText(model.hostsFailed) })}
+          </p>
+        {:else if model?.hosts}
+          <RepoList
+            {model}
+            source={{ kind: 'all' }}
+            {text}
+            picked={picked?.key ?? null}
+            takenBy={() => null}
+            {now}
+            ontext={(next) => (text = next)}
+            onpick={(listed) => {
+              picked = listed;
+              refused = null;
+              failure = null;
+            }}
+            onsettings={() => void settings(null)}
+          />
+        {:else}
+          <LoadingState scale="row" />
+        {/if}
+      </div>
+    {:else}
+      <AddressField
+        value={address}
+        disabled={locked}
+        onchange={(next) => {
+          address = next;
+          failure = null;
+          refused = null;
+        }}
+      />
+    {/if}
+
+    <div class="grid grid-cols-[minmax(0,1fr)_196px] items-center gap-x-2.5 gap-y-1.5" data-clone-where>
+      <span class="text-label font-medium text-muted" aria-hidden="true">{t('project.new.place')}</span>
+      <label for="{uid}-name" class="text-label font-medium text-muted">{t('project.clone.name')}</label>
+      <Select
+        value={place || null}
+        label={t('project.new.place')}
+        items={places.map((path) => ({ value: path, label: visibleText(path), icon: Folder }))}
+        placeholder={t('project.new.nowhere')}
+        width="full"
+        disabled={locked || projects.busy}
+        add={{ label: t('project.clone.chooseFolder'), onselect: () => void choose() }}
+        onchange={(next) => {
+          place = next;
+          refused = null;
+        }}
+        data-clone-place
+      />
+      <Input
+        id="{uid}-name"
+        bind:value={() => name, rename}
+        mono
+        maxlength={80}
+        spellcheck={false}
+        autocomplete="off"
+        invalid={taken !== null || (folder !== '' && nameProblem !== null)}
+        disabled={locked}
+        aria-describedby="{uid}-where"
+        data-clone-name
+      />
+      <div id="{uid}-where" class="col-span-2 min-w-0" aria-live="polite">
+        {#if taken && into}
+          <p class="flex min-w-0 flex-wrap items-center gap-x-1.5 text-label text-error" data-clone-taken>
+            <CircleAlert size={14} class="shrink-0" />
+            <span class="min-w-0">
+              {t(taken.file ? 'project.clone.isFile' : 'project.clone.hasFiles', { path: visibleText(into) })}
+            </span>
+            {#if taken.free}
+              {@const free = taken.free}
+              <Pressable
+                class="font-medium text-fg underline decoration-line-strong underline-offset-3 over:decoration-fg"
+                onclick={() => rename(free)}
+                data-clone-free
+              >
+                {t('project.clone.useFree', { name: visibleText(free) })}
+              </Pressable>
+            {/if}
+          </p>
+        {:else if placeError}
+          <p class="flex items-center gap-1.5 text-label text-error">
+            <CircleAlert size={14} class="shrink-0" />{visibleText(placeError)}
+          </p>
+        {:else if folder !== '' && nameProblem !== null}
+          <p class="text-label text-error">{nameProblem}</p>
+        {:else if into}
+          <p class="flex min-w-0 items-center gap-[5px] text-caption text-faint" data-clone-into>
+            <CornerDownRight size={12} class="shrink-0" />
+            <span class="mono min-w-0 truncate">
+              {there && 'kind' in there && there.kind === 'empty'
+                ? t('project.clone.intoEmpty', { path: visibleText(into) })
+                : visibleText(into)}
+            </span>
+          </p>
+        {/if}
+      </div>
     </div>
-  {/if}
+  </form>
   {#if progress}
     <div class="grid gap-2" role="status">
       <p class="truncate text-label text-muted">{phase}</p>
@@ -216,7 +486,16 @@
     >
       {t('ui.cancel')}
     </Button>
-    <Button type="submit" {form} variant="primary" hint="Enter" {busy} disabled={!valid || !place}>
+    <Button
+      type="submit"
+      {form}
+      variant="primary"
+      hint="Enter"
+      {busy}
+      why={waits}
+      disabled={!valid}
+      data-clone-do
+    >
       {made ? t('ui.tryAgain') : t('git.dialog.cloneDo')}
     </Button>
   {/snippet}

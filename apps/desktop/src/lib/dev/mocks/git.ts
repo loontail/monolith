@@ -1254,11 +1254,18 @@ class MockGit {
           },
         ],
       },
+      // A switch that 40 files are in the way of; a pull that one new file is.
       overwritten: {
         kind: 'overwritten',
-        files: ['crates/runtime/src/session.rs', 'README.md'],
+        files: [
+          'crates/runtime/src/session.rs',
+          'crates/runtime/src/lifecycle.rs',
+          'Cargo.toml',
+          ...Array.from({ length: 36 }, (_, i) => `apps/desktop/src/lib/usage/ring${i + 1}.ts`),
+        ],
         untracked: ['crates/runtime/tests/resize.rs'],
       },
+      overwrittenOne: { kind: 'overwritten', files: [], untracked: ['crates/runtime/tests/resize.rs'] },
       forcePush: {
         kind: 'forcePush',
         upstream: 'origin/main',

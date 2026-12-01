@@ -131,22 +131,108 @@ pub fn new_folder_name(raw: &str) -> Result<String, NewFolderError> {
     Ok(name.to_string())
 }
 
-/// Makes the folder `name` in `parent` (canonical, not reserved) and adds it as a project. Refused:
-/// a folder or file of that name is there already, or the new folder would be one of Monolith's own.
-pub fn create(store: &StoreHandle, parent: &Path, name: &str, reserved: &[PathBuf]) -> Result<Project, IpcError> {
+/// What stands where a new project folder would go: nothing (it is made), an empty folder (a clone
+/// goes into it), or something else of that name: a folder with anything in it, a file or a link
+/// (`file`: not a folder), with the first free name to offer (`free`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ProjectPlace {
+    Free,
+    Empty,
+    #[serde(rename_all = "camelCase")]
+    Taken {
+        file: bool,
+        free: Option<String>,
+    },
+}
+
+/// Whether nothing at all is at `path`; a link counts as something, even one that leads nowhere.
+fn nothing_at(path: &Path) -> bool {
+    matches!(std::fs::symlink_metadata(path), Err(e) if e.kind() == std::io::ErrorKind::NotFound)
+}
+
+/// `path` is a folder itself (no link or junction to one) that holds nothing.
+fn empty_folder(path: &Path) -> bool {
+    let Ok(meta) = std::fs::symlink_metadata(path) else { return false };
+    meta.is_dir()
+        && !meta.file_type().is_symlink()
+        && !leads_elsewhere(path)
+        && std::fs::read_dir(path).is_ok_and(|mut entries| entries.next().is_none())
+}
+
+/// A junction is a link to a folder that `symlink_metadata` may report as a plain folder: its
+/// canonical path is not its own.
+fn leads_elsewhere(path: &Path) -> bool {
+    let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else { return false };
+    let Ok(real) = std::fs::canonicalize(path) else { return true };
+    let base = std::fs::canonicalize(parent).map(simplify).unwrap_or_else(|_| parent.to_path_buf());
+    !same_path(&simplify(real), &base.join(name))
+}
+
+/// The name a new folder may have where `name` is taken in `parent`: its number one up (`atlas-2`
+/// after `atlas`, `atlas-3` after `atlas-2`) until nothing is there, within `MAX_NAME_CHARS`.
+pub fn free_name(parent: &Path, name: &str) -> Option<String> {
+    let numbered = name.rsplit_once('-').and_then(|(base, n)| {
+        let digits = !base.is_empty() && !n.is_empty() && n.len() <= 4 && n.bytes().all(|b| b.is_ascii_digit());
+        if digits { n.parse::<u32>().ok().map(|n| (base, n + 1)) } else { None }
+    });
+    let (base, first) = numbered.unwrap_or((name, 2));
+    (first..first + 100).find_map(|n| {
+        let end = format!("-{n}");
+        let room = MAX_NAME_CHARS.saturating_sub(end.chars().count());
+        let candidate = format!("{}{end}", base.chars().take(room).collect::<String>().trim_end());
+        let fits = new_folder_name(&candidate).is_ok_and(|c| c == candidate);
+        (fits && nothing_at(&parent.join(&candidate))).then_some(candidate)
+    })
+}
+
+/// What stands at `name` in `parent` (canonical): asked as soon as a clone's folder is named, before
+/// anything is made. A folder among Monolith's own is refused.
+pub fn place_of(parent: &Path, name: &str, reserved: &[PathBuf]) -> Result<ProjectPlace, IpcError> {
     let folder = parent.join(name);
     if is_reserved(&folder, reserved) {
         return Err(IpcError::InvalidValue(FolderError::Reserved.to_string()));
     }
-    match std::fs::create_dir(&folder) {
-        Ok(()) => {}
+    if nothing_at(&folder) {
+        return Ok(ProjectPlace::Free);
+    }
+    if empty_folder(&folder) {
+        return Ok(ProjectPlace::Empty);
+    }
+    let file = !std::fs::metadata(&folder).is_ok_and(|m| m.is_dir());
+    Ok(ProjectPlace::Taken { file, free: free_name(parent, name) })
+}
+
+/// Makes the folder `name` in `parent` (canonical, not reserved) and adds it as a project; with
+/// `empty`, an empty folder of that name that is there already is taken instead (a clone goes into
+/// it). Refused: anything else of that name is there, or the folder would be one of Monolith's own.
+/// The project, and whether the folder was made here (only such a folder is ever deleted again).
+pub fn create(
+    store: &StoreHandle,
+    parent: &Path,
+    name: &str,
+    reserved: &[PathBuf],
+    empty: bool,
+) -> Result<(Project, bool), IpcError> {
+    let folder = parent.join(name);
+    if is_reserved(&folder, reserved) {
+        return Err(IpcError::InvalidValue(FolderError::Reserved.to_string()));
+    }
+    let made = match std::fs::create_dir(&folder) {
+        Ok(()) => true,
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && empty && empty_folder(&folder) => false,
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-            return Err(IpcError::InvalidValue(format!("there is already something named {name} in that folder")));
+            let line = if empty {
+                format!("{name} in that folder is not an empty folder")
+            } else {
+                format!("there is already something named {name} in that folder")
+            };
+            return Err(IpcError::InvalidValue(line));
         }
         Err(e) => return Err(platform_error("cannot make a project folder")(e)),
-    }
+    };
     let (project, _) = add(store, folder)?;
-    Ok(project)
+    Ok((project, made))
 }
 
 /// The folders `create` made in this run. The only folders Monolith ever deletes itself: one of
@@ -355,22 +441,47 @@ pub async fn project_add(state: State<'_, AppState>, path: String) -> Result<Pro
     .map_err(join_error)?
 }
 
-/// Makes a new folder `name` in the folder `parent` and adds it as a project (New folder… in the
-/// project switcher). The parent is checked as `project_add` checks a folder; the name is one folder
-/// name (`new_folder_name`); an existing folder of that name is refused, never taken.
+/// Makes a new folder `name` in the folder `parent` and adds it as a project (New folder… and Clone a
+/// repository… in the project switcher). The parent is checked as `project_add` checks a folder;
+/// the name is one folder name (`new_folder_name`). An existing folder of that name is refused, never
+/// taken; with `empty` (a clone) an empty one is added as it is.
 #[tauri::command]
 #[specta::specta]
-pub async fn project_create(state: State<'_, AppState>, parent: String, name: String) -> Result<ProjectItem, IpcError> {
+pub async fn project_create(
+    state: State<'_, AppState>,
+    parent: String,
+    name: String,
+    empty: bool,
+) -> Result<ProjectItem, IpcError> {
     let store = Arc::clone(&state.store);
     let made = Arc::clone(&state.made);
     let reserved = paths::all_dirs(&state.paths);
     tauri::async_runtime::spawn_blocking(move || {
         let name = new_folder_name(&name).map_err(|e| IpcError::InvalidValue(e.to_string()))?;
         let parent = canonical_folder(&parent, &reserved).map_err(|e| IpcError::InvalidValue(e.to_string()))?;
-        let project = create(&store, &parent, &name, &reserved)?;
-        made.note(&project.path);
-        tracing::info!(id = %project.id, "project folder made and added");
+        let (project, new) = create(&store, &parent, &name, &reserved, empty)?;
+        if new {
+            made.note(&project.path);
+        }
+        tracing::info!(id = %project.id, made = new, "project folder added");
         Ok(ProjectItem::new(&project))
+    })
+    .await
+    .map_err(join_error)?
+}
+
+/// What stands where `project_create` would put the folder `name` in `parent`: nothing, an empty
+/// folder, or something else, with a free name to offer. Clone asks it as soon as a repository is
+/// picked and whenever the place or the name changes, so it says so before Clone is pressed. Reads
+/// only.
+#[tauri::command]
+#[specta::specta]
+pub async fn project_place(state: State<'_, AppState>, parent: String, name: String) -> Result<ProjectPlace, IpcError> {
+    let reserved = paths::all_dirs(&state.paths);
+    tauri::async_runtime::spawn_blocking(move || {
+        let name = new_folder_name(&name).map_err(|e| IpcError::InvalidValue(e.to_string()))?;
+        let parent = canonical_folder(&parent, &reserved).map_err(|e| IpcError::InvalidValue(e.to_string()))?;
+        place_of(&parent, &name, &reserved)
     })
     .await
     .map_err(join_error)?
@@ -435,18 +546,65 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = StoreHandle::memory(false);
         let parent = canonical_folder(&dir.path().to_string_lossy(), &[]).unwrap();
-        let project = create(&store, &parent, "atlas", &[]).unwrap();
+        let (project, made) = create(&store, &parent, "atlas", &[], false).unwrap();
+        assert!(made);
         assert!(project.path.is_dir());
         assert_eq!(project.name, "atlas");
         assert_eq!(store.find_project_by_path(&project.path).unwrap().map(|p| p.id), Some(project.id.clone()));
-        // A name taken is refused, never taken over.
-        assert!(matches!(create(&store, &parent, "atlas", &[]), Err(IpcError::InvalidValue(_))));
+        // A name taken is refused, never taken over, by New folder even while it is empty.
+        assert!(matches!(create(&store, &parent, "atlas", &[], false), Err(IpcError::InvalidValue(_))));
         // Nor is a folder made among Monolith's own.
         let own = parent.join("data");
         std::fs::create_dir(&own).unwrap();
-        let refused = create(&store, &own, "x", &[parent.join("elsewhere"), own.clone()]);
+        let refused = create(&store, &own, "x", &[parent.join("elsewhere"), own.clone()], true);
         assert!(matches!(refused, Err(IpcError::InvalidValue(_))));
         assert!(!own.join("x").exists());
+    }
+
+    #[test]
+    fn a_clone_takes_an_empty_folder_and_nothing_else() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = StoreHandle::memory(false);
+        let parent = canonical_folder(&dir.path().to_string_lossy(), &[]).unwrap();
+        let empty = parent.join("launcher");
+        std::fs::create_dir(&empty).unwrap();
+        let (project, made) = create(&store, &parent, "launcher", &[], true).unwrap();
+        assert!(!made, "a folder that was there is not one Monolith made");
+        assert!(same_path(&project.path, &empty));
+        // One that holds something, or a file of that name, is refused and left as it is.
+        let full = parent.join("full");
+        std::fs::create_dir(&full).unwrap();
+        std::fs::write(full.join("README.md"), b"x").unwrap();
+        assert!(matches!(create(&store, &parent, "full", &[], true), Err(IpcError::InvalidValue(_))));
+        std::fs::write(parent.join("notes"), b"x").unwrap();
+        assert!(matches!(create(&store, &parent, "notes", &[], true), Err(IpcError::InvalidValue(_))));
+        assert!(full.join("README.md").is_file() && parent.join("notes").is_file());
+        assert!(store.find_project_by_path(&full).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_place_says_what_is_there_and_a_free_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let parent = canonical_folder(&dir.path().to_string_lossy(), &[]).unwrap();
+        let place = |name: &str| place_of(&parent, name, &[]).unwrap();
+        assert_eq!(place("atlas"), ProjectPlace::Free);
+        std::fs::create_dir(parent.join("atlas")).unwrap();
+        assert_eq!(place("atlas"), ProjectPlace::Empty);
+        std::fs::write(parent.join("atlas").join("Cargo.toml"), b"x").unwrap();
+        assert_eq!(place("atlas"), ProjectPlace::Taken { file: false, free: Some("atlas-2".into()) });
+        // The next free number, past what is there in any form.
+        std::fs::create_dir(parent.join("atlas-2")).unwrap();
+        std::fs::write(parent.join("atlas-3"), b"x").unwrap();
+        assert_eq!(place("atlas"), ProjectPlace::Taken { file: false, free: Some("atlas-4".into()) });
+        assert_eq!(place("atlas-3"), ProjectPlace::Taken { file: true, free: Some("atlas-4".into()) });
+        // A name at the longest keeps its number inside the limit.
+        let long = "x".repeat(MAX_NAME_CHARS);
+        std::fs::write(parent.join(&long), b"x").unwrap();
+        let Ok(ProjectPlace::Taken { free: Some(free), .. }) = place_of(&parent, &long, &[]) else { panic!() };
+        assert_eq!(free.chars().count(), MAX_NAME_CHARS);
+        assert!(free.ends_with("-2"));
+        // Nothing among Monolith's own.
+        assert!(place_of(&parent, "x", &[parent.join("elsewhere"), parent.join("x")]).is_err());
     }
 
     #[test]
@@ -461,7 +619,7 @@ mod tests {
         assert!(!made.delete_if_empty(&before));
         assert!(before.is_dir());
         // A made folder that holds something stays, with what it holds; it is not asked for again.
-        let full = create(&store, &parent, "full", &[]).unwrap().path;
+        let full = create(&store, &parent, "full", &[], false).unwrap().0.path;
         made.note(&full);
         std::fs::write(full.join("kept.txt"), b"x").unwrap();
         assert!(!made.delete_if_empty(&full));
@@ -470,7 +628,7 @@ mod tests {
         assert!(!made.delete_if_empty(&full));
         assert!(full.is_dir());
         // An empty made folder goes, and only it: the parent and its neighbours stay.
-        let empty = create(&store, &parent, "empty", &[]).unwrap().path;
+        let empty = create(&store, &parent, "empty", &[], false).unwrap().0.path;
         made.note(&empty);
         assert!(made.delete_if_empty(&empty));
         assert!(!empty.exists());

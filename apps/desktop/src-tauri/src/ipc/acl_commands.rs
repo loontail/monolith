@@ -30,6 +30,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "project_remove",
     "project_discard",
     "project_running",
+    "project_place",
     // ---- New worktrees of a project (worktree_setup.rs) ----
     "project_worktree_get",
     "project_worktree_set",
@@ -287,6 +288,8 @@ pub const APP_COMMANDS: &[&str] = &[
     "git_remote_hosts",
     "git_remote_repos",
     "git_remote_parent",
+    "git_profile_hosts",
+    "git_profile_repos",
     "git_avatars",
     "git_watch",
     "git_unwatch",
@@ -302,6 +305,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "git_trust_folder",
     "git_untrust_folder",
     "git_remote_search",
+    "git_profile_search",
     "git_check_access",
     // ---- Git profiles (git_profiles/) ----
     "git_profiles_list",

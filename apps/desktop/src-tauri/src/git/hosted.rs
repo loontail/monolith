@@ -1,5 +1,7 @@
 //! Add a remote: the hosts of a repository's Git profile, the repositories each sign-in reaches
-//! there, the repository its remote was forked from, and Check access of an address.
+//! there, the repository its remote was forked from, and Check access of an address. Clone a
+//! repository lists the same of a profile picked by its id, before there is a repository
+//! (`git_profile_*`).
 //!
 //! The hosts are the profile's own rows; nothing is asked for them. A host's repositories are read
 //! when the dialog asks for them (its opening is the user's click), through the sign-in the
@@ -13,8 +15,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use monolith_core::{ApiAccess, GitHost, GitHostId, HostState, SignInMethod, Timestamp};
+use monolith_core::{ApiAccess, GitHost, GitHostId, GitProfileId, HostState, SignInMethod, Timestamp};
 use monolith_git::Git;
+use monolith_git::keys::ActAs;
 use monolith_git::remote_url::RemoteUrl;
 use monolith_hosts::HostError;
 use monolith_hosts::create;
@@ -83,7 +86,18 @@ fn access_of(host: &GitHost) -> HostAccess {
 
 /// The hosts of the repository's Git profile, as the dialog lists them; nothing is asked.
 pub fn hosts(rt: &Runtime, o: &Opened) -> RemoteHosts {
-    let Some(act) = rt.git_identities.who(&o.git, &o.checkout).act else {
+    hosts_of(rt, rt.git_identities.who(&o.git, &o.checkout).act.as_ref())
+}
+
+/// A profile with its hosts, by its id, for what is made before there is a repository (Clone).
+fn profile_act(rt: &Runtime, id: &GitProfileId) -> Result<ActAs, CommandError> {
+    let found = rt.git_identities.acts()?.into_iter().find(|a| a.profile.id == *id);
+    found.ok_or_else(|| CommandError::not_found(format!("no Git profile {id}")))
+}
+
+/// The hosts of `act`, as the dialogs list them; nothing is asked.
+fn hosts_of(rt: &Runtime, act: Option<&ActAs>) -> RemoteHosts {
+    let Some(act) = act else {
         return RemoteHosts { profile_id: None, profile: None, hosts: Vec::new() };
     };
     let keyed = |h: &GitHost| {
@@ -117,6 +131,16 @@ fn host_in(rt: &Runtime, o: &Opened, id: &GitHostId) -> Result<GitHost, CommandE
     let act = act.ok_or_else(|| CommandError::refused("noIdentity", "choose a Git profile first"))?;
     let host = act.hosts.into_iter().find(|h| h.id == *id);
     host.ok_or_else(|| invalid("not a host of the repository's Git profile"))
+}
+
+/// A host of the profile `profile` that can list what its sign-in reaches; no other is asked.
+fn host_of(rt: &Runtime, profile: &GitProfileId, id: &GitHostId) -> Result<GitHost, CommandError> {
+    let host = profile_act(rt, profile)?.hosts.into_iter().find(|h| h.id == *id);
+    let host = host.ok_or_else(|| invalid("not a host of that Git profile"))?;
+    match access_of(&host) {
+        HostAccess::Ready => Ok(host),
+        _ => Err(CommandError::refused("unauthorized", "the profile's sign-in there cannot list repositories")),
+    }
 }
 
 /// A host's refusal as the dialog knows it.
@@ -200,34 +224,45 @@ fn found(rt: &Runtime, git: &Git, host: &GitHost, listed: Listed) -> HostRepos {
 
 /// A host's repositories: kept, or read again when older than two minutes or `refresh`.
 pub fn repos(rt: &Runtime, o: &Opened, id: &GitHostId, refresh: bool) -> Result<HostRepos, CommandError> {
-    let host = host_in(rt, o, id)?;
+    repos_on(rt, &o.git, &host_in(rt, o, id)?, refresh)
+}
+
+fn repos_on(rt: &Runtime, git: &Git, host: &GitHost, refresh: bool) -> Result<HostRepos, CommandError> {
     if !refresh
-        && let Some((at, kept)) = lock(&rt.git.hosted().lists).get(id)
+        && let Some((at, kept)) = lock(&rt.git.hosted().lists).get(&host.id)
         && at.elapsed() < FRESH
     {
         return Ok(kept.clone());
     }
-    let listed = ask_host(rt, &o.git, &host, |ask| repos::list_with(host.kind, &host.address, ask))?;
-    let answer = found(rt, &o.git, &host, listed);
-    lock(&rt.git.hosted().lists).insert(id.clone(), (Instant::now(), answer.clone()));
+    let listed = ask_host(rt, git, host, |ask| repos::list_with(host.kind, &host.address, ask))?;
+    let answer = found(rt, git, host, listed);
+    lock(&rt.git.hosted().lists).insert(host.id.clone(), (Instant::now(), answer.clone()));
     tracing::info!(host = %host.id, repos = answer.repos.len(), "a host's repositories were read");
     Ok(answer)
 }
 
 /// What the host finds for `text` among what the sign-in reaches.
 pub fn search(rt: &Runtime, o: &Opened, id: &GitHostId, text: &str) -> Result<HostRepos, CommandError> {
+    let text = search_text(text)?;
+    search_on(rt, &o.git, &host_in(rt, o, id)?, text)
+}
+
+fn search_text(text: &str) -> Result<&str, CommandError> {
     let text = text.trim();
     if text.is_empty() || text.chars().count() > MAX_SEARCH || text.chars().any(char::is_control) {
         return Err(invalid("not a search"));
     }
-    let host = host_in(rt, o, id)?;
+    Ok(text)
+}
+
+fn search_on(rt: &Runtime, git: &Git, host: &GitHost, text: &str) -> Result<HostRepos, CommandError> {
     // GitHub searches the owners it knows of: those of the list, or the account.
-    let owners: Vec<String> = match lock(&rt.git.hosted().lists).get(id) {
+    let owners: Vec<String> = match lock(&rt.git.hosted().lists).get(&host.id) {
         Some((_, kept)) => kept.owners.clone(),
         None => host.username.iter().cloned().collect(),
     };
-    let listed = ask_host(rt, &o.git, &host, |ask| repos::search_with(host.kind, &host.address, &owners, text, ask))?;
-    let mut answer = found(rt, &o.git, &host, listed);
+    let listed = ask_host(rt, git, host, |ask| repos::search_with(host.kind, &host.address, &owners, text, ask))?;
+    let mut answer = found(rt, git, host, listed);
     // The owners stay those of the whole list.
     answer.owners = owners;
     Ok(answer)
@@ -332,6 +367,57 @@ pub async fn git_remote_parent(
     blocking(move || {
         let o = view.open(&rt, &repo)?;
         parent(&rt, &o)
+    })
+    .await
+}
+
+/// The hosts of a Git profile, for Clone a repository's list before there is a repository;
+/// nothing is asked of them.
+#[tauri::command]
+#[specta::specta]
+pub async fn git_profile_hosts(
+    rt: State<'_, Arc<Runtime>>,
+    profile: GitProfileId,
+) -> Result<RemoteHosts, CommandError> {
+    let rt = Arc::clone(&rt);
+    blocking(move || Ok(hosts_of(&rt, Some(&profile_act(&rt, &profile)?)))).await
+}
+
+/// The repositories a host of the profile reaches: kept two minutes unless `refresh`, as Add a
+/// remote's. Asked when Clone a repository shows the profile's list (its opening or a pick of the
+/// profile, both the user's click) or the user refreshes it.
+#[tauri::command]
+#[specta::specta]
+pub async fn git_profile_repos(
+    rt: State<'_, Arc<Runtime>>,
+    profile: GitProfileId,
+    host_id: GitHostId,
+    refresh: bool,
+) -> Result<HostRepos, CommandError> {
+    let rt = Arc::clone(&rt);
+    blocking(move || {
+        let host = host_of(&rt, &profile, &host_id)?;
+        let git = rt.git.git(&rt)?;
+        repos_on(&rt, &git, &host, refresh)
+    })
+    .await
+}
+
+/// Searches a host of the profile, on the user's click in Clone a repository.
+#[tauri::command]
+#[specta::specta]
+pub async fn git_profile_search(
+    rt: State<'_, Arc<Runtime>>,
+    profile: GitProfileId,
+    host_id: GitHostId,
+    text: String,
+) -> Result<HostRepos, CommandError> {
+    let rt = Arc::clone(&rt);
+    blocking(move || {
+        let text = search_text(&text)?;
+        let host = host_of(&rt, &profile, &host_id)?;
+        let git = rt.git.git(&rt)?;
+        search_on(&rt, &git, &host, text)
     })
     .await
 }

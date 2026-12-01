@@ -6,7 +6,9 @@
   // `settleMs` the action takes a single click of the user, and only once the dialog was on screen
   // that long (`gate.armed`, `gate.takes(event)`). Where what it asks about arrives or changes while
   // it is open, the caller names it (`settleOn`), and the action settles again from there. Menus and
-  // popovers close when it opens: it stands beside the one it is opened from, not in it.
+  // popovers close when it opens: it stands beside the one it is opened from, not in it. A short
+  // question that its title and line say whole may be one band instead (`sign`): the sign, the words
+  // and the buttons in a row.
   import { Dialog, mergeProps } from 'bits-ui';
   import { untrack } from 'svelte';
   import { Gate } from '$lib/gate.svelte';
@@ -35,6 +37,7 @@
     settleMs = 0,
     settleOn,
     children,
+    sign,
     actions,
     aside,
     onclose,
@@ -74,6 +77,8 @@
       placement: {
         centre: 'relative max-h-[calc(100vh-48px)] gap-[18px] px-5 pt-[18px] pb-5',
         top: 'max-h-[min(560px,calc(100vh-160px))] overflow-hidden',
+        /** One row: the sign, the words, the buttons. */
+        band: 'w-[576px] flex-row items-center gap-3.5 py-3.5 pr-3.5 pl-4',
       },
     },
   });
@@ -209,13 +214,30 @@
             {...mergeProps(props, rest)}
             role={kind === 'alert' ? 'alertdialog' : 'dialog'}
             aria-busy={busy ? 'true' : undefined}
-            class={cn(panel({ size, placement }), className)}
+            class={cn(panel({ size, placement: sign ? 'band' : placement }), className)}
             style:max-height={top === null ? undefined : `calc(100vh - ${top}px - ${MARGIN}px)`}
             data-steady={top === null ? undefined : ''}
           >
-            {#if placement === 'top'}
+            {#if sign}
+              {@render sign()}
+              <div class="grid min-w-0 flex-1 gap-0.5" data-dialog-head>
+                <Dialog.Title class="text-[calc(var(--fs-base)+1px)] leading-5 font-semibold">
+                  {title}
+                </Dialog.Title>
+                {#if description}
+                  <Dialog.Description>
+                    {#snippet child({ props })}
+                      <p {...props} class="text-label leading-[18px] text-muted">
+                        {#if typeof description === 'string'}{description}{:else}{@render description()}{/if}
+                      </p>
+                    {/snippet}
+                  </Dialog.Description>
+                {/if}
+              </div>
+              <div bind:this={footer} class="flex shrink-0 items-center gap-2">{@render actions?.(gate)}</div>
+            {:else if placement === 'top'}
               <Dialog.Title class="sr-only">{title}</Dialog.Title>
-              <div bind:this={body} class="flex min-h-0 flex-1 flex-col">{@render children()}</div>
+              <div bind:this={body} class="flex min-h-0 flex-1 flex-col">{@render children?.()}</div>
             {:else}
               <div class="flex shrink-0 items-start gap-3" data-dialog-head>
                 <div class="grid min-w-0 flex-1 gap-[3px]">
@@ -246,7 +268,7 @@
                 class="-mx-5 -my-1 flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto px-5 py-1 focus-inset empty:hidden"
                 data-dialog-body
               >
-                {@render children()}
+                {@render children?.()}
               </div>
               {#if actions || aside}
                 <DialogFoot bind:ref={footer} {aside}>{@render actions?.(gate)}</DialogFoot>

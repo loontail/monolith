@@ -3,7 +3,7 @@
 // The project list itself lives in AppStore.
 
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
-import type { Api, ProjectId, ProjectItem } from '$lib/ipc/client';
+import type { Api, ProjectPlace, ProjectId, ProjectItem } from '$lib/ipc/client';
 import type { NoticeStore } from './notices.svelte';
 
 export type ProjectApi = Pick<
@@ -11,6 +11,7 @@ export type ProjectApi = Pick<
   | 'pickFolder'
   | 'projectAdd'
   | 'projectCreate'
+  | 'projectPlace'
   | 'projectRename'
   | 'projectRemove'
   | 'projectDiscard'
@@ -103,12 +104,27 @@ export class ProjectActions {
     }
   }
 
-  /** Makes the folder `name` in `parent` and adds it: the project, or why not (its dialog says it). */
-  async create(parent: string, name: string): Promise<{ project: ProjectItem } | { error: string }> {
-    const result = await this.#invoke(() => this.#api.projectCreate(parent, name));
+  /**
+   * Makes the folder `name` in `parent` and adds it: the project, or why not (its dialog says it).
+   * With `empty` (a clone) an empty folder of that name is added as it is; `known`: it was a
+   * project already, which a failed clone's Cancel leaves alone.
+   */
+  async create(
+    parent: string,
+    name: string,
+    empty = false,
+  ): Promise<{ project: ProjectItem; known: boolean } | { error: string }> {
+    const before = this.#list.projects.map((p) => p.id);
+    const result = await this.#invoke(() => this.#api.projectCreate(parent, name, empty));
     if (result.status === 'error') return { error: result.error.message };
     await this.#list.reloadProjects();
-    return { project: result.data };
+    return { project: result.data, known: before.includes(result.data.id) };
+  }
+
+  /** What stands where `create` would put the folder `name` in `parent`, or why that is not known. */
+  async place(parent: string, name: string): Promise<ProjectPlace | { error: string }> {
+    const result = await this.#invoke(() => this.#api.projectPlace(parent, name));
+    return result.status === 'error' ? { error: result.error.message } : result.data;
   }
 
   /** Null, or why it was not renamed (`quiet`: where it was asked for says it). */

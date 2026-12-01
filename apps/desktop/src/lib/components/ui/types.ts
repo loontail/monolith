@@ -1068,7 +1068,14 @@ export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
    * yet, the action is held.
    */
   settleOn?: string | null;
-  children: Snippet;
+  /** What it holds under its title; a band has none. */
+  children?: Snippet;
+  /**
+   * A band instead of a card: this sign, the title with its line under it, and the buttons, all in one
+   * row 576 px wide, with no close mark (Esc and Cancel close it) and no room for more. Only a short
+   * question that its title and line say whole is one (the opt-in to Bypass).
+   */
+  sign?: Snippet;
   /**
    * Cancel, then the action. An action that waits for something has its `why`, which the foot also
    * shows at its left; one that Enter presses has the hint "Enter".

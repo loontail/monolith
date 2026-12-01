@@ -1,62 +1,72 @@
 <script lang="ts">
-  // Monolith's own question before a chat's Bypass: what
-  // changes, in four lines, each time the opt-in is turned on; Cancel has the focus. "Turn on" is the
-  // user's click, after the dialog was on screen for its settle time: the chat's opt-in, then its pick
-  // of Bypass. Its last line says when that applies: a quiet chat restarts on the click, one at work
-  // after its answer. New chat's (`sessionId` null) is the draft's: the chat its Send starts starts
-  // in Bypass. Any folder may (the user's decision of 2026-11-24).
+  // Monolith's own question before a chat's Bypass, each time the opt-in is turned on: one band with
+  // Bypass's sign, the question and one line, Cancel and Turn on; Cancel has the focus, so Enter and
+  // Esc answer no. "Turn on" is the user's click once the band was on screen for its settle time,
+  // which the button takes to come in: the chat's opt-in, then its pick of Bypass. When that applies
+  // (a quiet chat restarts on the click, one at work after its answer) the mode's plate says. New
+  // chat's (`sessionId` null) is the draft's: the chat its Send starts starts in Bypass. Any folder
+  // may (the user's decision of 2026-11-24); where policy turns Bypass off the menu offers no row
+  // that opens it.
   import { Button, Dialog } from '$lib/components/ui';
-  import { DIALOG_POINTS, dialogWhen } from '$lib/bypass/model';
+  import { ShieldOff } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
   import type { SessionId } from '$lib/runtime/types';
 
   let { sessionId }: { sessionId: SessionId | null } = $props();
   const t = i18n.t;
+  /** How long the band is on screen before Turn on takes a click, and the time it takes to come in, ms. */
+  const SETTLE = 700;
   let prompt = $derived(
     sessions.bypass.prompt !== null && sessions.bypass.prompt.sessionId === sessionId
       ? sessions.bypass.prompt
       : null,
   );
   let busy = $derived(prompt?.busy === true);
-  let chat = $derived(sessionId === null ? null : sessions.get(sessionId));
-  let points = $derived([
-    ...DIALOG_POINTS,
-    dialogWhen(sessionId === null ? null : (chat ?? { running: false, state: null })),
-  ]);
 </script>
+
+{#snippet line()}
+  {#if prompt?.error}
+    <span class="text-error select-text" role="alert">
+      {t('bypass.dialog.error', { message: prompt.error.message })}
+    </span>
+  {:else}
+    {t('bypass.dialog.line')}
+  {/if}
+{/snippet}
 
 <Dialog
   open={prompt !== null}
   title={t('bypass.dialog.title')}
-  size="sm"
+  description={line}
   kind="alert"
   initialFocus="safe"
-  settleMs={700}
+  settleMs={SETTLE}
   {busy}
   onclose={() => sessions.bypass.cancel()}
   data-bypass-dialog
 >
-  <ul class="grid gap-1.5 pl-5 [list-style:disc]">
-    {#each points as point (point)}
-      <li data-bypass-point={point}>{t(point)}</li>
-    {/each}
-  </ul>
-  {#if prompt?.error}
-    <p class="text-label text-error select-text" role="alert">
-      {t('bypass.dialog.error', { message: prompt.error.message })}
-    </p>
-  {/if}
+  {#snippet sign()}
+    <span
+      class="grid size-9 shrink-0 place-items-center rounded-md bg-attention-soft text-attention"
+      aria-hidden="true"
+    >
+      <ShieldOff size={18} />
+    </span>
+  {/snippet}
   {#snippet actions(gate)}
     <Button variant="ghost" data-safe disabled={busy} onclick={() => sessions.bypass.cancel()}>
       {t('ui.cancel')}
     </Button>
+    <!-- Until it settled it comes in instead of standing grey, and takes no click. -->
     <Button
       variant="softDanger"
       {busy}
-      disabled={!gate.armed}
+      aria-disabled={gate.armed ? undefined : 'true'}
+      class={gate.armed ? undefined : 'animate-in fade-in-0'}
+      style={gate.armed ? undefined : `--tw-animation-duration: ${SETTLE}ms`}
       onclick={(e: MouseEvent) => {
-        if (gate.takes(e)) void sessions.bypass.confirm();
+        if (gate.armed && gate.takes(e)) void sessions.bypass.confirm();
       }}
       data-bypass-confirm
     >

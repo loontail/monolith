@@ -1,13 +1,17 @@
 // Add a remote: the hosts of the repository's Git profile, what each of their sign-ins reaches,
-// and the repository its remote was forked from. The hosts' lists are asked for when the dialog
-// opens (its opening is the user's click) and kept by the core for two minutes; a search on a host
-// is the user's click. Nothing here adds, makes or pushes anything: the dialog's buttons run the
-// operations.
+// and the repository its remote was forked from. Clone a repository lists the same of a profile it
+// names, before there is a repository (no fork's parent then). The hosts' lists are asked for when
+// the dialog opens (its opening is the user's click) and kept by the core for two minutes; a search
+// on a host is the user's click. Nothing here adds, makes or pushes anything: the dialog's buttons
+// run the operations.
 
 import { SvelteMap } from 'svelte/reactivity';
 import { gitApi, type ForkParent, type GitApi, type RemoteHosts, type RemoteHostView } from './api';
 import { fullName, keyOf, matches, type HostList, type Listed, type Source } from './addRemote';
 import { errorOf } from './errors';
+
+/** Whose hosts: a repository's Git profile (Add a remote), or a profile itself (Clone). */
+export type HostsOf = { readonly repo: string } | { readonly profile: string };
 
 /** A refusal or a failure as a host's list says it. */
 function failed(e: { code?: string | null; kind: string; message: string }): HostList {
@@ -16,7 +20,7 @@ function failed(e: { code?: string | null; kind: string; message: string }): Hos
 
 export class AddRemote {
   readonly #api: GitApi;
-  readonly #repoId: string;
+  readonly #whose: HostsOf;
   /** The hosts of the profile; null until the core said them. */
   hosts = $state.raw<RemoteHosts | null>(null);
   hostsFailed = $state<string | null>(null);
@@ -27,15 +31,24 @@ export class AddRemote {
   parent = $state.raw<ForkParent | null>(null);
   #ended = false;
 
-  constructor(repoId: string, api: GitApi = gitApi) {
-    this.#repoId = repoId;
+  /** `of`: a repository's id, or whose hosts. */
+  constructor(of: string | HostsOf, api: GitApi = gitApi) {
+    this.#whose = typeof of === 'string' ? { repo: of } : of;
     this.#api = api;
   }
 
-  /** The dialog opened: its hosts, then each host's list and the parent at once. */
+  /** The profile named, where it is no repository's. */
+  get profileId(): string | null {
+    return 'profile' in this.#whose ? this.#whose.profile : null;
+  }
+
+  /** The dialog opened: its hosts, then each host's list and a repository's parent at once. */
   async open(): Promise<void> {
+    const of = this.#whose;
     try {
-      const r = await this.#api.gitRemoteHosts(this.#repoId);
+      const r = await ('repo' in of
+        ? this.#api.gitRemoteHosts(of.repo)
+        : this.#api.gitProfileHosts(of.profile));
       if (this.#ended) return;
       if (r.status === 'error') {
         this.hostsFailed = r.error.message;
@@ -46,7 +59,7 @@ export class AddRemote {
       if (!this.#ended) this.hostsFailed = errorOf(e).message;
       return;
     }
-    void this.#readParent();
+    if ('repo' in of) void this.#readParent(of.repo);
     await Promise.all(this.ready.map((h) => this.load(h.hostId)));
   }
 
@@ -55,9 +68,9 @@ export class AddRemote {
     this.#ended = true;
   }
 
-  async #readParent(): Promise<void> {
+  async #readParent(repo: string): Promise<void> {
     try {
-      const r = await this.#api.gitRemoteParent(this.#repoId);
+      const r = await this.#api.gitRemoteParent(repo);
       if (!this.#ended && r.status === 'ok') this.parent = r.data;
     } catch {
       // No suggestion: the list stays as it is.
@@ -69,7 +82,10 @@ export class AddRemote {
     this.lists.set(hostId, { state: 'loading' });
     let list: HostList;
     try {
-      const r = await this.#api.gitRemoteRepos(this.#repoId, hostId, refresh);
+      const of = this.#whose;
+      const r = await ('repo' in of
+        ? this.#api.gitRemoteRepos(of.repo, hostId, refresh)
+        : this.#api.gitProfileRepos(of.profile, hostId, refresh));
       list = r.status === 'ok' ? { state: 'ok', data: r.data } : failed(r.error);
     } catch (e) {
       list = failed(errorOf(e));
@@ -82,7 +98,10 @@ export class AddRemote {
     this.searches.set(hostId, { text, list: { state: 'loading' } });
     let list: HostList;
     try {
-      const r = await this.#api.gitRemoteSearch(this.#repoId, hostId, text);
+      const of = this.#whose;
+      const r = await ('repo' in of
+        ? this.#api.gitRemoteSearch(of.repo, hostId, text)
+        : this.#api.gitProfileSearch(of.profile, hostId, text));
       list = r.status === 'ok' ? { state: 'ok', data: r.data } : failed(r.error);
     } catch (e) {
       list = failed(errorOf(e));

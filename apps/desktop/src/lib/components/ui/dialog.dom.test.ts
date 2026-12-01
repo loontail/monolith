@@ -3,6 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, focused, press, settle, show, trusted } from './dom';
+import Band from './fixtures/Band.svelte';
 import Settling from './fixtures/Settling.svelte';
 
 let seen: string[] = [];
@@ -251,6 +252,20 @@ describe('a dialog', () => {
     expect(all('[data-dialog-why]')).toEqual([]);
     expect(add()?.textContent?.replace(/\s+/gu, ' ').trim()).toBe('Add Enter');
     expect(add()?.getAttribute('aria-keyshortcuts')).toBe('Enter');
+  });
+
+  it('as a band holds its sign, its words and its buttons in one row, and no close mark', async () => {
+    show(Band, { log });
+    await click('#opener');
+    const band = $('[role="alertdialog"]');
+    expect([...band.children].map((el) => el.id || el.tagName.toLowerCase())).toEqual(['sign', 'div', 'div']);
+    const id = (name: string) => document.getElementById(band.getAttribute(name) ?? '')?.textContent?.trim();
+    expect(id('aria-labelledby')).toBe('Bypass permissions in this chat?');
+    expect(id('aria-describedby')).toBe('Commands and edits go through without asking.');
+    expect(all('[data-dialog-close], [data-dialog-body]')).toEqual([]);
+    expect(focused()).toBe('Cancel');
+    await press('Escape');
+    expect(seen).toEqual(['esc']);
   });
 
   it('is named by its title, also where the title is not drawn', async () => {

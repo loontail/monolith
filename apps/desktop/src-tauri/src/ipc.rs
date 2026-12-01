@@ -203,6 +203,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::project_settings::project_remove,
             crate::project_settings::project_discard,
             crate::project_settings::project_running,
+            crate::projects::project_place,
             // ---- New worktrees of a project (worktree_setup.rs) ----
             crate::worktree_setup::project_worktree_get,
             crate::worktree_setup::project_worktree_set,
@@ -462,6 +463,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::git::hosted::git_remote_hosts,
             crate::git::hosted::git_remote_repos,
             crate::git::hosted::git_remote_parent,
+            crate::git::hosted::git_profile_hosts,
+            crate::git::hosted::git_profile_repos,
             crate::git::avatars::git_avatars,
             crate::git::watch::git_watch,
             crate::git::watch::git_unwatch,
@@ -477,6 +480,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::git::folders::git_trust_folder,
             crate::git::folders::git_untrust_folder,
             crate::git::hosted::git_remote_search,
+            crate::git::hosted::git_profile_search,
             crate::git::hosted::git_check_access,
             // ---- Git profiles (git_profiles/): reads, then what only a click starts ----
             crate::git_profiles::profiles::git_profiles_list,

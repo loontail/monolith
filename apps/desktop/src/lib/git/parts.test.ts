@@ -14,7 +14,7 @@ import { refGroups } from './refs';
 import { addressProblem, cloneName, dashed, isPlainHttp, validName } from './names';
 import { GIT_KEY, GitStorage, SAVE_MS } from './storage';
 import { stripOf } from './strip';
-import { doneText, FAILURES, failureCode, failureText, runText } from './words';
+import { doneText, FAILURES, failureCode, failureText, overwriteText, runText } from './words';
 
 const t = i18n.t;
 const fail = (code: string, over: Partial<GitFailure> = {}): GitFailure => ({
@@ -432,6 +432,34 @@ describe('the words of Git (5.6)', () => {
       expect(typeof text, op).toBe('string');
       expect(text, op).not.toMatch(/^$|\{|\}/u);
     }
+  });
+
+  it('names what was tried where changes are in the way of what can take them along', () => {
+    const upstream = { name: 'origin/main', remote: 'origin', branch: 'main', gone: false };
+    const repo = { detail: repoDetail({ upstream } as Partial<RepoDetail>) };
+    const said = (op: GitOp, count = 3) => overwriteText(op, repo, count);
+    expect(said({ op: 'switch', to: { kind: 'local', name: 'main' } })).toBe(
+      'Switching to main would overwrite 3 files',
+    );
+    expect(said({ op: 'switch', to: { kind: 'remote', remote: 'origin', name: 'fix' } }, 1)).toBe(
+      'Switching to origin/fix would overwrite 1 file',
+    );
+    expect(said({ op: 'branchCreate', name: 'topic', start: null })).toBe(
+      'Switching to topic would overwrite 3 files',
+    );
+    expect(said({ op: 'pull' }, 1)).toBe('Pulling from origin/main would overwrite 1 file');
+    expect(overwriteText({ op: 'pull' }, { detail: null }, 2)).toBe('Pulling would overwrite 2 files');
+    expect(said({ op: 'merge', name: 'task/usage-ring' })).toBe(
+      'Merging task/usage-ring would overwrite 3 files',
+    );
+    expect(said({ op: 'rebase', onto: 'main' })).toBe('Rebasing onto main would overwrite 3 files');
+    expect(said({ op: 'branchForward', name: 'main' })).toBe('Fast-forwarding main would overwrite 3 files');
+    expect(said({ op: 'cherryPickMany', commits: ['a', 'b'] })).toBe(
+      'Picking 2 commits would overwrite 3 files',
+    );
+    expect(said({ op: 'stashPop', oid: 'abc' })).toBe('Bringing back the stash would overwrite 3 files');
+    expect(said({ op: 'undo' })).toBe('Undoing would overwrite 3 files');
+    expect(said({ op: 'fetch', remote: null })).toBe('This would overwrite 3 files');
   });
 
   it('names no AI vendor, product or account', () => {

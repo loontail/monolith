@@ -4,7 +4,8 @@
   // and under them, in a card, the repository a remote was forked from first, then every repository
   // with its host's mark, who may see it and when it changed. One that is a remote here already says so
   // and is not picked. What a host could not list says why, with what to do; a list a host cut can be
-  // searched there, on a click. An integration that cannot list says why in the card's place.
+  // searched there, on a click. An integration that cannot list says why in the card's place. Clone a
+  // repository lists all of a profile's integrations at once: without `onsource` there is no menu.
   import { Button, HostLogo, IconButton, Pressable, SearchField, Spinner, Tag } from '$lib/components/ui';
   import { Building2, Check, Lock, RotateCw } from '$lib/components/ui/icons';
   import { shortAge } from '$lib/age';
@@ -25,8 +26,9 @@
     now: number;
     ontext: (text: string) => void;
     onpick: (listed: Listed) => void;
-    onsource: (source: Source) => void;
-    onconnect: () => void;
+    /** Where the menu beside the search picks the integration and owner listed; none without it. */
+    onsource?: (source: Source) => void;
+    onconnect?: () => void;
     onsettings: () => void;
     /** Why the integration chosen lists nothing (its sign-in ended), in the card's place. */
     blocked?: Snippet;
@@ -75,7 +77,7 @@
     class="min-w-0 flex-1"
     data-remote-search
   />
-  <SourceMenu {model} {source} {onsource} {onconnect} />
+  {#if onsource && onconnect}<SourceMenu {model} {source} {onsource} {onconnect} />{/if}
   <IconButton
     icon={RotateCw}
     label={t('git.addRemote.refresh')}
@@ -100,7 +102,7 @@
       )}
     {/if}
     {#if rest.length > 0}
-      {#if suggested || source.kind === 'all'}
+      {#if suggested || (source.kind === 'all' && onsource)}
         <div class="px-3 pt-2.5 pb-1 text-caption text-faint">{t('git.addRemote.onIntegrations')}</div>
       {/if}
       {#each rest as listed (listed.key)}

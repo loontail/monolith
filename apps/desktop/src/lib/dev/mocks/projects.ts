@@ -1,7 +1,13 @@
 // DEV ONLY. Settings, Projects in the dev mocks: the system's folder picker answers at once, and a
 // project's folders, trust and removal are the world's. Paths use placeholders.
 
-import type { ProjectItem, ProjectSettings, SessionStatus, TrustSummary } from '$lib/ipc/client';
+import type {
+  ProjectPlace,
+  ProjectItem,
+  ProjectSettings,
+  SessionStatus,
+  TrustSummary,
+} from '$lib/ipc/client';
 import { okData, wait, type MockArea } from './registry';
 import type { MockWorld } from './world';
 
@@ -11,6 +17,9 @@ const refused = (message: string) => ({
 });
 
 const FOLDERS = ['C:\\src\\shared-protocol', 'D:\\datasets\\terminal-recordings'];
+/** Folders beside the projects that are no project: one with files in it, and an empty one. */
+const FULL = ['C:\\src\\launcher'];
+const EMPTY = ['C:\\src\\harbor'];
 const GRANTED = 'C:\\Users\\<user>\\Documents\\notes';
 
 /** The states of a chat that its removal waits for (the core asks what a quit would lose). */
@@ -71,6 +80,9 @@ export const projects: MockArea = {
     };
     const running = (id: string) =>
       world.chats.filter((c) => c.projectId === id && RUNS.has(c.status.state)).length;
+    const at = (parent: string, name: string) => `${parent.replace(/\\+$/u, '')}\\${name.trim()}`;
+    /** Something with files in it is at `path`: a project's folder, or one beside them. */
+    const full = (path: string) => FULL.includes(path) || world.projects.some((p) => p.path === path);
     const change = (id: string, patch: Partial<ProjectItem>): ProjectItem => {
       world.projects = world.projects.map((p) => (p.id === id ? { ...p, ...patch } : p));
       return world.project(id) as ProjectItem;
@@ -83,20 +95,42 @@ export const projects: MockArea = {
         if (!there) world.projects = [...world.projects, added];
         return okData(added);
       },
-      // A folder of a name the world has in that place is taken.
-      projectCreate: async (parent, name) => {
-        const path = `${parent.replace(/\\+$/u, '')}\\${name.trim()}`;
-        if (world.flags.has('proj-refused') || world.projects.some((p) => p.path === path))
+      // A folder of a name the world has in that place is taken; a clone takes an empty one.
+      projectCreate: async (parent, name, empty) => {
+        const path = at(parent, name);
+        const there = world.projects.find((p) => p.path === path);
+        const takes = empty && EMPTY.includes(path);
+        if (world.flags.has('proj-refused') || (full(path) && !takes) || (EMPTY.includes(path) && !empty))
           return {
             status: 'error' as const,
             error: {
               kind: 'invalidValue' as const,
-              message: `there is already something named ${name.trim()} in that folder`,
+              message: empty
+                ? `${name.trim()} in that folder is not an empty folder`
+                : `there is already something named ${name.trim()} in that folder`,
             },
           };
+        if (there) return okData(there);
         const made = { id: `mock${world.nextId()}`, name: name.trim(), path, missing: false };
         world.projects = [...world.projects, made];
         return okData(made);
+      },
+      projectPlace: async (parent, name) => {
+        await wait(40);
+        if (world.flags.has('proj-refused'))
+          return {
+            status: 'error' as const,
+            error: {
+              kind: 'invalidValue' as const,
+              message: 'the folder does not exist or cannot be opened',
+            },
+          };
+        const path = at(parent, name);
+        if (EMPTY.includes(path) && !full(path)) return okData<ProjectPlace>({ kind: 'empty' });
+        if (!full(path)) return okData<ProjectPlace>({ kind: 'free' });
+        let n = 2;
+        while (full(`${path}-${n}`)) n++;
+        return okData<ProjectPlace>({ kind: 'taken', file: false, free: `${name.trim()}-${n}` });
       },
       projectRename: async (id, name) => {
         if (world.flags.has('proj-refused'))

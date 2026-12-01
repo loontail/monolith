@@ -211,9 +211,9 @@ const FAILURES = [
   'protected',
   'failed',
 ];
+// `overwritten` has scenes of its own, of the operations that ask it.
 const NEEDS = [
   'programs',
-  'overwritten',
   'forcePush',
   'pushTarget',
   'pushHost',
@@ -1049,6 +1049,27 @@ export const scenes = {
       await pause(page, 900);
     }),
   ),
+  // Changes in the way: the title names what was tried, three files and "37 more", Enter stashes.
+  'git-need-overwritten': checked('git-need-overwritten', `${TABS},git-need:overwritten`, async (page) => {
+    await page.locator('[data-git-tab]').waitFor({ timeout: 10_000 });
+    await pause(page, 700);
+    await page.locator('[data-ref-row="local task/usage-ring"]').dblclick();
+    await page.locator('[data-overwritten]').waitFor({ timeout: 5000 });
+    await pause(page, 600);
+    same('the files shown', await page.locator('[data-few-file]').count(), 3);
+    same('the rest', (await page.locator('[data-few-more]').innerText()).trim(), '37 more');
+    same('Enter', await page.evaluate(() => document.activeElement?.hasAttribute('data-stash')), true);
+  }),
+  'git-need-overwritten-more': tab('git-need:overwritten', async (page) => {
+    await page.locator('[data-ref-row="local task/usage-ring"]').dblclick();
+    await page.locator('[data-few-more]').click();
+    await pause(page, 400);
+  }),
+  'git-need-overwritten-one': tab('git-need:overwrittenOne', async (page) => {
+    await tool(page, 'pull').click();
+    await page.locator('[data-overwritten]').waitFor({ timeout: 5000 });
+    await pause(page, 600);
+  }),
   'git-output': tab('git-error:hookFailed', async (page) => {
     await page.locator('[data-git-tab] textarea[data-git-message]').fill('Update the README');
     await page.locator('[data-git-tab] [data-git-commit]').click();

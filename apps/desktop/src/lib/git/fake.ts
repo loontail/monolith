@@ -226,6 +226,11 @@ export function fakeGitApi(over: Partial<GitApi> = {}): GitApi {
     gitRemoteSearch: (_repo, hostId) =>
       ok({ hostId, owners: [], repos: [], truncated: false, picture: null }),
     gitRemoteParent: () => ok(null),
+    gitProfileHosts: (profile) => ok({ profileId: profile, profile: null, hosts: [] }),
+    gitProfileRepos: (_profile, hostId) =>
+      ok({ hostId, owners: [], repos: [], truncated: false, picture: null }),
+    gitProfileSearch: (_profile, hostId) =>
+      ok({ hostId, owners: [], repos: [], truncated: false, picture: null }),
     gitCheckAccess: () => ok({ kind: 'reachable' as const, branches: 1, head: 'main' }),
     gitAvatars: (_repo, asks) => ok(asks.map((a) => ({ email: a.email, image: null }))),
     gitOp: () => ok<OpResult>({ kind: 'done', detail: repoDetail(), refsMoved: false, note: null }),
