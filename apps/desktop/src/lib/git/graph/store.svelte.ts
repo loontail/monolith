@@ -26,8 +26,6 @@ export interface GraphCommit {
   readonly author: Author;
   /** When it entered the history (commit time): the graph's order goes by it. */
   readonly at: number;
-  /** When it was written (author time): earlier for a rebased, amended or applied commit. */
-  readonly written: number;
   readonly subject: string;
   /** The row is this stash (its id is the stash's commit). */
   readonly stash?: StashRef;
@@ -48,7 +46,6 @@ const stashRow = (stash: StashRef): GraphCommit => ({
   parents: stash.base ? [stash.base] : [],
   author: NOBODY,
   at: stash.at,
-  written: stash.at,
   subject: stash.message,
   stash,
   dashed: true,
@@ -84,13 +81,13 @@ class Rows {
   take(chunk: GraphChunk): void {
     this.authors.push(...chunk.authors);
     const added: GraphCommit[] = [];
-    for (const { id, parents, author, at, written, subject } of chunk.rows) {
+    for (const { id, parents, author, at, subject } of chunk.rows) {
       const stashes = this.#stashes.get(id);
       if (stashes) {
         this.#stashes.delete(id);
         added.push(...stashes.map(stashRow));
       }
-      added.push({ id, parents, author: this.authors[author] ?? NOBODY, at, written, subject });
+      added.push({ id, parents, author: this.authors[author] ?? NOBODY, at, subject });
     }
     this.read += chunk.rows.length;
     for (const commit of added) {

@@ -891,7 +891,6 @@ describe('Diff, Blame and History of a file', () => {
       parents: parents.map((p) => p.repeat(40)),
       author: { name: 'Kim', email: 'kim@example.invalid' },
       at: Date.now() - 86_400_000,
-      written: Date.now() - 86_400_000,
       subject,
       path: 'src/a.rs',
       from: null,

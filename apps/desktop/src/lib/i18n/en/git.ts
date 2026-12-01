@@ -268,7 +268,6 @@ export const git = area(['git.'], {
   'git.graph.graph': 'Graph',
   'git.graph.message': 'Message',
   'git.graph.when': 'When',
-  'git.graph.writtenEarlier': '{committed} (written {written})',
   'git.graph.uncommitted': 'Uncommitted changes',
   'git.graph.conflicts.one': '1 conflict',
   'git.graph.conflicts.many': '{n} conflicts',

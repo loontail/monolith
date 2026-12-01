@@ -4921,8 +4921,6 @@ export type GraphRow = {
 	author: number,
 	/**  When it entered the history (commit time), the time the graph's order goes by. */
 	at: Timestamp,
-	/**  When it was written (author time): earlier than `at` for a rebased, amended or applied commit. */
-	written: Timestamp,
 	subject: string,
 };
 
@@ -4979,8 +4977,6 @@ export type HistoryRow_Deserialize = {
 	author: Author,
 	/**  When it entered the history (commit time), the time the order goes by. */
 	at: Timestamp,
-	/**  When it was written (author time): earlier than `at` for a rebased, amended or applied commit. */
-	written: Timestamp,
 	subject: string,
 	/**  The file's path in that commit. */
 	path: string,
@@ -4996,8 +4992,6 @@ export type HistoryRow_Serialize = {
 	author: Author,
 	/**  When it entered the history (commit time), the time the order goes by. */
 	at: Timestamp,
-	/**  When it was written (author time): earlier than `at` for a rebased, amended or applied commit. */
-	written: Timestamp,
 	subject: string,
 	/**  The file's path in that commit. */
 	path: string,

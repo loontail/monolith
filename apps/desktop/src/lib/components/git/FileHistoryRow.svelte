@@ -4,7 +4,7 @@
   // columns are as wide as the table's head says (`--col-<id>`).
   import type { HTMLAttributes } from 'svelte/elements';
   import { fullText, Tip } from '$lib/components/ui';
-  import { commitTime, shortAge } from '$lib/age';
+  import { fullTime, shortAge } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
   import type { HistoryRow } from '$lib/git/api';
   import { avatars } from '$lib/git/avatars.svelte';
@@ -61,7 +61,7 @@
   </span>
   <!-- Left out (0 px) where the table is too narrow. -->
   <span class="shrink-0 overflow-hidden" style:width="var(--col-when)">
-    <Tip text={commitTime(row.at, row.written)}>
+    <Tip text={fullTime(row.at)}>
       {#snippet children({ props })}
         <span {...props} class="block truncate px-2 whitespace-nowrap text-faint tabular-nums">
           {shortAge(row.at, minute.now)}

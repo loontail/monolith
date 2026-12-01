@@ -673,7 +673,6 @@ impl Chunks<'_> {
             parents: c.parents,
             author,
             at: secs(c.committed),
-            written: secs(c.at),
             subject: c.subject,
         });
         if self.chunk.rows.len() >= if self.sent { ROWS } else { FIRST_ROWS } {
@@ -1100,7 +1099,6 @@ pub(super) fn history(
                 parents: c.parents,
                 author: Author { name: c.author, email: c.email },
                 at: secs(c.committed),
-                written: secs(c.at),
                 subject: c.subject,
                 path: c.path,
                 from: c.from,

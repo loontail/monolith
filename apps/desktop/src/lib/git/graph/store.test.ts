@@ -13,7 +13,6 @@ const line = (from: number, count: number, last: number) =>
     parents: from + i + 1 <= last ? [id(from + i + 1)] : [],
     author: 0,
     at: 1000 - from - i,
-    written: 1000 - from - i,
     subject: `commit ${from + i}`,
   }));
 const stash = (oid: number, base: number, message: string): StashRef => ({

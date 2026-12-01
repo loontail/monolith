@@ -6,7 +6,7 @@
   import type { HTMLAttributes } from 'svelte/elements';
   import { fullText, Tip } from '$lib/components/ui';
   import { TriangleAlert } from '$lib/components/ui/icons';
-  import { commitTime, shortAge } from '$lib/age';
+  import { fullTime, shortAge } from '$lib/age';
   import { piecesOf } from '$lib/git/find';
   import { visibleText } from '$lib/cards/visibleText';
   import type { LocalRef, Tip as RefTip, WorktreeRef } from '$lib/git/api';
@@ -156,7 +156,7 @@
     </span>
     <!-- Left out (0 px) where the table is too narrow. -->
     <span class="shrink-0 overflow-hidden" style:width="var(--col-when)">
-      <Tip text={commitTime(commit.at, commit.written)}>
+      <Tip text={fullTime(commit.at)}>
         {#snippet children({ props })}
           <span {...props} class="block truncate px-2 whitespace-nowrap text-faint tabular-nums">
             {shortAge(commit.at, minute.now)}
