@@ -288,9 +288,8 @@ pub fn register<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder
     let pages: Arc<OnceLock<Pages>> = Arc::default();
     builder.register_asynchronous_uri_scheme_protocol(SCHEME, move |ctx, request, responder| {
         let served = if ctx.webview_label() == crate::window::MAIN_LABEL {
-            let pages = pages.get_or_init(|| {
-                Pages::embedded(&fsproto::origins(ctx.app_handle().config().build.dev_url.as_ref()))
-            });
+            let pages = pages
+                .get_or_init(|| Pages::embedded(&fsproto::origins(ctx.app_handle().config().build.dev_url.as_ref())));
             let service_worker = request.headers().get("Service-Worker").is_some_and(|v| v == "script");
             pages.serve(request.method().as_str(), &request.uri().to_string(), service_worker)
         } else {

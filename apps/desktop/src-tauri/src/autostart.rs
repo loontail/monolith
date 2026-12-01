@@ -186,10 +186,7 @@ fn system_write(on: bool) -> io::Result<AutostartView> {
 #[tauri::command]
 #[specta::specta]
 pub async fn autostart_get() -> Result<AutostartView, CommandError> {
-    tauri::async_runtime::spawn_blocking(system_read)
-        .await
-        .map_err(CommandError::join)?
-        .map_err(command_error)
+    tauri::async_runtime::spawn_blocking(system_read).await.map_err(CommandError::join)?.map_err(command_error)
 }
 
 /// The user's switch: writes or removes the entry, and returns what the system has then.
