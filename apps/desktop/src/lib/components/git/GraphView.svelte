@@ -574,6 +574,7 @@
                     faint={dimmed !== null && (commit ? dimmed.rows.has(commit.id) : dimmed.work)}
                     faintPieces={row < lead ? workFaint : hidden ? undefined : dimmed?.pieces}
                     dirty={dirty && (!hidden || hidden.work)}
+                    conflicts={commit ? 0 : repo.groups.conflicts.length}
                     onclick={(event) => select(row, event)}
                     onpill={pill}
                     onopen={open}

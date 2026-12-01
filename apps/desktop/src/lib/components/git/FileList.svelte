@@ -17,8 +17,11 @@
     selected: (entry: ChangeEntry) => boolean;
     /** The row's button. */
     action?: (entry: ChangeEntry) => FileRowProps['action'];
-    /** The button that opens the file in Edit, shown on the row pointed at or that the keys are on. */
-    edit?: (entry: ChangeEntry) => FileRowProps['action'];
+    /**
+     * The buttons shown on the row pointed at or that the keys are on: the one that opens the file in
+     * Edit; a conflict's ways out.
+     */
+    edit?: (entry: ChangeEntry) => FileRowProps['extra'];
     onopen: (entry: ChangeEntry, event: MouseEvent) => void;
     ondblclick?: (entry: ChangeEntry) => void;
     /** The label row's button. */

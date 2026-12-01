@@ -2,14 +2,22 @@
   // The commit at the foot of a pane: its message, who it is made as, and the commit button. Its
   // menu chooses what the button does, Commit or Commit and push (kept for the checkout), and
   // switches Skip hooks and Amend for the next commit; only the button or Ctrl+Enter runs it. The
-  // draft is the checkout's, so the panel and the Git tab have the same.
+  // draft is the checkout's, so the panel and the Git tab have the same. While something is in
+  // progress the button finishes it once no conflict is left: a merge's commit ("Commit and merge",
+  // its message git's), Continue of a rebase, a pick or a revert (the message git's own).
   import { Button, CardList, Menu, SplitButton, Textarea } from '$lib/components/ui';
-  import { ArrowUpFromLine, GitCommitHorizontal, PenLine, ShieldOff } from '$lib/components/ui/icons';
+  import {
+    ArrowUpFromLine,
+    GitCommitHorizontal,
+    GitMerge,
+    PenLine,
+    ShieldOff,
+  } from '$lib/components/ui/icons';
   import { gitProfiles } from '$lib/git-profiles';
   import { refusalText } from '$lib/git-profiles/model';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { gitUi } from '$lib/git/ui.svelte';
-  import { continueWhy, doneText, runText } from '$lib/git/words';
+  import { doneText, finishText, runText } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
   import IdentityPicker from '../git-profiles/IdentityPicker.svelte';
   import { keepsClear } from '../shell/notices';
@@ -27,12 +35,20 @@
   let pickFailed = $derived(gitProfiles.pickFailed.get(repo.id) ?? null);
   /** A detached HEAD has no branch to push: Commit and push is off. */
   let detached = $derived(repo.head?.kind === 'detached');
+  /**
+   * What is in progress that the button finishes: a merge by its commit ("Commit and merge"), a
+   * rebase, a pick, a revert or patches by Continue.
+   */
+  let finishes = $derived(repo.detail?.op ? (finishText(repo.detail.op) ?? null) : null);
+  /** The button goes on with what is in progress instead of committing. */
+  let proceeds = $derived(finishes !== null && repo.detail?.op?.kind !== 'merge');
   /** Why the button cannot commit, said on it in its label's place. */
   let off = $derived.by((): string | undefined => {
     const { detail, groups } = repo;
     const op = detail?.op;
-    if (op && given !== null) return continueWhy(op) ?? t('git.commit.nothing');
-    if (groups.conflicts.length > 0) return t('git.commit.conflicts');
+    if (groups.conflicts.length > 0) return t(finishes ? 'git.commit.resolveFirst' : 'git.commit.conflicts');
+    if (proceeds) return undefined;
+    if (op && given !== null) return t('git.commit.nothing');
     if (nobody) return t('gitProfiles.picker.choose');
     if (repo.pushes && detached) return t('git.why.noBranch');
     if (!detail) return t('git.commit.nothing');
@@ -44,7 +60,7 @@
 
   let remotes = $derived((repo.detail?.remotes.length ?? 0) > 0);
   let pushTo = $derived(repo.detail?.push?.name ?? null);
-  let commitRun = $derived(repo.runs('commit'));
+  let commitRun = $derived(repo.runs('commit', 'proceed'));
   let pushRun = $derived(repo.sending === 'push' ? repo.runs('push', 'forcePush') : null);
   let busy = $derived(repo.sending !== null || commitRun !== null);
   let done = $derived(repo.sent !== null && !busy);
@@ -54,6 +70,7 @@
     if (repo.sending === 'push') return t('git.commit.pushing');
     if (repo.sending === 'commit') return t('git.commit.running', { what: t('git.run.commit') });
     if (repo.sent) return doneText(repo.sent.op, repo.sent.before);
+    if (finishes) return finishes;
     if (!repo.pushes) return repo.amend ? t('git.commit.amend') : t('git.commit.label');
     if (remotes) return repo.amend ? t('git.commit.amendPush') : t('git.commit.commitPush');
     return repo.amend ? t('git.commit.amendPublish') : t('git.commit.commitPublish');
@@ -73,7 +90,9 @@
   ]);
 
   function commit() {
-    if (off === undefined) void repo.send();
+    if (off !== undefined) return;
+    if (proceeds) void repo.act({ op: 'proceed' });
+    else void repo.send();
   }
 
   function onkeydown(event: KeyboardEvent & { currentTarget: HTMLTextAreaElement }) {
@@ -150,7 +169,13 @@
   <p class="text-label text-attention" role="status">{t('git.commit.pushed')}</p>
 {/if}
 <SplitButton
-  icon={repo.skipHooks ? ShieldOff : repo.pushes ? ArrowUpFromLine : GitCommitHorizontal}
+  icon={finishes
+    ? GitMerge
+    : repo.skipHooks
+      ? ShieldOff
+      : repo.pushes
+        ? ArrowUpFromLine
+        : GitCommitHorizontal}
   {label}
   note={repo.skipHooks && !busy && !done ? t('git.commit.noHooks') : undefined}
   off={busy || done ? undefined : off}

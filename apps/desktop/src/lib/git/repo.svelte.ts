@@ -590,6 +590,8 @@ export class RepoState implements OpTarget {
       this.take(result.detail);
       const moved = result.kind === 'done' ? result.refsMoved : true;
       if (result.kind === 'done') this.note = result.note;
+      // It stopped on conflicts: the commit panel shows them, with what is in progress over them.
+      if (result.kind === 'done' && result.note?.kind === 'stopped') this.select({ kind: 'work' });
       // Its own answer is the news of the files; of the names it only says that there are some.
       if (moved || (last && held.some((c) => REFS.includes(c)))) this.#namesMoved(run.op);
     } else {

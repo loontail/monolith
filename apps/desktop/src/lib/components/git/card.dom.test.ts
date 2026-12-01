@@ -1,7 +1,7 @@
 // The Git tab's card in the corner of the graph, in a DOM: what runs, with its phase, its figure,
-// its bar and Cancel at its corner; a failure that is told and stays until it is closed; what is
-// unfinished, pinned with its buttons; for a moment how an operation it showed running ended. The
-// panel's notice says nothing of what went well.
+// its bar and Cancel at its corner; a failure that is told and stays until it is closed; nothing of
+// what is unfinished (the commit panel's banner); for a moment how an operation it showed running
+// ended. The panel's notice says nothing of what went well.
 
 import { flushSync, tick, type Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -153,7 +153,7 @@ describe('a failure', () => {
 });
 
 describe('what is unfinished', () => {
-  it('stays pinned with Continue, Skip and Abort, where it stopped and the conflicts left', async () => {
+  it('is the commit panel’s banner, not the card’s', async () => {
     const detail = repo.detail as RepoDetail;
     repo.take({
       ...detail,
@@ -169,12 +169,10 @@ describe('what is unfinished', () => {
       },
     });
     show(OpStatus, { projectId: ATLAS, repo, look: 'card' });
+    show(OpStatus, { projectId: ATLAS, repo, look: 'notice' });
     await settle();
-    expect(card()?.dataset.gitStrip).toBe('unfinished');
-    expect(card()?.textContent).toContain('Rebasing task/git-hunks onto main');
-    expect(card()?.textContent).toContain('Stopped at “Commit box keeps the draft”');
-    expect(button('Close')).toBeUndefined();
-    expect([button('Continue'), button('Skip'), button('Abort')].every(Boolean)).toBe(true);
+    expect(card()).toBeNull();
+    expect(all('[data-git-strip]')).toHaveLength(0);
     repo.take(detail);
   });
 });

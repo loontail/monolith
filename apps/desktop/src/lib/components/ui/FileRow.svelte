@@ -1,6 +1,6 @@
 <script lang="ts">
   // A changed file: Git's letter, its type's icon, its name and folder, the lines it gained and lost,
-  // and one action; an `extra` one before it shows on the row that is pointed at or that the keys are
+  // and one action; `extra` ones before it show on the row that is pointed at or that the keys are
   // on. Its button is named by what it shows. In a list whose rows are selected (`grid`) the row is a
   // grid's `row` that says whether it is selected and carries the full name, and the button and the
   // actions each stand in a `gridcell`: a list box's option cannot hold buttons.
@@ -31,8 +31,11 @@
     ...rest
   }: FileRowProps = $props();
 
+  /** The actions shown on the row pointed at. */
+  let extras = $derived(extra === undefined ? [] : Array.isArray(extra) ? extra : [extra]);
+
   /**
-   * The extra action takes its room only while the pointer is on the row or the keys brought the
+   * The extra actions take their room only while the pointer is on the row or the keys brought the
    * focus into it: the counts stay at the end otherwise, also on a row clicked. Out of sight it has no
    * width but is there, so Tab reaches it (a button that is not drawn could not take the focus).
    */
@@ -95,11 +98,13 @@
 >
   {#if grid}
     <div role="gridcell" class="flex h-full min-w-0 flex-1">{@render open()}</div>
-    {#if extra}<div role="gridcell" class={revealed}>{@render act(extra, true)}</div>{/if}
+    {#each extras as one (one.label)}
+      <div role="gridcell" class={revealed}>{@render act(one, true)}</div>
+    {/each}
     {#if action}<div role="gridcell" class="flex shrink-0">{@render act(action)}</div>{/if}
   {:else}
     {@render open()}
-    {#if extra}<span class={revealed}>{@render act(extra, true)}</span>{/if}
+    {#each extras as one (one.label)}<span class={revealed}>{@render act(one, true)}</span>{/each}
     {#if action}{@render act(action)}{/if}
   {/if}
 </div>
