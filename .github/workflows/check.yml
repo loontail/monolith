@@ -1,5 +1,5 @@
-# The quality gate: installs the toolchain, then runs scripts/check.ps1,
-# the same script developers run locally. Untested until the repository has a remote.
+# The quality gate: installs the toolchain, then runs scripts/check.mjs, the same script
+# developers run locally, on Windows and on macOS (arm64).
 # Actions are pinned by commit SHA; the tag each SHA was resolved from is in
 # the comment next to it. Tool downloads are pinned by version and SHA-256.
 name: check
@@ -19,16 +19,29 @@ concurrency:
 
 jobs:
   check:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            deny-target: x86_64-pc-windows-msvc
+            deny-sha256: a85b270b4aa28633d2cb2be97fccd4518ccb783014914e99463e75468cb3183c
+            gitleaks-asset: windows_x64.zip
+            gitleaks-sha256: d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e
+          - os: macos-latest
+            deny-target: aarch64-apple-darwin
+            deny-sha256: aa23e2f32eaf0b92efb36de3fc925f3e1b841fdafcc555ddab43d4d146cec251
+            gitleaks-asset: darwin_arm64.tar.gz
+            gitleaks-sha256: b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
-    defaults:
-      run:
-        shell: pwsh
     env:
       CARGO_DENY_VERSION: '0.22.0'
-      CARGO_DENY_SHA256: a85b270b4aa28633d2cb2be97fccd4518ccb783014914e99463e75468cb3183c
+      CARGO_DENY_TARGET: ${{ matrix.deny-target }}
+      CARGO_DENY_SHA256: ${{ matrix.deny-sha256 }}
       GITLEAKS_VERSION: '8.30.1'
-      GITLEAKS_SHA256: d29144deff3a68aa93ced33dddf84b7fdc26070add4aa0f4513094c8332afc4e
+      GITLEAKS_ASSET: ${{ matrix.gitleaks-asset }}
+      GITLEAKS_SHA256: ${{ matrix.gitleaks-sha256 }}
     steps:
       # Full history: the gitleaks step scans every commit.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,11 +49,12 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # rust-toolchain.toml selects the stable channel; make sure it is current and has
-      # clippy and rustfmt.
-      - name: Rust stable
+      # rust-toolchain.toml pins the release, its components (clippy, rustfmt) and the targets
+      # of both desktop OSes (the cross-clippy step needs the other one).
+      - name: Rust
+        shell: bash
         run: |
-          rustup toolchain install stable --profile minimal --component clippy,rustfmt --target x86_64-pc-windows-msvc
+          rustup toolchain install
           rustc --version
           cargo --version
 
@@ -52,7 +66,9 @@ jobs:
       # The pnpm version comes from packageManager in package.json (pnpm@12.21.0).
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - name: Install cargo-deny and gitleaks
+      - name: Install cargo-deny and gitleaks (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $tools = Join-Path $env:RUNNER_TEMP 'gate-tools'
@@ -63,7 +79,7 @@ jobs:
             $actual = (Get-FileHash -LiteralPath $File -Algorithm SHA256).Hash
             if ($actual -ne $Sha256) { throw "SHA-256 mismatch for ${Url}: $actual" }
           }
-          $deny = "cargo-deny-$env:CARGO_DENY_VERSION-x86_64-pc-windows-msvc"
+          $deny = "cargo-deny-$env:CARGO_DENY_VERSION-$env:CARGO_DENY_TARGET"
           $denyArchive = Join-Path $downloads "$deny.tar.gz"
           Get-Verified "https://github.com/EmbarkStudios/cargo-deny/releases/download/$env:CARGO_DENY_VERSION/$deny.tar.gz" $env:CARGO_DENY_SHA256 $denyArchive
           # The Windows tar (bsdtar): Git's GNU tar reads C:\... as a remote host.
@@ -71,19 +87,43 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "tar failed with $LASTEXITCODE" }
           Copy-Item -LiteralPath (Join-Path $downloads "$deny\cargo-deny.exe") -Destination $tools
           $leaksArchive = Join-Path $downloads 'gitleaks.zip'
-          Get-Verified "https://github.com/gitleaks/gitleaks/releases/download/v$env:GITLEAKS_VERSION/gitleaks_$($env:GITLEAKS_VERSION)_windows_x64.zip" $env:GITLEAKS_SHA256 $leaksArchive
+          Get-Verified "https://github.com/gitleaks/gitleaks/releases/download/v$env:GITLEAKS_VERSION/gitleaks_$($env:GITLEAKS_VERSION)_$env:GITLEAKS_ASSET" $env:GITLEAKS_SHA256 $leaksArchive
           Expand-Archive -LiteralPath $leaksArchive -DestinationPath (Join-Path $downloads 'gitleaks')
           Copy-Item -LiteralPath (Join-Path $downloads 'gitleaks\gitleaks.exe') -Destination $tools
           Add-Content -LiteralPath $env:GITHUB_PATH -Value $tools
           & (Join-Path $tools 'cargo-deny.exe') --version
           & (Join-Path $tools 'gitleaks.exe') version
 
+      - name: Install cargo-deny and gitleaks (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/gate-tools"
+          downloads="$RUNNER_TEMP/gate-downloads"
+          mkdir -p "$tools" "$downloads"
+          verified() { # <url> <sha256> <file>
+            curl --fail --silent --show-error --location --output "$3" "$1"
+            echo "$2  $3" | shasum -a 256 --check --strict
+          }
+          deny="cargo-deny-$CARGO_DENY_VERSION-$CARGO_DENY_TARGET"
+          verified "https://github.com/EmbarkStudios/cargo-deny/releases/download/$CARGO_DENY_VERSION/$deny.tar.gz" "$CARGO_DENY_SHA256" "$downloads/$deny.tar.gz"
+          tar -xzf "$downloads/$deny.tar.gz" -C "$downloads"
+          cp "$downloads/$deny/cargo-deny" "$tools/"
+          verified "https://github.com/gitleaks/gitleaks/releases/download/v$GITLEAKS_VERSION/gitleaks_${GITLEAKS_VERSION}_$GITLEAKS_ASSET" "$GITLEAKS_SHA256" "$downloads/gitleaks.tar.gz"
+          mkdir -p "$downloads/gitleaks"
+          tar -xzf "$downloads/gitleaks.tar.gz" -C "$downloads/gitleaks"
+          cp "$downloads/gitleaks/gitleaks" "$tools/"
+          echo "$tools" >> "$GITHUB_PATH"
+          "$tools/cargo-deny" --version
+          "$tools/gitleaks" version
+
       - name: Install npm dependencies
         run: pnpm install --frozen-lockfile
 
       - name: Gate
-        # The monolith-pty tests fetch the pinned ConPTY package; in CI a failed fetch fails the
-        # gate instead of skipping the bundled-ConPTY tests.
+        # The monolith-pty tests fetch the pinned ConPTY package (Windows); in CI a failed fetch
+        # fails the gate instead of skipping the bundled-ConPTY tests.
         env:
           MONOLITH_REQUIRE_BUNDLED_CONPTY: '1'
-        run: powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check.ps1
+        run: node scripts/check.mjs

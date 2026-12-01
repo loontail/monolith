@@ -53,4 +53,9 @@ test('nothing in the workspace starts a PowerShell script', () => {
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   assert.equal(pkg.scripts.check, 'node scripts/check.mjs');
   for (const text of Object.values(pkg.scripts)) assert.doesNotMatch(text, /powershell|pwsh|\.ps1/i, text);
+  const workflow = readFileSync(join(root, '.github', 'workflows', 'check.yml'), 'utf8');
+  assert.match(workflow, /- os: windows-latest\n/);
+  assert.match(workflow, /- os: macos-latest\n/);
+  assert.match(workflow, /run: node scripts\/check\.mjs\n/);
+  assert.doesNotMatch(workflow, /\.ps1/);
 });
