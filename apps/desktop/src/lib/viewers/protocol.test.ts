@@ -7,12 +7,11 @@ import {
   isCapabilityUrl,
   isOpenableLink,
   isResourcePath,
-  PAGE_URL,
   parseFromFrame,
   parseToFrame,
   RESOURCE_MAX,
-  VIEW_ORIGIN,
 } from './protocol';
+import { PAGE_URL, VIEW_ORIGIN } from './frames.svelte';
 
 const CAP = 'http://monolith-fs.localhost/c/0123456789abcdef0123456789abcdef';
 
@@ -56,12 +55,16 @@ describe('the parent to frame messages', () => {
     expect(parseToFrame(open({ data: new Uint8Array(4) }))).toBeNull();
     expect(parseToFrame(open({ state: { page: 0, scale: '1' } }))).toBeNull();
     expect(parseToFrame(open({ state: { page: 1, scale: 'javascript:1' } }))).toBeNull();
+    // The same protocol as macOS and Linux serve it.
+    expect(isCapabilityUrl('monolith-fs://localhost/c/0123456789abcdef0123456789abcdef')).toBe(true);
     // A capability URL exactly as the core makes it.
     for (const url of [
       'http://monolith-fs.localhost/r/token/secret.pdf',
       'http://evil.example/c/0123456789abcdef0123456789abcdef',
       `${CAP}?x=1`,
       'https://monolith-fs.localhost/c/0123456789abcdef0123456789abcdef',
+      'monolith-fs://evil/c/0123456789abcdef0123456789abcdef',
+      'monolith-view://localhost/c/0123456789abcdef0123456789abcdef',
     ]) {
       expect(isCapabilityUrl(url), url).toBe(false);
       expect(parseToFrame(open({ data: null, url })), url).toBeNull();

@@ -7,7 +7,7 @@ import type { FsStat, NotebookPreview, RootInfo } from '$lib/ipc/bindings';
 import { layout } from '$lib/stores';
 import { PANES } from '$lib/stores/layout.svelte';
 import { resetViewerStatus } from '$lib/viewers/files';
-import { VIEW_ORIGIN } from '$lib/viewers/protocol';
+import { VIEW_ORIGIN } from '$lib/viewers/frames.svelte';
 import { useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
 import { $, cleanup, click, press, settle, show } from '../ui/dom';
 import Viewer from './NotebookViewer.svelte';

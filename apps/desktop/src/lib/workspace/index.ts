@@ -15,6 +15,7 @@
 // folder dialog of Extract to….
 
 import { Channel } from '@tauri-apps/api/core';
+import { schemeOrigin } from '$lib/platform';
 import {
   type ArchiveDone,
   type ArchiveEdit,
@@ -240,7 +241,7 @@ type FileUrls = (root: FileRoot, path: string, thumbWidth: number | null) => str
 
 const protocolUrls: FileUrls = (root, path, width) => {
   const base = width === null ? root.fileBase : root.thumbBase;
-  if (!base.startsWith('http://monolith-fs.localhost/')) return null;
+  if (!base.startsWith(`${schemeOrigin('monolith-fs')}/`)) return null;
   return `${base}${encodePath(path)}${width === null ? '' : `?w=${width}`}`;
 };
 
