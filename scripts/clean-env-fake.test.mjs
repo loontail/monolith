@@ -1,6 +1,7 @@
 // Tests for clean-env's FAKE_CLAUDE_* knobs, accepted only next to a checked
 // MONOLITH_DEV_CLAUDE_EXE=<workspace-built fake-claude>, and for MONOLITH_DEV_GIT_TOOLS=<build
-// output>; never taken from the user's environment. Windows only (PowerShell and the user's default environment block).
+// output>; never taken from the user's environment. The CLI runs as it does for a developer,
+// with the user's default environment (Windows: the registry's; macOS: the login shell's).
 // Run: node --test scripts/
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -9,165 +10,148 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { fakeClaudeExample, isRemovedName } from './lib/dev-env.mjs';
+import { parseArguments } from './clean-env.mjs';
+
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const skip = process.platform !== 'win32';
-const fakeClaude = join('target', 'debug', 'fake-claude.exe');
+const windows = process.platform === 'win32';
+const fakeClaude = fakeClaudeExample();
+const gcm = join(root, 'target', 'debug', windows ? 'fake-gcm.exe' : 'fake-gcm');
+const debugDir = join('target', 'debug');
+const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const cleanEnv = (...args) =>
-  spawnSync(
-    'powershell.exe',
-    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(root, 'scripts', 'clean-env.ps1'), ...args],
-    { cwd: root, encoding: 'utf8', timeout: 120_000 },
-  );
+  spawnSync(process.execPath, [join(root, 'scripts', 'clean-env.mjs'), ...args], { cwd: root, encoding: 'utf8', timeout: 120_000 });
 
-// Runs PowerShell code with the module imported (its stdout is the test's data).
-const withModule = (code) => {
-  const module = join(root, 'scripts', 'lib', 'MonolithDev.psm1').replaceAll("'", "''");
-  return spawnSync(
-    'powershell.exe',
-    [
-      '-NoProfile',
-      '-ExecutionPolicy',
-      'Bypass',
-      '-Command',
-      `$ErrorActionPreference = 'Stop'; Import-Module '${module}' -Force -DisableNameChecking; ${code}`,
-    ],
-    { cwd: root, encoding: 'utf8', timeout: 120_000 },
-  );
-};
+test('options, then NAME=VALUE pairs, then the command', () => {
+  const parsed = parseArguments([
+    '--profile-id',
+    'spike-a',
+    '--working-directory=w',
+    '--show-environment',
+    '--',
+    'RUST_LOG=1',
+    'monolith_dev_claude_exe=f',
+    'MONOLITH_DEV_GIT_TOOLS=g',
+    'claude',
+    '-p',
+    'A=B',
+  ]);
+  assert.deepEqual(parsed.options, {
+    profileId: 'spike-a',
+    workingDirectory: 'w',
+    allowBelowGate: false,
+    showEnvironment: true,
+    harness: false,
+    help: false,
+  });
+  assert.deepEqual(parsed.assignments, ['RUST_LOG=1']);
+  assert.equal(parsed.fakeClaude, 'f');
+  assert.equal(parsed.gitTools, 'g');
+  assert.equal(parsed.command, 'claude');
+  assert.deepEqual(parsed.commandArgs, ['-p', 'A=B']);
+  assert.throws(() => parseArguments(['--profile']), /Unknown option '--profile'/);
+  assert.throws(() => parseArguments(['--profile-id']), /needs a value/);
+  assert.throws(() => parseArguments(['MONOLITH_DEV_CLAUDE_EXE=a', 'MONOLITH_DEV_CLAUDE_EXE=b']), /at most once/);
+});
 
-// PowerShell wraps error messages at the console width: compare with whitespace collapsed.
-const flat = (text) => text.replace(/\s+/g, ' ');
-
-const json = (r) => {
-  assert.equal(r.status, 0, r.stderr);
-  return JSON.parse(r.stdout);
-};
-
-test('knob names: FAKE_CLAUDE_ plus letters, digits and underscores', { skip }, () => {
-  const good = ['FAKE_CLAUDE_MCP', 'FAKE_CLAUDE_EXTENSIONS', 'fake_claude_login_ms', 'FAKE_CLAUDE_2'];
-  const bad = ['FAKE_CLAUDE_', 'FAKE_CLAUDEX', 'XFAKE_CLAUDE_MCP', 'FAKE_CLAUDE_A-B', 'FAKE_CLAUDE_A=B', 'FAKE', ''];
-  const names = [...good, ...bad];
-  const list = names.map((n) => `'${n}'`).join(',');
-  const result = json(
-    withModule(`ConvertTo-Json -Compress @(@(${list}) | ForEach-Object { Test-FakeClaudeKnobName $_ })`),
-  );
+test('the user environment never passes FAKE_CLAUDE_* names on', () => {
   assert.deepEqual(
-    result,
-    names.map((n) => good.includes(n)),
+    ['FAKE_CLAUDE_MCP', 'fake_claude_x', 'FAKE_CLAUDE_', 'FAKE_CLAUDEX', 'RUST_LOG'].map(isRemovedName),
+    [true, true, true, false, false],
   );
 });
 
-test('the user environment never passes FAKE_CLAUDE_* names on', { skip }, () => {
-  const result = json(
-    withModule(
-      `ConvertTo-Json -Compress @(@('FAKE_CLAUDE_MCP','fake_claude_x','FAKE_CLAUDE_','FAKE_CLAUDEX','RUST_LOG') | ForEach-Object { Test-RemovedName $_ })`,
-    ),
-  );
-  assert.deepEqual(result, [true, true, true, false, false]);
-});
-
-test('split: knobs only with an accepted fake-claude, names as given', { skip }, () => {
-  const accepted = json(
-    withModule(
-      `$s = Split-FakeClaudeKnobs -Assignments @('RUST_LOG=debug','fake_claude_mcp=mixed','FAKE_CLAUDEX=1','FAKE_CLAUDE_EXTENSIONS=a=b') -FakeClaudeAccepted; ConvertTo-Json -Compress @{ rest = @($s.Assignments); names = @($s.Knobs.Keys); values = @($s.Knobs.Values) }`,
-    ),
-  );
-  assert.deepEqual(accepted.rest, ['RUST_LOG=debug', 'FAKE_CLAUDEX=1']);
-  assert.deepEqual(accepted.names, ['fake_claude_mcp', 'FAKE_CLAUDE_EXTENSIONS']);
-  assert.deepEqual(accepted.values, ['mixed', 'a=b']);
-
-  const none = json(
-    withModule(
-      `$s = Split-FakeClaudeKnobs -Assignments @('RUST_LOG=debug'); ConvertTo-Json -Compress @{ rest = @($s.Assignments); count = $s.Knobs.Count }`,
-    ),
-  );
-  assert.deepEqual(none, { rest: ['RUST_LOG=debug'], count: 0 });
-
-  const refused = withModule(`Split-FakeClaudeKnobs -Assignments @('FAKE_CLAUDE_MCP=mixed') | Out-Null`);
-  assert.notEqual(refused.status, 0);
-  assert.match(refused.stderr, /Refusing to set FAKE_CLAUDE_MCP/);
-
-  const twice = withModule(
-    `Split-FakeClaudeKnobs -Assignments @('FAKE_CLAUDE_MCP=a','fake_claude_mcp=b') -FakeClaudeAccepted | Out-Null`,
-  );
-  assert.notEqual(twice.status, 0);
-  assert.match(twice.stderr, /at most once/);
-});
-
-test('clean-env refuses knobs without the fake-claude override', { skip }, () => {
-  const alone = cleanEnv('-ShowEnvironment', '--', 'FAKE_CLAUDE_MCP=mixed');
+test('clean-env refuses knobs without the fake-claude override', () => {
+  const alone = cleanEnv('--show-environment', '--', 'FAKE_CLAUDE_MCP=mixed');
   assert.notEqual(alone.status, 0);
-  assert.match(flat(alone.stderr), /Refusing to set FAKE_CLAUDE_MCP: FAKE_CLAUDE_\* knobs are only for the dev app/);
-  assert.match(flat(alone.stderr), /MONOLITH_DEV_CLAUDE_EXE=target\\debug\\fake-claude\.exe/);
+  assert.match(alone.stderr, /Refusing to set FAKE_CLAUDE_MCP: FAKE_CLAUDE_\* knobs are only for the dev app/);
+  assert.match(alone.stderr, new RegExp(`MONOLITH_DEV_CLAUDE_EXE=${escape(fakeClaude)}`));
 
-  const profile = cleanEnv('-ProfileId', 'sandbox', '-ShowEnvironment', '--', 'FAKE_CLAUDE_MCP=mixed');
+  const profile = cleanEnv('--profile-id', 'sandbox', '--show-environment', '--', 'FAKE_CLAUDE_MCP=mixed');
   assert.notEqual(profile.status, 0);
   assert.match(profile.stderr, /Refusing to set FAKE_CLAUDE_MCP/);
 
   // A lookalike is no knob: the Appendix B.3 allowlist refuses it as before.
-  const lookalike = cleanEnv('-ShowEnvironment', '--', 'FAKE_CLAUDEX=1');
+  const lookalike = cleanEnv('--show-environment', '--', 'FAKE_CLAUDEX=1');
   assert.notEqual(lookalike.status, 0);
-  assert.match(flat(lookalike.stderr), /Refusing to set FAKE_CLAUDEX: only these non-secret names/);
+  assert.match(lookalike.stderr, /Refusing to set FAKE_CLAUDEX: only these non-secret names/);
 });
 
-test('clean-env takes the stand-ins beside git from the build output only', { skip }, (t) => {
+test('clean-env takes the stand-ins beside git from the build output only', (t) => {
+  const notBuildOutput = /is not a target[\\/]debug or target[\\/]release folder of this workspace/;
   for (const [value, why] of [
-    ['C:\\Windows\\System32', /is not a target\\debug or target\\release folder of this workspace/],
-    ['target', /is not a target\\debug or target\\release folder of this workspace/],
-    ['target\\debug\\deps', /is not a target\\debug or target\\release folder of this workspace/],
+    [windows ? 'C:\\Windows\\System32' : '/usr/bin', notBuildOutput],
+    ['target', notBuildOutput],
+    [join('target', 'debug', 'deps'), notBuildOutput],
     ['', /the value is empty/],
   ]) {
-    const r = cleanEnv('-ShowEnvironment', '--', `MONOLITH_DEV_GIT_TOOLS=${value}`);
+    const r = cleanEnv('--show-environment', '--', `MONOLITH_DEV_GIT_TOOLS=${value}`);
     assert.notEqual(r.status, 0, value);
-    assert.match(flat(r.stderr), why, value);
+    assert.match(r.stderr, why, value);
   }
-  const profile = cleanEnv('-ProfileId', 'sandbox', '-ShowEnvironment', '--', 'MONOLITH_DEV_GIT_TOOLS=target\\debug');
+  const profile = cleanEnv('--profile-id', 'sandbox', '--show-environment', '--', `MONOLITH_DEV_GIT_TOOLS=${debugDir}`);
   assert.notEqual(profile.status, 0);
-  assert.match(flat(profile.stderr), /MONOLITH_DEV_GIT_TOOLS is for the dev app/);
+  assert.match(profile.stderr, /MONOLITH_DEV_GIT_TOOLS is for the dev app/);
   // Never from the user's environment.
-  const removed = json(withModule(`ConvertTo-Json -Compress @(Test-RemovedName 'MONOLITH_DEV_GIT_TOOLS')`));
-  assert.deepEqual([removed].flat(), [true]);
-  if (!existsSync(join(root, 'target', 'debug', 'fake-gcm.exe'))) {
+  assert.equal(isRemovedName('MONOLITH_DEV_GIT_TOOLS'), true);
+  if (!existsSync(gcm)) {
     t.skip('fake-git-tools is not built');
     return;
   }
-  const r = cleanEnv('-ShowEnvironment', '--', 'MONOLITH_DEV_GIT_TOOLS=target\\debug');
+  const r = cleanEnv('--show-environment', '--', `MONOLITH_DEV_GIT_TOOLS=${debugDir}`);
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /^\s+MONOLITH_DEV_GIT_TOOLS=.*\\target\\debug$/m);
+  assert.match(r.stdout, /^\s+MONOLITH_DEV_GIT_TOOLS=.*[\\/]target[\\/]debug$/m);
 });
 
-test('clean-env -ShowEnvironment without a command exits 0', { skip }, () => {
-  const r = cleanEnv('-ShowEnvironment');
+test('clean-env --show-environment without a command exits 0', () => {
+  const r = cleanEnv('--show-environment');
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /^\s+TERM_PROGRAM=Monolith$/m);
+  assert.match(r.stdout, /^\s+CLAUDE_CONFIG_DIR=.*[\\/]Monolith-dev[\\/]profiles[\\/]sandbox[\\/]claude$/m);
   assert.doesNotMatch(r.stdout, /^\s+FAKE_CLAUDE_/im);
+  // This test runs wherever the gate runs, possibly inside a Claude Code session: none of
+  // its markers may show.
+  assert.doesNotMatch(r.stdout, /^\s+(CLAUDECODE|CLAUDE_CODE_ENTRYPOINT|CLAUDE_CODE_CHILD_SESSION|VSCODE_\w+)$/m);
 });
 
-test('clean-env passes knobs next to the workspace-built fake-claude', { skip }, (t) => {
+test('clean-env refuses a real claude without a dev profile, and sign-in subcommands', () => {
+  const noProfile = cleanEnv('--', 'claude', '--version');
+  assert.notEqual(noProfile.status, 0);
+  assert.match(noProfile.stderr, /A real claude needs a dev profile/);
+  const login = cleanEnv('--profile-id', 'spike-a', '--', 'claude', 'auth', 'login');
+  assert.notEqual(login.status, 0);
+  assert.match(login.stderr, /Refusing 'claude auth'/);
+  const other = cleanEnv('--profile-id', 'spike-a', '--', 'node', '--version');
+  assert.notEqual(other.status, 0);
+  assert.match(other.stderr, /--profile-id with a program other than claude needs --harness/);
+});
+
+test('clean-env passes knobs next to the workspace-built fake-claude', (t) => {
   if (!existsSync(join(root, fakeClaude))) {
     t.skip('fake-claude is not built');
     return;
   }
-  const r = cleanEnv('-ShowEnvironment', '--', `MONOLITH_DEV_CLAUDE_EXE=${fakeClaude}`, 'FAKE_CLAUDE_EXTENSIONS=rich');
+  const r = cleanEnv('--show-environment', '--', `MONOLITH_DEV_CLAUDE_EXE=${fakeClaude}`, 'FAKE_CLAUDE_EXTENSIONS=rich');
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /^\s+MONOLITH_DEV_CLAUDE_EXE=.*fake-claude\.exe$/m);
+  assert.match(r.stdout, new RegExp(`^\\s+MONOLITH_DEV_CLAUDE_EXE=.*fake-claude${windows ? '\\.exe' : ''}$`, 'm'));
   // Listed by name; the value stays hidden.
   assert.match(r.stdout, /^\s+FAKE_CLAUDE_EXTENSIONS$/m);
   assert.doesNotMatch(r.stdout, /FAKE_CLAUDE_EXTENSIONS=/);
 
   // The override's own refusals come first, so the reason is the right one.
-  const profile = cleanEnv(
-    '-ProfileId',
-    'sandbox',
-    '-ShowEnvironment',
-    '--',
-    `MONOLITH_DEV_CLAUDE_EXE=${fakeClaude}`,
-    'FAKE_CLAUDE_MCP=mixed',
-  );
+  const profile = cleanEnv('--profile-id', 'sandbox', '--show-environment', '--', `MONOLITH_DEV_CLAUDE_EXE=${fakeClaude}`, 'FAKE_CLAUDE_MCP=mixed');
   assert.notEqual(profile.status, 0);
-  assert.match(
-    flat(profile.stderr),
-    /MONOLITH_DEV_CLAUDE_EXE is for the dev app with fake-claude in the sandbox profile/,
-  );
+  assert.match(profile.stderr, /MONOLITH_DEV_CLAUDE_EXE is for the dev app with fake-claude in the sandbox profile/);
+});
+
+test('clean-env runs a command with exactly the clean environment', () => {
+  const r = cleanEnv('--', process.execPath, '-e', 'process.stdout.write(JSON.stringify(process.env))');
+  assert.equal(r.status, 0, r.stderr);
+  const env = JSON.parse(r.stdout);
+  assert.equal(env.TERM_PROGRAM, 'Monolith');
+  assert.equal(env.COLORTERM, 'truecolor');
+  for (const name of Object.keys(env)) {
+    assert.doesNotMatch(name, /^(CLAUDECODE|CLAUDE_CODE_ENTRYPOINT|CLAUDE_CODE_CHILD_SESSION|ANTHROPIC_|VSCODE_|FAKE_CLAUDE_)/i, name);
+  }
 });

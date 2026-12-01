@@ -8,7 +8,7 @@
 // to target/dev-ports/. Other arguments are passed on to `tauri dev` unchanged.
 //
 //   pnpm dev [<tauri dev arguments>]
-//   scripts\clean-env.ps1 -- MONOLITH_HOME=<root> MONOLITH_DEV_PORT=1441 pnpm dev
+//   node scripts/clean-env.mjs -- MONOLITH_HOME=<root> MONOLITH_DEV_PORT=1441 pnpm dev
 
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
