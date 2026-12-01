@@ -289,7 +289,8 @@
     if (left && !left.known) await projects.discard(left.project.id);
   }
 
-  async function settings(dialog: 'newGitProfile' | 'connectHost'): Promise<void> {
+  /** Settings at the profile, with the dialog that makes one or connects a host where that is what is missing. */
+  async function settings(dialog: 'newGitProfile' | 'connectHost' | null): Promise<void> {
     const id = profile;
     await cancel();
     gitProfiles.openSettings(id, dialog);
@@ -382,7 +383,7 @@
               refused = null;
               failure = null;
             }}
-            onsettings={() => void settings('connectHost')}
+            onsettings={() => void settings(null)}
           />
         {:else}
           <LoadingState scale="row" />
