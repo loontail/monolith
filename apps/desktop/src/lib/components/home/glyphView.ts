@@ -5,8 +5,8 @@
 // the window has the focus or the pointer is over it; for a user who prefers less motion it is one
 // still frame, drawn again when its size, the hole or the colour changes. The pointer is read from
 // the page around it (the canvas takes no input). The canvas has the screen's density, capped; the
-// colour is the theme's text, read again when <html> changes (the theme, a palette). Nothing in the
-// loop reads the layout.
+// colour is the theme's text, read again when <html> changes (the theme, the text size). Nothing
+// in the loop reads the layout.
 
 import { Field, FPS, type Hole } from './glyphs';
 import { FONT, painterOf, type Painter } from './glyphPaint';
@@ -85,7 +85,7 @@ export class GlyphView {
       host.removeEventListener('pointermove', move);
       host.removeEventListener('pointerleave', leave);
     });
-    // The theme, a palette, the text size: whatever <html> changes may change the colour.
+    // The theme, the text size: whatever <html> changes may change the colour.
     const looked = new MutationObserver(() => this.#restyle());
     looked.observe(document.documentElement, { attributes: true });
     this.#stops.push(() => looked.disconnect());
