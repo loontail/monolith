@@ -827,7 +827,6 @@ mod tests {
         assert!(stage(&w.a, &w.b, ID).is_ok());
     }
 
-    #[cfg(windows)]
     #[test]
     fn a_junction_anywhere_refuses_the_copy() {
         let w = world();
@@ -836,29 +835,14 @@ mod tests {
         std::fs::create_dir_all(&outside).unwrap();
         std::fs::write(outside.join("secret.txt"), "canary").unwrap();
         let link = folder.join(ID).join("subagents").join("linked");
-        let status = std::process::Command::new("cmd")
-            .args(["/C", "mklink", "/J"])
-            .arg(&link)
-            .arg(&outside)
-            .stdout(std::process::Stdio::null())
-            .status()
-            .unwrap();
-        assert!(status.success());
+        crate::test_fixtures::link_dir(&outside, &link);
         let err = stage(&w.a, &w.b, ID).unwrap_err();
         assert!(matches!(err, StageError::Link(_)), "{err}");
         assert!(tree(&w.b).is_empty());
         // A junction in the target's own folders refuses too.
-        std::fs::remove_dir(&link).unwrap();
+        crate::test_fixtures::unlink_dir(&link);
         std::fs::create_dir_all(w.b.join("projects")).unwrap();
-        let target_link = w.b.join("projects").join("C--proj");
-        let status = std::process::Command::new("cmd")
-            .args(["/C", "mklink", "/J"])
-            .arg(&target_link)
-            .arg(&outside)
-            .stdout(std::process::Stdio::null())
-            .status()
-            .unwrap();
-        assert!(status.success());
+        crate::test_fixtures::link_dir(&outside, &w.b.join("projects").join("C--proj"));
         assert!(matches!(stage(&w.a, &w.b, ID).unwrap_err(), StageError::Link(_)));
         assert!(!outside.join(format!("{ID}.jsonl")).exists(), "nothing was written through it");
     }

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BufferedTerminal,
   chunkText,
@@ -9,6 +9,7 @@ import {
 } from '$lib/runtime/terminal';
 import { terminalTheme } from '$lib/palette';
 import { KeymapStore } from '$lib/stores/keymap.svelte';
+import { useOs } from '$lib/platform';
 import { applyLook, codeFamily, type LookSettings } from '$lib/theme.svelte';
 import { frameOrTimer, MAX_FRAME_BYTES, MAX_HIDDEN_BYTES, OutputBatcher } from './batch';
 import { contextMenuAction, terminalKeyAction, xtermHandlesKey, type TerminalKeyLike } from './keys';
@@ -80,6 +81,39 @@ describe('terminal keys', () => {
   it('right-click copies a selection, else pastes', () => {
     expect(contextMenuAction(true)).toBe('copy');
     expect(contextMenuAction(false)).toBe('paste');
+  });
+});
+
+describe('terminal keys on macOS', () => {
+  afterEach(() => useOs(null));
+
+  it('⌘C copies a selection, ⌘V pastes, and Control is the program’s', () => {
+    useOs('macos');
+    expect(action(key({ code: 'KeyC', metaKey: true }), true)).toBe('copy');
+    expect(action(key({ code: 'KeyC', metaKey: true }))).toBe('app');
+    expect(action(key({ code: 'KeyV', metaKey: true }))).toBe('paste');
+    expect(action(key({ code: 'KeyV', metaKey: true, shiftKey: true }))).toBe('paste');
+    // ⌃C is ^C, with a selection too; ⌃V and ⌃⇧C are the program's.
+    expect(action(key({ code: 'KeyC', ctrlKey: true }), true)).toBe('pty');
+    expect(action(key({ code: 'KeyV', ctrlKey: true }))).toBe('pty');
+    expect(action(key({ code: 'KeyC', ctrlKey: true, shiftKey: true }))).toBe('pty');
+    expect(action(key({ code: 'Insert', shiftKey: true }))).toBe('paste');
+  });
+
+  it('never gives ⌘ to the program, and leaves ⌃` and the tab switchers to the window when bound', () => {
+    useOs('macos');
+    for (const code of ['KeyK', 'KeyP', 'KeyW', 'KeyU', 'Comma'])
+      expect(action(key({ code, metaKey: true })), code).toBe('app');
+    expect(action(key({ code: 'KeyB', metaKey: true, altKey: true }))).toBe('app');
+    // Claude Code's own keys (⌃K, ⌃R, ⌃J) stay in the terminal.
+    for (const code of ['KeyK', 'KeyR', 'KeyJ', 'KeyW'])
+      expect(action(key({ code, ctrlKey: true })), code).toBe('pty');
+    expect(action(key({ code: 'Backquote', ctrlKey: true }))).toBe('app');
+    expect(action(key({ code: 'Tab', ctrlKey: true }))).toBe('app');
+    expect(action(key({ code: 'Tab', ctrlKey: true, shiftKey: true }))).toBe('app');
+    expect(terminalKeyAction(key({ code: 'Backquote', ctrlKey: true }), false, () => false)).toBe('pty');
+    // Option is the program's (Meta, or a character of the layout).
+    expect(action(key({ code: 'KeyB', altKey: true }))).toBe('pty');
   });
 });
 

@@ -277,7 +277,6 @@ mod tests {
         // Never seeds account or credential files.
         assert!(!dirs.config_dir.join(".claude.json").exists());
         assert!(!dirs.config_dir.join(".credentials.json").exists());
-        #[cfg(windows)]
         assert!(crate::platform::is_protected_directory(&p.profiles()).unwrap());
 
         let other = create_profile(&p, &ProfileId::new("zz99yy88"), Some(30)).unwrap();
@@ -304,7 +303,8 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let p = paths(tmp.path());
         let prof = profile(&p, "ab12cd34", false);
-        let exe = Path::new(r"C:\Users\u\.local\bin\claude.exe");
+        let exe =
+            Path::new(if cfg!(windows) { r"C:\Users\u\.local\bin\claude.exe" } else { "/Users/u/.local/bin/claude" });
         let base =
             vec![("Path".to_string(), r"C:\Windows".to_string()), ("ANTHROPIC_API_KEY".into(), "sk-ant-x".into())];
         let spec = login_spec(&p, &prof, exe, &base, "0.1.0").unwrap();

@@ -14,7 +14,8 @@
 //!   output (when the reader reached EOF, or [`DRAIN_TIMEOUT`] after the exit if it did not),
 //!   and then drops the sink.
 //! - **exit** (`pty-exit-<pid>`): waits on the process handle, closes the pseudo console
-//!   (ConPTY keeps the output pipe open until then) and reports the exit code.
+//!   (ConPTY keeps the output pipe open until then; on Unix the close hangs up what is left of
+//!   the session, which may still hold the terminal) and reports the exit code.
 
 use std::fs::File;
 use std::io::{self, Read, Write};

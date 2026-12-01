@@ -28,6 +28,7 @@
   import { recentCommands } from '$lib/chat/recentCommands.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { modalOpen } from '$lib/keys/modal';
+  import { primaryKey } from '$lib/platform';
   import { keymap } from '$lib/stores';
   import { cn } from '$lib/utils';
   import { keepsClear } from '../shell/notices';
@@ -262,7 +263,7 @@
   // ---- Keys and text ----
 
   function onkeydown(e: KeyboardEvent): void {
-    pasteAsImage = e.ctrlKey && e.shiftKey && !e.altKey && e.code === 'KeyV';
+    pasteAsImage = primaryKey(e) && e.shiftKey && !e.altKey && e.code === 'KeyV';
     const key = composerKey(e, {
       action: keymap.match(e, { terminal: false, modal: false, chat: true }),
       empty: value === '' && files.length === 0,

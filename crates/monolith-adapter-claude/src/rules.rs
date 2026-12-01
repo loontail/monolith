@@ -349,7 +349,8 @@ mod tests {
         assert!(view.rows[1..].iter().all(|r| !r.locked && r.in_effect && r.etag.len() == 64));
         assert_eq!(view.rows[0].file, SettingsPlace::Managed { index: 0 });
         assert!(view.rows[0].place.ends_with("managed-settings.json"));
-        assert!(view.rows[5].place.ends_with(r".claude\settings.local.json") || cfg!(not(windows)));
+        let local = if cfg!(windows) { r".claude\settings.local.json" } else { ".claude/settings.local.json" };
+        assert!(view.rows[5].place.ends_with(local), "{}", view.rows[5].place);
         assert!(view.problems.is_empty() && !view.managed_only && !view.truncated);
     }
 

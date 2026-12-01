@@ -72,6 +72,35 @@ windows = { workspace = true, features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# platform/macos.rs: the open and save panels, the alert, Finder and links (NSWorkspace), the
+# window brought forward; the main queue they run on; a removed Git host's entries in the login keychain.
+objc2.workspace = true
+objc2-foundation = { workspace = true, features = ["NSArray", "NSString", "NSURL"] }
+objc2-app-kit = { workspace = true, features = [
+    "libc",
+    "NSAlert",
+    "NSApplication",
+    "NSButton",
+    "NSControl",
+    "NSOpenPanel",
+    "NSPanel",
+    "NSResponder",
+    "NSRunningApplication",
+    "NSSavePanel",
+    "NSView",
+    "NSWindow",
+    "NSWorkspace",
+] }
+dispatch2.workspace = true
+security-framework.workspace = true
+# "Open at login": the app's own login item (autostart.rs).
+objc2-service-management.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+# The single-instance lock (flock) and its request FIFO (instance.rs); the user's home folder.
+libc.workspace = true
+
 [dev-dependencies]
 tempfile.workspace = true
 # The Git hosts' HTTPS fixture (git_profiles/tests.rs).

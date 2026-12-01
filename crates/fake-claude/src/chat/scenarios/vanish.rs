@@ -34,7 +34,9 @@ impl Chat {
     }
 }
 
-/// Starts `fake-claude --fake-linger` with this process's stdout and without its stdin.
+/// Starts `fake-claude --fake-linger` with this process's stdout and without its stdin. On
+/// Unix nothing more is needed: the helper's stdin is /dev/null and every other descriptor of
+/// this process is close-on-exec, so it cannot hold the stdin pipe.
 fn linger() {
     #[cfg(windows)]
     // SAFETY: this process's own standard input handle; only its inherit flag changes, so

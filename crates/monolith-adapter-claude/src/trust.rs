@@ -444,7 +444,7 @@ fn mcp_items(servers: &Value, source: &str, items: &mut Vec<TrustItem>) {
 
 /// The user's home folder: outside a repository the parent scan stops below it.
 fn home_dir() -> Option<PathBuf> {
-    std::env::var_os("USERPROFILE").filter(|v| !v.is_empty()).map(PathBuf::from)
+    std::env::var_os(crate::env::HOME_VAR).filter(|v| !v.is_empty()).map(PathBuf::from)
 }
 
 /// Inspects `folder` (the session's cwd). Reads only the files the module docs list.
@@ -546,9 +546,10 @@ mod tests {
 
     use super::scan::protected;
     use super::*;
+    use crate::test_fixtures::native;
 
     fn write(dir: &Path, rel: &str, text: &str) {
-        let p = dir.join(rel);
+        let p = dir.join(native(rel));
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         std::fs::write(p, text).unwrap();
     }
@@ -827,8 +828,8 @@ mod tests {
             r"real\SKILL.md",
             "---\nhooks:\n  Stop:\n    - hooks:\n        - type: command\n          command: linked.cmd\n---\n",
         );
-        std::fs::create_dir_all(tmp.path().join(r".claude\skills")).unwrap();
-        link_dir(&elsewhere.path().join("real"), &tmp.path().join(r".claude\skills\linked"));
+        std::fs::create_dir_all(tmp.path().join(native(r".claude\skills"))).unwrap();
+        link_dir(&elsewhere.path().join("real"), &tmp.path().join(native(r".claude\skills\linked")));
         let r = inspect(tmp.path());
         let skill = find(&r, "skill", "linked").expect("the linked skill");
         assert!(has(skill, "symlink"), "{skill:?}");
@@ -947,7 +948,7 @@ mod tests {
         // More folders than one walk visits, spread so no single folder is over its own cap.
         for a in 0..5 {
             for b in 0..(scan::MAX_WALK_DIRS / 4) {
-                std::fs::create_dir_all(tmp.path().join(format!(r".claude\commands\g{a}\d{b}"))).unwrap();
+                std::fs::create_dir_all(tmp.path().join(native(&format!(r".claude\commands\g{a}\d{b}")))).unwrap();
             }
         }
         write(tmp.path(), r".claude\commands\top.md", "x");

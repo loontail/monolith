@@ -5,9 +5,12 @@
   // terminal's toggle and the window's own controls. Both toggles draw 16 px glyphs in the caption
   // buttons' line. The brand stands over the side bar's column only. The whole bar drags the window
   // (Tauri's `deep`): buttons and tabs opt out by themselves, a double click on free space maximizes.
+  // On macOS the system draws its own buttons at the window's left (the traffic lights), so there
+  // are no controls at the right, and a folded side bar leaves their room before the toggle.
   import { IconButton } from '$lib/components/ui';
   import { BottomPanel, SideBar as SideBarIcon } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { isMac } from '$lib/platform';
   import { keymap, layout } from '$lib/stores';
   import { toggleSideBar } from './actions';
   import { ready } from './start';
@@ -23,7 +26,7 @@
   data-measure="title-bar"
 >
   {#if !layout.sideBar}
-    <div class="flex shrink-0 items-center pr-1.5 pl-[11px]">
+    <div class={['flex shrink-0 items-center pr-1.5', isMac() ? 'pl-[80px]' : 'pl-[11px]']}>
       <IconButton
         label={t('shell.window.side')}
         keys={keymap.caps('leftSide')}
@@ -50,6 +53,6 @@
       onclick={() => layout.toggleTerminal()}
       data-measure="title-terminal"
     />
-    <WindowControls />
+    {#if !isMac()}<WindowControls />{/if}
   </div>
 </header>

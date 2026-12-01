@@ -3,6 +3,7 @@
 // (stores/keymap.svelte.ts). The rest are fixed and not listed there.
 
 import type { MessageKey } from '$lib/i18n/index.svelte';
+import { isMac } from '$lib/platform';
 
 /** The actions the Keyboard page lists; the core knows the same ids (settings.rs `ui.keymap`). */
 export type BindableId =
@@ -149,6 +150,14 @@ export const KEPT_CHORDS: readonly string[] = [
   ...['KeyA', 'KeyC', 'KeyV', 'KeyX', 'KeyY', 'KeyZ'].map((code) => `Ctrl+${code}`),
   ...['KeyC', 'KeyV'].map((code) => `Ctrl+Shift+${code}`),
 ];
+
+/** On macOS besides those, in the primary modifier's spelling: ⌘Q, ⌘H, ⌘M and ⇧⌘Z (Redo). */
+const KEPT_ON_MAC: readonly string[] = ['Ctrl+KeyQ', 'Ctrl+KeyH', 'Ctrl+KeyM', 'Ctrl+Shift+KeyZ'];
+
+/** The kept chords of the OS the window runs on. */
+export function keptChords(): readonly string[] {
+  return isMac() ? [...KEPT_CHORDS, ...KEPT_ON_MAC] : KEPT_CHORDS;
+}
 
 /** The tab a `tabN` action means, 1-based; null for every other action. */
 export function tabNumber(id: string): number | null {

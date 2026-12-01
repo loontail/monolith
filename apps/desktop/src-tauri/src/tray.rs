@@ -231,6 +231,8 @@ pub fn on_menu(app: &AppHandle, event: MenuEvent) {
             }
         }
         MENU_QUIT => quit::request(app),
+        #[cfg(target_os = "macos")]
+        crate::app_menu::MENU_QUIT => quit::request(app),
         _ => {}
     }
 }

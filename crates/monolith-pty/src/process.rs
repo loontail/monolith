@@ -15,6 +15,11 @@
 //!   spawn holds [`crate::spawn_lock`] like every other spawn of the app;
 //! - `CREATE_NO_WINDOW`: no console window ever appears.
 //!
+//! On Unix (`unix.rs`): `posix_spawn` of the absolute path, the same explicit environment,
+//! only the three pipe ends as descriptors 0..=2 (`POSIX_SPAWN_CLOEXEC_DEFAULT`), the child
+//! leading a session of its own without a controlling terminal, which is its job; the
+//! session's real boundary is described there. `below_normal` is nice value 10.
+//!
 //! The caller takes the pipe ends ([`PipeChild::take_stdin`] and friends) and reads or
 //! writes them on its own threads. Dropping the child (or [`PipeChild::terminate`]) ends
 //! the whole tree through the job.
@@ -29,21 +34,23 @@ use crate::Result;
 /// What to start.
 #[derive(Clone, Debug)]
 pub struct PipeConfig {
-    /// Absolute path; started through lpApplicationName (no search).
+    /// Absolute path; started through lpApplicationName (no search), on Unix by `posix_spawn`.
     pub program: PathBuf,
     pub args: Vec<String>,
     /// The complete child environment (nothing is inherited).
     pub env: Vec<(String, String)>,
     pub cwd: PathBuf,
-    /// Kill-on-close Job Object (default true).
+    /// Kill-on-close Job Object (default true); on Unix the child's session.
     pub job: bool,
-    /// Allow CREATE_BREAKAWAY_FROM_JOB children (off by default).
+    /// Allow CREATE_BREAKAWAY_FROM_JOB children (off by default). On Unix a descendant that
+    /// starts its own session (`setsid`) is then outside the job.
     pub breakaway_ok: bool,
     /// Children of the child are created outside the job (`SILENT_BREAKAWAY_OK`; off by
     /// default). Only for the no-console sign-in: the browser `claude auth login` starts
-    /// must outlive it, also on Cancel. Ending the job then ends the child only.
+    /// must outlive it, also on Cancel. Ending the job then ends the child only (on Unix too:
+    /// the job is the child alone).
     pub silent_breakaway: bool,
-    /// Below-normal priority (off by default): work nobody waits for.
+    /// Below-normal priority (off by default): work nobody waits for. On Unix nice value 10.
     pub below_normal: bool,
     /// Started many times a minute (git's reads): the spawn is logged at debug level only.
     pub quiet: bool,
@@ -391,7 +398,102 @@ mod imp {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(unix)]
+mod imp {
+    use std::fs::File;
+    use std::os::fd::{AsFd, OwnedFd};
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+
+    use super::{PipeConfig, RunningProcess};
+    use crate::Result;
+    use crate::unix::{self, Job, Process, Reach, Stdio};
+
+    pub(super) struct Handles {
+        process: Process,
+        job: Mutex<Option<Job>>,
+    }
+
+    impl Handles {
+        pub(super) fn wait(&self, timeout: Option<Duration>) -> Option<u32> {
+            self.process.wait(timeout)
+        }
+
+        pub(super) fn process_ids(&self) -> Result<Vec<u32>> {
+            super::lock(&self.job).as_ref().map_or_else(|| Ok(Vec::new()), Job::pids)
+        }
+
+        pub(super) fn terminate(&self) {
+            let job = super::lock(&self.job).take();
+            match job {
+                // Dropping the job ends it: SIGHUP now, SIGKILL after the grace period.
+                Some(j) => drop(j),
+                None => self.process.kill(),
+            }
+        }
+
+        pub(super) fn end_tree(&self, timeout: Duration) -> bool {
+            let job = super::lock(&self.job);
+            let Some(job) = job.as_ref() else {
+                self.process.kill();
+                return self.process.wait(Some(timeout)).is_some();
+            };
+            job.kill(timeout)
+        }
+
+        pub(super) fn tree_runs(&self) -> Option<bool> {
+            super::lock(&self.job).as_ref()?.active().map(|n| n > 0)
+        }
+
+        pub(super) fn release(&self) {
+            if let Some(job) = super::lock(&self.job).take() {
+                job.release();
+            }
+        }
+    }
+
+    pub(super) fn running_processes() -> Result<Vec<RunningProcess>> {
+        unix::running_processes()
+    }
+
+    pub(super) struct Spawned {
+        pub pid: u32,
+        pub handles: Handles,
+        pub stdin: File,
+        pub stdout: File,
+        pub stderr: File,
+    }
+
+    pub(super) fn spawn(config: &PipeConfig) -> Result<Spawned> {
+        let _lock = crate::spawn_lock();
+        // Close-on-exec pipes; the spawn hands the child's ends over as 0, 1 and 2 only.
+        let (child_in, our_in) = std::io::pipe()?;
+        let (our_out, child_out) = std::io::pipe()?;
+        let (our_err, child_err) = std::io::pipe()?;
+        let leader = unix::spawn(&unix::Spawn {
+            program: &config.program,
+            args: &config.args,
+            env: &config.env,
+            cwd: &config.cwd,
+            stdio: Stdio::Fds([child_in.as_fd(), child_out.as_fd(), child_err.as_fd()]),
+            below_normal: config.below_normal,
+        })?;
+        // The child holds its own copies; ours must close so the pipes end with the child.
+        drop((child_in, child_out, child_err));
+        let reach =
+            if config.silent_breakaway { Reach::Child } else { Reach::Session { breakaway_ok: config.breakaway_ok } };
+        let job = config.job.then(|| Job::new(Arc::clone(&leader), reach));
+        Ok(Spawned {
+            pid: leader.pid(),
+            handles: Handles { process: Process(leader), job: Mutex::new(job) },
+            stdin: File::from(OwnedFd::from(our_in)),
+            stdout: File::from(OwnedFd::from(our_out)),
+            stderr: File::from(OwnedFd::from(our_err)),
+        })
+    }
+}
+
+#[cfg(not(any(windows, unix)))]
 mod imp {
     use std::fs::File;
     use std::time::Duration;

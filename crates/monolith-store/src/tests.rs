@@ -445,6 +445,21 @@ fn project_paths_compare_case_insensitively_on_windows() -> TestResult {
     Ok(())
 }
 
+/// Off Windows a folder is its exact path: a trailing separator is dropped, the case is kept.
+#[cfg(not(windows))]
+#[test]
+fn project_paths_compare_exactly_elsewhere() -> TestResult {
+    let store = Store::open_in_memory()?;
+    let repo = project("p1", "/Users/u/Work/Repo");
+    store.upsert_project(&repo)?;
+    for probe in ["/Users/u/Work/Repo", "/Users/u/Work/Repo/", "/Users/u/Work/Repo//"] {
+        assert_eq!(store.find_project_by_path(Path::new(probe))?, Some(repo.clone()), "{probe}");
+    }
+    assert!(matches!(store.upsert_project(&project("p2", "/Users/u/Work/Repo/")), Err(StoreError::Invalid(_))));
+    assert_eq!(store.find_project_by_path(Path::new("/users/u/work/repo"))?, None);
+    Ok(())
+}
+
 // Sessions
 
 #[test]
@@ -1391,8 +1406,10 @@ fn worktrees_are_registered_removed_and_keep_their_chats() -> TestResult {
     store.upsert_worktree(&a)?;
     assert_eq!(store.get_worktree(&a.id)?, Some(a.clone()));
     assert!(matches!(store.upsert_worktree(&worktree("x", "ghost", r"D:\x", 1)), Err(StoreError::NotFound(_))));
-    // Another live worktree in the same folder (case differs) is refused.
-    let twin = worktree("oak-001", "p1", r"d:\DH\worktrees\abc\cedar-3f2\", 11);
+    // Another live worktree in the same folder (the case differs on Windows, a trailing separator
+    // elsewhere) is refused.
+    let twin_path = if cfg!(windows) { r"d:\DH\worktrees\abc\cedar-3f2\" } else { r"D:\dh\worktrees\abc\cedar-3f2/" };
+    let twin = worktree("oak-001", "p1", twin_path, 11);
     assert!(matches!(store.upsert_worktree(&twin), Err(StoreError::Invalid(_))));
     let b = worktree("oak-001", "p2", r"D:\dh\worktrees\def\oak-001", 20);
     store.upsert_worktree(&b)?;

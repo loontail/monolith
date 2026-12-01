@@ -2,17 +2,19 @@
 //! trips in every encoding the reads detect, line breaks as the text carries them, lossy
 //! encodes refused, version conflicts, the read-only attribute, view-only files, protected
 //! names, links (out of the root, inside it, into a sibling root), the root or its parent
-//! replaced by a link to a share after registration (the gap reads leave open), and Delete to
-//! the Recycle Bin.
+//! replaced by a link to a share after registration (the gap reads leave open; on Unix by any
+//! link), and Delete to the Recycle Bin (the Trash on macOS).
 
-#![cfg(windows)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;
 
+#[cfg(windows)]
 use std::path::Path;
 
-use common::{SECRET, corpus, mklink_j, raw_junction, spec, write};
+#[cfg(windows)]
+use common::raw_junction;
+use common::{SECRET, corpus, mklink_j, spec, symlink_file, write};
 use monolith_core::RootId;
 use monolith_core::workspace::{FileAccess, FileVersion, FsErrorCode, RootKind, SaveEncoding, TextFile};
 use monolith_workspace::{RootSpec, Workspace};
@@ -20,6 +22,7 @@ use monolith_workspace::{RootSpec, Workspace};
 const RU: &str =
     "Съешь же ещё этих мягких французских булок, да выпей чаю.\r\nПривет, мир! Это проверка кодировки.\r\n";
 /// A share nobody serves: a request to it would answer `notFound` after asking the network.
+#[cfg(windows)]
 const SHARE: &str = r"\??\UNC\127.0.0.1\monolith-no-such-share\x";
 
 fn read(ws: &Workspace, r: &RootId, rel: &str) -> TextFile {
@@ -399,7 +402,7 @@ fn links_refuse_writes_out_of_the_root_inside_it_and_into_a_sibling_root() {
     assert_eq!(save(&c.ws, r, "jin/main.rs", "fn x() {}\n", &f), Err(FsErrorCode::Denied));
     assert_eq!(std::fs::read_to_string(c.proj.join("src").join("main.rs")).unwrap(), "fn main() {}\n");
     // A symbolic link file, where the account may create one.
-    if std::os::windows::fs::symlink_file(c.proj.join("ok.txt"), c.proj.join("sin.txt")).is_ok() {
+    if symlink_file(&c.proj.join("ok.txt"), &c.proj.join("sin.txt")).is_ok() {
         assert_eq!(c.ws.access(r, "sin.txt"), Ok(FileAccess::Linked));
         let s = read(&c.ws, r, "sin.txt");
         assert_eq!(save(&c.ws, r, "sin.txt", "x", &s), Err(FsErrorCode::Denied));
@@ -421,9 +424,13 @@ fn links_refuse_writes_out_of_the_root_inside_it_and_into_a_sibling_root() {
 }
 
 /// Registers `<base>/parent/proj` as a root, then replaces `victim` (the root or its
-/// parent) with a mount point whose target is a share.
+/// parent) with a mount point whose target is a share (on Unix, a symbolic link to where the
+/// folder went).
 fn replaced(victim_is_parent: bool) -> (tempfile::TempDir, Workspace, RootId) {
     let tmp = tempfile::tempdir().unwrap();
+    #[cfg(unix)]
+    let base = std::fs::canonicalize(tmp.path()).unwrap();
+    #[cfg(windows)]
     let base = tmp.path().to_path_buf();
     let parent = base.join("parent");
     let proj = parent.join("proj");
@@ -435,8 +442,22 @@ fn replaced(victim_is_parent: bool) -> (tempfile::TempDir, Workspace, RootId) {
         .unwrap();
     let victim = if victim_is_parent { parent } else { proj };
     std::fs::rename(&victim, victim.with_extension("old")).unwrap();
+    #[cfg(windows)]
     raw_junction(&victim, SHARE).unwrap();
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(victim.with_extension("old"), &victim).unwrap();
     (tmp, ws, root.id)
+}
+
+/// On Unix the reads refuse it too: no link is followed on the root's own path.
+#[cfg(unix)]
+#[test]
+fn a_root_replaced_by_a_link_is_refused_for_reads_too() {
+    for parent in [false, true] {
+        let (_tmp, ws, r) = replaced(parent);
+        assert_eq!(ws.read_text(&r, "a.txt", None).err(), Some(FsErrorCode::Denied), "{parent}");
+        assert_eq!(ws.list(&r, "").err(), Some(FsErrorCode::Denied), "{parent}");
+    }
 }
 
 #[test]
@@ -458,6 +479,7 @@ fn a_root_replaced_by_a_link_to_a_share_is_refused_before_anything_follows_it() 
 }
 
 /// The current user's SID (`whoami /user`), for the Recycle Bin's folder.
+#[cfg(windows)]
 fn user_sid() -> Option<String> {
     let out = std::process::Command::new("whoami").args(["/user", "/fo", "csv", "/nh"]).output().ok()?;
     let line = String::from_utf8_lossy(&out.stdout).into_owned();
@@ -531,6 +553,7 @@ fn a_bin_of_the_callers_takes_what_passed_every_check() {
     assert!(taken.len() == 1 && taken[0].ends_with("gone.txt"), "{taken:?}");
 }
 
+#[cfg(windows)]
 #[test]
 fn delete_goes_to_the_recycle_bin() {
     let c = corpus();
@@ -574,4 +597,30 @@ fn delete_goes_to_the_recycle_bin() {
         }
     }
     assert!(found, "the file is in the Recycle Bin");
+}
+
+/// Delete puts the items in the Trash of the temp folder's volume, which a test cannot clean up
+/// after itself (the Trash is private to the Finder). Run by hand with `--ignored` and `TMPDIR`
+/// on a scratch volume (`hdiutil create -size 20m -fs APFS -volname t t.dmg`, `hdiutil attach`),
+/// whose `.Trashes` then holds the two `monolith-trash-test` items, and detach it.
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "puts two items in the user's Trash"]
+fn delete_goes_to_the_trash() {
+    let c = corpus();
+    let r = &c.root.id;
+    let name = format!("monolith-trash-test-{}.txt", std::process::id());
+    write(&c.proj.join(&name), "x");
+    write(&c.proj.join("monolith-trash-test-dir").join("inner.txt"), "inner\n");
+    c.ws.trash(r, &[name.clone(), "monolith-trash-test-dir".into()], 0).unwrap();
+    assert!(!c.proj.join(&name).exists() && !c.proj.join("monolith-trash-test-dir").exists());
+}
+
+/// Linux has no Trash here yet: Delete is refused and nothing is deleted.
+#[cfg(all(unix, not(target_os = "macos")))]
+#[test]
+fn delete_is_unavailable_without_a_trash() {
+    let c = corpus();
+    assert_eq!(c.ws.trash(&c.root.id, &["ok.txt".into()], 0), Err(FsErrorCode::Unavailable));
+    assert!(c.proj.join("ok.txt").exists());
 }

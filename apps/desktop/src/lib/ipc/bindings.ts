@@ -7296,12 +7296,18 @@ export type PolicySource = {
 };
 
 /**
- *  Where a key was read, highest rank first for the managed tiers (remote, HKLM, files, HKCU;
- *  the remote tier is never readable and is not listed).
+ *  Where a key was read, highest rank first for the managed tiers (remote, MDM: HKLM or the
+ *  managed preferences, files, HKCU; the remote tier is never readable and is not listed).
  */
-export type PolicySourceKind = 
+export type PolicySourceKind =
 /**  `HKLM\SOFTWARE\Policies\ClaudeCode`, value `Settings` (an admin source). */
-"machineRegistry" | 
+"machineRegistry" |
+/**
+ *  macOS managed preferences of an MDM profile:
+ *  `/Library/Managed Preferences/<user>/com.anthropic.claudecode.plist`, else the device-level
+ *  one (an admin source, in HKLM's place).
+ */
+"managedPreferences" |
 /**
  *  `C:\Program Files\ClaudeCode\managed-settings.json` or a `managed-settings.d\*.json`
  *  drop-in (an admin source).

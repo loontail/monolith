@@ -4,7 +4,6 @@
 //! `MONOLITH_SEARCH_BENCH_ROOT` (numbers for this repository). Ignored by default: run with
 //! `cargo test --release -p monolith-workspace --test search_perf -- --ignored --nocapture`.
 
-#![cfg(windows)]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod common;

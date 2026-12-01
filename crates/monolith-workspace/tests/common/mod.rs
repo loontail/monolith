@@ -1,13 +1,14 @@
 //! A hostile corpus in a temp folder: a data root, a user home with a
 //! config folder and a vendor `%APPDATA%` folder, a project with credential files, links of
-//! every kind the machine allows, and a folder outside every root.
+//! every kind the machine allows, and a folder outside every root. The same corpus on every
+//! OS; links to folders are junctions on Windows and symbolic links on Unix ([`mklink_j`]).
 
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used)]
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use monolith_core::workspace::{RootInfo, RootKind};
+use monolith_core::workspace::{LinkKind, RootInfo, RootKind};
 use monolith_workspace::{DenyRulesSpec, RootSpec, Workspace};
 
 /// The vendor's skip list as `profiles::is_protected_entry` defines it (the shell passes the
@@ -66,6 +67,11 @@ pub fn spec(base: &Path) -> DenyRulesSpec {
 
 pub fn corpus() -> Corpus {
     let tmp = tempfile::tempdir().unwrap();
+    // The folder's final path (macOS's temp folder is below the `/var` link), as a project's
+    // own path is; links into it are made by the tests.
+    #[cfg(unix)]
+    let base = std::fs::canonicalize(tmp.path()).unwrap();
+    #[cfg(windows)]
     let base = tmp.path().to_path_buf();
     let home = base.join("home");
     let user = base.join("user");
@@ -104,20 +110,47 @@ pub fn corpus() -> Corpus {
     Corpus { tmp, base, home, user, proj, outside, ws, root, scope }
 }
 
-/// A junction made with `mklink /J` (no privilege needed).
+/// A link to a folder that needs no privilege: a junction made with `mklink /J` on Windows, a
+/// symbolic link on Unix.
 pub fn mklink_j(link: &Path, target: &Path) {
-    let status = std::process::Command::new("cmd")
-        .args(["/C", "mklink", "/J"])
-        .arg(link)
-        .arg(target)
-        .stdout(std::process::Stdio::null())
-        .status()
-        .unwrap();
-    assert!(status.success(), "mklink /J failed");
+    #[cfg(windows)]
+    {
+        let status = std::process::Command::new("cmd")
+            .args(["/C", "mklink", "/J"])
+            .arg(link)
+            .arg(target)
+            .stdout(std::process::Stdio::null())
+            .status()
+            .unwrap();
+        assert!(status.success(), "mklink /J failed");
+    }
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(target, link).unwrap();
+}
+
+/// The badge of a link made by [`mklink_j`].
+pub const DIR_LINK: LinkKind = if cfg!(windows) { LinkKind::Junction } else { LinkKind::Symlink };
+
+/// A symbolic link to a file, where this user may make one (Windows asks for Developer Mode or
+/// an elevated token).
+pub fn symlink_file(target: &Path, link: &Path) -> std::io::Result<()> {
+    #[cfg(windows)]
+    return std::os::windows::fs::symlink_file(target, link);
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(target, link)
+}
+
+/// A symbolic link to a folder, where this user may make one.
+pub fn symlink_dir(target: &Path, link: &Path) -> std::io::Result<()> {
+    #[cfg(windows)]
+    return std::os::windows::fs::symlink_dir(target, link);
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(target, link)
 }
 
 /// A mount point whose stored target is `substitute` as given (an NT path such as
 /// `\??\UNC\host\share`), set with FSCTL_SET_REPARSE_POINT; nothing checks or opens it.
+#[cfg(windows)]
 pub fn raw_junction(link: &Path, substitute: &str) -> std::io::Result<()> {
     use windows::Win32::Storage::FileSystem::{
         CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_FLAGS_AND_ATTRIBUTES,
@@ -179,6 +212,7 @@ pub fn raw_junction(link: &Path, substitute: &str) -> std::io::Result<()> {
 }
 
 /// The 8.3 name of `path`, when the volume has one.
+#[cfg(windows)]
 pub fn short_name(path: &Path) -> Option<String> {
     use windows::Win32::Storage::FileSystem::GetShortPathNameW;
     use windows::core::HSTRING;
