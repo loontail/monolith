@@ -145,6 +145,10 @@ export class MockSession {
   #started = false;
   /** When each thinking block that streams began (`messageId:blockIndex`: its `started` estimate). */
   #thinking = new Map<string, number>();
+  /** The CLI's last estimate of each thinking block that streams (`messageId:blockIndex`). */
+  #estimates = new Map<string, number>();
+  /** Transcript entries named so far: each text's `uuid`. */
+  #entries = 0;
   lastTs: number;
 
   constructor(
@@ -170,17 +174,30 @@ export class MockSession {
 
   /**
    * What the runtime and the CLI put in every event of a kind, where a script leaves it out: a
-   * process start's facts (the script's fields win), a streamed thinking block's start and length
-   * (adapter `stream/assistant.rs`: from its `started` estimate to the block), a turn end's running
-   * cost of the conversation (the CLI's `total_cost_usd`).
+   * process start's facts (the script's fields win), a streamed thinking block's start, length and
+   * the CLI's last estimate of it (adapter `stream/assistant.rs`: from its `started` estimate to the
+   * block; one of the main conversation that did not stream says what its words make), a text's
+   * transcript entry (`uuid`), a turn end's running cost of the conversation (the CLI's
+   * `total_cost_usd`).
    */
   #complete(e: MockEvent, ts: number): Record<string, Value> {
+    if (e.kind === 'agentText') {
+      if ('uuid' in e.payload) return e.payload;
+      const n = String(++this.#entries).padStart(12, '0');
+      return { ...e.payload, uuid: `00000000-0000-4000-8000-${n}` };
+    }
     if (e.kind === 'agentThinking') {
       const key = `${String(e.payload.messageId)}:${String(e.payload.blockIndex)}`;
+      const main = e.payload.parentToolUseId === undefined || e.payload.parentToolUseId === null;
+      const text = typeof e.payload.text === 'string' ? e.payload.text : '';
+      const estimate = this.#estimates.get(key) ?? (text ? Math.round(text.length / 3) : null);
+      this.#estimates.delete(key);
+      const counted: Record<string, Value> =
+        main && estimate !== null && !('estimatedTokens' in e.payload) ? { estimatedTokens: estimate } : {};
       const startedAt = this.#thinking.get(key);
-      if (startedAt === undefined) return e.payload;
+      if (startedAt === undefined) return { ...e.payload, ...counted };
       this.#thinking.delete(key);
-      return { ...e.payload, startedAt, durationMs: Math.max(0, ts - startedAt) };
+      return { ...e.payload, startedAt, durationMs: Math.max(0, ts - startedAt), ...counted };
     }
     if (e.kind === 'processStarted') {
       const facts = processStartedPayload({
@@ -205,6 +222,15 @@ export class MockSession {
   #track(e: MockEvent, ts: number): void {
     if (e.kind === 'agentThinkingProgress' && e.payload.started === true)
       this.#thinking.set(`${String(e.payload.messageId)}:${String(e.payload.blockIndex)}`, ts);
+    if (
+      e.kind === 'agentThinkingProgress' &&
+      typeof e.payload.estimatedTokens === 'number' &&
+      e.payload.estimatedTokens > 0
+    )
+      this.#estimates.set(
+        `${String(e.payload.messageId)}:${String(e.payload.blockIndex)}`,
+        e.payload.estimatedTokens,
+      );
     if (e.kind === 'statusChanged') {
       this.state = String(e.payload.state);
       this.chat.status = (

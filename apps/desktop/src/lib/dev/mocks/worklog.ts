@@ -1,7 +1,8 @@
-// DEV ONLY. The turn the picture of the work's line draws (flag `worklog`, with `ref`, in "Clamp
-// terminal resize"): a restart line, thoughts with and without words, a group of reads and
-// searches, a search that exits 1, a command with its output, edits and a long test run. With
-// `worklog-live` the test run still goes on. Nothing here is real data; paths use placeholders.
+// DEV ONLY. The turn the picture of the journal draws (flag `worklog`, with `ref`, in "Clamp
+// terminal resize"): a restart line, thoughts in words and one without, reads and searches, a
+// search that exits 1, a command with its output, edits and a long test run, each a message of its
+// own, an answer with its reply's tokens. With `worklog-live` the test run still goes on. Nothing
+// here is real data; paths use placeholders.
 
 import type { Script } from './script';
 
@@ -42,6 +43,8 @@ export function worklogTurn(s: Script, file: (rel: string) => string, live: bool
     'The limits are in the runtime crate. Before I clamp anything I want to see every place the size reaches the pseudo console.',
     6_000,
   );
+  s.text('I’ll find every caller of `resize` first.');
+  s.output(1_104);
   for (const rel of ['src/session.rs', 'src/pty/conpty.rs', 'src/lifecycle.rs'])
     s.tool('Read', 'read', { file_path: file(`crates/runtime/${rel}`) }, 'pub fn resize() {}', { ms: 60 });
   for (const pattern of ['ResizePseudoConsole', 'size_for'])
@@ -53,7 +56,10 @@ export function worklogTurn(s: Script, file: (rel: string) => string, live: bool
     { error: 'Exit code 1' },
     { ms: 300 },
   );
-  s.thinking('', 3_000);
+  s.thinking(
+    'No `MAX_COLS` in the runtime crate: the limits live in the PTY crate only. A wider search over the sources and the tests shows who passes a size.',
+    3_000,
+  );
   s.tool(
     'Bash',
     'bash',
@@ -93,10 +99,11 @@ export function worklogTurn(s: Script, file: (rel: string) => string, live: bool
     return;
   }
   s.tool('Bash', 'bash', test, 'test session::resize_keeps_the_last_size ... ok', { ms: 42_000 });
-  s.thinking('', 4_000);
+  s.thinking('Tests pass. The replay starts from the kept size, so nothing else needs the clamp.', 4_000);
   s.text(
     'Resize now goes through `size_for`, so the terminal never gets more than 1000 × 500. The last size is kept, so a replay after re-attach starts at the right width.',
   );
+  s.output(1_131);
   // The line says the 6k the model wrote; its tooltip the input and the cache besides.
   s.add('turnCompleted', {
     durationMs: 94_000,

@@ -254,7 +254,8 @@
     )
       return undefined;
     if (row.last) return () => void forkAndFocus(id, forkFrom?.itemId ?? null);
-    if (item.uuid === null) return undefined;
+    // A cut answer may not be in the CLI's transcript; one stored before Monolith kept its entry has none.
+    if (item.uuid === null || item.interrupted) return undefined;
     const at = item.key.slice(item.key.indexOf(':') + 1);
     return () => void forkAndFocus(id, at);
   }
