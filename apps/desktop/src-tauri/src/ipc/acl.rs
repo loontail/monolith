@@ -29,8 +29,8 @@ use tauri::{App, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 include!("acl_commands.rs");
 
-/// The app origin on Windows (`tauri://localhost` elsewhere).
-const APP_ORIGIN: &str = "http://tauri.localhost/";
+/// The app origin: `http://tauri.localhost` on Windows, `tauri://localhost` elsewhere.
+const APP_ORIGIN: &str = if cfg!(windows) { "http://tauri.localhost/" } else { "tauri://localhost/" };
 
 /// Core plugin commands the main webview uses (window controls, events, app info).
 const CORE_COMMANDS: [&str; 4] =
@@ -186,11 +186,12 @@ fn app_with_protocols() -> (App<MockRuntime>, tempfile::TempDir) {
 #[test]
 fn viewer_frames_get_nothing_even_with_the_invoke_key() {
     // A viewer frame carries the label `main` and, on Windows, the
-    // invoke key. Its pages come from `http://monolith-view.localhost`, which no Tauri protocol
-    // serves, so its IPC is remote and refused for every app and core command, with the real
-    // key. The control: a host Tauri does serve (`monolith-fs`) is local and would pass, so
-    // registering the view host as a Tauri protocol fails this test. Rerun on every Tauri
-    // upgrade; the live probe (scripts/frame-probe.mjs) checks the same in WebView2.
+    // invoke key. Its pages come from the view origin (`http://monolith-view.localhost`,
+    // `monolith-view://localhost` on macOS), which no Tauri protocol serves, so its IPC is remote
+    // and refused for every app and core command, with the real key. The control: a host Tauri
+    // does serve (`monolith-fs`) is local and would pass, so registering the view host as a Tauri
+    // protocol fails this test. Rerun on every Tauri upgrade; the live probe
+    // (scripts/frame-probe.mjs) checks the same in WebView2.
     let (app, _tmp) = app_with_protocols();
     let main = webview(&app, "main");
     let view = crate::viewproto::ORIGIN;
@@ -204,7 +205,7 @@ fn viewer_frames_get_nothing_even_with_the_invoke_key() {
         assert_refused(invoke(&main, "app_info", url), url);
     }
     assert_eq!(
-        invoke(&main, "app_info", "http://monolith-fs.localhost/r/x/page.html"),
+        invoke(&main, "app_info", &format!("{}/r/x/page.html", monolith_workspace::FS_ORIGIN)),
         Ok(json!("ran")),
         "control: a host Tauri serves is a local origin (why no document from it may run script, T18)"
     );

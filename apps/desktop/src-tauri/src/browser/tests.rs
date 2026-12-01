@@ -1498,22 +1498,30 @@ fn vendor_hosts_are_the_ones_monolith_never_calls() {
 /// added later that is not fails here.
 #[test]
 fn the_apps_own_hosts_are_blocked() {
+    // Every `*.localhost` name leads to this machine on every system, so the Windows spellings of
+    // the app's hosts are blocked everywhere; macOS's own (`<scheme>://localhost`) are schemes the
+    // pane never loads.
     let fs = format!("{}.localhost", crate::fsproto::SCHEME);
-    let view = crate::fsproto::VIEW_ORIGIN.trim_start_matches("http://");
-    for host in ["tauri.localhost", "ipc.localhost", "asset.localhost", fs.as_str(), view] {
+    for host in ["tauri.localhost", "ipc.localhost", "asset.localhost", fs.as_str(), "monolith-view.localhost"] {
         assert!(APP_HOSTS.contains(&host), "{host}");
     }
-    for origin in crate::viewproto::SINKS.iter().chain(&[crate::viewproto::ORIGIN]) {
+    let windows = ["http://monolith-view.localhost", "http://monolith-fs.localhost/r/x"];
+    for origin in crate::viewproto::SINKS.iter().chain(&windows).chain(&[crate::viewproto::ORIGIN]) {
+        let want = if origin.starts_with("http") { BlockReason::AppHost } else { BlockReason::Scheme };
         for kind in [RequestKind::Page, RequestKind::Frame, RequestKind::NewWindow, RequestKind::Resource] {
             let refused = UrlPolicy::default().check(origin, kind, TabScope::Web);
-            assert_eq!(refused, Err(BlockReason::AppHost), "{origin} {kind:?}");
+            assert_eq!(refused, Err(want), "{origin} {kind:?}");
         }
     }
     let conf: serde_json::Value = serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
+    let mac: serde_json::Value = serde_json::from_str(include_str!("../../tauri.macos.conf.json")).unwrap();
     let dev: Url = conf["build"]["devUrl"].as_str().unwrap().parse().unwrap();
     // The dev page's policy is this one plus the HMR socket (scripts/lib/dev-csp.mjs).
     let port = dev.port().unwrap();
-    let csp = format!("{} ; {dev} ws://localhost:{port} ws://127.0.0.1:{port}", conf["app"]["security"]["csp"]);
+    let csp = format!(
+        "{} ; {} ; {dev} ws://localhost:{port} ws://127.0.0.1:{port}",
+        conf["app"]["security"]["csp"], mac["app"]["security"]["csp"]
+    );
     let policy = UrlPolicy { app_ports: app_ports(None, dev.port()), ..UrlPolicy::default() };
     let mut seen = 0;
     for source in csp.split(|c: char| c.is_whitespace() || c == ';' || c == '"') {
@@ -1629,13 +1637,11 @@ fn the_pane_has_its_own_chords() {
         ctrl(letter('T')),
         ctrl(letter('R')),
         ctrl(letter('F')),
-        // F5, F12, F3 and back; Alt with the arrows.
+        // F5, F12, F3 and back.
         plain(0x74),
         plain(0x7B),
         plain(0x72),
         shift(plain(0x72)),
-        alt(0x25),
-        alt(0x27),
         // Larger, smaller, as it is: `=` (also with Shift), `-`, `0`, and on the numeric pad.
         ctrl(0xBB),
         shift(ctrl(0xBB)),
@@ -1646,6 +1652,12 @@ fn the_pane_has_its_own_chords() {
         ctrl(0x60),
     ]
     .into();
+    // Back and forward: Alt with the arrows; ⌘[ and ⌘] on macOS (a chord's ctrl is ⌘ there).
+    let wanted: BTreeSet<Chord> = if cfg!(target_os = "macos") {
+        wanted.into_iter().chain([ctrl(0xDB), ctrl(0xDD)]).collect()
+    } else {
+        wanted.into_iter().chain([alt(0x25), alt(0x27)]).collect()
+    };
     let pane: BTreeSet<Chord> = pane_chords().into_iter().collect();
     assert_eq!(pane, wanted);
     assert!(pane.is_disjoint(&app_chords().into_iter().collect()), "the app's are the app's");
