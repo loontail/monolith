@@ -45,9 +45,10 @@ pub fn launch(args: &[&str]) -> ServerLaunch {
     }
 }
 
-/// `file:///C:/…` for a path, as Monolith's client writes them.
+/// `file:///C:/…` for a path, as Monolith's client writes them (`file:///…` for a Unix path).
 pub fn uri(path: &Path) -> String {
     let text = path.to_string_lossy().replace('\\', "/");
+    let text = text.strip_prefix('/').unwrap_or(&text);
     let mut out = String::from("file:///");
     for (i, seg) in text.split('/').enumerate() {
         if i > 0 {
