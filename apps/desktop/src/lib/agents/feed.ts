@@ -1,28 +1,27 @@
-// One agent's own transcript, as its view in the Agents panel draws it with the chat's rows
-// (components/chat/rows/): its thoughts, its calls, the agents and pages it started and its denials
-// on one line, oldest first, with its texts between them. One row a call: the chat's groups would
-// fold away what it read. The CLI sends a subagent's messages whole, never streamed: its thinking
-// has no time of its own ("Thought"), and one without text (thinking summaries off) only says that
-// it thought, once where several follow. The text that is its report is the view's answer, not a
-// text between its steps. Pure: the view draws it, nothing here writes anything.
+// One agent's own transcript, as its view in the Agents panel draws it with the chat's messages
+// (components/chat/rows/): each thought a message, each call, agent or page it started and each
+// denial a window, each text an answer, in the order they came. The view shows them newest first.
+// The CLI sends a subagent's messages whole, never streamed: a thought has no time of its own, and
+// one without text (thinking summaries off) only says that it thought, once where several follow.
+// The text that is its report is the newest message, its answer. Pure: the view draws it, nothing
+// here writes anything.
 
-import { isAsked, isPage, isQuiet, type Step } from '$lib/chat/steps';
-import type { ChatItem, TextItem } from '$lib/chat/timeline.svelte';
+import { isAsked } from '$lib/chat/steps';
+import type { ChatItem, TextItem, ThinkingItem } from '$lib/chat/timeline.svelte';
+import { windowStep, type WindowStep } from '$lib/chat/turns';
 
-/** The feed shows its newest so many rows, then "Show earlier". */
+/** The feed shows its newest so many messages, then "Show N older messages". */
 export const FEED_MAX = 100;
 
 export type FeedEntry =
-  | { kind: 'step'; key: string; step: Step }
-  /** A text of the agent's between its steps. */
-  | { kind: 'text'; key: string; item: TextItem };
-
-/** An entry on the line, which begins at the first entry's sign and ends at the last's. */
-export type FeedRow = FeedEntry & { first: boolean; last: boolean };
+  | { kind: 'thought'; key: string; item: ThinkingItem }
+  | { kind: 'text'; key: string; item: TextItem }
+  | { kind: 'window'; key: string; step: WindowStep };
 
 export interface AgentFeed {
+  /** Oldest first. */
   entries: FeedEntry[];
-  /** Its own text that is its report: drawn as its answer, after the feed. */
+  /** Its own text that is its report, the last of the entries; null when none is. */
   answer: TextItem | null;
 }
 
@@ -31,35 +30,27 @@ const flat = (text: string) => text.replace(/\s+/gu, ' ').trim();
 /** What an agent did, from its call's children in the chat; `report` is the answer it ended with. */
 export function agentFeed(items: readonly ChatItem[], report: string | null): AgentFeed {
   const entries: FeedEntry[] = [];
-  // Of the checklist's calls only the last says something.
-  const lastQuiet = items.findLast((i) => i.kind === 'tool' && isQuiet(i));
   for (const item of items) {
     switch (item.kind) {
       case 'thinking': {
         const before = entries.at(-1);
-        if (before?.kind === 'step' && before.step.kind === 'thought') {
+        if (before?.kind === 'thought') {
           // Thoughts in a row: those without text are one.
           if (!item.readable) break;
-          if (!before.step.item.readable) entries.pop();
+          if (!before.item.readable) entries.pop();
         }
-        entries.push({ kind: 'step', key: item.key, step: { kind: 'thought', key: item.key, item } });
+        entries.push({ kind: 'thought', key: item.key, item });
         break;
       }
       case 'tool':
-        // Its card's answer stands in the chat; of the checklist's calls the last is a step.
-        if (isAsked(item) || (isQuiet(item) && item !== lastQuiet)) break;
-        entries.push({ kind: 'step', key: item.key, step: { kind: 'call', key: item.key, item } });
-        break;
       case 'subagent':
-        entries.push({
-          kind: 'step',
-          key: item.key,
-          step: { kind: isPage(item) ? 'page' : 'agent', key: item.key, item },
-        });
+      case 'denial': {
+        // Its card's answer stands in the chat.
+        if (item.kind === 'tool' && isAsked(item)) break;
+        const step = windowStep(item);
+        if (step) entries.push({ kind: 'window', key: item.key, step });
         break;
-      case 'denial':
-        entries.push({ kind: 'step', key: item.key, step: { kind: 'denial', key: item.key, item } });
-        break;
+      }
       case 'text':
         // A withdrawn block, the CLI's sentence about an error, an empty one: nothing it said.
         if (item.retracted || item.apiError !== null || item.text.trim() === '') break;
@@ -69,26 +60,18 @@ export function agentFeed(items: readonly ChatItem[], report: string | null): Ag
         break;
     }
   }
-  // Its last text, after its last step, is the report it handed back.
+  // Its last text, after its last call, is the report it handed back.
   const last = entries.at(-1);
   const answer =
     report !== null && last?.kind === 'text' && flat(last.item.text) === flat(report) ? last.item : null;
-  if (answer) entries.pop();
   return { entries, answer };
 }
 
-/** The entries with their place on the line, from the first to the last: a text has its sign there too. */
-export function onRail(entries: readonly FeedEntry[]): FeedRow[] {
-  return entries.map((entry, i) => ({ ...entry, first: i === 0, last: i === entries.length - 1 }));
-}
-
-/** A step of the feed runs now: a call, an agent or a page it started, or waits for the user. */
+/** Something of the feed runs now: a call, an agent or a page it started, or waits for the user. */
 export function feedRuns(entries: readonly FeedEntry[]): boolean {
   return entries.some((e) => {
-    if (e.kind !== 'step') return false;
-    const step = e.step;
-    if (step.kind === 'thought') return step.item.streaming;
-    if (step.kind === 'denial' || step.kind === 'group') return false;
-    return step.item.phase === 'running';
+    if (e.kind === 'thought') return e.item.streaming;
+    if (e.kind !== 'window' || e.step.kind === 'denial') return false;
+    return e.step.item.phase === 'running';
   });
 }

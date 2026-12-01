@@ -43,7 +43,8 @@
     stepTook,
     stepWords,
   } from '$lib/chat/steps';
-  import { baseName, denialLabel, hostOf, mcpToolName, relativePath } from '$lib/chat/tools';
+  import { baseName, denialLabel, hostOf, mcpServerName, mcpToolName, relativePath } from '$lib/chat/tools';
+  import { agentChip, serverChip } from '$lib/extensions/chips';
   import type { ChatItem } from '$lib/chat/timeline.svelte';
   import type { WindowStep } from '$lib/chat/turns';
   import { readRange, serverName, windowBody, windowKind, WINDOW_NAME } from '$lib/chat/windows';
@@ -60,6 +61,7 @@
   import TodoItems from './cards/TodoItems.svelte';
   import OutputText from './cards/OutputText.svelte';
   import MoveToBackground from './MoveToBackground.svelte';
+  import { rowSources } from './sources';
   import { stepIcon } from './stepIcon';
 
   interface Props {
@@ -137,6 +139,23 @@
     const done = body.todos.filter((todo) => todo.status === 'completed').length;
     return t('work.planDone', { done, count: body.todos.length });
   }
+
+  // Where a server, a skill or an agent comes from, when the chat knows it.
+  const sources = rowSources();
+  let source = $derived.by((): { text: string; tip: string } | null => {
+    const from = (label: { key: MessageKey; name?: string } | null) =>
+      label ? t(label.key, { name: label.name ?? '' }) : '';
+    let text = '';
+    let tip = '';
+    if (step.kind === 'agent') text = from(agentChip(step.item.agentType, sources?.report() ?? null).from);
+    else if (call?.toolKind === 'mcp') {
+      const server = mcpServerName(call.name, call.mcpServer);
+      const chip = server ? serverChip(server, sources?.servers() ?? []) : null;
+      tip = chip ? from(chip.source) : '';
+      text = tip;
+    }
+    return text ? { text, tip } : null;
+  });
 
   let counts = $derived(stepCounts(step));
   let since = $derived(stepSince(step));
@@ -304,6 +323,11 @@
       </Tip>
     {/if}
     {#if within}<span class="shrink-0 text-label text-faint">{within}</span>{/if}
+    {#if source}
+      <span class="min-w-0 shrink-[2] truncate text-label text-faint" data-window-source>
+        <VisibleText text={source.text} />
+      </span>
+    {/if}
     <span class="min-w-1.5 flex-1"></span>
     {#if background}<Tag text={t('work.inBackground')} />{/if}
     {#if counts || time}

@@ -33,7 +33,7 @@ import {
   type AgentsView,
   type CommandNode,
 } from './model';
-import { agentFeed, feedRuns, onRail } from './feed';
+import { agentFeed, feedRuns } from './feed';
 import { agentValue, endedText, nowText, nowWords, scheduleTitle } from './words';
 
 const t = i18n.t;
@@ -598,9 +598,9 @@ describe('what an agent does now', () => {
 describe('the feed', () => {
   /** What an agent's thinking, text and calls make of its feed, as `[kind, key]`. */
   const kinds = (feed: ReturnType<typeof agentFeed>) =>
-    feed.entries.map((e) => [e.kind === 'step' ? e.step.kind : 'text', e.key]);
+    feed.entries.map((e) => [e.kind === 'window' ? e.step.kind : e.kind, e.key]);
 
-  it('is its thoughts, calls, agents and texts oldest first, one row a call', async () => {
+  it('is its thoughts, calls, agents and texts oldest first, a message each', async () => {
     const { session, emit } = await opened();
     emit([
       ev('taskStarted', { taskId: 'a5c2', toolUseId: 'task1', kind: 'agent', background: true }),
@@ -625,7 +625,7 @@ describe('the feed', () => {
     ]);
     const node = agentsView(session).find('a5c2') as AgentNode;
     const feed = agentFeed(node.item?.children ?? [], node.report);
-    // The chat would fold the read and the search into "Explored": here each is its own row.
+    // Each call is its own window.
     expect(kinds(feed)).toEqual([
       ['thought', 'th:m1:0'],
       ['call', 's1'],
@@ -634,20 +634,11 @@ describe('the feed', () => {
       ['agent', 's4'],
       ['call', 's5'],
     ]);
-    // The line runs from the thought to the last call; the text between them stands on it.
-    expect(onRail(feed.entries).map((r) => [r.first, r.last])).toEqual([
-      [true, false],
-      [false, false],
-      [false, false],
-      [false, false],
-      [false, false],
-      [false, true],
-    ]);
     expect(feedRuns(feed.entries)).toBe(true);
-    // A subagent's thinking comes whole: "Thought", never a time the stream did not give.
+    // A subagent's thinking comes whole: never a time the stream did not give.
     const thought = feed.entries[0];
-    expect(thought?.kind === 'step' && thought.step.kind === 'thought' && thought.step.item.endedAt).toBe(
-      thought?.kind === 'step' && thought.step.kind === 'thought' ? thought.step.item.startedAt : -1,
+    expect(thought?.kind === 'thought' && thought.item.endedAt).toBe(
+      thought?.kind === 'thought' ? thought.item.startedAt : -1,
     );
   });
 
@@ -672,7 +663,7 @@ describe('the feed', () => {
     expect(feedRuns(feed.entries)).toBe(false);
   });
 
-  it('draws the text that is its report as its answer, not between its steps', () => {
+  it('knows the text that is its report: its newest message', () => {
     const read = new ToolItem('r', 'Read', 'read', {}, 'call', null, 2);
     const said = (key: string, text: string) => {
       const item = new TextItem(key, 'call', 3);
@@ -686,11 +677,7 @@ describe('the feed', () => {
     expect(kinds(feed)).toEqual([
       ['text', 't1'],
       ['call', 'r'],
-    ]);
-    // A text before every step begins the line, with its own sign.
-    expect(onRail(feed.entries).map((r) => [r.first, r.last])).toEqual([
-      [true, false],
-      [false, true],
+      ['text', 't2'],
     ]);
     // Another report is its own: the last text stays.
     expect(agentFeed([read, said('t3', 'Done.')], 'Something else').answer).toBeNull();

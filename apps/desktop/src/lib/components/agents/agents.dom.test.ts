@@ -504,7 +504,7 @@ describe('one agent', () => {
     expect(calls).toEqual([]);
   });
 
-  it('is its own transcript in the chat’s rows; an agent it started opens here', async () => {
+  it('is its own transcript in the chat’s messages, newest first; an agent it started opens here', async () => {
     const { id, emit } = await panel();
     emit([
       ev(id, 'agentThinking', {
@@ -523,17 +523,21 @@ describe('one agent', () => {
     ]);
     await settle();
     await click(row('a1'));
-    const feed = all('[data-agent-feed] [data-step], [data-agent-feed] [data-work-text]').map(
-      (el) => el.dataset.step ?? 'text',
+    const feed = all('[data-agent-feed] > [data-feed-message]').map((el) =>
+      el.dataset.feedMessage === 'window'
+        ? (el.querySelector<HTMLElement>('[data-step]')?.dataset.step ?? 'window')
+        : el.dataset.feedMessage,
     );
-    // The agent it started, its read that runs, a thought without words, its text.
-    expect(feed).toEqual(['agent', 'read', 'thought', 'text']);
-    expect(text('[data-agent-feed] [data-step="read"]')).toContain('Reading lifecycle.rs');
-    // A subagent's thought came whole: it says no time.
-    expect(text('[data-agent-feed] [data-step="thought"]')).toBe('Thought');
+    // Newest first: its text, a thought without words, its read that runs, the agent it started;
+    // what it was asked at the end.
+    expect(feed).toEqual(['text', 'thought', 'read', 'agent', 'task']);
+    expect(text('[data-agent-feed] [data-step="read"]')).toContain('Read crates/lifecycle.rs');
+    expect(text('[data-agent-feed] [data-step="read"]')).toContain('Reading');
+    // A subagent's thought came whole: it says no time of its own, only when it came.
+    expect(text('[data-agent-feed] [data-thought]')).toMatch(/^Thinking ?· ?text not shown \d+:\d\d$/u);
     // Its read runs: that is what it does now, no live line besides.
     expect(document.querySelector('[data-agent-live]')).toBeNull();
-    await click($('[data-agent-feed] [data-step="agent"] button'));
+    await click($('[data-agent-feed] [data-step="agent"] [data-window-agent]'));
     expect(document.querySelector('[data-agent-view="a2"]')).not.toBeNull();
     expect(calls).toEqual([]);
   });
@@ -580,9 +584,11 @@ describe('one agent', () => {
     ]);
     await settle();
     expect(document.querySelector('[data-agent-live]')).toBeNull();
-    // Its own last text is its report: said once, as its answer.
-    expect(text('[data-agent-report]')).toBe('Two crates.');
-    expect(document.querySelector('[data-agent-feed] [data-work-text]')).toBeNull();
+    // Its own last text is its report: said once, its newest message, with Copy and no Fork.
+    expect(text('[data-agent-report] [data-message]')).toBe('Two crates.');
+    expect(all('[data-agent-report]')).toHaveLength(1);
+    expect(document.querySelector('[data-agent-report] [data-message-copy]')).not.toBeNull();
+    expect(document.querySelector('[data-agent-report] [data-message-fork]')).toBeNull();
     emit([
       ev(id, 'taskUpdated', { taskId: 'a1', status: 'failed', error: 'Rate limited' }),
       ev(id, 'taskEnded', { taskId: 'a1', toolUseId: 'c1', status: 'failed', summary: '' }),
@@ -617,7 +623,7 @@ describe('one agent', () => {
     expect(text('[data-agent-unsent]')).toBe('Claude Code does not send the steps of this agent.');
   });
 
-  it('shows its newest 100 rows; "Show earlier" hands the focus to the first it shows', async () => {
+  it('shows its newest 100 messages; "Show N older messages" hands the focus to the first it shows', async () => {
     const reads = (id: string) =>
       Array.from({ length: 101 }, (_, i) => [
         ev(id, 'toolCallStarted', {
@@ -635,15 +641,17 @@ describe('one agent', () => {
     const { id } = await panel((chatId) => [...work(chatId), ...reads(chatId)]);
     ui.showAgent(id, 'a1');
     await settle();
-    const steps = () => all('[data-agent-feed] [data-step]');
+    const steps = () => all('[data-agent-feed] > [data-feed-message="window"]');
     expect(steps()).toHaveLength(100);
-    // The oldest it shows is the fourth of its 103: its agent and two reads are earlier.
-    expect(text('[data-agent-feed] [data-step]')).toContain('f1.rs');
-    await click('[data-agent-earlier]');
+    // Newest first: its last read on top; the oldest it shows is the fourth of its 103.
+    expect(text('[data-agent-feed] [data-step]')).toContain('f100.rs');
+    expect(steps().at(-1)?.textContent).toContain('f1.rs');
+    expect(text('[data-agent-older]')).toBe('Show 3 older messages');
+    await click('[data-agent-older]');
     // The agent it started, the read of the chat's world and its own 101 reads.
     expect(steps()).toHaveLength(103);
-    expect(document.querySelector('[data-agent-earlier]')).toBeNull();
-    expect(steps()[0]?.contains(document.activeElement)).toBe(true);
+    expect(document.querySelector('[data-agent-older]')).toBeNull();
+    expect(steps()[100]).toBe(document.activeElement);
   });
 
   it('a command reads its output for the click, says where it is cut, and stops on the click', async () => {
@@ -752,8 +760,7 @@ describe('a picture in an agent’s steps', () => {
       }),
     ]);
     await click(row('a1'));
-    await click('[data-agent-feed] [data-step="read"] button[aria-expanded]');
-    // The strip and the viewer load as they are first shown.
+    // The read's window shows its picture: the strip and the viewer load as they are first shown.
     await shown('[data-tool-images] button');
     await click('[data-tool-images] button');
     await shown('[data-media-viewer]');
