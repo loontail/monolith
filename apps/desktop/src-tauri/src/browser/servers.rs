@@ -564,6 +564,7 @@ mod tests {
         }
     }
 
+    #[cfg(windows)]
     const LISTEN_CHILD: &str = "MONOLITH_TEST_LISTEN_CHILD";
 
     /// The program of `a_server_of_a_shell_is_its_projects`: never run on its own.

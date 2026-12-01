@@ -174,7 +174,8 @@ fn follow_page_process(_webview: &tauri::webview::PlatformWebview, _app: AppHand
 /// again leaves the window without a page, so the user is asked as on Windows.
 #[cfg(target_os = "macos")]
 pub fn page_process_ended(webview: &tauri::Webview) {
-    static RELOADS: std::sync::Mutex<Reloads> = std::sync::Mutex::new(Reloads { recent: std::collections::VecDeque::new() });
+    static RELOADS: std::sync::Mutex<Reloads> =
+        std::sync::Mutex::new(Reloads { recent: std::collections::VecDeque::new() });
     if webview.label() != MAIN_LABEL {
         return;
     }

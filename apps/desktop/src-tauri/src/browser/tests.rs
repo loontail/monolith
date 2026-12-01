@@ -211,6 +211,7 @@ impl Profiles {
     }
 
     /// The list is not known now.
+    #[cfg(windows)]
     fn hide(&self) {
         self.known.store(false, Ordering::SeqCst);
     }
