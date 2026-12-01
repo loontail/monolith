@@ -200,10 +200,10 @@ const edit = async (p, row) => {
   await p.locator('[role="dialog"]').last().waitFor();
   await pause(p, 400);
 };
-/** New chat's project menu, then its New worktree: Git's dialog over New chat. */
+/** New chat's branch plate, then its New worktree: Git's dialog over New chat. */
 const newWorktree = async (p) => {
   await pause(p, 400);
-  await p.getByRole("button", { name: /^Project:/u }).click();
+  await p.getByRole("button", { name: /^Starts in:/u }).click();
   await pause(p, 400);
   await p.getByRole("option", { name: "New worktree" }).click();
   await p.locator("[data-worktree-create]").waitFor();
@@ -1030,7 +1030,7 @@ export const scenes = {
   }),
 
   // ---- A new worktree runs the project's command with its first chat (6.16) ----
-  // New chat's project menu, New worktree: the dialog over New chat.
+  // New chat's branch plate, New worktree: the dialog over New chat.
   "worktree-new-runs": mock("worktree,demo,worktree-setup-run", async (p) => {
     await newWorktree(p);
     await pause(p, 300);

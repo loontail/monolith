@@ -227,13 +227,11 @@ export const scenes = {
     same('the lit row that links an account', look, { lit: true, round: true, inset: true, line: true });
   }),
 
-  // The row that adds a project, lit under the pointer, is rounded inside the line over it.
-  'look-pick-add': checked('look-pick-add', 'ref,open:working,tabs:git=atlas+new=atlas', async (page) => {
-    const chip = page.getByRole('button', { name: /^Project:/ });
-    await chip.waitFor();
-    await chip.click();
-    const add = page.locator('[data-overlay="popover"] [data-pick-add]').last();
-    await add.waitFor();
+  // The row that adds (the + menu's New file), lit under the pointer, is rounded inside the line over
+  // it.
+  'look-pick-add': checked('look-pick-add', 'ref,open:done,plus:file', async (page) => {
+    const add = page.locator('[data-measure="plus-menu"] [data-pick-add]').last();
+    await add.waitFor({ timeout: 10_000 });
     await add.hover();
     await pause(page, 300);
     const look = await add.evaluate((el) => {
@@ -241,7 +239,7 @@ export const scenes = {
       const s = getComputedStyle(light);
       return { lit: s.backgroundColor !== 'rgba(0, 0, 0, 0)', round: parseFloat(s.borderTopLeftRadius) > 0 };
     });
-    same('the lit row that adds a project', look, { lit: true, round: true });
+    same('the lit row that adds a file', look, { lit: true, round: true });
   }),
 
   // The editor's completions (the words of a new file, which no language server serves): the list

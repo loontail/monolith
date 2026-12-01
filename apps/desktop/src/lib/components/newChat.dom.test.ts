@@ -132,6 +132,8 @@ describe('New chat’s header and the head of its card', () => {
   const cardHead = () => $('[data-new-chat] [data-composer-card] [data-composer-head]');
   const plate = (part: 'project' | 'start') =>
     document.querySelector<HTMLElement>(`[data-new-chat] [data-chip="${part}"]`);
+  /** The project, by its name: no plate, nothing to press. */
+  const named = () => document.querySelector<HTMLElement>('[data-new-chat] [data-new-chat-project]');
   const buttons = () => all('[data-new-chat] [data-panel-button]').map((b) => b.dataset.panelButton);
   const until = async (what: () => boolean) => {
     for (let i = 0; i < 100 && !what(); i++) await settle();
@@ -145,13 +147,13 @@ describe('New chat’s header and the head of its card', () => {
     show(NewChat, {});
     await settle();
     expect(header().textContent?.trim()).toBe(t('shell.tab.new'));
-    expect([plate('project'), plate('start'), buttons()]).toEqual([null, null, []]);
+    expect([named(), plate('start'), buttons()]).toEqual([null, null, []]);
   });
 
   it('names the project of a missing folder, and no place in it to start', async () => {
     show(NewChat, {});
     await settle();
-    expect(plate('project')?.getAttribute('aria-label')).toBe(t('home.project.chip', { project: 'atlas' }));
+    expect(named()?.textContent?.trim()).toBe('atlas');
     expect(plate('start')).toBeNull();
   });
 
@@ -171,7 +173,10 @@ describe('New chat’s header and the head of its card', () => {
       expect(buttons()).toEqual(['changes', 'files']);
       const words = cardHead().textContent?.replace(/\s+/gu, ' ').trim() ?? '';
       expect(words.startsWith('atlas / main')).toBe(true);
-      expect(plate('project')?.getAttribute('aria-label')).toBe(t('home.project.chip', { project: 'atlas' }));
+      // The project is named, with no menu to switch it: the side bar's switcher does that.
+      expect(named()?.closest('button, [role="button"]')).toBeNull();
+      expect(named()?.querySelector('button, [aria-haspopup]')).toBeNull();
+      expect(plate('project')).toBeNull();
       expect(plate('start')?.getAttribute('aria-label')).toBe(t('home.start.chip', { place: 'main' }));
       // The account stands after the head's room, across from where the chat starts.
       const parts = [...cardHead().children];
@@ -210,11 +215,9 @@ describe('New chat’s header and the head of its card', () => {
     it('has no place to start in a folder without a repository or worktrees', async () => {
       ui.composerProjectId = LOONTAIL;
       show(NewChat, {});
-      await until(() => plate('project') !== null);
+      await until(() => named() !== null);
       for (let i = 0; i < 10; i++) await settle();
-      expect(plate('project')?.getAttribute('aria-label')).toBe(
-        t('home.project.chip', { project: LOONTAIL }),
-      );
+      expect(named()?.textContent?.trim()).toBe(LOONTAIL);
       expect(plate('start')).toBeNull();
     });
   });

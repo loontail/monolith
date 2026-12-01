@@ -342,10 +342,10 @@ export const scenes = {
   // Live: a worktree chat on live-project's scratch
   // repository (a git repository with a commit), then its removal. Trust is asked twice:
   // for the project folder (git runs its hooks) and for the new worktree's own folder.
-  // New worktree from New chat's project list, picked; the chat starts in it. A worktree that runs
+  // New worktree from New chat's branch plate, picked; the chat starts in it. A worktree that runs
   // what its trusted project runs asks nothing more.
   'live-worktree': async (page) => {
-    await page.locator('[data-chip="project"]').click();
+    await page.locator('[data-chip="start"]').click();
     await pause(page, 600);
     await page.getByRole('option', { name: 'New worktree' }).click();
     await pause(page, 1500);

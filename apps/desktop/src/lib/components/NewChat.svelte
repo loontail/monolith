@@ -3,9 +3,10 @@
   // buttons; the page one group in its optical centre over the field of signs (home/GlyphField): the
   // heading, what is missing before a chat can start and a notice when the last Send did not start
   // one, then the composer as one card as wide as a chat's. The card's head says where the chat
-  // starts (the project / the branch or worktree) and under which account; under it the task, and at
-  // its foot Attach, the model with its effort, permission and Ultracode, the `@` and `/` keys and
-  // Send. The project's Files stands beside it from the start (Changes on its button), so a file
+  // starts (the project, named: the side bar's switcher changes it / the branch or worktree, picked
+  // here) and under which account; under it the task, and at its foot Attach, the model with its
+  // effort, permission and Ultracode, the `@` and `/` keys and Send. The project's Files stands
+  // beside it from the start (Changes on its button), so a file
   // opens before anything is written, in a tab of the project's set; nothing starts a chat but Send,
   // which starts it and sends its first message, text, files or both, as the result of that one
   // click (hard constraint 4); the chat's composer then comes down from the card's place
@@ -23,13 +24,12 @@
   import { untrack } from 'svelte';
   import { signedIn as hasSignIn } from '$lib/accounts/signin';
   import { bypassBlock, bypassRow } from '$lib/bypass/model';
-  import { chatMark, strongest, type ChatMark } from '$lib/attention/marks';
   import { composerProject, lastActivity } from '$lib/chats';
   import { projectMentions, worktreeMentions } from '$lib/chat/mentionSource';
   import { findModel, modelLabel, modelName, modelOffered } from '$lib/chat/models';
   import { startMode, startModeOff } from '$lib/chat/startMode';
   import { git } from '$lib/git';
-  import { Button, CodeText, ConfirmDialog, IconButton, Notice } from '$lib/components/ui';
+  import { Button, CodeText, ConfirmDialog, IconButton, Notice, ProjectMark, Tip } from '$lib/components/ui';
   import { ArrowUp, CircleAlert, Folder, Info } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId } from '$lib/ipc/client';
@@ -52,16 +52,16 @@
   import { programPage } from './accounts/program';
   import RefusalNotice from './chat/dock/RefusalNotice.svelte';
   import { keyOf, Newest } from './chat/dock/newest.svelte';
+  import { Cut, keepFirst } from './composer/cut.svelte';
   import ModelMenu from './composer/ModelMenu.svelte';
   import PermissionMenu from './composer/PermissionMenu.svelte';
-  import ProjectMenu from './composer/ProjectMenu.svelte';
   import PromptBox from './composer/PromptBox.svelte';
+  import StartMenu from './composer/StartMenu.svelte';
   import { handOver } from './home/arrival';
   import GlyphField from './home/GlyphField.svelte';
   import { holeAround, type Hole } from './home/glyphs';
   import FirstSteps from './shell/FirstSteps.svelte';
   import HeaderBar from './shell/HeaderBar.svelte';
-  import { addProject } from './shell/actions';
 
   const t = i18n.t;
   const home = sessions.home;
@@ -95,12 +95,11 @@
   let folderState = $derived(folderRepo?.problem === null ? git.repo(folderRepo.id) : undefined);
   $effect(() => folderState?.look('panel'));
   let head = $derived(folderState?.head?.label ?? folderRepo?.brief?.head.label ?? null);
+  /** Where in the project it starts can be picked: a branch to name, or worktrees. */
+  let places = $derived(usable && (head !== null || projectWorktrees.length > 0 || worktree !== null));
+  /** The project's name is longer than its room: it is in the tooltip. */
+  const nameCut = new Cut();
 
-  /** The strongest mark of a project's chats, for its row in the project menu. */
-  function projectMark(id: ProjectId): ChatMark | null {
-    const own = app.sessions.filter((c) => c.session.projectId === id && !c.session.archived);
-    return strongest(own.map((c) => chatMark(c, sessions.get(c.session.id), ui.unseen.has(c.session.id))));
-  }
   let account = $derived(accounts.resolve(home.pickFor(projectId), projectId, app.sessions));
   let profile = $derived(account?.profile ?? null);
   let signedIn = $derived(account ? hasSignIn(account) : false);
@@ -302,20 +301,45 @@
   }
 </script>
 
-{#snippet place(part: 'project' | 'start', shown: NonNullable<typeof project>)}
-  <ProjectMenu
-    {part}
-    projects={app.projects}
+<!-- The project, by its name and square: no menu, the side bar's switcher changes it. Its name gives
+     way down to its first characters, as the plate's does. -->
+{#snippet named(shown: NonNullable<typeof project>)}
+  {@const look = projectMeta.look(shown)}
+  <Tip text={nameCut.value ? shown.name : ''}>
+    {#snippet children({ props })}
+      <span
+        {...props}
+        class="flex min-w-0 items-center gap-[7px] px-2 font-medium text-fg"
+        data-new-chat-project
+      >
+        <ProjectMark
+          glyph={look.glyph}
+          letters={look.letters}
+          color={look.color}
+          emoji={look.emoji}
+          size={16}
+        />
+        <span class="grid max-w-[200px] grid-cols-[minmax(var(--keep),max-content)]" style="--keep: 0px">
+          <span class="min-w-0 truncate" {@attach nameCut.attach} {@attach keepFirst(shown.name)}>
+            {shown.name}
+          </span>
+        </span>
+      </span>
+    {/snippet}
+  </Tip>
+{/snippet}
+
+<!-- Where in the project it starts: its folder, a worktree, or a new one. -->
+{#snippet place(shown: NonNullable<typeof project>)}
+  <StartMenu
     project={shown}
     worktrees={projectWorktrees}
     {worktree}
     {head}
-    mark={projectMark}
-    look={(row) => projectMeta.look(row)}
+    look={projectMeta.look(shown)}
     worktreesState={worktrees.listState}
     newWorktreeWhy={noRepository ? t('git.state.none') : null}
     disabled={starting}
-    onproject={(id) => (ui.composerProjectId = id)}
     onworktree={(id) => projectId && home.pickWorktree(projectId, id)}
     onnewworktree={() => {
       const id = projectId;
@@ -327,7 +351,6 @@
         });
     }}
     onretryworktrees={() => void worktrees.reload()}
-    onadd={() => void addProject()}
     onopen={() => void git.ensure(shown.id)}
   />
 {/snippet}
@@ -335,12 +358,11 @@
 <!-- The card's head: the project / where in it at the left, the account across at the right. -->
 {#snippet where()}
   {#if project}
-    <!-- The plates give way down to the first characters of their names (ProjectMenu). -->
     <span class="flex min-w-0 items-center">
-      {@render place('project', project)}
-      {#if usable && (head !== null || projectWorktrees.length > 0 || worktree !== null)}
+      {@render named(project)}
+      {#if places}
         <span class="mx-px shrink-0 text-faint" aria-hidden="true">/</span>
-        {@render place('start', project)}
+        {@render place(project)}
       {/if}
     </span>
   {/if}

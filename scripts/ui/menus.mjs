@@ -174,30 +174,6 @@ const branches = (name, flags) =>
     await shootMenu(page, tools, `${name}-add`, button);
   });
 
-/**
- * The project list of New chat with two dozen more projects, in the reference's window (in a lower one
- * the window cuts it): eight rows over the rows that add.
- */
-const manyProjects = (name, flags) =>
-  checked(name, flags, async (page, tools) => {
-    await tools.resize(1440, 900);
-    await pause(page, 400);
-    const chip = page.getByRole('button', { name: /^Project:/ });
-    await chip.click();
-    const list = page.locator('[data-overlay="popover"] [role="listbox"]');
-    await list.locator('[data-pick-row]').nth(9).waitFor();
-    await pause(page, 400);
-    await expectCut(list, 'the project list', 8);
-    // The rows that add stay at the foot while the others go on under them: the projects alone.
-    await expectLook(page, 'the project list', { rows: '[role="option"]:not([data-pick-add])' });
-    await shootMenu(page, tools, name, chip);
-    // While a name is typed Add project is gone, and a row takes its room, none cut.
-    await page.keyboard.type('service');
-    await pause(page, 400);
-    await expectCut(list, 'the projects found', 9);
-    await shootMenu(page, tools, `${name}-found`, chip);
-  });
-
 export const scenes = {
   'menus-model': modelMenu('menus-model', DONE),
   'menus-model-light': modelMenu('menus-model-light', `${DONE},theme:light`),
@@ -205,8 +181,6 @@ export const scenes = {
   'menus-commit-as-light': commitAs('menus-commit-as-light', `${GIT},theme:light`),
   'menus-branches': branches('menus-branches', GIT),
   'menus-branches-light': branches('menus-branches-light', `${GIT},theme:light`),
-  'menus-project-many': manyProjects('menus-project-many', `${NEW_CHAT},proj-many`),
-  'menus-project-many-light': manyProjects('menus-project-many-light', `${NEW_CHAT},proj-many,theme:light`),
 
   // A repository with 150 branches: nine of them under their group's words, none cut.
   'menus-branches-many': checked('menus-branches-many', `${GIT},git-refs-many`, async (page, tools) => {
@@ -307,22 +281,22 @@ export const scenes = {
     await shootMenu(page, tools, 'menus-tree', row);
   }),
 
-  // A pick list in a popover (New chat's project): its rows, its label and its rows that add. The
-  // plate stands in the card mid-page: a window tall enough for all of its rows under it.
-  'menus-project': checked('menus-project', NEW_CHAT, async (page, tools) => {
-    await tools.resize(1280, 960);
-    await pause(page, 400);
-    const chip = page.getByRole('button', { name: /^Project:/ });
+  // A pick list in a popover (New chat's branch plate): its rows of two lines, its label, New
+  // worktree last.
+  'menus-start': checked('menus-start', 'worktree', async (page, tools) => {
+    const chip = page.getByRole('button', { name: /^Starts in:/ });
     await chip.click();
-    await page.locator('[data-overlay="popover"] [data-pick-row]').first().waitFor();
+    const rows = page.locator('[data-overlay="popover"] [data-pick-row]');
+    await rows.nth(1).waitFor();
     await pause(page, 300);
-    await page.locator('[data-overlay="popover"] [data-pick-row]').nth(1).hover();
+    await rows.nth(1).hover();
     await pause(page, 300);
-    await expectLook(page, 'the project list', { lit: 'loontail' });
-    await page.locator('[data-overlay="popover"] [data-pick-add]').last().hover();
+    const lit = (await rows.nth(1).locator('.truncate').first().textContent())?.trim() ?? '';
+    await expectLook(page, 'the places to start in', { lit });
+    await rows.last().hover();
     await pause(page, 300);
-    await expectLook(page, 'the project list at its last row', { lit: 'Add project' });
-    await shootMenu(page, tools, 'menus-project', chip);
+    await expectLook(page, 'the places at their last row', { lit: 'New worktree' });
+    await shootMenu(page, tools, 'menus-start', chip);
   }),
 
   // New chat's account: marks with a second line, the row that links another.

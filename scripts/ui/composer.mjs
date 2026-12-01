@@ -27,7 +27,7 @@ import { checkComposer } from './sizes.mjs';
 const SEND = { send: { w: 32, h: 32, radius: 17 } };
 /**
  * New chat (24.2 A): one card as wide as a chat's composer in the page's optical centre, 190 high
- * while empty: its head (the project's and the branch's plates, the account across) over a line,
+ * while empty: its head (the project's name and the branch's plate, the account across) over a line,
  * the task, and at its foot the row of plates and Send (a hidden chat's composer is on the page too).
  */
 const IN_NEW = '[data-new-chat]';
@@ -35,7 +35,6 @@ const NEW = {
   'the New chat field': { at: `${IN_NEW} [data-measure="composer-field"]`, w: 700, h: 190, radius: 14 },
   'the New chat composer': { at: `${IN_NEW} [data-measure="composer"]`, w: 700, h: 190 },
   'the New chat Send': { at: `${IN_NEW} [data-send]`, w: 32, h: 32, radius: 17 },
-  'project-plate': { h: 26, text: true },
   'start-plate': { h: 26, text: true },
   'the model plate': { at: `${IN_NEW} [data-chip="model"]`, w: 146.8, h: 28, radius: 8, text: true },
   'the mode plate': { at: `${IN_NEW} [data-chip="mode"]`, w: 84.8, h: 28, radius: 8, text: true },
@@ -52,7 +51,7 @@ const FIRST_LINE = `${FIRST_MESSAGE.slice(0, 80)}…`;
 const done = (flags = '') => `ref,open:done${flags ? `,${flags}` : ''}`;
 const working = (flags = '') => `ref,open:working${flags ? `,${flags}` : ''}`;
 
-/** Opens a plate's menu by the start of its name ("Model", "Permission mode", "Project"). */
+/** Opens a plate's menu by the start of its name ("Model", "Permission mode", "Starts in"). */
 const openChip = async (page, name) => {
   await page.getByRole('button', { name: new RegExp(`^${name}:`) }).click();
   await pause(page, 400);
@@ -355,26 +354,20 @@ export const scenes = {
     await pickChip(page, 'Model', /^Fable/);
     await pause(page, 500);
   }),
-  // Under the plate in the card, mid-page: where the window leaves it less room than its rows take,
-  // the list ends at a row's foot over Add project (the rest scroll); no row is cut.
-  'new-project-menu': checked('new-project-menu', NEW_CHAT, async (page) => {
-    await openChip(page, 'Project');
-    const cut = await page.evaluate(() => {
-      const list = document.querySelector('[data-overlay="popover"] [role="listbox"]');
-      if (!list) return ['no list'];
-      const adds = [...list.querySelectorAll('[data-pick-add]')];
-      const end =
-        list.getBoundingClientRect().bottom - adds.reduce((sum, a) => sum + a.getBoundingClientRect().height, 0);
-      return [...list.querySelectorAll('[data-pick-row]:not([data-pick-add])')]
-        .filter((row) => {
-          const box = row.getBoundingClientRect();
-          return box.top < end - 0.5 && box.bottom > end + 0.5;
-        })
-        .map((row) => row.textContent?.trim());
-    });
-    same('rows cut at the list’s end', cut, []);
+  // The project is named, not picked here (the side bar switches it): where in it the chat starts is
+  // the branch plate's list, its folder and New worktree, no projects.
+  'new-start-menu': checked('new-start-menu', NEW_CHAT, async (page) => {
+    same('a project plate', await page.locator(`${IN_NEW} [data-chip="project"]`).count(), 0);
+    same('the project', (await page.locator(`${IN_NEW} [data-new-chat-project]`).textContent())?.trim(), 'atlas');
+    await openChip(page, 'Starts in');
+    same(
+      'the places',
+      await page
+        .locator('[data-overlay="popover"] [role="option"]')
+        .evaluateAll((all) => all.map((o) => o.dataset.value)),
+      ['project.folder', 'project.newWorktree'],
+    );
   }),
-  'new-start-menu': mock(NEW_CHAT, (page) => openChip(page, 'Starts in')),
   // In the card mid-page the menus open at their plates too, never at the top of the card.
   'new-model-menu': checked('new-model-menu', NEW_CHAT, async (page) => {
     await openChip(page, 'Model');
@@ -498,7 +491,7 @@ export const scenes = {
   }),
   // With a worktree picked, `@` lists the folder its chat will run in.
   'new-worktree-mention': mock('worktree', async (page) => {
-    await openChip(page, 'Project');
+    await openChip(page, 'Starts in');
     await page.getByRole('option', { name: /cedar-3f2/u }).click();
     await pause(page, 400);
     await homeBox(page).click();
@@ -682,36 +675,37 @@ export const scenes = {
     await pause(page, 700);
     same('beside the chat', await shown(), 'agents');
   }),
-  // A common window with Files beside: the card's head keeps the plates' names and the account's
-  // words; its foot leaves the keys out and the model plate its level. Wider, they come back.
+  // A common window with Files beside: the card's head keeps the project's name, the plate's and the
+  // account's words; its foot leaves the keys out and the model plate its level. Wider, they come
+  // back.
   'new-1120': checked('new-1120', NEW_CHAT, async (page, { resize, shot }) => {
     await resize(1120, 760);
     await page.locator('[data-files-panel]').waitFor();
     await pause(page, 900);
     const names = () =>
       page
-        .locator('[data-new-chat] :is([data-chip="project"], [data-chip="start"]) .truncate')
+        .locator('[data-new-chat] :is([data-new-chat-project], [data-chip="start"]) .truncate')
         .evaluateAll((all) =>
           all.map((el) => (el.scrollWidth <= el.clientWidth + 1 ? el.textContent?.trim() : 'cut')),
         );
     const words = () => page.locator('[data-new-chat] [data-account-words]').count();
     const keys = () => page.locator('[data-new-chat] [data-new-chat-keys]').isVisible();
     const model = () => page.locator('[data-new-chat] [data-chip="model"]').textContent();
-    same('the plates', await names(), ['atlas', 'main']);
+    same('the names', await names(), ['atlas', 'main']);
     same('the account', await words(), 1);
     same('the keys', await keys(), false);
     same('the model plate', plateWords(await model()), 'Opus 5.5');
     await shot('new-1120-narrow');
     await resize(1440, 900);
     await pause(page, 600);
-    same('wide, the plates', await names(), ['atlas', 'main']);
+    same('wide, the names', await names(), ['atlas', 'main']);
     same('wide, the account', await words(), 1);
     same('wide, the keys', await keys(), true);
     same('wide, the model plate', plateWords(await model()), 'Opus 5.5 · Medium');
   }),
   // The least room Files leaves the card (the panel at its widest beside the narrowest window that
-  // has it beside): the account gives way to its mark first, each plate keeps the first characters of
-  // its name, and nothing goes past the head's end.
+  // has it beside): the account gives way to its mark first, the project and the plate keep the first
+  // characters of their names, and nothing goes past the head's end.
   'new-tight': checked('new-tight', NEW_CHAT, async (page, { resize }) => {
     await resize(1100, 700);
     await page.locator('[data-files-panel]').waitFor();
@@ -723,9 +717,9 @@ export const scenes = {
     await page.mouse.up();
     await pause(page, 600);
     const kept = await page
-      .locator('[data-new-chat] :is([data-chip="project"], [data-chip="start"]) .truncate')
+      .locator('[data-new-chat] :is([data-new-chat-project], [data-chip="start"]) .truncate')
       .evaluateAll((all) => all.map((el) => el.clientWidth >= Math.min(el.scrollWidth, 30)));
-    same('the plates keep their first characters', kept, kept.map(() => true));
+    same('the names keep their first characters', kept, [true, true]);
     same('the account', await page.locator('[data-new-chat] [data-account-words]').count(), 0);
     same(
       'within the head',
@@ -792,14 +786,14 @@ export const scenes = {
       'Starts in: cedar-3f2',
     );
   }),
-  // New worktree from the project menu is Git's dialog; Create picks the new worktree for the draft.
+  // New worktree from the branch plate is Git's dialog; Create picks the new worktree for the draft.
   'new-worktree': mock('worktree', async (page) => {
-    await openChip(page, 'Project');
+    await openChip(page, 'Starts in');
     await page.getByRole('option', { name: 'New worktree' }).click();
     await pause(page, 900);
   }),
   'new-worktree-picked': mock('worktree', async (page) => {
-    await openChip(page, 'Project');
+    await openChip(page, 'Starts in');
     await page.getByRole('option', { name: 'New worktree' }).click();
     await pause(page, 900);
     await page.getByRole('button', { name: 'Create', exact: true }).click();
