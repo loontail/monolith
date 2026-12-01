@@ -56,7 +56,6 @@
   import VisibleText from '../../cards/VisibleText.svelte';
   import { patchLines, proposedLines } from '../diffLines';
   import { chatPaths, clickOptions } from '../paths';
-  import { resolvedPath } from '../resolved.svelte';
   import GitChips from './cards/GitChips.svelte';
   import TodoItems from './cards/TodoItems.svelte';
   import OutputText from './cards/OutputText.svelte';
@@ -173,11 +172,15 @@
 
   // The file it names opens from its bar, once the core found it in the chat's folders.
   let opens = $derived(paths ? stepFile(step) : null);
-  const where = resolvedPath(paths, () => opens?.path ?? null);
-  let linked = $derived(where.value && !where.value.isDir ? where.value : null);
-  function openFile(event: MouseEvent): void {
-    if (!paths || !opens || !linked) return;
-    paths.open(linked, opens.line, { ...clickOptions(event), find: opens.find });
+  // Asked of the core only on the click: a long chat mounts many windows while it scrolls. What the
+  // chat already knows to be no file of its folders has no button.
+  let known = $derived(paths && opens ? paths.peek(opens.path) : undefined);
+  let linked = $derived(opens !== null && known !== null && !(known?.isDir ?? false));
+  async function openFile(event: MouseEvent): Promise<void> {
+    if (!paths || !opens) return;
+    const options = { ...clickOptions(event), find: opens.find };
+    const found = known ?? (await paths.resolve(opens.path));
+    if (found && !found.isDir) paths.open(found, opens.line, options);
   }
 
   // ---- What it says at its foot ----
@@ -520,7 +523,7 @@
   {/if}
 
   {#snippet status()}
-    {#if mark === 'working'}
+    {#if mark === 'working' && !agent}
       <span class="shimmer text-label">{t(call ? callView(call, cwd).verb : 'live.working')}</span>
       <span class="min-w-1.5 flex-1"></span>
       {#if session && moves}<MoveToBackground {session} call={moves} />{/if}
@@ -591,6 +594,7 @@
     {/if}
     {#if agent}
       <span class="min-w-1.5 flex-1"></span>
+      {#if session && moves && agent.phase === 'running'}<MoveToBackground {session} call={moves} />{/if}
       <Pressable
         class="-mr-0.5 inline-flex h-[26px] shrink-0 items-center gap-1 rounded-sm px-2 text-label text-muted over:bg-hover over:text-fg"
         onclick={openAgent}

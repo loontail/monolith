@@ -288,9 +288,11 @@ describe('a thought and an answer', () => {
   it('a thought is plain text under a quiet "Thinking", its time and the CLI’s estimate under it', () => {
     const html = render(ThoughtMessage, { props: { item: thought('Two callers.', 640) } }).body;
     expect(textOf(html)).toBe('Thinking Two callers. 9s · ≈640 tokens');
-    expect(html).toContain('aria-label="Copy thought"');
-    // Its Copy shows under the pointer, or on the keys.
+    // Its Copy is made when the pointer or the keys first come to it, and shows under them.
     expect(html).toContain('data-message-actions="hover"');
+    expect(html).not.toContain('data-message-copy');
+    const last = render(ThoughtMessage, { props: { item: thought('Two callers.', 640), last: true } }).body;
+    expect(last).toContain('aria-label="Copy thought"');
     // Without words it says so, and still what it took.
     expect(textOf(render(ThoughtMessage, { props: { item: thought('', 410) } }).body)).toBe(
       'Thinking · text not shown 9s · ≈410 tokens',
@@ -311,9 +313,8 @@ describe('a thought and an answer', () => {
     item.streaming = false;
     const html = render(AnswerMessage, { props: { item, tokens: 1104, onFork: noop } }).body;
     expect(textOf(html)).toContain('1,104 tokens · 14:02');
-    expect(html).toContain('aria-label="Copy answer"');
-    expect(html).toContain('data-message-fork');
     expect(html).toContain('data-message-actions="hover"');
+    expect(html).not.toContain('data-message-copy');
     const last = render(AnswerMessage, {
       props: {
         item,
@@ -326,7 +327,10 @@ describe('a thought and an answer', () => {
       },
     }).body;
     expect(last).toContain('data-message-actions="always"');
+    expect(last).toContain('aria-label="Copy answer"');
     expect(last).not.toContain('data-message-fork');
+    const forks = render(AnswerMessage, { props: { item, tokens: 1104, last: true, onFork: noop } }).body;
+    expect(forks).toContain('aria-label="Fork from here"');
     expect(textOf(last)).toContain('Turn 1m 56s · 4,685 tokens');
   });
 });

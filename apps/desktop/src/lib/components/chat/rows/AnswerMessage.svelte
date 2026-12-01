@@ -45,7 +45,7 @@
   });
 </script>
 
-<div class="group/message min-w-0" data-answer-message>
+<div class="group/message min-w-0" data-message-group data-answer-message>
   <AnswerText {item} />
   <MessageFoot
     {meta}

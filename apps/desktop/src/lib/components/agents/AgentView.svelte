@@ -177,7 +177,7 @@
         {/if}
         {#if reportOnly && node.report}
           {@const report = node.report}
-          <div class="group/message min-w-0" data-agent-report data-feed-message="report">
+          <div class="group/message min-w-0" data-message-group data-agent-report data-feed-message="report">
             <div tabindex="-1" data-message><Markdown text={report} /></div>
             <MessageFoot meta="" copy={() => report} copyLabel={t('work.copyAnswer')} always />
           </div>

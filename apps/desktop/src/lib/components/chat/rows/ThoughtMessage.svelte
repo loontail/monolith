@@ -42,7 +42,7 @@
   });
 </script>
 
-<div class="group/message min-w-0" data-thought={streaming ? 'live' : 'done'}>
+<div class="group/message min-w-0" data-message-group data-thought={streaming ? 'live' : 'done'}>
   <div class="mb-0.5 flex h-5 items-center gap-1.5 text-label text-faint" data-thought-label>
     {#if streaming}
       <span class="grid size-3.5 place-items-center"><Spinner size={9} /></span>
