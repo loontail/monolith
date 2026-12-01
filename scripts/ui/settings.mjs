@@ -11,11 +11,12 @@ const WINDOW = {
   "settings-window": { w: 1040, h: 720, radius: 14 },
   "settings-nav-row": { w: 195, h: 30, radius: 6, pad: "0px 10px" },
   "the settings menu": { at: "[data-settings] > div:first-child", w: 216 },
+  // 10 px into the window's 14: 4 round.
   "the close button": {
     at: '[data-settings] button[aria-label^="Close"]',
     w: 30,
     h: 30,
-    radius: 6,
+    radius: 4,
   },
 };
 const ROWS = {
