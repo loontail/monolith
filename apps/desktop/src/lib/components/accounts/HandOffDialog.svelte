@@ -6,6 +6,7 @@
   import { PROGRAM, planKind, shortName } from '$lib/accounts/names';
   import { Button, Dialog, Skeleton, Textarea } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { primaryKey } from '$lib/platform';
   import { accounts, app, continuing, ui } from '$lib/stores';
 
   const t = i18n.t;
@@ -92,7 +93,7 @@
   }
 
   function onkeydown(event: KeyboardEvent): void {
-    if (event.key === 'Enter' && event.ctrlKey && !event.altKey && !event.shiftKey) {
+    if (event.key === 'Enter' && primaryKey(event) && !event.altKey && !event.shiftKey) {
       event.preventDefault();
       start();
     }

@@ -5,6 +5,7 @@
   import { PickList } from '$lib/components/ui';
   import { Hash } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { otherKey, primaryKey } from '$lib/platform';
   import type { ProjectId } from '$lib/ipc/client';
   import type { TabTarget } from '$lib/layout/strip';
   import { FileFinder } from '$lib/search/finder.svelte';
@@ -68,8 +69,8 @@
   }
 
   function onkeydown(event: KeyboardEvent & { currentTarget: HTMLElement }): void {
-    if (event.altKey || event.shiftKey || event.metaKey) return;
-    if (event.key === 'Enter' && event.ctrlKey) {
+    if (event.altKey || event.shiftKey || otherKey(event)) return;
+    if (event.key === 'Enter' && primaryKey(event)) {
       const row = event.currentTarget.querySelector<HTMLElement>('[data-pick-row][aria-selected="true"]');
       background = true;
       row?.click();

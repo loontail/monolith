@@ -1,8 +1,14 @@
 // Key chords: parsing, writing, matching and showing
 // them. A chord names the physical key (`KeyG`), so it works in any keyboard layout (Ctrl+K is
 // Ctrl+Л on a Russian one); the caps show the letter the user's own layout has on that key.
+//
+// `ctrl` is the primary modifier: Ctrl on Windows and Linux, ⌘ on macOS, so a chord is
+// written, stored and bound the same on every OS. On macOS, Tab and ` keep the Control key
+// (⌘Tab and ⌘` belong to the system), and Control with any other key is never a chord: it is
+// the terminal's control key and text editing's (⌃A, ⌃E, ⌃K).
 
 import type { Chord as EngineChord } from '$lib/ipc/bindings';
+import { isMac } from '$lib/platform';
 
 export interface Chord {
   readonly ctrl: boolean;
@@ -53,21 +59,36 @@ export function isAltGraph(e: KeyLike): boolean {
   return e.getModifierState?.('AltGraph') === true;
 }
 
-/** The chord a key press is, or null: the system's key, AltGr, or no key of its own. */
-export function chordOf(e: KeyLike): Chord | null {
-  if (e.metaKey || isAltGraph(e) || e.code === '') return null;
-  // The numeric pad's Enter is Enter.
-  const code = e.code === 'NumpadEnter' ? 'Enter' : e.code;
-  if (/^(?:Control|Shift|Alt|Meta|OS)(?:Left|Right)$/u.test(code)) return null;
-  return { ctrl: e.ctrlKey, alt: e.altKey, shift: e.shiftKey, code };
+/** The keys whose primary modifier is the Control key on macOS too. */
+const CONTROL_ON_MAC = new Set(['Tab', 'Backquote']);
+
+/** The primary modifier of a chord on `code` is the Control key, not ⌘. */
+export function primaryIsControl(code: string): boolean {
+  return !isMac() || CONTROL_ON_MAC.has(code);
 }
 
 /**
- * The chords that act while a terminal has the focus, whatever they are bound to: Ctrl+Shift
- * chords, Ctrl+` and the tab switchers. Every other key belongs to the program in it.
+ * The chord a key press is, or null: the system's key (Windows; on macOS ⌘ is the primary
+ * modifier), AltGr, Control with a key of its own on macOS, or no key of its own.
+ */
+export function chordOf(e: KeyLike): Chord | null {
+  if (isAltGraph(e) || e.code === '') return null;
+  // The numeric pad's Enter is Enter.
+  const code = e.code === 'NumpadEnter' ? 'Enter' : e.code;
+  if (/^(?:Control|Shift|Alt|Meta|OS)(?:Left|Right)$/u.test(code)) return null;
+  const [primary, other] = primaryIsControl(code) ? [e.ctrlKey, e.metaKey] : [e.metaKey, e.ctrlKey];
+  if (other) return null;
+  return { ctrl: primary, alt: e.altKey, shift: e.shiftKey, code };
+}
+
+/**
+ * The chords that act while a terminal has the focus, whatever they are bound to. On Windows:
+ * Ctrl+Shift chords, Ctrl+` and the tab switchers; every other key belongs to the program in
+ * it. On macOS every ⌘ chord (the program never gets ⌘) and ⌃` and the tab switchers.
  */
 export function isTerminalChord(c: Chord): boolean {
   if (!c.ctrl || c.alt) return false;
+  if (isMac()) return true;
   return c.shift || c.code === 'Backquote' || FIXED.has(c.code);
 }
 
@@ -91,14 +112,23 @@ function keyCap(code: string, labels?: ReadonlyMap<string, string>): string {
   return NAMES[code] ?? /^(?:Key|Digit)(.)$/u.exec(code)?.[1] ?? code;
 }
 
-/** The caps of a chord, as drawn: `Ctrl`, `Alt`, `Shift`, then the key. */
+/**
+ * The caps of a chord, as drawn: `Ctrl`, `Alt`, `Shift`, then the key; on macOS the system's
+ * symbols in its order, `⌃`, `⌥`, `⇧`, `⌘`.
+ */
 export function capsOf(c: Chord, labels?: ReadonlyMap<string, string>): string[] {
-  return [
-    ...(c.ctrl ? ['Ctrl'] : []),
-    ...(c.alt ? ['Alt'] : []),
-    ...(c.shift ? ['Shift'] : []),
-    keyCap(c.code, labels),
-  ];
+  const key = keyCap(c.code, labels);
+  if (isMac()) {
+    const control = c.ctrl && primaryIsControl(c.code);
+    return [
+      ...(control ? ['⌃'] : []),
+      ...(c.alt ? ['⌥'] : []),
+      ...(c.shift ? ['⇧'] : []),
+      ...(c.ctrl && !control ? ['⌘'] : []),
+      key,
+    ];
+  }
+  return [...(c.ctrl ? ['Ctrl'] : []), ...(c.alt ? ['Alt'] : []), ...(c.shift ? ['Shift'] : []), key];
 }
 
 // ---- The browser engine ----
