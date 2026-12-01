@@ -91,6 +91,7 @@ pub struct Restart {
     update: Update,
     package: Vec<u8>,
     /// macOS: the bundle that was swapped in place.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     bundle: Option<PathBuf>,
 }
 
