@@ -341,11 +341,8 @@ describe('the home (review 4-1 item 1)', () => {
     expect(text).toMatch(
       new RegExp(
         '^42k of 200k used compacts here ' +
-          'Conversation Messages, answers, tool results 22.1k ' +
-          'Built-in tools The CLI’s own, the same in every chat 12k ' +
-          'Built-in instructions The CLI’s system prompt 3.1k ' +
-          'CLAUDE.md Instruction file · project 1.5k ' +
-          'reviewer Agent · project 0.4k ',
+          'Conversation 22.1k Built-in tools 12k Built-in instructions 3.1k ' +
+          'CLAUDE.md Instruction file · project 1.5k reviewer Agent · project 0.4k ',
         'u',
       ),
     );
@@ -365,7 +362,7 @@ describe('the home (review 4-1 item 1)', () => {
     expect(html).toMatch(/<i class="tick[^>]*style="left: 83\.5%; width: 2px;"/u);
     expect(html).toMatch(/<span[^>]*data-space-mark[^>]*style="width: calc\(83\.5% \+ 2px\);"/u);
     // The CLI's own names for its kinds stay out of it.
-    expect(text).not.toMatch(/System tools|System prompt|Messages \d|Memory files|Claude Code/u);
+    expect(text).not.toMatch(/System tools|System prompt|Messages|Memory files|Claude Code/u);
   });
 
   it('near the limit: the figure in amber, what is left before it compacts, and Compact now…', () => {
@@ -384,7 +381,7 @@ describe('the home (review 4-1 item 1)', () => {
     );
     expect(html).toMatch(/text-page[^"]*text-attention/u);
     // The conversation took what the turn added since the report, and leads the list.
-    expect(words(html)).toContain('Compact now… Conversation Messages, answers, tool results 138k');
+    expect(words(html)).toContain('Compact now… Conversation 138k');
     // Nothing to compact yet: the button says why.
     expect(html).toMatch(
       /data-space-compact[^>]*aria-disabled="true"|aria-disabled="true"[^>]*data-space-compact/u,

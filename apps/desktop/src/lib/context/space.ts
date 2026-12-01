@@ -126,8 +126,8 @@ export interface SizeRow {
   key: string;
   group: SpaceGroup;
   name: string;
-  /** What it is and where it comes from. */
-  note: string;
+  /** What it is and where it comes from, where its name does not say it. */
+  note: string | null;
   tokens: number;
   value: string;
   action: SizeAction | null;
@@ -183,22 +183,22 @@ export function sizeRows(input: SizeInput, t: Translate): SizeRow[] {
     key: 'messages',
     group: 'conversation',
     name: t('ctx.space.conversation'),
-    note: t('ctx.size.conversationNote'),
+    note: null,
     tokens: input.conversation,
     action: null,
   });
-  const own: Readonly<Record<string, [Parameters<Translate>[0], Parameters<Translate>[0]]>> = {
-    system_tools: ['ctx.size.tools', 'ctx.size.toolsNote'],
-    system_prompt: ['ctx.size.prompt', 'ctx.size.promptNote'],
+  const own: Readonly<Record<string, Parameters<Translate>[0]>> = {
+    system_tools: 'ctx.size.tools',
+    system_prompt: 'ctx.size.prompt',
   };
   for (const c of report.categories) {
     if (c.kind !== 'used' || c.id === 'messages' || (c.id !== null && ADDED.has(c.id))) continue;
-    const words = c.id === null ? undefined : own[c.id];
+    const word = c.id === null ? undefined : own[c.id];
     add({
       key: `kind:${c.id ?? c.name}`,
       group: 'builtIn',
-      name: words ? t(words[0]) : c.name,
-      note: words ? t(words[1]) : t('ctx.size.otherNote'),
+      name: word ? t(word) : c.name,
+      note: null,
       tokens: c.tokens,
       action: null,
     });
@@ -220,7 +220,7 @@ export function sizeRows(input: SizeInput, t: Translate): SizeRow[] {
       key: 'kind:memory_files',
       group: 'added',
       name: t('ctx.size.files'),
-      note: t('ctx.size.filesNote'),
+      note: null,
       tokens: category('memory_files'),
       action: null,
     });
@@ -265,7 +265,7 @@ export function sizeRows(input: SizeInput, t: Translate): SizeRow[] {
       key: 'kind:mcp_tools',
       group: 'added',
       name: t('ctx.size.serverTools'),
-      note: t('ctx.size.serverToolsNote'),
+      note: null,
       tokens: category('mcp_tools'),
       action: null,
     });

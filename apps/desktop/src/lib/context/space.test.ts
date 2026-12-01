@@ -161,10 +161,11 @@ describe('the list by size', () => {
 
   it('one list, the largest first: what each thing is, where it comes from, and what a press does', () => {
     const rows = sizeRows({ report: report(), conversation: 21_900, servers: [server as ServerItem] }, t);
+    // A row whose name says what it is has no note.
     expect(rows.map((r) => [r.group, r.name, r.note, r.value])).toEqual([
-      ['conversation', 'Conversation', 'Messages, answers, tool results', '21.9k'],
-      ['builtIn', 'Built-in tools', 'The CLI’s own, the same in every chat', '11.8k'],
-      ['builtIn', 'Built-in instructions', 'The CLI’s system prompt', '3.1k'],
+      ['conversation', 'Conversation', null, '21.9k'],
+      ['builtIn', 'Built-in tools', null, '11.8k'],
+      ['builtIn', 'Built-in instructions', null, '3.1k'],
       ['added', 'CLAUDE.md', 'Instruction file · project', '1.5k'],
       ['added', 'issue-tracker', 'Server · project · 2 tools', '1k'],
       ['added', '4 skills', 'release-notes, triage, pr-summary, changelog', '0.9k'],
@@ -211,12 +212,12 @@ describe('the list by size', () => {
     expect(
       sizeRows({ report: bare, conversation: 900, servers: [] }, t).map((r) => [r.name, r.note, r.value]),
     ).toEqual([
-      ['Instruction files', 'Read for this chat', '2k'],
-      ['Server tools', 'Tools of your servers', '1.2k'],
-      ['Conversation', 'Messages, answers, tool results', '0.9k'],
+      ['Instruction files', null, '2k'],
+      ['Server tools', null, '1.2k'],
+      ['Conversation', null, '0.9k'],
       ['Agents', 'Their names and descriptions', '0.4k'],
       ['Server notes', 'What your servers tell the model', '0.3k'],
-      ['Something new', 'Counted by the CLI', '0.1k'],
+      ['Something new', null, '0.1k'],
     ]);
   });
 });
