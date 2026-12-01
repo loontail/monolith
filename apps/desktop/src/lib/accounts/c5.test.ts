@@ -12,8 +12,8 @@ import { chatEvent } from '$lib/chat/events';
 import { ChatTimeline, FailedItem } from '$lib/chat/timeline.svelte';
 import TurnLineRow from '$lib/components/chat/rows/TurnLineRow.svelte';
 import RefusalNotice from '$lib/components/chat/dock/RefusalNotice.svelte';
-import ContextActions from '$lib/components/context/ContextActions.svelte';
 import ContextHome from '$lib/components/context/ContextHome.svelte';
+import ContextPageMenu from '$lib/components/context/ContextPageMenu.svelte';
 import type { LoadedView } from '$lib/components/context/loaded.svelte';
 import { ContextReads } from '$lib/context/reads';
 import type { SessionListItem, Value } from '$lib/ipc/client';
@@ -133,17 +133,16 @@ describe('R1: refusals and limit notices offer no account', () => {
     ];
     session.timeline.apply(events.map(chatEvent).filter((e) => e !== null));
     session.timeline.flush();
-    const moves = { onopen: () => {}, onreveal: () => {} };
-    const home = show(ContextHome, { session, loaded: NOTHING_LOADED, reads, ...moves });
+    const home = show(ContextHome, { session, loaded: NOTHING_LOADED, reads, onreveal: () => {} });
     expect(home).toContain('1.2k');
     expect(home).not.toMatch(ACCOUNT_ACTIONS);
     expect(home).not.toMatch(/data-usage-limits|Plan limits|plan usage/iu);
-    // Plan limits live at the account: the home's buttons open its pages, the header's compacts.
-    expect(buttons(home)).toEqual(['Loaded', 'Log', 'Session']);
-    const header = show(ContextActions, {
+    // Plan limits live at the account: the home's one button compacts, the header's picks a page.
+    expect(buttons(home)).toEqual(['Compact now']);
+    const header = show(ContextPageMenu, {
       context: { projectId: 'p1', chat: { session: { id: session.id } }, session },
     });
-    expect(buttons(header)).toEqual(['Compact now']);
+    expect(buttons(header)).toEqual(['Overview']);
     const failure = {
       cause: 'limit' as const,
       subtype: 'error_during_execution',

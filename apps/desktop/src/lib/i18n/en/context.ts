@@ -6,16 +6,17 @@ import { area } from './area';
 export const context = area(['ctx.'], {
   'ctx.program': 'Claude Code',
 
-  // The pages, and "‹" back to one.
-  'ctx.page.home': 'Context',
+  // The pages, named in the panel's header after "Context /", and the menu that picks one.
+  'ctx.page.home': 'Overview',
   'ctx.page.loaded': 'Loaded',
   'ctx.page.log': 'Log',
   'ctx.page.session': 'Session',
-  'ctx.back': 'Back to {page}',
+  'ctx.pages': 'Pages',
   'ctx.open': 'Open {name}',
 
   // The home: how full the context is, and everything in it by size. Plain words only: the CLI's own
   // names for its kinds stay out of it.
+  'ctx.space.meter': 'Context',
   'ctx.space.of': 'of {window} used',
   'ctx.space.usedPlain': 'used',
   'ctx.space.compactsHere': 'compacts here',

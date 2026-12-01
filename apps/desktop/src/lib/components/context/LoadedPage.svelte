@@ -26,7 +26,6 @@
   import HookDetail from './HookDetail.svelte';
   import { loadedView, type LoadedView } from './loaded.svelte';
   import { openContextFile } from './open';
-  import PageHead from './PageHead.svelte';
   import PluginDetail from './PluginDetail.svelte';
   import { focusShown, showDetail } from './refocus';
   import ServerDetail from './ServerDetail.svelte';
@@ -38,10 +37,9 @@
     reads: ContextReads;
     /** What the chat loaded, as the panel's other pages see it; its own where none is given. */
     loaded?: LoadedView;
-    onback: () => void;
   }
 
-  let { session, chat, reads, loaded = loadedView(() => session), onback }: Props = $props();
+  let { session, chat, reads, loaded = loadedView(() => session) }: Props = $props();
   const t = i18n.t;
   const program = t('ctx.program');
   /** Skills shown before "Show all". */
@@ -144,8 +142,6 @@
     <EmptyState scale="row" text={known ? empty : t('ctx.notReported')} />
   {/if}
 {/snippet}
-
-<PageHead back={t('ctx.page.home')} {onback} title={t('ctx.page.loaded')} />
 
 {#if starting}
   <div class="flex min-h-[26px] items-center gap-2 text-label" data-process>

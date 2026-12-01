@@ -7,18 +7,14 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
-  import PageHead from './PageHead.svelte';
   import { sessionFacts } from './session';
 
-  let { session, chat, onback }: { session: LiveSession; chat: SessionListItem; onback: () => void } =
-    $props();
+  let { session, chat }: { session: LiveSession; chat: SessionListItem } = $props();
   const t = i18n.t;
 
   let facts = $derived(sessionFacts(session, chat, t));
   let vendorId = $derived(cliSessionId(chat));
 </script>
-
-<PageHead back={t('ctx.page.home')} {onback} title={t('ctx.page.session')} />
 
 <CardList data-group="session">
   {#each facts as r (r.key)}

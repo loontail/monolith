@@ -1,9 +1,9 @@
-// The pages of the Context panel (32a, 32b, review 4-1 item 1): which page leads back to which, and
+// The pages of the Context panel (32a, 32b, review 4-1 item 1): the four the header's menu picks, and
 // MCP tools by server.
 
 import { describe, expect, it } from 'vitest';
 import { contextReportOf, type ContextReport } from '$lib/chat/events';
-import { isContextPage, mcpByServer, parentOf, toolName } from './pages';
+import { CONTEXT_PAGES, isContextPage, mcpByServer, toolName } from './pages';
 
 const report = (over: Record<string, unknown> = {}): ContextReport => {
   const r = contextReportOf({
@@ -21,18 +21,13 @@ const report = (over: Record<string, unknown> = {}): ContextReport => {
   return r;
 };
 
-describe('the pages and their way back', () => {
-  it('the home opens Loaded, Log and Session, and each goes back to it', () => {
-    for (const page of ['home', 'loaded', 'log', 'session']) expect(isContextPage(page), page).toBe(true);
+describe('the pages', () => {
+  it('the menu picks the home first, then Loaded, Log and Session', () => {
+    expect(CONTEXT_PAGES).toEqual(['home', 'loaded', 'log', 'session']);
+    for (const page of CONTEXT_PAGES) expect(isContextPage(page), page).toBe(true);
     // The list by size is the home's own: no page of it, nor of the skills under it.
-    for (const junk of ['usage', 'usage:skills', 'tabs', 'loaded:mcp', 7, null])
+    for (const junk of ['usage', 'usage:skills', 'overview', 'tabs', 'loaded:mcp', 7, null])
       expect(isContextPage(junk), String(junk)).toBe(false);
-    expect([parentOf('home'), parentOf('loaded'), parentOf('log'), parentOf('session')]).toEqual([
-      null,
-      'home',
-      'home',
-      'home',
-    ]);
   });
 });
 

@@ -40,7 +40,7 @@ import ChangesActions from '../git/panel/ChangesActions.svelte';
 import ChangesPanel from '../git/panel/ChangesPanel.svelte';
 import InboxView from '../inbox/InboxView.svelte';
 import { contextMark } from '$lib/context/model';
-import ContextActions from '../context/ContextActions.svelte';
+import ContextPageMenu from '../context/ContextPageMenu.svelte';
 import ContextView from '../context/ContextView.svelte';
 import { filePath } from './paths';
 import ChatTab from './views/ChatTab.svelte';
@@ -195,6 +195,8 @@ export interface PanelEntry {
   readonly label: MessageKey;
   readonly icon: IconComponent;
   readonly view: Component<{ context: PanelContext }>;
+  /** The page it shows, right after its name in its header ("Context / Overview"), and its menu. */
+  readonly page?: Component<{ context: PanelContext }>;
   /** The panel's own action, in its header after the name. */
   readonly actions?: Component<{ context: PanelContext }>;
   /** What its button shows besides its icon. */
@@ -233,7 +235,7 @@ export const PANELS: readonly PanelEntry[] = [
     label: 'shell.panel.context',
     icon: ContextIcon,
     view: ContextView,
-    actions: ContextActions,
+    page: ContextPageMenu,
     mark: contextMark,
   },
 ];
