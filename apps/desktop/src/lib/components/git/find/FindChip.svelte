@@ -104,7 +104,7 @@
     color: var(--fg);
   }
   .chip.is-open {
-    border-color: var(--focus);
+    border-color: var(--edge-focus);
     color: var(--fg);
   }
   @media (forced-colors: active) {

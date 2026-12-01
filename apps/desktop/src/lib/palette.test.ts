@@ -316,14 +316,15 @@ describe('contrast', () => {
     }
   });
 
-  // Edges are calm: a field's border, a box, a ring and the track of a switch that is
-  // off are seen, about 2.2:1 to their ground, and do not outline the page. What says a control is
-  // there besides: a box and a ring draw it 1.5 px wide, a switch that is off its thumb in muted
-  // text on a control's ground (switch.ts).
+  // Edges are quiet: a field's border, a box, a ring and the track of a switch that is off stand
+  // about 1.8:1 on the ground and the card, and do not outline the page; on a lit or chosen row they
+  // are fainter, never gone. What says a control is there besides: a box and a ring draw it 1.5 px
+  // wide, a switch that is off its thumb in muted text on a control's ground (switch.ts).
   it('the edge of a control is calm and still seen on every ground it stands on', () => {
     for (const theme of DRAWN_THEMES) {
       const t = TOKENS[theme];
-      expectReadable(t.edge, grounds(t), 1.55, `edge (${theme})`);
+      expectReadable(t.edge, grounds(t), 1.2, `edge (${theme})`);
+      expectReadable(t.edge, { ground: rgb(t.ground), card: rgb(t.card) }, 1.6, `edge (${theme})`);
       // What draws a control's edge from the line of a card would be lost again.
       expect(contrast(rgb(t.edge), rgb(t.card))).toBeGreaterThan(
         contrast(rgb(t['line-strong']), rgb(t.card)) + 0.2,
@@ -349,6 +350,31 @@ describe('contrast', () => {
           contrast(rgb(t.edge), ground) + 0.5,
         );
       }
+      // Far from the words: the ring is seen, the text is read.
+      expect(contrast(rgb(t.fg), rgb(t.ground)) / contrast(rgb(focus), rgb(t.ground)), theme).toBeGreaterThan(
+        2,
+      );
+    }
+  });
+
+  // A field the pointer focused: its edge a little brighter than at rest, well under the ring the
+  // keys show (a field they moved the focus to has that ring's colour as its border).
+  it('a focused field’s edge is a step over its edge at rest, and calm', () => {
+    for (const theme of DRAWN_THEMES) {
+      const t = TOKENS[theme];
+      for (const [name, ground] of Object.entries({ ground: rgb(t.ground), card: rgb(t.card) })) {
+        const [rest, focused, ring] = [t.edge, t['edge-focus'], t.focus].map((c) => contrast(rgb(c), ground));
+        expect(focused, `${name} (${theme})`).toBeGreaterThan((rest as number) + 0.3);
+        expect(focused, `${name} (${theme})`).toBeLessThan((ring as number) - 1.5);
+      }
+    }
+    // Every field draws it so: the pointer's focus calm, the keys' clear.
+    const field = (path: string) => readFileSync(new URL(`./components/${path}`, import.meta.url), 'utf8');
+    for (const path of ['ui/Input.svelte', 'ui/Textarea.svelte', 'composer/PromptBox.svelte']) {
+      const source = field(path);
+      expect(source, path).toMatch(/border-edge-focus/);
+      expect(source, path).toMatch(/keys:[a-z-[\]:]*border-focus/);
+      expect(source, path).not.toMatch(/(?<!keys:)(?:has-\[[^\]]+\]|focus|focus-within):border-focus/);
     }
   });
 
@@ -389,10 +415,13 @@ describe('contrast', () => {
       ['a quiet button to card', of('control', 'card'), 1.15],
       ['a selected row to side', of('selected-side', 'side'), 1.25],
       ['a selected graph row to ground', of('selected-ground', 'ground'), 1.18],
-      ['line to card', of('line', 'card'), 1.25],
-      ['strong line to ground', of('line-strong', 'ground'), 1.5, 1.95],
-      ['a field’s edge to card', of('edge', 'card'), 2, 2.6],
-      ['a field’s edge to ground', of('edge', 'ground'), 2, 2.6],
+      ['line to card', of('line', 'card'), 1.15, 1.4],
+      ['strong line to ground', of('line-strong', 'ground'), 1.45, 1.7],
+      ['a field’s edge to card', of('edge', 'card'), 1.6, 2],
+      ['a field’s edge to ground', of('edge', 'ground'), 1.7, 2],
+      ['a focused field’s edge to card', of('edge-focus', 'card'), 2, 2.5],
+      ['a focused field’s edge to ground', of('edge-focus', 'ground'), 2, 2.5],
+      ['the ring of the keys to ground', of('focus', 'ground'), 3.5, 5],
       ['a disabled button to card', of('fill-disabled', 'card'), 1.1, 1.35],
       ['a disabled button to ground', of('fill-disabled', 'ground'), 1.15, 1.45],
       ['its words', of('fg-disabled', 'fill-disabled'), 2.5, 3.3],
@@ -451,6 +480,8 @@ describe('contrast', () => {
       );
       const edge = contrast(rgb(TOKENS[theme].edge), rgb(TOKENS[theme].card));
       expect(contrast(rgb(strong.edge as string), rgb(TOKENS[theme].card))).toBeGreaterThan(edge);
+      const focused = contrast(rgb(TOKENS[theme]['edge-focus']), rgb(TOKENS[theme].card));
+      expect(contrast(rgb(strong['edge-focus'] as string), rgb(TOKENS[theme].card))).toBeGreaterThan(focused);
     }
   });
 });

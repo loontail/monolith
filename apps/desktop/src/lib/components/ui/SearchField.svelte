@@ -46,7 +46,7 @@
     'pr-1',
     size === 'pop' && 'h-[34px]',
     bar &&
-      'h-12 gap-[11px] rounded-none border-x-0 border-t-0 border-line bg-transparent pr-3 pl-4 has-[input:focus]:border-line',
+      'h-12 gap-[11px] rounded-none border-x-0 border-t-0 border-line bg-transparent pr-3 pl-4 has-[input:focus]:border-line keys:has-[input:focus]:border-line',
     className,
   )}
 >

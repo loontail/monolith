@@ -27,14 +27,19 @@
   --selected-side: #363b43;
   --hover: rgb(255 255 255 / 5%);
   --pressed: rgb(255 255 255 / 9%);
-  --line: #3c4149;
-  --line-strong: #484e56;
+  /* Lines and dividers, barely there (about 1.3:1 to the ground): a card is told by its own ground
+     more than by its line. The strong one edges what floats (a menu, a tip) and a quiet button. */
+  --line: #373c44;
+  --line-strong: #40464d;
   /* The edge that makes a control: a field's border, a box, a ring, the track of a switch that is
-     off. Calm, about 2.2:1 to its ground: a field is seen by it, it does not outline the page. */
-  --edge: #5b626a;
-  /* What has the focus: the ring the keys show, a focused field's border. A step over the edge,
-     never the text colour. */
-  --focus: #b0b7c0;
+     off. A quiet step off its ground, about 1.8:1: a field is seen by it, it does not outline the
+     page. */
+  --edge: #4c525a;
+  /* A focused field's border: a little brighter than at rest. */
+  --edge-focus: #5b6169;
+  /* The ring the keys show, and the border of a field they moved the focus to: clearly seen on
+     every ground (3:1 and more), nowhere near the text colour. */
+  --focus: #899098;
   --fg: #e6ecf2;
   --fg-nav: #cdd3da;
   --fg-muted: #c6cdd5;
@@ -151,10 +156,11 @@
   --selected-side: #cdd3dc;
   --hover: rgb(0 0 0 / 5%);
   --pressed: rgb(0 0 0 / 8%);
-  --line: #d2d6dc;
-  --line-strong: #c3c8ce;
-  --edge: #a4aab1;
-  --focus: #585e67;
+  --line: #d8dde3;
+  --line-strong: #c5cbd3;
+  --edge: #b6bbc1;
+  --edge-focus: #a5aab0;
+  --focus: #6d7279;
   --fg: #15191e;
   --fg-nav: #2c3137;
   --fg-muted: #3b424a;
@@ -347,6 +353,7 @@
     --line: #61676f;
     --line-strong: #9ba2ab;
     --edge: #9ba2ab;
+    --edge-focus: #ced6df;
     --focus: #ced6df;
     --fg-muted: #dce4ec;
     --fg-faint: #c1c9d3;
@@ -357,6 +364,7 @@
     --line: #8e959d;
     --line-strong: #5d646d;
     --edge: #5d646d;
+    --edge-focus: #3d434b;
     --focus: #3d434b;
     --fg-muted: #2d333a;
     --fg-faint: #3d434b;

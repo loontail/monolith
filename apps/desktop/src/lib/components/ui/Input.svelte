@@ -2,11 +2,12 @@
   import { tv } from './tv';
 
   // A line of text to type. `--field` is the ground: `card`, in popovers
-  // `ground`. Its edge is calm (`--edge`); the focus is the border, clearly brighter, without an outline.
+  // `ground`. Its edge is calm (`--edge`); the focus is the border, without an outline: a little
+  // brighter where the pointer put it (`--edge-focus`), the ring's colour where the keys did.
   // `bare`: without a box, in a strip that is the field; `bare="line"`: without a box among other
   // controls, the focus a line under the text. A name renamed in place is an `InlineInput`.
   const look = tv({
-    base: 'flex w-full min-w-0 cursor-text items-center border border-edge bg-(--field) text-fg transition-colors has-[input:focus]:border-focus has-[input:disabled]:border-line-strong has-[input:disabled]:disabled-ink',
+    base: 'flex w-full min-w-0 cursor-text items-center border border-edge bg-(--field) text-fg transition-colors has-[input:focus]:border-edge-focus keys:has-[input:focus]:border-focus has-[input:disabled]:border-line-strong has-[input:disabled]:disabled-ink',
     variants: {
       size: {
         md: 'h-8 gap-[9px] rounded-md px-[11px] text-base',
@@ -15,12 +16,12 @@
       },
       // Forced colours draw a clear border too: one of the ground's colour stays unseen.
       bare: {
-        true: 'border-transparent bg-transparent px-0 has-[input:focus]:border-transparent forced-colors:border-[Canvas]',
-        line: 'rounded-none border-transparent bg-transparent px-0 has-[input:focus]:border-transparent has-[input:focus]:border-b-focus forced-colors:border-[Canvas]',
+        true: 'border-transparent bg-transparent px-0 has-[input:focus]:border-transparent keys:has-[input:focus]:border-transparent forced-colors:border-[Canvas]',
+        line: 'rounded-none border-transparent bg-transparent px-0 has-[input:focus]:border-transparent keys:has-[input:focus]:border-transparent has-[input:focus]:border-b-edge-focus keys:has-[input:focus]:border-b-focus forced-colors:border-[Canvas]',
       },
       // The border says what is wrong; the focus is a ring around it then.
       invalid: {
-        true: 'border-error has-[input:focus]:border-error has-[input:focus]:ring-1 has-[input:focus]:ring-focus',
+        true: 'border-error has-[input:focus]:border-error keys:has-[input:focus]:border-error has-[input:focus]:ring-1 has-[input:focus]:ring-edge-focus keys:has-[input:focus]:ring-focus',
       },
     },
   });

@@ -7,7 +7,7 @@
       head: 'flex items-center',
       name: 'min-w-0 truncate',
       fold: 'flex min-h-[26px] min-w-0 items-center gap-2 rounded-sm text-left',
-      card: 'overflow-hidden rounded-md border border-line surface-card has-[textarea[data-bare]:not(:focus)]:border-edge has-[textarea[data-bare]:focus]:border-focus [&>*+*]:border-t [&>*+[data-attached]]:border-t-0',
+      card: 'overflow-hidden rounded-md border border-line surface-card has-[textarea[data-bare]:not(:focus)]:border-edge has-[textarea[data-bare]:focus]:border-edge-focus keys:has-[textarea[data-bare]:focus]:border-focus [&>*+*]:border-t [&>*+[data-attached]]:border-t-0',
     },
     variants: {
       density: {

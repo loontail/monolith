@@ -21,6 +21,7 @@ export interface Tokens {
   readonly line: string;
   readonly 'line-strong': string;
   readonly edge: string;
+  readonly 'edge-focus': string;
   readonly focus: string;
   readonly fg: string;
   readonly 'fg-nav': string;
@@ -76,10 +77,11 @@ export const TOKENS: Readonly<Record<Theme, Tokens>> = {
     'selected-side': '#363b43',
     hover: 'rgb(255 255 255 / 5%)',
     pressed: 'rgb(255 255 255 / 9%)',
-    line: '#3c4149',
-    'line-strong': '#484e56',
-    edge: '#5b626a',
-    focus: '#b0b7c0',
+    line: '#373c44',
+    'line-strong': '#40464d',
+    edge: '#4c525a',
+    'edge-focus': '#5b6169',
+    focus: '#899098',
     fg: '#e6ecf2',
     'fg-nav': '#cdd3da',
     'fg-muted': '#c6cdd5',
@@ -132,10 +134,11 @@ export const TOKENS: Readonly<Record<Theme, Tokens>> = {
     'selected-side': '#cdd3dc',
     hover: 'rgb(0 0 0 / 5%)',
     pressed: 'rgb(0 0 0 / 8%)',
-    line: '#d2d6dc',
-    'line-strong': '#c3c8ce',
-    edge: '#a4aab1',
-    focus: '#585e67',
+    line: '#d8dde3',
+    'line-strong': '#c5cbd3',
+    edge: '#b6bbc1',
+    'edge-focus': '#a5aab0',
+    focus: '#6d7279',
     fg: '#15191e',
     'fg-nav': '#2c3137',
     'fg-muted': '#3b424a',

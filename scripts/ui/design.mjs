@@ -75,7 +75,7 @@ async function forceStates(page) {
 }
 
 /**
- * Where a control at rest does not draw its edge in `--edge` (calm, about 2.2:1): the frame
+ * Where a control at rest does not draw its edge in `--edge` (calm, about 1.8:1): the frame
  * of a field, a text area or the card that is one, a select's button, a box, a ring, a switch that
  * is off. In both halves; before any state is forced.
  */

@@ -392,10 +392,13 @@ describe('the focus', () => {
       'ui/Textarea.svelte',
       'ui/Window.svelte',
     ]);
-    // The border of a focused field is the focus colour, a step over its edge, in any of the three
-    // forms; not the text colour, which stands out like a frame.
+    // The border of a focused field is a step over its edge (`edge-focus`), or the focus colour where
+    // the keys moved it, in any of the three forms; not the text colour, which stands out like a frame.
     expect(
-      hits(components, /(?:focus|focus-visible|focus-within):(?:border|ring)-(?!focus(?![\w-]))[a-z][\w-]*/g),
+      hits(
+        components,
+        /(?:focus|focus-visible|focus-within):(?:border|ring)-(?!(?:edge-)?focus(?![\w-]))[a-z][\w-]*/g,
+      ),
     ).toEqual([]);
     expect(hits(components, /:focus\]:(?:border(?:-[trblxy])?|ring)-(?:fg|primary)(?![\w-])/g)).toEqual([]);
   });
