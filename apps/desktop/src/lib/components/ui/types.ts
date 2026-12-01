@@ -1391,6 +1391,11 @@ export interface TreeRowProps extends Plain {
   status?: FileStatus | null;
   /** The name in the row's own colour: in a list of changes the letter alone says what changed. */
   plain?: boolean;
+  /**
+   * It reaches from one edge of its card to the other, as a list's row in a card does: no corners of
+   * its own (the card rounds it where it meets the card's), what ends it as far in as a list's counts.
+   */
+  flush?: boolean;
   selected?: boolean;
   /** It has the tree's focus, where that is not the document's. */
   focused?: boolean;

@@ -148,9 +148,9 @@
           name={line.name}
           status={entry ? letterOf(entry) : null}
           plain
+          flush
           selected={entry !== null && selected(entry)}
           focused={keyed && i === at}
-          class="rounded-none pr-3.5"
           onclick={(e: MouseEvent) => {
             if (e.detail <= 1) press(line, i, e);
           }}
