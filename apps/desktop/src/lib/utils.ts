@@ -5,14 +5,17 @@ import { extendTailwindMerge, type ClassNameValue, type ConfigExtension } from '
 
 /**
  * What tailwind-merge must know of our scales (styles/theme.css). Without it a named text size
- * such as `text-caption` reads as a colour and is dropped beside `text-muted`, and a surface or a
- * dot does not replace a ground. `ui/tv.ts` gives tailwind-variants the same.
+ * such as `text-caption` reads as a colour and is dropped beside `text-muted`, a surface or a dot
+ * does not replace a ground, nor `rounded-pop` a radius. `ui/tv.ts` gives tailwind-variants the
+ * same.
  */
 export const twMergeExtension = {
   extend: {
     theme: {
       text: ['caption', 'label', 'row', 'title', 'dialog', 'page', 'hero', 'display', 'code'],
       shadow: ['pop', 'window'],
+      // The T-shirt sizes are known by their form; a named radius is not.
+      radius: ['pop'],
     },
     classGroups: {
       'bg-color': [

@@ -26,6 +26,8 @@
       round: { true: 'rounded-full' },
       /** No ground while its menu is open. */
       steady: { true: '', false: '' },
+      /** Inset in a box's corner: the box's radius less the inset. */
+      corner: { '2xs': 'rounded-2xs', xs: 'rounded-xs', sm: 'rounded-sm' },
     },
     compoundVariants: [{ variant: 'ghost', steady: false, class: 'aria-expanded:bg-hover' }],
     defaultVariants: { size: 'md', variant: 'ghost', steady: false },
@@ -53,6 +55,7 @@
     active,
     steady = false,
     round = false,
+    corner,
     busy = false,
     why,
     tip = 'bottom',
@@ -74,7 +77,7 @@
   {...tooltip}
   {...rest}
   class={cn(
-    iconButton({ size, variant, active: active === true && variant === 'ghost', steady, round }),
+    iconButton({ size, variant, active: active === true && variant === 'ghost', steady, round, corner }),
     className,
   )}
 >

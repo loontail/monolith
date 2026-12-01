@@ -90,6 +90,11 @@ export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
   pill?: boolean;
   /** A ghost one keeps its look at rest while its menu is open (the browser's bar, webp). */
   steady?: boolean;
+  /**
+   * Where it stands in a corner of a rounded box: the box's radius less its inset there, so its
+   * corners follow the box's (`2xs` 3 px, `xs` 4, `sm` 6).
+   */
+  corner?: '2xs' | 'xs' | 'sm';
 }
 
 export interface SplitButtonProps extends Omit<
@@ -138,6 +143,11 @@ export interface IconButtonProps extends Omit<PressableProps, 'inset' | 'pressed
   steady?: boolean;
   /** A circle (the composer's Send and Stop). */
   round?: boolean;
+  /**
+   * Where it stands in a corner of a rounded box: the box's radius less its inset there, so its
+   * corners follow the box's (`2xs` 3 px, `xs` 4, `sm` 6).
+   */
+  corner?: '2xs' | 'xs' | 'sm';
   tip?: Side | false;
 }
 
