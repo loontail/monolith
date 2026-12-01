@@ -18,7 +18,8 @@ const KILL_WAIT: Duration = Duration::from_secs(2);
 
 /// The launcher of this system.
 pub fn launcher() -> Box<dyn Launcher> {
-    if cfg!(windows) { Box::new(JobLauncher) } else { Box::new(StdLauncher) }
+    // The job: a Job Object on Windows, the child's session on macOS (monolith-pty).
+    if cfg!(any(windows, target_os = "macos")) { Box::new(JobLauncher) } else { Box::new(StdLauncher) }
 }
 
 /// Starts git in a job of its own.
@@ -52,13 +53,16 @@ struct JobProc {
 }
 
 /// A git among `all` that none of `own` started.
+/// What the system calls a running git.
+const GIT_PROCESS: &str = if cfg!(windows) { "git.exe" } else { "git" };
+
 fn others(all: &[RunningProcess], own: &BTreeSet<u32>) -> bool {
     let parents: HashMap<u32, u32> = all.iter().map(|p| (p.pid, p.parent)).collect();
     let is_own = |pid: u32| {
         let ancestors = std::iter::successors(Some(pid), |at| parents.get(at).copied().filter(|p| *p != 0));
         ancestors.take(MAX_ANCESTORS).any(|p| own.contains(&p))
     };
-    all.iter().any(|p| p.name.eq_ignore_ascii_case("git.exe") && !is_own(p.pid))
+    all.iter().any(|p| p.name.eq_ignore_ascii_case(GIT_PROCESS) && !is_own(p.pid))
 }
 
 impl Launcher for JobLauncher {
@@ -282,12 +286,14 @@ mod tests {
     #[test]
     fn a_git_somebody_else_started_is_told_from_our_own() {
         let p = |pid: u32, parent: u32, name: &str| RunningProcess { pid, parent, name: name.into() };
+        let (git, upper) = (GIT_PROCESS, GIT_PROCESS.to_uppercase());
+        let capital = format!("G{}", &git[1..]);
         let all = [
             p(1, 0, "app.exe"),
-            p(2, 1, "git.exe"),
-            p(3, 2, "git.exe"),
+            p(2, 1, git),
+            p(3, 2, git),
             p(4, 3, "sh.exe"),
-            p(5, 4, "Git.exe"),
+            p(5, 4, &capital),
             p(6, 1, "claude.exe"),
             p(7, 6, "gitk.exe"),
             // Two that name each other.
@@ -297,7 +303,7 @@ mod tests {
         let own = BTreeSet::from([2]);
         assert!(!others(&all, &own));
         assert!(others(&all, &BTreeSet::from([3])), "the one above it is not ours");
-        for foreign in [p(10, 6, "git.exe"), p(10, 99, "GIT.EXE"), p(10, 8, "git.exe")] {
+        for foreign in [p(10, 6, git), p(10, 99, &upper), p(10, 8, git)] {
             assert!(others(&[&all[..], &[foreign]].concat(), &own));
         }
     }
