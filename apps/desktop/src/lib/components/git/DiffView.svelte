@@ -1,9 +1,9 @@
 <script lang="ts" module>
-  // The highlighter loads once, on the first diff of a known language ($lib/chat/highlight).
-  type Highlighter = typeof import('$lib/chat/highlight');
-  let loading: Promise<Highlighter> | null = null;
+  // The colours load once, with the editor's languages, on the first diff ($lib/git/diff/syntax).
+  type Syntax = typeof import('$lib/git/diff/syntax');
+  let loading: Promise<Syntax> | null = null;
   const load = () =>
-    (loading ??= import('$lib/chat/highlight').catch((e: unknown) => {
+    (loading ??= import('$lib/git/diff/syntax').catch((e: unknown) => {
       // A failed load stays plain and is tried again by the next diff.
       loading = null;
       throw e;
@@ -17,9 +17,10 @@
   // discarded from the Git tab's line strip (`tools: 'strip'`) or from a small bar over the picked lines
   // (`tools: 'bar'`, the file tab). Windowed: some 120 rows are in the page, the tints reach the end of
   // the longest line. The text is the repository's: hidden characters show as tokens. The edge between
-  // the two sides moves; the window keeps the old side's share. Unchanged lines are quiet, changed
-  // ones in their syntax colours (each side's lines read as one text, so a run that began in a line
-  // that is not shown may be coloured wrong). Only where lines can be staged are picked ones drawn:
+  // the two sides moves; the window keeps the old side's share. A file the editor has a grammar for
+  // is code in the editor's colours, every line of it (each side read as one text by that grammar,
+  // $lib/git/diff/syntax), the colours filling in as each side is read; any other text is plain, its
+  // unchanged lines quiet. Only where lines can be staged are picked ones drawn:
   // their number cells filled, the buttons counting them; a diff that is only read marks nothing.
   import { untrack } from 'svelte';
   import {
@@ -39,6 +40,7 @@
   import { gitApi, type DiffSource, type DiffWhat } from '$lib/git/api';
   import { DiffDoc, type LineOp } from '$lib/git/diff/doc.svelte';
   import { rowsOf, widthOf, type Line, type Row } from '$lib/git/diff/rows';
+  import type { DiffColours, DiffSide } from '$lib/git/diff/syntax';
   import { blockAt, editLine, nextBlock } from '$lib/git/diff/selection';
   import { failureText } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -46,7 +48,6 @@
   import { layout as windowLayout } from '$lib/stores';
   import { PANES } from '$lib/stores/layout.svelte';
   import { copyText } from '$lib/workspace/external';
-  import { languageFor } from '$lib/workspace/languages';
   import VisibleText from '../cards/VisibleText.svelte';
   import ImageDiff from './ImageDiff.svelte';
   import LineStrip from './LineStrip.svelte';
@@ -124,48 +125,50 @@
 
   const NEWLINE = String.fromCharCode(10);
 
-  /** The runs of each changed line's text, by the line; none while the highlighter loads. */
-  let syntax = $state.raw<ReadonlyMap<number, readonly DiffRun[]> | null>(null);
+  /** The module of the colours, once it is loaded. */
+  let kit = $state.raw<Syntax | null>(null);
+  void load().then(
+    (k) => (kit = k),
+    () => {
+      // Plain text: the lines are all there.
+    },
+  );
+  /** The editor's grammar of the file: its lines are code, the unchanged ones not quiet. */
+  let grammar = $derived(kit && doc.lines.length > 0 ? kit.grammarOf(source.path, doc.lines) : null);
+  /** The colours of the lines, of this file's diff; null while there are none. */
+  let colours = $state.raw<DiffColours | null>(null);
+  /** Counts the sides that were coloured: the rows drawn take their runs again. */
+  let painted = $state(0);
   $effect(() => {
     const lines = doc.lines;
-    const language = languageFor(source.path);
-    syntax = null;
-    if (!language || lines.length === 0) return;
-    let gone = false;
-    load()
-      .then((h) => {
-        if (gone) return;
-        const out: [number, readonly DiffRun[]][] = [];
-        // Each side as one text: the unchanged lines with the added, and with the removed.
-        for (const kind of ['add', 'del'] as const) {
-          const side = lines.filter((l) => l.kind === 'context' || l.kind === kind);
-          if (!side.some((l) => l.kind === kind)) continue;
-          const runs = h.highlight(language, side.map((l) => l.text).join(NEWLINE));
-          if (!runs) continue;
-          let at = 0;
-          let row: DiffRun[] = [];
-          for (const run of runs)
-            run.text.split(NEWLINE).forEach((part, i) => {
-              if (i > 0) {
-                const line = side[at];
-                if (line?.kind === kind) out.push([line.at, row]);
-                row = [];
-                at++;
-              }
-              if (part) row.push({ text: part, token: run.token });
-            });
-          const last = side[at];
-          if (last?.kind === kind) out.push([last.at, row]);
-        }
-        syntax = new Map(out);
+    const path = source.path;
+    const [k, g] = [kit, grammar];
+    if (untrack(() => colours)?.path !== path) colours = null;
+    if (!k || !g || lines.length === 0) return;
+    const job = { stopped: false };
+    void k
+      .parserOf(g)
+      .then((parser) => {
+        if (!parser || job.stopped) return;
+        const next = new k.DiffColours(path, lines, g);
+        // The rows keep the colours they have until a side of the new reading is coloured.
+        return next.parse(parser, job, () => {
+          colours = next;
+          painted++;
+        });
       })
       .catch(() => {
         // Plain text: the lines are all there.
       });
     return () => {
-      gone = true;
+      job.stopped = true;
     };
   });
+  /** A line's runs on a side, where the file is coloured. */
+  function runsOf(line: Line, side: DiffSide = 'new'): readonly DiffRun[] | null {
+    void painted;
+    return colours?.runs(line, side) ?? null;
+  }
 
   // ---- Geometry ----
 
@@ -738,7 +741,8 @@
                       row={rowLine(row.line)}
                       selected={stages && doc.picked.has(row.line.at)}
                       current={marked(row.line)}
-                      runs={syntax?.get(row.line.at)}
+                      runs={runsOf(row.line)}
+                      code={grammar !== null}
                       {text}
                     />
                   {:else if row.kind === 'pair'}
@@ -762,7 +766,8 @@
                                 gutter={name}
                                 selected={stages && doc.picked.has(line.at)}
                                 current={marked(line)}
-                                runs={syntax?.get(line.at)}
+                                runs={runsOf(line, name)}
+                                code={grammar !== null}
                                 {text}
                               />
                             </div>

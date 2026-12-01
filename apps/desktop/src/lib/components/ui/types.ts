@@ -1607,8 +1607,13 @@ export interface DiffRowProps {
   selected?: boolean;
   /** What an action of the view applies to (`aria-current`); it is not drawn. */
   current?: boolean;
-  /** A changed line's text in its syntax colours; without them it is plain. */
+  /** The line's text in its syntax colours; without them it is plain. */
   runs?: readonly DiffRun[] | null;
+  /**
+   * The line is code (its file has a grammar): unchanged, it is in the text's colour as in the editor,
+   * not quiet, also before its colours come.
+   */
+  code?: boolean;
   /** Renders the text of a line (hidden characters shown). */
   text?: Snippet<[string]>;
   onunfold?: () => void;

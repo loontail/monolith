@@ -420,15 +420,75 @@ export const scenes = {
     await pause(page, 300);
   }),
 
-  // A diff of 20 000 lines (6.18): rows in the page, scrolling, tints as wide as the longest line.
+  // Code in the editor's colours, every line of it: a comment and a string that go on over the next
+  // line are coloured there too, as in the editor; unified, then split; in Black and in Fog.
+  ...Object.fromEntries(
+    [
+      ['', ''],
+      ['-light', 'theme:light'],
+    ].map(([suffix, look]) => [
+      `git-diff-code${suffix}`,
+      tab(['git-diff-code', look].filter(Boolean).join(','), async (page, { shot }) => {
+        await open(page, 'tab', 'session.rs');
+        const diff = page.locator('[data-git-diff]');
+        await diff.locator('.syn-keyword').first().waitFor({ timeout: 10_000 });
+        const coloured = async (token, text) =>
+          (await diff.locator(`.${token}`, { hasText: text }).count()) > 0;
+        for (const [token, text] of [
+          ['syn-comment', 'wider or taller ones are clamped'],
+          ['syn-string', 'to the limits above'],
+          ['syn-comment', 'A console of the runtime'],
+          ['syn-keyword', 'u16'],
+          ['syn-number', '1000'],
+          // A comment on a tint is muted: its own colour is too faint there.
+          ['text-muted', 'Zero would hang the console'],
+        ])
+          if (!(await coloured(token, text))) throw new Error(`“${text}” is not ${token}`);
+        // An unchanged line of code is in the text's colour, not quiet.
+        const line = diff.locator('[data-diff="context"]', { hasText: 'pub struct Session' });
+        same('an unchanged line', await line.evaluate((el) => el.classList.contains('text-fg')), true);
+        await page.mouse.move(800, 700);
+        await pause(page, 300);
+        await shot('unified');
+        await page.locator('[data-git-layout]').getByText('Split', { exact: true }).click();
+        await diff.locator('[data-diff-half="old"] .syn-keyword').first().waitFor({ timeout: 10_000 });
+        await page.mouse.move(800, 700);
+        await pause(page, 300);
+      }),
+    ]),
+  ),
+
+  // A diff of 20 000 lines (6.18): rows in the page, scrolling, tints as wide as the longest line; its
+  // colours come while the frames go on (the sides are read a slice at a time), and scrolling
+  // through coloured lines is as quick.
   'git-diff-perf': tab('git-diff-big', async (page, { out }) => {
     const { writeFileSync } = await import('node:fs');
-    await open(page, 'tab', 'session.rs');
-    await page.waitForFunction(
-      () => Number(document.querySelector('[data-git-diff-rows]')?.dataset.gitDiffRows) >= 20_000,
-      undefined,
-      { timeout: 15_000 },
+    // From the click on: the frames, the moment the rows are there and the one their colours are.
+    await page.evaluate(() => {
+      const watch = { frames: [], rows: null, coloured: null, start: performance.now() };
+      window.__diffWatch = watch;
+      let last = watch.start;
+      const tick = () => {
+        const now = performance.now();
+        const box = document.querySelector('[data-git-diff] [role="listbox"]');
+        if (watch.rows !== null) watch.frames.push(now - last);
+        last = now;
+        if (watch.rows === null && Number(box?.dataset.gitDiffRows) >= 20_000) watch.rows = now - watch.start;
+        if (box?.querySelector('.syn-keyword')) watch.coloured = now - watch.start;
+        else if (now - watch.start < 15_000) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await fileRow(page, 'tab', 'session.rs').locator('button').first().click();
+    await page.waitForFunction(() => window.__diffWatch.coloured !== null, undefined, { timeout: 15_000 });
+    const watch = await page.evaluate(() => window.__diffWatch);
+    const longest = Math.max(0, ...watch.frames);
+    const rows = watch.rows ?? watch.coloured;
+    console.log(
+      `ui-snapshot: git-diff-perf: rows in ${rows.toFixed(0)} ms, colours ${(watch.coloured - rows).toFixed(0)} ms later, the longest frame meanwhile ${longest.toFixed(1)} ms`,
     );
+    // While the sides are read every frame is short.
+    if (longest > 50) throw new Error(`a frame of ${longest} ms while the colours came`);
     const result = await page.evaluate(async () => {
       const frame = () => new Promise((done) => requestAnimationFrame(done));
       const box = document.querySelector('[data-git-diff] [role="listbox"]');

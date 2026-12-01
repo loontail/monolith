@@ -237,6 +237,25 @@ describe('a diff', () => {
     expect(text(show(DiffRow, { row: add, runs }))).toBe('12 + Added let x = 1;');
   });
 
+  it('draws an unchanged line of code as the editor does: the text’s colour, its tokens coloured', () => {
+    // Before its colours come it is already in the text's colour: they fill in, nothing else moves.
+    expect(classes(show(DiffRow, { row: same, code: true }))).toContain('text-fg');
+    expect(classes(show(DiffRow, { row: same, code: true }))).not.toContain('text-faint');
+    const runs = [
+      { text: 'fn', token: 'keyword' },
+      { text: ' main() { ', token: null },
+      { text: '// go', token: 'comment' },
+    ];
+    const row = { ...same, text: 'fn main() { // go' };
+    const html = show(DiffRow, { row, runs, code: true });
+    expect(html).toContain('<span class="syn-keyword">fn</span>');
+    // A comment has its own colour on the ground, and is muted on a tint, where that is too faint.
+    expect(html).toContain('<span class="syn-comment">// go</span>');
+    expect(show(DiffRow, { row: { ...add, text: row.text }, runs })).toContain(
+      '<span class="text-muted">// go</span>',
+    );
+  });
+
   it('has faint numbers, muted on its tints where faint does not read (2.3)', () => {
     const number = (html: string) => classes(html, 'data-diff-number');
     expect(number(show(DiffRow, { row: same }))).toContain('text-faint');

@@ -64,6 +64,44 @@ const SESSION = (): FileModel => ({
   ],
 });
 
+/**
+ * The change of session.rs as code of every kind (`git-diff-code`): a doc comment, a comment and a
+ * string over two lines each, numbers, primitive types, a comment and strings added.
+ */
+const CODE = (): FileModel => ({
+  start: 1,
+  untracked: false,
+  items: [
+    ctx('/// A console of the runtime, and the size it was last given.'),
+    ctx('pub struct Session {'),
+    ctx('    pty: Pty,'),
+    del('    ring: Ring,'),
+    add('    ring: Ring<u8>,'),
+    add('    last_size: AtomicU32,'),
+    ctx('}'),
+    ctx(''),
+    ctx('/* The limits a console is held to:'),
+    ctx('   wider or taller ones are clamped, never refused. */'),
+    del('const MAX_COLS: u16 = 500;'),
+    add('const MAX_COLS: u16 = 1000;'),
+    ctx('const MAX_ROWS: u16 = 500;'),
+    ctx('const HELP: &str = "resize: the size is clamped'),
+    ctx('to the limits above";'),
+    ctx(''),
+    ctx('pub fn size_for(cols: u16, rows: u16) -> (u16, u16) {'),
+    del('    (cols, rows)'),
+    add('    // Zero would hang the console: one at least.'),
+    add('    (cols.clamp(1, MAX_COLS), rows.clamp(1, MAX_ROWS))'),
+    ctx('}'),
+    ctx(''),
+    ctx('#[test]'),
+    ctx('fn clamps() {'),
+    del('    assert_eq!(size_for(2000, 3), (500, 3), "too wide");'),
+    add('    assert_eq!(size_for(2000, 0), (1000, 1), "too wide, and no rows");'),
+    ctx('}'),
+  ],
+});
+
 /** A whole file with two changes far apart: its unchanged runs fold. */
 const LIB_RS = (): FileModel => {
   const items: Item[] = [];
@@ -294,9 +332,11 @@ export class MockFiles {
   /** How often a conflict's file was written: its version. */
   readonly #writes = new Map<string, number>();
   readonly #big: boolean;
+  readonly #code: boolean;
 
   constructor(flags: ReadonlySet<string>) {
     this.#big = flags.has('git-diff-big');
+    this.#code = flags.has('git-diff-code');
   }
 
   #model(repo: string, path: string): FileModel | null {
@@ -309,7 +349,9 @@ export class MockFiles {
           : path.endsWith('session.rs')
             ? this.#big
               ? BIG
-              : SESSION
+              : this.#code
+                ? CODE
+                : SESSION
             : path === 'crates/pty/src/lib.rs'
               ? LIB_RS
               : path === 'crates/runtime/tests/resize.rs'

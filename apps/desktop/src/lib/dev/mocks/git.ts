@@ -2280,6 +2280,7 @@ export const git: MockArea = {
     'git-diff-states': 'a changed picture, a binary file and a submodule among the changes',
     'git-refs-many': '150 branches, 300 remote branches and 400 tags',
     'git-diff-big': 'the change of session.rs is 20 000 lines long',
+    'git-diff-code': 'the change of session.rs is code of every kind, a comment and a string over two lines',
     'git-merge-agent':
       'the merge of the usage ring is an agent’s: “Merge branch …: what it brought”, of a branch gone since',
     'git-identity-own': 'the repository commits as Git says, as nobody of the Git profiles',
