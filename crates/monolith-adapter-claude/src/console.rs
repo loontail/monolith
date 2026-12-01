@@ -19,8 +19,12 @@ pub enum ConptyPreference {
 }
 
 impl ConptyPreference {
-    /// The shipped layout next to the running executable (monolith-pty README).
+    /// The shipped layout next to the running executable (monolith-pty README). Off Windows
+    /// nothing is bundled: the system's own pseudo-terminal is the only host.
     pub fn beside_current_exe() -> ConptyPreference {
+        if !cfg!(windows) {
+            return ConptyPreference::Inbox;
+        }
         match ConptySource::beside_current_exe() {
             Ok(ConptySource::Bundled(dll)) => ConptyPreference::Bundled(dll),
             _ => ConptyPreference::Inbox,
@@ -48,14 +52,17 @@ pub fn bundled_files_present(dll: &Path) -> bool {
 }
 
 /// Spawns `config` (its `conpty` field is set here) with a sink from `make_sink`; a failed
-/// bundled attempt drops its sink and the inbox attempt gets a fresh one.
+/// bundled attempt drops its sink and the inbox attempt gets a fresh one. Off Windows there is
+/// no bundled host to prefer, so nothing falls back: the system's pseudo-terminal hosts it.
 pub fn spawn(
     mut config: PtyConfig,
     preference: &ConptyPreference,
     make_sink: &dyn Fn() -> EventSink,
 ) -> Result<(PtySession, ConsoleInfo), PtyError> {
     let mut fallback_reason = None;
-    if let ConptyPreference::Bundled(dll) = preference {
+    if cfg!(windows)
+        && let ConptyPreference::Bundled(dll) = preference
+    {
         if bundled_files_present(dll) {
             config.conpty = ConptySource::Bundled(dll.clone());
             match PtySession::spawn(config.clone(), make_sink()) {
