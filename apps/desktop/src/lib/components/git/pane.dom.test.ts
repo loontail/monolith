@@ -390,6 +390,26 @@ describe('what is in progress and its conflicts', () => {
     await click('[data-git-commit]');
     expect(ops).toEqual([{ op: 'proceed' }]);
   });
+
+  it('says so where the button pushes the merge’s commit after it; Continue pushes nothing', async () => {
+    const resolved = { ...merging, ...ORIGIN, files: [change('src/a.rs', { group: 'staged' })], marked: [] };
+    let repo = await pane('tab', resolved);
+    repo.pushes = true;
+    repo.draft = "Merge branch 'feature/x'";
+    await settle();
+    expect(commitText()).toBe('Commit, merge and push');
+    await click('[data-git-commit]');
+    expect(ops.map((o) => o.op)).toEqual(['commit', 'push']);
+    await cleanup();
+    repo = await pane('tab', {
+      ...resolved,
+      op: { kind: 'revert', subject: 'Add y', remaining: 1, id: 'd'.repeat(40) },
+      pendingMessage: 'Revert "Add y"',
+    });
+    repo.pushes = true;
+    await settle();
+    expect(commitText()).toBe('Continue revert');
+  });
 });
 
 describe('the commit (2.1)', () => {

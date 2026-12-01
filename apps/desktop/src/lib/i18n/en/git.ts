@@ -72,6 +72,8 @@ export const git = area(['git.'], {
   'git.commit.conflicts': 'Conflicts are left',
   'git.commit.resolveFirst': 'Resolve the conflicts first',
   'git.commit.merge': 'Commit and merge',
+  'git.commit.mergePush': 'Commit, merge and push',
+  'git.commit.mergePublish': 'Commit, merge and publish',
   'git.commit.continue.rebase': 'Continue rebase',
   'git.commit.continue.cherryPick': 'Continue cherry-pick',
   'git.commit.continue.revert': 'Continue revert',

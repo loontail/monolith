@@ -4,7 +4,8 @@
   // switches Skip hooks and Amend for the next commit; only the button or Ctrl+Enter runs it. The
   // draft is the checkout's, so the panel and the Git tab have the same. While something is in
   // progress the button finishes it once no conflict is left: a merge's commit ("Commit and merge",
-  // its message git's), Continue of a rebase, a pick or a revert (the message git's own).
+  // its message git's; "Commit, merge and push" where the button pushes), Continue of a rebase, a
+  // pick or a revert (the message git's own).
   import { Button, CardList, Menu, SplitButton, Textarea } from '$lib/components/ui';
   import {
     ArrowUpFromLine,
@@ -70,7 +71,9 @@
     if (repo.sending === 'push') return t('git.commit.pushing');
     if (repo.sending === 'commit') return t('git.commit.running', { what: t('git.run.commit') });
     if (repo.sent) return doneText(repo.sent.op, repo.sent.before);
-    if (finishes) return finishes;
+    // A merge's commit that the button pushes after it says so too.
+    if (finishes && (proceeds || !repo.pushes)) return finishes;
+    if (finishes) return remotes ? t('git.commit.mergePush') : t('git.commit.mergePublish');
     if (!repo.pushes) return repo.amend ? t('git.commit.amend') : t('git.commit.label');
     if (remotes) return repo.amend ? t('git.commit.amendPush') : t('git.commit.commitPush');
     return repo.amend ? t('git.commit.amendPublish') : t('git.commit.commitPublish');
