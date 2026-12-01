@@ -19,13 +19,11 @@ import type {
   MessageAttachment,
   StructuredResult,
   TaskEndStatus,
-  Todo,
   TokenUsage,
   ToolKind,
   ToolResult,
   TurnOrigin,
 } from './events';
-import { todosOf } from './events';
 import { ChatTokens, type AgentStand } from '$lib/usage/chatTokens.svelte';
 import type { ModelUsage } from '$lib/usage/tokens';
 import { goalAfter } from './lifecycle';
@@ -488,8 +486,6 @@ const EMPTY_USAGE: UsageTotals = {
 export class ChatTimeline {
   /** The top-level items, in order (a new array on every structure change). */
   items = $state.raw<ChatItem[]>([]);
-  /** The latest todo list (TodoWrite). */
-  todos = $state.raw<Todo[]>([]);
   usage = $state.raw<UsageTotals>(EMPTY_USAGE);
   /** What the conversation used, by model, the running turn and its agents included. */
   readonly tokens = new ChatTokens();
@@ -538,9 +534,6 @@ export class ChatTimeline {
   turnOpen = $state(false);
   /** The CLI compacts the context now. */
   compacting = $state(false);
-  /** The turn the checklist last changed in, and how many turns ended. */
-  #todosTurn = $state(-2);
-  #ended = $state(0);
   /**
    * Messages sent while a turn ran: shown after the conversation until that turn ends, so
    * the turn's own text keeps streaming above them.
@@ -761,16 +754,6 @@ export class ChatTimeline {
     if (this.#lastMove) this.#lastMove.undoable = false;
   }
 
-  #setTodos(todos: Todo[]): void {
-    this.todos = todos;
-    this.#todosTurn = this.#turns;
-  }
-
-  /** The checklist moved in the turn that runs or the one before it. */
-  get todosMoved(): boolean {
-    return this.#todosTurn >= this.#ended - 1;
-  }
-
   /** What ends the turn that runs, at its place in the conversation (or before `before`). */
   #end(item: TurnEndItem, before?: ChatItem): void {
     item.turn = this.#turns;
@@ -787,7 +770,6 @@ export class ChatTimeline {
   #endTurn(reported = false): void {
     // A turn the CLI started itself opens without a user message: its report counts it.
     if (reported || this.turnOpen) this.#turns += 1;
-    this.#ended = this.#turns;
     this.output.reset();
     this.turnOpen = false;
     this.#cliTurn = false;
@@ -1047,10 +1029,6 @@ export class ChatTimeline {
           const text = planOf(e.input);
           if (text) this.#plan({ text, ts: e.ts, toolUseId: e.toolUseId, requestId: null });
         }
-        if (e.kind === 'todo') {
-          const todos = todosOf((e.input as Record<string, Value> | null)?.todos);
-          if (todos.length > 0) this.#setTodos(todos);
-        }
         break;
       }
       case 'toolFinished': {
@@ -1133,9 +1111,6 @@ export class ChatTimeline {
         this.#settleWithin(sub, e.status === 'completed' ? 'done' : 'failed', e.ts);
         break;
       }
-      case 'todos':
-        this.#setTodos(e.todos);
-        break;
       case 'cardOpened': {
         const key = `card:${e.request.id}`;
         if (!this.#byKey.has(key)) this.#append(null, new CardItem(e.request.id, e.ts));
@@ -1202,7 +1177,6 @@ export class ChatTimeline {
           this.#totals(e.modelUsage, true);
           this.#lastStep = e.ts;
           this.#turns += 1;
-          this.#ended = this.#turns;
           this.output.reset();
           break;
         }

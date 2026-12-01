@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Value } from '$lib/ipc/client';
 import type { SessionEvent } from '$lib/runtime/types';
-import { chatEvent, chatStateOf, kindName, storedStatus, type ChatEvent } from './events';
+import { chatEvent, chatStateOf, kindName, storedStatus, todosOf, type ChatEvent } from './events';
 import { MarkdownStream } from './markdownStream';
 import { ChatTimeline, SubagentItem, TextItem, ThinkingItem, ToolItem } from './timeline.svelte';
 import { outputText, relativePath, resultFileCount, toolView } from './tools';
@@ -146,21 +146,17 @@ describe('event adapter', () => {
       ),
     ).toMatchObject({ type: 'toolFinished', result: { text: 'ok', truncated: true, bytes: 70000 } });
     expect(
-      chatEvent(
-        ev('taskListChanged', {
-          todos: [
-            { content: 'A', activeForm: 'Doing A', status: 'in_progress' },
-            { content: '', status: 'pending' },
-            { content: 'B', status: 'weird' },
-          ],
-        }),
-      ),
-    ).toMatchObject({
-      todos: [
+      todosOf([
         { content: 'A', activeForm: 'Doing A', status: 'in_progress' },
-        { content: 'B', activeForm: 'B', status: 'pending' },
-      ],
-    });
+        { content: '', status: 'pending' },
+        { content: 'B', status: 'weird' },
+        { id: ' 7 ', content: 'C', activeForm: 'Doing C', status: 'completed' },
+      ]),
+    ).toEqual([
+      { id: null, content: 'A', activeForm: 'Doing A', status: 'in_progress' },
+      { id: null, content: 'B', activeForm: 'B', status: 'pending' },
+      { id: '7', content: 'C', activeForm: 'Doing C', status: 'completed' },
+    ]);
     expect(
       chatEvent(ev('turnCompleted', { durationMs: 1200, costUsd: 0.02, usage: { input: 10, output: 5 } })),
     ).toMatchObject({ usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0 }, costUsd: 0.02 });
@@ -426,23 +422,6 @@ describe('ChatTimeline', () => {
       kind: 'failed',
       failure: { cause: 'maxTurns', subtype: 'error_max_turns', message: 'Reached the turn limit' },
     });
-  });
-
-  it('takes todos from the task list and from TodoWrite input', () => {
-    const { timeline } = manual();
-    timeline.apply(
-      events(
-        ev('toolCallStarted', {
-          toolUseId: 'td',
-          name: 'TodoWrite',
-          kind: 'todo',
-          input: { todos: [{ content: 'A', activeForm: 'Doing A', status: 'in_progress' }] },
-        }),
-      ),
-    );
-    expect(timeline.todos).toHaveLength(1);
-    timeline.apply(events(ev('taskListChanged', { todos: [{ content: 'B', status: 'completed' }] })));
-    expect(timeline.todos).toEqual([{ id: null, content: 'B', activeForm: 'B', status: 'completed' }]);
   });
 
   it('places cards where they opened, once', () => {

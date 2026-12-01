@@ -38,7 +38,7 @@
   import { effortGap } from '$lib/chat/usage';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { EffectiveSettings, Effort, ModelInfo } from '$lib/runtime/types';
-  import { besideField, composerWidth, NARROW } from './width';
+  import { composerWidth, NARROW } from './width';
 
   let {
     catalog,
@@ -103,13 +103,6 @@
   } = $props();
 
   const t = i18n.t;
-  /**
-   * The menu opens over the composer's field or under the plate, at the plate's left: whichever side
-   * it takes where the other has no room, it leaves the field clear.
-   */
-  const beside = besideField();
-  let plate = $state<HTMLButtonElement | null>(null);
-  let over = $derived(beside(plate));
   let open = $state(false);
 
   /** The models, without the catalog's "default" row: the model it stands for says "Default". */
@@ -285,7 +278,6 @@
           <Plate
             {...props}
             {...tipProps}
-            bind:ref={plate}
             bind:cut
             chevron
             detail={details}
@@ -302,9 +294,9 @@
       </Tip>
     {/snippet}
   </Menu.Trigger>
+  <!-- At its plate: over it, or under it where that has no room, at the plate's left. -->
   <Menu.Content
     width={under ? 390 : 300}
-    {over}
     side="top"
     offset={6}
     align="start"

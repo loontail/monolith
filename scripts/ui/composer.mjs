@@ -1,8 +1,8 @@
 // Scenes of the composer, its menus and lists, the dock, and New chat: the reference's New chat and
 // the composer of its chats, the field and the row of plates under it, each picker and its states
 // (the effort and Ultracode under the models, in the one menu of the model plate), the `/` and `@`
-// lists with and without matches, files, the queue, the checklist, the context figure and its tooltip,
-// Stop and "Stop now", the notices and the bars, narrow places.
+// lists with and without matches, files, the queue, the context figure and its tooltip, Stop and
+// "Stop now", the notices and the bars, narrow places.
 
 import {
   attachImage,
@@ -26,16 +26,16 @@ import { checkComposer } from './sizes.mjs';
 /** Send and Stop are round: the radius is capped at half the height and the pixel of tolerance. */
 const SEND = { send: { w: 32, h: 32, radius: 17 } };
 /**
- * New chat (24.2 A): one card as wide as a chat's composer in the page's optical centre, 190 high
- * while empty: its head (the project's and the branch's plates, the account across) over a line,
- * the task, and at its foot the row of plates and Send (a hidden chat's composer is on the page too).
+ * New chat (24.2 A): one card as wide as a chat's composer in the page's optical centre, 146 high
+ * while empty: the task, and at its foot the row of plates and Send (a hidden chat's composer is on
+ * the page too). The header says where it starts, "New chat in" the project and the branch's plate,
+ * and the account at its right.
  */
 const IN_NEW = '[data-new-chat]';
 const NEW = {
-  'the New chat field': { at: `${IN_NEW} [data-measure="composer-field"]`, w: 700, h: 190, radius: 14 },
-  'the New chat composer': { at: `${IN_NEW} [data-measure="composer"]`, w: 700, h: 190 },
+  'the New chat field': { at: `${IN_NEW} [data-measure="composer-field"]`, w: 700, h: 146, radius: 14 },
+  'the New chat composer': { at: `${IN_NEW} [data-measure="composer"]`, w: 700, h: 146 },
   'the New chat Send': { at: `${IN_NEW} [data-send]`, w: 32, h: 32, radius: 17 },
-  'project-plate': { h: 26, text: true },
   'start-plate': { h: 26, text: true },
   'the model plate': { at: `${IN_NEW} [data-chip="model"]`, w: 146.8, h: 28, radius: 8, text: true },
   'the mode plate': { at: `${IN_NEW} [data-chip="mode"]`, w: 84.8, h: 28, radius: 8, text: true },
@@ -52,7 +52,7 @@ const FIRST_LINE = `${FIRST_MESSAGE.slice(0, 80)}…`;
 const done = (flags = '') => `ref,open:done${flags ? `,${flags}` : ''}`;
 const working = (flags = '') => `ref,open:working${flags ? `,${flags}` : ''}`;
 
-/** Opens a plate's menu by the start of its name ("Model", "Permission mode", "Project"). */
+/** Opens a plate's menu by the start of its name ("Model", "Permission mode", "Starts in"). */
 const openChip = async (page, name) => {
   await page.getByRole('button', { name: new RegExp(`^${name}:`) }).click();
   await pause(page, 400);
@@ -115,38 +115,49 @@ const narrowRow = (page) =>
     };
   });
 
-/** Where the open menu, the line under its switch, the model plate and the composer's field stand. */
-const menuBoxes = (page, within) =>
-  page.evaluate((scope) => {
-    const box = (el) => {
-      const r = el?.getBoundingClientRect();
-      return r ? { top: r.top, bottom: r.bottom } : { top: NaN, bottom: NaN };
-    };
-    const root = scope ? document.querySelector(scope) : document;
-    const plate = [...(root?.querySelectorAll('[data-chip="model"]') ?? [])].find((el) => el.offsetParent);
-    // New chat's card holds its row; a chat's field stands over it.
-    const field =
-      plate?.closest('[data-composer]') ??
-      plate?.closest('[data-composer-row]')?.parentElement?.querySelector('[data-composer]');
-    return {
-      menu: box(document.querySelector('[role="menu"][data-state="open"]')),
-      hint: box(document.querySelector('[role="menu"][data-state="open"] [data-segments-hint]')),
-      ultracode: box(document.querySelector('[role="menu"][data-state="open"] [role="menuitemcheckbox"]')),
-      plate: box(plate),
-      field: box(field),
-    };
-  }, within);
+/** Where the open menu, the line under its switch, Ultracode and the plate (`model`, `mode`) stand. */
+const menuBoxes = (page, within, chip = 'model') =>
+  page.evaluate(
+    ([scope, name]) => {
+      const box = (el) => {
+        const r = el?.getBoundingClientRect();
+        return r ? { top: r.top, bottom: r.bottom, left: r.left } : { top: NaN, bottom: NaN, left: NaN };
+      };
+      const root = scope ? document.querySelector(scope) : document;
+      const plate = [...(root?.querySelectorAll(`[data-chip="${name}"]`) ?? [])].find((el) => el.offsetParent);
+      return {
+        menu: box(document.querySelector('[role="menu"][data-state="open"]')),
+        hint: box(document.querySelector('[role="menu"][data-state="open"] [data-segments-hint]')),
+        ultracode: box(document.querySelector('[role="menu"][data-state="open"] [role="menuitemcheckbox"]')),
+        plate: box(plate),
+      };
+    },
+    [within, chip],
+  );
+
+/**
+ * Where a plate's menu stands: `over` or `under` its plate, 6 px from it, its left at the plate's;
+ * else how far it is from there.
+ */
+const besidePlate = ({ menu, plate }) => {
+  const near = (a, b) => Math.abs(a - b) <= 1.5;
+  if (!near(menu.left, plate.left)) return `left ${Math.round(menu.left - plate.left)} px off`;
+  if (near(plate.top - menu.bottom, 6)) return 'over';
+  if (near(menu.top - plate.bottom, 6)) return 'under';
+  return `${Math.round(plate.top - menu.bottom)} px over it`;
+};
 
 export const scenes = {
   ...ref('new', { sizes: NEW }),
   ...ref('work', { sizes: WORKING }),
   ...ref('limit', { sizes: CHAT }),
 
-  // The pickers: upwards, over the field, in a chat and in New chat, whose composer is where a chat's
-  // is. The model plate has the effort and Ultracode under the models, one line each: the line under
-  // the switch says what the level under the pointer does. The modes have their signs.
+  // The pickers, each at its plate: over it, its left at the plate's, in a chat and in New chat. The
+  // model plate has the effort and Ultracode under the models, one line each: the line under the
+  // switch says what the level under the pointer does. The modes have their signs.
   'composer-model-menu': checked('composer-model-menu', done(), async (page) => {
     await openChip(page, 'Model');
+    same('the menu', besidePlate(await menuBoxes(page, '')), 'over');
     const menu = page.locator('[role="menu"][data-state="open"]');
     same('the width of the menu', Math.round((await menu.boundingBox())?.width ?? 0), 390);
     const heights = await menu
@@ -157,6 +168,7 @@ export const scenes = {
   }),
   'composer-mode-menu': checked('composer-mode-menu', done(), async (page) => {
     await openChip(page, 'Permission mode');
+    same('the menu', besidePlate(await menuBoxes(page, '', 'mode')), 'over');
     const signs = await page
       .locator('[role="menu"][data-state="open"] [role="menuitemradio"]')
       .evaluateAll((rows) => rows.map((r) => r.querySelector('svg') !== null));
@@ -226,16 +238,18 @@ export const scenes = {
     await pause(page, 300);
     same('the keys are at', await litLevel(page, rest), { name: 'Medium', lit: true, ring: false });
   }),
-  // The window at its smallest: the models scroll, the switch and its line stay in the menu.
+  // The window at its smallest: the models scroll, the switch and its line stay in the menu, which
+  // stays at its plate.
   'composer-model-menu-min': checked('composer-model-menu-min', done(), async (page, tools) => {
     await tools.resize(900, 560);
     await pause(page, 600);
     await openChip(page, 'Model');
     await pause(page, 300);
-    const { menu, hint, ultracode, field } = await menuBoxes(page, '');
+    const boxes = await menuBoxes(page, '');
+    const { menu, hint, ultracode } = boxes;
     same('the line under the switch is in the menu', hint.bottom <= menu.bottom + 0.5, true);
     same('Ultracode is in the menu', ultracode.bottom <= menu.bottom + 0.5, true);
-    same('the menu is over the field', menu.bottom <= field.top, true);
+    same('the menu', besidePlate(boxes), 'over');
   }),
   // Picked on, then a model without it: the plate does not name it, and in the menu its switch holds
   // a dot and says why; a click there takes the pick back.
@@ -341,31 +355,24 @@ export const scenes = {
     await pickChip(page, 'Model', /^Fable/);
     await pause(page, 500);
   }),
-  // Under the plate in the card, mid-page: where the window leaves it less room than its rows take,
-  // the list ends at a row's foot over Add project (the rest scroll); no row is cut.
-  'new-project-menu': checked('new-project-menu', NEW_CHAT, async (page) => {
-    await openChip(page, 'Project');
-    const cut = await page.evaluate(() => {
-      const list = document.querySelector('[data-overlay="popover"] [role="listbox"]');
-      if (!list) return ['no list'];
-      const adds = [...list.querySelectorAll('[data-pick-add]')];
-      const end =
-        list.getBoundingClientRect().bottom - adds.reduce((sum, a) => sum + a.getBoundingClientRect().height, 0);
-      return [...list.querySelectorAll('[data-pick-row]:not([data-pick-add])')]
-        .filter((row) => {
-          const box = row.getBoundingClientRect();
-          return box.top < end - 0.5 && box.bottom > end + 0.5;
-        })
-        .map((row) => row.textContent?.trim());
-    });
-    same('rows cut at the list’s end', cut, []);
+  // The project is named, not picked here (the side bar switches it): where in it the chat starts is
+  // the branch plate's list, its folder and New worktree, no projects.
+  'new-start-menu': checked('new-start-menu', NEW_CHAT, async (page) => {
+    same('a project plate', await page.locator(`${IN_NEW} [data-chip="project"]`).count(), 0);
+    same('the project', (await page.locator(`${IN_NEW} [data-new-chat-project]`).textContent())?.trim(), 'atlas');
+    await openChip(page, 'Starts in');
+    same(
+      'the places',
+      await page
+        .locator('[data-overlay="popover"] [role="option"]')
+        .evaluateAll((all) => all.map((o) => o.dataset.value)),
+      ['project.folder', 'project.newWorktree'],
+    );
   }),
-  'new-start-menu': mock(NEW_CHAT, (page) => openChip(page, 'Starts in')),
-  // Downwards under the plate, or where that has no room over the field: never on it.
+  // In the card mid-page the menus open at their plates too, never at the top of the card.
   'new-model-menu': checked('new-model-menu', NEW_CHAT, async (page) => {
     await openChip(page, 'Model');
-    const { menu, plate, field } = await menuBoxes(page, IN_NEW);
-    same('the field is clear', menu.top >= plate.bottom || menu.bottom <= field.top, true);
+    same('the menu', besidePlate(await menuBoxes(page, IN_NEW)), 'over');
   }),
   // An account no chat of which named its catalog (just linked): the menu's open asks its CLI, the
   // menu loads, then lists the models.
@@ -380,7 +387,19 @@ export const scenes = {
     const rows = await page.locator('[role="menu"][data-state="open"] [role="menuitemradio"]').count();
     same('the models', rows > 2, true);
   }),
-  'new-mode-menu': mock(NEW_CHAT, (page) => openChip(page, 'Permission mode')),
+  'new-mode-menu': checked('new-mode-menu', NEW_CHAT, async (page) => {
+    await openChip(page, 'Permission mode');
+    same('the menu', besidePlate(await menuBoxes(page, IN_NEW, 'mode')), 'over');
+  }),
+  // The window at its smallest: the model menu, taller than the room over its plate, stays at it,
+  // over it or under it, its models scrolling.
+  'new-model-menu-min': checked('new-model-menu-min', NEW_CHAT, async (page, tools) => {
+    await tools.resize(900, 560);
+    await pause(page, 600);
+    await openChip(page, 'Model');
+    const side = besidePlate(await menuBoxes(page, IN_NEW));
+    same('the menu is at its plate', side === 'over' || side === 'under' ? 'at it' : side, 'at it');
+  }),
   'new-ultracode': checked('new-ultracode', NEW_CHAT, async (page) => {
     await toggleUltracode(page, IN_NEW);
     await pause(page, 400);
@@ -473,7 +492,7 @@ export const scenes = {
   }),
   // With a worktree picked, `@` lists the folder its chat will run in.
   'new-worktree-mention': mock('worktree', async (page) => {
-    await openChip(page, 'Project');
+    await openChip(page, 'Starts in');
     await page.getByRole('option', { name: /cedar-3f2/u }).click();
     await pause(page, 400);
     await homeBox(page).click();
@@ -515,7 +534,7 @@ export const scenes = {
     await pause(page, 300);
   }),
 
-  // The dock: the queue, Edit, the checklist, the context figure.
+  // The dock: the queue, Edit, the context figure.
   'dock-queue': mock(working('chat-queue'), (page) => pause(page, 900)),
   // A turn runs, a message waits, the context runs low and Ultracode is on: as 11 C draws it.
   'dock-queue-busy': checked('dock-queue-busy', working('chat-queue,chat-context-low'), async (page) => {
@@ -535,12 +554,6 @@ export const scenes = {
     await page.keyboard.type('and keep the tests green');
     await page.locator('[data-queue-edit]').first().click();
     await pause(page, 900);
-  }),
-  'dock-todos': mock(working('chat-todos'), (page) => pause(page, 900)),
-  'dock-todos-open': mock(working('chat-todos'), async (page) => {
-    await pause(page, 900);
-    await page.locator('[data-todo-line] [aria-expanded]').click();
-    await pause(page, 400);
   }),
   'dock-context-low': mock(working('chat-context-low'), (page) => pause(page, 900)),
   'dock-goal': mock('demo,goal,open:m1', (page) => pause(page, 900)),
@@ -663,36 +676,37 @@ export const scenes = {
     await pause(page, 700);
     same('beside the chat', await shown(), 'agents');
   }),
-  // A common window with Files beside: the card's head keeps the plates' names and the account's
-  // words; its foot leaves the keys out and the model plate its level. Wider, they come back.
+  // A common window with Files beside: the header keeps the project's and the plate's names, the
+  // account gives way to its mark first; the card's foot leaves the keys out and the model plate its
+  // level. Wider, they come back.
   'new-1120': checked('new-1120', NEW_CHAT, async (page, { resize, shot }) => {
     await resize(1120, 760);
     await page.locator('[data-files-panel]').waitFor();
     await pause(page, 900);
     const names = () =>
       page
-        .locator('[data-new-chat] :is([data-chip="project"], [data-chip="start"]) .truncate')
+        .locator('[data-new-chat] :is([data-new-chat-project], [data-chip="start"]) .truncate')
         .evaluateAll((all) =>
           all.map((el) => (el.scrollWidth <= el.clientWidth + 1 ? el.textContent?.trim() : 'cut')),
         );
     const words = () => page.locator('[data-new-chat] [data-account-words]').count();
     const keys = () => page.locator('[data-new-chat] [data-new-chat-keys]').isVisible();
     const model = () => page.locator('[data-new-chat] [data-chip="model"]').textContent();
-    same('the plates', await names(), ['atlas', 'main']);
-    same('the account', await words(), 1);
+    same('the names', await names(), ['atlas', 'main']);
+    same('the account', await words(), 0);
     same('the keys', await keys(), false);
     same('the model plate', plateWords(await model()), 'Opus 5.5');
     await shot('new-1120-narrow');
     await resize(1440, 900);
     await pause(page, 600);
-    same('wide, the plates', await names(), ['atlas', 'main']);
+    same('wide, the names', await names(), ['atlas', 'main']);
     same('wide, the account', await words(), 1);
     same('wide, the keys', await keys(), true);
     same('wide, the model plate', plateWords(await model()), 'Opus 5.5 · Medium');
   }),
-  // The least room Files leaves the card (the panel at its widest beside the narrowest window that
-  // has it beside): the account gives way to its mark first, each plate keeps the first characters of
-  // its name, and nothing goes past the head's end.
+  // The least room Files leaves New chat (the panel at its widest beside the narrowest window that has
+  // it beside): the account gives way to its mark first, the project and the plate keep the first
+  // characters of their names, and nothing goes past the header's end.
   'new-tight': checked('new-tight', NEW_CHAT, async (page, { resize }) => {
     await resize(1100, 700);
     await page.locator('[data-files-panel]').waitFor();
@@ -704,14 +718,14 @@ export const scenes = {
     await page.mouse.up();
     await pause(page, 600);
     const kept = await page
-      .locator('[data-new-chat] :is([data-chip="project"], [data-chip="start"]) .truncate')
+      .locator('[data-new-chat] :is([data-new-chat-project], [data-chip="start"]) .truncate')
       .evaluateAll((all) => all.map((el) => el.clientWidth >= Math.min(el.scrollWidth, 30)));
-    same('the plates keep their first characters', kept, kept.map(() => true));
+    same('the names keep their first characters', kept, [true, true]);
     same('the account', await page.locator('[data-new-chat] [data-account-words]').count(), 0);
     same(
-      'within the head',
+      'within the header',
       await page
-        .locator('[data-new-chat] [data-composer-head]')
+        .locator('[data-new-chat] [data-header]')
         .evaluate((el) => el.scrollWidth <= el.clientWidth),
       true,
     );
@@ -773,14 +787,14 @@ export const scenes = {
       'Starts in: cedar-3f2',
     );
   }),
-  // New worktree from the project menu is Git's dialog; Create picks the new worktree for the draft.
+  // New worktree from the branch plate is Git's dialog; Create picks the new worktree for the draft.
   'new-worktree': mock('worktree', async (page) => {
-    await openChip(page, 'Project');
+    await openChip(page, 'Starts in');
     await page.getByRole('option', { name: 'New worktree' }).click();
     await pause(page, 900);
   }),
   'new-worktree-picked': mock('worktree', async (page) => {
-    await openChip(page, 'Project');
+    await openChip(page, 'Starts in');
     await page.getByRole('option', { name: 'New worktree' }).click();
     await pause(page, 900);
     await page.getByRole('button', { name: 'Create', exact: true }).click();
@@ -804,7 +818,7 @@ export const scenes = {
     await page.keyboard.press('End');
     await pause(page, 400);
     const card = await page.locator(`${IN_NEW} [data-composer-card]`).boundingBox();
-    same('the card grew', (card?.height ?? 0) > 190, true);
+    same('the card grew', (card?.height ?? 0) > 146, true);
     same('Send', await page.locator(`${IN_NEW} [data-send]`).isEnabled(), true);
     same('nothing was sent', await page.locator(IN_NEW).count(), 1);
   }),

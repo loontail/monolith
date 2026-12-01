@@ -343,10 +343,10 @@ export const scenes = {
   // Live: a worktree chat on live-project's scratch
   // repository (a git repository with a commit), then its removal. Trust is asked twice:
   // for the project folder (git runs its hooks) and for the new worktree's own folder.
-  // New worktree from New chat's project list, picked; the chat starts in it. A worktree that runs
+  // New worktree from New chat's branch plate, picked; the chat starts in it. A worktree that runs
   // what its trusted project runs asks nothing more.
   'live-worktree': async (page) => {
-    await page.locator('[data-chip="project"]').click();
+    await page.locator('[data-chip="start"]').click();
     await pause(page, 600);
     await page.getByRole('option', { name: 'New worktree' }).click();
     await pause(page, 1500);
@@ -648,9 +648,8 @@ export const scenes = {
   // The setting Checklist on (Settings › General, on by default), then a new
   // chat whose prompt runs a workflow, makes a checklist and schedules a cron. The Workflow
   // card waits for the click; Allow once starts the run; the Agents panel lists the run and the
-  // cron, the checklist stands above the composer; the cron's view asks Claude to cancel it in a
-  // message of the user's own. Writes live-workflows-1-card.png, -2-panel.png and -3-workflow.png on
-  // the way.
+  // cron; the cron's view asks Claude to cancel it in a message of the user's own. Writes
+  // live-workflows-1-card.png, -2-panel.png and -3-workflow.png on the way.
   'live-checklist-on': async (page) => {
     await openSettings(page, 'General');
     const toggle = page.locator('[data-setting-row="checklist"] [role="switch"]').first();

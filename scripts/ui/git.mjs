@@ -1823,7 +1823,7 @@ export const scenes = {
     await page.locator('[data-worktree-chat]').click();
     await pause(page, 400);
   }),
-  // New chat on a Monolith worktree's row: New chat with that worktree picked in its project chip.
+  // New chat on a Monolith worktree's row: New chat with that worktree picked on its branch plate.
   'git-worktree-new-chat': tab('git-worktree,worktree', async (page) => {
     await menuOf(page, page.locator('[data-ref-row^="worktree"][data-ref-row$="git-hunks"]'));
     await choose(page, 'New chat here');

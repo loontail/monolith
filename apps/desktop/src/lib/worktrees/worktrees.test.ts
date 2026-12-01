@@ -278,7 +278,7 @@ function deps() {
   };
 }
 
-/** "New worktree" asked for in New chat's project menu: the project's own repository. */
+/** "New worktree" asked for on New chat's branch plate: the project's own repository. */
 const asked = (extra: Partial<NewWorktree> = {}): NewWorktree => ({
   projectId: 'p1',
   repoId: null,

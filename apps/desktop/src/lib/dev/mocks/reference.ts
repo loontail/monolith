@@ -1371,12 +1371,6 @@ function histories(world: MockWorld): void {
   const map = new Script(CHAT.working);
   firstTurn(map);
   workingTurn(map, world.now);
-  if (world.flags.has('chat-todos'))
-    map.todos([
-      ['Read the session runtime', 'Reading the session runtime', 'completed'],
-      ['Find every resize caller', 'Finding every resize caller', 'in_progress'],
-      ['Write down what each caller expects', 'Writing down what each caller expects', 'pending'],
-    ]);
   // A fifth of the window is left: the composer says it.
   if (world.flags.has('chat-context-low')) responded(map, 9_000, 176_000);
   if (world.flags.has('chat-queue'))
@@ -1560,7 +1554,6 @@ export const reference: MockArea = {
     worklog:
       'with ref: "Clamp terminal resize" ends with the turn of the work’s line: thoughts, a failed search, a command’s output, edits, a test run',
     'worklog-live': 'with worklog: the test run of that turn still goes on',
-    'chat-todos': 'with ref: the working chat has a checklist that moves',
     'chat-queue': 'with ref: a message waits in the working chat’s queue',
     'chat-context-low': 'with ref: 12 % of the working chat’s context is left',
     'chat-question': 'with ref: "Review hook responses" asks two questions in place of the command',

@@ -1,5 +1,5 @@
-// English UI strings for worktrees: the dialog of a new worktree (Git's and New chat's project menu) and
-// the removal dialog with its checks.
+// English UI strings for worktrees: the dialog of a new worktree (Git's and New chat's branch plate)
+// and the removal dialog with its checks.
 
 import { area } from './area';
 

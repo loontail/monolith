@@ -1,24 +1,11 @@
 // English UI strings of the chat: the transcript's rows (messages, work and its steps, records,
-// lines, dividers), the live line, the dock's checklist and queue.
+// lines, dividers), the live line, the dock's queue.
 
 import { area } from './area';
 
 // The key prefixes this area owns.
 export const chat = area(
-  [
-    'chat.',
-    'user.',
-    'tool.',
-    'work.',
-    'live.',
-    'record.',
-    'line.',
-    'divider.',
-    'todo.',
-    'queue.',
-    'stop.',
-    'bar.',
-  ],
+  ['chat.', 'user.', 'tool.', 'work.', 'live.', 'record.', 'line.', 'divider.', 'queue.', 'stop.', 'bar.'],
   {
     'chat.list': 'Conversation',
     'chat.actionError': 'That did not work: {message}',
@@ -259,8 +246,6 @@ export const chat = area(
     'divider.handedOff': 'Handed off to {title}',
     'divider.handedFrom': 'Handed off from {title}',
     'divider.failed': '{title} could not be read: {reason}',
-
-    'todo.title': 'Checklist',
 
     'queue.title': 'Queue',
     'queue.queued': 'Queued',

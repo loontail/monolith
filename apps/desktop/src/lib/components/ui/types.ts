@@ -732,8 +732,6 @@ export interface MenuContentProps {
   width?: number;
   /** Where it opens when nothing opened it (a right click or Shift+F10 on a part of a list): px. */
   at?: { x: number; y: number };
-  /** The box it opens beside instead of its trigger's (a plate's menu over the composer's field). */
-  over?: () => DOMRect;
   /** More picks than these are scrolled to. No menu is higher than 60 % of the window. */
   maxPicks?: number;
   side?: Side;
@@ -898,7 +896,7 @@ export interface PopoverContentProps extends Omit<HTMLAttributes<HTMLDivElement>
   initialFocus?: 'first' | 'none';
   /** What it hangs from, where that is not the trigger. It only places it, unless it is `keep`. */
   anchor?: HTMLElement | null;
-  /** The box it opens beside instead of its trigger's (the context figure's card over the field). */
+  /** The box it opens beside instead of its trigger's (the icon editor, by its pencil). */
   over?: () => DOMRect;
   /** What it stays inside (a tab's view, under the tab strip); null: the window. */
   boundary?: Element | null;

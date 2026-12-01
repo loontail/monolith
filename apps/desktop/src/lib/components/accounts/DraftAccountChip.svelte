@@ -1,9 +1,9 @@
 <script lang="ts">
-  // The account a new chat starts under, at the right of the head of New chat's card, across from
-  // where it starts: its name, what is left of it when that is little or nothing, and the menu. A
-  // pick here is this draft's, in this project; nothing else changes the account by itself. Where the
-  // head has no room for its words they go first, before the plates that say where the chat starts
-  // lose theirs: only its mark is left, the words stay in its name and tooltip.
+  // The account a new chat starts under, at the right of New chat's header, where a chat's account
+  // is: its name, what is left of it when that is little or nothing, and the menu. A pick here is this
+  // draft's, in this project; nothing else changes the account by itself. Where the header has no
+  // room for its words they go first, before the project's name and the plate that say where the chat
+  // starts lose theirs: only its mark is left, the words stay in its name and tooltip.
   import { untrack } from 'svelte';
   import { conditionOf } from '$lib/accounts/state.svelte';
   import { Button, Tip } from '$lib/components/ui';
@@ -25,7 +25,7 @@
   const t = i18n.t;
   /** What the words take beside the mark: the small button's gap, px. */
   const GAP = 7;
-  /** What the head keeps to spare before the words come back, px: they never come and go. */
+  /** What the header keeps to spare before the words come back, px: they never come and go. */
   const SPARE = 4;
 
   let account = $derived(value.profile.label);
@@ -55,11 +55,11 @@
     void note;
     narrow = false;
   });
-  // The head's free room is its spacer (`data-head-room`): the words, which give way first, go once
-  // they are cut, and come back once that room holds them.
+  // The header's free room is its spacer (HeaderBar): the words, which give way first, go once they
+  // are cut, and come back once that room holds them.
   $effect(() => {
-    const header = place?.closest('[data-composer-head]');
-    const room = header?.querySelector<HTMLElement>('[data-head-room]');
+    const header = place?.closest('[data-header]');
+    const room = header?.querySelector<HTMLElement>('[data-header-room]');
     const shown = words;
     if (!header || !room || typeof ResizeObserver === 'undefined') return;
     const fit = () => {
@@ -83,7 +83,6 @@
       <Button
         {...props}
         {...tip}
-        variant="ghost"
         size="sm"
         chevron
         class={narrow ? 'shrink' : 'min-w-0 shrink'}
@@ -106,7 +105,7 @@
   </Tip>
 {/snippet}
 
-<!-- Its words give way first: the plates before it keep their names; its mark stays whole. -->
+<!-- Its words give way first: the names before it keep theirs; its mark stays whole. -->
 <span bind:this={place} class={['flex shrink-[1000]', !narrow && 'min-w-0']}>
   <AccountMenu current={value} mode="new" align="end" offset={16} alignOffset={-11} {onpick} {chip} />
 </span>

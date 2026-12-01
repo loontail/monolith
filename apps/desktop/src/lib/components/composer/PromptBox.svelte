@@ -2,9 +2,9 @@
   // The message box of New chat and of a chat: on top the field, the draft's files over its text,
   // both from the field's inset, the text growing to ten lines, and the caller's end (Stop, Send);
   // under it, apart, the row: Attach, the caller's plates (the model with its effort and Ultracode,
-  // the mode) and at its right the caller's aside (the context). With a `head` (New chat's: where
-  // the chat starts and its account) it is one card: the head over a line, the text, taller, and
-  // the row inside the card at its foot, the end after the aside. Send and New line are the keymap's; Up in an empty box edits the last queued message.
+  // the mode) and at its right the caller's aside (the context). As a `card` (New chat's) it is one
+  // card: the text, taller, and the row inside it at its foot, the end after the aside. Send and New
+  // line are the keymap's; Up in an empty box edits the last queued message.
   // `/` at the start opens the command list, `@` the file list; an open list owns Esc, and Esc never
   // does anything else here. Files come by Attach, paste and drop. Every send is the user's key or
   // click.
@@ -34,7 +34,7 @@
   import DraftFiles from './DraftFiles.svelte';
   import MentionList from './MentionList.svelte';
   import SlashList from './SlashList.svelte';
-  import { provideField, provideWidth } from './width';
+  import { provideWidth } from './width';
 
   /** What the `/` list offers. */
   export interface Commands {
@@ -58,6 +58,7 @@
     commands = null,
     mentions = null,
     queued = false,
+    card = false,
     onInput,
     onAttach,
     onRemoveFile,
@@ -65,7 +66,6 @@
     onSend,
     onEditQueued,
     onFocused,
-    head,
     chips,
     aside,
     end,
@@ -86,6 +86,8 @@
     mentions?: MentionSource | null;
     /** A message waits in the queue (Up in an empty box edits it). */
     queued?: boolean;
+    /** The composer is one card, its row inside it at its foot (New chat's). */
+    card?: boolean;
     onInput: (text: string) => void;
     onAttach: (added: DraftAttachment[]) => void;
     onRemoveFile: (id: string) => void;
@@ -96,8 +98,6 @@
     onEditQueued?: () => void;
     /** The focus request was taken: the caller lets it go. */
     onFocused?: () => void;
-    /** The card's head row over the text; with it the composer is one card. */
-    head?: Snippet;
     /** The row under the field: its plates. */
     chips?: Snippet;
     /** The row's right end: the context figure, New chat's keys. */
@@ -111,15 +111,14 @@
   /** The composer: the field and the row of its settings under it. */
   let root = $state<HTMLElement | null>(null);
   /** The field: the lists open over or under it, as wide as it is. */
-  let card = $state<HTMLElement | null>(null);
+  let field = $state<HTMLElement | null>(null);
   /** The composer's content box: the row's plates give way in a narrow one. */
   let rect = $state.raw<DOMRectReadOnly | undefined>();
   provideWidth(() => rect?.width ?? Number.POSITIVE_INFINITY);
-  provideField(() => card);
   let caret = $state(0);
   let dragging = $state(false);
   /** The lists stay inside the tab's view: they never cover the tab strip. */
-  let bounds = $derived(card?.closest('[data-tab-view]') ?? null);
+  let bounds = $derived(field?.closest('[data-tab-view]') ?? null);
   /** The next paste comes from Ctrl+Shift+V: its picture attaches. */
   let pasteAsImage = false;
 
@@ -136,9 +135,9 @@
   // leaves the focus where that has it.
   $effect(() => {
     if (!autofocus || !box || disabled) return;
-    const field = box;
+    const el = box;
     untrack(() => {
-      if (free() && !modalOpen()) field.focus({ preventScroll: true });
+      if (free() && !modalOpen()) el.focus({ preventScroll: true });
     });
   });
 
@@ -450,10 +449,10 @@
   {ondragleave}
   {ondrop}
 >
-  {#if head}
+  {#if card}
     <!-- One card: its edge lights while the text has the focus, not while a plate of it has. -->
     <div
-      bind:this={card}
+      bind:this={field}
       class={cn(
         'relative min-w-0 rounded-xl border border-edge surface-card transition-colors',
         dragging ? 'border-dashed veil-hover' : 'has-[textarea:focus]:border-focus',
@@ -462,9 +461,6 @@
       data-composer-card
       data-measure="composer-field"
     >
-      <div class="flex h-11 min-w-0 items-center border-b border-line pr-2 pl-[9px]" data-composer-head>
-        {@render head()}
-      </div>
       <div class="relative">
         <div class={['grid min-w-0 gap-2.5 px-[17px] pt-3.5 pb-2', dragging && 'opacity-0']}>
           {@render text(82)}
@@ -478,7 +474,7 @@
     </div>
   {:else}
     <div
-      bind:this={card}
+      bind:this={field}
       class={cn(
         // The app's main field: a field's edge. The draft and Send are in it, the draft from the
         // field's own inset; Attach and the settings are the row under it.
@@ -511,7 +507,7 @@
     side="top"
     offset={6}
     initialFocus="none"
-    anchor={card}
+    anchor={field}
     boundary={bounds}
     onmousedown={keepFocus}
   >
@@ -532,7 +528,7 @@
     side="top"
     offset={6}
     initialFocus="none"
-    anchor={card}
+    anchor={field}
     boundary={bounds}
     onmousedown={keepFocus}
   >

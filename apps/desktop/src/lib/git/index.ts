@@ -60,7 +60,7 @@ export const git = new GitProjects({
         };
         oncreated?.(ref);
       },
-      // New chat with the new worktree chosen in its project menu; nothing is sent.
+      // New chat with the new worktree chosen on its branch plate; nothing is sent.
       chat: forChat
         ? undefined
         : (made) => {

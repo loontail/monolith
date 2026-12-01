@@ -1,10 +1,9 @@
 <script lang="ts">
-  // The foot of a chat: a notice, the goal, the
-  // checklist, the queue, and under them one thing: the composer, or in its place the card that waits
-  // for the user, or the bar of a chat that takes no message (a card still open there comes first,
-  // so it can be answered). A card that comes while the user types waits for a pause; what was
-  // typed stays and comes back. The focus goes to the card only from the composer or from nowhere,
-  // and back to the composer after it.
+  // The foot of a chat: a notice, the goal, the queue, and under them one thing: the composer, or in
+  // its place the card that waits for the user, or the bar of a chat that takes no message (a card
+  // still open there comes first, so it can be answered). A card that comes while the user types
+  // waits for a pause; what was typed stays and comes back. The focus goes to the card only from the
+  // composer or from nowhere, and back to the composer after it.
   import { tick, untrack } from 'svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { app, chatActions, sessions, ui, worktrees } from '$lib/stores';
@@ -16,7 +15,6 @@
   import ComposerNotice from './ComposerNotice.svelte';
   import GoalLine from './GoalLine.svelte';
   import QueueList from './QueueList.svelte';
-  import TodoLine from './TodoLine.svelte';
 
   interface Props {
     chat: SessionListItem;
@@ -136,7 +134,6 @@
 >
   <ComposerNotice {chat} {session} {onSignIn} />
   <GoalLine {session} />
-  <TodoLine {session} />
   <QueueList {session} />
   {#if place}
     <CardDock {session} entry={place} {visible} />

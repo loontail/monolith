@@ -412,18 +412,6 @@ export const scenes = {
 
   // The Workflow card (name, planned phases, the usage caution, Ultracode on).
   "workflow-card": mock("demo,wf,wf-card,open:m1", (page) => pause(page, 4200)),
-  // The checklist over the composer, opened.
-  "activity-checklist-line": mock("demo,wf,open:m1", async (page) => {
-    await pause(page, 2600);
-    await page.locator("[data-todo-line] button[aria-expanded]").click();
-    await pause(page, 400);
-  }),
-  // With the setting Checklist off, no line.
-  "activity-checklist-off": mock(
-    "demo,wf,wf-off,open:m2,panel:agents",
-    (page) => pause(page, 1500),
-  ),
-
   // Ctrl+. while background work runs (Esc never stops a turn): the turn stops, and the
   // background tasks, which the per-task stop spares, run on without a question.
   "activity-stop-key": mock("demo,act,act-turn,open:m1", async (page) => {
