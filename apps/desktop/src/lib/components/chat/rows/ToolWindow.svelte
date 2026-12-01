@@ -282,7 +282,7 @@
 <section
   class={cn(
     'min-w-0 overflow-hidden rounded-lg border surface-card',
-    red ? 'border-error' : waits ? 'border-attention-fill' : 'border-line-strong',
+    red ? 'border-error' : waits ? 'border-attention-fill' : 'border-line',
   )}
   aria-labelledby="{id}-name {id}-target"
   data-tool-window={kind}

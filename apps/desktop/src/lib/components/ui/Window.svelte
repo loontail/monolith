@@ -81,7 +81,7 @@
             {...mergeProps(props, rest)}
             aria-label={label}
             class={cn(
-              'flex h-[min(720px,calc(100vh-48px))] w-[min(1040px,calc(100vw-48px))] overflow-hidden rounded-xl border border-line-strong surface-ground text-base text-fg shadow-window outline-none',
+              'flex h-[min(720px,calc(100vh-48px))] w-[min(1040px,calc(100vw-48px))] overflow-hidden rounded-xl border border-line surface-ground text-base text-fg shadow-window outline-none',
               className,
             )}
           >
