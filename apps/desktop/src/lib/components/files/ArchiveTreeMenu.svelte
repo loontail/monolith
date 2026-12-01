@@ -21,10 +21,12 @@
 
 <script lang="ts">
   // The menu of a right click in an archive's tree: on a file, a folder, several rows, or the empty
-  // area. Extract beside the archive and its path always; where the archive takes changes (a zip, a
-  // tar, a 7z; a compressed tar written again whole) New folder, Rename (F2) and Delete (Del, after a
-  // question). Every item works on the user's click only.
+  // area, each row with its mark, as the Files tree's has it. Extract beside the archive and its path
+  // always; where the archive takes changes (a zip, a tar, a 7z; a compressed tar written again whole)
+  // New folder, Rename (F2) and Delete (Del, after a question). Every item works on the user's click
+  // only.
   import { ContextMenu } from '$lib/components/ui';
+  import { Copy, Download, FolderPlus, Pen, Trash2 } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
 
   let { target, actions: a }: { target: ArchiveMenuTarget | null; actions: ArchiveMenuActions } = $props();
@@ -36,38 +38,49 @@
 <ContextMenu.Content label={t('preview.archive.menu')}>
   {#if target?.kind === 'file' || target?.kind === 'folder'}
     {@const path = target.path}
-    <ContextMenu.Item onselect={() => a.extract([path])}>
+    <ContextMenu.Item icon={Download} onselect={() => a.extract([path])}>
       {t('preview.archive.extractEntry')}
     </ContextMenu.Item>
     {#if a.edit}
       {@const edit = a.edit}
       <ContextMenu.Divider />
-      <ContextMenu.Item onselect={() => edit.newFolder(target.kind === 'folder' ? path : parentOf(path))}>
+      <ContextMenu.Item
+        icon={FolderPlus}
+        onselect={() => edit.newFolder(target.kind === 'folder' ? path : parentOf(path))}
+      >
         {t('files.newFolder')}
       </ContextMenu.Item>
-      <ContextMenu.Item keys="F2" onselect={() => edit.rename(path)}>{t('files.rename')}</ContextMenu.Item>
+      <ContextMenu.Item icon={Pen} keys="F2" onselect={() => edit.rename(path)}>
+        {t('files.rename')}
+      </ContextMenu.Item>
     {/if}
     <ContextMenu.Divider />
-    <ContextMenu.Item onselect={() => a.copyPath(path)}>{t('preview.archive.copyPath')}</ContextMenu.Item>
+    <ContextMenu.Item icon={Copy} onselect={() => a.copyPath(path)}>
+      {t('preview.archive.copyPath')}
+    </ContextMenu.Item>
     {#if a.edit}
       {@const edit = a.edit}
       <ContextMenu.Divider />
-      <ContextMenu.Item danger keys="Del" onselect={() => edit.remove([path])}>
+      <ContextMenu.Item icon={Trash2} danger keys="Del" onselect={() => edit.remove([path])}>
         {t('preview.archive.deleteConfirm')}
       </ContextMenu.Item>
     {/if}
   {:else if target?.kind === 'several'}
     {@const paths = target.paths}
-    <ContextMenu.Item onselect={() => a.extract(paths)}>{t('preview.archive.extractEntry')}</ContextMenu.Item>
+    <ContextMenu.Item icon={Download} onselect={() => a.extract(paths)}>
+      {t('preview.archive.extractEntry')}
+    </ContextMenu.Item>
     {#if a.edit}
       {@const edit = a.edit}
       <ContextMenu.Divider />
-      <ContextMenu.Item danger keys="Del" onselect={() => edit.remove(paths)}>
+      <ContextMenu.Item icon={Trash2} danger keys="Del" onselect={() => edit.remove(paths)}>
         {t('preview.archive.deleteConfirm')}
       </ContextMenu.Item>
     {/if}
   {:else if target?.kind === 'empty' && a.edit}
     {@const edit = a.edit}
-    <ContextMenu.Item onselect={() => edit.newFolder('')}>{t('files.newFolder')}</ContextMenu.Item>
+    <ContextMenu.Item icon={FolderPlus} onselect={() => edit.newFolder('')}>
+      {t('files.newFolder')}
+    </ContextMenu.Item>
   {/if}
 </ContextMenu.Content>

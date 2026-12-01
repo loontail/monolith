@@ -3,7 +3,7 @@
   // is asked for. What became of it stands under it: not sent, or dropped by Stop.
   import { tick } from 'svelte';
   import { Button, ContextMenu, focusInstead, Pressable, Tip } from '$lib/components/ui';
-  import { FileTypeIcon } from '$lib/components/ui/icons';
+  import { Copy, FileTypeIcon, GitFork } from '$lib/components/ui/icons';
   import { formatDateTime } from '$lib/chat/format';
   import { attachmentKey } from '$lib/chat/media';
   import type { UserItem } from '$lib/chat/timeline.svelte';
@@ -151,9 +151,11 @@
         {/snippet}
       </ContextMenu.Trigger>
       <ContextMenu.Content>
-        <ContextMenu.Item onselect={() => void copyText(item.text)}>{t('ui.copy')}</ContextMenu.Item>
+        <ContextMenu.Item icon={Copy} onselect={() => void copyText(item.text)}>
+          {t('ui.copy')}
+        </ContextMenu.Item>
         {#if onFork}
-          <ContextMenu.Item onselect={onFork}>{t('user.fork')}</ContextMenu.Item>
+          <ContextMenu.Item icon={GitFork} onselect={onFork}>{t('user.fork')}</ContextMenu.Item>
         {/if}
       </ContextMenu.Content>
     </ContextMenu.Root>

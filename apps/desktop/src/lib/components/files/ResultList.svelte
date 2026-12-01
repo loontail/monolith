@@ -16,12 +16,16 @@
     Tip,
   } from '$lib/components/ui';
   import {
+    ArrowUpRight,
     ChevronDown,
     ChevronLeft,
     ChevronRight,
     CircleX,
+    Copy,
     FileTypeIcon,
     Info,
+    Lightbulb,
+    Paperclip,
     TriangleAlert,
   } from '$lib/components/ui/icons';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
@@ -306,17 +310,21 @@
         <ContextMenu.Content label={t('list.problems')}>
           {#if menuFor}
             {@const { file, item } = menuFor}
-            <ContextMenu.Item onselect={() => void openProblem(file, item)}>
+            <ContextMenu.Item icon={ArrowUpRight} onselect={() => void openProblem(file, item)}>
               {t('list.open')}
             </ContextMenu.Item>
-            <ContextMenu.Item keys="Ctrl ." onselect={() => void openProblem(file, item, true)}>
+            <ContextMenu.Item
+              icon={Lightbulb}
+              keys="Ctrl ."
+              onselect={() => void openProblem(file, item, true)}
+            >
               {t('list.quickFix')}
             </ContextMenu.Item>
-            <ContextMenu.Item onselect={() => void copyText(item.message)}>
+            <ContextMenu.Item icon={Copy} onselect={() => void copyText(item.message)}>
               {t('list.copyText')}
             </ContextMenu.Item>
             {#if chat && session && !chat.session.archived}
-              <ContextMenu.Item onselect={() => addToMessage(file, item)}>
+              <ContextMenu.Item icon={Paperclip} onselect={() => addToMessage(file, item)}>
                 {t('list.addToMessage')}
               </ContextMenu.Item>
             {/if}

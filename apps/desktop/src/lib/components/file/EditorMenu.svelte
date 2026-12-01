@@ -5,6 +5,19 @@
   import { EditorView } from '@codemirror/view';
   import { type Snippet, tick } from 'svelte';
   import { ContextMenu } from '$lib/components/ui';
+  import {
+    ClipboardPaste,
+    Copy,
+    FileSearch,
+    GitCommitHorizontal,
+    Lightbulb,
+    Locate,
+    Paperclip,
+    Pen,
+    Scissors,
+    TextAlignStart,
+    TextSearch,
+  } from '$lib/components/ui/icons';
   import { mention, mentionPath } from '$lib/chat/mentions';
   import { rangeMention, selectedLines } from '$lib/chat/ranges';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -115,7 +128,7 @@
   </ContextMenu.Trigger>
   <ContextMenu.Content label={t('file.menu.label')}>
     {#if blamed}
-      <ContextMenu.Item onselect={() => void run(showCaretCommit)}>
+      <ContextMenu.Item icon={GitCommitHorizontal} onselect={() => void run(showCaretCommit)}>
         {t('file.menu.lineCommit')}
       </ContextMenu.Item>
       <ContextMenu.Divider />
@@ -123,27 +136,31 @@
     {#if commands && SERVED.some((what) => commands?.[what]())}
       {@const server = commands}
       {#if server.definition()}
-        <ContextMenu.Item keys="F12" onselect={() => void run(server.run.definition)}>
+        <ContextMenu.Item icon={Locate} keys="F12" onselect={() => void run(server.run.definition)}>
           {t('file.menu.definition')}
         </ContextMenu.Item>
       {/if}
       {#if server.references()}
-        <ContextMenu.Item keys="Shift F12" onselect={() => void run(server.run.references)}>
+        <ContextMenu.Item icon={TextSearch} keys="Shift F12" onselect={() => void run(server.run.references)}>
           {t('file.menu.references')}
         </ContextMenu.Item>
       {/if}
       {#if server.rename()}
-        <ContextMenu.Item keys="F2" onselect={() => void run(server.run.rename)}>
+        <ContextMenu.Item icon={Pen} keys="F2" onselect={() => void run(server.run.rename)}>
           {t('file.menu.rename')}
         </ContextMenu.Item>
       {/if}
       {#if server.quickFix()}
-        <ContextMenu.Item keys="Ctrl ." onselect={() => void run(server.run.quickFix)}>
+        <ContextMenu.Item icon={Lightbulb} keys="Ctrl ." onselect={() => void run(server.run.quickFix)}>
           {t('file.menu.quickFix')}
         </ContextMenu.Item>
       {/if}
       {#if server.format()}
-        <ContextMenu.Item keys="Shift Alt F" onselect={() => void run(server.run.format)}>
+        <ContextMenu.Item
+          icon={TextAlignStart}
+          keys="Shift Alt F"
+          onselect={() => void run(server.run.format)}
+        >
           {t('file.menu.format')}
         </ContextMenu.Item>
       {/if}
@@ -151,27 +168,34 @@
     {/if}
     {#if selected}
       {#if doc.writable}
-        <ContextMenu.Item keys="Ctrl X" onselect={() => void copy(true)}>
+        <ContextMenu.Item icon={Scissors} keys="Ctrl X" onselect={() => void copy(true)}>
           {t('file.menu.cut')}
         </ContextMenu.Item>
       {/if}
-      <ContextMenu.Item keys="Ctrl C" onselect={() => void copy(false)}>
+      <ContextMenu.Item icon={Copy} keys="Ctrl C" onselect={() => void copy(false)}>
         {t('file.menu.copy')}
       </ContextMenu.Item>
     {/if}
     {#if doc.writable}
-      <ContextMenu.Item keys="Ctrl V" onselect={() => void paste()}>{t('file.menu.paste')}</ContextMenu.Item>
+      <ContextMenu.Item icon={ClipboardPaste} keys="Ctrl V" onselect={() => void paste()}>
+        {t('file.menu.paste')}
+      </ContextMenu.Item>
     {/if}
     {#if selected || doc.writable}<ContextMenu.Divider />{/if}
     {#if chat && session && !chat.session.archived}
-      <ContextMenu.Item onselect={addToMessage}>{t('file.menu.addToMessage')}</ContextMenu.Item>
+      <ContextMenu.Item icon={Paperclip} onselect={addToMessage}>
+        {t('file.menu.addToMessage')}
+      </ContextMenu.Item>
     {/if}
     {#if selected}
-      <ContextMenu.Item keys="Ctrl Shift F" onselect={findInFiles}>
+      <ContextMenu.Item icon={FileSearch} keys="Ctrl Shift F" onselect={findInFiles}>
         {t('file.menu.findInFiles')}
       </ContextMenu.Item>
     {/if}
-    <ContextMenu.Item onselect={() => void copyText(`${filePath(tab) ?? doc.path}:${doc.cursor.line}`)}>
+    <ContextMenu.Item
+      icon={Copy}
+      onselect={() => void copyText(`${filePath(tab) ?? doc.path}:${doc.cursor.line}`)}
+    >
       {t('file.menu.copyPathLine')}
     </ContextMenu.Item>
   </ContextMenu.Content>

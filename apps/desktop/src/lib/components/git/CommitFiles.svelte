@@ -7,7 +7,18 @@
   // the panel scrolls instead.
   import type { Snippet } from 'svelte';
   import { CardList, ContextMenu, EmptyState, Segmented } from '$lib/components/ui';
-  import { List, ListTree, Pencil } from '$lib/components/ui/icons';
+  import {
+    ArchiveRestore,
+    ArrowUpRight,
+    Copy,
+    File,
+    FileDiff,
+    Folder,
+    History,
+    List,
+    ListTree,
+    Pencil,
+  } from '$lib/components/ui/icons';
   import { setFilesTree } from '$lib/git';
   import type { ChangeEntry, DiffSource } from '$lib/git/api';
   import { entryKey, sameSource, split } from '$lib/git/changes';
@@ -211,13 +222,16 @@
         {@const entry = menu}
         {@const target = fileOf(entry)}
         {#if target}
-          <ContextMenu.Item onselect={() => openFile(target)}>{t('git.menu.openFile')}</ContextMenu.Item>
+          <ContextMenu.Item icon={ArrowUpRight} onselect={() => openFile(target)}>
+            {t('git.menu.openFile')}
+          </ContextMenu.Item>
         {/if}
-        <ContextMenu.Item keys="Enter" onselect={() => open(entry)}>
+        <ContextMenu.Item icon={FileDiff} keys="Enter" onselect={() => open(entry)}>
           {t('git.menu.openDiff')}
         </ContextMenu.Item>
         {#if entry.submodule === null}
           <ContextMenu.Item
+            icon={History}
             onselect={() => (target ? openHistory(target) : repo.open(source(entry), 'history'))}
           >
             {t('git.menu.history')}
@@ -226,6 +240,7 @@
         {#if commit !== null}
           {@const at = commit}
           <ContextMenu.Item
+            icon={ArchiveRestore}
             onselect={() => void repo.act({ op: 'restoreFrom', commit: at, path: entry.path })}
           >
             {t('git.menu.restore')}
@@ -233,19 +248,19 @@
         {/if}
         <ContextMenu.Divider />
         {@const folder = split(entry.path).folder}
-        <ContextMenu.Item onselect={() => filterBy(entry.path)}>
+        <ContextMenu.Item icon={File} onselect={() => filterBy(entry.path)}>
           {t('git.find.byFile')}
         </ContextMenu.Item>
         {#if folder}
-          <ContextMenu.Item onselect={() => filterBy(`${folder}/`)}>
+          <ContextMenu.Item icon={Folder} onselect={() => filterBy(`${folder}/`)}>
             {t('git.find.byFolder', { folder: visibleText(folder) })}
           </ContextMenu.Item>
         {/if}
         <ContextMenu.Divider />
-        <ContextMenu.Item onselect={() => void copyText(fullPath(repo.view, entry.path))}>
+        <ContextMenu.Item icon={Copy} onselect={() => void copyText(fullPath(repo.view, entry.path))}>
           {t('git.menu.copyPath')}
         </ContextMenu.Item>
-        <ContextMenu.Item onselect={() => void copyText(entry.path)}>
+        <ContextMenu.Item icon={Copy} onselect={() => void copyText(entry.path)}>
           {t('git.menu.copyRelative')}
         </ContextMenu.Item>
       {/if}

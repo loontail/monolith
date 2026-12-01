@@ -7,6 +7,16 @@
   // are on the current row, its menu and the keys; nothing is on hover only.
   import { tick, untrack } from 'svelte';
   import { ContextMenu, ErrorState, Spinner } from '$lib/components/ui';
+  import {
+    ArrowUpRight,
+    Copy,
+    Eye,
+    FolderSearch,
+    FolderX,
+    Replace,
+    ReplaceAll,
+    X,
+  } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { QuickOpenItem, RootInfo, SearchLine } from '$lib/ipc/bindings';
   import { copyText } from '$lib/workspace/external';
@@ -514,10 +524,10 @@
       <ContextMenu.Content label={t('find.results')}>
         {#if menuFor && (menuFor.kind === 'line' || menuFor.kind === 'name')}
           {@const row = menuFor}
-          <ContextMenu.Item keys="Enter" onselect={() => activate(row, 'stay')}>
+          <ContextMenu.Item icon={Eye} keys="Enter" onselect={() => activate(row, 'stay')}>
             {t('find.open')}
           </ContextMenu.Item>
-          <ContextMenu.Item keys="Ctrl Enter" onselect={() => activate(row, 'go')}>
+          <ContextMenu.Item icon={ArrowUpRight} keys="Ctrl Enter" onselect={() => activate(row, 'go')}>
             {t('find.openGo')}
           </ContextMenu.Item>
         {/if}
@@ -525,34 +535,40 @@
           {@const row = menuFor}
           {@const file = row.file}
           {#if s.showReplace && !blocked(file)}
-            <ContextMenu.Item keys="Ctrl Shift 1" onselect={() => replaceRow(row)}>
+            <ContextMenu.Item
+              icon={row.kind === 'file' ? ReplaceAll : Replace}
+              keys="Ctrl Shift 1"
+              onselect={() => replaceRow(row)}
+            >
               {t('find.replaceHere')}
             </ContextMenu.Item>
           {/if}
-          <ContextMenu.Item keys="Del" onselect={() => dismiss(row)}>{t('find.dismiss')}</ContextMenu.Item>
+          <ContextMenu.Item icon={X} keys="Del" onselect={() => dismiss(row)}>
+            {t('find.dismiss')}
+          </ContextMenu.Item>
           <ContextMenu.Divider />
           {#if row.kind === 'line'}
             {@const line = row.line}
-            <ContextMenu.Item onselect={() => void copyLine(file, line)}>
+            <ContextMenu.Item icon={Copy} onselect={() => void copyLine(file, line)}>
               {t('find.copyLine')}
             </ContextMenu.Item>
           {/if}
-          <ContextMenu.Item onselect={() => void copyText(joinPath(root.path, file.path))}>
+          <ContextMenu.Item icon={Copy} onselect={() => void copyText(joinPath(root.path, file.path))}>
             {t('find.copyPath')}
           </ContextMenu.Item>
           {#if parentOf(file.path)}
             <ContextMenu.Divider />
-            <ContextMenu.Item onselect={() => narrow(parentOf(file.path), 'only')}>
+            <ContextMenu.Item icon={FolderSearch} onselect={() => narrow(parentOf(file.path), 'only')}>
               {t('find.onlyHere')}
             </ContextMenu.Item>
-            <ContextMenu.Item onselect={() => narrow(parentOf(file.path), 'out')}>
+            <ContextMenu.Item icon={FolderX} onselect={() => narrow(parentOf(file.path), 'out')}>
               {t('find.leaveOut')}
             </ContextMenu.Item>
           {/if}
         {:else if menuFor?.kind === 'name'}
           {@const item = menuFor.item}
           <ContextMenu.Divider />
-          <ContextMenu.Item onselect={() => void copyText(joinPath(root.path, item.path))}>
+          <ContextMenu.Item icon={Copy} onselect={() => void copyText(joinPath(root.path, item.path))}>
             {t('find.copyPath')}
           </ContextMenu.Item>
         {/if}

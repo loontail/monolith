@@ -6,6 +6,7 @@
   // entry is the user's click.
   import { appendMention, mentionPath } from '$lib/chat/mentions';
   import { Menu } from '$lib/components/ui';
+  import { ArrowUpRight, Copy, FolderOpen, Globe, Paperclip } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { app, browser, sessions } from '$lib/stores';
   import { copyText, reveal } from '$lib/workspace/external';
@@ -38,28 +39,30 @@
     {#if item && resolved}
       {@const r = resolved}
       {#if !r.isDir}
-        <Menu.Item onselect={() => openResolved(r, item.line)}>
+        <Menu.Item icon={ArrowUpRight} onselect={() => openResolved(r, item.line)}>
           {t('paths.menu.open')}
         </Menu.Item>
         {#if isPage(name) && browser.available}
-          <Menu.Item onselect={() => browser.openFile(r.target, name)}>{t('browser.openFile')}</Menu.Item>
+          <Menu.Item icon={Globe} onselect={() => browser.openFile(r.target, name)}>
+            {t('browser.openFile')}
+          </Menu.Item>
         {/if}
         {#if !archived}
-          <Menu.Item onselect={attach}>{t('paths.menu.attach')}</Menu.Item>
+          <Menu.Item icon={Paperclip} onselect={attach}>{t('paths.menu.attach')}</Menu.Item>
         {/if}
         <Menu.Divider />
       {/if}
-      <Menu.Item onselect={() => void reveal(r.root, r.target.path)}>
+      <Menu.Item icon={FolderOpen} onselect={() => void reveal(r.root, r.target.path)}>
         {t('paths.menu.explorer')}
       </Menu.Item>
-      <Menu.Item onselect={() => void copyText(absolute)}>{t('paths.menu.copyPath')}</Menu.Item>
+      <Menu.Item icon={Copy} onselect={() => void copyText(absolute)}>{t('paths.menu.copyPath')}</Menu.Item>
       {#if r.target.path}
-        <Menu.Item onselect={() => void copyText(r.target.path.replaceAll('/', '\\'))}>
+        <Menu.Item icon={Copy} onselect={() => void copyText(r.target.path.replaceAll('/', '\\'))}>
           {t('paths.menu.copyRelative')}
         </Menu.Item>
       {/if}
     {:else if item}
-      <Menu.Item onselect={() => void copyText(item.path)}>{t('paths.menu.copyPath')}</Menu.Item>
+      <Menu.Item icon={Copy} onselect={() => void copyText(item.path)}>{t('paths.menu.copyPath')}</Menu.Item>
     {/if}
   </Menu.Content>
 </Menu.Root>
