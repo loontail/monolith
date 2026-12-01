@@ -1,5 +1,5 @@
-# The release: a push to `stable` (a merge into it) or a run by hand builds Monolith for macOS on
-# Apple silicon (aarch64-apple-darwin) and Windows x64 (x86_64-pc-windows-msvc), each after the gate
+# The release: a push to `stable` (a merge into it) or a run by hand of stable builds Monolith for
+# macOS on Apple silicon (aarch64-apple-darwin) and Windows x64 (x86_64-pc-windows-msvc), each after the gate
 # (scripts/check.mjs --fast), and publishes the GitHub release v<version> with the installers, the
 # update packages, their signatures and latest.json: the feed the installed apps read
 # (plugins.updater in apps/desktop/src-tauri/tauri.conf.json, .../releases/latest/download/latest.json).
@@ -73,6 +73,14 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
+      # Every installed app takes the latest release: a run by hand from another branch would hand
+      # them that branch.
+      - name: From stable only
+        if: github.ref != 'refs/heads/stable'
+        run: |
+          echo "::error::A release is built from the stable branch only (this run is for $GITHUB_REF)."
+          exit 1
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
