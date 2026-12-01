@@ -659,6 +659,81 @@ const big = (now: number, count: number): Commit[] =>
     };
   });
 
+/**
+ * The days back from today without a commit in the last eight weeks, as Find's calendar was drawn
+ * on Tue Nov 24, 2026: Oct 3, 4, 7, 9 to 18, 24, 31, Nov 1, 5, 7, 8, 15, 17 and 22.
+ */
+const QUIET = new Set([52, 51, 48, 46, 45, 44, 43, 42, 41, 40, 39, 38, 37, 31, 24, 23, 19, 17, 16, 9, 7, 2]);
+const VERBS = ['Tidy', 'Fix', 'Test', 'Speed up', 'Document', 'Rename', 'Split', 'Guard', 'Cache', 'Measure'];
+const THINGS = [
+  'the session store',
+  'the terminal resize',
+  'the graph lanes',
+  'the commit box',
+  'the file tree',
+  'the settings page',
+  'the bridge events',
+  'the usage ring',
+  'the diff view',
+  'the language servers',
+  'the worktree list',
+  'the chat journal',
+  'the Find strip',
+  'the profile picker',
+];
+const LEE = { name: 'Lee Park', email: 'lee@work.example' };
+
+/**
+ * The atlas' history before its first day here, back 32 months: on most working days some commits
+ * of Sam, Kim and Lee, at the weekends few, a summer's and a winter's weeks without any, and the
+ * last eight weeks as the calendar of Find was drawn. Always the same for the same day.
+ */
+function longHistory(repo: Repo, now: number): void {
+  let seed = 0x2f6e2b1;
+  const random = () => {
+    seed = (Math.imul(seed ^ (seed >>> 15), 0x2c1b3c6d) + 0x6d2b79f5) >>> 0;
+    return seed / 2 ** 32;
+  };
+  const today = new Date(now);
+  const day = (back: number) =>
+    new Date(today.getFullYear(), today.getMonth(), today.getDate() - back).getTime();
+  const oldest = Math.round(
+    (day(0) - new Date(today.getFullYear(), today.getMonth() - 32, 1).getTime()) / DAY,
+  );
+  const older: Commit[] = [];
+  for (let back = 2; back <= oldest; back++) {
+    const start = day(back);
+    const weekend = [0, 6].includes(new Date(start).getDay());
+    const busy =
+      back <= 54
+        ? !QUIET.has(back)
+        : !(back >= 470 && back <= 490) && !(back >= 330 && back <= 338) && random() < (weekend ? 0.15 : 0.8);
+    if (!busy) continue;
+    const count = 1 + Math.floor(random() * 5);
+    const hours = Array.from({ length: count }, () => 9 + random() * 10).sort((a, b) => b - a);
+    for (const hour of hours) {
+      const who = random();
+      const i = older.length;
+      older.push({
+        id: oid(`atlas history ${i}`),
+        parents: [],
+        author: who < 0.55 ? SAM : who < 0.9 ? KIM : LEE,
+        at: start + Math.floor(hour * HOUR),
+        subject: `${VERBS[Math.floor(random() * VERBS.length)]} ${THINGS[Math.floor(random() * THINGS.length)]}`,
+        body: '',
+        files: [change('src/lib.rs', 'M', 1 + (i % 9), i % 4, { group: 'staged' })],
+      });
+    }
+  }
+  older.forEach((c, i) => {
+    const parent = older[i + 1];
+    c.parents = parent ? [parent.id] : [];
+  });
+  const root = repo.content.commits.at(-1);
+  if (root && older[0]) root.parents = [older[0].id];
+  repo.content.commits.push(...older);
+}
+
 /** Values of `git-error:<code>`, `git-need:<kind>`, `git-prs:<state>` and `git-prompt:<kind>`, per load. */
 export const gitMockValues = { error: '', need: '', prs: '', prompt: '', remotes: '' };
 
@@ -822,6 +897,7 @@ class MockGit {
       main.prs = NO_PRS;
     }
     if (on('git-behind')) main.content.behind = 2;
+    if (on('git-history')) longHistory(main, this.#now);
     if (on('git-merge-agent')) agentMerge(main);
     if (on('git-stash-orphan')) orphanStash(main, this.#now);
     // Diffs that are not text, of each kind.
@@ -2230,6 +2306,7 @@ export const git: MockArea = {
     'git-filter-slow': 'Find’s filter of the commits does not answer',
     'git-blame-slow': 'Blame’s answer takes 3 s, as git’s on a file of a long history',
     'git-big': '20 000 commits',
+    'git-history': 'the atlas has 32 months of history before its last two days, some days without commits',
     'git-lanes': 'an octopus merge of fourteen branches: more lanes than their column has room for',
     'git-many': '3 000 changed files',
     'git-worktree': 'the open chat runs in a worktree',
