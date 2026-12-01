@@ -9,12 +9,12 @@ use std::sync::{Arc, Weak};
 
 use block2::RcBlock;
 use objc2::rc::Retained;
-use objc2::runtime::{Bool, ProtocolObject, Sel};
+use objc2::runtime::{AnyObject, Bool, ProtocolObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
     NSAutoresizingMaskOptions, NSBitmapImageFileType, NSBitmapImageRep, NSDragOperation, NSDraggingInfo, NSEvent,
     NSEventModifierFlags, NSImage, NSMenu, NSMenuItem, NSResponder, NSUserInterfaceItemIdentification, NSView,
-    NSWindowOrderingMode,
+    NSWindow, NSWindowOrderingMode,
 };
 use objc2_core_foundation::CGFloat;
 use objc2_core_graphics::{CGMutablePath, CGPath};
@@ -83,9 +83,7 @@ pub fn pane(shared: &Arc<Shared>, mtm: MainThreadMarker) -> Option<Retained<Pane
     if let Some(pane) = ui(|u| u.pane.clone()) {
         return Some(pane);
     }
-    let raw = shared.config.parent.0 as *mut NSView;
-    // SAFETY: the host gives the main window's content view, which lives as long as the window.
-    let parent = unsafe { Retained::retain(raw) }?;
+    let parent = parent_view(shared.config.parent.0)?;
     let pane = PaneView::new(mtm);
     parent.addSubview_positioned_relativeTo(&pane, NSWindowOrderingMode::Above, None);
     ui(|u| u.pane = Some(pane.clone()));
@@ -95,6 +93,18 @@ pub fn pane(shared: &Arc<Shared>, mtm: MainThreadMarker) -> Option<Retained<Pane
         add_page(&pane, &page);
     }
     Some(pane)
+}
+
+/// The view the pane goes into: the content view of the main window the host names, by its
+/// `NSWindow` or by that view itself. `None` for nothing, or anything else.
+fn parent_view(handle: isize) -> Option<Retained<NSView>> {
+    // SAFETY: the host gives the main window or its content view, which live as long as the app's
+    // window; nothing else is a valid handle.
+    let object: Retained<AnyObject> = unsafe { Retained::retain(handle as *mut AnyObject) }?;
+    if let Some(window) = object.downcast_ref::<NSWindow>() {
+        return window.contentView();
+    }
+    object.downcast::<NSView>().ok()
 }
 
 /// Puts a tab's page into the pane, filling it.

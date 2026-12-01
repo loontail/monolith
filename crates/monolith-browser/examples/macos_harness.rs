@@ -452,7 +452,8 @@ setTimeout(() => show('confirm', confirm('harness confirm') ? 'yes' : 'no'), 300
         let policy = SharedPolicy::new(UrlPolicy::default());
         let config = EngineConfig {
             data_root: data.path().join("browser"),
-            parent: monolith_browser::WindowHandle(Retained::as_ptr(&content) as isize),
+            // The window, as the app gives it; the engine works in its content view.
+            parent: monolith_browser::WindowHandle(Retained::as_ptr(&window) as isize),
             ui,
             events: Arc::new(move |e| {
                 let _ = tx.lock().unwrap().send(e);
