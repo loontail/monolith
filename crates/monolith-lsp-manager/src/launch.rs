@@ -89,7 +89,7 @@ impl ServerLaunch {
         }
         for (k, v) in &self.env_additions {
             h.update(k.as_bytes());
-            h.update([b'=']);
+            h.update(*b"=");
             h.update(v.as_bytes());
             h.update([0]);
         }

@@ -154,7 +154,7 @@ mod tests {
         let line = setup_line(ShellKind::Pwsh, "echo 'hi'");
         assert_eq!(line.args[..3], ["-NoLogo", "-NoExit", "-EncodedCommand"]);
         let bytes = base64::engine::general_purpose::STANDARD.decode(&line.args[3]).unwrap();
-        let units: Vec<u16> = bytes.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
         assert_eq!(String::from_utf16(&units).unwrap(), "echo 'hi'");
         assert_eq!(line.raw_tail, None);
     }

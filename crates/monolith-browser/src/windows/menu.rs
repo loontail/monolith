@@ -62,7 +62,7 @@ fn left(items: &[Item]) -> Vec<bool> {
     for (i, item) in items.iter().enumerate() {
         match item {
             Item::Removed => {}
-            Item::Separator => separator = separator.or(Some(i).filter(|_| any)),
+            Item::Separator => separator = separator.or(any.then_some(i)),
             Item::Kept => {
                 if let Some(at) = separator.take() {
                     out[at] = true;

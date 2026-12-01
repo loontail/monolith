@@ -58,7 +58,7 @@ fn reader<R: Read>(r: R, delimiter: u8) -> csv::Reader<R> {
 pub fn sniff_delimiter(sample: &[u8]) -> u8 {
     let lines: Vec<&[u8]> = sample.split(|b| *b == b'\n').take(50).filter(|l| !l.is_empty()).collect();
     let mut best = (0usize, 0usize, b',');
-    for d in [b',', b';', b'\t', b'|'] {
+    for d in *b",;\t|" {
         let counts: Vec<usize> = lines
             .iter()
             .map(|l| {

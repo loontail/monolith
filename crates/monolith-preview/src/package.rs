@@ -75,8 +75,13 @@ impl Package {
         if more {
             return Err(FsErrorCode::TooLarge);
         }
-        let _ =
-            self.left.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |l| Some(l.saturating_sub(body.len() as u64)));
+        let used = body.len() as u64;
+        let mut left = self.left.load(Ordering::Relaxed);
+        while let Err(now) =
+            self.left.compare_exchange_weak(left, left.saturating_sub(used), Ordering::Relaxed, Ordering::Relaxed)
+        {
+            left = now;
+        }
         Ok(Some(body))
     }
 

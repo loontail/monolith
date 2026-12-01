@@ -103,7 +103,7 @@ impl Git {
         let out = self.execute(spec)?.ok()?.stdout;
         // Path, attribute, value.
         let fields: Vec<String> = out.split(|b| *b == 0).map(|f| String::from_utf8_lossy(f).into_owned()).collect();
-        let kept = fields.chunks_exact(3).filter(|f| drivers.contains(f[2].as_str()));
+        let kept = fields.as_chunks::<3>().0.iter().filter(|f| drivers.contains(f[2].as_str()));
         Ok(kept.map(|f| f[0].clone()).collect())
     }
 

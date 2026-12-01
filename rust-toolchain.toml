@@ -1,4 +1,7 @@
 [toolchain]
-channel = "stable"
+# One exact release for every machine and CI: a newer clippy brings new lints, and the gate
+# (-D warnings) must give the same answer on Windows and macOS. Bump it on purpose, in its
+# own commit, after the gate passes on the new release.
+channel = "1.100.1"
 components = ["rustfmt", "clippy"]
-targets = ["x86_64-pc-windows-msvc"]
+targets = ["x86_64-pc-windows-msvc", "aarch64-apple-darwin"]

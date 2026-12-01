@@ -187,7 +187,7 @@ fn psd(b: &[u8]) -> Result<DynamicImage> {
     let counts: Vec<usize> = if packed {
         // Every row's packed length comes first, for all channels.
         let raw = r.take(channels * h * 2)?;
-        raw.chunks_exact(2).map(|c| usize::from(u16::from_be_bytes([c[0], c[1]]))).collect()
+        raw.as_chunks::<2>().0.iter().map(|c| usize::from(u16::from_be_bytes(*c))).collect()
     } else {
         Vec::new()
     };
@@ -217,7 +217,7 @@ fn psd(b: &[u8]) -> Result<DynamicImage> {
             }
         }
     }
-    for px in rgba.chunks_exact_mut(4) {
+    for px in rgba.as_chunks_mut::<4>().0 {
         match mode {
             1 | 8 => {
                 let a = if alpha { px[1] } else { 255 };

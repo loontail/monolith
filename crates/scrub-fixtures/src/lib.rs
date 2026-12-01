@@ -336,7 +336,9 @@ pub fn decode_text(bytes: &[u8]) -> Option<String> {
     }
     let utf16 = |le: bool, data: &[u8]| -> Option<String> {
         let units: Vec<u16> = data
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|p| if le { u16::from_le_bytes([p[0], p[1]]) } else { u16::from_be_bytes([p[0], p[1]]) })
             .collect();
         String::from_utf16(&units).ok()

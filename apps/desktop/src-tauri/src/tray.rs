@@ -440,7 +440,7 @@ mod tests {
             // Between the two there is nothing.
             let clear = (0..size).any(|x| pixel(&out, size, x, dot)[3] < 128);
             assert!(clear, "{size}: the ring");
-            let amber = out.chunks_exact(4).filter(|p| p[..3] == ATTENTION_FILL && p[3] == 255).count();
+            let amber = out.as_chunks::<4>().0.iter().filter(|p| p[..3] == ATTENTION_FILL && p[3] == 255).count();
             assert!(amber >= (size * size / 14) as usize, "{size}: {amber} pixels of the dot");
         }
         // On a clear picture only the dot is there.

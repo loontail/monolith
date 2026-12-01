@@ -251,7 +251,7 @@ fn pick_name(b: &[u8], id: u16) -> Option<String> {
         let (Some(len), Some(at)) = (field(4), field(5)) else { break };
         let Some(raw) = strings.get(usize::from(at)..usize::from(at) + usize::from(len)) else { continue };
         let mut s = if unicode {
-            let units = raw.chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]]));
+            let units = raw.as_chunks::<2>().0.iter().map(|c| u16::from_be_bytes(*c));
             char::decode_utf16(units).map(|c| c.unwrap_or('\u{fffd}')).collect()
         } else {
             encoding_rs::MACINTOSH.decode_without_bom_handling(raw).0.into_owned()
