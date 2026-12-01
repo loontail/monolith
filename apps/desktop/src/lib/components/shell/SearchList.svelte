@@ -383,7 +383,7 @@
             onselect={() => run(item)}
           >
             {#snippet right()}
-              {#if item.action}<Keys keys={keymap.caps(item.action)} />{/if}
+              {#if item.action}<Keys keys={keymap.caps(item.action)} size="sm" tone="muted" />{/if}
             {/snippet}
           </PickList.Item>
         {/each}

@@ -57,6 +57,7 @@
   import { cn } from '$lib/utils';
   import { dialogFoot } from './around';
   import { ChevronDown } from './icons';
+  import Keys from './Keys.svelte';
   import { ariaKeys } from './press';
   import Pressable from './Pressable.svelte';
   import Spinner from './Spinner.svelte';
@@ -109,9 +110,7 @@
   {:else}
     {@render children?.()}
   {/if}
-  {#if keys}
-    <span class="text-caption leading-none font-medium opacity-65" aria-hidden="true">{keys}</span>
-  {/if}
+  {#if keys}<Keys keys={keys.split(' ')} size="sm" tone="inherit" aria-hidden="true" />{/if}
   {#if chevron}
     {#if busy && !Icon && !leading}
       {@render spinner(chevronSize)}

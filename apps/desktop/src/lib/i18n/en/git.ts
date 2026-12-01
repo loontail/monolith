@@ -313,7 +313,7 @@ export const git = area(['git.'], {
   'git.find.path': 'Path',
   'git.find.pathTip': 'What they changed · or type path:src/',
   'git.find.addPath': 'A file, a folder or a mask',
-  'git.find.pathHint': 'Enter adds it; the commits that changed any of the paths are kept',
+  'git.find.pathHint': '{enter} adds it; the commits that changed any of the paths are kept',
   'git.find.dropPath': 'Take {path} out',
   'git.find.moreTitle': 'More filters',
   'git.find.moreTip': 'Merges, the text in the changes, the words to type',

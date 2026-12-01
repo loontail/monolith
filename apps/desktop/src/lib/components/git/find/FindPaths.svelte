@@ -1,7 +1,7 @@
 <script lang="ts">
   // The menu of Find's Path chip: a field that adds a file, a folder or a mask (`*.svelte`,
   // `crates/**/tests/`) on Enter, and the paths given, any of them, each with a × that takes it out.
-  import { fullText, IconButton, Input } from '$lib/components/ui';
+  import { fullText, IconButton, Input, KeysText } from '$lib/components/ui';
   import { File, Folder, X } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import type { RepoState } from '$lib/git/repo.svelte';
@@ -42,7 +42,9 @@
     data-find-add-path
   />
   {#if paths.length === 0}
-    <p class="px-1.5 py-1 text-label text-faint">{t('git.find.pathHint')}</p>
+    <p class="px-1.5 py-1 text-label text-faint">
+      <KeysText message="git.find.pathHint" keys={{ enter: ['Enter'] }} />
+    </p>
   {/if}
   {#each paths as path (path)}
     {@const Icon = path.endsWith('/') ? Folder : File}

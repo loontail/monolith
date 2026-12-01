@@ -17,6 +17,7 @@ import {
   HostAccount,
   HostLogo,
   Keys,
+  KeysText,
   markName,
   MonoText,
   ProfileRing,
@@ -414,13 +415,30 @@ describe('badges and pills', () => {
 });
 
 describe('text and lines', () => {
-  it('keys are caps, or plain text', () => {
+  it('keys are caps, one for each key, at either size and in any tone', () => {
     const caps = show(Keys, { keys: ['Ctrl', 'Shift', 'G'] });
     expect(caps.match(/<kbd/g)).toHaveLength(3);
     expect(text(caps)).toBe('Ctrl Shift G');
-    const plain = show(Keys, { keys: ['Ctrl', 'K'], look: 'plain' });
-    expect(plain).not.toContain('<kbd');
-    expect(text(plain)).toBe('Ctrl K');
+    expect(tag(caps)['data-keys']).toBe('md');
+    const small = show(Keys, { keys: ['Ctrl', 'K'], size: 'sm', tone: 'muted' });
+    expect(small.match(/<kbd/g)).toHaveLength(2);
+    expect(text(small)).toBe('Ctrl K');
+    expect(tag(small)['data-keys']).toBe('sm');
+    expect(tag(small).class).toContain('text-muted');
+  });
+
+  it('words that name keys draw them as caps, in the colour of the words', () => {
+    const html = show(KeysText, {
+      message: 'settings.keys.needsModifier',
+      keys: { ctrl: ['Ctrl'], alt: ['Alt'] },
+    });
+    expect(html.match(/<kbd/g)).toHaveLength(2);
+    expect(html).toContain('data-keys-tone="inherit"');
+    expect(text(html)).toBe('Needs Ctrl or Alt');
+    // A message without keys is its words.
+    expect(text(show(KeysText, { message: 'settings.keys.reserved', keys: {} }))).toBe(
+      'Windows keeps this one',
+    );
   });
 
   it('a path is cut from the left and keeps its own order', () => {

@@ -337,10 +337,12 @@ describe('a log line', () => {
 });
 
 describe('a place', () => {
-  it('says its keys to a screen reader, not as part of its name', () => {
+  it('says its keys to a screen reader, not as part of its name, and shows them as caps', () => {
     const html = show(NavRow, { label: 'Search', keys: 'Ctrl K', onclick: nothing });
     expect(tag(html)['aria-keyshortcuts']).toBe('Control+K');
-    expect(html).toMatch(/aria-hidden="true"[^>]*>Ctrl K</);
+    expect(html).toMatch(
+      /aria-hidden="true"[^>]*data-keys="sm"[^>]*><kbd[^>]*>Ctrl<\/kbd> <kbd[^>]*>K<\/kbd>/,
+    );
   });
 
   it('counts only where there is something to count', () => {
