@@ -317,6 +317,10 @@ describe('the words of Git (5.6)', () => {
     expect(failureCode('gitBusy')).toBe('indexLocked');
     expect(failureCode('somethingNew')).toBe('failed');
     expect(failureText(fail('somethingNew', { line: 'fatal: odd' }), null, null)).toContain('fatal: odd');
+    // The guard refused a file of a discard (a link on macOS): nothing was done, in its own words.
+    expect(failureText(fail('denied', { line: 'denied' }), { op: 'discardAll' }, null)).toBe(
+      'A link or a protected file is among them, so nothing was changed.',
+    );
   });
 
   it('names what it does not know with a capital only where the sentence starts with it', () => {

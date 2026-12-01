@@ -199,6 +199,8 @@ const ofAnother = (op: GitOp | null): op is Extract<GitOp, { op: 'branchPush' | 
 const REFUSALS: Readonly<Record<string, MessageKey>> = {
   stale: 'git.fail.stale',
   filtered: 'git.fail.filtered',
+  // The workspace guard refused one of the files (a link, or a protected place): nothing was done.
+  denied: 'git.fail.denied',
 };
 
 /** A failure in one sentence, with what the checkout knows of it. */

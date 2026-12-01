@@ -639,6 +639,7 @@ export const git = area(['git.'], {
   'git.fail.refusedByRemote': '{remote} refused the push: {reason}.',
   'git.fail.staleLease': '{upstream} changed since the last fetch.',
   'git.fail.stale': 'The file changed since it was shown.',
+  'git.fail.denied': 'A link or a protected file is among them, so nothing was changed.',
   'git.fail.filtered':
     'Git converts this file, so its lines cannot be discarded one by one: discard the whole file instead.',
   'git.fail.indexLocked': 'Another Git command is running in {repo}.',
