@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The lanes of one row of the graph and what stands on its lane, as GitKraken draws it: a commit's
+  // The lanes of one row of the graph and what stands on its lane: a commit's
   // author in a ring of its line's colour, as their picture from the connected host or else the
   // picture their address makes (`IdentityPicture`; the user's own profile's, in its colour, for any
   // address of it), a merge as a hollow ring of its line's colour, a stash as a box, the uncommitted
