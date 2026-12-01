@@ -13,6 +13,8 @@ pub use self::macos::{
     pick_save_file, protect_dir, registry_binary, registry_string, registry_value_exists, set_registry_string,
     set_restored_place, to_front, wsl_distribution,
 };
+#[cfg(target_os = "macos")]
+pub use self::macos::{LoginItem, login_item, set_login_item};
 
 #[cfg(windows)]
 pub use self::windows::{

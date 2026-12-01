@@ -11,6 +11,10 @@
 //!   take each other's place.
 //!
 //! The app opens as usual when Windows starts it: no arguments, no hidden start.
+//!
+//! **On macOS** it is the app's own login item (SMAppService, System Settings › General › Login
+//! Items), and the user's switch there is the system's mark: registered but turned off reads as
+//! blocked. Nothing else is written; a development run that is no app bundle has no item.
 
 use std::io;
 use std::path::Path;
@@ -29,7 +33,8 @@ const VALUE: &str = if cfg!(debug_assertions) { DEV_VALUE } else { RELEASE_VALUE
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum AutostartBlock {
-    /// Windows' own switch is off (Task Manager, Settings › Startup apps).
+    /// The system's own switch is off: Task Manager or Settings › Startup apps on Windows, System
+    /// Settings › Login Items on macOS.
     Windows,
 }
 
@@ -133,11 +138,41 @@ fn command_error(e: io::Error) -> CommandError {
     CommandError::new(CommandErrorKind::Platform, None, e.to_string())
 }
 
-/// Whether Windows opens Monolith at sign-in. Error `unsupported` on other systems.
+/// What the macOS login item reads as.
+#[cfg(target_os = "macos")]
+fn view_of_login_item(item: platform::LoginItem) -> AutostartView {
+    match item {
+        platform::LoginItem::On => AutostartView { on: true, blocked: None },
+        platform::LoginItem::Off => AutostartView { on: false, blocked: None },
+        platform::LoginItem::TurnedOff => AutostartView { on: false, blocked: Some(AutostartBlock::Windows) },
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn system_read() -> io::Result<AutostartView> {
+    platform::login_item().map(view_of_login_item)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn system_read() -> io::Result<AutostartView> {
+    this_exe().and_then(|exe| read(&Registry, &exe))
+}
+
+#[cfg(target_os = "macos")]
+fn system_write(on: bool) -> io::Result<AutostartView> {
+    platform::set_login_item(on).map(view_of_login_item)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn system_write(on: bool) -> io::Result<AutostartView> {
+    this_exe().and_then(|exe| write(&Registry, &exe, on))
+}
+
+/// Whether the system opens Monolith at sign-in. Error `unsupported` where it cannot.
 #[tauri::command]
 #[specta::specta]
 pub async fn autostart_get() -> Result<AutostartView, CommandError> {
-    tauri::async_runtime::spawn_blocking(|| this_exe().and_then(|exe| read(&Registry, &exe)))
+    tauri::async_runtime::spawn_blocking(system_read)
         .await
         .map_err(CommandError::join)?
         .map_err(command_error)
@@ -147,7 +182,7 @@ pub async fn autostart_get() -> Result<AutostartView, CommandError> {
 #[tauri::command]
 #[specta::specta]
 pub async fn autostart_set(on: bool) -> Result<AutostartView, CommandError> {
-    let view = tauri::async_runtime::spawn_blocking(move || this_exe().and_then(|exe| write(&Registry, &exe, on)))
+    let view = tauri::async_runtime::spawn_blocking(move || system_write(on))
         .await
         .map_err(CommandError::join)?
         .map_err(command_error)?;

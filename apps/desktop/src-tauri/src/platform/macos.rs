@@ -175,6 +175,46 @@ pub fn open_folder(dir: &Path) -> io::Result<()> {
     }
 }
 
+/// The app's own login item ("Open at login"), as System Settings › General › Login Items has it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LoginItem {
+    On,
+    Off,
+    /// Registered, but the user turned it off in System Settings.
+    TurnedOff,
+}
+
+/// The app's login item now. Unsupported for a build that is no app bundle (a development run):
+/// the system has no item for it.
+pub fn login_item() -> io::Result<LoginItem> {
+    use objc2_service_management::{SMAppService, SMAppServiceStatus};
+    // SAFETY: SMAppService exists from macOS 13 on, and the app needs 14.
+    let status = unsafe { SMAppService::mainAppService().status() };
+    match status {
+        SMAppServiceStatus::Enabled => Ok(LoginItem::On),
+        SMAppServiceStatus::RequiresApproval => Ok(LoginItem::TurnedOff),
+        SMAppServiceStatus::NotRegistered => Ok(LoginItem::Off),
+        _ => unsupported("a login item for a build that is no app bundle"),
+    }
+}
+
+/// Registers or removes the app's login item, and reads it again: the answer is what the system
+/// has, not what was asked.
+pub fn set_login_item(on: bool) -> io::Result<LoginItem> {
+    use objc2_service_management::SMAppService;
+    if login_item()? == LoginItem::On && on {
+        return Ok(LoginItem::On);
+    }
+    // SAFETY: as in `login_item`.
+    let service = unsafe { SMAppService::mainAppService() };
+    // SAFETY: as above; the calls report failures as an NSError.
+    let result = unsafe { if on { service.registerAndReturnError() } else { service.unregisterAndReturnError() } };
+    if let Err(e) = result {
+        return Err(io::Error::other(e.localizedDescription().to_string()));
+    }
+    login_item()
+}
+
 /// There is no registry; every question about one is refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Hive {
