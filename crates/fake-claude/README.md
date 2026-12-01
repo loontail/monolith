@@ -34,7 +34,7 @@ Recorded, scrubbed payloads from `fixtures/claude/<version>/` are not replayed y
 
 ## Flags
 
-Accepted and recorded in the debug log: `--plugin-dir` (repeatable), `--settings` (file, or inline JSON when the value starts with `{`), `--session-id`, `-r/--resume <uuid | absolute .jsonl>`, `--fork-session`, `-n/--name`, `--permission-mode`, `--model`, `--effort`, `--mcp-config`, `--add-dir`, `--fallback-model`, `--setting-sources`, `--allowedTools`/`--allowed-tools`, `--disallowedTools`/`--disallowed-tools`, `--dangerously-skip-permissions`, `--allow-dangerously-skip-permissions`, `-p/--print`, `--input-format`, `--output-format`, `--verbose`, `--include-partial-messages`, `--replay-user-messages`, `--forward-subagent-text`, `--include-hook-events`, `--permission-prompt-tool`, `--thinking-display` (`summarized` or `omitted`; hidden in 2.1.330's help), `--max-turns`, `--max-budget-usd`, `--bg/--background`, `--ide`, `-h/--help`.
+Accepted and recorded in the debug log: `--plugin-dir` (repeatable), `--settings` (file, or inline JSON when the value starts with `{`), `--session-id`, `-r/--resume <uuid | absolute .jsonl>`, `--fork-session`, `--resume-session-at <uuid>` (needs `--resume`; see Transcript), `-n/--name`, `--permission-mode`, `--model`, `--effort`, `--mcp-config`, `--add-dir`, `--fallback-model`, `--setting-sources`, `--allowedTools`/`--allowed-tools`, `--disallowedTools`/`--disallowed-tools`, `--dangerously-skip-permissions`, `--allow-dangerously-skip-permissions`, `-p/--print`, `--input-format`, `--output-format`, `--verbose`, `--include-partial-messages`, `--replay-user-messages`, `--forward-subagent-text`, `--include-hook-events`, `--permission-prompt-tool`, `--thinking-display` (`summarized` or `omitted`; hidden in 2.1.330's help), `--max-turns`, `--max-budget-usd`, `--bg/--background`, `--ide`, `-h/--help`.
 
 Parsing follows the real CLI's commander.js behaviour:
 
@@ -392,9 +392,10 @@ Universal input fields: `session_id`, `transcript_path`, `cwd`, `hook_event_name
 
 `<CLAUDE_CONFIG_DIR>/projects/<cwd with every non-alphanumeric character replaced by '-'>/<session-id>.jsonl`. Names longer than 200 characters are cut and get a hash suffix; the hash is not the real one.
 
-- The file is created at SessionStart in print mode, and with the first user message in structured mode. Lines are appended per user prompt, assistant message and tool result: `type`, `message`, `uuid`, `parentUuid`, `sessionId`, `cwd`, `version`, `timestamp`. These lines only resemble the internal real format.
+- The file is created at SessionStart in print mode, and with the first user message in structured mode. Lines are appended per user prompt, assistant message (in structured mode one per content block, under the uuid of the `assistant` line that carried it; `FAKE_CLAUDE_LEGACY=assistant` keeps one per message) and tool result: `type`, `message`, `uuid`, `parentUuid`, `sessionId`, `cwd`, `version`, `timestamp`. These lines only resemble the internal real format.
 - `--resume <uuid>` looks in the current project folder; `--resume <absolute .jsonl>` uses that file.
 - `--fork-session` copies the transcript to a new id (the `--session-id` value when one is given), and SessionStart gets `source: "fork"`. The resumed transcript is never written to. The copy is made at start; `FAKE_CLAUDE_FORK_TRANSCRIPT=first-message` makes it with the fork's first message instead. `FAKE_CLAUDE_FORK_KEEPS_ID=1` ignores `--fork-session` (the conversation keeps the resumed id and its file, a CLI that did not fork), and `FAKE_CLAUDE_FORK_IGNORES_SESSION_ID=1` gives the fork an id of its own (for the init guard).
+- `--resume-session-at <uuid>` (with `--resume`; alone it exits 1 with `Error: --resume-session-at requires --resume`): the resumed transcript must have an entry with that `uuid`, else it exits 1 with `No message found with message.uuid of: <uuid>`. With `--fork-session` the fork's copy keeps the lines up to and including that entry (also when the copy waits for the first message); a plain resume is only checked, not cut.
 
 ## Environment variables
 

@@ -23,8 +23,8 @@ pub fn help() -> i32 {
 fake-claude {} - a dev-only test double of the Claude Code CLI (no model calls).
 
 Simulated options: --plugin-dir, --settings, --session-id, -r/--resume, --fork-session,
-  -n/--name, --permission-mode, --model, --effort, --mcp-config, --add-dir,
-  --fallback-model, --setting-sources, --allowedTools, --disallowedTools,
+  --resume-session-at, -n/--name, --permission-mode, --model, --effort, --mcp-config,
+  --add-dir, --fallback-model, --setting-sources, --allowedTools, --disallowedTools,
   --dangerously-skip-permissions, --allow-dangerously-skip-permissions, -p/--print,
   --input-format, --output-format, --verbose, --include-partial-messages,
   --replay-user-messages, --forward-subagent-text, --include-hook-events,

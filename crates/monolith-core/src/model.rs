@@ -256,9 +256,10 @@ pub enum ForkKind {
 
 /// The parent a chat continues from. A branch's first launch
 /// forks the parent's Claude Code conversation (`--resume <parent conversation>
-/// --fork-session --session-id <own>`), and its view shows the parent's stored events up to
-/// `fork_point_seq` by reference, never copied (the parent's retention still applies). A
-/// hand-off only names its parent.
+/// --fork-session --session-id <own>`, with `--resume-session-at <entry>` before
+/// `--session-id` for a branch from an earlier answer), and its view shows the parent's stored
+/// events up to `fork_point_seq` by reference, never copied (the parent's retention still
+/// applies). A hand-off only names its parent.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
@@ -267,8 +268,16 @@ pub struct ForkOrigin {
     pub parent_profile: ProfileId,
     /// The parent's Claude Code conversation the fork starts from (a canonical UUID).
     pub parent_vendor_session: String,
-    /// The parent's last stored event when the fork was taken (its latest fork launch).
+    /// The parent's last stored event that belongs to the branch: the parent's last one when
+    /// the fork was taken (its latest fork launch), or, for a branch from an earlier answer
+    /// ([`ForkOrigin::resume_at`]), the last event of the conversation it keeps, which no launch
+    /// moves.
     pub fork_point_seq: u64,
+    /// A branch from an earlier answer: the transcript entry (a UUID, as the CLI wrote it) the
+    /// fork keeps the parent's conversation up to and including (`--resume-session-at`), the
+    /// uuid of that answer's text. None for a fork of the whole conversation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resume_at: Option<String>,
     /// The parent's title then: the divider still names it after the parent was deleted.
     pub parent_title: String,
     pub kind: ForkKind,
@@ -452,6 +461,7 @@ mod tests {
             parent_profile: ProfileId::new("ab12cd34"),
             parent_vendor_session: "0b3f6d2e-6a4b-4f2c-9c1e-2d7a8b9c0d1e".into(),
             fork_point_seq: 12,
+            resume_at: None,
             parent_title: "Fix login bug".into(),
             kind: ForkKind::Branch,
             at: Timestamp(5),
@@ -474,6 +484,21 @@ mod tests {
         let mut failed = session();
         failed.fork = Some(ForkOrigin { failed: true, ..origin() });
         assert!(failed.pending_fork().is_none(), "a failed fork is never made again");
+    }
+
+    /// A fork of the whole conversation stores no entry; one from an earlier answer names it,
+    /// and a row stored before the field reads as a whole fork.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn a_branch_from_an_earlier_answer_names_its_entry() {
+        let whole = serde_json::to_value(origin()).unwrap();
+        assert!(whole.get("resumeAt").is_none());
+        let entry = "00000000-0000-4000-8000-000000000049";
+        let at = ForkOrigin { resume_at: Some(entry.into()), ..origin() };
+        let stored = serde_json::to_value(&at).unwrap();
+        assert_eq!(stored["resumeAt"], entry);
+        assert_eq!(serde_json::from_value::<ForkOrigin>(stored).unwrap(), at);
+        assert_eq!(serde_json::from_value::<ForkOrigin>(whole).unwrap().resume_at, None);
     }
 
     fn moving(to: &str, source: Option<&str>, assigned: &str) -> Moving {

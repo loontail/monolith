@@ -19,6 +19,12 @@ pub fn session_id(raw: &str) -> Option<String> {
     uuid::Uuid::parse_str(t).ok().map(|u| u.hyphenated().to_string())
 }
 
+/// A transcript entry's uuid exactly as the CLI wrote it (it compares them as strings), when
+/// it has a UUID's hyphenated shape; `None` for anything else.
+pub fn entry_uuid(raw: &str) -> Option<&str> {
+    (raw.len() == 36 && uuid::Uuid::parse_str(raw).is_ok()).then_some(raw)
+}
+
 /// The profile's `projects\` folder.
 pub fn projects_dir(config_dir: &Path) -> PathBuf {
     config_dir.join("projects")
@@ -63,7 +69,18 @@ mod tests {
             r"\\server\share\x.jsonl",
         ] {
             assert_eq!(session_id(bad), None, "{bad}");
+            assert_eq!(entry_uuid(bad), None, "{bad}");
         }
+    }
+
+    /// An entry's uuid stays as written: the CLI finds it by string comparison.
+    #[test]
+    fn entry_uuids_are_kept_as_written() {
+        assert_eq!(entry_uuid(ID), Some(ID));
+        let upper = ID.to_uppercase();
+        assert_eq!(entry_uuid(&upper), Some(upper.as_str()));
+        assert_eq!(entry_uuid(&format!(" {ID}")), None, "nothing around it");
+        assert_eq!(entry_uuid("--resume-session-at"), None);
     }
 
     #[test]

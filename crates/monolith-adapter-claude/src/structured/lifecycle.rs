@@ -626,6 +626,7 @@ impl ChatShared {
             vendor_id,
             resumed,
             fork,
+            resume_at,
             cli,
             guard,
             cli_hold,
@@ -761,8 +762,15 @@ impl ChatShared {
                 // How many extension choices this launch wrote.
                 "extensionChoices": choices.count(),
                 // A fork launch: a branch's parent, or a moved chat's conversation in
-                // this account's copy (`move`).
-                "fork": fork.as_ref().map(|source| json!({ "source": source, "move": moved })),
+                // this account's copy (`move`); a branch from an earlier answer names the
+                // entry it resumed at (`resumeAt`).
+                "fork": fork.as_ref().map(|source| {
+                    let mut f = json!({ "source": source, "move": moved });
+                    if let Some(entry) = &resume_at {
+                        f["resumeAt"] = json!(entry);
+                    }
+                    f
+                }),
             }),
         )];
         initial.extend(policy_events);

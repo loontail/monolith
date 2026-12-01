@@ -185,6 +185,11 @@ impl Session {
 
         let in_config = |path: &PathBuf| explicit && path.starts_with(&config_dir);
         let mut fork_seed: Option<PathBuf> = None;
+        // `--resume-session-at <uuid>`: a truncating resume, print mode with `--resume` only.
+        let resume_at = p.value("resume-session-at").map(str::to_string);
+        if resume_at.is_some() && p.value("resume").is_none() {
+            return Err("Error: --resume-session-at requires --resume".into());
+        }
         let (session_id, path, source) = match p.value("resume") {
             Some("") => {
                 return Err("fake-claude: the --resume session picker is not simulated; pass a session ID or an absolute .jsonl path".into());
@@ -203,6 +208,14 @@ impl Session {
                 let Some((old_id, old_path)) = found else {
                     return Err(format!("No conversation found with session ID: {r}"));
                 };
+                // The entry must be in the resumed conversation; a fork keeps it up to there (a
+                // plain resume is not cut: only checked).
+                if let Some(at) = &resume_at {
+                    if crate::transcript::lines_until(&old_path, Some(at)).is_none() {
+                        return Err(format!("No message found with message.uuid of: {at}"));
+                    }
+                    log("resume_session_at", json!({ "uuid": at, "fork": p.flag("fork-session") }));
+                }
                 if p.flag("fork-session") && fork_keeps_id() {
                     // `FAKE_CLAUDE_FORK_KEEPS_ID`: a CLI that did not fork (the host's init guard).
                     log("fork_kept_id", json!({ "session_id": old_id }));
@@ -218,7 +231,7 @@ impl Session {
                         if let Some(dir) = path.parent() {
                             let _ = std::fs::create_dir_all(dir);
                         }
-                        let _ = std::fs::copy(&old_path, &path);
+                        let _ = crate::transcript::copy_until(&old_path, &path, resume_at.as_deref());
                     }
                     fork_seed = fork_lazy().then(|| old_path.clone());
                     (id, path, "fork")
@@ -280,7 +293,7 @@ impl Session {
         };
 
         let transcript = match fork_seed {
-            Some(seed) => Transcript::seeded(path, writes, seed),
+            Some(seed) => Transcript::seeded(path, writes, seed, resume_at),
             None => Transcript::new(path, writes),
         };
         let s = Session {
@@ -498,9 +511,14 @@ impl Session {
     }
 
     pub fn record_assistant(&mut self, message: Value) {
-        let e = self.entry("assistant", message);
         let id = self.uuid();
-        self.transcript.append(e, id);
+        self.record_assistant_as(message, id);
+    }
+
+    /// An assistant entry under the uuid of the stream line that carried it.
+    pub fn record_assistant_as(&mut self, message: Value, uuid: String) {
+        let e = self.entry("assistant", message);
+        self.transcript.append(e, uuid);
     }
 
     pub fn record_tool_result(&mut self, tool: &ToolPlan, content: &str, is_error: bool) {

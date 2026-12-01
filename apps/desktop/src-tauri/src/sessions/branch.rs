@@ -2,29 +2,37 @@
 //! original stays as it is.
 //!
 //! - `session_branch` (the chat menu's Branch chat, or Branch from here on the latest user
-//!   message, the user's click): the source must be quiet (`sourceBusy`), under the sign-in
-//!   it started with (`chatIdentityChanged`), with a saved transcript of its conversation in
-//!   the profile's own folder (`noTranscript`), in a trusted folder. A new row in the same
-//!   profile, project and worktree records its fork origin (`Session.fork`, the parent's last
-//!   seq as the fork point) and launches on the same click; its first launch passes
-//!   `--resume <parent conversation> --fork-session --session-id <own>` (the adapter's
+//!   message or under an answer, the user's click): the source must be quiet (`sourceBusy`),
+//!   under the sign-in it started with (`chatIdentityChanged`), with a saved transcript of its
+//!   conversation in the profile's own folder (`noTranscript`), in a trusted folder. A new row in
+//!   the same profile, project and worktree records its fork origin (`Session.fork`, the
+//!   parent's last seq as the fork point) and launches on the same click; its first launch
+//!   passes `--resume <parent conversation> --fork-session --session-id <own>` (the adapter's
 //!   init guard checks what the CLI made of it). A refused launch leaves no row. No account
 //!   is chosen and none is offered; nothing is copied or staged (hard constraint 2); nothing is written
 //!   to the CLI but the launch's handshake until the user sends a message (hard constraint 4: the UI sends
 //!   the first message on the same click only when the user typed one).
+//! - Branch from here under an earlier answer ([`branch_point`]): the main conversation's
+//!   answer text, found by its item id, keeps the parent's conversation up to its transcript
+//!   entry (the text's `uuid`): the origin's `resume_at`, and the first launch adds
+//!   `--resume-session-at <entry>` (the CLI's truncating resume in print mode, the Agent SDK's
+//!   `resumeSessionAt` with `forkSession`). Its fork point is the last stored event of what it
+//!   keeps, which no launch moves. The latest turn's closing answer, with nothing of the
+//!   conversation after it, is a fork of the whole conversation. Any other message (an earlier
+//!   user message, a sub-agent's text, an API error sentence, a text cut short, a text stored
+//!   without its entry, or one from before the chat's conversation changed) is refused with
+//!   `branchPointUnavailable`.
 //! - `session_lineage` and `session_lineage_events`: the parents a branch continues, oldest
 //!   first, and each one's stored events up to its fork point (by reference, never copied,
 //!   so a parent's retention purge applies to the branch's view too). A deleted parent keeps
 //!   its title in the branch's origin, a stub for the divider.
-//!
-//! "Branch from here" on an earlier message needs a truncating resume (`--resume-session-at`,
-//! not used yet), so it is refused with `branchPointUnavailable`.
 
 use super::*;
 use lifecycle::{SessionStarted, chat_request, check_launchable_profile, eviction_candidate, is_cap, launch_refusal};
 use monolith_adapter_claude::structured::UserAction;
 use monolith_core::{ForkKind, ForkOrigin};
 use monolith_store::Store;
+use serde_json::Value;
 
 /// The most parents a lineage lists (a branch of a branch of …).
 pub(super) const MAX_LINEAGE: usize = 8;
@@ -117,8 +125,97 @@ pub(super) fn branch_options(source: &ChatOptions) -> ChatOptions {
     o
 }
 
+/// Where a branch starts in its parent's conversation ([`branch_point`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum BranchPoint {
+    /// All of it: the fork point follows the parent's last seq until the fork is made.
+    Whole,
+    /// Up to an earlier answer: `entry` is its text's transcript entry (`resume_at`), `up_to_seq`
+    /// the last stored event of the conversation the branch keeps.
+    Answer { entry: String, up_to_seq: u64 },
+}
+
+/// Events read at a time while a branch point is looked for.
+const POINT_PAGE: u32 = 500;
+
+fn point_unavailable() -> CommandError {
+    CommandError::refused(
+        "branchPointUnavailable",
+        "a fork starts from the chat's latest message or from one of its answers; this message is not one of them",
+    )
+}
+
+/// An event that carries the conversation on past an answer: a main-conversation text,
+/// thinking block or tool call, a user message, a compaction.
+fn moves_on(e: &Event) -> bool {
+    let main = || e.payload.get("parentToolUseId").is_none_or(Value::is_null);
+    match e.kind {
+        EventKind::AgentText | EventKind::AgentThinking | EventKind::ToolCallStarted => main(),
+        EventKind::UserPrompt | EventKind::CompactionStarted => true,
+        _ => false,
+    }
+}
+
+/// Where Branch from here on `from_item` starts in `source`'s conversation `conversation` (none:
+/// the chat menu's Branch chat, the whole conversation). The latest user message's item id is the
+/// whole conversation too; otherwise the item must be a main-conversation answer text that
+/// names its transcript entry (`uuid`), neither an API error sentence nor cut short, from the
+/// conversation the branch forks (a `/clear` or a move since then started another). The kept
+/// conversation runs from that text through the stored events that close its message and its
+/// turn (its `usageUpdated`, the turn's end) up to the next event that moves the conversation on
+/// ([`moves_on`]); when nothing does, the text closes the latest turn: the whole conversation.
+pub(super) fn branch_point(
+    db: &Store,
+    source: &SessionId,
+    conversation: &str,
+    from_item: Option<&str>,
+) -> Result<BranchPoint, CommandError> {
+    let Some(item) = from_item else { return Ok(BranchPoint::Whole) };
+    let latest = db.latest_of_kind(source, &EventKind::UserPrompt)?.and_then(|(_, item)| item);
+    if latest.as_deref() == Some(item) {
+        return Ok(BranchPoint::Whole);
+    }
+    let text = db.event_of_item(source, &EventKind::AgentText, item)?.ok_or_else(point_unavailable)?;
+    let set = |key: &str| text.payload.get(key).is_some_and(|v| !v.is_null() && *v != Value::Bool(false));
+    if set("parentToolUseId") || set("apiError") || set("interrupted") {
+        return Err(point_unavailable());
+    }
+    let entry =
+        text.payload["uuid"].as_str().and_then(vendor::entry_uuid).map(str::to_string).ok_or_else(point_unavailable)?;
+    // Every conversation the chat started after the answer must be the one the branch forks.
+    let same = |e: &Event| {
+        e.payload["main"] == false
+            || e.payload["vendorSessionId"].as_str().and_then(vendor::session_id).is_none_or(|id| id == conversation)
+    };
+    let mut after = text.seq;
+    loop {
+        let inits = db.events_of_kind(source, &EventKind::VendorSessionStarted, after, POINT_PAGE)?;
+        if !inits.iter().all(same) {
+            return Err(point_unavailable());
+        }
+        match inits.last() {
+            Some(last) if inits.len() == POINT_PAGE as usize => after = last.seq,
+            _ => break,
+        }
+    }
+    let mut up_to_seq = text.seq;
+    loop {
+        let page = db.events_after(source, up_to_seq, POINT_PAGE)?;
+        if page.is_empty() {
+            return Ok(BranchPoint::Whole);
+        }
+        for e in &page {
+            if moves_on(e) {
+                return Ok(BranchPoint::Answer { entry, up_to_seq });
+            }
+            up_to_seq = e.seq;
+        }
+    }
+}
+
 /// Checks the source and stores the branch's row (blocking). `live_vendor` is the open
-/// source chat's conversation; `from_item` the user message Branch from here names.
+/// source chat's conversation; `from_item` the message Branch from here names: the latest
+/// user message or an answer's text ([`branch_point`]).
 pub(super) fn plan_branch(
     rt: &Runtime,
     source_id: &SessionId,
@@ -138,16 +235,12 @@ pub(super) fn plan_branch(
             "this chat started under a different sign-in of this account; it cannot continue under the current one",
         ));
     }
-    if let Some(item) = from_item {
-        let latest = db.latest_of_kind(&source.id, &EventKind::UserPrompt)?.and_then(|(_, item)| item);
-        if latest.as_deref() != Some(item) {
-            return Err(CommandError::refused(
-                "branchPointUnavailable",
-                "a fork starts from the chat's latest message; forking from an earlier one comes with conversation rewind",
-            ));
-        }
-    }
     let conversation = branch_source(rt, &source, &profile, live_vendor)?;
+    let (fork_point_seq, resume_at) = match branch_point(db, &source.id, &conversation, from_item)? {
+        // The launch on this click moves it to the parent's last seq then (`persist`).
+        BranchPoint::Whole => (db.last_seq(&source.id)?.unwrap_or(0), None),
+        BranchPoint::Answer { entry, up_to_seq } => (up_to_seq, Some(entry)),
+    };
     let project = db
         .get_project(&source.project_id)?
         .ok_or_else(|| CommandError::not_found(format!("no project {}", source.project_id)))?;
@@ -183,8 +276,8 @@ pub(super) fn plan_branch(
             parent: source.id.clone(),
             parent_profile: profile.id.clone(),
             parent_vendor_session: conversation,
-            // The launch on this click moves it to the parent's last seq then (`persist`).
-            fork_point_seq: db.last_seq(&source.id)?.unwrap_or(0),
+            fork_point_seq,
+            resume_at,
             parent_title: source.title.clone(),
             kind: ForkKind::Branch,
             at: ts,
@@ -197,7 +290,8 @@ pub(super) fn plan_branch(
 }
 
 /// Branch chat (module docs): the user's click on the chat menu's item or on Branch from here
-/// (`from_item`, the latest user message's item id). Events of the new chat arrive on
+/// (`from_item`: the latest user message's item id, or an answer text's
+/// `<messageId>:<blockIndex>`, [`branch_point`]). Events of the new chat arrive on
 /// `on_events`, as for `session_start`. Refusals: `sourceBusy`, `chatIdentityChanged`,
 /// `noTranscript`, `branchPointUnavailable`, the trust gate's, and the launch's
 /// (`profileRemoved`, `signInRunning`, `profileCap`, `notSignedIn`, ...); none leaves a row.
@@ -368,8 +462,10 @@ pub(super) fn check_pending_fork(rt: &Runtime, id: &SessionId) -> Result<(), Com
     Ok(())
 }
 
-/// The store side of a branch's launch events (`persist`): a fork launch takes the parent's
-/// history up to its last seq now; a fork the CLI did not make is never tried again.
+/// The store side of a branch's launch events (`persist`): a fork launch of the whole
+/// conversation takes the parent's history up to its last seq now (a branch from an earlier
+/// answer keeps its fork point: it forks up to that answer whatever the parent did since); a
+/// fork the CLI did not make is never tried again.
 pub(super) fn note_fork_event(db: &Store, id: &SessionId, e: &Event) -> Result<(), monolith_store::StoreError> {
     // A moved chat's fork launch continues its own conversation, not a parent's.
     let forked = e.kind == EventKind::ProcessStarted
@@ -387,6 +483,9 @@ pub(super) fn note_fork_event(db: &Store, id: &SessionId, e: &Event) -> Result<(
         }
         fork.failed = true;
     } else {
+        if fork.resume_at.is_some() {
+            return Ok(());
+        }
         let Some(seq) = db.last_seq(&fork.parent)? else { return Ok(()) };
         if seq == fork.fork_point_seq {
             return Ok(());
@@ -491,6 +590,126 @@ mod tests {
         );
         e.item_id = Some(monolith_core::ItemId::new(item));
         db.append_event(&mut e).unwrap();
+    }
+
+    /// Stores one stream event of chat `id`; returns its seq.
+    fn stream(db: &Store, id: &str, kind: EventKind, item: Option<&str>, payload: serde_json::Value) -> u64 {
+        let mut e = Event::new(SessionId::new(id), Timestamp(3), kind, monolith_core::EventSource::Stream, payload);
+        e.item_id = item.map(monolith_core::ItemId::new);
+        db.append_event(&mut e).unwrap()
+    }
+
+    /// An answer text of the main conversation (`entry`: its uuid, if any).
+    fn answer(db: &Store, id: &str, message: &str, block: u64, entry: Option<&str>) -> u64 {
+        let mut p = serde_json::json!({ "messageId": message, "blockIndex": block, "text": "answer" });
+        if let Some(entry) = entry {
+            p["uuid"] = entry.into();
+        }
+        stream(db, id, EventKind::AgentText, Some(&format!("{message}:{block}")), p)
+    }
+
+    const E1: &str = "00000000-0000-4000-8000-000000000049";
+    const E2: &str = "00000000-0000-4000-8000-000000000081";
+    const E3: &str = "00000000-0000-4000-8000-000000000115";
+
+    /// Two turns of chat `s1`: the first closes with an answer, the second answers, calls a tool
+    /// (a sub-agent's text among its events) and answers again; then the process ends.
+    fn two_turns(db: &Store) {
+        use serde_json::json;
+        prompt(db, "s1", "u-1"); // 1
+        stream(db, "s1", EventKind::VendorSessionStarted, None, json!({ "vendorSessionId": PARENT_VENDOR })); // 2
+        stream(db, "s1", EventKind::AgentThinking, Some("msg_1:0"), json!({ "messageId": "msg_1", "blockIndex": 0 })); // 3
+        answer(db, "s1", "msg_1", 1, Some(E1)); // 4
+        stream(db, "s1", EventKind::UsageUpdated, None, json!({ "messageId": "msg_1" })); // 5
+        stream(db, "s1", EventKind::TurnCompleted, None, json!({})); // 6
+        prompt(db, "s1", "u-2"); // 7
+        answer(db, "s1", "msg_2", 0, Some(E2)); // 8
+        stream(db, "s1", EventKind::ToolCallStarted, Some("toolu_1"), json!({ "toolUseId": "toolu_1" })); // 9
+        let sub =
+            json!({ "messageId": "msg_s", "blockIndex": 0, "text": "x", "parentToolUseId": "toolu_1", "uuid": E1 });
+        stream(db, "s1", EventKind::AgentText, Some("msg_s:0"), sub); // 10
+        stream(db, "s1", EventKind::ToolCallFinished, Some("toolu_1"), json!({ "toolUseId": "toolu_1" })); // 11
+        answer(db, "s1", "msg_3", 0, Some(E3)); // 12
+        stream(db, "s1", EventKind::UsageUpdated, None, json!({ "messageId": "msg_3" })); // 13
+        stream(db, "s1", EventKind::TurnCompleted, None, json!({})); // 14
+        stream(db, "s1", EventKind::ProcessExited, None, json!({})); // 15
+    }
+
+    #[test]
+    fn a_branch_from_an_answer_keeps_the_conversation_up_to_it() {
+        let w = world();
+        let db = w.rt.db().unwrap();
+        two_turns(db);
+        let s1 = SessionId::new("s1");
+        let point = |item: &str| branch_point(db, &s1, PARENT_VENDOR, Some(item));
+        let answer_at = |entry: &str, up_to_seq| BranchPoint::Answer { entry: entry.into(), up_to_seq };
+        // The first turn's answer: the turn's end comes along, the next user message does not.
+        assert_eq!(point("msg_1:1").unwrap(), answer_at(E1, 6));
+        // An answer a tool call follows within its turn.
+        assert_eq!(point("msg_2:0").unwrap(), answer_at(E2, 8));
+        // The latest turn's closing answer, and the latest user message: the whole conversation.
+        assert_eq!(point("msg_3:0").unwrap(), BranchPoint::Whole);
+        assert_eq!(point("u-2").unwrap(), BranchPoint::Whole);
+        assert_eq!(branch_point(db, &s1, PARENT_VENDOR, None).unwrap(), BranchPoint::Whole);
+        // Neither an earlier user message, a thinking block, a sub-agent's text nor an unknown item.
+        for item in ["u-1", "msg_1:0", "msg_s:0", "msg_9:0"] {
+            assert_eq!(point(item).unwrap_err().code.as_deref(), Some("branchPointUnavailable"), "{item}");
+        }
+
+        // The stored row: the entry, the kept conversation's last event; a launch keeps both.
+        let plan = plan_branch(&w.rt, &s1, None, Some("msg_1:1")).unwrap();
+        let fork = plan.session.fork.clone().unwrap();
+        assert_eq!((fork.resume_at.as_deref(), fork.fork_point_seq), (Some(E1), 6));
+        assert_eq!(db.get_session(&plan.session.id).unwrap().unwrap(), plan.session);
+        let started = Event::new(
+            plan.session.id.clone(),
+            Timestamp(9),
+            EventKind::ProcessStarted,
+            monolith_core::EventSource::App,
+            serde_json::json!({ "fork": { "source": PARENT_VENDOR, "resumeAt": E1 } }),
+        );
+        note_fork_event(db, &plan.session.id, &started).unwrap();
+        let kept = db.get_session(&plan.session.id).unwrap().unwrap().fork.unwrap();
+        assert_eq!((kept.fork_point_seq, kept.at), (6, fork.at), "not the parent's last seq (15)");
+        assert_eq!(lineage(db, &plan.session.id).unwrap()[0].up_to_seq, 6);
+        // The closing answer branches the whole conversation, as Branch chat does.
+        let whole = plan_branch(&w.rt, &s1, None, Some("msg_3:0")).unwrap().session.fork.unwrap();
+        assert_eq!((whole.resume_at, whole.fork_point_seq), (None, 15));
+    }
+
+    #[test]
+    fn answers_that_are_no_branch_point_are_refused() {
+        use serde_json::json;
+        let w = world();
+        let db = w.rt.db().unwrap();
+        let s1 = SessionId::new("s1");
+        let code = |item: &str| branch_point(db, &s1, PARENT_VENDOR, Some(item)).err().and_then(|e| e.code);
+        prompt(db, "s1", "u-1");
+        // Stored before texts named their entry, or with something else in its place.
+        answer(db, "s1", "old", 0, None);
+        answer(db, "s1", "odd", 0, Some("u-1"));
+        // An API error sentence, and a text an interrupt cut short.
+        let error =
+            json!({ "messageId": "err", "blockIndex": 0, "text": "API Error", "apiError": "rate_limit", "uuid": E2 });
+        stream(db, "s1", EventKind::AgentText, Some("err:0"), error);
+        let cut = json!({ "messageId": "cut", "blockIndex": 0, "text": "Once", "interrupted": true, "uuid": E3 });
+        stream(db, "s1", EventKind::AgentText, Some("cut:0"), cut);
+        answer(db, "s1", "good", 0, Some(E1));
+        prompt(db, "s1", "u-2");
+        for item in ["old:0", "odd:0", "err:0", "cut:0"] {
+            assert_eq!(code(item).as_deref(), Some("branchPointUnavailable"), "{item}");
+        }
+        assert!(matches!(branch_point(db, &s1, PARENT_VENDOR, Some("good:0")), Ok(BranchPoint::Answer { .. })));
+        // A `/clear` (or a move) since the answer: the conversation the branch forks no longer
+        // holds it.
+        stream(db, "s1", EventKind::VendorSessionStarted, None, json!({ "vendorSessionId": PARENT_VENDOR }));
+        assert!(code("good:0").is_none(), "the same conversation again");
+        let other = "6f1d2c3b-4a5e-4f60-8b7c-9d0e1f2a3b4c";
+        stream(db, "s1", EventKind::VendorSessionStarted, None, json!({ "vendorSessionId": other, "source": "reset" }));
+        assert_eq!(code("good:0").as_deref(), Some("branchPointUnavailable"));
+        assert!(branch_point(db, &s1, other, Some("u-2")).is_ok(), "the latest message is the whole conversation");
+        // Nothing was stored.
+        assert_eq!(db.list_sessions(&monolith_store::SessionFilter::default()).unwrap().len(), 1);
     }
 
     #[test]
@@ -626,6 +845,7 @@ mod tests {
                 parent_profile: w.profile.id.clone(),
                 parent_vendor_session: PARENT_VENDOR.into(),
                 fork_point_seq: 0,
+                resume_at: None,
                 parent_title: parent.into(),
                 kind: ForkKind::Branch,
                 at: Timestamp(1),

@@ -412,7 +412,8 @@ export const commands = {
 	sessionSendNow: (sessionId: SessionId, itemId: string, options?: InvokeOptions) => typedError<SendResult_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_send_now", { sessionId, itemId }, options)),
 	/**
 	 *  Branch chat (module docs): the user's click on the chat menu's item or on Branch from here
-	 *  (`from_item`, the latest user message's item id). Events of the new chat arrive on
+	 *  (`from_item`: the latest user message's item id, or an answer text's
+	 *  `<messageId>:<blockIndex>`, [`branch_point`]). Events of the new chat arrive on
 	 *  `on_events`, as for `session_start`. Refusals: `sourceBusy`, `chatIdentityChanged`,
 	 *  `noTranscript`, `branchPointUnavailable`, the trust gate's, and the launch's
 	 *  (`profileRemoved`, `signInRunning`, `profileCap`, `notSignedIn`, ...); none leaves a row.
@@ -4161,26 +4162,39 @@ export type ForkKind =
 /**
  *  The parent a chat continues from. A branch's first launch
  *  forks the parent's Claude Code conversation (`--resume <parent conversation>
- *  --fork-session --session-id <own>`), and its view shows the parent's stored events up to
- *  `fork_point_seq` by reference, never copied (the parent's retention still applies). A
- *  hand-off only names its parent.
+ *  --fork-session --session-id <own>`, with `--resume-session-at <entry>` before
+ *  `--session-id` for a branch from an earlier answer), and its view shows the parent's stored
+ *  events up to `fork_point_seq` by reference, never copied (the parent's retention still
+ *  applies). A hand-off only names its parent.
  */
 export type ForkOrigin = ForkOrigin_Serialize | ForkOrigin_Deserialize;
 
 /**
  *  The parent a chat continues from. A branch's first launch
  *  forks the parent's Claude Code conversation (`--resume <parent conversation>
- *  --fork-session --session-id <own>`), and its view shows the parent's stored events up to
- *  `fork_point_seq` by reference, never copied (the parent's retention still applies). A
- *  hand-off only names its parent.
+ *  --fork-session --session-id <own>`, with `--resume-session-at <entry>` before
+ *  `--session-id` for a branch from an earlier answer), and its view shows the parent's stored
+ *  events up to `fork_point_seq` by reference, never copied (the parent's retention still
+ *  applies). A hand-off only names its parent.
  */
 export type ForkOrigin_Deserialize = {
 	parent: SessionId,
 	parentProfile: ProfileId,
 	/**  The parent's Claude Code conversation the fork starts from (a canonical UUID). */
 	parentVendorSession: string,
-	/**  The parent's last stored event when the fork was taken (its latest fork launch). */
+	/**
+	 *  The parent's last stored event that belongs to the branch: the parent's last one when
+	 *  the fork was taken (its latest fork launch), or, for a branch from an earlier answer
+	 *  ([`ForkOrigin::resume_at`]), the last event of the conversation it keeps, which no launch
+	 *  moves.
+	 */
 	forkPointSeq: number,
+	/**
+	 *  A branch from an earlier answer: the transcript entry (a UUID, as the CLI wrote it) the
+	 *  fork keeps the parent's conversation up to and including (`--resume-session-at`), the
+	 *  uuid of that answer's text. None for a fork of the whole conversation.
+	 */
+	resumeAt?: string | null,
 	/**  The parent's title then: the divider still names it after the parent was deleted. */
 	parentTitle: string,
 	kind: ForkKind,
@@ -4195,17 +4209,29 @@ export type ForkOrigin_Deserialize = {
 /**
  *  The parent a chat continues from. A branch's first launch
  *  forks the parent's Claude Code conversation (`--resume <parent conversation>
- *  --fork-session --session-id <own>`), and its view shows the parent's stored events up to
- *  `fork_point_seq` by reference, never copied (the parent's retention still applies). A
- *  hand-off only names its parent.
+ *  --fork-session --session-id <own>`, with `--resume-session-at <entry>` before
+ *  `--session-id` for a branch from an earlier answer), and its view shows the parent's stored
+ *  events up to `fork_point_seq` by reference, never copied (the parent's retention still
+ *  applies). A hand-off only names its parent.
  */
 export type ForkOrigin_Serialize = {
 	parent: SessionId,
 	parentProfile: ProfileId,
 	/**  The parent's Claude Code conversation the fork starts from (a canonical UUID). */
 	parentVendorSession: string,
-	/**  The parent's last stored event when the fork was taken (its latest fork launch). */
+	/**
+	 *  The parent's last stored event that belongs to the branch: the parent's last one when
+	 *  the fork was taken (its latest fork launch), or, for a branch from an earlier answer
+	 *  ([`ForkOrigin::resume_at`]), the last event of the conversation it keeps, which no launch
+	 *  moves.
+	 */
 	forkPointSeq: number,
+	/**
+	 *  A branch from an earlier answer: the transcript entry (a UUID, as the CLI wrote it) the
+	 *  fork keeps the parent's conversation up to and including (`--resume-session-at`), the
+	 *  uuid of that answer's text. None for a fork of the whole conversation.
+	 */
+	resumeAt?: string,
 	/**  The parent's title then: the divider still names it after the parent was deleted. */
 	parentTitle: string,
 	kind: ForkKind,
@@ -9502,7 +9528,7 @@ export type SettingKey =
  */
 "chat.defaultPermission" | 
 /**
- *  "Thinking summaries": `false` (the default) or `true`. Chats pass
+ *  "Thinking summaries": `true` (the default) or `false`. Chats pass
  *  `--thinking-display summarized` while it is on, once the flag is verified for the
  *  CLI (`monolith_adapter_claude::adapter::THINKING_DISPLAY_FLAG_VERIFIED`).
  */
