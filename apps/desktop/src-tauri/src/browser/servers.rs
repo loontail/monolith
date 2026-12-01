@@ -120,7 +120,14 @@ fn lexical(path: &Path) -> PathBuf {
 /// The absolute paths in a command line: its words, the values of its options, and file addresses.
 fn paths(command_line: &str) -> impl Iterator<Item = PathBuf> {
     let absolute = |text: &str| {
-        let path = Path::new(text.strip_prefix("file:///").unwrap_or(text));
+        // A file address with no host: `file:///C:/app` names `C:/app`, and `file:///app` names
+        // `/app` where a path starts at the root.
+        let path = match text.strip_prefix("file:///") {
+            Some(rest) if !Path::new(rest).is_absolute() && !rest.starts_with(['/', '\\']) => &text["file://".len()..],
+            Some(rest) => rest,
+            None => text,
+        };
+        let path = Path::new(path);
         path.is_absolute().then(|| path.to_path_buf())
     };
     words(command_line).into_iter().filter_map(move |word| {
@@ -350,6 +357,18 @@ mod tests {
         );
         // One that cannot be opened is nobody's.
         assert_eq!(attributed(&listeners, &[], &[], &FOLDERS), []);
+    }
+
+    /// A file address names its path: `file:///C:/src/…` on Windows, `file:///src/…` elsewhere.
+    #[test]
+    fn a_file_address_names_its_path() {
+        let named = |line: &str| paths(line).collect::<Vec<_>>();
+        let app = abs("src/app/vite.js");
+        let address = format!("file:///{}", app.display().to_string().trim_start_matches('/'));
+        assert_eq!(named(&format!("node --import {address}")), std::slice::from_ref(&app));
+        assert_eq!(named(&format!("node --import={address}")), [app]);
+        // A file of another host is none of this machine's.
+        assert!(named("node file://server/share/vite.js").is_empty());
     }
 
     #[test]
