@@ -400,6 +400,20 @@ describe('the home (review 4-1 item 1)', () => {
     );
   });
 
+  it('"Needs you": a line each, in the words of its kind, with what its button does', () => {
+    const s = loaded(session());
+    s.parts.extensions.servers = [
+      ...(s.parts.extensions.servers ?? []),
+      must(serverViewOf({ name: 'docs', status: 'needs-auth', source: 'project', tools: [] })),
+    ];
+    const text = words(panelAt(s, 'home'));
+    expect(text).toContain(
+      'Needs you 2 docs server not signed in Sign in design-bridge server stopped, exit code 1 Restart',
+    );
+    // The heading says who it needs; the lines do not say it again.
+    expect(text.match(/needs you/giu)?.length).toBe(1);
+  });
+
   it('before any answer: not reported; while reading, Reading; a read that failed offers Try again', () => {
     expect(words(panelAt(session(false), 'home'))).toMatch(/^Not reported yet Loaded Log Session$/u);
     // Running, the read on its way: Reading; the CLI did not answer it: why, and Try again.

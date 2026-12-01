@@ -29,7 +29,7 @@ export const context = area(['ctx.'], {
 
   // The home: what needs the user, a line each with its button.
   'ctx.needs.title': 'Needs you',
-  'ctx.needs.signIn': 'needs you to sign in',
+  'ctx.needs.signIn': 'server not signed in',
   'ctx.needs.stopped': 'server stopped',
   'ctx.needs.stoppedCode': 'server stopped, exit code {code}',
   'ctx.needs.hook': 'hook failed',
