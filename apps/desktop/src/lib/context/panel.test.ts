@@ -295,6 +295,11 @@ describe('Loaded (2.1)', () => {
     expect(text).toContain('Extra folders shared');
     expect(text).toContain('Folder C:\\src\\atlas');
     expect(text).toContain('Permissions Ask first');
+    // Without folders of its own: no line that says none.
+    part.addDirs = [];
+    const plain = words(show(SessionPage, { session: s, chat: listItem('s1', 'p1'), onback }));
+    expect(plain).toContain('Folder C:\\src\\atlas');
+    expect(plain).not.toMatch(/Extra folders|none/u);
   });
 });
 
