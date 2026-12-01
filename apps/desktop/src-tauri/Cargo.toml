@@ -76,7 +76,25 @@ windows = { workspace = true, features = [
 # platform/macos.rs: the open and save panels, the alert, Finder and links (NSWorkspace), the
 # window brought forward; the main queue they run on; a removed Git host's entries in the login keychain.
 objc2.workspace = true
-objc2-foundation = { workspace = true, features = ["NSArray", "NSBundle", "NSError", "NSString", "NSURL"] }
+objc2-foundation = { workspace = true, features = [
+    "NSArray",
+    "NSBundle",
+    "NSData",
+    "NSDictionary",
+    "NSError",
+    "NSString",
+    "NSURL",
+    "NSURLRequest",
+    "NSURLResponse",
+] }
+# The viewer frames' scheme handler on the main webview's configuration (window.rs).
+objc2-web-kit = { workspace = true, features = [
+    "objc2-app-kit",
+    "WKURLSchemeHandler",
+    "WKURLSchemeTask",
+    "WKWebView",
+    "WKWebViewConfiguration",
+] }
 objc2-app-kit = { workspace = true, features = [
     "libc",
     "NSAlert",

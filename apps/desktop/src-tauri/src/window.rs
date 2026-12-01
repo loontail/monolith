@@ -52,6 +52,13 @@ pub fn create_main(app: &App, data_dir: PathBuf, viewers: &Arc<viewproto::Viewer
         .visible(false)
         .theme(look.theme())
         .initialization_script(look.script());
+    // macOS: the viewer origin's handler goes on the webview's configuration, which exists only
+    // before the webview does.
+    #[cfg(target_os = "macos")]
+    let builder = {
+        let mtm = objc2::MainThreadMarker::new().context("the main window is made on the main thread")?;
+        builder.with_webview_configuration(viewer_frames::configuration(mtm, Arc::clone(&pages)))
+    };
     #[cfg(windows)]
     let builder = builder.with_environment(main_environment::create(&data_dir)?);
     let window = builder
@@ -504,8 +511,8 @@ pub fn install_viewer_handler(
     viewer_frames::install(webview, pages)
 }
 
-/// macOS: the viewer origin is a Tauri protocol registered with the app (`viewproto::register`), so
-/// there is nothing to install on the webview.
+/// macOS: the viewer origin's handler is on the webview's configuration already
+/// (`viewer_frames::configuration`), so there is nothing to install on the webview.
 #[cfg(target_os = "macos")]
 pub fn install_viewer_handler(
     _webview: &tauri::webview::PlatformWebview,
@@ -520,6 +527,113 @@ pub fn install_viewer_handler(
     _pages: Arc<viewproto::Pages>,
 ) -> Result<(), ViewerHandlerError> {
     Err(ViewerHandlerError::Unsupported)
+}
+
+/// macOS: the viewer origin answered by a WebKit scheme handler of our own on the main webview's
+/// configuration, not by a Tauri protocol, so Tauri classifies IPC from it as remote, which the ACL
+/// refuses (as on Windows, where WebView2's own handler serves it). What is served is viewproto.rs's.
+#[cfg(target_os = "macos")]
+mod viewer_frames {
+    use std::sync::Arc;
+
+    use objc2::rc::Retained;
+    use objc2::runtime::ProtocolObject;
+    use objc2::{AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
+    use objc2_foundation::{NSData, NSDictionary, NSHTTPURLResponse, NSObject, NSObjectProtocol, NSString, ns_string};
+    use objc2_web_kit::{WKURLSchemeHandler, WKURLSchemeTask, WKWebView, WKWebViewConfiguration};
+
+    use crate::viewproto::{Pages, SCHEME, Served};
+
+    pub struct Ivars {
+        pages: Arc<Pages>,
+    }
+
+    define_class!(
+        // SAFETY: NSObject may be subclassed; no Drop.
+        #[unsafe(super(NSObject))]
+        #[thread_kind = MainThreadOnly]
+        #[name = "MonolithViewerScheme"]
+        #[ivars = Ivars]
+        pub struct ViewerScheme;
+
+        unsafe impl NSObjectProtocol for ViewerScheme {}
+
+        unsafe impl WKURLSchemeHandler for ViewerScheme {
+            #[unsafe(method(webView:startURLSchemeTask:))]
+            fn start(&self, _web_view: &WKWebView, task: &ProtocolObject<dyn WKURLSchemeTask>) {
+                self.serve(task);
+            }
+
+            /// Every answer is given at once (the pages are in the binary): nothing to stop.
+            #[unsafe(method(webView:stopURLSchemeTask:))]
+            fn stop(&self, _web_view: &WKWebView, _task: &ProtocolObject<dyn WKURLSchemeTask>) {}
+        }
+    );
+
+    impl ViewerScheme {
+        fn new(mtm: MainThreadMarker, pages: Arc<Pages>) -> Retained<ViewerScheme> {
+            let this = ViewerScheme::alloc(mtm).set_ivars(Ivars { pages });
+            // SAFETY: NSObject's initializer.
+            unsafe { msg_send![super(this), init] }
+        }
+
+        fn serve(&self, task: &ProtocolObject<dyn WKURLSchemeTask>) {
+            // SAFETY: plain getters on the main thread, where WebKit calls the handler.
+            let (uri, method, service_worker) = unsafe {
+                let request = task.request();
+                let uri = request.URL().and_then(|u| u.absoluteString()).map(|s| s.to_string()).unwrap_or_default();
+                let method = request.HTTPMethod().map_or_else(|| "GET".to_owned(), |m| m.to_string());
+                let worker = request
+                    .valueForHTTPHeaderField(ns_string!("Service-Worker"))
+                    .is_some_and(|v| v.to_string() == "script");
+                (uri, method, worker)
+            };
+            answer(task, &self.ivars().pages.serve(&method, &uri, service_worker));
+        }
+    }
+
+    fn answer(task: &ProtocolObject<dyn WKURLSchemeTask>, served: &Served) {
+        // SAFETY: plain calls on the main thread, on the task WebKit just handed over.
+        unsafe {
+            let Some(url) = task.request().URL() else { return };
+            let keys: Vec<Retained<NSString>> = served.headers.iter().map(|(k, _)| NSString::from_str(k)).collect();
+            let values: Vec<Retained<NSString>> = served.headers.iter().map(|(_, v)| NSString::from_str(v)).collect();
+            let keys: Vec<&NSString> = keys.iter().map(|k| &**k).collect();
+            let values: Vec<&NSString> = values.iter().map(|v| &**v).collect();
+            let headers = NSDictionary::from_slices(&keys, &values);
+            let Some(response) = NSHTTPURLResponse::initWithURL_statusCode_HTTPVersion_headerFields(
+                NSHTTPURLResponse::alloc(),
+                &url,
+                isize::try_from(served.status).unwrap_or(500),
+                Some(ns_string!("HTTP/1.1")),
+                Some(&headers),
+            ) else {
+                return;
+            };
+            task.didReceiveResponse(&response);
+            if !served.body.is_empty() {
+                task.didReceiveData(&NSData::with_bytes(&served.body));
+            }
+            task.didFinish();
+        }
+    }
+
+    /// A configuration for the main webview with the viewer origin's scheme handler on it (the
+    /// configuration keeps the handler).
+    pub fn configuration(mtm: MainThreadMarker, pages: Arc<Pages>) -> Retained<WKWebViewConfiguration> {
+        // SAFETY: WebKit's own initializer, on the main thread.
+        let config = unsafe { WKWebViewConfiguration::new(mtm) };
+        let handler = ViewerScheme::new(mtm, pages);
+        // SAFETY: a scheme of our own (not http, https, file or one WebKit keeps), set before any
+        // webview uses the configuration.
+        unsafe {
+            config.setURLSchemeHandler_forURLScheme(
+                Some(ProtocolObject::from_ref(&*handler)),
+                &NSString::from_str(SCHEME),
+            )
+        };
+        config
+    }
 }
 
 #[cfg(windows)]
