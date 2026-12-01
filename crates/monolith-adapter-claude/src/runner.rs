@@ -366,9 +366,61 @@ mod tests {
         assert_eq!(out.stdout.trim(), "keep this line");
     }
 
+    /// `/bin/sh -c <script>` with exactly `env`: a stand-in for any program; never claude.
+    #[cfg(unix)]
+    fn sh(script: &str, env: &[(&str, &str)]) -> RunRequest {
+        RunRequest {
+            program: PathBuf::from("/bin/sh"),
+            args: vec!["-c".into(), script.into()],
+            env: env.iter().map(|(k, v)| ((*k).to_string(), (*v).to_string())).collect(),
+            cwd: std::env::temp_dir(),
+            timeout: Duration::from_secs(20),
+            kill_on_timeout: true,
+            hold: None,
+            stdin: None,
+        }
+    }
+
+    /// Only the given variables reach the program: nothing of this process's environment.
+    #[cfg(unix)]
+    #[test]
+    fn system_runner_captures_output_with_an_explicit_environment_on_unix() {
+        // Cargo sets CARGO_PKG_NAME for this test process; the shell sets neither name itself.
+        assert!(std::env::var_os("CARGO_PKG_NAME").is_some());
+        let script = r#"printf '%s|%s|%s' "$ONLY_VAR" "${HOME-unset}" "${CARGO_PKG_NAME-unset}""#;
+        let out = SystemRunner.run(&sh(script, &[("ONLY_VAR", "visible")])).unwrap();
+        assert_eq!(out.exit_code, Some(0));
+        assert_eq!(out.stdout, "visible|unset|unset");
+        let failed = SystemRunner.run(&sh("echo oops >&2; exit 3", &[])).unwrap();
+        assert_eq!((failed.exit_code, failed.stderr.trim()), (Some(3), "oops"));
+    }
+
+    /// Stdin bytes reach the command and its end of file; `Debug` shows a count only.
+    #[cfg(unix)]
+    #[test]
+    fn system_runner_writes_stdin_then_closes_it_on_unix() {
+        let mut r =
+            sh(r#"while IFS= read -r line; do case "$line" in *keep*) printf '%s\n' "$line";; esac; done"#, &[]);
+        r.stdin = Some(Stdin::new(b"keep this line\ndrop s3cr3t-stdin\n".to_vec()));
+        assert!(!format!("{r:?}").contains("s3cr3t-stdin"), "{r:?}");
+        let out = SystemRunner.run(&r).unwrap();
+        assert_eq!(out.exit_code, Some(0));
+        assert_eq!(out.stdout, "keep this line\n");
+    }
+
+    /// A deadline that passes kills the command when asked to.
+    #[cfg(unix)]
+    #[test]
+    fn a_command_past_its_deadline_is_killed_on_unix() {
+        let mut r = sh("sleep 30", &[("PATH", "/usr/bin:/bin")]);
+        r.timeout = Duration::from_millis(200);
+        let started = Instant::now();
+        assert!(matches!(SystemRunner.run(&r), Err(RunError::Timeout(_))));
+        assert!(started.elapsed() < Duration::from_secs(10));
+    }
+
     /// Review finding 8: a command that outlives its wait (not killed) keeps the profile's
     /// CLI lock until the process exits.
-    #[cfg(windows)]
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn a_timed_out_command_keeps_the_cli_lock_until_it_exits() {
         use crate::locks::{CliHold, CliLocks};
@@ -376,12 +428,23 @@ mod tests {
         let locks = std::sync::Arc::new(CliLocks::default());
         let p = ProfileId::new("ab12cd34");
         let hold = CliHold::new(locks.lock(&p, Duration::from_secs(5)).await.unwrap());
-        let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-        // ping.exe taking about 2 s is a stand-in for a slow `auth status`; never claude.
+        // A command taking about 2 s is a stand-in for a slow `auth status`; never claude.
+        #[cfg(windows)]
+        let (program, args, env) = {
+            let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+            let program = PathBuf::from(&system_root).join("System32").join("PING.EXE");
+            (program, vec!["-n".into(), "3".into(), "127.0.0.1".into()], vec![("SystemRoot".into(), system_root)])
+        };
+        #[cfg(unix)]
+        let (program, args, env) = (
+            PathBuf::from("/bin/sh"),
+            vec!["-c".into(), "sleep 2".into()],
+            vec![("PATH".into(), "/usr/bin:/bin".into())],
+        );
         let r = RunRequest {
-            program: PathBuf::from(&system_root).join("System32").join("PING.EXE"),
-            args: vec!["-n".into(), "3".into(), "127.0.0.1".into()],
-            env: vec![("SystemRoot".into(), system_root.clone())],
+            program,
+            args,
+            env,
             cwd: std::env::temp_dir(),
             timeout: Duration::from_millis(200),
             kill_on_timeout: false,
