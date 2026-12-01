@@ -423,7 +423,7 @@ mod tests {
     #[test]
     fn what_a_commit_holds_is_one_read_for_any_number_of_files() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::write(repo.join("a b missing"), "x\n").unwrap();
         commit_all(&git, &repo, "odd name");
@@ -445,7 +445,7 @@ mod tests {
     #[test]
     fn stage_and_unstage_touch_only_what_was_asked() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::write(repo.join("src").join("lib.rs"), "pub fn g() {}\n").unwrap();
         std::fs::write(repo.join("new [file].txt"), "n\n").unwrap();
@@ -469,7 +469,7 @@ mod tests {
     #[test]
     fn unstage_works_before_the_first_commit() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = tmp.path().join("fresh");
         std::fs::create_dir_all(&repo).unwrap();
         git_ok(&git, &repo, &["init", "-q", "-b", "main"]);
@@ -483,7 +483,7 @@ mod tests {
     #[test]
     fn thousands_of_names_fit_into_one_run() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let names: Vec<String> = (0..1500).map(|n| format!("many/a-rather-long-name-of-a-file-{n:05}.txt")).collect();
         std::fs::create_dir_all(repo.join("many")).unwrap();
@@ -502,7 +502,7 @@ mod tests {
     #[test]
     fn entries_come_back_as_they_were_also_those_of_a_conflict() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = conflict(&git, &tmp.path().join("repo"));
         assert!(!git_try(&git, &repo, &["merge", "side"]));
         let path = ["f.txt".to_string()];
@@ -522,7 +522,7 @@ mod tests {
     #[test]
     fn the_index_takes_a_tree_back_and_nothing_else_moves() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::write(repo.join("src/lib.rs"), "staged\n").unwrap();
         std::fs::write(repo.join("added.txt"), "added\n").unwrap();
@@ -544,7 +544,7 @@ mod tests {
     #[test]
     fn what_is_in_an_untracked_folder_and_in_a_commit() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::create_dir_all(repo.join("new/deep")).unwrap();
         std::fs::write(repo.join("new/a.txt"), "a").unwrap();
@@ -563,7 +563,7 @@ mod tests {
     #[test]
     fn files_take_the_indexs_heads_or_a_commits_version() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let first = head(&git, &repo);
         let file = repo.join("src").join("lib.rs");
@@ -586,7 +586,7 @@ mod tests {
     #[test]
     fn a_held_index_is_waited_for_and_then_said() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::write(repo.join("x.txt"), "x\n").unwrap();
         let lock = repo.join(".git").join("index.lock");
@@ -641,7 +641,7 @@ mod tests {
     #[test]
     fn a_file_whose_name_holds_the_words_of_a_long_path_stages() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         // Git for Windows' own default: it warns of the line ends it will change, by the name.
         git_ok(&git, &repo, &["config", "core.autocrlf", "true"]);
@@ -675,7 +675,7 @@ mod tests {
         use crate::run::FolderRules;
         use crate::status::Group;
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = tmp.path().join("repo");
         let (file, _) = deep_repo(&git, &repo);
         let changes = |git: &Git| -> Vec<(String, char, Group)> {
@@ -704,7 +704,7 @@ mod tests {
     fn a_folder_that_holds_a_path_too_long_for_windows_is_not_staged_in_part() {
         use crate::FailureCode;
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = tmp.path().join("repo");
         let (_, deep) = deep_repo(&git, &repo);
         let new = repo.join(deep.join("/")).join("new");

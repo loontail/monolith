@@ -410,7 +410,7 @@ mod tests {
     #[test]
     fn conditions_of_each_kind_hold_together() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let [a, b, c, d, e] = <[String; 5]>::try_from(history(&git, &repo)).unwrap();
         let tips = vec![head(&git, &repo), "0123456789".repeat(4)];
@@ -502,7 +502,7 @@ mod tests {
     #[test]
     fn a_filter_is_left_early_by_its_reader_or_a_token() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         history(&git, &repo);
         let tips = vec![head(&git, &repo)];

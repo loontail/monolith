@@ -143,7 +143,8 @@ rustix = { version = "=1.1.6", default-features = false, features = ["std", "fs"
 # Unix system calls the standard library and rustix do not offer: pseudo terminals,
 # posix_spawn, waitid, sessions and macOS libproc (the PTY host, the fake CLI's terminal
 # modes), file flags (fchflags), the single-instance lock and FIFO, the user's account record
-# and login shell, owner-only modes, O_NOFOLLOW opens and F_GETPATH (the adapter).
+# and login shell, owner-only modes, O_NOFOLLOW opens and F_GETPATH (the adapter), git's own
+# session and the end of its process group, a hook's execute check (monolith-git).
 libc = "=0.2.191"
 # The Trash and the user's region on macOS, through Foundation (NSFileManager, NSLocale).
 objc2 = "=0.6.5"

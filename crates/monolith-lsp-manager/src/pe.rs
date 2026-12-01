@@ -1,5 +1,7 @@
 //! The version a Windows program carries in its resources (`VS_FIXEDFILEINFO`), read from the file:
-//! nothing is started to learn it. Whether a Node.js is new enough is decided by it.
+//! nothing is started to learn it. Whether a Node.js is new enough is decided by it on Windows. A
+//! macOS (Mach-O) or Linux (ELF) program carries no such version: there detection reads the
+//! header Node.js installs beside its program instead (`detect`).
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};

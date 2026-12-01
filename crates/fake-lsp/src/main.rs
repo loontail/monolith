@@ -9,8 +9,8 @@
 //! - completion: the documents' words plus `fake_alpha` (whose documentation carries raw HTML,
 //!   as does signature help: the client must never make elements of it) and `fake_beta`;
 //! - definition: the first `fn|def|function|class|struct|const <word>` in the open documents,
-//!   then in the files under the root (those come back as `file:///c%3A/…` URIs, the way
-//!   VS Code spells them, so the client's URI matching is exercised);
+//!   then in the files under the root (those come back as `file:///c%3A/…` URIs on Windows, the
+//!   way VS Code spells them, so the client's URI matching is exercised; `file:///…` elsewhere);
 //! - references: every whole-word occurrence in the open documents and the root's files;
 //! - rename: every whole-word occurrence in the open documents and the root's files; the new
 //!   name `outside_the_roots` adds an edit to a file beside the root (the client must refuse);
@@ -183,17 +183,23 @@ fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// `file:///C:/x/y.rs` (any spelling of the drive) as a Windows path.
+/// `file:///C:/x/y.rs` (any spelling of the drive) as a Windows path; `file:///x/y.rs` as a Unix
+/// one elsewhere.
 fn uri_to_path(uri: &str) -> Option<PathBuf> {
     let rest = uri.strip_prefix("file://")?;
     let decoded = percent_decode(rest);
+    if !cfg!(windows) {
+        return decoded.starts_with('/').then(|| PathBuf::from(decoded));
+    }
     let path = decoded.strip_prefix('/').unwrap_or(&decoded);
     Some(PathBuf::from(path.replace('/', "\\")))
 }
 
-/// A path as VS Code writes file URIs: `file:///c%3A/Users/x/a%20b.rs`.
+/// A path as VS Code writes file URIs: `file:///c%3A/Users/x/a%20b.rs`, `file:///Users/x/a%20b.rs`.
 fn path_to_uri(path: &Path) -> String {
     let text = path.to_string_lossy().replace('\\', "/");
+    // A Unix path's own first slash is the one after the authority.
+    let text = text.strip_prefix('/').unwrap_or(&text);
     let mut out = String::from("file:///");
     for (i, segment) in text.split('/').enumerate() {
         if i > 0 {
@@ -738,6 +744,7 @@ mod tests {
         assert_eq!(words("fn main() { let main = x; }"), vec!["main".to_string(), "let".to_string()]);
     }
 
+    #[cfg(windows)]
     #[test]
     fn uris_round_trip_in_both_spellings() {
         let p = PathBuf::from(r"C:\Users\x\a b\main.rs");
@@ -745,5 +752,15 @@ mod tests {
         assert_eq!(uri, "file:///c%3A/Users/x/a%20b/main.rs");
         assert_eq!(path_key(&uri_to_path(&uri).unwrap()), path_key(&p));
         assert_eq!(path_key(&uri_to_path("file:///C:/Users/x/a%20b/main.rs").unwrap()), path_key(&p));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unix_paths_are_file_uris_with_three_slashes() {
+        let p = PathBuf::from("/Users/x/a b/main.rs");
+        let uri = path_to_uri(&p);
+        assert_eq!(uri, "file:///Users/x/a%20b/main.rs");
+        assert_eq!(uri_to_path(&uri), Some(p));
+        assert_eq!(uri_to_path("file://relative/x"), None);
     }
 }

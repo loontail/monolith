@@ -411,7 +411,7 @@ mod tests {
     #[test]
     fn no_repository_bare_damaged_and_a_checkout_are_told_apart() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let what = |dir: &Path| detail(&git.probe(dir).unwrap()).to_string();
         let plain = tmp.path().join("plain");
         std::fs::create_dir_all(&plain).unwrap();
@@ -463,7 +463,7 @@ mod tests {
     fn a_foreign_folder_is_named_with_gits_own_suggestion_and_opens_once_trusted() {
         let Some(git) = testing::with_env(&[("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")]) else { return };
         let Some(own) = testing::git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         for name in ["repo", "it's a folder"] {
             let repo = init_repo(&own, &tmp.path().join(name));
             let Probe::NotTrusted { path, value } = git.probe(&repo).unwrap() else { panic!("{name}") };
@@ -485,7 +485,7 @@ mod tests {
     #[test]
     fn a_repository_does_not_write_the_question_about_a_foreign_folder() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let said = |named: &str, value: &str| {
             format!(
@@ -530,7 +530,7 @@ mod tests {
     #[test]
     fn nothing_runs_while_nothing_changed_and_every_change_asks_again() {
         let Some((git, runs)) = counting() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         git.probe(&repo).unwrap();
         let spawned = |f: &mut dyn FnMut()| {
@@ -586,7 +586,7 @@ mod tests {
     #[test]
     fn reads_never_run_a_filter_the_repository_names() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let log = tmp.path().join("ran.log");
         let evil = format!("sh -c 'echo ran >> \"{}\"; cat'", log.display().to_string().replace('\\', "/"));
@@ -610,7 +610,7 @@ mod tests {
     #[test]
     fn a_driver_whose_name_is_no_text_stops_the_read() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let log = tmp.path().join("ran.log");
         std::fs::write(repo.join(".gitattributes"), b"*.md filter=ev\xffil\n").unwrap();
@@ -630,7 +630,7 @@ mod tests {
 
     #[test]
     fn the_users_own_filter_works_where_the_repository_names_it_too() {
-        let home = tempfile::tempdir().unwrap();
+        let home = crate::testing::tempdir();
         let config = home.path().join("gitconfig");
         std::fs::write(&config, "[filter \"nb\"]\n\tclean = cat\n\tsmudge = cat\n\trequired = true\n").unwrap();
         let Some(git) = testing::with_env(&[("GIT_CONFIG_GLOBAL", &config.display().to_string())]) else { return };
@@ -662,7 +662,7 @@ mod tests {
 
     #[test]
     fn what_changes_while_git_is_asked_does_not_count_as_known() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let include = tmp.path().join("repo").join("extra.inc");
         let Some(own) = testing::git() else { return };
         // Writes the file the settings include right after git listed them.
@@ -703,7 +703,7 @@ mod tests {
     #[test]
     fn large_files_of_settings_are_compared_by_content_or_refused() {
         let Some((git, runs)) = counting() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let config = repo.join(".git").join("config");
         let base = std::fs::read_to_string(&config).unwrap();
@@ -727,13 +727,12 @@ mod tests {
         assert_eq!(detail(&git.probe(&repo).unwrap()), "failed");
     }
 
-    #[cfg(windows)]
     #[test]
-    fn a_repository_behind_a_junction_is_the_one_it_leads_to() {
+    fn a_repository_behind_a_link_is_the_one_it_leads_to() {
         let Some((git, runs)) = counting() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let real = init_repo(&git, &tmp.path().join("real").join("proj"));
-        testing::junction(&tmp.path().join("link"), &tmp.path().join("real"));
+        testing::link(&tmp.path().join("link"), &tmp.path().join("real"));
         let link = tmp.path().join("link").join("proj");
         for dir in [link.clone(), link.join("src")] {
             let Probe::Checkout(c) = git.probe(&dir).unwrap() else { panic!("{dir:?}") };
@@ -751,16 +750,16 @@ mod tests {
         assert!(same_path(&c.roots.top_level, &real.join("src")));
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     #[test]
     fn files_a_repository_puts_on_another_computer_are_not_opened_by_a_read() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         for key in ["core.excludesFile", "core.attributesFile", "mailmap.file", "diff.orderFile", "commit.template"] {
-            git_ok(&git, &repo, &["config", key, "//192.0.2.80/share/x"]);
+            git_ok(&git, &repo, &["config", key, &testing::far(80, "share/x")]);
         }
-        git_ok(&git, &repo, &["config", "blame.ignoreRevsFile", "//192.0.2.81/share/x"]);
+        git_ok(&git, &repo, &["config", "blame.ignoreRevsFile", &testing::far(81, "share/x")]);
         std::fs::write(repo.join("README.md"), "# more\n").unwrap();
         std::fs::write(repo.join("new.txt"), "x\n").unwrap();
         let started = std::time::Instant::now();
@@ -772,13 +771,13 @@ mod tests {
         assert_eq!(crate::state::template_path(&c.roots, &c.config, None), None);
         git.commit_read(&repo, &git_ok(&git, &repo, &["rev-parse", "HEAD"])).unwrap();
         assert!(started.elapsed() < std::time::Duration::from_secs(15), "{:?}", started.elapsed());
-        git_ok(&git, &repo, &["config", "core.hooksPath", "//192.0.2.82/share/hooks"]);
+        git_ok(&git, &repo, &["config", "core.hooksPath", &testing::far(82, "share/hooks")]);
         assert!(git.hooks(&repo, &["pre-commit"]).is_err());
     }
 
     #[test]
     fn the_users_settings_count_from_the_moment_they_are_there() {
-        let home = tempfile::tempdir().unwrap();
+        let home = crate::testing::tempdir();
         let text = home.path().display().to_string();
         let Some(git) = testing::with_env(&[("HOME", &text), ("XDG_CONFIG_HOME", ""), ("GIT_CONFIG_GLOBAL", "")])
         else {

@@ -9,10 +9,25 @@ use std::time::Duration;
 use crate::run::{GitVersion, MIN_VERSION};
 use crate::text;
 
+/// Where git was looked for, as the error says it.
+const MISSING: &str = if cfg!(windows) {
+    "git.exe was not found in PATH or the usual Git for Windows folders"
+} else if cfg!(target_os = "macos") {
+    "git was not found in PATH, Homebrew's or MacPorts' folders, or the Command Line Tools"
+} else {
+    "git was not found in PATH"
+};
+
 #[derive(Debug, thiserror::Error)]
 pub enum GitError {
-    #[error("git.exe was not found in PATH or the usual Git for Windows folders")]
+    #[error("{MISSING}")]
     Missing,
+    /// macOS: only the Command Line Tools' stand-in is there, and they are not installed (it would
+    /// ask the user to install them rather than run).
+    #[error(
+        "git is the Command Line Tools' /usr/bin/git, which are not installed: `xcode-select --install` installs them"
+    )]
+    NoDeveloperTools,
     #[error("git {found} is older than {MIN_VERSION}, which Monolith needs")]
     TooOld { found: GitVersion },
     #[error("git --version printed something unexpected: {0}")]
@@ -42,6 +57,7 @@ impl GitError {
     pub fn code(&self) -> &'static str {
         match self {
             GitError::Missing => "gitMissing",
+            GitError::NoDeveloperTools => "gitNoDeveloperTools",
             GitError::TooOld { .. } => "gitTooOld",
             GitError::Version(_) | GitError::Spawn(_) => "gitUnusable",
             GitError::Timeout(_) => "gitTimeout",

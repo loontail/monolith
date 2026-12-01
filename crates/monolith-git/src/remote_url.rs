@@ -413,7 +413,7 @@ mod tests {
     #[test]
     fn the_effective_addresses_are_gits_own() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         for args in [
             &["remote", "add", "origin", "gh:o/r.git"][..],
@@ -442,7 +442,7 @@ mod tests {
     #[test]
     fn a_branch_pushes_where_git_is_told_to() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let of = |branch: Option<&str>| push_remote(&git.checkout(&repo).unwrap().config, branch);
         assert_eq!(of(Some("main")), None);

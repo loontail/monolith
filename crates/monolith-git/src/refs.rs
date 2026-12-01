@@ -414,7 +414,7 @@ mod tests {
     #[test]
     fn branches_remotes_and_tags_come_in_their_order() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let first = head(&git, &repo);
         std::fs::write(repo.join("a.txt"), "a\n").unwrap();
@@ -464,7 +464,7 @@ mod tests {
     #[test]
     fn stashes_have_their_message_and_branch() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::write(repo.join("README.md"), "one\n").unwrap();
         git_ok(&git, &repo, &["stash", "push", "-q"]);
@@ -493,7 +493,7 @@ mod tests {
     #[test]
     fn worktrees_are_asked_for_only_when_there_are_linked_ones() {
         let Some((git, runs)) = counting() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let c = git.checkout(&repo).unwrap();
         let before = runs.count();
@@ -513,7 +513,7 @@ mod tests {
     #[test]
     fn the_main_checkout_is_where_its_files_are() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let lib = init_repo(&git, &tmp.path().join("lib"));
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let url = lib.display().to_string();
@@ -538,11 +538,11 @@ mod tests {
         }
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     #[test]
     fn a_worktree_on_another_computer_is_listed_without_looking_there() {
         let Some((git, runs)) = counting() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let wt = tmp.path().join("wt");
         git_ok(&git, &repo, &["worktree", "add", "-q", "-b", "side", &wt.display().to_string()]);
@@ -552,13 +552,13 @@ mod tests {
         let head = git_ok(&git, &repo, &["rev-parse", "HEAD"]);
         std::fs::write(far.join("HEAD"), format!("{head}\n")).unwrap();
         std::fs::write(far.join("commondir"), "../..\n").unwrap();
-        std::fs::write(far.join("gitdir"), "//192.0.2.50/share/far/.git\n").unwrap();
+        std::fs::write(far.join("gitdir"), format!("{}\n", crate::testing::far(50, "share/far/.git"))).unwrap();
         runs.take();
         let list = git.worktrees(&repo).unwrap();
         assert!(runs.take().iter().all(|run| !run.contains("worktree")), "git would look there");
         assert_eq!(list.len(), 3);
         // A link nobody reads whole is none.
-        let long = format!("//192.0.2.51/share/far/.git{}", "\n".repeat(100_000));
+        let long = format!("{}{}", crate::testing::far(51, "share/far/.git"), "\n".repeat(100_000));
         std::fs::write(far.join("gitdir"), long).unwrap();
         assert_eq!(git.worktrees(&repo).unwrap().len(), 2);
         assert!(runs.take().iter().all(|run| !run.contains("worktree")));
@@ -573,7 +573,7 @@ mod tests {
     #[test]
     fn an_unborn_repository_has_no_refs() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = tmp.path().join("new");
         std::fs::create_dir_all(&repo).unwrap();
         git_ok(&git, &repo, &["init", "-q", "-b", "main"]);

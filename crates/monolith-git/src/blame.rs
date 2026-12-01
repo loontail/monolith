@@ -382,7 +382,7 @@ mod tests {
     #[test]
     fn every_line_has_its_commit_also_through_a_rename_and_before_a_commit() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::write(repo.join("one.txt"), "a\nb\nc\n").unwrap();
         commit_all(&git, &repo, "first lines");
@@ -435,7 +435,7 @@ mod tests {
     #[test]
     fn a_list_of_ignored_revisions_counts_and_a_missing_one_is_ignored() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::write(repo.join("f.txt"), "a\nb\n").unwrap();
         commit_all(&git, &repo, "written");
@@ -484,7 +484,7 @@ mod tests {
     #[test]
     fn a_partial_clone_says_that_the_content_is_not_there() {
         let Some(git) = with_env(&[]) else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let src = init_repo(&git, &tmp.path().join("src"));
         git_ok(&git, &src, &["config", "uploadpack.allowFilter", "true"]);
         std::fs::write(src.join("README.md"), "# two\n").unwrap();

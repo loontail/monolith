@@ -531,7 +531,7 @@ mod tests {
     impl Bench {
         fn new(more: &str) -> Option<Bench> {
             let git = git()?;
-            let tmp = tempfile::tempdir().unwrap();
+            let tmp = crate::testing::tempdir();
             let repo = init_repo(&git, &tmp.path().join("repo"));
             let common = repo.join(".git");
             let mut text = fs::read_to_string(common.join("config")).unwrap();
@@ -774,17 +774,22 @@ mod tests {
         assert_eq!(SettingsError::ReadOnly.code(), "configReadOnly");
     }
 
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     #[test]
     fn a_git_folder_that_leads_to_another_computer_is_not_opened() {
         let Some(b) = Bench::new("") else { return };
         let written = b.apply(&keys(PROFILE), &Written::default());
         fs::rename(&b.common, b.repo().join("moved")).unwrap();
-        let far = crate::native_path("//192.0.2.130/share/x");
-        let link = std::process::Command::new("cmd").args(["/C", "mklink", "/D"]).arg(&b.common).arg(far).output();
-        if !link.unwrap().status.success() {
-            return eprintln!("this user may not make symbolic links: nothing is tested");
+        let far = crate::native_path(&crate::testing::far(130, "share/x"));
+        #[cfg(windows)]
+        {
+            let link = std::process::Command::new("cmd").args(["/C", "mklink", "/D"]).arg(&b.common).arg(far).output();
+            if !link.unwrap().status.success() {
+                return eprintln!("this user may not make symbolic links: nothing is tested");
+            }
         }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&far, &b.common).unwrap();
         let started = std::time::Instant::now();
         let refused = [
             b.plan(&keys(PROFILE), &written).unwrap_err(),
@@ -796,7 +801,7 @@ mod tests {
 
     #[test]
     fn copies_the_end_of_the_app_left_go() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         for name in ["settings-ab12", "settings-ab12.lock", "other"] {
             fs::write(tmp.path().join(name), "").unwrap();
         }

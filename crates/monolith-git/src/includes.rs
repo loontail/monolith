@@ -168,7 +168,7 @@ mod tests {
     #[test]
     fn only_ignored_matching_files_are_copied_and_protected_names_never() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         // Ignored by .gitignore: .env, target/, *.local. Matching .worktreeinclude: .env,
         // config/*.local, notes.md (not ignored), the credential file (protected).
@@ -201,23 +201,22 @@ mod tests {
 
     #[test]
     fn paths_that_leave_the_worktree_are_refused() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let report =
             copy(tmp.path(), &tmp.path().join("wt"), &["../x".into(), "C:/x".into(), "a/b:stream".into()], &|_| false);
         assert!(report.copied.is_empty());
         assert!(report.skipped.iter().all(|(_, s)| *s == Skip::Path), "{report:?}");
     }
 
-    #[cfg(windows)]
     #[test]
-    fn files_reached_through_a_junction_are_not_copied() {
-        let tmp = tempfile::tempdir().unwrap();
+    fn files_reached_through_a_link_are_not_copied() {
+        let tmp = crate::testing::tempdir();
         let outside = tmp.path().join("outside");
         std::fs::create_dir_all(&outside).unwrap();
         std::fs::write(outside.join("x.local"), "x").unwrap();
         let checkout = tmp.path().join("repo");
         std::fs::create_dir_all(&checkout).unwrap();
-        crate::testing::junction(&checkout.join("linked"), &outside);
+        crate::testing::link(&checkout.join("linked"), &outside);
         let report = copy(&checkout, &tmp.path().join("wt"), &["linked/x.local".into()], &|_| false);
         assert_eq!(report.skipped, vec![("linked/x.local".to_string(), Skip::Link)]);
     }

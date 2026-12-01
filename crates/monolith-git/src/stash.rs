@@ -313,7 +313,7 @@ mod tests {
     #[test]
     fn everything_is_put_aside_and_comes_back_staged_as_it_was() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let r = git.checkout(&repo).unwrap().roots.clone();
         assert_eq!(git.stash_push(&repo, &NewStash::default(), &go().run()).unwrap(), None, "nothing to put aside");
@@ -345,7 +345,7 @@ mod tests {
     #[test]
     fn some_files_or_the_staged_ones_are_put_aside() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let r = git.checkout(&repo).unwrap().roots.clone();
         write(&repo, "README.md", "# work\n");
@@ -367,7 +367,7 @@ mod tests {
     #[test]
     fn entries_are_named_by_their_commit_whatever_their_place() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let r = git.checkout(&repo).unwrap().roots.clone();
         let mut ids = Vec::new();
@@ -399,7 +399,7 @@ mod tests {
     #[test]
     fn what_does_not_fit_stops_or_is_refused_and_stays_in_the_stash() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let r = git.checkout(&repo).unwrap().roots.clone();
         write(&repo, "README.md", "# stashed\n");
@@ -427,7 +427,7 @@ mod tests {
     #[test]
     fn a_staged_part_that_does_not_fit_comes_back_unstaged() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let r = git.checkout(&repo).unwrap().roots.clone();
         write(&repo, "f.txt", "a\nb\nc\nd\ne\nf\ng\nh\n");
@@ -455,7 +455,7 @@ mod tests {
     #[test]
     fn a_push_that_git_stops_after_storing_its_entry_leaves_everything_as_it_was() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         write(&repo, "src/lib.rs", "older\n");
         let older = git.stash_push(&repo, &NewStash::default(), &go().run()).unwrap().unwrap();
@@ -479,7 +479,7 @@ mod tests {
     fn a_push_that_cannot_remove_an_open_file_takes_nothing_out_of_the_work_tree() {
         use std::os::windows::fs::OpenOptionsExt;
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         write(&repo, "README.md", "# staged\n");
         git_ok(&git, &repo, &["add", "README.md"]);
@@ -511,7 +511,7 @@ mod tests {
         use crate::FailureCode;
         use crate::run::FolderRules;
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         write(&repo, "README.md", "# work\n");
         write(&repo, "notes.txt", "notes\n");

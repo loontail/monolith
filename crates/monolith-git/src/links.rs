@@ -5,7 +5,8 @@
 //! and junction (a name-surrogate reparse point) is deleted itself, so its target is never
 //! touched. Other reparse points (cloud placeholders, deduplicated files) are ordinary
 //! entries: not entered, not deleted here. Whether `git worktree remove` would follow a
-//! junction on Windows does not matter, because none is left when it runs.
+//! junction on Windows does not matter, because none is left when it runs. On Unix every link is
+//! a symbolic link, unlinked itself whatever it points to.
 
 use std::path::{Path, PathBuf};
 
@@ -46,8 +47,9 @@ pub fn kind_of(path: &Path) -> std::io::Result<EntryKind> {
             _ => EntryKind::Other,
         })
     }
-    #[cfg(not(windows))]
+    #[cfg(unix)]
     {
+        // A link to a folder goes by unlink too, so it is removed as a file link.
         Ok(if meta.file_type().is_symlink() {
             EntryKind::FileLink
         } else if meta.is_dir() {
@@ -56,12 +58,18 @@ pub fn kind_of(path: &Path) -> std::io::Result<EntryKind> {
             EntryKind::Other
         })
     }
+    #[cfg(not(any(windows, unix)))]
+    {
+        let _ = meta;
+        Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "links are not told apart on this system"))
+    }
 }
 
 /// Removes one link itself (never its target).
 pub fn remove_link(path: &Path, kind: EntryKind) -> std::io::Result<()> {
     match kind {
-        // RemoveDirectoryW deletes a junction or directory symlink, not what it points to.
+        // RemoveDirectoryW deletes a junction or directory symlink, not what it points to (Unix
+        // reports every link as a file link).
         EntryKind::DirLink => std::fs::remove_dir(path),
         EntryKind::FileLink => std::fs::remove_file(path),
         _ => Ok(()),
@@ -106,7 +114,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn junctions_are_removed_as_links_and_their_targets_stay() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let target = tmp.path().join("precious");
         std::fs::create_dir_all(target.join("deep")).unwrap();
         std::fs::write(target.join("deep").join("keep.txt"), "keep").unwrap();
@@ -123,5 +131,31 @@ mod tests {
         assert!(root.join("a").join("file.txt").is_file(), "plain files stay for git");
         assert!(!root.join("top").exists());
         assert!(remove_links(&target.join("deep").join("keep.txt")).is_err(), "a file is not a root");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symbolic_links_are_removed_as_links_and_their_targets_stay() {
+        use std::os::unix::fs::symlink;
+        let tmp = crate::testing::tempdir();
+        let target = tmp.path().join("precious");
+        std::fs::create_dir_all(target.join("deep")).unwrap();
+        std::fs::write(target.join("deep").join("keep.txt"), "keep").unwrap();
+        let root = tmp.path().join("wt");
+        std::fs::create_dir_all(root.join("a").join("b")).unwrap();
+        std::fs::write(root.join("a").join("file.txt"), "x").unwrap();
+        symlink(&target, root.join("a").join("b").join("folder")).unwrap();
+        symlink(target.join("deep").join("keep.txt"), root.join("file")).unwrap();
+        symlink(tmp.path().join("nowhere"), root.join("dangling")).unwrap();
+        assert_eq!(kind_of(&root.join("a").join("b").join("folder")).unwrap(), EntryKind::FileLink);
+        let mut removed = remove_links(&root).unwrap();
+        removed.sort();
+        assert_eq!(removed, vec![root.join("a").join("b").join("folder"), root.join("dangling"), root.join("file")]);
+        assert!(target.join("deep").join("keep.txt").is_file(), "the target is untouched");
+        assert!(root.join("a").join("file.txt").is_file(), "plain files stay for git");
+        assert!(remove_links(&root.join("a").join("file.txt")).is_err(), "a file is not a root");
+        // A link is no root either: it is never walked into.
+        symlink(&target, tmp.path().join("linked")).unwrap();
+        assert!(remove_links(&tmp.path().join("linked")).is_err());
     }
 }

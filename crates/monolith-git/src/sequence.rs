@@ -502,7 +502,7 @@ mod tests {
     #[test]
     fn a_merge_is_made_or_forwarded_or_there_already() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = apart(&git, &tmp.path().join("repo"));
         // `merge.ff=only` and a squash the settings ask for do not change what the click means.
         git_ok(&git, &repo, &["config", "merge.ff", "only"]);
@@ -530,7 +530,7 @@ mod tests {
     #[test]
     fn a_merge_that_stops_goes_on_or_ends_as_if_it_had_not_begun() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = conflict(&git, &tmp.path().join("repo"));
         let r = roots(&git, &repo);
         let at = head(&git, &repo);
@@ -567,7 +567,7 @@ mod tests {
     #[test]
     fn a_rebase_stops_skips_goes_on_and_ends() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = conflict(&git, &tmp.path().join("repo"));
         write(&repo, "more.txt", "more\n");
         commit_all(&git, &repo, "more");
@@ -595,7 +595,7 @@ mod tests {
     #[test]
     fn what_waits_for_a_stop_comes_back_however_it_ends() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = conflict(&git, &tmp.path().join("repo"));
         let r = roots(&git, &repo);
         assert!(!git.put_aside(&r, &head(&git, &repo), &go().run()).unwrap(), "nothing is in progress");
@@ -640,7 +640,7 @@ mod tests {
     #[test]
     fn a_rebase_keeps_merges_and_says_when_changes_do_not_fit_back() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = apart(&git, &tmp.path().join("repo"));
         git_ok(&git, &repo, &["switch", "-q", "-c", "topic", "main~1"]);
         write(&repo, "t.txt", "t\n");
@@ -680,7 +680,7 @@ mod tests {
     #[test]
     fn commits_are_picked_and_taken_back() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = apart(&git, &tmp.path().join("repo"));
         let r = roots(&git, &repo);
         let side = git_ok(&git, &repo, &["rev-parse", "side"]);
@@ -715,7 +715,7 @@ mod tests {
     #[test]
     fn several_commits_are_picked_and_taken_back_in_their_order() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         git_ok(&git, &repo, &["switch", "-q", "-c", "side"]);
         let mut side = Vec::new();
@@ -763,7 +763,7 @@ mod tests {
     #[test]
     fn changes_in_the_way_are_named_and_nothing_began() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = apart(&git, &tmp.path().join("repo"));
         let r = roots(&git, &repo);
         write(&repo, "s.txt", "mine\n");
@@ -787,7 +787,7 @@ mod tests {
     #[test]
     fn what_git_does_not_know_is_found_where_a_commit_would_be_written() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let first = head(&git, &repo);
         for name in ["plain.txt", "dir.txt", "deep/file.txt"] {
@@ -817,7 +817,7 @@ mod tests {
     #[test]
     fn a_reset_keeps_what_its_kind_says() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let first = head(&git, &repo);
         write(&repo, "a.txt", "a\n");

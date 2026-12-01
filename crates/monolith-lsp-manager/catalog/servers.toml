@@ -11,7 +11,11 @@
 # Hashes and sizes were read on 2026-11-24 and 2026-11-25 from the publishers' own records:
 # GitHub's release API (`digest`, `size`), the npm registry (`dist.integrity`), nodejs.org's
 # SHASUMS256.txt, Eclipse's .sha256 files and the Go module proxy. No server binary was
-# downloaded to fill this file.
+# downloaded to fill this file. The macOS assets were read the same way on 2026-12-01; clangd's
+# and marksman's macOS builds are universal (arm64 and x86_64), so one file serves both.
+#
+# Programs are named without `.exe` (Windows adds it, catalog.rs `program_file`); detection's
+# folders are written per system (`windows_dirs`, `macos_dirs`). Linux has no assets yet.
 #
 # Not listed yet: taplo 0.10.0 (its release assets carry no digest, so its hash needs a reviewed
 # download), wgsl-analyzer (no clear licence: GitHub reports NOASSERTION), servers whose
@@ -37,8 +41,8 @@ licence = "MIT OR Apache-2.0"
 licence_url = "https://github.com/rust-lang/rust-analyzer/blob/2026-11-23/LICENSE-APACHE"
 homepage = "https://rust-analyzer.github.io/"
 note = "Needs a Rust toolchain (cargo) for most features."
-launch = { kind = "native", program = "rust-analyzer.exe" }
-detect = { path = ["rust-analyzer.exe"], rustup = true }
+launch = { kind = "native", program = "rust-analyzer" }
+detect = { path = ["rust-analyzer"], rustup = true }
 updates = { kind = "githubLatest", url = "https://api.github.com/repos/rust-lang/rust-analyzer/releases/latest", tag = "{version}" }
 
 [server.source]
@@ -65,6 +69,26 @@ sha256 = "c4bee363bec04ca721beb3a90a996d799ecfd94fe8128d65814f6d1ca844343d"
 format = "zip"
 checks = [{ kind = "githubDigest", api = "https://api.github.com/repos/rust-lang/rust-analyzer/releases/tags/2026-11-23" }]
 
+[[server.asset]]
+platform = "macos-arm64"
+name = "rust-analyzer-aarch64-apple-darwin.gz"
+url = "https://github.com/rust-lang/rust-analyzer/releases/download/2026-11-23/rust-analyzer-aarch64-apple-darwin.gz"
+size = 14346545
+sha256 = "9d996784c9bc811642edd9d993c8c85e12c7111463a8e426d5e74c27da1bc0a5"
+format = "gz"
+file = "rust-analyzer"
+checks = [{ kind = "githubDigest", api = "https://api.github.com/repos/rust-lang/rust-analyzer/releases/tags/2026-11-23" }]
+
+[[server.asset]]
+platform = "macos-x64"
+name = "rust-analyzer-x86_64-apple-darwin.gz"
+url = "https://github.com/rust-lang/rust-analyzer/releases/download/2026-11-23/rust-analyzer-x86_64-apple-darwin.gz"
+size = 15030141
+sha256 = "4673e51749f937567b77813ef12621b6e11e6ba9c1b591c58f8a98fbbc9f5bac"
+format = "gz"
+file = "rust-analyzer"
+checks = [{ kind = "githubDigest", api = "https://api.github.com/repos/rust-lang/rust-analyzer/releases/tags/2026-11-23" }]
+
 # ---------------------------------------------------------------------------------------------
 # C and C++
 
@@ -80,8 +104,8 @@ licence = "Apache-2.0 WITH LLVM-exception"
 licence_url = "https://github.com/llvm/llvm-project/blob/llvmorg-23.1.0/clang-tools-extra/LICENSE.TXT"
 homepage = "https://clangd.llvm.org/"
 note = "Works best with a compile_commands.json in the project."
-launch = { kind = "native", program = "clangd.exe" }
-detect = { path = ["clangd.exe"], dirs = ["{ProgramFiles}\\LLVM\\bin"] }
+launch = { kind = "native", program = "clangd" }
+detect = { path = ["clangd"], windows_dirs = ["{ProgramFiles}\\LLVM\\bin"], macos_dirs = ["/opt/homebrew/opt/llvm/bin", "/usr/local/opt/llvm/bin"] }
 updates = { kind = "githubLatest", url = "https://api.github.com/repos/clangd/clangd/releases/latest", tag = "{version}" }
 
 [server.source]
@@ -96,6 +120,24 @@ name = "clangd-windows-23.1.0.zip"
 url = "https://github.com/clangd/clangd/releases/download/23.1.0/clangd-windows-23.1.0.zip"
 size = 29690805
 sha256 = "23412a240756a162e7b98a282f36aa2a23a88db5ce16a0cbc4fef7253768c810"
+format = "zip"
+checks = [{ kind = "githubDigest", api = "https://api.github.com/repos/clangd/clangd/releases/tags/23.1.0" }]
+
+[[server.asset]]
+platform = "macos-arm64"
+name = "clangd-mac-23.1.0.zip"
+url = "https://github.com/clangd/clangd/releases/download/23.1.0/clangd-mac-23.1.0.zip"
+size = 100060151
+sha256 = "1082e6638223b785ca2daf0939f13afcd0bb95c84ee9a4bbaff4745365159253"
+format = "zip"
+checks = [{ kind = "githubDigest", api = "https://api.github.com/repos/clangd/clangd/releases/tags/23.1.0" }]
+
+[[server.asset]]
+platform = "macos-x64"
+name = "clangd-mac-23.1.0.zip"
+url = "https://github.com/clangd/clangd/releases/download/23.1.0/clangd-mac-23.1.0.zip"
+size = 100060151
+sha256 = "1082e6638223b785ca2daf0939f13afcd0bb95c84ee9a4bbaff4745365159253"
 format = "zip"
 checks = [{ kind = "githubDigest", api = "https://api.github.com/repos/clangd/clangd/releases/tags/23.1.0" }]
 
@@ -114,7 +156,7 @@ licence_url = "https://github.com/DetachHead/basedpyright/blob/v1.40.2/LICENSE.t
 homepage = "https://docs.basedpyright.com/"
 runtime = { id = "node", min = "14.0.0" }
 launch = { kind = "node", script = "node_modules/basedpyright/langserver.index.js", args = ["--stdio"] }
-detect = { path = ["basedpyright-langserver.exe"], npm_global = { package = "basedpyright", script = "langserver.index.js" } }
+detect = { path = ["basedpyright-langserver"], npm_global = { package = "basedpyright", script = "langserver.index.js" } }
 updates = { kind = "npmLatest", url = "https://registry.npmjs.org/basedpyright/latest" }
 
 [server.source]
@@ -293,8 +335,8 @@ licence = "BSD-3-Clause"
 licence_url = "https://github.com/golang/tools/blob/gopls/v0.24.0/LICENSE"
 homepage = "https://go.dev/gopls/"
 runtime = { id = "go", min = "1.27.0" }
-launch = { kind = "native", program = "bin/gopls.exe" }
-detect = { path = ["gopls.exe"], dirs = ["{GOBIN}", "{GOPATH}\\bin", "{USERPROFILE}\\go\\bin"] }
+launch = { kind = "native", program = "bin/gopls" }
+detect = { path = ["gopls"], windows_dirs = ["{GOBIN}", "{GOPATH}\\bin", "{USERPROFILE}\\go\\bin"], macos_dirs = ["{GOBIN}", "{GOPATH}/bin", "{HOME}/go/bin"] }
 updates = { kind = "goProxy", url = "https://proxy.golang.org/golang.org/x/tools/gopls/@latest" }
 go = { module = "golang.org/x/tools/gopls" }
 
@@ -318,8 +360,8 @@ released = "2026-10-13"
 licence = "MIT"
 licence_url = "https://github.com/LuaLS/lua-language-server/blob/3.19.2/LICENSE"
 homepage = "https://luals.github.io/"
-launch = { kind = "native", program = "lua-language-server.exe" }
-detect = { path = ["lua-language-server.exe"] }
+launch = { kind = "native", program = "lua-language-server" }
+detect = { path = ["lua-language-server"] }
 updates = { kind = "githubLatest", url = "https://api.github.com/repos/LuaLS/lua-language-server/releases/latest", tag = "{version}" }
 
 [server.source]
@@ -337,6 +379,24 @@ sha256 = "4a3dc851b3b31e7b75a23f645d1ba4a2137579a55f5fa4edbb17a3e2a6254044"
 format = "zip"
 checks = [{ kind = "githubDigest", api = "https://api.github.com/repos/LuaLS/lua-language-server/releases/tags/3.19.2" }]
 
+[[server.asset]]
+platform = "macos-arm64"
+name = "lua-language-server-3.19.2-darwin-arm64.tar.gz"
+url = "https://github.com/LuaLS/lua-language-server/releases/download/3.19.2/lua-language-server-3.19.2-darwin-arm64.tar.gz"
+size = 3286148
+sha256 = "79149584320a23bd5fcd5bc31f47a1975acd8a4560a0e89036bb1016fa61687f"
+format = "tgz"
+checks = [{ kind = "githubDigest", api = "https://api.github.com/repos/LuaLS/lua-language-server/releases/tags/3.19.2" }]
+
+[[server.asset]]
+platform = "macos-x64"
+name = "lua-language-server-3.19.2-darwin-x64.tar.gz"
+url = "https://github.com/LuaLS/lua-language-server/releases/download/3.19.2/lua-language-server-3.19.2-darwin-x64.tar.gz"
+size = 2337043
+sha256 = "6f2174ece5ec63bcd9d5b22b2c902445c1cd9045fafe48c62602448ebf4c09cc"
+format = "tgz"
+checks = [{ kind = "githubDigest", api = "https://api.github.com/repos/LuaLS/lua-language-server/releases/tags/3.19.2" }]
+
 [[server]]
 id = "marksman"
 name = "Marksman"
@@ -348,8 +408,8 @@ released = "2026-02-08"
 licence = "MIT"
 licence_url = "https://github.com/artempyanykh/marksman/blob/2026-02-08/LICENSE"
 homepage = "https://github.com/artempyanykh/marksman"
-launch = { kind = "native", program = "marksman.exe", args = ["server"] }
-detect = { path = ["marksman.exe"] }
+launch = { kind = "native", program = "marksman", args = ["server"] }
+detect = { path = ["marksman"] }
 updates = { kind = "githubLatest", url = "https://api.github.com/repos/artempyanykh/marksman/releases/latest", tag = "{version}" }
 
 [server.source]
@@ -367,6 +427,26 @@ sha256 = "a6d05beb08ebe41b0a9f09c98a438540421436fa5531424c22e0bb1d22529705"
 format = "raw"
 checks = [{ kind = "githubDigest", api = "https://api.github.com/repos/artempyanykh/marksman/releases/tags/2026-02-08" }]
 
+[[server.asset]]
+platform = "macos-arm64"
+name = "marksman-macos"
+url = "https://github.com/artempyanykh/marksman/releases/download/2026-02-08/marksman-macos"
+size = 43856208
+sha256 = "6a801c17b5ac0dba69787c5282b3b3bd416e66c96253fae098d311c6bbd1833b"
+format = "raw"
+file = "marksman"
+checks = [{ kind = "githubDigest", api = "https://api.github.com/repos/artempyanykh/marksman/releases/tags/2026-02-08" }]
+
+[[server.asset]]
+platform = "macos-x64"
+name = "marksman-macos"
+url = "https://github.com/artempyanykh/marksman/releases/download/2026-02-08/marksman-macos"
+size = 43856208
+sha256 = "6a801c17b5ac0dba69787c5282b3b3bd416e66c96253fae098d311c6bbd1833b"
+format = "raw"
+file = "marksman"
+checks = [{ kind = "githubDigest", api = "https://api.github.com/repos/artempyanykh/marksman/releases/tags/2026-02-08" }]
+
 [[server]]
 id = "tinymist"
 name = "Tinymist"
@@ -378,8 +458,8 @@ released = "2026-11-03"
 licence = "Apache-2.0"
 licence_url = "https://github.com/Myriad-Dreamin/tinymist/blob/v0.15.12/LICENSE"
 homepage = "https://myriad-dreamin.github.io/tinymist/"
-launch = { kind = "native", program = "tinymist.exe", args = ["lsp"] }
-detect = { path = ["tinymist.exe"] }
+launch = { kind = "native", program = "tinymist", args = ["lsp"] }
+detect = { path = ["tinymist"] }
 updates = { kind = "githubLatest", url = "https://api.github.com/repos/Myriad-Dreamin/tinymist/releases/latest", tag = "v{version}" }
 
 [server.source]
@@ -412,6 +492,30 @@ checks = [
   { kind = "sha256File", url = "https://github.com/Myriad-Dreamin/tinymist/releases/download/v0.15.12/tinymist-aarch64-pc-windows-msvc.zip.sha256" },
 ]
 
+[[server.asset]]
+platform = "macos-arm64"
+name = "tinymist-aarch64-apple-darwin.tar.gz"
+url = "https://github.com/Myriad-Dreamin/tinymist/releases/download/v0.15.12/tinymist-aarch64-apple-darwin.tar.gz"
+size = 30842684
+sha256 = "5f77362580b0bfc8a31b47718dfe3f426ce854d59f04030ade398f1926167b06"
+format = "tgz"
+checks = [
+  { kind = "githubDigest", api = "https://api.github.com/repos/Myriad-Dreamin/tinymist/releases/tags/v0.15.12" },
+  { kind = "sha256File", url = "https://github.com/Myriad-Dreamin/tinymist/releases/download/v0.15.12/tinymist-aarch64-apple-darwin.tar.gz.sha256" },
+]
+
+[[server.asset]]
+platform = "macos-x64"
+name = "tinymist-x86_64-apple-darwin.tar.gz"
+url = "https://github.com/Myriad-Dreamin/tinymist/releases/download/v0.15.12/tinymist-x86_64-apple-darwin.tar.gz"
+size = 32358757
+sha256 = "557a9febd4320b190970ca37b8536e3789c853dcf4b435828c355b3fdb967e9d"
+format = "tgz"
+checks = [
+  { kind = "githubDigest", api = "https://api.github.com/repos/Myriad-Dreamin/tinymist/releases/tags/v0.15.12" },
+  { kind = "sha256File", url = "https://github.com/Myriad-Dreamin/tinymist/releases/download/v0.15.12/tinymist-x86_64-apple-darwin.tar.gz.sha256" },
+]
+
 [[server]]
 id = "zls"
 name = "ZLS"
@@ -424,8 +528,8 @@ licence = "MIT"
 licence_url = "https://github.com/zigtools/zls/blob/0.17.0/LICENSE"
 homepage = "https://zigtools.org/zls/"
 note = "Some features use an installed Zig."
-launch = { kind = "native", program = "zls.exe" }
-detect = { path = ["zls.exe"] }
+launch = { kind = "native", program = "zls" }
+detect = { path = ["zls"] }
 updates = { kind = "githubLatest", url = "https://api.github.com/repos/zigtools/zls/releases/latest", tag = "{version}" }
 
 [server.source]
@@ -459,6 +563,30 @@ checks = [
   { kind = "minisign", url = "https://github.com/zigtools/zls/releases/download/0.17.0/zls-aarch64-windows.zip.minisig", publicKey = "RWR+9B91GBZ0zOjh6Lr17+zKf5BoSuFvrx2xSeDE57uIYvnKBGmMjOex" },
 ]
 
+[[server.asset]]
+platform = "macos-arm64"
+name = "zls-aarch64-macos.tar.xz"
+url = "https://github.com/zigtools/zls/releases/download/0.17.0/zls-aarch64-macos.tar.xz"
+size = 1045676
+sha256 = "2e451358b4f7e2d4b1fccb65db177dbb321c5a98e95f67e09aa72d6ecfb39d20"
+format = "txz"
+checks = [
+  { kind = "githubDigest", api = "https://api.github.com/repos/zigtools/zls/releases/tags/0.17.0" },
+  { kind = "minisign", url = "https://github.com/zigtools/zls/releases/download/0.17.0/zls-aarch64-macos.tar.xz.minisig", publicKey = "RWR+9B91GBZ0zOjh6Lr17+zKf5BoSuFvrx2xSeDE57uIYvnKBGmMjOex" },
+]
+
+[[server.asset]]
+platform = "macos-x64"
+name = "zls-x86_64-macos.tar.xz"
+url = "https://github.com/zigtools/zls/releases/download/0.17.0/zls-x86_64-macos.tar.xz"
+size = 1214848
+sha256 = "0801481ebf0027620db6729968c069401c7b80f376d35f9f91f480d72c393523"
+format = "txz"
+checks = [
+  { kind = "githubDigest", api = "https://api.github.com/repos/zigtools/zls/releases/tags/0.17.0" },
+  { kind = "minisign", url = "https://github.com/zigtools/zls/releases/download/0.17.0/zls-x86_64-macos.tar.xz.minisig", publicKey = "RWR+9B91GBZ0zOjh6Lr17+zKf5BoSuFvrx2xSeDE57uIYvnKBGmMjOex" },
+]
+
 # ---------------------------------------------------------------------------------------------
 # Licences outside the `deny.toml` allow list: offered as separate programs the user downloads from their
 # publishers; flagged in Settings; never bundled.
@@ -475,8 +603,8 @@ licence = "GPL-3.0-only"
 licence_url = "https://github.com/latex-lsp/texlab/blob/v5.26.0/LICENSE"
 homepage = "https://github.com/latex-lsp/texlab"
 note = "Building and previewing need an installed TeX distribution."
-launch = { kind = "native", program = "texlab.exe" }
-detect = { path = ["texlab.exe"] }
+launch = { kind = "native", program = "texlab" }
+detect = { path = ["texlab"] }
 updates = { kind = "githubLatest", url = "https://api.github.com/repos/latex-lsp/texlab/releases/latest", tag = "v{version}" }
 
 [server.source]
@@ -503,6 +631,24 @@ sha256 = "99b215e9a44169eb8d786c33484b963055e1c3dd40f68e14fcc47ae1c84e92c1"
 format = "zip"
 checks = [{ kind = "githubDigest", api = "https://api.github.com/repos/latex-lsp/texlab/releases/tags/v5.26.0" }]
 
+[[server.asset]]
+platform = "macos-arm64"
+name = "texlab-aarch64-macos.tar.gz"
+url = "https://github.com/latex-lsp/texlab/releases/download/v5.26.0/texlab-aarch64-macos.tar.gz"
+size = 10154621
+sha256 = "af7972ffd230711ba04ada9b69cc32ce9111d9196ba69538062872faefdbee56"
+format = "tgz"
+checks = [{ kind = "githubDigest", api = "https://api.github.com/repos/latex-lsp/texlab/releases/tags/v5.26.0" }]
+
+[[server.asset]]
+platform = "macos-x64"
+name = "texlab-x86_64-macos.tar.gz"
+url = "https://github.com/latex-lsp/texlab/releases/download/v5.26.0/texlab-x86_64-macos.tar.gz"
+size = 10253264
+sha256 = "6091611f756b28e1a57612b130c196df4b0bb6e22dde5cf5d890578513397daf"
+format = "tgz"
+checks = [{ kind = "githubDigest", api = "https://api.github.com/repos/latex-lsp/texlab/releases/tags/v5.26.0" }]
+
 [[server]]
 id = "jdtls"
 name = "Eclipse JDT Language Server"
@@ -524,10 +670,10 @@ launch = { kind = "java", args = [
   "-jar",
   "${glob:plugins/org.eclipse.equinox.launcher_*.jar}",
   "-configuration",
-  "${install}/config_win",
+  "${install}/${config}",
   "-data",
   "${data}",
-] }
+], configs = { windows-x64 = "config_win", windows-arm64 = "config_win", macos-arm64 = "config_mac_arm", macos-x64 = "config_mac", linux-x64 = "config_linux", linux-arm64 = "config_linux_arm" } }
 
 [server.source]
 kind = "eclipse"
@@ -582,4 +728,22 @@ url = "https://nodejs.org/dist/v26.13.1/node-v26.13.1-win-arm64.zip"
 size = 37036542
 sha256 = "181ebe431b90787113a9e4fc80d38ce86d37888a353a0386de44d2872e48cb97"
 format = "zip"
+checks = [{ kind = "sha256File", url = "https://nodejs.org/dist/v26.13.1/SHASUMS256.txt" }]
+
+[[server.asset]]
+platform = "macos-arm64"
+name = "node-v26.13.1-darwin-arm64.tar.gz"
+url = "https://nodejs.org/dist/v26.13.1/node-v26.13.1-darwin-arm64.tar.gz"
+size = 58340590
+sha256 = "aec2514ea1ceb2ba52455e9ec65986f6749a06dd759e5db2a72e6889668c9735"
+format = "tgz"
+checks = [{ kind = "sha256File", url = "https://nodejs.org/dist/v26.13.1/SHASUMS256.txt" }]
+
+[[server.asset]]
+platform = "macos-x64"
+name = "node-v26.13.1-darwin-x64.tar.gz"
+url = "https://nodejs.org/dist/v26.13.1/node-v26.13.1-darwin-x64.tar.gz"
+size = 59799324
+sha256 = "82bb96078a24ca50b9c9a38f2379e6be6d87171fcd400fc14c8934b3bce96e2f"
+format = "tgz"
 checks = [{ kind = "sha256File", url = "https://nodejs.org/dist/v26.13.1/SHASUMS256.txt" }]

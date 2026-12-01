@@ -14,6 +14,10 @@
 //! most). When events were lost, everything counts as changed, at most every two seconds, and
 //! less often while that goes on (a build that floods the folder). A watched folder that is
 //! deleted ends its watch ([`RepoWatch::ended`]).
+//!
+//! macOS's watcher (FSEvents) names what changed by its real path (`/private/var/...` for
+//! `/var/...`, the target of a linked folder), so there every folder is watched and compared by
+//! its real path; the other systems' watchers name it below the folder as it was given.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -98,6 +102,13 @@ const LOST_EVERY: Duration = Duration::from_secs(2);
 const LOST_SELDOM: Duration = Duration::from_secs(8);
 /// New folders looked into for a repository, per report.
 const MAX_CREATED: usize = 64;
+/// The watcher names what changed by its real path (module docs).
+const BY_REAL_PATH: bool = cfg!(target_os = "macos");
+
+/// A folder as the watcher names what is in it.
+fn watched_form(path: &Path) -> PathBuf {
+    if BY_REAL_PATH { crate::reach::real(path) } else { path.to_path_buf() }
+}
 
 /// The components of a path in lower case, without the verbatim prefix.
 fn folded(path: &Path) -> Vec<String> {
@@ -156,9 +167,9 @@ struct Checkout {
 impl Checkout {
     fn new(target: Target) -> Checkout {
         Checkout {
-            top: folded(&target.roots.top_level),
-            git_dir: folded(&target.roots.git_dir),
-            common_dir: folded(&target.roots.common_dir),
+            top: folded(&watched_form(&target.roots.top_level)),
+            git_dir: folded(&watched_form(&target.roots.git_dir)),
+            common_dir: folded(&watched_form(&target.roots.common_dir)),
             id: target.id,
             roots: target.roots,
             ignore_case: target.ignore_case,
@@ -227,15 +238,29 @@ fn is_entry_change(kind: &EventKind) -> bool {
     matches!(kind, EventKind::Create(_) | EventKind::Remove(_) | EventKind::Modify(ModifyKind::Name(_)))
 }
 
-fn is_gone(kind: &EventKind) -> bool {
-    matches!(kind, EventKind::Remove(_) | EventKind::Modify(ModifyKind::Name(RenameMode::From)))
+/// A rename the watcher could not pair (FSEvents): what is at its path now came, what is not
+/// went.
+fn unpaired(kind: &EventKind) -> bool {
+    matches!(kind, EventKind::Modify(ModifyKind::Name(RenameMode::Any)))
 }
 
-fn is_new(kind: &EventKind) -> bool {
+fn is_gone(kind: &EventKind, path: &Path) -> bool {
+    matches!(kind, EventKind::Remove(_) | EventKind::Modify(ModifyKind::Name(RenameMode::From)))
+        || unpaired(kind) && std::fs::symlink_metadata(path).is_err()
+}
+
+fn is_new(kind: &EventKind, path: &Path) -> bool {
     matches!(kind, EventKind::Create(_) | EventKind::Modify(ModifyKind::Name(RenameMode::To)))
+        || unpaired(kind) && std::fs::symlink_metadata(path).is_ok()
 }
 
 impl Classifier {
+    fn new(folder: Option<&Path>, targets: Vec<Target>, noise: Noise) -> Classifier {
+        let checkouts: Vec<Checkout> = targets.into_iter().map(Checkout::new).collect();
+        let ignored = RwLock::new(checkouts.iter().map(Checkout::ignored).collect());
+        Classifier { folder: folder.map(|f| folded(&watched_form(f))), checkouts, ignored, noise }
+    }
+
     /// The checkouts watched through `root`.
     fn seen_through(&self, root: &[String]) -> Vec<usize> {
         self.checkouts.iter().enumerate().filter(|(_, c)| c.is_seen_through(root)).map(|(at, _)| at).collect()
@@ -257,7 +282,7 @@ impl Classifier {
             && let Some(rel) = below(&comps, folder)
         {
             let dot_git = rel.last().is_some_and(|l| l == ".git") && rel.len() <= MAX_DEPTH + 1;
-            let held = is_gone(kind)
+            let held = is_gone(kind, path)
                 && self
                     .checkouts
                     .iter()
@@ -309,7 +334,7 @@ impl Classifier {
     ) {
         let Some(folder) = &self.folder else { return };
         let Some(inside) = below(comps, folder) else { return };
-        if !is_new(kind) || inside.is_empty() || inside.len() > MAX_DEPTH {
+        if !is_new(kind, path) || inside.is_empty() || inside.len() > MAX_DEPTH {
             return;
         }
         let noisy = match rel {
@@ -541,13 +566,12 @@ impl RepoWatch {
     /// folders cannot be watched is reported as [`News::Lost`] at once, and the folder as
     /// [`News::FolderLost`].
     pub fn start(folder: Option<&Path>, targets: Vec<Target>, noise: Noise, sink: Sink) -> std::io::Result<RepoWatch> {
-        let checkouts: Vec<Checkout> = targets.into_iter().map(Checkout::new).collect();
-        let ignored = RwLock::new(checkouts.iter().map(Checkout::ignored).collect());
-        let mut folders: Vec<PathBuf> = folder.iter().map(|f| f.to_path_buf()).collect();
-        for c in &checkouts {
-            folders.extend([&c.roots.top_level, &c.roots.git_dir, &c.roots.common_dir].map(Clone::clone));
+        let classifier = Classifier::new(folder, targets, noise);
+        let mut folders: Vec<PathBuf> = folder.iter().map(|f| watched_form(f)).collect();
+        for c in &classifier.checkouts {
+            folders.extend([&c.roots.top_level, &c.roots.git_dir, &c.roots.common_dir].map(|p| watched_form(p)));
         }
-        let classifier = Arc::new(Classifier { folder: folder.map(folded), checkouts, ignored, noise });
+        let classifier = Arc::new(classifier);
         let (tx, rx) = mpsc::channel::<Msg>();
         let handler_tx = tx.clone();
         let handler_rules = Arc::clone(&classifier);
@@ -587,7 +611,7 @@ impl RepoWatch {
                 let mut means = Vec::new();
                 for path in &event.paths {
                     let comps = folded(path);
-                    if is_gone(&event.kind) && watched.contains(&comps) {
+                    if is_gone(&event.kind, path) && watched.contains(&comps) {
                         end(&handler_tx, &comps);
                     }
                     for (at, gitignore, exclude) in &exclude {
@@ -662,9 +686,7 @@ mod tests {
     }
 
     fn classifier(folder: Option<&Path>, targets: Vec<Target>) -> Classifier {
-        let checkouts: Vec<Checkout> = targets.into_iter().map(Checkout::new).collect();
-        let ignored = RwLock::new(checkouts.iter().map(Checkout::ignored).collect());
-        Classifier { folder: folder.map(folded), checkouts, ignored, noise: quiet() }
+        Classifier::new(folder, targets, quiet())
     }
 
     const WRITE: EventKind = EventKind::Modify(ModifyKind::Data(DataChange::Any));
@@ -720,7 +742,7 @@ mod tests {
     #[test]
     fn events_go_to_the_checkout_they_belong_to() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let root = init_repo(&git, &tmp.path().join("proj"));
         let nested = init_repo(&git, &root.join("libs").join("inner"));
         let lib = init_repo(&git, &tmp.path().join("lib"));
@@ -784,7 +806,7 @@ mod tests {
     #[test]
     fn a_project_in_a_folder_of_a_repository_sees_its_git_folder() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let root = init_repo(&git, &tmp.path().join("repo"));
         let c = classifier(Some(&root.join("src")), vec![target(&git, "root", &root)]);
         assert_eq!(means(&c, &WRITE, &root.join(".git").join("HEAD")), ["root Head"]);
@@ -845,7 +867,7 @@ mod tests {
     #[test]
     fn a_running_watch_reports_work_commits_and_bursts_in_few_reports() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let root = init_repo(&git, &tmp.path().join("proj"));
         let linked = tmp.path().join("linked");
         git_ok(&git, &root, &["worktree", "add", "-q", "-b", "side", &linked.display().to_string()]);
@@ -904,7 +926,7 @@ mod tests {
     #[test]
     fn a_watched_folder_that_is_deleted_ends_its_watch_and_says_so() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let root = init_repo(&git, &tmp.path().join("proj"));
         let other = init_repo(&git, &tmp.path().join("other"));
         let (heard, sink) = Heard::new();
@@ -956,10 +978,35 @@ mod tests {
         assert_eq!(lose(&mut b, Some(LOST_SELDOM * 4)), (false, LOST_EVERY), "after a while as at first");
     }
 
+    /// A project opened through a link (on macOS every temporary folder is one: `/var` leads to
+    /// `/private/var`) is heard of by the folder the link leads to.
+    #[cfg(unix)]
+    #[test]
+    fn a_folder_opened_through_a_link_is_heard_of() {
+        let Some(git) = git() else { return };
+        let tmp = tempfile::tempdir().unwrap();
+        let root = init_repo(&git, &tmp.path().join("proj"));
+        let linked = tmp.path().join("by-link");
+        std::os::unix::fs::symlink(&root, &linked).unwrap();
+        let (heard, sink) = Heard::new();
+        let watch = RepoWatch::start(Some(&linked), vec![target(&git, "root", &linked)], quiet(), sink).unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+        std::fs::write(linked.join("README.md"), "changed\n").unwrap();
+        heard.wait("a change of the work tree", |h| h.what("root").contains(&Changed::WorkTree));
+        git_ok(&git, &linked, &["add", "-A"]);
+        heard.wait("the index", |h| h.what("root").contains(&Changed::Index));
+        heard.clear();
+        let inner = linked.join("inner");
+        std::fs::create_dir_all(&inner).unwrap();
+        git_ok(&git, &inner, &["init", "-q"]);
+        heard.wait("a new repository", |h| h.0.lock().unwrap().contains(&News::Repositories));
+        drop(watch);
+    }
+
     #[test]
     fn a_folder_that_cannot_be_watched_is_lost() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let root = init_repo(&git, &tmp.path().join("proj"));
         let mut gone = target(&git, "gone", &root);
         let nowhere = tmp.path().join("nowhere");

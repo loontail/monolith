@@ -399,7 +399,7 @@ mod tests {
     impl Bench {
         fn new(git: Option<Git>) -> Option<Bench> {
             let git = git?;
-            let tmp = tempfile::tempdir().unwrap();
+            let tmp = crate::testing::tempdir();
             let repo = init_repo(&git, &tmp.path().join("repo"));
             Some(Bench { tmp, git, repo, tools: Tools::default(), programs: BTreeMap::new() })
         }
@@ -506,7 +506,11 @@ mod tests {
         let Some(mut b) = Bench::new(git()) else { return };
         let mark = b.tmp.path().join("signed");
         let script = b.tmp.path().join("sign.sh");
-        std::fs::write(&script, format!("#!/bin/sh\ntouch '{}'\nexit 1\n", slashed(&mark))).unwrap();
+        crate::testing::write_program(
+            b.tmp.path(),
+            "sign.sh",
+            &format!("#!/bin/sh\ntouch '{}'\nexit 1\n", slashed(&mark)),
+        );
         b.set("gpg.program", &slashed(&script));
         b.set("commit.gpgsign", "true");
         b.set("user.signingkey", "ABCD");
@@ -767,7 +771,8 @@ mod tests {
         two.hosts[0].method = SignInMethod::GithubCli;
         let identity = b.identity(Some(&two), ProcessUse::Network);
         assert_eq!(pair(&identity, "credential.helper"), [""]);
-        assert_eq!(pair(&identity, "credential.https://gitlab.com.helper"), ["manager"]);
+        let manager = b.tools.credential_manager_helper().unwrap();
+        assert_eq!(pair(&identity, "credential.https://gitlab.com.helper"), [manager.as_str()]);
         assert!(pair(&identity, "credential.https://github.com.helper")[0].contains("auth git-credential"));
         for url in ["https://github.com", "https://gitlab.com"] {
             assert_eq!(pair(&identity, &format!("credential.{url}.namespace")), ["monolith-work"]);

@@ -107,7 +107,7 @@ mod tests {
     #[test]
     fn only_locks_written_since_then_go() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let roots = git.checkout(&repo).unwrap().roots.clone();
         let dot = repo.join(".git");
@@ -131,7 +131,7 @@ mod tests {
     #[test]
     fn a_lock_another_process_holds_open_stays() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let roots = git.checkout(&repo).unwrap().roots.clone();
         let lock = repo.join(".git").join("index.lock");

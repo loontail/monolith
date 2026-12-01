@@ -292,7 +292,7 @@ mod tests {
     #[test]
     fn files_git_lfs_keeps_are_read_without_it() {
         let Some(git) = lfs() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::write(repo.join(".gitattributes"), "*.bin filter=lfs diff=lfs merge=lfs -text\n").unwrap();
         std::fs::write(repo.join("pic.bin"), b"one\0one").unwrap();
@@ -346,7 +346,7 @@ mod tests {
     #[test]
     fn no_program_git_lfs_would_take_from_the_repository_runs_for_a_read() {
         let Some(git) = lfs() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let log = tmp.path().join("ran.log");
         let slashed = |p: &Path| p.display().to_string().replace('\\', "/");

@@ -517,7 +517,7 @@ u UD N... 100644 100644 000000 100644 f1 f2 f3 gone.rs\0\
     #[test]
     fn counts_of_staged_unstaged_untracked_renamed_and_binary_files() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::write(repo.join("pic.bin"), [0u8, 1, 2]).unwrap();
         commit_all(&git, &repo, "more");
@@ -557,7 +557,7 @@ u UD N... 100644 100644 000000 100644 f1 f2 f3 gone.rs\0\
     #[test]
     fn git_is_asked_only_for_the_sides_and_files_that_changed() {
         let Some((git, runs)) = counting() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::write(repo.join("new.txt"), "x\n").unwrap();
         let counted = |git: &Git| {
@@ -600,7 +600,7 @@ u UD N... 100644 100644 000000 100644 f1 f2 f3 gone.rs\0\
     #[test]
     fn an_untracked_file_is_looked_at_once_while_it_stays_the_same() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         for i in 0..20 {
             std::fs::write(repo.join(format!("new{i}.txt")), "x\n".repeat(i)).unwrap();
@@ -630,7 +630,7 @@ u UD N... 100644 100644 000000 100644 f1 f2 f3 gone.rs\0\
     #[test]
     fn conflicts_have_their_kind_and_no_counts() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = conflict(&git, &tmp.path().join("repo"));
         assert!(!git_try(&git, &repo, &["merge", "side"]));
         let mut read = git.status_read(&repo, false).unwrap();
@@ -644,7 +644,7 @@ u UD N... 100644 100644 000000 100644 f1 f2 f3 gone.rs\0\
     #[test]
     fn a_coarse_status_lists_untracked_folders_as_one() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::create_dir_all(repo.join("new")).unwrap();
         std::fs::write(repo.join("new/a.txt"), "a\n").unwrap();

@@ -361,7 +361,7 @@ fn nothing_reaches_the_network_without_a_click() {
     let dir = tempfile::tempdir().unwrap();
     let bin = dir.path().join("bin");
     std::fs::create_dir_all(&bin).unwrap();
-    std::fs::write(bin.join("beta.exe"), b"MZ").unwrap();
+    program(&bin.join("beta.exe"), b"MZ");
     let alpha = Entry::zip("alpha", &[("alpha.exe", b"MZ")], "alpha.exe");
     let mut beta = Entry::zip("beta", &[("beta.exe", b"MZ")], "beta.exe");
     beta.detect = vec!["beta.exe".into()];
@@ -396,7 +396,7 @@ fn a_switch_holds_for_what_it_was_made_for() {
     let (first, second) = (dir.path().join("first"), dir.path().join("second"));
     for d in [&first, &second] {
         std::fs::create_dir_all(d).unwrap();
-        std::fs::write(d.join("mark.exe"), b"MZ").unwrap();
+        program(&d.join("mark.exe"), b"MZ");
     }
     let mut e = Entry::zip("mark", &[("mark.exe", b"MZ")], "mark.exe");
     e.detect = vec!["mark.exe".into()];
@@ -422,7 +422,7 @@ fn a_switch_holds_for_what_it_was_made_for() {
     let both = {
         let mut env = path_env(&second);
         env.retain(|(k, _)| k != "PATH");
-        env.push(("PATH".into(), format!("{};{}", second.display(), first.display())));
+        env.push(("PATH".into(), path_of(&[&second, &first])));
         env
     };
     assert_eq!(m.resolve("mark-lang", dir.path(), &both).unwrap().program, first.join("mark.exe"));
@@ -580,7 +580,9 @@ fn node_comes_and_goes_with_the_servers_that_need_it() {
     let fx = Fixture::https();
     let dir = tempfile::tempdir().unwrap();
     let tarball = tgz(&[("package/server.js", b"// server"), ("package/package.json", b"{}")]);
-    let node = zip(&[("node-v26/node.exe", b"MZ node")]);
+    // Node.js's own layout: its program beside the top folder on Windows, in `bin` elsewhere.
+    let program = if cfg!(windows) { "node-v26/node.exe" } else { "node-v26/bin/node" };
+    let node = zip(&[(program, b"MZ node")]);
     let m = manager(&fx, dir.path(), &node_catalog(&fx, &tarball, &node));
     let env = path_env(&dir.path().join("nothing"));
     let offer = language(&m, "py-lang", &env).offer;
@@ -595,7 +597,7 @@ fn node_comes_and_goes_with_the_servers_that_need_it() {
     assert_eq!(seen.last().map(|p| (p.phase, p.received)), Some((Phase::Done, offer.size)));
     assert_eq!(installed(dir.path()), ["node/26.13.1", "py/1.0.0"]);
     let launch = m.resolve("py-lang", dir.path(), &env).unwrap();
-    assert!(launch.program.ends_with(r"node-v26\node.exe") || launch.program.ends_with("node-v26/node.exe"));
+    assert!(launch.program.ends_with(std::path::Path::new(program)), "{:?}", launch.program);
     let script: std::path::PathBuf = ["py", "1.0.0", "node_modules", "py", "server.js"].iter().collect();
     assert_eq!(launch.args[0], dir.path().join("lsp").join(script).to_string_lossy());
     assert_eq!(launch.args[1], "--stdio");
@@ -656,6 +658,36 @@ fn a_node_of_this_pc_is_used_when_it_is_new_enough() {
     assert_eq!(installed(dir.path()), ["py/1.0.0"], "no Node.js was downloaded");
     let launch = m.resolve_with("py-lang", dir.path(), &env, &files).unwrap();
     assert_eq!(launch.program, bin.join("node.exe"));
+}
+
+/// The same where a Node.js says its version in its header (a Mach-O or ELF program carries none).
+#[cfg(unix)]
+#[test]
+fn a_node_of_this_pc_is_used_when_its_header_says_it_is_new_enough() {
+    let fx = Fixture::https();
+    let dir = tempfile::tempdir().unwrap();
+    let tarball = tgz(&[("package/server.js", b"// server")]);
+    let node = zip(&[("node-v26/bin/node", b"node")]);
+    let m = manager(&fx, dir.path(), &node_catalog(&fx, &tarball, &node));
+    let bin = dir.path().join("node").join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    program(&bin.join("node"), b"#!/bin/sh");
+    let env = path_env(&bin);
+    // A program that says no version is not taken.
+    assert!(language(&m, "py-lang", &env).offer.node.is_some());
+    let include = dir.path().join("node").join("include").join("node");
+    std::fs::create_dir_all(&include).unwrap();
+    let header = |major: u32| {
+        format!("#define NODE_MAJOR_VERSION {major}\n#define NODE_MINOR_VERSION 16\n#define NODE_PATCH_VERSION 0\n")
+    };
+    std::fs::write(include.join("node_version.h"), header(18)).unwrap();
+    assert!(language(&m, "py-lang", &env).offer.node.is_some(), "18 is older than 20");
+    std::fs::write(include.join("node_version.h"), header(24)).unwrap();
+    let offer = language(&m, "py-lang", &env).offer;
+    assert_eq!((offer.node, offer.size), (None, tarball.len() as u64));
+    m.install(&click(), "py-lang", &progress(), &env).unwrap();
+    assert_eq!(installed(dir.path()), ["py/1.0.0"], "no Node.js was downloaded");
+    assert_eq!(m.resolve("py-lang", dir.path(), &env).unwrap().program, bin.join("node"));
 }
 
 // ---- Lockfiles ----
@@ -761,7 +793,7 @@ licence = "BSD-3-Clause"
 licence_url = "https://example.com/l"
 homepage = "https://example.com/h"
 runtime = {{ id = "go", min = "1.27.0" }}
-launch = {{ kind = "native", program = "bin/gopls.exe" }}
+launch = {{ kind = "native", program = "bin/gopls" }}
 go = {{ module = "{module}" }}
 
 [server.source]
@@ -777,7 +809,7 @@ hosts = ["proxy.golang.org", "sum.golang.org"]
 fn go_on_path(dir: &std::path::Path, version: &str) -> Vec<(String, String)> {
     let bin = dir.join("go").join("bin");
     std::fs::create_dir_all(&bin).unwrap();
-    std::fs::copy(test_server(), bin.join("go.exe")).unwrap();
+    std::fs::copy(test_server(), bin.join(format!("go{}", std::env::consts::EXE_SUFFIX))).unwrap();
     std::fs::write(dir.join("go").join("VERSION"), format!("go{version}\ntime 2026-11-02T20:36:20Z\n")).unwrap();
     let mut env = path_env(&bin);
     env.push(("GOFLAGS".into(), "-toolexec=evil.exe".into()));
@@ -814,7 +846,8 @@ fn go_builds_gopls_when_there_is_a_go() {
     m.install(&click(), "go", &progress(), &env).unwrap();
     assert_eq!(installed(dir.path()), ["gopls/0.24.0"]);
     let record = &m.store().installs("gopls")[0].1;
-    assert_eq!(record.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["bin/gopls.exe"]);
+    let gopls = format!("bin/gopls{}", std::env::consts::EXE_SUFFIX);
+    assert_eq!(record.files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), [gopls.as_str()]);
 
     // What it was started with: the pinned module, none of the user's settings of Go, none of ours.
     let report: serde_json::Value =
@@ -833,10 +866,14 @@ fn go_builds_gopls_when_there_is_a_go() {
 
     // It runs with a Go of any version; one that is not on PATH is put there.
     let launch = m.resolve("go", dir.path(), &env).unwrap();
-    assert!(launch.program.ends_with(r"bin\gopls.exe") || launch.program.ends_with("bin/gopls.exe"));
+    assert!(launch.program.ends_with(std::path::Path::new("bin").join(&gopls[4..])), "{:?}", launch.program);
     assert!(launch.env_additions.is_empty());
     std::fs::write(dir.path().join("go").join("VERSION"), "go1.21.0\n").unwrap();
     assert_eq!(language(&m, "go", &env).needs, None);
+    // Go's own folder is named by the environment on Windows only.
+    if !cfg!(windows) {
+        return;
+    }
     let mut elsewhere = path_env(&dir.path().join("nothing"));
     elsewhere.push(("ProgramFiles".into(), dir.path().to_string_lossy().into_owned()));
     let launch = m.resolve("go", dir.path(), &elsewhere).unwrap();

@@ -132,13 +132,24 @@ pub fn env_value<'a>(env: &'a [(String, String)], name: &str) -> Option<&'a str>
     env.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str()).filter(|v| !v.is_empty())
 }
 
-/// Replaces `${install}`, `${data}` and `${glob:<pattern>}` in Java arguments. A glob has one
-/// `*` in its last component and must match exactly one installed file.
-pub fn expand_args(args: &[String], install: &Path, data: &Path, files: &[String]) -> Result<Vec<String>, String> {
+/// Replaces `${install}`, `${data}`, `${config}` (the install's folder for this platform) and
+/// `${glob:<pattern>}` in Java arguments. A glob has one `*` in its last component and must match
+/// exactly one installed file; `${config}` needs a folder for this platform.
+pub fn expand_args(
+    args: &[String],
+    install: &Path,
+    data: &Path,
+    config: Option<&str>,
+    files: &[String],
+) -> Result<Vec<String>, String> {
     args.iter()
         .map(|a| {
             let mut out =
                 a.replace("${install}", &install.to_string_lossy()).replace("${data}", &data.to_string_lossy());
+            if out.contains("${config}") {
+                let config = config.ok_or_else(|| "no configuration for this platform".to_string())?;
+                out = out.replace("${config}", config);
+            }
             while let Some(start) = out.find("${glob:") {
                 let end = out[start..].find('}').map(|e| start + e).ok_or_else(|| format!("unclosed glob in {a}"))?;
                 let pattern = &out[start + 7..end];
@@ -228,15 +239,17 @@ mod tests {
             "-jar".to_string(),
             "${glob:plugins/org.eclipse.equinox.launcher_*.jar}".to_string(),
             "-configuration".to_string(),
-            "${install}/config_win".to_string(),
+            "${install}/${config}".to_string(),
             "-data".to_string(),
             "${data}".to_string(),
         ];
-        let out = expand_args(&args, install, data, &files).unwrap();
+        let out = expand_args(&args, install, data, Some("config_win"), &files).unwrap();
         assert!(out[1].ends_with("org.eclipse.equinox.launcher_1.7.100.v2026.jar"), "{}", out[1]);
-        assert!(out[3].starts_with(r"C:\lsp\jdtls\1.63.0"));
+        assert!(out[3].starts_with(r"C:\lsp\jdtls\1.63.0") && out[3].ends_with("/config_win"), "{}", out[3]);
         assert_eq!(out[5], r"C:\lsp\.data\jdtls\abc");
-        assert!(expand_args(&["${glob:plugins/*.jar}".to_string()], install, data, &files).is_err(), "ambiguous");
-        assert!(expand_args(&["${glob:none_*.jar}".to_string()], install, data, &files).is_err());
+        assert!(expand_args(&args, install, data, None, &files).is_err(), "no configuration here");
+        let glob = |pattern: &str| expand_args(&[pattern.to_string()], install, data, None, &files);
+        assert!(glob("${glob:plugins/*.jar}").is_err(), "ambiguous");
+        assert!(glob("${glob:none_*.jar}").is_err());
     }
 }

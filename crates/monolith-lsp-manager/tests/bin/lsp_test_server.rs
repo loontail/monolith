@@ -64,7 +64,8 @@ fn go_install(args: &[String]) -> i32 {
     if let Some(modules) = std::env::var_os("GOMODCACHE") {
         let _ = std::fs::create_dir_all(std::path::Path::new(&modules).join("cache"));
     }
-    i32::from(std::fs::write(std::path::Path::new(&bin).join("gopls.exe"), b"MZ gopls").is_err())
+    let gopls = std::path::Path::new(&bin).join(format!("gopls{}", std::env::consts::EXE_SUFFIX));
+    i32::from(std::fs::write(gopls, b"MZ gopls").is_err())
 }
 
 fn main() {

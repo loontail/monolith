@@ -181,7 +181,7 @@ fn a_found_server_starts_from_a_fixture_path() {
     let m = manager(&fx, dir.path(), &catalog_toml(&fx, &[&e]));
     let mut env = path_env(&bin);
     env.retain(|(k, _)| k != "PATH");
-    env.push(("PATH".into(), format!(r"relative\bin;{}", bin.display())));
+    env.push(("PATH".into(), path_of(&[std::path::Path::new("relative").join("bin").as_path(), &bin])));
 
     assert_eq!(m.resolve("mark-lang", dir.path(), &env).unwrap_err().code(), "switchedOff");
     m.set_on(&UserClick::clicked("test"), "mark-lang", true, &env).unwrap();
