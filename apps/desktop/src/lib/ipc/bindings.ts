@@ -1275,7 +1275,7 @@ export const commands = {
 	/**
 	 *  Reads the pictures of the hosts' accounts this computer does not keep yet, one request each
 	 *  without a sign-in; the profiles are said to have changed when one came. Asked when Settings ›
-	 *  Git profiles opens and when a profile's picture choice opens, both the user's click.
+	 *  Git profiles opens and when a profile's picture choice opens.
 	 */
 	gitProfilePictures: (options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("git_profile_pictures", undefined, options)),
 	/**  Writes a profile where it could not be written, on the user's click. */
