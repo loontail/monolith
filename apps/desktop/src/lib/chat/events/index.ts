@@ -78,7 +78,6 @@ export type {
   Denial,
   DenialBy,
   Todo,
-  TodoSource,
   TodoStatus,
   ToolEvent,
   ToolKind,

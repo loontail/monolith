@@ -55,7 +55,6 @@ describe('event parser registry', () => {
         'permissionDenied',
         'subagentStarted',
         'subagentStopped',
-        'taskListChanged',
         'taskEnded',
         // Background work.
         'taskStarted',

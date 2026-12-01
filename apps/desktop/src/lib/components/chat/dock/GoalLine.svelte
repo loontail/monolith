@@ -1,7 +1,7 @@
 <script lang="ts">
   // The goal line: while a typed `/goal <condition>` holds, its
-  // condition above the checklist. Clear sends `/goal clear` as the user's visible message, on that
-  // click. The CLI's own end of a goal (met, impossible) has no documented event yet.
+  // condition above the queue and the composer. Clear sends `/goal clear` as the user's visible
+  // message, on that click. The CLI's own end of a goal (met, impossible) has no documented event yet.
   import { CardList, IconButton } from '$lib/components/ui';
   import { Target, X } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';

@@ -1,8 +1,8 @@
 // Scenes of the composer, its menus and lists, the dock, and New chat: the reference's New chat and
 // the composer of its chats, the field and the row of plates under it, each picker and its states
 // (the effort and Ultracode under the models, in the one menu of the model plate), the `/` and `@`
-// lists with and without matches, files, the queue, the checklist, the context figure and its tooltip,
-// Stop and "Stop now", the notices and the bars, narrow places.
+// lists with and without matches, files, the queue, the context figure and its tooltip, Stop and
+// "Stop now", the notices and the bars, narrow places.
 
 import {
   attachImage,
@@ -515,7 +515,7 @@ export const scenes = {
     await pause(page, 300);
   }),
 
-  // The dock: the queue, Edit, the checklist, the context figure.
+  // The dock: the queue, Edit, the context figure.
   'dock-queue': mock(working('chat-queue'), (page) => pause(page, 900)),
   // A turn runs, a message waits, the context runs low and Ultracode is on: as 11 C draws it.
   'dock-queue-busy': checked('dock-queue-busy', working('chat-queue,chat-context-low'), async (page) => {
@@ -535,12 +535,6 @@ export const scenes = {
     await page.keyboard.type('and keep the tests green');
     await page.locator('[data-queue-edit]').first().click();
     await pause(page, 900);
-  }),
-  'dock-todos': mock(working('chat-todos'), (page) => pause(page, 900)),
-  'dock-todos-open': mock(working('chat-todos'), async (page) => {
-    await pause(page, 900);
-    await page.locator('[data-todo-line] [aria-expanded]').click();
-    await pause(page, 400);
   }),
   'dock-context-low': mock(working('chat-context-low'), (page) => pause(page, 900)),
   'dock-goal': mock('demo,goal,open:m1', (page) => pause(page, 900)),

@@ -2,16 +2,14 @@
 // `meta` only; its permission card shows the name and the planned phases with the
 // runtime's own options, answered only on a click; a workflow run and a cron appear in the
 // Agents panel and on their rows; "Cancel this schedule" asks Claude in the user's own message,
-// on the click only; the checklist keeps the task tools' ids, and its line above the composer
-// stays away while the setting Checklist is off.
+// on the click only; a chat notes whether its process started with Claude's task tools (the setting
+// Checklist).
 import { render } from 'svelte/server';
 import { describe, expect, it, vi } from 'vitest';
 import { askKind } from '$lib/cards/decision';
 import { cardHeadline, cardKind } from '$lib/cards/model';
-import { chatEvent, todosOf, type ChatEvent } from '$lib/chat/events';
 import { formatClock, formatMoment } from '$lib/chat/format';
 import type { ToolItem } from '$lib/chat/timeline.svelte';
-import TodoLine from '$lib/components/chat/dock/TodoLine.svelte';
 import AgentList from '$lib/components/agents/AgentList.svelte';
 import AgentView from '$lib/components/agents/AgentView.svelte';
 import PermissionCard from '$lib/components/cards/PermissionCard.svelte';
@@ -22,7 +20,7 @@ import { notConnected } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
 import type { InteractionRequest, Result, SessionEvent } from '$lib/runtime/types';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
-import { sessions, settings } from '$lib/stores';
+import { sessions } from '$lib/stores';
 import type { CardEntry } from '$lib/stores/cards.svelte';
 import { CANCEL_ASKED_MS } from '$lib/stores/activity.svelte';
 import { SessionsStore } from '$lib/stores/sessions.svelte';
@@ -523,44 +521,6 @@ describe('"Cancel this schedule" asks Claude as the user', () => {
 });
 
 describe('Claude’s checklist (task tools)', () => {
-  it('keeps the ids and where the list came from', () => {
-    const e = chatEvent(
-      ev('taskListChanged', {
-        source: 'tasks',
-        todos: [{ id: '7', content: 'Ship', activeForm: 'Shipping', status: 'pending' }],
-      }),
-    ) as Extract<ChatEvent, { type: 'todos' }>;
-    expect(e.source).toBe('tasks');
-    expect(e.todos).toEqual([{ id: '7', content: 'Ship', activeForm: 'Shipping', status: 'pending' }]);
-    expect(todosOf([{ content: 'Old', activeForm: 'Old', status: 'completed' }])[0]?.id).toBeNull();
-    const legacy = chatEvent(ev('taskListChanged', { todos: [] })) as Extract<ChatEvent, { type: 'todos' }>;
-    expect(legacy.source).toBe('todo');
-  });
-
-  it('is one line above the composer: what is done now, and how far it is', async () => {
-    const { session } = await opened(work());
-    const html = render(TodoLine, { props: { session } }).body;
-    expect(html).toContain('data-todo-line');
-    expect(textOf(html)).toContain('Fixing the bug');
-    expect(textOf(html)).not.toContain('Run the tests');
-    expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain('aria-valuenow="33');
-  });
-
-  it('never stands above the composer while the setting Checklist is off', async () => {
-    const { session } = await opened(work());
-    const get = settings.get.bind(settings);
-    const off = vi
-      .spyOn(settings, 'get')
-      .mockImplementation(((key) => (key === 'chat.checklist' ? false : get(key))) as typeof settings.get);
-    try {
-      expect(render(TodoLine, { props: { session } }).body).not.toContain('data-todo-line');
-    } finally {
-      off.mockRestore();
-    }
-    expect(render(TodoLine, { props: { session } }).body).toContain('data-todo-line');
-  });
-
   it('records whether the process started with the task tools', async () => {
     const on = await opened(work());
     expect(on.session.parts.activity.taskTools).toBe(true);

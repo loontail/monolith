@@ -1,7 +1,6 @@
 // Scenes of the chat: the transcript as a journal of messages (thoughts, answers, a window per
-// call shown whole on its "Show all"), the lines a turn ends with, the dock's checklist and queue, a
-// long turn and its frames, a view that keeps what is read in place; and the chat's menu, forks and
-// states.
+// call shown whole on its "Show all"), the lines a turn ends with, the dock's queue, a long turn and
+// its frames, a view that keeps what is read in place; and the chat's menu, forks and states.
 
 import {
   checked,
@@ -272,12 +271,7 @@ export const scenes = {
     await pause(page, 600);
   }),
 
-  // The dock: the checklist line, opened; a message in the queue.
-  'chat-todos': mock('ref,chat-todos,open:working', async (page) => {
-    await pause(page, 700);
-    await page.locator('[data-todo-line] button[aria-expanded]').click();
-    await pause(page, 300);
-  }),
+  // The dock: a message in the queue.
   'chat-queue': mock('ref,chat-queue,open:working', (page) => pause(page, 700)),
 
   // A turn of 2,000 calls is 2,000 windows; one shown whole takes no long frame, and the frames while

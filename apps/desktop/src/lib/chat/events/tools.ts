@@ -93,9 +93,6 @@ export interface Todo {
   status: TodoStatus;
 }
 
-/** Where a checklist came from: Claude's task tools (with ids) or TodoWrite. */
-export type TodoSource = 'tasks' | 'todo';
-
 export interface ToolResult {
   text: string;
   /** Cut for storage (e.g. at 64 KiB). */
@@ -160,8 +157,7 @@ export type ToolEvent =
       toolUseId: string;
       agentType: string;
       description: string;
-    }
-  | { type: 'todos'; todos: Todo[]; source: TodoSource };
+    };
 
 function toolKind(raw: string | null): ToolKind {
   return raw && TOOL_KINDS.includes(raw as ToolKind) ? (raw as ToolKind) : 'other';
@@ -272,10 +268,4 @@ export const toolParsers: EventParsers<ToolEvent> = {
   }),
   subagentStarted: subagent,
   subagentStopped: subagent,
-  taskListChanged: ({ p, base }) => ({
-    ...base,
-    type: 'todos',
-    todos: todosOf(p.todos),
-    source: p.source === 'tasks' ? 'tasks' : 'todo',
-  }),
 };

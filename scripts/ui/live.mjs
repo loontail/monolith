@@ -647,9 +647,8 @@ export const scenes = {
   // The setting Checklist on (Settings › General, on by default), then a new
   // chat whose prompt runs a workflow, makes a checklist and schedules a cron. The Workflow
   // card waits for the click; Allow once starts the run; the Agents panel lists the run and the
-  // cron, the checklist stands above the composer; the cron's view asks Claude to cancel it in a
-  // message of the user's own. Writes live-workflows-1-card.png, -2-panel.png and -3-workflow.png on
-  // the way.
+  // cron; the cron's view asks Claude to cancel it in a message of the user's own. Writes
+  // live-workflows-1-card.png, -2-panel.png and -3-workflow.png on the way.
   'live-checklist-on': async (page) => {
     await openSettings(page, 'General');
     const toggle = page.locator('[data-setting-row="checklist"] [role="switch"]').first();
