@@ -2741,6 +2741,7 @@ dependencies = [
  "futures-core",
  "getrandom 0.4.3",
  "image",
+ "libc",
  "monolith-bridge",
  "monolith-core",
  "monolith-pty",

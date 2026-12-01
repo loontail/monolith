@@ -30,6 +30,11 @@ uuid.workspace = true
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = ["Win32_System_Registry"] }
 
+# The account record and login shell (env.rs), owner-only modes, O_NOFOLLOW and F_GETPATH
+# (platform.rs).
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
 [dev-dependencies]
 tempfile.workspace = true
 # The policy reader's log-capture test.
