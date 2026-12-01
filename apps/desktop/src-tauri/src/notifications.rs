@@ -1,6 +1,8 @@
-//! Attention: Windows notifications
+//! Attention: the system's notifications (Windows' toasts; macOS' through the User Notifications
+//! framework, `notifications/macos.rs`)
 //! when a chat needs the user or finished while the user is not at the window, and when a limit has
-//! reset; the taskbar overlay with the number of chats that wait.
+//! reset; the number of chats that wait on the taskbar button's overlay (on macOS the Dock tile's
+//! badge).
 //!
 //! - **When.** For a chat the UI sees that there is something to say (the cards, the agents) and
 //!   asks with ids only: [`attention_notify`] takes a kind, a chat and, for a card, its request. A
@@ -18,11 +20,15 @@
 //!   the card (or without a chat: the Inbox); the UI opens them. Nothing here answers a card, writes
 //!   to a CLI or changes a setting (no approve from a toast; hard constraints 4 and 11).
 //! - **What the UI sees** ([`attention_state`]): how many chats wait, whether something works and
-//!   how many files are not saved. It drives the overlay ([`badge_icon`]; 0, or "A chat needs you"
-//!   off, clears it), the tray icon (tray.rs) and what a quit asks about (quit.rs). Windows drops
-//!   the overlay with the taskbar button, so it is drawn again when a new button comes
-//!   ([`redraw_overlay`]).
-//! - **AppUserModelID.** Release builds use the bundle identifier, which the installer's
+//!   how many files are not saved. It drives the overlay (`badge_icon`, on macOS the Dock's label
+//!   `badge_label`; 0, or "A chat needs you" off, clears it), the tray icon (tray.rs) and what a
+//!   quit asks about (quit.rs). Windows drops the overlay with the taskbar button, so it is drawn
+//!   again when a new button comes (`redraw_overlay`).
+//! - **macOS** (`notifications/macos.rs`): only an app bundle shows notifications (a development run is
+//!   `Unsupported`); the system asks the user once, at the first notification, whether Monolith may
+//!   notify; a click reaches the same [`activated`] through the framework's delegate. Monolith's
+//!   notifications leave Notification Center when the app exits.
+//! - **AppUserModelID** (Windows). Release builds use the bundle identifier, which the installer's
 //!   Start menu shortcut carries. Debug builds use Windows PowerShell's, as Tauri's own
 //!   notification plugin does in development: an unpackaged build has no registered id,
 //!   and registering one would write the registry. A release build that was not installed shows
@@ -48,6 +54,9 @@ use crate::settings::{SettingKey, flag};
 use crate::tray;
 use crate::window::MAIN_LABEL;
 
+#[cfg(target_os = "macos")]
+mod macos;
+
 /// Toasts whose click is still known (older ones open nothing).
 const MAX_TARGETS: usize = 64;
 /// The longest chat name a toast shows.
@@ -55,9 +64,11 @@ const MAX_NAME: usize = 60;
 /// The longest tool or server name a toast shows.
 const MAX_TOOL: usize = 48;
 /// The size of the taskbar overlay icon (Windows scales it to the small-icon size).
+#[cfg(any(test, windows))]
 const BADGE: u32 = 32;
 /// `attentionFill` and `onAttention` (design tokens): the overlay and the tray's dot.
 pub(crate) const ATTENTION_FILL: [u8; 3] = [0xf0, 0xb0, 0x3f];
+#[cfg(any(test, windows))]
 const ON_ATTENTION: [u8; 3] = [0x1c, 0x13, 0x03];
 /// Windows PowerShell's AppUserModelID (debug builds; see the module docs).
 #[cfg(all(windows, debug_assertions))]
@@ -93,7 +104,8 @@ impl NotifyKind {
     }
 }
 
-/// The Action Center groups (Monolith's own names: debug builds share PowerShell's id).
+/// The Action Center groups (Monolith's own names: debug builds share PowerShell's id); on macOS
+/// the thread a notification is listed in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Group {
     NeedsYou,
@@ -103,6 +115,7 @@ enum Group {
 }
 
 impl Group {
+    #[cfg(any(test, windows))]
     const ALL: [Group; 4] = [Group::NeedsYou, Group::Finished, Group::Limit, Group::Tray];
 
     fn name(self) -> &'static str {
@@ -126,10 +139,10 @@ pub enum NotifyOutcome {
     Off,
     /// The card is not open any more.
     NotOpen,
-    /// No notifications on this platform.
+    /// No notifications on this platform, or in this build.
     #[cfg_attr(windows, allow(dead_code))]
     Unsupported,
-    /// Windows refused it (logged).
+    /// The system refused it, or they are off there (logged).
     Failed,
 }
 
@@ -162,14 +175,14 @@ pub struct AttentionFacts {
     pub unsaved: u32,
 }
 
-/// Whether Windows shows this app's notifications.
+/// Whether the system shows this app's notifications.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum NotificationsState {
     On,
-    /// Windows' own switch (or a policy) keeps them back.
+    /// The system's own switch keeps them back: Windows' (or a policy), System Settings' on macOS.
     OffInWindows,
-    /// No registered app id: a build that was not installed.
+    /// No registered app id: a build that was not installed (on macOS, one that is no app bundle).
     Unsupported,
 }
 
@@ -291,8 +304,16 @@ pub(crate) fn limit_text(account: &str, model: Option<&str>) -> ToastText {
     }
 }
 
+/// The Dock tile's badge for `count` chats (macOS): the count as it is (the Dock fits it, and
+/// shortens a long one itself); `None` at 0 (no badge).
+#[cfg(any(test, target_os = "macos"))]
+pub(crate) fn badge_label(count: u32) -> Option<String> {
+    (count > 0).then(|| count.to_string())
+}
+
 /// The taskbar overlay for `count` chats: a disc in `attentionFill` with the count in
 /// `onAttention` ("9+" above 9), RGBA, [`BADGE`] pixels square; `None` at 0 (no overlay).
+#[cfg(any(test, windows))]
 pub(crate) fn badge_icon(count: u32) -> Option<Vec<u8>> {
     if count == 0 {
         return None;
@@ -371,6 +392,10 @@ pub struct Attention {
     /// The shown notifications, kept so their click handlers stay registered.
     #[cfg(windows)]
     shown: Mutex<VecDeque<windows::UI::Notifications::ToastNotification>>,
+    /// macOS: the notification shown last under an identifier, and what its click opens. A later
+    /// one of the same identifier takes the earlier's place in Notification Center, and here.
+    #[cfg(any(test, target_os = "macos"))]
+    clicks: Mutex<VecDeque<(String, u64)>>,
 }
 
 impl Attention {
@@ -386,6 +411,23 @@ impl Attention {
 
     fn target(&self, id: u64) -> Option<Target> {
         lock(&self.targets).iter().find(|(n, _)| *n == id).map(|(_, t)| t.clone())
+    }
+
+    /// The notification `identifier` now opens click `id`.
+    #[cfg(any(test, target_os = "macos"))]
+    fn note_click(&self, identifier: &str, id: u64) {
+        let mut clicks = lock(&self.clicks);
+        clicks.retain(|(known, _)| known != identifier);
+        clicks.push_back((identifier.to_string(), id));
+        while clicks.len() > MAX_TARGETS {
+            clicks.pop_front();
+        }
+    }
+
+    /// What a click on the notification `identifier` opens.
+    #[cfg(any(test, target_os = "macos"))]
+    fn click_of(&self, identifier: &str) -> Option<u64> {
+        lock(&self.clicks).iter().find(|(known, _)| known == identifier).map(|(_, id)| *id)
     }
 
     /// What the UI said last.
@@ -484,11 +526,11 @@ fn aumid(app: &AppHandle) -> String {
 /// Why a notification did not show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum NotShown {
-    /// No notifications on this platform.
+    /// No notifications on this platform, or in this build (macOS: no app bundle).
     #[cfg_attr(windows, allow(dead_code))]
     Unsupported,
-    /// Windows refused it (logged).
-    #[cfg_attr(not(windows), allow(dead_code))]
+    /// The system refused it, or its notifications are off (logged).
+    #[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
     Failed,
 }
 
@@ -547,7 +589,26 @@ fn show(
     }
 }
 
-#[cfg(not(windows))]
+/// Shows one notification; its click calls [`activated`]. Its identifier is its kind and tag, so a
+/// later one of the same chat (or account) and kind takes its place, as on Windows.
+#[cfg(target_os = "macos")]
+fn show(
+    app: &AppHandle,
+    attention: &Arc<Attention>,
+    text: &ToastText,
+    tag: &str,
+    group: Group,
+    target: Target,
+) -> Result<(), NotShown> {
+    if !macos::is_app() {
+        return Err(NotShown::Unsupported);
+    }
+    let identifier = format!("{}.{tag}", group.name());
+    attention.note_click(&identifier, attention.remember(target));
+    macos::show(app, attention, text, &identifier, group.name())
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn show(
     _app: &AppHandle,
     _attention: &Arc<Attention>,
@@ -584,7 +645,13 @@ fn state_of(
     }
 }
 
-#[cfg(not(windows))]
+/// Whether macOS shows this app's notifications.
+#[cfg(target_os = "macos")]
+fn notifications_state(_app: &AppHandle) -> Result<NotificationsState, CommandError> {
+    macos::state().map_err(|e| CommandError::new(CommandErrorKind::Platform, None, e))
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn notifications_state(_app: &AppHandle) -> Result<NotificationsState, CommandError> {
     Err(CommandError::new(
         CommandErrorKind::Unavailable,
@@ -593,7 +660,7 @@ fn notifications_state(_app: &AppHandle) -> Result<NotificationsState, CommandEr
     ))
 }
 
-/// Removes this app's notifications from the Action Center (at exit; Windows only).
+/// Removes this app's notifications from the Action Center (Notification Center on macOS) at exit.
 pub fn clear_on_exit(app: &AppHandle) {
     #[cfg(windows)]
     {
@@ -612,11 +679,13 @@ pub fn clear_on_exit(app: &AppHandle) {
     }
     #[cfg(not(windows))]
     let _ = app;
+    #[cfg(target_os = "macos")]
+    macos::clear();
 }
 
-/// A limit of an account has reset (limits.rs; its switch is on). Returns whether Windows said it:
-/// not while the window is in front, and not while its notifications are off. Then the UI says it. A
-/// click opens the chat that met it last, or the Inbox.
+/// A limit of an account has reset (limits.rs; its switch is on). Returns whether the system said
+/// it: not while the window is in front, and not while its notifications are off. Then the UI says
+/// it. A click opens the chat that met it last, or the Inbox.
 pub(crate) fn limit_reset(app: &AppHandle, event: &LimitReset) -> bool {
     if in_front(app) || notifications_state(app) != Ok(NotificationsState::On) {
         return false;
@@ -706,14 +775,16 @@ pub fn draw(app: &AppHandle) {
 }
 
 /// A new taskbar button came (the window was shown again, Explorer started again): it has no
-/// overlay yet.
+/// overlay yet. Windows only: the Dock keeps its tile's badge.
+#[cfg(windows)]
 pub fn redraw_overlay(app: &AppHandle) {
     let Some(attention) = app.try_state::<Arc<Attention>>() else { return };
     *lock(&attention.overlay) = None;
     draw_overlay(app);
 }
 
-/// The number on the taskbar button: the chats that wait, none while "A chat needs you" is off.
+/// The number on the taskbar button (the Dock tile on macOS): the chats that wait, none while "A
+/// chat needs you" is off.
 fn draw_overlay(app: &AppHandle) {
     let (Some(attention), Some(rt)) = (app.try_state::<Arc<Attention>>(), app.try_state::<Arc<Runtime>>()) else {
         return;
@@ -727,9 +798,9 @@ fn draw_overlay(app: &AppHandle) {
     #[cfg(windows)]
     let shown =
         window.set_overlay_icon(badge_icon(count).map(|rgba| tauri::image::Image::new_owned(rgba, BADGE, BADGE)));
-    // macOS: the Dock tile's own badge says the number.
+    // macOS: the Dock tile's own badge says the number (Tauri sets it on the main thread).
     #[cfg(target_os = "macos")]
-    let shown = window.set_badge_label((count > 0).then(|| count.to_string()));
+    let shown = window.set_badge_label(badge_label(count));
     #[cfg(not(any(windows, target_os = "macos")))]
     let shown = window.set_badge_count((count > 0).then_some(i64::from(count)));
     match shown {
@@ -741,7 +812,7 @@ fn draw_overlay(app: &AppHandle) {
     }
 }
 
-/// Whether Windows shows this app's notifications (Settings says why none come).
+/// Whether the system shows this app's notifications (Settings says why none come).
 #[tauri::command]
 #[specta::specta]
 pub async fn attention_status(app: AppHandle) -> Result<AttentionStatus, CommandError> {
@@ -831,15 +902,21 @@ mod tests {
     /// reaches no answer, CLI write or setting: scanned here, comments left out.
     #[test]
     fn a_click_reaches_no_answer_path() {
-        let source = include_str!("notifications.rs");
-        let code: String = source
-            .split("#[cfg(test)]")
-            .next()
-            .unwrap()
-            .lines()
-            .filter(|l| !l.trim_start().starts_with("//"))
-            .collect::<Vec<_>>()
-            .join("\n");
+        let production = |source: &str| -> String {
+            source
+                .split("#[cfg(test)]")
+                .next()
+                .unwrap()
+                .lines()
+                .filter(|l| !l.trim_start().starts_with("//"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        let code = production(include_str!("notifications.rs"));
+        // macOS' delegate: the click opens what was noted, through `activated`, and nothing else.
+        let mac = production(include_str!("notifications/macos.rs"));
+        let delegate = mac.split("fn did_receive(").nth(1).unwrap().split("\n        }\n").next().unwrap();
+        assert!(delegate.contains("super::activated(app, attention, id)"), "{delegate}");
         for forbidden in [
             "interaction_answer",
             ".answer(",
@@ -853,6 +930,7 @@ mod tests {
             "adapter.",
         ] {
             assert!(!code.contains(forbidden), "notifications.rs must not use {forbidden}");
+            assert!(!mac.contains(forbidden), "notifications/macos.rs must not use {forbidden}");
         }
         // What the click does: the window forward, then the event with the ids.
         let click = code.split("fn activated(").nth(1).unwrap().split("\n}\n").next().unwrap();
@@ -958,6 +1036,38 @@ mod tests {
         // "1" and "7" differ; every count above 9 reads "9+".
         assert_ne!(badge_icon(1), badge_icon(7));
         assert_eq!(badge_icon(10), badge_icon(250));
+    }
+
+    /// macOS: the Dock tile says the count itself; 0 clears it.
+    #[test]
+    fn the_docks_badge_is_the_count() {
+        assert_eq!(badge_label(0), None);
+        assert_eq!(badge_label(1).as_deref(), Some("1"));
+        assert_eq!(badge_label(12).as_deref(), Some("12"));
+        assert_eq!(badge_label(1234).as_deref(), Some("1234"));
+    }
+
+    /// macOS: a notification's click opens what the last one of its identifier opens; the oldest are
+    /// forgotten.
+    #[test]
+    fn a_click_on_macos_opens_the_last_notification_of_its_identifier() {
+        let attention = Attention::default();
+        let open = |session: &str| {
+            Target::Open(AttentionActivated { session_id: Some(SessionId::new(session)), request_id: None })
+        };
+        let first = attention.remember(open("s-1"));
+        attention.note_click("monolith.needsYou.aa", first);
+        assert_eq!(attention.click_of("monolith.needsYou.aa"), Some(first));
+        assert_eq!(attention.click_of("monolith.finished.aa"), None);
+        let second = attention.remember(open("s-1"));
+        attention.note_click("monolith.needsYou.aa", second);
+        assert_eq!(attention.click_of("monolith.needsYou.aa"), Some(second));
+        assert_eq!(lock(&attention.clicks).len(), 1, "one per identifier");
+        for i in 0..MAX_TARGETS {
+            attention.note_click(&format!("monolith.finished.{i}"), second);
+        }
+        assert_eq!(attention.click_of("monolith.needsYou.aa"), None, "the oldest is forgotten");
+        assert_eq!(lock(&attention.clicks).len(), MAX_TARGETS);
     }
 
     #[test]

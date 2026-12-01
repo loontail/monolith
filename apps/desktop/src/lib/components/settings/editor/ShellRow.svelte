@@ -1,6 +1,7 @@
 <script lang="ts">
-  // The shell of new terminals: the ones found on this PC, by name. One that
-  // was chosen and is gone is said so; a terminal then starts the default one.
+  // The shell of new terminals: the ones found on this computer, by name (Windows' on
+  // Windows, zsh, bash, fish and PowerShell on a Mac). One that was chosen and is gone, or
+  // was chosen on the other system, is said so; a terminal then starts the default one.
   import { onMount } from 'svelte';
   import { Select, Spinner } from '$lib/components/ui';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
@@ -17,6 +18,9 @@
     cmd: 'settings.editor.shell.cmd',
     gitBash: 'settings.editor.shell.gitBash',
     wsl: 'settings.editor.shell.wsl',
+    zsh: 'settings.editor.shell.zsh',
+    bash: 'settings.editor.shell.bash',
+    fish: 'settings.editor.shell.fish',
   };
 
   let view = $state.raw<ShellsView | null>(null);

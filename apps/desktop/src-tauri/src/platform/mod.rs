@@ -14,7 +14,9 @@ pub use self::macos::{
     set_restored_place, to_front, wsl_distribution,
 };
 #[cfg(target_os = "macos")]
-pub use self::macos::{LoginItem, focus_view, login_item, reveal, save_file_in, set_login_item};
+pub use self::macos::{
+    LoginItem, etc_shells, focus_view, login_item, login_shell, reveal, save_file_in, set_login_item,
+};
 
 #[cfg(windows)]
 pub use self::windows::{
@@ -141,6 +143,14 @@ mod fallback {
         unsupported("WSL")
     }
 
+    pub fn login_shell() -> io::Result<PathBuf> {
+        unsupported("the user's login shell")
+    }
+
+    pub fn etc_shells() -> io::Result<String> {
+        unsupported("the list of shells")
+    }
+
     pub fn registry_string(_key: StartupKey, _name: &str) -> io::Result<Option<String>> {
         unsupported("starting with the system")
     }
@@ -188,10 +198,10 @@ mod fallback {
 
 #[cfg(not(any(windows, target_os = "macos")))]
 pub use fallback::{
-    Hive, ask_yes_no, delete_credentials, delete_host_credentials, delete_registry_value, explicit_app_user_model_id,
-    in_front, is_plain_file, is_protected, local_app_data, open_folder, open_settings_page, open_url, pick_folder,
-    pick_save_file, protect_dir, registry_binary, registry_string, registry_value_exists, set_registry_string,
-    set_restored_place, small_icon_size, to_front, wsl_distribution,
+    Hive, ask_yes_no, delete_credentials, delete_host_credentials, delete_registry_value, etc_shells,
+    explicit_app_user_model_id, in_front, is_plain_file, is_protected, local_app_data, login_shell, open_folder,
+    open_settings_page, open_url, pick_folder, pick_save_file, protect_dir, registry_binary, registry_string,
+    registry_value_exists, set_registry_string, set_restored_place, small_icon_size, to_front, wsl_distribution,
 };
 
 #[cfg(test)]

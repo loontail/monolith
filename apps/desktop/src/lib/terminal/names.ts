@@ -6,13 +6,19 @@ import { plainTitle } from '$lib/layout/title';
 import type { ShellTab } from './panel.svelte';
 import type { ShellKind } from './shells';
 
-/** In the panel a PowerShell is a PowerShell, whichever runs (Settings keeps the two apart). */
+/**
+ * In the panel a PowerShell is a PowerShell, whichever runs (Settings keeps the two apart); zsh,
+ * bash and fish are macOS's.
+ */
 export const TAB_NAMES: Readonly<Record<ShellKind, MessageKey>> = {
   pwsh: 'shell.terminal.powershell',
   windowsPowerShell: 'shell.terminal.powershell',
   cmd: 'shell.terminal.cmd',
   gitBash: 'shell.terminal.gitBash',
   wsl: 'shell.terminal.wsl',
+  zsh: 'shell.terminal.zsh',
+  bash: 'shell.terminal.bash',
+  fish: 'shell.terminal.fish',
 };
 
 export function tabShellKey(kind: ShellKind | null): MessageKey {
@@ -24,12 +30,14 @@ const MAX_PROGRAM = 40;
 
 /**
  * The titles a shell gives itself while it waits for a command, which say only where it is: Git
- * Bash's `MINGW64:/c/src/app` (`$MSYSTEM:$PWD`), and bash's `user@host: ~/src` (Debian and Ubuntu;
- * `user@host:~/src` elsewhere, a chroot's name in brackets before it).
+ * Bash's `MINGW64:/c/src/app` (`$MSYSTEM:$PWD`), bash's `user@host: ~/src` (Debian and Ubuntu;
+ * `user@host:~/src` elsewhere and oh-my-zsh's, a chroot's name in brackets before it), and the
+ * folder alone (fish's `~/s/app`) or a program's own path (`/usr/local/bin/pwsh`) on macOS.
  */
 const PROMPT_TITLES = [
   /^(?:MSYS|MINGW(?:32|64)|UCRT64|CLANG(?:32|64|ARM64)):\//u,
   /^(?:\([^)]*\))?[^\s@:()]+@[^\s@:]+: ?[~/]/u,
+  /^(?:~(?:\/|$)|\/)/u,
 ];
 
 /**

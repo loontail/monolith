@@ -214,6 +214,9 @@ export const settings = area(['settings.'], {
   'settings.editor.shell.cmd': 'Command Prompt',
   'settings.editor.shell.gitBash': 'Git Bash',
   'settings.editor.shell.wsl': 'WSL',
+  'settings.editor.shell.zsh': 'zsh',
+  'settings.editor.shell.bash': 'bash',
+  'settings.editor.shell.fish': 'fish',
   'settings.editor.shell.distribution': '{name} (WSL)',
   'settings.editor.shell.gone': 'Not found',
 });

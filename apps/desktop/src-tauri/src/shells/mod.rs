@@ -1,11 +1,12 @@
 //! The user's own shell terminals in the bottom panel.
 //!
-//! A shell is PowerShell, Command Prompt, Git Bash or WSL ([`detect`]) in a pseudo console
-//! from `monolith-pty`: an absolute program, the complete environment block of
-//! [`shell_env`] (the user's default block plus `TERM_PROGRAM=Monolith`, nothing from
-//! Monolith's own environment) and a kill-on-close job, so closing the app ends every
-//! shell and everything it started. The bundled ConPTY is used when it is there, with the
-//! inbox one as the fallback; the output is never parsed: a shell is not a chat.
+//! A shell is PowerShell, Command Prompt, Git Bash or WSL on Windows, zsh, bash, fish or
+//! PowerShell on macOS ([`detect`]), in a pseudo console from `monolith-pty`: an absolute
+//! program, the complete environment block of [`shell_env`] (the user's default block plus
+//! `TERM_PROGRAM=Monolith`, nothing from Monolith's own environment) and a kill-on-close job, so
+//! closing the app ends every shell and everything it started. On Windows the bundled ConPTY is
+//! used when it is there, with the inbox one as the fallback; the output is never parsed: a shell
+//! is not a chat.
 //!
 //! - **Not a chat.** Nothing here knows about chats, profiles or sign-in, and no session
 //!   module knows about shells (a source check in the tests). Chats keep no terminal;
@@ -46,7 +47,7 @@ use tauri::ipc::Channel;
 pub use detect::{ShellKind, ShellProgram, default_kind, detect};
 pub use env::shell_env;
 pub use input::{InputCause, InputCounts, is_protocol_reply};
-pub use setup::{command_problem, setup_kind, setup_line};
+pub use setup::{command_problem, setup_program};
 
 use crate::runtime::CommandError;
 use crate::termio::{TerminalBytes, check_size, check_write, clamp_size};
@@ -367,6 +368,15 @@ fn value<'a>(env: &'a [(String, String)], name: &str) -> Option<&'a str> {
     env.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
 }
 
+/// The user's home folder in their block: `USERPROFILE` on Windows, `HOME` elsewhere (absolute).
+fn home_of(env: &[(String, String)]) -> Option<PathBuf> {
+    #[cfg(windows)]
+    let home = value(env, "USERPROFILE").and_then(detect::absolute_local);
+    #[cfg(not(windows))]
+    let home = value(env, "HOME").and_then(detect::absolute_unix);
+    home
+}
+
 /// The folder a shell starts in: the asked one (absolute) when it exists, else the user's
 /// home folder (`true`: it fell back).
 pub fn resolve_cwd(requested: Option<&str>, env: &[(String, String)]) -> Result<(PathBuf, bool), CommandError> {
@@ -380,10 +390,7 @@ pub fn resolve_cwd(requested: Option<&str>, env: &[(String, String)]) -> Result<
             return Ok((p, false));
         }
     }
-    let home = value(env, "USERPROFILE")
-        .and_then(detect::absolute_local)
-        .filter(|p| p.is_dir())
-        .unwrap_or_else(std::env::temp_dir);
+    let home = home_of(env).filter(|p| p.is_dir()).unwrap_or_else(std::env::temp_dir);
     Ok((home, requested.is_some()))
 }
 
@@ -455,9 +462,10 @@ impl ShellHost {
         self.open_program(program, env, cwd, fallback, (cols, rows), output, events)
     }
 
-    /// Starts the shell the user prefers (`preferred`, else the default; one that runs the line as
-    /// written, [`setup_kind`]) in `cwd`, running `command` first and then staying open (a new
-    /// worktree's setup, [`setup`]). `extra` goes on top of the
+    /// Starts the shell the user prefers (`preferred`, else the default; on Windows one that runs
+    /// the line as written, on macOS after a POSIX shell ran it, [`setup_program`]) in `cwd`,
+    /// running `command` first and then staying open (a new worktree's setup, [`setup`]). `extra`
+    /// goes on top of the
     /// shell's own environment. The folder must be there: a setup never runs in the home folder
     /// (blocking).
     #[allow(clippy::too_many_arguments)]
@@ -484,14 +492,8 @@ impl ShellHost {
             return Err(CommandError::refused("folderGone", "the folder of the setup is gone"));
         }
         let base = self.base_env()?;
-        let found = detect(&base);
-        let kind = setup_kind(&found, preferred);
-        let found = found
-            .into_iter()
-            .find(|s| Some(s.kind) == kind)
+        let program = setup_program(&detect(&base), preferred, command)
             .ok_or_else(|| CommandError::refused("shellMissing", "no shell that runs a setup is installed"))?;
-        let line = setup_line(found.kind, command);
-        let program = ShellProgram { args: line.args, raw_tail: line.raw_tail, ..found };
         let mut tools = (self.config.tool_env)(cwd);
         tools.extend(extra.iter().cloned());
         if program.kind == ShellKind::Wsl && !extra.is_empty() {

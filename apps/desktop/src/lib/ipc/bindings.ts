@@ -1126,11 +1126,11 @@ export const commands = {
 	 *  are not saved. It draws the taskbar count and the tray icon, and a quit asks about it.
 	 */
 	attentionState: (needsYou: number, working: boolean, unsaved: number, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("attention_state", { needsYou, working, unsaved }, options)),
-	/**  Whether Windows shows this app's notifications (Settings says why none come). */
+	/**  Whether the system shows this app's notifications (Settings says why none come). */
 	attentionStatus: (options?: InvokeOptions) => typedError<AttentionStatus, CommandError_Serialize>(__TAURI_INVOKE("attention_status", undefined, options)),
 	/**  Opens a page of Windows' Settings app (a fixed address), on the user's click. */
 	openWindowsSettings: (page: SettingsPage, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("open_windows_settings", { page }, options)),
-	/**  Whether Windows opens Monolith at sign-in. Error `unsupported` on other systems. */
+	/**  Whether the system opens Monolith at sign-in. Error `unsupported` where it cannot. */
 	autostartGet: (options?: InvokeOptions) => typedError<AutostartView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("autostart_get", undefined, options)),
 	/**  The user's switch: writes or removes the entry, and returns what the system has then. */
 	autostartSet: (on: boolean, options?: InvokeOptions) => typedError<AutostartView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("autostart_set", { on }, options)),
@@ -2001,7 +2001,10 @@ export type AuthorCount = {
 
 /**  Why an entry that is there does not start the app. */
 export type AutostartBlock = 
-/**  Windows' own switch is off (Task Manager, Settings › Startup apps). */
+/**
+ *  The system's own switch is off: Task Manager or Settings › Startup apps on Windows, System
+ *  Settings › Login Items on macOS.
+ */
 "windows";
 
 /**  "Open when Windows starts" as the system has it. */
@@ -6774,11 +6777,11 @@ export type NotebookPreview_Serialize = {
 	notes: PreviewNote[],
 };
 
-/**  Whether Windows shows this app's notifications. */
+/**  Whether the system shows this app's notifications. */
 export type NotificationsState = "on" | 
-/**  Windows' own switch (or a policy) keeps them back. */
+/**  The system's own switch keeps them back: Windows' (or a policy), System Settings' on macOS. */
 "offInWindows" | 
-/**  No registered app id: a build that was not installed. */
+/**  No registered app id: a build that was not installed (on macOS, one that is no app bundle). */
 "unsupported";
 
 /**  What a chat's notification is about. */
@@ -6796,9 +6799,9 @@ export type NotifyOutcome = "shown" |
 "off" | 
 /**  The card is not open any more. */
 "notOpen" | 
-/**  No notifications on this platform. */
+/**  No notifications on this platform, or in this build. */
 "unsupported" | 
-/**  Windows refused it (logged). */
+/**  The system refused it, or they are off there (logged). */
 "failed";
 
 /**  What an install would bring, shown before it. */
@@ -7299,15 +7302,15 @@ export type PolicySource = {
  *  Where a key was read, highest rank first for the managed tiers (remote, MDM: HKLM or the
  *  managed preferences, files, HKCU; the remote tier is never readable and is not listed).
  */
-export type PolicySourceKind =
+export type PolicySourceKind = 
 /**  `HKLM\SOFTWARE\Policies\ClaudeCode`, value `Settings` (an admin source). */
-"machineRegistry" |
+"machineRegistry" | 
 /**
  *  macOS managed preferences of an MDM profile:
  *  `/Library/Managed Preferences/<user>/com.anthropic.claudecode.plist`, else the device-level
  *  one (an admin source, in HKLM's place).
  */
-"managedPreferences" |
+"managedPreferences" | 
 /**
  *  `C:\Program Files\ClaudeCode\managed-settings.json` or a `managed-settings.d\*.json`
  *  drop-in (an admin source).
@@ -9627,7 +9630,8 @@ export type SettingKey =
 "git.backgroundFetch" | 
 /**
  *  The shell a new terminal starts: "auto" (the default: PowerShell 7, then
- *  Windows PowerShell, then Command Prompt) or a shell kind ("pwsh", "cmd", ...).
+ *  Windows PowerShell, then Command Prompt; on macOS the login shell) or a shell kind
+ *  ("pwsh", "cmd", "zsh", ...), of either system.
  */
 "terminal.defaultShell" | 
 /**  "Save automatically": `true` (the default) or `false`. */
@@ -9756,7 +9760,7 @@ export type ShellInfo_Serialize = {
 
 /**  A shell Monolith can start in the panel. */
 export type ShellKind = 
-/**  PowerShell 7 (`pwsh.exe`). */
+/**  PowerShell 7 (`pwsh.exe`; `pwsh` on macOS). */
 "pwsh" | 
 /**  Windows PowerShell 5.1 (`powershell.exe`). */
 "windowsPowerShell" | 
@@ -9765,7 +9769,13 @@ export type ShellKind =
 /**  Git Bash (`bash.exe` of Git for Windows). */
 "gitBash" | 
 /**  The default WSL distribution (`wsl.exe`). */
-"wsl";
+"wsl" | 
+/**  zsh (macOS, Linux). */
+"zsh" | 
+/**  bash (macOS, Linux). */
+"bash" | 
+/**  fish (macOS, Linux). */
+"fish";
 
 /**  A detected shell for the panel's menu and the Terminal settings. */
 export type ShellOption = ShellOption_Serialize | ShellOption_Deserialize;

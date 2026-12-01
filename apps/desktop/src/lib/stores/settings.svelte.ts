@@ -20,7 +20,10 @@ import {
   type ThemeSetting,
 } from '$lib/theme.svelte';
 
-/** The shell a new terminal starts: 'auto' or a shell kind. */
+/**
+ * The shell a new terminal starts: 'auto' or a shell kind, Windows' or macOS's (one of the other
+ * system stays a valid value; that shell is just not found).
+ */
 export type ShellSetting = 'auto' | ShellKind;
 export const SHELL_SETTINGS: readonly ShellSetting[] = [
   'auto',
@@ -29,6 +32,9 @@ export const SHELL_SETTINGS: readonly ShellSetting[] = [
   'cmd',
   'gitBash',
   'wsl',
+  'zsh',
+  'bash',
+  'fish',
 ];
 /** The modes a new chat may start in; bypass is asked per chat. */
 export const START_MODES = ['default', 'acceptEdits', 'plan', 'auto'] as const satisfies PermissionMode[];
