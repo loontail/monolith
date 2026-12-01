@@ -16,6 +16,7 @@ import type {
 /** Where a key was found, named plainly. */
 export const SOURCE_TEXT: Readonly<Record<PolicySourceKind, MessageKey>> = {
   machineRegistry: 'policy.source.machineRegistry',
+  managedPreferences: 'policy.source.managedPreferences',
   managedFile: 'policy.source.managedFile',
   managedMcp: 'policy.source.managedMcp',
   userRegistry: 'policy.source.userRegistry',
@@ -26,6 +27,7 @@ export const SOURCE_TEXT: Readonly<Record<PolicySourceKind, MessageKey>> = {
 
 const MANAGED: ReadonlySet<PolicySourceKind> = new Set([
   'machineRegistry',
+  'managedPreferences',
   'managedFile',
   'managedMcp',
   'userRegistry',

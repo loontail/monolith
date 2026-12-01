@@ -20,6 +20,7 @@ export const policy = area(['policy.'], {
   'policy.org.unknown': 'Rules may apply that Monolith cannot read',
 
   'policy.source.machineRegistry': 'Windows registry (machine policy)',
+  'policy.source.managedPreferences': 'macOS managed preferences (MDM profile)',
   'policy.source.managedFile': 'Managed settings file',
   'policy.source.managedMcp': 'Managed MCP file',
   'policy.source.userRegistry': 'Windows registry (user policy)',
