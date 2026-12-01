@@ -1,8 +1,18 @@
-//! OS glue behind a small, portable surface. Windows is the supported platform; the
-//! other targets only keep the crate compiling until they are ported.
+//! OS glue behind a small, portable surface: `windows.rs` and `macos.rs`. Other targets only
+//! keep the crate compiling until they are ported.
 
+#[cfg(target_os = "macos")]
+mod macos;
 #[cfg(windows)]
 mod windows;
+
+#[cfg(target_os = "macos")]
+pub use self::macos::{
+    Hive, ask_yes_no, delete_credentials, delete_host_credentials, delete_registry_value, explicit_app_user_model_id,
+    in_front, is_plain_file, is_protected, local_app_data, open_folder, open_settings_page, open_url, pick_folder,
+    pick_save_file, protect_dir, registry_binary, registry_string, registry_value_exists, set_registry_string,
+    set_restored_place, to_front, wsl_distribution,
+};
 
 #[cfg(windows)]
 pub use self::windows::{
@@ -50,7 +60,7 @@ pub enum StartupKey {
     Approved,
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 mod fallback {
     use std::io;
     use std::os::unix::fs::PermissionsExt;
@@ -172,7 +182,7 @@ mod fallback {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub use fallback::{
     Hive, ask_yes_no, delete_credentials, delete_host_credentials, delete_registry_value, explicit_app_user_model_id,
     in_front, is_plain_file, is_protected, local_app_data, open_folder, open_settings_page, open_url, pick_folder,
