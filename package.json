@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "build": "pnpm -C apps/desktop tauri build --config src-tauri/tauri.bundle.conf.json",
-    "check": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check.ps1",
+    "check": "node scripts/check.mjs",
     "test": "cargo test --workspace && pnpm -C apps/desktop test",
     "lint": "pnpm -C apps/desktop lint",
     "ui:snapshot": "node scripts/ui-snapshot.mjs"
