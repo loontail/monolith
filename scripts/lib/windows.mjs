@@ -103,7 +103,8 @@ export function runPowerShell(body, what) {
   });
   if (r.error) throw new Error(`cannot run Windows PowerShell (${windowsPowerShell()}) for ${what}: ${r.error.message}`);
   const out = parsePowerShellOutput(r.stdout);
-  if (out?.ok && r.status === 0) return out.text;
+  // The result line is printed only after the whole body ran.
+  if (out?.ok) return out.text;
   const why = out && !out.ok ? out.text : powerShellErrorText(r.stderr) || `exit ${r.status ?? r.signal}`;
   throw new Error(`Windows PowerShell failed for ${what}: ${why}`);
 }
