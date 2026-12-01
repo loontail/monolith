@@ -8,7 +8,7 @@ import { BufferedTerminal } from '$lib/runtime/terminal';
 import type { Result } from '$lib/runtime/types';
 import { clampTerminal, LayoutStore, TERMINAL_HEIGHT } from '$lib/stores/layout.svelte';
 import { InputGate, isProtocolReply } from './input';
-import { placeName, shownTitle, tabName } from './names';
+import { placeName, shownTitle, tabName, tabShellKey } from './names';
 import { osc52Text } from './osc52';
 import { ShellPanelStore, type PanelDeps, type StartCommand } from './panel.svelte';
 import { openSetup, type SetupCalls } from './setup';
@@ -711,6 +711,13 @@ describe('a tab’s name', () => {
     const wsl = (title: string) => of({ kind: 'wsl', title, cwd: '/home/u/linux' });
     for (const title of ['u@pc: ~', 'u@pc: ~/linux/kernel', 'u@pc:/etc', '(jammy)u@pc: /srv', 'u@pc.lan:~'])
       expect(wsl(title), title).toBe('<wsl>, linux');
+    // macOS: fish names the folder alone, oh-my-zsh the user and the folder, a program its path.
+    const mac = (kind: ShellKind, title: string) => of({ kind, title, cwd: '/home/u/linux' });
+    for (const title of ['~/s/linux', '~', '/', '/Users/u/My Projects'])
+      expect(mac('fish', title), title).toBe('<fish>, linux');
+    expect(mac('zsh', 'u@mac:~/linux')).toBe('<zsh>, linux');
+    expect(mac('pwsh', '/usr/local/microsoft/powershell/7/pwsh')).toBe('<pwsh>, linux');
+    expect(mac('fish', 'vim ~/s/linux')).toBe('vim ~/s/linux, linux');
     // What a program calls itself stays, also when it looks a little like a prompt.
     for (const title of [
       'vim notes.md',
@@ -718,8 +725,24 @@ describe('a tab’s name', () => {
       'npm run dev:web',
       'git@host',
       'top - 10:12:01 up 3 days',
+      '~user',
     ])
       expect(shownTitle(title), title).toBe(title);
+  });
+
+  it('names each shell of both systems', () => {
+    const kinds: ShellKind[] = ['pwsh', 'windowsPowerShell', 'cmd', 'gitBash', 'wsl', 'zsh', 'bash', 'fish'];
+    expect(kinds.map((kind) => tabShellKey(kind))).toEqual([
+      'shell.terminal.powershell',
+      'shell.terminal.powershell',
+      'shell.terminal.cmd',
+      'shell.terminal.gitBash',
+      'shell.terminal.wsl',
+      'shell.terminal.zsh',
+      'shell.terminal.bash',
+      'shell.terminal.fish',
+    ]);
+    expect(tabShellKey(null)).toBe('shell.terminal.unknown');
   });
 
   it('shows a title as text: no path of a shell, no hidden characters, not too long', () => {

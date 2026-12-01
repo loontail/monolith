@@ -57,7 +57,8 @@ setting_keys! {
     /// "Fetch in the background" (Settings › General): `false` (the default) or `true`.
     GitBackgroundFetch = "git.backgroundFetch",
     /// The shell a new terminal starts: "auto" (the default: PowerShell 7, then
-    /// Windows PowerShell, then Command Prompt) or a shell kind ("pwsh", "cmd", ...).
+    /// Windows PowerShell, then Command Prompt; on macOS the login shell) or a shell kind
+    /// ("pwsh", "cmd", "zsh", ...), of either system.
     TerminalDefaultShell = "terminal.defaultShell",
     /// "Save automatically": `true` (the default) or `false`.
     EditorAutosave = "editor.autosave",
@@ -393,10 +394,13 @@ mod tests {
         }
         let shell = SettingKey::TerminalDefaultShell;
         assert_eq!(serde_json::to_string(&shell).unwrap(), "\"terminal.defaultShell\"");
-        for good in ["auto", "pwsh", "windowsPowerShell", "cmd", "gitBash", "wsl"] {
+        // A kind of either system stays valid on the other (it is just not found there).
+        for good in ["auto", "pwsh", "windowsPowerShell", "cmd", "gitBash", "wsl", "zsh", "bash", "fish"] {
             assert!(shell.validate(&Value::from(good)).is_ok(), "{good}");
         }
-        for bad in [Value::from("bash"), Value::from(r"C:\x\evil.exe"), Value::from(1), Value::Null] {
+        for bad in
+            [Value::from("sh"), Value::from("/bin/zsh"), Value::from(r"C:\x\evil.exe"), Value::from(1), Value::Null]
+        {
             assert!(shell.validate(&bad).is_err(), "{bad}");
         }
     }

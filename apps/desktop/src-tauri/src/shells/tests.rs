@@ -1,4 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
+// Some helpers of the real shells' tests read what only Windows' shells write (cmd's `set`).
+#![cfg_attr(not(windows), allow(dead_code))]
 
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -204,7 +206,11 @@ fn the_folder_is_the_asked_one_or_home() {
     let tmp = tempfile::tempdir().unwrap();
     let home = tmp.path().join("home");
     std::fs::create_dir_all(&home).unwrap();
-    let env = vec![("USERPROFILE".to_string(), home.display().to_string())];
+    // Windows names the home folder USERPROFILE, macOS HOME; each reads its own.
+    let elsewhere = tmp.path().join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    let (own, other) = if cfg!(windows) { ("USERPROFILE", "HOME") } else { ("HOME", "USERPROFILE") };
+    let env = vec![(other.to_string(), elsewhere.display().to_string()), (own.to_string(), home.display().to_string())];
     let asked = tmp.path().display().to_string();
     assert_eq!(resolve_cwd(Some(&asked), &env).unwrap(), (tmp.path().to_path_buf(), false));
     let gone = tmp.path().join("removed-worktree").display().to_string();
@@ -212,6 +218,9 @@ fn the_folder_is_the_asked_one_or_home() {
     assert_eq!(resolve_cwd(None, &env).unwrap(), (home.clone(), false));
     assert_eq!(resolve_cwd(Some("  "), &env).unwrap(), (home, false));
     assert!(resolve_cwd(Some(r"relative\dir"), &env).is_err());
+    // A relative home is no home.
+    let relative = vec![(own.to_string(), "home".to_string())];
+    assert_eq!(resolve_cwd(None, &relative).unwrap(), (std::env::temp_dir(), false));
 }
 
 #[test]
@@ -459,15 +468,15 @@ fn setup_command(kind: ShellKind) -> &'static str {
         ShellKind::Pwsh | ShellKind::WindowsPowerShell => {
             r#"New-Item -ItemType Directory "made dir" | Out-Null && Set-Content -Path "made dir\out file.txt" -Value "$env:PORT 'q'""#
         }
-        ShellKind::GitBash | ShellKind::Wsl => {
+        ShellKind::GitBash | ShellKind::Wsl | ShellKind::Zsh | ShellKind::Bash | ShellKind::Fish => {
             r#"mkdir "made dir" && cd "made dir" && echo "$PORT 'q'" > "out file.txt""#
         }
     }
 }
 
-/// Runs a setup for a user who prefers `preferred` in a folder with spaces and checks what it wrote;
-/// the shell stays open and nothing was typed into it. It runs in `runs`.
-fn run_setup(preferred: ShellKind, runs: ShellKind) {
+/// Runs `command` as the setup of a user who prefers `preferred` in a folder with spaces and checks
+/// what it wrote; the shell stays open and nothing was typed into it. It stays open as `runs`.
+fn run_setup(preferred: ShellKind, runs: ShellKind, command: &str) {
     let tmp = tempfile::tempdir().unwrap();
     let dir = tmp.path().join(format!("a folder of {preferred:?}"));
     std::fs::create_dir_all(&dir).unwrap();
@@ -475,7 +484,7 @@ fn run_setup(preferred: ShellKind, runs: ShellKind) {
     let view = View::default();
     let (out, ev) = view.channels();
     let port = [("PORT".to_string(), "4127".to_string())];
-    let shell = host.open_setup(Some(preferred), &dir, setup_command(runs), &port, (120, 30), out, ev).unwrap();
+    let shell = host.open_setup(Some(preferred), &dir, command, &port, (120, 30), out, ev).unwrap();
     assert_eq!(shell.kind, runs, "the setup of a user who prefers {preferred:?}");
     let file = dir.join("made dir").join("out file.txt");
     let start = Instant::now();
@@ -490,7 +499,9 @@ fn run_setup(preferred: ShellKind, runs: ShellKind) {
     std::thread::sleep(Duration::from_millis(700));
     assert!(!shell.ended(), "{runs:?} ended after its setup: {}", view.text());
     assert_eq!(shell.counts(), InputCounts::default(), "nothing is typed into a setup's shell");
+    assert!(shell.pid().is_some());
     shell.kill();
+    assert!(shell.pid().is_none(), "the session (and its job) is released");
 }
 
 /// Every shell on this computer as the user's choice: the setup runs as written, `&&` included, in it
@@ -502,9 +513,25 @@ fn a_setup_runs_as_written_in_every_shell_on_this_computer() {
     let found = detect(&base);
     assert!(found.iter().any(|s| s.kind == ShellKind::Cmd));
     for preferred in found.iter().map(|s| s.kind).filter(|k| *k != ShellKind::Wsl) {
-        let runs = setup_kind(&found, Some(preferred)).unwrap();
+        let runs = setup::setup_kind(&found, Some(preferred)).unwrap();
         assert_eq!(runs == preferred, setup::runs_setups(preferred));
-        run_setup(preferred, runs);
+        run_setup(preferred, runs, setup_command(runs));
+    }
+}
+
+/// Every shell on this Mac as the user's choice: a POSIX shell runs the setup's line as written
+/// (quotes, `&&`, a folder with spaces, the worktree's port), then the user's own shell stays open,
+/// fish and PowerShell too. No shell of Windows is offered.
+#[cfg(unix)]
+#[test]
+fn a_setup_runs_as_written_then_every_shell_of_this_mac_stays() {
+    let base = user_block().unwrap();
+    let found = detect(&base);
+    assert!(found.iter().any(|s| s.kind == ShellKind::Zsh || s.kind == ShellKind::Bash), "{found:?}");
+    assert!(found.iter().all(|s| s.kind.unix_name().is_some() && s.program.is_absolute()), "{found:?}");
+    assert!(found.iter().filter(|s| s.login).count() <= 1);
+    for preferred in found.iter().map(|s| s.kind) {
+        run_setup(preferred, preferred, setup_command(ShellKind::Bash));
     }
 }
 
@@ -515,7 +542,7 @@ fn a_setup_runs_as_written_in_every_shell_on_this_computer() {
 fn windows_powershell_does_not_run_a_line_with_and_and() {
     let base = user_block().unwrap();
     let Some(shell) = detect(&base).into_iter().find(|s| s.kind == ShellKind::WindowsPowerShell) else { return };
-    let line = setup_line(ShellKind::WindowsPowerShell, "echo first && echo second");
+    let line = setup::setup_line(ShellKind::WindowsPowerShell, "echo first && echo second").unwrap();
     let out = std::process::Command::new(&shell.program)
         .args(["-NoProfile", "-NonInteractive", "-EncodedCommand", line.args[3].as_str()])
         .env_clear()
@@ -535,7 +562,7 @@ fn windows_powershell_does_not_run_a_line_with_and_and() {
 fn a_setup_runs_as_written_in_wsl() {
     let base = user_block().unwrap();
     if detect(&base).iter().any(|s| s.kind == ShellKind::Wsl) {
-        run_setup(ShellKind::Wsl, ShellKind::Wsl);
+        run_setup(ShellKind::Wsl, ShellKind::Wsl, setup_command(ShellKind::Wsl));
     }
 }
 

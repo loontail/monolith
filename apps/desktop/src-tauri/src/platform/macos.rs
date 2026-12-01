@@ -1,7 +1,9 @@
 //! macOS helpers behind the same surface as `windows.rs`: owner-only folders, the data folder,
 //! links and folders through NSWorkspace, the system's open and save panels and its alert, the
-//! window brought to the front, and a removed Git host's entries in the login keychain. AppKit wants the main thread: the panels and the alert are run there and
-//! waited for, so call them from a thread of their own (a blocking-pool thread), as on Windows.
+//! window brought to the front, and a removed Git host's entries in the login keychain; and the
+//! user's login shell and the list of shells for the terminal panel. AppKit wants the main
+//! thread: the panels and the alert are run there and waited for, so call them from a thread of
+//! their own (a blocking-pool thread), as on Windows.
 //!
 //! What has no macOS counterpart answers with a typed error (`Unsupported`): the registry, WSL,
 //! the place a maximized window goes back to, and the sweep of a removed Git profile's entries by
@@ -79,6 +81,46 @@ fn home_dir() -> Option<PathBuf> {
     };
     use std::os::unix::ffi::OsStringExt;
     Some(PathBuf::from(std::ffi::OsString::from_vec(dir)))
+}
+
+/// The user's login shell as the user database has it (`pw_shell`, what System Settings' Users &
+/// Groups and `chsh` set), not `$SHELL`, which a parent process may have set to anything. Read with
+/// `getpwuid_r`, so another thread's passwd call cannot change it under the read.
+pub fn login_shell() -> io::Result<PathBuf> {
+    use std::os::unix::ffi::OsStringExt;
+    // SAFETY: getuid has no preconditions.
+    let uid = unsafe { libc::getuid() };
+    let mut size = 4096;
+    loop {
+        let mut buf: Vec<libc::c_char> = vec![0; size];
+        // SAFETY: an all-zero passwd (null pointers, zero numbers) is a valid value to be filled.
+        let mut pwd: libc::passwd = unsafe { std::mem::zeroed() };
+        let mut found: *mut libc::passwd = std::ptr::null_mut();
+        // SAFETY: `pwd`, `buf` and `found` outlive the call; `buf.len()` is the buffer's size.
+        let rc = unsafe { libc::getpwuid_r(uid, &mut pwd, buf.as_mut_ptr(), buf.len(), &mut found) };
+        if rc == libc::ERANGE && size < 1 << 20 {
+            size *= 4;
+            continue;
+        }
+        if rc != 0 {
+            return Err(io::Error::from_raw_os_error(rc));
+        }
+        if found.is_null() || pwd.pw_shell.is_null() {
+            return Err(io::Error::new(io::ErrorKind::NotFound, "the user database names no login shell"));
+        }
+        // SAFETY: on success `pw_shell` is a NUL-terminated string inside `buf`, alive here.
+        let shell = unsafe { std::ffi::CStr::from_ptr(pwd.pw_shell) }.to_bytes().to_vec();
+        if shell.is_empty() {
+            return Err(io::Error::new(io::ErrorKind::NotFound, "the user database names no login shell"));
+        }
+        return Ok(PathBuf::from(std::ffi::OsString::from_vec(shell)));
+    }
+}
+
+/// The system's list of shells, `/etc/shells`, as text (the terminal panel offers the ones it
+/// knows by name).
+pub fn etc_shells() -> io::Result<String> {
+    std::fs::read_to_string("/etc/shells")
 }
 
 /// Hands an already validated http(s) URL to the user's default handler (the system browser).
@@ -414,6 +456,13 @@ mod tests {
         assert!(is_plain_file(&file));
         assert!(!is_plain_file(&link));
         assert!(!is_plain_file(dir.path()));
+    }
+
+    #[test]
+    fn the_login_shell_and_the_list_of_shells_come_from_the_system() {
+        let shell = login_shell().unwrap();
+        assert!(shell.is_absolute(), "{}", shell.display());
+        assert!(etc_shells().unwrap().lines().any(|l| l.trim() == "/bin/zsh"));
     }
 
     #[test]

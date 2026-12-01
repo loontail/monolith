@@ -2,9 +2,11 @@
 // types and answers `dir`, `ls`, `git status`, `cls`, `title <text>` and `exit [code]`. There is no
 // process; the mock only answers the user's own keys. With `terminal` the panel opens at load, as
 // Ctrl+` would open it. A new worktree's setup is played as the core would
-// start it: the project's command, once, in the worktree's folder.
+// start it: the project's command, once, in the worktree's folder. In a page on macOS the
+// pretend computer is a Mac: zsh (the login shell), bash, fish and PowerShell.
 
 import type { InputCause, InputCounts } from '$lib/ipc/bindings';
+import { isMac } from '$lib/platform';
 import { BufferedTerminal } from '$lib/runtime/terminal';
 import { layout } from '$lib/stores';
 import {
@@ -19,7 +21,11 @@ import type { MockWorld } from './world';
 
 const enc = new TextEncoder();
 const bytes = (text: string): ArrayBuffer => enc.encode(text).buffer as ArrayBuffer;
-const HOME = 'C:\\Users\\<user>';
+/** The pretend user's home folder, and the folder a terminal starts in without one. */
+const home = (): string => (isMac() ? '/Users/<user>' : 'C:\\Users\\<user>');
+const srcFolder = (): string => (isMac() ? `${home()}/src/monolith` : `${home()}\\src\\monolith`);
+/** The shells of a Mac's prompt, by kind. */
+const UNIX_KINDS: readonly ShellKind[] = ['zsh', 'bash', 'fish'];
 
 const LISTING = [
   '',
@@ -79,7 +85,7 @@ class MockShell {
     this.info = {
       shellId: id,
       kind,
-      cwd: gone ? HOME : cwd,
+      cwd: gone ? home() : cwd,
       cwdFallback: gone,
       ended: false,
       exitCode: null,
@@ -108,8 +114,13 @@ class MockShell {
 
   #prompt(): string {
     const cwd = this.info.cwd;
+    const folder = cwd.split(/[\\/]/u).findLast(Boolean) ?? cwd;
     if (this.info.kind === 'cmd') return `${cwd}>`;
     if (this.info.kind === 'gitBash') return `\x1b[32m<user>@pc \x1b[35mMINGW64 \x1b[33m~/src\x1b[m\r\n$ `;
+    // Each one's own prompt on macOS, as it comes.
+    if (this.info.kind === 'zsh') return `<user>@mac ${folder} % `;
+    if (this.info.kind === 'bash') return `mac:${folder} <user>$ `;
+    if (this.info.kind === 'fish') return `<user>@mac \x1b[32m~/s/${folder}\x1b[m> `;
     return `PS ${cwd}> `;
   }
 
@@ -140,7 +151,9 @@ class MockShell {
   #run(command: string): string {
     const lines = (list: string[]) =>
       list.map((l) => l.replace('{cwd}', this.info.cwd)).join('\r\n') + '\r\n';
+    const unix = UNIX_KINDS.includes(this.info.kind);
     if (command === '') return '';
+    if (unix && command === 'ls') return lines(['apps\t\tCargo.toml\tcrates\t\tdocs\t\tREADME.md']);
     if (command === 'dir' || command === 'ls') return lines(LISTING);
     if (command === 'git status') return lines(STATUS);
     if (command === TESTED) return lines(TEST);
@@ -155,24 +168,41 @@ class MockShell {
       return '';
     }
     const name = command.split(/\s+/u)[0] ?? command;
+    if (this.info.kind === 'zsh') return `zsh: command not found: ${name}\r\n`;
+    if (this.info.kind === 'bash') return `bash: ${name}: command not found\r\n`;
+    if (this.info.kind === 'fish') return `fish: Unknown command: ${name}\r\n`;
     return `\x1b[31m${name}: The term '${name}' is not recognized as a name of a cmdlet, function, script file, or executable program.\x1b[m\r\n`;
   }
 }
 
-/** The shells of the pretend PC; `gone`: Git Bash, the one Settings names, was uninstalled. */
-const shellsView = (gone: boolean): ShellsView => ({
-  shells: [
-    { kind: 'pwsh', program: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe' },
-    {
-      kind: 'windowsPowerShell',
-      program: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
-    },
-    { kind: 'cmd', program: 'C:\\Windows\\System32\\cmd.exe' },
-    ...(gone ? [] : [{ kind: 'gitBash' as const, program: 'C:\\Program Files\\Git\\bin\\bash.exe' }]),
-    { kind: 'wsl', program: 'C:\\Windows\\System32\\wsl.exe', distribution: 'Ubuntu-24.04' },
-  ],
-  default: 'pwsh',
-});
+/**
+ * The shells of the pretend PC; `gone`: Git Bash, the one Settings names, was uninstalled. On a Mac
+ * the login shell zsh, Homebrew's bash and fish, and PowerShell; Git Bash is never there.
+ */
+const shellsView = (gone: boolean): ShellsView =>
+  isMac()
+    ? {
+        shells: [
+          { kind: 'zsh', program: '/bin/zsh' },
+          { kind: 'bash', program: '/opt/homebrew/bin/bash' },
+          { kind: 'fish', program: '/opt/homebrew/bin/fish' },
+          { kind: 'pwsh', program: '/usr/local/microsoft/powershell/7/pwsh' },
+        ],
+        default: 'zsh',
+      }
+    : {
+        shells: [
+          { kind: 'pwsh', program: 'C:\\Program Files\\PowerShell\\7\\pwsh.exe' },
+          {
+            kind: 'windowsPowerShell',
+            program: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
+          },
+          { kind: 'cmd', program: 'C:\\Windows\\System32\\cmd.exe' },
+          ...(gone ? [] : [{ kind: 'gitBash' as const, program: 'C:\\Program Files\\Git\\bin\\bash.exe' }]),
+          { kind: 'wsl', program: 'C:\\Windows\\System32\\wsl.exe', distribution: 'Ubuntu-24.04' },
+        ],
+        default: 'pwsh',
+      };
 const NO_SHELLS: ShellsView = { shells: [], default: null };
 
 const refusal = (code: string, message: string) => ({
@@ -200,7 +230,7 @@ function mockShells(world: MockWorld, ran: string | null): ShellPort {
     const shell = new MockShell(
       `sh-${counter}`,
       kind ?? view.default ?? 'pwsh',
-      cwd ?? `${HOME}\\src\\monolith`,
+      cwd ?? srcFolder(),
       counter === 1 ? ran : null,
       has('terminal-gone'),
     );
@@ -227,7 +257,7 @@ function mockShells(world: MockWorld, ran: string | null): ShellPort {
       return refusal('noSetup', 'this worktree was made without a setup');
     world.setupsOwed.delete(worktreeId);
     world.setups.add(worktreeId);
-    setupFolder = world.folders.get(worktreeId) ?? `${HOME}\\src\\monolith`;
+    setupFolder = world.folders.get(worktreeId) ?? srcFolder();
     counter += 1;
     const shell = new MockShell(`sh-${counter}`, view.default ?? 'pwsh', setupFolder, null, false, command);
     shells.set(shell.info.shellId, shell);
@@ -251,7 +281,7 @@ function mockShells(world: MockWorld, ran: string | null): ShellPort {
 export const terminal: MockArea = {
   flags: {
     terminal:
-      'opens the terminal panel at load with a pretend PowerShell (dir, git status, cls, title, exit)',
+      'opens the terminal panel at load with a pretend PowerShell, zsh on macOS (dir, ls, git status, cls, title, exit)',
     'terminal-slow': 'with `terminal`: a shell never starts',
     'terminal-refused': 'with `terminal`: no shell may start',
     'terminal-none': 'with `terminal`: no shell is installed',

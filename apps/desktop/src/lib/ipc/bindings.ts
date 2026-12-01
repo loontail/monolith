@@ -9630,7 +9630,8 @@ export type SettingKey =
 "git.backgroundFetch" | 
 /**
  *  The shell a new terminal starts: "auto" (the default: PowerShell 7, then
- *  Windows PowerShell, then Command Prompt) or a shell kind ("pwsh", "cmd", ...).
+ *  Windows PowerShell, then Command Prompt; on macOS the login shell) or a shell kind
+ *  ("pwsh", "cmd", "zsh", ...), of either system.
  */
 "terminal.defaultShell" | 
 /**  "Save automatically": `true` (the default) or `false`. */
@@ -9759,7 +9760,7 @@ export type ShellInfo_Serialize = {
 
 /**  A shell Monolith can start in the panel. */
 export type ShellKind = 
-/**  PowerShell 7 (`pwsh.exe`). */
+/**  PowerShell 7 (`pwsh.exe`; `pwsh` on macOS). */
 "pwsh" | 
 /**  Windows PowerShell 5.1 (`powershell.exe`). */
 "windowsPowerShell" | 
@@ -9768,7 +9769,13 @@ export type ShellKind =
 /**  Git Bash (`bash.exe` of Git for Windows). */
 "gitBash" | 
 /**  The default WSL distribution (`wsl.exe`). */
-"wsl";
+"wsl" | 
+/**  zsh (macOS, Linux). */
+"zsh" | 
+/**  bash (macOS, Linux). */
+"bash" | 
+/**  fish (macOS, Linux). */
+"fish";
 
 /**  A detected shell for the panel's menu and the Terminal settings. */
 export type ShellOption = ShellOption_Serialize | ShellOption_Deserialize;

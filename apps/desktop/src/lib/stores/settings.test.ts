@@ -244,7 +244,10 @@ describe('SettingsStore', () => {
     for (const bad of ['neon', 1, null, {}] as Value[]) expect(readSetting('ui.theme', bad)).toBeNull();
     expect(readSetting('ui.codeFont', "x', serif")).toBeNull();
     expect(readSetting('terminal.defaultShell', 'gitBash')).toBe('gitBash');
-    expect(readSetting('terminal.defaultShell', 'bash')).toBeNull();
+    // A Mac's shells are kinds too, read on either system.
+    for (const kind of ['zsh', 'bash', 'fish']) expect(readSetting('terminal.defaultShell', kind)).toBe(kind);
+    expect(readSetting('terminal.defaultShell', 'sh')).toBeNull();
+    expect(readSetting('terminal.defaultShell', '/bin/zsh')).toBeNull();
     expect(readSetting('ui.keymap', { search: 'Ctrl+KeyK' })).toEqual({ search: 'Ctrl+KeyK' });
     expect(readSetting('ui.keymap', [])).toBeNull();
     expect(settingDefault('terminal.defaultShell')).toBe('auto');
