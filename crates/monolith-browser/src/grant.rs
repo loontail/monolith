@@ -24,7 +24,7 @@ impl BrowserClick {
     }
 
     /// The same click on the engine's own thread (the engine only; a click is not cloned).
-    #[cfg_attr(not(windows), allow(dead_code))]
+    #[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
     pub(crate) fn forward(&self) -> BrowserClick {
         BrowserClick { command: self.command }
     }

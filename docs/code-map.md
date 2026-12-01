@@ -150,7 +150,7 @@ Where things live and which lists must change together. Shorthand: `app/` = `app
 
 ## Browser
 
-- Engine `crates/monolith-browser` (module table in `lib.rs`): `engine.rs` (`BrowserEngine`, `SharedChords`), `policy.rs` (`APP_HOSTS`, `VENDOR_HOSTS`, `input_kind`), `guard.rs`, `approvals.rs`, `grant.rs` (`BrowserClick`, `EnvironmentCleared`), `unsupported.rs`, WebView2 in `src/windows/`.
+- Engine `crates/monolith-browser` (module table in `lib.rs`): `engine.rs` (`BrowserEngine`, `SharedChords`), `policy.rs` (`APP_HOSTS`, `VENDOR_HOSTS`, `input_kind`), `guard.rs`, `approvals.rs`, `grant.rs` (`BrowserClick`, `EnvironmentCleared`), `unsupported.rs`, WebView2 in `src/windows/`, WebKit in `src/macos/` (`guard::content_rules`; a dev window: `examples/macos_harness.rs`).
 - App `app/browser/` (profiles, identities, choices, servers, files, events, tests); UI `ui/browser/` (port, model, store, pane) and `ui/components/browser/`.
 
 ## LSP and terminals
@@ -219,7 +219,7 @@ Calls to the `windows` crate, `webview2_com`, `std::os::windows`, the registry o
 - Workspace guard reads and writes: `crates/monolith-workspace/src/lib.rs` (`read_at`), `win.rs`, `win_write.rs`; Unix and macOS (rustix, `libc` flags, the Trash and `NSLocale` through objc2): `unix.rs`, `unix_write.rs`; both behind `os` and `os_write` in `lib.rs`.
 - Git child flags and links: `crates/monolith-git/src/launch.rs`, `links.rs`.
 - LSP archive links: `crates/monolith-lsp-manager/src/extract.rs`.
-- Browser engine (WebView2, child windows, listeners, processes): `crates/monolith-browser/src/windows/` only, behind `BrowserEngine` (`unsupported.rs` elsewhere).
+- Browser engine, behind `BrowserEngine` (`unsupported.rs` elsewhere): WebView2, child windows, listeners, processes in `crates/monolith-browser/src/windows/` only; WebKit, AppKit, libproc in `crates/monolith-browser/src/macos/` only.
 - Desktop helpers (DACL, known folders, pickers, registry, Credential Manager, WSL, window placement, focus, dialogs, AUMID): `app/platform/windows.rs`; on macOS (owner-only modes, Application Support, NSWorkspace, open and save panels, NSAlert, the login item, a Git host's keychain entries) `app/platform/macos.rs`; stubs `app/platform/mod.rs`. The OS as the page sees it: `ui/platform.ts` (`isMac`, `schemeOrigin`, `primaryKey`).
 - Shell integration (Show in Explorer or Finder, the save dialog): `app/external.rs`.
 - macOS menus: `app/app_menu.rs`.

@@ -170,6 +170,13 @@ dispatch2 = { version = "=0.3.1", default-features = false, features = ["std", "
 # "Open at login" (SMAppService, macOS 13+), from the same objc2 family.
 objc2-service-management = { version = "=0.3.2", default-features = false, features = ["std", "SMAppService", "objc2", "objc2-foundation"] }
 security-framework = "=3.7.0"
+# macOS, the browser pane: WebKit, Core Animation and Core Graphics (the pane's holes), Core
+# Foundation's geometry, and blocks for their callbacks, at the versions wry uses.
+objc2-web-kit = { version = "=0.3.2", default-features = false, features = ["std"] }
+objc2-quartz-core = { version = "=0.3.2", default-features = false, features = ["std"] }
+objc2-core-graphics = { version = "=0.3.2", default-features = false, features = ["std"] }
+objc2-core-foundation = { version = "=0.3.2", default-features = false, features = ["std"] }
+block2 = "=0.6.2"
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
