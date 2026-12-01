@@ -105,6 +105,10 @@ describe('the merge tool’s model', () => {
     const text = keptText(two);
     expect(text).toMatch(/^[\x20-\x7e]*$/u);
     expect(readKept(text, model)).toEqual(two);
+    // A character beyond the first plane, and DEL, are escaped too.
+    const beyond = keptText({ text: '😀\u007f', blocks: [] });
+    expect(beyond).toMatch(/^[\x20-\x7e]*$/u);
+    expect(JSON.parse(beyond)).toMatchObject({ text: '😀\u007f' });
     expect(readKept(keptText(kept), model), 'another file’s conflicts').toBeNull();
     expect(readKept('top\n<<<<<<< HEAD\n', model), 'last time’s plain text').toBeNull();
     const far = {

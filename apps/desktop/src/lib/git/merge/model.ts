@@ -244,7 +244,9 @@ export interface KeptTool {
 /** As text a draft keeps in any encoding: what is not ASCII is escaped. */
 export function keptText(kept: KeptTool): string {
   const json = JSON.stringify({ v: 1, ...kept });
-  return json.replace(/[\u007f-￿]/gu, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+  // JSON leaves no control character. Unit by unit (no `u` flag): both halves of a character beyond
+  // the first plane go as `\uXXXX` too.
+  return json.replace(/[^\x20-\x7e]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 }
 
 const lineList = (v: unknown): v is number[] | null =>
