@@ -13,6 +13,7 @@ import {
   fakeGitApi,
   fileDiff,
   ok as gitOk,
+  refused as gitRefused,
   REPO_ID,
   repoBrief,
   repoDetail,
@@ -843,6 +844,45 @@ describe('Diff, Blame and History of a file', () => {
     layout.patch(tab.id, { mode: 'blame' });
     await vi.waitFor(() => expect(document.querySelectorAll('[data-git-blame-who]')).toHaveLength(5));
     expect(asked).toHaveBeenCalledTimes(1);
+  });
+
+  it('Blame whose read ended with the checkout’s last view for a moment reads again while it shows', async () => {
+    const commits = [
+      {
+        id: 'a'.repeat(40),
+        author: { name: 'Sam', email: 'sam@example.invalid' },
+        time: Date.now() - 86_400_000,
+        summary: 'Add the five lines',
+        uncommitted: false,
+      },
+    ];
+    // The first read ends as the core ends one that nobody looks at any more.
+    const asked = vi.fn();
+    useGitApi(
+      fakeGitApi({
+        gitRepo: () => gitOk(repoDetail()),
+        gitBlame: () => {
+          asked();
+          return asked.mock.calls.length === 1
+            ? gitRefused('cancelled')
+            : gitOk({ lines: [0, 0, 0, 0, 0], truncated: false, commits });
+        },
+      }),
+    );
+    await git.ensure('p1');
+    const { tab } = await tabOf('src/a.rs');
+    layout.patch(tab.id, { mode: 'blame' });
+    mountOf(FileTab, {
+      get tab() {
+        return current(tab.id);
+      },
+      visible: true,
+    });
+    await vi.waitFor(() => expect(document.querySelectorAll('[data-git-blame-who]')).toHaveLength(5), {
+      timeout: 10_000,
+    });
+    expect(asked).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('[data-file-blame-strip]')).toBeNull();
   });
 
   it('History lists the commits without the names of branches, and opens one in the Git tab', async () => {

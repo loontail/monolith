@@ -145,8 +145,12 @@
   function show(r: BlameRead): void {
     const { answer, error } = r;
     if (error) {
-      // Nobody looked: the next look reads again, and what is on the text stays.
-      if (error.code === 'cancelled') return;
+      // Nobody looked for a moment (the checkout's last view went): what is on the text stays, and
+      // a Blame that shows reads again; a hidden one does when it shows.
+      if (error.code === 'cancelled') {
+        if (visible && found && stateKey !== null) read = blames.read(found.repo.id, found.path, stateKey);
+        return;
+      }
       got =
         error.code === 'notTracked'
           ? { kind: 'said', text: 'git.blame.notTracked' }
