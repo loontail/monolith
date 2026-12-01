@@ -57,13 +57,21 @@ export const scenes = {
     same('the transcript after a click and keys', [now.log, now.focus], ['none', 'none']);
   }),
 
-  // A window's "Show all" clicked shows no ring.
+  // A line of work, a step on it and its "Show all" clicked show no ring.
   'look-work-click': checked('look-work-click', 'ref,worklog,open:done', async (page) => {
     await pause(page, 900);
-    const more = await findInChat(page, page.locator('[role="log"][aria-label="Conversation"] [data-window-more]'));
-    await more.click();
+    const log = page.locator('[role="log"][aria-label="Conversation"]');
+    const line = await findInChat(page, log.locator('[data-work-line][aria-expanded="false"]'));
+    await line.click();
     await pause(page, 300);
-    await noRing(page, 'a window’s Show all after a click');
+    await noRing(page, 'a line of work after a click');
+    const step = log.locator('[data-step="bash"] [data-step-toggle]').last();
+    await step.click();
+    await pause(page, 300);
+    await noRing(page, 'a step after a click');
+    await log.locator('[data-step-more]').last().click();
+    await pause(page, 300);
+    await noRing(page, 'a step’s Show all after a click');
   }),
 
   // The composer's border with the focus is the focus colour, not the text colour.

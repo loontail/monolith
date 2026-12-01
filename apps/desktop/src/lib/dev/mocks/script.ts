@@ -244,6 +244,8 @@ export class Script {
       mcpServer?: string;
       output?: number;
       inputMs?: number;
+      /** What the CLI's projection of its result says, in place of the one made from its input. */
+      structured?: Record<string, Value>;
     } = {},
   ): string {
     const toolUseId = `${this.id}-t${++this.#tool}`;
@@ -276,7 +278,9 @@ export class Script {
     if (opts.output !== undefined) this.output(opts.output, 10);
     const ms = opts.ms ?? 380;
     if (result === null) return toolUseId;
-    const structured = projection(name, input);
+    const structured = opts.structured
+      ? { v: STRUCTURED_VERSION, ...opts.structured }
+      : projection(name, input);
     if (typeof result === 'string')
       this.add(
         'toolCallFinished',
@@ -302,7 +306,7 @@ export class Script {
     description: string,
     body: (parent: string) => void,
     report: string | null,
-    opts: { prompt?: string } = {},
+    opts: { prompt?: string; structured?: Record<string, Value> } = {},
   ): string {
     const toolUseId = `${this.id}-t${++this.#tool}`;
     this.add('toolCallStarted', {
@@ -316,7 +320,14 @@ export class Script {
     if (report !== null) {
       this.add(
         'toolCallFinished',
-        { toolUseId, result: { text: report, truncated: false, bytes: report.length }, durationMs: 300 },
+        {
+          toolUseId,
+          result: { text: report, truncated: false, bytes: report.length },
+          durationMs: 300,
+          ...(opts.structured
+            ? { structured: { v: STRUCTURED_VERSION, kind: 'agent', tool: 'Agent', ...opts.structured } }
+            : {}),
+        },
         300,
       );
       this.add('subagentStopped', { toolUseId, agentType, description }, 20);

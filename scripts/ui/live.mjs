@@ -23,6 +23,7 @@ import {
   openModeMenu,
   openPanel,
   openSettings,
+  openStep,
   openWork,
   pause,
   pickChip,
@@ -1262,18 +1263,14 @@ export const scenes = {
     await openLiveChat(page);
     await openWork(page);
     const read = await findInChat(page, step(page, 'read', 'main.rs'));
-    await read.click();
-    await pause(page, 500);
-    const group = step(page, 'group').last();
-    if ((await group.count()) > 0) await group.click();
-    await pause(page, 300);
-    await step(page, 'edit', 'README.md').last().click();
+    await openStep(page, 'read', 'main.rs');
+    await openStep(page, 'edit', 'README.md');
     await pause(page, 600);
     await read.scrollIntoViewIfNeeded();
     await pause(page, 600);
     await shot('live-preview-cards-1-read-edit');
     for (const kind of ['write', 'bash']) {
-      await step(page, kind).last().click();
+      await openStep(page, kind);
       await pause(page, 400);
     }
     await step(page, 'write').last().scrollIntoViewIfNeeded();
@@ -1281,7 +1278,7 @@ export const scenes = {
     await shot('live-preview-cards-2-write-bash');
     const mcp = step(page, 'mcp').last();
     await mcp.scrollIntoViewIfNeeded();
-    await mcp.click();
+    await openStep(page, 'mcp');
     await pause(page, 800);
   },
 

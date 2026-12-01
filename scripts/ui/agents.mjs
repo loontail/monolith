@@ -10,6 +10,7 @@ import {
   chatBox,
   framesP95,
   mock,
+  openWork,
   pause,
   ref,
   typeInComposer,
@@ -56,8 +57,8 @@ const LIST = {
     x: 20,
   },
 };
-// One agent as its own transcript (variant A of items 2 and 6): Stop beside "All agents", the
-// title and its facts, the task as a message, the chat's rows on their line.
+// One agent as its work (variant B of item 2): Stop beside "All agents", the title and its facts,
+// the task as a message, the chat's steps on their line.
 const ONE = {
   "All agents": { at: `${PANEL} [data-agents-back]`, h: 26, radius: 8 },
   Stop: { at: `${PANEL} [data-agent-stop] button`, h: 26, radius: 8 },
@@ -65,9 +66,9 @@ const ONE = {
   // Its facts stand at the title's edge.
   "the facts": { at: `${PANEL} [data-agent-numbers]`, of: PANEL, x: 15 },
   "the task": { at: `${PANEL} [data-agent-task]`, pad: "9px 14px", radius: 14 },
-  // A call's window: its title bar; a thought's quiet label.
-  "a window's bar": { at: `${PANEL} [data-agent-feed] [data-tool-window] > header`, h: 34 },
-  "a thought's label": { at: `${PANEL} [data-agent-feed] [data-thought-label]`, h: 20 },
+  // A step's row, and the line its sign stands on.
+  "a step's row": { at: `${PANEL} [data-agent-line] [data-step-row]`, h: 30 },
+  "the line": { at: `${PANEL} [data-agent-line] [data-line]`, w: 1 },
 };
 
 const FLAGS = "ref,open:working,tabs:git=atlas+chat";
@@ -139,14 +140,18 @@ export const scenes = {
 
   ...both("agents-list", AT.list),
   ...both("agents-one", AT.one),
-  // Newest first: what it does now on top, what it was asked at the very end.
+  // Newest first on its line: what it does now on top, what it was asked at the very end; a step
+  // opened in place.
   ...both("agents-one-open", AT.one, async (page) => {
     const feed = page.locator(`${PANEL} [data-agent-feed]`);
     await feed.waitFor();
     const kinds = await feed
-      .locator(":scope > [data-feed-message]")
+      .locator("[data-feed-message]")
       .evaluateAll((els) => els.map((el) => el.getAttribute("data-feed-message")));
     if (kinds.at(-1) !== "task") fail(`the task is not its oldest message: ${kinds.join(", ")}`);
+    const search = page.locator(`${PANEL} [data-agent-line] [data-step="search"] [data-step-toggle]`).first();
+    await search.click();
+    await page.locator(`${PANEL} [data-agent-line] [data-step-body]`).first().waitFor();
     await page.locator(`${PANEL} [data-agent-view]`).evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
     await pause(page, 500);
   }),
@@ -360,10 +365,10 @@ export const scenes = {
     if ((await page.locator(PANEL).count()) !== 1) fail("Esc closed the panel");
   }),
 
-  // An agent's window in the chat opens the panel on that agent's page.
+  // An agent's Open on its step in the chat opens the panel on that agent's page.
   "agents-started": mock("ref,open:working", async (page) => {
     await pause(page, 700);
-    await page.locator("[data-window-agent]").last().click();
+    await page.locator("[data-step-agent]").last().click();
     await page.locator(`${PANEL} [data-agent-view]`).first().waitFor();
     await pause(page, 200);
   }),
@@ -382,10 +387,11 @@ export const scenes = {
 
   // ---- The chat's side: "Started agents" and the live line ----
 
-  // A subagent launched in the background: its window runs on after its turn, "In background".
+  // A subagent launched in the background: its step runs on after its turn, "In background".
   "chat-bg-agent": mock("demo,bg-agent,open:m1", async (page) => {
     await pause(page, 900);
-    await page.locator('[data-tool-window="agent"]').last().scrollIntoViewIfNeeded();
+    await openWork(page);
+    await page.locator('[data-step="agent"]').last().scrollIntoViewIfNeeded();
     await pause(page, 300);
   }),
   "chat-bg-agent-done": mock("demo,bg-agent,open:m1", (page) =>
