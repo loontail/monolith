@@ -123,6 +123,30 @@ describe('the merge tool', () => {
     ]);
   });
 
+  it('ticks a single line with Space and a whole hunk with Enter, on the caret’s line in A or B', async () => {
+    await withApi(() => ok(read()));
+    await open();
+    const side = EditorView.findFromDOM($('[data-merge-pane="b"] .cm-editor')) as EditorView;
+    const key = (name: string) =>
+      side.contentDOM.dispatchEvent(
+        new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }),
+      );
+    // B's second line is the first conflict's.
+    side.dispatch({ selection: { anchor: side.state.doc.line(2).from } });
+    key(' ');
+    await settle();
+    expect(output().state.doc.line(2).text).toBe('theirs');
+    // Its hunk again, whole: all of it was ticked, so it goes.
+    key('Enter');
+    await settle();
+    expect(status()).toBe('2 conflicts wait');
+    // A line that is no conflict's ticks nothing.
+    side.dispatch({ selection: { anchor: 0 } });
+    key(' ');
+    await settle();
+    expect(status()).toBe('2 conflicts wait');
+  });
+
   it('takes a hunk out again, and writes the file’s own line breaks', async () => {
     await withApi(() => ok(read({ merge: merge('\r\n') })));
     await open();
