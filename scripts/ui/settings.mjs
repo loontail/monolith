@@ -482,7 +482,8 @@ export const scenes = {
     await record(page, "terminal");
     await page.keyboard.press("Control+Alt+KeyS");
     await pause(page, 150);
-    await is("terminal", "Ctrl `");
+    // While Search has them, the keys pressed stand in the row as caps: Replace takes them.
+    await is("terminal", "Ctrl Alt S");
     await page.getByRole("button", { name: "Replace" }).click();
     await pause(page, 150);
     await is("terminal", "Ctrl Alt S");
