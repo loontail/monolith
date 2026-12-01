@@ -119,10 +119,10 @@ test('clean-env refuses a real claude without a dev profile, and sign-in subcomm
   const noProfile = cleanEnv('--', 'claude', '--version');
   assert.notEqual(noProfile.status, 0);
   assert.match(noProfile.stderr, /A real claude needs a dev profile/);
-  const login = cleanEnv('--profile-id', 'spike-a', '--', 'claude', 'auth', 'login');
+  const login = cleanEnv('--profile-id', 'sandbox', '--', 'claude', 'auth', 'login');
   assert.notEqual(login.status, 0);
   assert.match(login.stderr, /Refusing 'claude auth'/);
-  const other = cleanEnv('--profile-id', 'spike-a', '--', 'node', '--version');
+  const other = cleanEnv('--profile-id', 'sandbox', '--', 'node', '--version');
   assert.notEqual(other.status, 0);
   assert.match(other.stderr, /--profile-id with a program other than claude needs --harness/);
 });
