@@ -252,6 +252,8 @@ describe('the editor’s guesses', () => {
     expect(languageFor('Dockerfile')?.name).toBe('Dockerfile');
     expect(languageFor('CMakeLists.txt')?.name).toBe('CMake');
     expect(languageFor('build.PS1')?.name).toBe('PowerShell');
+    expect(languageFor('stubs/os.pyi')?.name).toBe('Python');
+    expect(languageFor('.config/env.zsh')?.name).toBe('Shell');
     expect(languageFor('tool', '#!/usr/bin/env python3')?.name).toBe('Python');
     expect(languageFor('run', '#!/bin/bash -e')?.name).toBe('Shell');
     expect(languageFor('notes')).toBeNull();
