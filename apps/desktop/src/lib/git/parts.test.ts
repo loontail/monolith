@@ -444,7 +444,7 @@ describe('the words of Git (5.6)', () => {
     expect(said({ op: 'switch', to: { kind: 'remote', remote: 'origin', name: 'fix' } }, 1)).toBe(
       'Switching to origin/fix would overwrite 1 file',
     );
-    expect(said({ op: 'branchCreate', name: 'topic', start: null })).toBe(
+    expect(said({ op: 'branchCreate', name: 'topic', start: null, switch: true })).toBe(
       'Switching to topic would overwrite 3 files',
     );
     expect(said({ op: 'pull' }, 1)).toBe('Pulling from origin/main would overwrite 1 file');

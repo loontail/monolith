@@ -31,7 +31,7 @@
   {#each shown as path, i (i)}
     {@const { name, folder } = split(path)}
     <div class="flex h-8 min-w-0 items-center gap-2 px-3 text-row" data-few-file>
-      <File size={15} class="shrink-0 text-faint" />
+      <File size={14} class="shrink-0 text-faint" />
       <!-- The folder takes only what the name leaves: it gives way first, the name once it is gone. -->
       <span class="min-w-0 flex-[0_1_auto] truncate select-text" use:fullText>{visibleText(name)}</span>
       {#if folder}
