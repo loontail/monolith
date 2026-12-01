@@ -129,7 +129,7 @@ fn page_gone(app: &AppHandle) {
 /// How often a page whose process ended is loaded again: a page that fails again and again would
 /// otherwise start over for ever. Pure, so the rule is tested.
 #[derive(Debug, Default)]
-#[cfg_attr(not(windows), allow(dead_code))]
+#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 struct Reloads {
     recent: std::collections::VecDeque<std::time::Instant>,
 }
@@ -138,7 +138,7 @@ impl Reloads {
     const MOST: usize = 3;
     const WITHIN: std::time::Duration = std::time::Duration::from_secs(60);
 
-    #[cfg_attr(not(windows), allow(dead_code))]
+    #[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
     fn may(&mut self, now: std::time::Instant) -> bool {
         while self.recent.front().is_some_and(|at| now.saturating_duration_since(*at) >= Reloads::WITHIN) {
             self.recent.pop_front();
@@ -159,10 +159,38 @@ fn follow_page_process(webview: &tauri::webview::PlatformWebview, app: AppHandle
     }
 }
 
+/// macOS: WebKit reports the page's process to the app's builder (`page_process_ended`).
+#[cfg(target_os = "macos")]
+fn follow_page_process(_webview: &tauri::webview::PlatformWebview, _app: AppHandle) {}
+
 /// Not ported yet: a page whose process ended stays as it is, and the log says so.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn follow_page_process(_webview: &tauri::webview::PlatformWebview, _app: AppHandle) {
     tracing::warn!("following the page's process is not ported to this platform yet");
+}
+
+/// macOS: the main webview's WebContent process ended (a crash, out of memory). The page is loaded
+/// again and attaches to the chats and shells that go on without it; a page that ends again and
+/// again leaves the window without a page, so the user is asked as on Windows.
+#[cfg(target_os = "macos")]
+pub fn page_process_ended(webview: &tauri::Webview) {
+    static RELOADS: std::sync::Mutex<Reloads> = std::sync::Mutex::new(Reloads { recent: std::collections::VecDeque::new() });
+    if webview.label() != MAIN_LABEL {
+        return;
+    }
+    let app = webview.app_handle();
+    page_gone(app);
+    let may = RELOADS.lock().unwrap_or_else(std::sync::PoisonError::into_inner).may(std::time::Instant::now());
+    if !may {
+        tracing::error!("the page's process ends again and again; the page stays away");
+        crate::quit::window_lost(app);
+        return;
+    }
+    tracing::error!("the page's process ended; the page is loaded again");
+    if let Err(e) = webview.reload() {
+        tracing::error!(error = %e, "cannot load the page again");
+        crate::quit::window_lost(app);
+    }
 }
 
 /// WebView2 says when a process of the main webview ends. The page's own (a crash, out of memory):
@@ -237,8 +265,12 @@ fn page_visible(webview: &tauri::webview::PlatformWebview, visible: bool) {
     }
 }
 
+/// macOS: WebKit follows its window, so a page in a hidden window says it is hidden by itself.
+#[cfg(target_os = "macos")]
+fn page_visible(_webview: &tauri::webview::PlatformWebview, _visible: bool) {}
+
 /// Not ported yet: the page goes on as if it were on screen, and the log says so.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn page_visible(_webview: &tauri::webview::PlatformWebview, visible: bool) {
     tracing::warn!(visible, "showing and hiding the page is not ported to this platform yet");
 }

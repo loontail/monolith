@@ -236,9 +236,10 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         .manage(git_view)
         .invoke_handler(specta.invoke_handler())
         .on_menu_event(tray::on_menu);
-    // macOS: the menu bar's own menus (app_menu.rs), in place of Tauri's default one.
+    // macOS: the menu bar's own menus (app_menu.rs), in place of Tauri's default one, and the
+    // page's process followed (WebView2 tells it on the webview itself, window.rs).
     #[cfg(target_os = "macos")]
-    let app = app.menu(app_menu::build);
+    let app = app.menu(app_menu::build).on_web_content_process_terminate(window::page_process_ended);
     let app = app
         .setup(move |app| {
             specta.mount_events(app);
