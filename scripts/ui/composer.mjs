@@ -115,38 +115,49 @@ const narrowRow = (page) =>
     };
   });
 
-/** Where the open menu, the line under its switch, the model plate and the composer's field stand. */
-const menuBoxes = (page, within) =>
-  page.evaluate((scope) => {
-    const box = (el) => {
-      const r = el?.getBoundingClientRect();
-      return r ? { top: r.top, bottom: r.bottom } : { top: NaN, bottom: NaN };
-    };
-    const root = scope ? document.querySelector(scope) : document;
-    const plate = [...(root?.querySelectorAll('[data-chip="model"]') ?? [])].find((el) => el.offsetParent);
-    // New chat's card holds its row; a chat's field stands over it.
-    const field =
-      plate?.closest('[data-composer]') ??
-      plate?.closest('[data-composer-row]')?.parentElement?.querySelector('[data-composer]');
-    return {
-      menu: box(document.querySelector('[role="menu"][data-state="open"]')),
-      hint: box(document.querySelector('[role="menu"][data-state="open"] [data-segments-hint]')),
-      ultracode: box(document.querySelector('[role="menu"][data-state="open"] [role="menuitemcheckbox"]')),
-      plate: box(plate),
-      field: box(field),
-    };
-  }, within);
+/** Where the open menu, the line under its switch, Ultracode and the plate (`model`, `mode`) stand. */
+const menuBoxes = (page, within, chip = 'model') =>
+  page.evaluate(
+    ([scope, name]) => {
+      const box = (el) => {
+        const r = el?.getBoundingClientRect();
+        return r ? { top: r.top, bottom: r.bottom, left: r.left } : { top: NaN, bottom: NaN, left: NaN };
+      };
+      const root = scope ? document.querySelector(scope) : document;
+      const plate = [...(root?.querySelectorAll(`[data-chip="${name}"]`) ?? [])].find((el) => el.offsetParent);
+      return {
+        menu: box(document.querySelector('[role="menu"][data-state="open"]')),
+        hint: box(document.querySelector('[role="menu"][data-state="open"] [data-segments-hint]')),
+        ultracode: box(document.querySelector('[role="menu"][data-state="open"] [role="menuitemcheckbox"]')),
+        plate: box(plate),
+      };
+    },
+    [within, chip],
+  );
+
+/**
+ * Where a plate's menu stands: `over` or `under` its plate, 6 px from it, its left at the plate's;
+ * else how far it is from there.
+ */
+const besidePlate = ({ menu, plate }) => {
+  const near = (a, b) => Math.abs(a - b) <= 1.5;
+  if (!near(menu.left, plate.left)) return `left ${Math.round(menu.left - plate.left)} px off`;
+  if (near(plate.top - menu.bottom, 6)) return 'over';
+  if (near(menu.top - plate.bottom, 6)) return 'under';
+  return `${Math.round(plate.top - menu.bottom)} px over it`;
+};
 
 export const scenes = {
   ...ref('new', { sizes: NEW }),
   ...ref('work', { sizes: WORKING }),
   ...ref('limit', { sizes: CHAT }),
 
-  // The pickers: upwards, over the field, in a chat and in New chat, whose composer is where a chat's
-  // is. The model plate has the effort and Ultracode under the models, one line each: the line under
-  // the switch says what the level under the pointer does. The modes have their signs.
+  // The pickers, each at its plate: over it, its left at the plate's, in a chat and in New chat. The
+  // model plate has the effort and Ultracode under the models, one line each: the line under the
+  // switch says what the level under the pointer does. The modes have their signs.
   'composer-model-menu': checked('composer-model-menu', done(), async (page) => {
     await openChip(page, 'Model');
+    same('the menu', besidePlate(await menuBoxes(page, '')), 'over');
     const menu = page.locator('[role="menu"][data-state="open"]');
     same('the width of the menu', Math.round((await menu.boundingBox())?.width ?? 0), 390);
     const heights = await menu
@@ -157,6 +168,7 @@ export const scenes = {
   }),
   'composer-mode-menu': checked('composer-mode-menu', done(), async (page) => {
     await openChip(page, 'Permission mode');
+    same('the menu', besidePlate(await menuBoxes(page, '', 'mode')), 'over');
     const signs = await page
       .locator('[role="menu"][data-state="open"] [role="menuitemradio"]')
       .evaluateAll((rows) => rows.map((r) => r.querySelector('svg') !== null));
@@ -226,16 +238,18 @@ export const scenes = {
     await pause(page, 300);
     same('the keys are at', await litLevel(page, rest), { name: 'Medium', lit: true, ring: false });
   }),
-  // The window at its smallest: the models scroll, the switch and its line stay in the menu.
+  // The window at its smallest: the models scroll, the switch and its line stay in the menu, which
+  // stays at its plate.
   'composer-model-menu-min': checked('composer-model-menu-min', done(), async (page, tools) => {
     await tools.resize(900, 560);
     await pause(page, 600);
     await openChip(page, 'Model');
     await pause(page, 300);
-    const { menu, hint, ultracode, field } = await menuBoxes(page, '');
+    const boxes = await menuBoxes(page, '');
+    const { menu, hint, ultracode } = boxes;
     same('the line under the switch is in the menu', hint.bottom <= menu.bottom + 0.5, true);
     same('Ultracode is in the menu', ultracode.bottom <= menu.bottom + 0.5, true);
-    same('the menu is over the field', menu.bottom <= field.top, true);
+    same('the menu', besidePlate(boxes), 'over');
   }),
   // Picked on, then a model without it: the plate does not name it, and in the menu its switch holds
   // a dot and says why; a click there takes the pick back.
@@ -361,11 +375,10 @@ export const scenes = {
     same('rows cut at the list’s end', cut, []);
   }),
   'new-start-menu': mock(NEW_CHAT, (page) => openChip(page, 'Starts in')),
-  // Downwards under the plate, or where that has no room over the field: never on it.
+  // In the card mid-page the menus open at their plates too, never at the top of the card.
   'new-model-menu': checked('new-model-menu', NEW_CHAT, async (page) => {
     await openChip(page, 'Model');
-    const { menu, plate, field } = await menuBoxes(page, IN_NEW);
-    same('the field is clear', menu.top >= plate.bottom || menu.bottom <= field.top, true);
+    same('the menu', besidePlate(await menuBoxes(page, IN_NEW)), 'over');
   }),
   // An account no chat of which named its catalog (just linked): the menu's open asks its CLI, the
   // menu loads, then lists the models.
@@ -380,7 +393,19 @@ export const scenes = {
     const rows = await page.locator('[role="menu"][data-state="open"] [role="menuitemradio"]').count();
     same('the models', rows > 2, true);
   }),
-  'new-mode-menu': mock(NEW_CHAT, (page) => openChip(page, 'Permission mode')),
+  'new-mode-menu': checked('new-mode-menu', NEW_CHAT, async (page) => {
+    await openChip(page, 'Permission mode');
+    same('the menu', besidePlate(await menuBoxes(page, IN_NEW, 'mode')), 'over');
+  }),
+  // The window at its smallest: the model menu, taller than the room over its plate, stays at it,
+  // over it or under it, its models scrolling.
+  'new-model-menu-min': checked('new-model-menu-min', NEW_CHAT, async (page, tools) => {
+    await tools.resize(900, 560);
+    await pause(page, 600);
+    await openChip(page, 'Model');
+    const side = besidePlate(await menuBoxes(page, IN_NEW));
+    same('the menu is at its plate', side === 'over' || side === 'under' ? 'at it' : side, 'at it');
+  }),
   'new-ultracode': checked('new-ultracode', NEW_CHAT, async (page) => {
     await toggleUltracode(page, IN_NEW);
     await pause(page, 400);

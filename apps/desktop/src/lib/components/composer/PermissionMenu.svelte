@@ -19,7 +19,6 @@
     type ModelInfo,
     type PermissionMode,
   } from '$lib/runtime/types';
-  import { besideField } from './width';
 
   let {
     mode,
@@ -62,13 +61,6 @@
     plan: MapIcon,
     auto: WandSparkles,
   };
-  /**
-   * The menu opens over the composer's field or under the plate, at the plate's left: whichever side
-   * it takes where the other has no room, it leaves the field clear.
-   */
-  const beside = besideField();
-  let plate = $state<HTMLButtonElement | null>(null);
-  let over = $derived(beside(plate));
   let bypassed = $derived(mode === BYPASS_MODE);
   let label = $derived(modeName(mode, t));
   /** The plate shows less of its name than it has: its name is in its tooltip. */
@@ -104,7 +96,6 @@
           <Plate
             {...props}
             {...tip}
-            bind:ref={plate}
             bind:cut
             chevron
             tone={bypassed ? 'attention' : undefined}
@@ -121,7 +112,8 @@
       </Tip>
     {/snippet}
   </Menu.Trigger>
-  <Menu.Content width={300} {over} side="top" offset={6} align="start" label={t('mode.label')}>
+  <!-- At its plate: over it, or under it where that has no room, at the plate's left. -->
+  <Menu.Content width={300} side="top" offset={6} align="start" label={t('mode.label')}>
     <Menu.Label>{t('mode.label')}</Menu.Label>
     <Menu.Picks value={mode} onchange={pick}>
       {#each PERMISSION_MODES as m (m)}

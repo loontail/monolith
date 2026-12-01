@@ -34,7 +34,7 @@
   import DraftFiles from './DraftFiles.svelte';
   import MentionList from './MentionList.svelte';
   import SlashList from './SlashList.svelte';
-  import { provideField, provideWidth } from './width';
+  import { provideWidth } from './width';
 
   /** What the `/` list offers. */
   export interface Commands {
@@ -115,7 +115,6 @@
   /** The composer's content box: the row's plates give way in a narrow one. */
   let rect = $state.raw<DOMRectReadOnly | undefined>();
   provideWidth(() => rect?.width ?? Number.POSITIVE_INFINITY);
-  provideField(() => card);
   let caret = $state(0);
   let dragging = $state(false);
   /** The lists stay inside the tab's view: they never cover the tab strip. */

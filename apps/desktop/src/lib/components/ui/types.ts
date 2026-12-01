@@ -732,8 +732,6 @@ export interface MenuContentProps {
   width?: number;
   /** Where it opens when nothing opened it (a right click or Shift+F10 on a part of a list): px. */
   at?: { x: number; y: number };
-  /** The box it opens beside instead of its trigger's (a plate's menu over the composer's field). */
-  over?: () => DOMRect;
   /** More picks than these are scrolled to. No menu is higher than 60 % of the window. */
   maxPicks?: number;
   side?: Side;
