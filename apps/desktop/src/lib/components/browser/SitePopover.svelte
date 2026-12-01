@@ -117,7 +117,8 @@
 </script>
 
 {#snippet forget(rule: SiteRule)}
-  <!-- Named as in Settings › Browser: every rule of the popover has one. -->
+  <!-- Named as in Settings › Browser: every rule of the popover has one. Near its card's corner:
+       3 round. -->
   <IconButton
     label={t('browser.site.forget')}
     aria-label={t('browser.settings.forgetOf', {
@@ -127,6 +128,7 @@
     icon={X}
     size="sm"
     iconSize={14}
+    corner="2xs"
     class="-mr-1.5"
     tip="top"
     onclick={() => void browser.forgetSite(page.identity, rule)}

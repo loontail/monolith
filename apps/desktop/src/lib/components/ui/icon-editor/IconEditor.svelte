@@ -85,9 +85,10 @@
     oncancel();
   }
 
+  /** A step's switch, 3 px into its track's 8: 4 round. */
   const stepClass = (on: boolean) =>
     cn(
-      'flex h-[42px] min-w-0 items-center gap-[9px] rounded-sm pr-2.5 pl-2 text-left transition-colors',
+      'flex h-[42px] min-w-0 items-center gap-[9px] rounded-xs pr-2.5 pl-2 text-left transition-colors',
       on ? 'surface-card text-fg ring-1 ring-line-strong' : 'text-muted over:bg-hover over:text-fg',
     );
 </script>
