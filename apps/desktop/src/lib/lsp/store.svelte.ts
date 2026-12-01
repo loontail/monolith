@@ -2,9 +2,10 @@
 // and how far it is, and the user's actions. The editor follows it too: a language that was switched
 // or whose server changed has its files looked at again (`listen`).
 //
-// What reaches the network or lets a program run takes the click's event and refuses one the
-// browser did not mark as the user's (`isTrusted`): a script cannot start a download by calling the
-// store. `load()` is a local read.
+// What puts a server on this computer or lets a program run takes the click's event and refuses one
+// the browser did not mark as the user's (`isTrusted`): a script cannot install a server by calling
+// the store. `load()` is a local read; an update the core runs by itself is followed by reading
+// again while it lasts.
 
 import type { UserEvent } from '$lib/gate.svelte';
 import { clicked } from '$lib/gate.svelte';

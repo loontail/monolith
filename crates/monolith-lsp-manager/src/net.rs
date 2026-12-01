@@ -9,10 +9,10 @@
 //!   target checked like the first URL (https, a host of the entry's list, never a banned
 //!   host). A redirect to `http://` or to another host is refused before it is requested.
 //! - Size caps (the catalog's exact size, or a cap for metadata) and a time cap per fetch.
-//! - Every call takes a [`Grant`]: a click or the opt-in scheduled check (grant.rs).
+//! - Every call names who asked ([`Asker`]): a command or a task of the app's own, for the log.
 //!
 //! Nothing here logs a URL: GitHub's asset redirects carry signed query strings.
-//! Logs name the host and the grant only.
+//! Logs name the host and who asked only.
 
 use std::io::{Read, Write};
 use std::sync::Arc;
@@ -23,7 +23,7 @@ use ureq::Agent;
 use ureq::tls::{Certificate, RootCerts, TlsConfig, TlsProvider};
 
 use crate::catalog::{authority_host, banned_host, https_host};
-use crate::grant::Grant;
+use crate::grant::Asker;
 
 /// Redirect hops per fetch (GitHub's release downloads need one).
 pub const MAX_REDIRECTS: usize = 5;
@@ -248,7 +248,7 @@ impl Fetcher {
     #[allow(clippy::too_many_arguments)]
     pub fn get(
         &self,
-        grant: &dyn Grant,
+        by: &dyn Asker,
         url: &str,
         hosts: &[String],
         limits: &Limits,
@@ -271,7 +271,7 @@ impl Fetcher {
             }
             let remaining = limits.total.checked_sub(started.elapsed()).ok_or(NetError::Timeout)?;
             self.requests.fetch_add(1, Ordering::Relaxed);
-            tracing::info!(host = %host, grant = grant.label(), "{}: request", self.what);
+            tracing::info!(host = %host, by = by.label(), "{}: request", self.what);
             let response = agent
                 .get(&current)
                 .header("Accept", "*/*")
@@ -299,10 +299,10 @@ impl Fetcher {
     }
 
     /// A small response in memory (API records, checksum files, signatures).
-    pub fn get_bytes(&self, grant: &dyn Grant, url: &str, hosts: &[String]) -> Result<Vec<u8>, NetError> {
+    pub fn get_bytes(&self, by: &dyn Asker, url: &str, hosts: &[String]) -> Result<Vec<u8>, NetError> {
         let mut buf = Vec::new();
         let never = AtomicBool::new(false);
-        self.get(grant, url, hosts, &Limits::metadata(), &mut buf, &mut |_, _| {}, &never)?;
+        self.get(by, url, hosts, &Limits::metadata(), &mut buf, &mut |_, _| {}, &never)?;
         Ok(buf)
     }
 }

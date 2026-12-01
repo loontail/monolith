@@ -1,9 +1,12 @@
 //! The language-server manager's IPC: the languages of Settings ›
 //! Editor and terminal, and the stdio host the editor's client uses.
 //!
-//! What may reach the network: `lsp_install`, on a click (a `UserClick` made here and nowhere
-//! else; the source scan in the tests below checks it). Every other command is local. The
-//! downloads run in Rust; the webview never fetches and never supplies a hash or a path.
+//! What may reach the network: `lsp_install`, the user's Install, Update or repair (a `UserClick`
+//! made here and nowhere else; the source scan in the tests below checks it, since a new server on
+//! this computer is the user's choice), and [`update_by_themselves`]: once the window is up, and
+//! when the user turns the setting on again, the servers Monolith installed are brought to the
+//! catalog's versions (`lsp.autoUpdate`, on unless the user turned it off). Every other command is
+//! local. The downloads run in Rust; the webview never fetches and never supplies a hash or a path.
 //!
 //! Hosting (`lsp_start`) needs the folder's Monolith trust (the chats' gate). The language's
 //! switch or its Install in Settings is the consent to run its server:
@@ -34,6 +37,7 @@ use tauri::State;
 use tauri::ipc::{Channel, InvokeResponseBody, IpcResponse};
 
 use crate::runtime::{CommandError, CommandErrorKind, Runtime};
+use crate::settings::{SettingKey, flag};
 
 /// How long a stopped server may take to exit before its job ends it.
 const STOP_GRACE: Duration = Duration::from_secs(2);
@@ -85,6 +89,30 @@ impl LspState {
     /// On app exit: every server ends (their jobs would end them anyway).
     pub fn shutdown(&self) {
         self.hosts.stop_all(Duration::from_millis(500));
+    }
+
+    /// Brings the installed servers to the catalog's versions when the setting is on (blocking).
+    /// Returns the languages whose server was tried; none while the setting is off.
+    pub fn update_installed(&self, store: &crate::store::StoreHandle) -> Vec<String> {
+        if !flag(store, SettingKey::LspAutoUpdate) {
+            return Vec::new();
+        }
+        self.manager.update_installed(&(self.env)()).into_iter().map(|(language, _)| language).collect()
+    }
+}
+
+/// Updates the installed servers on a thread of its own, while `lsp.autoUpdate` is on: at the app's
+/// start, and when the user turns the setting on. A failure is logged and waits for the next start
+/// or the user's Update; the languages' rows follow the install while it runs.
+pub fn update_by_themselves(lsp: &Arc<LspState>, store: &Arc<crate::store::StoreHandle>) {
+    let (lsp, store) = (Arc::clone(lsp), Arc::clone(store));
+    if let Err(e) = std::thread::Builder::new().name("lsp-update".into()).spawn(move || {
+        let tried = lsp.update_installed(&store);
+        if !tried.is_empty() {
+            tracing::info!(languages = ?tried, "language servers: the installed ones were brought to the catalog");
+        }
+    }) {
+        tracing::warn!(error = %e, "language servers: the update cannot start");
     }
 }
 
@@ -517,8 +545,8 @@ mod tests {
 
     use super::*;
 
-    /// A click is created only in a `#[tauri::command]` handler, so nothing downloads, checks or
-    /// changes a choice without the user's click in the window.
+    /// A click is created only in a `#[tauri::command]` handler, so nothing installs a new server
+    /// or changes a choice about what runs without the user's click in the window.
     #[test]
     fn clicks_come_only_from_command_handlers() {
         let text = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/lsp_manager.rs"))
@@ -542,7 +570,7 @@ mod tests {
             assert!(line.contains(&format!("\"{name}\"")), "the click names its command: {name}");
             seen += 1;
         }
-        assert_eq!(seen, 5, "every state-changing or network command makes its click");
+        assert_eq!(seen, 5, "every command that changes what runs makes its click");
         // Nothing else in the desktop creates one.
         for entry in walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src")) {
             if entry.ends_with("lsp_manager.rs") {
@@ -830,6 +858,39 @@ mod tests {
         }
         let _ = state.manager.set_on(&UserClick::clicked("test"), "rust", true, &base_env());
         assert!(state.manager.resolve("python", tmp.path(), &base_env()).is_err());
+        // The update at the start: on by default, and nothing is installed to update.
+        let store = crate::store::StoreHandle::sqlite_in_memory().unwrap();
+        assert!(flag(&store, SettingKey::LspAutoUpdate));
+        assert!(state.update_installed(&store).is_empty());
         assert_eq!(state.manager.fetcher().requests(), 0);
+    }
+
+    /// The update of installed servers follows its setting: an older install of Monolith's is due,
+    /// and waits while the user turned the setting off.
+    #[test]
+    fn the_update_waits_while_its_setting_is_off() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = Paths { root: tmp.path().join("home") };
+        let old = crate::paths::lsp_dir(&paths).join("marksman").join("0.0.1");
+        std::fs::create_dir_all(&old).unwrap();
+        let record = serde_json::json!({
+            "schema": monolith_lsp_manager::store::INSTALL_SCHEMA,
+            "server": "marksman",
+            "version": "0.0.1",
+            "platform": "any",
+            "licence": "MIT",
+            "installedAt": 1,
+            "assets": [],
+            "files": [],
+        });
+        std::fs::write(old.join(monolith_lsp_manager::store::INSTALL_FILE), record.to_string()).unwrap();
+        let state = LspState::open(&paths);
+        assert_eq!(state.manager.updates_due(), ["markdown"]);
+        let store = crate::store::StoreHandle::sqlite_in_memory().unwrap();
+        store.setting_set(SettingKey::LspAutoUpdate.as_str(), &serde_json::Value::Bool(false)).unwrap();
+        assert!(!flag(&store, SettingKey::LspAutoUpdate));
+        assert!(state.update_installed(&store).is_empty());
+        assert_eq!(state.manager.fetcher().requests(), 0);
+        assert_eq!(state.manager.updates_due(), ["markdown"], "it waits for the setting or the user's Update");
     }
 }

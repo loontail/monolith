@@ -5,7 +5,7 @@
 //! or a Go module), the publisher's own checks, its licence, the languages it serves, the runtime
 //! it needs and how it starts. A language has one server. Every URL is written out in the catalog
 //! or in its lockfiles (nothing is derived from a host name in code), so a reviewer reads exactly
-//! what a click fetches, and tests point a whole entry at the local fixture server.
+//! what an install fetches, and tests point a whole entry at the local fixture server.
 //!
 //! The catalog changes only through a reviewed commit (`scripts/update-lsp-catalog.mjs`
 //! proposes the changes). [`Catalog::validate`] is the load-time check; the tests over the real
@@ -575,7 +575,7 @@ impl Catalog {
                     return Err(entry(id, format!("{url} names a banned host")));
                 }
             }
-            // Only what the click fetches must stay on the entry's hosts (pages and licence
+            // Only what an install fetches must stay on the entry's hosts (pages and licence
             // links open in the system browser).
             for a in &s.assets {
                 let mut fetched = vec![a.url.as_str()];

@@ -20,8 +20,8 @@ export const commands = {
 	settingsGetAll: (options?: InvokeOptions) => typedError<Partial<{ [key in SettingKey]: Value }>, IpcError>(__TAURI_INVOKE("settings_get_all", undefined, options)),
 	/**
 	 *  Saves a whitelisted setting after checking its value, then tells who follows it: the chats
-	 *  from their next start on; the tray, the window's own theme and ground, and the taskbar count
-	 *  at once.
+	 *  from their next start on; the tray, the window's own theme and ground, the taskbar count and
+	 *  the update of installed language servers (turned on) at once.
 	 */
 	settingsSet: (key: SettingKey, value: Value, options?: InvokeOptions) => typedError<null, IpcError>(__TAURI_INVOKE("settings_set", { key, value }, options)),
 	/**  The stored chats as side bar rows, archived ones only when asked. */
@@ -9645,6 +9645,12 @@ export type SettingKey =
  *  the language-server manager's (lsp_manager.rs).
  */
 "editor.formatOnSave" | 
+/**
+ *  "Update language servers automatically" (Settings › Editor and terminal): `true` (the
+ *  default) or `false`. The servers Monolith installed follow the catalog of each new version
+ *  of the app (lsp_manager.rs).
+ */
+"lsp.autoUpdate" | 
 /**
  *  "Wrap lines" (Settings › Editor, and the status line under every text): `false` (the
  *  default) or `true`. Every open text follows it at once.

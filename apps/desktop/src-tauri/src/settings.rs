@@ -66,6 +66,10 @@ setting_keys! {
     /// the user saves it and when the focus leaves it. The switches of the languages themselves are
     /// the language-server manager's (lsp_manager.rs).
     EditorFormatOnSave = "editor.formatOnSave",
+    /// "Update language servers automatically" (Settings › Editor and terminal): `true` (the
+    /// default) or `false`. The servers Monolith installed follow the catalog of each new version
+    /// of the app (lsp_manager.rs).
+    LspAutoUpdate = "lsp.autoUpdate",
     /// "Wrap lines" (Settings › Editor, and the status line under every text): `false` (the
     /// default) or `true`. Every open text follows it at once.
     EditorWrapLines = "editor.wrapLines",
@@ -159,6 +163,7 @@ impl SettingKey {
             SettingKey::ChatThinkingSummaries
             | SettingKey::ChatChecklist
             | SettingKey::EditorAutosave
+            | SettingKey::LspAutoUpdate
             | SettingKey::NotificationsNeedsYou
             | SettingKey::NotificationsLimitResets => Some(true),
             SettingKey::GitBackgroundFetch
@@ -193,6 +198,7 @@ impl SettingKey {
             | SettingKey::GitBackgroundFetch
             | SettingKey::EditorAutosave
             | SettingKey::EditorFormatOnSave
+            | SettingKey::LspAutoUpdate
             | SettingKey::EditorWrapLines
             | SettingKey::EditorShowSpaces
             | SettingKey::NotificationsNeedsYou

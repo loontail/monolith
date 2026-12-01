@@ -5,9 +5,10 @@
 //!
 //! - **One server per language** of a pinned [`catalog`]; its row in Settings installs it and
 //!   switches it on and off.
-//! - **A download only on the user's click**: everything that reaches the network, builds or
-//!   changes what runs takes a [`grant::UserClick`]. A new version of a server comes with
-//!   Monolith's own catalog; the app never asks for one.
+//! - **A new server only by the user's choice**: installing, switching, cancelling and removing
+//!   take a [`grant::UserClick`]. A new version of a server comes with Monolith's own catalog, and
+//!   the servers already installed follow it by themselves ([`Manager::update_installed`], which
+//!   the desktop runs at its start unless the user turned it off) or by the user's Update.
 //! - **Official sources only:** the catalog (and its lockfiles) name every URL; the fetcher
 //!   ([`net`]) allows only the entry's hosts, https only, redirects checked hop by hop, never an
 //!   Anthropic or OpenAI host. Go's server is built by the user's own Go from the module proxy,
@@ -49,7 +50,7 @@ use serde::Serialize;
 
 use crate::catalog::{Catalog, Launch, Platform, RuntimeNeed, Server, program_file};
 use crate::detect::{Files, Found, RealFiles, Via};
-use crate::grant::UserClick;
+use crate::grant::{AUTO_UPDATE, Asker, UserClick};
 use crate::install::{GoJob, InstallError, Phase, Plan, Progress};
 use crate::launch::{LaunchSource, ServerLaunch};
 use crate::state::{State, Switch};
@@ -212,6 +213,15 @@ fn missing(server: &Server, need: &RuntimeNeed) -> ManagerError {
 }
 
 type Jobs = Mutex<HashMap<String, Arc<AtomicBool>>>;
+
+/// What an install is for.
+#[derive(Clone, Copy)]
+enum Why<'a> {
+    /// The user's Install, Update or repair.
+    Click(&'a UserClick),
+    /// The update of a server Monolith installed, by itself.
+    Update,
+}
 
 /// An install that runs; over when dropped.
 struct Job<'a> {
@@ -466,7 +476,7 @@ impl Manager {
 
     fn run_install(
         &self,
-        click: &UserClick,
+        by: &dyn Asker,
         server: &Server,
         go: Option<GoJob>,
         cancel: &AtomicBool,
@@ -481,8 +491,8 @@ impl Manager {
             progress,
             caps: extract::Caps::default(),
         };
-        tracing::info!(command = click.command(), server = %server.id, version = %plan.version, "language servers: install");
-        let (_, record) = install::run(click, &ctx, server, self.platform.as_str(), &plan, go)?;
+        tracing::info!(by = by.label(), server = %server.id, version = %plan.version, "language servers: install");
+        let (_, record) = install::run(by, &ctx, server, self.platform.as_str(), &plan, go)?;
         lock(&self.verified).insert(format!("{}/{}", record.server, record.version));
         self.store.prune(&server.id);
         Ok(())
@@ -510,6 +520,17 @@ impl Manager {
         env: &[(String, String)],
         files: &dyn Files,
     ) -> Result<(), ManagerError> {
+        self.install_as(Why::Click(click), language, progress, env, files)
+    }
+
+    fn install_as(
+        &self,
+        why: Why<'_>,
+        language: &str,
+        progress: &(dyn Fn(Progress) + Sync),
+        env: &[(String, String)],
+        files: &dyn Files,
+    ) -> Result<(), ManagerError> {
         let server = self.server_of(language)?;
         if !server.available_on(self.platform) {
             return Err(ManagerError::NotAvailable(server.name.clone()));
@@ -517,6 +538,14 @@ impl Manager {
         let job = self.begin(&server.id)?;
         // An update or a repair keeps what the user said of the language.
         let first = self.latest(&server.id).is_none();
+        // Only the user's click puts a server on this computer that is not there.
+        if first && matches!(why, Why::Update) {
+            return Err(ManagerError::NotInstalled(server.name.clone()));
+        }
+        let by: &dyn Asker = match why {
+            Why::Click(click) => click,
+            Why::Update => &AUTO_UPDATE,
+        };
         let need = server.runtime.as_ref();
         let bring = need.filter(|n| n.id == "node" && !self.runtime_ready(n, env, files));
         if let Some(need) = need.filter(|n| n.id != "node" && !self.runtime_ready(n, env, files)) {
@@ -555,14 +584,14 @@ impl Manager {
         if let (Some(node), Some(need)) = (node, bring) {
             let _one = self.one_node(&job.cancel)?;
             if self.managed_node(&need.min).is_none() {
-                self.run_install(click, node, None, &job.cancel, &part(0))?;
+                self.run_install(by, node, None, &job.cancel, &part(0))?;
             }
         }
         if job.cancel.load(Ordering::Relaxed) {
             return Err(InstallError::Cancelled.into());
         }
         if !self.intact(server) {
-            self.run_install(click, server, go, &job.cancel, &part(before))?;
+            self.run_install(by, server, go, &job.cancel, &part(before))?;
         }
         if first {
             self.change(|s| {
@@ -585,6 +614,48 @@ impl Manager {
                 Err(TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(100)),
             }
         }
+    }
+
+    /// Brings every server Monolith installed to the catalog's version, where one of its languages
+    /// is on: the downloads and checks of Update, without a click. Never a first install, never a
+    /// server found on this PC, never a repair, and the switches stay as they are. Returns each
+    /// server it tried, by the language it went through, and how that went.
+    pub fn update_installed(&self, env: &[(String, String)]) -> Vec<(String, Result<(), ManagerError>)> {
+        self.update_installed_with(env, &*self.files)
+    }
+
+    #[doc(hidden)]
+    pub fn update_installed_with(
+        &self,
+        env: &[(String, String)],
+        files: &dyn Files,
+    ) -> Vec<(String, Result<(), ManagerError>)> {
+        self.updates_due()
+            .into_iter()
+            .map(|language| {
+                let done = self.install_as(Why::Update, &language, &|_| {}, env, files);
+                match &done {
+                    Ok(()) => tracing::info!(%language, "language servers: updated to the catalog's version"),
+                    Err(e) => {
+                        tracing::warn!(%language, code = e.code(), "language servers: the update did not finish");
+                    }
+                }
+                (language, done)
+            })
+            .collect()
+    }
+
+    /// What [`Manager::update_installed`] would update, one language per server: those Monolith
+    /// installed at another version than the catalog's, with a language that is on. Local only.
+    pub fn updates_due(&self) -> Vec<String> {
+        let state = lock(&self.state).clone();
+        self.catalog
+            .servers
+            .iter()
+            .filter(|s| s.available_on(self.platform))
+            .filter(|s| self.latest(&s.id).is_some_and(|(_, record)| record.version != s.version))
+            .filter_map(|s| s.languages.iter().find(|l| state.switch(l).on != Some(false)).cloned())
+            .collect()
     }
 
     /// Stops a running install of `language`'s server (its partial files are removed).

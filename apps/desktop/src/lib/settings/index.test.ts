@@ -52,6 +52,7 @@ describe('the index of Settings', () => {
       'show-spaces',
       'rust',
       'python',
+      'lsp-auto-update',
       'terminal-shell',
     ]);
     expect(rowsOf({}, 'editor')).toEqual([
@@ -59,6 +60,7 @@ describe('the index of Settings', () => {
       'format-on-save',
       'wrap-lines',
       'show-spaces',
+      'lsp-auto-update',
       'terminal-shell',
     ]);
   });

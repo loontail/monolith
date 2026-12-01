@@ -353,7 +353,7 @@ describe('Editor and terminal', () => {
     expect(lsp.language('svelte')?.on).toBe(true);
   });
 
-  it('Save automatically, Format on save, Wrap lines, Show spaces and the shell are settings', async () => {
+  it('Save automatically, Format on save, Wrap lines, Show spaces, the servers’ update and the shell are settings', async () => {
     await openEditor();
     const set = core.settingsSet;
     await click(row('autosave').querySelector('[role="switch"]') as HTMLElement);
@@ -371,6 +371,11 @@ describe('Editor and terminal', () => {
       expect(set).toHaveBeenCalledWith(key, true);
       expect(settings.get(key)).toBe(true);
     }
+    // The installed language servers update themselves unless the user turns it off.
+    const update = row('lsp-auto-update').querySelector('[role="switch"]') as HTMLElement;
+    expect(update.getAttribute('aria-checked')).toBe('true');
+    await click(update);
+    expect(set).toHaveBeenCalledWith('lsp.autoUpdate', false);
     await there('[data-setting-row="terminal-shell"] button');
     expect(row('terminal-shell').textContent).toContain('PowerShell 7');
     await click(row('terminal-shell').querySelector('button') as HTMLElement);
@@ -388,6 +393,7 @@ describe('Editor and terminal', () => {
     await settings.set('editor.formatOnSave', true);
     await settings.set('editor.wrapLines', false);
     await settings.set('editor.showSpaces', false);
+    await settings.set('lsp.autoUpdate', true);
     await settings.set('terminal.defaultShell', 'auto');
   });
 });
