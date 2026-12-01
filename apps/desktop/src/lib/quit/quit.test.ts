@@ -242,7 +242,7 @@ function flow(
         return () => held--;
       },
     },
-    failed: (reason) => failed.push(reason),
+    failed: (reason, update) => failed.push(update ? `restart: ${reason}` : reason),
   });
   let request = 0;
   return {
@@ -258,8 +258,9 @@ function flow(
     /** Nothing saves itself. */
     held: () => held > 0,
     ask: (sessions: BusySession[]) => asked?.({ request: ++request, sessions }),
-    /** As `ask`, and waits until the question is open (or the app ends). */
-    quit: (sessions: BusySession[]) => store.requested({ request: ++request, sessions }),
+    /** As `ask`, and waits until the question is open (or the app ends); `update`: a restart into it. */
+    quit: (sessions: BusySession[], update?: string) =>
+      store.requested({ request: ++request, sessions, update: update ?? null }),
   };
 }
 
@@ -476,6 +477,29 @@ describe('a quit', () => {
     await closed.quit([]);
     expect(closed.failed).toEqual(['no']);
     expect([closed.store.prompt, closed.held()]).toEqual([null, false]);
+  });
+
+  it('a restart into the app’s update asks the same question, and ends only on the click', async () => {
+    const f = flow();
+    await f.quit([busy('s1', 'turn')], '0.2.0');
+    expect(f.store.prompt?.update).toBe('0.2.0');
+    expect(f.said()).toEqual(['asking']);
+    await f.store.confirm();
+    expect(f.said()).toEqual(['asking', 'quit s1']);
+    // With nothing to lose it restarts at once, as a quiet quit ends.
+    const quiet = flow();
+    await quiet.quit([], '0.2.0');
+    expect(quiet.said()).toEqual(['quit']);
+    // A refused restart says it was the restart.
+    const refused = flow({ refuse: 'no' });
+    await refused.quit([], '0.2.0');
+    expect(refused.failed).toEqual(['restart: no']);
+    // The next plain quit is a quit.
+    const plain = flow();
+    await plain.quit([busy('s1', 'turn')], '0.2.0');
+    await plain.store.cancel();
+    await plain.quit([busy('s1', 'turn')]);
+    expect(plain.store.prompt?.update).toBeNull();
   });
 
   it('only the latest request opens the question, with its own chats', async () => {

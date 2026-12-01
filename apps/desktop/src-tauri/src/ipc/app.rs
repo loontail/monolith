@@ -13,10 +13,10 @@ use crate::settings::{self, SettingKey};
 use crate::store::{StoreHandle, StoreMode};
 use crate::{links, platform};
 
-pub fn app_info_for(state: &AppState, licenses: bool) -> AppInfo {
+pub fn app_info_for(state: &AppState, licenses: bool, updates: bool) -> AppInfo {
     AppInfo {
         name: "Monolith".to_string(),
-        version: env!("CARGO_PKG_VERSION").to_string(),
+        version: crate::VERSION.to_string(),
         debug: cfg!(debug_assertions),
         data_root: state.paths.root.to_string_lossy().into_owned(),
         storage: match state.store.mode() {
@@ -30,7 +30,7 @@ pub fn app_info_for(state: &AppState, licenses: bool) -> AppInfo {
             tauri_version: tauri::VERSION.to_string(),
             webview_version: tauri::webview_version().ok(),
         },
-        update_feed: crate::updates::has_feed(),
+        update_feed: updates,
         licenses,
     }
 }
@@ -40,7 +40,7 @@ pub fn app_info_for(state: &AppState, licenses: bool) -> AppInfo {
 #[specta::specta]
 pub async fn app_info(app: AppHandle, state: State<'_, AppState>) -> Result<AppInfo, IpcError> {
     let licenses = super::folders::licenses(&app).is_some();
-    Ok(app_info_for(&state, licenses))
+    Ok(app_info_for(&state, licenses, crate::updates::enabled(app.config())))
 }
 
 /// A setting as it is stored. Unset, a switch reads as its default ([`SettingKey::default_flag`])
@@ -165,7 +165,7 @@ mod tests {
             warnings: vec![AppWarning { code: WarningCode::SettingsNotSaved, detail: None }],
             made: Arc::default(),
         };
-        let info = app_info_for(&state, true);
+        let info = app_info_for(&state, true, false);
         assert_eq!(info.storage, StorageMode::Memory);
         assert_eq!(info.data_root, r"D:\dh");
         assert_eq!(info.warnings.len(), 1);
@@ -196,7 +196,7 @@ mod tests {
             warnings: vec![],
             made: Arc::default(),
         };
-        assert_eq!(Some(app_info_for(&state, false).name.as_str()), config.product_name.as_deref());
+        assert_eq!(Some(app_info_for(&state, false, false).name.as_str()), config.product_name.as_deref());
         let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         for file in ["tauri.conf.json", "tauri.bundle.conf.json", "../package.json", "../src/app.html"] {
             named(file, &std::fs::read_to_string(here.join(file)).unwrap());

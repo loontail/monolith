@@ -1,9 +1,9 @@
 // DEV ONLY. Settings in the dev mocks: the values, kept in memory for the page; the installed CLI and
-// the runtime status; and what About shows: the programs, the folders and the update check.
+// the runtime status; and what About shows: the programs and the folders (its update: updates.ts).
 
-import type { ProgramRow, SettingKey, UpdateInfo, Value } from '$lib/ipc/client';
+import type { ProgramRow, SettingKey, Value } from '$lib/ipc/client';
 import type { CliInfo, RuntimeWarning } from '$lib/runtime/types';
-import { ok, okData, wait, type MockArea } from './registry';
+import { ok, okData, type MockArea } from './registry';
 import type { MockWorld } from './world';
 
 /** What the runtime warns of with the flag `problems` (mocks/app.ts): names and paths only. */
@@ -159,9 +159,6 @@ export const settings: MockArea = {
     'about-old': 'Git is too old, GitHub CLI does not say its version',
     'about-unusable': 'Claude Code is new enough, but the launches cannot start it',
     'about-failed': 'the programs cannot be read',
-    'about-feed': 'a build that can ask for a newer version: there is none',
-    'about-update': 'a build that can ask for a newer version: there is one',
-    'about-offline': 'a build that can ask for a newer version: nobody answers',
     'about-folders': 'the folders cannot be opened',
     'about-problems': 'things are wrong with the app',
   },
@@ -180,6 +177,7 @@ export const settings: MockArea = {
       'notifications.finished': false,
       'notifications.limitResets': true,
       'window.keepInTray': true,
+      'updates.automatic': true,
       ...(world.flags.has('shell-gone') ? { 'terminal.defaultShell': 'gitBash' } : {}),
       ...(world.flags.has('font-gone') ? { 'ui.codeFont': 'firaCode' } : {}),
       // The reference's New chat: the last chat picked Medium on the account's default model.
@@ -191,12 +189,6 @@ export const settings: MockArea = {
       world.flags.has('about-folders')
         ? { status: 'error' as const, error: { kind: 'platform' as const, message: 'Access is denied.' } }
         : okData(null);
-    const update: UpdateInfo = {
-      current: '0.1.0',
-      latest: world.flags.has('about-update') ? '0.2.0' : '0.1.0',
-      newer: world.flags.has('about-update'),
-      page: 'https://monolith.example/download',
-    };
     return {
       settingsGet: async (key) => okData(values[key] ?? null),
       settingsGetAll: async () => okData({ ...values }),
@@ -209,10 +201,6 @@ export const settings: MockArea = {
         if (world.flags.has('settings-slow')) return new Promise(() => {});
         if (world.flags.has('about-failed')) return unavailable('the environment cannot be read');
         return okData(programs(world));
-      },
-      appUpdateCheck: async () => {
-        await wait(300);
-        return world.flags.has('about-offline') ? unavailable('the server took too long') : okData(update);
       },
       openDataFolder: opened,
       openLogsFolder: opened,

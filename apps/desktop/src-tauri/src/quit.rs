@@ -25,6 +25,10 @@
 //! is shown and a dialog of the system's own asks ([`ask_outside`]): the user's click decides there
 //! too, so a page that hangs can neither end work nor keep the app from ending.
 //!
+//! **Restart to update** ([`request_update`], updates.rs) is a quit like any other, with the
+//! version it starts: the same question, and a confirmed one ends the app the same way; the new
+//! version starts once it has ended ([`crate::updates::finish`]).
+//!
 //! An exit that is not the user's (an error, the system shutting down) writes nothing to any
 //! session: their stdin closes, then the job objects end what is left
 //! ([`crate::runtime::Runtime::shutdown_blocking`]).
@@ -87,6 +91,8 @@ pub struct QuitRequested {
     /// Which quit this is (the latest has the highest number).
     pub request: u32,
     pub sessions: Vec<BusySession>,
+    /// The quit restarts the app into this version of its update.
+    pub update: Option<String>,
 }
 
 /// What the UI answers to `quit-requested`.
@@ -125,6 +131,8 @@ pub struct Pending {
 struct Waiting {
     request: u32,
     waits: bool,
+    /// The version the quit restarts into.
+    update: Option<String>,
 }
 
 impl Pending {
@@ -132,11 +140,18 @@ impl Pending {
         self.latest.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn next(&self) -> u32 {
+    fn next(&self, update: Option<String>) -> u32 {
         let mut latest = self.lock();
         latest.request = latest.request.wrapping_add(1);
         latest.waits = true;
+        latest.update = update;
         latest.request
+    }
+
+    /// The version `request` restarts into, when it is the latest quit and one of an update.
+    fn update_of(&self, request: u32) -> Option<String> {
+        let latest = self.lock();
+        if latest.request == request { latest.update.clone() } else { None }
     }
 
     /// The page said something about `request`.
@@ -216,8 +231,9 @@ fn unasked(busy: &[BusySession], stop: &[SessionId]) -> bool {
 
 /// Asks about the chats that would lose work now: the window comes forward only when there is
 /// something to ask, so a quiet quit from the tray does not flash it, and the page has
-/// [`ANSWER_WITHIN`] to say something. `None` when the app is not up yet or is ending.
-fn ask(app: &AppHandle) -> Option<QuitRequested> {
+/// [`ANSWER_WITHIN`] to say something. `None` when the app is not up yet or is ending. `update`:
+/// the version the quit restarts into.
+fn ask(app: &AppHandle, update: Option<String>) -> Option<QuitRequested> {
     let (rt, attention, pending) =
         (app.try_state::<Arc<Runtime>>()?, app.try_state::<Arc<Attention>>()?, app.try_state::<Pending>()?);
     if rt.is_ending() {
@@ -226,25 +242,41 @@ fn ask(app: &AppHandle) -> Option<QuitRequested> {
     let sessions = busy_sessions(&rt);
     let unsaved = attention.facts().unsaved;
     let nothing = quiet(&sessions, unsaved);
-    let request = pending.next();
-    tracing::info!(request, busy = sessions.len(), unsaved, "quit requested");
+    let request = pending.next(update.clone());
+    tracing::info!(request, busy = sessions.len(), unsaved, update = update.is_some(), "quit requested");
     if !nothing {
         tray::bring_forward(app);
     }
-    let app = app.clone();
+    let late = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(ANSWER_WITHIN).await;
-        no_answer(&app, request, nothing);
+        no_answer(&late, request, nothing);
     });
-    Some(QuitRequested { request, sessions })
+    Some(QuitRequested { request, sessions, update })
+}
+
+fn emit(app: &AppHandle, quit: Option<QuitRequested>) {
+    if let Some(quit) = quit
+        && let Err(e) = quit.emit(app)
+    {
+        tracing::warn!(error = %e, "cannot ask about quitting");
+    }
 }
 
 /// The user wants to quit.
 pub fn request(app: &AppHandle) {
-    if let Some(quit) = ask(app)
-        && let Err(e) = quit.emit(app)
-    {
-        tracing::warn!(error = %e, "cannot ask about quitting");
+    emit(app, ask(app, None));
+}
+
+/// The user wants to restart into `version`, the update that is ready (updates.rs).
+pub fn request_update(app: &AppHandle, version: String) {
+    emit(app, ask(app, Some(version)));
+}
+
+/// The app ends now: for a restart into an update, the new version starts after it (updates.rs).
+fn ends(app: &AppHandle, update: Option<&str>) {
+    if let Some(version) = update {
+        crate::updates::confirm_restart(app, version);
     }
 }
 
@@ -258,14 +290,16 @@ fn no_answer(app: &AppHandle, request: u32, nothing_to_ask: bool) {
     if !pending.waits_for(request) || rt.is_ending() {
         return;
     }
+    let update = pending.update_of(request);
     if nothing_to_ask && quiet(&busy_sessions(&rt), attention.facts().unsaved) {
         tracing::warn!("no answer to the quit; nothing is busy and nothing is unsaved, so it goes on");
         leave(app, &rt);
+        ends(app, update.as_deref());
         app.exit(0);
         return;
     }
     tracing::warn!("no answer to the quit; asking outside the page");
-    ask_outside(app, NO_RESPONSE);
+    ask_outside(app, NO_RESPONSE, update);
 }
 
 /// The question when the page does not react.
@@ -279,13 +313,14 @@ const NO_PAGE: &str = "Monolith's window has stopped working. The chats go on, b
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn window_lost(app: &AppHandle) {
     if app.try_state::<Arc<Runtime>>().is_some_and(|rt| !rt.is_ending()) {
-        ask_outside(app, NO_PAGE);
+        ask_outside(app, NO_PAGE, None);
     }
 }
 
 /// The page cannot ask, so the system does, over the window; only the user's click there ends the
 /// app. Nothing is written to any chat then: this is an exit like any other, their input closes.
-fn ask_outside(app: &AppHandle, question: &'static str) {
+/// `update`: the version the quit restarts into.
+fn ask_outside(app: &AppHandle, question: &'static str, update: Option<String>) {
     /// One question at a time.
     static OPEN: AtomicBool = AtomicBool::new(false);
     if OPEN.swap(true, Ordering::AcqRel) {
@@ -303,6 +338,7 @@ fn ask_outside(app: &AppHandle, question: &'static str) {
                 if let Some(rt) = app.try_state::<Arc<Runtime>>() {
                     leave(&app, &rt);
                 }
+                ends(&app, update.as_deref());
                 hide(&app);
                 app.exit(0);
             }
@@ -352,6 +388,7 @@ pub async fn app_quit(
     request: u32,
     answer: QuitAnswer,
 ) -> Result<QuitOutcome, CommandError> {
+    let update = pending.update_of(request);
     pending.heard(request);
     let stop = match answer {
         QuitAnswer::Asking => return Ok(QuitOutcome::Noted),
@@ -371,7 +408,7 @@ pub async fn app_quit(
     if unasked(&busy, &stop) {
         tracing::info!("a chat works that was not asked about; asking again");
         rt.set_ending(false);
-        let again = ask(&app).unwrap_or(QuitRequested { request, sessions: busy });
+        let again = ask(&app, update.clone()).unwrap_or(QuitRequested { request, sessions: busy, update });
         return Ok(QuitOutcome::Ask { request: again.request, sessions: again.sessions });
     }
     leave(&app, &rt);
@@ -387,6 +424,7 @@ pub async fn app_quit(
     if killed > 0 {
         tracing::warn!(killed, "chats the job objects had to end on quit");
     }
+    ends(&app, update.as_deref());
     hide(&app);
     app.exit(0);
     Ok(QuitOutcome::Ends)
@@ -406,9 +444,10 @@ mod tests {
     fn the_event_and_the_answers_have_the_documented_shape() {
         assert_eq!(QuitRequested::NAME, "quit-requested");
         let card = BusySession { busy: vec![Busy::Card, Busy::Background], ..working("s1") };
-        let e = QuitRequested { request: 3, sessions: vec![card.clone()] };
+        let e = QuitRequested { request: 3, sessions: vec![card.clone()], update: None };
         let v = serde_json::to_value(&e).unwrap();
         assert_eq!(v["request"], 3);
+        assert_eq!(v["update"], serde_json::Value::Null);
         assert_eq!(v["sessions"][0]["sessionId"], "s1");
         assert_eq!(v["sessions"][0]["busy"], serde_json::json!(["card", "background"]));
         for (json, want) in [
@@ -535,16 +574,30 @@ mod tests {
     fn only_the_latest_request_waits_and_only_for_a_first_word() {
         let pending = Pending::default();
         assert!(!pending.waits_for(0), "nothing was asked");
-        let first = pending.next();
+        let first = pending.next(None);
         assert!(pending.waits_for(first));
-        let second = pending.next();
+        let second = pending.next(None);
         assert!(!pending.waits_for(first) && pending.waits_for(second));
         pending.heard(first);
         assert!(pending.waits_for(second), "a word about the one before");
         pending.heard(second);
         assert!(!pending.waits_for(second));
-        let third = pending.next();
+        let third = pending.next(None);
         assert!(third > second && pending.waits_for(third));
+    }
+
+    /// A restart into an update is the latest quit's: a quit after it (Quit in the tray) is a plain
+    /// one, and an answer to an older request restarts nothing.
+    #[test]
+    fn only_the_latest_quit_restarts_into_its_update() {
+        let pending = Pending::default();
+        let update = pending.next(Some("0.1.7".into()));
+        assert_eq!(pending.update_of(update).as_deref(), Some("0.1.7"));
+        pending.heard(update);
+        assert_eq!(pending.update_of(update).as_deref(), Some("0.1.7"), "heard, it is still that quit");
+        let plain = pending.next(None);
+        assert_eq!(pending.update_of(plain), None);
+        assert_eq!(pending.update_of(update), None, "an older request");
     }
 
     /// Hard constraint 4: the dialog outside the page ends the app like any other exit; it writes to

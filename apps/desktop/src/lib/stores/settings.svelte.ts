@@ -71,6 +71,7 @@ export interface SettingValues {
   'notifications.finished': boolean;
   'notifications.limitResets': boolean;
   'window.keepInTray': boolean;
+  'updates.automatic': boolean;
 }
 export type SettingValue<K extends SettingKey> = SettingValues[K];
 /** The settings whose value is a `V`. */
@@ -121,6 +122,7 @@ const SETTINGS: {
   'notifications.limitResets': { unset: true, read: flag },
   // The core sends the default of this build.
   'window.keepInTray': { unset: true, read: flag },
+  'updates.automatic': { unset: true, read: flag },
 };
 const KEYS = Object.keys(SETTINGS) as SettingKey[];
 

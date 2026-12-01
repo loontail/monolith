@@ -4,7 +4,19 @@
 
 import { untrack } from 'svelte';
 import { gitProfiles } from '$lib/git-profiles';
-import { accounts, app, attention, browser, cli, keymap, layout, limits, link, sessions } from '$lib/stores';
+import {
+  accounts,
+  app,
+  attention,
+  browser,
+  cli,
+  keymap,
+  layout,
+  limits,
+  link,
+  sessions,
+  updates,
+} from '$lib/stores';
 import { quitFlow } from '$lib/quit';
 import { drafts } from '$lib/workspace/files';
 
@@ -59,6 +71,8 @@ export async function start(): Promise<void> {
   void gitProfiles.ensure();
   // Notification clicks open their chat or card from now on.
   attention.listen();
+  // The app's update, as the core found it on its own.
+  void updates.load();
   // The chats may be read later, with "Try again": until then no card has a place.
   const cards = app.known.then(() => sessions.refreshCards(null));
   await readAccounts();

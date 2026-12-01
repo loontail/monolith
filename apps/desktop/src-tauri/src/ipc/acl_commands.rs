@@ -42,7 +42,9 @@ pub const APP_COMMANDS: &[&str] = &[
     "pick_folder",
     // ---- Programs and updates (programs.rs, updates.rs) ----
     "programs_status",
+    "app_update_state",
     "app_update_check",
+    "app_update_install",
     // ---- Runtime (runtime.rs) ----
     "cli_status",
     "runtime_status",

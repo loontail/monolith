@@ -95,6 +95,12 @@ const ROWS: readonly SettingsHit[] = [
   },
   { section: 'browser', row: 'browser-smartScreen', label: 'browser.settings.smart', words: 'microsoft' },
   { section: 'browser', row: 'browser-lists', label: 'browser.settings.lists', words: 'microsoft tracking' },
+  {
+    section: 'about',
+    row: 'updates-automatic',
+    label: 'settings.about.automatic',
+    words: 'updates version new',
+  },
   ...ABOUT_PROGRAMS.map((program): SettingsHit => ({
     section: 'about',
     row: `program-${program.id}`,

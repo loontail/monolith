@@ -224,7 +224,7 @@ impl std::fmt::Debug for Registries {
 impl Default for Registries {
     fn default() -> Registries {
         Registries {
-            fetcher: Fetcher::for_registries(env!("CARGO_PKG_VERSION")),
+            fetcher: Fetcher::for_registries(crate::VERSION),
             cache: Mutex::default(),
             asking: Mutex::default(),
         }

@@ -98,7 +98,7 @@ fn the_main_webview_reaches_every_app_command() {
     for cmd in APP_COMMANDS {
         assert_eq!(invoke(&main, cmd, APP_ORIGIN), Ok(json!("ran")), "{cmd}");
     }
-    assert_eq!(invoke(&main, "plugin:app|version", APP_ORIGIN), Ok(json!(env!("CARGO_PKG_VERSION"))));
+    assert_eq!(invoke(&main, "plugin:app|version", APP_ORIGIN), Ok(json!(crate::VERSION)));
 }
 
 /// The tray and its menu are the core's own (tray.rs): the `tray-icon` feature registers their
@@ -123,6 +123,31 @@ fn the_page_reaches_no_tray_and_no_menu_command() {
     ] {
         assert_refused(invoke(&main, cmd, APP_ORIGIN), cmd);
     }
+}
+
+/// The updater's own commands (check, download, install) are in no capability: the page reaches
+/// the update only through the app's commands (updates.rs), which install on a click and quit
+/// through the quit flow.
+#[test]
+fn the_page_reaches_no_updater_command() {
+    let app = mock_builder()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .invoke_handler(|invoke| {
+            invoke.resolver.resolve("ran");
+            true
+        })
+        .build(crate::context())
+        .unwrap();
+    let main = webview(&app, "main");
+    for cmd in [
+        "plugin:updater|check",
+        "plugin:updater|download",
+        "plugin:updater|install",
+        "plugin:updater|download_and_install",
+    ] {
+        assert_refused(invoke(&main, cmd, APP_ORIGIN), cmd);
+    }
+    assert_eq!(invoke(&main, "app_update_install", APP_ORIGIN), Ok(json!("ran")));
 }
 
 #[test]

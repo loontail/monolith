@@ -25,6 +25,13 @@ export const lifetime = area(['lifetime.', 'notify.', 'quit.'], {
   'notify.limitResetModel': '{account}: the {model} limit has reset',
 
   'quit.title': 'Quit Monolith?',
+  // The same question before a restart into the app's update.
+  'quit.update.title': 'Restart to update?',
+  'quit.update.stop': 'Stop and restart',
+  'quit.update.save': 'Save and restart',
+  'quit.update.saveStop': 'Save, stop and restart',
+  'quit.update.stopping': 'Restarting…',
+  'quit.update.failed': 'Monolith did not restart: {reason}',
   'quit.newChat': 'New chat',
   'quit.works': 'Works',
   'quit.needsYou': 'Needs you',

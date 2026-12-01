@@ -504,8 +504,9 @@ mod tests {
             "skills_admin::create(",
             "skills_admin::import(",
             "skills_admin::remove(",
-            // "Check for updates": the one request to a feed.
-            "updates.check(",
+            // The app's own update: its package only on the user's click (the feed's version is
+            // asked on its own, updates.rs).
+            "update.download(",
             "start_sign_in(&rt",
         ];
         let sources = production_sources();

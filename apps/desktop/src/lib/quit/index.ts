@@ -9,5 +9,6 @@ import { QuitStore } from './store.svelte';
 export const quitFlow = new QuitStore({
   rt: runtime,
   files,
-  failed: (reason) => notices.push('error', i18n.t('quit.failed', { reason })),
+  failed: (reason, update) =>
+    notices.push('error', i18n.t(update ? 'quit.update.failed' : 'quit.failed', { reason })),
 });

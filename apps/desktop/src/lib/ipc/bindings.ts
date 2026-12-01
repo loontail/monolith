@@ -133,12 +133,21 @@ export const commands = {
 	 *  nothing but `--version`.
 	 */
 	programsStatus: (options?: InvokeOptions) => typedError<ProgramRow_Serialize[], CommandError_Serialize>(__TAURI_INVOKE("programs_status", undefined, options)),
+	/**  What is known of the app's update now. */
+	appUpdateState: (options?: InvokeOptions) => typedError<UpdateState_Serialize, CommandError_Serialize>(__TAURI_INVOKE("app_update_state", undefined, options)),
 	/**
-	 *  Asks the build's feed for the newest version, the user's click on "Check for updates": one
-	 *  request. Refused before any request: `noFeed`, `devCdpActive`. Failed: `offline` (no answer, and
-	 *  why), `badFeed` (an answer that is not a feed's).
+	 *  "Check for updates" (Settings › About), on the user's click whatever `updates.automatic` says:
+	 *  one request to the feed. Refused: `noUpdates` (a build that does not ask: a debug build, or no
+	 *  key). Failed: `offline`, `badFeed`.
 	 */
-	appUpdateCheck: (options?: InvokeOptions) => typedError<UpdateInfo, CommandError_Serialize>(__TAURI_INVOKE("app_update_check", undefined, options)),
+	appUpdateCheck: (options?: InvokeOptions) => typedError<UpdateState_Serialize, CommandError_Serialize>(__TAURI_INVOKE("app_update_check", undefined, options)),
+	/**
+	 *  "Restart to update", the user's click on the notice: downloads and checks the update the last
+	 *  check found (on macOS also puts it in place), then quits as every quit does, asking about busy
+	 *  chats and unsaved files; the app starts again in the new version. Its progress and failure come
+	 *  as `update-changed`. Refused: `nothingToInstall`.
+	 */
+	appUpdateInstall: (options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("app_update_install", undefined, options)),
 	/**  The installed CLI: every candidate, the one launched, its version and the gate. */
 	cliStatus: (options?: InvokeOptions) => typedError<CliInfo_Serialize, CommandError_Serialize>(__TAURI_INVOKE("cli_status", undefined, options)),
 	/**  Bridge, pseudo console, running sessions and runtime warnings. */
@@ -1429,8 +1438,9 @@ export const events = {
 	limitsChanged: makeEvent<LimitsChanged, LimitsChanged>("limits-changed"),
 	openInbox: makeEvent<OpenInbox, OpenInbox>("open-inbox"),
 	policyChanged: makeEvent<PolicyChanged_Serialize, PolicyChanged_Deserialize>("policy-changed"),
-	quitRequested: makeEvent<QuitRequested, QuitRequested>("quit-requested"),
+	quitRequested: makeEvent<QuitRequested_Serialize, QuitRequested_Deserialize>("quit-requested"),
 	toolsChanged: makeEvent<ToolsChanged_Serialize, ToolsChanged_Deserialize>("tools-changed"),
+	updateChanged: makeEvent<UpdateChanged_Serialize, UpdateChanged_Deserialize>("update-changed"),
 };
 
 /* Constants */
@@ -1644,7 +1654,7 @@ export type AppInfo_Deserialize = {
 	storage: StorageMode,
 	warnings: AppWarning_Deserialize[],
 	build: BuildInfo_Deserialize,
-	/**  This build can ask for a newer version (updates.rs). */
+	/**  This build checks for updates: a release build with the updater's key (updates.rs). */
 	updateFeed: boolean,
 	/**  The licences of what ships with the app are beside it ([`folders::open_licenses`]). */
 	licenses: boolean,
@@ -1659,7 +1669,7 @@ export type AppInfo_Serialize = {
 	storage: StorageMode,
 	warnings: AppWarning_Serialize[],
 	build: BuildInfo_Serialize,
-	/**  This build can ask for a newer version (updates.rs). */
+	/**  This build checks for updates: a release build with the updater's key (updates.rs). */
 	updateFeed: boolean,
 	/**  The licences of what ships with the app are beside it ([`folders::open_licenses`]). */
 	licenses: boolean,
@@ -7989,10 +7999,30 @@ export type QuitOutcome =
  *  Emitted (event name `quit-requested`) when the user quits: the chats that would lose work.
  *  Answer with `app_quit` and the number.
  */
-export type QuitRequested = {
+export type QuitRequested = QuitRequested_Serialize | QuitRequested_Deserialize;
+
+/**
+ *  Emitted (event name `quit-requested`) when the user quits: the chats that would lose work.
+ *  Answer with `app_quit` and the number.
+ */
+export type QuitRequested_Deserialize = {
 	/**  Which quit this is (the latest has the highest number). */
 	request: number,
 	sessions: BusySession[],
+	/**  The quit restarts the app into this version of its update. */
+	update?: string | null,
+};
+
+/**
+ *  Emitted (event name `quit-requested`) when the user quits: the chats that would lose work.
+ *  Answer with `app_quit` and the number.
+ */
+export type QuitRequested_Serialize = {
+	/**  Which quit this is (the latest has the highest number). */
+	request: number,
+	sessions: BusySession[],
+	/**  The quit restarts the app into this version of its update. */
+	update: string | null,
 };
 
 /**  What a run of commits changed together (`DiffSource::Range` shows each file). */
@@ -9673,7 +9703,13 @@ export type SettingKey =
  *  a port of its own, [`dev_instance`]) or `false`. Closing the window hides it and the app goes
  *  on; Quit is in the tray menu and among Search's commands.
  */
-"window.keepInTray";
+"window.keepInTray" | 
+/**
+ *  "Check for updates automatically" (Settings › About): `true` (the default) or `false`. A
+ *  release build asks the release feed at its start and every few hours (updates.rs); "Check
+ *  for updates" asks on a click either way.
+ */
+"updates.automatic";
 
 /**  The pages of the system's own settings app that Monolith can open (fixed addresses). */
 export type SettingsPage = "notifications" | "startupApps";
@@ -10753,15 +10789,70 @@ export type UndoView = {
 	label: string,
 };
 
-/**  What the feed says is newest. */
-export type UpdateInfo = {
-	current: string,
-	latest: string,
-	/**  `latest` is newer than `current`. */
-	newer: boolean,
-	/**  Where it is downloaded from. */
-	page: string,
+/**
+ *  Emitted (event name `update-changed`) whenever [`UpdateState`] changes, the download's progress
+ *  at most every [`PROGRESS_EVERY`].
+ */
+export type UpdateChanged = UpdateChanged_Serialize | UpdateChanged_Deserialize;
+
+/**
+ *  Emitted (event name `update-changed`) whenever [`UpdateState`] changes, the download's progress
+ *  at most every [`PROGRESS_EVERY`].
+ */
+export type UpdateChanged_Deserialize = {
+	state: UpdateState_Deserialize,
 };
+
+/**
+ *  Emitted (event name `update-changed`) whenever [`UpdateState`] changes, the download's progress
+ *  at most every [`PROGRESS_EVERY`].
+ */
+export type UpdateChanged_Serialize = {
+	state: UpdateState_Serialize,
+};
+
+/**  Where the app's update is. The UI words a failure by `code`. */
+export type UpdateState = UpdateState_Serialize | UpdateState_Deserialize;
+
+/**  Where the app's update is. The UI words a failure by `code`. */
+export type UpdateState_Deserialize = 
+/**  No newer version is known. */
+{ kind: "none" } | 
+/**  A newer version is there; nothing of it was downloaded. */
+{ kind: "available"; version: string } | 
+/**  The user's click: its package comes. `total`: its size, when the server says it. */
+{ kind: "downloading"; version: string; received: number; total?: number | null } | 
+/**  Downloaded and checked (on macOS also in place): a restart starts it. */
+{ kind: "ready"; version: string } | 
+/**  The quit was confirmed: the app ends and starts the new version. */
+{ kind: "restarting"; version: string } | 
+/**
+ *  The download or the install failed; nothing changed. Codes: `offline`, `badFeed`,
+ *  `badSignature`, `readOnly` and `translocated` (macOS: where the app runs from),
+ *  `notAllowed` (the system's administrator question was declined), `previousKept` (the old
+ *  app could not be put back: `message` says where it is), `failed`.
+ */
+{ kind: "failed"; version: string; code: string; message: string };
+
+/**  Where the app's update is. The UI words a failure by `code`. */
+export type UpdateState_Serialize = 
+/**  No newer version is known. */
+{ kind: "none" } | 
+/**  A newer version is there; nothing of it was downloaded. */
+{ kind: "available"; version: string } | 
+/**  The user's click: its package comes. `total`: its size, when the server says it. */
+{ kind: "downloading"; version: string; received: number; total: number | null } | 
+/**  Downloaded and checked (on macOS also in place): a restart starts it. */
+{ kind: "ready"; version: string } | 
+/**  The quit was confirmed: the app ends and starts the new version. */
+{ kind: "restarting"; version: string } | 
+/**
+ *  The download or the install failed; nothing changed. Codes: `offline`, `badFeed`,
+ *  `badSignature`, `readOnly` and `translocated` (macOS: where the app runs from),
+ *  `notAllowed` (the system's administrator question was declined), `previousKept` (the old
+ *  app could not be put back: `message` says where it is), `failed`.
+ */
+{ kind: "failed"; version: string; code: string; message: string };
 
 export type Upstream = {
 	/**  `origin/main`. */

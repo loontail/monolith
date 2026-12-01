@@ -75,6 +75,10 @@ use monolith_core::ToolEnv as _;
 use crate::ipc::{AppState, AppWarning, WarningCode};
 use crate::store::{StoreHandle, StoreMode};
 
+/// The app's version: tauri.conf.json's, or the one a release build was given (build.rs). The
+/// updater compares the same one (Tauri's package info); `version_is_the_one_tauri_has`.
+pub(crate) const VERSION: &str = env!("MONOLITH_VERSION");
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // SAFETY: first statement of the process (main calls run directly); no other thread
@@ -120,7 +124,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     }
 
     tracing::info!(
-        version = env!("CARGO_PKG_VERSION"),
+        version = VERSION,
         debug = cfg!(debug_assertions),
         root = %paths.root.display(),
         "Monolith starting"
@@ -213,6 +217,9 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     let viewer_host = Arc::clone(&viewers);
 
     let limit_watch = Arc::clone(&runtime);
+    // The app's update: what a confirmed "Restart to update" starts once the app has ended.
+    let updates = Arc::new(updates::Updates::default());
+    let exit_updates = Arc::clone(&updates);
     let app = protocols(tauri::Builder::default(), Arc::clone(&workspace))
         .manage(state)
         .manage(viewers)
@@ -225,8 +232,10 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         .manage(Arc::clone(&lsp))
         // MCP registries: off until the user turns one on; a request is a click.
         .manage(Arc::new(registry::Registries::default()))
-        // "Check for updates": only where the build has a feed, only on a click.
-        .manage(Arc::new(updates::Updates::default()))
+        // The app's own updates (updates.rs): the plugin's commands are in no capability, the page
+        // reaches them through the app's own.
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updates)
         .manage(Arc::clone(&browser))
         .manage(Arc::new(notifications::Attention::default()))
         .manage(tray::TrayState::default())
@@ -261,6 +270,8 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
             limit_watch.account_events.connect(app.handle());
             accounts::AccountEvents::follow_facts(app.handle(), limit_watch.adapter.account_facts());
             limits::start(app.handle(), &limit_watch);
+            // A release build asks the release feed at its start and every few hours.
+            updates::start(app.handle());
             Ok(())
         })
         .build(context())
@@ -312,8 +323,12 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         _ => {}
     });
     tracing::info!(code, "Monolith exiting");
-    drop(log_guard);
+    // Another start may take this one's place now; the restart into an update is one (updates.rs).
     drop(instance);
+    match exit_updates.take_restart() {
+        Some(restart) => updates::finish(restart, log_guard),
+        None => drop(log_guard),
+    }
     Ok(code)
 }
 

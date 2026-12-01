@@ -234,7 +234,7 @@ impl GitIdentities {
             None => {
                 let user = git.user_config(&self.paths.git()).ok();
                 let proxy = user.as_ref().and_then(|c| c.protected("http.proxy")).filter(|p| !p.is_empty());
-                Arc::new(Client::new(env!("CARGO_PKG_VERSION"), proxy))
+                Arc::new(Client::new(crate::VERSION, proxy))
             }
         };
         *lock(&self.client) = Some(Arc::clone(&client));

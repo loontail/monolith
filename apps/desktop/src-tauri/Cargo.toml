@@ -16,6 +16,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build.workspace = true
+# The app's version from tauri.conf.json and the Tauri CLI's TAURI_CONFIG (build.rs).
+serde_json.workspace = true
 
 [dependencies]
 monolith-core = { workspace = true, features = ["specta"] }
@@ -35,6 +37,7 @@ tauri.workspace = true
 tauri-specta.workspace = true
 specta.workspace = true
 specta-typescript.workspace = true
+tauri-plugin-updater.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

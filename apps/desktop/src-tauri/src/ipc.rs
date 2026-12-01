@@ -129,7 +129,7 @@ pub struct AppInfo {
     pub storage: StorageMode,
     pub warnings: Vec<AppWarning>,
     pub build: BuildInfo,
-    /// This build can ask for a newer version (updates.rs).
+    /// This build checks for updates: a release build with the updater's key (updates.rs).
     pub update_feed: bool,
     /// The licences of what ships with the app are beside it ([`folders::open_licenses`]).
     pub licenses: bool,
@@ -215,7 +215,9 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             folders::pick_folder,
             // ---- Programs and updates (programs.rs, updates.rs) ----
             crate::programs::programs_status,
+            crate::updates::app_update_state,
             crate::updates::app_update_check,
+            crate::updates::app_update_install,
             // ---- Runtime (runtime.rs) ----
             crate::runtime::cli_status,
             crate::runtime::runtime_status,
@@ -552,7 +554,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::accounts::AccountChanged,
             crate::accounts::LimitsChanged,
             crate::tray::OpenInbox,
-            crate::settings_files::ToolsChanged
+            crate::settings_files::ToolsChanged,
+            crate::updates::UpdateChanged
         ])
         // The colours of the Git profiles' rings, in the order new profiles take them.
         .constant("RING_COLORS", monolith_core::git_profile::RING_COLORS)
@@ -726,6 +729,10 @@ mod tests {
             "autostartGet",
             "autostartSet",
             "appQuitRequest",
+            "appUpdateState",
+            "appUpdateCheck",
+            "appUpdateInstall",
+            "updateChanged",
             "limitReset",
             "openInbox",
             "gitRepos",

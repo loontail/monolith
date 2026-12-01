@@ -3,7 +3,8 @@
   // chats with their reason and the files with edits that no save holds. It opens only when there
   // is something to lose; a chat that merely waits for the next message is not listed. Nothing is
   // stopped or saved before the click; Cancel (Esc, a click outside) keeps everything running, also
-  // while the files are being saved, so a save that hangs holds nobody.
+  // while the files are being saved, so a save that hangs holds nobody. Before a restart into the
+  // app's update it is "Restart to update?", with the same lists.
   import { Button, CardList, Dialog, ItemRow, Tip, type MarkState } from '$lib/components/ui';
   import { Clock } from '$lib/components/ui/icons';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
@@ -29,11 +30,14 @@
   let asking = $derived(quitFlow.phase === 'asking');
   let ending = $derived(quitFlow.phase === 'stopping');
   let unsaved = $derived(quitFlow.unsaved);
+  /** A restart into the app's update asks the same, in its own words. */
+  let update = $derived(prompt?.update ?? null);
   let confirmLabel = $derived.by(() => {
     if (quitFlow.phase === 'saving') return t('quit.saving');
-    if (ending) return t('quit.stopping');
-    if (unsaved.length === 0) return t('quit.stop');
-    return prompt && prompt.sessions.length > 0 ? t('quit.saveStop') : t('quit.save');
+    if (ending) return t(update ? 'quit.update.stopping' : 'quit.stopping');
+    if (unsaved.length === 0) return t(update ? 'quit.update.stop' : 'quit.stop');
+    if (prompt && prompt.sessions.length > 0) return t(update ? 'quit.update.saveStop' : 'quit.saveStop');
+    return t(update ? 'quit.update.save' : 'quit.save');
   });
 
   function reason(s: BusySession): Reason {
@@ -62,7 +66,7 @@
 
 <Dialog
   open={prompt !== null}
-  title={t('quit.title')}
+  title={t(update ? 'quit.update.title' : 'quit.title')}
   size="sm"
   initialFocus="safe"
   busy={ending}
@@ -108,7 +112,7 @@
   {/if}
   {#if quitFlow.error}
     <p class="text-label text-error" role="alert">
-      {t('quit.failed', { reason: quitFlow.error })}
+      {t(update ? 'quit.update.failed' : 'quit.failed', { reason: quitFlow.error })}
     </p>
   {/if}
   {#snippet actions()}

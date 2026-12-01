@@ -38,7 +38,6 @@ export type Api = Pick<
   | 'profileOpenFolder'
   | 'pickFolder'
   | 'programsStatus'
-  | 'appUpdateCheck'
 >;
 
 let target: Api = commands;
@@ -78,7 +77,6 @@ export type {
   SettingKey,
   StorageMode,
   TrustSummary_Serialize as TrustSummary,
-  UpdateInfo,
   Value,
   WarningCode,
 } from './bindings';

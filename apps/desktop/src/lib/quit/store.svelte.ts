@@ -3,7 +3,7 @@
 // answer goes back at once and the app ends. Otherwise the dialog asks, and from then on nothing is
 // stopped, written or lost without the user's click in it: no file saves itself while it is open.
 // The core ends only the chats that were listed; when another one works by then, it answers with
-// the next question instead.
+// the next question instead. "Restart to update" asks the same question, worded for the restart.
 
 import { call } from '$lib/runtime';
 import type { Runtime } from '$lib/runtime/ports';
@@ -13,14 +13,16 @@ import type { FileDoc, FilesStore } from '$lib/workspace/store.svelte';
 export interface QuitDeps {
   readonly rt: () => Runtime;
   readonly files: Pick<FilesStore, 'unsafeDocs' | 'flushForQuit' | 'holdAutosave' | 'saved' | 'saveForQuit'>;
-  /** A quit that asked nothing did not work. */
-  failed(reason: string): void;
+  /** A quit that asked nothing did not work; `update`: it was the restart into an update. */
+  failed(reason: string, update: boolean): void;
 }
 
 /** The open question: the chats that would lose work, and the files with edits. */
 export interface QuitPrompt {
   readonly sessions: readonly BusySession[];
   readonly docs: readonly FileDoc[];
+  /** The quit restarts into this version of the app's update. */
+  readonly update: string | null;
 }
 
 export class QuitStore {
@@ -33,6 +35,8 @@ export class QuitStore {
   error = $state<string | null>(null);
   /** The core's number of the quit that is under way. */
   #request = 0;
+  /** The version the quit under way restarts into. */
+  #update: string | null = null;
   /** Counts what starts and ends a question: whatever waited for the one before is void. */
   #turn = 0;
   /** Lets files save themselves again. */
@@ -60,9 +64,11 @@ export class QuitStore {
   }
 
   /** The user wants to quit; `sessions` would lose work. */
-  async requested({ request, sessions }: QuitRequested): Promise<void> {
+  async requested(quit: QuitRequested): Promise<void> {
+    const { request, sessions } = quit;
     if (this.phase === 'stopping') return;
     this.#request = request;
+    this.#update = quit.update ?? null;
     // The question is on screen and its files are being saved on the user's click.
     if (this.phase === 'saving') {
       await this.#say({ kind: 'asking' });
@@ -80,7 +86,7 @@ export class QuitStore {
     }
     this.notSaved = false;
     this.error = null;
-    this.prompt = { sessions, docs };
+    this.prompt = { sessions, docs, update: this.#update };
     this.#release ??= this.#deps.files.holdAutosave();
     void this.#settled(turn);
     await this.#say({ kind: 'asking' });
@@ -172,6 +178,6 @@ export class QuitStore {
       return;
     }
     this.error = result.error.message;
-    if (!this.prompt) this.#deps.failed(result.error.message);
+    if (!this.prompt) this.#deps.failed(result.error.message, this.#update !== null);
   }
 }

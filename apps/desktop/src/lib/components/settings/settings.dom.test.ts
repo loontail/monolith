@@ -14,7 +14,19 @@ import { accountFacts, hitText, projectFacts, settingsIndex } from '$lib/setting
 import type { SettingsSection } from '$lib/settings/sections';
 import { runtime } from '$lib/runtime';
 import { settingRows } from '$lib/search/all';
-import { accounts, app, cli, keymap, links, notices, settings, ui, windowOptions } from '$lib/stores';
+import {
+  accounts,
+  app,
+  cli,
+  keymap,
+  links,
+  notices,
+  settings,
+  ui,
+  updates,
+  windowOptions,
+} from '$lib/stores';
+import { updatesPort, useUpdatesPort, type UpdatesPort } from '$lib/updates/port';
 import { shellPort, useShellPort, type ShellsView } from '$lib/terminal/shells';
 import { $, all, cleanup, click, focused, press, settle, show } from '../ui/dom';
 import Broken, { broken } from './fixtures/Broken.svelte';
@@ -36,7 +48,7 @@ const page = async (id: SettingsSection, rowId?: string) => {
 };
 
 /** The mocks' core, each call of it seen. */
-const core = {} as { [K in 'settingsSet' | 'programsStatus' | 'appUpdateCheck']: Mock<Api[K]> };
+const core = {} as { [K in 'settingsSet' | 'programsStatus']: Mock<Api[K]> };
 const CALLS = [
   'appInfo',
   'settingsGet',
@@ -45,7 +57,6 @@ const CALLS = [
   'listSessions',
   'projectsList',
   'programsStatus',
-  'appUpdateCheck',
   'openDataFolder',
   'openLogsFolder',
   'openLicenses',
@@ -667,57 +678,107 @@ describe('Keyboard', () => {
 });
 
 describe('About', () => {
+  /** The update's port, each call of it seen; the mocks' answer unless a test gives its own. */
+  let port: { [K in 'check' | 'install']: Mock<UpdatesPort[K]> };
+  let mocked: UpdatesPort;
+  beforeEach(() => {
+    mocked = updatesPort();
+    port = { check: vi.fn(mocked.check), install: vi.fn(mocked.install) };
+    useUpdatesPort({ ...mocked, ...port });
+    updates.state = { kind: 'none' };
+    updates.newest = false;
+    updates.checkFailed = null;
+  });
+  afterEach(() => useUpdatesPort(mocked));
+
+  /** A build that checks for updates (a release build with the updater's key). */
+  const checking = async (run: () => Promise<void>) => {
+    const info = app.info;
+    app.info = info && { ...info, updateFeed: true };
+    try {
+      await run();
+    } finally {
+      app.info = info;
+    }
+  };
+
   it('reads the programs each time it opens, and asks for no update without a click', async () => {
     const read = core.programsStatus;
-    const asked = core.appUpdateCheck;
     await page('about');
     await there('[data-program="ok"]');
     expect(row('program-claude').textContent).toContain('2.1.330');
     expect(row('program-glab').textContent).toContain('How to install');
-    // A build without a feed has no button.
+    // A build that does not check has no button, and its switch says why it does nothing.
     expect(all('[data-about-head] button')).toHaveLength(0);
+    expect(row('updates-automatic').textContent).toContain('This build does not check for updates');
+    expect(row('updates-automatic').querySelector('[role="switch"]')?.getAttribute('aria-checked')).toBe(
+      'false',
+    );
     await click($('[data-section="general"]'));
     await click($('[data-section="about"]'));
     await settle();
     expect(read).toHaveBeenCalledTimes(2);
-    expect(asked).not.toHaveBeenCalled();
+    expect(port.check).not.toHaveBeenCalled();
   });
 
-  it('with a feed, one click asks once', async () => {
-    const info = app.info;
-    app.info = info && { ...info, updateFeed: true };
-    try {
-      const asked = core.appUpdateCheck.mockResolvedValueOnce({
-        status: 'ok',
-        data: { current: '0.1.0', latest: '0.2.0', newer: true, page: 'https://example.org/get' },
-      });
+  it('in a build that checks, one click asks once, and a newer version is Restart to update', async () => {
+    await checking(async () => {
+      port.check.mockResolvedValueOnce({ status: 'ok', data: { kind: 'available', version: '0.2.0' } });
+      port.install.mockResolvedValueOnce({ status: 'ok', data: null });
       await page('about');
-      expect(asked).not.toHaveBeenCalled();
+      expect(port.check).not.toHaveBeenCalled();
+      // The automatic checks are on unless the user turned them off.
+      const knob = row('updates-automatic').querySelector('[role="switch"]') as HTMLElement;
+      expect(knob.getAttribute('aria-checked')).toBe('true');
       await click($('[data-about-head] button'));
-      expect(asked).toHaveBeenCalledTimes(1);
+      expect(port.check).toHaveBeenCalledTimes(1);
       expect($('[data-about-head]').textContent).toContain('0.2.0 is available');
-      expect($('[data-about-head] button').textContent).toContain('Open the download page');
-      // The button that was pressed gave way: the one in its place has the focus.
-      expect(focused()).toBe('Open the download page');
-    } finally {
-      app.info = info;
-    }
+      // The button that was pressed is the restart now, with the focus still on it.
+      expect($('[data-about-head] button').textContent).toContain('Restart to update');
+      expect(focused()).toBe('Restart to update');
+      expect(port.install).not.toHaveBeenCalled();
+      await click($('[data-about-head] button'));
+      expect(port.install).toHaveBeenCalledTimes(1);
+      await click(knob);
+      expect(core.settingsSet).toHaveBeenCalledWith('updates.automatic', false);
+      await click(knob);
+    });
+  });
+
+  it('says what became of the update, and a failure in words', async () => {
+    await checking(async () => {
+      await page('about');
+      updates.state = { kind: 'downloading', version: '0.2.0', received: 4_500_000, total: 10_000_000 };
+      await settle();
+      expect($('[data-update]').textContent?.trim()).toBe('Downloading 0.2.0 · 45 %');
+      expect(all('[data-about-head] button')).toHaveLength(0);
+      updates.state = { kind: 'failed', version: '0.2.0', code: 'readOnly', message: 'x' };
+      await settle();
+      expect($('[data-update]').dataset.update).toBe('failed');
+      expect($('[data-update]').textContent).toContain('Drag it to Applications');
+      // Where it runs from keeps it from being replaced: trying again would change nothing.
+      expect($('[data-about-head] button').textContent).toContain('Check for updates');
+      updates.state = {
+        kind: 'failed',
+        version: '0.2.0',
+        code: 'offline',
+        message: 'the connection was reset',
+      };
+      await settle();
+      expect($('[data-update]').textContent).toContain(
+        'It could not be downloaded: the connection was reset',
+      );
+      expect($('[data-about-head] button').textContent).toContain('Try again');
+    });
   });
 
   it('says it is not affiliated whatever the check found (hard constraint 6)', async () => {
-    const info = app.info;
-    app.info = info && { ...info, updateFeed: true };
     const notice = 'Not affiliated with the AI providers it works with';
-    try {
-      core.appUpdateCheck
-        .mockResolvedValueOnce({
-          status: 'ok',
-          data: { current: '0.1.0', latest: '0.1.0', newer: false, page: 'https://example.org/get' },
-        })
-        .mockResolvedValueOnce({
-          status: 'error',
-          error: { kind: 'unavailable', code: 'offline', message: 'the server took too long' },
-        });
+    await checking(async () => {
+      port.check.mockResolvedValueOnce({ status: 'ok', data: { kind: 'none' } }).mockResolvedValueOnce({
+        status: 'error',
+        error: { kind: 'unavailable', code: 'offline', message: 'the server took too long' },
+      });
       await page('about');
       expect($('[data-about-notice]').textContent).toBe(notice);
       await click($('[data-about-head] button'));
@@ -728,9 +789,7 @@ describe('About', () => {
       await click($('[data-about-head] button'));
       expect($('[data-update]').textContent?.trim()).toBe('No answer: the server took too long');
       expect($('[data-about-head]').textContent).toContain(notice);
-    } finally {
-      app.info = info;
-    }
+    });
   });
 
   const claude = (over: Partial<ProgramRow>): ProgramRow => ({

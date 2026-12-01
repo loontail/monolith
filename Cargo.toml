@@ -38,6 +38,10 @@ tauri-build = { version = "=2.7.6", features = [] }
 tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
 specta = { version = "=2.0.0-rc.28", features = ["derive", "serde_json"] }
 specta-typescript = "=0.0.15"
+# The app's own updates (updates.rs): the release feed, minisign-checked packages, the NSIS
+# installer or the app bundle swapped in place. Exact pin on the line that wants tauri 2.12; TLS
+# over the OS stack (SChannel, Security.framework) as the other clients; no Tauri v1 zip packages.
+tauri-plugin-updater = { version = "=2.14.1", default-features = false, features = ["native-tls", "system-proxy"] }
 
 # Core libraries
 serde = { version = "1.0.229", features = ["derive"] }
