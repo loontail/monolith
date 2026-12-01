@@ -128,6 +128,26 @@ export function assertBatchSafeArguments(args) {
 export const isBatchFile = (file) => windows() && BATCH.includes(extname(file).toLowerCase());
 
 /**
+ * One argument as CommandLineToArgvW and the C runtime read it back: as it is without a space,
+ * tab or quote, else in quotes, each quote escaped and the backslashes before a quote or before
+ * the closing quote doubled. A program a .cmd hands `"C:\dir\\"` to gets C:\dir\ back.
+ */
+export function quoteWindowsArgument(arg) {
+  if (arg.length > 0 && !/[\s"]/.test(arg)) return arg;
+  let out = '"';
+  let backslashes = 0;
+  for (const ch of arg) {
+    if (ch === '\\') {
+      backslashes += 1;
+      continue;
+    }
+    out += ch === '"' ? `${'\\'.repeat(2 * backslashes + 1)}"` : `${'\\'.repeat(backslashes)}${ch}`;
+    backslashes = 0;
+  }
+  return `${out}${'\\'.repeat(2 * backslashes)}"`;
+}
+
+/**
  * What spawn gets for `file` with `args`: the file itself, or on Windows cmd.exe for a
  * .cmd/.bat target (Node refuses to start those directly), with a command line built here from
  * arguments checked by assertBatchSafeArguments.
@@ -135,8 +155,7 @@ export const isBatchFile = (file) => windows() && BATCH.includes(extname(file).t
 export function spawnPlan(file, args) {
   if (!isBatchFile(file)) return { file, args, options: {} };
   assertBatchSafeArguments(args);
-  const quote = (a) => (a === '' || /\s/.test(a) ? `"${a}"` : a);
-  const line = [`"${file}"`, ...args.map(quote)].join(' ');
+  const line = [`"${file}"`, ...args.map(quoteWindowsArgument)].join(' ');
   return { file: system32('cmd.exe'), args: ['/d', '/s', '/c', `"${line}"`], options: { windowsVerbatimArguments: true } };
 }
 

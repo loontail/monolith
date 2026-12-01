@@ -22,6 +22,7 @@ import {
   appendPath,
   assertBatchSafeArguments,
   pathEntries,
+  quoteWindowsArgument,
   resolveCommandOnPath,
   runCaptured,
   spawnPlan,
@@ -99,6 +100,21 @@ test('arguments cmd.exe would misread are refused for batch targets', () => {
   }
   const plan = spawnPlan('/usr/bin/env', ['a b']);
   assert.deepEqual(plan, { file: '/usr/bin/env', args: ['a b'], options: {} });
+});
+
+test('Windows arguments are quoted as the C runtime reads them back', () => {
+  const cases = [
+    ['plain', 'plain'],
+    ['C:\\no\\space\\', 'C:\\no\\space\\'],
+    ['', '""'],
+    ['a b', '"a b"'],
+    ['C:\\some dir\\', '"C:\\some dir\\\\"'],
+    ['C:\\some dir\\\\', '"C:\\some dir\\\\\\\\"'],
+    ['a\\b c', '"a\\b c"'],
+    ['say "hi"', '"say \\"hi\\""'],
+    ['x\\"y', '"x\\\\\\"y"'],
+  ];
+  for (const [arg, quoted] of cases) assert.equal(quoteWindowsArgument(arg), quoted, arg);
 });
 
 test('a child gets exactly the environment it is given', { skip: windows }, () => {
