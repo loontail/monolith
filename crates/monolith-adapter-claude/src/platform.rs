@@ -1,7 +1,7 @@
 //! Windows helpers: the protected DACL of Monolith's data folders, the
 //! `CREATE_UNICODE_ENVIRONMENT` block and argument quoting, and a file opened as itself (no link followed, one name only).
 //!
-//! The DACL rule (ported from scripts/lib/MonolithDev.psm1 Initialize-ProtectedDirectory):
+//! The DACL rule (the dev scripts apply it too: scripts/lib/windows.mjs ensureProtectedDacl):
 //! exactly two allow entries, the current user's SID and SYSTEM, each with full control,
 //! inherited by subfolders and files, and the DACL protected (no inheritance from the
 //! parent). Files created below such a folder inherit both entries.

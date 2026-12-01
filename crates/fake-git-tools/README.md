@@ -32,7 +32,7 @@ Everything is kept in one JSON file, named by `FAKE_GIT_TOOLS_STORE`; without it
 
 Knobs for tests (the environment of the run; a development run reads `answer` from the store): `FAKE_GCM_ANSWER`, `FAKE_GCM_WAIT_MS` (how long the user takes), `FAKE_GCM_BROWSER=<file>` (a browser that outlives the sign-in writes `<file>.started` at once and the file a moment later), `FAKE_GCM_QUIET_FAIL=1` (a look that asks nobody fails as a renewal over the network would), `FAKE_GH_LOGIN`, `FAKE_GLAB_LOGIN`, `FAKE_CLI_WAIT_MS`, `FAKE_GH_PLAIN_TEXT=1`, `FAKE_SSH_DENY=1`, `FAKE_SSH_PASSPHRASE` (the key of `-i` wants it), `FAKE_ASKPASS_ANSWER`, `FAKE_ASKPASS_LOG`.
 
-The development app uses them with `MONOLITH_DEV_GIT_TOOLS=target\debug` through `scripts/clean-env.ps1` (debug builds only). Its git then reads no settings of the user's either (the global ones are `<MONOLITH_HOME>\dev-gitconfig`, the home folder of its SSH tools `<MONOLITH_HOME>\dev-home`), and it asks the hosts through `fake-git-host`.
+The development app uses them with `MONOLITH_DEV_GIT_TOOLS=target/debug` through `node scripts/clean-env.mjs` (debug builds only). Its git then reads no settings of the user's either (the global ones are `<MONOLITH_HOME>\dev-gitconfig`, the home folder of its SSH tools `<MONOLITH_HOME>\dev-home`), and it asks the hosts through `fake-git-host`.
 
 ```powershell
 cargo build -p fake-git-tools

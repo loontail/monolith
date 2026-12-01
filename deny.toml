@@ -1,4 +1,4 @@
-# cargo-deny 0.22 policy, run by scripts/check.ps1 as `cargo deny check`.
+# cargo-deny 0.22 policy, run by scripts/check.mjs as `cargo deny check`.
 # scripts/check-npm-licenses.mjs reads [licenses].allow from this file, so the npm
 # production dependencies are held to the same allow list.
 

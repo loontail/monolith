@@ -36,7 +36,7 @@ const DEV_CLI_OVERRIDE: &str = "MONOLITH_DEV_CLAUDE_EXE";
 #[cfg(debug_assertions)]
 const DEV_ELICITATION_HOOK: &str = "MONOLITH_DEV_ELICITATION_HOOK";
 /// Debug builds only: the prefix of fake-claude's knobs (crates/fake-claude), passed on to
-/// sessions only with the fake-claude override (`scripts\clean-env.ps1` sets them).
+/// sessions only with the fake-claude override (`scripts/clean-env.mjs` sets them).
 #[cfg(any(debug_assertions, test))]
 const DEV_FAKE_KNOB_PREFIX: &str = "FAKE_CLAUDE_";
 
@@ -253,7 +253,7 @@ impl Runtime {
                 config.exe_override = Some(exe);
                 config.min_exe_bytes = 0;
                 // Sessions take the user's default block, not this process's environment, so
-                // fake-claude's knobs (passed by scripts\clean-env.ps1 next to the override)
+                // fake-claude's knobs (passed by scripts/clean-env.mjs next to the override)
                 // are added to a snapshot of it; the user's own FAKE_CLAUDE_* names are dropped
                 // (env::build keeps the first of two equal names).
                 let own = std::env::vars_os().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?)));
@@ -271,7 +271,7 @@ impl Runtime {
                     }
                 }
             } else {
-                // Only the workspace-built fake-claude (scripts/clean-env.ps1 checks the
+                // Only the workspace-built fake-claude (scripts/clean-env.mjs checks the
                 // same); never a way to script a real CLI.
                 warn(&mut warnings, "devCliOverrideRefused", Some(exe.display().to_string()));
             }
@@ -453,7 +453,7 @@ fn has_fake_knob_prefix(name: &str) -> bool {
 }
 
 /// fake-claude's knobs among `vars`, in order: names `FAKE_CLAUDE_[A-Z0-9_]+` (any case,
-/// as `scripts\clean-env.ps1` accepts them). Other names, empty ones and names with `=`
+/// as `scripts/clean-env.mjs` accepts them). Other names, empty ones and names with `=`
 /// are skipped.
 #[cfg(any(debug_assertions, test))]
 fn fake_cli_knobs(vars: impl IntoIterator<Item = (String, String)>) -> Vec<(String, String)> {

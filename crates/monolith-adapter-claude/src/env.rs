@@ -1,5 +1,5 @@
 //! The spawn environment of every `claude` Monolith starts (docs/constraints.md Appendix B;
-//! ported from scripts/lib/MonolithDev.psm1).
+//! the dev scripts apply the same rules: scripts/lib/dev-env.mjs).
 //!
 //! 1. Base: the user's default environment block ([`user_default_environment`]), never
 //!    this process's environment. [`build`] itself never reads the process environment:

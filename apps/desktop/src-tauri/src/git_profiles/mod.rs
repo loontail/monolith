@@ -159,7 +159,7 @@ pub fn tell(app: &AppHandle, rt: &Arc<Runtime>, view: &Arc<GitView>) {
     }));
 }
 
-/// Debug builds started through scripts/clean-env.ps1 with `MONOLITH_DEV_GIT_TOOLS`.
+/// Debug builds started through scripts/clean-env.mjs with `MONOLITH_DEV_GIT_TOOLS`.
 fn stand_ins() -> Option<PathBuf> {
     if cfg!(test) || !cfg!(debug_assertions) {
         return None;

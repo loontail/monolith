@@ -46,7 +46,7 @@ You need Windows 10 or 11 (x64), Rust stable with the MSVC toolchain (`rust-tool
 pnpm install
 pnpm dev     # the app in development mode
 pnpm build   # a release build and its installer
-pnpm check   # the gate (scripts\check.ps1): format, lint, tests, licences, secret scans
+pnpm check   # the gate (scripts/check.mjs): format, lint, tests, licences, secret scans
 ```
 
 A map of the code is in [docs/code-map.md](docs/code-map.md), and the rules Monolith keeps toward the CLI and your accounts are in [docs/constraints.md](docs/constraints.md).
