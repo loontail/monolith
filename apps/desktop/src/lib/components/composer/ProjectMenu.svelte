@@ -208,6 +208,7 @@
     {#snippet child({ props })}
       <Tip text={cut.value ? label : ''}>
         {#snippet children({ props: tip })}
+          <!-- In the head of New chat's card, 9 px into its 14: 4 round. -->
           <Button
             {...props}
             {...tip}
@@ -215,6 +216,7 @@
             size="sm"
             icon={squared ? undefined : Branch}
             chevron
+            corner="xs"
             class="shrink"
             aria-label={projectsShown
               ? t('home.project.chip', { project: label })

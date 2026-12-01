@@ -58,7 +58,7 @@ const DIALOG = {
   },
 };
 const PICKER = {
-  "identity-chip": { h: 26, radius: 8 },
+  "identity-chip": { h: 26, radius: 3 },
   "the ring of the chip": {
     at: '[data-measure="identity-chip"] [data-identity]',
     w: 20,

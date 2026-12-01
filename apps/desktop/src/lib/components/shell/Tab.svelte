@@ -73,12 +73,13 @@
       aria-label={name}
       aria-keyshortcuts={closable ? 'Delete' : undefined}
       class={cn(
-        'group/tab relative flex h-[30px] max-w-[200px] min-w-[84px] items-center gap-2 self-center rounded-sm pl-2 font-medium whitespace-nowrap focus-inset select-none',
+        'group/tab relative flex h-[30px] max-w-[200px] min-w-[84px] items-center gap-2 self-center rounded-md pl-2 font-medium whitespace-nowrap focus-inset select-none',
         active ? 'bg-selected text-fg' : 'text-muted hover:bg-hover hover:text-fg',
         // The document on screen keeps its width. The head gives way too, a quarter as readily as the
         // row of documents, so a narrow window still shows a good part of the chat's title.
         head ? 'shrink-[0.25]' : active ? 'shrink-0' : 'shrink',
         // The close mark ends 5 px before the tab's edge; without one the name ends 11 px before it.
+        // Its square stands 5 px into the tab's 8: 3 round (TabClose).
         closable ? 'pr-[5px]' : 'pr-[11px]',
       )}
       data-measure={head ? 'tab-head' : 'tab'}

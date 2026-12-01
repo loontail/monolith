@@ -422,11 +422,13 @@
 {#snippet row()}
   <FilePick accept={ACCEPT} multiple onpick={(picked) => void attach(picked)}>
     {#snippet children({ open })}
+      <!-- In the card of New chat it stands 9 px into the card's 14: 4 round. -->
       <IconButton
         size="sm"
         label={t('composer.attach')}
         icon={Paperclip}
         {disabled}
+        corner={head ? 'xs' : undefined}
         tip="top"
         onclick={open}
         data-attach

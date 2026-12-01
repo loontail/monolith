@@ -44,7 +44,7 @@ const BAR = {
 };
 const IDENTITY = { 'browser-identity': { h: 30, radius: 8 } };
 const SITE_BUTTON = {
-  'the site button': { at: '[data-browser-site]', w: 26, h: 24, radius: 6 },
+  'the site button': { at: '[data-browser-site]', w: 26, h: 24, radius: 4 },
 };
 const LIST = {
   'browser-list': { w: 855, radius: 13 },

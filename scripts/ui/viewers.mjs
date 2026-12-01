@@ -11,12 +11,12 @@
 
 import { findInChat, mock, pause, same } from './lib.mjs';
 
-/** The floating bar of a viewer (DS: radius 12, 40 high, padding 0 6). */
+/** The floating bar of a viewer (radius 13 as a popover's, 40 high, padding 0 6). */
 const BAR = {
   'the viewer bar': {
     at: '[data-file-preview] [data-viewer-bar]',
     h: 40,
-    radius: 12,
+    radius: 13,
     pad: '0px 6px',
   },
 };

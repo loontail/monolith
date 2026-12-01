@@ -98,6 +98,7 @@
       </g>
     {/each}
   </svg>
+  <!-- The buttons stand 3 px into the box's 8: 4 round, never more than the 5 that leaves. -->
   <div class="pointer-events-auto flex gap-0.5 rounded-md border border-line-strong surface-card p-0.5">
     <IconButton
       size="sm"
@@ -105,11 +106,13 @@
       label={t('model3d.fit')}
       keys={['Home']}
       {disabled}
+      corner="xs"
       onclick={onfit}
       data-model-fit
     />
     <IconButton
       size="sm"
+      corner="xs"
       icon={RotateCcw}
       label={t('model3d.turnUp', { axis: up.toUpperCase() })}
       {disabled}

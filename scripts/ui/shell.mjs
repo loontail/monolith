@@ -46,8 +46,8 @@ const TITLE = {
   'title-terminal': { w: 30, h: 30, radius: 6 },
   'window-control': { w: 46, h: 44 },
   // Every tab, the head and the documents alike: a pill of 84 to 200 px (`tabs-heads`).
-  tab: { h: 30, radius: 6 },
-  'tab-head': { h: 30, radius: 6 },
+  tab: { h: 30, radius: 8 },
+  'tab-head': { h: 30, radius: 8 },
   'tab-plus': { w: 37, h: 30, radius: 6 },
 };
 const WINDOW = { ...TITLE, ...SIDE_BAR };
