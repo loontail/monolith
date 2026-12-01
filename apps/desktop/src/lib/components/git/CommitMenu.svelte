@@ -8,16 +8,13 @@
     Cherry,
     Copy,
     ExternalLink,
-    FilePen,
     FolderPlus,
     GitBranchPlus,
     GitCommitHorizontal,
     Hash,
-    ListChecks,
     Locate,
     RotateCcw,
     Tag,
-    Trash2,
     User,
   } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
@@ -113,18 +110,13 @@
   <ContextMenu.Sub>
     <ContextMenu.SubTrigger icon={Locate}>{moves}</ContextMenu.SubTrigger>
     <ContextMenu.SubContent label={moves}>
-      <ContextMenu.Item icon={ListChecks} detail={t('git.menu.moveSoftHint')} onselect={() => move('soft')}>
+      <ContextMenu.Item detail={t('git.menu.moveSoftHint')} onselect={() => move('soft')}>
         {t('git.menu.moveSoft')}
       </ContextMenu.Item>
-      <ContextMenu.Item icon={FilePen} detail={t('git.menu.moveMixedHint')} onselect={() => move('mixed')}>
+      <ContextMenu.Item detail={t('git.menu.moveMixedHint')} onselect={() => move('mixed')}>
         {t('git.menu.moveMixed')}
       </ContextMenu.Item>
-      <ContextMenu.Item
-        icon={Trash2}
-        danger
-        detail={t('git.menu.moveHardHint')}
-        onselect={() => move('hard')}
-      >
+      <ContextMenu.Item danger detail={t('git.menu.moveHardHint')} onselect={() => move('hard')}>
         {t('git.menu.moveHard')}
       </ContextMenu.Item>
     </ContextMenu.SubContent>
