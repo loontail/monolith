@@ -11,7 +11,7 @@ import { extendTailwindMerge, type ClassNameValue, type ConfigExtension } from '
 export const twMergeExtension = {
   extend: {
     theme: {
-      text: ['caption', 'label', 'row', 'title', 'dialog', 'page', 'hero', 'code'],
+      text: ['caption', 'label', 'row', 'title', 'dialog', 'page', 'hero', 'display', 'code'],
       shadow: ['pop', 'window'],
     },
     classGroups: {

@@ -32,7 +32,7 @@
           'border-line-strong text-error over:bg-error-soft down:veil-pressed aria-expanded:bg-error-soft [--spinner-head:var(--error-text)]',
         /** The answer of a dialog that loses something: red words on a soft red ground. */
         softDanger:
-          'bg-error-soft text-error over:veil-hover down:veil-pressed disabled:bg-disabled-fill data-why:bg-disabled-fill [--spinner-head:var(--error-text)]',
+          'bg-error-soft text-error over:veil-hover down:veil-pressed disabled:disabled-fill data-why:disabled-fill [--spinner-head:var(--error-text)]',
         /** A ghost in red: a quiet Stop beside a view's title (the Agents panel). */
         ghostDanger: 'text-error over:bg-hover down:veil-pressed [--spinner-head:var(--error-text)]',
         link: 'h-auto border-0 px-0 leading-normal font-normal text-fg underline-offset-3 over:underline',

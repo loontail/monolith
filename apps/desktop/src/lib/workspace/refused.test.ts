@@ -133,7 +133,7 @@ describe('a project folder that is not a workspace root', () => {
     expect(tabText()).toContain(i18n.t('git.state.lookingIn', { path: '' }).trim());
     resolve(repoList({ repos: [] }));
     await waiting;
-    expect(tabText()).toContain(i18n.t('git.state.none'));
+    expect(tabText()).toContain(i18n.t('git.create.title', { project: '' }).trim());
     expect(tabText()).toContain(i18n.t('git.state.create'));
     await listed(() => refused('platform', 'no such folder'));
     expect(tabText()).toContain(i18n.t('git.state.unreadable'));
