@@ -330,7 +330,7 @@ export const scenes = {
     // A status stands after its title, in one column before the accounts.
     const after = await page.locator(`${side} [data-chat-row][data-chat-mark]`).evaluateAll((all) =>
       all.map((row) => {
-        const title = row.querySelector('[data-chat-title]')?.getBoundingClientRect();
+        const title = row.querySelector('[data-tile-title]')?.getBoundingClientRect();
         const mark = row.querySelector('[data-mark]')?.getBoundingClientRect();
         const account = row.querySelector('[data-account-avatar]')?.getBoundingClientRect();
         return title && mark && account && title.right <= mark.left && mark.right <= account.left

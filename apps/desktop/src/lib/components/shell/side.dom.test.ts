@@ -430,7 +430,7 @@ describe('a tile’s menu', () => {
     show(SideBar, {});
     await settle();
     /** What a tile draws, in its order. */
-    const PARTS = { title: '[data-chat-title]', mark: '[data-mark]', account: '[data-account-avatar]' };
+    const PARTS = { title: '[data-tile-title]', mark: '[data-mark]', account: '[data-account-avatar]' };
     const parts = (id: string) =>
       [...$(`[data-chat-row="${id}"]`).querySelectorAll(Object.values(PARTS).join(', '))].map(
         (el) => Object.entries(PARTS).find(([, selector]) => el.matches(selector))?.[0],
@@ -438,7 +438,7 @@ describe('a tile’s menu', () => {
     // Nothing before the title: no room kept for a status the tile has not.
     expect(parts('w')).toEqual(['title', 'mark', 'account']);
     expect(parts('a')).toEqual(['title', 'account']);
-    expect($('[data-chat-row="a"] [data-chat-title]').previousElementSibling).toBeNull();
+    expect($('[data-chat-row="a"] [data-tile-title]').previousElementSibling).toBeNull();
     // Under the pointer ⋯ takes the status's place; the status is still read out.
     const tile = $('[data-chat-tile="w"]');
     tile.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));

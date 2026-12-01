@@ -177,7 +177,7 @@
       {:else}
         <span
           class={cn('min-w-0 flex-1 truncate', strong && 'font-medium text-fg', archived && 'text-faint')}
-          data-chat-title
+          data-tile-title
         >
           {title}
         </span>
