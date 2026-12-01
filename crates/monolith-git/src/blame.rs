@@ -412,7 +412,14 @@ mod tests {
             })
             .unwrap();
         assert_eq!((commits, lines), (streamed.commits.clone(), streamed.lines.clone()));
-        assert_eq!(streamed, b);
+        // The same as the blame before, but for the time of the lines not committed: git's "now",
+        // which is another second when the two reads straddle one.
+        let timeless = |b: &Blame| {
+            let mut b = b.clone();
+            b.commits.iter_mut().filter(|c| c.uncommitted).for_each(|c| c.at = 0);
+            b
+        };
+        assert_eq!(timeless(&streamed), timeless(&b));
         // Of a commit: without the work tree's line.
         assert_eq!(git.blame(&c, "two file.txt", Some(&second)).unwrap().lines.len(), 3);
         // Untracked, not in that commit, refused names.
