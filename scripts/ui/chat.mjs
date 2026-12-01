@@ -1,6 +1,7 @@
-// Scenes of the chat: the transcript as a journal of messages (thoughts, answers, a window per
-// call shown whole on its "Show all"), the lines a turn ends with, the dock's queue, a long turn and
-// its frames, a view that keeps what is read in place; and the chat's menu, forks and states.
+// Scenes of the chat: the transcript as turns, each a line of its work over its answer (folded,
+// opened with its thoughts and steps on their line, a step opened in place and shown whole, at work,
+// with a step that failed), the lines a turn ends with, the dock's queue, a long turn
+// and its frames, a view that keeps what is read in place; and the chat's menu, forks and states.
 
 import {
   checked,
@@ -11,6 +12,8 @@ import {
   mock,
   chatMenuItem,
   openChatMenu,
+  openStep,
+  openWork,
   pause,
   ref,
   renameChat,
@@ -59,6 +62,39 @@ const thoughtCount = (page) =>
     return { line, tokens: n ? Number(n[1].replaceAll(',', '')) : 0 };
   });
 const said = ({ p95, max, frames }) => `rAF p95 ${p95.toFixed(1)} ms, longest ${max.toFixed(1)} ms (${frames} frames)`;
+
+/** What an element says, its parts apart by one space. */
+const words = (locator) => locator.evaluate((el) => el.innerText.replace(/\s+/gu, ' ').trim());
+
+/** A scene in Black and in Fog (`-light`). */
+const both = (name, flags, run) => ({
+  [name]: mock(flags, run),
+  [`${name}-light`]: mock(`${flags},theme:light`, run),
+});
+
+/**
+ * Throws unless the line of the opened work runs unbroken from the first sign to the last: each
+ * row's part of it ends where the next row's begins, through the signs' middle.
+ */
+const lineRuns = (page) =>
+  page.evaluate((log) => {
+    const rows = [...document.querySelectorAll(`${log} [data-on-line]`)];
+    if (rows.length < 2) throw new Error(`${rows.length} rows on the line`);
+    const signs = rows.map((r) => r.querySelector('[data-step-sign]').getBoundingClientRect());
+    const parts = rows.flatMap((r) => [...r.querySelectorAll(':scope > [data-line]')].map((l) => l.getBoundingClientRect()));
+    const middle = signs[0].left + signs[0].width / 2;
+    for (const p of parts)
+      if (Math.abs(p.left + p.width / 2 - middle) > 1) throw new Error(`a part of the line stands at ${p.left}, the signs at ${middle}`);
+    // Between two signs the line leaves no gap but the 3 px around each sign.
+    for (let i = 1; i < signs.length; i++) {
+      const from = signs[i - 1].bottom + 3;
+      const to = signs[i].top - 3;
+      const covered = parts
+        .filter((p) => p.bottom > from - 0.5 && p.top < to + 0.5)
+        .reduce((n, p) => n + Math.min(p.bottom, to) - Math.max(p.top, from), 0);
+      if (to - from - covered > 1.5) throw new Error(`the line breaks between sign ${i} and ${i + 1}`);
+    }
+  }, LOG);
 
 // ---- The reference ----
 
@@ -136,54 +172,97 @@ export const scenes = {
   ...ref('moved', { flags: 'moved', sizes: TRANSCRIPT }),
   ...ref('changes', { sizes: TRANSCRIPT }),
 
-  // A window shown whole: an edit's change, a command's output.
+  // A step opened in place and shown whole: an edit's change, a command's output.
   'chat-work-open': mock('ref,open:done', async (page) => {
     await pause(page, 700);
+    await openWork(page);
     await showWhole(page, 'edit', 'session.rs');
     await pause(page, 400);
   }),
   'chat-work-command': mock('ref,open:done', async (page) => {
     await pause(page, 700);
+    await openWork(page);
     await showWhole(page, 'bash');
     await pause(page, 400);
     await scrollChat(page, 1);
   }),
-  // The journal of a turn: a message per event, in order. Its end, then its middle with the pointer
-  // on an answer (Copy and Fork show under it), a thought in words with its time and estimate, the
-  // same in Fog. Running, the test run's window with its spinner, bar and clock.
-  'chat-worklog': mock('ref,worklog,open:done', async (page) => {
+  // A turn's work as one line over its answer, "Worked 1m 34s · 6,000 tokens", every turn of the
+  // chat folded.
+  ...both('chat-worklog', 'ref,worklog,open:done', async (page) => {
     await pause(page, 900);
     await scrollChat(page, 1);
+    const line = page.locator(`${LOG} [data-work-line]`).last();
+    same('the last turn’s line', await words(line), 'Worked 1m 34s · 6,000 tokens');
+    same('the last turn’s line is folded', await line.getAttribute('aria-expanded'), 'false');
   }),
-  'chat-worklog-open': mock('ref,worklog,open:done', async (page) => {
+  // Opened, the turn's work in order on its line: thoughts in words with their time and estimate,
+  // two reads, the agent with its Open, the edit with its change opened in place, the test run with
+  // the end of its output; the line from the first sign to the last.
+  ...both('chat-worklog-open', 'ref,worklog,open:done', async (page) => {
     await pause(page, 900);
-    const answer = await findInChat(page, page.locator(`${LOG} [data-answer-message]`, { hasText: 'every caller' }));
-    await answer.hover();
+    await scrollChat(page, 1);
+    await page.locator(`${LOG} [data-work-line]`).last().click();
+    await pause(page, 300);
+    await openStep(page, 'edit', 'session.rs');
+    await openStep(page, 'bash', 'cargo test');
+    const steps = await page
+      .locator(`${LOG} [data-step]`)
+      .evaluateAll((els) => els.map((el) => el.getAttribute('data-step')));
+    same('the steps on the line', steps, ['read', 'read', 'agent', 'edit', 'bash']);
+    same('the thoughts on the line', await page.locator(`${LOG} [data-thought]`).count(), 3);
+    await lineRuns(page);
+    await page.locator(`${LOG} [data-work-line]`).last().evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await page.mouse.move(0, 0);
     await pause(page, 400);
-    const shown = await answer.locator('[data-message-actions]').evaluate((el) => getComputedStyle(el).opacity);
-    if (shown !== '1') throw new Error(`Copy and Fork do not show under the pointer (opacity ${shown})`);
   }),
+  // A thought on the line says its time and the CLI's estimate under it.
   'chat-worklog-thought': mock('ref,worklog,open:done', async (page) => {
     await pause(page, 900);
+    await scrollChat(page, 1);
+    await page.locator(`${LOG} [data-work-line]`).last().click();
+    await pause(page, 300);
     const thought = await findInChat(page, page.locator(`${LOG} [data-thought="done"]`).first());
-    await thought.scrollIntoViewIfNeeded();
     await page.mouse.move(0, 0);
     await pause(page, 300);
     const meta = (await thought.locator('[data-message-meta]').textContent())?.trim() ?? '';
     if (!/^\d+s · ≈[\d,]+ tokens$/u.test(meta)) throw new Error(`the thought says "${meta}"`);
   }),
-  'chat-worklog-open-light': mock('ref,worklog,theme:light,open:done', async (page) => {
-    await pause(page, 900);
-    await scrollChat(page, 0.6);
-  }),
-  'chat-worklog-live': mock('ref,worklog,worklog-live,open:done', async (page) => {
-    await pause(page, 1200);
+  // While the turn runs its work is open and grows: "Working" with the turn's clock and tokens on
+  // its line, the test run last with its spinner, its clock and Run in background.
+  ...both('chat-worklog-live', 'ref,worklog,worklog-live,open:done', async (page) => {
+    await pause(page, 2600);
     await scrollChat(page, 1);
     await page.mouse.move(0, 0);
     await pause(page, 300);
-    const running = page.locator(`${LOG} [data-tool-window="terminal"][data-mark="working"]`).last();
-    const clock = await running.locator('[data-window-time]').textContent();
-    if (!/^\d+:\d\d$/u.test(clock ?? '')) throw new Error(`the running window says no time (${clock})`);
+    const line = page.locator(`${LOG} [data-work="live"]`).last();
+    if (!/^Working \d+:\d\d · [\d,]+ tokens$/u.test(await words(line)))
+      throw new Error(`the running line says "${await words(line)}"`);
+    same('the running line is open', await line.locator('[data-work-line]').getAttribute('aria-expanded'), 'true');
+    const running = page.locator(`${LOG} [data-step="bash"][data-mark="working"]`).last();
+    const clock = await running.locator('[data-step-time]').textContent();
+    if (!/^\s*\d+:\d\d\s*$/u.test(clock ?? '')) throw new Error(`the running step says no time (${clock})`);
+    await running.locator('[data-run-in-background]').waitFor({ timeout: 5_000 });
+  }),
+  // Something failed: the folded line says so in red; opened, the step is red with its exit code.
+  ...both('chat-worklog-failed', 'ref,worklog,worklog-failed,open:done', async (page) => {
+    await pause(page, 900);
+    await scrollChat(page, 1);
+    const line = page.locator(`${LOG} [data-work-line]`).last();
+    same('the line', await words(line), 'Worked 1m 34s · 6,000 tokens · 1 failed');
+  }),
+  ...both('chat-worklog-failed-open', 'ref,worklog,worklog-failed,open:done', async (page) => {
+    await pause(page, 900);
+    await scrollChat(page, 1);
+    await page.locator(`${LOG} [data-work-line]`).last().click();
+    await pause(page, 300);
+    const failed = page.locator(`${LOG} [data-step="bash"][data-mark="failed"]`);
+    same('the failed step', await failed.count(), 1);
+    await failed.locator('[data-step-toggle]').click();
+    await pause(page, 200);
+    same('its exit code', (await failed.locator('[data-exit]').textContent())?.trim(), 'exit 101');
+    await failed.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await page.mouse.move(0, 0);
+    await pause(page, 300);
   }),
   // A thought that streams says its time and the CLI's estimate under it, both growing.
   'chat-live-thinking': checked('chat-live-thinking', 'demo,thinking,open:m1', async (page) => {
@@ -195,17 +274,16 @@ export const scenes = {
     if (!/^\d+:\d\d · ≈[\d,]+ tokens$/u.test(after.line)) throw new Error(`the thought says "${after.line}"`);
     if (!(after.tokens > before.tokens)) throw new Error(`the count did not grow: ${before.tokens}, ${after.tokens}`);
   }),
-  // A command that runs: its window counts its own time; no live line says it again.
+  // A command that runs: its step on the open line counts its own time.
   'chat-live-tool': checked('chat-live-tool', 'demo,live-tool,open:m1', async (page) => {
-    const running = page.locator(`${LOG} [data-tool-window="terminal"][data-mark="working"]`, { hasText: 'cargo test' });
+    const running = page.locator(`${LOG} [data-step="bash"][data-mark="working"]`, { hasText: 'cargo test' });
     await running.waitFor({ timeout: 15_000 });
     await pause(page, 600);
-    const clock = running.locator('[data-window-time]');
+    const clock = running.locator('[data-step-time]');
     const before = await clock.textContent();
     await pause(page, 1_500);
     const after = await clock.textContent();
-    if (before === after) throw new Error(`the window's clock stood at ${after}`);
-    same('a live line beside the window', await page.locator(`${LOG} [data-live="call"]`).count(), 0);
+    if (before === after) throw new Error(`the step's clock stood at ${after}`);
   }),
   // Copy stands under the chat's last answer, with nothing pointed at.
   'chat-foot': mock('ref,open:done', async (page) => {
@@ -230,10 +308,10 @@ export const scenes = {
     same('the tooltip', (await page.locator('[role="tooltip"][data-state="open"]').textContent())?.trim(), 'Copied');
     same('the clipboard', (await page.evaluate(() => navigator.clipboard.readText())).length > 0, true);
   }),
-  // An agent's window opens the Agents panel on it.
+  // An agent's Open on its step opens the Agents panel on it.
   'chat-agents-line': mock('ref,open:working', async (page) => {
     await pause(page, 700);
-    await page.locator('[data-window-agent]').last().click();
+    await page.locator('[data-step-agent]').last().click();
     await pause(page, 600);
     if ((await page.locator('[data-panel="agents"]').count()) === 0)
       throw new Error('the Agents panel did not open');
@@ -274,17 +352,16 @@ export const scenes = {
   // The dock: a message in the queue.
   'chat-queue': mock('ref,chat-queue,open:working', (page) => pause(page, 700)),
 
-  // A turn of 2,000 calls is 2,000 windows; one shown whole takes no long frame, and the frames while
-  // it scrolls are told.
+  // A turn of 2,000 calls is one line; opened, 2,000 steps on it take no long frame, and the frames
+  // while it scrolls are told.
   'chat-long': mock('ref,chat-long,open:done', async (page) => {
     await pause(page, 900);
+    await scrollChat(page, 1);
+    const line = page.locator(`${LOG} [data-work-line][aria-expanded="false"]`).last();
+    const longest = await longestFrame(page, () => line.click());
+    console.log(`ui-snapshot: a line of 2,000 steps opened, longest frame ${longest.toFixed(1)} ms`);
+    if (longest > 50) throw new Error(`opening a line of 2,000 steps took a frame of ${longest.toFixed(1)} ms`);
     await scrollChat(page, 0);
-    const more = page.locator(`${LOG} [data-window-more][aria-expanded="false"]`).first();
-    if ((await more.count()) > 0) {
-      const longest = await longestFrame(page, () => more.click());
-      console.log(`ui-snapshot: a window of 2,000 shown whole, longest frame ${longest.toFixed(1)} ms`);
-      if (longest > 50) throw new Error(`showing a window whole took a frame of ${longest.toFixed(1)} ms`);
-    }
     // No frame over 16 ms while it scrolls, down from the top.
     const scroller = page.getByRole('log', { name: 'Conversation' });
     for (const [how, by, steps] of SPEEDS)
@@ -367,6 +444,9 @@ export const scenes = {
   'chat-scroll': mock('ref,chat-long,open:done', async (page, { resize }) => {
     await resize(1440, 600);
     await pause(page, 900);
+    // The turn of 2,000 steps opened: a conversation many screens long.
+    await page.locator(`${LOG} [data-work-line][aria-expanded="false"]`).last().click();
+    await pause(page, 600);
     const log = page.locator(LOG);
     const box = await log.boundingBox();
     if (!box) throw new Error('no conversation');
@@ -405,7 +485,7 @@ export const scenes = {
     at = await moved('Home', at);
     await page.keyboard.press('End');
     at = await moved('End', at);
-    // The answer, then the message of its turn, 2,000 windows above it.
+    // The answer, then the message of its turn over the line of its 2,000 steps.
     const focused = () =>
       page.evaluate(() => {
         const el = document.activeElement;
@@ -441,13 +521,25 @@ export const scenes = {
     await page.keyboard.press('Escape');
     await pause(page, 300);
   }),
-  // A window shown whole keeps what is read where it is.
+  // A line of work opened keeps what is read where it is, and so does a step opened on it.
   'chat-open-holds': mock('ref,chat-long,open:done', async (page) => {
     await pause(page, 900);
-    await scrollChat(page, 0.3);
-    const more = page.locator(`${LOG} [data-window-more][aria-expanded="false"]`).first();
+    await scrollChat(page, 1);
+    await page.locator(`${LOG} [data-work-line][aria-expanded="false"]`).last().click();
+    await pause(page, 400);
+    await scrollChat(page, 0.5);
+    // A step in the middle of the view.
+    const toggle = await page.evaluate((log) => {
+      const view = document.querySelector(log)?.getBoundingClientRect();
+      const all = [...document.querySelectorAll(`${log} [data-step-toggle][aria-expanded="false"]`)];
+      return all.findIndex((el) => {
+        const box = el.getBoundingClientRect();
+        return view !== undefined && box.top > view.top + view.height / 3 && box.bottom < view.bottom;
+      });
+    }, LOG);
+    if (toggle < 0) throw new Error('no step to open in view');
     await expectStill(page, async () => {
-      if ((await more.count()) > 0) await more.click();
+      await page.locator(`${LOG} [data-step-toggle][aria-expanded="false"]`).nth(toggle).click();
       await pause(page, 400);
     });
   }),

@@ -1,6 +1,6 @@
 // The sign a step of work stands on its line with: one per kind of step, the same that names the
 // concept elsewhere (a server, a skill, an agent). A step that failed or was denied, or that runs or
-// waits, shows its state there instead (StepRow).
+// waits, shows its state there instead (CallStep).
 
 import type { Component } from 'svelte';
 import type { Step } from '$lib/chat/steps';
@@ -10,7 +10,6 @@ import {
   Bell,
   Booklet,
   Bot,
-  Brain,
   FileText,
   FilePen,
   FilePlus,
@@ -52,16 +51,12 @@ const BY_KIND: Readonly<Partial<Record<ToolKind, Component>>> = {
 
 export function stepIcon(step: Step): Component {
   switch (step.kind) {
-    case 'thought':
-      return Brain;
     case 'page':
       return Globe;
     case 'agent':
       return Bot;
     case 'denial':
       return ShieldX;
-    case 'group':
-      return step.group === 'explore' ? Search : FilePen;
     case 'call':
       // Stopping a background task runs no command of its own.
       if (step.item.toolKind === 'bash' && step.item.name === 'TaskStop') return Stop;

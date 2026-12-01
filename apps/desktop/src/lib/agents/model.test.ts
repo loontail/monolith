@@ -598,9 +598,9 @@ describe('what an agent does now', () => {
 describe('the feed', () => {
   /** What an agent's thinking, text and calls make of its feed, as `[kind, key]`. */
   const kinds = (feed: ReturnType<typeof agentFeed>) =>
-    feed.entries.map((e) => [e.kind === 'window' ? e.step.kind : e.kind, e.key]);
+    feed.entries.map((e) => [e.kind === 'step' ? e.step.kind : e.kind, e.key]);
 
-  it('is its thoughts, calls, agents and texts oldest first, a message each', async () => {
+  it('is its thoughts, calls, agents and texts oldest first, each on its line', async () => {
     const { session, emit } = await opened();
     emit([
       ev('taskStarted', { taskId: 'a5c2', toolUseId: 'task1', kind: 'agent', background: true }),
@@ -625,7 +625,7 @@ describe('the feed', () => {
     ]);
     const node = agentsView(session).find('a5c2') as AgentNode;
     const feed = agentFeed(node.item?.children ?? [], node.report);
-    // Each call is its own window.
+    // Each call is a step of its own.
     expect(kinds(feed)).toEqual([
       ['thought', 'th:m1:0'],
       ['call', 's1'],
@@ -663,7 +663,7 @@ describe('the feed', () => {
     expect(feedRuns(feed.entries)).toBe(false);
   });
 
-  it('knows the text that is its report: its newest message', () => {
+  it('knows the text that is its report: its newest, its answer, off the line', () => {
     const read = new ToolItem('r', 'Read', 'read', {}, 'call', null, 2);
     const said = (key: string, text: string) => {
       const item = new TextItem(key, 'call', 3);
@@ -677,10 +677,14 @@ describe('the feed', () => {
     expect(kinds(feed)).toEqual([
       ['text', 't1'],
       ['call', 'r'],
-      ['text', 't2'],
     ]);
-    // Another report is its own: the last text stays.
-    expect(agentFeed([read, said('t3', 'Done.')], 'Something else').answer).toBeNull();
+    // Another report is its own: the last text stays on the line.
+    const other = agentFeed([read, said('t3', 'Done.')], 'Something else');
+    expect(other.answer).toBeNull();
+    expect(kinds(other)).toEqual([
+      ['call', 'r'],
+      ['text', 't3'],
+    ]);
   });
 });
 

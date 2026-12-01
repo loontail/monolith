@@ -272,19 +272,32 @@ export const scrollChat = async (page, fraction) => {
     await pause(page, 250);
   }
 };
-/** A call's window by its kind (`read`, `edit`, `bash`, `agent`, …), with these words. */
+/** A step of opened work by its kind (`read`, `edit`, `bash`, `agent`, …), with these words. */
 export const step = (page, kind, text) => {
-  const windows = page.locator(`[data-tool-window][data-step="${kind}"]`);
-  return text ? windows.filter({ hasText: text }) : windows;
+  const steps = page.locator(`[data-step="${kind}"]`);
+  return text ? steps.filter({ hasText: text }) : steps;
 };
-/** Shows whole the window of `kind` with these words: its own "Show all", where it has one. */
+/** Opens the last step of `kind` with these words in place, where it opens. */
+export const openStep = async (page, kind, text) => {
+  const toggle = step(page, kind, text).last().locator('[data-step-toggle][aria-expanded="false"]');
+  if ((await toggle.count()) > 0) await toggle.click();
+  await pause(page, 200);
+};
+/** Opens the step of `kind` with these words and shows its body whole: its own "Show all". */
 export const showWhole = async (page, kind, text) => {
-  const more = step(page, kind, text).last().locator('[data-window-more][aria-expanded="false"]');
+  await openStep(page, kind, text);
+  const more = step(page, kind, text).last().locator('[data-step-more][aria-expanded="false"]');
   if ((await more.count()) > 0) await more.click();
   await pause(page, 200);
 };
-/** Nothing of the conversation folds any more: every call is its window (kept for older scenes). */
-export const openWork = async (page) => pause(page, 0);
+/** Opens every folded line of work of the conversation on screen, the last first. */
+export const openWork = async (page) => {
+  const lines = page.locator('[role="log"][aria-label="Conversation"] [data-work-line][aria-expanded="false"]');
+  for (let n = await lines.count(); n > 0; n--) {
+    await lines.last().click();
+    await pause(page, 200);
+  }
+};
 /** The longest frame while `run` goes on, ms. */
 export const longestFrame = async (page, run, ms = 1000) => {
   await page.evaluate(() => {

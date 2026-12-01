@@ -436,7 +436,7 @@ export const chat: MockArea = {
     error: 'm5 stopped with an error (Retry)',
     thinking: 'm1 thinks for a while when opened (the live thinking row)',
     'live-tool':
-      'm1 thinks, writes a file and runs a long command when opened (the live line counts what it wrote)',
+      'm1 thinks, writes a file and runs a long command when opened (its line of work counts what it wrote)',
     perf: 'm1: long history plus a fast, endless stream (rAF budget)',
     'attach-failed':
       "m1's events (with ref: the working chat's) cannot be read at first (CU-20: the tail offers Reload)",

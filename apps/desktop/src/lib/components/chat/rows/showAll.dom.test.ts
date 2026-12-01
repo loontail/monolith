@@ -1,20 +1,20 @@
 // "Show all" goes with its own click: the keys go to what it opened, never to the page. A long
-// message has one. A call's window cuts a long output or diff inside it and shows it whole on its own
-// "Show all"; a Read's excerpt in a box comes in pieces; a code block of an answer shows as long as it
-// is.
+// message has one. A step opened in place cuts a long output (to its end) or diff inside it and shows
+// it whole on its own button; a Read's excerpt in a box comes in pieces; a code block of an answer
+// shows as long as it is.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EXCERPT_LINES, type ReadFacts } from '$lib/chat/cards';
 import { chatEvent, type ChatEvent } from '$lib/chat/events';
 import { ChatTimeline, UserItem } from '$lib/chat/timeline.svelte';
-import { windowStep } from '$lib/chat/turns';
+import { stepOf } from '$lib/chat/steps';
 import { $, cleanup, click, settle, show } from '$lib/components/ui/dom';
 import CodeFence from '$lib/components/markdown/CodeFence.svelte';
 import type { Value } from '$lib/ipc/client';
 import type { SessionEvent } from '$lib/runtime/types';
 import ReadCard from './cards/ReadCard.svelte';
-import ToolWindow from './ToolWindow.svelte';
+import StepBody from './StepBody.svelte';
 import UserBubble from './UserBubble.svelte';
 
 /** happy-dom lays nothing out: boxes are measured at once, and say how high their content is. */
@@ -84,15 +84,15 @@ describe('Show all', () => {
   });
 });
 
-describe('A window shows its content whole on its own "Show all"', { timeout: 20_000 }, () => {
+describe('A step opened in place shows its content whole on its own "Show all"', { timeout: 20_000 }, () => {
   const windowOf = (t: ChatTimeline, key: string) => {
     const item = t.get(key);
-    const step = item ? windowStep(item) : null;
-    if (!step) throw new Error('no window');
+    const step = item ? stepOf(item) : null;
+    if (!step) throw new Error('no step');
     return step;
   };
 
-  it('a command’s output: its first lines, then all of it', async () => {
+  it('a command’s output: its last lines, then all of it', async () => {
     const t = new ChatTimeline((run) => run());
     t.apply(
       [
@@ -102,16 +102,17 @@ describe('A window shows its content whole on its own "Show all"', { timeout: 20
         .map(chatEvent)
         .filter((e): e is ChatEvent => e !== null),
     );
-    mount(ToolWindow, { step: windowOf(t, 'c1'), cwd: 'C:\\p', open: false, onToggle: () => {} });
+    mount(StepBody, { step: windowOf(t, 'c1'), cwd: 'C:\\p', whole: false, onWhole: () => {} });
     await settle();
-    expect($('[data-tool-output]').textContent).toContain('line 12');
-    expect($('[data-tool-output]').textContent).not.toContain('line 13');
-    expect($('[data-window-more]').textContent).toContain('388 more lines');
-    await cleanup();
-    mount(ToolWindow, { step: windowOf(t, 'c1'), cwd: 'C:\\p', open: true, onToggle: () => {} });
-    await settle();
+    expect($('[data-tool-output]').textContent?.startsWith('line 389')).toBe(true);
     expect($('[data-tool-output]').textContent?.endsWith('line 400')).toBe(true);
-    expect($('[data-window-more]').getAttribute('aria-expanded')).toBe('true');
+    expect($('[data-step-more]').textContent).toContain('388 earlier lines');
+    await cleanup();
+    mount(StepBody, { step: windowOf(t, 'c1'), cwd: 'C:\\p', whole: true, onWhole: () => {} });
+    await settle();
+    expect($('[data-tool-output]').textContent?.startsWith('line 1\n')).toBe(true);
+    expect($('[data-tool-output]').textContent?.endsWith('line 400')).toBe(true);
+    expect($('[data-step-more]').getAttribute('aria-expanded')).toBe('true');
   });
 
   it('a big Write’s diff: its first rows, then all of them piece by piece', async () => {
@@ -152,13 +153,13 @@ describe('A window shows its content whole on its own "Show all"', { timeout: 20
         .map(chatEvent)
         .filter((e): e is ChatEvent => e !== null),
     );
-    const list = () => $('[data-window-body="diff"] [role="group"] > div');
-    mount(ToolWindow, { step: windowOf(t, 'w1'), cwd: 'C:\\p', open: false, onToggle: () => {} });
+    const list = () => $('[data-step-body="diff"] [role="group"] > div');
+    mount(StepBody, { step: windowOf(t, 'w1'), cwd: 'C:\\p', whole: false, onWhole: () => {} });
     await settle();
     expect(list().childElementCount).toBe(12);
-    expect($('[data-window-more]').textContent).toContain(`${before + after - 12} more lines`);
+    expect($('[data-step-more]').textContent).toContain(`${before + after - 12} more lines`);
     await cleanup();
-    mount(ToolWindow, { step: windowOf(t, 'w1'), cwd: 'C:\\p', open: true, onToggle: () => {} });
+    mount(StepBody, { step: windowOf(t, 'w1'), cwd: 'C:\\p', whole: true, onWhole: () => {} });
     const rows = before + after;
     await vi.waitFor(() => expect(list().childElementCount).toBe(rows), { timeout: 10_000 });
     expect(list().lastElementChild?.textContent).toContain(`new ${after}`);

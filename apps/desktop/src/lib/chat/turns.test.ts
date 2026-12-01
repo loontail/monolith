@@ -1,6 +1,9 @@
-// The transcript's rows: a message per event, in order (a window per call, an answer per text,
-// a thought of its own), nothing folded; a turn's end under its last answer; the live line only
-// where no message says what runs; reveal finds the row of an item.
+// The transcript's rows: a turn is its message, one line of its work and its answer under it. The
+// line folds the work of a finished turn and says what the turn took; opened, the work stands in
+// order on its own line (each thought, each call as a step that opens in place, the texts between
+// them); a running turn's work is open and its line says what runs; what never folds splits the
+// work; a turn the user opened stays open when it ends, one the view was away from folds once the
+// view is back; reveal finds the row of an item, the line where its work is folded.
 
 import { describe, expect, it } from 'vitest';
 import type { Value } from '$lib/ipc/client';
@@ -8,9 +11,19 @@ import type { SessionEvent } from '$lib/runtime/types';
 import type { CardEntry } from '$lib/stores/cards.svelte';
 import { chatEvent, type ChatEvent } from './events';
 import type { LiveState } from './live';
-import { OpenKeys } from './openKeys.svelte';
 import { ChatTimeline } from './timeline.svelte';
-import { rowOf, shownKey, splitTurns, topKey, viewRows, type ViewInput, type ViewRow } from './turns';
+import {
+  foldKey,
+  openKey,
+  rowOf,
+  shownKey,
+  splitTurns,
+  topKey,
+  viewRows,
+  type ViewInput,
+  type ViewRow,
+  type WorkData,
+} from './turns';
 
 let seq = 0;
 function ev(
@@ -102,23 +115,28 @@ function rows(t: ChatTimeline, over: Partial<ViewInput> = {}): ViewRow[] {
     ...over,
   });
 }
-/** "tool:call", "text", "thought", "divider:compacted": what the rows are, in order. */
+/** "work", "work+" (open), "step:call", "text", "thought", "divider:compacted": the rows, in order. */
 const shape = (list: readonly ViewRow[]): string[] =>
   list.map((r) => {
-    if (r.kind === 'tool') return `tool:${r.step.kind}`;
+    if (r.kind === 'work') return r.work.open ? 'work+' : 'work';
+    if (r.kind === 'step') return `step:${r.step.kind}`;
     if (r.kind === 'origin') return `origin:${r.origin.kind}`;
     if (r.kind === 'divider') return `divider:${r.divider.kind}`;
     if (r.kind === 'line') return `line:${r.line.kind}`;
     if (r.kind === 'record') return `record:${r.record.kind}`;
     return r.kind;
   });
+/** The user opened every line of work, and these keys besides. */
+const opened = (...keys: string[]) => ({ has: (k: string) => k.startsWith('work:') || keys.includes(k) });
+const works = (list: readonly ViewRow[]): WorkData[] =>
+  list.flatMap((r) => (r.kind === 'work' ? [r.work] : []));
 const SPENT = {
   durationMs: 72_000,
   usage: { input: 10, output: 20, cacheRead: 0, cacheWrite: 0, thinking: 0 },
 };
 
 describe('a finished turn', () => {
-  it('is a message per event, in order: a window per call, an answer per text, its end under the last', () => {
+  it('is its message, one folded line of its work that says what the turn took, and its answer', () => {
     const t = timeline(
       user('fix it'),
       read('r1'),
@@ -128,17 +146,61 @@ describe('a finished turn', () => {
       done(),
     );
     const list = rows(t);
-    expect(shape(list)).toEqual(['user', 'tool:call', 'text', 'tool:call', 'text']);
-    // Under the user's message a little apart, then air between messages.
-    expect(list.map((r) => r.space)).toEqual(['none', 'reply', 'block', 'block', 'block']);
-    // Only the last answer says what the turn took, and shows its actions without the pointer.
-    const texts = list.filter((r) => r.kind === 'text');
-    expect(texts.map((r) => r.kind === 'text' && [r.spent, r.last])).toEqual([
-      [null, false],
-      [SPENT, true],
+    expect(shape(list)).toEqual(['user', 'work', 'text']);
+    // Under the user's message a little apart; the answer close under the line.
+    expect(list.map((r) => r.space)).toEqual(['none', 'reply', 'answer']);
+    const [work] = works(list);
+    expect(work).toMatchObject({
+      open: false,
+      opens: true,
+      auto: false,
+      spent: SPENT,
+      live: null,
+      failed: 0,
+    });
+    // It stands for the calls and the text between them; the answer shows its actions always.
+    expect(work?.members).toEqual(['r1', t.items.find((i) => i.kind === 'text')?.key, 'b1']);
+    expect(list.at(-1)).toMatchObject({ kind: 'text', last: true, reply: true });
+  });
+
+  it('opened, lists the work in order on one line: thoughts, steps, the texts between them', () => {
+    const t = timeline(
+      user('fix it'),
+      ev('agentThinking', { messageId: 'm0', blockIndex: 0, text: 'Where?', redacted: false }),
+      read('r1'),
+      text('m1', 'Looking.'),
+      bash('b1'),
+      text('m2', 'Fixed.'),
+      done(),
+    );
+    const list = rows(t, { open: opened() });
+    expect(shape(list)).toEqual(['user', 'work+', 'thought', 'step:call', 'note', 'step:call', 'text']);
+    // The steps joined, the first a little under the line; the answer close under the last.
+    expect(list.map((r) => r.space)).toEqual([
+      'none',
+      'reply',
+      'list',
+      'joined',
+      'joined',
+      'joined',
+      'answer',
     ]);
-    // Each text is the last of its reply: each says its reply's tokens.
-    expect(texts.map((r) => r.kind === 'text' && r.reply)).toEqual([true, true]);
+    // The line runs from the first to the last.
+    const at = list.flatMap((r) => ('at' in r ? [[r.at.first, r.at.last]] : []));
+    expect(at).toEqual([
+      [true, false],
+      [false, false],
+      [false, false],
+      [false, true],
+    ]);
+  });
+
+  it('opens a step in place, and shows its body whole on its own key', () => {
+    const t = timeline(user('go'), bash('b1'), text('m2', 'Done.'), done());
+    const step = (keys: string[]) => rows(t, { open: opened(...keys) }).find((r) => r.kind === 'step');
+    expect(step([])).toMatchObject({ open: false, whole: false });
+    expect(step([openKey('b1')])).toMatchObject({ open: true, whole: false });
+    expect(step([openKey('b1'), shownKey('b1')])).toMatchObject({ open: true, whole: true });
   });
 
   it('says a reply’s tokens under its last text only', () => {
@@ -151,7 +213,7 @@ describe('a finished turn', () => {
     expect(rows(t).flatMap((r) => (r.kind === 'text' ? [r.reply] : []))).toEqual([false, true]);
   });
 
-  it('never folds: a long text, a divider and every call stand in order', () => {
+  it('splits its work around what never folds: a long text, a divider, a record', () => {
     const t = timeline(
       user('go'),
       read('r1'),
@@ -163,15 +225,11 @@ describe('a finished turn', () => {
       text('m2', 'Done.'),
       done(),
     );
-    expect(shape(rows(t))).toEqual([
-      'user',
-      'tool:call',
-      'text',
-      'tool:call',
-      'divider:compacted',
-      'tool:call',
-      'text',
-    ]);
+    const list = rows(t);
+    expect(shape(list)).toEqual(['user', 'work', 'text', 'work', 'divider:compacted', 'work', 'text']);
+    // The turn's time and tokens stand in its last line, the one over the answer.
+    expect(works(list).map((w) => w.spent)).toEqual([null, null, SPENT]);
+    expect(works(list).map((w) => w.id)).toEqual([0, 1, 2].map((n) => `work:${t.items[0]?.key}:${n}`));
   });
 
   it('keeps a record of an answered question in place', () => {
@@ -203,33 +261,33 @@ describe('a finished turn', () => {
     };
     expect(shape(rows(t, { card: (id) => (id === 'q1' ? entry : undefined) }))).toEqual([
       'user',
-      'tool:call',
+      'work',
       'record:answered',
-      'tool:call',
+      'work',
       'text',
     ]);
     // An open card is the dock's: no row.
     expect(
       shape(rows(t, { card: (id) => (id === 'q1' ? { ...entry, status: 'open' } : undefined) })),
-    ).toEqual(['user', 'tool:call', 'tool:call', 'text']);
+    ).toEqual(['user', 'work', 'text']);
   });
 
-  it('shows an agent as its window, running or done', () => {
+  it('shows an agent as a step, running or done', () => {
     const busy = timeline(user('go'), background('a1'), text('m1', 'They run.'), done());
-    expect(shape(rows(busy))).toEqual(['user', 'tool:agent', 'text']);
+    expect(shape(rows(busy, { open: opened() }))).toEqual(['user', 'work+', 'step:agent', 'text']);
     const quiet = timeline(user('go'), agent('a1', false), text('m1', 'They ran.'), done());
-    expect(shape(rows(quiet))).toEqual(['user', 'tool:agent', 'text']);
+    expect(shape(rows(quiet, { open: opened() }))).toEqual(['user', 'work+', 'step:agent', 'text']);
   });
 
-  it('shows a thought as a message of its own, and nothing for thinking nobody can read or counted', () => {
+  it('shows a thought on the line, and nothing for thinking nobody can read or counted', () => {
     const thought = timeline(
       user('why'),
       ev('agentThinking', { messageId: 'm0', blockIndex: 0, text: 'Because.', redacted: false }),
       text('m1', 'So.'),
       done(),
     );
-    expect(shape(rows(thought))).toEqual(['user', 'thought', 'text']);
-    // A moment's thinking nobody can read says nothing; one that took its time says that it thought.
+    expect(shape(rows(thought, { open: opened() }))).toEqual(['user', 'work+', 'thought', 'text']);
+    // A moment's thinking nobody can read says nothing: the line has nothing to open.
     const blink = timeline(
       user('why'),
       ev('agentThinking', {
@@ -243,15 +301,17 @@ describe('a finished turn', () => {
       text('m1', 'So.'),
       done(),
     );
-    expect(shape(rows(blink))).toEqual(['user', 'text']);
+    const bare = rows(blink, { open: opened() });
+    expect(shape(bare)).toEqual(['user', 'work', 'text']);
+    expect(works(bare)[0]).toMatchObject({ opens: false, spent: SPENT });
     const hidden = timeline(
       user('why'),
       ev('agentThinking', { messageId: 'm0', blockIndex: 0, text: '', redacted: true }),
       text('m1', 'So.'),
       done(),
     );
-    expect(shape(rows(hidden))).toEqual(['user', 'thought', 'text']);
-    // Without words but with the CLI's estimate it is a message: it says it thought, and how much.
+    expect(shape(rows(hidden, { open: opened() }))).toEqual(['user', 'work+', 'thought', 'text']);
+    // Without words but with the CLI's estimate it stands on the line: it says it thought, and how much.
     const counted = timeline(
       user('why'),
       ev('agentThinking', {
@@ -264,12 +324,12 @@ describe('a finished turn', () => {
       text('m1', 'So.'),
       done(),
     );
-    const list = rows(counted);
-    expect(shape(list)).toEqual(['user', 'thought', 'text']);
-    expect(list[1]?.kind === 'thought' && list[1].item.estimate).toBe(640);
+    const list = rows(counted, { open: opened() });
+    expect(shape(list)).toEqual(['user', 'work+', 'thought', 'text']);
+    expect(list[2]?.kind === 'thought' && list[2].item.estimate).toBe(640);
   });
 
-  it('shows every checklist call as its window, between the texts of an answer', () => {
+  it('keeps a checklist between the texts of an answer in the work above it', () => {
     const t = timeline(
       user('plan'),
       read('r1'),
@@ -278,10 +338,25 @@ describe('a finished turn', () => {
       text('m2', 'then.'),
       done(),
     );
-    expect(shape(rows(t))).toEqual(['user', 'tool:call', 'text', 'tool:call', 'text']);
+    const list = rows(t, { open: opened() });
+    expect(shape(list)).toEqual(['user', 'work+', 'step:call', 'step:call', 'text', 'text']);
+    // Only the last text shows its actions without the pointer.
+    expect(list.flatMap((r) => (r.kind === 'text' ? [r.last] : []))).toEqual([false, true]);
   });
 
-  it('ends a stopped turn with "Stopped", the call it cut in its window above', () => {
+  it('counts the steps that failed and were denied in its line', () => {
+    const t = timeline(
+      user('go'),
+      ev('toolCallStarted', { toolUseId: 'b1', name: 'Bash', kind: 'bash', input: { command: 'rg x' } }),
+      ev('toolCallFailed', { toolUseId: 'b1', error: 'Exit code 1' }),
+      ev('permissionDenied', { toolName: 'Bash', toolUseId: 'd1', by: 'rule', reason: 'not here' }),
+      text('m1', 'Done.'),
+      done(),
+    );
+    expect(works(rows(t))[0]).toMatchObject({ failed: 1, denied: 1 });
+  });
+
+  it('ends a stopped turn with "Stopped", under the work that holds the call it cut', () => {
     const t = timeline(
       user('go'),
       text('m1', 'Starting.'),
@@ -289,16 +364,20 @@ describe('a finished turn', () => {
       ev('turnFailed', { subtype: 'error_during_execution', interrupted: true }),
     );
     const list = rows(t);
-    expect(shape(list)).toEqual(['user', 'text', 'tool:call', 'line:stopped']);
-    // Nothing says what a stopped turn took; its answer is still the chat's last message.
-    expect(list[1]).toMatchObject({ spent: null, last: false });
+    expect(shape(list)).toEqual(['user', 'work', 'line:stopped']);
+    // Nothing says what a stopped turn took.
+    expect(works(list)[0]?.spent).toBeNull();
   });
 
-  it('ends a turn without an answer with a line of what it took', () => {
+  it('says what a turn without an answer took in its line', () => {
     const t = timeline(user('go'), read('r1'), done());
     const list = rows(t);
-    expect(shape(list)).toEqual(['user', 'tool:call', 'spent']);
-    expect(list.at(-1)).toMatchObject({ spent: SPENT });
+    expect(shape(list)).toEqual(['user', 'work']);
+    expect(works(list)[0]?.spent).toEqual(SPENT);
+    // One without work says it in a line with nothing to open.
+    const plain = rows(timeline(user('hi'), text('m1', 'Hello.'), done()));
+    expect(shape(plain)).toEqual(['user', 'work', 'text']);
+    expect(works(plain)[0]).toMatchObject({ opens: false, spent: SPENT, members: [] });
   });
 
   it('shows no error sentence as an answer: a failed turn is one line', () => {
@@ -312,8 +391,7 @@ describe('a finished turn', () => {
       }),
       ev('turnFailed', { subtype: 'error_during_execution', cause: 'overloaded', message: 'Overloaded' }),
     );
-    const list = rows(t);
-    expect(shape(list)).toEqual(['user', 'line:failed']);
+    expect(shape(rows(t))).toEqual(['user', 'line:failed']);
     // One the turn got over is a line too, never an answer.
     const over = timeline(
       user('go'),
@@ -321,7 +399,7 @@ describe('a finished turn', () => {
       text('m1', 'Done.'),
       done(),
     );
-    expect(shape(rows(over))).toEqual(['user', 'line:error', 'text']);
+    expect(shape(rows(over))).toEqual(['user', 'line:error', 'work', 'text']);
   });
 
   it('knows whether a failed turn has a message of the user’s to send again', () => {
@@ -354,15 +432,27 @@ describe('a finished turn', () => {
     expect(turns.map((x) => x.messages.length)).toEqual([1, 0, 0]);
     expect(shape(rows(t))).toEqual([
       'user',
+      'work',
       'text',
       'origin:task-notification',
-      'tool:call',
+      'work',
       'text',
       'origin:cron',
+      'work',
       'text',
     ]);
     // Each turn stands as far from the one before as a turn the user began does.
-    expect(rows(t).map((r) => r.space)).toEqual(['none', 'reply', 'turn', 'block', 'block', 'turn', 'block']);
+    expect(rows(t).map((r) => r.space)).toEqual([
+      'none',
+      'reply',
+      'answer',
+      'turn',
+      'reply',
+      'answer',
+      'turn',
+      'reply',
+      'answer',
+    ]);
   });
 
   it('starts a view turn at a message sent mid-turn; the CLI turn’s end is the last answer’s', () => {
@@ -380,65 +470,109 @@ describe('a finished turn', () => {
       [['first'], null],
       [['also this'], 'turn'],
     ]);
-    expect(shape(rows(t))).toEqual(['user', 'tool:call', 'user', 'tool:call', 'text']);
+    expect(shape(rows(t))).toEqual(['user', 'work', 'user', 'work', 'text']);
   });
 });
 
 describe('a running turn', () => {
   const live: LiveState = { kind: 'working' };
 
-  it('shows every message as it comes, and a live line where no message says what runs', () => {
-    const t = timeline(user('go'), read('r1'), text('m1', 'Now the tests.'));
+  it('has its work open and growing, its last line saying what runs', () => {
+    const t = timeline(user('go'), read('r1'), text('m1', 'Now the tests.'), bash('b1', false));
     const list = rows(t, { running: true, live: () => live });
-    expect(shape(list)).toEqual(['user', 'tool:call', 'text', 'live']);
-    // The last message is no turn's end yet: its actions wait for the pointer.
-    expect(list[2]).toMatchObject({ last: false, spent: null });
-    // A call that runs, a page and a thought that streams say it themselves.
-    const calling = timeline(user('go'), bash('b1', false));
-    for (const state of [{ kind: 'call', item: calling.get('b1') }, { kind: 'thinking' }] as LiveState[])
-      expect(shape(rows(calling, { running: true, live: () => state }))).toEqual(['user', 'tool:call']);
+    expect(shape(list)).toEqual(['user', 'work+', 'step:call', 'note', 'step:call']);
+    const [work] = works(list);
+    const asked = t.items[0];
+    expect(work).toMatchObject({
+      auto: true,
+      spent: null,
+      live: { state: live, since: asked?.kind === 'user' ? asked.ts : -1 },
+    });
+    // Its steps know their line runs by itself: one opened there keeps it open when the turn ends.
+    expect(list.at(-1)).toMatchObject({ at: { work: work?.id, auto: true, last: true } });
   });
 
-  it('keeps a window shown whole while its key is open', () => {
-    const t = timeline(user('go'), bash('b1'), text('m2', 'Done.'), done());
-    const open = new OpenKeys();
-    open.toggle([shownKey('b1')]);
-    expect(rows(t, { open }).find((r) => r.kind === 'tool')).toMatchObject({ open: true });
-    expect(rows(t).find((r) => r.kind === 'tool')).toMatchObject({ open: false });
+  it('shows the text that streams at its end as the answer, under the line that says it works', () => {
+    const t = timeline(user('go', 'us'), text('m1', 'Here is'));
+    const list = rows(t, { running: true, live: () => null });
+    expect(shape(list)).toEqual(['user', 'work', 'text']);
+    expect(works(list)[0]).toMatchObject({ opens: false, live: { state: null } });
+    // The text the work goes on after stands on its line, which keeps its key.
+    const on = timeline(user('go', 'us'), text('m1', 'Here is'), read('r1'));
+    const id = works(list)[0]?.id;
+    expect(works(rows(on, { running: true, live: () => live }))[0]?.id).toBe(id);
+  });
+
+  it('folded by the user while it runs, stays folded; opened again, stays open when it ends', () => {
+    const running = timeline(user('go'), read('r1'));
+    const id = works(rows(running, { running: true, live: () => live }))[0]?.id ?? '';
+    expect(shape(rows(running, { running: true, live: () => live, open: opened(foldKey(id)) }))).toEqual([
+      'user',
+      'work',
+    ]);
+    const ended = timeline(user('go'), read('r1'), text('m1', 'Done.'), done());
+    // Nobody opened it: it folds when the turn ends.
+    expect(shape(rows(ended))).toEqual(['user', 'work', 'text']);
+    // The user opened it (or a step in it): it stays open.
+    const own = works(rows(ended))[0]?.id ?? '';
+    expect(shape(rows(ended, { open: { has: (k) => k === own } }))).toEqual([
+      'user',
+      'work+',
+      'step:call',
+      'text',
+    ]);
+  });
+
+  it('stays open after it ends while the view is away, until the view is back at the end', () => {
+    const t = timeline(user('go'), read('r1'), text('m1', 'Done.'), done());
+    const key = splitTurns(t.items)[0]?.key ?? '';
+    expect(shape(rows(t, { held: (k) => k === key }))).toEqual(['user', 'work+', 'step:call', 'text']);
+    expect(shape(rows(t, { held: () => false }))).toEqual(['user', 'work', 'text']);
+  });
+
+  it('says what runs in a line of its own where its last work came before a divider', () => {
+    const t = timeline(
+      user('go'),
+      read('r1'),
+      ev('compactionStarted', { trigger: 'auto' }),
+      ev('compactionFinished', { trigger: 'auto' }),
+    );
+    const list = rows(t, { running: true, live: () => ({ kind: 'compacting' }) });
+    expect(shape(list)).toEqual(['user', 'work+', 'step:call', 'divider:compacted', 'work']);
+    expect(works(list).map((w) => w.live?.state?.kind ?? null)).toEqual([null, 'compacting']);
   });
 
   it('shows the live line of a turn the CLI goes on with by itself', () => {
     const t = timeline(user('go'), text('m1', 'Done.'), done());
     const list = rows(t, { running: true, live: () => live });
-    expect(shape(list)).toEqual(['user', 'text', 'live']);
-    expect(list.at(-1)?.space).toBe('turn');
+    expect(shape(list)).toEqual(['user', 'work', 'text', 'work']);
+    expect(list.at(-1)).toMatchObject({ space: 'turn', work: { live: { state: live, since: null } } });
   });
 });
 
 describe('many steps', () => {
-  it('a turn of 300 calls is a window each, with keys of their own', () => {
+  it('a turn of 300 calls is a row each once opened, with keys of their own', () => {
     const list: SessionEvent[] = [user('go')];
     for (let i = 0; i < 300; i++) list.push(...(i % 2 ? read(`r${i}`) : bash(`b${i}`)));
     list.push(text('m1', 'Done.'), done());
-    const all = rows(timeline(list));
-    expect(all.filter((r) => r.kind === 'tool')).toHaveLength(300);
+    const all = rows(timeline(list), { open: opened() });
+    expect(all.filter((r) => r.kind === 'step')).toHaveLength(300);
     expect(new Set(all.map((r) => r.key)).size).toBe(all.length);
+    // Folded, the turn is three rows.
+    expect(rows(timeline(list))).toHaveLength(3);
   });
 });
 
 describe('reveal (shell 6.1)', () => {
-  it('finds the window of a call, a message and an end', () => {
+  it('finds the step of a call, a message and an end; the line where its work is folded', () => {
     const t = timeline(user('go', 'u1'), read('r1'), bash('b1'), text('m1', 'Done.'), done());
-    const list = rows(t);
-    expect(rowOf(list, 'b1')).toMatchObject({ kind: 'tool', key: 'b1' });
+    const list = rows(t, { open: opened() });
+    expect(rowOf(list, 'b1')).toMatchObject({ kind: 'step', key: 'b1' });
     expect(rowOf(list, 'user:u1')?.kind).toBe('user');
     const end = t.items.find((i) => i.kind === 'turn')?.key ?? '';
     expect(rowOf(list, end)?.kind).toBe('text');
     expect(rowOf(list, 'nothing')).toBeNull();
-    // A turn that ended without an answer: its line of what it took.
-    const bare = timeline(user('go'), read('r1'), done());
-    const last = bare.items.find((i) => i.kind === 'turn')?.key ?? '';
-    expect(rowOf(rows(bare), last)?.kind).toBe('spent');
+    expect(rowOf(rows(t), 'b1')).toMatchObject({ kind: 'work' });
   });
 
   it('stands a nested call for the call at the top', () => {
@@ -468,6 +602,6 @@ describe('old chats', () => {
       text('m1', 'ok'),
       ev('turnCompleted', { usage: {} }),
     );
-    expect(shape(rows(t))).toEqual(['user', 'tool:call', 'line:failed', 'user', 'text']);
+    expect(shape(rows(t))).toEqual(['user', 'work', 'line:failed', 'user', 'text']);
   });
 });

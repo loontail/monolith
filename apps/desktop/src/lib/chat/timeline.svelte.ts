@@ -489,7 +489,7 @@ export class ChatTimeline {
   usage = $state.raw<UsageTotals>(EMPTY_USAGE);
   /** What the conversation used, by model, the running turn and its agents included. */
   readonly tokens = new ChatTokens();
-  /** What the model wrote in the turn that runs (the live line's tokens). */
+  /** What the model wrote in the turn that runs (the tokens its line of work says). */
   readonly output = new TurnOutput();
   /**
    * The exact output of each model reply of the main conversation, by its message id (its

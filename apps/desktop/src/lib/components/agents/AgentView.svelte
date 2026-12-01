@@ -1,14 +1,15 @@
 <script lang="ts">
   // One agent, or one workflow. An agent: its title and a faint line of its facts (its type, model,
   // tokens, tools and time; a spinner while it works, a check once it is done), Stop at the right of
-  // "All agents" while the CLI knows it running; then its own transcript in the chat's messages
-  // (agents/feed.ts), newest first: each thought a message with an estimate of its words and when it
-  // came, each call a window, each text an answer with Copy (no Fork: its conversation does not go on
-  // from here), an agent's window opening that agent here. While it works its newest message is what
-  // it does now (the window that runs, else a live line); once it ended, its report. Its newest 100
-  // messages, then "Show N older messages"; what it was asked is its oldest message, at the very end,
-  // with who gave it (this chat, or the agent that started it, a link to it). Why it failed, or that
-  // it was stopped, stands over its messages. An agent the chat has no call of (a workflow's: the
+  // "All agents" while the CLI knows it running; then its work as the chat draws a turn's opened work
+  // (agents/feed.ts), newest first, on one line: each thought with an estimate of its words and when
+  // it came, each call a step that opens in place, each text it said between them with Copy (no
+  // Fork: its conversation does not go on from here), an agent's Open opening that agent here. While
+  // it works the newest on the line is what it does now (the step that runs, else what it is at);
+  // once it ended, its report stands above the line as its answer. Its newest 100 entries, then
+  // "Show N older"; what it was asked is its oldest message, at the very end, with who gave it (this
+  // chat, or the agent that started it, a link to it). Why it failed, or that it was stopped, stands
+  // over its work. An agent the chat has no call of (a workflow's: the
   // CLI does not send their calls) says so. A workflow: how it stands (the phases it is in, or where
   // it ended) with its tokens, time and agents under it and who started it; what it was asked when
   // that is more than its title; its phases on one line, the one at work open with its agents
@@ -28,10 +29,11 @@
   import VisibleText from '../cards/VisibleText.svelte';
   import Markdown from '../markdown/Markdown.svelte';
   import AnswerMessage from '../chat/rows/AnswerMessage.svelte';
-  import LiveLine from '../chat/rows/LiveLine.svelte';
+  import CallStep from '../chat/rows/CallStep.svelte';
   import MessageFoot from '../chat/rows/MessageFoot.svelte';
-  import ThoughtMessage from '../chat/rows/ThoughtMessage.svelte';
-  import ToolWindow from '../chat/rows/ToolWindow.svelte';
+  import StepLine from '../chat/rows/StepLine.svelte';
+  import TextStep from '../chat/rows/TextStep.svelte';
+  import ThoughtStep from '../chat/rows/ThoughtStep.svelte';
   import TurnLineRow from '../chat/rows/TurnLineRow.svelte';
   import { AGENT_MARK } from './marks';
   import PhaseRibbon from './PhaseRibbon.svelte';
@@ -72,26 +74,27 @@
     workflow ? workflowFacts(node, time, t) : agentFactsLine(node, time, (id) => modelName(id) ?? id, t),
   );
 
-  // ---- Its feed: what it did, newest first ----
+  // ---- Its work: what it did, newest first ----
 
-  /** A workflow's phases stand for its feed; one without phases keeps it. */
+  /** A workflow's phases stand for its work; one without phases keeps it. */
   let feeds = $derived(!workflow || node.phases.length === 0);
   let feed = $derived(agentFeed(feeds ? (node.item?.children ?? []) : [], node.report));
   let all = $state(false);
-  /** Messages older than the newest ones shown, until "Show N older messages". */
+  /** Entries older than the newest ones shown, until "Show N older". */
   let older = $derived(all ? 0 : Math.max(0, feed.entries.length - FEED_MAX));
   let rows = $derived((older > 0 ? feed.entries.slice(older) : feed.entries).toReversed());
-  /** Windows shown whole. */
+  /** Steps opened in place, and those whose body is shown whole. */
   let opened = $state<Readonly<Record<string, boolean>>>({});
+  let shown = $state<Readonly<Record<string, boolean>>>({});
   /** The chat has no Agent call of it (a workflow's agent): the CLI sends none of what it does. */
   let unsent = $derived(!workflow && node.item?.kind !== 'subagent');
-  /** Its report as its newest message, where none of its texts was it. */
+  /** Its report as its answer, where none of its texts was it. */
   let reportOnly = $derived(
     !working && !workflow && node.state === 'done' && node.report !== null && feed.answer === null,
   );
   let agentStart = $derived(node.startedAt);
 
-  /** What it does now, where none of its messages says it (a workflow's standing does): a live line on top. */
+  /** What it does now, where no step on its line says it (a workflow's standing does): newest on the line. */
   let liveWord = $derived.by(() => {
     if (!working || workflow || node.stopping || feedRuns(feed.entries)) return null;
     if (node.retrying) return t('agents.now.retrying');
@@ -99,12 +102,15 @@
       return node.lastTool ? t('agents.now.use', { target: node.lastTool }) : t('agents.now.starting');
     return t('live.working');
   });
+  /** What stands on the line before its entries. */
+  let ahead = $derived(liveWord === null ? 0 : 1);
+  let onLine = $derived(rows.length + ahead);
 
-  /** The older messages come under the ones shown, and the keys go to the first of them. */
+  /** The older entries come under the ones shown, and the keys go to the first of them. */
   async function showOlder(): Promise<void> {
-    const at = rows.length + (reportOnly ? 1 : 0);
+    const at = rows.length;
     all = true;
-    await focusShown(body, '[data-agent-feed] > [data-feed-message]', at);
+    await focusShown(body, '[data-agent-line] > [data-feed-message]', at);
   }
 
   // ---- Stop ----
@@ -170,41 +176,56 @@
       <TurnLineRow line={{ kind: 'stopped' }} account="" model="" movedTo={null} />
     {/if}
 
-    {#if feeds && (rows.length > 0 || liveWord !== null || unsent || reportOnly || (!workflow && task))}
+    {#if feeds && (rows.length > 0 || liveWord !== null || unsent || reportOnly || feed.answer || (!workflow && task))}
       <div class="mt-1 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-[18px] text-row" data-agent-feed>
-        {#if liveWord !== null}
-          <div data-agent-live><LiveLine live={{ kind: 'working' }} {cwd} word={liveWord} /></div>
-        {/if}
         {#if reportOnly && node.report}
           {@const report = node.report}
-          <div class="group/message min-w-0" data-message-group data-agent-report data-feed-message="report">
+          <div class="group/message min-w-0" data-message-group data-agent-report>
             <div tabindex="-1" data-message><Markdown text={report} /></div>
             <MessageFoot meta="" copy={() => report} copyLabel={t('work.copyAnswer')} always />
           </div>
-        {/if}
-        {#each rows as row, i (row.key)}
-          <div
-            class="min-w-0"
-            tabindex="-1"
-            data-feed-message={row.kind}
-            data-agent-report={row.kind === 'text' && row.item === feed.answer ? '' : undefined}
-          >
-            {#if row.kind === 'thought'}
-              <ThoughtMessage item={row.item} last={i === 0 && !working} {agentStart} />
-            {:else if row.kind === 'text'}
-              <AnswerMessage item={row.item} last={i === 0 && !working} {agentStart} />
-            {:else}
-              <ToolWindow
-                step={row.step}
-                {cwd}
-                open={opened[row.key] === true}
-                onToggle={() => (opened = { ...opened, [row.key]: opened[row.key] !== true })}
-                {session}
-                onAgent={onopen}
-              />
-            {/if}
+        {:else if feed.answer}
+          <div class="min-w-0" data-agent-report>
+            <AnswerMessage item={feed.answer} last={!working} {agentStart} />
           </div>
-        {/each}
+        {/if}
+        {#if onLine > 0}
+          <!-- Its work on one line, newest on top. -->
+          <div class="grid min-w-0 grid-cols-[minmax(0,1fr)]" data-agent-line>
+            {#if liveWord !== null}
+              <StepLine first last={onLine === 1}>
+                <p class="flex min-h-[30px] min-w-0 items-center gap-2.5 text-row text-muted" data-agent-live>
+                  <span class="grid size-4 shrink-0 place-items-center"><Spinner /></span>
+                  <span class="shimmer min-w-0 truncate">{liveWord}</span>
+                </p>
+              </StepLine>
+            {/if}
+            {#each rows as row, i (row.key)}
+              {@const first = i + ahead === 0}
+              {@const last = i + ahead === onLine - 1}
+              <div class="min-w-0" tabindex="-1" data-feed-message={row.kind}>
+                {#if row.kind === 'thought'}
+                  <ThoughtStep item={row.item} {first} {last} {agentStart} />
+                {:else if row.kind === 'text'}
+                  <TextStep item={row.item} {first} {last} {agentStart} />
+                {:else}
+                  <CallStep
+                    step={row.step}
+                    {first}
+                    {last}
+                    {cwd}
+                    open={opened[row.key] === true}
+                    whole={shown[row.key] === true}
+                    onToggle={() => (opened = { ...opened, [row.key]: opened[row.key] !== true })}
+                    onWhole={() => (shown = { ...shown, [row.key]: shown[row.key] !== true })}
+                    {session}
+                    onAgent={onopen}
+                  />
+                {/if}
+              </div>
+            {/each}
+          </div>
+        {/if}
         {#if older > 0}
           <div class="flex justify-center">
             <Button variant="ghost" size="sm" onclick={showOlder} data-agent-older>

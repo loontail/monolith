@@ -2,7 +2,7 @@
 // and the chat's previews of files (rich cards, path links, a local image,
 // the path menu and the `@` picker). The viewers' own scenes are viewers.mjs.
 
-import { chatBox, findInChat, mock, pause, ref, showWhole, step } from './lib.mjs';
+import { chatBox, findInChat, mock, openStep, openWork, pause, ref, showWhole, step } from './lib.mjs';
 
 // ---- The Files panel ----
 
@@ -41,7 +41,9 @@ const row = (page, path) => page.locator(`${PANEL} [data-file-row="${path}"]`);
 /** The chat's media viewer at the first page of the PDF its Read took. */
 const openMedia = async (page) => {
   await pause(page, 900);
+  await openWork(page);
   await findInChat(page, step(page, 'read', 'spec.pdf'));
+  await openStep(page, 'read', 'spec.pdf');
   await pause(page, 400);
   const thumb = await findInChat(page, page.locator('[data-pdf-card] [data-tool-images] button'));
   await thumb.click();
@@ -564,6 +566,7 @@ export const scenes = {
   // links, a local image and formulas). Each viewer opens from a code span in the answer.
   'preview-cards': mock('demo,previews,open:m1', async (page) => {
     await pause(page, 900);
+    await openWork(page);
     const read = await findInChat(page, step(page, 'read', 'session.rs'));
     await showWhole(page, 'read', 'session.rs');
     await showWhole(page, 'edit', 'README.md');
@@ -573,6 +576,7 @@ export const scenes = {
   }),
   'preview-cards-2': mock('demo,previews,open:m1', async (page) => {
     await pause(page, 900);
+    await openWork(page);
     for (const kind of ['write', 'bash']) {
       const row = await findInChat(page, step(page, kind).last());
       await row.scrollIntoViewIfNeeded();

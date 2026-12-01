@@ -1,9 +1,8 @@
 // The steps of opened work over the timeline: calls that wait
 // for approval, provisional calls of a streaming input, the words of every kind,
 // children of a non-Task call, denials without a card, withdrawn replies, exact
-// thinking times, groups of reads and searches and of edits, web calls,
-// web-fetch agents, marks, answers, facts, a call's own time (without the wait for its card) and the
-// file a step opens.
+// thinking times, a step per call, web calls, web-fetch agents, marks, answers, facts, a call's own
+// time (without the wait for its card) and the file a step opens.
 
 import { describe, expect, it } from 'vitest';
 import type { Value } from '$lib/ipc/client';
@@ -11,24 +10,23 @@ import type { SessionEvent } from '$lib/runtime/types';
 import { chatEvent, type ChatEvent } from './events';
 import { i18n } from '$lib/i18n/index.svelte';
 import type { CardEntry } from '$lib/stores/cards.svelte';
+import { bodyOf, hasBody } from './bodies';
 import {
+  isThought,
   stepAnswer,
   stepCounts,
   stepFacts,
   stepFile,
-  stepKeys,
   stepMark,
-  stepOpens,
+  stepOf,
   stepSince,
-  stepsOf,
-  stepStart,
   stepTook,
   stepWords,
   type Step,
   type WorkItem,
 } from './steps';
 import { ChatTimeline, DenialItem, SubagentItem, TextItem, ThinkingItem, ToolItem } from './timeline.svelte';
-import { fetchTarget, groupKind, toolView, webLinks, type ToolLike } from './tools';
+import { fetchTarget, toolView, webLinks, type ToolLike } from './tools';
 import { splitTurns, turnRows } from './turns';
 
 let seq = 0;
@@ -114,6 +112,9 @@ const work = (t: ChatTimeline): WorkItem[] =>
       i.kind === 'tool' || i.kind === 'thinking' || i.kind === 'subagent' || i.kind === 'denial',
   );
 const words = (step: Step, cwd: string | null = null) => stepWords(step, i18n.t, cwd);
+/** The steps of the timeline's work, one per call. */
+const stepsOf = (items: readonly WorkItem[]): Step[] => items.flatMap((i) => stepOf(i) ?? []);
+const opens = (step: Step) => hasBody(step, bodyOf(step, false));
 const facts = {
   open: { has: () => false },
   card: () => undefined,
@@ -157,7 +158,7 @@ describe('a call a card asks about', () => {
     expect(tool(t, 't3').waiting).toBe(false);
   });
 
-  it('keeps a waiting read out of an Explored group, so its step says it waits', () => {
+  it('has a step of its own for a waiting read, which says it waits', () => {
     const t = timeline();
     t.apply(
       events(
@@ -197,7 +198,7 @@ describe('a call whose input still streams', () => {
     expect(mark(row)).toBe('working');
     // What it will act on is not known yet, and it opens nothing.
     expect(words(call(row))).toEqual({ word: 'Writing', target: '', title: 'Write' });
-    expect(stepOpens(call(row))).toBeNull();
+    expect(opens(call(row))).toBe(false);
     t.apply(events(input({ toolUseId: 'w1', bytes: 12_288 })));
     expect(row.inputBytes).toBe(12_288);
     t.apply(events(started('w1', 'Write', 'write', { file_path: 'C:\\p\\a.md', content: 'x' })));
@@ -205,7 +206,8 @@ describe('a call whose input still streams', () => {
     expect(row.provisional).toBe(false);
     expect(row.input).toEqual({ file_path: 'C:\\p\\a.md', content: 'x' });
     expect(mark(row)).toBe('working');
-    expect(words(call(row)).target).toBe('a.md');
+    expect(words(call(row), 'C:\\p').target).toBe('a.md');
+    expect(opens(call(row))).toBe(true);
     expect(t.items.filter((i) => i.kind === 'tool')).toHaveLength(1);
   });
 
@@ -399,7 +401,6 @@ describe('denials without a card', () => {
     if (!step) throw new Error('no step');
     expect(stepMark(step)).toBe('denied');
     expect(words(step)).toMatchObject({ word: 'Used', target: 'Bash' });
-    expect(stepOpens(step)).toBe('details');
   });
 });
 
@@ -442,64 +443,30 @@ describe('thinking times', () => {
     const item = t.get('th:m1:0') as ThinkingItem;
     expect(item.startedAt).toBe(2000);
     expect((item.endedAt ?? 0) - item.startedAt).toBe(8400);
-    // Thinking nobody can read is a step when it took its time, with that time.
-    const [step] = stepsOf([item]);
-    if (!step) throw new Error('no step');
-    expect(words(step).word).toBe('Thought for 8s');
-    expect(stepTook(step)).toBe(8400);
-    expect(stepFacts(step, i18n.t, null)).toEqual([]);
-    expect(stepOpens(step)).toBeNull();
+    // Thinking nobody can read stands on the line of work when it took its time; it is no step.
+    expect(isThought(item)).toBe(true);
+    expect(stepsOf([item])).toEqual([]);
   });
 });
 
-describe('groups (ux-audit P1-7)', () => {
-  it('folds reads and searches in a row into "Explored 2 files, 1 search", which opens to its calls', () => {
+describe('a step per call', () => {
+  it('stands each read, search and edit on its own, with its own counts', () => {
     const t = timeline();
     t.apply(
       events(
         started('r1', 'Read', 'read', { file_path: 'C:\\p\\a.rs' }),
         finished('r1'),
-        ev('agentThinking', { messageId: 'm', blockIndex: 0, text: '', startedAt: 1, durationMs: 10 }),
         started('g1', 'Grep', 'search', { pattern: 'x' }),
         finished('g1', 'a.rs'),
-        started('r2', 'Read', 'read', { file_path: 'C:\\p\\b.rs' }),
-        finished('r2'),
-        started('b1', 'Bash', 'bash', { command: 'ls' }),
-      ),
-    );
-    const steps = stepsOf(work(t));
-    expect(steps.map((x) => x.kind)).toEqual(['group', 'call']);
-    const group = steps[0];
-    if (group?.kind !== 'group') throw new Error('no group');
-    expect(words(group)).toMatchObject({ word: 'Explored', target: '2 files, 1 search' });
-    expect(stepKeys(group)).toEqual(['r1', 'g1', 'r2']);
-    expect(stepOpens(group)).toBe('calls');
-    expect(groupKind('read')).toBe('explore');
-    expect(groupKind('bash')).toBeNull();
-  });
-
-  it('folds consecutive edits into "Edited 2 files +n −m"', () => {
-    const t = timeline();
-    t.apply(
-      events(
         started('e1', 'Edit', 'edit', { file_path: 'C:\\p\\a.rs', old_string: 'a', new_string: 'b\nc' }),
         finished('e1'),
-        started('e2', 'Write', 'write', { file_path: 'C:\\p\\b.rs', content: 'x\ny' }),
-        finished('e2'),
-        started('e3', 'Edit', 'edit', { file_path: 'C:\\p\\A.rs', old_string: 'q', new_string: 'r' }),
-        finished('e3'),
-        started('r1', 'Read', 'read', { file_path: 'C:\\p\\c.rs' }),
-        finished('r1'),
       ),
     );
     const steps = stepsOf(work(t));
-    expect(steps.map((x) => (x.kind === 'group' ? `group:${x.group}` : x.key))).toEqual(['group:edit', 'r1']);
-    const group = steps[0];
-    if (!group) throw new Error('no group');
-    expect(words(group)).toMatchObject({ word: 'Edited', target: '2 files' });
-    const counts = stepCounts(group);
-    expect(counts?.added).toBeGreaterThan(0);
-    expect(counts?.removed).toBeGreaterThan(0);
+    expect(steps.map((x) => `${x.kind}:${x.key}`)).toEqual(['call:r1', 'call:g1', 'call:e1']);
+    expect(words(steps[2] as Step, 'C:\\p')).toMatchObject({ word: 'Edited', target: 'a.rs' });
+    expect(stepCounts(steps[2] as Step)).toEqual({ added: 2, removed: 1 });
+    expect(stepCounts(steps[0] as Step)).toBeNull();
   });
 });
 
@@ -524,8 +491,9 @@ describe('a step’s facts, answer and file', () => {
       ),
     );
     const say = (key: string) => stepFacts(call(tool(t, key)), i18n.t, null);
-    expect(say('r1')).toEqual(['12-40']);
-    expect(say('b1')).toEqual(['exit 101']);
+    expect(say('r1')).toEqual(['Lines 12–40 of 400']);
+    // A command's exit code is its own fact (exitCode), beside its time.
+    expect(say('b1')).toEqual([]);
     expect(mark(tool(t, 'b1'))).toBe('failed');
     expect(say('g1')).toEqual(['in 3 files']);
     expect(stepFile(call(tool(t, 'r1')))).toEqual({ path: 'C:\\p\\a.rs', line: 12, find: null });
@@ -564,11 +532,9 @@ describe('a step’s facts, answer and file', () => {
     );
     const step = call(tool(t, 'w1'));
     expect(stepSince(step)).toBeNull();
-    expect(stepStart(step)).toBe(10_000);
     // The card stays open two minutes; the command runs 3 s.
     t.apply(events(ev('interactionAnswered', { requestId: 'cw', optionId: 'allow-once' }, { ts: 130_000 })));
     expect(stepSince(step)).toBe(130_000);
-    expect(stepStart(step)).toBe(130_000);
     t.apply(
       events(
         ev(

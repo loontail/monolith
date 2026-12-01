@@ -156,7 +156,7 @@ describe('the live line', () => {
       ),
     );
     expect(say(timeline)).toBeNull();
-    // While only agents run their windows say it: no live line.
+    // While only agents run their steps say it, on the open line of the turn's work.
     const rows = viewRows({
       items: timeline.items,
       running: true,
@@ -165,7 +165,7 @@ describe('the live line', () => {
       confirmed: () => false,
       live: () => null,
     });
-    expect(rows.map((r) => r.kind)).toEqual(['user', 'tool', 'tool', 'tool']);
+    expect(rows.map((r) => r.kind)).toEqual(['user', 'work', 'step', 'step', 'step']);
     // A provisional edit says it is written; another provisional call only that it works.
     timeline.apply(
       events(
@@ -361,7 +361,7 @@ describe('a message sent while text streams (CU-06)', () => {
           live: () => null,
         })
       : [];
-    expect(rows.map((r) => r.kind)).toEqual(['user', 'text']);
+    expect(rows.map((r) => r.kind)).toEqual(['user', 'work', 'text']);
     expect(timeline.queued).toEqual([]);
     expect(timeline.turnOpen).toBe(false);
   });

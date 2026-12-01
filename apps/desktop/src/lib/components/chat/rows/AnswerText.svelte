@@ -1,7 +1,8 @@
 <script lang="ts">
   // A text of the conversation: Markdown, with a soft caret while its block streams. The item parses
   // its own blocks (complete ones once), so a frame only touches the growing tail. A typed
-  // `/context` or `/usage` answer shows its structured copy.
+  // `/context` or `/usage` answer shows its structured copy. Between the steps of opened work it is
+  // set quieter (`muted`).
   import { ContextMenu } from '$lib/components/ui';
   import { Copy } from '$lib/components/ui/icons';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
@@ -11,7 +12,7 @@
   import { copyText } from '$lib/workspace/external';
   import { selectionIn } from '../selection';
 
-  let { item }: { item: TextItem } = $props();
+  let { item, muted = false }: { item: TextItem; muted?: boolean } = $props();
   const t = i18n.t;
 
   let el = $state<HTMLElement | null>(null);
@@ -31,7 +32,7 @@
       {#snippet child({ props })}
         <!-- Alt+Up and Alt+Down reach it as they reach a message, and Shift+F10 opens its menu. -->
         <div {...props} bind:this={el} tabindex="-1" data-message data-answer>
-          <Markdown blocks={item.blocks} streaming={item.streaming} />
+          <Markdown blocks={item.blocks} streaming={item.streaming} class={muted ? 'md-muted' : undefined} />
         </div>
       {/snippet}
     </ContextMenu.Trigger>

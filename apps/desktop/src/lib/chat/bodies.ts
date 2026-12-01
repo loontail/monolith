@@ -1,26 +1,27 @@
-// What a call's window shows (components/chat/rows/ToolWindow.svelte): its name in the title bar,
-// what it acted on, and inside what it did, by its kind: a file viewer with the lines a Read showed,
-// an editor with an edit's change, a terminal with a command and its output, a search's hits, a
-// page or a web search's links, a checklist, an agent, a server's call with its arguments. Long
-// content is cut at a few lines and shown whole on the window's own "Show all". The height a window
-// is assumed to have before it is measured comes from the same numbers (estimate.ts). Pure.
+// What a step of the work shows when it opens in place (components/chat/rows/StepBody.svelte), by
+// its kind: the lines a Read showed, an edit's change, a command's output, a search's hits, a page or
+// a web search's links, a checklist, an agent, a server's call with its arguments. Long content is
+// cut at a few lines (a command's output keeps its last ones, where a run says how it ended) and
+// shown whole on its own button. The height a body is assumed to have before it is measured comes
+// from the same numbers (estimate.ts). Pure.
 
-import type { MessageKey } from '$lib/i18n/index.svelte';
 import type { Value } from '$lib/ipc/client';
-import { readExcerpt, readFacts, type ExcerptLine } from './cards';
+import { readExcerpt, readFacts, resourceLinks, type ExcerptLine } from './cards';
 import { todosOf, type Todo } from './events';
-import { isWebSearch, mcpServerName, outputText, webLinks, type WebLink } from './tools';
-import type { WindowStep } from './turns';
+import type { Step } from './steps';
+import { isWebSearch, outputText, webLinks, type WebLink } from './tools';
 
-/** Lines a window shows before its "Show all". */
+/** Lines a body shows before its "Show all". */
 export const PREVIEW_LINES = 10;
-/** Of a terminal's output, the lines shown before "Show all". */
+/** Of a command's output, the last lines shown before the earlier ones. */
 export const TERMINAL_LINES = 12;
-/** Of the content a shown-whole window holds, at most this many lines are drawn. */
+/** Of the content a body shown whole holds, at most this many lines are drawn. */
 export const MAX_LINES = 2000;
+/** A command longer than this, or of several lines, is said whole in its body: its row cuts it. */
+export const COMMAND_CHARS = 80;
 
-/** The kinds of window: each its own look inside the same frame. */
-export type WindowKind =
+/** The kinds of body: each its own look inside the same frame. */
+export type BodyKind =
   | 'read'
   | 'edit'
   | 'write'
@@ -34,27 +35,11 @@ export type WindowKind =
   | 'tool'
   | 'denied';
 
-/** The name in a window's title bar, by its kind. */
-export const WINDOW_NAME: Readonly<Record<WindowKind, MessageKey>> = {
-  read: 'work.window.read',
-  edit: 'work.window.edit',
-  write: 'work.window.write',
-  terminal: 'work.window.terminal',
-  search: 'work.window.search',
-  files: 'work.window.files',
-  web: 'work.window.web',
-  plan: 'work.window.plan',
-  agent: 'work.window.agent',
-  mcp: 'work.window.mcp',
-  tool: 'work.window.tool',
-  denied: 'work.window.tool',
-};
-
 const obj = (v: Value | undefined): Record<string, Value> | null =>
   v !== null && typeof v === 'object' && !Array.isArray(v) ? v : null;
 const str = (v: Value | undefined): string | null => (typeof v === 'string' && v !== '' ? v : null);
 
-export function windowKind(step: WindowStep): WindowKind {
+export function bodyKind(step: Step): BodyKind {
   switch (step.kind) {
     case 'denial':
       return 'denied';
@@ -86,18 +71,22 @@ export function windowKind(step: WindowStep): WindowKind {
   }
 }
 
-/** A row of a search's window: a file, or a line of it that matched. */
+/** A row of a search's body: a file, or a line of it that matched. */
 export type HitRow =
   { kind: 'file'; path: string; count: number } | { kind: 'hit'; line: number; text: string };
 
-/** What is inside a window, in the order it is drawn; `cut` lines wait for "Show all". */
-export type WindowBody =
+/** What is inside a body, in the order it is drawn; `cut` lines wait for "Show all". */
+export type Body =
   | { kind: 'none' }
   /** A Read's lines, with the file's numbers. */
   | { kind: 'code'; lines: readonly ExcerptLine[]; cut: number }
-  /** An edit's change: DiffBlock's rows, drawn by the window. */
+  /** An edit's change: DiffBlock's rows, drawn by the body. */
   | { kind: 'diff' }
-  | { kind: 'terminal'; command: string; output: readonly string[]; cut: number }
+  /**
+   * A command's output, its last lines; `cut` earlier ones wait. `command`: the command whole, where
+   * its row cuts it (several lines, or long); null where the row says it.
+   */
+  | { kind: 'terminal'; command: string | null; output: readonly string[]; cut: number }
   | { kind: 'hits'; rows: readonly HitRow[]; cut: number }
   | { kind: 'links'; links: readonly WebLink[]; cut: number }
   | { kind: 'page'; url: string | null; lines: readonly string[]; cut: number }
@@ -112,9 +101,16 @@ const linesOf = (text: string): string[] => {
 };
 
 /** `rows` cut at `max` unless shown whole: the rows drawn, and how many wait. */
-function cutAt<T>(rows: readonly T[], max: number, open: boolean): { shown: T[]; cut: number } {
-  const limit = open ? MAX_LINES : max;
+function cutAt<T>(rows: readonly T[], max: number, whole: boolean): { shown: T[]; cut: number } {
+  const limit = whole ? MAX_LINES : max;
   return { shown: rows.slice(0, limit), cut: Math.max(0, rows.length - limit) };
+}
+
+/** The last `max` of `rows` unless shown whole: the rows drawn, and how many before them wait. */
+function lastOf<T>(rows: readonly T[], max: number, whole: boolean): { shown: T[]; cut: number } {
+  const limit = whole ? MAX_LINES : max;
+  const from = Math.max(0, rows.length - limit);
+  return { shown: rows.slice(from), cut: from };
 }
 
 /** A grep's output as files and their hits; a glob's as files. */
@@ -154,14 +150,14 @@ function argsOf(input: Value): (readonly [string, string])[] {
     });
 }
 
-/** What a window holds; `open`: it is shown whole. */
-export function windowBody(step: WindowStep, open: boolean): WindowBody {
-  const kind = windowKind(step);
+/** What a step holds when opened; `whole`: it is shown whole. */
+export function bodyOf(step: Step, whole: boolean): Body {
+  const kind = bodyKind(step);
   if (step.kind === 'denial') return { kind: 'none' };
   if (step.kind === 'agent') return { kind: 'agent' };
   if (step.kind === 'page') {
     const text = step.item.result?.text ?? '';
-    const { shown, cut } = cutAt(linesOf(text), 4, open);
+    const { shown, cut } = cutAt(linesOf(text), 4, whole);
     return { kind: 'page', url: str(obj(step.item.input)?.url), lines: shown, cut };
   }
   const item = step.item;
@@ -172,7 +168,7 @@ export function windowBody(step: WindowStep, open: boolean): WindowBody {
       const facts = readFacts(item.result?.structured);
       const lines = facts?.type === 'text' && !item.error && item.result ? readExcerpt(item.result.text) : [];
       if (lines.length === 0) break;
-      const { shown, cut } = cutAt(lines, PREVIEW_LINES, open);
+      const { shown, cut } = cutAt(lines, PREVIEW_LINES, whole);
       return { kind: 'code', lines: shown, cut };
     }
     case 'edit':
@@ -180,25 +176,29 @@ export function windowBody(step: WindowStep, open: boolean): WindowBody {
       if (item.provisional || item.denial) break;
       return { kind: 'diff' };
     case 'terminal': {
-      const command = str(obj(item.input)?.command) ?? '';
-      const output = item.phase === 'running' || item.denial ? [] : linesOf(result || failed);
-      const { shown, cut } = cutAt(output, TERMINAL_LINES, open);
+      const given = str(obj(item.input)?.command) ?? '';
+      const command = given.includes('\n') || given.length > COMMAND_CHARS ? given : null;
+      // The exit code a failure begins with is its row's.
+      const said = result || failed.replace(/^Exit code \d+\r?\n?/u, '');
+      const output = item.phase === 'running' || item.denial ? [] : linesOf(said);
+      if (command === null && output.length === 0) break;
+      const { shown, cut } = lastOf(output, TERMINAL_LINES, whole);
       return { kind: 'terminal', command, output: shown, cut };
     }
     case 'search':
     case 'files': {
       const rows = item.phase === 'done' ? hitRows(result) : [];
       if (rows.length === 0) break;
-      const { shown, cut } = cutAt(rows, PREVIEW_LINES, open);
+      const { shown, cut } = cutAt(rows, PREVIEW_LINES, whole);
       return { kind: 'hits', rows: shown, cut };
     }
     case 'web': {
       if (item.phase !== 'done') break;
       if (isWebSearch(item.name)) {
-        const { shown, cut } = cutAt(webLinks(result), 5, open);
+        const { shown, cut } = cutAt(webLinks(result), 5, whole);
         return shown.length > 0 ? { kind: 'links', links: shown, cut } : { kind: 'none' };
       }
-      const { shown, cut } = cutAt(linesOf(result), 4, open);
+      const { shown, cut } = cutAt(linesOf(result), 4, whole);
       return { kind: 'page', url: str(obj(item.input)?.url), lines: shown, cut };
     }
     case 'plan': {
@@ -209,22 +209,28 @@ export function windowBody(step: WindowStep, open: boolean): WindowBody {
       if (item.toolKind === 'checklist') break;
       const args = kind === 'mcp' ? argsOf(item.input) : [];
       const out = item.phase === 'running' || item.denial ? [] : linesOf(result || failed);
-      const { shown, cut } = cutAt(out, kind === 'mcp' ? 6 : 4, open);
+      const { shown, cut } = cutAt(out, kind === 'mcp' ? 6 : 4, whole);
       if (args.length === 0 && shown.length === 0) break;
       return { kind: 'text', args, lines: shown, cut };
     }
   }
   // A failed call's error is what it returned.
   if (failed && step.kind === 'call' && !item.denial) {
-    const { shown, cut } = cutAt(linesOf(failed), 4, open);
+    const { shown, cut } = cutAt(linesOf(failed), 4, whole);
     return { kind: 'text', args: [], lines: shown, cut };
   }
   return { kind: 'none' };
 }
 
-/** The name a server's window has: the server's own. */
-export const serverName = (name: string, server: string | null): string =>
-  mcpServerName(name, server) || name;
+/** It has something to show when opened: its body, or what the call returned besides its text. */
+export function hasBody(step: Step, body: Body): boolean {
+  if (body.kind !== 'none') return true;
+  if (step.kind !== 'call' || step.item.denial) return false;
+  const result = step.item.result;
+  if ((result?.images?.length ?? 0) > 0) return true;
+  const read = step.item.toolKind === 'read' ? readFacts(result?.structured) : null;
+  return read?.type === 'pdf' || read?.type === 'parts' || resourceLinks(result?.structured).length > 0;
+}
 
 /** A read's lines out of the file's: "84–95 of 212", and where they stand in it (0..1). */
 export function readRange(
@@ -233,29 +239,4 @@ export function readRange(
   const facts = readFacts(structured);
   if (facts?.type !== 'text' || facts.start === null || !facts.lines) return null;
   return { from: facts.start, to: facts.start + facts.lines - 1, total: facts.total };
-}
-
-/** How many lines of content a window body draws: for its height before it is measured. */
-export function bodyLines(body: WindowBody): number {
-  switch (body.kind) {
-    case 'none':
-    case 'agent':
-      return body.kind === 'agent' ? 3 : 0;
-    case 'diff':
-      return 8;
-    case 'code':
-      return body.lines.length + (body.cut > 0 ? 1.4 : 0);
-    case 'terminal':
-      return 1 + body.output.length + (body.cut > 0 ? 1.4 : 0);
-    case 'hits':
-      return body.rows.length * 1.2 + (body.cut > 0 ? 1.4 : 0);
-    case 'links':
-      return body.links.length * 1.3;
-    case 'page':
-      return 1.5 + body.lines.length;
-    case 'todo':
-      return body.todos.length * 1.4;
-    case 'text':
-      return body.args.length + body.lines.length + (body.cut > 0 ? 1.4 : 0);
-  }
 }

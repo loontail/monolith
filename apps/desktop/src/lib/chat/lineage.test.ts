@@ -63,7 +63,7 @@ describe('the lineage view', () => {
     );
     const rows = lineageRows([section(link('a'), []), section(link('b'), parent)]);
     const kinds = rows.map((r) => (r.kind === 'divider' ? `divider:${r.divider.kind}` : r.kind));
-    expect(kinds).toEqual(['divider:branched', 'user', 'text', 'user', 'line', 'divider:branched']);
+    expect(kinds).toEqual(['divider:branched', 'user', 'work', 'text', 'user', 'line', 'divider:branched']);
     // The parent's rows are its own items, keyed apart from the branch's.
     const own = rows.filter((r) => r.kind !== 'divider');
     expect(own.every((r) => r.key.startsWith('parent:b:'))).toBe(true);

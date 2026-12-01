@@ -1404,7 +1404,11 @@ function histories(world: MockWorld): void {
   firstTurn(clamp);
   clampTurn(clamp, refTurn);
   if (world.flags.has('chat-long')) longTurn(clamp);
-  if (world.flags.has('worklog')) worklogTurn(clamp, file, world.flags.has('worklog-live'));
+  if (world.flags.has('worklog'))
+    worklogTurn(clamp, file, {
+      live: world.flags.has('worklog-live'),
+      failed: world.flags.has('worklog-failed'),
+    });
   endNow(world, done, clamp);
 
   const limit = running(world, CHAT.limit);
@@ -1552,8 +1556,9 @@ export const reference: MockArea = {
     moved: 'with ref: "Fix flaky migration" went on in the personal account after its first answer',
     'chat-long': 'with ref: "Clamp terminal resize" ends with a turn of 2,000 steps',
     worklog:
-      'with ref: "Clamp terminal resize" ends with the turn of the work’s line: thoughts, a failed search, a command’s output, edits, a test run',
+      'with ref: "Clamp terminal resize" ends with the turn of the work’s line: thoughts, two reads, an agent, an edit, a test run with its output',
     'worklog-live': 'with worklog: the test run of that turn still goes on',
+    'worklog-failed': 'with worklog: a first test run of that turn fails before the edit',
     'chat-queue': 'with ref: a message waits in the working chat’s queue',
     'chat-context-low': 'with ref: 12 % of the working chat’s context is left',
     'chat-question': 'with ref: "Review hook responses" asks two questions in place of the command',

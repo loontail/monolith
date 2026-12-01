@@ -1,7 +1,6 @@
-// How a tool call reads: one table of verbs for the transcript,
-// the live line and the Agents panel, what each call acted on ("Read lib.rs", "Ran cargo test",
-// "Looked for **/*.rs"), what its result says in a word ("in 3 files"), and which calls in a row
-// are one step. Everything is text.
+// How a tool call reads: one table of verbs for the transcript's steps, a turn's line of work and
+// the Agents panel, what each call acted on ("Read lib.rs", "Ran cargo test", "Looked for
+// **/*.rs") and what its result says in a word ("in 3 files"). Everything is text.
 
 import { diffCounts, editDiffs, type DiffCounts, type EditDiff } from '$lib/cards/diff';
 import { skillChip } from '$lib/extensions/chips';
@@ -92,7 +91,6 @@ export type Verb =
   | 'plan'
   | 'agent'
   | 'think'
-  | 'explore'
   | 'message'
   | 'loopEnd'
   | 'cronDelete'
@@ -370,16 +368,6 @@ export function toolView(tool: ToolLike, cwd: string | null): ToolView {
 /** A search of the web, under either of its names. */
 export function isWebSearch(name: string): boolean {
   return name === 'WebSearch' || name === 'web_search';
-}
-
-/**
- * The step a call of this kind is part of with its neighbours of the same group: reads and
- * searches ("Explored 4 files, 2 searches"), edits and writes ("Edited 3 files").
- */
-export function groupKind(kind: ToolKind): 'explore' | 'edit' | null {
-  if (kind === 'read' || kind === 'search') return 'explore';
-  if (kind === 'edit' || kind === 'write') return 'edit';
-  return null;
 }
 
 /** A call's output as an opened step shows it, whole: its line ends as LF, no empty lines at its end. */

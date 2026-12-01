@@ -14,7 +14,7 @@ import AgentList from '$lib/components/agents/AgentList.svelte';
 import AgentView from '$lib/components/agents/AgentView.svelte';
 import PermissionCard from '$lib/components/cards/PermissionCard.svelte';
 import { Gate } from '$lib/gate.svelte';
-import ToolWindow from '$lib/components/chat/rows/ToolWindow.svelte';
+import CallStep from '$lib/components/chat/rows/CallStep.svelte';
 import type { Value } from '$lib/ipc/client';
 import { notConnected } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
@@ -393,11 +393,12 @@ describe('a workflow and a cron appear (Agents panel and rows)', () => {
       emit([ev('taskProgress', { taskId: 'w1', usage: { tokens: 9100, toolUses: 3, durationMs: 31_000 } })]);
       const row = (key: string) =>
         textOf(
-          render(ToolWindow, {
+          render(CallStep, {
             props: {
               step: { kind: 'call', key, item: session.timeline.get(key) as ToolItem },
+              first: true,
+              last: true,
               cwd: null,
-              open: false,
               onToggle: () => {},
             },
           }).body,
