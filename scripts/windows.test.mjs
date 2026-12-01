@@ -117,12 +117,15 @@ test('reg query: the values of the key, not of its subkeys', () => {
 });
 
 const lower = (text) => String(text ?? '').toLowerCase();
+// What this process claims as %LOCALAPPDATA% in the tests below: a folder of the test's own, as
+// Windows PowerShell may write its caches there.
+const notTheFolder = join(dir, 'not-the-folder');
 
 test("the default environment is the user's block, not this process's environment", { skip: !windows }, () => {
   const saved = { USERNAME: process.env.USERNAME, LOCALAPPDATA: process.env.LOCALAPPDATA };
   process.env.MONOLITH_TEST_OWN_ONLY = 'this process';
   process.env.USERNAME = 'SYSTEM';
-  process.env.LOCALAPPDATA = 'C:\\monolith-not-the-folder';
+  process.env.LOCALAPPDATA = notTheFolder;
   try {
     const env = windowsDefaultEnvironment();
     assert.equal(env.caseInsensitive, true);
@@ -131,7 +134,7 @@ test("the default environment is the user's block, not this process's environmen
     // The user's own identity, never the system's (Session Manager's USERNAME=SYSTEM).
     assert.equal(lower(env.get('USERNAME')), lower(user.username));
     assert.equal(lower(env.get('USERPROFILE')), lower(user.homedir));
-    assert.notEqual(lower(env.get('LOCALAPPDATA')), 'c:\\monolith-not-the-folder');
+    assert.notEqual(lower(env.get('LOCALAPPDATA')), lower(notTheFolder));
     for (const name of ['SystemRoot', 'windir', 'SystemDrive', 'TEMP', 'USERDOMAIN', 'ComSpec', 'PATHEXT']) assert.ok(env.get(name), name);
     // The user's variables are expanded with the user's own values.
     const defined = ['USERPROFILE', 'USERNAME', 'SystemRoot', 'LOCALAPPDATA', 'APPDATA'].filter((name) => env.has(name));
@@ -152,10 +155,10 @@ test("the default environment is the user's block, not this process's environmen
 
 test('the LocalApplicationData folder is the known folder, not this process\'s %LOCALAPPDATA%', { skip: !windows }, () => {
   const saved = process.env.LOCALAPPDATA;
-  process.env.LOCALAPPDATA = 'C:\\monolith-not-the-folder';
+  process.env.LOCALAPPDATA = notTheFolder;
   try {
     const folder = readKnownLocalAppData();
-    assert.notEqual(lower(folder), 'c:\\monolith-not-the-folder');
+    assert.notEqual(lower(folder), lower(notTheFolder));
     assert.ok(existsSync(folder), folder);
   } finally {
     if (saved === undefined) delete process.env.LOCALAPPDATA;
