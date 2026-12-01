@@ -107,6 +107,17 @@ export const scenes = {
   // The demo chat: servers in every state, the files' hooks with a failed run, a detail of each kind.
   'ctx-demo': mock('demo,ext,open:m1,panel:context=loaded', (page) => pause(page, 1200)),
   'ctx-pending': mock('demo,ext,ext-pending,open:m1,panel:context=loaded', (page) => pause(page, 900)),
+  // A connected server's detail: its state, since when, what it runs, its tools with this
+  // conversation's calls, Reconnect and Turn off here.
+  'ctx-server': {
+    ...mock('demo,ext,open:m1,panel:context=loaded', async (page) => {
+      await pause(page, 1200);
+      await page.locator('[data-item="server:issue-tracker"]').click();
+      await page.locator('[data-detail="server:issue-tracker"] [data-server-action]').first().waitFor();
+      await pause(page, 300);
+    }),
+    sizes: DETAIL,
+  },
   'ctx-connected': mock('demo,ext,ext-pending,open:m1,panel:context=loaded', (page) => pause(page, 5800)),
   'ctx-hook': mock('demo,ext,open:m1,panel:context=loaded', async (page) => {
     await pause(page, 1200);
@@ -254,6 +265,7 @@ export const scenes = {
   // everything in it by size, then "Needs you" a line each with its button; Loaded, Log and Session
   // at the bottom. In both themes; near the limit the figure is amber with Compact now… under it.
   'ctx-home': { ...mock('demo,ext,open:m1,panel:context', (page) => pause(page, 1200)), sizes: HOME },
+  // Nothing needs the user: the list by size and the foot.
   'ctx-home-calm': { ...mock('demo,open:m1,panel:context', (page) => pause(page, 900)), sizes: USAGE },
   'ctx-home-light': mock('demo,ext,theme:light,open:m1,panel:context', (page) => pause(page, 1200)),
   'ctx-home-low': mock('demo,usage-near,open:m1,panel:context', async (page) => {
@@ -261,6 +273,15 @@ export const scenes = {
     await page.locator('[data-panel="context"] [data-space-compact]').waitFor();
   }),
   'ctx-home-low-light': mock('demo,usage-near,theme:light,open:m1,panel:context', (page) => pause(page, 1200)),
+  // A window of 1M: it compacts near the bar's end, the tick as high as the bar and its name ending
+  // at it.
+  'ctx-home-million': {
+    ...mock('demo,usage-million,open:m1,panel:context', async (page) => {
+      await pause(page, 1200);
+      await page.locator('[data-panel="context"] [data-space-used]').getByText('of 1M used').waitFor();
+    }),
+    sizes: USAGE,
+  },
   // Past where it compacts: it does so with the next message.
   'ctx-home-past':mock('demo,usage-high,open:m1,panel:context', async (page) => {
     await pause(page, 1200);
