@@ -26,6 +26,16 @@ pub fn open_hold(path: &str) -> io::Result<Handle> {
     unix::open_meta(path, true)
 }
 
+/// Permission bits as a `Mode` (`mode_t` is 16 bits on macOS, 32 on Linux).
+fn mode_bits(bits: u32) -> Mode {
+    Mode::from_raw_mode(narrow(bits & 0o7777))
+}
+
+/// `bits` in the system's `mode_t`, whatever its width (they fit: twelve bits at most).
+fn narrow<T: TryFrom<u32> + Default>(bits: u32) -> T {
+    T::try_from(bits).unwrap_or_default()
+}
+
 /// The folder of `path` and its last name, which must be a plain one.
 fn place(path: &str) -> io::Result<(OwnedFd, &str)> {
     let (dir, name) = parent_of(path)?;
@@ -62,7 +72,7 @@ pub fn replace_file(target: &str, replacement: &str) -> io::Result<()> {
     }
     let new = rfs::openat(&rdir, rname, BASE | OFlags::NOFOLLOW, Mode::empty())?;
     let mode = unix::mode_of(&st) & 0o7777;
-    rfs::fchmod(&new, Mode::from_raw_mode(mode as _))?;
+    rfs::fchmod(&new, mode_bits(mode))?;
     #[cfg(target_os = "macos")]
     keep_macos_metadata(&dir, name, &st, &new)?;
     drop(new);
@@ -147,7 +157,7 @@ pub fn clear_read_only(path: &str, info: &Info) -> io::Result<()> {
         return Err(refused());
     }
     let mode = unix::mode_of(&st) & 0o7777;
-    rfs::fchmod(&fd, Mode::from_raw_mode((mode | 0o200) as _))?;
+    rfs::fchmod(&fd, mode_bits(mode | 0o200))?;
     #[cfg(target_os = "macos")]
     if st.st_flags & libc::UF_IMMUTABLE != 0 {
         use std::os::fd::AsRawFd;
@@ -282,7 +292,12 @@ mod tests {
         assert!(info.is_read_only());
         clear_read_only(&format!("{base}/ro.txt"), &info).unwrap();
         assert!(!unix::info(&h).unwrap().is_read_only());
-        let err = remove_dir(&base).err();
-        assert!(err.is_some(), "a folder that holds anything stays");
+        std::fs::create_dir(tmp.path().join("full")).unwrap();
+        std::fs::write(tmp.path().join("full").join("x"), "x").unwrap();
+        let err = remove_dir(&format!("{base}/full")).err().unwrap();
+        assert_eq!(err.kind(), io::ErrorKind::DirectoryNotEmpty, "a folder that holds anything stays");
+        std::fs::remove_file(tmp.path().join("full").join("x")).unwrap();
+        remove_dir(&format!("{base}/full")).unwrap();
+        assert!(!tmp.path().join("full").exists());
     }
 }
