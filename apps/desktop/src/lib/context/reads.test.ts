@@ -152,23 +152,22 @@ describe('the Context panel’s reads (2.4)', () => {
     s.reads.after({ asked: true, nextInMs: 2_000 });
     await s.time.advance(2_000);
     expect(s.mcp.mock.calls.at(-1)).toEqual(['s1', false]);
-    await s.show({ page: 'usage' });
+    await s.show({ page: 'log' });
     s.reads.after({ asked: true, nextInMs: 2_000 });
     expect(s.time.pending()).toBe(0);
   });
 
-  it('Usage: the breakdown once on open and once per finished turn; the Log page asks nothing', async () => {
+  it('the home: the breakdown once on open and once per finished turn; the Log page asks nothing', async () => {
     const s = setup();
-    await s.show({ page: 'usage' });
-    await s.show({ page: 'usage' });
+    await s.show({ page: 'home' });
+    await s.show({ page: 'home' });
     expect(s.usage.mock.calls).toEqual([['s1']]);
     await s.show({ turns: 1 });
     await s.show({ turns: 1 });
     expect(s.usage).toHaveBeenCalledTimes(2);
-    expect(s.mcp).not.toHaveBeenCalled();
     // Opened while nothing runs: the open is used up, the next finished turn asks.
     const stopped = setup();
-    await stopped.show({ page: 'usage', ready: false });
+    await stopped.show({ page: 'home', ready: false });
     expect(stopped.usage).not.toHaveBeenCalled();
     await stopped.show({ ready: true, turns: 1 });
     expect(stopped.usage).toHaveBeenCalledTimes(1);
@@ -180,11 +179,9 @@ describe('the Context panel’s reads (2.4)', () => {
 });
 
 describe('the pages of the Context panel (32a)', () => {
-  it('say what they ask for: the home and Loaded both, Everything by size and Skills the breakdown', () => {
+  it('say what they ask for: the home and Loaded both, Log and Session nothing', () => {
     expect(pageReads('home')).toEqual({ mcp: true, usage: true });
     expect(pageReads('loaded')).toEqual({ mcp: true, usage: true });
-    expect(pageReads('usage')).toEqual({ mcp: false, usage: true });
-    expect(pageReads('usage:skills')).toEqual({ mcp: false, usage: true });
     expect(pageReads('log')).toEqual({ mcp: false, usage: false });
     expect(pageReads('session')).toEqual({ mcp: false, usage: false });
   });
@@ -193,26 +190,20 @@ describe('the pages of the Context panel (32a)', () => {
     const s = setup();
     await s.show({ page: 'home' });
     expect([s.mcp.mock.calls, s.usage.mock.calls]).toEqual([[['s1', true]], [['s1']]]);
-    // Loaded shows what the home showed; Usage and a consumer's page the breakdown.
+    // Loaded shows what the home showed.
     await s.show({ page: 'loaded' });
     await s.show({ page: 'home' });
     expect([s.mcp.mock.calls.length, s.usage.mock.calls.length]).toEqual([1, 1]);
-    await s.show({ page: 'usage' });
-    await s.show({ page: 'usage:skills' });
-    await s.show({ page: 'usage' });
-    expect(s.usage).toHaveBeenCalledTimes(1);
-    // Back home from a page without the servers: they are asked for again; a turn's end asks both.
-    await s.show({ page: 'home' });
-    expect([s.mcp.mock.calls.length, s.usage.mock.calls.length]).toEqual([2, 1]);
+    // A turn's end asks both.
     await s.show({ turns: 1 });
-    expect([s.mcp.mock.calls.length, s.usage.mock.calls.length]).toEqual([3, 2]);
+    expect([s.mcp.mock.calls.length, s.usage.mock.calls.length]).toEqual([2, 2]);
     // Session and Log ask nothing, across turns; Loaded after them asks for both again.
     await s.show({ page: 'session' });
     for (let turns = 2; turns <= 4; turns++) await s.show({ turns });
     await s.show({ page: 'log', turns: 5 });
-    expect([s.mcp.mock.calls.length, s.usage.mock.calls.length]).toEqual([3, 2]);
+    expect([s.mcp.mock.calls.length, s.usage.mock.calls.length]).toEqual([2, 2]);
     await s.show({ page: 'loaded' });
-    expect([s.mcp.mock.calls.length, s.usage.mock.calls.length]).toEqual([4, 3]);
+    expect([s.mcp.mock.calls.length, s.usage.mock.calls.length]).toEqual([3, 3]);
   });
 });
 
@@ -242,8 +233,6 @@ describe('who calls the runtime (C4)', () => {
     expect(calls('usage.viewReads(')).toEqual([
       '../components/context/ContextHome.svelte',
       '../components/context/LoadedPage.svelte',
-      '../components/context/SizePage.svelte',
-      '../components/context/SkillsPage.svelte',
       './reads.svelte.ts',
     ]);
     expect(calls('context.readFiles(')).toEqual([

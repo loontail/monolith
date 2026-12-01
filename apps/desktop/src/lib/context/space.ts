@@ -1,15 +1,14 @@
 // How full the context is, in three plain parts, and everything in it by size: what the Context
-// panel's home and its "Everything by size" page show. The parts are sums of the kinds of the CLI's
-// context report: Conversation is its Messages; Built in its own tools and system prompt (and a kind
-// this panel does not know, which the CLI counts on its own); Added by you the instruction files,
-// the MCP servers' tools and notes, the skills and the agents. Pure; the words come from the
-// caller's `t`.
+// panel's home shows. The parts are sums of the kinds of the CLI's context report: Conversation is
+// its Messages; Built in its own tools and system prompt (and a kind this panel does not know, which
+// the CLI counts on its own); Added by you the instruction files, the MCP servers' tools and notes,
+// the skills and the agents. Pure; the words come from the caller's `t`.
 
 import type { ContextReport } from '$lib/chat/events';
 import type { UsageTotals } from '$lib/chat/timeline.svelte';
 import { baseName, share, type Translate } from './format';
 import { sourceWord, type ServerItem } from './model';
-import { counted, mcpByServer, type ContextPage } from './pages';
+import { counted, mcpByServer } from './pages';
 import { contextUse } from './usage';
 
 export type SpaceGroup = 'conversation' | 'builtIn' | 'added';
@@ -122,11 +121,13 @@ export function spaceBar(space: Space): SpaceBar | null {
   };
 }
 
-/** What a row of "Everything by size" does when pressed. */
-export type SizeAction =
-  { kind: 'page'; page: ContextPage } | { kind: 'file'; path: string } | { kind: 'reveal'; item: string };
+/**
+ * What a row of the list by size does when pressed: a file opens in an editor tab; `reveal` shows a
+ * thing of Loaded (`server:<name>`) or a group of it (`group:skills`).
+ */
+export type SizeAction = { kind: 'file'; path: string } | { kind: 'reveal'; item: string };
 
-/** One row of "Everything by size": a thing that takes room in the context. */
+/** One row of the list by size: a thing that takes room in the context. */
 export interface SizeRow {
   key: string;
   group: SpaceGroup;
@@ -135,8 +136,6 @@ export interface SizeRow {
   note: string;
   tokens: number;
   value: string;
-  /** The conversation: Compact… stands at its end. */
-  compact?: true;
   action: SizeAction | null;
   /** The whole of what the row names (a file's path). */
   title?: string;
@@ -172,10 +171,10 @@ function fileWhere(type: string, t: Translate): string {
 const serverName = (name: string): string => /^plugin:[^:]+:(.+)$/u.exec(name)?.[1] ?? name;
 
 /**
- * Everything that takes room in the context, the largest first: the conversation (Compact… at its
- * end), the CLI's own tools and instructions, each instruction file, the skills as one row (their
- * page behind it), each MCP server (its tools and notes together), each agent. A kind the report
- * counts without listing what it holds is one row of its own.
+ * Everything that takes room in the context, the largest first: the conversation, the CLI's own
+ * tools and instructions, each instruction file, the skills as one row (Loaded's Skills behind it),
+ * each MCP server (its tools and notes together), each agent. A kind the report counts without
+ * listing what it holds is one row of its own.
  */
 export function sizeRows(input: SizeInput, t: Translate): SizeRow[] {
   const { report } = input;
@@ -192,7 +191,6 @@ export function sizeRows(input: SizeInput, t: Translate): SizeRow[] {
     name: t('ctx.space.conversation'),
     note: t('ctx.size.conversationNote'),
     tokens: input.conversation,
-    compact: true,
     action: null,
   });
   const own: Readonly<Record<string, [Parameters<Translate>[0], Parameters<Translate>[0]]>> = {
@@ -243,7 +241,7 @@ export function sizeRows(input: SizeInput, t: Translate): SizeRow[] {
       listed > 0 ? counted(listed, 'ctx.home.skills.one', 'ctx.home.skills.many', t) : t('ctx.group.skills'),
     note: skills.items.length > 0 ? skills.items.map((s) => s.name).join(', ') : t('ctx.size.skillsNote'),
     tokens: category('skills') || skills.tokens || skills.items.reduce((n, s) => n + s.tokens, 0),
-    action: { kind: 'page', page: 'usage:skills' },
+    action: { kind: 'reveal', item: 'group:skills' },
   });
 
   // The MCP servers: their tools in the context and their notes.

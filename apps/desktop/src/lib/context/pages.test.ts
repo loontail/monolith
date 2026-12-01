@@ -1,19 +1,10 @@
-// The pages of the Context panel (32a, 32b, review 4-1 item 1): which page leads back to which, the
-// head of the Skills page, bars of a list of tokens, MCP tools by server, and Loaded's summary.
+// The pages of the Context panel (32a, 32b, review 4-1 item 1): which page leads back to which, MCP
+// tools by server, and Loaded's summary.
 
 import { describe, expect, it } from 'vitest';
 import { contextReportOf, type ContextReport } from '$lib/chat/events';
 import { i18n } from '$lib/i18n/index.svelte';
-import {
-  isContextPage,
-  loadedSummary,
-  mcpByServer,
-  parentOf,
-  skillsHead,
-  tokenLines,
-  toolName,
-  windowShare,
-} from './pages';
+import { isContextPage, loadedSummary, mcpByServer, parentOf, toolName } from './pages';
 
 const t = i18n.t;
 
@@ -34,44 +25,17 @@ const report = (over: Record<string, unknown> = {}): ContextReport => {
 };
 
 describe('the pages and their way back', () => {
-  it('home opens Everything by size, Loaded, Log and Session; Skills is under Everything by size', () => {
-    for (const page of ['home', 'usage', 'loaded', 'log', 'session', 'usage:skills'])
-      expect(isContextPage(page), page).toBe(true);
-    for (const junk of ['tabs', 'usage:', 'usage:messages', 'usage:free_space', 'loaded:mcp', 7, null])
+  it('the home opens Loaded, Log and Session, and each goes back to it', () => {
+    for (const page of ['home', 'loaded', 'log', 'session']) expect(isContextPage(page), page).toBe(true);
+    // The list by size is the home's own: no page of it, nor of the skills under it.
+    for (const junk of ['usage', 'usage:skills', 'tabs', 'loaded:mcp', 7, null])
       expect(isContextPage(junk), String(junk)).toBe(false);
-    expect([parentOf('home'), parentOf('usage'), parentOf('log'), parentOf('usage:skills')]).toEqual([
+    expect([parentOf('home'), parentOf('loaded'), parentOf('log'), parentOf('session')]).toEqual([
       null,
       'home',
       'home',
-      'usage',
+      'home',
     ]);
-  });
-});
-
-describe('the head of the Skills page', () => {
-  it('its tokens, its share of the window (tenths below one per cent) and how many are listed', () => {
-    expect([windowShare(3_526, 1_000_000), windowShare(110_000, 1_000_000), windowShare(1, null)]).toEqual([
-      '0.4%',
-      '11%',
-      null,
-    ]);
-    expect(windowShare(10, 1_000_000)).toBe('0.1%');
-    expect(skillsHead(report({ skills: { included: 29, items: [] } }), t)).toEqual({
-      value: '5.8k',
-      share: '0.6% of the window · 29 skills in the list',
-    });
-    // Before a report: nothing to say.
-    expect(skillsHead(null, t)).toEqual({ value: null, share: null });
-  });
-
-  it('bars stand against the kind’s tokens, or the rows’ sum where that is more', () => {
-    const rows = [
-      { key: 'a', name: 'a', tokens: 600 },
-      { key: 'b', name: 'b', tokens: 300 },
-    ];
-    expect(tokenLines(rows, 2_100).map((l) => l.percent)).toEqual([29, 14]);
-    expect(tokenLines(rows, 100).map((l) => l.percent)).toEqual([67, 33]);
-    expect(tokenLines([{ key: 'z', name: 'z', tokens: 0 }]).map((l) => l.percent)).toEqual([1]);
   });
 });
 

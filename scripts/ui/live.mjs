@@ -217,7 +217,8 @@ export const scenes = {
 
   // Live (fake-claude, after live-start; MONOLITH_DEV_CAPTURE=1 records stdin): Loaded on a
   // chat whose servers start (since, started in), the panel closed again (nothing more is asked),
-  // "Turn off here" then a message (one restart, the server off), the sign-in in place, Usage, Log.
+  // "Turn off here" then a message (one restart, the server off), the sign-in in place, the home
+  // with everything in the context by size, Log.
   'live-ctx-loaded': async (page) => {
     await openLatestChat(page);
     await openPanel(page, 'context', 'Loaded');
@@ -291,8 +292,8 @@ export const scenes = {
     await pause(page, 2500);
   },
 
-  // Live (fake-claude, plain): a skill, an Explore agent and an MCP call; the Usage
-  // tab's breakdown then names the agent's source; the `/` menu grouped, then with the
+  // Live (fake-claude, plain): a skill, an Explore agent and an MCP call; the Context
+  // panel's list by size then names the agent's source; the `/` menu grouped, then with the
   // command just sent first.
   'live-chips': async (page) => {
     await openLatestChat(page);
@@ -301,7 +302,7 @@ export const scenes = {
   },
   'live-chips-usage': async (page) => {
     await openLatestChat(page);
-    await openPanel(page, 'context', 'Usage');
+    await openPanel(page, 'context');
     await pause(page, 3000);
   },
   'live-slash': async (page) => {
@@ -330,7 +331,7 @@ export const scenes = {
   },
   'live-ctx-usage': async (page) => {
     await openLatestChat(page);
-    await openPanel(page, 'context', 'Usage');
+    await openPanel(page, 'context');
     await pause(page, 2500);
   },
   'live-ctx-log': async (page) => {

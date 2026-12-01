@@ -708,7 +708,7 @@ describe('the right panel', () => {
     store.open(file('a.rs'));
     store.showNew();
     store.togglePanel('changes');
-    store.openPanel('context', { page: 'usage' });
+    store.openPanel('context', { page: 'log' });
     expect([store.active.id, store.panelShown]).toEqual([NEW_TAB, 'changes']);
     expect(store.takePanelFocus('context')).toBeNull();
     store.showChat('m1', 'p1');
@@ -846,7 +846,7 @@ describe('storage', () => {
     store.open(page(1));
     store.close(file('a.rs').id);
     store.open(file('b.rs'));
-    store.openPanel('context', { page: 'usage' });
+    store.openPanel('context', { page: 'log' });
     store.setContext({ open: ['mcp'] });
     store.setPanelWidth(500);
     store.setTerminalHeight(300);
@@ -1140,7 +1140,7 @@ describe('storage', () => {
     store.showChat('m1', 'p1');
     store.openGit('p2');
     store.setSideBar(false);
-    store.openPanel('context', { page: 'usage' });
+    store.openPanel('context', { page: 'log' });
     store.setPanelWidth(500);
     store.setTerminalHeight(300);
     store.setPaneWidth('gitRefs', 300);

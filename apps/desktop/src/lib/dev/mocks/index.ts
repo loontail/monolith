@@ -90,7 +90,7 @@ const VALUES: Readonly<Record<string, (value: string, world: MockWorld) => void>
         openTab(world, kind, arg.join('='));
       }
     }),
-  /** `panel:files`, `panel:context=usage`, `panel:context=usage:skills` (a page of Context). */
+  /** `panel:files`, `panel:context=loaded` (a page of Context: `loaded`, `log`, `session`). */
   panel: (value) =>
     queueMicrotask(() => {
       const [name, page] = value.split('=');

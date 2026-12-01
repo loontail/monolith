@@ -1,6 +1,6 @@
 // The Context panel as it renders: every group's loading, empty and
 // error states in place, the process line with Start, a server's detail with its safe arguments,
-// the home and Everything by size, the Log; and the words it uses.
+// the home with its list by size, the Log; and the words it uses.
 
 import { render } from 'svelte/server';
 import type { Component } from 'svelte';
@@ -332,23 +332,36 @@ const report42 = () =>
     ),
   );
 
-describe('the home and Everything by size (review 4-1 item 1)', () => {
-  it('the home: how much is used, the bar of three plain parts, and quiet links; nothing amber', () => {
+describe('the home (review 4-1 item 1)', () => {
+  it('the home: how much is used, the bar, everything in it by size, and quiet links; nothing amber', () => {
     const s = session();
     s.timeline.apply([report42()]);
     const html = panelAt(s, 'home');
     const text = words(html);
     expect(text).toMatch(
-      /^42k of 200k used compacts here Conversation shrinks when you compact 22.1k Built in the CLI’s own tools 15.1k Added by you files, servers, skills 1.9k See everything by size/u,
+      new RegExp(
+        '^42k of 200k used compacts here ' +
+          'Conversation Messages, answers, tool results 22.1k ' +
+          'Built-in tools The CLI’s own, the same in every chat 12k ' +
+          'Built-in instructions The CLI’s system prompt 3.1k ' +
+          'CLAUDE.md Instruction file · project 1.5k ' +
+          'reviewer Agent · project 0.4k ',
+        'u',
+      ),
     );
     expect(text).toMatch(/Loaded Log Session$/u);
+    // Each row in the colour of its part of the bar; a file's row opens it.
+    expect(html).toMatch(/class="swatch conversation/u);
+    expect(html).toMatch(/<button[^>]*data-size="file:C:\\src\\atlas\\CLAUDE\.md"/u);
+    // No page of its own, no Compact… of the conversation's: the header's Compact now does that.
+    expect(text).not.toMatch(/Everything by size|Compact…/u);
     // No problems: no "Needs you"; far from the limit: no amber and no Compact now… of its own.
     expect(text).not.toContain('Needs you');
     expect(html).not.toContain('text-attention');
     expect(html).not.toContain('data-space-compact');
     expect(html).toContain('aria-valuetext="42k of 200k, compacts at 167k"');
     // The CLI's own names for its kinds stay out of it.
-    expect(text).not.toMatch(/System tools|System prompt|Messages|Memory files|Claude Code/u);
+    expect(text).not.toMatch(/System tools|System prompt|Messages \d|Memory files|Claude Code/u);
   });
 
   it('near the limit: the figure in amber, what is left before it compacts, and Compact now…', () => {
@@ -366,28 +379,12 @@ describe('the home and Everything by size (review 4-1 item 1)', () => {
       /^155k of 200k used compacts here 12k left before it compacts on its own Compact now…/u,
     );
     expect(html).toMatch(/text-page[^"]*text-attention/u);
-    // The conversation took what the turn added since the report.
-    expect(words(html)).toContain('Conversation shrinks when you compact 138k');
+    // The conversation took what the turn added since the report, and leads the list.
+    expect(words(html)).toContain('Compact now… Conversation Messages, answers, tool results 138k');
     // Nothing to compact yet: the button says why.
     expect(html).toMatch(
       /data-space-compact[^>]*aria-disabled="true"|aria-disabled="true"[^>]*data-space-compact/u,
     );
-  });
-
-  it('Everything by size: one list by size, Compact… on the conversation, then free and kept', () => {
-    const s = session();
-    s.timeline.apply([report42()]);
-    const html = panelAt(s, 'usage');
-    const text = words(html);
-    expect(text).toMatch(/^Context Everything by size 42k of 200k · 125k left before it compacts/u);
-    expect(text).toContain(
-      'Conversation Messages, answers, tool results 22.1k Compact… ' +
-        'Built-in tools The CLI’s own, the same in every chat 12k ' +
-        'Built-in instructions The CLI’s system prompt 3.1k ' +
-        'CLAUDE.md Instruction file · project 1.5k ' +
-        'reviewer Agent · project 0.4k',
-    );
-    expect(text).toMatch(/Free before it compacts 125k Kept for compacting 33k$/u);
     // Compact now is also the panel header's, and says why it cannot be pressed yet.
     const header = show(ContextActions, {
       context: { projectId: 'p1', chat: listItem('s1', 'p1'), session: s },
@@ -398,23 +395,20 @@ describe('the home and Everything by size (review 4-1 item 1)', () => {
   });
 
   it('before any answer: not reported; while reading, Reading; a read that failed offers Try again', () => {
-    expect(words(panelAt(session(false), 'home'))).toMatch(/^Not reported yet See everything by size/u);
-    expect(words(panelAt(session(false), 'usage'))).toContain('Not reported yet');
+    expect(words(panelAt(session(false), 'home'))).toMatch(/^Not reported yet Loaded Log Session$/u);
     // Running, the read on its way: Reading; the CLI did not answer it: why, and Try again.
     const running = session();
     sessions.usage.viewing.add('s1');
     try {
-      expect(words(panelAt(running, 'home'))).toMatch(/^Reading See everything by size/u);
+      expect(words(panelAt(running, 'home'))).toMatch(/^Reading Loaded/u);
     } finally {
       sessions.usage.viewing.delete('s1');
     }
     sessions.usage.viewErrors.set('s1', { kind: 'refused', code: 'controlRequestRefused', message: 'no' });
     try {
-      for (const page of ['home', 'usage'] as const) {
-        const text = words(panelAt(running, page));
-        expect(text, page).toContain('The CLI did not say what the context holds Try again');
-        expect(text, page).not.toContain('Reading');
-      }
+      const text = words(panelAt(running, 'home'));
+      expect(text).toContain('The CLI did not say what the context holds Try again');
+      expect(text).not.toContain('Reading');
     } finally {
       sessions.usage.viewErrors.delete('s1');
     }
@@ -427,7 +421,7 @@ describe('the home and Everything by size (review 4-1 item 1)', () => {
       contextAt: 1,
     };
     const html = panelAt(turned, 'home');
-    expect(words(html)).toMatch(/^30k of 200k used See everything by size/u);
+    expect(words(html)).toMatch(/^30k of 200k used Loaded/u);
     expect(html).toContain('data-part="used"');
   });
 });

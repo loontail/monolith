@@ -1,7 +1,7 @@
-// The pages of the Context panel in a DOM (review 4-1 item 1, A): the home opens Everything by size,
-// and at its foot Loaded, Log and Session; the skills' row of Everything by size opens their page;
-// "‹" and Esc go back to the row that opened the page, where it was scrolled; a line of "Needs you"
-// shows its thing in Loaded with its detail.
+// The pages of the Context panel in a DOM (review 4-1 item 1, A): the home lists everything in the
+// context by size, with Loaded, Log and Session at its foot; the skills' row of the list shows
+// Loaded's skills; "‹" and Esc go back to what opened the page, where it was scrolled; a line of
+// "Needs you" shows its thing in Loaded with its detail.
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { chatEvent } from '$lib/chat/events';
@@ -114,40 +114,42 @@ function open(s: LiveSession): void {
 const page = () => $('[data-context-page]').getAttribute('data-context-page');
 
 describe('the home and its pages', () => {
-  it('Everything by size, then Skills; back with "‹" and Esc to the row that opened each', async () => {
-    layout.setContext({ page: 'home' });
+  it('everything by size on the home; its skills’ row shows Loaded’s, and "‹" and Esc come back to it', async () => {
+    layout.setContext({ page: 'home', open: [] });
     open(stopped());
     expect(all('[data-opens]').map((d) => d.getAttribute('data-opens'))).toEqual([
-      'usage',
       'loaded',
       'log',
       'session',
     ]);
     expect($('[data-space-used]').textContent).toMatch(/42k\s*of 200k used/u);
-    await click('[data-opens="usage"]');
-    expect(page()).toBe('usage');
-    expect(focused()).toBe('Back to Context');
     expect(all('[data-size]').map((r) => r.getAttribute('data-size'))).toEqual(['messages', 'skills']);
-    await click('[data-opens="usage:skills"]');
-    expect(page()).toBe('usage:skills');
-    expect($('[data-page-head]').textContent).toContain('Skills');
-    expect($('[data-context-back]').textContent).toContain('Everything by size');
+    expect($('[data-size="skills"]').textContent).toMatch(/1 skill\s*release-notes\s*2\.1k/u);
+    await click('[data-size="skills"]');
+    expect(page()).toBe('loaded');
+    // The group opens, with the focus on its name.
+    expect(layout.context.open).toEqual(['skills']);
+    expect($('[data-item="skill:release-notes"]')).toBeTruthy();
+    expect(document.activeElement?.closest('[data-group]')?.getAttribute('data-group')).toBe('skills');
+    expect(document.activeElement?.getAttribute('aria-expanded')).toBe('true');
     await press('Escape');
-    expect(page()).toBe('usage');
-    expect(document.activeElement?.getAttribute('data-opens')).toBe('usage:skills');
+    expect(page()).toBe('home');
+    expect(document.activeElement?.getAttribute('data-size')).toBe('skills');
+    // A page of the foot goes back to its button.
+    await click('[data-opens="log"]');
+    expect(page()).toBe('log');
+    expect(focused()).toBe('Back to Context');
     await click('[data-context-back]');
     expect(page()).toBe('home');
-    expect(document.activeElement?.getAttribute('data-opens')).toBe('usage');
+    expect(document.activeElement?.getAttribute('data-opens')).toBe('log');
     // Esc on the home is the panel's (a floating panel closes): the page does not take it.
     const esc = await press('Escape');
     expect(esc.defaultPrevented).toBe(false);
   });
 
-  it('a skill’s row opens its detail: its file opens, built-in or not', async () => {
-    layout.setContext({ page: 'usage:skills' });
+  it('a skill’s row in Loaded opens its detail: its file opens', async () => {
+    layout.setContext({ page: 'loaded', open: ['skills'] });
     open(stopped());
-    expect($('[data-page-head]').textContent).toMatch(/Skills\s*2\.1k/u);
-    expect($('[data-page-share]').textContent).toBe('1% of the window · 1 skill in the list');
     await click('[data-item="skill:release-notes"]');
     expect($('[data-item="skill:release-notes"]').getAttribute('aria-expanded')).toBe('true');
     expect($('[data-skill-open]').textContent).toContain('Open SKILL.md');

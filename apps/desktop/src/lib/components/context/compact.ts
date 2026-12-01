@@ -1,6 +1,6 @@
-// Why the panel's Compact buttons (the header's Compact now, the home's near the limit, the
-// conversation's Compact… in Everything by size) cannot be pressed now: the chat compacts, works,
-// or has no messages yet. Each asks for a focus first (CompactDialog) and sends nothing on its own.
+// Why the panel's Compact buttons (the header's Compact now, the home's near the limit) cannot be
+// pressed now: the chat compacts, works, or has no messages yet. Each asks for a focus first
+// (CompactDialog) and sends nothing on its own.
 
 import type { Translate } from '$lib/context/format';
 import type { LiveSession } from '$lib/stores/sessions.svelte';

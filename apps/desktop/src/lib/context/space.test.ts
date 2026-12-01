@@ -1,5 +1,5 @@
-// The Context panel's home and Everything by size (review 4-1 item 1, variant A): the report's kinds
-// in three plain parts, the bar of the window, and everything that takes room as one list by size.
+// The Context panel's home (review 4-1 item 1, variant A): the report's kinds in three plain parts,
+// the bar of the window, and everything that takes room as one list by size.
 
 import { describe, expect, it } from 'vitest';
 import { contextReportOf, type ContextReport } from '$lib/chat/events';
@@ -147,7 +147,7 @@ describe('the bar', () => {
   });
 });
 
-describe('Everything by size', () => {
+describe('the list by size', () => {
   const server = {
     key: 'server:issue-tracker',
     server: 'issue-tracker',
@@ -170,8 +170,8 @@ describe('Everything by size', () => {
       ['added', 'explorer', 'Agent · plugin kit', '0.2k'],
     ]);
     const by = (key: string) => rows.find((r) => r.key === key);
-    expect(by('messages')).toMatchObject({ compact: true, action: null });
-    expect(by('skills')?.action).toEqual({ kind: 'page', page: 'usage:skills' });
+    expect(by('messages')?.action).toBeNull();
+    expect(by('skills')?.action).toEqual({ kind: 'reveal', item: 'group:skills' });
     expect(by('server:issue-tracker')?.action).toEqual({ kind: 'reveal', item: 'server:issue-tracker' });
     expect(by('file:C:\\src\\atlas\\CLAUDE.md')).toMatchObject({
       action: { kind: 'file', path: 'C:\\src\\atlas\\CLAUDE.md' },

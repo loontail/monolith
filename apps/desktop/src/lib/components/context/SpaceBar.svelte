@@ -9,12 +9,10 @@
 
   interface Props {
     space: Space;
-    /** The thin one of a page, without the tick's name. */
-    thin?: boolean;
     class?: string;
   }
 
-  let { space, thin = false, class: className }: Props = $props();
+  let { space, class: className }: Props = $props();
   const t = i18n.t;
 
   let bar = $derived(spaceBar(space));
@@ -29,9 +27,9 @@
 </script>
 
 {#if bar}
-  <div class={['relative', !thin && bar.mark !== null && 'pb-5', className]} data-space-bar>
+  <div class={['relative', bar.mark !== null && 'pb-5', className]} data-space-bar>
     <div
-      class={['track', thin && 'thin', space.low && 'low']}
+      class={['track', space.low && 'low']}
       role="meter"
       aria-label={t('ctx.page.home')}
       aria-valuemin={0}
@@ -49,7 +47,7 @@
       {/each}
       {#if bar.mark !== null}<i class="tick" style:left="{bar.mark}%"></i>{/if}
     </div>
-    {#if !thin && bar.mark !== null}
+    {#if bar.mark !== null}
       <span class="name {align} text-caption text-faint" style:left="{bar.mark}%" data-space-mark>
         {t('ctx.space.compactsHere')}
       </span>
@@ -65,10 +63,6 @@
     border-radius: 5px;
     background: var(--selected);
   }
-  .track.thin {
-    height: 6px;
-    border-radius: 3px;
-  }
   .track > i {
     display: block;
     flex: none;
@@ -80,9 +74,6 @@
   }
   .first {
     border-radius: 5px 0 0 5px;
-  }
-  .thin .first {
-    border-radius: 3px 0 0 3px;
   }
   .conversation,
   .used {
@@ -106,9 +97,6 @@
     border-radius: 0 5px 5px 0;
     background: repeating-linear-gradient(135deg, var(--line-strong) 0 1.5px, transparent 1.5px 4.5px);
   }
-  .thin .kept {
-    border-radius: 0 3px 3px 0;
-  }
   .tick {
     position: absolute;
     top: -4px;
@@ -117,10 +105,6 @@
     margin-left: -1px;
     border-radius: 1px;
     background: var(--fg-faint);
-  }
-  .thin .tick {
-    top: -3px;
-    bottom: -3px;
   }
   .name {
     position: absolute;
