@@ -130,6 +130,11 @@ fn relative(folder: &Path, top: &Path) -> String {
     }
 }
 
+/// [`relative`] as the removal dialog names it: with this system's separator.
+fn shown_relative(folder: &Path, top: &Path) -> String {
+    relative(folder, top).replace('\\', std::path::MAIN_SEPARATOR_STR)
+}
+
 /// Runs one change of a repository as an operation of this run. Its locks may be another git's: a
 /// worktree's are elsewhere.
 fn operation<T>(
@@ -732,7 +737,7 @@ fn checks(rt: &Runtime, git: &Git, w: &Worktree) -> Result<Vec<RemovalItem>, Com
     out.push(listed("liveChats", live));
     // A CLI worktree inside this one would go with the folder, its uncommitted work too.
     let inside = cli_worktrees_near(git, w).into_iter().filter(|c| path_within(Path::new(&c.path), &w.path));
-    out.push(listed("cliWorktrees", inside.map(|c| relative(Path::new(&c.path), &w.path)).collect()));
+    out.push(listed("cliWorktrees", inside.map(|c| shown_relative(Path::new(&c.path), &w.path)).collect()));
     // Terminals and the CLI's agent view are not visible from here (say so).
     out.push(unknown("outsideSessions", "sessions started outside Monolith cannot be seen"));
     out.push(lock_check(git, &w.main_checkout, &w.path));
@@ -813,7 +818,7 @@ pub(crate) fn check_listed(rt: &Runtime, view: &GitView, repo: &str, path: &str)
         let c = Path::new(&c.path);
         path_within(c, &w.path) && !same_path(c, &w.path)
     });
-    checks.push(listed("cliWorktrees", inside.map(|c| relative(Path::new(&c.path), &w.path)).collect()));
+    checks.push(listed("cliWorktrees", inside.map(|c| shown_relative(Path::new(&c.path), &w.path)).collect()));
     checks.push(unknown("outsideSessions", "sessions started outside Monolith cannot be seen"));
     checks.push(lock_item(w.locked.clone()));
     checks.extend(approvals_check(&w.path));
