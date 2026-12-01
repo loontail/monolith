@@ -6,6 +6,7 @@
 
 mod common;
 
+use std::path::Path;
 use std::time::Duration;
 
 use common::chat::*;
@@ -490,7 +491,8 @@ async fn an_added_folder_is_passed_as_add_dir_on_every_later_launch() {
     chat.send(text("touchbeside please")).await.unwrap();
     let opened = rec.next_kind(from, EventKind::InteractionOpened).await;
     let req = &opened.payload["request"];
-    assert!(req["payload"]["blockedPath"].as_str().unwrap().ends_with("outside-notes\\local.txt"));
+    let blocked = Path::new(req["payload"]["blockedPath"].as_str().unwrap());
+    assert!(blocked.ends_with(Path::new("outside-notes").join("local.txt")), "{}", blocked.display());
     assert_eq!(option_ids(&opened), vec!["allow-once", "always-0", "always-1", "always-2", "deny"]);
     let folder = &req["options"][2];
     assert_eq!(folder["label"], "Allow, and add this folder to the chat");

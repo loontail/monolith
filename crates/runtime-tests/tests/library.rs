@@ -8,6 +8,7 @@
 mod common;
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -315,13 +316,18 @@ async fn project_scopes_need_the_projects_trust() {
     assert_eq!(l.installed[0].scope.as_deref(), Some("local"));
     let local_file = std::fs::read_to_string(h.project.path.join(".claude").join("settings.local.json")).unwrap();
     assert!(local_file.contains("\"lint-rules@acme-tools\": true"), "{local_file}");
-    let cwd = h.log_events("start").last().unwrap()["cwd"].as_str().unwrap().to_lowercase();
-    assert!(cwd.ends_with("project"), "{cwd}");
+    let cwd = last_cwd(&h);
+    assert!(cwd.ends_with("project"), "{}", cwd.display());
     // The account-level list runs in the account's own folder and does not see it.
     let l = lists(&h.adapter, &p, &ExtFolder::Account).await;
     assert!(l.installed.is_empty());
-    let cwd = h.log_events("start").last().unwrap()["cwd"].as_str().unwrap().to_lowercase();
-    assert!(cwd.ends_with(r"\extensions"), "{cwd}");
+    let cwd = last_cwd(&h);
+    assert!(cwd.ends_with(extcli::ACCOUNT_FOLDER), "{}", cwd.display());
+}
+
+/// The folder the fake's newest process ran in, as it reported it.
+fn last_cwd(h: &Harness) -> PathBuf {
+    PathBuf::from(h.log_events("start").last().unwrap()["cwd"].as_str().unwrap())
 }
 
 /// Enable, disable, uninstall with and without its data, marketplace removal and update.
@@ -458,7 +464,7 @@ async fn the_account_probe_runs_in_an_empty_folder_only() {
     let probe = h.adapter.ext_probe(&click(), &view, &p, &ExtFolder::Account).await.unwrap();
     assert_eq!(probe.servers[0]["name"], "fake-mcp");
     let start = h.chat_starts().pop().unwrap();
-    assert!(start["cwd"].as_str().unwrap().to_lowercase().ends_with(r"\extensions"), "{start}");
+    assert!(Path::new(start["cwd"].as_str().unwrap()).ends_with(extcli::ACCOUNT_FOLDER), "{start}");
     let dir = h.paths.profile_root(&p.id).join(extcli::ACCOUNT_FOLDER);
     std::fs::write(dir.join(".mcp.json"), r#"{"mcpServers":{"x":{"command":"x"}}}"#).unwrap();
     let e = h.adapter.ext_probe(&click(), &view, &p, &ExtFolder::Account).await.unwrap_err();

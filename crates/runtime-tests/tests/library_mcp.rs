@@ -7,6 +7,7 @@
 
 mod common;
 
+use std::path::Path;
 use std::sync::Arc;
 
 use common::{Harness, Options};
@@ -128,7 +129,8 @@ async fn a_secret_travels_on_stdin_only_and_stays_in_no_file_or_log() {
     assert_eq!(mcp_argvs(&h), ["mcp add-json weather - --scope user"], "exactly the command that was shown");
     let run = h.log_events("mcp_add").pop().unwrap();
     assert_eq!((run["stdin"].as_bool(), run["outcome"].as_str()), (Some(true), Some("added")));
-    assert!(run["cwd"].as_str().unwrap().to_lowercase().ends_with(r"\extensions"), "the account's own folder: {run}");
+    let cwd = Path::new(run["cwd"].as_str().unwrap());
+    assert!(cwd.ends_with(extcli::ACCOUNT_FOLDER), "the account's own folder: {run}");
     // A header and a pre-registered OAuth client.
     let oauth = McpOauth {
         client_id: Some("client-1".into()),

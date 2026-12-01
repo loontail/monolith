@@ -86,7 +86,13 @@ impl Options {
 
 impl Harness {
     pub async fn new(options: Options) -> Harness {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = if cfg!(windows) {
+            tempfile::tempdir().unwrap()
+        } else {
+            // By its real path, the one fake-claude reports its working folder in and the desktop
+            // gives a project (macOS keeps temporary folders behind the `/var` link).
+            tempfile::tempdir_in(std::fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap()
+        };
         let root = tmp.path().join("dh");
         let home = tmp.path().join("home");
         let temp = tmp.path().join("temp");
