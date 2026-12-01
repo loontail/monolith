@@ -245,9 +245,14 @@ pub(super) fn capture(
     end_group(child.id());
     let _ = child.kill();
     let status = child.wait().ok();
-    let _ = reader.join();
     match out {
-        Ok(out) => parse(&out, &mark).ok_or(CaptureError::NoMarkers(status.and_then(|s| s.code()))),
+        Ok(out) => {
+            // It has sent: it is ending.
+            let _ = reader.join();
+            parse(&out, &mark).ok_or(CaptureError::NoMarkers(status.and_then(|s| s.code())))
+        }
+        // Not waited for: something that left the group (a daemon of the startup files) may
+        // still hold the pipe; the reader ends when it lets go.
         Err(_) => Err(CaptureError::TimedOut),
     }
 }
