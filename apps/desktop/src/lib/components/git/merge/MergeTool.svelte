@@ -337,6 +337,12 @@
 
   let across = $state(0);
   let down = $state(0);
+  /**
+   * Px of the tool under which its bar says only "2 of 5" and leaves the folder out: the file's name
+   * keeps its room beside the bar's buttons.
+   */
+  const NARROW = 600;
+  let narrow = $derived(across > 0 && across < NARROW);
   let share = $derived(layout.paneWidth('mergeSplit') ?? PANES.mergeSplit.default);
   let lower = $derived(layout.paneWidth('mergeOutput') ?? PANES.mergeOutput.default);
   const px = (mille: number, of: number) => Math.round((of * mille) / 1000);
@@ -361,13 +367,17 @@
 >
   <Bar inset="file" top={false}>
     {#if header}
-      <span class="min-w-0 truncate font-semibold">{visibleText(place.name)}</span>
-      <span class="min-w-0 shrink-[999] truncate text-muted">{visibleText(place.folder)}</span>
+      <span class="min-w-0 truncate font-semibold" data-merge-file>{visibleText(place.name)}</span>
+      {#if !narrow}
+        <span class="min-w-0 shrink-[999] truncate text-muted">{visibleText(place.folder)}</span>
+      {/if}
     {/if}
     <span class="flex-1"></span>
     {#if read?.merge}
       <span class="shrink-0 text-label text-muted tabular-nums" data-merge-position>
-        {count === 0 ? t('git.merge.none') : t('git.merge.position', { n: tool.current + 1, count })}
+        {count === 0
+          ? t('git.merge.none')
+          : t(narrow ? 'git.merge.positionShort' : 'git.merge.position', { n: tool.current + 1, count })}
       </span>
       <IconButton
         label={t('git.merge.previous')}

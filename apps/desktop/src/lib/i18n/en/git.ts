@@ -484,6 +484,8 @@ export const git = area(['git.'], {
   'git.merge.failed': 'The conflict could not be read: {reason}',
   'git.merge.gone': 'This file is not in conflict any more.',
   'git.merge.position': 'Conflict {n} of {count}',
+  // The same in a narrow tool.
+  'git.merge.positionShort': '{n} of {count}',
   'git.merge.none': 'No conflicts left',
   'git.merge.previous': 'Previous conflict',
   'git.merge.next': 'Next conflict',

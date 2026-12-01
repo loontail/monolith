@@ -393,10 +393,12 @@ export const scenes = {
     );
     same('the button', words(await page.locator('[data-git-pane="tab"] [data-git-commit]').innerText()), 'Resolve the conflicts first');
   }),
-  // The merge tool with nothing picked: A and B over the output, whose three conflicts are holes.
+  // The merge tool with nothing picked: A and B over the output, whose three conflicts are holes. In
+  // the Git tab of this window it is narrow: its bar says "1 of 3", and the file's name is whole.
   'git-merge-tool': tab('git-conflict', async (page) => {
     await openTool(page, 'session.rs');
-    same('where it is', await page.locator('[data-merge-position]').innerText(), 'Conflict 1 of 3');
+    same('where it is', await page.locator('[data-merge-position]').innerText(), '1 of 3');
+    same('the name', await page.locator('[data-merge-file]').evaluate((n) => n.scrollWidth <= n.clientWidth), true);
     same('the output', await page.locator('[data-merge-status]').innerText(), '3 conflicts wait');
     same('the heads', await page.locator('[data-merge-head]').count(), 6);
     same('Save waits', await page.locator('[data-merge-save]').getAttribute('aria-disabled'), 'true');
