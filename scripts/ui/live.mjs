@@ -864,45 +864,39 @@ export const scenes = {
     await redactUser(page);
   },
 
-  // The conflict view on real git (after live-project; UI_SNAPSHOT_CONFLICT a branch that changes two
-  // places of src/render.rs and one of src/crlf.rs that main changed too): merge it into main, take what
-  // comes in in render.rs's first block by a click and both sides of its second by the keys, Mark
-  // resolved; crlf.rs opens next, F7 and Alt+2 take what comes in; commit the merge. The files' text
-  // is checked outside.
+  // The merge tool on real git (after live-project; UI_SNAPSHOT_CONFLICT a branch that changes two
+  // places of src/render.rs and one of src/crlf.rs that main changed too): merge it into main; in
+  // render.rs tick B's hunk of the first conflict, and A's then B's of the second (F7 goes there), Save;
+  // crlf.rs opens next: B's hunk of its conflict, Ctrl+S; commit the merge with the button that says
+  // so. The files' text is checked outside.
   'live-git-conflict-view': async (page, { shot }) => {
     const branch = process.env.UI_SNAPSHOT_CONFLICT ?? 'feature/conflict';
     const tab = await gitTabOfOne(page);
     await tab.locator(`[data-ref-row="local ${branch}"]`).click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'Merge into main', exact: true }).click();
     const conflict = (name) => tab.locator('[data-git-files="Conflicts"] [data-file-row]', { hasText: name });
+    const tick = (side, n) => tab.locator(`[data-merge-pane="${side}"] [data-merge-hunk="${n}"] button`).first().click();
     await conflict('render.rs').first().waitFor({ timeout: 20_000 });
     await conflict('render.rs').first().locator('button').first().click();
-    const block = tab.locator('[data-git-conflict-block]');
-    await block.first().waitFor({ timeout: 20_000 });
+    await tab.locator('[data-merge-head]').first().waitFor({ timeout: 20_000 });
     await pause(page, 600);
     await redactUser(page);
-    await shot('live-git-conflict-view-0-cards');
-    await block.first().getByRole('button', { name: 'Take', exact: true }).last().click();
-    await tab.locator('.cm-content').click();
-    await page.keyboard.press('Control+End');
-    await page.keyboard.press('Shift+F7');
-    await page.keyboard.press('Alt+3');
-    await pause(page, 300);
-    await tab.locator('[data-git-resolve]').click();
-    await tab.locator('[data-git-conflict$="crlf.rs"]').waitFor({ timeout: 20_000 });
-    await block.first().waitFor({ timeout: 20_000 });
-    await tab.locator('.cm-content').click();
-    await page.keyboard.press('Control+Home');
+    await shot('live-git-conflict-view-0-tool');
+    await tick('b', 0);
     await page.keyboard.press('F7');
-    await page.keyboard.press('Alt+2');
+    await tick('a', 1);
+    await tick('b', 1);
     await pause(page, 300);
-    await tab.locator('[data-git-resolve]').click();
+    await tab.locator('[data-merge-save]').click();
+    await tab.locator('[data-git-conflict$="crlf.rs"] [data-merge-head]').first().waitFor({ timeout: 20_000 });
+    await tick('b', 0);
+    await page.keyboard.press('Control+s');
     await conflict('crlf.rs').first().waitFor({ state: 'detached', timeout: 20_000 });
     await pause(page, 600);
     await redactUser(page);
     await shot('live-git-conflict-view-1-resolved');
-    // The box holds git's own message of the merge.
-    await tab.locator('[data-git-commit]').click();
+    // The box holds git's own message of the merge; the button says what it finishes.
+    await tab.locator('[data-git-commit]', { hasText: 'Commit and merge' }).click();
     await tab.locator('[data-git-row]').filter({ hasText: `Merge branch '${branch}'` }).waitFor({ timeout: 20_000 });
     await pause(page, 800);
     await redactUser(page);
@@ -916,7 +910,7 @@ export const scenes = {
     const file = (process.env.UI_SNAPSHOT_STAGE ?? 'src/render.rs').split('/').pop();
     await openGitTab(page);
     const tab = page.locator('[data-git-tab]:visible');
-    const strip = tab.locator('[data-git-strip="unfinished"]');
+    const strip = tab.locator('[data-git-banner]');
     const conflict = tab.locator('[data-git-files="Conflicts"] [data-file-row]', { hasText: file });
     const merge = async () => {
       await tab.locator(`[data-ref-row="local ${branch}"]`).click({ button: 'right' });
@@ -934,7 +928,7 @@ export const scenes = {
     await pause(page, 600);
     await merge();
     await conflict.first().click({ button: 'right' });
-    await page.getByRole('menuitem', { name: 'Take incoming', exact: true }).click();
+    await page.getByRole('menuitem', { name: /^Take incoming/u }).click();
     await conflict.first().waitFor({ state: 'detached', timeout: 20_000 });
     await tab.locator('[data-git-files="Staged"] [data-file-row]', { hasText: file }).waitFor({ timeout: 20_000 });
     await pause(page, 600);
@@ -951,14 +945,14 @@ export const scenes = {
   // Every kind of conflict on real git, on clicks (after live-project; UI_SNAPSHOT_PROJECT a repository
   // with one branch per kind against main: k/both-changed text.txt, k/deleted-by-us ours-gone.txt,
   // k/deleted-by-them theirs-gone.txt, k/added-by-both both.txt, k/rename-delete renamed.txt, k/binary
-  // logo.bin). Each is merged into main, its file opened in the conflict view and settled there, and
+  // logo.bin). Each is merged into main, its file opened in the merge tool and settled there, and
   // the merge committed; one is aborted first. What git holds after each is checked outside.
   'live-git-conflict-kinds': async (page, { shot }) => {
     const project = process.env.UI_SNAPSHOT_PROJECT;
     if (!project) throw new Error('set UI_SNAPSHOT_PROJECT to the repository of the kinds');
     const git = (...args) => execFileSync('git', ['-C', project, ...args], { encoding: 'utf8' }).trim();
     const tab = await gitTabOfOne(page);
-    const strip = tab.locator('[data-git-strip="unfinished"]');
+    const strip = tab.locator('[data-git-banner]');
     const picture = async (name) => {
       await pause(page, 600);
       await redactUser(page);
@@ -985,9 +979,9 @@ export const scenes = {
       await pause(page, 600);
       await picture(`live-git-conflict-kinds-${branch.slice(2)}-0-view`);
       if (how === 'text current' || how === 'text incoming') {
-        const side = how === 'text current' ? 'Take all current' : 'Take all incoming';
-        await press(view.getByRole('button', { name: side, exact: true }));
-        await press(view.locator('[data-git-resolve]'));
+        await press(view.locator('[data-merge-take-all]'));
+        await page.getByRole('menuitem', { name: how === 'text current' ? /All from A/u : /All from B/u }).click();
+        await press(view.locator('[data-merge-save]'));
       } else await press(view.getByRole('button', { name: how, exact: true }));
       await row.waitFor({ state: 'detached', timeout: 20_000 });
       await press(tab.locator('[data-git-commit]'));
@@ -1011,19 +1005,19 @@ export const scenes = {
     await settle('k/both-changed', 'text.txt', 'text current', () => {
       if (text('text.txt') !== 'mine') throw new Error('text.txt is not mine');
     });
-    await settle('k/deleted-by-us', 'ours-gone.txt', 'Keep', () => {
+    await settle('k/deleted-by-us', 'ours-gone.txt', 'Keep it', () => {
       if (text('ours-gone.txt') !== 'changed by them') throw new Error('ours-gone.txt was not kept');
     });
-    await settle('k/deleted-by-them', 'theirs-gone.txt', 'Delete', () => {
+    await settle('k/deleted-by-them', 'theirs-gone.txt', 'Delete it', () => {
       if (!gone('theirs-gone.txt')) throw new Error('theirs-gone.txt is still there');
     });
     await settle('k/added-by-both', 'both.txt', 'text incoming', () => {
       if (text('both.txt') !== 'added by them') throw new Error('both.txt is not theirs');
     });
-    await settle('k/rename-delete', 'renamed.txt', 'Delete', () => {
+    await settle('k/rename-delete', 'renamed.txt', 'Delete it', () => {
       if (!gone('renamed.txt') || !gone('moved.txt')) throw new Error('the moved file is still there');
     });
-    await settle('k/binary', 'logo.bin', 'Take incoming', () => {
+    await settle('k/binary', 'logo.bin', 'Take B', () => {
       if (!text('logo.bin').endsWith('IHDRtheirs')) throw new Error('logo.bin is not theirs');
     });
     await pause(page, 800);

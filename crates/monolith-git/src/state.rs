@@ -20,21 +20,25 @@ pub enum InProgress {
         from: String,
         squash: bool,
     },
+    /// `id`: the commit it stopped at, where git says.
     Rebase {
         branch: String,
         onto: String,
         step: u32,
         total: u32,
         subject: Option<String>,
+        id: Option<String>,
     },
-    /// `remaining` counts the commit it stopped at.
+    /// `remaining` counts the commit it stopped at, `id`.
     CherryPick {
         subject: String,
         remaining: u32,
+        id: Option<String>,
     },
     Revert {
         subject: String,
         remaining: u32,
+        id: Option<String>,
     },
     /// Patches being applied.
     Am {
@@ -123,6 +127,8 @@ impl Git {
     /// What the checkout is in the middle of, from the files git keeps while it is.
     pub fn in_progress(&self, roots: &RepoRoots) -> Result<Option<InProgress>, GitError> {
         let dir = &roots.git_dir;
+        // The commit a rebase stopped at.
+        let stopped = || word(&dir.join("REBASE_HEAD")).filter(|o| is_commit_id(o));
         let merging = dir.join("rebase-merge");
         if merging.is_dir() {
             let onto = word(&merging.join("onto")).unwrap_or_default();
@@ -132,6 +138,7 @@ impl Git {
                 step: number(&merging.join("msgnum")),
                 total: number(&merging.join("end")),
                 subject: small(&merging.join("message")).and_then(|t| subject_line(&t)),
+                id: stopped(),
             }));
         }
         let applying = dir.join("rebase-apply");
@@ -147,6 +154,7 @@ impl Git {
                 step,
                 total,
                 subject: small(&applying.join("final-commit")).and_then(|t| subject_line(&t)),
+                id: stopped(),
             }));
         }
         if let Some(head) = word(&dir.join("MERGE_HEAD")) {
@@ -164,18 +172,21 @@ impl Git {
         let next = steps.first().map(|l| {
             let mut words = l.splitn(3, ' ');
             let command = words.next().unwrap_or("");
-            let subject = words.nth(1).unwrap_or("").trim_start_matches("# ").to_string();
-            (matches!(command, "revert"), subject)
+            let id = words.next().unwrap_or("").to_string();
+            let subject = words.next().unwrap_or("").trim_start_matches("# ").to_string();
+            (matches!(command, "revert"), id, subject)
         });
         for (name, revert) in [("CHERRY_PICK_HEAD", false), ("REVERT_HEAD", true)] {
-            let subject = match (word(&dir.join(name)), &next) {
-                (Some(oid), _) if is_commit_id(&oid) => self.subject_of(roots, &oid)?,
-                (None, Some((r, subject))) if *r == revert && !dir.join("CHERRY_PICK_HEAD").exists() => subject.clone(),
+            let (subject, id) = match (word(&dir.join(name)), &next) {
+                (Some(oid), _) if is_commit_id(&oid) => (self.subject_of(roots, &oid)?, Some(oid)),
+                (None, Some((r, id, subject))) if *r == revert && !dir.join("CHERRY_PICK_HEAD").exists() => {
+                    (subject.clone(), self.full_id(roots, id)?)
+                }
                 _ => continue,
             };
             return Ok(Some(match revert {
-                true => InProgress::Revert { subject, remaining },
-                false => InProgress::CherryPick { subject, remaining },
+                true => InProgress::Revert { subject, remaining, id },
+                false => InProgress::CherryPick { subject, remaining, id },
             }));
         }
         if dir.join("BISECT_LOG").exists() {
@@ -232,6 +243,20 @@ impl Git {
         )?;
         let name = out.text();
         Ok(if out.success() && !name.is_empty() { name } else { short(oid) })
+    }
+
+    /// The whole id of a commit a sequencer's todo names, maybe by its first digits.
+    fn full_id(&self, roots: &RepoRoots, id: &str) -> Result<Option<String>, GitError> {
+        if is_commit_id(id) {
+            return Ok(Some(id.to_string()));
+        }
+        if id.len() < 4 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Ok(None);
+        }
+        let named = format!("{id}^{{commit}}");
+        let out =
+            self.run(&roots.top_level, &["rev-parse", "--verify", "--quiet", "--end-of-options", &named], Kind::Read)?;
+        Ok(out.success().then(|| out.text()).filter(|o| is_commit_id(o)))
     }
 
     fn subject_of(&self, roots: &RepoRoots, oid: &str) -> Result<String, GitError> {
@@ -486,6 +511,7 @@ mod tests {
                 step: 1,
                 total: 2,
                 subject: Some("side change".into()),
+                id: Some(git_ok(&git, &repo, &["rev-parse", "side~1"])),
             })
         );
         assert_eq!(message(&git, &repo).as_deref(), Some("side change"));
@@ -514,19 +540,27 @@ mod tests {
         commit_all(&git, &repo, "add g");
         git_ok(&git, &repo, &["switch", "-q", "main"]);
         assert!(!git_try(&git, &repo, &["cherry-pick", "side~1", "side"]));
-        assert_eq!(state(&git, &repo), Some(InProgress::CherryPick { subject: "side change".into(), remaining: 2 }));
+        let first = git_ok(&git, &repo, &["rev-parse", "side~1"]);
+        assert_eq!(
+            state(&git, &repo),
+            Some(InProgress::CherryPick { subject: "side change".into(), remaining: 2, id: Some(first.clone()) })
+        );
         assert_eq!(message(&git, &repo).as_deref(), Some("side change"));
-        // The stop was committed by hand: the rest is still there.
+        // The stop was committed by hand: the rest is still there, the list's first step by its
+        // first digits.
         std::fs::write(repo.join("f.txt"), "a\nboth\nc\n").unwrap();
         git_ok(&git, &repo, &["commit", "-qam", "by hand"]);
-        assert!(matches!(state(&git, &repo), Some(InProgress::CherryPick { .. })));
+        assert!(matches!(state(&git, &repo), Some(InProgress::CherryPick { id: Some(id), .. }) if id == first));
         git_ok(&git, &repo, &["cherry-pick", "--abort"]);
         git_ok(&git, &repo, &["reset", "-q", "--hard", "HEAD"]);
 
         std::fs::write(repo.join("f.txt"), "a\nthird\nc\n").unwrap();
         commit_all(&git, &repo, "third");
         assert!(!git_try(&git, &repo, &["revert", "--no-edit", "HEAD~1"]));
-        assert!(matches!(state(&git, &repo), Some(InProgress::Revert { remaining: 1, .. })));
+        let reverted = git_ok(&git, &repo, &["rev-parse", "HEAD~1"]);
+        assert!(
+            matches!(state(&git, &repo), Some(InProgress::Revert { remaining: 1, id: Some(id), .. }) if id == reverted)
+        );
         git_ok(&git, &repo, &["revert", "--abort"]);
 
         let patches = tmp.path().join("patches");

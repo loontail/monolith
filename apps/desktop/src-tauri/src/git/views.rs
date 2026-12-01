@@ -299,16 +299,49 @@ pub struct ChangeEntry {
     pub conflict: Option<ConflictKind>,
 }
 
-/// What a checkout is in the middle of.
+/// What a checkout is in the middle of. `id`: the commit a rebase, a pick or a revert stopped at,
+/// where git says.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum InProgress {
-    Merge { from: String, squash: bool },
-    Rebase { branch: String, onto: String, step: u32, total: u32, subject: Option<String>, conflicts: bool },
-    CherryPick { subject: String, remaining: u32 },
-    Revert { subject: String, remaining: u32 },
-    Am { step: u32, total: u32 },
+    Merge {
+        from: String,
+        squash: bool,
+    },
+    Rebase {
+        branch: String,
+        onto: String,
+        step: u32,
+        total: u32,
+        subject: Option<String>,
+        conflicts: bool,
+        id: Option<Oid>,
+    },
+    CherryPick {
+        subject: String,
+        remaining: u32,
+        id: Option<Oid>,
+    },
+    Revert {
+        subject: String,
+        remaining: u32,
+        id: Option<Oid>,
+    },
+    Am {
+        step: u32,
+        total: u32,
+    },
     Bisect,
+}
+
+/// What the two sides of a checkout's conflicts are called: a branch, or a commit's first digits.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SideNames {
+    /// Ours: what is checked out (in a rebase, what it goes onto).
+    pub current: String,
+    /// Theirs: what comes in.
+    pub incoming: String,
 }
 
 /// What Undo or Redo would do.
@@ -363,6 +396,10 @@ pub struct RepoDetail {
     /// Submodules the last move of HEAD left at their old commit.
     pub submodules_behind: Vec<String>,
     pub fetched_at: Option<Timestamp>,
+    /// The files in conflict whose text in the work tree still has conflict markers.
+    pub marked: Vec<String>,
+    /// What the sides of its conflicts are called, while something is unfinished or in conflict.
+    pub sides: Option<SideNames>,
 }
 
 // ---- Refs and history ----
@@ -803,10 +840,43 @@ pub struct BlamePart {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ConflictSide {
+    /// A branch, or a commit's first digits.
     pub label: String,
     pub exists: bool,
+    /// No text: a binary file, a link or a submodule.
     pub binary: bool,
     pub size: u64,
+}
+
+/// Lines `[from, to)` of a side's text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LineSpan {
+    pub from: u32,
+    pub to: u32,
+}
+
+/// A piece of the merged file, in order.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(tag = "kind", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum MergePiece {
+    /// What merged (or what somebody wrote there), as the work file holds it, line breaks and all.
+    Clean { text: String },
+    /// A conflict: its lines in A and in B.
+    Conflict { current: LineSpan, incoming: LineSpan },
+}
+
+/// What the merge tool shows of a text file in conflict.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MergeText {
+    /// A: the current side's whole text, as it would stand in the work tree.
+    pub current: String,
+    /// B: the incoming side's.
+    pub incoming: String,
+    pub pieces: Vec<MergePiece>,
+    /// A and B are what the work file holds of them around its conflicts: it was edited inside one.
+    pub rebuilt: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
@@ -817,11 +887,14 @@ pub struct ConflictView {
     pub current: ConflictSide,
     pub incoming: ConflictSide,
     pub base: Option<ConflictSide>,
-    /// The file in the work tree, when it is text.
-    pub text: Option<String>,
+    /// Both sides and the work file are text: what the merge tool shows.
+    pub merge: Option<MergeText>,
+    /// Both sides are text but one of them or the work file is too large for the merge tool.
+    pub too_large: bool,
+    /// The work file's version and encoding: what Save writes over.
     pub version: Option<FileVersion>,
     pub encoding: Option<SaveEncoding>,
-    /// Conflict markers are left in it.
+    /// Conflict markers are left in the work file.
     pub markers: bool,
 }
 
@@ -1616,6 +1689,8 @@ mod tests {
             pending_message: None,
             submodules_behind: Vec::new(),
             fetched_at: None,
+            marked: Vec::new(),
+            sides: None,
         }
     }
 
@@ -1654,7 +1729,10 @@ mod tests {
             json!({ "kind": "changed", "repo": "r", "what": ["workTree"] })
         );
         assert_eq!(value(&GitEvent::Fetched { repo: "r".into() }), json!({ "kind": "fetched", "repo": "r" }));
-        assert_eq!(value(&InProgress::CherryPick { subject: "x".into(), remaining: 2 })["kind"], "cherryPick");
+        assert_eq!(
+            value(&InProgress::CherryPick { subject: "x".into(), remaining: 2, id: None })["kind"],
+            "cherryPick"
+        );
         assert_eq!(
             tags("", &[UndoOff::Nothing, UndoOff::Pushed, UndoOff::Unfinished, UndoOff::Changed]),
             ["nothing", "pushed", "unfinished", "changed"]

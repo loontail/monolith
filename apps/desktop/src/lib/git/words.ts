@@ -557,17 +557,53 @@ const UNFINISHED: Readonly<Record<InProgress['kind'], MessageKey>> = {
 export const unfinishedWhy = (op: InProgress): string =>
   t('git.why.unfinished', { what: t(UNFINISHED[op.kind]) });
 
-const CONTINUES: Readonly<Partial<Record<InProgress['kind'], MessageKey>>> = {
-  rebase: 'git.commit.unfinished.rebase',
-  cherryPick: 'git.commit.unfinished.cherryPick',
-  revert: 'git.commit.unfinished.revert',
-  am: 'git.commit.unfinished.am',
+/** What is in progress, as the commit panel's banner heads it: "Rebasing x onto main · 3 of 7". */
+export function opTitle(op: InProgress, branch: string): string {
+  const short = (id: string | null, subject: string) => (id ? id.slice(0, 7) : `“${visibleText(subject)}”`);
+  switch (op.kind) {
+    case 'merge':
+      return t('git.strip.merge', { from: visibleText(op.from), branch: visibleText(branch) });
+    case 'rebase': {
+      const what = { branch: visibleText(op.branch), onto: visibleText(op.onto) };
+      return op.total > 0
+        ? t('git.banner.rebase', { ...what, step: op.step, total: op.total })
+        : t('git.strip.rebase', what);
+    }
+    case 'cherryPick':
+      return t('git.banner.cherryPick', { commit: short(op.id, op.subject) });
+    case 'revert':
+      return t('git.banner.revert', { commit: short(op.id, op.subject) });
+    case 'am':
+      return t('git.strip.am');
+    case 'bisect':
+      return t('git.strip.bisect');
+  }
+}
+
+/** The subject of the commit a rebase, a pick or a revert stopped at. */
+export function opSubject(op: InProgress): string | null {
+  if (op.kind === 'cherryPick' || op.kind === 'revert') return op.id ? op.subject : null;
+  return op.kind === 'rebase' ? op.subject : null;
+}
+
+const FINISHES: Readonly<Partial<Record<InProgress['kind'], MessageKey>>> = {
+  merge: 'git.commit.merge',
+  rebase: 'git.commit.continue.rebase',
+  cherryPick: 'git.commit.continue.cherryPick',
+  revert: 'git.commit.continue.revert',
+  am: 'git.commit.continue.am',
 };
 
-/** Why Commit is off while something is unfinished that Continue ends. */
-export function continueWhy(op: InProgress): string | undefined {
-  const key = CONTINUES[op.kind];
+/** What the commit button says it finishes: "Commit and merge", "Continue rebase". */
+export function finishText(op: InProgress): string | undefined {
+  const key = op.kind === 'merge' && op.squash ? undefined : FINISHES[op.kind];
   return key ? t(key) : undefined;
+}
+
+/** "3 files in conflict". */
+export function conflictsText(n: number): string {
+  if (n === 0) return t('git.banner.resolved');
+  return n === 1 ? t('git.banner.files.one') : t('git.banner.files.many', { n });
 }
 
 // ---- Undo and Redo ----

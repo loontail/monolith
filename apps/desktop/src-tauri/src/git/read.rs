@@ -16,10 +16,11 @@ use monolith_core::workspace::{FileKind, FsErrorCode, RootKind, RootRefusal, Sav
 use monolith_core::{RootId, Timestamp};
 use monolith_git::blame::BlameError;
 use monolith_git::checks::{is_commit_id, plain_path};
-use monolith_git::conflicts::side_names;
+use monolith_git::conflicts::{self, side_names};
 use monolith_git::diff::{self, LineKind, Source, What};
 use monolith_git::graph::{GraphCommit, GraphQuery};
 use monolith_git::links::{EntryKind, kind_of};
+use monolith_git::merge_text;
 use monolith_git::remote_url::{self, RemoteUrl};
 use monolith_git::state::{self, short};
 use monolith_git::status::{Change, Group, SubmoduleChange, mark_submodules};
@@ -36,9 +37,9 @@ use super::state::{options, set_options};
 use super::views::{
     Author, BlameCommit, BlamePart, BlameRun, BlameView, BlobSide, ChangeEntry, ChangeGroup, CommitView, ConflictKind,
     ConflictSide, ConflictView, DiffLine, DiffLineKind, DiffSource, DiffWhat, FileDiff, FolderState, GraphChunk,
-    GraphEnd, GraphRow, HeadKind, HeadView, HistoryPage, HistoryRow, Hunk, InProgress, LocalRef, Located, Oid,
-    ParentRef, PushInfo, RangeView, RefsView, RemoteGroup, RemoteRef, RemoteView, RepoBrief, RepoDetail, RepoLevel,
-    StashRef, SubState, TagRef, Tip, TipKind, Upstream, WorktreeRef,
+    GraphEnd, GraphRow, HeadKind, HeadView, HistoryPage, HistoryRow, Hunk, InProgress, LineSpan, LocalRef, Located,
+    MergePiece, MergeText, Oid, ParentRef, PushInfo, RangeView, RefsView, RemoteGroup, RemoteRef, RemoteView,
+    RepoBrief, RepoDetail, RepoLevel, SideNames, StashRef, SubState, TagRef, Tip, TipKind, Upstream, WorktreeRef,
 };
 use super::{blocking, git_error, in_threads, invalid, lock, protected};
 use crate::runtime::{CommandError, Runtime};
@@ -62,6 +63,8 @@ const HUGE: u32 = 10_000;
 const CONTEXT: u32 = 3;
 /// How much of a diff's sides the encoding is found over.
 const SAMPLE: usize = 256 << 10;
+/// Files in conflict looked into for conflict markers.
+const MAX_MARKED: usize = 500;
 
 fn secs(seconds: i64) -> Timestamp {
     Timestamp(seconds.saturating_mul(1000))
@@ -197,14 +200,27 @@ fn change_entry(c: Change) -> ChangeEntry {
     }
 }
 
+/// Files in conflict that the work tree has with conflict markers in them, a few at a time. One
+/// that holds an AI sign-in, or that the workspace denies, is never read.
+fn marked(o: &Opened, changes: &[Change], hidden: &Hidden<'_>) -> Vec<String> {
+    let paths: Vec<&str> = changes
+        .iter()
+        .filter(|c| c.group == Group::Conflict && !hidden.on_disk(&c.path))
+        .map(|c| c.path.as_str())
+        .take(MAX_MARKED)
+        .collect();
+    let found = in_threads(&paths, |path| o.git.has_markers(o.dir(), path, true).unwrap_or(false));
+    paths.iter().zip(found).filter(|(_, m)| *m == Some(true)).map(|(p, _)| (*p).to_string()).collect()
+}
+
 fn in_progress(state: state::InProgress, conflicts: bool) -> InProgress {
     match state {
         state::InProgress::Merge { from, squash } => InProgress::Merge { from, squash },
-        state::InProgress::Rebase { branch, onto, step, total, subject } => {
-            InProgress::Rebase { branch, onto, step, total, subject, conflicts }
+        state::InProgress::Rebase { branch, onto, step, total, subject, id } => {
+            InProgress::Rebase { branch, onto, step, total, subject, conflicts, id }
         }
-        state::InProgress::CherryPick { subject, remaining } => InProgress::CherryPick { subject, remaining },
-        state::InProgress::Revert { subject, remaining } => InProgress::Revert { subject, remaining },
+        state::InProgress::CherryPick { subject, remaining, id } => InProgress::CherryPick { subject, remaining, id },
+        state::InProgress::Revert { subject, remaining, id } => InProgress::Revert { subject, remaining, id },
         state::InProgress::Am { step, total } => InProgress::Am { step, total },
         state::InProgress::Bisect => InProgress::Bisect,
     }
@@ -422,10 +438,23 @@ pub fn detail(rt: &Runtime, view: &GitView, o: &Opened, level: RepoLevel) -> Res
             remotes: !remotes.is_empty(),
         };
         lock(&o.entry.kept).brief = Some(brief.clone());
-        let op = match level {
+        let state = match level {
             RepoLevel::Brief => None,
-            _ => o.git.in_progress(&o.checkout.roots)?.map(|op| in_progress(op, conflicts)),
+            _ => o.git.in_progress(&o.checkout.roots)?,
         };
+        // What the sides of the conflicts are called: a stash that did not fit back is one.
+        let sides = if state.is_none() && !(conflicts && level != RepoLevel::Brief) {
+            None
+        } else {
+            let stash = match state {
+                None => o.git.stashes(&o.checkout.roots)?.into_iter().next().map(|s| s.message),
+                Some(_) => None,
+            };
+            let (current, incoming) = side_names(&brief.head.label, state.as_ref(), stash.as_deref());
+            Some(SideNames { current, incoming })
+        };
+        let marked = if full { marked(o, &changes, &hidden) } else { Vec::new() };
+        let op = state.map(|op| in_progress(op, conflicts));
         let pushed_head = pushed?;
         let (undo, undo_off, redo, redo_off) = match full {
             true => {
@@ -463,6 +492,8 @@ pub fn detail(rt: &Runtime, view: &GitView, o: &Opened, level: RepoLevel) -> Res
             submodules_behind,
             fetched_at: fetched_at(&o.checkout),
             brief,
+            marked,
+            sides,
         })
     };
     read().map_err(git_error)
@@ -1072,22 +1103,19 @@ pub(super) fn history(
     })
 }
 
-/// Conflict markers are left in a text.
-fn has_markers(text: &str) -> bool {
-    let mut opened = false;
-    for line in text.lines() {
-        opened |= line.starts_with("<<<<<<<");
-        if opened && line.starts_with(">>>>>>>") {
-            return true;
-        }
-    }
-    false
-}
+/// The largest side, and work file, the merge tool takes.
+const MAX_MERGE: usize = 8 << 20;
 
 pub(super) fn conflict(rt: &Runtime, view: &GitView, repo: &str, path: &str) -> Result<ConflictView, CommandError> {
     check_path(path)?;
     let o = view.open(rt, repo)?;
     read_for_views(view, &o, |o| conflict_of(view, o, path))
+}
+
+/// Bytes in the encoding of the file they are a version of; `None` where they are no text in it.
+fn decoded(bytes: &[u8], encoding: &str) -> Option<String> {
+    let known = monolith_workspace::text::encoding_for_label(encoding)?;
+    monolith_workspace::text::decode(bytes, Some(known), None).ok().map(|(text, _)| text)
 }
 
 fn conflict_of(view: &GitView, o: &Opened, path: &str) -> Result<ConflictView, CommandError> {
@@ -1109,29 +1137,69 @@ fn conflict_of(view: &GitView, o: &Opened, path: &str) -> Result<ConflictView, C
         Some(_) => None,
     };
     let (current, incoming) = side_names(&branch, state.as_ref(), stash.as_deref());
-    let side = |label: String, s: monolith_git::conflicts::Side| ConflictSide {
+    let side = |label: String, s: &conflicts::Side| ConflictSide {
         label,
         exists: s.exists,
-        binary: s.binary,
+        binary: s.binary || !s.plain,
         size: s.size,
     };
     let root = view.file_root(&o.entry)?;
+    let mut too_large = false;
     let file = match view.ws.read_text(&root, path, None) {
         Ok(file) => Some(file),
-        Err(FsErrorCode::Binary | FsErrorCode::NotFound | FsErrorCode::TooLarge | FsErrorCode::Invalid) => None,
+        Err(FsErrorCode::TooLarge) => {
+            too_large = true;
+            None
+        }
+        Err(FsErrorCode::Binary | FsErrorCode::NotFound | FsErrorCode::Invalid) => None,
         Err(code) => return Err(crate::workspace::fs_error(code)),
+    };
+    let text_sides = [&c.current, &c.incoming].iter().all(|s| s.exists && s.plain && !s.binary);
+    let merge = match &file {
+        Some(file) if text_sides && file.text.len() <= MAX_MERGE => {
+            let mut text = |s: &conflicts::Side| -> Result<Option<String>, CommandError> {
+                let bytes = o.git.side_bytes(&o.checkout, path, s, MAX_MERGE).map_err(git_error)?;
+                too_large |= bytes.is_none();
+                Ok(bytes.and_then(|b| decoded(&b, &file.meta.encoding)))
+            };
+            let (a, b) = (text(&c.current)?, text(&c.incoming)?);
+            a.zip(b).map(|(a, b)| cut_text(&file.text, &a, &b))
+        }
+        Some(_) if text_sides => {
+            too_large = true;
+            None
+        }
+        _ => None,
     };
     Ok(ConflictView {
         path: path.to_string(),
         kind: conflict_kind(c.kind),
-        current: side(current, c.current),
-        incoming: side(incoming, c.incoming),
-        base: c.base.map(|b| side("Base".into(), b)),
-        markers: file.as_ref().is_some_and(|f| has_markers(&f.text)),
+        current: side(current, &c.current),
+        incoming: side(incoming, &c.incoming),
+        base: c.base.as_ref().map(|b| side("Base".into(), b)),
+        too_large: too_large && text_sides && merge.is_none(),
+        merge,
+        markers: file.as_ref().is_some_and(|f| merge_text::has_blocks(&f.text)),
         version: file.as_ref().map(|f| f.version.clone()),
         encoding: file.as_ref().map(|f| SaveEncoding { encoding: f.meta.encoding.clone(), bom: f.meta.bom }),
-        text: file.map(|f| f.text),
     })
+}
+
+/// The work file cut into what merged and its conflicts, found in A and B.
+fn cut_text(work: &str, current: &str, incoming: &str) -> MergeText {
+    let cut = merge_text::cut(work, current, incoming);
+    let span = |s: merge_text::Span| LineSpan { from: count(s.from), to: count(s.to) };
+    let pieces = cut
+        .pieces
+        .into_iter()
+        .map(|p| match p {
+            merge_text::Piece::Clean(text) => MergePiece::Clean { text },
+            merge_text::Piece::Conflict { current, incoming } => {
+                MergePiece::Conflict { current: span(current), incoming: span(incoming) }
+            }
+        })
+        .collect();
+    MergeText { current: cut.current, incoming: cut.incoming, pieces, rebuilt: cut.rebuilt }
 }
 
 // ---- The repository of a file ----

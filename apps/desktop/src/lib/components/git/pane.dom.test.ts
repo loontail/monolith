@@ -288,6 +288,130 @@ const ORIGIN = {
   push: { remote: 'origin', branch: 'main', name: 'origin/main', ahead: 1, rewritten: false, new: false },
 } as Partial<RepoDetail>;
 
+describe('what is in progress and its conflicts', () => {
+  const both = {
+    group: 'conflict' as const,
+    letter: '!',
+    conflict: 'bothChanged' as const,
+    added: null,
+    removed: null,
+  };
+  const merging: Partial<RepoDetail> = {
+    files: [change('src/a.rs', both), change('src/b.rs', both), change('README.md', { group: 'staged' })],
+    op: { kind: 'merge', from: 'feature/x', squash: false },
+    marked: ['src/a.rs'],
+    sides: { current: 'main', incoming: 'feature/x' },
+    pendingMessage: "Merge branch 'feature/x'",
+  };
+  const banner = () => $('[data-git-banner]');
+  const ways = (path: string) =>
+    [...row(path).querySelectorAll<HTMLButtonElement>('button[data-row-extra]')].map((b) =>
+      b.getAttribute('aria-label'),
+    );
+
+  it('says what is in progress over the panel, with its files in conflict and Abort', async () => {
+    await pane('tab', merging);
+    expect(banner().dataset.gitBanner).toBe('merge');
+    expect(banner().textContent).toContain('Merging feature/x into main');
+    expect(banner().textContent).toContain('2 files in conflict');
+    const buttons = [...banner().querySelectorAll('button')].map((b) => b.textContent?.trim());
+    expect(buttons).toEqual(['Abort']);
+    await click([...banner().querySelectorAll<HTMLElement>('button')].at(-1) as HTMLElement);
+    expect(ops).toEqual([{ op: 'abort' }]);
+    expect($('[data-git-conflict-mark]').textContent?.trim()).toBe('2');
+  });
+
+  it('a rebase says its step and has Skip; a pick names its commit', async () => {
+    const id = 'c'.repeat(40);
+    await pane('panel', {
+      ...merging,
+      op: {
+        kind: 'rebase',
+        branch: 'feature/x',
+        onto: 'main',
+        step: 3,
+        total: 7,
+        subject: 'Add x',
+        conflicts: true,
+        id,
+      },
+    });
+    expect(banner().textContent).toContain('Rebasing feature/x onto main · 3 of 7');
+    expect(banner().textContent).toContain('“Add x”');
+    expect([...banner().querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual([
+      'Skip',
+      'Abort',
+    ]);
+    await cleanup();
+    await pane('panel', { ...merging, op: { kind: 'cherryPick', subject: 'Add y', remaining: 1, id } });
+    expect(banner().textContent).toContain('Cherry-picking ccccccc');
+    expect([...banner().querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual(['Abort']);
+  });
+
+  it('offers a conflict’s ways out on its row, Mark resolved once no markers are left', async () => {
+    await pane('tab', merging);
+    expect(ways('src/a.rs')).toEqual([
+      'Open in merge tool',
+      'Take current, main',
+      'Take incoming, feature/x',
+    ]);
+    expect(ways('src/b.rs')).toEqual([
+      'Open in merge tool',
+      'Take current, main',
+      'Take incoming, feature/x',
+      'Mark resolved',
+    ]);
+    const take = row('src/b.rs').querySelector<HTMLButtonElement>(
+      'button[aria-label="Take incoming, feature/x"]',
+    );
+    await click(take as HTMLButtonElement);
+    expect(ops).toEqual([{ op: 'resolveAll', how: 'incoming', paths: ['src/b.rs'] }]);
+  });
+
+  it('finishes it with the commit button once no conflict is left: its commit, or Continue', async () => {
+    await pane('tab', merging);
+    expect(commitText()).toBe('Resolve the conflicts first');
+    expect(($('[data-git-commit]') as HTMLButtonElement).disabled).toBe(true);
+    await cleanup();
+    const resolved = { ...merging, files: [change('src/a.rs', { group: 'staged' })], marked: [] };
+    const repo = await pane('tab', resolved);
+    repo.draft = "Merge branch 'feature/x'";
+    await settle();
+    expect(commitText()).toBe('Commit and merge');
+    await click('[data-git-commit]');
+    expect(ops[0]).toMatchObject({ op: 'commit', message: "Merge branch 'feature/x'" });
+    await cleanup();
+    await pane('tab', {
+      ...resolved,
+      op: { kind: 'revert', subject: 'Add y', remaining: 1, id: 'd'.repeat(40) },
+      pendingMessage: 'Revert "Add y"',
+    });
+    expect(commitText()).toBe('Continue revert');
+    await click('[data-git-commit]');
+    expect(ops).toEqual([{ op: 'proceed' }]);
+  });
+
+  it('says so where the button pushes the merge’s commit after it; Continue pushes nothing', async () => {
+    const resolved = { ...merging, ...ORIGIN, files: [change('src/a.rs', { group: 'staged' })], marked: [] };
+    let repo = await pane('tab', resolved);
+    repo.pushes = true;
+    repo.draft = "Merge branch 'feature/x'";
+    await settle();
+    expect(commitText()).toBe('Commit, merge and push');
+    await click('[data-git-commit]');
+    expect(ops.map((o) => o.op)).toEqual(['commit', 'push']);
+    await cleanup();
+    repo = await pane('tab', {
+      ...resolved,
+      op: { kind: 'revert', subject: 'Add y', remaining: 1, id: 'd'.repeat(40) },
+      pendingMessage: 'Revert "Add y"',
+    });
+    repo.pushes = true;
+    await settle();
+    expect(commitText()).toBe('Continue revert');
+  });
+});
+
 describe('the commit (2.1)', () => {
   it('commits the staged files with Ctrl+Enter in the message, and the box empties', async () => {
     const repo = await pane('panel');

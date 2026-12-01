@@ -574,6 +574,7 @@ function rebase(repo: Repo): void {
     total: 3,
     subject: 'Commit box keeps the draft',
     conflicts: true,
+    id: oid('atlas the rebased draft'),
   };
   repo.content.pending = 'Commit box keeps the draft';
 }
@@ -1035,6 +1036,10 @@ class MockGit {
       pendingMessage: c.pending,
       submodulesBehind: this.#world.flags.has('git-submodules') ? ['proto'] : [],
       fetchedAt: repo.fetchedAt,
+      marked: inOrder('conflict')
+        .map((f) => f.path)
+        .filter((p) => this.files.marked(p)),
+      sides: c.op || inOrder('conflict').length > 0 ? this.#names(c) : null,
     };
   }
 
@@ -1211,10 +1216,18 @@ class MockGit {
   /** The sides' names of a conflict: as the operation in progress names them. */
   #sides(c: Content): [string, string] {
     const op = c.op;
-    if (op?.kind === 'rebase') return [op.onto, op.subject ?? ''];
+    const commit = (id: string | null, subject: string | null) =>
+      id ? id.slice(0, 7) : `“${subject ?? ''}”`;
+    if (op?.kind === 'rebase') return [op.onto, commit(op.id, op.subject)];
     if (op?.kind === 'merge') return [c.branch ?? 'HEAD', op.from];
-    if (op?.kind === 'cherryPick' || op?.kind === 'revert') return [c.branch ?? 'HEAD', op.subject];
+    if (op?.kind === 'cherryPick' || op?.kind === 'revert')
+      return [c.branch ?? 'HEAD', commit(op.id, op.subject)];
     return ['Your branch', c.stashes[0]?.ref.message ?? 'stash'];
+  }
+
+  #names(c: Content): { current: string; incoming: string } {
+    const [current, incoming] = this.#sides(c);
+    return { current, incoming };
   }
 
   /** A file's entries after lines of it moved, in the order git lists them. */
@@ -1828,7 +1841,16 @@ class MockGit {
         if (op.mode === 'hard') c.files = c.files.filter((f) => f.untracked);
         return step('reset', op.commit.slice(0, 7));
       }
-      case 'proceed':
+      case 'proceed': {
+        // The step it stopped at is committed with git's message, and what is in progress ends.
+        const staged = c.files.filter((f) => f.group === 'staged');
+        if (staged.length > 0 && c.pending)
+          this.#commit(c, c.pending, '', c.head === null ? [] : [c.head], staged);
+        c.files = c.files.filter((f) => f.group !== 'staged' && f.group !== 'conflict');
+        c.op = null;
+        c.pending = null;
+        return null;
+      }
       case 'skip':
       case 'abort':
         c.op = null;

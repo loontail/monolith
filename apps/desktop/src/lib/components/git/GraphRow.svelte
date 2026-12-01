@@ -1,10 +1,11 @@
 <script lang="ts">
   // One row of the graph: the names at the commit, its lanes, its message (a merge's and a stash's
-  // muted) and when. Without `commit` it is the uncommitted changes. Its columns are as wide as the table's head says (`--col-<id>`).
+  // muted) and when. Without `commit` it is the uncommitted changes, with the files in conflict counted. Its columns are as wide as the table's head says (`--col-<id>`).
   // A faint row (Solo, Hide, what Find does not keep) has its names, message and when faint, its mark
   // and lines too; the words Find found in its message are marked.
   import type { HTMLAttributes } from 'svelte/elements';
   import { fullText, Tip } from '$lib/components/ui';
+  import { TriangleAlert } from '$lib/components/ui/icons';
   import { fullTime, shortAge } from '$lib/age';
   import { piecesOf } from '$lib/git/find';
   import { visibleText } from '$lib/cards/visibleText';
@@ -41,6 +42,8 @@
     faintPieces?: ReadonlySet<Piece>;
     /** There are changes: the row of the uncommitted ones says so, and their line is drawn. */
     dirty?: boolean;
+    /** Files in conflict: the row of the uncommitted changes counts them, with the conflict mark. */
+    conflicts?: number;
     /** With the click: Ctrl and Shift select several. */
     onclick: (event: MouseEvent) => void;
     /** A pill was clicked; without it a pill is no control. */
@@ -69,6 +72,7 @@
     faint = false,
     faintPieces,
     dirty = false,
+    conflicts = 0,
     onclick,
     onpill,
     onopen,
@@ -161,8 +165,17 @@
       </Tip>
     </span>
   {:else}
-    <span class="min-w-0 flex-1 truncate px-2 font-semibold">
-      {t('git.graph.uncommitted')}
+    <span class="flex min-w-0 flex-1 items-center gap-2.5 px-2">
+      <span class="min-w-0 truncate font-semibold">{t('git.graph.uncommitted')}</span>
+      {#if conflicts > 0}
+        <span
+          class="flex shrink-0 items-center gap-1 text-label text-error"
+          data-git-row-conflicts={conflicts}
+        >
+          <TriangleAlert size={14} />
+          {conflicts === 1 ? t('git.graph.conflicts.one') : t('git.graph.conflicts.many', { n: conflicts })}
+        </span>
+      {/if}
     </span>
     <span class="shrink-0 overflow-hidden" style:width="var(--col-when)">
       <span class="block truncate px-2 text-faint">{t('git.age.now')}</span>

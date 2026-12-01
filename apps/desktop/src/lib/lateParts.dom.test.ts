@@ -1,5 +1,5 @@
 // What loads at its first use (lib/startLoad.test.ts) and then could not be loaded: the Git tab's
-// Diff and conflict views, a file's Blame and the terminal panel say so where they would stand, and
+// Diff view and merge tool, a file's Blame and the terminal panel say so where they would stand, and
 // Try again asks for their code again: every panel has its error state.
 
 import type { Component } from 'svelte';
@@ -17,7 +17,7 @@ const late = vi.hoisted(() => {
   };
 });
 vi.mock('$lib/components/git/DiffView.svelte', (original) => late.load('diff', original));
-vi.mock('$lib/components/git/ConflictView.svelte', (original) => late.load('conflict', original));
+vi.mock('$lib/components/git/merge/MergeTool.svelte', (original) => late.load('conflict', original));
 vi.mock('$lib/components/terminal/TerminalPanel.svelte', (original) => late.load('terminal', original));
 vi.mock('$lib/components/file/FileBlame.svelte', (original) => late.load('blame', original));
 

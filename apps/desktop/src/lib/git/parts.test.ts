@@ -166,6 +166,7 @@ describe('the strip: one thing at a time, the most pressing first (2.9)', () => 
       total: 3,
       subject: null,
       conflicts: false,
+      id: null,
     },
     submodulesBehind: ['proto'],
     brief: repoBrief({

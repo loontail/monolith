@@ -80,7 +80,7 @@ describe('the start', () => {
       'lib/components/git/DiffView.svelte',
       'lib/components/file/FileBlame.svelte',
       'lib/components/file/FileLog.svelte',
-      'lib/components/git/ConflictView.svelte',
+      'lib/components/git/merge/MergeTool.svelte',
       '@codemirror/view',
       '@codemirror/state',
       '@codemirror/merge',

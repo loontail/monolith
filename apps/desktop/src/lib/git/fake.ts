@@ -113,6 +113,8 @@ export const repoDetail = (over: Partial<RepoDetail> = {}): RepoDetail => {
     pendingMessage: null,
     submodulesBehind: [],
     fetchedAt: null,
+    marked: [],
+    sides: null,
     ...over,
     files,
   };
@@ -182,7 +184,8 @@ export const conflictView = (over: Partial<ConflictView> = {}): ConflictView => 
   current: { label: 'main', exists: true, binary: false, size: 1 },
   incoming: { label: 'side', exists: true, binary: false, size: 1 },
   base: null,
-  text: null,
+  merge: null,
+  tooLarge: false,
   version: null,
   encoding: null,
   markers: false,

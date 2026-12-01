@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blocksIn, hasMarkers, splitLines, take } from './markers';
+import { blocksIn, hasMarkers, splitLines } from './markers';
 
 const merge = [
   'fn a() {}',
@@ -68,28 +68,5 @@ describe('conflict markers (2.10)', () => {
     expect(blocksIn(['<<<<<<<x', '=======', '>>>>>>>'])).toEqual([]);
     expect(hasMarkers('nothing here\n')).toBe(false);
     expect(hasMarkers(merge)).toBe(true);
-  });
-
-  it('takes one side, the other, or both, keeping the line breaks', () => {
-    const [block] = blocksIn(splitLines(merge).lines);
-    if (!block) throw new Error('no block');
-    expect(take(merge, block, 'current')).toBe('fn a() {}\nlet x = 1;\nfn b() {}\n');
-    expect(take(merge, block, 'incoming')).toBe('fn a() {}\nlet x = 2;\nlet y = 3;\nfn b() {}\n');
-    expect(take(merge, block, 'both')).toBe('fn a() {}\nlet x = 1;\nlet x = 2;\nlet y = 3;\nfn b() {}\n');
-    const [crlf] = blocksIn(splitLines(diff3).lines);
-    if (!crlf) throw new Error('no block');
-    // The block was the end of the file: so is the side that takes its place.
-    expect(take(diff3, crlf, 'both')).toBe('one\r\ntwo');
-  });
-
-  it('takes every block of a file one after the other', () => {
-    const two = `${merge}${merge}`;
-    let text = two;
-    for (;;) {
-      const [first] = blocksIn(splitLines(text).lines);
-      if (!first) break;
-      text = take(text, first, 'incoming');
-    }
-    expect(text).toBe('fn a() {}\nlet x = 2;\nlet y = 3;\nfn b() {}\n'.repeat(2));
   });
 });

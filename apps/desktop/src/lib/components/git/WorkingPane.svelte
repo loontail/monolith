@@ -1,6 +1,8 @@
 <script lang="ts">
-  // The uncommitted changes of a checkout: conflicts, changes and what
-  // is staged as cards, and the commit at the foot. The Changes panel and the Git tab's column are the
+  // The uncommitted changes of a checkout: what is in progress over them (OpBanner), conflicts,
+  // changes and what is staged as cards, and the commit at the foot. A conflict's row has its ways out
+  // where it is pointed at: the merge tool, either side whole, and Mark resolved once its text has no
+  // conflict markers left. The Changes panel and the Git tab's column are the
   // same pane. The cards share the room over the commit block, each down to its head and two rows,
   // and scroll on their own: a long list of changes never pushes what is staged away, and no card goes
   // under the commit block. Where even that leaves too little room, the block scrolls with them.
@@ -14,7 +16,16 @@
     PanelBody,
     StickyFoot,
   } from '$lib/components/ui';
-  import { Check, Minus, Pencil, Plus } from '$lib/components/ui/icons';
+  import {
+    ArrowLeft,
+    ArrowRight,
+    Check,
+    GitMerge,
+    Minus,
+    Pencil,
+    Plus,
+    TriangleAlert,
+  } from '$lib/components/ui/icons';
   import type { ChangeEntry } from '$lib/git/api';
   import { entryKey, liveSource, sameSource, sourceOf } from '$lib/git/changes';
   import { changedFile, closeDiff, diffShown, openAtChange, openDiff } from '$lib/git/open';
@@ -25,6 +36,7 @@
   import CommitBlock from './CommitBlock.svelte';
   import FileList from './FileList.svelte';
   import FileMenu from './FileMenu.svelte';
+  import OpBanner from './OpBanner.svelte';
   import OpStatus from './OpStatus.svelte';
 
   interface Props {
@@ -129,7 +141,29 @@
   const press = (e: ChangeEntry) => () => void moving(() => act(e));
   const stage = (e: ChangeEntry) => ({ label: t('git.files.stage'), icon: Plus, onclick: press(e) });
   const unstage = (e: ChangeEntry) => ({ label: t('git.files.unstage'), icon: Minus, onclick: press(e) });
-  const resolve = (e: ChangeEntry) => ({ label: t('git.files.resolved'), icon: Check, onclick: press(e) });
+  /** A conflict's ways out, on its row: the merge tool, either side whole, Mark resolved. */
+  const ways = (e: ChangeEntry) => {
+    const sides = repo.detail?.sides;
+    const take = (how: 'current' | 'incoming') => () =>
+      void repo.act({ op: 'resolveAll', how, paths: picked.with(e, order).map((f) => f.path) });
+    return [
+      { label: t('git.files.merge'), icon: GitMerge, onclick: () => openDiff(projectId, repo, e, where) },
+      {
+        label: t('git.files.takeCurrent', { name: sides?.current ?? '' }),
+        icon: ArrowLeft,
+        onclick: take('current'),
+      },
+      {
+        label: t('git.files.takeIncoming', { name: sides?.incoming ?? '' }),
+        icon: ArrowRight,
+        onclick: take('incoming'),
+      },
+      // While its text has conflict markers, Mark resolved waits.
+      ...(repo.detail?.marked.includes(e.path)
+        ? []
+        : [{ label: t('git.files.resolved'), icon: Check, onclick: press(e) }]),
+    ];
+  };
 
   // ---- The focus, where its row or its group went ----
 
@@ -312,6 +346,7 @@
 
 <PanelBody bind:ref={body} data-git-scroll data-git-pane={where} data-measure="git-pane">
   {#if where === 'panel'}<OpStatus {projectId} {repo} look="notice" />{/if}
+  <OpBanner {repo} />
   {#if repo.detail === null && repo.error}
     <ErrorState
       scale="row"
@@ -341,14 +376,19 @@
                 label={t('git.files.conflicts')}
                 entries={groups.conflicts}
                 {selected}
-                action={resolve}
-                edit={editor}
+                edit={ways}
                 onopen={open}
                 ondblclick={edit}
                 multiple
                 first
                 fill={LEAST}
-              />
+              >
+                {#snippet beside()}
+                  <span class="flex items-center gap-1 text-label text-error" data-git-conflict-mark>
+                    <TriangleAlert size={14} />{groups.conflicts.length}
+                  </span>
+                {/snippet}
+              </FileList>
             {/if}
             {#if groups.changes.length > 0}
               <FileList

@@ -2775,8 +2775,10 @@ export type CommitView_Serialize = {
 export type ConflictKind = "bothChanged" | "bothAdded" | "bothDeleted" | "deletedByUs" | "deletedByThem" | "addedByUs" | "addedByThem";
 
 export type ConflictSide = {
+	/**  A branch, or a commit's first digits. */
 	label: string,
 	exists: boolean,
+	/**  No text: a binary file, a link or a submodule. */
 	binary: boolean,
 	size: number,
 };
@@ -2789,11 +2791,14 @@ export type ConflictView_Deserialize = {
 	current: ConflictSide,
 	incoming: ConflictSide,
 	base?: ConflictSide | null,
-	/**  The file in the work tree, when it is text. */
-	text?: string | null,
+	/**  Both sides and the work file are text: what the merge tool shows. */
+	merge?: MergeText | null,
+	/**  Both sides are text but one of them or the work file is too large for the merge tool. */
+	tooLarge: boolean,
+	/**  The work file's version and encoding: what Save writes over. */
 	version?: FileVersion_Deserialize | null,
 	encoding?: SaveEncoding | null,
-	/**  Conflict markers are left in it. */
+	/**  Conflict markers are left in the work file. */
 	markers: boolean,
 };
 
@@ -2803,11 +2808,14 @@ export type ConflictView_Serialize = {
 	current: ConflictSide,
 	incoming: ConflictSide,
 	base: ConflictSide | null,
-	/**  The file in the work tree, when it is text. */
-	text: string | null,
+	/**  Both sides and the work file are text: what the merge tool shows. */
+	merge: MergeText | null,
+	/**  Both sides are text but one of them or the work file is too large for the merge tool. */
+	tooLarge: boolean,
+	/**  The work file's version and encoding: what Save writes over. */
 	version: FileVersion_Serialize | null,
 	encoding: SaveEncoding | null,
-	/**  Conflict markers are left in it. */
+	/**  Conflict markers are left in the work file. */
 	markers: boolean,
 };
 
@@ -5361,14 +5369,23 @@ export type IgnoreWhat = { kind: "file"; path: string } |
 /**  Every file of the path's extension. */
 { kind: "extension"; path: string } | { kind: "folder"; path: string };
 
-/**  What a checkout is in the middle of. */
+/**
+ *  What a checkout is in the middle of. `id`: the commit a rebase, a pick or a revert stopped at,
+ *  where git says.
+ */
 export type InProgress = InProgress_Serialize | InProgress_Deserialize;
 
-/**  What a checkout is in the middle of. */
-export type InProgress_Deserialize = { kind: "merge"; from: string; squash: boolean } | { kind: "rebase"; branch: string; onto: string; step: number; total: number; subject?: string | null; conflicts: boolean } | { kind: "cherryPick"; subject: string; remaining: number } | { kind: "revert"; subject: string; remaining: number } | { kind: "am"; step: number; total: number } | { kind: "bisect" };
+/**
+ *  What a checkout is in the middle of. `id`: the commit a rebase, a pick or a revert stopped at,
+ *  where git says.
+ */
+export type InProgress_Deserialize = { kind: "merge"; from: string; squash: boolean } | { kind: "rebase"; branch: string; onto: string; step: number; total: number; subject?: string | null; conflicts: boolean; id?: string | null } | { kind: "cherryPick"; subject: string; remaining: number; id?: string | null } | { kind: "revert"; subject: string; remaining: number; id?: string | null } | { kind: "am"; step: number; total: number } | { kind: "bisect" };
 
-/**  What a checkout is in the middle of. */
-export type InProgress_Serialize = { kind: "merge"; from: string; squash: boolean } | { kind: "rebase"; branch: string; onto: string; step: number; total: number; subject: string | null; conflicts: boolean } | { kind: "cherryPick"; subject: string; remaining: number } | { kind: "revert"; subject: string; remaining: number } | { kind: "am"; step: number; total: number } | { kind: "bisect" };
+/**
+ *  What a checkout is in the middle of. `id`: the commit a rebase, a pick or a revert stopped at,
+ *  where git says.
+ */
+export type InProgress_Serialize = { kind: "merge"; from: string; squash: boolean } | { kind: "rebase"; branch: string; onto: string; step: number; total: number; subject: string | null; conflicts: boolean; id: string | null } | { kind: "cherryPick"; subject: string; remaining: number; id: string | null } | { kind: "revert"; subject: string; remaining: number; id: string | null } | { kind: "am"; step: number; total: number } | { kind: "bisect" };
 
 /**  The user event behind a write. */
 export type InputCause = 
@@ -6057,6 +6074,12 @@ export type LineIndexInfo_Serialize = {
 	version: FileVersion_Serialize,
 };
 
+/**  Lines `[from, to)` of a side's text. */
+export type LineSpan = {
+	from: number,
+	to: number,
+};
+
 /**  One parent in a branch's history, oldest first ([`session_lineage`]). */
 export type LineageLink = {
 	/**  The parent chat. */
@@ -6517,6 +6540,24 @@ export type McpViewReadView_Serialize = {
 	asked: boolean,
 	/**  When the open view may call again (a server is pending), in ms; `None`: not again. */
 	nextInMs: number | null,
+};
+
+/**  A piece of the merged file, in order. */
+export type MergePiece = 
+/**  What merged (or what somebody wrote there), as the work file holds it, line breaks and all. */
+{ kind: "clean"; text: string } | 
+/**  A conflict: its lines in A and in B. */
+{ kind: "conflict"; current: LineSpan; incoming: LineSpan };
+
+/**  What the merge tool shows of a text file in conflict. */
+export type MergeText = {
+	/**  A: the current side's whole text, as it would stand in the work tree. */
+	current: string,
+	/**  B: the incoming side's. */
+	incoming: string,
+	pieces: MergePiece[],
+	/**  A and B are what the work file holds of them around its conflicts: it was edited inside one. */
+	rebuilt: boolean,
 };
 
 /**  A profile's model catalog as its CLI last reported it. */
@@ -8527,6 +8568,10 @@ export type RepoDetail_Deserialize = {
 	/**  Submodules the last move of HEAD left at their old commit. */
 	submodulesBehind: string[],
 	fetchedAt?: Timestamp | null,
+	/**  The files in conflict whose text in the work tree still has conflict markers. */
+	marked: string[],
+	/**  What the sides of its conflicts are called, while something is unfinished or in conflict. */
+	sides?: SideNames | null,
 };
 
 /**  A checkout's state. */
@@ -8558,6 +8603,10 @@ export type RepoDetail_Serialize = {
 	/**  Submodules the last move of HEAD left at their old commit. */
 	submodulesBehind: string[],
 	fetchedAt: Timestamp | null,
+	/**  The files in conflict whose text in the work tree still has conflict markers. */
+	marked: string[],
+	/**  What the sides of its conflicts are called, while something is unfinished or in conflict. */
+	sides: SideNames | null,
 };
 
 /**  Who commits and pushes in one repository. */
@@ -9809,6 +9858,14 @@ export type ShownFile = {
 	root: RootInfo,
 	/**  The file in it. */
 	path: string,
+};
+
+/**  What the two sides of a checkout's conflicts are called: a branch, or a commit's first digits. */
+export type SideNames = {
+	/**  Ours: what is checked out (in a rebase, what it goes onto). */
+	current: string,
+	/**  Theirs: what comes in. */
+	incoming: string,
 };
 
 /**  The user's answer to a question of the dialog. */

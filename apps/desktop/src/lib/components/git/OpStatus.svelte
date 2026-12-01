@@ -1,13 +1,14 @@
 <script lang="ts">
   // What a checkout has to say, with what can be done about it: in the Git tab a card in the
-  // graph's corner (what runs, with its phase, its bar and Cancel; a failure until it is closed;
-  // what is unfinished, pinned; for a moment how a long operation ended), in the panel a notice.
+  // graph's corner (what runs, with its phase, its bar and Cancel; a failure until it is closed; for
+  // a moment how a long operation ended), in the panel a notice. What is unfinished is the banner's
+  // over the commit panel (OpBanner).
   import { Button, Notice, StatusCard, type IconComponent, type Tone } from '$lib/components/ui';
-  import { Ban, Branch, CircleCheck, Info, TriangleAlert } from '$lib/components/ui/icons';
+  import { Ban, CircleCheck, Info, TriangleAlert } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitDialogs, gitOps } from '$lib/git';
   import { gitProfiles } from '$lib/git-profiles';
-  import type { GitFailure, GitOp, InProgress } from '$lib/git/api';
+  import type { GitFailure, GitOp } from '$lib/git/api';
   import { openConflict, openRepo, openWorktree } from '$lib/git/open';
   import type { RunningOp } from '$lib/git/ops.svelte';
   import type { RepoState } from '$lib/git/repo.svelte';
@@ -40,26 +41,11 @@
   const t = i18n.t;
   const LFS = 'https://git-lfs.com';
 
-  /** The panel says nothing of what went well. */
-  let strip = $derived(look === 'card' ? repo.card : repo.strip);
-  let branch = $derived(visibleText(repo.head?.label ?? ''));
-
-  function unfinishedText(op: InProgress): string {
-    switch (op.kind) {
-      case 'merge':
-        return t('git.strip.merge', { from: visibleText(op.from), branch });
-      case 'rebase':
-        return t('git.strip.rebase', { branch: visibleText(op.branch), onto: visibleText(op.onto) });
-      case 'cherryPick':
-        return t('git.strip.cherryPick', { subject: visibleText(op.subject) });
-      case 'revert':
-        return t('git.strip.revert', { subject: visibleText(op.subject) });
-      case 'am':
-        return t('git.strip.am');
-      case 'bisect':
-        return t('git.strip.bisect');
-    }
-  }
+  /** The panel says nothing of what went well; what is unfinished is the banner's. */
+  let strip = $derived.by(() => {
+    const now = look === 'card' ? repo.card : repo.strip;
+    return now?.kind === 'unfinished' ? null : now;
+  });
 
   function phase(run: RunningOp): string {
     if (run.phase !== null && run.percent !== null)
@@ -69,17 +55,6 @@
 
   /** The card's: what runs now; its figure stands apart. */
   const step = (run: RunningOp): string => visibleText(run.phase ?? run.line ?? '');
-
-  /** Where a rebase stopped, and the conflicts that are left. */
-  function stopped(op: InProgress): string {
-    const at =
-      op.kind === 'rebase' && op.subject !== null
-        ? t('git.card.stoppedAt', { subject: visibleText(op.subject) })
-        : '';
-    const n = repo.groups.conflicts.length;
-    const left = n === 0 ? '' : n === 1 ? t('git.card.conflicts.one') : t('git.card.conflicts.many', { n });
-    return [at, left].filter(Boolean).join(' · ');
-  }
 
   /** What a state without words of its own says: the notice's words, the card's line. */
   function wordsOf(state: StripState): string {
@@ -228,20 +203,16 @@
       ? Ban
       : strip?.kind === 'running'
         ? Working
-        : strip?.kind === 'unfinished'
-          ? Branch
-          : strip?.kind === 'waiting' || strip?.kind === 'keptOut'
-            ? TriangleAlert
-            : strip?.kind === 'done'
-              ? CircleCheck
-              : Info,
+        : strip?.kind === 'waiting' || strip?.kind === 'keptOut'
+          ? TriangleAlert
+          : strip?.kind === 'done'
+            ? CircleCheck
+            : Info,
   );
   let tone = $derived<Tone>(
     strip?.kind === 'failed'
       ? 'error'
-      : strip?.kind === 'waiting' ||
-          strip?.kind === 'keptOut' ||
-          (look === 'card' && strip?.kind === 'unfinished')
+      : strip?.kind === 'waiting' || strip?.kind === 'keptOut'
         ? 'attention'
         : strip?.kind === 'done'
           ? 'ok'
@@ -263,8 +234,6 @@
         return t('git.card.failed', { what: runText(strip.op, repo) });
       case 'running':
         return runText(strip.run.op, repo);
-      case 'unfinished':
-        return unfinishedText(strip.op);
       case 'done':
         return visibleText(doneText(strip.op, strip.before));
       default:
@@ -278,8 +247,6 @@
         return visibleText(failureText(strip.failure, strip.op, repo));
       case 'running':
         return step(strip.run);
-      case 'unfinished':
-        return stopped(strip.op);
       default:
         return '';
     }
@@ -288,7 +255,7 @@
   let run = $derived(strip?.kind === 'running' ? strip.run : null);
   let percent = $derived(run && run.phase !== null ? run.percent : null);
   let cardActions = $derived(
-    strip !== null && ['failed', 'unfinished', 'waiting', 'submodules', 'detached'].includes(strip.kind),
+    strip !== null && ['failed', 'waiting', 'submodules', 'detached'].includes(strip.kind),
   );
 
   /** What went well fades out as its time ends. */
@@ -317,11 +284,6 @@
   {:else if strip?.kind === 'running'}
     <span>{runText(strip.run.op, repo)}</span>
     {#if phase(strip.run)}<span class="text-muted">{phase(strip.run)}</span>{/if}
-  {:else if strip?.kind === 'unfinished'}
-    <span>{unfinishedText(strip.op)}</span>
-    {#if strip.op.kind === 'rebase' && strip.op.subject !== null}
-      <span class="text-muted">{t('git.strip.stoppedAt', { subject: visibleText(strip.op.subject) })}</span>
-    {/if}
   {:else if strip}
     <span>{wordsOf(strip)}</span>
   {/if}
@@ -341,23 +303,6 @@
     {@render button(t('git.cancel'), () => void gitOps.cancel(running), {
       off: running.cancelled || running.id === null || !running.cancellable,
     })}
-  {:else if strip?.kind === 'unfinished'}
-    {@const op = strip.op}
-    {@const conflicts = repo.groups.conflicts.length > 0}
-    {@const off = repo.busy('index')}
-    {#if op.kind === 'rebase' || op.kind === 'cherryPick' || op.kind === 'revert'}
-      {@render button(t('git.strip.continue'), () => void repo.act({ op: 'proceed' }), {
-        quiet: true,
-        why: conflicts ? t('git.commit.conflicts') : undefined,
-        off,
-      })}
-      {@render button(t('git.strip.skip'), () => void repo.act({ op: 'skip' }), { off })}
-    {/if}
-    {@render button(
-      op.kind === 'bisect' ? t('git.strip.stop') : t('git.strip.abort'),
-      () => void repo.act({ op: 'abort' }),
-      { off },
-    )}
   {:else if strip?.kind === 'waiting'}
     {@render button(t('git.strip.showStash'), () => void showStash(), { quiet: true })}
   {:else if strip?.kind === 'submodules'}

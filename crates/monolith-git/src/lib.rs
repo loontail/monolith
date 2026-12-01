@@ -23,7 +23,8 @@
 //!   depends on changes; [`config`] its settings; [`lfs`] files Git LFS keeps, without running it.
 //! - [`status`], [`state`], [`refs`], [`graph`] (and [`filter`]), [`history`], [`diff`], [`blame`], [`blob`],
 //!   [`conflicts`], [`submodule`]: the views' reads. Their output formats are git's porcelain
-//!   ones; nothing is decoded that line picks need as bytes.
+//!   ones; nothing is decoded that line picks need as bytes. [`merge_text`] cuts a file in conflict
+//!   for the merge tool, pure.
 //! - [`watch`]: what changes in a set of checkouts; [`discover`]: the repositories of a folder,
 //!   a walk with no git process; [`remote_url`]: addresses, pure.
 //!
@@ -82,6 +83,7 @@ pub mod lfs;
 pub mod links;
 pub mod location;
 pub mod locks;
+pub mod merge_text;
 pub mod net;
 pub mod patch;
 pub mod porcelain;

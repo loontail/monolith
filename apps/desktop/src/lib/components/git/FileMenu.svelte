@@ -73,24 +73,32 @@
 </script>
 
 {#if entry.group === 'conflict'}
+  {@const sides = repo.detail?.sides}
   <ContextMenu.Item icon={GitMerge} onselect={() => openDiff(projectId, repo, entry, where)}>
-    {t('git.menu.open')}
+    {t('git.menu.mergeTool')}
   </ContextMenu.Item>
+  <ContextMenu.Divider />
   <ContextMenu.Item
     icon={ArrowLeft}
+    detail={sides?.current}
     onselect={() => void repo.act({ op: 'resolveAll', how: 'current', paths })}
   >
     {t('git.menu.takeCurrent')}
   </ContextMenu.Item>
   <ContextMenu.Item
     icon={ArrowRight}
+    detail={sides?.incoming}
     onselect={() => void repo.act({ op: 'resolveAll', how: 'incoming', paths })}
   >
     {t('git.menu.takeIncoming')}
   </ContextMenu.Item>
-  <ContextMenu.Item icon={Check} keys="Space" onselect={() => void repo.act({ op: 'markResolved', paths })}>
-    {t('git.menu.resolved')}
-  </ContextMenu.Item>
+  <!-- While a file's text has conflict markers, Mark resolved waits for the merge tool or Edit. -->
+  {#if !entries.some((e) => repo.detail?.marked.includes(e.path))}
+    <ContextMenu.Item icon={Check} keys="Space" onselect={() => void repo.act({ op: 'markResolved', paths })}>
+      {t('git.menu.resolved')}
+    </ContextMenu.Item>
+  {/if}
+  <ContextMenu.Divider />
   <ContextMenu.Item icon={RotateCcw} onselect={() => void repo.act({ op: 'resolveReset', path: entry.path })}>
     {t('git.menu.startOver')}
   </ContextMenu.Item>
