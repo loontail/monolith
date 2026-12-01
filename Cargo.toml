@@ -135,6 +135,19 @@ ring = "0.17.14"
 blake2 = "0.11.0"
 # The WebView2 COM interfaces, at the version tauri-runtime-wry 2.12 uses.
 webview2-com = "0.39.1"
+# macOS: WebKit, AppKit, Foundation, Core Animation and Core Graphics through objc2, blocks for
+# their callbacks and the main queue for their thread, at the versions tauri's wry brings.
+objc2 = "=0.6.5"
+objc2-foundation = { version = "=0.3.2", default-features = false }
+objc2-app-kit = { version = "=0.3.2", default-features = false }
+objc2-web-kit = { version = "=0.3.2", default-features = false }
+objc2-quartz-core = { version = "=0.3.2", default-features = false }
+objc2-core-graphics = { version = "=0.3.2", default-features = false }
+objc2-core-foundation = { version = "=0.3.2", default-features = false }
+block2 = "=0.6.2"
+dispatch2 = { version = "=0.3.1", default-features = false }
+# macOS: libproc (the TCP listeners of the processes) and sysctl (a process's arguments).
+libc = "=0.2.191"
 windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_Security",

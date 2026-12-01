@@ -18,6 +18,7 @@
 //! | [`grant`] | proofs: the user's click, the start guard |
 //! | [`engine`] | the [`engine::BrowserEngine`] trait, its capabilities and events |
 //! | `windows` | own WebView2 controllers (every WebView2 and Win32 call of the crate) |
+//! | `macos` | own WKWebViews (every WebKit, AppKit and libproc call of the crate) |
 //! | [`unsupported`] | every other platform: refuses |
 
 pub mod approvals;
@@ -28,6 +29,8 @@ pub mod guard;
 pub mod identity;
 pub mod listen;
 pub mod local;
+#[cfg(target_os = "macos")]
+mod macos;
 pub mod policy;
 pub mod prompts;
 pub mod sites;
@@ -61,8 +64,15 @@ pub fn create_engine(config: EngineConfig) -> Arc<dyn BrowserEngine> {
     Arc::new(windows::WebView2Engine::new(config))
 }
 
+/// This platform's engine. Cheap: nothing starts before the first tab. `config.parent` is the main
+/// window's content view (an `NSView` pointer); every call runs on the main thread.
+#[cfg(target_os = "macos")]
+pub fn create_engine(config: EngineConfig) -> Arc<dyn BrowserEngine> {
+    Arc::new(macos::WebKitEngine::new(config))
+}
+
 /// This platform's engine: none yet, so it refuses.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn create_engine(_config: EngineConfig) -> Arc<dyn BrowserEngine> {
     Arc::new(unsupported::UnsupportedEngine)
 }
@@ -71,6 +81,8 @@ pub fn create_engine(_config: EngineConfig) -> Arc<dyn BrowserEngine> {
 pub fn platform_capabilities() -> EngineCapabilities {
     #[cfg(windows)]
     return windows::CAPABILITIES;
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    return macos::CAPABILITIES;
+    #[cfg(not(any(windows, target_os = "macos")))]
     return EngineCapabilities::default();
 }

@@ -40,11 +40,110 @@ windows = { workspace = true, features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# Own WKWebViews in the main window: the pages and their delegates (WebKit), the pane's views,
+# keys, menus and pictures (AppKit), the holes' mask (Core Animation, Core Graphics), the main
+# queue every call runs on (dispatch2), the TCP listeners (libc's libproc).
+objc2.workspace = true
+block2.workspace = true
+dispatch2 = { workspace = true, features = ["std", "block2", "objc2"] }
+libc.workspace = true
+objc2-core-foundation = { workspace = true, features = ["std", "CFCGTypes"] }
+objc2-foundation = { workspace = true, features = [
+    "std",
+    "block2",
+    "objc2-core-foundation",
+    "NSArray",
+    "NSData",
+    "NSDate",
+    "NSDictionary",
+    "NSEnumerator",
+    "NSError",
+    "NSGeometry",
+    "NSKeyValueObserving",
+    "NSObjCRuntime",
+    "NSObject",
+    "NSProgress",
+    "NSRange",
+    "NSRunLoop",
+    "NSSet",
+    "NSString",
+    "NSURL",
+    "NSURLAuthenticationChallenge",
+    "NSURLCredential",
+    "NSURLError",
+    "NSURLProtectionSpace",
+    "NSURLRequest",
+    "NSURLResponse",
+    "NSUUID",
+    "NSValue",
+] }
+objc2-app-kit = { workspace = true, features = [
+    "std",
+    "block2",
+    "objc2-core-foundation",
+    "objc2-quartz-core",
+    "NSAppearance",
+    "NSApplication",
+    "NSBitmapImageRep",
+    "NSColor",
+    "NSEvent",
+    "NSGraphics",
+    "NSImage",
+    "NSImageRep",
+    "NSMenu",
+    "NSMenuItem",
+    "NSOpenPanel",
+    "NSPanel",
+    "NSResponder",
+    "NSRunningApplication",
+    "NSSavePanel",
+    "NSUserInterfaceItemIdentification",
+    "NSView",
+    "NSWindow",
+] }
+objc2-web-kit = { workspace = true, features = [
+    "std",
+    "block2",
+    "objc2-app-kit",
+    "objc2-core-foundation",
+    "WKContentRuleList",
+    "WKContentRuleListStore",
+    "WKContentWorld",
+    "WKDownload",
+    "WKDownloadDelegate",
+    "WKFindConfiguration",
+    "WKFindResult",
+    "WKFrameInfo",
+    "WKNavigation",
+    "WKNavigationAction",
+    "WKNavigationDelegate",
+    "WKNavigationResponse",
+    "WKOpenPanelParameters",
+    "WKPreferences",
+    "WKSecurityOrigin",
+    "WKSnapshotConfiguration",
+    "WKUIDelegate",
+    "WKURLSchemeHandler",
+    "WKURLSchemeTask",
+    "WKUserContentController",
+    "WKUserScript",
+    "WKWebView",
+    "WKWebViewConfiguration",
+    "WKWebpagePreferences",
+    "WKWebsiteDataStore",
+    "WKWindowFeatures",
+] }
+objc2-quartz-core = { workspace = true, features = ["std", "objc2-core-foundation", "objc2-core-graphics", "CALayer", "CAShapeLayer"] }
+objc2-core-graphics = { workspace = true, features = ["std", "CGAffineTransform", "CGPath"] }
+
 [dev-dependencies]
 tempfile.workspace = true
 # Test-only: a TLS server with a certificate nobody trusts (the live engine tests).
 rustls.workspace = true
 rcgen.workspace = true
+# Test-only: WebKit's content rules matched as WebKit matches them.
+regex.workspace = true
 
 [lints]
 workspace = true

@@ -2793,9 +2793,20 @@ dependencies = [
 name = "monolith-browser"
 version = "0.1.0"
 dependencies = [
+ "block2",
+ "dispatch2",
  "getrandom 0.4.3",
+ "libc",
  "monolith-core",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-foundation",
+ "objc2-quartz-core",
+ "objc2-web-kit",
  "rcgen",
+ "regex",
  "rustls",
  "serde",
  "serde_json",
@@ -3380,6 +3391,7 @@ dependencies = [
  "bitflags 2.13.2",
  "objc2",
  "objc2-core-foundation",
+ "objc2-core-graphics",
  "objc2-foundation",
 ]
 

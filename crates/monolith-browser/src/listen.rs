@@ -1,5 +1,6 @@
 //! What listens on this machine, for the list of local servers. It says who listens; which of them
-//! are a project's is the host's to say. Nothing here connects to anything. Other platforms refuse.
+//! are a project's is the host's to say. Nothing here connects to anything. Platforms other than
+//! Windows and macOS refuse.
 
 use std::path::PathBuf;
 
@@ -26,7 +27,9 @@ pub struct ProcessFacts {
 pub fn listeners() -> EngineResult<Vec<Listener>> {
     #[cfg(windows)]
     return crate::windows::listen::listeners();
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    return crate::macos::listen::listeners();
+    #[cfg(not(any(windows, target_os = "macos")))]
     return Err(crate::engine::EngineError::Unsupported);
 }
 
@@ -34,7 +37,9 @@ pub fn listeners() -> EngineResult<Vec<Listener>> {
 pub fn process_facts(pid: u32) -> EngineResult<Option<ProcessFacts>> {
     #[cfg(windows)]
     return Ok(crate::windows::listen::process_facts(pid));
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    return Ok(crate::macos::listen::process_facts(pid));
+    #[cfg(not(any(windows, target_os = "macos")))]
     return Err(unsupported(pid));
 }
 
@@ -42,11 +47,13 @@ pub fn process_facts(pid: u32) -> EngineResult<Option<ProcessFacts>> {
 pub fn process_started(pid: u32) -> EngineResult<Option<u64>> {
     #[cfg(windows)]
     return Ok(crate::windows::listen::process_started(pid));
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    return Ok(crate::macos::listen::process_started(pid));
+    #[cfg(not(any(windows, target_os = "macos")))]
     return Err(unsupported(pid));
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 fn unsupported(_pid: u32) -> crate::engine::EngineError {
     crate::engine::EngineError::Unsupported
 }
