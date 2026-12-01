@@ -160,8 +160,7 @@ mod tests {
 
     #[test]
     fn the_script_carries_the_choice_and_nothing_else() {
-        let look =
-            Look::read(&store(&[("ui.theme", "light"), ("ui.textSize", "large"), ("ui.codeFont", "consolas")]));
+        let look = Look::read(&store(&[("ui.theme", "light"), ("ui.textSize", "large"), ("ui.codeFont", "consolas")]));
         let script = look.script();
         // The template, called with one object of JSON.
         let call = script.strip_prefix(&format!("({})(", SCRIPT.trim_end())).unwrap();
@@ -199,15 +198,9 @@ mod tests {
     #[test]
     fn a_stored_value_nobody_chose_reads_as_the_default() {
         let default = Look::read(&store(&[]));
-        assert_eq!(
-            default,
-            Look { theme: "dark".into(), text_size: "normal".into(), code_font: "geistMono".into() }
-        );
+        assert_eq!(default, Look { theme: "dark".into(), text_size: "normal".into(), code_font: "geistMono".into() });
         let bad = "'); alert(1); ('";
-        assert_eq!(
-            Look::read(&store(&[("ui.theme", bad), ("ui.textSize", bad), ("ui.codeFont", bad)])),
-            default
-        );
+        assert_eq!(Look::read(&store(&[("ui.theme", bad), ("ui.textSize", bad), ("ui.codeFont", bad)])), default);
         let number = StoreHandle::memory(false);
         number.setting_set("ui.theme", &Value::from(7)).unwrap();
         assert_eq!(Look::read(&number), default);
