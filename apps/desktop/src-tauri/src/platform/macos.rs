@@ -154,6 +154,36 @@ pub fn pick_save_file(
     })
 }
 
+/// Opens a Finder window on the item's folder with the item selected (Show in Finder).
+pub fn reveal(path: &Path) -> io::Result<()> {
+    std::fs::symlink_metadata(path)?;
+    let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
+    NSWorkspace::sharedWorkspace().activateFileViewerSelectingURLs(&NSArray::from_retained_slice(&[url]));
+    Ok(())
+}
+
+/// The system's save panel opened in `folder` with `name` suggested, any file type; it asks
+/// before it names a file that exists. Blocking, as [`pick_save_file`].
+pub fn save_file_in(_owner: isize, folder: &Path, name: &str) -> io::Result<Option<PathBuf>> {
+    let (folder, name) = (folder.to_string_lossy().into_owned(), name.to_owned());
+    on_main(move |mtm| {
+        let panel = NSSavePanel::savePanel(mtm);
+        panel.setCanCreateDirectories(true);
+        // A folder that is not there leaves the panel where the system would open it.
+        if std::path::Path::new(&folder).is_dir() {
+            panel.setDirectoryURL(Some(&NSURL::fileURLWithPath_isDirectory(&NSString::from_str(&folder), true)));
+        }
+        if !name.is_empty() {
+            panel.setNameFieldStringValue(&NSString::from_str(&name));
+        }
+        NSApplication::sharedApplication(mtm).activate();
+        if panel.runModal() != NSModalResponseOK {
+            return Ok(None);
+        }
+        Ok(panel.URL().and_then(|url| file_path(&url)))
+    })
+}
+
 fn file_path(url: &NSURL) -> Option<PathBuf> {
     if !url.isFileURL() {
         return None;

@@ -14,7 +14,7 @@ pub use self::macos::{
     set_restored_place, to_front, wsl_distribution,
 };
 #[cfg(target_os = "macos")]
-pub use self::macos::{LoginItem, login_item, set_login_item};
+pub use self::macos::{LoginItem, login_item, reveal, save_file_in, set_login_item};
 
 #[cfg(windows)]
 pub use self::windows::{

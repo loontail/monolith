@@ -382,13 +382,7 @@ pub async fn project_worktree_set(
     project_id: ProjectId,
     change: ProjectWorktreeChange,
 ) -> Result<ProjectWorktree, CommandError> {
-    #[cfg(windows)]
-    let owner = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
-    #[cfg(not(windows))]
-    let owner = {
-        let _ = &window;
-        0
-    };
+    let owner = crate::ipc::folders::window_handle(&window);
     let (rt, view, ws) = (Arc::clone(&rt), Arc::clone(&view), Arc::clone(&ws));
     tauri::async_runtime::spawn_blocking(move || {
         let trash = |root: &RootId| ws.trash(root, &[INCLUDE_FILE.to_string()], owner);
