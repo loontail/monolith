@@ -1,23 +1,28 @@
 //! Console modes for the interactive mode. On Windows, when stdin is a console (a real
 //! console or a ConPTY pseudo console), input goes raw with VT input
 //! (`ENABLE_VIRTUAL_TERMINAL_INPUT`, no line input, no echo, no processed Ctrl+C) and
-//! stdout gets VT processing. Pipes are left alone. The previous modes are restored on
-//! drop.
+//! stdout gets VT processing. On Unix, when stdin is a terminal (a pseudo terminal
+//! included), input goes raw the same way (no line editing, no echo, Ctrl+C as the byte 0x03
+//! instead of SIGINT, no flow control or CR translation); output processing stays. Pipes are
+//! left alone. The previous modes are restored on drop.
 
 pub struct Guard {
     #[cfg(windows)]
     input: Option<(windows::Win32::Foundation::HANDLE, windows::Win32::System::Console::CONSOLE_MODE)>,
     #[cfg(windows)]
     output: Option<(windows::Win32::Foundation::HANDLE, windows::Win32::System::Console::CONSOLE_MODE)>,
+    /// The terminal's settings before `enter`.
+    #[cfg(unix)]
+    input: Option<libc::termios>,
 }
 
 impl Guard {
     pub fn stdin_is_console(&self) -> bool {
-        #[cfg(windows)]
+        #[cfg(any(windows, unix))]
         {
             self.input.is_some()
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, unix)))]
         {
             false
         }
@@ -38,7 +43,38 @@ pub fn stdin_is_console() -> bool {
     }
     #[cfg(not(windows))]
     {
-        false
+        use std::io::IsTerminal;
+        std::io::stdin().is_terminal()
+    }
+}
+
+#[cfg(unix)]
+pub fn enter() -> Guard {
+    // SAFETY: all-zero is a valid termios, which tcgetattr fills for this process's stdin.
+    let mut saved: libc::termios = unsafe { std::mem::zeroed() };
+    // SAFETY: as above; fails when stdin is no terminal.
+    if unsafe { libc::tcgetattr(libc::STDIN_FILENO, &raw mut saved) } == -1 {
+        return Guard { input: None };
+    }
+    let mut raw = saved;
+    raw.c_lflag &= !(libc::ICANON | libc::ECHO | libc::ISIG | libc::IEXTEN);
+    raw.c_iflag &= !(libc::IXON | libc::ICRNL | libc::INLCR | libc::IGNCR | libc::BRKINT | libc::ISTRIP);
+    raw.c_cc[libc::VMIN] = 1;
+    raw.c_cc[libc::VTIME] = 0;
+    // SAFETY: sets the terminal of this process's stdin from a valid termios.
+    if unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &raw const raw) } == -1 {
+        return Guard { input: None };
+    }
+    Guard { input: Some(saved) }
+}
+
+#[cfg(unix)]
+impl Drop for Guard {
+    fn drop(&mut self) {
+        if let Some(saved) = self.input.take() {
+            // SAFETY: restores the settings read in `enter` on the same terminal.
+            unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &raw const saved) };
+        }
     }
 }
 
@@ -77,7 +113,7 @@ pub fn enter() -> Guard {
     g
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, unix)))]
 pub fn enter() -> Guard {
     Guard {}
 }

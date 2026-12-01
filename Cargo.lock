@@ -1192,8 +1192,10 @@ dependencies = [
 name = "fake-claude"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "monolith-adapter-claude",
  "monolith-core",
+ "monolith-pty",
  "regex",
  "scrub-fixtures",
  "serde_json",
@@ -2955,6 +2957,7 @@ dependencies = [
 name = "monolith-pty"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "tempfile",
  "thiserror 2.0.21",
  "tracing",
@@ -4116,6 +4119,7 @@ version = "0.1.0"
 dependencies = [
  "futures-core",
  "image",
+ "libc",
  "monolith-adapter-claude",
  "monolith-bridge",
  "monolith-core",
