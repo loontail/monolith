@@ -465,6 +465,30 @@ impl Harness {
     pub fn chat_starts(&self) -> Vec<serde_json::Value> {
         self.log_events("start").into_iter().filter(|l| l["argv"][0] == "-p").collect()
     }
+
+    /// Waits until the newest structured process read what its launch writes by itself
+    /// ([`chat::LAUNCH_REQUESTS`]). The reads after `initialize` go out as the chat turns idle,
+    /// so stdin lines counted at `idle` may not hold them yet.
+    pub async fn wait_launch_requests(&self) {
+        let pid = self.chat_starts().last().expect("a structured process")["pid"].clone();
+        let deadline = Instant::now() + TIMEOUT;
+        loop {
+            let mut read: Vec<String> = self
+                .log_events("stdin")
+                .into_iter()
+                .filter(|l| l["pid"] == pid && l["type"] == "control_request")
+                .filter_map(|l| l["subtype"].as_str().map(str::to_string))
+                .filter(|s| chat::LAUNCH_REQUESTS.contains(&s.as_str()))
+                .collect();
+            read.sort();
+            read.dedup();
+            if read == chat::LAUNCH_REQUESTS {
+                return;
+            }
+            assert!(Instant::now() < deadline, "the launch's requests, so far: {read:?}");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
 }
 
 /// Waits until a chat reports `idle`.

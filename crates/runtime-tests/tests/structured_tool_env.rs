@@ -69,6 +69,7 @@ async fn a_chat_gets_exactly_what_its_folders_profile_changes() {
     assert!(plain.contains(&"GIT_AUTHOR_NAME".to_string()) && !plain.contains(&"GH_CONFIG_DIR".to_string()));
 
     // The pick: the idle chat ends without a byte, and its next message starts it with the rest.
+    h.wait_launch_requests().await;
     let stdin = h.log_events("stdin").len();
     chat.follow_tool_env(&by).await;
     assert!(chat.is_running(), "nothing changed");
