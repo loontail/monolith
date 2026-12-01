@@ -19,7 +19,6 @@ import ContextView from './ContextView.svelte';
 import LoadedPage from './LoadedPage.svelte';
 
 const reads = new ContextReads({ files: () => {}, mcp: async () => null, usage: () => {} });
-const onback = () => {};
 
 afterEach(async () => {
   ui.closeSettings();
@@ -75,7 +74,7 @@ describe('Manage tools', () => {
     const session = new LiveSession('s1', (run) => run());
     show(SlotHarness, {
       component: LoadedPage,
-      props: { session, chat: chat('s1', 'p1', { profileId: 'home5678' }), reads, onback },
+      props: { session, chat: chat('s1', 'p1', { profileId: 'home5678' }), reads },
     });
     expect(ui.settings.open).toBe(false);
     await click($('[data-manage-tools]'));
@@ -144,7 +143,7 @@ describe('a server’s sign-in in place (2.2)', () => {
     const s = running([server({ name: 'docs', status: 'needs-auth' })], 'server:docs');
     show(SlotHarness, {
       component: LoadedPage,
-      props: { session: s, chat: chat('s1', 'p1'), reads, onback },
+      props: { session: s, chat: chat('s1', 'p1'), reads },
     });
 
     await click('[data-server-action="signIn"]');
@@ -182,7 +181,7 @@ describe('a server’s sign-in in place (2.2)', () => {
     const s = running([server({ name: 'docs', status: 'needs-auth' })], 'server:docs');
     show(SlotHarness, {
       component: LoadedPage,
-      props: { session: s, chat: chat('s1', 'p1'), reads, onback },
+      props: { session: s, chat: chat('s1', 'p1'), reads },
     });
     await click('[data-server-action="signIn"]');
     emit({ type: 'exited', exitCode: 1 });
@@ -211,7 +210,7 @@ describe('a detail that opens, and Show all (2.11)', () => {
     try {
       show(SlotHarness, {
         component: LoadedPage,
-        props: { session: s, chat: chat('s1', 'p1'), reads, onback },
+        props: { session: s, chat: chat('s1', 'p1'), reads },
       });
       await click('[data-item="server:docs"]');
       await settle();
@@ -235,7 +234,7 @@ describe('a detail that opens, and Show all (2.11)', () => {
     layout.setContext({ open: ['skills'] });
     show(SlotHarness, {
       component: LoadedPage,
-      props: { session: s, chat: chat('s1', 'p1'), reads, onback },
+      props: { session: s, chat: chat('s1', 'p1'), reads },
     });
     const rows = () => all('[data-group="skills"] [data-item]');
     expect(rows()).toHaveLength(8);
@@ -255,7 +254,7 @@ describe('a detail that opens, and Show all (2.11)', () => {
     );
     show(SlotHarness, {
       component: LoadedPage,
-      props: { session: s, chat: chat('s1', 'p1'), reads, onback },
+      props: { session: s, chat: chat('s1', 'p1'), reads },
     });
     const rows = () => all('[data-detail="server:docs"] [data-tool]');
     expect(rows()).toHaveLength(12);
@@ -285,7 +284,7 @@ describe('the focus after a choice (2.11)', () => {
     );
     show(SlotHarness, {
       component: LoadedPage,
-      props: { session: s, chat: chat('s1', 'p1'), reads, onback },
+      props: { session: s, chat: chat('s1', 'p1'), reads },
     });
     expect(all('[data-item]').map((r) => r.dataset['item'])).toEqual(['server:issue-tracker', 'server:docs']);
 

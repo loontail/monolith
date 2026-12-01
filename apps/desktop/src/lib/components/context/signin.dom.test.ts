@@ -80,7 +80,7 @@ function failedSignIn(): LiveSession {
   layout.setContext({ open: ['mcp'] });
   show(SlotHarness, {
     component: LoadedPage,
-    props: { session: s, chat: chat('s1', 'p1'), reads, onback: () => {} },
+    props: { session: s, chat: chat('s1', 'p1'), reads },
   });
   return s;
 }

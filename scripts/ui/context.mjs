@@ -1,5 +1,6 @@
-// Scenes of the Context panel: its home (how full, everything in it by size, Needs you, near the
-// limit), Loaded, Log and Session.
+// Scenes of the Context panel: its header, which names the page ("Context / Overview") and picks
+// one in its menu, its home (how full with Compact now beside it, everything in it by size, Needs
+// you, near the limit), Loaded, Log and Session.
 
 import { mock, pause, ref, typeInComposer } from './lib.mjs';
 
@@ -8,11 +9,12 @@ const PANEL_FRAME = {
   panel: { w: 392, h: 856 },
   'panel-header': { h: 46 },
 };
-/** What a page must measure: the frame and its "‹"; a group's label, a row. */
-const FRAME = {
-  ...PANEL_FRAME,
-  'the back link': { at: '[data-panel="context"] [data-context-back]', h: 26 },
+/** The page menu's button in the panel's header. */
+const PAGE_MENU = {
+  'the page menu': { at: '[data-panel="context"] [data-context-pages]', h: 26, pad: '0px 6px 0px 8px' },
 };
+/** What a page of the reference must measure: the frame and the page menu. */
+const FRAME = { ...PANEL_FRAME, ...PAGE_MENU };
 const PANEL = {
   ...FRAME,
   'a row': { at: '[data-panel="context"] [data-item]', h: 38, pad: '0px 13px' },
@@ -28,15 +30,15 @@ const DETAIL = {
   },
 };
 /**
- * The home: the header's Compact now, the bar and its mark where it compacts (as high as the bar),
- * a row of the list by size, the foot's buttons.
+ * The home: the page menu, Compact now beside the figure, the bar and its mark where it compacts (as
+ * high as the bar), a row of the list by size.
  */
 const USAGE = {
-  'Compact now': { at: '[data-compact-now]', h: 26 },
+  ...PAGE_MENU,
+  'Compact now': { at: '[data-panel="context"] [data-compact-now]', h: 26 },
   'the bar': { at: '[data-panel="context"] [data-space-bar] [role="meter"]', h: 10, radius: 5 },
   'the mark where it compacts': { at: '[data-panel="context"] [data-space-tick]', w: 2, h: 10 },
   'a row of the list': { at: '[data-panel="context"] [data-size]', h: 30, pad: '0px 6px' },
-  'a button of the foot': { at: '[data-panel="context"] [data-opens]', h: 26 },
 };
 /** The home with what needs the user: a line of Needs you too. */
 const HOME = {
@@ -62,8 +64,78 @@ const filesRead = async (page) => {
   await pause(page, 200);
 };
 
+/** A chat of a project with a repository: four panel buttons in the header. */
+const REPO = 'ref,open:done,tabs:git=atlas+chat';
+
 /** The page the Context panel shows. */
 const pageOf = (page) => page.locator('[data-context-page]').getAttribute('data-context-page');
+/** The page menu's button in the panel's header. */
+const pagesButton = (page) => page.locator('[data-panel="context"] [data-context-pages]');
+/** A row of the open page menu. */
+const pageRow = (page, name) => page.getByRole('menuitemradio', { name, exact: true });
+
+/** Picks a page in the header's menu by the pointer; the header then names it. */
+async function pickPage(page, name, id) {
+  await pagesButton(page).click();
+  await pageRow(page, name).click();
+  await pause(page, 300);
+  if ((await pageOf(page)) !== id) throw new Error(`the menu's ${name} did not show ${id}`);
+  const shown = (await pagesButton(page).innerText()).trim();
+  if (shown !== name) throw new Error(`the header names ${shown}, not ${name}`);
+}
+
+/**
+ * Every word of the header shows whole: the panel's name and the page's, uncut, the page menu
+ * clear of the panel buttons, and those inside the header.
+ */
+async function headerWhole(page) {
+  const wrong = await page.evaluate(() => {
+    const bar = document.querySelector('[data-panel="context"] [data-measure="panel-header"]');
+    const pages = bar?.querySelector('[data-context-pages]');
+    const first = bar?.querySelector('[data-panel-button]');
+    if (!bar || !pages || !first) return ['a part of it is missing'];
+    const out = [];
+    for (const el of bar.querySelectorAll('[data-panel-title], [data-context-pages]'))
+      if (el.scrollWidth > el.clientWidth + 0.5) out.push(`${el.textContent.trim()} is cut`);
+    if (pages.getBoundingClientRect().right > first.getBoundingClientRect().left)
+      out.push('the page menu runs into the panel buttons');
+    const end = bar.getBoundingClientRect().right;
+    for (const el of bar.querySelectorAll('[data-panel-button]'))
+      if (el.getBoundingClientRect().right > end) out.push(`${el.getAttribute('data-panel-button')} is outside`);
+    return out;
+  });
+  if (wrong.length > 0) throw new Error(`the header: ${wrong.join('; ')}`);
+}
+
+/** The panel's width, px. */
+const widthOf = (page) =>
+  page.locator('[data-panel="context"]').evaluate((el) => Math.round(el.getBoundingClientRect().width));
+
+/** The panel at its least width (340), by the keys on its edge, which then lets the focus go. */
+async function narrowest(page) {
+  await page.locator('[data-panel="context"] [role="separator"]').focus();
+  await page.keyboard.press('Home');
+  await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : null));
+  await pause(page, 300);
+  const width = await widthOf(page);
+  if (width !== 340) throw new Error(`the panel is ${width} px wide, not 340`);
+}
+
+/** The panel 520 px wide, its edge dragged. */
+async function wide(page) {
+  const box = await page.locator('[data-panel="context"] [role="separator"]').boundingBox();
+  if (!box) throw new Error('the panel has no edge');
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 64, y, { steps: 4 });
+  await page.mouse.move(x - 128, y, { steps: 4 });
+  await page.mouse.up();
+  await page.mouse.move(x - 400, y + 200);
+  await pause(page, 300);
+  const width = await widthOf(page);
+  if (width !== 520) throw new Error(`the panel is ${width} px wide, not 520`);
+}
 
 export const scenes = {
   // The Context panel against the approved pictures, in
@@ -198,9 +270,10 @@ export const scenes = {
     if (!(await page.evaluate(() => document.activeElement?.hasAttribute('data-safe') ?? false)))
       throw new Error('the focus is not on the safe button');
   }),
+  // Compact now beside the figure only opens its dialog, which asks for a focus first.
   'ctx-compact': mock('demo,open:m1,panel:context', async (page) => {
     await pause(page, 900);
-    await page.locator('[data-compact-now]').click();
+    await page.locator('[data-panel="context"] [data-compact-now]').click();
     await page.locator('[data-compact-focus]').fill('the API decisions');
     await pause(page, 300);
   }),
@@ -235,17 +308,29 @@ export const scenes = {
     if (rows !== 2000) throw new Error(`the log keeps ${rows} rows`);
     await page.locator('[data-log-dropped]').waitFor({ state: 'attached' });
   }),
-  // Keys only: Enter on the home's Loaded opens it with the focus on "‹"; Tab to a group, Enter
-  // folds it, Tab and Enter open a row; Esc goes back home, to the row that opened Loaded.
+  // Keys only: Enter on the header's page opens its menu on Overview, the arrow and Enter pick
+  // Loaded, the focus back on the page menu; Tab into the page, Enter folds a group, Tab and Enter
+  // open a row; Esc goes home, the focus on the page menu. A row of the home that shows a thing of
+  // Loaded takes the focus back on Esc.
   'ctx-keys': mock('demo,ext,open:m1,panel:context', async (page) => {
     await pause(page, 1200);
-    await page.locator('[data-opens="loaded"]').focus();
+    const focused = () => page.evaluate(() => document.activeElement?.textContent?.trim() ?? '');
+    const onPages = () =>
+      page.evaluate(() => document.activeElement?.hasAttribute('data-context-pages') ?? false);
+    await pagesButton(page).focus();
     await page.keyboard.press('Enter');
     await pause(page, 200);
+    if ((await focused()) !== 'Overview') throw new Error(`the menu opened on ${await focused()}`);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await pause(page, 300);
     if ((await pageOf(page)) !== 'loaded') throw new Error('Enter did not open Loaded');
-    if (!(await page.evaluate(() => document.activeElement?.hasAttribute('data-context-back') ?? false)))
-      throw new Error('the focus is not on the back link');
-    await page.keyboard.press('Tab');
+    if (!(await onPages())) throw new Error('the focus is not on the page menu');
+    // Past the panel buttons, into the page: the first group's name.
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press('Tab');
+      if (await page.evaluate(() => Boolean(document.activeElement?.closest('[data-context-page]')))) break;
+    }
     await page.keyboard.press('Enter');
     await pause(page, 200);
     if ((await page.locator('[data-group="mcp"] [data-card]').count()) !== 0)
@@ -258,19 +343,29 @@ export const scenes = {
     await page.keyboard.press('Escape');
     await pause(page, 200);
     if ((await pageOf(page)) !== 'home') throw new Error('Esc did not go back home');
-    if (!(await page.evaluate(() => document.activeElement?.getAttribute('data-opens') === 'loaded')))
+    if (!(await onPages())) throw new Error('the focus is not on the page menu');
+    await page.locator('[data-panel="context"] [data-size="skills"]').focus();
+    await page.keyboard.press('Enter');
+    await page.locator('[data-panel="context"] [data-group="skills"] [data-item]').first().waitFor();
+    await page.keyboard.press('Escape');
+    await pause(page, 200);
+    if ((await pageOf(page)) !== 'home') throw new Error('Esc did not go home from the skills');
+    if (!(await page.evaluate(() => document.activeElement?.getAttribute('data-size') === 'skills')))
       throw new Error('the focus is not on the row that opened Loaded');
   }),
-  // The home: how much of the window is used, the bar of three plain parts with where it compacts,
-  // everything in it by size, then "Needs you" a line each with its button; Loaded, Log and Session
-  // at the bottom. In both themes; near the limit the figure is amber with Compact now… under it.
+  // The home: "Context / Overview" in the header; how much of the window is used with Compact now
+  // beside it, the bar of three plain parts with where it compacts, everything in it by size, then
+  // "Needs you" a line each with its button; nothing at the bottom. In both themes; near the limit
+  // the figure is amber, and Compact now… under it is the one Compact.
   'ctx-home': { ...mock('demo,ext,open:m1,panel:context', (page) => pause(page, 1200)), sizes: HOME },
-  // Nothing needs the user: the list by size and the foot.
+  // Nothing needs the user: the list by size, nothing under it.
   'ctx-home-calm': { ...mock('demo,open:m1,panel:context', (page) => pause(page, 900)), sizes: USAGE },
   'ctx-home-light': mock('demo,ext,theme:light,open:m1,panel:context', (page) => pause(page, 1200)),
   'ctx-home-low': mock('demo,usage-near,open:m1,panel:context', async (page) => {
     await pause(page, 1200);
     await page.locator('[data-panel="context"] [data-space-compact]').waitFor();
+    if (await page.locator('[data-panel="context"] [data-compact-now]').count())
+      throw new Error('two Compact buttons on the home');
   }),
   'ctx-home-low-light': mock('demo,usage-near,theme:light,open:m1,panel:context', (page) => pause(page, 1200)),
   // A window of 1M: it compacts near the bar's end, the tick as high as the bar and its name ending
@@ -296,7 +391,72 @@ export const scenes = {
     await page.locator('[data-panel="context"] [data-detail^="hook:"]').waitFor();
     await pause(page, 300);
   }),
-  'ctx-session': mock('demo,ext,open:m1,panel:context=session', (page) => pause(page, 900)),
+  'ctx-session': { ...mock('demo,ext,open:m1,panel:context=session', (page) => pause(page, 900)), sizes: PAGE_MENU },
+  'ctx-session-light': mock('demo,ext,theme:light,open:m1,panel:context=session', (page) => pause(page, 900)),
+  'ctx-log-light': mock('demo,ext,theme:light,open:m1,panel:context=log', (page) => pause(page, 900)),
+  // The header's page menu open over Session, in a project with a repository (four panel buttons):
+  // the four pages with their icons, Session checked, the pointer on Log. In both themes.
+  ...Object.fromEntries(
+    ['', 'theme:light,'].map((look) => [
+      look ? 'ctx-pages-menu-light' : 'ctx-pages-menu',
+      {
+        ...mock(`${REPO},${look}panel:context=session`, async (page) => {
+          await pause(page, 900);
+          await pagesButton(page).click();
+          await pageRow(page, 'Log').hover();
+          await pause(page, 300);
+          const rows = (await page.getByRole('menuitemradio').allInnerTexts()).map((r) => r.trim());
+          if (rows.join() !== 'Overview,Loaded,Log,Session') throw new Error(`the menu lists ${rows.join(', ')}`);
+          if ((await pageRow(page, 'Session').getAttribute('aria-checked')) !== 'true')
+            throw new Error('Session is not checked');
+        }),
+        sizes: {
+          ...PAGE_MENU,
+          'the page menu, open': { at: '[data-overlay="menu"]', w: 200, radius: 12, pad: '6px' },
+          'a row of it': { at: '[data-overlay="menu"] [role="menuitemradio"]', h: 32 },
+        },
+      },
+    ]),
+  ),
+  // Each page by the header's menu.
+  'ctx-via-loaded': mock('demo,ext,open:m1,panel:context', async (page) => {
+    await pause(page, 1200);
+    await pickPage(page, 'Loaded', 'loaded');
+  }),
+  'ctx-via-log': mock('demo,ext,open:m1,panel:context', async (page) => {
+    await pause(page, 1200);
+    await pickPage(page, 'Log', 'log');
+  }),
+  'ctx-via-session': mock('demo,ext,open:m1,panel:context', async (page) => {
+    await pause(page, 1200);
+    await pickPage(page, 'Session', 'session');
+  }),
+  'ctx-via-overview': mock('demo,ext,open:m1,panel:context=log', async (page) => {
+    await pause(page, 900);
+    await pickPage(page, 'Overview', 'home');
+  }),
+  // The panel at its least width with the longest page's name and four panel buttons: every word of
+  // the header whole. In both themes; and Log at 520.
+  'ctx-header-340': {
+    ...mock(`${REPO},panel:context`, async (page) => {
+      await pause(page, 1200);
+      await narrowest(page);
+      if ((await page.locator('[data-panel="context"] [data-panel-button]').count()) !== 4)
+        throw new Error('the header has not four panel buttons');
+      await headerWhole(page);
+    }),
+    sizes: PAGE_MENU,
+  },
+  'ctx-header-340-light': mock(`${REPO},theme:light,panel:context`, async (page) => {
+    await pause(page, 1200);
+    await narrowest(page);
+    await headerWhole(page);
+  }),
+  'ctx-log-520': mock(`${REPO},panel:context=log`, async (page) => {
+    await pause(page, 900);
+    await wide(page);
+    await headerWhole(page);
+  }),
   // The skills' row of the home's list shows Loaded's skills, the focus on their name.
   'ctx-home-skills': mock('demo,ext,open:m1,panel:context', async (page) => {
     await pause(page, 1200);

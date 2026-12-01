@@ -20,6 +20,7 @@
     offset = 4,
     alignOffset = 0,
     label,
+    focusBack,
     class: className,
     children,
   }: MenuContentProps = $props();
@@ -94,8 +95,16 @@
     find(event);
   }
 
-  /** A press outside, also on the trigger, closes the menu and leaves the focus nowhere. */
-  function leave(): void {
+  /**
+   * The focus once it closed: back where it was, unless the caller gives it to what a pick showed. A
+   * press outside, also on the trigger, closes the menu and leaves the focus nowhere: the trigger
+   * takes it.
+   */
+  function leave(event: Event): void {
+    if (focusBack?.() === false) {
+      event.preventDefault();
+      return;
+    }
     requestAnimationFrame(() => {
       const at = document.activeElement;
       if (!menu.open && (at === null || at === document.body)) menu.trigger?.focus({ preventScroll: true });

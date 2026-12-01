@@ -169,14 +169,20 @@ export const openFirstChat = async (page, nth = 0) => {
   await (await chatRows(page)).nth(nth).click();
   await pause(page);
 };
-/** A view of the right panel (`agents`, `changes`, `files`, `context`), and a tab in it by name. */
+/**
+ * A view of the right panel (`agents`, `changes`, `files`, `context`), and a page of it by name,
+ * picked in the menu its header names the page with (Context: `Loaded`, `Log`, `Session`).
+ */
 export const openPanel = async (page, id, inner) => {
   const panel = page.locator('[data-panel]');
   const open = (await panel.count()) > 0 ? await panel.getAttribute('data-panel') : null;
   // A chat behind another tab keeps its header, which nobody sees.
   if (open !== id) await page.locator(`[data-panel-button="${id}"]:visible`).first().click();
   await panel.waitFor();
-  if (inner) await panel.getByRole('tab', { name: inner, exact: true }).click();
+  if (inner) {
+    await panel.locator('[data-context-pages]').click();
+    await page.getByRole('menuitemradio', { name: inner, exact: true }).click();
+  }
   await pause(page, 300);
 };
 /** The Files panel with crates/monolith-pty open. */

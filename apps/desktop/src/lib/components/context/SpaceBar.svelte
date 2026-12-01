@@ -38,7 +38,7 @@
       class={['track', space.low && 'low']}
       bind:clientWidth={width}
       role="meter"
-      aria-label={t('ctx.page.home')}
+      aria-label={t('ctx.space.meter')}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={percent}

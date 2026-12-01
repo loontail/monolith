@@ -9,7 +9,6 @@ import { serverViewOf } from '$lib/chat/events/extensions';
 import { chatEvent } from '$lib/chat/events';
 import LoadedPage from '$lib/components/context/LoadedPage.svelte';
 import LogPage from '$lib/components/context/LogPage.svelte';
-import ContextActions from '$lib/components/context/ContextActions.svelte';
 import ContextView from '$lib/components/context/ContextView.svelte';
 import SessionPage from '$lib/components/context/SessionPage.svelte';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
@@ -39,8 +38,6 @@ const words = (html: string) =>
     .replace(/\s+/gu, ' ')
     .trim();
 const reads = new ContextReads({ files: () => {}, mcp: async () => null, usage: () => {} });
-/** The pages' move back, which these tests do not take. */
-const onback = () => {};
 
 let seq = 0;
 const ev = (kind: string, payload: Record<string, Value> = {}): SessionEvent => ({
@@ -118,7 +115,7 @@ function loaded(s: LiveSession): LiveSession {
 const ALL = ['mcp', 'skills', 'instructions', 'hooks', 'agents', 'plugins'];
 const loadedTab = (s: LiveSession, open = ALL) => {
   layout.setContext({ open });
-  return show(LoadedPage, { session: s, chat: listItem('s1', 'p1'), reads, onback });
+  return show(LoadedPage, { session: s, chat: listItem('s1', 'p1'), reads });
 };
 
 describe('Loaded (2.1)', () => {
@@ -287,8 +284,9 @@ describe('Loaded (2.1)', () => {
     part.cliVersion = '2.1.330';
     part.addDirs = ['C:\\src\\shared'];
     part.sources = ['account', 'project', 'local'];
-    const text = words(show(SessionPage, { session: s, chat: listItem('s1', 'p1'), onback }));
-    expect(text).toMatch(/^Context Session /u);
+    const text = words(show(SessionPage, { session: s, chat: listItem('s1', 'p1') }));
+    // No way back or title: the page starts with its facts, the header names it.
+    expect(text).toMatch(/^Model Opus 5\.5 /u);
     expect(text).toContain('Claude Code 2.1.330');
     expect(text).toContain('Started 19:40, resumed once');
     expect(text).toContain('Settings read from account, project, local');
@@ -297,7 +295,7 @@ describe('Loaded (2.1)', () => {
     expect(text).toContain('Permissions Ask first');
     // Without folders of its own: no line that says none.
     part.addDirs = [];
-    const plain = words(show(SessionPage, { session: s, chat: listItem('s1', 'p1'), onback }));
+    const plain = words(show(SessionPage, { session: s, chat: listItem('s1', 'p1') }));
     expect(plain).toContain('Folder C:\\src\\atlas');
     expect(plain).not.toMatch(/Extra folders|none/u);
   });
@@ -345,18 +343,20 @@ describe('the home (review 4-1 item 1)', () => {
     const text = words(html);
     expect(text).toMatch(
       new RegExp(
-        '^42k of 200k used compacts here ' +
+        '^42k of 200k used Compact now compacts here ' +
           'Conversation 22.1k Built-in tools 12k Built-in instructions 3.1k ' +
-          'CLAUDE.md Instruction file · project 1.5k reviewer Agent · project 0.4k ',
+          'CLAUDE.md Instruction file · project 1.5k reviewer Agent · project 0.4k$',
         'u',
       ),
     );
-    expect(text).toMatch(/Loaded Log Session$/u);
+    // Nothing at its foot: the header's menu picks the other pages.
+    expect(html).not.toMatch(/data-opens|<nav|\sdata-foot[\s>]/u);
     // Each row in the colour of its part of the bar; a file's row opens it.
     expect(html).toMatch(/class="swatch conversation/u);
     expect(html).toMatch(/<button[^>]*data-size="file:C:\\src\\atlas\\CLAUDE\.md"/u);
-    // No page of its own, no Compact… of the conversation's: the header's Compact now does that.
+    // No page of its own, one Compact: Compact now, beside the figure, which only opens its dialog.
     expect(text).not.toMatch(/Everything by size|Compact…/u);
+    expect(html.match(/data-compact-now/gu)?.length).toBe(1);
     // No problems: no "Needs you"; far from the limit: no amber and no Compact now… of its own.
     expect(text).not.toContain('Needs you');
     expect(html).not.toContain('text-attention');
@@ -391,11 +391,15 @@ describe('the home (review 4-1 item 1)', () => {
     expect(html).toMatch(
       /data-space-compact[^>]*aria-disabled="true"|aria-disabled="true"[^>]*data-space-compact/u,
     );
-    // Compact now is also the panel header's, and says why it cannot be pressed yet.
-    const header = show(ContextActions, {
-      context: { projectId: 'p1', chat: listItem('s1', 'p1'), session: s },
-    });
-    expect(header).toMatch(
+    // One Compact on the home: Compact now… takes the place of the one beside the figure.
+    expect(html).not.toContain('data-compact-now');
+    expect(words(html).match(/Compact now/gu)?.length).toBe(1);
+    // While it compacts it says so, and Compact now is back beside the figure, saying why it waits.
+    s.parts.context.compacting = true;
+    const busy = panelAt(s, 'home');
+    expect(words(busy)).toMatch(/^155k of 200k used Compact now compacts here Compacting Conversation/u);
+    expect(busy).not.toContain('data-space-compact');
+    expect(busy).toMatch(
       /data-compact-now[^>]*aria-disabled="true"|aria-disabled="true"[^>]*data-compact-now/u,
     );
   });
@@ -415,12 +419,12 @@ describe('the home (review 4-1 item 1)', () => {
   });
 
   it('before any answer: not reported; while reading, Reading; a read that failed offers Try again', () => {
-    expect(words(panelAt(session(false), 'home'))).toMatch(/^Not reported yet Loaded Log Session$/u);
+    expect(words(panelAt(session(false), 'home'))).toMatch(/^Not reported yet$/u);
     // Running, the read on its way: Reading; the CLI did not answer it: why, and Try again.
     const running = session();
     sessions.usage.viewing.add('s1');
     try {
-      expect(words(panelAt(running, 'home'))).toMatch(/^Reading Loaded/u);
+      expect(words(panelAt(running, 'home'))).toMatch(/^Reading$/u);
     } finally {
       sessions.usage.viewing.delete('s1');
     }
@@ -441,14 +445,14 @@ describe('the home (review 4-1 item 1)', () => {
       contextAt: 1,
     };
     const html = panelAt(turned, 'home');
-    expect(words(html)).toMatch(/^30k of 200k used Loaded/u);
+    expect(words(html)).toMatch(/^30k of 200k used Compact now$/u);
     expect(html).toContain('data-part="used"');
   });
 });
 
 describe('Log (2.6)', () => {
   it('draws the lines, the filter and Copy; an empty log says so', () => {
-    const empty = words(show(LogPage, { session: session(), scroller: null, onback }));
+    const empty = words(show(LogPage, { session: session(), scroller: null }));
     expect(empty).toContain('All Problems');
     expect(empty).toContain('Nothing yet');
     const s = session();
@@ -463,7 +467,7 @@ describe('Log (2.6)', () => {
       }),
     ])
       s.parts.context.project(must(chatEvent(e)));
-    const html = show(LogPage, { session: s, scroller: null, onback });
+    const html = show(LogPage, { session: s, scroller: null });
     expect(html).toContain('role="log"');
     expect(words(html)).toContain('session Started, Claude Code 2.1.330');
     expect(words(html)).toContain('hook PostToolUse Write, exit 1');

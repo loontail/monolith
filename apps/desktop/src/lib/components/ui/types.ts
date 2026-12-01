@@ -68,10 +68,20 @@ export interface SpinnerProps {
 export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
   /**
    * `select`: the button of a select (`Select`, and the selects built on `Menu`); `softDanger`: the
-   * answer of a dialog that loses something.
+   * answer of a dialog that loses something; `crumb`: the page of a view named in its header, which
+   * opens the menu of its pages.
    */
   variant?:
-    'primary' | 'quiet' | 'ghost' | 'outline' | 'select' | 'danger' | 'softDanger' | 'ghostDanger' | 'link';
+    | 'primary'
+    | 'quiet'
+    | 'ghost'
+    | 'outline'
+    | 'select'
+    | 'danger'
+    | 'softDanger'
+    | 'ghostDanger'
+    | 'crumb'
+    | 'link';
   size?: 'md' | 'sm' | 'strip' | 'chip';
   /**
    * Before the label. A running button has its spinner there; without an icon or a mark it stands in
@@ -764,6 +774,11 @@ export interface MenuContentProps {
   alignOffset?: number;
   /** Its name, where the trigger does not say it. */
   label?: string;
+  /**
+   * Asked as it closes: false where the caller gives the focus to what a pick showed; otherwise the
+   * focus goes back to where it was.
+   */
+  focusBack?: () => boolean;
   class?: string;
   children: Snippet;
 }

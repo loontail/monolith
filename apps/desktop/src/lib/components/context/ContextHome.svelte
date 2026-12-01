@@ -1,12 +1,13 @@
 <script lang="ts">
-  // The Context panel's home, read like a phone's storage: how much of the window is used ("41.7k of
-  // 200k used"), one bar of three plain parts with where it compacts, then everything in it by size
-  // (`sizeRows`), the largest first, each row in the colour of its part of the bar. A file's row opens
-  // it in an editor tab, a server's and the skills' rows show them in Loaded. Near the limit the
-  // figure and the bar turn amber and Compact now… stands under them. Then "Needs you": what failed
-  // or needs a sign-in, a line each with its action (Sign in, Restart, Show); none, no block. Loaded,
-  // Log and Session wait quietly at the bottom. What is not known yet says so in one calm line; every
-  // action waits for its click.
+  // The Context panel's home, Overview, read like a phone's storage: how much of the window is used
+  // ("41.7k of 200k used") with Compact now beside it, one bar of three plain parts with where it
+  // compacts, then everything in it by size (`sizeRows`), the largest first, each row in the colour
+  // of its part of the bar. A file's row opens it in an editor tab, a server's and the skills' rows
+  // show them in Loaded. Near the limit the figure and the bar turn amber, and Compact now… under
+  // them takes the place of the one beside the figure: one Compact at a time. Then "Needs you": what
+  // failed or needs a sign-in, a line each with its action (Sign in, Restart, Show); none, no block.
+  // What is not known yet says so in one calm line; every action waits for its click, and Compact
+  // only opens its dialog (CompactDialog).
   import {
     Button,
     EmptyState,
@@ -16,14 +17,12 @@
     Pressable,
     Spinner,
     StateMark,
-    StickyFoot,
     Tip,
     type MarkState,
   } from '$lib/components/ui';
   import { CONNECTOR_SETTINGS_URL } from '$lib/extensions/model';
   import { baseName, share } from '$lib/context/format';
   import { needsProcess, serverButtons, type ServerItem } from '$lib/context/model';
-  import type { ContextPage } from '$lib/context/pages';
   import type { ContextReads } from '$lib/context/reads';
   import { sizeRows, spaceOf, type SizeRow } from '$lib/context/space';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -40,7 +39,6 @@
     session: LiveSession;
     loaded: LoadedView;
     reads: ContextReads;
-    onopen: (page: ContextPage) => void;
     /**
      * Shows a thing of Loaded (`server:<name>`, `hook:<id>`, `plugin:<id>`, `problem:<file>`) or a
      * group of it (`group:skills`).
@@ -48,7 +46,7 @@
     onreveal: (item: string) => void;
   }
 
-  let { session, loaded, reads, onopen, onreveal }: Props = $props();
+  let { session, loaded, reads, onreveal }: Props = $props();
   const t = i18n.t;
 
   // ---- How full, and of what ----
@@ -70,9 +68,12 @@
   let why = $derived(compactWhy(session, t));
   const retry = () => void sessions.usage.viewReads(session.id, true);
 
-  /** What is left before it compacts on its own, or before the window is full. */
-  let leftLine = $derived.by(() => {
-    if (!space || space.left === null) return null;
+  /**
+   * Near the limit, what is left before it compacts on its own or before the window is full: the
+   * amber line with Compact now… beside it. Null: Compact now stands beside the figure.
+   */
+  let lowLine = $derived.by(() => {
+    if (!space || !space.low || compacting || space.left === null) return null;
     const auto = space.compactAt !== null;
     if (space.left <= 0) return auto ? t('ctx.space.compactsNext') : t('ctx.space.full');
     const left = share(space.left);
@@ -171,12 +172,6 @@
   async function restart(item: ServerItem): Promise<void> {
     reads.after(await sessions.extensions.reconnect(session, item.server));
   }
-
-  const FOOT: readonly { page: ContextPage; label: Parameters<typeof t>[0] }[] = [
-    { page: 'loaded', label: 'ctx.page.loaded' },
-    { page: 'log', label: 'ctx.page.log' },
-    { page: 'session', label: 'ctx.page.session' },
-  ];
 </script>
 
 {#snippet content(row: SizeRow, low: boolean)}
@@ -188,23 +183,30 @@
 
 <div class="flex min-w-0 flex-col" data-group="space">
   {#if space}
-    <p class="mt-1 flex min-w-0 items-baseline gap-[7px]" data-space-used>
-      <span class={['text-page tabular-nums', space.low && 'text-attention']}>{share(space.used)}</span>
-      <span class="truncate text-muted">
-        {space.window === null
-          ? t('ctx.space.usedPlain')
-          : t('ctx.space.of', { window: share(space.window) })}
-      </span>
-    </p>
+    {@const id = session.id}
+    <div class="mt-1 flex min-w-0 items-center gap-2.5">
+      <p class="flex min-w-0 flex-1 items-baseline gap-[7px]" data-space-used>
+        <span class={['text-page tabular-nums', space.low && 'text-attention']}>{share(space.used)}</span>
+        <span class="truncate text-muted">
+          {space.window === null
+            ? t('ctx.space.usedPlain')
+            : t('ctx.space.of', { window: share(space.window) })}
+        </span>
+      </p>
+      {#if lowLine === null}
+        <Button variant="ghost" size="sm" {why} onclick={() => chatActions.askCompact(id)} data-compact-now>
+          {t('ctx.usage.compact')}
+        </Button>
+      {/if}
+    </div>
     <SpaceBar {space} class="mt-3" />
     {#if compacting}
       <p class="mt-2 flex min-h-7 items-center gap-2 text-row text-muted" role="status" data-compacting>
         <Spinner />{t('ctx.usage.compacting')}
       </p>
-    {:else if space.low && leftLine}
-      {@const id = session.id}
+    {:else if lowLine !== null}
       <div class="mt-2 mb-1.5 flex min-w-0 items-center gap-2.5 text-row" data-space-low>
-        <span class="min-w-0 flex-1 text-attention">{leftLine}</span>
+        <span class="min-w-0 flex-1 text-attention">{lowLine}</span>
         <Button
           variant="primary"
           size="sm"
@@ -316,13 +318,3 @@
     </div>
   {/if}
 </div>
-
-<StickyFoot>
-  <nav class="-mx-3.5 flex gap-0.5 border-t border-line px-2 pt-2.5" aria-label={t('ctx.page.home')}>
-    {#each FOOT as f (f.page)}
-      <Button variant="ghost" size="sm" onclick={() => onopen(f.page)} data-opens={f.page}>
-        {t(f.label)}
-      </Button>
-    {/each}
-  </nav>
-</StickyFoot>

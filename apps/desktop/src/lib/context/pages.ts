@@ -1,21 +1,21 @@
-// The pages of the Context panel and what they show of the CLI's context report: which page leads
-// back to which, and the MCP servers' tools by server. Pure; the words come from the caller's `t`.
+// The pages of the Context panel and what they show of the CLI's context report: the pages in the
+// order of the menu that picks them, and the MCP servers' tools by server. Pure; the words come from
+// the caller's `t`.
 
 import type { ContextReport } from '$lib/chat/events';
 import type { Translate } from './format';
 
-/** The panel's pages: its home (how full, everything in it by size), Loaded, Log and Session. */
+/**
+ * The panel's pages: its home, Overview (how full, everything in it by size, what needs the user),
+ * then Loaded, Log and Session. Esc on any of the others goes to the home.
+ */
 export type ContextPage = 'home' | 'loaded' | 'log' | 'session';
 
-const PAGES: readonly string[] = ['home', 'loaded', 'log', 'session'];
+/** In the order of the page menu in the panel's header. */
+export const CONTEXT_PAGES: readonly ContextPage[] = ['home', 'loaded', 'log', 'session'];
 
 export function isContextPage(value: unknown): value is ContextPage {
-  return typeof value === 'string' && PAGES.includes(value);
-}
-
-/** The page "‹" goes back to: the home from the others; none from home. */
-export function parentOf(page: ContextPage): ContextPage | null {
-  return page === 'home' ? null : 'home';
+  return typeof value === 'string' && (CONTEXT_PAGES as readonly string[]).includes(value);
 }
 
 /** A count in words: `1 skill`, `5 skills` (`<key>.one`, `<key>.many`). */

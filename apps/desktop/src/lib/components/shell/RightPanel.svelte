@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The right panel's frame: a header with the panel's name, its own action and
+  // The right panel's frame: a header with the panel's name, the page it shows, its own action and
   // the panel buttons, and the panel's view under it. It stands beside the centre and its terminal;
   // under 1100 px it floats over them, and a click outside closes it.
   import { Bar, ResizeHandle, Tip } from '$lib/components/ui';
@@ -52,6 +52,7 @@
 
 {#if panel}
   {@const View = panel.view}
+  {@const Page = panel.page}
   {@const Actions = panel.actions}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Esc of whatever is inside) -->
   <aside
@@ -86,11 +87,12 @@
           <span {...props} class="min-w-0 truncate font-semibold" data-panel-title>{t(panel.label)}</span>
         {/snippet}
       </Tip>
+      {#if Page}<Page {context} />{/if}
       {#if Actions}
         <span class="ml-1 flex shrink-0"><Actions {context} /></span>
       {/if}
-      <span class="min-w-0 flex-1"></span>
-      <PanelButtons />
+      <!-- At the header's end, a gap from what stands before them: the name gives way first. -->
+      <span class="ml-auto flex shrink-0"><PanelButtons /></span>
     </Bar>
     <div class="flex min-h-0 flex-1 flex-col">
       {#key panel.id}
