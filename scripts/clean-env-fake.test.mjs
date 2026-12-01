@@ -1,7 +1,7 @@
 // Tests for clean-env's FAKE_CLAUDE_* knobs, accepted only next to a checked
 // MONOLITH_DEV_CLAUDE_EXE=<workspace-built fake-claude>, and for MONOLITH_DEV_GIT_TOOLS=<build
 // output>; never taken from the user's environment. The CLI runs as it does for a developer,
-// with the user's default environment (Windows: the registry's; macOS: the login shell's).
+// with the user's default environment (Windows: CreateEnvironmentBlock's; macOS: the login shell's).
 // Run: node --test scripts/
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';

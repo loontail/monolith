@@ -31,8 +31,8 @@
 //
 // A pnpm step whose package script does not exist fails. A missing tool fails its step
 // (gitleaks included). The advisory database is always fetched; offline, the deny step fails.
-// The PATH of the user's own environment (Windows: the registry's; macOS and Linux: the login
-// shell's) is appended first, so tools installed after this shell started are found; entries
+// The PATH of the user's own environment (Windows: the default block's; macOS and Linux: the
+// login shell's) is appended first, so tools installed after this shell started are found; entries
 // this process already has keep precedence. Tools are taken from PATH only, never from the
 // current folder.
 //

@@ -1,7 +1,7 @@
 // The user's default environment (Appendix B.1): what a fresh process of the user gets, never
 // this process's own environment (it may run inside a Claude Code shell or an IDE terminal).
 //
-// Windows: the default environment block, rebuilt from the registry (windows.mjs).
+// Windows: the default environment block CreateEnvironmentBlock builds (windows.mjs).
 // macOS and Linux: the environment of the user's login shell, as a terminal window gets it.
 // The shell (the account record's, not $SHELL; /bin/sh when it names none) starts from a
 // launchd-like environment (HOME, USER, LOGNAME, SHELL, TMPDIR, PATH=/usr/bin:/bin:/usr/sbin:/sbin,
