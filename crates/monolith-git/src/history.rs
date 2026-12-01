@@ -600,7 +600,7 @@ mod tests {
     #[test]
     fn a_commit_has_its_message_people_parents_refs_and_files() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let root = head(&git, &repo);
         let d = git.commit_read(&repo, &root).unwrap();
@@ -649,7 +649,7 @@ mod tests {
     #[test]
     fn co_authors_are_the_trailers_git_reads() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         assert!(git.commit_read(&repo, &head(&git, &repo)).unwrap().co_authors.is_empty());
         let message = "Pair on it\n\nCo-authored-by: not a trailer <in@the.body>\n\nMore words.\n\n\
@@ -668,7 +668,7 @@ mod tests {
     #[test]
     fn a_merge_names_both_parents_and_is_compared_with_the_first() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         git_ok(&git, &repo, &["switch", "-q", "-c", "side"]);
         std::fs::write(repo.join("s.txt"), "s\n").unwrap();
@@ -690,7 +690,7 @@ mod tests {
     #[test]
     fn a_merge_counts_what_it_brought_in_past_what_was_merged_before() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         git_ok(&git, &repo, &["branch", "side"]);
         let merged = |commits: std::ops::RangeInclusive<u32>| {
@@ -711,7 +711,7 @@ mod tests {
     #[test]
     fn a_stash_lists_its_tracked_and_untracked_files() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::write(repo.join("README.md"), "# test\nmore\n").unwrap();
         std::fs::write(repo.join("new.txt"), "a\nb\n").unwrap();
@@ -726,7 +726,7 @@ mod tests {
     #[test]
     fn a_files_history_follows_its_renames_in_pages() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::write(repo.join("one.txt"), "a\nb\nc\n").unwrap();
         commit_all(&git, &repo, "first");
@@ -768,7 +768,7 @@ mod tests {
     #[test]
     fn a_files_history_leaves_out_its_old_path_made_again_and_its_name_before() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::write(repo.join("b.txt"), "an older b\n").unwrap();
         commit_all(&git, &repo, "older b");
@@ -801,7 +801,7 @@ mod tests {
     #[test]
     fn a_files_history_keeps_what_a_branch_did_to_its_old_name() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::write(repo.join("a.txt"), "a\nb\nc\nd\ne\n").unwrap();
         commit_all(&git, &repo, "add a");
@@ -827,7 +827,7 @@ mod tests {
     #[test]
     fn a_files_history_is_a_graph_through_merges_and_renames() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::write(repo.join("one.txt"), "a\nb\nc\n").unwrap();
         commit_all(&git, &repo, "first");
@@ -868,7 +868,7 @@ mod tests {
     #[test]
     fn a_files_history_passes_over_merges_that_did_not_change_it_and_what_came_before_it() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let write = |name: &str, text: &str| std::fs::write(repo.join(name), text).unwrap();
         let merge = |branch: &str| {

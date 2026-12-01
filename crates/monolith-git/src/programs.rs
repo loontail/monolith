@@ -368,7 +368,7 @@ mod tests {
     #[test]
     fn hooks_are_the_repositorys_where_its_folders_or_its_settings_say_so() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let none = Written::default();
         let of = |git: &Git, act: Act| git.programs(&git.checkout(&repo).unwrap(), act, false, &none).unwrap();
@@ -406,7 +406,7 @@ mod tests {
     #[test]
     fn another_content_is_another_program() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let hooks = repo.join(".git/hooks");
         let now = || git.own_hooks(&repo, ALL_HOOKS).unwrap().remove(0);
@@ -432,7 +432,7 @@ mod tests {
     #[test]
     fn programs_of_the_settings_are_listed_by_what_runs_them() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         for (key, value) in [
             ("filter.x.clean", "evil"),
@@ -635,7 +635,7 @@ mod tests {
     #[test]
     fn an_operation_runs_no_hook_that_is_not_on_its_list() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = busy(&git, &tmp.path().join("repo"));
         let log = tmp.path().join("hooks.log");
         let to = log.display().to_string().replace('\\', "/");
@@ -674,7 +674,7 @@ mod tests {
     #[test]
     fn no_operation_runs_a_program_of_a_submodule() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let lib = init_repo(&git, &tmp.path().join("lib"));
         let repo = busy(&git, &tmp.path().join("repo"));
         let url = lib.display().to_string();
@@ -720,7 +720,7 @@ mod tests {
     #[test]
     fn a_read_uses_the_repositorys_own_filter_once_it_is_accepted() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::write(repo.join(".gitattributes"), "*.up filter=up\n").unwrap();
         git_ok(&git, &repo, &["config", "filter.up.clean", "tr a-z A-Z"]);
@@ -759,7 +759,7 @@ mod tests {
     #[test]
     fn a_hook_on_another_computer_is_not_opened() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::create_dir_all(repo.join(".git/hooks")).unwrap();
         // Symbolic links need a privilege on Windows.

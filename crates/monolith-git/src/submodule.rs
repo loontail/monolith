@@ -442,7 +442,7 @@ mod tests {
     #[test]
     fn a_submodules_own_work_is_told_and_listed_with_its_superprojects() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = with_submodules(&git, tmp.path());
         let sub = repo.join("vendor").join("lib");
         let at = head(&git, &sub);
@@ -485,7 +485,7 @@ mod tests {
     #[test]
     fn an_update_reaches_the_submodules_there_and_the_git_folders_kept_for_them() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = with_submodules(&git, tmp.path());
         let reached = |git: &Git| {
             let c = git.checkout(&repo).unwrap();
@@ -505,7 +505,7 @@ mod tests {
     #[test]
     fn no_filter_of_a_repository_inside_runs_for_a_read() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = with_submodules(&git, tmp.path());
         // One that `.gitmodules` does not list, as an agent can make it.
         let linked = init_repo(&git, &repo.join("linked"));
@@ -543,14 +543,13 @@ mod tests {
         assert!(!log.exists(), "a filter of a repository inside ran for a read");
     }
 
-    #[cfg(windows)]
     #[test]
     fn a_submodule_behind_a_link_out_of_the_repository_is_not_asked() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let outside = init_repo(&git, &tmp.path().join("outside"));
-        crate::testing::junction(&repo.join("link"), &outside);
+        crate::testing::link(&repo.join("link"), &outside);
         std::fs::write(repo.join(".gitmodules"), "[submodule \"x\"]\n\tpath = link\n").unwrap();
         assert!(git.submodule_work(&repo, "link").is_err());
     }
@@ -558,7 +557,7 @@ mod tests {
     #[test]
     fn a_submodule_the_last_move_left_behind_is_told_from_the_users_own_work() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let lib = init_repo(&git, &tmp.path().join("lib"));
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let url = lib.display().to_string();
@@ -592,7 +591,7 @@ mod tests {
         for (name, commits, pull) in
             [("ff", 0, true), ("one", 1, true), ("two", 2, true), ("rebase-one", 1, false), ("rebase-two", 2, false)]
         {
-            let tmp = tempfile::tempdir().unwrap();
+            let tmp = crate::testing::tempdir();
             let allow = ["-c", "protocol.file.allow=always"];
             let lib = init_repo(&git, &tmp.path().join("lib"));
             let up = init_repo(&git, &tmp.path().join("up"));

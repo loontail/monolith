@@ -106,7 +106,7 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn junctions_are_removed_as_links_and_their_targets_stay() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let target = tmp.path().join("precious");
         std::fs::create_dir_all(target.join("deep")).unwrap();
         std::fs::write(target.join("deep").join("keep.txt"), "keep").unwrap();

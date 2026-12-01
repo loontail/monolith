@@ -147,7 +147,7 @@ mod tests {
     #[test]
     fn a_stopped_add_is_taken_back_with_its_branch() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let head = git_ok(&git, &repo, &["rev-parse", "HEAD"]);
         let wt = tmp.path().join("wt");
@@ -169,7 +169,7 @@ mod tests {
     #[test]
     fn a_worktree_is_locked_unlocked_and_forgotten_by_its_folder() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let head = git_ok(&git, &repo, &["rev-parse", "HEAD"]);
         let (one, two) = (tmp.path().join("one"), tmp.path().join("two"));

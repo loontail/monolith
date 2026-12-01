@@ -251,7 +251,7 @@ mod tests {
     #[test]
     fn files_are_kept_byte_for_byte_and_the_repository_stays_as_it_is() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         git_ok(&git, &repo, &["config", "core.autocrlf", "true"]);
         std::fs::write(repo.join(".gitattributes"), "*.txt text\n*.x filter=none\n").unwrap();
@@ -298,7 +298,7 @@ mod tests {
     #[test]
     fn a_file_is_read_again_where_its_size_or_write_time_changed() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let file = repo.join("a.txt");
         std::fs::write(&file, "one\n").unwrap();
@@ -317,16 +317,15 @@ mod tests {
         assert!(!state.holds_as_seen(&repo));
     }
 
-    #[cfg(windows)]
     #[test]
     fn links_and_folders_are_left_out() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let outside = tmp.path().join("outside");
         std::fs::create_dir_all(&outside).unwrap();
         std::fs::write(outside.join("secret.txt"), "s").unwrap();
-        crate::testing::junction(&repo.join("link"), &outside);
+        crate::testing::link(&repo.join("link"), &outside);
         let c = git.checkout(&repo).unwrap();
         let paths = ["link".to_string(), "link/secret.txt".into(), "src".into(), "README.md".into()];
         let kept = git.keep_files(&c, &paths, &go().run()).unwrap();

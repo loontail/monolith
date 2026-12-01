@@ -276,7 +276,7 @@ mod tests {
     #[test]
     fn parents_follow_their_children_and_pages_make_the_whole() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         git_ok(&git, &repo, &["switch", "-q", "-c", "feature"]);
         std::fs::write(repo.join("f.txt"), "f\n").unwrap();
@@ -320,7 +320,7 @@ mod tests {
     #[test]
     fn a_graph_is_left_early_by_its_reader_or_a_token() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::write(repo.join("a.txt"), "a\n").unwrap();
         commit_all(&git, &repo, "second");
@@ -342,7 +342,7 @@ mod tests {
     #[test]
     fn the_subjects_one_commit_has_and_another_not() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         for message in ["one", "two", "three"] {
             git_ok(&git, &repo, &["commit", "-q", "--allow-empty", "-m", message]);
@@ -355,7 +355,7 @@ mod tests {
     #[test]
     fn an_authors_commit_on_a_remote_is_the_newest_one_it_has() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let by = |who: &str, message: &str| {
             git_ok(&git, &repo, &["commit", "-q", "--allow-empty", &format!("--author={who}"), "-m", message]);

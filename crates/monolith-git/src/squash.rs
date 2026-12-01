@@ -334,7 +334,7 @@ mod tests {
     #[test]
     fn a_run_at_head_becomes_one_commit_and_the_work_stays() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let (repo, ids) = four(&git, &tmp.path().join("repo"));
         let (c, d) = by_others(&git, &repo, &ids[1]);
         let tree = git_ok(&git, &repo, &["rev-parse", "HEAD^{tree}"]);
@@ -365,7 +365,7 @@ mod tests {
     #[test]
     fn a_run_below_head_is_one_commit_and_what_came_after_is_made_again() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let (repo, ids) = four(&git, &tmp.path().join("repo"));
         // Above the run: a commit of somebody else, a merge, and one more.
         write(&repo, "e.txt", "e\n");
@@ -419,7 +419,7 @@ mod tests {
     #[test]
     fn the_squashed_commit_is_by_the_git_profile_that_squashes() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let (repo, ids) = four(&git, &tmp.path().join("repo"));
         let (c, d) = by_others(&git, &repo, &ids[1]);
         // Above the run, Bo's commit stays Bo's.
@@ -450,7 +450,7 @@ mod tests {
     #[test]
     fn the_first_commit_can_be_in_the_run() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let (repo, ids) = four(&git, &tmp.path().join("repo"));
         let root = git_ok(&git, &repo, &["rev-list", "--max-parents=0", "HEAD"]);
         git.squash(&repo, &[root, ids[0].clone()], "start", &go().run()).unwrap();
@@ -461,7 +461,7 @@ mod tests {
     #[test]
     fn what_is_no_run_of_the_branchs_line_is_refused_and_nothing_moves() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let (repo, ids) = four(&git, &tmp.path().join("repo"));
         git_ok(&git, &repo, &["switch", "-q", "-c", "side", &ids[0]]);
         write(&repo, "s.txt", "s\n");
@@ -490,7 +490,7 @@ mod tests {
     #[test]
     fn a_branch_whose_commits_are_signed_has_them_signed_or_nothing_moves() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let (repo, ids) = four(&git, &tmp.path().join("repo"));
         let at = head(&git, &repo);
         git_ok(&git, &repo, &["config", "commit.gpgsign", "true"]);

@@ -68,7 +68,7 @@ mod tests {
     #[test]
     fn a_new_file_is_excluded_once_and_by_its_whole_path() {
         let Some(git) = crate::testing::git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = repo(&git, tmp.path());
         let exclude = repo.join(".git").join("info").join("exclude");
         std::fs::create_dir_all(exclude.parent().unwrap()).unwrap();
@@ -90,7 +90,7 @@ mod tests {
     #[test]
     fn tracked_ignored_and_foreign_files_are_left_alone() {
         let Some(git) = crate::testing::git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = repo(&git, tmp.path());
         let exclude = repo.join(".git").join("info").join("exclude");
         let before = std::fs::read(&exclude).ok();

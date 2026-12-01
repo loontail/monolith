@@ -531,7 +531,7 @@ mod tests {
     impl Bench {
         fn new(more: &str) -> Option<Bench> {
             let git = git()?;
-            let tmp = tempfile::tempdir().unwrap();
+            let tmp = crate::testing::tempdir();
             let repo = init_repo(&git, &tmp.path().join("repo"));
             let common = repo.join(".git");
             let mut text = fs::read_to_string(common.join("config")).unwrap();
@@ -796,7 +796,7 @@ mod tests {
 
     #[test]
     fn copies_the_end_of_the_app_left_go() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         for name in ["settings-ab12", "settings-ab12.lock", "other"] {
             fs::write(tmp.path().join(name), "").unwrap();
         }

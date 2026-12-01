@@ -102,7 +102,7 @@ mod tests {
     #[test]
     fn every_side_of_a_picture() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::write(repo.join("pic.png"), [0u8, 1]).unwrap();
         commit_all(&git, &repo, "one");
@@ -136,7 +136,7 @@ mod tests {
     #[test]
     fn a_file_is_in_head_once_it_was_committed() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = tmp.path().join("repo");
         std::fs::create_dir_all(&repo).unwrap();
         git_ok(&git, &repo, &["init", "-q"]);
@@ -166,7 +166,7 @@ mod tests {
     #[test]
     fn a_picture_that_is_not_downloaded_or_too_large() {
         let Some(git) = with_env(&[]) else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let src = init_repo(&git, &tmp.path().join("src"));
         git_ok(&git, &src, &["config", "uploadpack.allowFilter", "true"]);
         std::fs::write(src.join("README.md"), "# two\n").unwrap();

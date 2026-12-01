@@ -289,7 +289,7 @@ mod tests {
 
     #[test]
     fn programs_are_found_by_absolute_paths_only() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let bin = tmp.path().join("bin");
         std::fs::create_dir_all(&bin).unwrap();
         for name in ["gh", "glab"] {
@@ -363,7 +363,7 @@ mod tests {
 
     #[test]
     fn an_ssh_name_is_resolved_by_the_users_own_settings() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         std::fs::create_dir(tmp.path().join(".ssh")).unwrap();
         std::fs::write(
             tmp.path().join(".ssh/config"),

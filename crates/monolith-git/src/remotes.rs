@@ -51,7 +51,7 @@ mod tests {
     #[test]
     fn remotes_are_added_changed_renamed_and_removed() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let url = |name: &str| git_ok(&git, &repo, &["config", &format!("remote.{name}.url")]);
         git.remote_add(&repo, "origin", "https://host.invalid/o/r.git", &go().run()).unwrap();

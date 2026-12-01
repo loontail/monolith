@@ -88,7 +88,7 @@ mod tests {
     #[test]
     fn a_commit_takes_its_message_from_stdin_and_amend_keeps_one_without() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::write(repo.join("a.txt"), "a\n").unwrap();
         git_ok(&git, &repo, &["add", "a.txt"]);
@@ -117,7 +117,7 @@ mod tests {
     #[test]
     fn commit_anyway_runs_none_of_the_hooks_that_could_refuse_it() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::create_dir_all(repo.join(".git/hooks")).unwrap();
         std::fs::write(repo.join(".git/hooks/pre-commit"), "#!/bin/sh\nexit 1\n").unwrap();
@@ -135,7 +135,7 @@ mod tests {
     #[test]
     fn what_a_hook_prints_is_no_failure_of_a_commit_that_was_made() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::create_dir_all(repo.join(".git/hooks")).unwrap();
         let said = "echo \"warning: could not open directory 'a/b/': Filename too long\" >&2\n\

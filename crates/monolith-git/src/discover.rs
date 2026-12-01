@@ -256,7 +256,7 @@ mod tests {
 
     #[test]
     fn finds_nested_repositories_and_submodules_and_skips_heavy_and_ignored_folders() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let root = tmp.path().join("proj");
         repo(&root);
         std::fs::write(root.join(".gitignore"), "build/\n").unwrap();
@@ -311,7 +311,7 @@ mod tests {
     #[test]
     fn the_git_folder_a_checkout_names_is_the_one_git_prints() {
         let Some(git) = crate::testing::git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = crate::testing::init_repo(&git, &tmp.path().join("repo"));
         let linked = tmp.path().join("linked");
         crate::testing::git_ok(&git, &repo, &["worktree", "add", "-q", "-b", "x", &linked.display().to_string()]);
@@ -339,7 +339,7 @@ mod tests {
     #[test]
     fn a_folder_that_leads_to_another_computer_is_left_out_of_the_changes() {
         let Some(git) = crate::testing::git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = crate::testing::init_repo(&git, &tmp.path().join("repo"));
         std::fs::write(repo.join(".gitmodules"), "[submodule \"s\"]\n\tpath = a/b/c/d/e/sub\n").unwrap();
         crate::testing::commit_all(&git, &repo, "submodules");
@@ -373,7 +373,7 @@ mod tests {
 
     #[test]
     fn a_folder_without_repositories_finds_none() {
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         std::fs::create_dir_all(tmp.path().join("x").join("y")).unwrap();
         assert_eq!(find_repos(tmp.path()), Found::default());
     }

@@ -1074,7 +1074,7 @@ mod tests {
     #[test]
     fn stderr_is_heard_as_it_comes_and_a_secret_answer_stays_small() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, tmp.path());
         let mut heard = Vec::new();
         let mut sink = |bytes: &[u8]| heard.extend_from_slice(bytes);
@@ -1151,7 +1151,7 @@ mod tests {
     #[test]
     fn output_over_the_cap_stops_a_read_and_the_child() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::write(repo.join("big.txt"), "0123456789abcde\n".repeat(64 << 10)).unwrap();
         git_ok(&git, &repo, &["add", "-A"]);
@@ -1168,7 +1168,7 @@ mod tests {
     #[test]
     fn a_stream_is_read_while_git_prints_and_can_be_left() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::write(repo.join("big.txt"), "x\n".repeat(1 << 20)).unwrap();
         git_ok(&git, &repo, &["add", "-A"]);
@@ -1186,7 +1186,7 @@ mod tests {
     #[test]
     fn a_write_waits_until_it_is_cancelled_and_a_read_until_its_limit() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         alias(&git, &repo, "wait", "sleep 30");
         let slow = |kind: Kind| RunSpec::new(git.invocation(&repo, &["wait"], kind, &ProcessIdentity::none()), kind);
@@ -1210,7 +1210,7 @@ mod tests {
     #[test]
     fn a_background_child_that_keeps_the_pipes_does_not_hold_the_run() {
         let Some(git) = git_that_leaves() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         // The child inherits both pipes and lives on for a while.
         alias(&git, &repo, "leave", "echo started; (cd /; sleep 20; echo late) & exit 0");
@@ -1225,7 +1225,7 @@ mod tests {
     #[test]
     fn a_background_child_that_goes_on_printing_does_not_hold_the_run_either() {
         let Some(git) = git_that_leaves() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         for (name, noise) in
             [("slow", "for i in $(seq 1 1200); do echo more; sleep 0.01; done"), ("fast", "timeout 12 yes more")]
@@ -1242,7 +1242,7 @@ mod tests {
     #[test]
     fn what_the_process_printed_is_handed_on_however_slow_the_consumer_is() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         std::fs::write(repo.join("big.txt"), "0123456789abcde\n".repeat(64 << 10)).unwrap();
         git_ok(&git, &repo, &["add", "-A"]);
@@ -1267,7 +1267,7 @@ mod tests {
     #[test]
     fn a_loud_write_runs_to_its_end_and_keeps_the_end_of_what_it_said() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let line = "0123456789".repeat(10);
         alias(&git, &repo, "loud", &format!("for i in $(seq 1 30000); do echo {line} >&2; done; echo the end >&2"));
@@ -1391,7 +1391,7 @@ mod tests {
     #[test]
     fn output_that_is_late_is_waited_for_unless_something_may_hold_the_pipes() {
         let Some(real) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let run = |after: Duration, left: Option<bool>, kind: Kind| {
             let launcher = Box::new(Late { after, left });
             let git = Git::with_launcher(real.exe().to_path_buf(), Vec::new(), launcher).unwrap();
@@ -1450,7 +1450,7 @@ mod tests {
         let (now, most) = (Arc::default(), Arc::default());
         let launcher = Waiting { now: Arc::clone(&now), most: Arc::clone(&most) };
         let git = Git::with_launcher(real.exe().to_path_buf(), Vec::new(), Box::new(launcher)).unwrap();
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let one = |git: &Git| git.run(tmp.path(), &["rev-parse", "HEAD"], Kind::Read);
         std::thread::scope(|s| {
             let all: Vec<_> = (0..8).map(|_| s.spawn(|| one(&git))).collect();
@@ -1460,7 +1460,7 @@ mod tests {
         assert_eq!(now.load(Ordering::SeqCst), 0);
         // Writes do not wait for reads, and another folder has its own places.
         most.store(0, Ordering::SeqCst);
-        let other = tempfile::tempdir().unwrap();
+        let other = crate::testing::tempdir();
         std::thread::scope(|s| {
             for _ in 0..READS_AT_ONCE {
                 s.spawn(|| one(&git));
@@ -1515,7 +1515,7 @@ mod tests {
     #[test]
     fn stdin_reaches_git_and_a_failure_keeps_its_text() {
         let Some(git) = git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let repo = init_repo(&git, &tmp.path().join("repo"));
         let spec = git.read_spec(&repo, &["hash-object", "--stdin"]).stdin(b"hello\n".to_vec());
         assert_eq!(git.execute(spec).unwrap().text(), "ce013625030ba8dba906f756967f9e9ca394464a");

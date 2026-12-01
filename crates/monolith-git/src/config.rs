@@ -773,7 +773,7 @@ mod tests {
     #[test]
     fn the_users_own_setup_is_read_without_a_repositorys() {
         let Some(git) = crate::testing::git() else { return };
-        let tmp = tempfile::tempdir().unwrap();
+        let tmp = crate::testing::tempdir();
         let c = git.user_config(tmp.path()).unwrap();
         assert_eq!(c.get("user.email"), Some("test@example.invalid"));
         assert!(c.entries().iter().all(|e| e.scope.is_protected()));
