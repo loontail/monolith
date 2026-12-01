@@ -16,6 +16,7 @@ import { appHighlight, darkExtension, editorTheme, textTheme } from '$lib/worksp
 import { hasMarkers } from '../conflict/markers';
 import {
   follow,
+  keptText,
   NO_PICKS,
   outputOf,
   sizeOf,
@@ -49,6 +50,8 @@ type Which = 0 | 1 | 2;
 
 /** Space over a conflict when the tool goes to it, px. */
 const ABOVE = 40;
+/** How long the three scroll by themselves after the tool went to a conflict, ms. */
+const QUIET_MS = 300;
 
 export class MergeTool {
   model = $state.raw<MergeModel | null>(null);
@@ -58,25 +61,29 @@ export class MergeTool {
   markers = $state(false);
 
   readonly holes = $derived(this.blocks.flatMap((b, i) => (isHole(b) ? [i] : [])));
+  /** What is kept of the tool as it opened over the file, before anything was picked or typed. */
+  untouched = '';
   /** Something was picked or typed. */
-  readonly touched = $derived(this.blocks.some((b) => b.typed || b.picks !== NO_PICKS));
+  touched = $state(false);
 
   #a: EditorView | null = null;
   #b: EditorView | null = null;
   #out: EditorView | null = null;
   #unlook: (() => void) | null = null;
   #sizes: ResizeObserver | null = null;
+  /** Until when scrolling is the tool's own going to a conflict. */
+  #quietUntil = 0;
   /** Where a follower was scrolled to: its own scroll event is not a lead. */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never shown
   readonly #expected = new Map<HTMLElement, number>();
   readonly #words: ToolWords;
   readonly #heads: (target: HTMLElement, side: Side, index: number) => () => void;
-  readonly #changed: (kept: KeptTool) => void;
+  readonly #changed: (kept: string) => void;
 
   constructor(
     words: ToolWords,
     heads: (target: HTMLElement, side: Side, index: number) => () => void,
-    changed: (kept: KeptTool) => void,
+    changed: (kept: string) => void,
   ) {
     this.#words = words;
     this.#heads = heads;
@@ -127,11 +134,18 @@ export class MergeTool {
     this.#a = side('a');
     this.#b = side('b');
     const fresh = outputOf(model, []);
-    const doc = kept ? Text.of(kept.text.split('\n')) : Text.of([...fresh.lines]);
-    const at = (line: number) => (line < doc.lines ? doc.line(line + 1).from : doc.length);
-    const blocks: Block[] = kept
-      ? [...kept.blocks]
-      : fresh.blocks.map((b) => ({ from: at(b.from), to: at(b.to), picks: NO_PICKS, typed: false }));
+    const freshDoc = Text.of([...fresh.lines]);
+    const at = (line: number) => (line < freshDoc.lines ? freshDoc.line(line + 1).from : freshDoc.length);
+    const freshBlocks: Block[] = fresh.blocks.map((b) => ({
+      from: at(b.from),
+      to: at(b.to),
+      picks: NO_PICKS,
+      typed: false,
+    }));
+    this.untouched = keptText({ text: freshDoc.toString(), blocks: freshBlocks });
+    const doc = kept ? Text.of(kept.text.split('\n')) : freshDoc;
+    const blocks: Block[] = kept ? [...kept.blocks] : freshBlocks;
+    this.touched = kept !== null && keptText(kept) !== this.untouched;
     const state = EditorState.create({
       doc,
       extensions: [
@@ -207,7 +221,9 @@ export class MergeTool {
       this.blocks = blocks;
       this.#tellSides();
       if (docChanged) this.#markers(state);
-      this.#changed({ text: state.doc.toString(), blocks });
+      const kept = keptText({ text: state.doc.toString(), blocks });
+      this.touched = kept !== this.untouched;
+      this.#changed(kept);
     });
   }
 
@@ -278,6 +294,7 @@ export class MergeTool {
       const doc = view?.state.doc;
       return doc ? (hunk.from < doc.lines ? doc.line(hunk.from + 1).from : doc.length) : 0;
     };
+    this.#quietUntil = performance.now() + QUIET_MS;
     scroll(this.#a, start(this.#a, conflict.a));
     scroll(this.#b, start(this.#b, conflict.b));
     scroll(out, block.from);
@@ -335,7 +352,8 @@ export class MergeTool {
     const dom = event.currentTarget as HTMLElement;
     const views = [this.#a, this.#b, this.#out];
     const which = views.findIndex((v) => v?.scrollDOM === dom);
-    if (which < 0) return;
+    // The three go to a conflict each by itself: none leads the others meanwhile.
+    if (which < 0 || performance.now() < this.#quietUntil) return;
     const expected = this.#expected.get(dom);
     if (expected !== undefined && Math.abs(dom.scrollTop - expected) < 2) {
       this.#expected.delete(dom);

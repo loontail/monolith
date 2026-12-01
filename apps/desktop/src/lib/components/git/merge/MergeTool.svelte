@@ -44,7 +44,7 @@
   import { split } from '$lib/git/changes';
   import { conflictKeeper, type ConflictPlace } from '$lib/git/conflict/kept';
   import { errorOf } from '$lib/git/errors';
-  import { keptText, modelOf, readKept, type KeptTool, type Side } from '$lib/git/merge/model';
+  import { modelOf, readKept, type KeptTool, type Side } from '$lib/git/merge/model';
   import { MergeTool } from '$lib/git/merge/tool.svelte';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
@@ -135,17 +135,14 @@
   let hostB = $state<HTMLElement>();
   let hostOut = $state<HTMLElement>();
 
-  /** What the tool holds, to the keeper at once (a draft: written a moment later, and by a quit). */
-  function keep(now: KeptTool): void {
+  /**
+   * What the tool holds, to the keeper at once (a draft: written a moment later, and by a quit); the
+   * tool as it opened over the file keeps nothing.
+   */
+  function keep(text: string): void {
     const shown = read;
     if (resolved || !shown?.version || !owner) return;
-    const untouched = now.blocks.every((b) => !b.typed && b.picks.order.length === 0);
-    const text = keptText(now);
-    conflictKeeper().keep(
-      owner,
-      { text, version: shown.version, encoding: shown.encoding },
-      untouched ? text : '',
-    );
+    conflictKeeper().keep(owner, { text, version: shown.version, encoding: shown.encoding }, tool.untouched);
   }
 
   /** Saved, reset, or another text on disk: nothing of what was picked and typed is kept. */

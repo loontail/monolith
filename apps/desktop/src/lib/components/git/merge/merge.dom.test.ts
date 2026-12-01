@@ -186,6 +186,11 @@ describe('the merge tool', () => {
     await open();
     await click(hunk('A', 1));
     expect(await again(), 'what was picked is there again').toBe('1 conflict waits');
+    // What is typed outside the conflicts is kept too; ticked and taken out again is nothing.
+    output().dispatch({ changes: { from: 0, insert: '// ' }, userEvent: 'input.type' });
+    await settle();
+    expect(await again()).toBe('1 conflict waits');
+    expect(output().state.doc.line(1).text).toBe('// top');
     // The file changed on disk meanwhile: it shows as it is now.
     version = { ...VERSION, mtimeMs: 2 };
     expect(await again()).toBe('2 conflicts wait');
@@ -199,6 +204,9 @@ describe('the merge tool', () => {
   it('asks before Reset loses what was picked, then gives the file its conflict again', async () => {
     await withApi(() => ok(read()));
     await open();
+    // Ticked and taken out again: nothing to lose.
+    await click(hunk('B', 2));
+    await click(hunk('B', 2));
     await click('[data-merge-reset]');
     expect(ops).toEqual([{ op: 'resolveReset', path: 'a.rs' }]);
     await click(hunk('A', 1));
