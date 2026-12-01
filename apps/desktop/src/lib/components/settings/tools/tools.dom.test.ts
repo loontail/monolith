@@ -231,9 +231,14 @@ describe('a row', () => {
 });
 
 describe('Add', () => {
-  it('of an MCP server: typing stays in the field, a paste fills the form, Search searches', async () => {
+  it('of an MCP server: the first registry lists as it opens, typing stays in the field, a paste fills the form, Search searches', async () => {
+    const search = vi.fn(port.search);
+    port.search = search;
     await open();
     await trusted($('[data-tools-add]'));
+    // The first registry that is on lists its servers without a click.
+    await vi.waitFor(() => expect(all('[data-tools-entry]').length).toBeGreaterThan(0));
+    expect(search).toHaveBeenCalledExactlyOnceWith('official', '', null, false);
     const field = $('[data-tools-find] input') as HTMLInputElement;
     field.focus();
     for (const typed of ['p', 'py', 'pyt', 'python']) {
@@ -243,10 +248,10 @@ describe('Add', () => {
       expect(document.activeElement, typed).toBe(field);
       expect(tools.add?.server.phase).toBe('find');
     }
-    const search = vi.fn(port.search);
-    port.search = search;
+    // What is typed is sent only when the user sends it.
+    expect(search).toHaveBeenCalledOnce();
     await trusted($('[data-tools-search]'));
-    await vi.waitFor(() => expect(tools.add?.server.asking || search.mock.calls.length > 0).toBe(true));
+    await vi.waitFor(() => expect(search).toHaveBeenLastCalledWith('official', 'python', null, false));
     const paste = new Event('paste', { bubbles: true, cancelable: true });
     Object.defineProperty(paste, 'clipboardData', {
       value: { getData: () => 'npx -y @example/tracker-mcp' },

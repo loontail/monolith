@@ -10,8 +10,9 @@
 //!
 //! A token reaches this crate inside a [`monolith_git::credential::Secret`] for one call, and
 //! leaves it in an `Authorization` header only. Nothing here is reachable from a bridge endpoint
-//! or an agent; every request is the user's click, the check of a host row the user opened, or
-//! the authors' pictures of the commits a Git view shows.
+//! or an agent; every request is for what the app's own views show or the user asks for: a host
+//! row's check, the lists and searches of Add a remote and Clone, pull requests, the authors'
+//! pictures of the commits a Git view shows. None needs a click first.
 
 pub mod avatars;
 pub mod client;

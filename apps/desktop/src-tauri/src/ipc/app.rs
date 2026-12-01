@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use monolith_store::SessionFilter;
 use serde_json::Value;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager as _, State};
 
 use super::{AppInfo, AppState, BuildInfo, IpcError, SessionListItem, StorageMode, join_error};
 use crate::settings::{self, SettingKey};
@@ -79,8 +79,8 @@ pub async fn settings_get(state: State<'_, AppState>, key: SettingKey) -> Result
 }
 
 /// Saves a whitelisted setting after checking its value, then tells who follows it: the chats
-/// from their next start on; the tray, the window's own theme and ground, and the taskbar count
-/// at once.
+/// from their next start on; the tray, the window's own theme and ground, the taskbar count and
+/// the update of installed language servers (turned on) at once.
 #[tauri::command]
 #[specta::specta]
 pub async fn settings_set(
@@ -102,6 +102,11 @@ pub async fn settings_set(
         SettingKey::UiTheme => crate::look::follow(&app),
         SettingKey::WindowKeepInTray => crate::tray::follow_setting(&app, &rt),
         SettingKey::NotificationsNeedsYou => crate::notifications::draw(&app),
+        SettingKey::LspAutoUpdate => {
+            if let Some(lsp) = app.try_state::<Arc<crate::lsp_manager::LspState>>() {
+                crate::lsp_manager::update_by_themselves(&lsp, &rt.store);
+            }
+        }
         _ => {}
     }
     tracing::info!(key = key.as_str(), "setting saved");

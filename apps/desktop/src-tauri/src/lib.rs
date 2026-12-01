@@ -177,8 +177,8 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     let store = Arc::new(store);
     // The session runtime: startup pass over the store, then the bridge (runtime.rs).
     let runtime = runtime::Runtime::start(&paths, Arc::clone(&store), cdp.is_on());
-    // The language-server manager: local only here; the opt-in update check, off by
-    // default, is the only request it may make without a click.
+    // The language-server manager: local only here; once the window is up, the servers it
+    // installed follow the catalog by themselves (lsp.autoUpdate, on unless turned off).
     let lsp = Arc::new(lsp_manager::LspState::open(&paths));
     // The browser pane: nothing runs before the user opens a tab; only the folders a
     // crash left are emptied, on a thread of their own.
@@ -213,6 +213,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     let viewer_host = Arc::clone(&viewers);
 
     let limit_watch = Arc::clone(&runtime);
+    let lsp_update = Arc::clone(&lsp);
     let app = protocols(tauri::Builder::default(), Arc::clone(&workspace))
         .manage(state)
         .manage(viewers)
@@ -223,7 +224,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         .manage(office)
         .manage(shells)
         .manage(Arc::clone(&lsp))
-        // MCP registries: off until the user turns one on; a request is a click.
+        // MCP registries: the known ones on until the user turns them off; nothing asked at the start.
         .manage(Arc::new(registry::Registries::default()))
         // "Check for updates": only where the build has a feed, only on a click.
         .manage(Arc::new(updates::Updates::default()))
@@ -261,6 +262,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
             limit_watch.account_events.connect(app.handle());
             accounts::AccountEvents::follow_facts(app.handle(), limit_watch.adapter.account_facts());
             limits::start(app.handle(), &limit_watch);
+            lsp_manager::update_by_themselves(&lsp_update, &limit_watch.store);
             Ok(())
         })
         .build(context())

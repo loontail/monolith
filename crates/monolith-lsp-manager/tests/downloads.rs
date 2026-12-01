@@ -353,10 +353,11 @@ fn remove_deletes_every_version_and_forgets_the_switch() {
     assert_eq!(m.remove(&click(), "gamma-lang").unwrap_err().code(), "unknownLanguage");
 }
 
-/// No request at startup, when a file of a language opens, on opening Settings or when a language
-/// is switched, over a simulated week; a click on Install makes one.
+/// No request at startup, when a file of a language opens, on opening Settings, when a language
+/// is switched or when the installed servers are as the catalog has them, over a simulated week; a
+/// click on Install makes one.
 #[test]
-fn nothing_reaches_the_network_without_a_click() {
+fn opening_looking_and_switching_make_no_request() {
     let fx = Fixture::https();
     let dir = tempfile::tempdir().unwrap();
     let bin = dir.path().join("bin");
@@ -378,6 +379,7 @@ fn nothing_reaches_the_network_without_a_click() {
         m.set_on(&click(), "beta-lang", false, &env).unwrap();
         assert_eq!(m.set_on(&click(), "alpha-lang", true, &env).unwrap_err().code(), "notInstalled");
         assert!(!m.cancel(&click(), "alpha-lang").unwrap());
+        assert!(m.update_installed(&env).is_empty(), "nothing installed, nothing to update");
         assert_eq!(m.fetcher().requests(), 0);
     }
     assert_eq!(fx.requests(), 0, "a week of starts made no request: {:?}", fx.paths());
@@ -385,6 +387,65 @@ fn nothing_reaches_the_network_without_a_click() {
     let m = manager(&fx, dir.path(), &toml);
     m.install(&click(), "alpha-lang", &progress(), &env).unwrap();
     assert_eq!(fx.requests(), 1);
+    // As the catalog has it: the next start updates nothing.
+    let m = manager(&fx, dir.path(), &toml);
+    assert!(m.update_installed(&env).is_empty());
+    assert_eq!(fx.requests(), 1);
+}
+
+/// A new catalog brings the servers Monolith installed to its versions without a click: only those
+/// with a language that is on, never one that is not installed or was found on this PC, and the
+/// switches stay as they were.
+#[test]
+fn installed_servers_follow_the_catalog_by_themselves() {
+    let fx = Fixture::https();
+    let dir = tempfile::tempdir().unwrap();
+    let bin = dir.path().join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    program(&bin.join("delta.exe"), b"MZ found");
+    let env = path_env(&bin);
+    let old = |id: &str| {
+        let mut e = Entry::zip(id, &[(&format!("{id}.exe"), b"MZ 1.0.0")], &format!("{id}.exe"));
+        e.detect = vec![format!("{id}.exe")];
+        e
+    };
+    let new = |id: &str| {
+        let mut e = old(id);
+        e.version = "1.1.0".into();
+        e.bytes = zip(&[(&format!("{id}.exe"), b"MZ 1.1.0")]);
+        e
+    };
+    let ids = ["alpha", "beta", "gamma", "delta"];
+    let (olds, news): (Vec<Entry>, Vec<Entry>) = (ids.map(old).into(), ids.map(new).into());
+    serve(&fx, &olds.iter().chain(&news).collect::<Vec<_>>());
+    let before = manager(&fx, dir.path(), &catalog_toml(&fx, &olds.iter().collect::<Vec<_>>()));
+    before.install(&click(), "alpha-lang", &progress(), &env).unwrap();
+    before.install(&click(), "beta-lang", &progress(), &env).unwrap();
+    before.set_on(&click(), "beta-lang", false, &env).unwrap();
+    before.set_on(&click(), "delta-lang", true, &env).unwrap();
+    let asked = fx.requests();
+
+    let m = manager(&fx, dir.path(), &catalog_toml(&fx, &news.iter().collect::<Vec<_>>()));
+    let done = m.update_installed(&env);
+    assert_eq!(done.len(), 1, "{done:?}");
+    assert_eq!(done[0].0, "alpha-lang");
+    assert!(done[0].1.is_ok(), "{done:?}");
+    assert_eq!(fx.requests(), asked + 1, "one download: {:?}", fx.paths());
+    assert_eq!(installed(dir.path()), ["alpha/1.1.0", "beta/1.0.0"]);
+    let alpha = language(&m, "alpha-lang", &env);
+    assert_eq!((alpha.version.as_deref(), alpha.available.as_deref(), alpha.on), (Some("1.1.0"), None, true));
+    // Switched off: it waits for the user's Update, and stays off.
+    let beta = language(&m, "beta-lang", &env);
+    assert_eq!((beta.version.as_deref(), beta.available.as_deref(), beta.on), (Some("1.0.0"), Some("1.1.0"), false));
+    // Not installed, or found on this PC: nothing comes.
+    assert_eq!(language(&m, "gamma-lang", &env).state, LanguageState::NotInstalled);
+    let delta = language(&m, "delta-lang", &env);
+    assert_eq!((delta.state, delta.on), (LanguageState::Found, true));
+    assert_eq!(m.resolve("delta-lang", dir.path(), &env).unwrap().program, bin.join("delta.exe"));
+    // Done once: the next start asks nothing.
+    let m = manager(&fx, dir.path(), &catalog_toml(&fx, &news.iter().collect::<Vec<_>>()));
+    assert!(m.update_installed(&env).is_empty());
+    assert_eq!(fx.requests(), asked + 1);
 }
 
 /// A server Monolith installed is on until it is switched off, one found on this PC is off until it

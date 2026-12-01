@@ -4,7 +4,8 @@
 //! one found on this PC is off until it is switched on.
 //!
 //! Every change comes from a click (the desktop passes a `UserClick`), so a file the user
-//! never touched keeps the defaults: nothing is downloaded, nothing that was found runs.
+//! never touched keeps the defaults: nothing is installed, nothing that was found runs. The update
+//! of an installed server changes no switch.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

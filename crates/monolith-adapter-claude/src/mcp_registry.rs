@@ -1,5 +1,5 @@
 //! MCP registry entries as servers Claude Code can start. No IO: the desktop fetches a page
-//! on the user's click and hands the JSON here.
+//! (a registry's list when Add opens, or a search) and hands the JSON here.
 //!
 //! - **The shape** is the registry API v0.1 (`GET /v0.1/servers`): `servers[{server, _meta}]`
 //!   and `metadata.nextCursor`, read tolerantly. Anything that does not fit leaves the entry

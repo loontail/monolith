@@ -1,7 +1,7 @@
 <script lang="ts">
-  // The registries a search may ask: a small menu beside the field. Each is off
-  // until the user turns it on; the user's own can be added and removed. Turning one on contacts
-  // nothing: a registry is asked only by a search.
+  // The registries the dialog lists and searches: a small menu beside the field. The known ones are on
+  // until the user turns them off; the user's own can be added (on) and removed. The first that is on
+  // is the one asked.
   import { Button, IconButton, Input, Popover, Switch } from '$lib/components/ui';
   import { X } from '$lib/components/ui/icons';
   import { visibleLine } from '$lib/cards/visibleText';

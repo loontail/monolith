@@ -226,8 +226,8 @@ impl GitIdentities {
         }
     }
 
-    /// A host account's picture: kept, else (with a `client`, on the user's click) read from the
-    /// host, without a sign-in.
+    /// A host account's picture: kept, else (with a `client`) read from the host, without a
+    /// sign-in.
     pub(super) fn account_picture(&self, client: Option<&monolith_hosts::Client>, host: &GitHost) -> Option<String> {
         crate::git::avatars::account_in(&crate::paths::avatars_dir(&self.paths), client, host, None)
     }
@@ -506,7 +506,7 @@ pub async fn git_profiles_list(
 
 /// Reads the pictures of the hosts' accounts this computer does not keep yet, one request each
 /// without a sign-in; the profiles are said to have changed when one came. Asked when Settings ›
-/// Git profiles opens and when a profile's picture choice opens, both the user's click.
+/// Git profiles opens and when a profile's picture choice opens.
 #[tauri::command]
 #[specta::specta]
 pub async fn git_profile_pictures(rt: State<'_, Arc<Runtime>>) -> Result<(), CommandError> {

@@ -1,9 +1,10 @@
 // Add a remote: the hosts of the repository's Git profile, what each of their sign-ins reaches,
 // and the repository its remote was forked from. Clone a repository lists the same of a profile it
 // names, before there is a repository (no fork's parent then). The hosts' lists are asked for when
-// the dialog opens (its opening is the user's click) and kept by the core for two minutes; a search
-// on a host is the user's click. Nothing here adds, makes or pushes anything: the dialog's buttons
-// run the operations.
+// the dialog opens and kept by the core for two minutes; a host whose list was cut is searched for
+// what the user types once typing rests (`typed`), or again on a click. These are queries of the
+// hosts' interfaces: nothing here adds, makes, pushes or runs Git; the dialog's buttons run the
+// operations.
 
 import { SvelteMap } from 'svelte/reactivity';
 import { gitApi, type ForkParent, type GitApi, type RemoteHosts, type RemoteHostView } from './api';
@@ -12,6 +13,11 @@ import { errorOf } from './errors';
 
 /** Whose hosts: a repository's Git profile (Add a remote), or a profile itself (Clone). */
 export type HostsOf = { readonly repo: string } | { readonly profile: string };
+
+/** How long typing rests before a cut list is searched on its host, ms. */
+export const SEARCH_DELAY_MS = 400;
+/** The longest text a host is searched for (the core refuses more). */
+const MAX_SEARCH = 100;
 
 /** A refusal or a failure as a host's list says it. */
 function failed(e: { code?: string | null; kind: string; message: string }): HostList {
@@ -30,6 +36,9 @@ export class AddRemote {
   readonly searches = new SvelteMap<string, { readonly text: string; readonly list: HostList }>();
   parent = $state.raw<ForkParent | null>(null);
   #ended = false;
+  /** What was typed last, for a list that comes after it. */
+  #typed: { readonly source: Source; readonly text: string } | null = null;
+  #rest: ReturnType<typeof setTimeout> | null = null;
 
   /** `of`: a repository's id, or whose hosts. */
   constructor(of: string | HostsOf, api: GitApi = gitApi) {
@@ -63,9 +72,11 @@ export class AddRemote {
     await Promise.all(this.ready.map((h) => this.load(h.hostId)));
   }
 
-  /** It closed: what arrives later is dropped. */
+  /** It closed: what arrives later is dropped, and nothing more is searched. */
   close(): void {
     this.#ended = true;
+    if (this.#rest !== null) clearTimeout(this.#rest);
+    this.#rest = null;
   }
 
   async #readParent(repo: string): Promise<void> {
@@ -90,10 +101,32 @@ export class AddRemote {
     } catch (e) {
       list = failed(errorOf(e));
     }
-    if (!this.#ended) this.lists.set(hostId, list);
+    if (this.#ended) return;
+    this.lists.set(hostId, list);
+    // A cut list that came after the typing is searched for it too.
+    const typed = this.#typed;
+    if (list.state === 'ok' && list.data.truncated && typed) this.typed(typed.source, typed.text);
   }
 
-  /** Searches a host for `text`, on the user's click. */
+  /** The search field holds `text`: once typing rests, each host of `source` whose list was cut is
+   * searched for it, unless it was already. */
+  typed(source: Source, text: string): void {
+    if (this.#rest !== null) clearTimeout(this.#rest);
+    this.#rest = null;
+    const words = text.trim();
+    this.#typed = words === '' ? null : { source, text: words };
+    if (this.#ended || words === '' || [...words].length > MAX_SEARCH || /\p{Cc}/u.test(words)) return;
+    this.#rest = setTimeout(() => {
+      this.#rest = null;
+      for (const host of this.cut(source)) {
+        const was = this.searches.get(host.hostId);
+        if (was?.text === words && was.list.state !== 'failed') continue;
+        void this.search(host.hostId, words);
+      }
+    }, SEARCH_DELAY_MS);
+  }
+
+  /** Searches a host for `text`: as the user types (`typed`), or on the user's click. */
   async search(hostId: string, text: string): Promise<void> {
     this.searches.set(hostId, { text, list: { state: 'loading' } });
     let list: HostList;

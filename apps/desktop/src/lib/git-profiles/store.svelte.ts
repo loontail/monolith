@@ -218,7 +218,7 @@ export class GitProfilesStore {
 
   /**
    * The pictures of the hosts' accounts this computer does not keep yet are read (Settings or a
-   * picture choice opened, the user's click); the list follows when one came.
+   * picture choice opened); the list follows when one came.
    */
   readPictures(): void {
     void this.#port().readPictures();

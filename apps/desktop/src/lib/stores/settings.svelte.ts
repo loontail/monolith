@@ -65,6 +65,7 @@ export interface SettingValues {
   'terminal.defaultShell': ShellSetting;
   'editor.autosave': boolean;
   'editor.formatOnSave': boolean;
+  'lsp.autoUpdate': boolean;
   'editor.wrapLines': boolean;
   'editor.showSpaces': boolean;
   'notifications.needsYou': boolean;
@@ -114,6 +115,7 @@ const SETTINGS: {
   'terminal.defaultShell': { unset: 'auto', read: oneOf(SHELL_SETTINGS) },
   'editor.autosave': { unset: true, read: flag },
   'editor.formatOnSave': { unset: false, read: flag },
+  'lsp.autoUpdate': { unset: true, read: flag },
   'editor.wrapLines': { unset: false, read: flag },
   'editor.showSpaces': { unset: false, read: flag },
   'notifications.needsYou': { unset: true, read: flag },
