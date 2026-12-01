@@ -3,9 +3,10 @@
   // From your integrations, in Add a remote: a search over what the integration chosen beside it holds,
   // and under them, in a card, the repository a remote was forked from first, then every repository
   // with its host's mark, who may see it and when it changed. One that is a remote here already says so
-  // and is not picked. What a host could not list says why, with what to do; a list a host cut can be
-  // searched there, on a click. An integration that cannot list says why in the card's place. Clone a
-  // repository lists all of a profile's integrations at once: without `onsource` there is no menu.
+  // and is not picked. What a host could not list says why, with what to do; a list a host cut is
+  // searched there for what is typed once typing rests, and again on a click. An integration that
+  // cannot list says why in the card's place. Clone a repository lists all of a profile's integrations
+  // at once: without `onsource` there is no menu.
   import { Button, HostLogo, IconButton, Pressable, SearchField, Spinner, Tag } from '$lib/components/ui';
   import { Building2, Check, Lock, RotateCw } from '$lib/components/ui/icons';
   import { shortAge } from '$lib/age';
@@ -58,6 +59,8 @@
   let loading = $derived(reading.length > 0);
   let cut = $derived(text.trim() === '' ? [] : model.cut(source));
   let skipped = $derived(model.skipped(source));
+
+  $effect(() => model.typed(source, text));
 
   function refresh() {
     const hosts =

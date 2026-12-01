@@ -706,21 +706,22 @@ export const commands = {
 	/**  Every registry and whether it is on. Nothing is contacted. */
 	registriesList: (options?: InvokeOptions) => typedError<McpRegistry[], CommandError_Serialize>(__TAURI_INVOKE("registries_list", undefined, options)),
 	/**
-	 *  Turns a registry on or off, the user's click on its switch. Nothing is contacted: a search
-	 *  is its own click. Off drops what it answered.
+	 *  Turns a registry on or off, the user's click on its switch. Nothing is contacted by the switch
+	 *  itself. Off drops what it answered.
 	 */
 	registrySet: (registryId: string, on: boolean, options?: InvokeOptions) => typedError<McpRegistry[], CommandError_Serialize>(__TAURI_INVOKE("registry_set", { registryId, on }, options)),
 	/**
-	 *  Adds the user's own registry by its URL, off until its switch is turned on. Nothing is
-	 *  contacted. Refused: `registryUrl`, `bannedHost`, `registryExists`, `tooMany`.
+	 *  Adds the user's own registry by its URL, on until its switch is turned off. Nothing is
+	 *  contacted by the add. Refused: `registryUrl`, `bannedHost`, `registryExists`, `tooMany`.
 	 */
 	registryAdd: (name: string, url: string, options?: InvokeOptions) => typedError<McpRegistry[], CommandError_Serialize>(__TAURI_INVOKE("registry_add", { name, url }, options)),
 	/**  Forgets a registry the user added, and what it answered. */
 	registryRemove: (registryId: string, options?: InvokeOptions) => typedError<McpRegistry[], CommandError_Serialize>(__TAURI_INVOKE("registry_remove", { registryId }, options)),
 	/**
-	 *  Asks a registry that is on for a page of servers, the user's click on Search or "More":
-	 *  one request, or none when the same page was asked within the hour. Refused before any
-	 *  request: `registryOff`, `devCdpActive`. A failed request carries the failure's code.
+	 *  Asks a registry that is on for a page of servers: its list when Add, MCP server opens (no
+	 *  words), the user's search, or "More". One request, or none when the same page was asked
+	 *  within the hour. Refused before any request: `registryOff`, `devCdpActive`. A failed request
+	 *  carries the failure's code.
 	 */
 	registrySearch: (registryId: string, query: string, cursor: string | null, refresh: boolean, options?: InvokeOptions) => typedError<RegistryPage_Serialize, CommandError_Serialize>(__TAURI_INVOKE("registry_search", { registryId, query, cursor, refresh }, options)),
 	/**
@@ -1190,7 +1191,7 @@ export const commands = {
 	/**
 	 *  The repositories a host of the profile reaches: kept two minutes unless `refresh`, as Add a
 	 *  remote's. Asked when Clone a repository shows the profile's list (its opening or a pick of the
-	 *  profile, both the user's click) or the user refreshes it.
+	 *  profile) or the user refreshes it.
 	 */
 	gitProfileRepos: (profile: GitProfileId, hostId: GitHostId, refresh: boolean, options?: InvokeOptions) => typedError<HostRepos_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profile_repos", { profile, hostId, refresh }, options)),
 	/**  The pictures of commits' authors from the repository's connected host; none without one. */
@@ -1233,9 +1234,9 @@ export const commands = {
 	gitTrustFolder: (project: ProjectId, path: string, options?: InvokeOptions) => typedError<RepoList_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_trust_folder", { project, path }, options)),
 	/**  Takes that back, on the user's click. */
 	gitUntrustFolder: (project: ProjectId, path: string, options?: InvokeOptions) => typedError<RepoList_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_untrust_folder", { project, path }, options)),
-	/**  Searches a host of the repository's profile, on the user's click. */
+	/**  Searches a host of the repository's profile, as the user types in Add a remote. */
 	gitRemoteSearch: (repo: string, hostId: GitHostId, text: string, options?: InvokeOptions) => typedError<HostRepos_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_remote_search", { repo, hostId, text }, options)),
-	/**  Searches a host of the profile, on the user's click in Clone a repository. */
+	/**  Searches a host of the profile, as the user types in Clone a repository. */
 	gitProfileSearch: (profile: GitProfileId, hostId: GitHostId, text: string, options?: InvokeOptions) => typedError<HostRepos_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_profile_search", { profile, hostId, text }, options)),
 	/**
 	 *  Check access of Add a remote: `git ls-remote` of an address as the repository's Git profile,
@@ -6422,7 +6423,10 @@ export type McpProbeView = {
 	asOf: Timestamp,
 };
 
-/**  One registry the library knows. Off until the user turns it on. */
+/**
+ *  One registry the library knows: a known one on until the user turns it off, the user's own as
+ *  the user set it.
+ */
 export type McpRegistry = {
 	/**  `official`, `github`, or `custom-<n>`. */
 	id: string,

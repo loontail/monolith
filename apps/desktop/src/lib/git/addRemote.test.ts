@@ -1,10 +1,11 @@
 // Add a remote's model: how addresses are told apart, the name a new remote gets, what each place
-// lists, the fork's parent first, what a host could not list, and a cut list's search on the host.
+// lists, the fork's parent first, what a host could not list, and a cut list's search on the host,
+// as the user types.
 
 import { describe, expect, it, vi } from 'vitest';
 import type { HostedRepoView, HostRepos, RemoteHostView } from './api';
 import { addressKey, addressOf, matches, suggestName } from './addRemote';
-import { AddRemote } from './addRemote.svelte';
+import { AddRemote, SEARCH_DELAY_MS } from './addRemote.svelte';
 import { fakeGitApi, ok, refused } from './fake';
 
 const repo = (full: string, over: Partial<HostedRepoView> = {}): HostedRepoView => {
@@ -200,6 +201,38 @@ describe('the lists', () => {
     expect(names('atlas')).toEqual(['atlas', 'atlas-old']);
     // What was found is of what was typed then.
     expect(names('')).toEqual(['atlas']);
+  });
+
+  it('search a cut list on its host for what is typed, once typing rests', async () => {
+    const { model, api } = await opened({
+      gitRemoteRepos: (_repo, hostId) => ok(list(hostId, [repo('sreed/atlas')], { truncated: hostId === 'gh' })),
+      gitRemoteSearch: (_repo, hostId, text) => ok(list(hostId, [repo(`sreed/${text}-old`)])),
+    });
+    const searched = vi.spyOn(api, 'gitRemoteSearch');
+    vi.useFakeTimers();
+    try {
+      const all = { kind: 'all' } as const;
+      for (const typed of ['a', 'at', 'atl', 'atlas ']) model.typed(all, typed);
+      await vi.advanceTimersByTimeAsync(SEARCH_DELAY_MS - 1);
+      expect(searched).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      // Only the host whose list was cut, only for what typing ended on.
+      expect(searched.mock.calls).toEqual([['r1', 'gh', 'atlas']]);
+      expect(model.shown(all, 'atlas').map((l) => l.repo.name)).toEqual(['atlas', 'atlas-old', 'atlas']);
+      // The same words again, an empty field, or more than a host takes: nothing more is asked.
+      model.typed(all, 'atlas');
+      model.typed(all, '  ');
+      model.typed(all, 'x'.repeat(101));
+      await vi.advanceTimersByTimeAsync(SEARCH_DELAY_MS * 2);
+      expect(searched).toHaveBeenCalledOnce();
+      // Closed while typing rests: nothing is asked.
+      model.typed(all, 'brand');
+      model.close();
+      await vi.advanceTimersByTimeAsync(SEARCH_DELAY_MS * 2);
+      expect(searched).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('drop what arrives after the dialog closed', async () => {
