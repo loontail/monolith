@@ -461,14 +461,14 @@ describe('UiStore', () => {
     const layout = new LayoutStore({ storage: null });
     const ui = new UiStore(layout);
     ui.openChat('s1', 'p1');
-    ui.openContext('usage:skills', 'skill:release-notes');
+    ui.openContext('loaded', 'skill:release-notes');
     expect(layout.panelShown).toBe('context');
-    expect(layout.context.page).toBe('usage:skills');
-    expect(layout.takePanelFocus('context')).toEqual({ page: 'usage:skills', item: 'skill:release-notes' });
+    expect(layout.context.page).toBe('loaded');
+    expect(layout.takePanelFocus('context')).toEqual({ page: 'loaded', item: 'skill:release-notes' });
     expect(layout.takePanelFocus('context')).toBeNull();
     // Open already: it stays where it is.
     ui.openContext();
-    expect(layout.context.page).toBe('usage:skills');
+    expect(layout.context.page).toBe('loaded');
     // Closed and opened again, by its button or the keys: its home.
     layout.togglePanel('context');
     layout.togglePanel('context');

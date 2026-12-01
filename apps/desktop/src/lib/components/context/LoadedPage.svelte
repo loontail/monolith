@@ -18,7 +18,6 @@
   import { Bot } from '$lib/components/ui/icons';
   import { baseName } from '$lib/context/format';
   import { groupMark, problemText, type Row } from '$lib/context/model';
-  import { loadedSummary } from '$lib/context/pages';
   import type { ContextReads } from '$lib/context/reads';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
@@ -73,12 +72,6 @@
   let problems = $derived(loaded.problems);
   let agents = $derived(loaded.agents);
   let plugins = $derived(loaded.plugins);
-  let summary = $derived(
-    loadedSummary(
-      { servers: servers.length, skills: skills.length, files: files?.length ?? 0, hooks: hooks.length },
-      t,
-    ),
-  );
 
   let opened = $derived(new Set(layout.context.open));
   function fold(group: string, open: boolean): void {
@@ -152,7 +145,7 @@
   {/if}
 {/snippet}
 
-<PageHead back={t('ctx.page.home')} {onback} title={t('ctx.page.loaded')} share={summary} />
+<PageHead back={t('ctx.page.home')} {onback} title={t('ctx.page.loaded')} />
 
 {#if starting}
   <div class="flex min-h-[26px] items-center gap-2 text-label" data-process>

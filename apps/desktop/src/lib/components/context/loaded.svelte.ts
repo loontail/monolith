@@ -1,7 +1,7 @@
 // What the pages of the Context panel share of what the chat loaded: its MCP servers, skills,
 // instruction files, hooks, agents and plugins as the Loaded page lists them, and whether each
-// group's sources told anything yet. The home counts them and gathers their problems, the pages of
-// the context's consumers list them with their tokens. Call while a component initializes.
+// group's sources told anything yet. The home names the servers of its list by size and gathers
+// their problems. Call while a component initializes.
 
 import type { ContextReport } from '$lib/chat/events';
 import {

@@ -1,12 +1,12 @@
-// The Context panel's home and Everything by size (review 4-1 item 1, variant A): the report's kinds
-// in three plain parts, the bar of the window, and everything that takes room as one list by size.
+// The Context panel's home (review 4-1 item 1, variant A): the report's kinds in three plain parts,
+// the bar of the window, and everything that takes room as one list by size.
 
 import { describe, expect, it } from 'vitest';
 import { contextReportOf, type ContextReport } from '$lib/chat/events';
 import { i18n } from '$lib/i18n/index.svelte';
 import type { Value } from '$lib/ipc/client';
 import type { ServerItem } from './model';
-import { groupOf, sizeRows, spaceBar, spaceOf } from './space';
+import { groupOf, sizeRows, spaceBar, spaceOf, tickAt } from './space';
 
 const t = i18n.t;
 
@@ -93,7 +93,6 @@ describe('the three parts', () => {
       left: 125_370,
       low: false,
       parts: { conversation: 21_900, builtIn: 14_900, added: 4_830 },
-      kept: 33_000,
     });
   });
 
@@ -117,10 +116,9 @@ describe('the three parts', () => {
       left: 40_000,
       low: true,
       parts: null,
-      kept: null,
     });
     const off = must(spaceOf(NO_TURN, { report: report({ autoCompactEnabled: false }), at: 5 }));
-    expect([off.compactAt, off.left, off.kept]).toEqual([null, 158_370, null]);
+    expect([off.compactAt, off.left]).toEqual([null, 158_370]);
     expect(spaceOf({ contextTokens: 1_200, contextWindow: null, contextAt: 1 }, null)).toMatchObject({
       window: null,
       left: null,
@@ -130,24 +128,30 @@ describe('the three parts', () => {
 });
 
 describe('the bar', () => {
-  it('the parts share what is used, in their proportions; the buffer at the end, the tick where it compacts', () => {
+  it('the parts share what is used, in their proportions; the tick where it compacts', () => {
     const bar = must(spaceBar(must(spaceOf(NO_TURN, { report: report(), at: 5 }))));
     expect(bar.parts.map((p) => [p.group, Math.round(p.percent * 100) / 100])).toEqual([
       ['conversation', 10.95],
       ['builtIn', 7.45],
       ['added', 2.42],
     ]);
-    expect([bar.kept, bar.mark]).toEqual([16.5, 83.5]);
+    expect(bar.mark).toBe(83.5);
+  });
+
+  it('the tick stands on a whole pixel, all of it on the track', () => {
+    expect(tickAt(83.5, 363, 2)).toBe(303);
+    expect(tickAt(83.3, 363, 2)).toBe(302);
+    expect([tickAt(0, 363, 2), tickAt(100, 363, 2), tickAt(99.9, 363, 2)]).toEqual([0, 361, 361]);
   });
 
   it('one part before a report; none without a window', () => {
     const space = must(spaceOf({ contextTokens: 50_000, contextWindow: 200_000, contextAt: 1 }, null));
-    expect(spaceBar(space)).toEqual({ parts: [{ group: 'used', percent: 25 }], kept: null, mark: null });
+    expect(spaceBar(space)).toEqual({ parts: [{ group: 'used', percent: 25 }], mark: null });
     expect(spaceBar({ ...space, window: null })).toBeNull();
   });
 });
 
-describe('Everything by size', () => {
+describe('the list by size', () => {
   const server = {
     key: 'server:issue-tracker',
     server: 'issue-tracker',
@@ -157,10 +161,11 @@ describe('Everything by size', () => {
 
   it('one list, the largest first: what each thing is, where it comes from, and what a press does', () => {
     const rows = sizeRows({ report: report(), conversation: 21_900, servers: [server as ServerItem] }, t);
+    // A row whose name says what it is has no note.
     expect(rows.map((r) => [r.group, r.name, r.note, r.value])).toEqual([
-      ['conversation', 'Conversation', 'Messages, answers, tool results', '21.9k'],
-      ['builtIn', 'Built-in tools', 'The CLI’s own, the same in every chat', '11.8k'],
-      ['builtIn', 'Built-in instructions', 'The CLI’s system prompt', '3.1k'],
+      ['conversation', 'Conversation', null, '21.9k'],
+      ['builtIn', 'Built-in tools', null, '11.8k'],
+      ['builtIn', 'Built-in instructions', null, '3.1k'],
       ['added', 'CLAUDE.md', 'Instruction file · project', '1.5k'],
       ['added', 'issue-tracker', 'Server · project · 2 tools', '1k'],
       ['added', '4 skills', 'release-notes, triage, pr-summary, changelog', '0.9k'],
@@ -170,8 +175,8 @@ describe('Everything by size', () => {
       ['added', 'explorer', 'Agent · plugin kit', '0.2k'],
     ]);
     const by = (key: string) => rows.find((r) => r.key === key);
-    expect(by('messages')).toMatchObject({ compact: true, action: null });
-    expect(by('skills')?.action).toEqual({ kind: 'page', page: 'usage:skills' });
+    expect(by('messages')?.action).toBeNull();
+    expect(by('skills')?.action).toEqual({ kind: 'reveal', item: 'group:skills' });
     expect(by('server:issue-tracker')?.action).toEqual({ kind: 'reveal', item: 'server:issue-tracker' });
     expect(by('file:C:\\src\\atlas\\CLAUDE.md')).toMatchObject({
       action: { kind: 'file', path: 'C:\\src\\atlas\\CLAUDE.md' },
@@ -207,12 +212,12 @@ describe('Everything by size', () => {
     expect(
       sizeRows({ report: bare, conversation: 900, servers: [] }, t).map((r) => [r.name, r.note, r.value]),
     ).toEqual([
-      ['Instruction files', 'Read for this chat', '2k'],
-      ['Server tools', 'Tools of your servers', '1.2k'],
-      ['Conversation', 'Messages, answers, tool results', '0.9k'],
+      ['Instruction files', null, '2k'],
+      ['Server tools', null, '1.2k'],
+      ['Conversation', null, '0.9k'],
       ['Agents', 'Their names and descriptions', '0.4k'],
       ['Server notes', 'What your servers tell the model', '0.3k'],
-      ['Something new', 'Counted by the CLI', '0.1k'],
+      ['Something new', null, '0.1k'],
     ]);
   });
 });

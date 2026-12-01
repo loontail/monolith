@@ -65,7 +65,7 @@ const SECTIONS = {
     ['ctx', 'Loaded', `${DONE},panel:context=loaded`],
     ['ctxm', 'An MCP server', `${DONE},panel:context=loaded`],
     ['ctxe', 'A failed server', `${DONE},panel:context=loaded`],
-    ['ctxu', 'Usage', `${DONE},panel:context=usage`],
+    ['ctxu', 'Usage', `${DONE},panel:context`],
     ['ctxl', 'Log', `${DONE},panel:context=log`],
   ],
   'Git tab': [

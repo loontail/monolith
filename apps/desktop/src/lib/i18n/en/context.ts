@@ -8,27 +8,18 @@ export const context = area(['ctx.'], {
 
   // The pages, and "‹" back to one.
   'ctx.page.home': 'Context',
-  'ctx.page.usage': 'Everything by size',
   'ctx.page.loaded': 'Loaded',
   'ctx.page.log': 'Log',
   'ctx.page.session': 'Session',
   'ctx.back': 'Back to {page}',
-  'ctx.page.ofWindow': '{share} of the window',
-  'ctx.page.tokens': 'tokens',
   'ctx.open': 'Open {name}',
 
-  // The home: how full the context is, in three plain parts. Plain words only: the CLI's own names
-  // for its kinds stay out of it.
+  // The home: how full the context is, and everything in it by size. Plain words only: the CLI's own
+  // names for its kinds stay out of it.
   'ctx.space.of': 'of {window} used',
   'ctx.space.usedPlain': 'used',
   'ctx.space.compactsHere': 'compacts here',
   'ctx.space.conversation': 'Conversation',
-  'ctx.space.conversationNote': 'shrinks when you compact',
-  'ctx.space.builtIn': 'Built in',
-  'ctx.space.builtInNote': 'the CLI’s own tools',
-  'ctx.space.added': 'Added by you',
-  'ctx.space.addedNote': 'files, servers, skills',
-  'ctx.space.everything': 'See everything by size',
   'ctx.space.left': '{left} left before it compacts on its own',
   'ctx.space.leftFull': '{left} left before the context is full',
   'ctx.space.compactsNext': 'It compacts with the next message',
@@ -38,7 +29,7 @@ export const context = area(['ctx.'], {
 
   // The home: what needs the user, a line each with its button.
   'ctx.needs.title': 'Needs you',
-  'ctx.needs.signIn': 'needs you to sign in',
+  'ctx.needs.signIn': 'server not signed in',
   'ctx.needs.stopped': 'server stopped',
   'ctx.needs.stoppedCode': 'server stopped, exit code {code}',
   'ctx.needs.hook': 'hook failed',
@@ -46,48 +37,22 @@ export const context = area(['ctx.'], {
   'ctx.needs.file': 'settings file could not be read',
   'ctx.show': 'Show',
 
-  // Everything by size.
-  'ctx.size.sub': '{used} of {window} · {left} left before it compacts',
-  'ctx.size.subFull': '{used} of {window} · {left} left',
-  'ctx.size.conversationNote': 'Messages, answers, tool results',
+  // The list by size.
   'ctx.size.tools': 'Built-in tools',
-  'ctx.size.toolsNote': 'The CLI’s own, the same in every chat',
   'ctx.size.prompt': 'Built-in instructions',
-  'ctx.size.promptNote': 'The CLI’s system prompt',
-  'ctx.size.otherNote': 'Counted by the CLI',
   'ctx.size.file': 'Instruction file · {where}',
   'ctx.size.files': 'Instruction files',
-  'ctx.size.filesNote': 'Read for this chat',
   'ctx.size.skillsNote': 'Their names and descriptions',
   'ctx.size.server': 'Server',
   'ctx.size.serverTools': 'Server tools',
-  'ctx.size.serverToolsNote': 'Tools of your servers',
   'ctx.size.serverNotes': 'Server notes',
   'ctx.size.serverNotesNote': 'What your servers tell the model',
   'ctx.size.agent': 'Agent',
   'ctx.size.agentsNote': 'Their names and descriptions',
-  'ctx.size.compact': 'Compact…',
-  'ctx.size.free': 'Free before it compacts',
-  'ctx.size.freePlain': 'Free',
-  'ctx.size.kept': 'Kept for compacting',
 
   // Counts.
-  'ctx.home.servers.one': '1 server',
-  'ctx.home.servers.many': '{count} servers',
   'ctx.home.skills.one': '1 skill',
   'ctx.home.skills.many': '{count} skills',
-  'ctx.home.files.one': '1 file',
-  'ctx.home.files.many': '{count} files',
-  'ctx.home.hooks.one': '1 hook',
-  'ctx.home.hooks.many': '{count} hooks',
-
-  // The Skills page.
-  'ctx.about.skills':
-    'What each skill’s entry in the list costs: its name and description. A skill’s full text comes into the conversation when it is used.',
-  'ctx.skills.listed': 'In the list',
-  'ctx.skills.unlisted': 'Not in the list',
-  'ctx.skills.count.one': '1 skill in the list',
-  'ctx.skills.count.many': '{count} skills in the list',
   'ctx.tools.count.one': '1 tool',
   'ctx.tools.count.many': '{count} tools',
 
@@ -144,10 +109,9 @@ export const context = area(['ctx.'], {
   'ctx.key.address': 'Address',
   'ctx.key.variables': 'Variables',
   'ctx.key.headers': 'Headers',
-  'ctx.key.version': 'Version',
   'ctx.key.from': 'From',
   'ctx.key.file': 'File',
-  'ctx.key.list': 'List',
+  'ctx.key.inContext': 'In context',
   'ctx.key.lastRun': 'Last run',
   'ctx.key.matches': 'Matches',
   'ctx.none': 'none',

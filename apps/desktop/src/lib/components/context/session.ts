@@ -60,11 +60,9 @@ export function sessionFacts(session: LiveSession, chat: SessionListItem, t: Tra
   rows.push({ key: 'mode', name: t('ctx.session.permissions'), value: modeName(view.mode, t) });
   const folder = session.init?.cwd ?? app.project(chat.session.projectId)?.path ?? null;
   if (folder) rows.push({ key: 'folder', name: t('ctx.session.folder'), value: folder });
-  rows.push({
-    key: 'extra',
-    name: t('ctx.session.extra'),
-    value: part.addDirs.length > 0 ? part.addDirs.map(baseName).join(', ') : t('ctx.none'),
-  });
+  // A chat without folders of its own has no line saying so.
+  if (part.addDirs.length > 0)
+    rows.push({ key: 'extra', name: t('ctx.session.extra'), value: part.addDirs.map(baseName).join(', ') });
   if (part.cliVersion) rows.push({ key: 'cli', name: t('ctx.program'), value: part.cliVersion });
   if (part.firstStart !== null) {
     const time = clock(part.firstStart);

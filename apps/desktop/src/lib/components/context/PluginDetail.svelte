@@ -1,8 +1,8 @@
 <script lang="ts">
-  // A plugin's detail: its state, why it failed, its version and
-  // where it comes from; Reload for a failed one while the chat's process runs (it reloads there),
-  // and the chat's own "Turn off here" where a choice
-  // can name it (`name@marketplace`; a plugin that only failed may be known by its name alone).
+  // A plugin's detail: its state, why it failed and where it comes from (its version stands in its
+  // row); Reload for a failed one while the chat's process runs (it reloads there), and the chat's
+  // own "Turn off here" where a choice can name it (`name@marketplace`; a plugin that only failed may
+  // be known by its name alone).
   import { Button } from '$lib/components/ui';
   import { pluginDetail, type PluginItem } from '$lib/context/model';
   import { i18n } from '$lib/i18n/index.svelte';

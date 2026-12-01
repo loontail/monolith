@@ -14,8 +14,8 @@ import type { MockSession, MockWorld } from './world';
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
-/** The breakdown `get_context_usage {detail:"summary"}` reports for `messages` tokens. */
-function breakdown(messages: number): Record<string, Value> {
+/** The breakdown `get_context_usage {detail:"summary"}` reports for `messages` tokens of a `window`. */
+function breakdown(messages: number, window = 200_000): Record<string, Value> {
   const fixed: [string, string, number][] = [
     ['system_prompt', 'System prompt', 3_100],
     ['system_tools', 'System tools', 11_800],
@@ -24,7 +24,6 @@ function breakdown(messages: number): Record<string, Value> {
     ['skills', 'Skills', 860],
     ['custom_agents', 'Custom agents', 420],
   ];
-  const window = 200_000;
   const buffer = 33_000;
   const used = fixed.reduce((n, [, , t]) => n + t, 0) + messages;
   return {
@@ -160,6 +159,7 @@ export const usage: MockArea = {
   flags: {
     'usage-high': "m1's context is at 92% of its window (Used turns amber)",
     'usage-near': "m1's context is 12k short of where it compacts (the Context panel's home turns amber)",
+    'usage-million': "m1's window is 1M, more than half of it used: it compacts near the bar's end",
     'usage-refuse': 'Claude Code answers the Context panel’s read of the context with an error',
     'usage-capped': 'm1 picked Max and its CLI applies High ("capped at")',
     'acc-limits-none': 'no plan windows were reported',
@@ -184,6 +184,8 @@ export const usage: MockArea = {
     }
     // The panel's read reports about what the turn counted: 155k, 12k before 167k.
     if (f.has('usage-near')) s.add('usageUpdated', { contextTokens: 155_300, model: 'claude-opus-5-5' }, 10);
+    if (f.has('usage-million'))
+      s.add('usageUpdated', { contextTokens: 556_900, model: 'claude-opus-5-5' }, 10);
     if (f.has('usage-capped')) {
       m1.options = { ...m1.options, effort: 'max' };
       s.add('settingsReported', { effort: 'high', ultracode: false }, 10);
@@ -287,9 +289,12 @@ export const usage: MockArea = {
             });
           }
           refused.delete(sessionId);
+          const window = world.flags.has('usage-million') && s.chat.id === 'm1' ? 1_000_000 : undefined;
           s.emit(
             'contextUsageReported',
-            world.flags.has('ref') ? refBreakdown() : breakdown(Math.max(1_200, contextOf(s) - 20_000)),
+            world.flags.has('ref')
+              ? refBreakdown()
+              : breakdown(Math.max(1_200, contextOf(s) - 20_000), window),
           );
           const capped = world.flags.has('usage-capped') && s.chat.id === 'm1';
           s.emit('settingsReported', {

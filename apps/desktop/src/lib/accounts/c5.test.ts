@@ -15,7 +15,6 @@ import RefusalNotice from '$lib/components/chat/dock/RefusalNotice.svelte';
 import ContextActions from '$lib/components/context/ContextActions.svelte';
 import ContextHome from '$lib/components/context/ContextHome.svelte';
 import type { LoadedView } from '$lib/components/context/loaded.svelte';
-import SizePage from '$lib/components/context/SizePage.svelte';
 import { ContextReads } from '$lib/context/reads';
 import type { SessionListItem, Value } from '$lib/ipc/client';
 import type { CommandError, ProfileView, SessionEvent } from '$lib/runtime/types';
@@ -118,7 +117,7 @@ describe('R1: refusals and limit notices offer no account', () => {
     }
   });
 
-  it('a limit, the Context panel’s pages and a creditsRequired notice in the chat offer no account', () => {
+  it('a limit, the Context panel’s home and a creditsRequired notice in the chat offer no account', () => {
     const session = new LiveSession('s1');
     const events = [
       ev('usageUpdated', { input: 10, output: 20, contextTokens: 1200 }),
@@ -134,18 +133,13 @@ describe('R1: refusals and limit notices offer no account', () => {
     ];
     session.timeline.apply(events.map(chatEvent).filter((e) => e !== null));
     session.timeline.flush();
-    const moves = { onopen: () => {}, onreveal: () => {}, onback: () => {} };
+    const moves = { onopen: () => {}, onreveal: () => {} };
     const home = show(ContextHome, { session, loaded: NOTHING_LOADED, reads, ...moves });
     expect(home).toContain('1.2k');
-    const sizes = show(SizePage, { session, loaded: NOTHING_LOADED, ...moves });
-    for (const usage of [home, sizes]) {
-      expect(usage).not.toMatch(ACCOUNT_ACTIONS);
-      expect(usage).not.toMatch(/data-usage-limits|Plan limits|plan usage/iu);
-    }
-    // Plan limits live at the account: the home's buttons open its pages, the size page's goes back,
-    // the header's compacts.
-    expect(buttons(home)).toEqual(['See everything by size', 'Loaded', 'Log', 'Session']);
-    expect(buttons(sizes)).toEqual(['Context']);
+    expect(home).not.toMatch(ACCOUNT_ACTIONS);
+    expect(home).not.toMatch(/data-usage-limits|Plan limits|plan usage/iu);
+    // Plan limits live at the account: the home's buttons open its pages, the header's compacts.
+    expect(buttons(home)).toEqual(['Loaded', 'Log', 'Session']);
     const header = show(ContextActions, {
       context: { projectId: 'p1', chat: { session: { id: session.id } }, session },
     });

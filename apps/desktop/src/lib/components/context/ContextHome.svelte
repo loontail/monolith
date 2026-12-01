@@ -1,10 +1,12 @@
 <script lang="ts">
   // The Context panel's home, read like a phone's storage: how much of the window is used ("41.7k of
-  // 200k used"), one bar of three plain parts with where it compacts, the parts with their tokens,
-  // and "See everything by size". Near the limit the figure and the bar turn amber and Compact now…
-  // stands under them. Then "Needs you": what failed or needs a sign-in, a line each with its action
-  // (Sign in, Restart, Show); none, no block. Loaded, Log and Session wait quietly at the bottom.
-  // What is not known yet says so in one calm line; every action waits for its click.
+  // 200k used"), one bar of three plain parts with where it compacts, then everything in it by size
+  // (`sizeRows`), the largest first, each row in the colour of its part of the bar. A file's row opens
+  // it in an editor tab, a server's and the skills' rows show them in Loaded. Near the limit the
+  // figure and the bar turn amber and Compact now… stands under them. Then "Needs you": what failed
+  // or needs a sign-in, a line each with its action (Sign in, Restart, Show); none, no block. Loaded,
+  // Log and Session wait quietly at the bottom. What is not known yet says so in one calm line; every
+  // action waits for its click.
   import {
     Button,
     EmptyState,
@@ -15,21 +17,22 @@
     Spinner,
     StateMark,
     StickyFoot,
+    Tip,
     type MarkState,
   } from '$lib/components/ui';
-  import { ChevronRight } from '$lib/components/ui/icons';
   import { CONNECTOR_SETTINGS_URL } from '$lib/extensions/model';
   import { baseName, share } from '$lib/context/format';
   import { needsProcess, serverButtons, type ServerItem } from '$lib/context/model';
   import type { ContextPage } from '$lib/context/pages';
   import type { ContextReads } from '$lib/context/reads';
-  import { spaceOf, type SpaceGroup } from '$lib/context/space';
+  import { sizeRows, spaceOf, type SizeRow } from '$lib/context/space';
   import { i18n } from '$lib/i18n/index.svelte';
   import { chatActions, links, sessions } from '$lib/stores';
   import { serverKey } from '$lib/stores/extensions.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import { compactWhy } from './compact';
   import type { LoadedView } from './loaded.svelte';
+  import { openContextFile } from './open';
   import SpaceBar from './SpaceBar.svelte';
   import Swatch from './Swatch.svelte';
 
@@ -38,16 +41,27 @@
     loaded: LoadedView;
     reads: ContextReads;
     onopen: (page: ContextPage) => void;
-    /** Opens a thing of Loaded (`server:<name>`, `hook:<id>`, `plugin:<id>`, `problem:<file>`). */
+    /**
+     * Shows a thing of Loaded (`server:<name>`, `hook:<id>`, `plugin:<id>`, `problem:<file>`) or a
+     * group of it (`group:skills`).
+     */
     onreveal: (item: string) => void;
   }
 
   let { session, loaded, reads, onopen, onreveal }: Props = $props();
   const t = i18n.t;
 
-  // ---- How full ----
+  // ---- How full, and of what ----
 
   let space = $derived(spaceOf(session.timeline.usage, session.timeline.contextReport));
+  let rows = $derived(
+    loaded.report && space?.parts
+      ? sizeRows(
+          { report: loaded.report, conversation: space.parts.conversation, servers: loaded.servers },
+          t,
+        )
+      : [],
+  );
   let reading = $derived(
     sessions.usage.viewing.has(session.id) || (session.running && session.state === 'starting'),
   );
@@ -55,16 +69,6 @@
   let compacting = $derived(session.parts.context.compacting);
   let why = $derived(compactWhy(session, t));
   const retry = () => void sessions.usage.viewReads(session.id, true);
-
-  const PARTS: readonly {
-    group: SpaceGroup;
-    name: Parameters<typeof t>[0];
-    note: Parameters<typeof t>[0];
-  }[] = [
-    { group: 'conversation', name: 'ctx.space.conversation', note: 'ctx.space.conversationNote' },
-    { group: 'builtIn', name: 'ctx.space.builtIn', note: 'ctx.space.builtInNote' },
-    { group: 'added', name: 'ctx.space.added', note: 'ctx.space.addedNote' },
-  ];
 
   /** What is left before it compacts on its own, or before the window is full. */
   let leftLine = $derived.by(() => {
@@ -74,6 +78,12 @@
     const left = share(space.left);
     return auto ? t('ctx.space.left', { left }) : t('ctx.space.leftFull', { left });
   });
+
+  function press(row: SizeRow): void {
+    const action = row.action;
+    if (action?.kind === 'file') void openContextFile(session, action.path);
+    else if (action?.kind === 'reveal') onreveal(action.item);
+  }
 
   // ---- Needs you ----
 
@@ -169,6 +179,13 @@
   ];
 </script>
 
+{#snippet content(row: SizeRow, low: boolean)}
+  <Swatch group={row.group} {low} />
+  <span class="min-w-0 truncate text-row" use:fullText>{row.name}</span>
+  <span class="min-w-0 flex-1 truncate text-label text-faint" use:fullText>{row.note}</span>
+  <span class="shrink-0 text-row text-muted tabular-nums">{row.value}</span>
+{/snippet}
+
 <div class="flex min-w-0 flex-col" data-group="space">
   {#if space}
     <p class="mt-1 flex min-w-0 items-baseline gap-[7px]" data-space-used>
@@ -199,16 +216,31 @@
         </Button>
       </div>
     {/if}
-    {#if space.parts}
-      {@const parts = space.parts}
-      <div class="mt-2 -mx-1.5 flex flex-col" data-space-parts>
-        {#each PARTS as row (row.group)}
-          <div class="flex h-[30px] min-w-0 items-center gap-[9px] px-1.5" data-space-part={row.group}>
-            <Swatch group={row.group} low={space.low} />
-            <span class="shrink-0 text-row">{t(row.name)}</span>
-            <span class="min-w-0 flex-1 truncate text-label text-faint" use:fullText>{t(row.note)}</span>
-            <span class="shrink-0 text-row text-muted tabular-nums">{share(parts[row.group])}</span>
-          </div>
+    {#if rows.length > 0}
+      {@const low = space.low}
+      <div class="mt-2 -mx-1.5 flex flex-col" data-group="sizes">
+        {#each rows as row (row.key)}
+          {#if row.action}
+            {@const action = row.action}
+            <Tip text={row.title ?? ''}>
+              {#snippet children({ props })}
+                <Pressable
+                  {...props}
+                  inset
+                  class="flex h-[30px] min-w-0 items-center gap-[9px] rounded-md px-1.5 text-left over:bg-hover"
+                  onclick={() => press(row)}
+                  data-size={row.key}
+                  data-reveals={action.kind === 'reveal' ? `size:${row.key}` : undefined}
+                >
+                  {@render content(row, low)}
+                </Pressable>
+              {/snippet}
+            </Tip>
+          {:else}
+            <div class="flex h-[30px] min-w-0 items-center gap-[9px] px-1.5" data-size={row.key}>
+              {@render content(row, low)}
+            </div>
+          {/if}
         {/each}
       </div>
     {:else if error}
@@ -232,16 +264,6 @@
     <EmptyState scale="row" text={t('ctx.notReported')} />
   {/if}
 
-  <Pressable
-    inset
-    class="mt-0.5 -mx-1.5 flex h-9 min-w-0 items-center gap-[9px] rounded-md px-1.5 text-left text-row over:bg-hover"
-    onclick={() => onopen('usage')}
-    data-opens="usage"
-  >
-    <span class="min-w-0 flex-1 truncate">{t('ctx.space.everything')}</span>
-    <ChevronRight size={14} class="shrink-0 text-faint" />
-  </Pressable>
-
   {#if problems.length > 0}
     <h3 class="mt-6 flex items-baseline text-row font-semibold" data-group="attention">
       {t('ctx.needs.title')}<span class="ml-2 font-normal text-muted tabular-nums">{problems.length}</span>
@@ -261,6 +283,7 @@
               why={server.locked ? t('ctx.org') : undefined}
               onclick={() => void signIn(server)}
               data-attention-sign-in
+              data-reveals={server.connector ? undefined : `needs:${server.key}`}
             >
               {t('ctx.signIn')}
             </Button>
@@ -278,7 +301,13 @@
             </Button>
           {:else}
             {@const item = p.item}
-            <Button size="sm" class="shrink-0" onclick={() => onreveal(item)} data-attention-show>
+            <Button
+              size="sm"
+              class="shrink-0"
+              onclick={() => onreveal(item)}
+              data-attention-show
+              data-reveals="needs:{item}"
+            >
               {t('ctx.show')}
             </Button>
           {/if}

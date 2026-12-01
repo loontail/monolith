@@ -1,15 +1,14 @@
 // How full the context is, in three plain parts, and everything in it by size: what the Context
-// panel's home and its "Everything by size" page show. The parts are sums of the kinds of the CLI's
-// context report: Conversation is its Messages; Built in its own tools and system prompt (and a kind
-// this panel does not know, which the CLI counts on its own); Added by you the instruction files,
-// the MCP servers' tools and notes, the skills and the agents. Pure; the words come from the
-// caller's `t`.
+// panel's home shows. The parts are sums of the kinds of the CLI's context report: Conversation is
+// its Messages; Built in its own tools and system prompt (and a kind this panel does not know, which
+// the CLI counts on its own); Added by you the instruction files, the MCP servers' tools and notes,
+// the skills and the agents. Pure; the words come from the caller's `t`.
 
 import type { ContextReport } from '$lib/chat/events';
 import type { UsageTotals } from '$lib/chat/timeline.svelte';
 import { baseName, share, type Translate } from './format';
 import { sourceWord, type ServerItem } from './model';
-import { counted, mcpByServer, type ContextPage } from './pages';
+import { counted, mcpByServer } from './pages';
 import { contextUse } from './usage';
 
 export type SpaceGroup = 'conversation' | 'builtIn' | 'added';
@@ -40,8 +39,6 @@ export interface Space {
   low: boolean;
   /** The parts' tokens; null before a context report. */
   parts: Readonly<Record<SpaceGroup, number>> | null;
-  /** What the CLI keeps free to compact in: the report's buffer, else the window past `compactAt`. */
-  kept: number | null;
 }
 
 /**
@@ -65,11 +62,6 @@ export function spaceOf(
     if (usage.contextAt !== null && usage.contextAt > report.at)
       parts.conversation = Math.max(0, use.used - parts.builtIn - parts.added);
   }
-  const buffer = r?.categories.find((c) => c.kind === 'buffer')?.tokens ?? null;
-  const kept =
-    compactAt === null
-      ? null
-      : (buffer ?? (use.window !== null ? Math.max(0, use.window - compactAt) : null));
   return {
     used: use.used,
     window: use.window,
@@ -77,7 +69,6 @@ export function spaceOf(
     left: of === null ? null : Math.max(0, of - use.used),
     low: use.low,
     parts,
-    kept,
   };
 }
 
@@ -90,9 +81,7 @@ export interface BarPart {
 export interface SpaceBar {
   /** The parts in order; one `used` part before a report told them. */
   parts: BarPart[];
-  /** What is kept for compacting, at the bar's end; null when it does not compact. */
-  kept: number | null;
-  /** Where it compacts; null when it does not. */
+  /** Where it compacts; what lies past it the CLI keeps for compacting. Null when it does not. */
   mark: number | null;
 }
 
@@ -115,28 +104,32 @@ export function spaceBar(space: Space): SpaceBar | null {
           .filter((group) => p[group] > 0)
           .map((group) => ({ group, percent: (used * p[group]) / sum }))
       : [{ group: 'used', percent: used }];
-  return {
-    parts,
-    kept: space.kept === null ? null : ofWindow(space.kept, window),
-    mark: space.compactAt === null ? null : ofWindow(space.compactAt, window),
-  };
+  return { parts, mark: space.compactAt === null ? null : ofWindow(space.compactAt, window) };
 }
 
-/** What a row of "Everything by size" does when pressed. */
-export type SizeAction =
-  { kind: 'page'; page: ContextPage } | { kind: 'file'; path: string } | { kind: 'reveal'; item: string };
+/**
+ * Where the tick of `mark` (0 to 100) stands on a track `width` px wide: on a whole pixel, and the
+ * whole tick (`tick` px wide) within the track.
+ */
+export function tickAt(mark: number, width: number, tick: number): number {
+  return Math.max(0, Math.min(width - tick, Math.round((width * mark) / 100)));
+}
 
-/** One row of "Everything by size": a thing that takes room in the context. */
+/**
+ * What a row of the list by size does when pressed: a file opens in an editor tab; `reveal` shows a
+ * thing of Loaded (`server:<name>`) or a group of it (`group:skills`).
+ */
+export type SizeAction = { kind: 'file'; path: string } | { kind: 'reveal'; item: string };
+
+/** One row of the list by size: a thing that takes room in the context. */
 export interface SizeRow {
   key: string;
   group: SpaceGroup;
   name: string;
-  /** What it is and where it comes from. */
-  note: string;
+  /** What it is and where it comes from, where its name does not say it. */
+  note: string | null;
   tokens: number;
   value: string;
-  /** The conversation: Compact… stands at its end. */
-  compact?: true;
   action: SizeAction | null;
   /** The whole of what the row names (a file's path). */
   title?: string;
@@ -172,10 +165,10 @@ function fileWhere(type: string, t: Translate): string {
 const serverName = (name: string): string => /^plugin:[^:]+:(.+)$/u.exec(name)?.[1] ?? name;
 
 /**
- * Everything that takes room in the context, the largest first: the conversation (Compact… at its
- * end), the CLI's own tools and instructions, each instruction file, the skills as one row (their
- * page behind it), each MCP server (its tools and notes together), each agent. A kind the report
- * counts without listing what it holds is one row of its own.
+ * Everything that takes room in the context, the largest first: the conversation, the CLI's own
+ * tools and instructions, each instruction file, the skills as one row (Loaded's Skills behind it),
+ * each MCP server (its tools and notes together), each agent. A kind the report counts without
+ * listing what it holds is one row of its own.
  */
 export function sizeRows(input: SizeInput, t: Translate): SizeRow[] {
   const { report } = input;
@@ -190,23 +183,22 @@ export function sizeRows(input: SizeInput, t: Translate): SizeRow[] {
     key: 'messages',
     group: 'conversation',
     name: t('ctx.space.conversation'),
-    note: t('ctx.size.conversationNote'),
+    note: null,
     tokens: input.conversation,
-    compact: true,
     action: null,
   });
-  const own: Readonly<Record<string, [Parameters<Translate>[0], Parameters<Translate>[0]]>> = {
-    system_tools: ['ctx.size.tools', 'ctx.size.toolsNote'],
-    system_prompt: ['ctx.size.prompt', 'ctx.size.promptNote'],
+  const own: Readonly<Record<string, Parameters<Translate>[0]>> = {
+    system_tools: 'ctx.size.tools',
+    system_prompt: 'ctx.size.prompt',
   };
   for (const c of report.categories) {
     if (c.kind !== 'used' || c.id === 'messages' || (c.id !== null && ADDED.has(c.id))) continue;
-    const words = c.id === null ? undefined : own[c.id];
+    const word = c.id === null ? undefined : own[c.id];
     add({
       key: `kind:${c.id ?? c.name}`,
       group: 'builtIn',
-      name: words ? t(words[0]) : c.name,
-      note: words ? t(words[1]) : t('ctx.size.otherNote'),
+      name: word ? t(word) : c.name,
+      note: null,
       tokens: c.tokens,
       action: null,
     });
@@ -228,7 +220,7 @@ export function sizeRows(input: SizeInput, t: Translate): SizeRow[] {
       key: 'kind:memory_files',
       group: 'added',
       name: t('ctx.size.files'),
-      note: t('ctx.size.filesNote'),
+      note: null,
       tokens: category('memory_files'),
       action: null,
     });
@@ -243,7 +235,7 @@ export function sizeRows(input: SizeInput, t: Translate): SizeRow[] {
       listed > 0 ? counted(listed, 'ctx.home.skills.one', 'ctx.home.skills.many', t) : t('ctx.group.skills'),
     note: skills.items.length > 0 ? skills.items.map((s) => s.name).join(', ') : t('ctx.size.skillsNote'),
     tokens: category('skills') || skills.tokens || skills.items.reduce((n, s) => n + s.tokens, 0),
-    action: { kind: 'page', page: 'usage:skills' },
+    action: { kind: 'reveal', item: 'group:skills' },
   });
 
   // The MCP servers: their tools in the context and their notes.
@@ -273,7 +265,7 @@ export function sizeRows(input: SizeInput, t: Translate): SizeRow[] {
       key: 'kind:mcp_tools',
       group: 'added',
       name: t('ctx.size.serverTools'),
-      note: t('ctx.size.serverToolsNote'),
+      note: null,
       tokens: category('mcp_tools'),
       action: null,
     });
