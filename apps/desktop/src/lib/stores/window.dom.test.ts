@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import SideBar from '$lib/components/shell/SideBar.svelte';
 import { $, cleanup, settle, show } from '$lib/components/ui/dom';
+import { useOs } from '$lib/platform';
 import { browser, layout, win } from '$lib/stores';
 import { WindowStore } from './window.svelte';
 
@@ -67,5 +68,31 @@ describe('the focus of the window', () => {
     await settle();
     expect(dim()).toBe(true);
     focus();
+  });
+});
+
+describe("the room of the system's buttons", () => {
+  afterEach(async () => {
+    useOs(null);
+    win.fullscreen = false;
+    await cleanup();
+  });
+
+  it('is at the left on macOS, but not in full screen, where the traffic lights are gone', async () => {
+    const store = new WindowStore();
+    expect(store.buttonsAtLeft).toBe(false);
+    useOs('macos');
+    expect(store.buttonsAtLeft).toBe(true);
+    store.fullscreen = true;
+    expect(store.buttonsAtLeft).toBe(false);
+    // The side bar's band leaves the room only while they are there, and has no brand on macOS.
+    show(SideBar, {});
+    await settle();
+    const band = $('[data-measure="title-left"]');
+    expect(band.className).toContain('pl-[96px]');
+    expect(document.querySelector('[data-brand]')).toBeNull();
+    win.fullscreen = true;
+    await settle();
+    expect(band.className).toContain('pl-[11px]');
   });
 });
