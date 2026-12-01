@@ -112,7 +112,7 @@ export class Blames {
     return known && known.state === state ? known : null;
   }
 
-  /** Forgets every read (another world of the dev mocks or of a test). */
+  /** Forgets every read (between tests: a page has one world, whose reads it keeps). */
   forget(): void {
     this.#reads.clear();
   }
