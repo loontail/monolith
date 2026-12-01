@@ -721,7 +721,7 @@ export const scenes = {
     same('a lit line in a faint row', await lit('[data-git-faint]').count(), 0);
   }),
   // The menus of the chips: Author with its counts, Date with the whole history, Branch found by
-  // typing (Solo), and ⋯.
+  // typing (Solo).
   'git-find-author': tab('', async (page) => {
     await findOpen(page);
     const menu = await chipMenu(page, 'author');
@@ -762,26 +762,20 @@ export const scenes = {
     same('the chip', await chipLabel(page, 'branch'), 'Branch: task/git-hunks');
     same('the marks of Solo among the refs', await page.locator('[data-ref-focus="solo"]').count(), 2);
   }),
-  'git-find-more': tab('', async (page) => {
+  // The field is plain text over the messages, hashes and authors: what once was a word of a filter
+  // (`author:kim`) is looked for as it is, and sets no chip.
+  'git-find-plain': tab('', async (page) => {
     await findOpen(page);
-    const menu = await chipMenu(page, 'more');
-    same('the words', await menu.locator('[data-find-word]').count(), 6);
-    await menu.locator('[data-find-merges]').getByRole('radio', { name: 'Without' }).click();
-    await pause(page, 400);
-    same('its chip', await chipLabel(page, 'merges'), 'Merges: Without');
-  }),
-  // A word of ⋯ goes into the field; typed words become chips, the toolbar's Find says Filtered.
-  'git-filter': tab('', async (page) => {
-    await findOpen(page);
-    const menu = await chipMenu(page, 'more');
-    await menu.locator('[data-find-word="author:"]').click();
-    await pause(page, 300);
-    same('in the field', await page.locator('input[data-find-text]').inputValue(), 'author:');
-    await page.keyboard.type('kim ');
-    await pause(page, 500);
-    same('taken as an author', await chipLabel(page, 'author'), 'Author: Kim');
-    same('the field', await page.locator('input[data-find-text]').inputValue(), '');
-    same('the tool', await tool(page, 'find').getAttribute('aria-label'), 'Find');
+    await page.keyboard.type('author:kim ');
+    await pause(page, 600);
+    same('in the field', await page.locator('input[data-find-text]').inputValue(), 'author:kim ');
+    same('no chip set', await page.locator('[data-find-chip][data-find-set]').count(), 0);
+    same('the chips', await page.locator('[data-find-chip]').evaluateAll((all) => all.map((c) => c.dataset.findChip)), [
+      'author',
+      'date',
+      'branch',
+    ]);
+    same('nothing has it', (await page.locator('[data-find-count]').textContent()).trim(), 'No matches');
     same('its count', await tool(page, 'find').locator('[data-git-tool-badge]').textContent(), '1');
   }),
   // The toolbar's Find keeps its name and its width while filters apply, pressed, their count at its
@@ -832,7 +826,7 @@ export const scenes = {
   // Only matches: only Kim's commits and the uncommitted changes; a run's click shows it, faint.
   'git-filter-hide': tab('', async (page) => {
     await findOpen(page);
-    await page.keyboard.type('author:kim ');
+    await chipPick(page, 'author', 'k.kim@work.example');
     await page.locator('[data-find-only]').click();
     await pause(page, 500);
     same('kept', await page.locator('[data-git-rows] [data-git-row]:not([data-git-faint])').count(), 5);
@@ -841,28 +835,6 @@ export const scenes = {
     await page.locator('[data-git-gap]').first().click();
     await pause(page, 400);
     same('runs left', await page.locator('[data-git-gap]').count(), 3);
-  }),
-  // The look into the changes, held while it runs; then what it found, with its lines.
-  'git-find-changes': tab('git-search-slow', async (page) => {
-    await settled(page);
-    await row(page, 0).click();
-    await press(page, 'Control+Shift+KeyF');
-    await page.keyboard.type('clamp(');
-    await press(page, 'Enter');
-    await page.locator('[data-find-changes-stop]').waitFor();
-    await pause(page, 900);
-  }),
-  'git-find-changes-done': tab('', async (page) => {
-    await settled(page);
-    await row(page, 0).click();
-    await press(page, 'Control+Shift+KeyF');
-    await page.keyboard.type('clamp(');
-    await press(page, 'Enter');
-    await page.locator('[data-find-changes-done]').waitFor({ timeout: 10_000 });
-    await page.locator('[data-find-hits-open]').click();
-    await page.locator('[data-find-hits]').waitFor();
-    await pause(page, 300);
-    same('found', await page.locator('[data-find-hit]').count(), 1);
   }),
   // What opens Find with a condition: a commit's menu, its author's row, the refs' filter.
   'git-find-menu': tab('', async (page) => {

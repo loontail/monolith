@@ -70,7 +70,7 @@
   }
 
   function setRange(side: 'from' | 'to', text: string) {
-    const at = text === '' ? null : dayIn(text, Date.now());
+    const at = text === '' ? null : dayIn(text);
     const range = when.kind === 'range' ? when : { kind: 'range' as const, from: null, to: null };
     const next = { ...range, [side]: at };
     find.set({ when: next.from === null && next.to === null ? { kind: 'any' } : next });

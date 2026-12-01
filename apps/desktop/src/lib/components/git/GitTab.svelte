@@ -2,8 +2,8 @@
   // "Git: <project>": the toolbar, the refs, the graph and the commit
   // column of one checkout, or why there is none. It opens at once, whatever is known, and never hides
   // itself. The edges of the refs and of the commit column move; the toolbar's parts follow them.
-  // Find stands on top of the graph (Ctrl+F; Ctrl+Shift+F in the changes; F3 to the next commit it
-  // keeps), and filters it whether it shows or a file stands in its place.
+  // Find stands on top of the graph (Ctrl+F; F3 to the next commit it keeps), and filters it whether
+  // it shows or a file stands in its place.
   import { tick, untrack } from 'svelte';
   import { ResizeHandle } from '$lib/components/ui';
   import { git } from '$lib/git';
@@ -120,11 +120,10 @@
     all[here < 0 ? 0 : (here + step + all.length) % all.length]?.focus();
   }
 
-  /** Find opens, its text field with the focus; `changes`: the text is looked for in the changes. */
-  function find(changes: boolean) {
+  /** Find opens, its text field with the focus. */
+  function find() {
     if (!repo) return;
     repo.centre = null;
-    if (changes) repo.find.set({ changes: true });
     repo.find.open();
   }
 
@@ -136,7 +135,7 @@
     else if (event.key === 'F5' && plain) {
       void repo.refresh(true);
       void git.rescan(projectId);
-    } else if (ctrl && event.code === 'KeyF') find(event.shiftKey);
+    } else if (ctrl && !event.shiftKey && event.code === 'KeyF') find();
     else if (event.key === 'F3' && !event.ctrlKey && !event.altKey && !event.metaKey)
       repo.find.step(event.shiftKey ? -1 : 1);
     else if (inField(event)) return;

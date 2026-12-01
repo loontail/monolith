@@ -60,8 +60,6 @@ export type GitApi = Pick<
   | 'gitRefs'
   | 'gitGraph'
   | 'gitFilter'
-  | 'gitSearchChanges'
-  | 'gitSearchStop'
   | 'gitCommitView'
   | 'gitRangeView'
   | 'gitDiff'
@@ -173,11 +171,6 @@ export type {
   BlameView,
   BlobSide,
   ChangeGroup,
-  ChangeHit,
-  ChangeLine,
-  ChangesChunk,
-  ChangesEnd,
-  ChangesQuery,
   ConflictKind,
   ConflictSide,
   DayRange,
@@ -194,7 +187,6 @@ export type {
   HostKind,
   IgnoreWhat,
   Located,
-  MergesFilter,
   NewRemote,
   OpAnswer,
   OpNote,

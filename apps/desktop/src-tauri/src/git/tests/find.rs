@@ -1,8 +1,8 @@
-//! The filter of the graph and the look into what commits changed, as the commands run them.
+//! The filter of the graph, as the command runs it.
 
 use super::*;
 use crate::git::find;
-use crate::git::views::{ChangesChunk, ChangesQuery, DayRange, FilterEnd, GraphFilter, MergesFilter, TextIn};
+use crate::git::views::{DayRange, FilterEnd, GraphFilter, TextIn};
 
 /// The commits from `tips` whose message, id or author holds `text`, through the command's read.
 pub(super) fn texts(o: &Opened, tips: &[String], text: &str) -> Result<Vec<String>, CommandError> {
@@ -24,7 +24,6 @@ pub(super) fn any() -> GraphFilter {
         authors: Vec::new(),
         since: None,
         until: None,
-        merges: MergesFilter::All,
     }
 }
 
@@ -61,7 +60,6 @@ fn a_filter_keeps_commits_and_counts_their_authors_and_days() {
     assert_eq!(ids(GraphFilter { text: second[..8].into(), ..any() }), [second.as_str()]);
     let until = Some(monolith_core::Timestamp(1_700_000_200_000));
     assert_eq!(ids(GraphFilter { until, ..any() }), [second.as_str()]);
-    assert!(ids(GraphFilter { merges: MergesFilter::Only, ..any() }).is_empty());
     let (sent, end) = filtered(&o, &tips, &any()).unwrap();
     assert_eq!((sent.len(), end.matched, end.authors.len()), (0, 2, 2), "keeping all, only the counts are sent");
 
@@ -71,40 +69,4 @@ fn a_filter_keeps_commits_and_counts_their_authors_and_days() {
     for bad in ["HEAD", "--all", "0123"] {
         assert!(filtered(&o, &[bad.to_string()], &any()).is_err(), "{bad:?}");
     }
-}
-
-#[test]
-fn changes_are_looked_into_until_stop() {
-    let Some(f) = fixture() else { return };
-    let id = f.root_id();
-    f.write("src/size.rs", "let cols = cols.clamp(1, MAX);\n");
-    let found = f.commit(&f.repo, "Clamp the columns");
-    let o = f.open(&id).unwrap();
-    let tips = vec![found.clone()];
-    let query = ChangesQuery { text: "clamp(".into(), case: false, regex: false };
-    let mut chunks: Vec<ChangesChunk> = Vec::new();
-    let end = find::changes(&o, &tips, &any(), &query, &mut |chunk| {
-        chunks.push(chunk);
-        true
-    })
-    .unwrap();
-    assert_eq!((end.found, end.done, end.total, end.stopped), (1, 2, 2, false));
-    let hits: Vec<_> = chunks.iter().flat_map(|c| &c.hits).collect();
-    assert_eq!(hits.len(), 1);
-    assert_eq!((hits[0].id.as_str(), hits[0].lines[0].path.as_str()), (found.as_str(), "src/size.rs"));
-    assert_eq!(chunks[0].total, 2, "how many there are, before the first batch");
-
-    // Stop ends it with what it found so far.
-    f.runs.hold_command(Some("--no-walk=unsorted"));
-    let before = f.runs.held();
-    std::thread::scope(|s| {
-        let running = s.spawn(|| find::changes(&o, &tips, &any(), &query, &mut |_| true));
-        while f.runs.held() == before {
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        find::stop_changes(&o);
-        let end = running.join().unwrap().unwrap();
-        assert!(end.stopped && end.found == 0);
-    });
-    f.runs.hold_command(None);
 }

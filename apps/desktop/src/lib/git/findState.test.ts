@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Channel } from '@tauri-apps/api/core';
-import type { ChangesChunk, GitApi } from './api';
+import type { GitApi } from './api';
 import { fakeGitApi, ok } from './fake';
 import { NO_CONDITIONS } from './find';
 import { FindState, WAIT_MS } from './find.svelte';
@@ -82,39 +82,6 @@ describe('Find of a checkout', () => {
     ]);
   });
 
-  it('looks into the changes on demand, lights what it finds, and stops', async () => {
-    const asked: { send?: (c: ChangesChunk) => void; end?: () => void } = {};
-    const gitSearchStop = vi.fn(async () => ok(null));
-    const { find } = findWith({
-      gitSearchChanges: (_repo, _tips, filter, query, ch) => {
-        expect([filter.text, query.text]).toEqual(['', 'clamp(']);
-        asked.send = (c) => ch.onmessage(c);
-        return new Promise((resolve) => {
-          asked.end = () =>
-            resolve({ status: 'ok', data: { done: 4, total: 9, found: 1, more: false, stopped: true } });
-        });
-      },
-      gitSearchStop,
-    });
-    find.set({ text: 'clamp(', changes: true });
-    expect(find.lit).toBeNull();
-    const running = find.searchChanges();
-    expect(find.search?.running).toBe(true);
-    expect(find.lit?.size).toBe(0);
-    const { send, end } = asked;
-    if (!send || !end) throw new Error('the look was not asked for');
-    send({ done: 4, total: 9, hits: [{ id: 'h1', lines: [], more: 0 }] });
-    expect([...(find.lit ?? [])]).toEqual(['h1']);
-    find.stopChanges();
-    expect(gitSearchStop).toHaveBeenCalledWith('atlas');
-    end();
-    await running;
-    expect(find.search).toMatchObject({ running: false, stopped: true, done: 4 });
-    // Other conditions: what it found is not theirs.
-    find.set({ merges: 'only' });
-    expect(find.search).toBeNull();
-  });
-
   it('shows while anything filters; Clear keeps it open, × closes it with all it filters by', () => {
     const { find } = findWith({});
     // Something that filters, Solo too, shows it without its being opened.
@@ -127,7 +94,7 @@ describe('Find of a checkout', () => {
     expect([find.conditions, find.focus, find.shown]).toEqual([NO_CONDITIONS, null, false]);
     // Opened, Clear leaves it open; × closes it and every condition goes.
     find.open(false);
-    find.set({ text: 'resize', cased: true, merges: 'only' });
+    find.set({ text: 'resize', cased: true });
     find.focus = { mode: 'solo', names: ['local main'] };
     find.clear();
     expect([find.conditions, find.focus, find.shown]).toEqual([NO_CONDITIONS, null, true]);
