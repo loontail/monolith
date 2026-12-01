@@ -47,7 +47,7 @@ export const chat = area(
     'user.fromSession': 'From another session',
     'user.fromChannel': 'From a channel',
 
-    // What a call does and did: one table for the transcript, the live line and the Agents panel.
+    // What a call does and did: one table for the transcript, its lines of work and the Agents panel.
     'tool.read.running': 'Reading',
     'tool.read.done': 'Read',
     'tool.edit.running': 'Editing',

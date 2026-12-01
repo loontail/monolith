@@ -163,7 +163,7 @@ export class LiveSession {
     return this.parts.cards.open;
   }
 
-  /** The CLI retries an API call (attempt, of how many): shown on the live line. */
+  /** The CLI retries an API call (attempt, of how many): shown on the running turn's line of work. */
   get retrying(): SessionActivity['retrying'] {
     return this.parts.activity.retrying;
   }

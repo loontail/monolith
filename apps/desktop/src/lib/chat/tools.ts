@@ -1,6 +1,6 @@
-// How a tool call reads: one table of verbs for the transcript,
-// the live line and the Agents panel, what each call acted on ("Read lib.rs", "Ran cargo test",
-// "Looked for **/*.rs") and what its result says in a word ("in 3 files"). Everything is text.
+// How a tool call reads: one table of verbs for the transcript's steps, a turn's line of work and
+// the Agents panel, what each call acted on ("Read lib.rs", "Ran cargo test", "Looked for
+// **/*.rs") and what its result says in a word ("in 3 files"). Everything is text.
 
 import { diffCounts, editDiffs, type DiffCounts, type EditDiff } from '$lib/cards/diff';
 import { skillChip } from '$lib/extensions/chips';
