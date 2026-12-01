@@ -1,5 +1,6 @@
 // Menus: a menu that picks only picks.
 
+import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { $, all, cleanup, click, focused, press, settle, show, trusted } from './dom';
 import Menus from './fixtures/Menus.svelte';
@@ -285,7 +286,8 @@ describe('a menu of actions', () => {
     await settle();
     expect(all('[role="menu"]')).toHaveLength(1);
     move();
-    await settle();
+    // At once, not after a wait that a busy machine stretches past the delay.
+    flushSync();
     expect(all('[role="menu"]')).toHaveLength(1);
     await new Promise((done) => setTimeout(done, SUB_OPEN_DELAY + 40));
     await settle();
