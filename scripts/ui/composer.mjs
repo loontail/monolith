@@ -26,14 +26,15 @@ import { checkComposer } from './sizes.mjs';
 /** Send and Stop are round: the radius is capped at half the height and the pixel of tolerance. */
 const SEND = { send: { w: 32, h: 32, radius: 17 } };
 /**
- * New chat (24.2 A): one card as wide as a chat's composer in the page's optical centre, 190 high
- * while empty: its head (the project's name and the branch's plate, the account across) over a line,
- * the task, and at its foot the row of plates and Send (a hidden chat's composer is on the page too).
+ * New chat (24.2 A): one card as wide as a chat's composer in the page's optical centre, 146 high
+ * while empty: the task, and at its foot the row of plates and Send (a hidden chat's composer is on
+ * the page too). The header says where it starts, "New chat in" the project and the branch's plate,
+ * and the account at its right.
  */
 const IN_NEW = '[data-new-chat]';
 const NEW = {
-  'the New chat field': { at: `${IN_NEW} [data-measure="composer-field"]`, w: 700, h: 190, radius: 14 },
-  'the New chat composer': { at: `${IN_NEW} [data-measure="composer"]`, w: 700, h: 190 },
+  'the New chat field': { at: `${IN_NEW} [data-measure="composer-field"]`, w: 700, h: 146, radius: 14 },
+  'the New chat composer': { at: `${IN_NEW} [data-measure="composer"]`, w: 700, h: 146 },
   'the New chat Send': { at: `${IN_NEW} [data-send]`, w: 32, h: 32, radius: 17 },
   'start-plate': { h: 26, text: true },
   'the model plate': { at: `${IN_NEW} [data-chip="model"]`, w: 146.8, h: 28, radius: 8, text: true },
@@ -675,9 +676,9 @@ export const scenes = {
     await pause(page, 700);
     same('beside the chat', await shown(), 'agents');
   }),
-  // A common window with Files beside: the card's head keeps the project's name, the plate's and the
-  // account's words; its foot leaves the keys out and the model plate its level. Wider, they come
-  // back.
+  // A common window with Files beside: the header keeps the project's and the plate's names, the
+  // account gives way to its mark first; the card's foot leaves the keys out and the model plate its
+  // level. Wider, they come back.
   'new-1120': checked('new-1120', NEW_CHAT, async (page, { resize, shot }) => {
     await resize(1120, 760);
     await page.locator('[data-files-panel]').waitFor();
@@ -692,7 +693,7 @@ export const scenes = {
     const keys = () => page.locator('[data-new-chat] [data-new-chat-keys]').isVisible();
     const model = () => page.locator('[data-new-chat] [data-chip="model"]').textContent();
     same('the names', await names(), ['atlas', 'main']);
-    same('the account', await words(), 1);
+    same('the account', await words(), 0);
     same('the keys', await keys(), false);
     same('the model plate', plateWords(await model()), 'Opus 5.5');
     await shot('new-1120-narrow');
@@ -703,9 +704,9 @@ export const scenes = {
     same('wide, the keys', await keys(), true);
     same('wide, the model plate', plateWords(await model()), 'Opus 5.5 · Medium');
   }),
-  // The least room Files leaves the card (the panel at its widest beside the narrowest window that
-  // has it beside): the account gives way to its mark first, the project and the plate keep the first
-  // characters of their names, and nothing goes past the head's end.
+  // The least room Files leaves New chat (the panel at its widest beside the narrowest window that has
+  // it beside): the account gives way to its mark first, the project and the plate keep the first
+  // characters of their names, and nothing goes past the header's end.
   'new-tight': checked('new-tight', NEW_CHAT, async (page, { resize }) => {
     await resize(1100, 700);
     await page.locator('[data-files-panel]').waitFor();
@@ -722,9 +723,9 @@ export const scenes = {
     same('the names keep their first characters', kept, [true, true]);
     same('the account', await page.locator('[data-new-chat] [data-account-words]').count(), 0);
     same(
-      'within the head',
+      'within the header',
       await page
-        .locator('[data-new-chat] [data-composer-head]')
+        .locator('[data-new-chat] [data-header]')
         .evaluate((el) => el.scrollWidth <= el.clientWidth),
       true,
     );
@@ -817,7 +818,7 @@ export const scenes = {
     await page.keyboard.press('End');
     await pause(page, 400);
     const card = await page.locator(`${IN_NEW} [data-composer-card]`).boundingBox();
-    same('the card grew', (card?.height ?? 0) > 190, true);
+    same('the card grew', (card?.height ?? 0) > 146, true);
     same('Send', await page.locator(`${IN_NEW} [data-send]`).isEnabled(), true);
     same('nothing was sent', await page.locator(IN_NEW).count(), 1);
   }),

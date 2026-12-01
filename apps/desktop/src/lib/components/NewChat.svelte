@@ -1,16 +1,16 @@
 <script lang="ts">
-  // New chat: a chat before its first message. Its header has its name and the panels'
+  // New chat: a chat before its first message. Its header says where it starts and under which
+  // account ("New chat in" the project, named: the side bar's switcher changes it, and the branch or
+  // worktree, picked here; the account at the right, where a chat has its own) and has the panels'
   // buttons; the page one group in its optical centre over the field of signs (home/GlyphField): the
   // heading, what is missing before a chat can start and a notice when the last Send did not start
-  // one, then the composer as one card as wide as a chat's. The card's head says where the chat
-  // starts (the project, named: the side bar's switcher changes it / the branch or worktree, picked
-  // here) and under which account; under it the task, and at its foot Attach, the model with its
-  // effort, permission and Ultracode, the `@` and `/` keys and Send. The project's Files stands
-  // beside it from the start (Changes on its button), so a file
-  // opens before anything is written, in a tab of the project's set; nothing starts a chat but Send,
-  // which starts it and sends its first message, text, files or both, as the result of that one
-  // click (hard constraint 4); the chat's composer then comes down from the card's place
-  // (home/arrival.ts). The draft lives in its store and is there again when the tab comes back.
+  // one, then the composer as one card as wide as a chat's: the task, and at its foot Attach, the
+  // model with its effort, permission and Ultracode, the `@` and `/` keys and Send. The project's
+  // Files stands beside it from the start (Changes on its button), so a file opens before anything
+  // is written, in a tab of the project's set; nothing starts a chat but Send, which starts it and
+  // sends its first message, text, files or both, as the result of that one click (hard constraint
+  // 4); the chat's composer then comes down from the card's place (home/arrival.ts). The draft lives
+  // in its store and is there again when the tab comes back.
   //
   // The account: the draft's pick in this project, else what the
   // project was used with, else the latest chats'. A pick ends with its project, so another project
@@ -75,11 +75,11 @@
   $effect(() => void worktrees.ensure());
   let projectWorktrees = $derived(worktrees.of(projectId));
   let worktree = $derived(worktrees.get(home.worktreeFor(projectId)) ?? null);
-  /** Git found no repository in the project's folder (its menu read it): no worktree can be made. */
+  /** Git found no repository in the project's folder: no worktree can be made. */
   let noRepository = $derived(projectId ? git.project(projectId).folder?.state === 'none' : false);
 
-  // The branch of the project's folder, for the card's head: its repository is watched while New
-  // chat shows (reads only). What the reads change is no reason to read again.
+  // The branch of the project's folder, for the header: its repository is watched while New chat
+  // shows (reads only). What the reads change is no reason to read again.
   let usable = $derived(project !== null && !project.missing);
   $effect(() => {
     const id = projectId;
@@ -307,11 +307,7 @@
   {@const look = projectMeta.look(shown)}
   <Tip text={nameCut.value ? shown.name : ''}>
     {#snippet children({ props })}
-      <span
-        {...props}
-        class="flex min-w-0 items-center gap-[7px] px-2 font-medium text-fg"
-        data-new-chat-project
-      >
+      <span {...props} class="flex min-w-0 items-center gap-[7px] font-medium text-fg" data-new-chat-project>
         <ProjectMark
           glyph={look.glyph}
           letters={look.letters}
@@ -355,33 +351,29 @@
   />
 {/snippet}
 
-<!-- The card's head: the project / where in it at the left, the account across at the right. -->
-{#snippet where()}
-  {#if project}
-    <span class="flex min-w-0 items-center">
-      {@render named(project)}
-      {#if places}
-        <span class="mx-px shrink-0 text-faint" aria-hidden="true">/</span>
-        {@render place(project)}
-      {/if}
-    </span>
-  {/if}
-  <!-- The room the head has to spare: the account's words, which give way first, measure it. -->
-  <span class="min-w-0 flex-1" data-head-room></span>
-  {#if account}
-    <DraftAccountChip value={account} onpick={(id) => home.pickAccount(id, projectId)} />
-  {/if}
-{/snippet}
-
 <section
   bind:this={page}
   class="@container/chat flex h-full min-h-0 min-w-0 flex-col surface-ground"
   aria-labelledby="new-chat-title"
   data-new-chat
 >
-  <!-- The project's panels have nothing to show before there is a project. -->
+  <!-- "New chat in" the project and where in it, the account at the right, where a chat has its own.
+       The project's panels have nothing to show before there is a project. -->
   <HeaderBar panels={project !== null}>
     <span class="shrink-0 font-semibold">{t('shell.tab.new')}</span>
+    {#if project}
+      <span class="shrink-0 text-faint">{t('home.in')}</span>
+      <!-- The name and the plate give way down to their first characters. -->
+      <span class="flex min-w-0 items-center gap-0.5">
+        {@render named(project)}
+        {#if places}{@render place(project)}{/if}
+      </span>
+    {/if}
+    {#snippet end()}
+      {#if account}
+        <DraftAccountChip value={account} onpick={(id) => home.pickAccount(id, projectId)} />
+      {/if}
+    {/snippet}
   </HeaderBar>
 
   <!-- The page over the field of signs, which follows the pointer anywhere on it. -->
@@ -454,7 +446,7 @@
               onRemoveFile={(id) => home.removeAttachment(id)}
               onProblem={(text) => (problem = { text })}
               onSend={start}
-              head={where}
+              card
             >
               {#snippet chips()}
                 <ModelMenu

@@ -11,7 +11,8 @@ export const home = area(['home.'], {
   // At the foot of the card, before Send: "@ file  / command", the keys as code.
   'home.keys.file': 'file',
   'home.keys.command': 'command',
-  // The card's head: where in the project the chat starts.
+  // The header: "New chat in" the project and where in it.
+  'home.in': 'in',
   'home.start': 'Start {project} in',
   'home.start.chip': 'Starts in: {place}',
   'home.start.folder': 'The project folder',
