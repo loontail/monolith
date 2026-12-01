@@ -6,7 +6,7 @@ import { contextReportOf, type ContextReport } from '$lib/chat/events';
 import { i18n } from '$lib/i18n/index.svelte';
 import type { Value } from '$lib/ipc/client';
 import type { ServerItem } from './model';
-import { groupOf, sizeRows, spaceBar, spaceOf } from './space';
+import { groupOf, sizeRows, spaceBar, spaceOf, tickAt } from './space';
 
 const t = i18n.t;
 
@@ -93,7 +93,6 @@ describe('the three parts', () => {
       left: 125_370,
       low: false,
       parts: { conversation: 21_900, builtIn: 14_900, added: 4_830 },
-      kept: 33_000,
     });
   });
 
@@ -117,10 +116,9 @@ describe('the three parts', () => {
       left: 40_000,
       low: true,
       parts: null,
-      kept: null,
     });
     const off = must(spaceOf(NO_TURN, { report: report({ autoCompactEnabled: false }), at: 5 }));
-    expect([off.compactAt, off.left, off.kept]).toEqual([null, 158_370, null]);
+    expect([off.compactAt, off.left]).toEqual([null, 158_370]);
     expect(spaceOf({ contextTokens: 1_200, contextWindow: null, contextAt: 1 }, null)).toMatchObject({
       window: null,
       left: null,
@@ -130,19 +128,25 @@ describe('the three parts', () => {
 });
 
 describe('the bar', () => {
-  it('the parts share what is used, in their proportions; the buffer at the end, the tick where it compacts', () => {
+  it('the parts share what is used, in their proportions; the tick where it compacts', () => {
     const bar = must(spaceBar(must(spaceOf(NO_TURN, { report: report(), at: 5 }))));
     expect(bar.parts.map((p) => [p.group, Math.round(p.percent * 100) / 100])).toEqual([
       ['conversation', 10.95],
       ['builtIn', 7.45],
       ['added', 2.42],
     ]);
-    expect([bar.kept, bar.mark]).toEqual([16.5, 83.5]);
+    expect(bar.mark).toBe(83.5);
+  });
+
+  it('the tick stands on a whole pixel, all of it on the track', () => {
+    expect(tickAt(83.5, 363, 2)).toBe(303);
+    expect(tickAt(83.3, 363, 2)).toBe(302);
+    expect([tickAt(0, 363, 2), tickAt(100, 363, 2), tickAt(99.9, 363, 2)]).toEqual([0, 361, 361]);
   });
 
   it('one part before a report; none without a window', () => {
     const space = must(spaceOf({ contextTokens: 50_000, contextWindow: 200_000, contextAt: 1 }, null));
-    expect(spaceBar(space)).toEqual({ parts: [{ group: 'used', percent: 25 }], kept: null, mark: null });
+    expect(spaceBar(space)).toEqual({ parts: [{ group: 'used', percent: 25 }], mark: null });
     expect(spaceBar({ ...space, window: null })).toBeNull();
   });
 });

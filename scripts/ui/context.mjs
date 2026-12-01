@@ -27,9 +27,14 @@ const DETAIL = {
     h: 26,
   },
 };
-/** The home: the header's Compact now, a row of the list by size, the foot's buttons. */
+/**
+ * The home: the header's Compact now, the bar and its mark where it compacts (as high as the bar),
+ * a row of the list by size, the foot's buttons.
+ */
 const USAGE = {
   'Compact now': { at: '[data-compact-now]', h: 26 },
+  'the bar': { at: '[data-panel="context"] [data-space-bar] [role="meter"]', h: 10, radius: 5 },
+  'the mark where it compacts': { at: '[data-panel="context"] [data-space-tick]', w: 2, h: 10 },
   'a row of the list': { at: '[data-panel="context"] [data-size]', h: 30, pad: '0px 6px' },
   'a button of the foot': { at: '[data-panel="context"] [data-opens]', h: 26 },
 };

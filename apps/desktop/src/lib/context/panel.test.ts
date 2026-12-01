@@ -360,6 +360,10 @@ describe('the home (review 4-1 item 1)', () => {
     expect(html).not.toContain('text-attention');
     expect(html).not.toContain('data-space-compact');
     expect(html).toContain('aria-valuetext="42k of 200k, compacts at 167k"');
+    // Where it compacts: the tick and what is kept past it start at one place, its name ends there.
+    expect(html).toMatch(/<i class="kept[^>]*style="left: 83\.5%;"/u);
+    expect(html).toMatch(/<i class="tick[^>]*style="left: 83\.5%; width: 2px;"/u);
+    expect(html).toMatch(/<span[^>]*data-space-mark[^>]*style="width: calc\(83\.5% \+ 2px\);"/u);
     // The CLI's own names for its kinds stay out of it.
     expect(text).not.toMatch(/System tools|System prompt|Messages \d|Memory files|Claude Code/u);
   });

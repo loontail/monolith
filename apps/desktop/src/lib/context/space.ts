@@ -39,8 +39,6 @@ export interface Space {
   low: boolean;
   /** The parts' tokens; null before a context report. */
   parts: Readonly<Record<SpaceGroup, number>> | null;
-  /** What the CLI keeps free to compact in: the report's buffer, else the window past `compactAt`. */
-  kept: number | null;
 }
 
 /**
@@ -64,11 +62,6 @@ export function spaceOf(
     if (usage.contextAt !== null && usage.contextAt > report.at)
       parts.conversation = Math.max(0, use.used - parts.builtIn - parts.added);
   }
-  const buffer = r?.categories.find((c) => c.kind === 'buffer')?.tokens ?? null;
-  const kept =
-    compactAt === null
-      ? null
-      : (buffer ?? (use.window !== null ? Math.max(0, use.window - compactAt) : null));
   return {
     used: use.used,
     window: use.window,
@@ -76,7 +69,6 @@ export function spaceOf(
     left: of === null ? null : Math.max(0, of - use.used),
     low: use.low,
     parts,
-    kept,
   };
 }
 
@@ -89,9 +81,7 @@ export interface BarPart {
 export interface SpaceBar {
   /** The parts in order; one `used` part before a report told them. */
   parts: BarPart[];
-  /** What is kept for compacting, at the bar's end; null when it does not compact. */
-  kept: number | null;
-  /** Where it compacts; null when it does not. */
+  /** Where it compacts; what lies past it the CLI keeps for compacting. Null when it does not. */
   mark: number | null;
 }
 
@@ -114,11 +104,15 @@ export function spaceBar(space: Space): SpaceBar | null {
           .filter((group) => p[group] > 0)
           .map((group) => ({ group, percent: (used * p[group]) / sum }))
       : [{ group: 'used', percent: used }];
-  return {
-    parts,
-    kept: space.kept === null ? null : ofWindow(space.kept, window),
-    mark: space.compactAt === null ? null : ofWindow(space.compactAt, window),
-  };
+  return { parts, mark: space.compactAt === null ? null : ofWindow(space.compactAt, window) };
+}
+
+/**
+ * Where the tick of `mark` (0 to 100) stands on a track `width` px wide: on a whole pixel, and the
+ * whole tick (`tick` px wide) within the track.
+ */
+export function tickAt(mark: number, width: number, tick: number): number {
+  return Math.max(0, Math.min(width - tick, Math.round((width * mark) / 100)));
 }
 
 /**
