@@ -295,15 +295,19 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
     Ok(code)
 }
 
-/// The custom protocols Tauri serves: `monolith-fs` only. The viewer origin is deliberately
-/// not one of them (viewproto.rs): a host Tauri serves is a local IPC origin, and frames
-/// there would reach every command `main` has. The ACL tests build the app
+/// The custom protocols Tauri serves: `monolith-fs`, and on macOS the viewer origin too. On Windows
+/// the viewer origin is deliberately not one of them (viewproto.rs): a host Tauri serves is a local
+/// IPC origin, and WebView2 gives every frame the invoke key. On macOS frames never get the key, and
+/// WKWebView serves a scheme only through the configuration wry owns. The ACL tests build the app
 /// through this function (ipc/acl.rs).
 fn protocols<R: tauri::Runtime>(
     builder: tauri::Builder<R>,
     workspace: Arc<monolith_workspace::Workspace>,
 ) -> tauri::Builder<R> {
-    fsproto::register(builder, workspace)
+    let builder = fsproto::register(builder, workspace);
+    #[cfg(target_os = "macos")]
+    let builder = viewproto::register(builder);
+    builder
 }
 
 /// The bundled `conpty.dll` next to the executable when its console host is there too.
