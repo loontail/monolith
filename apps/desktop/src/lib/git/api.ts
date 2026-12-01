@@ -173,7 +173,7 @@ export type {
   ChangeGroup,
   ConflictKind,
   ConflictSide,
-  DayRange,
+  DayCounts,
   DiffLineKind,
   DiffWhat,
   FilterChunk,

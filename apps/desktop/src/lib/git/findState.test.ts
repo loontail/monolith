@@ -41,22 +41,21 @@ describe('Find of a checkout', () => {
         total: 9,
         more: false,
         authors: [{ name: 'Kim', email: 'kim@x', key: 'kim@x', count: 2 }],
-        days: Array.from({ length: 30 }, (_, i) => i),
-        barDays: 4,
+        days: [4, 0, 1],
       });
     });
     const { find, storage } = findWith({ gitFilter });
     find.set({ text: 'resize' });
     find.follow(['t1']);
     expect(gitFilter).toHaveBeenCalledTimes(1);
-    // The bars of the whole history, the last one ending with today.
+    // Each day's commits of the whole history, the last day today.
     const tomorrow = new Date();
     tomorrow.setHours(24, 0, 0, 0);
-    expect(gitFilter.mock.calls[0]?.[3]).toEqual({ end: tomorrow.getTime(), count: 30 });
+    expect(gitFilter.mock.calls[0]?.[3]).toEqual({ end: tomorrow.getTime() });
     await vi.runAllTimersAsync();
     expect([...(find.lit ?? [])]).toEqual(['k1', 'k2']);
     expect([find.count, find.total, find.authors[0]?.key]).toEqual([2, 9, 'kim@x']);
-    expect([find.bars.counts.length, find.bars.days]).toEqual([30, 4]);
+    expect(find.days).toEqual({ counts: [4, 0, 1], end: tomorrow.getTime() });
     // Where a kept commit is among them.
     expect([find.placeOf('k2'), find.placeOf('other')]).toEqual([2, 0]);
     // The same again reads nothing; another text, once typing stops.
@@ -79,6 +78,40 @@ describe('Find of a checkout', () => {
       null,
       false,
       true,
+    ]);
+  });
+
+  it('keeps a rolling time rolling: called on the next day, it reads that day’s days', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    vi.setSystemTime(new Date(2026, 10, 24, 19, 30));
+    const gitFilter = vi.fn<GitApi['gitFilter']>(() =>
+      ok({ matched: 0, total: 0, more: false, authors: [], days: [] }),
+    );
+    const { find } = findWith({ gitFilter });
+    find.set({ when: { kind: 'last', n: 2, span: 'weeks' } });
+    find.follow(['t1']);
+    find.follow(['t1']);
+    expect(gitFilter).toHaveBeenCalledTimes(1);
+    expect(gitFilter.mock.calls[0]?.[2].since).toBe(new Date(2026, 10, 11).getTime());
+    // Past midnight the same time is two weeks to the new today.
+    vi.setSystemTime(new Date(2026, 10, 25, 0, 5));
+    find.follow(['t1']);
+    await vi.advanceTimersByTimeAsync(WAIT_MS + 10);
+    expect(gitFilter).toHaveBeenCalledTimes(2);
+    expect(gitFilter.mock.calls[1]?.[2].since).toBe(new Date(2026, 10, 12).getTime());
+    expect(gitFilter.mock.calls[1]?.[3]).toEqual({ end: new Date(2026, 10, 26).getTime() });
+    // Fixed days stay those days.
+    find.set({
+      when: { kind: 'range', from: new Date(2026, 9, 26).getTime(), to: new Date(2026, 10, 13).getTime() },
+    });
+    find.follow(['t1']);
+    await vi.advanceTimersByTimeAsync(WAIT_MS + 10);
+    vi.setSystemTime(new Date(2026, 10, 26, 9, 0));
+    find.follow(['t1']);
+    await vi.advanceTimersByTimeAsync(WAIT_MS + 10);
+    expect(gitFilter.mock.calls.slice(2).map((call) => [call[2].since, call[2].until])).toEqual([
+      [new Date(2026, 9, 26).getTime(), new Date(2026, 10, 14).getTime()],
+      [new Date(2026, 9, 26).getTime(), new Date(2026, 10, 14).getTime()],
     ]);
   });
 

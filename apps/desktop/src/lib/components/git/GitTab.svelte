@@ -9,6 +9,8 @@
   import { git } from '$lib/git';
   import type { LocalRef } from '$lib/git/api';
   import { gitColumns } from '$lib/git/columns';
+  import { dayOf } from '$lib/days';
+  import { minute } from '$lib/git/minute.svelte';
   import { scopeOf } from '$lib/git/solo';
   import { openWorktree } from '$lib/git/open';
   import { undoable } from '$lib/git/tools';
@@ -52,9 +54,15 @@
   $effect(() => {
     if (visible && repo) return repo.look('tab');
   });
-  // While the tab shows, Find reads the commits it keeps from where the branches' focus says.
+  // While the tab shows, Find reads the commits it keeps from where the branches' focus says, and
+  // again when the day turns: a rolling time ("the last 2 weeks") moves with today.
+  let today = $derived(dayOf(minute.now));
+  $effect(() => {
+    if (visible) return minute.follow();
+  });
   $effect(() => {
     const refs = repo?.refs;
+    void today;
     if (visible && repo && refs)
       repo.find.follow(scopeOf(repo.focus, refs.tips, refs.locals, repo.graph.head));
   });

@@ -5,12 +5,12 @@
 use std::ops::ControlFlow;
 use std::sync::Arc;
 
-use monolith_git::filter::{self, CommitFilter, DayBins, TextQuery};
+use monolith_git::filter::{self, CommitFilter, TextQuery};
 use tauri::State;
 use tauri::ipc::Channel;
 
 use super::registry::{GitView, Opened};
-use super::views::{AuthorCount, DayRange, FilterChunk, FilterEnd, GraphFilter, Oid};
+use super::views::{AuthorCount, DayCounts, FilterChunk, FilterEnd, GraphFilter, Oid};
 use super::{blocking, git_error, invalid, lock};
 use crate::runtime::{CommandError, Runtime};
 
@@ -61,13 +61,13 @@ fn cancelled() -> CommandError {
 }
 
 /// The commits from `tips` that `filter` keeps, newest first, sent in chunks (none for a filter
-/// that keeps every one); with each author's commits and, for `days`, each bar's. A newer filter of
+/// that keeps every one); with each author's commits and, for `days`, each day's. A newer filter of
 /// the same checkout ends this one.
 pub fn filter(
     o: &Opened,
     tips: &[Oid],
     filter: &GraphFilter,
-    days: Option<DayRange>,
+    days: Option<DayCounts>,
     send: &mut dyn FnMut(FilterChunk) -> bool,
 ) -> Result<FilterEnd, CommandError> {
     check_tips(tips)?;
@@ -75,13 +75,13 @@ pub fn filter(
     if let Some(older) = lock(&o.entry.find).replace(token.clone()) {
         older.cancel();
     }
-    let bins = days.map(|d| DayBins { end: seconds(d.end.0), count: d.count });
+    let days = days.map(|d| filter::DayCounts { end: seconds(d.end.0) });
     let mut chunk = FilterChunk::default();
     let mut gone = false;
     let quiet = keeps_all(filter);
     let read = o
         .git
-        .filter_commits(o.dir(), tips, &commit_filter(filter), bins, &token, &mut |id| {
+        .filter_commits(o.dir(), tips, &commit_filter(filter), days, &token, &mut |id| {
             if quiet {
                 return ControlFlow::Continue(());
             }
@@ -114,13 +114,12 @@ pub fn filter(
             })
             .collect(),
         days: read.days,
-        bar_days: read.bar_days,
     })
 }
 
 // ---- Commands ----
 
-/// The commits from `tips` a filter keeps, streamed; with the authors' and the bars' counts.
+/// The commits from `tips` a filter keeps, streamed; with the authors' and the days' counts.
 #[tauri::command]
 #[specta::specta]
 pub async fn git_filter(
@@ -129,7 +128,7 @@ pub async fn git_filter(
     repo: String,
     tips: Vec<Oid>,
     filter: GraphFilter,
-    days: Option<DayRange>,
+    days: Option<DayCounts>,
     on_chunk: Channel<FilterChunk>,
 ) -> Result<FilterEnd, CommandError> {
     let (rt, view) = (Arc::clone(&rt), Arc::clone(&view));

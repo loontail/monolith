@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::git::find;
-use crate::git::views::{DayRange, FilterEnd, GraphFilter, TextIn};
+use crate::git::views::{DayCounts, FilterEnd, GraphFilter, TextIn};
 
 /// The commits from `tips` whose message, id or author holds `text`, through the command's read.
 pub(super) fn texts(o: &Opened, tips: &[String], text: &str) -> Result<Vec<String>, CommandError> {
@@ -29,7 +29,7 @@ pub(super) fn any() -> GraphFilter {
 
 fn filtered(o: &Opened, tips: &[String], filter: &GraphFilter) -> Result<(Vec<String>, FilterEnd), CommandError> {
     let mut ids = Vec::new();
-    let days = Some(DayRange { end: monolith_core::Timestamp(1_700_000_000_000 + 2 * 86_400_000), count: 2 });
+    let days = Some(DayCounts { end: monolith_core::Timestamp(1_700_000_000_000 + 2 * 86_400_000) });
     let end = find::filter(o, tips, filter, days, &mut |chunk| {
         ids.extend(chunk.ids);
         true
@@ -51,7 +51,7 @@ fn a_filter_keeps_commits_and_counts_their_authors_and_days() {
 
     let (ids, end) = filtered(&o, &tips, &GraphFilter { text: "[limits]".into(), ..any() }).unwrap();
     assert_eq!((ids, end.matched, end.total, end.more), (vec![second.clone()], 1, 2, false), "words, not patterns");
-    assert_eq!((end.days, end.bar_days), (vec![1, 0], 1));
+    assert_eq!(end.days, [1, 0], "each day from the oldest commit's, the words' commits");
     let ki = end.authors.iter().find(|a| a.name == "Ki Other").unwrap();
     assert_eq!((ki.key.as_str(), ki.count), ("ki@example.invalid", 1));
 

@@ -1,10 +1,10 @@
 // A checkout's Find: what its graph is filtered by (`find.ts`) and the branches in Solo or hidden,
 // until they are cleared or the app starts again; the commits the conditions keep, read again when
-// they or the tips change; each author's commits and the whole history's as the bars of a
-// histogram; whether its strip over the graph shows: once it was opened, and while anything
-// filters, so what filters is always in sight; it goes with all of that at once. Under Only
-// matches, the runs of hidden commits that were shown again. Only Only matches is kept, for every
-// checkout (`GitStorage`).
+// they or the tips change; each author's commits and each day's of the whole history; whether its
+// strip over the graph shows: once it was opened, and while anything filters, so what filters is
+// always in sight; it goes with all of that at once. Under Only matches, the runs of hidden commits
+// that were shown again. Only Only matches is kept, for every checkout (`GitStorage`); a time stays
+// for the run as it was chosen, a rolling one moving with today.
 
 import { untrack } from 'svelte';
 import { gitApi, gitChannel, type AuthorCount, type FilterChunk, type GitApi, type GitError } from './api';
@@ -16,14 +16,13 @@ import {
   filterOf,
   filters,
   NO_CONDITIONS,
-  type Bars,
+  NO_DAYS,
   type Conditions,
+  type Days,
 } from './find';
 import type { Focus } from './solo';
 import type { GitStorage } from './storage';
 
-/** Bars of the time histogram, today in the last. */
-export const BARS = 30;
 /** How long typing may pause before the commits are read again, ms. */
 export const WAIT_MS = 200;
 
@@ -34,7 +33,6 @@ export interface FindDeps {
 }
 
 const EMPTY: ReadonlySet<string> = new Set();
-const NO_BARS: Bars = { counts: [], days: 1 };
 
 export class FindState {
   #conditions = $state.raw<Conditions>(NO_CONDITIONS);
@@ -51,8 +49,8 @@ export class FindState {
   more = $state(false);
   /** Each author's commits the other conditions keep. */
   authors = $state.raw<readonly AuthorCount[]>([]);
-  /** The whole history's commits the conditions other than time keep, as bars. */
-  bars = $state.raw<Bars>(NO_BARS);
+  /** Each day's commits of the whole history the conditions other than time keep. */
+  days = $state.raw<Days>(NO_DAYS);
   /** Under Only matches: the hidden commits shown again, a run at a time. */
   opened = $state.raw<ReadonlySet<string>>(EMPTY);
   busy = $state(false);
@@ -209,7 +207,8 @@ export class FindState {
   /**
    * The commits the conditions keep from `tips`, read again when they or the tips are others, a
    * moment after the last change. Call it in an effect while the tab shows: it reads the
-   * conditions and whether the strip shows.
+   * conditions and whether the strip shows. The day it is called on counts too: called again on
+   * the next, a rolling time holds that day's days.
    */
   follow(tips: readonly string[]): void {
     const conditions = this.#conditions;
@@ -256,7 +255,7 @@ export class FindState {
       if (read === this.#read) ids.push(...chunk.ids);
     };
     try {
-      const r = await this.#deps.api.gitFilter(this.#repo, [...tips], filter, { end, count: BARS }, channel);
+      const r = await this.#deps.api.gitFilter(this.#repo, [...tips], filter, { end }, channel);
       if (read !== this.#read) return;
       if (r.status === 'ok') {
         // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never changed
@@ -266,7 +265,7 @@ export class FindState {
         this.total = r.data.total;
         this.more = r.data.more;
         this.authors = r.data.authors;
-        this.bars = { counts: r.data.days, days: Math.max(1, r.data.barDays) };
+        this.days = { counts: r.data.days, end };
         this.error = null;
       } else if (r.error.code !== 'cancelled') {
         this.error = r.error;

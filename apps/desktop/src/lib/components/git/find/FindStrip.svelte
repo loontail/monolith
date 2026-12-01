@@ -44,7 +44,7 @@
   let nothing = $derived(find.lit !== null && find.lit.size === 0);
   /** Nothing to clear. */
   let clean = $derived(JSON.stringify(c) === JSON.stringify(NO_CONDITIONS) && repo.focus === null);
-  /** The Date chip's menu: a time picked closes it. */
+  /** The Date chip's menu: a rolling time picked closes it; days picked keep it open. */
   let date = $state(false);
 
   // Ctrl+F, the toolbar's Find, the refs' Search commits: the text field takes the focus.
@@ -134,7 +134,7 @@
         label={t('git.find.date')}
         tip={t('git.find.dateTip')}
         value={c.when.kind === 'any' ? '' : whenChip(c.when)}
-        width={252}
+        width={700}
         bind:open={date}
         onclear={() => find.set({ when: { kind: 'any' } })}
       >
