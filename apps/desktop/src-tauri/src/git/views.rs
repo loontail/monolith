@@ -542,8 +542,7 @@ pub struct TextIn {
     pub authors: bool,
 }
 
-/// The commits a filter of the graph keeps: each condition that is given, and of the authors and
-/// paths any.
+/// The commits a filter of the graph keeps: each condition that is given, and of the authors any.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphFilter {
@@ -559,8 +558,6 @@ pub struct GraphFilter {
     /// Author time: from, and before.
     pub since: Option<Timestamp>,
     pub until: Option<Timestamp>,
-    /// Files, folders or masks (`*`, `?`, `[`) from the top level, `/` between names.
-    pub paths: Vec<String>,
     pub merges: MergesFilter,
 }
 

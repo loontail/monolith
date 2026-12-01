@@ -33,29 +33,12 @@ function matcher(text: string, cased: boolean, regex: boolean): ((hay: string) =
   }
 }
 
-function pathTest(spec: string): (path: string) => boolean {
-  const p = spec.trim().replace(/\/+$/u, '');
-  if (!/[*?[]/u.test(p)) return (path) => path === p || path.startsWith(`${p}/`);
-  const source = p
-    .split('**/')
-    .map((part) =>
-      part
-        .replace(/[.+^${}()|\\]/gu, '\\$&')
-        .replace(/\*/gu, '[^/]*')
-        .replace(/\?/gu, '[^/]'),
-    )
-    .join('(?:.*/)?');
-  const re = new RegExp(`^${source}$`, 'u');
-  return (path) => re.test(path);
-}
-
 /** Nothing to keep out: the core sends no ids then, only the counts. */
 export const keepsAll = (f: GraphFilter) =>
   (f.text.trim() === '' || !(f.lookIn.messages || f.lookIn.hashes || f.lookIn.authors)) &&
   f.authors.length === 0 &&
   f.since == null &&
   f.until == null &&
-  f.paths.length === 0 &&
   f.merges === 'all';
 
 export type Filtered = { ids: string[]; end: FilterEnd } | { error: string };
@@ -71,7 +54,6 @@ export function filterCommits(
   const test = text === '' ? null : matcher(text, filter.case, filter.regex);
   if (text !== '' && test === null) return { error: 'not a pattern' };
   if (text.includes('\n')) return { error: 'not a text to look for' };
-  const paths = filter.paths.map(pathTest);
   const authors = new Set(filter.authors.map((a) => a.toLowerCase()));
   const counts = new Map<string, AuthorCount>();
   /** The commits of each day before the histogram's end, and the oldest day of any. */
@@ -87,12 +69,10 @@ export function filterCommits(
       (look.hashes &&
         (filter.regex ? test(c.id) : text.length >= 4 && c.id.startsWith(text.toLowerCase()))) ||
       (look.authors && (test(c.author.name) || test(c.author.email)));
-    const where = paths.length === 0 || c.files.some((f) => paths.some((p) => p(f.path)));
     const when =
       (filter.since == null || c.at >= filter.since) && (filter.until == null || c.at < filter.until);
     const key = authorKey(c.author.name, c.author.email);
     const who = authors.size === 0 || authors.has(key);
-    if (!where) continue;
     if (merges && words && when) {
       const known = counts.get(key) ?? { ...c.author, key, count: 0 };
       counts.set(key, { ...known, count: known.count + 1 });

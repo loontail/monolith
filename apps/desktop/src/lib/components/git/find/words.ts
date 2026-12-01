@@ -72,7 +72,6 @@ export function summaryOf(c: Conditions, focus: Focus | null, changes: boolean):
   else if (text !== '' && !c.changes) parts.push(t('git.find.quoted', { text }));
   if (c.authors.length > 0) parts.push(c.authors.map((a) => visibleText(a.name)).join(', '));
   if (c.when.kind !== 'any') parts.push(whenWords(c.when));
-  if (c.paths.length > 0) parts.push(namesWords(c.paths));
   if (c.merges !== 'all') parts.push(t(c.merges === 'only' ? 'git.find.onlyMerges' : 'git.find.noMerges'));
   if (focus) {
     const names = focus.names.map((n) => visibleText(branch(n))).join(', ');

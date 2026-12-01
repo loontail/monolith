@@ -1,9 +1,9 @@
 // What Find in the Git tab filters a repository's graph by: the text (in the messages, the hashes
-// and the authors, or in what the commits changed), the time, the authors, the paths and the
-// merges; how they become the core's filter; the marks of the found words; the bars of the time
-// histogram; and the words that can be typed for them (`author:kim since:7d`). Conditions of
-// different kinds hold together, several values of one kind any of them. The branches are Solo
-// (`solo.ts`), beside. Days are the user's local ones. Pure.
+// and the authors, or in what the commits changed), the time, the authors and the merges; how they
+// become the core's filter; the marks of the found words; the bars of the time histogram; and the
+// words that can be typed for them (`author:kim since:7d`). Conditions of different kinds hold
+// together, several values of one kind any of them. The branches are Solo (`solo.ts`), beside.
+// Days are the user's local ones. Pure.
 
 import type { GraphFilter } from './api';
 
@@ -36,7 +36,6 @@ export interface Conditions {
   readonly regex: boolean;
   readonly when: When;
   readonly authors: readonly FindAuthor[];
-  readonly paths: readonly string[];
   readonly merges: Merges;
 }
 
@@ -47,7 +46,6 @@ export const NO_CONDITIONS: Conditions = {
   regex: false,
   when: { kind: 'any' },
   authors: [],
-  paths: [],
   merges: 'all',
 };
 
@@ -94,13 +92,8 @@ const textCounts = (c: Conditions) => c.text.trim() !== '' && !c.changes;
 
 /** The kinds of condition that are given: the badge of the toolbar's Find counts them. */
 export function kindsOf(c: Conditions): number {
-  return [
-    textCounts(c),
-    c.when.kind !== 'any',
-    c.authors.length > 0,
-    c.paths.length > 0,
-    c.merges !== 'all',
-  ].filter(Boolean).length;
+  return [textCounts(c), c.when.kind !== 'any', c.authors.length > 0, c.merges !== 'all'].filter(Boolean)
+    .length;
 }
 
 /** Some condition filters the graph (the text in the changes once it was looked for aside). */
@@ -117,7 +110,6 @@ export function filterOf(c: Conditions, now: number): GraphFilter {
     authors: c.authors.map((a) => a.key),
     since,
     until,
-    paths: [...c.paths],
     merges: c.merges,
   };
 }
@@ -185,9 +177,9 @@ export function dayIn(word: string, now: number): number | null {
 }
 
 /**
- * Takes the words `author:`, `since:`, `until:`, `path:`, `branch:`, `merges:` and `in:changes`
- * out of a text: each that is followed by a space, or every one with `all` (Enter). An author is
- * named as it was typed until the counts name them (`authors`).
+ * Takes the words `author:`, `since:`, `until:`, `branch:`, `merges:` and `in:changes` out of a
+ * text: each that is followed by a space, or every one with `all` (Enter). An author is named as it
+ * was typed until the counts name them (`authors`).
  */
 export function takeWords(
   text: string,
@@ -202,7 +194,7 @@ export function takeWords(
   let until: number | null = c.when.kind === 'range' ? c.when.to : null;
   let took = false;
   const rest = text.replace(
-    /(^|\s)(author|since|until|path|branch|merges|in):("[^"]*"|\S+)(?=\s|$)/giu,
+    /(^|\s)(author|since|until|branch|merges|in):("[^"]*"|\S+)(?=\s|$)/giu,
     (whole, lead: string, name: string, raw: string, at: number) => {
       const end = at + whole.length;
       if (!all && end >= text.length) return whole;
@@ -224,9 +216,6 @@ export function takeWords(
         if (kind === 'since') since = day;
         else until = day;
         set.when = { kind: 'range', from: since, to: until };
-      } else if (kind === 'path') {
-        const list = set.paths ?? c.paths;
-        set.paths = list.includes(value) ? list : [...list, value];
       } else if (kind === 'branch') branches.push(value);
       else if (kind === 'merges') {
         const v = value.toLowerCase();

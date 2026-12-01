@@ -41,7 +41,6 @@ fn commit_filter(f: &GraphFilter) -> CommitFilter {
         authors: f.authors.clone(),
         since: f.since.map(|t| seconds(t.0)),
         until: f.until.map(|t| seconds(t.0)),
-        paths: f.paths.clone(),
         merges: match f.merges {
             MergesFilter::All => Merges::All,
             MergesFilter::Only => Merges::Only,
@@ -57,7 +56,6 @@ fn keeps_all(f: &GraphFilter) -> bool {
         && f.authors.is_empty()
         && f.since.is_none()
         && f.until.is_none()
-        && f.paths.is_empty()
         && f.merges == MergesFilter::All
 }
 

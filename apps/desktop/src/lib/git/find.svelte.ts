@@ -241,13 +241,6 @@ export class FindState {
     this.open(false);
   }
 
-  /** Filter by this file, or its folder (`dir/`). */
-  byPath(path: string): void {
-    const { paths } = this.#conditions;
-    if (!paths.includes(path)) this.set({ paths: [...paths, path] });
-    this.open(false);
-  }
-
   /** Search commits for what was typed elsewhere: the text, in the messages, hashes and authors. */
   searchText(text: string): void {
     this.set({ text, changes: false });
@@ -421,6 +414,6 @@ function sameStructure(a: Conditions, b: Conditions): boolean {
     a.cased === b.cased &&
     a.regex === b.regex &&
     a.merges === b.merges &&
-    JSON.stringify([a.when, a.authors, a.paths]) === JSON.stringify([b.when, b.authors, b.paths])
+    JSON.stringify([a.when, a.authors]) === JSON.stringify([b.when, b.authors])
   );
 }

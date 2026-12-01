@@ -19,7 +19,6 @@
     ['author:', 'kim', 'git.find.wordAuthor'],
     ['since:', '7d', 'git.find.wordSince'],
     ['until:', '2026-11-01', 'git.find.wordUntil'],
-    ['path:', 'src/', 'git.find.wordPath'],
     ['branch:', 'main', 'git.find.wordBranch'],
     ['merges:', 'only', 'git.find.wordMerges'],
     ['in:', 'changes', 'git.find.wordChanges'],

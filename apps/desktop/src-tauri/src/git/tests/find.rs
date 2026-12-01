@@ -24,7 +24,6 @@ pub(super) fn any() -> GraphFilter {
         authors: Vec::new(),
         since: None,
         until: None,
-        paths: Vec::new(),
         merges: MergesFilter::All,
     }
 }
@@ -59,7 +58,6 @@ fn a_filter_keeps_commits_and_counts_their_authors_and_days() {
 
     let ids = |filter: GraphFilter| filtered(&o, &tips, &filter).unwrap().0;
     assert_eq!(ids(GraphFilter { authors: vec!["ki@example.invalid".into()], ..any() }), [second.as_str()]);
-    assert_eq!(ids(GraphFilter { paths: vec!["crates/pty/".into()], ..any() }), [second.as_str()]);
     assert_eq!(ids(GraphFilter { text: second[..8].into(), ..any() }), [second.as_str()]);
     let until = Some(monolith_core::Timestamp(1_700_000_200_000));
     assert_eq!(ids(GraphFilter { until, ..any() }), [second.as_str()]);
@@ -67,12 +65,7 @@ fn a_filter_keeps_commits_and_counts_their_authors_and_days() {
     let (sent, end) = filtered(&o, &tips, &any()).unwrap();
     assert_eq!((sent.len(), end.matched, end.authors.len()), (0, 2, 2), "keeping all, only the counts are sent");
 
-    for bad in [
-        GraphFilter { text: "a\nb".into(), ..any() },
-        GraphFilter { paths: vec!["../outside".into()], ..any() },
-        GraphFilter { paths: vec!["C:/Windows".into()], ..any() },
-        GraphFilter { text: "(".into(), regex: true, ..any() },
-    ] {
+    for bad in [GraphFilter { text: "a\nb".into(), ..any() }, GraphFilter { text: "(".into(), regex: true, ..any() }] {
         assert!(filtered(&o, &tips, &bad).is_err(), "{bad:?}");
     }
     for bad in ["HEAD", "--all", "0123"] {

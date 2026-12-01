@@ -3,7 +3,7 @@
   // messages, hashes and authors; Aa and .*), where the selected commit is among those kept with the
   // previous and the next, Only matches (the rest hidden, a row for each run of it, instead of
   // faint), and × that closes it with everything it filters by. Below, a chip for each filter
-  // (Author, Date, Branch, which is Solo, Path, and ⋯ for the rest), each with the menu that sets it,
+  // (Author, Date, Branch, which is Solo, and ⋯ for the rest), each with the menu that sets it,
   // and Clear. The graph follows at once; words typed into the field (`author:kim `) become chips.
   // While the text is looked for in the changes, a third row says how far that got. It holds no
   // keys of the graph's: Enter and Shift+Enter in the field go to the next and the previous, Esc
@@ -31,7 +31,6 @@
   import FindChanges from './FindChanges.svelte';
   import FindChip from './FindChip.svelte';
   import FindMore from './FindMore.svelte';
-  import FindPaths from './FindPaths.svelte';
   import FindWhen from './FindWhen.svelte';
   import { branchWords, countWords, namesWords, whenChip } from './words';
 
@@ -243,17 +242,6 @@
       onclear={() => (repo.focus = null)}
     >
       <FindBranches {repo} />
-    </FindChip>
-    <FindChip
-      id="path"
-      label={t('git.find.path')}
-      title={t('git.find.path')}
-      tip={t('git.find.pathTip')}
-      value={namesWords(c.paths)}
-      width={300}
-      onclear={() => find.set({ paths: [] })}
-    >
-      <FindPaths {repo} />
     </FindChip>
     {#if c.merges !== 'all'}
       <FindChip

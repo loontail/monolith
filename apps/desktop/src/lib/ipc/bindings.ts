@@ -4895,16 +4895,10 @@ export type GraphEnd = {
 	ordered: boolean,
 };
 
-/**
- *  The commits a filter of the graph keeps: each condition that is given, and of the authors and
- *  paths any.
- */
+/**  The commits a filter of the graph keeps: each condition that is given, and of the authors any. */
 export type GraphFilter = GraphFilter_Serialize | GraphFilter_Deserialize;
 
-/**
- *  The commits a filter of the graph keeps: each condition that is given, and of the authors and
- *  paths any.
- */
+/**  The commits a filter of the graph keeps: each condition that is given, and of the authors any. */
 export type GraphFilter_Deserialize = {
 	/**  Empty: any. */
 	text: string,
@@ -4918,15 +4912,10 @@ export type GraphFilter_Deserialize = {
 	/**  Author time: from, and before. */
 	since?: Timestamp | null,
 	until?: Timestamp | null,
-	/**  Files, folders or masks (`*`, `?`, `[`) from the top level, `/` between names. */
-	paths: string[],
 	merges: MergesFilter,
 };
 
-/**
- *  The commits a filter of the graph keeps: each condition that is given, and of the authors and
- *  paths any.
- */
+/**  The commits a filter of the graph keeps: each condition that is given, and of the authors any. */
 export type GraphFilter_Serialize = {
 	/**  Empty: any. */
 	text: string,
@@ -4940,8 +4929,6 @@ export type GraphFilter_Serialize = {
 	/**  Author time: from, and before. */
 	since: Timestamp | null,
 	until: Timestamp | null,
-	/**  Files, folders or masks (`*`, `?`, `[`) from the top level, `/` between names. */
-	paths: string[],
 	merges: MergesFilter,
 };
 

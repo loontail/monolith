@@ -137,7 +137,7 @@ const chipPick = async (page, id, value) => {
   if (await menu.isVisible()) await press(page, 'Escape');
   await pause(page, 200);
 };
-/** What a chip says: "Author: Kim", "Path". */
+/** What a chip says: "Author: Kim", "Branch". */
 const chipLabel = (page, id) =>
   page.locator(`[data-find-chip="${id}"] button`).first().getAttribute('aria-label');
 /** "Check out a branch" from Search: the branches' list opens at the refs' filter. */
@@ -721,7 +721,7 @@ export const scenes = {
     same('a lit line in a faint row', await lit('[data-git-faint]').count(), 0);
   }),
   // The menus of the chips: Author with its counts, Date with the whole history, Branch found by
-  // typing (Solo), Path, and ⋯.
+  // typing (Solo), and ⋯.
   'git-find-author': tab('', async (page) => {
     await findOpen(page);
     const menu = await chipMenu(page, 'author');
@@ -762,18 +762,10 @@ export const scenes = {
     same('the chip', await chipLabel(page, 'branch'), 'Branch: task/git-hunks');
     same('the marks of Solo among the refs', await page.locator('[data-ref-focus="solo"]').count(), 2);
   }),
-  'git-find-path': tab('', async (page) => {
-    await findOpen(page);
-    const menu = await chipMenu(page, 'path');
-    await menu.locator('input[data-find-add-path]').fill('crates/pty/');
-    await press(page, 'Enter');
-    await pause(page, 400);
-    same('the chip', await chipLabel(page, 'path'), 'Path: crates/pty/');
-  }),
   'git-find-more': tab('', async (page) => {
     await findOpen(page);
     const menu = await chipMenu(page, 'more');
-    same('the words', await menu.locator('[data-find-word]').count(), 7);
+    same('the words', await menu.locator('[data-find-word]').count(), 6);
     await menu.locator('[data-find-merges]').getByRole('radio', { name: 'Without' }).click();
     await pause(page, 400);
     same('its chip', await chipLabel(page, 'merges'), 'Merges: Without');
@@ -872,7 +864,7 @@ export const scenes = {
     await pause(page, 300);
     same('found', await page.locator('[data-find-hit]').count(), 1);
   }),
-  // What opens Find with a condition: a commit's menu, its author's row, a file's menu, the refs' filter.
+  // What opens Find with a condition: a commit's menu, its author's row, the refs' filter.
   'git-find-menu': tab('', async (page) => {
     await settled(page);
     await menuOf(page, page.locator('[data-git-row]', { hasText: 'Portability audit and plan' }));
@@ -885,10 +877,6 @@ export const scenes = {
     await page.locator('[data-find-strip]').waitFor();
     await pause(page, 500);
     same('Kim', await chipLabel(page, 'author'), 'Author: Kim');
-    await menuOf(page, page.locator('[data-git-column] [data-file-row]', { hasText: 'conpty.rs' }));
-    await choose(page, 'Filter by crates/pty/src/');
-    await pause(page, 500);
-    same('the folder', await chipLabel(page, 'path'), 'Path: crates/pty/src/');
   }),
   'git-find-refs': tab('', async (page) => {
     await settled(page);

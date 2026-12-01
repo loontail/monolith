@@ -33,10 +33,9 @@ describe('the conditions of Find', () => {
       text: 'x',
       when: { kind: 'today' },
       authors: [{ key: 'kim@x', name: 'Kim' }],
-      paths: ['crates/'],
       merges: 'only',
     });
-    expect(kindsOf(many)).toBe(5);
+    expect(kindsOf(many)).toBe(4);
   });
 
   it('are local days', () => {
@@ -89,7 +88,6 @@ describe('the conditions of Find', () => {
       authors: ['kim@x'],
       since: null,
       until: null,
-      paths: [],
       merges: 'without',
     });
     expect(filterOf(c({ text: 'clamp(', changes: true }), NOW).text).toBe('');
@@ -129,7 +127,7 @@ describe('the conditions of Find', () => {
     expect(kim?.text).toBe('resize');
     expect(kim?.set.authors).toEqual([{ key: 'kim@x', name: 'Kim Lee' }]);
     const all = takeWords(
-      'since:7d until:2026-11-29 path:crates/pty/ merges:only in:changes branch:main clamp(',
+      'since:7d until:2026-11-29 merges:only in:changes branch:main clamp(',
       c(),
       NOW,
       true,
@@ -137,7 +135,6 @@ describe('the conditions of Find', () => {
     expect(all?.text).toBe('clamp(');
     expect(all?.set).toMatchObject({
       when: { kind: 'range', from: at(11, 24), to: at(11, 29) },
-      paths: ['crates/pty/'],
       merges: 'only',
       changes: true,
     });

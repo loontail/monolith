@@ -1,7 +1,6 @@
 //! Finding commits in a history, and keeping some of them in the graph: one pass of `log` over the
-//! commits the tips reach, the files a path names (`-- <pathspec>`), and the rest told apart here:
-//! the text of a message, an id or an author, who wrote it, when (author time, as the graph shows
-//! it) and whether it merges. Conditions of different kinds hold together, values of one kind any
+//! commits the tips reach, each told apart here: the text of a message, an id or an author, who
+//! wrote it, when (author time, as the graph shows it) and whether it merges. Conditions of different kinds hold together, values of one kind any
 //! of them. The same pass counts each author's commits under the other conditions, and the commits
 //! of the whole history under the others than time as bars of some days each. The look into what
 //! commits changed (`-S`, `-G`)
@@ -14,15 +13,14 @@ use std::path::Path;
 
 use regex::{Regex, RegexBuilder};
 
-use crate::checks::{is_commit_id, plain_path};
+use crate::checks::is_commit_id;
 use crate::graph::{MAX_NAME, cut, tips_input};
 use crate::run::{CancelToken, Git, GitError};
 
 /// The longest text looked for, in bytes.
 pub const MAX_TEXT: usize = 400;
-/// Authors and paths one filter names at most.
+/// Authors one filter names at most.
 pub const MAX_AUTHORS: usize = 100;
-pub const MAX_PATHS: usize = 50;
 /// Ids one filter hands on; past them it only counts.
 pub const MAX_MATCHED: u32 = 200_000;
 /// Authors counted and handed on, most commits first.
@@ -72,9 +70,6 @@ pub struct CommitFilter {
     /// Author time, seconds since 1970: from, and before.
     pub since: Option<i64>,
     pub until: Option<i64>,
-    /// Files and folders relative to the top level, `/` between names, or masks with `*`, `?` or
-    /// `[`: commits that changed any of them.
-    pub paths: Vec<String>,
     pub merges: Merges,
 }
 
@@ -171,24 +166,6 @@ fn check_text(text: &str) -> Result<(), GitError> {
         return Err(GitError::Invalid("not a text to look for".into()));
     }
     Ok(())
-}
-
-/// The pathspecs of the paths: literal, or a mask with `*`, `?` or `[`, from the top level.
-fn pathspecs(paths: &[String]) -> Result<Vec<String>, GitError> {
-    if paths.len() > MAX_PATHS {
-        return Err(GitError::Invalid("too many paths".into()));
-    }
-    paths
-        .iter()
-        .map(|path| {
-            let path = path.trim().trim_end_matches('/');
-            if !plain_path(path) || path.contains('\\') {
-                return Err(GitError::Invalid(format!("not a path of the repository: {path:?}")));
-            }
-            let glob = path.contains(['*', '?', '[']);
-            Ok(format!(":(top,{}){path}", if glob { "glob" } else { "literal" }))
-        })
-        .collect()
 }
 
 /// A text as a test of strings.
@@ -367,7 +344,6 @@ impl Git {
         cancel: &CancelToken,
         each: &mut dyn FnMut(&str) -> ControlFlow<()>,
     ) -> Result<FilterRead, GitError> {
-        let specs = pathspecs(&filter.paths)?;
         if filter.authors.len() > MAX_AUTHORS || filter.authors.iter().any(|a| a.len() > MAX_NAME * 2) {
             return Err(GitError::Invalid("too many authors".into()));
         }
@@ -400,11 +376,7 @@ impl Git {
         } else {
             "--format=%H%x00%P%x00%an%x00%ae%x00%at"
         };
-        let mut args = vec!["log", "-z", "--no-decorate", "--no-notes", format, "--ignore-missing", "--stdin"];
-        if !specs.is_empty() {
-            args.push("--");
-            args.extend(specs.iter().map(String::as_str));
-        }
+        let args = ["log", "-z", "--no-decorate", "--no-notes", format, "--ignore-missing", "--stdin"];
         let spec = self.read_spec(dir, &args).stdin(tips_input(tips)?).long().cancel(cancel);
         let mut fields = Fields::new(if body { 6 } else { 5 });
         let mut bad = None;
@@ -446,15 +418,6 @@ impl Git {
         authors.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.name.cmp(&b.name)));
         authors.truncate(MAX_AUTHOR_COUNTS);
         read.authors = authors;
-        // With paths git printed only the commits that changed them.
-        if !specs.is_empty() && !stopped {
-            let spec = self
-                .read_spec(dir, &["rev-list", "--count", "--ignore-missing", "--stdin"])
-                .stdin(tips_input(tips)?)
-                .long()
-                .cancel(cancel);
-            read.total = self.execute(spec)?.ok()?.text().trim().parse().unwrap_or(read.total);
-        }
         Ok(read)
     }
 
@@ -471,7 +434,6 @@ impl Git {
         each: &mut dyn FnMut(ChangesEvent) -> ControlFlow<()>,
     ) -> Result<ChangesRead, GitError> {
         check_text(&query.text)?;
-        let specs = pathspecs(&filter.paths)?;
         // Which of a commit's changed lines hold the text is told here.
         let lines = Matcher::new(&query.text, query.case, query.regex)?;
         let mut ids = Vec::new();
@@ -517,10 +479,6 @@ impl Git {
                 args.push("-i");
             }
             args.push("--stdin");
-            if !specs.is_empty() {
-                args.push("--");
-                args.extend(specs.iter().map(String::as_str));
-            }
             let input = batch.iter().flat_map(|id| [id.as_bytes(), b"\n"]).flatten().copied().collect();
             let spec = self.read_spec(dir, &args).stdin(input).long().cancel(cancel);
             let mut patch = Patch::new(Some(&lines));
@@ -763,7 +721,7 @@ mod tests {
         let literal = TextQuery { ..text("(clamp") };
         assert!(ids(CommitFilter { text: Some(literal), ..Default::default() }).is_empty(), "a text, not a pattern");
 
-        // Authors by their keys (any of them), time, paths, merges; together.
+        // Authors by their keys (any of them), time, merges; together.
         let kim = author_key("Kim Lee", "Kim@x.invalid");
         assert_eq!(kim, "kim@x.invalid");
         assert_eq!(ids(CommitFilter { authors: vec![kim.clone()], ..Default::default() }), sorted(vec![&a, &c]));
@@ -777,8 +735,6 @@ mod tests {
             ids(CommitFilter { since: Some(1_700_000_000), until: since, ..Default::default() }),
             sorted(vec![&a, &b])
         );
-        assert_eq!(ids(CommitFilter { paths: vec!["crates/pty/".into()], ..Default::default() }), sorted(vec![&a, &c]));
-        assert_eq!(ids(CommitFilter { paths: vec!["**/*.svelte".into()], ..Default::default() }), [d.as_str()]);
         assert_eq!(ids(CommitFilter { merges: Merges::Only, ..Default::default() }), [e.as_str()]);
         assert_eq!(ids(CommitFilter { merges: Merges::Without, ..Default::default() }).len(), 5);
         let both = CommitFilter { authors: vec![kim.clone()], since, ..Default::default() };
@@ -802,14 +758,9 @@ mod tests {
         assert_eq!(bars(1_700_000_000 + 3 * DAY, 2), (vec![1, 1], 2));
         assert_eq!(bars(1_700_000_000 + 3 * DAY, 1), (vec![2], 3));
         assert_eq!(bars(1_700_000_000 + 10 * DAY, 4), (vec![1, 1, 0, 0], 3), "the oldest bar holds the oldest day");
-        let (_, read) =
-            filtered(&git, &repo, &tips, &CommitFilter { paths: vec!["docs".into()], ..Default::default() });
-        assert_eq!((read.matched, read.total), (1, 6), "the total counts every commit");
 
         // What git must not take.
         for bad in [
-            CommitFilter { paths: vec!["../out".into()], ..Default::default() },
-            CommitFilter { paths: vec![":(exclude)x".into()], ..Default::default() },
             CommitFilter { text: Some(text("a\nb")), ..Default::default() },
             CommitFilter { text: Some(TextQuery { regex: true, ..text("(") }), ..Default::default() },
         ] {
@@ -890,8 +841,6 @@ mod tests {
         let kim = CommitFilter { authors: vec![author_key("", "kim@x.invalid")], ..Default::default() };
         let (hits, _, read) = search(&kim, &clamp);
         assert_eq!((hits.len(), read.total), (1, 2));
-        let (hits, ..) = search(&CommitFilter { paths: vec!["docs".into()], ..Default::default() }, &clamp);
-        assert!(hits.is_empty());
         let pattern = ChangesQuery { text: "x = [0-9]".into(), case: false, regex: true };
         let (hits, ..) = search(&CommitFilter::default(), &pattern);
         assert_eq!(hits.iter().map(|h| h.id.as_str()).collect::<Vec<_>>(), [a.as_str()]);

@@ -143,7 +143,7 @@ describe('Find of a checkout', () => {
     find.wantsFocus = false;
     find.toggle();
     expect(find.shown).toBe(false);
-    find.set({ paths: ['crates/'] });
+    find.set({ when: { kind: 'today' } });
     find.toggle();
     expect([find.shown, find.wantsFocus]).toEqual([true, true]);
     find.toggle();
@@ -169,11 +169,9 @@ describe('Find of a checkout', () => {
     const { find } = findWith({});
     find.byAuthor('Kim Lee', 'Kim@X.example');
     find.byAuthor('Kim Lee', 'kim@x.example');
-    find.byPath('crates/pty/');
     find.toDay(new Date(2026, 10, 29, 17, 30).getTime());
     expect(find.conditions).toMatchObject({
       authors: [{ key: 'kim@x.example', name: 'Kim Lee' }],
-      paths: ['crates/pty/'],
       when: { kind: 'range', from: new Date(2026, 10, 29).getTime(), to: new Date(2026, 10, 29).getTime() },
     });
     expect([find.shown, find.wantsFocus]).toEqual([true, false]);
