@@ -21,7 +21,7 @@ export const PRIMITIVE_SIZES = {
   'icon-sm': { w: 26, h: 26, radius: 6 },
   'icon-md': { w: 30, h: 30, radius: 6 },
   'icon-lg': { w: 32, h: 32, radius: 8 },
-  'tab-close': { w: 20, h: 20, radius: 6 },
+  'tab-close': { w: 20, h: 20, radius: 3 },
   'panel-button': { w: 34, h: 30, radius: 6 },
   'spinner-9': { w: 9, h: 9, inner: 'span' },
   'spinner-12': { w: 12, h: 12, inner: 'span' },
@@ -42,8 +42,8 @@ export const PRIMITIVE_SIZES = {
   'input-sm': { h: 30, radius: 8 },
   'input-xs': { h: 26, radius: 6 },
   'search-md': { h: 30, radius: 8 },
-  'search-pop': { h: 34, radius: 8 },
-  toggle: { w: 24, h: 22, radius: 6 },
+  'search-pop': { h: 34, radius: 6 },
+  toggle: { w: 24, h: 22, radius: 4 },
   textarea: { h: 84, radius: 8 },
   'textarea-rows': { radius: 8 },
   'mark-working': { w: 12, h: 12, inner: 'span' },
@@ -229,7 +229,7 @@ export const ROW_SIZES = {
   notice: { radius: 8, pad: '10px 10px 10px 14px' },
   'notice-narrow': { radius: 8, pad: '10px 10px 10px 14px' },
   'the words of a narrow notice': { at: '[data-measure="notice-narrow"] .wrap-anywhere', min: 150 },
-  'notice-card': { radius: 8, pad: '9px 6px 9px 12px' },
+  'notice-card': { radius: 13, pad: '9px 6px 9px 12px' },
   'status-card': { radius: 12, pad: '12px 10px 12px 14px' },
   'a status card’s bar': { at: '[data-measure="status-card"] [role="progressbar"]', h: 4 },
   decision: { radius: 14, pad: '16px' },
@@ -246,13 +246,13 @@ export const GALLERY_SIZES = { ...PRIMITIVE_SIZES, ...DRAWN_SIZES, ...ROW_SIZES 
 /** The layers the gallery opens (`data-open`), as the reference draws them. */
 export const LAYER_SIZES = {
   card: {
-    'the account menu of a chat': { at: '[data-overlay="menu"]', w: 340, radius: 12, pad: '6px' },
-    'the card at its head': { at: '[data-overlay="menu"] [aria-description]', w: 326, radius: 8, pad: '12px 10px 12px 12px' },
+    'the account menu of a chat': { at: '[data-overlay="menu"]', w: 340, radius: 13, pad: '6px' },
+    'the card at its head': { at: '[data-overlay="menu"] [aria-description]', w: 326, radius: 6, pad: '12px 10px 12px 12px' },
     'a bar on it': { at: '[data-overlay="menu"] [role="meter"]', h: 5 },
     'a row of another account': { at: '[data-overlay="menu"] [role="menuitemradio"]', w: 326, h: 34, radius: 6 },
   },
   acc: {
-    'the account menu': { at: '[data-overlay="menu"]', w: 344, h: 277.3, radius: 12, pad: '6px' },
+    'the account menu': { at: '[data-overlay="menu"]', w: 344, h: 277.3, radius: 13, pad: '6px' },
     'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 50.1, radius: 6 },
     // Its marks are 24, as in every menu; a row of one line stands as high as its mark then.
     'a mark': { at: '[role="menuitemradio"] [data-identity]', w: 24, h: 24 },
@@ -261,31 +261,31 @@ export const LAYER_SIZES = {
   },
   // A popover's own rows, each of which does something: a menu's rows.
   pact: {
-    'the popover of actions': { at: '[data-overlay="popover"]', w: 260, radius: 12, pad: '6px' },
+    'the popover of actions': { at: '[data-overlay="popover"]', w: 260, radius: 13, pad: '6px' },
     'an action': { at: '[data-overlay="popover"] [role="group"] button', h: 32, radius: 6, pad: '6px 8px' },
   },
   webm: {
-    'the menu of a page': { at: '[data-overlay="menu"]', w: 250, h: 195, radius: 12, pad: '6px' },
+    'the menu of a page': { at: '[data-overlay="menu"]', w: 250, h: 195, radius: 13, pad: '6px' },
     'a row': { at: '[role="menuitem"]:not([aria-label])', h: 32, radius: 6 },
     'the zoom': { at: '[role="menuitem"][aria-label^="Zoom"]', h: 36, radius: 6 },
   },
   // Round two, 11 C: the model menu's effort switch, a row of levels on the ground in the menu.
   effort: {
-    'the model menu': { at: '[data-overlay="menu"]', w: 360, radius: 12, pad: '6px' },
+    'the model menu': { at: '[data-overlay="menu"]', w: 360, radius: 13, pad: '6px' },
     'the effort switch': { at: '[data-menu-segments]', h: 32, radius: 8, pad: '2px' },
     'a level': { at: '[data-menu-segments] [role="menuitemradio"]', h: 28, radius: 6 },
   },
   action: {
-    'a menu': { at: '[data-overlay="menu"]', radius: 12, pad: '6px' },
+    'a menu': { at: '[data-overlay="menu"]', radius: 13, pad: '6px' },
     'a row of two lines': { at: '[role="menuitem"]:has(.text-label.text-error)', h: 50.1 },
   },
   plusf: {
-    'the popover': { at: '[data-overlay="popover"]', w: 330, h: 335, radius: 12, pad: '6px' },
+    'the popover': { at: '[data-overlay="popover"]', w: 330, h: 335, radius: 13, pad: '6px' },
     'its field': { at: '[data-overlay="popover"] [role="combobox"]', h: 32 },
     'a row': { at: '[data-pick-row]:not(:last-child)', h: 32, radius: 6 },
   },
   context: {
-    'the context menu': { at: '[data-overlay="menu"]', w: 230, radius: 12, pad: '6px' },
+    'the context menu': { at: '[data-overlay="menu"]', w: 230, radius: 13, pad: '6px' },
     'a row': { at: '[role="menuitem"]', h: 32, radius: 6, pad: '6px 8px' },
   },
   cont: {
@@ -299,13 +299,13 @@ export const LAYER_SIZES = {
   'names-ask': { 'a question about a long name': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 420 } },
   long: { 'a long dialog': { at: '[data-overlay="dialog"] [role="dialog"]', w: 420, h: 852, radius: 12 } },
   words: { 'a dialog of long words': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 420, radius: 12 } },
-  names: { 'a menu of long names': { at: '[data-overlay="menu"]', w: 230, radius: 12 } },
-  info: { 'a popover of long words': { at: '[data-overlay="popover"]', w: 330, radius: 12, pad: '14px' } },
-  search: { 'the search': { at: '[data-overlay="dialog"] [role="dialog"]', w: 640, radius: 12 } },
+  names: { 'a menu of long names': { at: '[data-overlay="menu"]', w: 230, radius: 13 } },
+  info: { 'a popover of long words': { at: '[data-overlay="popover"]', w: 330, radius: 13, pad: '14px' } },
+  search: { 'the search': { at: '[data-overlay="dialog"] [role="dialog"]', w: 640, radius: 13 } },
   set: { window: { w: 1040, h: 720, radius: 14 } },
   media: {
     'a picture as large as it is': { at: '[data-overlay="dialog"] img[data-media-image]', w: 480, h: 300, radius: 6 },
-    'what can be done with it': { at: '[data-media-actions]', h: 36, radius: 8, pad: '4px' },
+    'what can be done with it': { at: '[data-media-actions]', h: 36, radius: 13, pad: '4px' },
     'the zoom': { at: '[data-overlay="dialog"] [role="toolbar"]', h: 36, radius: 8, pad: '4px' },
     'the strip of all of them': { at: '[data-media-strip]', h: 70, radius: 8, pad: '6px' },
   },

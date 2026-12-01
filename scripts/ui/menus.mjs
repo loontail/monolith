@@ -575,7 +575,7 @@ export const scenes = {
     await expectLook(page, 'the completions', {
       panel: '.cm-tooltip-autocomplete > ul',
       inset: 4,
-      radius: '4px',
+      radius: '3px',
     });
     await shootMenu(page, tools, 'menus-completion', null, '.cm-tooltip-autocomplete');
   }),

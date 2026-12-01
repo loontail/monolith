@@ -11,7 +11,8 @@
 
   menuOf('Card');
 
-  const LOOK = 'mb-1.5 grid min-w-0 gap-2.5 rounded-md bg-selected py-3 pr-2.5 pl-3 text-left';
+  // 7 px into the panel's 13, as a row: 6 round.
+  const LOOK = 'mb-1.5 grid min-w-0 gap-2.5 rounded-sm bg-selected py-3 pr-2.5 pl-3 text-left';
 </script>
 
 {#snippet body()}

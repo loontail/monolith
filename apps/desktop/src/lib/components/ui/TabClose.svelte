@@ -1,5 +1,6 @@
 <script lang="ts">
-  // A tab's close mark: a 20 px square with a 12 px cross, pressed within 24 px, for the pointer only.
+  // A tab's close mark: a 20 px square with a 12 px cross, pressed within 24 px, for the pointer only;
+  // 3 round, as it stands 5 px into a tab's 8 (3 px into a terminal's).
   // Quiet at rest (the faint colour at 60 %), muted on the tab under the pointer or on screen
   // (`group/tab` and its `aria-selected`), on its own fill under the pointer. With unsaved edits a
   // 7 px dot stands in the cross's place until the pointer is over the tab. A tab is one control to
@@ -18,7 +19,7 @@
   {...rest}
   aria-hidden="true"
   class={cn(
-    'relative inline-grid size-5 shrink-0 place-items-center rounded-xs text-faint opacity-60 transition-[color,background-color,opacity] select-none hit-area group-hover/tab:text-muted group-hover/tab:opacity-100 group-aria-selected/tab:text-muted group-aria-selected/tab:opacity-100 hover:bg-hover hover:text-fg active:veil-pressed',
+    'relative inline-grid size-5 shrink-0 place-items-center rounded-2xs text-faint opacity-60 transition-[color,background-color,opacity] select-none hit-area group-hover/tab:text-muted group-hover/tab:opacity-100 group-aria-selected/tab:text-muted group-aria-selected/tab:opacity-100 hover:bg-hover hover:text-fg active:veil-pressed',
     className,
   )}
   onpointerdown={(e) => e.stopPropagation()}

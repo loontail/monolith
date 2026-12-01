@@ -49,7 +49,7 @@
         <span
           class={cn(
             'grid place-items-center border-[1.5px] transition-colors',
-            size === 'sm' ? 'size-[15px] [border-radius:3px]' : 'size-[17px] rounded-xs',
+            size === 'sm' ? 'size-[15px] rounded-2xs' : 'size-[17px] rounded-xs',
             marked ? 'border-primary bg-primary text-on-primary' : 'border-edge',
           )}
           data-box

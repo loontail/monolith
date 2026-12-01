@@ -3,8 +3,8 @@
 /** They keep this far from the window's edge, px. */
 export const WINDOW_GAP = 8;
 
-/** The corner radius of their panel, px (rounded-lg). */
-export const PANEL_RADIUS = 12;
+/** The corner radius of their panel, px (rounded-pop: its rows' 6 and the 7 they stand in). */
+export const PANEL_RADIUS = 13;
 
 /**
  * How long the pointer rests on the row of a submenu before it opens, ms: one that only passes

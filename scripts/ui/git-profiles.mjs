@@ -64,7 +64,7 @@ const PICKER = {
     w: 20,
     h: 20,
   },
-  "the menu": { at: '[data-overlay="menu"]', w: 322, radius: 12 },
+  "the menu": { at: '[data-overlay="menu"]', w: 322, radius: 13 },
   "a profile of the menu": {
     at: '[data-overlay="menu"] [role="menuitemradio"]',
     h: 50.1,

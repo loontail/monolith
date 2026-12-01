@@ -47,7 +47,7 @@ const SITE_BUTTON = {
   'the site button': { at: '[data-browser-site]', w: 26, h: 24, radius: 6 },
 };
 const LIST = {
-  'browser-list': { w: 855, radius: 12 },
+  'browser-list': { w: 855, radius: 13 },
   'a row of the list': {
     at: '[data-browser-list] [data-pick-row]',
     h: 32,
@@ -56,14 +56,14 @@ const LIST = {
 };
 const STRIP = { 'browser-strip': { h: 48 } };
 const SITE = {
-  'browser-site': { w: 330, radius: 12 },
+  'browser-site': { w: 330, radius: 13 },
   'a row of the site': { at: '[data-browser-site-row]', h: 38 },
 };
 const MORE = {
   'the More menu': {
     at: '[data-overlay="menu"]:has([data-browser-more])',
     w: 250,
-    radius: 12,
+    radius: 13,
   },
   'a row of More': {
     at: '[data-browser-more] [role="menuitem"]:not([aria-label])',
@@ -80,7 +80,7 @@ const PROFILES = {
   'the identity menu': {
     at: '[data-overlay="menu"]:has([data-browser-identities])',
     w: 230,
-    radius: 12,
+    radius: 13,
   },
   'a profile': {
     at: '[data-browser-identities] [role="menuitemradio"]',

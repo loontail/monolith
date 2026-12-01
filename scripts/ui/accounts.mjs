@@ -29,8 +29,8 @@ const LINK = {
 const CHIP = { 'account-chip': { h: 26, radius: 13 } };
 const MENU = {
   // The chosen design (item 22, A): 20 px wider than before, for a label column of 76 px.
-  'the account menu': { at: '[data-overlay="menu"]', w: 340, radius: 12, pad: '6px' },
-  'the card of its own account': { at: '[data-account-card]', w: 326, radius: 8, pad: '12px 10px 12px 12px' },
+  'the account menu': { at: '[data-overlay="menu"]', w: 340, radius: 13, pad: '6px' },
+  'the card of its own account': { at: '[data-account-card]', w: 326, radius: 6, pad: '12px 10px 12px 12px' },
   'its avatar': { at: '[data-account-card] [data-identity]', w: 34, h: 34, radius: 17 },
   'a window’s name': { at: '[data-account-limits] > span:first-child', w: 76 },
   'a window’s bar': { at: '[data-account-limits] [role="meter"]', h: 5 },

@@ -71,10 +71,12 @@
 {/snippet}
 
 {#snippet act(a: NonNullable<FileRowProps['action']>, more = false)}
+  <!-- At a card's corner it stands 5 px into the card's 8: 3 round. -->
   <IconButton
     label={a.label}
     icon={a.icon}
     iconSize={16}
+    corner="2xs"
     tabindex={tab}
     busy={a.busy}
     why={a.why}

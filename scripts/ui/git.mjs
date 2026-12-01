@@ -252,7 +252,7 @@ export const scenes = {
       await pause(page, 400);
     }),
     sizes: {
-      'the menu of repositories': { at: '[data-overlay="menu"]', w: 340, radius: 12, pad: '6px' },
+      'the menu of repositories': { at: '[data-overlay="menu"]', w: 340, radius: 13, pad: '6px' },
       'a row of one line': {
         at: '[role="menuitemradio"]:not(:has(.text-label))',
         w: 326,
@@ -275,7 +275,7 @@ export const scenes = {
     }),
     sizes: {
       ...TOOLBAR,
-      'the menu of repositories': { at: '[data-overlay="menu"]', w: 340, radius: 12, pad: '6px' },
+      'the menu of repositories': { at: '[data-overlay="menu"]', w: 340, radius: 13, pad: '6px' },
     },
   }),
   ...ref('gitr', {

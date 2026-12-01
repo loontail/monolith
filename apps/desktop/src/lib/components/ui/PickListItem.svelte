@@ -72,7 +72,7 @@
   {#if checked !== undefined}
     <span
       class={cn(
-        'grid size-[15px] shrink-0 place-items-center border-[1.5px] transition-colors [border-radius:3px]',
+        'grid size-[15px] shrink-0 place-items-center rounded-2xs border-[1.5px] transition-colors',
         checked ? 'border-primary bg-primary text-on-primary' : 'border-edge',
       )}
       aria-hidden="true"

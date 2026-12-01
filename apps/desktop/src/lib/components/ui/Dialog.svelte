@@ -76,7 +76,8 @@
       },
       placement: {
         centre: 'relative max-h-[calc(100vh-48px)] gap-[18px] px-5 pt-[18px] pb-5',
-        top: 'max-h-[min(560px,calc(100vh-160px))] overflow-hidden',
+        /** A list over the page (Search): round as a popover, its rows 7 px in keep their 6. */
+        top: 'max-h-[min(560px,calc(100vh-160px))] overflow-hidden rounded-pop',
         /** One row: the sign, the words, the buttons. */
         band: 'w-[576px] flex-row items-center gap-3.5 py-3.5 pr-3.5 pl-4',
       },

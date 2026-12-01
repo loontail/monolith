@@ -63,17 +63,17 @@ const PLUS_ROW = {
   radius: 6,
 };
 const PLUS = {
-  'plus-menu': { w: 200, h: 114, radius: 12 },
+  'plus-menu': { w: 200, h: 114, radius: 13 },
   'a row of the + menu': { ...PLUS_ROW, w: 186 },
 };
 const PLUS_FILE = {
-  'plus-menu': { w: 330, h: 335, radius: 12 },
-  'plus-field': { w: 312, h: 34, radius: 8 },
+  'plus-menu': { w: 330, h: 335, radius: 13 },
+  'plus-field': { w: 312, h: 34, radius: 6 },
   'a row of the + menu': { ...PLUS_ROW, w: 316 },
 };
 // A repository's row has a second line where it says what is wrong with it.
 const PLUS_GIT = {
-  'plus-menu': { w: 300, radius: 12 },
+  'plus-menu': { w: 300, radius: 13 },
   'a row of the + menu': { at: PLUS_ROW.at, radius: PLUS_ROW.radius, w: 286 },
 };
 

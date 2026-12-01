@@ -246,7 +246,7 @@
             <Textarea bind:value={message} bare minHeight={70} aria-label="Message" />
           </div>
           <div class="flex items-center gap-1 py-[5px] pr-[13px] pl-1">
-            <Button variant="ghost" size="sm" chevron>
+            <Button variant="ghost" size="sm" chevron class="rounded-2xs">
               {#snippet leading()}<ProfileRing initials="Pe" color={RINGS[0]} size={20} />{/snippet}
               Personal
             </Button>

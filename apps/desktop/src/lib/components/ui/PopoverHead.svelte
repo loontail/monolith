@@ -1,6 +1,7 @@
 <script lang="ts">
   // The head of a step of a popover: its name, the way back, and what else belongs to the step. A
-  // name at the right gives way before the step's own.
+  // name at the right gives way before the step's own. What stands in it is 8 px or more into the
+  // panel's 13: 4 round.
   import { i18n } from '$lib/i18n/index.svelte';
   import { ChevronLeft } from './icons';
   import Pressable from './Pressable.svelte';
@@ -16,7 +17,7 @@
   {#if onback}
     <Pressable
       class={[
-        'flex h-[30px] min-w-0 items-center gap-2 rounded-sm pr-2.5 pl-1.5 over:bg-hover',
+        'flex h-[30px] min-w-0 items-center gap-2 rounded-xs pr-2.5 pl-1.5 over:bg-hover',
         right && 'max-w-[60%] shrink-0',
       ]}
       aria-label={`${t('ui.back')}: ${title}`}
