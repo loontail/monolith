@@ -361,7 +361,7 @@ describe('the graph', () => {
     const sam = marks('sam@home.example');
     const kim = marks('k.kim@work.example');
     expect([sam.length > 0, kim.length > 0]).toEqual([true, true]);
-    // As GitKraken draws them: each in a 2 px ring of its line's colour, the one a line into or out of
+    // Each in a 2 px ring of its line's colour, the one a line into or out of
     // the node has; Sam (the user's profile) by his picture from the host, Kim by the picture her
     // address makes in her own colour.
     for (const mark of [...sam, ...kim]) {

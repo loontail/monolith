@@ -171,6 +171,7 @@ export const settings: MockArea = {
       'editor.autosave': !world.flags.has('autosave-off'),
       // The picture's switch is on.
       'editor.formatOnSave': world.flags.has('ref'),
+      'lsp.autoUpdate': true,
       'editor.wrapLines': false,
       'editor.showSpaces': false,
       'notifications.needsYou': true,

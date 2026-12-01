@@ -1,8 +1,8 @@
 //! Licences of catalog entries against the list Monolith itself ships under (`deny.toml`
 //! `[licenses].allow`; a test keeps the two equal).
 //!
-//! A server off the list is still offered: the user downloads it from its publisher with a
-//! click and it runs as a separate program over stdio, so Monolith neither redistributes nor
+//! A server off the list is still offered: the user chooses to install it from its publisher
+//! and it runs as a separate program over stdio, so Monolith neither redistributes nor
 //! links it (the lead's reading, not legal advice). It is
 //! flagged instead: the UI shows the licence with a notice before the download, and such a
 //! binary never goes into an installer, an offline bundle or THIRD_PARTY_NOTICES.

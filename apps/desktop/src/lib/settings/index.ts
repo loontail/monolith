@@ -83,6 +83,12 @@ const ROWS: readonly SettingsHit[] = [
   },
   {
     section: 'editor',
+    row: 'lsp-auto-update',
+    label: 'settings.editor.autoUpdate',
+    words: 'language servers updates',
+  },
+  {
+    section: 'editor',
     row: 'terminal-shell',
     label: 'settings.editor.shell',
     words: 'terminal powershell bash wsl',
@@ -269,7 +275,7 @@ export function settingsIndex(world: SettingsWorld): SettingsHit[] {
   const some = <T>(things: readonly T[], has: (facts: T) => boolean | null) =>
     things.some((facts) => has(facts) !== false);
   // A row per language the manager reports, by its language id, where the page has them: before the
-  // terminal's shell.
+  // update of their servers and the terminal's shell.
   const languages = (world.languages ?? []).map((id): SettingsHit => ({
     section: 'editor',
     row: id,
@@ -278,11 +284,11 @@ export function settingsIndex(world: SettingsWorld): SettingsHit[] {
     place: 'settings.editor.languages',
     words: 'language server',
   }));
-  const terminal = ROWS.findIndex((hit) => hit.row === 'terminal-shell');
+  const after = ROWS.findIndex((hit) => hit.row === 'lsp-auto-update');
   const own: SettingsHit[] = [
-    ...ROWS.slice(0, terminal),
+    ...ROWS.slice(0, after),
     ...languages,
-    ...ROWS.slice(terminal),
+    ...ROWS.slice(after),
     ...ACCOUNT_ROWS.filter((r) => some(world.accounts, r.has)).map(({ row, label, words }): SettingsHit => ({
       section: 'aiAccounts',
       row,

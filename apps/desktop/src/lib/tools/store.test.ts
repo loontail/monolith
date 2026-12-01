@@ -611,7 +611,33 @@ describe('Add', () => {
     expect(port.search).not.toHaveBeenCalled();
   });
 
-  it('of a server asks a registry only after the user allowed it', async () => {
+  it('of a server lists the first registry that is on as it opens, without a click', async () => {
+    await store.open('work');
+    const official = {
+      id: 'official',
+      name: 'MCP Registry',
+      url: 'https://registry.example.invalid',
+      on: true,
+      custom: false,
+    };
+    port.registries.mockResolvedValue(ok([official]));
+    port.search.mockImplementation((registryId, query) =>
+      Promise.resolve(
+        ok({ registryId, query, entries: [], nextCursor: null, asOf: 0, cached: false, skipped: 0 }),
+      ),
+    );
+    store.startAdd();
+    const s = store.add?.server;
+    if (!s) throw new Error('no Add');
+    await s.browse();
+    expect(port.search).toHaveBeenCalledExactlyOnceWith('official', '', null, false);
+    expect([s.page?.query, s.registryId, s.allOff]).toEqual(['', 'official', false]);
+    // Listed once: opening it again asks nothing more.
+    await s.browse();
+    expect(port.search).toHaveBeenCalledOnce();
+  });
+
+  it('of a server says when every registry is off, and asks none of them until one is on', async () => {
     await store.open('work');
     const official = {
       id: 'official',
@@ -620,30 +646,29 @@ describe('Add', () => {
       on: false,
       custom: false,
     };
-    const off = [official];
-    port.registries.mockResolvedValue(ok(off));
+    port.registries.mockResolvedValue(ok([official]));
     port.setRegistry.mockResolvedValue(ok([{ ...official, on: true }]));
-    port.search.mockResolvedValue(
-      ok({
-        registryId: 'official',
-        query: 'weather',
-        entries: [],
-        nextCursor: null,
-        asOf: 0,
-        cached: false,
-        skipped: 0,
-      }),
+    port.search.mockImplementation((registryId, query) =>
+      Promise.resolve(
+        ok({ registryId, query, entries: [], nextCursor: null, asOf: 0, cached: false, skipped: 0 }),
+      ),
     );
     store.startAdd();
     const s = store.add?.server;
     if (!s) throw new Error('no Add');
+    await s.browse();
+    expect(s.allOff).toBe(true);
     s.type('weather');
     await s.search(CLICK);
-    expect(s.asking).toBe(true);
+    expect(s.allOff).toBe(true);
     expect(port.search).not.toHaveBeenCalled();
-    await s.allow(CLICK);
+    // Not the user's own click: nothing is turned on.
+    await s.turnOn({ isTrusted: false, detail: 1 });
+    expect(port.setRegistry).not.toHaveBeenCalled();
+    await s.turnOn(CLICK);
     expect(port.setRegistry).toHaveBeenCalledExactlyOnceWith('official', true);
-    expect(port.search).toHaveBeenCalledOnce();
+    expect(port.search).toHaveBeenCalledExactlyOnceWith('official', 'weather', null, false);
+    expect(s.allOff).toBe(false);
   });
 
   it('of a server by hand: an empty form, an address typed into it, and its plan on a click', async () => {

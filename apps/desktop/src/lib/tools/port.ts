@@ -200,7 +200,7 @@ export interface ToolsPort {
 
   /** -> `registries_list`: which registries are on; contacts nothing. */
   registries(): Promise<Result<McpRegistry[]>>;
-  /** -> `registry_set`: the opt-in switch; contacts nothing. */
+  /** -> `registry_set`: a registry's switch; contacts nothing. */
   setRegistry(id: string, on: boolean): Promise<Result<McpRegistry[]>>;
   /** -> `registry_add`: the user's own registry, off. */
   addRegistry(name: string, url: string): Promise<Result<McpRegistry[]>>;

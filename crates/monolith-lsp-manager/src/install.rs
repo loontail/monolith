@@ -17,7 +17,7 @@ use serde::Serialize;
 
 use crate::catalog::{self, Check, Format, Server};
 use crate::extract::{self, Caps, FileEntry};
-use crate::grant::UserClick;
+use crate::grant::Asker;
 use crate::net::{Fetcher, Limits, NetError};
 use crate::store::{AssetRecord, INSTALL_SCHEMA, InstallRecord, Store, now_ms};
 use crate::verify::{self, HashingWriter, VerifyError};
@@ -307,7 +307,7 @@ pub struct Context<'a> {
 
 /// Runs `plan` for `server` (and `go`, for a module). Returns the committed record and its folder.
 pub fn run(
-    click: &UserClick,
+    by: &dyn Asker,
     ctx: &Context<'_>,
     server: &Server,
     platform: &str,
@@ -340,7 +340,7 @@ pub fn run(
         let mut last = Instant::now() - Duration::from_secs(1);
         let base = done;
         let got = ctx.fetcher.get(
-            click,
+            by,
             &asset.url,
             ctx.hosts,
             &limits,
@@ -365,22 +365,22 @@ pub fn run(
         for check in &asset.checks {
             match check {
                 Check::GithubDigest { api } => {
-                    let record = ctx.fetcher.get_bytes(click, api, ctx.hosts)?;
+                    let record = ctx.fetcher.get_bytes(by, api, ctx.hosts)?;
                     verify::github_digest(&record, &asset.name, &digests)?;
                     passed.push("githubDigest".to_string());
                 }
                 Check::Sha256File { url } => {
-                    let sums = ctx.fetcher.get_bytes(click, url, ctx.hosts)?;
+                    let sums = ctx.fetcher.get_bytes(by, url, ctx.hosts)?;
                     verify::sums_file(&sums, &asset.name, &digests)?;
                     passed.push("sha256File".to_string());
                 }
                 Check::Minisign { url, public_key } => {
-                    let sig = ctx.fetcher.get_bytes(click, url, ctx.hosts)?;
+                    let sig = ctx.fetcher.get_bytes(by, url, ctx.hosts)?;
                     verify::minisign(&sig, public_key, &path)?;
                     passed.push("minisign".to_string());
                 }
                 Check::NpmRegistry { url } => {
-                    let record = ctx.fetcher.get_bytes(click, url, ctx.hosts)?;
+                    let record = ctx.fetcher.get_bytes(by, url, ctx.hosts)?;
                     verify::npm_registry(&record, &digests)?;
                     passed.push("npmRegistry".to_string());
                 }
@@ -407,7 +407,7 @@ pub fn run(
 
     if let Some(job) = go {
         tell(Phase::Installing, done);
-        tracing::info!(command = click.command(), server = %server.id, "language servers: go install");
+        tracing::info!(by = by.label(), server = %server.id, "language servers: go install");
         run_go(&job, &staging.tree(), &staging.dir.join("go"), ctx.cancel)?;
         files = hash_tree(&staging.tree())?;
     }

@@ -24,7 +24,7 @@
 //! - [`hooks_config`]: which hook events the user's, the organization's and the plugins' own
 //!   configuration handles (names only).
 //! - [`mcp_registry`]: registry entries (hostile text) mapped to servers Claude Code can
-//!   start, pinned (the requests are the desktop's, on a click).
+//!   start, pinned (the requests are the desktop's).
 //! - [`settings_edit`], [`json_edit`]: the settings writer, one entry of one of the user's settings
 //!   files per click, every other byte as it was.
 //! - [`rules`]: the permission rules those files and the organization's hold.

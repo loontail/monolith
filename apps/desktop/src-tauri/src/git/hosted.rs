@@ -4,10 +4,12 @@
 //! (`git_profile_*`).
 //!
 //! The hosts are the profile's own rows; nothing is asked for them. A host's repositories are read
-//! when the dialog asks for them (its opening is the user's click), through the sign-in the
-//! profile has there ([`GitIdentities::api`]), and kept two minutes for this run, as the pull
-//! requests are. A search on a host and Check access run only on a click. Nothing here makes,
-//! adds or pushes anything: Create and add is an operation ([`super::net`]).
+//! when the dialog asks for them (as it opens), through the sign-in the profile has there
+//! ([`GitIdentities::api`]), and kept two minutes for this run, as the pull requests are. A search
+//! on a host is asked as the user types. These are queries of a host's interface, not Git
+//! operations. Check access is one (`git ls-remote`, with SSH's questions), so it runs only on the
+//! user's click. Nothing here makes, adds or pushes anything: Create and add is an operation
+//! ([`super::net`]).
 //!
 //! [`GitIdentities::api`]: crate::git_profiles::GitIdentities::api
 
@@ -336,7 +338,7 @@ pub async fn git_remote_repos(
     .await
 }
 
-/// Searches a host of the repository's profile, on the user's click.
+/// Searches a host of the repository's profile, as the user types in Add a remote.
 #[tauri::command]
 #[specta::specta]
 pub async fn git_remote_search(
@@ -385,7 +387,7 @@ pub async fn git_profile_hosts(
 
 /// The repositories a host of the profile reaches: kept two minutes unless `refresh`, as Add a
 /// remote's. Asked when Clone a repository shows the profile's list (its opening or a pick of the
-/// profile, both the user's click) or the user refreshes it.
+/// profile) or the user refreshes it.
 #[tauri::command]
 #[specta::specta]
 pub async fn git_profile_repos(
@@ -403,7 +405,7 @@ pub async fn git_profile_repos(
     .await
 }
 
-/// Searches a host of the profile, on the user's click in Clone a repository.
+/// Searches a host of the profile, as the user types in Clone a repository.
 #[tauri::command]
 #[specta::specta]
 pub async fn git_profile_search(

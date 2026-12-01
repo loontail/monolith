@@ -1,12 +1,12 @@
 //! MCP registries.
 //!
-//! - **Opt-in.** Every registry is off until the user turns it on: the MCP Registry, the GitHub
-//!   MCP Registry, and any v0.1 registry the user adds by its URL. Turning one on contacts
-//!   nothing. The switches are kept in the settings (`library.registries`), which the UI can
+//! - **Switches.** The MCP Registry and the GitHub MCP Registry are on until the user turns them
+//!   off; a v0.1 registry the user adds by its URL is on from its add, and stays as the user
+//!   sets it. The switches are kept in the settings (`library.registries`), which the UI can
 //!   change only through the commands here.
-//! - **A click per request.** [`Registries::search`] takes the user's action and refuses a
-//!   registry that is off (`registryOff`). Nothing is asked at startup, when a view opens or
-//!   while the user types.
+//! - **When it asks.** [`Registries::search`] refuses a registry that is off (`registryOff`) and
+//!   needs no click: Add, MCP server lists the first registry that is on when it opens, and a
+//!   search asks with the words the user sends. Nothing is asked at startup or by turning one on.
 //! - **One kind of request:** `GET <base>/v0.1/servers?limit=…&version=latest[&search=…]
 //!   [&cursor=…]`, through the fetcher the language-server manager uses
 //!   ([`Fetcher::for_registries`]): https only (plain http to this computer), no cookies, no
@@ -23,12 +23,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use monolith_adapter_claude::mcp_registry::{self, Entry, Page};
-use monolith_adapter_claude::structured::UserAction;
 use monolith_core::Timestamp;
 use monolith_core::mcp_library::{McpRegistry, RegistryPage};
 use monolith_lsp_manager::Fetcher;
 use monolith_lsp_manager::catalog::{authority_host, banned_host};
-use monolith_lsp_manager::grant::Grant;
 use monolith_lsp_manager::net::{Limits, NetError, check_registry_url, is_loopback};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -61,12 +59,13 @@ const KNOWN: &[Known] = &[
     Known { id: "github", name: "GitHub MCP Registry", url: "https://api.mcp.github.com" },
 ];
 
-/// What the setting holds.
+/// What the setting holds. A list of the known registries that were on, from the time they were
+/// off by default, is no field any more and is left out when it is read.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct Saved {
-    /// Ids of the known registries that are on.
-    on: Vec<String>,
+    /// Ids of the known registries the user turned off.
+    off: Vec<String>,
     custom: Vec<Custom>,
     /// The last custom id given (ids are not reused).
     last: u32,
@@ -95,14 +94,14 @@ fn save(rt: &Runtime, saved: &Saved) -> Result<(), CommandError> {
     Ok(())
 }
 
-/// Every registry, off unless the user turned it on. A saved custom URL that is not usable
-/// (any more) is left out.
+/// Every registry: a known one on unless the user turned it off, the user's own as the user set it.
+/// A saved custom URL that is not usable (any more) is left out.
 fn list(saved: &Saved) -> Vec<McpRegistry> {
     let known = KNOWN.iter().map(|k| McpRegistry {
         id: k.id.into(),
         name: k.name.into(),
         url: k.url.into(),
-        on: saved.on.iter().any(|i| i == k.id),
+        on: !saved.off.iter().any(|i| i == k.id),
         custom: false,
     });
     let custom = saved.custom.iter().filter(|c| base_url(&c.url).is_ok_and(|u| u == c.url)).map(|c| McpRegistry {
@@ -177,15 +176,6 @@ fn request_url(base: &str, query: &str, cursor: Option<&str>) -> String {
     url
 }
 
-/// The user's click as the fetcher's permit.
-struct ByClick<'a>(&'a UserAction);
-
-impl Grant for ByClick<'_> {
-    fn label(&self) -> &'static str {
-        self.0.command()
-    }
-}
-
 fn net_error(e: &NetError) -> CommandError {
     let message = match e {
         NetError::Status(code) => format!("the registry answered HTTP {code}"),
@@ -234,10 +224,8 @@ impl Default for Registries {
 impl Registries {
     /// One page of a registry that is on (blocking): from the cache when it is at most an hour
     /// old, else one request. `refresh` asks again.
-    #[allow(clippy::too_many_arguments)]
     pub fn search(
         &self,
-        by: &UserAction,
         registry: &McpRegistry,
         query: &str,
         cursor: Option<&str>,
@@ -273,7 +261,7 @@ impl Registries {
         let mut body = Vec::new();
         let never = AtomicBool::new(false);
         self.fetcher
-            .get(&ByClick(by), &url, &[host], &limits, &mut body, &mut |_, _| {}, &never)
+            .get(&"registry_search", &url, &[host], &limits, &mut body, &mut |_, _| {}, &never)
             .map_err(|e| net_error(&e))?;
         let json: Value = serde_json::from_slice(&body).map_err(|_| {
             CommandError::new(CommandErrorKind::Unavailable, Some("registryShape"), "the registry's answer is not JSON")
@@ -293,7 +281,7 @@ impl Registries {
         Ok(out)
     }
 
-    /// The entry of a page the user loaded within the hour.
+    /// The entry of a page loaded within the hour.
     pub fn entry(&self, registry: &str, name: &str, version: &str, now: Instant) -> Option<Entry> {
         lock(&self.cache)
             .iter()
@@ -345,8 +333,8 @@ pub async fn registries_list(rt: State<'_, Arc<Runtime>>) -> Result<Vec<McpRegis
     blocking(move || Ok(list(&load(&rt)))).await
 }
 
-/// Turns a registry on or off, the user's click on its switch. Nothing is contacted: a search
-/// is its own click. Off drops what it answered.
+/// Turns a registry on or off, the user's click on its switch. Nothing is contacted by the switch
+/// itself. Off drops what it answered.
 #[tauri::command]
 #[specta::specta]
 pub async fn registry_set(
@@ -359,9 +347,9 @@ pub async fn registry_set(
     blocking(move || {
         let mut saved = load(&rt);
         if KNOWN.iter().any(|k| k.id == registry_id) {
-            saved.on.retain(|i| i != &registry_id);
-            if on {
-                saved.on.push(registry_id.clone());
+            saved.off.retain(|i| i != &registry_id);
+            if !on {
+                saved.off.push(registry_id.clone());
             }
         } else {
             let custom = saved.custom.iter_mut().find(|c| c.id == registry_id);
@@ -376,8 +364,8 @@ pub async fn registry_set(
     .await
 }
 
-/// Adds the user's own registry by its URL, off until its switch is turned on. Nothing is
-/// contacted. Refused: `registryUrl`, `bannedHost`, `registryExists`, `tooMany`.
+/// Adds the user's own registry by its URL, on until its switch is turned off. Nothing is
+/// contacted by the add. Refused: `registryUrl`, `bannedHost`, `registryExists`, `tooMany`.
 #[tauri::command]
 #[specta::specta]
 pub async fn registry_add(
@@ -410,7 +398,7 @@ fn add_custom(saved: &mut Saved, name: &str, url: &str) -> Result<(), CommandErr
         return Err(CommandError::refused("tooMany", "no more than 10 own registries"));
     }
     saved.last += 1;
-    saved.custom.push(Custom { id: format!("custom-{}", saved.last), name, url, on: false });
+    saved.custom.push(Custom { id: format!("custom-{}", saved.last), name, url, on: true });
     Ok(())
 }
 
@@ -433,9 +421,10 @@ pub async fn registry_remove(
     .await
 }
 
-/// Asks a registry that is on for a page of servers, the user's click on Search or "More":
-/// one request, or none when the same page was asked within the hour. Refused before any
-/// request: `registryOff`, `devCdpActive`. A failed request carries the failure's code.
+/// Asks a registry that is on for a page of servers: its list when Add, MCP server opens (no
+/// words), the user's search, or "More". One request, or none when the same page was asked
+/// within the hour. Refused before any request: `registryOff`, `devCdpActive`. A failed request
+/// carries the failure's code.
 #[tauri::command]
 #[specta::specta]
 pub async fn registry_search(
@@ -446,13 +435,12 @@ pub async fn registry_search(
     cursor: Option<String>,
     refresh: bool,
 ) -> Result<RegistryPage, CommandError> {
-    let by = UserAction::clicked("registry_search");
     let (rt, registries) = (Arc::clone(&rt), Arc::clone(&registries));
     blocking(move || {
         let registry = turned_on(&rt, &registry_id)?;
         check_cdp(rt.cdp, &registry.url)?;
         let at = monolith_adapter_claude::session::now();
-        registries.search(&by, &registry, &query, cursor.as_deref(), refresh, Instant::now(), at)
+        registries.search(&registry, &query, cursor.as_deref(), refresh, Instant::now(), at)
     })
     .await
 }
@@ -530,34 +518,34 @@ mod tests {
         }
     }
 
-    fn click() -> UserAction {
-        UserAction::clicked("registry_search")
-    }
-
     fn search(r: &Registries, reg: &McpRegistry, query: &str, now: Instant) -> Result<RegistryPage, CommandError> {
-        r.search(&click(), reg, query, None, false, now, Timestamp(7))
+        r.search(reg, query, None, false, now, Timestamp(7))
     }
 
-    /// No registry request before opt-in and a click.
+    /// The known registries are on until the user turns them off, the user's own is on from its
+    /// add; a registry that is off is never asked, and nothing is asked before a list is read.
     #[test]
-    fn nothing_is_asked_before_the_opt_in_and_the_click() {
+    fn known_registries_are_on_and_one_that_is_off_is_never_asked() {
         let server = Server::start();
-        // Startup: the client exists, the switches are read. Everything is off.
+        // Startup: the client exists, the switches are read. The known ones are on; nothing is asked.
         let r = Registries::default();
         let mut saved: Saved = serde_json::from_value(serde_json::json!({})).unwrap();
-        assert!(list(&saved).iter().all(|x| !x.on) && list(&saved).len() == KNOWN.len());
-        // The user adds a registry: still off, still nothing asked.
+        assert!(list(&saved).iter().all(|x| x.on) && list(&saved).len() == KNOWN.len());
+        // A setting of the time they were off by default: the old list is no field any more.
+        let old: Saved = serde_json::from_value(serde_json::json!({ "on": ["github"], "last": 2 })).unwrap();
+        assert!(list(&old).iter().all(|x| x.on) && old.last == 2);
+        // The user adds a registry: it is on, and nothing is asked by the add.
         add_custom(&mut saved, "Local", &server.base()).unwrap();
-        assert!(list(&saved).iter().all(|x| !x.on));
-        // A click while it is off is refused before any request.
+        assert!(list(&saved).iter().all(|x| x.on));
+        // Turned off, it is refused before any request.
         let now = Instant::now();
         let e = search(&r, &server.registry(false), "", now).unwrap_err();
         assert_eq!(e.code.as_deref(), Some("registryOff"));
-        // Turned on: nothing is asked by that either.
-        saved.custom[0].on = true;
-        assert_eq!(list(&saved).iter().filter(|x| x.on).count(), 1);
+        saved.custom[0].on = false;
+        saved.off.push("official".into());
+        assert_eq!(list(&saved).iter().filter(|x| x.on).map(|x| x.id.as_str()).collect::<Vec<_>>(), ["github"]);
         assert_eq!((r.fetcher.requests(), server.asked().len()), (0, 0));
-        // The click.
+        // On: its list is read without words, as Add, MCP server opens.
         let page = search(&r, &server.registry(true), "", now).unwrap();
         assert!(!page.cached && page.entries.iter().any(|e| e.name == "io.example/weather"));
         assert_eq!((r.fetcher.requests(), server.asked().len()), (1, 1));
@@ -569,8 +557,8 @@ mod tests {
         );
     }
 
-    /// The whole way of an entry: off at startup, asked once on a click, added from the page
-    /// that was loaded, and from nowhere else.
+    /// The whole way of an entry: asked once, added from the page that was loaded, and from
+    /// nowhere else; never from a registry that is off.
     #[test]
     fn an_entry_is_added_only_from_a_loaded_page_of_a_registry_that_is_on() {
         use monolith_core::library::LibraryScope;
@@ -579,12 +567,13 @@ mod tests {
         let paths = monolith_core::Paths { root: tmp.path().join("home") };
         let rt = Runtime::for_tests(&paths, Arc::new(crate::store::StoreHandle::sqlite_in_memory().unwrap()));
         let registries = Registries::default();
-        // A new installation: nothing is on, nothing was asked.
-        assert!(list(&load(&rt)).iter().all(|r| !r.on));
-        assert_eq!(turned_on(&rt, "official").unwrap_err().code.as_deref(), Some("registryOff"));
+        // A new installation: the known registries are on, nothing was asked.
+        assert!(list(&load(&rt)).iter().all(|r| r.on));
+        assert_eq!(turned_on(&rt, "official").unwrap().url, KNOWN[0].url);
         let server = Server::start();
         let mut saved = load(&rt);
         add_custom(&mut saved, "Local", &server.base()).unwrap();
+        saved.custom[0].on = false;
         save(&rt, &saved).unwrap();
         let request = |version: &str| McpAddRequest::Registry {
             name: "weather".into(),
@@ -629,8 +618,8 @@ mod tests {
         assert!(again.cached && again.as_of == Timestamp(7));
         assert_eq!(server.asked().len(), 1);
         assert!(!search(&r, &reg, "weather", t0 + CACHE).unwrap().cached, "an hour is over");
-        r.search(&click(), &reg, "weather", Some("page-2"), false, t0 + CACHE, Timestamp(8)).unwrap();
-        r.search(&click(), &reg, "weather", None, true, t0 + CACHE, Timestamp(9)).unwrap();
+        r.search(&reg, "weather", Some("page-2"), false, t0 + CACHE, Timestamp(8)).unwrap();
+        r.search(&reg, "weather", None, true, t0 + CACHE, Timestamp(9)).unwrap();
         let asked = server.asked();
         assert_eq!(asked.len(), 4);
         assert!(asked[0].contains("&search=weather HTTP"));
@@ -715,7 +704,7 @@ mod tests {
         }
         let mut saved = Saved::default();
         add_custom(&mut saved, "", "https://registry.example.invalid/mcp").unwrap();
-        assert_eq!((saved.custom[0].name.as_str(), saved.custom[0].on), ("registry.example.invalid", false));
+        assert_eq!((saved.custom[0].name.as_str(), saved.custom[0].on), ("registry.example.invalid", true));
         let e = add_custom(&mut saved, "x", "https://registry.example.invalid/mcp/").unwrap_err();
         assert_eq!(e.code.as_deref(), Some("registryExists"));
         assert!(add_custom(&mut saved, "x", KNOWN[0].url).is_err());

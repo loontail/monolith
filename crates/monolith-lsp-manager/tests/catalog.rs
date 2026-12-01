@@ -50,7 +50,7 @@ fn the_shipped_catalog_uses_official_hosts_only() {
             let host = https_host(&url).unwrap_or_else(|| panic!("{}: {url} is not https", s.id));
             assert!(!banned_host(&host), "{}: {url}", s.id);
         }
-        // What a click fetches stays on the entry's hosts (validate() checks it as well).
+        // What an install fetches stays on the entry's hosts (validate() checks it as well).
         for a in &s.assets {
             assert!(s.source.hosts.contains(&https_host(&a.url).unwrap()), "{}: {}", s.id, a.url);
         }

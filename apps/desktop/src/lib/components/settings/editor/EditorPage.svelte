@@ -1,7 +1,8 @@
 <script lang="ts">
   // Settings, Editor and terminal: how files are saved and how texts show (every open one at once,
-  // as the switches of a text's status line set them too), the languages with their servers, and
-  // the shell of new terminals. Opening it makes no request.
+  // as the switches of a text's status line set them too), the languages with their servers and
+  // whether the installed ones update themselves, and the shell of new terminals. Opening it makes
+  // no request.
   import { onMount } from 'svelte';
   import { CardList, Skeleton } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -67,6 +68,7 @@
         <div class="px-3.5 py-3" data-languages-loading><Skeleton lines={3} label={t('ui.loading')} /></div>
       </Late>
     {/if}
+    <SettingSwitch setting="lsp.autoUpdate" row="lsp-auto-update" label={t('settings.editor.autoUpdate')} />
   </CardList>
 
   <CardList label={t('settings.editor.terminal')} density="settings" data-settings-group="terminal">
