@@ -219,8 +219,9 @@ struct Ui {
     pane: Option<Retained<PaneView>>,
     slots: BTreeMap<Identity, Slot>,
     tabs: BTreeMap<TabId, Tab>,
-    /// Tabs being created.
+    /// Tabs being created, and of which identities.
     opening: usize,
+    opening_as: Vec<Identity>,
     rect: Option<PixelRect>,
     holes: Vec<PixelHole>,
     active: Option<TabId>,
@@ -476,6 +477,7 @@ fn create_tab(
         let full = u.tabs.len() + u.opening >= MAX_TABS;
         if !full {
             u.opening += 1;
+            u.opening_as.push(request.identity.clone());
         }
         full
     });
@@ -483,8 +485,14 @@ fn create_tab(
         cleared.spend();
         return done(Err(EngineError::TabLimit));
     }
+    let identity = request.identity.clone();
     let done: TabDone = Box::new(move |result| {
-        ui(|u| u.opening = u.opening.saturating_sub(1));
+        ui(|u| {
+            u.opening = u.opening.saturating_sub(1);
+            if let Some(at) = u.opening_as.iter().position(|i| *i == identity) {
+                u.opening_as.remove(at);
+            }
+        });
         done(result);
     });
     if let Err(e) =
@@ -713,7 +721,9 @@ fn close_tab(shared: &Arc<Shared>, mtm: MainThreadMarker, id: TabId, reason: Clo
         }
     }
     drop(tab);
-    if identity.in_private() && !ui(|u| u.tabs.values().any(|t| t.info.identity == identity)) {
+    // (A tab of it that is being opened keeps the session.)
+    let last = ui(|u| !u.tabs.values().any(|t| t.info.identity == identity) && !u.opening_as.contains(&identity));
+    if identity.in_private() && last {
         // Its session ends with its last page, and so does what its sites were told.
         shared.config.sites.clear(&identity);
         shared.config.zooms.clear(&identity);
