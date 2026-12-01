@@ -703,8 +703,8 @@ export const scenes = {
     same('where', (await page.locator('[data-find-count]').textContent()).trim(), '1 of 2');
   }),
   // A row Find does not keep is faint whole: the lines of kept commits that run down through it or
-  // end in it are faint there too; a kept row draws its lines as ever. Today's commits, the older
-  // ones at the foot; then Kim's, the others' rows between them.
+  // end in it are faint there too; a kept row draws its lines as ever. Kim's commits, the others'
+  // rows between them; then today's, the older ones at the foot.
   'git-find-faint': tab('', async (page, tools) => {
     await findOpen(page);
     const lit = (where) => page.locator(`[data-git-rows] [data-git-row]${where} [data-git-lanes] path:not(.faint)`);
