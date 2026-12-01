@@ -156,6 +156,17 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
         StoreMode::MemoryAfterError => warnings.push(AppWarning { code: WarningCode::StorageFailed, detail: None }),
     }
 
+    // macOS: the user's environment is their login shell's, read once per run (it may take some
+    // seconds); read it now on a thread of its own, so no command waits for it later.
+    #[cfg(target_os = "macos")]
+    if let Err(e) = std::thread::Builder::new().name("login-env".into()).spawn(|| {
+        if let Err(e) = monolith_adapter_claude::env::user_default_environment() {
+            tracing::warn!(error = %e, "the user's environment could not be read");
+        }
+    }) {
+        tracing::warn!(error = %e, "cannot read the user's environment ahead");
+    }
+
     let specta = ipc::specta_builder();
     #[cfg(debug_assertions)]
     export_dev_bindings(&specta);

@@ -55,7 +55,7 @@ const ACCOUNT_FILES: &[&str] = &["skills", "commands", "agents", "rules", "CLAUD
 /// The deny rules for this user and data root.
 pub fn deny_spec(paths: &Paths, profiles: &[Profile]) -> DenyRulesSpec {
     let env_dir = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
-    let user_home = env_dir("USERPROFILE");
+    let user_home = monolith_workspace::deny::user_home();
     let mut config_dirs: Vec<PathBuf> = user_home.iter().map(|h| h.join(".claude")).collect();
     config_dirs.extend(profiles.iter().filter_map(|p| p.home_dir.clone()));
     config_dirs.extend(profiles.iter().filter_map(|p| p.identity_pin.as_ref().map(|i| i.config_directory.clone())));
@@ -68,14 +68,24 @@ pub fn deny_spec(paths: &Paths, profiles: &[Profile]) -> DenyRulesSpec {
     DenyRulesSpec {
         data_root: paths.root.clone(),
         data_root_allowed: std::iter::once(paths.worktrees()).chain(texts).collect(),
-        denied_trees: env_dir("APPDATA").map(|a| a.join("Anthropic")).into_iter().collect(),
+        // The vendor's own app folders: %APPDATA%\Anthropic on Windows, Application Support's on macOS.
+        denied_trees: monolith_workspace::deny::vendor_trees(),
         config_dirs,
         user_home,
         names_anywhere: monolith_adapter_claude::profiles::CREDENTIAL_NAMES.iter().map(|n| (*n).to_string()).collect(),
         config_entry_protected: Arc::new(monolith_adapter_claude::profiles::is_protected_entry),
-        // The machine's managed settings are read (policy.rs) and never written.
-        view_only_trees: vec![PathBuf::from(monolith_adapter_claude::policy::MANAGED_DIR)],
+        // The machine's managed settings are read (policy.rs) and never written; on macOS also the
+        // managed preferences an MDM profile installs.
+        view_only_trees: managed_trees(),
     }
+}
+
+fn managed_trees() -> Vec<PathBuf> {
+    let managed = PathBuf::from(monolith_adapter_claude::policy::MANAGED_DIR);
+    #[cfg(target_os = "macos")]
+    return vec![managed, PathBuf::from(monolith_adapter_claude::policy::MANAGED_PREFERENCES_DIR)];
+    #[cfg(not(target_os = "macos"))]
+    vec![managed]
 }
 
 /// The service for this run (rules from the stored profiles; refreshed by `ws_roots`).
