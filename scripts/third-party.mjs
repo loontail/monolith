@@ -16,6 +16,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runPnpm } from './check-npm-licenses.mjs';
+import { which } from './lib/dev-process.mjs';
 import { isMainModule } from './lib/main-module.mjs';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -197,8 +198,11 @@ function main(argv) {
       return 1;
     }
   }
+  // By its full path: Windows would look for a bare name in the current folder first.
+  const cargo = which('cargo');
+  if (!cargo) throw new Error('cargo was not found on PATH');
   const metadata = JSON.parse(
-    execFileSync('cargo', ['metadata', '--format-version', '1', '--locked', '--filter-platform', TARGET], {
+    execFileSync(cargo, ['metadata', '--format-version', '1', '--locked', '--filter-platform', TARGET], {
       cwd: repoRoot,
       encoding: 'utf8',
       maxBuffer: 256 * 1024 * 1024,
