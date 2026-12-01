@@ -21,8 +21,8 @@
       (op.kind === 'rebase' || ((op.kind === 'cherryPick' || op.kind === 'revert') && op.remaining > 1)),
   );
   let off = $derived(repo.busy('index'));
-  /** A merge, rebase, pick or revert says how its conflicts stand; patches and a bisect have none. */
-  let resolves = $derived(op !== null && op.kind !== 'bisect' && op.kind !== 'am');
+  /** What can stop on conflicts says how they stand; a bisect has none. */
+  let resolves = $derived(op !== null && op.kind !== 'bisect');
 </script>
 
 {#if op}
