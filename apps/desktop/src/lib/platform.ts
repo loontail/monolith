@@ -1,15 +1,16 @@
 // The OS the window runs on, and what differs with it in the page.
 //
 // It is read from the webview's own user agent: WebView2 on Windows says `Windows NT`,
-// WKWebView on macOS `Macintosh`, WebKitGTK on Linux `X11`/`Linux`. Anything else (the test
-// runner's jsdom, the dev mocks in a desktop browser on Windows) counts as Windows, the
-// platform the app was built on, so tests answer the same on every machine; a test of the
-// other platforms sets one with `useOs` and puts it back with `useOs(null)`.
+// WKWebView on macOS `Macintosh`, WebKitGTK on Linux `X11`/`Linux`. Anything else, and the test
+// DOMs (jsdom, happy-dom), which name the machine they run on, counts as Windows, the platform the
+// app was built on, so tests answer the same on every machine; a test of the other platforms sets
+// one with `useOs` and puts it back with `useOs(null)`.
 
 export type Os = 'windows' | 'macos' | 'linux';
 
 /** The OS a user agent names; Windows when it names none of the three. */
 export function osOf(userAgent: string): Os {
+  if (/\b(?:HappyDOM|jsdom)\b/u.test(userAgent)) return 'windows';
   if (/\bMacintosh\b|\bMac OS X\b/u.test(userAgent)) return 'macos';
   if (/\bWindows NT\b/u.test(userAgent)) return 'windows';
   if (/\bX11\b|\bLinux\b/u.test(userAgent) && !/\bAndroid\b/u.test(userAgent)) return 'linux';

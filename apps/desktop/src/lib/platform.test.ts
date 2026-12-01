@@ -20,6 +20,15 @@ describe('the platform', () => {
 
   it('is Windows when the agent names none, so tests answer the same on every machine', () => {
     expect(osOf('Mozilla/5.0 (darwin) AppleWebKit/537.36 (KHTML, like Gecko) jsdom/27.0.0')).toBe('windows');
+    // The test DOMs name the machine they run on.
+    expect(
+      osOf(
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HappyDOM/20.0.0',
+      ),
+    ).toBe('windows');
+    expect(
+      osOf('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HappyDOM/20.0.0'),
+    ).toBe('windows');
     expect(osOf('Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36')).toBe('windows');
     expect(osOf('')).toBe('windows');
     expect(currentOs()).toBe('windows');
