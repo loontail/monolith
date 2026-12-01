@@ -702,6 +702,24 @@ export const scenes = {
     await press(page, 'Enter');
     same('where', (await page.locator('[data-find-count]').textContent()).trim(), '1 of 2');
   }),
+  // A row Find does not keep is faint whole: the lines of kept commits that run down through it or
+  // end in it are faint there too; a kept row draws its lines as ever. Today's commits, the older
+  // ones at the foot; then Kim's, the others' rows between them.
+  'git-find-faint': tab('', async (page, tools) => {
+    await findOpen(page);
+    const lit = (where) => page.locator(`[data-git-rows] [data-git-row]${where} [data-git-lanes] path:not(.faint)`);
+    await chipPick(page, 'author', 'k.kim@work.example');
+    await pause(page, 400);
+    same('a lit line in a faint row', await lit('[data-git-faint]').count(), 0);
+    same('lit lines in the kept rows', (await lit(':not([data-git-faint])').count()) > 0, true);
+    await tools.shot('git-find-faint-1-author');
+    await page.locator('[data-find-chip="author"] [data-find-chip-clear]').click();
+    await chipPick(page, 'date', 'today');
+    await page.locator('[data-git-rows]').evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await pause(page, 400);
+    same('faint rows', (await page.locator('[data-git-rows] [data-git-faint]').count()) > 0, true);
+    same('a lit line in a faint row', await lit('[data-git-faint]').count(), 0);
+  }),
   // The menus of the chips: Author with its counts, Date with the whole history, Branch found by
   // typing (Solo), Path, and ⋯.
   'git-find-author': tab('', async (page) => {
@@ -1278,6 +1296,16 @@ export const scenes = {
     await page.locator('[data-find-chip="branch"][data-find-set]').waitFor();
     same('faint rows', (await page.locator('[data-git-faint]').count()) > 0, true);
     same('the marks of the branch and its worktree', await page.locator('[data-ref-focus="solo"]').count(), 2);
+    await pause(page, 300);
+  }),
+  // In Hide what only the hidden branch reaches goes faint; the lines of the others stay lit through
+  // its rows.
+  'git-hide': tab('', async (page) => {
+    await ready(page);
+    await menuOf(page, page.locator('[data-ref-row="local task/git-hunks"]'));
+    await choose(page, 'Hide');
+    await page.locator('[data-find-chip="branch"][data-find-set]').waitFor();
+    same('faint rows', (await page.locator('[data-git-faint]').count()) > 0, true);
     await pause(page, 300);
   }),
   'git-menu-remote': tab('', (page) => menuOf(page, page.locator('[data-ref-row="remote origin/main"]'))),

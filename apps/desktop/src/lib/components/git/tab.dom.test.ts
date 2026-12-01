@@ -3,8 +3,8 @@
 // block scroll with the files; a branch here and on a remote is one pill, which under the pointer
 // shows the names at its commit whole, each a pill that acts on its name; a worktree's pill has the
 // chats in it beside it; an author stands on the lane, as their picture from the connected host or
-// their letters; Solo is Find's Branch chip; under Only matches the uncommitted changes stay and a
-// run of hidden commits opens.
+// their letters; Solo is Find's Branch chip; a row Find does not keep is faint whole, its lines too;
+// under Only matches the uncommitted changes stay and a run of hidden commits opens.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -707,6 +707,42 @@ describe('Solo of a branch', () => {
     expect(repo.focus).toBeNull();
     expect(all('[data-find-chip="branch"][data-find-set]')).toHaveLength(0);
     expect(all('[data-git-faint]')).toHaveLength(0);
+  });
+});
+
+describe("Find's faint rows", () => {
+  it('are faint whole, the lines of kept commits through them too, under Only matches as well', async () => {
+    await repo.needRefs();
+    const stop = repo.look('tab');
+    onTestFinished(stop);
+    const find = repo.find;
+    onTestFinished(() => {
+      find.hide = false;
+      find.close();
+    });
+    show(GraphView, { projectId: ATLAS, repo, visible: true });
+    await settle();
+    find.byAuthor('Kim', 'k.kim@work.example');
+    const refs = repo.refs;
+    if (!refs) throw new Error('no refs');
+    find.follow(scopeOf(null, refs.tips, refs.locals, repo.graph.head));
+    for (let i = 0; i < 20 && find.matched === null; i++) await settle();
+    await settle();
+    const lines = (faint: boolean) =>
+      all(
+        `[data-git-rows] [data-git-row]${faint ? '[data-git-faint]' : ':not([data-git-faint])'} [data-git-lanes] path`,
+      );
+    const lit = (paths: HTMLElement[]) => paths.filter((p) => !p.classList.contains('faint'));
+    expect(lines(true).length).toBeGreaterThan(0);
+    expect(lit(lines(true))).toEqual([]);
+    expect(lit(lines(false)).length).toBeGreaterThan(0);
+    // A run shown again under Only matches is faint whole too.
+    find.hide = true;
+    await settle();
+    all('[data-git-gap]')[0]?.click();
+    await settle();
+    expect(lines(true).length).toBeGreaterThan(0);
+    expect(lit(lines(true))).toEqual([]);
   });
 });
 

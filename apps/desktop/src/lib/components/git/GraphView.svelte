@@ -21,7 +21,7 @@
   import type { StashRef, Tip } from '$lib/git/api';
   import { marksOf } from '$lib/git/find';
   import { hiddenView } from '$lib/git/graph/hidden';
-  import type { CellRow } from '$lib/git/graph/layout';
+  import type { CellRow, Piece } from '$lib/git/graph/layout';
   import { GRAPH_COLUMNS, graphFit, laneInView, lanesOf, lanesWidth, ROW } from '$lib/git/graph/paths';
   import { AHEAD } from '$lib/git/graph/store.svelte';
   import { minute } from '$lib/git/minute.svelte';
@@ -161,7 +161,10 @@
 
   // ---- Solo, Hide and Find ----
 
-  /** What is faint: what Solo or Hide makes faint, and what Find does not keep with the changes and the stashes. */
+  /**
+   * What is faint: what Solo or Hide makes faint, and what Find does not keep with the changes and
+   * the stashes; under Find a faint row is faint whole, the lines of kept commits through it too.
+   */
   let dimmed = $derived.by(() => {
     if (!lit) return focused;
     const off = focused?.rows;
@@ -170,8 +173,20 @@
       (c) => Boolean(c.stash) || !lit.has(c.id) || (off?.has(c.id) ?? false),
       true,
       graph.head,
+      true,
     );
     return { names: focused?.names ?? [], work: true, ...faint };
+  });
+  /** Under Only matches the lines of the runs shown again, faint with their rows. */
+  let openedFaint = $derived.by(() => {
+    if (!hidden || !dimmed) return undefined;
+    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- made again with what it is of
+    const pieces = new Set<Piece>();
+    hidden.rows.forEach((shown, r) => {
+      const commit = shown.kind === 'commit' ? graph.commits[shown.index] : undefined;
+      if (commit && dimmed.rows.has(commit.id)) for (const p of hidden.cells[r]?.pieces ?? []) pieces.add(p);
+    });
+    return pieces;
   });
   /** The previous or the next commit Find keeps, from the selected row; past what was read, read on. */
   async function stepFind(by: 1 | -1) {
@@ -572,7 +587,7 @@
                     selected={(onRow && row === at) || (commit !== null && several.has(commit.id))}
                     marks={commit && !commit.stash ? marksAt(commit.subject) : undefined}
                     faint={dimmed !== null && (commit ? dimmed.rows.has(commit.id) : dimmed.work)}
-                    faintPieces={row < lead ? workFaint : hidden ? undefined : dimmed?.pieces}
+                    faintPieces={row < lead ? workFaint : hidden ? openedFaint : dimmed?.pieces}
                     dirty={dirty && (!hidden || hidden.work)}
                     onclick={(event) => select(row, event)}
                     onpill={pill}
