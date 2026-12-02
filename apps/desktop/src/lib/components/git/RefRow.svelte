@@ -76,8 +76,9 @@
     <Plus size={14} class="shrink-0" />
     <span class="min-w-0 flex-1 truncate">{t('git.ref.addRemote')}</span>
   {:else if row.kind === 'prsLoading'}
+    <!-- Its group's name says what comes. -->
     <Spinner />
-    <span class="min-w-0 flex-1 truncate">{t('git.pr.loading')}</span>
+    <span class="sr-only">{t('git.pr.loading')}</span>
   {:else if row.kind === 'prsSignIn'}
     {@const words = t('git.pr.signIn', { host: visibleText(row.host) })}
     {#if row.scope}
