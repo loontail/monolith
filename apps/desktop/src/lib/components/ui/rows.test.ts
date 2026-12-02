@@ -493,6 +493,11 @@ describe('a bar', () => {
     );
     expect(classes(show(Bar, { inset: 'chat', title: 'One', top: false }))).not.toContain('border-t');
   });
+
+  it('cuts its title and its folder with their ellipses against their words', () => {
+    const html = show(Bar, { inset: 'file', title: 'session.rs', subtitle: 'crates/runtime/src' });
+    expect(html.match(/data-cut-text/gu)).toHaveLength(2);
+  });
 });
 
 describe('a row that opens a page, and a bar row that does', () => {

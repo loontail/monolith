@@ -22,7 +22,7 @@
   // A header in a row of headers: 46 px with its lines. Under another
   // bar it has no line above.
   import { cn } from '$lib/utils';
-  import { fullText } from './text';
+  import CutText from './CutText.svelte';
   import type { BarProps } from './types';
 
   let {
@@ -44,11 +44,11 @@
   {...rest}
 >
   {#if title !== undefined}
-    <span class="min-w-0 truncate font-semibold" use:fullText>{title}</span>
+    <CutText text={title} tip class="font-semibold" />
   {/if}
   {#if subtitle !== undefined}
     <!-- The folder gives way before the name does. -->
-    <span class="min-w-0 shrink-[999] truncate text-muted" use:fullText>{subtitle}</span>
+    <CutText text={subtitle} tip class="shrink-[999] text-muted" />
   {/if}
   {@render children?.()}
 </div>

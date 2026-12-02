@@ -6,8 +6,8 @@
   import { mergeProps, RadioGroup } from 'bits-ui';
   import { cn } from '$lib/utils';
   import { fromKey, toKey } from './choice';
+  import CutText from './CutText.svelte';
   import RadioItem from './RadioItem.svelte';
-  import { fullText } from './text';
   import { tipProps } from './tip';
   import type { GlyphTilesProps } from './types';
 
@@ -66,9 +66,12 @@
           <span class="grid w-16 justify-items-center gap-1">
             {@render one(item)}
             <!-- Read even under a tile that is off: it names what the tile would show. -->
-            <span class="max-w-16 truncate text-caption text-muted" aria-hidden="true" use:fullText>
-              {item.caption}
-            </span>
+            <CutText
+              text={item.caption ?? ''}
+              tip
+              class="max-w-16 text-caption text-muted"
+              aria-hidden="true"
+            />
           </span>
         {:else}
           {@render one(item)}

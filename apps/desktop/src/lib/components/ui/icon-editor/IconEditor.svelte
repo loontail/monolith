@@ -10,6 +10,7 @@
   import { glyphOf, identityMark, PLAIN_SIGN, sameLook, type MarkLook } from '$lib/identity';
   import { cn } from '$lib/utils';
   import Button from '../Button.svelte';
+  import CutText from '../CutText.svelte';
   import { RotateCcw } from '../icons';
   import Pressable from '../Pressable.svelte';
   import ColorStep from './ColorStep.svelte';
@@ -122,7 +123,7 @@
         </span>
         <span class="grid min-w-0 flex-1 leading-tight">
           <span class="text-caption text-faint">{t('mark.editor.sign')}</span>
-          <span class="truncate text-row font-medium">{signName}</span>
+          <CutText text={signName} class="text-row font-medium" />
         </span>
       </Pressable>
       <Pressable
@@ -146,7 +147,7 @@
         </span>
         <span class="grid min-w-0 flex-1 leading-tight">
           <span class="text-caption text-faint">{t('mark.editor.colour')}</span>
-          <span class="truncate text-row font-medium">{colourName}</span>
+          <CutText text={colourName} class="text-row font-medium" />
         </span>
       </Pressable>
     </div>
@@ -163,7 +164,7 @@
       {t('mark.editor.reset')}
     </Button>
     {#if failed}
-      <span class="min-w-0 flex-1 truncate text-label text-error" role="alert">{failed}</span>
+      <CutText text={failed} tip class="flex-1 text-label text-error" role="alert" />
     {:else}
       <span class="flex-1"></span>
     {/if}
