@@ -2,7 +2,7 @@
   // The preview of a language server's edit (rename, code actions, a solicited applyEdit):
   // every file and changed line, before and after. Only Apply (the user's click) writes; Cancel, Esc
   // and closing write nothing.
-  import { Button, Dialog, DiffRows, type DiffLine } from '$lib/components/ui';
+  import { Button, CutText, Dialog, DiffRows, type DiffLine } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { PREVIEW_ROWS, type PlannedFile } from '$lib/workspace/lsp/edits';
   import { lspUi } from '$lib/workspace/lsp/ui.svelte';
@@ -49,7 +49,7 @@
       {#each plan.files as file (file.uri)}
         <section class="flex min-w-0 flex-col gap-1.5">
           <p class="flex min-w-0 items-baseline gap-2 text-label">
-            <span class="min-w-0 truncate font-semibold">{file.resolved.display}</span>
+            <CutText text={file.resolved.display} at="start" tip class="font-semibold" />
             {#if file.source.kind === 'buffer'}<span class="shrink-0 text-faint">
                 {t('intel.preview.open')}
               </span>{/if}
