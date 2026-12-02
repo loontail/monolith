@@ -999,6 +999,11 @@ class MockGit {
       main.redo.push({ kind: 'stash', label: 'stash@{0}', before: structuredClone(main.content) });
     }
     if (on('git-worktree')) this.#worktree(main);
+    // The folder of the worktree that has task/portability was deleted: git still counts it.
+    if (on('git-worktree-gone'))
+      main.content.worktrees = main.content.worktrees.map((w) =>
+        w.branch === 'task/portability' ? { ...w, missing: true, repo: null } : w,
+      );
     if (on('git-worktree') && on('git-worktree-crowd')) {
       const oid = main.content.locals.find((b) => b.name === GIT_HUNKS.branch)?.oid;
       if (oid) main.content.tags.push({ name: 'hunks-review', oid, annotated: false, at: null });
@@ -2370,6 +2375,7 @@ export const git: MockArea = {
     'git-many': '3 000 changed files',
     'git-worktree': 'the open chat runs in a worktree',
     'git-worktree-crowd': 'with git-worktree: every chat runs in it, and a tag stands at its branch’s commit',
+    'git-worktree-gone': 'the folder of the worktree that has task/portability is gone (git still counts it)',
     'git-diff-states': 'a changed picture, a binary file and a submodule among the changes',
     'git-refs-many': '150 branches, 300 remote branches and 400 tags',
     'git-diff-big': 'the change of session.rs is 20 000 lines long',

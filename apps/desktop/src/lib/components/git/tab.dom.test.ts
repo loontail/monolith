@@ -28,6 +28,7 @@ import PaneOf from './WorkingPane.svelte';
 import UpstreamOf from './dialogs/UpstreamDialog.svelte';
 import StripOf from './find/FindStrip.svelte';
 import ToolbarOf from './GitToolbar.svelte';
+import StatusOf from './OpStatus.svelte';
 
 type View = Component<Record<string, unknown>>;
 const GraphRow = RowOf as unknown as View;
@@ -37,6 +38,7 @@ const WorkingPane = PaneOf as unknown as View;
 const UpstreamDialog = UpstreamOf as unknown as View;
 const FindStrip = StripOf as unknown as View;
 const GitToolbar = ToolbarOf as unknown as View;
+const OpStatusView = StatusOf as unknown as View;
 
 let repo: RepoState;
 
@@ -128,6 +130,39 @@ describe('a branch checked out in another worktree', () => {
     await vi.waitFor(() =>
       expect([repo.head?.branch, repo.failure?.failure.code]).toEqual(['task/usage-ring', undefined]),
     );
+  });
+});
+
+describe('a branch checked out in a worktree whose folder is gone', () => {
+  it('is checked out here on a double click, the card says why git refuses, and Forget lets it', async () => {
+    await installDevMocks('ref,git-worktree-gone');
+    await git.ensure(ATLAS);
+    const view = git.project(ATLAS).repos.find((r) => r.name === 'atlas');
+    const atlas = view ? git.repo(view.id) : undefined;
+    if (!atlas) throw new Error('no atlas');
+    const stop = atlas.look('tab');
+    onTestFinished(stop);
+    await atlas.refresh();
+    await atlas.needRefs();
+    atlas.failure = null;
+    show(RefsColumn, { projectId: ATLAS, repo: atlas });
+    show(OpStatusView, { projectId: ATLAS, repo: atlas, look: 'card' });
+    await settle();
+    const row = () => $('[data-ref-row="local task/portability"]');
+    row().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await vi.waitFor(() => expect(atlas.failure?.failure.code).toBe('checkedOutElsewhere'));
+    await settle();
+    const card = $('[data-git-card] [data-git-strip]');
+    expect(card.textContent).toContain('task/portability is checked out in the worktree portability');
+    expect(card.textContent).toContain('whose folder is gone');
+    const forget = all('[data-git-card] button').find((b) => b.textContent?.trim() === 'Forget the worktree');
+    forget?.click();
+    await vi.waitFor(() =>
+      expect(atlas.refs?.worktrees.some((w) => w.branch === 'task/portability')).toBe(false),
+    );
+    await settle();
+    row().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await vi.waitFor(() => expect(atlas.head?.branch).toBe('task/portability'));
   });
 });
 

@@ -1313,6 +1313,16 @@ export const scenes = {
   }),
 
   // ---- Failures, questions, dialogs ----
+  // A branch checked out in a worktree whose folder is gone: Enter on it checks it out here, git
+  // refuses, and the card says why and offers to forget that worktree. Never nothing.
+  'git-checkout-gone': tab('git-worktree-gone', async (page) => {
+    await page.locator('[data-ref-row="local task/portability"]').click();
+    await page.keyboard.press('Enter');
+    const card = page.locator('[data-git-card] [data-git-strip="failed"]');
+    await card.getByText('whose folder is gone', { exact: false }).waitFor({ timeout: 5000 });
+    await card.getByRole('button', { name: 'Forget the worktree' }).waitFor();
+    await pause(page, 300);
+  }),
   ...each('git-fail', FAILURES, (code) =>
     tab(`git-error:${code}`, async (page) => {
       await tool(page, 'fetch').click();

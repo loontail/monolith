@@ -648,6 +648,8 @@ export const git = area(['git.'], {
   'git.fail.hookFailed': '{hook} stopped it.',
   'git.fail.hookFailed.unnamed': 'A hook stopped it.',
   'git.fail.checkedOutElsewhere': '{branch} is open in the worktree {name}.',
+  'git.fail.checkedOutGone':
+    '{branch} is checked out in the worktree {name}, whose folder is gone: git keeps it there until the worktree is forgotten.',
   'git.fail.emptyPick': 'The change is already in {branch}.',
   'git.fail.unrelated': '{a} and {b} have no common history.',
   'git.fail.conflictsLeft': 'Conflicts are left.',
@@ -679,6 +681,7 @@ export const git = area(['git.'], {
   'git.do.removeLock': 'Remove the lock',
   'git.do.choose': 'Choose',
   'git.do.open': 'Open it',
+  'git.do.forgetWorktree': 'Forget the worktree',
   'git.do.skip': 'Skip',
   'git.do.show': 'Show them',
   'git.do.longPaths': 'Allow long paths',
