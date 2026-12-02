@@ -16,7 +16,9 @@
   let box: HTMLElement | undefined = $state();
   /** Three lines do not hold it, at the column's width. */
   let cut = $state(false);
-  let parts = $derived(textLinks(all ? text.trimEnd() : text.trim().replace(/\n[ \t]*(?:\n[ \t]*)+/gu, '\n')));
+  let parts = $derived(
+    textLinks(all ? text.trimEnd() : text.trim().replace(/\n[ \t]*(?:\n[ \t]*)+/gu, '\n')),
+  );
 
   $effect(() => {
     const el = box;

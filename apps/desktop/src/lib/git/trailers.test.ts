@@ -23,18 +23,16 @@ describe('the body of a commit with co-authors', () => {
 
 describe('git’s comment lines at the end of a body', () => {
   // A merge committed as git prepared it: the paths in conflict as comments, after the trailers.
-  const merge = [
-    'Co-Authored-By: Kim <k@x>',
-    '',
-    '# Conflicts:',
-    '#\tdocs/a.md',
-    '#\tsrc/b.ts',
-    '',
-  ].join('\n');
+  const merge = ['Co-Authored-By: Kim <k@x>', '', '# Conflicts:', '#\tdocs/a.md', '#\tsrc/b.ts', ''].join(
+    '\n',
+  );
 
   it('are apart from what it says, and the trailers above them are left out', () => {
     const parts = bodyParts(merge);
-    expect(parts).toEqual({ text: 'Co-Authored-By: Kim <k@x>', comments: '# Conflicts:\n#\tdocs/a.md\n#\tsrc/b.ts' });
+    expect(parts).toEqual({
+      text: 'Co-Authored-By: Kim <k@x>',
+      comments: '# Conflicts:\n#\tdocs/a.md\n#\tsrc/b.ts',
+    });
     expect(withoutCoAuthors(parts.text)).toBe('');
     const close = bodyParts('Why.\nCo-authored-by: Kim <k@x>\n# Conflicts:\n#\ta.md');
     expect(withoutCoAuthors(close.text)).toBe('Why.');
