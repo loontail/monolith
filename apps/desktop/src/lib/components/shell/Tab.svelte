@@ -1,7 +1,7 @@
 <script lang="ts">
   // One tab of the strip, a pill like every other, up to 200 px (the document on screen less where the
-  // strip's room is narrower: `--tab-fit`, TabStrip). Each has its type's icon, or a mark
-  // in the icon's place, and its name: the head (the chat on screen, or the project's New chat) the
+  // strip's room is narrower: `--tab-fit`, TabStrip). Each has its type's icon, or a mark in the
+  // icon's place, and its name: the head (the chat on screen, or the project's New chat) the
   // chat's icon and title, its status as its tile in the side bar has it (`TILE_STATUS`: a spinner,
   // amber or red) where the icon is; New chat its icon and its name. A document (a file, Git, a
   // page, a chat's plan, Inbox) has its file type's icon or its kind's. Its tooltip names it, with
@@ -10,9 +10,9 @@
   // name never runs into, so nothing moves under the pointer; one with unsaved edits has a dot in
   // its place until the pointer is over the tab; not while it stands under the strip's fade or past
   // its edge (`cut`), where a close mark would be all of the tab that shows. The head, the chat or New
-  // chat, never closes and has none. It is `role="tab"`, so it never drags the window; the strip hears its clicks and keys. The
-  // chat is renamed in its header (F2 on the head while the chat shows, which the header hears) and
-  // on its tile.
+  // chat, never closes and has none. It is `role="tab"`, so it never drags the window; the strip hears
+  // its clicks and keys. The chat is renamed in its header (F2 on the head while the chat shows, which
+  // the header hears) and on its tile.
   import { CutText, StateMark, TabClose, Tip } from '$lib/components/ui';
   import { FileTypeIcon } from '$lib/components/ui/icons';
   import { markText, MARK_NAME } from '$lib/attention/marks';
