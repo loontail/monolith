@@ -1,5 +1,5 @@
-// A name renamed in place: the text takes the caret at its end, nothing selected, and it is drawn
-// as the text it stands in.
+// A name renamed in place: the whole name selected, the caret at its start so a long one stays where
+// its label stood, and it is drawn as the text it stands in.
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { $, cleanup, settle, show } from './dom';
@@ -9,22 +9,21 @@ import InlineInput from './InlineInput.svelte';
 afterEach(cleanup);
 
 describe('the inline input', () => {
-  it('takes the focus as it comes, the caret at the end and nothing selected', async () => {
+  it('takes the focus as it comes, the whole name selected and the caret at its start', async () => {
     show(InlineInput, { value: 'Release notes', 'aria-label': 'Title' });
     await settle();
     const field = $('[data-inline-input]') as HTMLInputElement;
     expect(document.activeElement).toBe(field);
-    expect([field.selectionStart, field.selectionEnd]).toEqual([13, 13]);
+    expect([field.selectionStart, field.selectionEnd, field.selectionDirection]).toEqual([0, 13, 'backward']);
   });
 
-  it('scrolls a text longer than its place to the caret at its end, and keeps it there while typed', async () => {
+  it('opens a text longer than its place at its start, and keeps the end in view while typed there', async () => {
     Object.defineProperty(HTMLInputElement.prototype, 'scrollWidth', { configurable: true, get: () => 480 });
     try {
       show(InlineInput, { value: 'A title much longer than its tile', 'aria-label': 'Title' });
       await settle();
       const field = $('[data-inline-input]') as HTMLInputElement;
-      expect(field.scrollLeft).toBe(480);
-      field.scrollLeft = 0;
+      expect(field.scrollLeft).toBe(0);
       field.value += '!';
       field.setSelectionRange(field.value.length, field.value.length);
       field.dispatchEvent(new Event('input', { bubbles: true }));

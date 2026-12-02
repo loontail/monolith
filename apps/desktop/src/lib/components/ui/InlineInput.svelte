@@ -3,7 +3,9 @@
   // drawn as that text was, its font, size, weight, colour, line height and letter spacing inherited:
   // no ground, edge, ring or padding, and nothing moves when it comes or goes. It is as wide as what
   // is typed, up to its place. It exists only while the name is edited, so it takes the focus as it
-  // comes, the caret at the end (in view) and nothing selected. Its owner says what Enter, Esc and leaving do.
+  // comes, the whole name selected and the caret at its start: a long name stays where its label
+  // stood, typing replaces it, End and the arrows move from there. Its owner says what Enter, Esc
+  // and leaving do.
   import { tick } from 'svelte';
   import { cn } from '$lib/utils';
   import { notInButton } from './around';
@@ -29,15 +31,15 @@
 
   /**
    * Once the update that brought it is done: a menu that started the rename let go of the focus.
-   * While it is typed at its end, the end stays in view.
+   * The selection runs backward, so the caret, which the field keeps in view, is at the start and
+   * the text does not scroll. While it is typed at its end, the end stays in view.
    */
-  function caretAtEnd(el: HTMLInputElement): () => void {
+  function selectAll(el: HTMLInputElement): () => void {
     void tick().then(() => {
       if (!el.isConnected) return;
       el.focus({ preventScroll: true });
-      const end = el.value.length;
-      el.setSelectionRange(end, end);
-      showEnd(el);
+      el.setSelectionRange(0, el.value.length, 'backward');
+      el.scrollLeft = 0;
     });
     const typed = (): void => showEnd(el);
     el.addEventListener('input', typed);
@@ -55,7 +57,7 @@
   {...rest}
   class={cn('inline-input', className)}
   data-inline-input
-  {@attach caretAtEnd}
+  {@attach selectAll}
 />
 
 <style>

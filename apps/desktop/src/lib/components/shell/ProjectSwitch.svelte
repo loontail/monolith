@@ -7,7 +7,7 @@
   // read as that panel reads it.
   //
   // The name is renamed in place: a double click on it, F2 or Rename of the project's menu make the
-  // name itself take the caret, at its end (InlineInput), and the switcher is no button while it
+  // name itself take the caret, all of it selected (InlineInput), and the switcher is no button while it
   // does. Enter or leaving it saves, Esc keeps the old one; what is wrong with the new one, or why it
   // was not saved, stands in the place of the line under it, and the field stays. After Enter or Esc
   // the switcher has the keys again. Another project coming in its place ends the edit unsaved.

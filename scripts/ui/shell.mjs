@@ -482,15 +482,15 @@ export const scenes = {
   }),
   // Renaming in place: a project's name in the switcher (Rename of a row's menu in its list, F2, a
   // double click on the name), a chat's title on its tile and, by F2 on its head, in its header. The
-  // text itself takes the caret at its end, nothing selected; Esc and Enter give the keys back to
-  // what started it.
+  // text itself takes the caret, all of it selected and the caret at its start, so a long one stays
+  // where its label stood; Esc and Enter give the keys back to what started it.
   'side-rename': checked('side-rename', 'ref,open:done', async (page, { shot }) => {
     await pause(page, 900);
     const caret = (selector) =>
       page
         .locator(selector)
         .evaluate((el) => [el.value, el.selectionStart, el.selectionEnd, document.activeElement === el]);
-    const end = (text) => [text, text.length, text.length, true];
+    const end = (text) => [text, 0, text.length, true];
     const switcher = page.locator('[data-side-bar] [data-side-row="project"]');
     await switcher.click();
     await page.locator('[data-project-switch] [data-value="billing-api"]').click({ button: 'right' });
@@ -527,13 +527,18 @@ export const scenes = {
     await pause(page, 500);
     same('a tile’s Rename', await caret('[data-chat-title-field]'), end(title));
     await shot('side-rename-chat');
-    // Typed past the tile's width, the caret at the end stays in view, and so it is when the long
-    // title is renamed again (F2 on the tile).
+    // Typed past the tile's width after End, the caret at the end stays in view; the long title
+    // renamed again (F2 on the tile) opens at its start, where its label stood.
     const more = ' 2, with words enough to run past the tile';
     const atEnd = () =>
       page
         .locator('[data-chat-title-field]')
         .evaluate((el) => el.scrollWidth > el.clientWidth && el.scrollLeft + el.clientWidth >= el.scrollWidth - 1);
+    const atStart = () =>
+      page
+        .locator('[data-chat-title-field]')
+        .evaluate((el) => el.scrollWidth > el.clientWidth && el.scrollLeft === 0);
+    await press(page, 'End');
     await page.keyboard.type(more);
     same('the caret in view while typed', await atEnd(), true);
     await press(page, 'Enter');
@@ -543,7 +548,7 @@ export const scenes = {
     await press(page, 'F2');
     await pause(page, 400);
     same('F2 on the tile', await caret('[data-chat-title-field]'), end(`${title}${more}`));
-    same('the caret at the end of a long title in view', await atEnd(), true);
+    same('a long title opens at its start', await atStart(), true);
     await shot('side-rename-long');
     await press(page, 'Escape');
     // The chat's head has no title: a double click leaves it, F2 on it renames the chat in its header.
