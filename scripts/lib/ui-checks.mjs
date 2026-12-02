@@ -300,6 +300,9 @@ export function hiddenFocus(page) {
       const caret =
         (el.closest('.cm-editor') && el.getAttribute('contenteditable') !== 'false') || el.matches('[data-inline-input]');
       if (caret || el.closest('.xterm, iframe') || el.matches('.cursor-col-resize, .cursor-row-resize')) continue;
+      // A menu's row is lit by its ground alone under the keys (components/ui/menu/look.ts); a menu's
+      // rows are no tab stops, and a row drawn as one that is (`data-menu-row`) is lit the same.
+      if (el.matches('[data-menu-row]')) continue;
       document.activeElement?.blur?.();
       const before = look(el);
       el.focus({ focusVisible: true });
