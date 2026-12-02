@@ -218,7 +218,7 @@ describe('reads', () => {
   });
 
   it('acts on the names as they are now, not on what a hidden tab kept: Pop takes the newest stash', async () => {
-    const stash = (oid: string) => ({ index: 0, oid, message: oid, at: 0 });
+    const stash = (oid: string) => ({ index: 0, oid, message: oid, branch: 'main', at: 0, base: null });
     let stashes = [stash('a'.repeat(40))];
     let refs = 0;
     const popped: string[] = [];
