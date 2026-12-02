@@ -15,6 +15,11 @@
   }
 
   let { tab, name, active, stop, onclose }: Props = $props();
+  /**
+   * The name is cut at rest too (the tab is at its widest): only then is it its tooltip. Under the
+   * pointer the mark takes room from every name, and a name that shows whole at rest says nothing new.
+   */
+  let long = $state(false);
 </script>
 
 <div
@@ -32,9 +37,9 @@
   data-terminal-tab={tab.id}
 >
   <!-- The tab is as wide as its name; under the pointer the name ends before the mark. -->
-  <CutText text={name} class="invisible" aria-hidden="true" />
+  <CutText text={name} bind:cut={long} class="invisible" aria-hidden="true" />
   <span class="absolute inset-y-0 right-[9px] left-[9px] flex items-center group-hover/tab:right-[25px]">
-    <CutText text={name} tip data-terminal-name />
+    <CutText text={name} tip={long} data-terminal-name />
   </span>
   <span class="absolute top-[3px] right-[3px] hidden group-hover/tab:block">
     <TabClose {onclose} data-terminal-close />
