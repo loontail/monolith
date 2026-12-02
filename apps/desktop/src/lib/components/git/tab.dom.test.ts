@@ -408,8 +408,10 @@ describe('the graph', () => {
 
   it('goes to a stash picked among the names, and not to one picked in it', async () => {
     await repo.needRefs();
+    const stop = repo.look('tab');
+    onTestFinished(stop);
     show(GraphView, { projectId: ATLAS, repo, visible: true });
-    await settle();
+    for (let i = 0; i < 20 && all('[data-git-stash-row]').length === 0; i++) await settle();
     const box = $('[data-git-rows]');
     const stash = repo.refs?.stashes[0];
     if (!stash) throw new Error('no stash');
