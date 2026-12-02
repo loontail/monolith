@@ -1590,6 +1590,11 @@ export interface StatusCardProps extends Plain {
   closeLabel?: string;
   /** It cannot be pressed now (what runs cannot be stopped, or is stopping). */
   closeOff?: boolean;
+  /**
+   * It stands among cards in a column that scrolls (the notices), not over a view: no shadow, which
+   * the column would cut at its edge.
+   */
+  flat?: boolean;
 }
 
 export interface DecisionFrameProps extends Plain {

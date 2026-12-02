@@ -63,6 +63,24 @@ describe('the update notice', () => {
     expect(stack.lastElementChild?.hasAttribute('data-update-card')).toBe(true);
   });
 
+  it('lies flat among the notices: no shadow for their scrolling stack to cut at its foot', async () => {
+    const states: UpdateState[] = [
+      { kind: 'available', version: '0.2.0' },
+      { kind: 'downloading', version: '0.2.0', received: 4_500_000, total: 10_000_000 },
+      { kind: 'restarting', version: '0.2.0' },
+      { kind: 'failed', version: '0.2.0', code: 'offline', message: 'the connection was reset' },
+    ];
+    show(Notices, { place: 'side' });
+    for (const state of states) {
+      updates.state = state;
+      await settle();
+      expect([card()?.dataset.updateNotice, card()?.classList.contains('shadow-pop')]).toEqual([
+        state.kind,
+        false,
+      ]);
+    }
+  });
+
   it('shows how far the download is', async () => {
     await at({ kind: 'downloading', version: '0.2.0', received: 4_500_000, total: 10_000_000 });
     expect(card()?.textContent).toContain('Downloading update 0.2.0');
