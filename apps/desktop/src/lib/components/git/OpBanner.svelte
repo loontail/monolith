@@ -35,10 +35,7 @@
     <span class="block font-semibold">{opTitle(op, repo.head?.label ?? '')}</span>
     {#if subject || resolves}
       <span class="mt-0.5 flex min-w-0 flex-wrap gap-x-1.5 text-label">
-        {#if subject}
-          <!-- Its quotes stay with it when it is cut. -->
-          <span class="flex min-w-0 text-muted">“<CutText text={visibleText(subject)} tip />”</span>
-        {/if}
+        {#if subject}<CutText text="“{visibleText(subject)}”" tip class="text-muted" />{/if}
         {#if resolves}
           <span class={left > 0 ? 'text-error' : 'text-muted'} data-git-banner-files>
             {conflictsText(left)}
