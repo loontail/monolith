@@ -1,13 +1,11 @@
-// Solo and Hide of branches in the graph. Nothing moves and nothing is read again: in Solo what the
-// picked branches do not reach is drawn faint, in Hide what only the hidden branches reach; a lit
-// branch's line stays lit through the faint rows of others. A branch is named as its row of the
-// refs is (`local main`, `remote origin/main`); a local branch brings its upstream along where that
-// stands at another commit (one pill, two tips). The faint rows' lines are found the same way for
-// Find (`faintOf`), whose faint rows are faint whole, and whose filter starts where the focus says
-// (`scopeOf`). Pure.
+// Solo and Hide of branches in the graph, Find's Branch chip. Nothing moves and nothing is read
+// again: in Solo what the picked branches do not reach is left out of Find's band, in Hide what only
+// the hidden branches reach; the rest lies on it (`bandOf`, with Find's own conditions). A branch is
+// named as its row of the refs is (`local main`, `remote origin/main`); a local branch brings its
+// upstream along where that stands at another commit (one pill, two tips). Find's filter starts where
+// the focus says (`scopeOf`). Pure.
 
 import type { LocalRef, Tip } from './api';
-import type { CellRow, Piece } from './graph/layout';
 import { keyOfTip, localKey } from './refs';
 
 export interface Focus {
@@ -77,7 +75,6 @@ export interface FocusRows {
     readonly parents: readonly string[];
     readonly stash?: unknown;
   }[];
-  readonly cells: readonly CellRow[];
   indexOf(id: string): number;
 }
 
@@ -101,38 +98,36 @@ function reach(rows: FocusRows, from: Iterable<string>): Set<string> {
   return seen;
 }
 
-/** What is drawn faint. */
-export interface Dimmed {
+/** What a focus leaves out of Find's band. */
+export interface LeftOut {
   /** The names that are in it: those whose branch is there. */
   readonly names: readonly string[];
-  /** The rows' commits (a stash as the commit it was made on) that are faint. */
+  /** The rows' commits (a stash as the commit it was made on) that are left out. */
   readonly rows: ReadonlySet<string>;
-  /** The row of the uncommitted changes is faint. */
+  /** The row of the uncommitted changes is left out. */
   readonly work: boolean;
-  /** The pieces of lines that are faint: those of a line from a faint commit. */
-  readonly pieces: ReadonlySet<Piece>;
 }
 
 /**
- * What a focus makes faint in the rows read so far; null: nothing (none, or none of its branches is
+ * What a focus leaves out in the rows read so far; null: nothing (none, or none of its branches is
  * there any more). `head`: HEAD's commit, where the uncommitted changes stand.
  */
-export function dimmedOf(
+export function leftOutOf(
   focus: Focus | null,
   rows: FocusRows,
   tips: readonly Tip[],
   locals: readonly LocalRef[],
   head: string | null,
-): Dimmed | null {
+): LeftOut | null {
   if (!focus) return null;
   const picked = tipsOf(focus.names, tips, locals);
   if (picked.size === 0) return null;
   const seeds = [...picked.values()].flat();
-  let faint: (id: string) => boolean;
+  let out: (id: string) => boolean;
   let work: boolean;
   if (focus.mode === 'solo') {
     const lit = reach(rows, seeds);
-    faint = (id) => !lit.has(id);
+    out = (id) => !lit.has(id);
     work = head === null || !seeds.includes(head);
   } else {
     const hidden = new Set(focus.names.flatMap((n) => keysOf(n, locals)));
@@ -141,52 +136,56 @@ export function dimmedOf(
     const headHidden = head !== null && seeds.includes(head);
     const kept = reach(rows, headHidden || head === null ? others : [...others, head]);
     const gone = reach(rows, seeds);
-    faint = (id) => gone.has(id) && !kept.has(id);
-    work = head !== null && faint(head);
+    out = (id) => gone.has(id) && !kept.has(id);
+    work = head !== null && out(head);
   }
-  const base = (c: FocusRows['commits'][number]) => (c.stash ? c.parents[0] : c.id);
-  const off = faintOf(
-    rows,
-    (c) => {
-      const at = base(c);
-      return at === undefined ? true : faint(at);
-    },
-    work,
-    head,
-  );
-  return { names: [...picked.keys()], rows: off.rows, work, pieces: off.pieces };
+  const left = new Set<string>();
+  for (const commit of rows.commits) {
+    const at = commit.stash ? commit.parents[0] : commit.id;
+    if (at === undefined || out(at)) left.add(commit.id);
+  }
+  return { names: [...picked.keys()], rows: left, work };
+}
+
+/** Which rows lie on Find's band: its commits', and the uncommitted changes'. */
+export interface Band {
+  has(commit: { readonly id: string; readonly stash?: unknown }): boolean;
+  readonly work: boolean;
 }
 
 /**
- * The rows `faint` says are faint (by their commit), and the pieces of the lines from them; `work`:
- * the row of the uncommitted changes is faint, `head` the commit its line goes to. `whole`: a faint
- * row's every piece is faint, the lines from lit commits that pass it or end in it too; a lit row
- * draws them as ever.
+ * Find's band, the rows it keeps; null while nothing filters. Under its conditions (`lit`, the
+ * commits they keep) a commit they keep that the focus does not leave out, and a stash it does not
+ * leave out inside the band (the nearest commits above and below it in `rows` on it: git's filter
+ * never judges a stash, and a period keeps no hole for one), never the uncommitted changes; under a
+ * focus alone every row it does not leave out.
  */
-export function faintOf(
-  rows: FocusRows,
-  faint: (commit: FocusRows['commits'][number]) => boolean,
-  work: boolean,
-  head: string | null,
-  whole = false,
-): { rows: Set<string>; pieces: Set<Piece> } {
-  const dim = new Set<string>();
-  const pieces = new Set<Piece>();
-  /** Whether the line in each lane comes from a faint commit: lane 0 from the changes to HEAD. */
-  let lanes: boolean[] = head === null ? [] : [work];
-  rows.commits.forEach((commit, i) => {
-    const off = faint(commit);
-    if (off) dim.add(commit.id);
-    const next: boolean[] = [];
-    for (const piece of rows.cells[i]?.pieces ?? []) {
-      const own = piece.kind === 'out' ? off : (lanes[piece.from] ?? off);
-      if (own || (whole && off)) pieces.add(piece);
-      // A line that joins another on its way to the same parent: lit where either is.
-      if (piece.kind !== 'into') next[piece.to] = (next[piece.to] ?? true) && own;
-    }
-    lanes = next;
-  });
-  return { rows: dim, pieces };
+export function bandOf(lit: ReadonlySet<string> | null, out: LeftOut | null, rows?: FocusRows): Band | null {
+  if (lit) {
+    const kept = (c: { readonly id: string; readonly stash?: unknown }) =>
+      !c.stash && lit.has(c.id) && !(out?.rows.has(c.id) ?? false);
+    /** The nearest commit that is no stash, from row `i` on the way `by`. */
+    const near = (i: number, by: 1 | -1) => {
+      const commits = rows?.commits ?? [];
+      for (let j = i + by; j >= 0 && j < commits.length; j += by) {
+        const c = commits[j];
+        if (c && !c.stash) return c;
+      }
+      return undefined;
+    };
+    return {
+      has: (c) => {
+        if (!c.stash) return kept(c);
+        const i = rows?.indexOf(c.id) ?? -1;
+        if (i < 0 || (out?.rows.has(c.id) ?? false)) return false;
+        const [above, below] = [near(i, -1), near(i, 1)];
+        return above !== undefined && below !== undefined && kept(above) && kept(below);
+      },
+      work: false,
+    };
+  }
+  if (out) return { has: (c) => !out.rows.has(c.id), work: !out.work };
+  return null;
 }
 
 /**

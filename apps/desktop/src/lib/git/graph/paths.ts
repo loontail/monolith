@@ -57,13 +57,46 @@ export function lanesOf(rows: readonly CellRow[]): number {
 }
 
 /**
- * How far lanes scrolled by `x` in a column `width` wide go so that a node in `lane` is in it, with
- * the room around it the first one has at the edge.
+ * At an edge of the Graph column that the lanes go on past, the lines fade out under the first
+ * `FADE` px of this room and the rows' nodes cut out by it stand pinned in the rest, px.
  */
-export function laneInView(lane: number, x: number, width: number): number {
+export const EDGE = 36;
+export const FADE = 10;
+/** A pinned node's middle, from the edge: its mark, then a short line of its lane's colour, px. */
+export const PIN = 19;
+
+/** The edges of a column `room` wide that lanes `width` wide, scrolled by `x`, go on past. */
+export function pastEdges(x: number, width: number, room: number): { left: boolean; right: boolean } {
+  return { left: x > 0.5, right: x < width - room - 0.5 };
+}
+
+/**
+ * Where the middle of a node in `lane` stands in a column `room` wide with the lanes scrolled by `x`
+ * (`past`: the edges they go on past): on its lane, or pinned at the edge it would be cut out by or
+ * hidden under, moving with its lane until it gets there; `pinned` says at which.
+ */
+export function nodeAt(
+  lane: number,
+  x: number,
+  room: number,
+  past: { left: boolean; right: boolean },
+): { at: number; pinned: 'left' | 'right' | null } {
+  const own = nodeX(lane) - x;
+  if (past.right && own > room - PIN) return { at: room - PIN, pinned: 'right' };
+  if (past.left && own < PIN) return { at: PIN, pinned: 'left' };
+  return { at: own, pinned: null };
+}
+
+/**
+ * How far lanes `total` px wide, scrolled by `x` in a column `width` wide, go so that a node in
+ * `lane` is in it, clear of an edge the lanes would still go on past; near the first or the last
+ * lane the edge is the lanes' own.
+ */
+export function laneInView(lane: number, x: number, width: number, total = Infinity): number {
   const at = nodeX(lane);
-  if (at - FIRST < x) return Math.max(0, at - FIRST);
-  if (at + FIRST > x + width) return Math.max(0, at + FIRST - width);
+  const most = Math.max(0, total - width);
+  if (at - EDGE < x) return Math.min(most, Math.max(0, at - EDGE));
+  if (at + EDGE > x + width) return Math.min(most, Math.max(0, at + EDGE - width));
   return x;
 }
 

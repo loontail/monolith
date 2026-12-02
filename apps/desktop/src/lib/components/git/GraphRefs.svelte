@@ -18,7 +18,7 @@
   import { app } from '$lib/stores';
   import WorktreeChats from './WorktreeChats.svelte';
 
-  /** The pills with no ground of their own: one shown whole over the lanes stands on the page's. */
+  /** The pills with no ground of their own: one shown whole over the lanes stands on the row's. */
   const OUTLINED: ReadonlySet<string> = new Set(['remote', 'tag']);
   /** The list's padding and border, px: its first pill stands where the row's does. */
   const PAD = 5;
@@ -158,11 +158,11 @@
     <span class="link" style:background-color={color} aria-hidden="true" data-git-ref-link></span>
   {/if}
   {#if whole && !many}
-    <!-- One name: its pill whole where it stands, in no panel; an outlined one on the ground, so no
-         lane shows through it. -->
+    <!-- One name: its pill whole where it stands, in no panel; an outlined one on the row's ground,
+         so no lane shows through it. -->
     {@const kind = entries[0]?.pill.kind ?? 'local'}
     <span
-      class={['alone absolute z-sticky flex', OUTLINED.has(kind) && 'surface-ground']}
+      class={['alone absolute z-sticky flex', OUTLINED.has(kind) && 'grounded']}
       style:left="{whole.x}px"
       style:top="{whole.y}px"
       style:max-width="{whole.room}px"
@@ -226,6 +226,11 @@
   }
   .alone[data-kind='tag'] {
     border-radius: 10px;
+  }
+  /* The row's own ground (the graph's, Find's band, a chosen row's) with its veil under the pointer. */
+  .grounded {
+    background-color: var(--row-ground, var(--surface));
+    background-image: linear-gradient(var(--row-veil, transparent), var(--row-veil, transparent));
   }
   .more {
     display: inline-flex;

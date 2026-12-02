@@ -2,6 +2,7 @@
   // "Git: <project>": the toolbar, the refs, the graph and the commit
   // column of one checkout, or why there is none. It opens at once, whatever is known, and never hides
   // itself. The edges of the refs and of the commit column move; the toolbar's parts follow them.
+  // The graph is the tab's darker ground (the side panels'), the toolbar and the columns the lighter.
   // Find stands on top of the graph (Ctrl+F; F3 to the next commit it keeps), and filters it whether
   // it shows or a file stands in its place.
   import { tick, untrack } from 'svelte';
@@ -194,8 +195,9 @@
           data-git-edge="refs"
         />
       </div>
-      <!-- The graph or a file in its place, and in its corner the card of what runs or ran. -->
-      <div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      <!-- The graph or a file in its place, and in its corner the card of what runs or ran: the graph
+           and Find on the darker ground, a file on the tab's, which its diff's colours are made for. -->
+      <div class={['relative flex min-h-0 min-w-0 flex-1 flex-col', !repo.centre && 'surface-side']}>
         {#if repo.centre}
           <CentreFile {projectId} {repo} centre={repo.centre} {visible} onclose={() => repo?.back()} />
         {:else}

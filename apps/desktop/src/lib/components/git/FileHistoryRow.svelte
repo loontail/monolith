@@ -1,7 +1,8 @@
 <script lang="ts">
   // One commit of a file's history: its lanes with its author's mark (a merge's ring), its subject and
   // when. The names of branches and tags are the Git tab's, where the row opens the commit. Its
-  // columns are as wide as the table's head says (`--col-<id>`).
+  // columns are as wide as the table's head says (`--col-<id>`); a node its lanes' column cuts out
+  // stands pinned at the column's edge.
   import type { HTMLAttributes } from 'svelte/elements';
   import { CutText, Tip } from '$lib/components/ui';
   import { fullTime, shortAge } from '$lib/age';
@@ -25,10 +26,25 @@
     lanes: number;
     /** The row the arrows went to: Enter opens it. */
     active: boolean;
+    /** How far the lanes are scrolled in their column, and its width, px. */
+    shift?: number;
+    graphWidth?: number;
     onclick: () => void;
   }
 
-  let { id, repo, row, cells, top = 0, lanes, active, onclick, ...rest }: Props = $props();
+  let {
+    id,
+    repo,
+    row,
+    cells,
+    top = 0,
+    lanes,
+    active,
+    shift = 0,
+    graphWidth,
+    onclick,
+    ...rest
+  }: Props = $props();
 
   /** A merge stands for no one author: a ring, as in the graph. */
   let author = $derived(row.parents.length <= 1 ? row.author : null);
@@ -49,12 +65,22 @@
   role="option"
   tabindex="-1"
   aria-selected={active}
-  class={cn('flex h-8 min-w-0 items-center text-row', active ? 'bg-hover' : 'over:bg-hover')}
+  class={cn('row flex h-8 min-w-0 items-center text-row', active && 'active')}
   {onclick}
   data-git-history-row={row.id}
 >
   <span class="relative h-full shrink-0" style:width="var(--col-graph)">
-    <GraphCell pieces={cells.pieces} {top} lane={cells.lane} hue={cells.hue} {lanes} {node} work={false} />
+    <GraphCell
+      pieces={cells.pieces}
+      {top}
+      lane={cells.lane}
+      hue={cells.hue}
+      {lanes}
+      {node}
+      work={false}
+      {shift}
+      room={graphWidth}
+    />
   </span>
   <CutText text={visibleText(row.subject)} tip class="flex-1 px-2" data-git-subject />
   <!-- Left out (0 px) where the table is too narrow. -->
@@ -66,3 +92,11 @@
     </Tip>
   </span>
 </div>
+
+<style>
+  /* The row the arrows went to, and one under the pointer: a veil, which the lanes' edges take too. */
+  .row:is(.active, :hover) {
+    --row-veil: var(--hover);
+    background-color: var(--row-veil);
+  }
+</style>

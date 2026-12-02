@@ -185,7 +185,7 @@
 {/snippet}
 
 <div
-  class="flex h-14 shrink-0 items-center border-y border-line surface-side"
+  class="flex h-14 shrink-0 items-center border-y border-line surface-ground"
   data-measure="git-toolbar"
   data-git-toolbar
 >

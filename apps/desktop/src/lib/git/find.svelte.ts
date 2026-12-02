@@ -118,7 +118,7 @@ export class FindState {
     return this.#open || this.filtering;
   }
 
-  /** Only matches: what is not kept is hidden, a row for each run of it, instead of faint (kept). */
+  /** Only matches: what is not kept is hidden, a row for each run of it, instead of off the band (kept). */
   get hide(): boolean {
     return this.#hide;
   }
@@ -180,7 +180,7 @@ export class FindState {
     this.#open = false;
   }
 
-  /** Under Only matches: a run of hidden commits shows again, faint. */
+  /** Under Only matches: a run of hidden commits shows again, off the band. */
   showRun(ids: readonly string[]): void {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never changed
     this.opened = new Set([...this.opened, ...ids]);

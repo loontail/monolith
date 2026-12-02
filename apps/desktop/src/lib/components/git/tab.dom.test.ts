@@ -3,9 +3,10 @@
 // block scroll with the files; a branch here and on a remote is one pill, which under the pointer
 // shows the names at its commit whole, each a pill that acts on its name; a worktree's pill has the
 // chats in it beside it; an author stands on the lane, as their picture from the connected host or
-// their letters; Solo is Find's Branch chip; the toolbar's Find keeps its name while Find filters; a
-// row Find does not keep is faint whole, its lines too; under Only matches the uncommitted changes
-// stay and a run of hidden commits opens.
+// their letters; a chosen row is marked by its line's colour, and a node its column cuts out stands
+// pinned at the edge; Solo is Find's Branch chip; the toolbar's Find keeps its name while Find
+// filters; the rows Find keeps lie on its band, the rest as ever; under Only matches the uncommitted
+// changes stay and a run of hidden commits opens.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -856,8 +857,94 @@ describe('a pill of several names', () => {
   });
 });
 
+describe('a row of the graph', () => {
+  /** A commit of Sam's on lane `lane` (hue 3) of sixteen, in a Graph column 196 px wide. */
+  const row = (id: string, lane: number, more: Record<string, unknown> = {}) =>
+    show(GraphRow, {
+      id,
+      commit: { id, parents: [], author: { name: 'Sam', email: 's@x.example' }, at: 0, subject: id },
+      cells: { lane, hue: 3, pieces: [] },
+      lanes: 16,
+      graphWidth: 196,
+      selected: false,
+      onclick: () => {},
+      ...more,
+    });
+  const node = (id: string) => $(`[data-git-row="${id}"] [data-git-node]`);
+  const bars = (id: string) => all(`[data-git-row="${id}"] [data-git-lanes-cell] .bar`);
+
+  it("chosen, is marked at its left edge by its line's colour", () => {
+    row('chosen', 2, { selected: true });
+    const chosen = $('[data-git-row="chosen"]');
+    expect(chosen.getAttribute('aria-selected')).toBe('true');
+    expect(chosen.style.getPropertyValue('--row-lane')).toBe('var(--lane-3)');
+  });
+
+  it('pins a node the column cuts out at the edge it is past, with its line, and has it on its lane once there', () => {
+    // Not scrolled: lane 8 is under the right edge, lane 2 is on its lane.
+    row('cut', 8);
+    row('seen', 2);
+    // Scrolled 120 px: lane 8 is on its lane, lane 0 is past the left edge.
+    row('back', 8, { shift: 120 });
+    row('left', 0, { shift: 120 });
+    expect([node('cut').dataset.gitPinned, node('cut').style.left]).toEqual(['right', `${196 - 19 - 10}px`]);
+    expect(bars('cut')).toHaveLength(1);
+    expect([node('seen').dataset.gitPinned, node('seen').style.left]).toEqual([undefined, `${60 - 10}px`]);
+    expect([node('back').dataset.gitPinned, node('back').style.left]).toEqual([
+      undefined,
+      `${192 - 120 - 10}px`,
+    ]);
+    expect(bars('back')).toHaveLength(0);
+    expect([node('left').dataset.gitPinned, node('left').style.left]).toEqual(['left', `${19 - 10}px`]);
+    // The lanes' lines fade under both edges they go on past.
+    expect(all('[data-git-row="left"] [data-git-lanes-cell] .edge')).toHaveLength(2);
+    expect(all('[data-git-row="cut"] [data-git-lanes-cell] .edge')).toHaveLength(1);
+  });
+
+  it('pins nothing where the lanes fit their column', () => {
+    row('fits', 2, { lanes: 3 });
+    expect(node('fits').dataset.gitPinned).toBeUndefined();
+    expect(all('[data-git-row="fits"] .edge, [data-git-row="fits"] .bar')).toEqual([]);
+  });
+
+  it('runs the line from its names to its node where it stands, pinned or on its lane', () => {
+    const tips = (id: string) => [{ oid: id, kind: 'local', name: id, full: `refs/heads/${id}` }];
+    row('cut', 8, { tips: tips('cut') });
+    row('back', 8, { shift: 120, tips: tips('back') });
+    const link = (id: string) =>
+      $(`[data-git-row="${id}"] [data-git-lanes] [data-git-ref-link]`).getAttribute('d');
+    // In the lanes' own places: pinned 19 px from the column's right edge, or on lane 8 (192 px).
+    expect([link('cut'), link('back')]).toEqual([`M0 15.5H${196 - 19}`, 'M0 15.5H192']);
+    // Scrolled, it goes on over the left edge's fade, as far as the edge's room or a node pinned in it.
+    row('pinned', 0, { shift: 120, tips: tips('pinned') });
+    const over = (id: string) => all(`[data-git-row="${id}"] .link-over`).map((l) => l.style.width);
+    expect([over('cut'), over('back'), over('pinned')]).toEqual([[], ['36px'], ['19px']]);
+  });
+
+  it("stands a cut outlined name, shown whole over the lanes, on the row's ground", async () => {
+    const cut = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains('truncate') ? 300 : 0;
+    });
+    onTestFinished(() => cut.mockRestore());
+    const name = 'origin/CORE-768-patient-details-form-playwright';
+    row('remote', 0, {
+      tips: [{ oid: 'remote', kind: 'remote', name, full: `refs/remotes/${name}` }],
+      remotes: ['origin'],
+      selected: true,
+    });
+    $('[data-git-row] [data-ref]').parentElement?.dispatchEvent(new PointerEvent('pointerenter'));
+    await settle();
+    const alone = $('[data-git-refs-all]');
+    expect(alone.dataset.kind).toBe('remote');
+    expect(alone.classList.contains('grounded')).toBe(true);
+    expect(alone.className).not.toMatch(/surface-/u);
+  });
+});
+
 describe('Solo of a branch', () => {
-  it('dims what the branch does not reach, moves nothing, steps through its commits, and ends', async () => {
+  it("lays what the branch reaches on Find's band, moves nothing, steps through its commits, and ends", async () => {
     await repo.needRefs();
     const stop = repo.look('tab');
     onTestFinished(stop);
@@ -872,16 +959,16 @@ describe('Solo of a branch', () => {
     expect(repo.find.shown).toBe(true);
     expect($('[data-find-chip="branch"]').hasAttribute('data-find-set')).toBe(true);
     expect($('[data-find-chip="branch"] button').getAttribute('aria-label')).toBe('Branch: task/git-hunks');
-    // Nothing moved; main's tip and the changes are faint, the branch's own commits are not.
+    // Nothing moved; the branch's own commits lie on the band, main's tip and the changes do not.
     expect(rows().map((r) => r.dataset.gitRow)).toEqual(order);
-    const faint = (text: string) =>
+    const band = (text: string) =>
       rows()
         .find((r) => r.textContent?.includes(text))
-        ?.hasAttribute('data-git-faint');
-    expect([faint('Uncommitted changes'), faint('Stage by hunk'), faint('Commit box keeps')]).toEqual([
+        ?.hasAttribute('data-git-band');
+    expect([band('Uncommitted changes'), band('Stage by hunk'), band('Commit box keeps')]).toEqual([
+      false,
       true,
-      false,
-      false,
+      true,
     ]);
     // The arrows go to the branch's commits, one after the other.
     $('[data-find-next]').click();
@@ -895,7 +982,7 @@ describe('Solo of a branch', () => {
     await settle();
     expect(repo.focus).toBeNull();
     expect(all('[data-find-chip="branch"][data-find-set]')).toHaveLength(0);
-    expect(all('[data-git-faint]')).toHaveLength(0);
+    expect(all('[data-git-band]')).toHaveLength(0);
   });
 });
 
@@ -920,8 +1007,8 @@ describe("the toolbar's Find", () => {
   });
 });
 
-describe("Find's faint rows", () => {
-  it('are faint whole, the lines of kept commits through them too, under Only matches as well', async () => {
+describe("Find's band", () => {
+  it('lays the commits it keeps on it, the rest as they were, their lines whole, under Only matches too', async () => {
     await repo.needRefs();
     const stop = repo.look('tab');
     onTestFinished(stop);
@@ -932,27 +1019,32 @@ describe("Find's faint rows", () => {
     });
     show(GraphView, { projectId: ATLAS, repo, visible: true });
     await settle();
+    const before = all('[data-git-rows] [data-git-row] [data-git-lanes] path').length;
     find.byAuthor('Kim', 'k.kim@work.example');
     const refs = repo.refs;
     if (!refs) throw new Error('no refs');
     find.follow(scopeOf(null, refs.tips, refs.locals, repo.graph.head));
     for (let i = 0; i < 20 && find.matched === null; i++) await settle();
     await settle();
-    const lines = (faint: boolean) =>
-      all(
-        `[data-git-rows] [data-git-row]${faint ? '[data-git-faint]' : ':not([data-git-faint])'} [data-git-lanes] path`,
-      );
-    const lit = (paths: HTMLElement[]) => paths.filter((p) => !p.classList.contains('faint'));
-    expect(lines(true).length).toBeGreaterThan(0);
-    expect(lit(lines(true))).toEqual([]);
-    expect(lit(lines(false)).length).toBeGreaterThan(0);
-    // A run shown again under Only matches is faint whole too.
+    const rows = () => all('[data-git-rows] [data-git-row]');
+    const banded = () => rows().filter((r) => r.hasAttribute('data-git-band'));
+    // Kim's commits, and nothing else, lie on the band; no row or line is drawn faint.
+    expect(banded().length).toBeGreaterThan(0);
+    expect(banded().length).toBe(rows().filter((r) => find.lit?.has(r.dataset.gitRow ?? '')).length);
+    expect(banded().length).toBeLessThan(rows().length);
+    expect(all('[data-git-rows] [data-git-row] [data-git-lanes] path')).toHaveLength(before);
+    expect(all('[data-git-faint], [data-git-lanes] path.faint')).toEqual([]);
+    // Under Only matches every commit that stands is on it; a run shown again is not.
     find.hide = true;
     await settle();
+    expect(
+      rows()
+        .slice(1)
+        .every((r) => r.hasAttribute('data-git-band')),
+    ).toBe(true);
     all('[data-git-gap]')[0]?.click();
     await settle();
-    expect(lines(true).length).toBeGreaterThan(0);
-    expect(lit(lines(true))).toEqual([]);
+    expect(rows().some((r) => r.dataset.gitRow !== 'work' && !r.hasAttribute('data-git-band'))).toBe(true);
   });
 });
 
@@ -969,8 +1061,7 @@ describe("Find's steps", () => {
     const refs = repo.refs;
     if (!refs) throw new Error('no refs');
     const tips = scopeOf(null, refs.tips, refs.locals, repo.graph.head);
-    const kept = () =>
-      all('[data-git-rows] [data-git-row]:not([data-git-faint])').map((r) => r.dataset.gitRow);
+    const kept = () => all('[data-git-rows] [data-git-row][data-git-band]').map((r) => r.dataset.gitRow);
     find.byAuthor('Kim', 'k.kim@work.example');
     find.follow(tips);
     for (let i = 0; i < 20 && find.matched === null; i++) await settle();
@@ -1000,7 +1091,7 @@ describe("Find's steps", () => {
 });
 
 describe('Only matches', () => {
-  it('keeps the row of the uncommitted changes, and shows a run of hidden commits again, faint', async () => {
+  it("keeps the row of the uncommitted changes, and shows a run of hidden commits again, off Find's band", async () => {
     await repo.needRefs();
     const stop = repo.look('tab');
     onTestFinished(stop);
@@ -1020,19 +1111,19 @@ describe('Only matches', () => {
     await settle();
     const rows = () => all('[data-git-rows] [data-git-row]');
     expect(rows()[0]?.textContent).toContain('Uncommitted changes');
-    expect(rows()[0]?.hasAttribute('data-git-faint')).toBe(true);
+    expect(rows()[0]?.hasAttribute('data-git-band')).toBe(false);
     // Only Kim's commits stand, each run of the others one row.
-    const faint = () =>
+    const off = () =>
       rows()
         .slice(1)
-        .filter((r) => r.hasAttribute('data-git-faint')).length;
-    expect(faint()).toBe(0);
+        .filter((r) => !r.hasAttribute('data-git-band')).length;
+    expect(off()).toBe(0);
     const run = all('[data-git-gap]')[0];
     const n = Number(run?.dataset.gitGap);
     expect(n).toBeGreaterThan(0);
     run?.click();
     await settle();
     expect(find.opened.size).toBeGreaterThanOrEqual(n);
-    expect(faint()).toBeGreaterThan(0);
+    expect(off()).toBeGreaterThan(0);
   });
 });
