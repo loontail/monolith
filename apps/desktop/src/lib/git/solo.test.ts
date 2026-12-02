@@ -100,14 +100,23 @@ describe('Solo and Hide of branches', () => {
     expect(bandOf(null, null)).toBeNull();
   });
 
-  it("lays on Find's band the commits its conditions keep that the focus does, never a stash or the changes", () => {
+  it("lays on Find's band the commits its conditions keep that the focus does, a stash inside it, never the changes", () => {
     const lit = new Set(['m3', 'f2', 'f1', 's']);
-    const alone = bandOf(lit, null);
+    const alone = bandOf(lit, null, rows());
+    // The stash: f2 above it is on the band, m2 below it is not; git's word on the stash counts for nothing.
     expect(COMMITS.filter((c) => alone?.has(c)).map((c) => c.id)).toEqual(['m3', 'f2', 'f1']);
     expect(alone?.work).toBe(false);
+    // Between two commits on the band it lies on it too: a period has no hole where a stash stands.
+    const period = bandOf(new Set(['m3', 'f2', 'm2']), null, rows());
+    expect(COMMITS.filter((c) => period?.has(c)).map((c) => c.id)).toEqual(['m3', 'f2', 's', 'm2']);
+    // Its own commit kept, the one above it not: the band starts below it.
+    const below = bandOf(new Set(['m2', 'm1']), null, rows());
+    expect(below?.has({ id: 's', stash: {} })).toBe(false);
     const out = leftOutOf({ mode: 'solo', names: ['local fix'] }, rows(), TIPS, LOCALS, 'm3');
-    const both = bandOf(lit, out);
+    const both = bandOf(lit, out, rows());
     expect(COMMITS.filter((c) => both?.has(c)).map((c) => c.id)).toEqual(['f2', 'f1']);
+    // Solo leaves out what is above and below it: off the band whatever the conditions keep.
+    expect(bandOf(new Set(['m3', 'f2', 'm2']), out, rows())?.has({ id: 's', stash: {} })).toBe(false);
     // Conditions that keep nothing: an empty band, not none.
     expect(bandOf(new Set(), null)?.has({ id: 'm3' })).toBe(false);
   });

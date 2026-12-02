@@ -155,11 +155,35 @@ export interface Band {
 
 /**
  * Find's band, the rows it keeps; null while nothing filters. Under its conditions (`lit`, the
- * commits they keep) a commit they keep that the focus does not leave out, never a stash or the
- * uncommitted changes; under a focus alone every row it does not leave out.
+ * commits they keep) a commit they keep that the focus does not leave out, and a stash it does not
+ * leave out inside the band (the nearest commits above and below it in `rows` on it: git's filter
+ * never judges a stash, and a period keeps no hole for one), never the uncommitted changes; under a
+ * focus alone every row it does not leave out.
  */
-export function bandOf(lit: ReadonlySet<string> | null, out: LeftOut | null): Band | null {
-  if (lit) return { has: (c) => !c.stash && lit.has(c.id) && !(out?.rows.has(c.id) ?? false), work: false };
+export function bandOf(lit: ReadonlySet<string> | null, out: LeftOut | null, rows?: FocusRows): Band | null {
+  if (lit) {
+    const kept = (c: { readonly id: string; readonly stash?: unknown }) =>
+      !c.stash && lit.has(c.id) && !(out?.rows.has(c.id) ?? false);
+    /** The nearest commit that is no stash, from row `i` on the way `by`. */
+    const near = (i: number, by: 1 | -1) => {
+      const commits = rows?.commits ?? [];
+      for (let j = i + by; j >= 0 && j < commits.length; j += by) {
+        const c = commits[j];
+        if (c && !c.stash) return c;
+      }
+      return undefined;
+    };
+    return {
+      has: (c) => {
+        if (!c.stash) return kept(c);
+        const i = rows?.indexOf(c.id) ?? -1;
+        if (i < 0 || (out?.rows.has(c.id) ?? false)) return false;
+        const [above, below] = [near(i, -1), near(i, 1)];
+        return above !== undefined && below !== undefined && kept(above) && kept(below);
+      },
+      work: false,
+    };
+  }
   if (out) return { has: (c) => !out.rows.has(c.id), work: !out.work };
   return null;
 }

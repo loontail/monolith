@@ -719,7 +719,9 @@ export const scenes = {
     await page.keyboard.type('resize');
     await pause(page, 700);
     same('marked', await page.locator('[data-git-subject] mark').count(), 2);
-    same('on the band', await page.locator('[data-git-row][data-git-band]').count(), 2);
+    same('on the band', await page.locator('[data-git-row][data-git-band]:not([data-git-stash-row])').count(), 2);
+    // The stash between them, which git's filter never judges, keeps the band whole.
+    same('the stash between them', await page.locator('[data-git-row][data-git-band][data-git-stash-row]').count(), 1);
     same('how many', (await page.locator('[data-find-count]').textContent()).trim(), '1 of 2');
     await press(page, 'Enter');
     same('where', (await page.locator('[data-find-count]').textContent()).trim(), '2 of 2');
@@ -859,6 +861,41 @@ export const scenes = {
       ['', 'Today'],
     ]);
     same('the band', (await banded(menu)).length, 7);
+  }),
+  // A period of the long history on Find's band: the rows inside it one band with its edge, the
+  // rows above and below it as ever, nothing faint; a commit chosen inside it, then one outside.
+  'git-find-period': tab('git-history', async (page, tools) => {
+    await findOpen(page);
+    await chipPick(page, 'date', '7');
+    await pause(page, 400);
+    const rows = page.locator('[data-git-rows] [data-git-row]');
+    const on = await rows.evaluateAll((all) => all.map((r) => r.hasAttribute('data-git-band')));
+    const first = on.indexOf(true);
+    const last = on.lastIndexOf(true);
+    same('a period on the band', first > 0 && last > first, true);
+    same('one band, no gaps in it', on.slice(first, last + 1).every(Boolean), true);
+    same(
+      'nothing faint',
+      await rows.evaluateAll(
+        (all) =>
+          all
+            .flatMap((r) => [...r.children, ...r.querySelectorAll('[data-git-lanes] path, [data-git-node]')])
+            .filter((el) => getComputedStyle(el).opacity !== '1').length,
+      ),
+      0,
+    );
+    // Its edge: 2 px at the left of each row on it (the first, chosen by the search, has its bar).
+    const edge = await rows.nth(first + 1).evaluate((r) => getComputedStyle(r, '::before').width);
+    same('the band’s edge', edge, '2px');
+    await rows.nth(first + 2).click();
+    await page.mouse.move(5, 5);
+    await pause(page, 300);
+    same('chosen on the band', await page.locator('[data-git-row][data-git-band][aria-selected="true"]').count(), 1);
+    await tools.shot('git-find-period-1-chosen');
+    await rows.nth(first - 1).click();
+    await page.mouse.move(5, 5);
+    await pause(page, 300);
+    same('chosen above it', await page.locator('[data-git-row]:not([data-git-band])[aria-selected="true"]').count(), 1);
   }),
   // Its own Last [n] [unit]: 2 weeks, then ↑ in the number; the chip names it.
   'git-find-date-rolling': tab('git-history', async (page, tools) => {

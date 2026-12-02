@@ -165,7 +165,7 @@
   // ---- Solo, Hide and Find ----
 
   /** The rows on Find's band: what its conditions keep of what Solo or Hide does; null: no filter. */
-  let band = $derived(bandOf(lit, focused));
+  let band = $derived(bandOf(lit, focused, rows));
   /**
    * The previous or the next commit Find keeps, from the selected row (or from `start`); past what
    * was read, read on.
@@ -174,7 +174,7 @@
     if (!lit) return;
     for (let row = start + by; row >= lead && row < total; row += by) {
       const commit = commitAt(row);
-      if (commit && band?.has(commit)) {
+      if (commit && !commit.stash && band?.has(commit)) {
         go(row, true);
         return;
       }
