@@ -1251,6 +1251,10 @@ diff --git a/x/z b/x/z\n@@ -0,0 +1 @@\n+theirs\n";
         let named = names[0];
         let bytes = r.git.blob(&c, &crate::blob::BlobSide::Commit { id: &id, path: named }).unwrap();
         assert_eq!(bytes, b"one\ntwo\n");
+        for path in names {
+            let (history, _) = r.git.file_history(&r.dir, path, Some(&id), 0).unwrap();
+            assert_eq!(history.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), [id.as_str()], "{path}");
+        }
         assert_eq!(snapshot(&r.dir.join(".git")), before, "a read touched the git folder");
         // Where the work tree would be read, it is not, and says why.
         fn says<T: std::fmt::Debug>(e: Result<T, GitError>) -> String {

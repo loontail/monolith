@@ -1101,7 +1101,8 @@ pub(super) fn history(
     rev: Option<&str>,
     skip: u32,
 ) -> Result<HistoryPage, CommandError> {
-    check_path(path)?;
+    // Git's log alone: a commit's file whose name no folder here holds has its history too.
+    check_object_path(path, true)?;
     rev.map_or(Ok(()), check_id)?;
     let o = view.open(rt, repo)?;
     let read = |o: &Opened| o.git.file_history(o.dir(), path, rev, skip).map_err(git_error);

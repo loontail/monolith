@@ -711,7 +711,8 @@ fn pictures_come_from_every_side() {
 }
 
 /// A merge from elsewhere brought "docs/EDD: Practice Booking.md": its diff is read from the
-/// commit, as its picture would be; what would read or write the work tree says why it does not.
+/// commit, as its picture and its History would be; what would read or write the work tree says
+/// why it does not.
 #[test]
 fn a_commits_file_with_a_name_no_windows_folder_holds_has_its_diff() {
     let Some(f) = fixture() else { return };
@@ -733,6 +734,12 @@ fn a_commits_file_with_a_name_no_windows_folder_holds_has_its_diff() {
     assert_eq!(texts(&f.diff(&id, &range), DiffLineKind::Add), ["# Practice booking"]);
     let side = BlobSide::Commit { id: commit.clone(), path: path.clone() };
     assert_eq!(read::blob_bytes(&f.rt, &f.view, &id, &side).unwrap().0, b"# Practice booking\n");
+    // The History the Git tab shows in place of a file the work tree does not have.
+    for rev in [None, Some(commit.as_str())] {
+        let page = read::history(&f.rt, &f.view, &id, &path, rev, 0).unwrap();
+        let rows: Vec<(&str, &str)> = page.rows.iter().map(|r| (r.id.as_str(), r.path.as_str())).collect();
+        assert_eq!(rows, [(commit.as_str(), path.as_str())], "{rev:?}");
+    }
 
     let refused = |e: CommandError| (e.code.unwrap_or_default(), e.message);
     let work = read::file_diff(&f.rt, &f.view, &id, &DiffSource::Work { path: path.clone(), from: None }, None);
