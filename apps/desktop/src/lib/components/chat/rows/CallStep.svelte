@@ -125,12 +125,11 @@
     }
     return null;
   });
-  /** What the row shows only a part of: the whole target, where a server or an agent comes from. */
-  let tip = $derived(
-    [words.title && words.title !== words.target ? words.title : '', source?.from ?? '']
-      .filter(Boolean)
-      .join('\n'),
-  );
+  /**
+   * Its tooltip: where a server or an agent comes from, never the whole of what it acted on (a
+   * command, a script can fill the screen): opened, the step shows that.
+   */
+  let tip = $derived(source?.from ?? '');
 
   // ---- What came of it ----
 
