@@ -783,21 +783,74 @@ describe('Diff, Blame and History of a file', () => {
     ]);
     answer();
     await vi.waitFor(() => expect(marks('[data-git-blame-who]')).toHaveLength(5), { timeout: 10_000 });
-    // [step, who, the run's first line under another's bar]: a bar on each line, words on a run's first.
+    // [step, who, the run's first line under another's, a bar, the author's ring, on the band]: a bar
+    // on each line, by the commit's place among the file's; a ring and words on a run's first; every
+    // other run on the band.
     expect(
       marks('[data-git-blame-who]').map((m) => [
         m.dataset.heat,
         m.querySelector('.cm-blameName')?.textContent ?? null,
         m.dataset.parted !== undefined,
         m.querySelectorAll('.cm-blameBar').length,
+        m.querySelectorAll('.cm-blameFace [data-identity]').length,
+        m.closest('.cm-gutterElement')?.classList.contains('cm-blameBand'),
       ]),
     ).toEqual([
-      ['0', 'Sam', false, 1],
-      ['0', null, false, 1],
-      ['2', 'Kim', true, 1],
-      ['2', null, false, 1],
-      ['4', 'Lee', true, 1],
+      ['0', 'Sam', false, 1, 1, false],
+      ['0', null, false, 1, 0, false],
+      ['2', 'Kim', true, 1, 1, true],
+      ['2', null, false, 1, 0, true],
+      ['4', 'Lee', true, 1, 1, false],
     ]);
+    // The ring is the author's: the picture their address makes, with no tooltip of its own.
+    const ring = $('[data-git-blame-who] .cm-blameFace [data-identity]');
+    expect(ring.querySelector('[data-identity-picture]')).not.toBeNull();
+    expect(ring.style.width).toBe('16px');
+    expect(ring.hasAttribute('data-tip')).toBe(false);
+  });
+
+  it('Blame’s rings go with their lines: a run’s first line written over takes its ring away', async () => {
+    const day = 86_400_000;
+    const commit = (id: string, name: string, ago: number) => ({
+      id: id.repeat(40),
+      author: { name, email: `${name.toLowerCase()}@example.invalid` },
+      time: Date.now() - ago * day,
+      summary: name,
+      uncommitted: false,
+    });
+    const commits = [commit('a', 'Sam', 1), commit('b', 'Kim', 3)];
+    useGitApi(
+      fakeGitApi({
+        gitRepo: () => gitOk(repoDetail()),
+        gitBlame: () => gitOk({ lines: [0, 0, 1, 1, 0], truncated: false, commits }),
+      }),
+    );
+    await git.ensure('p1');
+    const { tab, doc } = await tabOf('src/a.rs');
+    layout.patch(tab.id, { mode: 'blame' });
+    mountOf(FileTab, {
+      get tab() {
+        return current(tab.id);
+      },
+      visible: true,
+    });
+    const rings = () =>
+      [...document.querySelectorAll<HTMLElement>('[data-git-blame-who]')].map(
+        (m) => m.querySelectorAll('.cm-blameFace [data-identity]').length,
+      );
+    await vi.waitFor(() => expect(rings()).toEqual([1, 0, 1, 0, 1]), { timeout: 10_000 });
+    (document.activeElement as HTMLElement | null)?.blur();
+    // Kim's first line is no one's now: their second line heads the run, with the ring.
+    const buffer = doc.buffer as Buffer;
+    const third = buffer.state.doc.line(3);
+    buffer.apply({ changes: { from: third.from, insert: 'x' } });
+    await settle();
+    expect(rings()).toEqual([1, 0, 1, 1]);
+    expect(document.querySelectorAll('.cm-blameFace [data-identity]')).toHaveLength(3);
+    // Edit takes the gutter away, and every ring with it.
+    layout.patch(tab.id, { mode: 'edit' });
+    await settle();
+    expect(document.querySelectorAll('[data-identity]')).toHaveLength(0);
   });
 
   it('Blame read ahead while the tab shows the text opens at once, and is read once for the file as it is', async () => {

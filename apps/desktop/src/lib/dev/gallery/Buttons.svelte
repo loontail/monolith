@@ -29,6 +29,7 @@
     Search,
     SplitView,
     Stop,
+    Trash2,
     X,
   } from '$lib/components/ui/icons';
   import { ACCOUNTS } from './colors';
@@ -208,6 +209,12 @@
     {/each}
   </Row>
 {/each}
+
+<Row name="icon danger">
+  {#each STATES as state, i (i)}
+    <IconButton label="Drop" icon={Trash2} size="sm" variant="danger" {...state} />
+  {/each}
+</Row>
 
 <Row name="panel buttons">
   <span class="flex items-center gap-0.5 px-3 py-2 surface-side">

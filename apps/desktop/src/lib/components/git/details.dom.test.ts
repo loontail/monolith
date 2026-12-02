@@ -2,21 +2,23 @@
 // their trailers not twice), the author's picture from the host, a merge with what it took in and
 // where, its files as a list with their folders or as their tree, the choice kept for every commit,
 // the tree's keys; several commits with what they are on, by whom, their files together and what
-// their menu offers.
+// their menu offers; a stash's actions under its title.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installDevMocks } from '$lib/dev/mocks';
 import { ATLAS } from '$lib/dev/mocks/reference';
-import { git, setFilesTree } from '$lib/git';
+import { git, gitDialogs, setFilesTree } from '$lib/git';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { gitUi } from '$lib/git/ui.svelte';
 import { $, all, cleanup, press, settle, show } from '../ui/dom';
 import DetailsOf from './CommitDetails.svelte';
 import SummaryOf from './CommitsSummary.svelte';
+import StashOf from './StashDetails.svelte';
 
 const CommitDetails = DetailsOf as unknown as Component<Record<string, unknown>>;
 const CommitsSummary = SummaryOf as unknown as Component<Record<string, unknown>>;
+const StashDetails = StashOf as unknown as Component<Record<string, unknown>>;
 
 let repo: RepoState;
 const commit = (subject: string) => repo.graph.commits.find((c) => c.subject === subject)?.id ?? '';
@@ -242,5 +244,37 @@ describe('several commits', () => {
     // Read anew: the narrowing of `repo.centre = null` above does not know the click set it.
     const centre = () => repo.centre;
     expect(centre()?.source.kind).toBe('commit');
+  });
+});
+
+describe('a stash', () => {
+  it('has its actions under its title, before its files: Pop first, Apply, Drop apart and asked first', async () => {
+    await vi.waitFor(() => expect(repo.refs?.stashes.length).toBeGreaterThan(0));
+    const stash = repo.refs?.stashes[0];
+    if (!stash) throw new Error('no stash');
+    show(StashDetails, { projectId: ATLAS, repo, oid: stash.oid });
+    await repo.needCommit(stash.oid);
+    await settle();
+    const bar = $('[data-git-stash-actions]');
+    // In the head, under the title and its line; the files after it.
+    expect(bar.parentElement?.querySelector('h2')).not.toBeNull();
+    await vi.waitFor(() => expect(all('[data-git-stash] [data-file-row]').length).toBeGreaterThan(0));
+    const file = all('[data-git-stash] [data-file-row]')[0] as HTMLElement;
+    expect(bar.compareDocumentPosition(file) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const acts = all('[data-git-stash-actions] [data-git-stash-act]');
+    expect(acts.map((b) => b.dataset.gitStashAct)).toEqual(['pop', 'apply', 'drop']);
+    expect(words('[data-git-stash-act="pop"]')).toBe('Pop');
+    expect($('[data-git-stash-act="pop"]').className).toContain('bg-primary');
+    expect(words('[data-git-stash-act="apply"]')).toBe('Apply');
+    // Drop is an icon named by its label, and only asks.
+    const drop = $('[data-git-stash-act="drop"]');
+    expect(drop.getAttribute('aria-label')).toBe('Drop');
+    expect(drop.dataset.iconButton).toBe('danger');
+    const acted = vi.spyOn(repo, 'act');
+    drop.click();
+    await settle();
+    expect(gitDialogs.shown).toMatchObject({ kind: 'dropStash', stash: { oid: stash.oid } });
+    expect(acted).not.toHaveBeenCalled();
+    gitDialogs.close();
   });
 });

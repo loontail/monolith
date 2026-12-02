@@ -20,6 +20,9 @@
           'text-muted over:bg-hover over:text-fg down:veil-pressed aria-pressed:bg-selected aria-pressed:text-fg aria-pressed:over:bg-selected',
         primary:
           'bg-primary text-on-primary over:bg-primary-hover down:veil-pressed disabled:disabled-fill data-why:disabled-fill forced-colors:over:text-[HighlightText] forced-colors:forced-color-adjust-none [--spinner-forced:Canvas] [--spinner-head:var(--on-primary)] [--spinner-track:var(--on-primary-track)]',
+        /** A ghost that loses something (a stash's Drop): red under the pointer, quiet at rest. */
+        danger:
+          'text-muted over:bg-error-soft over:text-error down:veil-pressed aria-expanded:bg-error-soft aria-expanded:text-error [--spinner-head:var(--error-text)]',
       },
       active: { true: 'text-fg' },
       /** A circle: the composer's Send and Stop. */

@@ -1,6 +1,7 @@
 <script lang="ts">
   // A file's Blame: the editor as in Edit, with who wrote each line of the saved file last in a
-  // gutter left of the numbers (workspace/editor/blame.ts). The text is there at once; so is the
+  // gutter left of the numbers (workspace/editor/blame.ts), each run of one commit headed by its
+  // author's ring (`AuthorMark`), first word and age. The text is there at once; so is the
   // column, empty until git tells its lines, which fill in as it does, the newest changes first. A
   // blame read before for the file as it is (the tab reads it ahead, $lib/git/blames) shows at once.
   // The pointer over a line's mark brings its commit's card after 300 ms; a click opens the commit
@@ -8,7 +9,7 @@
   // the card of the caret's line with the focus in it, Open commit there. What keeps the lines
   // from being told (no repository, a file git does not track, one too long, lines git counts
   // otherwise, a failure) is a strip over the text, which stays editable.
-  import { untrack } from 'svelte';
+  import { mount, unmount, untrack } from 'svelte';
   import { Button, Strip } from '$lib/components/ui';
   import { CircleX, Info } from '$lib/components/ui/icons';
   import { git } from '$lib/git';
@@ -20,11 +21,19 @@
   import { openCommit } from '$lib/git/open';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { TabRef } from '$lib/layout/strip';
-  import { type BlamedLine, blameGutter, blameLines, blameNow, blameSlot } from '$lib/workspace/editor/blame';
+  import {
+    type BlamedLine,
+    blameGutter,
+    blameLines,
+    blameNow,
+    blameSlot,
+    FACE_PX,
+  } from '$lib/workspace/editor/blame';
   import type { Buffer } from '$lib/workspace/editor/buffer';
   import { kindOf } from '$lib/workspace/eol';
   import type { FileDoc } from '$lib/workspace/store.svelte';
   import BlameCard from '../git/BlameCard.svelte';
+  import AuthorMark from '../git-profiles/AuthorMark.svelte';
   import { FOLDER_TEXT } from './GitState.svelte';
 
   interface Props {
@@ -70,6 +79,24 @@
       card = { commit, anchor, focus: true };
       cardOpen = true;
     },
+    // The ring of the commit's card and the Git tab: the user's profile, the host's picture of the
+    // author where it has one, else the picture their address makes. The editor draws it while it
+    // shows the line, maybe while another view updates: nothing of that view is read for it.
+    face: (commit: BlameCommit, at: HTMLElement) =>
+      untrack(() => {
+        const ring = mount(AuthorMark, {
+          target: at,
+          props: {
+            name: commit.author.name,
+            email: commit.author.email,
+            size: FACE_PX,
+            bare: true,
+            repo: found?.repo.id,
+            commit: commit.id,
+          },
+        });
+        return () => void unmount(ring);
+      }),
   };
 
   $effect(() => {

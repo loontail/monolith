@@ -337,13 +337,13 @@
   --attention-ring: color-mix(in srgb, var(--attention-fill) 60%, transparent);
   /* A spinner's track on the primary button. */
   --on-primary-track: color-mix(in srgb, var(--on-primary) 30%, transparent);
-  /* Blame's bars by age, from a change within the hour to one older than a month
-     (lib/git/blame.ts `HEAT_STEPS`). */
+  /* Blame's bars by age among a file's commits, from its newest change to its oldest
+     (lib/git/blame.ts `HEAT_STEPS`, `heatsOf`). */
   --blame-heat-0: var(--blame-heat);
-  --blame-heat-1: color-mix(in srgb, var(--blame-heat) 82%, var(--line));
-  --blame-heat-2: color-mix(in srgb, var(--blame-heat) 65%, var(--line));
-  --blame-heat-3: color-mix(in srgb, var(--blame-heat) 45%, var(--line));
-  --blame-heat-4: color-mix(in srgb, var(--blame-heat) 30%, var(--line));
+  --blame-heat-1: color-mix(in srgb, var(--blame-heat) 72%, var(--line));
+  --blame-heat-2: color-mix(in srgb, var(--blame-heat) 50%, var(--line));
+  --blame-heat-3: color-mix(in srgb, var(--blame-heat) 32%, var(--line));
+  --blame-heat-4: color-mix(in srgb, var(--blame-heat) 16%, var(--line));
   /* A row chosen in the graph, on its ground (--side) or on Find's band: a share of the text's
      colour over it, lighter than a list's selection, so the pills on it keep their contrast; the
      bar of its line's colour at its left edge says it is chosen. */
