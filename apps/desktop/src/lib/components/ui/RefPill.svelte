@@ -55,6 +55,8 @@
   );
   const WORDS = { local: 'ui.ref.local', worktree: 'ui.ref.worktree', remote: 'ui.ref.remote' } as const;
   let where = $derived(marks.map((place) => t(WORDS[place])).join(', '));
+  /** A mark before the name: the commit's, HEAD's check or the tag's. */
+  let lead = $derived(detached || current || kind === 'tag');
 </script>
 
 <span
@@ -63,8 +65,15 @@
   class={cn(look({ kind, live: rest.onclick != null }), className)}
   data-ref={kind}
 >
+  <!-- However narrow the pill, the name gives way before the mark before it: the mark keeps its
+       room, and what does not fit is cut at the pill's right edge, never drawn over the places. -->
   <span
-    class={cn('flex min-w-0 items-center gap-1 pl-[5px]', marks.length > 0 && filled ? 'pr-1' : 'pr-1.5')}
+    class={cn(
+      'flex items-center gap-1 pl-[5px]',
+      lead ? 'min-w-[21px]' : 'min-w-0',
+      marks.length > 0 && filled ? 'pr-1' : 'pr-1.5',
+    )}
+    data-ref-name
   >
     {#if detached}
       <GitCommitHorizontal size={12} class="shrink-0 opacity-85" />

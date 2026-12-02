@@ -1408,6 +1408,26 @@ export const scenes = {
     same('When gone, not cut', await columnWidth('when'), 0);
     same('HEAD’s name shown', (await headName()) >= 24, true);
     await shot('narrower');
+    // Dragged to its least, the column cuts the pill at its right edge: the check stays clear of
+    // where the branch is.
+    const refs = page.locator('[data-column-resize="refs"]');
+    const at = await refs.boundingBox();
+    if (!at) throw new Error('no line to drag');
+    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(at.x + at.width / 2 - 200, at.y + at.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await pause(page, 300);
+    same('the names at their least', await columnWidth('refs'), 56);
+    const [check, places] = await Promise.all(
+      ['[role="img"]', '[data-ref-places]'].map((s) => head.locator(s).first().boundingBox()),
+    );
+    const clear = check !== null && places !== null && check.x + check.width <= places.x;
+    same('the check clear of the places', clear, true);
+    await shot('names-least');
+    await refs.dblclick();
+    await pause(page, 300);
+    same('the names back', (await columnWidth('refs')) >= 112, true);
   }),
   // Chosen rows are a light step off the graph's ground with a bar of their line's colour at their
   // left edge: a local branch's grey pill and a remote's outlined one keep their contrast; one of
