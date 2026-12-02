@@ -128,10 +128,15 @@ describe('a turn’s line of work', () => {
     expect(line(work({ spent, opens: false }))).not.toContain('aria-expanded');
   });
 
-  it('says in red what failed and what was denied', () => {
+  it('says in red what failed and what was denied, apart from the rest by the same quiet dot', () => {
     const html = line(work({ spent, failed: 1, denied: 2 }));
     expect(textOf(html)).toBe('Worked 1m 34s · 6k tokens · 1 failed · 2 denied');
-    expect(html).toMatch(/text-error[^>]*data-work-failed/u);
+    // Only the words are red; the dots stand in the facts' own run, no wider gap before them.
+    const red = [...html.matchAll(/<span class="text-error" data-work-failed="">([^<]*)<\/span>/gu)];
+    expect(red.map((m) => m[1])).toEqual(['1 failed', '2 denied']);
+    expect(html.replace(/<!--.*?-->/gu, '')).toMatch(/data-work-facts="">1m 34s · 6k tokens · <span/u);
+    // Nothing else to say: what failed stands alone, without a dot before it.
+    expect(textOf(line(work({ failed: 1 })))).toBe('Worked 1 failed');
   });
 
   it('while the turn runs: "Working", its clock and what the model wrote so far', () => {

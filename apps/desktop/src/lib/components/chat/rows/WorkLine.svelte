@@ -57,13 +57,12 @@
       .filter(Boolean)
       .join(' · ');
   });
+  /** What failed and what was denied, each in red. */
   let bad = $derived(
     [
       work.failed > 0 ? t('work.failedCount', { count: work.failed }) : '',
       work.denied > 0 ? t('work.deniedCount', { count: work.denied }) : '',
-    ]
-      .filter(Boolean)
-      .join(' · '),
+    ].filter(Boolean),
   );
 </script>
 
@@ -75,8 +74,17 @@
     {says.word}
     {#if says.target}<VisibleText text={says.target} />{/if}
   </span>
-  {#if facts}<span class="shrink-0 text-faint tabular-nums" data-work-facts>{facts}</span>{/if}
-  {#if bad}<span class="shrink-0 text-error" data-work-failed>· {bad}</span>{/if}
+  <!-- One run of text: every part apart by the same " · ", the dots quiet, only what failed red. -->
+  {#if facts || bad.length > 0}
+    <span class="shrink-0 text-faint tabular-nums" data-work-facts>
+      {facts}{#each bad as part, i (part)}{facts || i > 0 ? ' · ' : ''}<span
+          class="text-error"
+          data-work-failed
+        >
+          {part}
+        </span>{/each}
+    </span>
+  {/if}
 {/snippet}
 
 <div class="flex min-h-[26px] min-w-0 items-center gap-3" data-work={live ? 'live' : 'done'}>
