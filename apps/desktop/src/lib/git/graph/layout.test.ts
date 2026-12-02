@@ -6,6 +6,7 @@ import {
   drawOrder,
   EDGE,
   GRAPH_COLUMNS,
+  GRAPH_FIT,
   graphFit,
   laneInView,
   laneOf,
@@ -613,35 +614,46 @@ describe('the paths of a row (5.4)', () => {
     ]);
     expect([lanesOf(rows), lanesOf(rows.slice(2)), lanesOf([])]).toEqual([2, 1, 1]);
     expect([graphFit(6, 0), graphFit(29, 400), graphFit(29, 700)]).toEqual([142, 260, 350]);
-    // Past 260 px only into the room the other columns leave.
-    expect([graphFit(16, 748, 386), graphFit(16, 648, 286), graphFit(16, 588, 226)]).toEqual([362, 286, 260]);
+    // Past 260 px into the room the other columns leave at their widths; every lane where they
+    // leave it once they give down to what they keep.
+    expect([
+      graphFit(16, 748, 358, 386),
+      graphFit(16, 708, 318, 346),
+      graphFit(16, 648, 258, 286),
+      graphFit(16, 588, 198, 226),
+    ]).toEqual([362, 318, 260, 260]);
   });
 
   it('lays the graph’s columns out so that the names keep a few letters and no age is cut', () => {
     const columns = new ColumnWidths('graph', GRAPH_COLUMNS, new ColumnStore(() => null));
     const lay = (room: number, lanes = 16) => {
       columns.room = room;
-      columns.prefer('graph', graphFit(lanes, room, columns.spare('graph')));
+      columns.prefer('graph', graphFit(lanes, room, columns.spare('graph'), columns.spare('graph', true)));
       const { refs, graph, message, when } = columns.widths;
       return [refs, graph, message, when];
     };
-    // Sixteen lanes as the window narrows (the table of a 1920, 1600, 1500, 1440, 1280 and 900 px
-    // window): all of them where the names give a little, then When goes (the names have back what
-    // it leaves over), then the lanes narrow.
+    // Sixteen lanes as the window narrows (the table of a 1920, 1600, 1560, 1500, 1440, 1280 and
+    // 900 px window): all of them where the names give a little; past 260 px, lanes that still
+    // scroll take no letter of the names; then When goes (the names have back what it leaves over),
+    // then the lanes narrow.
     expect(lay(1068)).toEqual([140, 362, 506, 60]);
     expect(lay(748)).toEqual([136, 362, 190, 60]);
-    expect(lay(648)).toEqual([112, 286, 190, 60]);
+    expect(lay(708)).toEqual([140, 318, 190, 60]);
+    expect(lay(648)).toEqual([138, 260, 190, 60]);
     expect(lay(588)).toEqual([138, 260, 190, 0]);
     expect(lay(500)).toEqual([112, 198, 190, 0]);
     expect(lay(360)).toEqual([112, 58, 190, 0]);
     // Three lanes in a table too narrow for When: the names keep all they have.
     expect(lay(420, 3)).toEqual([140, 76, 204, 0]);
     for (let room = 300; room <= 1200; room += 1) {
-      const [refs = 0, graph = 0, message = 0, when = 0] = lay(room, 1 + (room % 20));
+      const lanes = 1 + (room % 20);
+      const [refs = 0, graph = 0, message = 0, when = 0] = lay(room, lanes);
       // When as wide as "59 min" with its padding, or not there.
       expect([0, 60], String(room)).toContain(when);
       // The names give under what they keep only once the lanes are at their least.
       if (refs < 112) expect(graph, String(room)).toBe(48);
+      // Lanes past 260 px that still scroll have taken nothing of the names.
+      if (graph > GRAPH_FIT && graph < lanesWidth(lanes)) expect(refs, String(room)).toBe(140);
       expect(message, String(room)).toBeGreaterThanOrEqual(Math.min(190, room - refs - graph));
     }
   });

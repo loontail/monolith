@@ -85,7 +85,7 @@ describe('the columns of a table', () => {
     expect(columns.widths).toEqual({ refs: 80, graph: 200, when: 60, message: 256 });
   });
 
-  it('leave a column the room the others do not keep', () => {
+  it('leave a column the room the others leave at their widths, or once they give what they keep', () => {
     const specs: readonly ColumnSpec[] = [
       { id: 'refs', min: 50, max: 300, initial: 140, give: 2, keep: 110 },
       { id: 'graph', min: 40, max: 600, initial: 200, give: 1 },
@@ -93,15 +93,16 @@ describe('the columns of a table', () => {
       { id: 'when', min: 60, max: 120, initial: 60, give: 0, drop: true },
     ];
     const columns = new ColumnWidths('t', specs, new ColumnStore(() => memory().store));
-    expect(columns.spare('graph')).toBe(0);
+    expect([columns.spare('graph'), columns.spare('graph', true)]).toEqual([0, 0]);
     columns.room = 748;
-    // The names down to what they keep, when, the message's least.
-    expect(columns.spare('graph')).toBe(748 - 110 - 60 - 200);
+    // The names at their width, or down to what they keep; when; the message's least.
+    expect(columns.spare('graph')).toBe(748 - 140 - 60 - 200);
+    expect(columns.spare('graph', true)).toBe(748 - 110 - 60 - 200);
     // What it prefers itself does not count; a drag of another does.
     columns.prefer('graph', 300);
-    expect(columns.spare('graph')).toBe(378);
+    expect(columns.spare('graph', true)).toBe(378);
     columns.set('refs', 90);
-    expect(columns.spare('graph')).toBe(748 - 90 - 60 - 200);
+    expect([columns.spare('graph'), columns.spare('graph', true)]).toEqual([398, 398]);
     expect(columns.spare('refs')).toBe(748 - 300 - 60 - 200);
     columns.room = 500;
     expect(columns.spare('refs')).toBe(0);

@@ -48,11 +48,18 @@ export const GRAPH_FIT = 260;
 export const lanesWidth = (lanes: number): number => 2 * FIRST + PITCH * Math.max(0, lanes - 1);
 
 /**
- * The Graph column's width until it is dragged, for `lanes` in a table `room` wide where the other
- * columns leave it `spare` px (`ColumnWidths.spare`): past GRAPH_FIT it takes no room they keep.
+ * The Graph column's width until it is dragged, for `lanes` in a table `room` wide. Past GRAPH_FIT,
+ * up to half the table, it takes what the other columns leave at their widths (`spare`, as
+ * `ColumnWidths.spare` has it), or every lane where they leave the room once they give down to what
+ * they keep (`kept`): the names give their letters to have no lane scrolled out of the column, never
+ * for more of lanes that still scroll.
  */
-export const graphFit = (lanes: number, room: number, spare = room): number =>
-  Math.min(lanesWidth(lanes), Math.max(GRAPH_FIT, Math.min(Math.round(room / 2), spare)));
+export const graphFit = (lanes: number, room: number, spare = room, kept = spare): number => {
+  const all = lanesWidth(lanes);
+  const half = Math.round(room / 2);
+  if (all <= Math.min(half, kept)) return all;
+  return Math.min(all, Math.max(GRAPH_FIT, Math.min(half, spare)));
+};
 
 /** The lanes of the rows, the widest of them. */
 export function lanesOf(rows: readonly CellRow[]): number {

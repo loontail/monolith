@@ -1304,7 +1304,8 @@ export const scenes = {
   }),
   // Fourteen lanes keep their pitch and scroll in their column, with the wheel and the bar under it;
   // the column is dragged wider, every row with it, and a double click puts it back. Narrower, the
-  // names keep a few letters and When goes whole, never cut.
+  // names keep theirs while the lanes scroll anyway, then a few letters, and When goes whole, never
+  // cut.
   'git-lanes': tab('git-lanes', async (page, { shot }) => {
     await ready(page);
     const scroll = page.locator('[data-git-lanes-scroll]');
@@ -1414,6 +1415,12 @@ export const scenes = {
     const agesCut = () => page.locator('[data-git-rows] [data-git-row] > span:last-child [data-cut]').count();
     same('When at 1600', await columnWidth('when'), 60);
     same('no age cut', await agesCut(), 0);
+    // A little narrower, lanes that scroll anyway take none of the names' letters.
+    await page.setViewportSize({ width: 1520, height: 900 });
+    await pause(page, 400);
+    same('the names whole at 1520', await columnWidth('refs'), 140);
+    same('the lanes past 260 px at 1520', (await columnWidth('graph')) > 260, true);
+    same('When at 1520', await columnWidth('when'), 60);
     // Narrower, the names keep a few letters while the lanes have room to give: HEAD's pill shows
     // its check, "main" and where it is; When goes whole.
     await page.setViewportSize({ width: 1280, height: 820 });

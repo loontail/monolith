@@ -238,10 +238,11 @@ export class ColumnWidths {
   }
 
   /**
-   * The room a column may take until the others give more than to what they keep: the table's, less
-   * their widths (down to what they keep) and the least of the one that fills. 0 until it is laid out.
+   * The room a column may take while the others keep their widths (`kept`: once they give down to
+   * what they keep): the table's, less their widths and the least of the one that fills. 0 until
+   * it is laid out.
    */
-  spare(id: string): number {
+  spare(id: string, kept = false): number {
     if (this.room <= 0) return 0;
     const dragged = this.#store.of(this.#table);
     let others = 0;
@@ -250,7 +251,7 @@ export class ColumnWidths {
       if (spec.fill) others += spec.min;
       else {
         const width = clamp(dragged[spec.id] ?? this.initial(spec.id), spec.min, spec.max);
-        others += Math.min(width, keeps(spec));
+        others += kept ? Math.min(width, keeps(spec)) : width;
       }
     }
     return Math.max(0, this.room - others);
