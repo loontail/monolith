@@ -164,7 +164,9 @@
       {t('mark.editor.reset')}
     </Button>
     {#if failed}
-      <CutText text={failed} tip class="flex-1 text-label text-error" role="alert" />
+      <span class="grid min-w-0 flex-1" role="alert">
+        <CutText text={failed} tip class="text-label text-error" />
+      </span>
     {:else}
       <span class="flex-1"></span>
     {/if}
