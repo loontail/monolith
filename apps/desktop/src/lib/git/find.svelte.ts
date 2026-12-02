@@ -74,8 +74,8 @@ export class FindState {
   readonly #repo: string;
   readonly #deps: FindDeps;
   #asked = '';
-  /** The filter of the last answer that kept some commits. */
-  #answered = '';
+  /** The conditions of the last answer that kept some commits; null: nothing filtered. */
+  #answered: string | null = null;
   #read = 0;
   #timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -247,7 +247,7 @@ export class FindState {
       if (this.#timer !== null) clearTimeout(this.#timer);
       const run = () => {
         this.#timer = null;
-        void this.#run(tips, filter, end, wanted);
+        void this.#run(tips, filter, end, wanted ? JSON.stringify(conditions) : null);
       };
       if (quick) run();
       else this.#timer = setTimeout(run, WAIT_MS);
@@ -258,8 +258,10 @@ export class FindState {
     tips: readonly string[],
     filter: ReturnType<typeof filterOf>,
     end: number,
-    wanted: boolean,
+    /** The conditions, as a key; null: nothing filters (the strip is only open). */
+    search: string | null,
   ): Promise<void> {
+    const wanted = search !== null;
     const read = ++this.#read;
     this.busy = true;
     const ids: string[] = [];
@@ -279,10 +281,9 @@ export class FindState {
       this.days = { counts: data.days, end };
       this.error = null;
       this.busy = false;
-      // The same conditions read again (new commits, another day) are no new search.
-      const search = wanted ? JSON.stringify(filter) : '';
-      if (search !== this.#answered && (search === '' || ids.length > 0)) {
-        if (search !== '') this.searched++;
+      // The same conditions read again (new commits, the next day) are no new search.
+      if (search !== this.#answered && (search === null || ids.length > 0)) {
+        if (search !== null) this.searched++;
         this.#answered = search;
       }
     };

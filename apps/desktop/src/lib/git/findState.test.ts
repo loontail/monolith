@@ -100,6 +100,34 @@ describe('Find of a checkout', () => {
     expect(find.placeOf(ids[225] ?? '')).toBe(226);
   });
 
+  it('counts a search only when its conditions are new and it kept some commits', async () => {
+    vi.useFakeTimers();
+    let kept = ['k1'];
+    const gitFilter = vi.fn<GitApi['gitFilter']>((_repo, _tips, _filter, _days, ch) => {
+      if (kept.length > 0) ch.onmessage({ ids: kept });
+      return ok({ matched: kept.length, total: 9, more: false, authors: [], days: [] });
+    });
+    const { find } = findWith({ gitFilter });
+    find.set({ text: 'resize' });
+    find.follow(['t1']);
+    await vi.runAllTimersAsync();
+    expect(find.searched).toBe(1);
+    // New commits, the same conditions: no new search.
+    find.follow(['t1', 't2']);
+    await vi.runAllTimersAsync();
+    expect([gitFilter.mock.calls.length, find.searched]).toEqual([2, 1]);
+    // Another text that keeps none, then one that keeps some.
+    kept = [];
+    find.set({ text: 'resize-none' });
+    find.follow(['t1', 't2']);
+    await vi.runAllTimersAsync();
+    kept = ['k2'];
+    find.set({ text: 'resiz' });
+    find.follow(['t1', 't2']);
+    await vi.runAllTimersAsync();
+    expect([gitFilter.mock.calls.length, find.searched]).toEqual([4, 2]);
+  });
+
   it('keeps a rolling time rolling: called on the next day, it reads that day’s days', async () => {
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
     vi.setSystemTime(new Date(2026, 10, 24, 19, 30));
