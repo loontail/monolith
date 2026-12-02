@@ -30,7 +30,16 @@
   import { findModel, modelLabel, modelName, modelOffered } from '$lib/chat/models';
   import { startMode, startModeOff } from '$lib/chat/startMode';
   import { git } from '$lib/git';
-  import { Button, CodeText, ConfirmDialog, IconButton, Notice, ProjectMark, Tip } from '$lib/components/ui';
+  import {
+    Button,
+    CodeText,
+    ConfirmDialog,
+    CutText,
+    IconButton,
+    Notice,
+    ProjectMark,
+    Tip,
+  } from '$lib/components/ui';
   import { ArrowUp, CircleAlert, Folder, Info } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId } from '$lib/ipc/client';
@@ -54,7 +63,7 @@
   import { programPage } from './accounts/program';
   import RefusalNotice from './chat/dock/RefusalNotice.svelte';
   import { keyOf, Newest } from './chat/dock/newest.svelte';
-  import { Cut, keepFirst } from './composer/cut.svelte';
+  import { keepFirst } from './composer/cut.svelte';
   import ModelMenu from './composer/ModelMenu.svelte';
   import PermissionMenu from './composer/PermissionMenu.svelte';
   import PromptBox from './composer/PromptBox.svelte';
@@ -106,7 +115,7 @@
     usable && (head !== null || several > 0 || projectWorktrees.length > 0 || worktree !== null),
   );
   /** The project's name is longer than its room: it is in the tooltip. */
-  const nameCut = new Cut();
+  let nameCut = $state(false);
 
   let account = $derived(accounts.resolve(home.pickFor(projectId), projectId, app.sessions));
   let profile = $derived(account?.profile ?? null);
@@ -315,7 +324,7 @@
      way down to its first characters, as the plate's does. -->
 {#snippet named(shown: NonNullable<typeof project>)}
   {@const look = projectMeta.look(shown)}
-  <Tip text={nameCut.value ? shown.name : ''}>
+  <Tip text={nameCut ? shown.name : ''}>
     {#snippet children({ props })}
       <span {...props} class="flex min-w-0 items-center gap-[7px] font-medium text-fg" data-new-chat-project>
         <ProjectMark
@@ -326,9 +335,7 @@
           size={16}
         />
         <span class="grid max-w-[200px] grid-cols-[minmax(var(--keep),max-content)]" style="--keep: 0px">
-          <span class="min-w-0 truncate" {@attach nameCut.attach} {@attach keepFirst(shown.name)}>
-            {shown.name}
-          </span>
+          <CutText text={shown.name} bind:cut={nameCut} {@attach keepFirst(shown.name)} />
         </span>
       </span>
     {/snippet}
