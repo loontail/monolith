@@ -11,7 +11,7 @@ import type { SessionListItem } from '$lib/ipc/client';
 import { lspPort } from '$lib/lsp/port';
 import { ui } from '$lib/stores';
 import { SessionsStore } from '$lib/stores/sessions.svelte';
-import { kTokens, kTokens1 } from '$lib/usage/tokens';
+import { kTokens, shortTokens } from '$lib/usage/tokens';
 import { hostPort } from '$lib/workspace/lsp/port';
 import { MOCK_AREAS } from './areas';
 import { ACCOUNT, ADMIN, ATLAS, BILLING, CHAT, LOONTAIL } from './reference';
@@ -111,13 +111,13 @@ describe('the world of the approved picture', () => {
     const activity = live(CHAT.working)?.parts.activity;
     const agents = [...(activity?.tasks.values() ?? [])].map((task) => {
       const seconds = Math.round((NOW - task.startedAt) / 1000);
-      return [task.title, task.status, kTokens1(task.usage?.tokens), task.model, seconds];
+      return [task.title, task.status, shortTokens(task.usage?.tokens), task.model, seconds];
     });
     expect(agents).toEqual([
       ['Start the dev server', 'running', '', null, 79],
       ['Draft the fix', 'completed', '33k', 'claude-opus-5-5', 79],
-      ['Trace how a session starts', 'running', '48.1k', 'claude-sonnet-5-5', 48],
-      ['Check resize callers', 'running', '31.2k', 'claude-sonnet-5-5', 41],
+      ['Trace how a session starts', 'running', '48k', 'claude-sonnet-5-5', 48],
+      ['Check resize callers', 'running', '31k', 'claude-sonnet-5-5', 41],
       ['Read the manifests', 'running', '9.6k', 'claude-haiku-5-5', 22],
       ['Find the tests', 'running', '6.2k', 'claude-haiku-5-5', 12],
     ]);

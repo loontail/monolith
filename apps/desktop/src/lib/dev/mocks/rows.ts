@@ -113,13 +113,31 @@ function named(): Script {
     },
     'Reported.',
   );
+  // The task tools come deferred: ToolSearch loads them first (2.1.331, b2-resume).
+  s.tool('ToolSearch', 'search', { query: 'select:TaskCreate,TaskUpdate', max_results: 2 }, '');
   s.tool(
     'TaskCreate',
     'checklist',
     { subject: 'Fix the unchecked IPC result', description: 'd' },
-    'Task #4 created.',
+    'Task #4 created successfully: Fix the unchecked IPC result',
+    {
+      structured: {
+        kind: 'task',
+        tool: 'TaskCreate',
+        task: { id: '4', subject: 'Fix the unchecked IPC result' },
+      },
+    },
   );
-  s.tool('TaskUpdate', 'checklist', { taskId: '3', status: 'completed' }, 'Updated.');
+  s.tool('TaskUpdate', 'checklist', { taskId: '4', status: 'completed' }, 'Updated task #4 status', {
+    structured: {
+      kind: 'task',
+      tool: 'TaskUpdate',
+      success: true,
+      taskId: '4',
+      updatedFields: ['status'],
+      statusChange: { from: 'pending', to: 'completed' },
+    },
+  });
   s.tool(
     'CronCreate',
     'schedule',

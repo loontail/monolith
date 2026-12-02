@@ -95,12 +95,12 @@ const said = (html: string): string =>
     .exec(html)?.[1]
     ?.replace(/<[^>]+>/gu, '')
     .trim() ?? '';
-/** The tooltip of the step's row: its whole target, then where its server or agent comes from. */
+/** The tooltip of the step's row: where its server or agent comes from, nothing else. */
 const tip = (html: string): string => {
   const row = /<button[^>]*data-step-toggle[^>]*>/u.exec(html)?.[0] ?? '';
   return /data-tip="([^"]*)"/u.exec(row)?.[1] ?? '';
 };
-const from = (html: string): string => tip(html).split('\n').at(-1) ?? '';
+const from = tip;
 const step = (tool: ToolItem, s: RowSources | null = sources()) =>
   render(CallStep, {
     props: {
@@ -138,8 +138,20 @@ describe('a server’s step names the server, and its tooltip the server’s sou
 
   it('a server no report names keeps its name only; outside a chat view too', () => {
     const docs = step(call('mcp__docs__lookup', 'mcp', {}, 'docs'));
-    expect([said(docs), tip(docs)]).toEqual(['docs', 'mcp__docs__lookup']);
+    expect([said(docs), tip(docs)]).toEqual(['docs', '']);
     expect(said(step(call('mcp__tracker__create_issue', 'mcp', {}), null))).toBe('tracker');
+  });
+});
+
+describe('a step’s tooltip never holds the whole of what it acted on', () => {
+  it('a command, however long, and a file are read by opening the step', () => {
+    const script = `python3 - <<'EOF'\n${'print(1)\n'.repeat(200)}EOF`;
+    const command = step(call('Bash', 'bash', { command: script }));
+    expect(command).toContain('data-step-toggle');
+    expect(command).not.toContain('data-tip');
+    expect(command).not.toContain('print(1)\nprint(1)');
+    const read = step(call('Read', 'read', { file_path: 'C:\\p\\crates\\runtime\\src\\session.rs' }));
+    expect(read).not.toContain('data-tip');
   });
 });
 

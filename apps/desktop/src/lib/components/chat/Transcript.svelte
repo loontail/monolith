@@ -2,7 +2,7 @@
   // The conversation: its turns as rows in a centred column (the user's message, the line of the
   // turn's work with, opened, its thoughts and steps on their own line, the answer; chat/turns.ts),
   // windowed, above them the history a branch continues. At the end the view follows; away from it
-  // nothing that is read moves: a turn that ends meanwhile folds once the view is back at the end.
+  // nothing that is read moves.
   import { onDestroy, tick, untrack } from 'svelte';
   import { elicitationPayload } from '$lib/cards/model';
   import { estimateRow } from '$lib/chat/estimate';
@@ -12,17 +12,7 @@
   import { modelLabel } from '$lib/chat/models';
   import { revealKey, showHit } from '$lib/chat/reveal';
   import { TurnRows } from '$lib/chat/turnCache.svelte';
-  import {
-    foldKey,
-    openKey,
-    rowOf,
-    shownKey,
-    SPACE_PX,
-    splitTurns,
-    viewRows,
-    type ViewRow,
-    type WorkData,
-  } from '$lib/chat/turns';
+  import { openKey, rowOf, shownKey, SPACE_PX, splitTurns, viewRows, type ViewRow } from '$lib/chat/turns';
   import type { TextItem } from '$lib/chat/timeline.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
@@ -126,7 +116,6 @@
       items,
       running: working,
       open: view.open,
-      held: (key) => view.held.has(key),
       card: (requestId) => session.cards.find((c) => c.request.id === requestId),
       confirmed: ({ request }) => {
         const asked = elicitationPayload(request).elicitationId;
@@ -142,22 +131,9 @@
       : [...parents, ...own.map((row, i): ViewRow => (i === 0 ? { ...row, space: 'block' } : row))],
   );
 
-  // ---- The end: follow, and hold what ends while the view is away ----
+  // ---- The end: follow ----
 
   let list: VirtualList<ViewRow> | undefined = $state();
-  let atEnd = $state(untrack(() => view.anchor === null));
-
-  function bottom(now: boolean): void {
-    atEnd = now;
-    onBottomChange(now);
-  }
-
-  // A turn that ends while the view is away from the end keeps its work open: it folds once the view
-  // is there again, so nothing that is read moves.
-  $effect(() => {
-    if (atEnd) view.release();
-    else if (working && lastTurn && lastTurn.end === null) view.hold(lastTurn.key);
-  });
 
   // A message the user sends is shown.
   let sent = $derived(items.findLast((i) => i.kind === 'user' && i.pending)?.key ?? null);
@@ -178,21 +154,10 @@
     view.open.toggle(keys);
   }
 
-  /**
-   * Opens or folds a line of work. One its running turn holds open is folded by a key of its own, so
-   * it stays folded when the turn ends; opened again it stays open then.
-   */
-  function setWork(work: WorkData, open: boolean): void {
-    if (work.auto) view.open.set(foldKey(work.id), !open);
-    view.open.set(work.id, open);
-  }
-
-  /** Opens or folds a step's body; one opened in work that runs keeps that work open when it ends. */
+  /** Opens or folds a step's body. */
   function toggleStep(row: Extract<ViewRow, { kind: 'step' }>): void {
     list?.keep(row.key);
-    const open = !row.open;
-    view.open.set(openKey(row.step.key), open);
-    if (open && row.at.auto) view.open.set(row.at.work, true);
+    view.open.set(openKey(row.step.key), !row.open);
   }
 
   // A panel found something in this chat: its fold opens and it comes into view. The request is used
@@ -233,7 +198,7 @@
   async function show(key: string): Promise<string | null> {
     let row = rowOf(rows, key);
     if (row?.kind === 'work' && row.work.opens && !row.work.open) {
-      setWork(row.work, true);
+      view.open.set(row.work.id, true);
       await tick();
       row = rowOf(rows, key);
     }
@@ -359,7 +324,7 @@
   innerClass="mx-auto w-full max-w-[748px] @max-[420px]/chat:max-w-none"
   rowClass="px-6 @max-[420px]/chat:px-4"
   start={view.anchor}
-  onBottomChange={bottom}
+  {onBottomChange}
   onleave={(anchor) => (view.anchor = anchor)}
   {onkeydown}
 >
@@ -388,7 +353,7 @@
           movable={work.live ? movable(current) : null}
           onToggle={() => {
             list?.keep(r.key);
-            setWork(work, !work.open);
+            view.open.set(work.id, !work.open);
           }}
         />
       {:else if r.kind === 'thought'}
