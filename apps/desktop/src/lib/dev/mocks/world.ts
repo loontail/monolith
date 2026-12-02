@@ -136,6 +136,8 @@ export class MockSession {
   bypassOptIn = false;
   /** The running process got the opt-in's flag (set when it starts). */
   bypassFlag = false;
+  /** What runs once the process's work is done (the restart for Bypass, mocks/bypass.ts). */
+  afterWork: (() => void) | null = null;
   /** Replies streamed so far (mocks/chat.ts). */
   replies = 0;
   #timers: ReturnType<typeof setTimeout>[] = [];
@@ -233,6 +235,11 @@ export class MockSession {
       );
     if (e.kind === 'statusChanged') {
       this.state = String(e.payload.state);
+      const after = this.afterWork;
+      if (this.state === 'idle' && after && this.running && this.cards.length === 0) {
+        this.afterWork = null;
+        later(0, after);
+      }
       this.chat.status = (
         this.state === 'needsYou'
           ? { state: 'blocked', kind: 'permission' }

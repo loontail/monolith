@@ -9,9 +9,11 @@
 // The account's and the worktree's picks belong to the draft too: they
 // choose for this one chat in this one project, and end when the project changes or the chat starts.
 //
-// So does Bypass (hard constraint 7): turned on in Monolith's own dialog for the chat this draft
-// starts, in its project under its account, it is never remembered and never a default. Another
-// mode's pick, another project or account, or the start ends it; the next Bypass asks again.
+// So does Bypass (hard constraint 7): turned on in Monolith's own question for the chat this draft
+// starts, in its project under its account, it is never remembered and never a default. It holds
+// that account for the draft (the one the question was answered for), and the chat starts with the
+// opt-in whatever mode is picked by then, so it switches to and from Bypass at once. Another project
+// or account picked, or the start, ends it; the next Bypass asks again.
 
 import type { DraftAttachment } from '$lib/chat/composer';
 import { isFable } from '$lib/chat/models';
@@ -43,7 +45,7 @@ export interface StartRequest {
   worktreeId?: WorktreeId | null;
   /** The chat whose summary this one starts with (the hand-off). */
   handoffFrom?: SessionId | null;
-  /** The user turned Bypass on for this chat in its dialog: it starts with the opt-in. */
+  /** The user turned Bypass on for this chat in its question: it starts with the opt-in. */
   bypass?: boolean;
   /** The chat exists and its first message went out (the view opens it). */
   onStarted?: (id: SessionId) => void;
@@ -136,20 +138,22 @@ export class HomeStore {
   }
 
   /**
-   * The mode menu's pick for the draft. Another mode than Bypass ends the draft's Bypass: picked
-   * again, it asks again.
+   * The mode menu's pick for the draft. The draft's opt-in of Bypass stays: Bypass picked again does
+   * not ask again.
    */
   pickMode(mode: ChatMode): void {
-    if (mode !== BYPASS_MODE) this.bypass = null;
     this.setOptions({ permissionMode: mode });
   }
 
   /**
-   * "Turn on" in the Bypass dialog of New chat (the user's click): the chat this draft starts in
-   * `projectId` under `profileId` starts in Bypass, with its opt-in.
+   * "Turn on" in New chat's question about Bypass (the user's click): the chat this draft starts in
+   * `projectId` under `profileId` starts with the opt-in, in Bypass. The draft keeps that account:
+   * where none was picked, the one New chat chooses by itself may change meanwhile (it follows the
+   * latest chats), and the opt-in was given for this one.
    */
   pickBypass(projectId: ProjectId, profileId: ProfileId): void {
     this.bypass = { projectId, profileId };
+    if (this.pickFor(projectId) === null) this.accountPick = { id: profileId, projectId };
     this.setOptions({ permissionMode: BYPASS_MODE });
   }
 
@@ -230,8 +234,9 @@ export class HomeStore {
   /**
    * New chat's Send for the draft: the start request for `projectId` under `profileId` (in the
    * picked worktree) with the draft's options, text and files, in the mode the composer shows (Bypass
-   * only with the draft's opt-in there). The sent text and files leave the draft once the chat
-   * started, and the mode that was picked for it, Bypass with it; a later edit stays.
+   * only with the draft's opt-in there), and with the opt-in wherever the draft has it there, whatever
+   * the mode. The sent text and files leave the draft once the chat started, and the mode that was
+   * picked for it, the opt-in with it; a later edit stays.
    */
   draftRequest(
     projectId: ProjectId,
@@ -242,7 +247,7 @@ export class HomeStore {
     const text = this.draft;
     const sent = this.attachments;
     const confirmed = this.fableConfirmed;
-    const bypass = mode === BYPASS_MODE && this.bypassIn(projectId, profileId);
+    const bypass = this.bypassIn(projectId, profileId);
     return {
       projectId,
       profileId,
@@ -356,7 +361,7 @@ export class HomeStore {
     session.running = true;
     session.loaded = true;
     session.options = request.options;
-    // The opt-in its dialog gave: the process started with its flag, nothing waits for a restart.
+    // The opt-in its question gave: the process started with its flag, nothing waits for a restart.
     if (request.bypass === true) {
       session.parts.bypass.known = true;
       session.parts.bypass.optIn = true;

@@ -12,6 +12,7 @@ import {
   chatMenuItem,
   clickAfterWord,
   findInChat,
+  homeBox,
   hoverWord,
   openLink,
   openChatMenu,
@@ -29,6 +30,7 @@ import {
   pickChip,
   redactUser,
   renameChat,
+  same,
   startFromHome,
   step,
   typeInComposer,
@@ -421,6 +423,27 @@ export const scenes = {
   // chat's Bypass row offers "Set up…"; the dialog turns it on (the chat restarts with
   // --allow-dangerously-skip-permissions at the next message, in Bypass), and "Turn off
   // Bypass for this chat" drops the flag at the next launch.
+  // New chat's Bypass, after live-project: picked and turned on in the draft, the chat its Send
+  // starts comes up in Bypass (in a folder already trusted; otherwise the trust gate continues it).
+  'live-new-bypass': async (page) => {
+    await page.getByRole('button', { name: 'New chat', exact: true }).click();
+    await homeBox(page).filter({ visible: true }).waitFor();
+    await page.locator('[data-new-chat] [data-chip="mode"]:visible').click();
+    await page.getByRole('menuitemradio', { name: /^Bypass/ }).click();
+    await pause(page, 900);
+    await page.locator('[data-bypass-confirm]').click();
+    await pause(page, 400);
+    await startFromHome(page, 'hello in bypass', 2500);
+    const trust = page.getByRole('button', { name: 'Trust', exact: true });
+    if (await trust.isVisible()) {
+      await trust.click();
+      await pause(page, 2500);
+    }
+    await page.locator('[data-new-chat]:visible').waitFor({ state: 'detached' });
+    await pause(page, 2000);
+    const plate = page.locator('[data-chip="mode"]:visible');
+    same('the plate', await plate.getAttribute('data-mode-chip'), 'bypass');
+  },
   'live-bypass-plain': async (page) => {
     await openLiveChat(page, false);
     await openModeMenu(page);
