@@ -474,8 +474,10 @@ describe('the side bar', () => {
     app.projects = [];
     expect(textOf(row(show(), 'add'))).toBe('Add project');
     app.projects = [project('p1', 'atlas')];
-    // Until its repositories are read: where its folder stands.
-    expect(textOf(show())).toContain('atlas C:\\src New chat');
+    // Until its repositories are read the line under its name is blank: never the folder first and
+    // the branch a moment later.
+    expect(textOf(show())).toContain('atlas New chat');
+    expect(show()).toContain('data-project-unread');
     expect(textOf(show())).toContain('No chats yet');
     app.projects = [project('p1', 'atlas', { missing: true })];
     app.sessions = [chat('a', 'p1')];

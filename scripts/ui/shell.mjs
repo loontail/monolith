@@ -262,6 +262,36 @@ export const scenes = {
     same('no side bar', await page.locator('[data-side-bar]').count(), 0);
     same('the toggle in the title bar', await page.locator('header [data-side-toggle]').count(), 1);
   }),
+  // Folded or not, wide or narrow: the first thing of the header under the strip (a chat's title, a
+  // file's path, New chat's words) stands where the first tab's icon does.
+  'header-under-tabs': checked(
+    'header-under-tabs',
+    'ref,open:done,bare,tabs:file=atlas/crates/runtime/src/session.rs+chat',
+    async (page, { resize }) => {
+      await pause(page, 900);
+      const under = async (what) => {
+        await pause(page, 400);
+        const first = await page
+          .locator('[data-measure="header"]:visible')
+          .first()
+          .evaluate((el) => el.firstElementChild.getBoundingClientRect().x);
+        const icon = await box(page, '[data-tab-head] > :first-child');
+        same(`${what}: the header under the first tab`, Math.round(first), Math.round(icon.x));
+      };
+      same('no side bar', await page.locator('[data-side-bar]').count(), 0);
+      await under('a chat');
+      await page.locator('[data-tab-kind="file"]').click();
+      await under('a file');
+      await press(page, 'Control+KeyN');
+      await under('New chat');
+      await resize(900, 560);
+      await under('New chat, narrow');
+      await page.locator('[data-tab-kind="file"]').click();
+      await under('a file, narrow');
+      await page.locator('header [data-side-toggle]').click();
+      await under('with the side bar');
+    },
+  ),
   'side-marks': mock('sidebar-states,unseen:m3', (page) => pause(page, 500)),
   // The rhythm of the side bar: more room between its blocks and its groups than inside them (4 over
   // the switcher, 10 under it, 14 over the list, 12 over a group's name after another group, 6 over
@@ -582,12 +612,27 @@ export const scenes = {
     await shot('side-rename-header');
     await press(page, 'Escape');
   }),
-  // The icon of a project: its dialog from the switcher's menu, and from a row's.
-  'side-look': mock('ref,open:done', async (page) => {
+  // The icon of a project: its dialog from the switcher's menu, and from a row's. The editor stands as
+  // far in from both of its edges, and nothing scrolls sideways.
+  'side-look': checked('side-look', 'ref,open:done', async (page) => {
     await pause(page, 900);
     await page.locator('[data-side-bar] [data-side-row="project"]').click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'Change icon…' }).click();
     await pause(page, 500);
+    const dialog = await box(page, '[data-project-look]');
+    const editor = await box(page, '[data-project-look] [data-icon-editor]');
+    same(
+      'the editor’s room at both sides',
+      [Math.round(editor.x - dialog.x), Math.round(dialog.x + dialog.width - editor.x - editor.width)],
+      [21, 21],
+    );
+    same(
+      'no sideways scroll',
+      await page
+        .locator('[data-project-look] [data-dialog-body]')
+        .evaluate((el) => el.scrollWidth - el.clientWidth),
+      0,
+    );
   }),
   'side-look-letters': mock('ref,open:done', async (page) => {
     await pause(page, 900);
@@ -999,6 +1044,42 @@ export const scenes = {
     if (plus.x + plus.width > gap.x + 1)
       throw new Error(`the + ends at ${plus.x + plus.width}, the gap starts at ${gap.x}`);
   }),
+  // At the narrowest window a long file on screen is as wide as the room: whole in view, its name cut
+  // with "…", its close mark there to press; the Git tab under the fade shows none, and "+1" counts it
+  // alone. Wider, the file has its own width again.
+  'tabs-fit': checked(
+    'tabs-fit',
+    'ref,open:working,file-deep,narrow,tabs:git=atlas+file=atlas/docs/ai/modules/packages/hermes-booking-calendar-integration.md',
+    async (page, { resize }) => {
+      await pause(page, 900);
+      const look = () =>
+        page.evaluate(() => {
+          const list = document.querySelector('[data-tab-docs]').getBoundingClientRect();
+          const tab = document.querySelector('[data-tab-docs] [aria-selected="true"]');
+          const box = tab.getBoundingClientRect();
+          const close = tab.querySelector('[data-tab-close]').getBoundingClientRect();
+          const hit = document.elementFromPoint(close.x + close.width / 2, close.y + close.height / 2);
+          const git = document.querySelector('[data-tab-kind="git"] [data-tab-close]');
+          return {
+            inView: box.left >= list.left - 0.5 && box.right <= list.right + 0.5,
+            close: hit?.closest('[data-tab-close]') !== null && tab.contains(hit),
+            cut: tab.querySelector('[data-cut-text]')?.hasAttribute('data-cut') ?? false,
+            git: getComputedStyle(git).visibility,
+            more: document.querySelector('[data-tab-overflow]')?.textContent?.trim() ?? null,
+            width: Math.round(box.width),
+          };
+        });
+      const narrow = await look();
+      same(
+        'at 900 px',
+        { ...narrow, width: narrow.width < 200 },
+        { inView: true, close: true, cut: true, git: 'hidden', more: '+1', width: true },
+      );
+      await resize(1440, 900);
+      await pause(page, 500);
+      same('at 1440 px', (await look()).width, 200);
+    },
+  ),
   // A reload brings the tabs back, all but web pages.
   'layout-reload': checked(
     'layout-reload',
@@ -1127,7 +1208,8 @@ export const scenes = {
     await page.locator('[data-panel-button="context"]').click();
     await pause(page, 300);
     same('another panel', await box(page, button), before);
-    await page.locator('[data-panel] [role="tab"]').first().focus();
+    // A control of the panel that does not hear Esc itself: Compact now, beside the figure.
+    await page.locator('[data-panel] [data-compact-now]').focus();
     await press(page, 'Escape');
     same('Esc', [await focus(page), await page.locator('[data-panel]').count()], ['panel context', 1]);
     await press(page, 'Enter');

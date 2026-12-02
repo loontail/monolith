@@ -1,7 +1,8 @@
 <script lang="ts">
   // The project the side bar lists, as the switcher to another one: its square, its name, the branch
-  // of its folder's checkout where the folder is one repository, else the folder it stands in (also
-  // until its repositories are read; its whole path in the tooltip), how many chats of the other
+  // of its folder's checkout where the folder is one repository, else the folder it stands in (its
+  // whole path in the tooltip; the line stays blank until its repositories are first read, so it
+  // never shows the folder first and the branch a moment later), how many chats of the other
   // projects need the user, and the sign that it opens a list. A click, Enter or Space opens the list
   // of projects under it (SwitchList). The right click, Shift+F10 and the menu key open the
   // project's menu. The checkout is the Changes panel's: watched while it shows, read as that panel
@@ -65,9 +66,13 @@
   let view = $derived(project.missing ? null : git.view(project.id, 'panel'));
   let repo = $derived(project.missing ? null : git.shown(project.id, 'panel'));
   $effect(() => repo?.look('panel'));
+  let known = $derived(project.missing ? null : git.project(project.id));
+  /** Its repositories were read, or could not be: what stands under the name is known. */
+  let listed = $derived(known === null || known.folder !== null || known.error !== null);
   /** A folder that holds several repositories, or none at its root, has no one branch. */
-  let single = $derived(!project.missing && oneRepository(git.project(project.id).repos));
-  let branch = $derived(single ? (repo?.head?.label ?? view?.brief?.head.label ?? null) : null);
+  let single = $derived(known !== null && oneRepository(known.repos));
+  /** As the repository says once it is read, else its HEAD file as the list has it. */
+  let branch = $derived(single ? (repo?.head?.label ?? view?.head ?? view?.brief?.head.label ?? null) : null);
   let folder = $derived(whereItLies(project.path, app.info?.home));
 
   type Handler<E extends Event> = ((event: E) => void) | undefined;
@@ -181,8 +186,11 @@
       <Branch size={12} class="shrink-0" />
       <CutText text={branch} />
     </span>
-  {:else}
+  {:else if listed}
     <CutText text={folder} at="start" class="text-caption text-faint" data-project-folder />
+  {:else}
+    <!-- Not read yet: a line as high, so the name does not move. -->
+    <span class="block h-[1lh] text-caption" aria-hidden="true" data-project-unread></span>
   {/if}
 {/snippet}
 {#snippet end()}

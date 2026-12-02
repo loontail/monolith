@@ -2,7 +2,7 @@
 // download, a failure in words, the disk image on macOS), the same notice floating without the side
 // bar, and the quit dialog of "Restart to update" while a chat works.
 
-import { mock, pause } from "./lib.mjs";
+import { checked, mock, pause, same } from "./lib.mjs";
 
 /** The notice is on screen. */
 const notice = (kind) => async (page) => {
@@ -21,6 +21,23 @@ export const scenes = {
     await page.getByRole("button", { name: "Restart to update" }).click();
     await notice("failed")(page);
   }),
+  // A long list over the card: cut 8 px over it, as over Settings without one.
+  "update-side-room": checked(
+    "update-side-room",
+    "demo,many,update-available",
+    async (page) => {
+      await notice("available")(page);
+      const list = await page
+        .locator("[data-side-bar] [data-side-list]")
+        .boundingBox();
+      const card = await page.locator('[data-notices="side"]').boundingBox();
+      same(
+        "from the list to the card",
+        Math.round(card.y - (list.y + list.height)),
+        8,
+      );
+    },
+  ),
   "update-floating": mock("demo,bare,update-available", notice("available")),
   "quit-update": mock(
     "demo,act,run,attach:mr1,open:m1,update-ready",

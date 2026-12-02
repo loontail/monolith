@@ -68,8 +68,8 @@
         lg: 'w-[560px]',
         /** What is read more than answered: an output, a review. */
         xl: 'w-[640px]',
-        /** The icon editor in a dialog. */
-        icon: 'w-[688px]',
+        /** The icon editor in a dialog: its 392 px, the padding and the border, as far in on both sides. */
+        icon: 'w-[434px]',
         /** Two panes, or a list of many columns (Add a remote). */
         wide: 'w-[720px]',
         terminal: 'w-[820px]',

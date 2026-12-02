@@ -7,7 +7,8 @@
   // (Tauri's `deep`): buttons and tabs opt out by themselves, a double click on free space maximizes.
   // On macOS the system draws its own buttons at the window's left (the traffic lights), so there
   // are no controls at the right, and a folded side bar leaves their room before the toggle (not in
-  // full screen, where they are gone).
+  // full screen, where they are gone). How far in the strip starts is `start`: the header under the
+  // strip lines its first thing up with the first tab (HeaderBar).
   import { IconButton } from '$lib/components/ui';
   import { BottomPanel, SideBar as SideBarIcon } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -19,7 +20,20 @@
   import { TRAFFIC_LIGHTS_ROOM } from './trafficLights';
   import WindowControls from './WindowControls.svelte';
 
+  let {
+    start = $bindable(0),
+  }: {
+    /** Px from its left edge to the tab strip: the folded side bar's toggle and its room, else 0. */
+    start?: number;
+  } = $props();
+
   const t = i18n.t;
+
+  /** The toggle's block, while the side bar is folded. */
+  let toggle = $state(0);
+  $effect(() => {
+    start = layout.sideBar ? 0 : toggle;
+  });
 </script>
 
 <header
@@ -28,7 +42,10 @@
   data-measure="title-bar"
 >
   {#if !layout.sideBar}
-    <div class={['flex shrink-0 items-center pr-1.5', win.buttonsAtLeft ? TRAFFIC_LIGHTS_ROOM : 'pl-[11px]']}>
+    <div
+      class={['flex shrink-0 items-center pr-1.5', win.buttonsAtLeft ? TRAFFIC_LIGHTS_ROOM : 'pl-[11px]']}
+      bind:offsetWidth={toggle}
+    >
       <IconButton
         label={t('shell.window.side')}
         keys={keymap.caps('leftSide')}
