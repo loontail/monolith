@@ -116,6 +116,41 @@ describe('the live line', () => {
     expect(say(timeline, { waiting: true })).toBeNull();
   });
 
+  it('names a task a running TaskUpdate is about by the subject the chat gave it', () => {
+    const { timeline } = manual();
+    timeline.apply(
+      events(
+        ev('userPrompt', { text: 'go' }),
+        ev('toolCallStarted', {
+          toolUseId: 'c1',
+          name: 'TaskCreate',
+          kind: 'checklist',
+          input: { subject: 'Write the test', description: 'Write it.' },
+        }),
+        ev('toolCallFinished', {
+          toolUseId: 'c1',
+          result: { text: 'Task #1 created successfully: Write the test', truncated: false, bytes: 44 },
+          structured: { kind: 'task', tool: 'TaskCreate', task: { id: '1', subject: 'Write the test' } },
+        }),
+        ev('toolCallStarted', {
+          toolUseId: 'u1',
+          name: 'TaskUpdate',
+          kind: 'checklist',
+          input: { taskId: '1', status: 'completed' },
+        }),
+      ),
+    );
+    const state = liveState(facts(timeline));
+    if (!state) throw new Error('nothing runs');
+    const tasks = (id: string) => timeline.taskSubject(id);
+    expect(liveWords(state, 0, i18n.t, null, tasks)).toMatchObject({
+      word: 'Completing',
+      target: 'Write the test',
+    });
+    // Without the chat's subjects: by its id.
+    expect(liveWords(state, 0, i18n.t, null)).toMatchObject({ word: 'Completing', target: '#1' });
+  });
+
   it('says what a running read, edit or page acts on; an agent alone says nothing more than its window', () => {
     const { timeline } = manual();
     timeline.apply(

@@ -42,7 +42,7 @@
     if (!live) return { word: t('work.worked'), target: '' };
     const own = state && ['starting', 'retrying', 'compacting'].includes(state.kind);
     if (state && (own || !work.open)) {
-      const words = liveWords(state, clock.now, t, cwd);
+      const words = liveWords(state, clock.now, t, cwd, (id) => session?.timeline.taskSubject(id) ?? null);
       return { word: words.word, target: words.target };
     }
     return { word: t('live.working'), target: '' };
