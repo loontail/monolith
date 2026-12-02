@@ -2425,7 +2425,10 @@ fn only_a_page_of_the_pane_has_its_inspector_opened() {
     assert_eq!(named(&desktop, ".devtools("), ["src/window.rs"]);
     let window = &desktop.iter().find(|(p, _)| p.ends_with("src/window.rs")).unwrap().1;
     assert!(window.contains(".devtools(cfg!(debug_assertions))"));
-    assert!(window.contains("disable_browser_keys(&webview)") && window.contains("SetAreBrowserAcceleratorKeysEnabled(false)"));
+    assert!(
+        window.contains("disable_browser_keys(&webview)")
+            && window.contains("SetAreBrowserAcceleratorKeysEnabled(false)")
+    );
     // A page's: the command of the pane, the engine's call on each system.
     assert_eq!(named(&desktop, ".open_dev_tools("), ["browser/pane.rs"]);
     assert_eq!(named(&engine, "OpenDevToolsWindow()"), ["windows/mod.rs"]);
