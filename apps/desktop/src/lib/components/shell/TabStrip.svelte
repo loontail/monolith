@@ -83,6 +83,7 @@
     });
   }
 
+  // The active tab stays in view, also when the strip gets narrower; what is beyond the edges follows.
   $effect(() => {
     const root = list;
     void layout.tabs;
@@ -93,31 +94,37 @@
       });
       return;
     }
-    const sizes = new ResizeObserver(() => edges());
+    const sizes = new ResizeObserver(() => reveal(untrack(() => layout.active.id)));
     sizes.observe(root);
     for (const child of root.children) sizes.observe(child);
     return () => sizes.disconnect();
   });
 
-  /** Scrolls a document into view, clear of the fade unless it is the first or the last. */
+  /**
+   * Scrolls a document into view, clear of the fade unless it is the first or the last. Where the
+   * tab and its fades do not fit, they share the room left: one place for one room, whatever the
+   * scroll was, so the count of "+N", whose width changes the room, cannot swing it back and forth.
+   */
   function reveal(id: string): void {
     const tab = element(id);
     if (!tab || !list || !list.contains(tab)) return;
     const left = tab.offsetLeft - list.offsetLeft;
     const right = left + tab.offsetWidth;
-    const before = left <= 0 ? 0 : FADE_PX;
-    const after = right >= list.scrollWidth ? 0 : FADE_PX;
-    if (left - before < list.scrollLeft) list.scrollLeft = left - before;
-    else if (right + after > list.scrollLeft + list.clientWidth)
-      list.scrollLeft = right + after - list.clientWidth;
+    const room = list.clientWidth;
+    const sides = (left > 0 ? 1 : 0) + (right < list.scrollWidth ? 1 : 0);
+    const fade = sides === 0 ? 0 : Math.max(0, Math.min(FADE_PX, (room - tab.offsetWidth) / sides));
+    const before = left > 0 ? fade : 0;
+    const after = right < list.scrollWidth ? fade : 0;
+    // The least scroll that shows its end, the most that shows its start; its start where both cannot.
+    const at = Math.min(Math.max(list.scrollLeft, right + after - room), left - before);
+    if (at !== list.scrollLeft) list.scrollLeft = at;
     edges();
   }
 
-  // The active tab stays in view, also when the strip gets narrower.
   $effect(() => {
-    void hidden;
     void layout.tabs;
-    reveal(layout.active.id);
+    const id = layout.active.id;
+    untrack(() => reveal(id));
   });
 
   /** The documents have no scroll bar: the wheel and a sideways swipe move them. */

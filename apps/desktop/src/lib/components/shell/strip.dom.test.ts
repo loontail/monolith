@@ -271,6 +271,52 @@ describe('too many tabs', () => {
     expect(await fades(600)).toEqual(['l']);
   });
 
+  it('keep the document on screen in view at one place, also when "+N" changes their room', async () => {
+    layout.activate(A);
+    await settle();
+    // The Git tab, then the long file on screen; "+2" is a little wider than "+1", so the room
+    // depends on how many are out of view (a window about 1000 px wide).
+    const list = $('[data-tab-docs]');
+    const chip = () => document.querySelector('[data-tab-overflow]')?.textContent?.trim() ?? '';
+    const room = () => (chip() === '+2' ? 220 : 222);
+    let scrolled = 0;
+    Object.defineProperties(list, {
+      offsetLeft: { get: () => 0, configurable: true },
+      clientWidth: { get: room, configurable: true },
+      scrollWidth: { get: () => 286, configurable: true },
+      // The browser keeps the scroll within what the room leaves.
+      scrollLeft: {
+        get: () => Math.min(scrolled, 286 - room()),
+        set: (value: number) => (scrolled = Math.max(0, Math.min(value, 286 - room()))),
+        configurable: true,
+      },
+    });
+    for (const [id, left, width] of [
+      [tabs()[1]?.dataset.tabId, 0, 84],
+      [A, 86, 200],
+    ] as const) {
+      const el = tab(id ?? '');
+      Object.defineProperty(el, 'offsetLeft', { get: () => left, configurable: true });
+      Object.defineProperty(el, 'offsetWidth', { get: () => width, configurable: true });
+    }
+    const errors: unknown[] = [];
+    const caught = (event: ErrorEvent) => errors.push(event.error);
+    window.addEventListener('error', caught);
+    try {
+      openFile('b/other.rs');
+      layout.activate(A);
+      await settle();
+      layout.close(targetId('file', target('b/other.rs')));
+      await settle();
+    } finally {
+      window.removeEventListener('error', caught);
+    }
+    expect(errors).toEqual([]);
+    expect(chip()).toBe('+1');
+    // Its end at the room's end: the whole tab shows, the Git tab beyond the left edge.
+    expect(list.scrollLeft).toBe(64);
+  });
+
   it('move with the wheel and with a sideways swipe', () => {
     const list = $('[data-tab-docs]');
     let scrolled = 0;
