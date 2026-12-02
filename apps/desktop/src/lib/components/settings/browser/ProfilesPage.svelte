@@ -17,10 +17,10 @@
     EmptyState,
     fullText,
     IconButton,
+    LoadingState,
     MarkEdit,
     Menu,
     Pressable,
-    Skeleton,
     Switch,
     Tip,
   } from '$lib/components/ui';
@@ -29,7 +29,6 @@
   import { initials, RING_COLORS, type MarkLook } from '$lib/identity';
   import { browser } from '$lib/stores';
   import { cn } from '$lib/utils';
-  import Late from '../Late.svelte';
   import RowState from '../RowState.svelte';
   import SettingsPage from '../SettingsPage.svelte';
   import ProfileForm from './ProfileForm.svelte';
@@ -416,9 +415,7 @@
         onretry={() => void read()}
       />
     {:else}
-      <Late>
-        <div class="px-3.5 py-3" data-browser-loading><Skeleton lines={3} label={t('ui.loading')} /></div>
-      </Late>
+      <div data-browser-loading><LoadingState scale="row" /></div>
     {/if}
   </CardList>
 </SettingsPage>

@@ -741,12 +741,6 @@ export interface MonoTextProps extends Root {
   path?: boolean;
 }
 
-export interface SkeletonProps extends Root {
-  lines: number;
-  /** What is loading, for screen readers. */
-  label: string;
-}
-
 // ---- Menus and popovers ----
 
 export interface MenuRootProps {
@@ -1520,6 +1514,15 @@ export interface ResizeHandleProps extends Omit<Plain, 'onchange'> {
 }
 
 // ---- States and messages ----
+
+export interface LoadingStateProps extends Plain {
+  /** `page`, `panel`: in the middle of its room; `row`: at the start of its line. */
+  scale?: 'page' | 'panel' | 'row';
+  /** Only where the room it stands in does not say what comes. */
+  text?: string | Snippet;
+  /** False: it repeats a state beside it that is told already, so it is no live region. */
+  live?: boolean;
+}
 
 export interface StateViewProps extends Plain {
   scale?: 'page' | 'panel' | 'row';

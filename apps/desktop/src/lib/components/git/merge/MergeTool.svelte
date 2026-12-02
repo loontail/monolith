@@ -438,7 +438,7 @@
       actions={[{ label: t('git.tryAgain'), onclick: () => void load() }]}
     />
   {:else if !read}
-    {#if late}<LoadingState scale="page" text={t('git.merge.reading')} />{/if}
+    {#if late}<LoadingState scale="page" />{/if}
   {:else if !read.merge}
     <MergeCard {read} name={place.name} {busy} onresolve={(how) => void resolveBy(how)} />
   {/if}

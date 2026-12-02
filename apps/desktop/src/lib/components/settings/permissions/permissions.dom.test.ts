@@ -96,7 +96,9 @@ describe('the page', () => {
     let answer: (v: Awaited<ReturnType<PermissionsPort['list']>>) => void = () => {};
     port.list.mockReturnValueOnce(new Promise((r) => (answer = r)));
     await open();
-    expect(text(card('allow'))).toBe('Reading the settings files');
+    // A spinner in its card, which a screen reader hears as Loading.
+    expect(text(card('allow'))).toBe('Loading…');
+    expect(card('allow').querySelector('[data-state-view="loading"] .spinner')).not.toBeNull();
     // Nothing is said of the other lists before they were read.
     expect(all('[data-rules]').map((el) => el.dataset.rules)).toEqual(['allow']);
     answer({ status: 'error', error: { kind: 'storage', code: null, message: 'no database' } });

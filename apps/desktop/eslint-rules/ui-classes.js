@@ -94,7 +94,7 @@ export default {
     schema: [],
     messages: {
       pill: '"{{name}}": pills, dots and rings are primitives (Chips, StateMark, AccountAvatar, ProfileRing, CountBadge).',
-      motion: '"{{name}}": use Spinner, StateMark or Skeleton.',
+      motion: '"{{name}}": use Spinner, StateMark or LoadingState.',
       type: '"{{name}}": line height, tracking and weight come with the named text sizes (400, 500 and 600).',
       surface: '"{{name}}": a ground is painted with surface-{{surface}}, which sets what is selected on it.',
       scroll:

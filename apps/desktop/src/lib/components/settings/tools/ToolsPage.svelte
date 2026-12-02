@@ -14,7 +14,6 @@
   import { GROUP_EMPTY, GROUP_LABEL, GROUPS, grouped } from '$lib/tools/model';
   import { problemKey } from '$lib/tools/store.svelte';
   import AccountSelect from '../../accounts/AccountSelect.svelte';
-  import Late from '../Late.svelte';
   import RowState from '../RowState.svelte';
   import SettingsPage from '../SettingsPage.svelte';
   import AddDialog from './add/AddDialog.svelte';
@@ -68,7 +67,7 @@
   {/snippet}
   {#if id === null}
     {#if !accounts.ready}
-      <Late><LoadingState scale="page" /></Late>
+      <LoadingState scale="page" />
     {:else if accounts.failed !== null}
       <CardList density="settings" data-tools-accounts>
         <RowState
@@ -112,7 +111,7 @@
         data-setting-row="tools-{group}"
       >
         {#if reading}
-          <LoadingState scale="row" class={STATE} text={t('tools.reading')} />
+          <LoadingState scale="row" class={STATE} />
         {:else}
           {#if group === 'server'}
             {#each serverProblems as problem (problemKey(problem))}

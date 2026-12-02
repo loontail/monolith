@@ -23,7 +23,6 @@ import {
   ProfileRing,
   ProgressBar,
   RefPill,
-  Skeleton,
   Spinner,
   StateMark,
   StatusLetter,
@@ -101,7 +100,9 @@ describe('a state mark', () => {
         state: 'working',
         children: createRawSnippet(() => ({ render: () => '<b>P</b>' })),
       });
-      expect(/<svg class="halo[^"]*"[^>]*style="([^"]*)"/.exec(ring)?.[1]).toContain('animation-delay: -480ms');
+      expect(/<svg class="halo[^"]*"[^>]*style="([^"]*)"/.exec(ring)?.[1]).toContain(
+        'animation-delay: -480ms',
+      );
     } finally {
       vi.restoreAllMocks();
     }
@@ -491,12 +492,6 @@ describe('text and lines', () => {
     const words = show(Divider, { label: 'Continued in Claude Personal, 19:42' });
     expect(tag(words).role).toBeUndefined();
     expect(text(words)).toBe('Continued in Claude Personal, 19:42');
-  });
-
-  it('a skeleton says what is loading', () => {
-    const html = show(Skeleton, { lines: 3, label: 'Loading the chat' });
-    expect([tag(html).role, tag(html)['aria-label']]).toEqual(['status', 'Loading the chat']);
-    expect(html.match(/class="line/g)).toHaveLength(3);
   });
 
   it('code in a sentence adds no space of its own', () => {

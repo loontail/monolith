@@ -71,7 +71,6 @@ export { default as KeysText } from './KeysText.svelte';
 export { default as MonoText } from './MonoText.svelte';
 export { default as PieMeter } from './PieMeter.svelte';
 export { default as ProgressBar } from './ProgressBar.svelte';
-export { default as Skeleton } from './Skeleton.svelte';
 
 export * as ContextMenu from './menu/context-menu';
 export * as Menu from './menu/menu';

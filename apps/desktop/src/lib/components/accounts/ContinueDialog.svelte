@@ -9,7 +9,7 @@
   // a pending move's source, which the core takes back first (the preview names it). Its card says
   // "Now" while that is the chat's account, else "From": the chip names the pending move's account.
   import { PROGRAM } from '$lib/accounts/names';
-  import { Button, Dialog, fullText, IconBadge, Skeleton } from '$lib/components/ui';
+  import { Button, Dialog, fullText, IconBadge, LoadingState } from '$lib/components/ui';
   import { ArrowRight, Info, RefreshCw, TriangleAlert } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ContinueWarning, ProfileView } from '$lib/runtime/types';
@@ -228,7 +228,7 @@
     </div>
   {/if}
   {#if !ready}
-    <Skeleton lines={2} label={t('continue.title', { account: to?.profile.label ?? '' })} />
+    <LoadingState />
   {:else}
     {#if lines.length > 0}
       <ul class="m-0 grid list-none gap-2.5 p-0" data-continue-lines>

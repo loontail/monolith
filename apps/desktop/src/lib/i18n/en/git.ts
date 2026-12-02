@@ -104,8 +104,6 @@ export const git = area(['git.'], {
   'git.commit.replaces': 'Replaces {commit}',
 
   // A folder that has no repository, or one git cannot read.
-  'git.state.looking': 'Looking for a repository…',
-  'git.state.lookingIn': 'Looking for a repository in {path}',
   'git.state.none': 'No repository in this folder',
   'git.state.create': 'Create repository',
   'git.state.clone': 'Clone into this folder…',
@@ -271,7 +269,6 @@ export const git = area(['git.'], {
   'git.graph.uncommitted': 'Uncommitted changes',
   'git.graph.conflicts.one': '1 conflict',
   'git.graph.conflicts.many': '{n} conflicts',
-  'git.graph.loading': 'Loading…',
   'git.graph.failed': 'The history could not be read: {reason}',
   'git.graph.none': 'No commits yet',
   'git.graph.hidden': '{n} hidden',
@@ -389,7 +386,6 @@ export const git = area(['git.'], {
   'git.several.menu': 'Right-click a selected row: {items}.',
   'git.details.gone': 'This commit is no longer here',
   'git.details.failed': 'The commit could not be read: {reason}',
-  'git.details.reading': 'Reading the commit',
   'git.stash.on': 'On {branch}, {age}',
   'git.stash.pop': 'Pop',
   'git.stash.apply': 'Apply',
@@ -400,7 +396,6 @@ export const git = area(['git.'], {
   'git.diff.back': 'Back to the graph',
   'git.diff.label': 'Diff of {file}',
   'git.diff.blank': 'Blank line',
-  'git.diff.loading': 'Reading the diff',
   'git.diff.empty': 'No changes',
   'git.diff.binary': 'This file is not text.',
   'git.diff.renamed': 'Renamed from {path}',
@@ -448,13 +443,11 @@ export const git = area(['git.'], {
   'git.blame.failed': 'Blame could not be read: {reason}',
   'git.blame.openCommit': 'Open commit',
   'git.history.label': 'History of {file}',
-  'git.history.reading': 'Reading the history',
   'git.history.none': 'No commit changed this file.',
   'git.history.failed': 'The history could not be read: {reason}',
   'git.history.more': 'Show more',
 
   // The merge tool of a file in conflict: A (current), B (incoming), and the output.
-  'git.merge.reading': 'Reading the conflict',
   'git.merge.failed': 'The conflict could not be read: {reason}',
   'git.merge.gone': 'This file is not in conflict any more.',
   'git.merge.position': 'Conflict {n} of {count}',
@@ -959,7 +952,6 @@ export const git = area(['git.'], {
   'git.dialog.discardCount': 'Discard changes in {count} files?',
   'git.dialog.squash': 'Squash {n} commits',
   'git.dialog.squashMessage': 'Message',
-  'git.dialog.squashReading': 'Reading their messages',
   'git.dialog.squashPushed':
     'Some of these commits are on a remote already: squashing rewrites history that was pushed, and the next push replaces it there.',
   'git.dialog.squashDo': 'Squash',

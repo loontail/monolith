@@ -24,7 +24,7 @@
     data-tools-update={flow.phase}
   >
     {#if flow.phase === 'loading'}
-      <CardList density="settings"><LoadingState scale="row" text={t('tools.reading')} /></CardList>
+      <CardList density="settings"><LoadingState scale="row" /></CardList>
     {:else if flow.phase === 'done'}
       <p data-tools-update-done>
         {flow.outcome?.alreadyInGoalState ? t('tools.update.already') : t('tools.update.done')}

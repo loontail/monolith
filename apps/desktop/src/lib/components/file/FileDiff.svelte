@@ -11,7 +11,6 @@
   import { LocatedFile } from '$lib/git/located.svelte';
   import { tabDiff } from '$lib/git/open';
   import { gitUi } from '$lib/git/ui.svelte';
-  import { i18n } from '$lib/i18n/index.svelte';
   import { files } from '$lib/workspace/files';
   import { openFile } from '$lib/workspace/open';
   import DiffView from '../git/DiffView.svelte';
@@ -19,7 +18,6 @@
   import GitState, { type GitFileState } from './GitState.svelte';
 
   let { tab, doc, visible }: FileBodyProps = $props();
-  const t = i18n.t;
 
   // A tab that opened here has not read its file: its root is found as Edit and Preview find it, for
   // the header's folder, the strips and Create repository, and its changes on disk are heard.
@@ -69,7 +67,7 @@
 
 {#if found && (conflicted || asked.kind === 'conflict')}
   {#await mergeTool()}
-    <LoadingState scale="page" text={t('file.diff.reading')} />
+    <LoadingState scale="page" />
   {:then { default: MergeTool }}
     <MergeTool
       repoId={found.repo.id}
@@ -97,11 +95,5 @@
     />
   </div>
 {:else}
-  <GitState
-    state={shown}
-    reading={t('file.diff.reading')}
-    projectId={tab.projectId}
-    root={doc.root}
-    onretry={() => void file.find()}
-  />
+  <GitState state={shown} projectId={tab.projectId} root={doc.root} onretry={() => void file.find()} />
 {/if}

@@ -35,7 +35,7 @@
   >
     {#if flow.phase === 'loading'}
       <CardList density="settings">
-        <LoadingState scale="row" text={t('tools.reading')} />
+        <LoadingState scale="row" />
       </CardList>
     {:else if flow.phase === 'form' || flow.phase === 'saving'}
       {@const saving = flow.phase === 'saving'}

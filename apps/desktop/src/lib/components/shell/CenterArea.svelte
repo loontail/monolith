@@ -3,9 +3,9 @@
   // while another tab of the project's set shows: its head chat always (its scroll, its draft, its
   // live rows), Git for the last three; the chat also while New chat heads the set. With a page beside the
   // chat both show, in the two columns of browser/split.ts. While the window loads it is empty, and
-  // a spinner says so when that takes a while.
+  // a spinner says so when that takes a while (LoadingState).
   import { chatWidth } from '$lib/browser/split';
-  import { ResizeHandle, Spinner } from '$lib/components/ui';
+  import { LoadingState, ResizeHandle } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabRef } from '$lib/layout/strip';
   import { layout } from '$lib/stores';
@@ -16,18 +16,6 @@
   import { ready } from './start';
 
   const t = i18n.t;
-  /** Loading for longer than this is told. */
-  const SPINNER_MS = 300;
-
-  let slow = $state(false);
-  $effect(() => {
-    if (ready()) return;
-    const timer = setTimeout(() => (slow = true), SPINNER_MS);
-    return () => {
-      clearTimeout(timer);
-      slow = false;
-    };
-  });
 
   // Bookkeeping, not state: read as the list is made.
   // eslint-disable-next-line svelte/prefer-svelte-reactivity
@@ -114,15 +102,8 @@
       data-beside-edge
     />
   {/if}
-  {#if slow}
-    <div
-      class="absolute inset-0 grid place-items-center"
-      role="status"
-      aria-label={t('ui.loading')}
-      data-center-loading
-    >
-      <Spinner />
-    </div>
+  {#if !ready()}
+    <div class="absolute inset-0 flex" data-center-loading><LoadingState scale="page" /></div>
   {/if}
   <!-- The viewer frames, over their tabs' slots: they survive a hidden tab. -->
   <ViewerFrames />
