@@ -651,9 +651,7 @@
       />
     </div>
   {:else if diff === null}
-    {#if doc.late}
-      <LoadingState scale="page" />
-    {/if}
+    {#if doc.waiting}<LoadingState scale="page" />{/if}
   {:else if diff.what === 'binary' && diff.image}
     <ImageDiff {repoId} {source} {diff} {target} />
   {:else if diff.what === 'submodule'}

@@ -94,8 +94,6 @@
   const ROW = 28;
   /** Rows drawn above and below the window. */
   const MORE = 8;
-  /** "Reading the folder" waits this long. */
-  const SLOW_MS = 150;
   /** Letters typed within this long are one name. */
   const TYPED_MS = 700;
 
@@ -129,20 +127,16 @@
   // Until the first listing is in (the top and the open folders that show) and the folders of the
   // active file (or of one asked for) are open, the rows wait unseen in their place; then they come
   // scrolled once: where they were left, and to that file where it is out of that view. A slow
-  // folder holds them no longer than `SETTLE_MS`, and says it is read meanwhile.
+  // folder holds them no longer than `SETTLE_MS`, and a spinner says it is read meanwhile.
 
   /** The rows wait for their first listing at most this long, ms. */
   const SETTLE_MS = 600;
   let settled = $state(false);
-  /** `SLOW_MS` and `SETTLE_MS` since the tree came. */
-  let waiting = $state({ slow: false, late: false });
+  /** `SETTLE_MS` since the tree came. */
+  let late = $state(false);
   $effect(() => {
-    const slowly = setTimeout(() => (waiting = { ...waiting, slow: true }), SLOW_MS);
-    const late = setTimeout(() => (waiting = { ...waiting, late: true }), SETTLE_MS);
-    return () => {
-      clearTimeout(slowly);
-      clearTimeout(late);
-    };
+    const timer = setTimeout(() => (late = true), SETTLE_MS);
+    return () => clearTimeout(timer);
   });
   /** Folders opening for the active file or an ask, which the first showing waits for. */
   let opening = $state(0);
@@ -155,7 +149,7 @@
   );
   let settling = false;
   $effect(() => {
-    if (settled || settling || !(waiting.late || (listed && opening === 0))) return;
+    if (settled || settling || !(late || (listed && opening === 0))) return;
     settling = true;
     void tick().then(() => {
       const el = scroller;
@@ -1188,7 +1182,7 @@
       data-tree-note={row.note}
     >
       {#if row.note === 'loading'}
-        <span class="late grid w-3.5 shrink-0 place-items-center"><Spinner size={12} /></span>
+        <LoadingState scale="row" live={false} class="w-3.5 shrink-0" />
       {:else if row.note === 'failed'}
         <span class="min-w-0 truncate">{t('files.folderFailed')}</span>
         <Button size="sm" variant="ghost" onclick={() => void tree.list(row.folder)}>
@@ -1346,7 +1340,7 @@
       </ContextMenu.Trigger>
       <TreeMenu target={menuFor} {actions} />
     </ContextMenu.Root>
-    {#if !settled && waiting.slow}
+    {#if !settled}
       <div class="absolute inset-0 flex">{@render reading()}</div>
     {/if}
     {#if marked === ''}
@@ -1420,18 +1414,3 @@
   }}
   oncancel={() => (asking = null)}
 />
-
-<style>
-  /* A folder that is read at once shows no spinner: it comes only after a moment. */
-  .late {
-    animation: late-in 0s linear 150ms both;
-  }
-  @keyframes late-in {
-    from {
-      visibility: hidden;
-    }
-    to {
-      visibility: visible;
-    }
-  }
-</style>

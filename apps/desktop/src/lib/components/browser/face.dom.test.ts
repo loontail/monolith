@@ -7,6 +7,7 @@ import { escInView, paneHasKeys, type BrowserStatus, type Prompt, type TabInfo }
 import { ipcBrowser, notConnectedBrowser, useBrowserPort, type BrowserProfile } from '$lib/browser/port';
 import { Page } from '$lib/browser/store.svelte';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
+import { LATE_MS } from '$lib/components/ui/LoadingState.svelte';
 import { en } from '$lib/i18n/en';
 import { browser } from '$lib/stores';
 import AddressField from './AddressField.svelte';
@@ -307,13 +308,14 @@ describe('what the slot says without a page', () => {
     browser.statusFailed = false;
   });
 
-  it('shows nothing on a blank tab, and the spinner only after 300 ms', async () => {
+  it('shows nothing on a blank tab, and a starting one with the spinner that waits a moment', async () => {
     expect(stateOf((p) => (p.last = null))).toBe('');
     await cleanup();
     stateOf((p) => (p.busy = true));
-    expect(document.querySelector('[data-state-view="loading"]')).toBeNull();
-    await wait(320);
-    expect(text($('[data-state-view="loading"]'))).toBe('Starting the browser');
+    // LoadingState's own wait is the only one: it is there at once, seen after LATE_MS.
+    const loading = $('[data-state-view="loading"]');
+    expect(text(loading)).toBe('Starting the browser');
+    expect(loading.getAttribute('style')).toContain(`--late: ${LATE_MS}ms`);
   });
 
   it('has a word for every code of the core', () => {

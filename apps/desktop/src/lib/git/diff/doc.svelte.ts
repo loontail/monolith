@@ -18,8 +18,6 @@ import { carry, carryBlock, linesOfBlock, nothingPicked, picksOf } from './selec
 export const WHOLE = 1_000_000;
 /** A diff whose text is larger is read with three lines of context only. */
 export const WHOLE_BYTES = 2 * 1024 * 1024;
-/** After this long a spinner says that the diff is read, ms. */
-export const LATE_MS = 150;
 /** Diffs kept for a view that shows them again. */
 export const KEPT_DIFFS = 24;
 /** A diff whose text is larger is not kept. */
@@ -58,8 +56,8 @@ export interface DiffDocDeps {
 export class DiffDoc {
   diff = $state.raw<FileDiff | null>(null);
   error = $state.raw<GitError | null>(null);
-  /** It is read for longer than a moment. */
-  late = $state(false);
+  /** It is read and has nothing to show meanwhile (LoadingState waits a moment before it shows). */
+  waiting = $state(false);
   /** The diff holds the whole file: its unchanged runs fold and open. */
   whole = $state(false);
   /** The folds that are open, by id. */
@@ -137,6 +135,7 @@ export class DiffDoc {
     this.#three = false;
     this.diff = null;
     this.error = null;
+    this.waiting = false;
     this.whole = false;
     this.open.clear();
     this.picked.clear();
@@ -189,9 +188,7 @@ export class DiffDoc {
     const source = this.source;
     if (!repo) return;
     const turn = this.#turn;
-    const timer = setTimeout(() => {
-      if (turn === this.#turn && this.diff === null) this.late = true;
-    }, LATE_MS);
+    this.waiting = this.diff === null;
     try {
       let whole = !this.#three;
       let r = await this.#ask(repo.id, source, whole ? WHOLE : null);
@@ -214,8 +211,7 @@ export class DiffDoc {
         kept.delete(old);
       }
     } finally {
-      clearTimeout(timer);
-      if (turn === this.#turn) this.late = false;
+      if (turn === this.#turn) this.waiting = false;
     }
   }
 

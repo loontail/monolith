@@ -69,7 +69,6 @@
 
   let { repoId, path, project = null, header = false, visible = true, onclose, onresolved }: Props = $props();
   const t = i18n.t;
-  const LATE_MS = 150;
   /** What a block holds, by the sides picked in their order. */
   const HOLDS: Readonly<Record<string, MessageKey>> = {
     a: 'git.merge.holds.a',
@@ -85,7 +84,8 @@
 
   let read = $state.raw<ConflictView | null>(null);
   let error = $state.raw<GitError | null>(null);
-  let late = $state(false);
+  /** It is read and has nothing to show meanwhile. */
+  let reading = $state(false);
   let busy = $state(false);
   /** Saved: what the tool held was written, nothing of it is kept. */
   let resolved = false;
@@ -175,9 +175,7 @@
   /** Reads the conflict; `following`: the checkout changed while it showed. */
   async function load(following = false): Promise<void> {
     const mine = ++turn;
-    const timer = setTimeout(() => {
-      if (mine === turn && read === null) late = true;
-    }, LATE_MS);
+    reading = read === null;
     try {
       const r = await gitApi.gitConflict(repoId, path);
       if (mine !== turn) return;
@@ -204,8 +202,7 @@
     } catch (e) {
       if (mine === turn) error = errorOf(e);
     } finally {
-      clearTimeout(timer);
-      if (mine === turn) late = false;
+      if (mine === turn) reading = false;
     }
   }
 
@@ -438,7 +435,7 @@
       actions={[{ label: t('git.tryAgain'), onclick: () => void load() }]}
     />
   {:else if !read}
-    {#if late}<LoadingState scale="page" />{/if}
+    {#if reading}<LoadingState scale="page" />{/if}
   {:else if !read.merge}
     <MergeCard {read} name={place.name} {busy} onresolve={(how) => void resolveBy(how)} />
   {/if}
