@@ -1259,6 +1259,8 @@ export interface SettingRowProps extends Plain {
   leading?: Snippet;
   value?: string;
   mono?: boolean;
+  /** The name is a path: cut, it gives way at its start, where it says least ("…/docs/ai"). */
+  path?: boolean;
   disabled?: boolean;
   why?: string;
   onclick?: (event: MouseEvent) => void;

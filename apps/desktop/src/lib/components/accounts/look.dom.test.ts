@@ -14,7 +14,7 @@ import { accounts, app, cli, link } from '$lib/stores';
 import AccountsPage from '../settings/accounts/AccountsPage.svelte';
 import ChatRow from '../shell/ChatRow.svelte';
 import { tileOf } from '../shell/side';
-import { $, all, cleanup, click, press, settle, show } from '../ui/dom';
+import { $, all, cleanup, click, measureCuts, press, settle, show } from '../ui/dom';
 import LinkAccountDialog from './LinkAccountDialog.svelte';
 
 beforeEach(async () => {
@@ -160,5 +160,19 @@ describe('the look of an account', () => {
       (await accounts.setLook(ACCOUNT.C, { color: '#123456', glyph: 'leaf', emoji: null, letters: null }))
         ?.code,
     ).toBe('lookInvalid');
+  });
+});
+
+describe('what is known of an account', () => {
+  it('cuts its folder at its start, where a path says least, whole in its tooltip', async () => {
+    // The folder's line has the room of 20 characters.
+    measureCuts((el) => (el.closest('[data-account-fact="folder"]') ? 140 : 1000));
+    show(AccountsPage, {});
+    await vi.waitFor(() => expect(all('[data-account-fact="folder"] [data-cut-text]')).toHaveLength(1));
+    const path = $('[data-account-fact="folder"] [data-cut-text]');
+    await vi.waitFor(() => expect(path.dataset.cut).toBe('start'));
+    const whole = path.textContent?.trim() ?? '';
+    expect(whole).toMatch(/Monolith/u);
+    expect(path.dataset.tip).toBe(whole);
   });
 });

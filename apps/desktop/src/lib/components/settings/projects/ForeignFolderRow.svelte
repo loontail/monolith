@@ -80,6 +80,7 @@
 {#each folders as path (path)}
   <SettingRow
     label={shown(path)}
+    path
     detail={notRemoved?.path === path
       ? t('settings.projects.notRemoved', { reason: visibleText(notRemoved.reason) })
       : t('settings.projects.foreign')}

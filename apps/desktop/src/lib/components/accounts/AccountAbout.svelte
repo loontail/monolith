@@ -5,7 +5,7 @@
   // rest is looked after: the plan, billing and the account itself are the vendor's, on its site,
   // which opens in the system browser.
   import { ACCOUNT_SITE, PROGRAM } from '$lib/accounts/names';
-  import { CardList, IconButton, KeyValueRow, Pressable } from '$lib/components/ui';
+  import { CardList, IconButton, KeyValueRow, MonoText, Pressable } from '$lib/components/ui';
   import { ExternalLink, FolderOpen, Info } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProfileView } from '$lib/runtime/types';
@@ -50,13 +50,9 @@
       />
     {/if}
     {#if folder}
-      <KeyValueRow
-        name={t('account.fact.folder')}
-        value={folder}
-        mono
-        density="settings"
-        data-account-fact="folder"
-      >
+      <!-- A path gives way at its start, where it says least. -->
+      <KeyValueRow name={t('account.fact.folder')} density="settings" data-account-fact="folder">
+        <MonoText text={folder} path />
         <IconButton label={t('account.openFolder')} icon={FolderOpen} size="sm" onclick={() => void open()} />
       </KeyValueRow>
       {#if notOpened?.id === id}

@@ -426,6 +426,8 @@ describe('the Trust card and the browser profile', () => {
     const folder = await there('[data-foreign-folder]');
     expect(folder.textContent).toContain('vendor\\billing-sdk');
     expect(folder.textContent).toContain('Owned by another Windows user, trusted');
+    // A path: where it is cut, it gives way at its start.
+    expect(folder.querySelector('[data-cut-text]')?.className).toContain('[direction:rtl]');
     const repos = vi.spyOn(projectRepos, 'load');
     const setup = vi.spyOn(worktreeSetup, 'load');
     await click(button(folder, 'Remove'));

@@ -20,6 +20,7 @@
     leading,
     value,
     mono = false,
+    path = false,
     disabled = false,
     tight = false,
     class: className,
@@ -32,6 +33,8 @@
   let name = $derived(cn(mono && 'mono', toneText[tone], struck && 'line-through'));
   /** The label is cut: its tooltip says it whole before what it says of it. */
   let cut = $state(false);
+  /** A path gives way at its start, where it says least. */
+  let at = $derived<'start' | 'end'>(path ? 'start' : 'end');
 
   setRowLabel({
     labelledby: `${id}-label`,
@@ -54,14 +57,14 @@
           {#if tone === 'error'}
             <span {...props} id="{id}-label" class={cn(name, 'wrap-anywhere')}>{label}</span>
           {:else}
-            <CutText {...props} id="{id}-label" text={label} bind:cut class={name} />
+            <CutText {...props} id="{id}-label" text={label} {at} bind:cut class={name} />
           {/if}
         {/snippet}
       </Tip>
     {:else if tone === 'error'}
       <span id="{id}-label" class={cn(name, 'wrap-anywhere')}>{label}</span>
     {:else}
-      <CutText id="{id}-label" text={label} tip class={name} />
+      <CutText id="{id}-label" text={label} {at} tip class={name} />
     {/if}
     {#if detail}
       <!-- Why it was not done is read out when it comes. -->
