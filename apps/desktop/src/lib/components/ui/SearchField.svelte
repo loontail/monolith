@@ -44,10 +44,10 @@
   aria-label={rest['aria-label'] ?? placeholder}
   class={cn(
     'pr-1',
-    // In a panel, 7 px into its 13: 6 round.
+    // In a panel, 7 px into its 13: 6 round. As a bar its words start where the rows' under it do.
     size === 'pop' && 'h-[34px] rounded-sm',
     bar &&
-      'h-12 gap-[11px] rounded-none border-x-0 border-t-0 border-line bg-transparent pr-3 pl-4 has-[input:focus]:border-line keys:has-[input:focus]:border-line',
+      'h-12 gap-1.5 rounded-none border-x-0 border-t-0 border-line bg-transparent pr-3 pl-4 has-[input:focus]:border-line keys:has-[input:focus]:border-line',
     className,
   )}
 >
