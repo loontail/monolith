@@ -108,6 +108,7 @@ export type Verb =
   | 'notify'
   | 'findings'
   | 'taskStop'
+  | 'loadTool'
   | 'loadTools'
   | 'findTools'
   | 'taskDone'
@@ -296,12 +297,19 @@ export function toolView(tool: ToolLike, cwd: string | null): ToolView {
           str(f.pattern) ?? '',
           files === null ? null : counted('found', files),
         );
-      // Not a search of files: the CLI loads the tools it names, or finds them by words.
+      // Not a search of files: the CLI loads the tools it names, or those its words find. Done, its
+      // result names what it loaded; until then (and in a chat kept before it did) a selection
+      // names them itself, a search by words says its words.
       if (tool.name === 'ToolSearch') {
         const query = str(f.query) ?? '';
         const names = query.startsWith('select:') ? query.slice('select:'.length).split(',') : null;
-        const loaded = (names ?? []).map((n) => n.trim()).filter(Boolean);
-        return names ? view('loadTools', loaded.join(', ')) : view('findTools', query);
+        const matches = Array.isArray(structured?.matches)
+          ? structured.matches.flatMap((m) => str(m) ?? [])
+          : null;
+        const loaded = matches ?? (names ?? []).map((n) => n.trim()).filter(Boolean);
+        if (loaded.length === 0)
+          return view('findTools', query, query, matches ? { key: 'tool.note.noTools' } : null);
+        return view(loaded.length === 1 ? 'loadTool' : 'loadTools', loaded.join(', '));
       }
       const pattern = str(f.pattern) ?? str(f.query) ?? path ?? tool.name;
       return view('grep', pattern, pattern, files === null ? null : counted('inFiles', files));

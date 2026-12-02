@@ -11,7 +11,7 @@
   // none. It is `role="tab"`, so it never drags the window; the strip hears its clicks and keys. The
   // chat is renamed in its header (F2 on the head while the chat shows, which the header hears) and
   // on its tile.
-  import { StateMark, TabClose, Tip } from '$lib/components/ui';
+  import { CutText, StateMark, TabClose, Tip } from '$lib/components/ui';
   import { FileTypeIcon } from '$lib/components/ui/icons';
   import { markText, MARK_NAME } from '$lib/attention/marks';
   import { minute } from '$lib/git/minute.svelte';
@@ -57,10 +57,10 @@
   );
 </script>
 
-<!-- Its name, the hint after it giving way first. -->
+<!-- Its name, the hint after it giving way first; each cut with its ellipsis against its words. -->
 {#snippet named()}
-  <span class="min-w-0 truncate">{title}</span>
-  {#if hint}<span class="min-w-0 shrink-[999] truncate text-faint">{hint}</span>{/if}
+  <CutText text={title} />
+  {#if hint}<CutText text={hint} class="shrink-[999] text-faint" />{/if}
 {/snippet}
 
 <Tip text={tabTip(tab) ?? ''} note={head ? said : undefined} names={head}>

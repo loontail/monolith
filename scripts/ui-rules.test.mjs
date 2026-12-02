@@ -412,6 +412,26 @@ test("a component built from primitives passes", () => {
   );
 });
 
+test("a plain text cut by truncate alone is a CutText, its ellipsis against its words", () => {
+  for (const markup of [
+    `<span class="min-w-0 truncate">{name}</span>`,
+    `<span class={cn('truncate', bold && 'font-medium')} use:fullText>{name}</span>`,
+    `<p class="truncate text-faint">Plain words</p>`,
+    `<span class="truncate text-left [direction:rtl]"><bdi dir="ltr">{path}</bdi></span>`,
+  ])
+    assert.deepEqual(broken(markup), ["monolith/cut-text"], markup);
+  // No drop-in: more than one text, a binding or an action of its own, markup; and CutText itself.
+  for (const markup of [
+    `<span class="truncate">{a} <span>{b}</span></span>`,
+    `<span class="truncate" bind:this={el}>{a}</span>`,
+    `<span class="truncate" use:keep>{a}</span>`,
+    `<span class="truncate">{@html a}</span>`,
+    `<span class="flex">{a}</span>`,
+  ])
+    assert.deepEqual(broken(markup), [], markup);
+  assert.deepEqual(withUi("CutText", `<CutText text={a} class="flex-1 font-medium text-faint" />`), []);
+});
+
 test("only primitives render controls, and only they import what they are made of", () => {
   for (const element of [
     "button",

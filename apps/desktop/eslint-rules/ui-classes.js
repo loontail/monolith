@@ -40,8 +40,8 @@ const TITLED = new Set([
   'StatusCard',
   'Window',
 ]);
-/** Those that have no look of their own. */
-const UNSTYLED = new Set(['Pressable']);
+/** Those that have no look of their own: a cut text takes the font and colour of where it stands. */
+const UNSTYLED = new Set(['Pressable', 'CutText']);
 
 const CONTROLS = new Set(['a', 'button', 'input', 'select', 'textarea', 'summary', 'label', 'option']);
 const CONTROL_ROLES = new Set([

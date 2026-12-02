@@ -295,7 +295,7 @@ describe('the side bar', () => {
     ];
     const html = show();
     const reason = (id: string) =>
-      textOf(row(html, `chat:${id}`).match(/data-chat-reason[^>]*>([^<]*)</u)?.[1] ?? '');
+      textOf(row(html, `chat:${id}`).match(/data-chat-reason[^>]*>(.*?)<\/span>/u)?.[1] ?? '');
     // Its cards are not read here: what it asks stands in general words.
     expect(reason('n')).toBe('Needs you');
     expect(reason('i')).toBe('Interrupted: Monolith closed during its turn');

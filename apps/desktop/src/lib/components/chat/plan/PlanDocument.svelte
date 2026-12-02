@@ -4,7 +4,7 @@
   // came; Copy and Save as Markdown. While the plan's card is open, the same card stands at the
   // bottom, so it can be answered here. The text comes from the chat's events: a restored tab reads
   // them again. Nothing here reaches the CLI but that card's answer, on the user's click.
-  import { CopyButton, EmptyState, ErrorState, IconButton, LoadingState } from '$lib/components/ui';
+  import { CopyButton, CutText, EmptyState, ErrorState, IconButton, LoadingState } from '$lib/components/ui';
   import { Download } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabRef } from '$lib/layout/strip';
@@ -48,7 +48,7 @@
 <div class="flex h-full min-h-0 flex-col" data-chat-column data-doc="plan">
   <HeaderBar>
     <span class="shrink-0 font-semibold">{t('record.plan')}</span>
-    <span class="min-w-0 shrink-[999] truncate text-muted">{chatTitle(chat)}</span>
+    <CutText text={chatTitle(chat)} class="shrink-[999] text-muted" />
     {#snippet end()}
       {#if plan}
         <CopyButton text={plan.text} data-plan-copy />
@@ -61,11 +61,12 @@
   {:else if plan || failed}
     <div class="min-h-0 flex-1 overflow-y-auto">
       {#if plan}
-        <article class="mx-auto w-full max-w-[828px] px-[34px] py-[26px] select-text" data-plan-text>
+        <!-- In the chat's column: its text starts and ends where the dock's card does. -->
+        <article class="mx-auto w-full max-w-[748px] px-6 py-[26px] select-text" data-plan-text>
           <Markdown text={plan.text} />
         </article>
       {:else if failed}
-        <div class="mx-auto w-full max-w-[828px] px-[34px] py-[26px]">
+        <div class="mx-auto w-full max-w-[748px] px-6 py-[26px]">
           <ErrorState
             scale="panel"
             title={t('chat.failed')}

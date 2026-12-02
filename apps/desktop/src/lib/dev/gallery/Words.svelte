@@ -2,6 +2,7 @@
   // DEV ONLY: text, lines, bars and tooltips.
   import {
     CodeText,
+    CutText,
     Divider,
     fullText,
     Keys,
@@ -41,6 +42,16 @@
 <Row name="cut text">
   <span class="w-[160px] truncate" use:fullText>Rename symbols through the language server</span>
   <span class="w-[160px] truncate" use:fullText>Fits</span>
+</Row>
+<Row name="cut flush">
+  <!-- The ellipsis right against a word where the cut falls on a space, a dash or a slash. -->
+  <CutText text="Monolith Git host browser sign-in" class="w-[176px]" tip data-cut-sample="space" />
+  <CutText text="Review the merge - conflicts first" class="w-[160px]" tip data-cut-sample="dash" />
+  <CutText text="Ship it 🚀🎉 to everyone" class="w-[96px]" tip data-cut-sample="emoji" />
+  <CutText text="שלום עולם, זה טקסט ארוך מאוד" class="w-[120px]" tip data-cut-sample="rtl" />
+  <CutText text="Run 1111 of 1111111111 done" class="w-[150px] tabular-nums" tip data-cut-sample="digits" />
+  <CutText text={PATH} at="start" class="mono w-[230px]" tip data-cut-sample="path" />
+  <CutText text="Fits" class="w-[160px]" tip data-cut-sample="fits" />
 </Row>
 <Row name="tooltip">
   <Tip text="25 Nov 2026, 19:42:07">

@@ -741,6 +741,19 @@ export interface CodeTextProps extends Root {
   children: Snippet;
 }
 
+export interface CutTextProps extends Root {
+  /** The whole text; a run of whitespace shows as one space, as on any line that does not wrap. */
+  text: string;
+  /** Where it gives way when it does not fit: its end, or its start (a path's tail, "…/docs/ai"). */
+  at?: 'end' | 'start';
+  /** Bindable, out only: it shows less than its text now. */
+  cut?: boolean;
+  /** Its whole text is its tooltip while it is cut; for a text inside nothing that has a tooltip of its own. */
+  tip?: boolean;
+  /** Its spaces as they are, not one for a run: a line of code, its indentation kept. */
+  pre?: boolean;
+}
+
 export interface MonoTextProps extends Root {
   text: string;
   /** Cut from the left: the end of a path says most. */

@@ -6,6 +6,7 @@
   import type { CardRecord } from '$lib/chat/records';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout, sessions } from '$lib/stores';
+  import VisibleCut from '../../cards/VisibleCut.svelte';
   import VisibleText from '../../cards/VisibleText.svelte';
   import { chatPaths } from '../paths';
 
@@ -41,7 +42,7 @@
   <p class="flex min-h-[26px] items-center gap-[9px] text-muted">
     <Icon size={16} class="shrink-0" />
     <span class="shrink-0">{text}</span>
-    {#if title}<span class="min-w-0 truncate text-faint"><VisibleText text={title} /></span>{/if}
+    {#if title}<VisibleCut text={title} class="text-faint" />{/if}
   </p>
 {/snippet}
 

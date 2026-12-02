@@ -3,7 +3,7 @@
   // its history is a parent's up to here (it forked), a summary of it started another chat, or a
   // summary of another chat started this one. Each but the first is one centred line between the
   // rules: the fork's sign, the words, a chat's title as a quiet link cut to fit, the time.
-  import { Button, Divider, ErrorState, fullText, LoadingState, Pressable } from '$lib/components/ui';
+  import { Button, CutText, Divider, ErrorState, LoadingState, Pressable } from '$lib/components/ui';
   import { GitFork } from '$lib/components/ui/icons';
   import { formatStamp } from '$lib/chat/format';
   import type { DividerData } from '$lib/chat/turns';
@@ -112,10 +112,10 @@
         {#if parts.before}<span class="shrink-0">{parts.before}</span>{/if}
         {#if target !== null}
           <Pressable class="link min-w-0 rounded-xs" onclick={() => onOpen(target)} data-divider-link>
-            <span class="block truncate" use:fullText>{parts.title}</span>
+            <CutText text={parts.title} tip />
           </Pressable>
         {:else}
-          <span class="min-w-0 truncate" use:fullText>{parts.title}</span>
+          <CutText text={parts.title} tip />
         {/if}
         {#if parts.after}<span class="shrink-0">{parts.after}</span>{/if}
         {#if parts.time !== null}{@render time(parts.time)}{/if}

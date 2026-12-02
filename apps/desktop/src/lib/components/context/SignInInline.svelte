@@ -5,7 +5,7 @@
   // Cancel end it there, and once the CLI ended the focus goes to Close. When it ends with 0 the
   // chat reconnects the server, as part of the same click, and the console closes.
   import { tick } from 'svelte';
-  import { Button, Dialog, Spinner } from '$lib/components/ui';
+  import { Button, CutText, Dialog, Spinner } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TerminalEvent } from '$lib/runtime/types';
   import { ownSetup, sessions } from '$lib/stores';
@@ -65,7 +65,7 @@
       <Spinner />
       <span class="text-muted">{t('ctx.signIn.opening')}</span>
     {:else}
-      <span class="min-w-0 flex-1 truncate">{t('ctx.signIn.browser')}</span>
+      <CutText text={t('ctx.signIn.browser')} class="flex-1" />
       <Button
         variant="ghost"
         size="sm"

@@ -9,7 +9,7 @@
   import { commandTime, commandTitle, firstLine, type CommandNode } from '$lib/agents/model';
   import { agentTitle, commandFacts } from '$lib/agents/words';
   import { formatMoment } from '$lib/chat/format';
-  import { Button, PanelBody } from '$lib/components/ui';
+  import { Button, CutText, PanelBody } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
@@ -78,7 +78,7 @@
             onclick={() => onopen(parent.key)}
             data-agent-parent
           >
-            <span class="truncate">{agentTitle(parent, t)}</span>
+            <CutText text={agentTitle(parent, t)} />
           </Button>
         {:else}
           {t('agents.facts.byChat')}

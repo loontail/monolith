@@ -113,8 +113,24 @@ function named(): Script {
     },
     'Reported.',
   );
-  // The task tools come deferred: ToolSearch loads them first (2.1.331, b2-resume).
-  s.tool('ToolSearch', 'search', { query: 'select:TaskCreate,TaskUpdate', max_results: 2 }, '');
+  // The task tools come deferred: ToolSearch loads them first (2.1.331, b2-resume), its result
+  // names what it loaded; found by words, it names them too.
+  s.tool('ToolSearch', 'search', { query: 'select:TaskCreate,TaskUpdate', max_results: 2 }, '', {
+    structured: {
+      kind: 'toolSearch',
+      tool: 'ToolSearch',
+      matches: ['TaskCreate', 'TaskUpdate'],
+      query: 'select:TaskCreate,TaskUpdate',
+    },
+  });
+  s.tool('ToolSearch', 'search', { query: 'notebook jupyter', max_results: 5 }, '', {
+    structured: {
+      kind: 'toolSearch',
+      tool: 'ToolSearch',
+      matches: ['NotebookEdit'],
+      query: 'notebook jupyter',
+    },
+  });
   s.tool(
     'TaskCreate',
     'checklist',
@@ -184,6 +200,8 @@ function denied(): Script {
     reason: 'Read(./.env) is in the deny rules (projectSettings)',
     message: 'Permission to use Read has been denied because a deny rule matches.',
   });
+  // A call that failed: its sign says so, in red.
+  s.tool('Read', 'read', { file_path: p('build/port.txt') }, { error: 'File does not exist.' });
   s.text('Both were denied: auto mode kept the build folder, and a rule keeps `.env` closed.');
   s.turn(4_000, 300, 120, 9_000, 0.01);
   s.status('idle');
@@ -334,7 +352,7 @@ export const rows: MockArea = {
     'rows-waiting': 'm1 ends with a Bash call waiting for its approval card (E8)',
     'rows-writing': 'm1 streams a long Write input when opened (Writing… KB, E3)',
     'rows-named': 'm1 shows the 2.1.330 tool rows: Workflow, Skill, schedules, worktree, web (E10, G18, G19)',
-    'rows-denied': 'm1 shows calls denied without a card: auto mode and a rule',
+    'rows-denied': 'm1 shows calls denied without a card (auto mode and a rule) and a call that failed',
     'rows-classifier': 'm1 shows the auto-mode classifier-charges notice (sent twice, shown once)',
     'rows-warnings': 'm1 shows warning notes, a repeat counted (BT-05)',
     'rows-edits': 'm1 shows consecutive edits folded into one group (P1-7)',

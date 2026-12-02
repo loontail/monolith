@@ -259,7 +259,8 @@ export const scenes = {
     await ran.locator('[data-step-row]').hover();
     await pause(page, 300);
   }),
-  // What was planned: the tools loaded by name, each task by its subject, what happened to it.
+  // What was planned: the tools loaded by name (asked for by name and found by words), each task
+  // by its subject, what happened to it.
   'chat-planned': checked('chat-planned', 'demo,rows-named,open:m1', async (page) => {
     await pause(page, 1500);
     await scrollChat(page, 1);
@@ -269,7 +270,10 @@ export const scenes = {
       page.locator(`${LOG} [data-step="${kind}"] [data-step-row]`).evaluateAll((rows) =>
         rows.map((r) => (r.querySelector('[id$="-words"]')?.textContent ?? '').replace(/\s+/gu, ' ').trim()),
       );
-    same('the tools it loaded', (await said('search')).at(-1), 'Loaded tools TaskCreate, TaskUpdate');
+    same('the tools it loaded', (await said('search')).slice(-2), [
+      'Loaded tools TaskCreate, TaskUpdate',
+      'Loaded tool NotebookEdit',
+    ]);
     same('the checklist', (await said('checklist')).slice(-2), [
       'Planned Fix the unchecked IPC result',
       'Completed Fix the unchecked IPC result',

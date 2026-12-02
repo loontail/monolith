@@ -35,4 +35,6 @@ export const PRIMITIVES_ONLY = {
     },
   ],
   'monolith/ui-classes': 'error',
+  // A warning while the places that cut text with `truncate` alone move to CutText.
+  'monolith/cut-text': 'warn',
 };

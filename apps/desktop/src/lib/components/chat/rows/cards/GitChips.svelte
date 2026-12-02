@@ -7,7 +7,7 @@
   import type { GitChip } from '$lib/chat/cards';
   import { i18n } from '$lib/i18n/index.svelte';
   import { links as linkDialog } from '$lib/stores';
-  import VisibleText from '../../../cards/VisibleText.svelte';
+  import VisibleCut from '../../../cards/VisibleCut.svelte';
 
   let { chips }: { chips: GitChip[] } = $props();
   const t = i18n.t;
@@ -41,9 +41,7 @@
   {@const Icon = icon[c.kind]}
   {#snippet content()}
     <Icon size={14} class="shrink-0" />
-    <span class={['truncate', c.kind === 'commit' && 'font-mono text-caption']}>
-      <VisibleText text={says(c)} />
-    </span>
+    <VisibleCut text={says(c)} class={c.kind === 'commit' ? 'font-mono text-caption' : undefined} />
   {/snippet}
   {#if c.kind === 'pr' && c.url}
     {@const url = c.url}

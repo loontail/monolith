@@ -8,11 +8,13 @@
 
 import {
   chatBox,
+  checked,
   framesP95,
   mock,
   openWork,
   pause,
   ref,
+  same,
   typeInComposer,
 } from "./lib.mjs";
 import { WINDOW } from "./reference.mjs";
@@ -416,6 +418,22 @@ export const scenes = {
   // The live line while things run: a foreground `cargo test` and "Run in background".
   "chat-live-line": mock("demo,act,act-turn,open:m1", (page) =>
     pause(page, 5600),
+  ),
+  // The same at the window's smallest: the command gives way with its ellipsis against its words,
+  // and what is cut off stays unseen under the shimmer.
+  "chat-live-line-narrow": checked(
+    "chat-live-line-narrow",
+    "demo,act,act-turn,open:m1,narrow",
+    async (page) => {
+      await pause(page, 5600);
+      const line = page.locator("[data-work-word]").last();
+      same("the live line", await line.getAttribute("data-cut"), "end");
+      same(
+        "what is cut off",
+        await line.locator(".hidden-part").evaluate((el) => getComputedStyle(el).visibility),
+        "hidden",
+      );
+    },
   ),
 
   // The Workflow card (name, planned phases, the usage caution, Ultracode on).

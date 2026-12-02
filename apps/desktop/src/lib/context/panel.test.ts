@@ -126,7 +126,8 @@ describe('Loaded (2.1)', () => {
     expect(at.every((x) => x >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     expect(html).toContain('issue-tracker project');
-    expect(html).toContain('design-bridge plugin ui-kit Failed');
+    // A failed one: its red mark, no word.
+    expect(html).toContain('design-bridge plugin ui-kit Skills');
     // Empty groups say so in place.
     expect(html).toContain('No skills');
     expect(html).toContain('No hooks');
@@ -345,8 +346,8 @@ describe('the home (review 4-1 item 1)', () => {
     expect(text).toMatch(
       new RegExp(
         '^42k of 200k used Compact now compacts here ' +
-          'Conversation 22.1k Built-in tools 12k Built-in instructions 3.1k ' +
-          'CLAUDE.md Instruction file · project 1.5k reviewer Agent · project 0.4k$',
+          'Conversation 22k Built-in tools 12k Built-in instructions 3.1k ' +
+          'CLAUDE.md Instruction file · project 1.5k reviewer Agent · project 400$',
         'u',
       ),
     );

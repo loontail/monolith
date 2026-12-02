@@ -5,7 +5,7 @@
   // what it does now or its report, a server's arguments and what it returned; the pictures, PDF
   // pages and links a call returned besides; why a call was denied. Long content is cut inside it and
   // shown whole on its own button (`whole` is kept by the transcript).
-  import { CopyButton, Pressable } from '$lib/components/ui';
+  import { CopyButton, CutText, Pressable } from '$lib/components/ui';
   import { ChevronDown, ChevronUp, ExternalLink, FileCode } from '$lib/components/ui/icons';
   import { DiffRows, type DiffLine } from '$lib/components/ui';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
@@ -22,6 +22,7 @@
   import { links as linkDialog } from '$lib/stores';
   import { shortTokens } from '$lib/usage/tokens';
   import { cn } from '$lib/utils';
+  import VisibleCut from '../../cards/VisibleCut.svelte';
   import VisibleText from '../../cards/VisibleText.svelte';
   import { patchLines, proposedLines } from '../diffLines';
   import TodoItems from './cards/TodoItems.svelte';
@@ -158,7 +159,7 @@
       {#each body.lines as line (line.n)}
         <div class="flex min-w-0 pr-3">
           <span class="w-11 shrink-0 pr-3.5 text-right text-faint tabular-nums select-none">{line.n}</span>
-          <span class="min-w-0 truncate whitespace-pre">{line.text}</span>
+          <CutText text={line.text} pre />
         </div>
       {/each}
     </div>
@@ -189,9 +190,9 @@
         <pre
           class="m-0 px-3 pt-[9px] pb-2.5 font-mono text-caption wrap-anywhere whitespace-pre-wrap text-muted select-text"
           data-tool-output><OutputText text={output} /></pre>
-        <!-- All of it, also what is cut from the top. -->
+        <!-- All of it, also what is cut from the top; its sign ends where the lines do. -->
         <span
-          class="absolute top-1 right-1 opacity-0 group-hover/output:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100"
+          class="absolute top-1 right-2 opacity-0 group-hover/output:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100"
         >
           <CopyButton text={() => everything} label={t('work.copyOutput')} size="sm" data-copy-output />
         </span>
@@ -211,10 +212,13 @@
         {#if row.kind === 'file'}
           <div class="flex h-7 min-w-0 items-center gap-[7px] px-3 text-row whitespace-nowrap">
             <FileCode size={14} class="shrink-0 text-faint" />
-            <span class="min-w-0 shrink truncate">{baseName(row.path)}</span>
-            <span class="min-w-0 flex-1 truncate text-label text-faint">
-              {relativePath(row.path, cwd).slice(0, -baseName(row.path).length).replace(/\/$/u, '')}
-            </span>
+            <!-- The name whole; its folder gives way from its start first. -->
+            <CutText text={baseName(row.path)} />
+            <CutText
+              text={relativePath(row.path, cwd).slice(0, -baseName(row.path).length).replace(/\/$/u, '')}
+              at="start"
+              class="flex-1 text-label text-faint"
+            />
             {#if row.count > 0}<span class="shrink-0 text-label text-faint tabular-nums">
                 {row.count}
               </span>{/if}
@@ -222,7 +226,7 @@
         {:else}
           <div class="flex min-w-0 pr-3 font-mono text-caption leading-5">
             <span class="w-11 shrink-0 pr-3.5 text-right text-faint tabular-nums">{row.line}</span>
-            <span class="min-w-0 truncate whitespace-pre text-muted">{row.text}</span>
+            <CutText text={row.text} pre class="text-muted" />
           </div>
         {/if}
       {/each}
@@ -231,11 +235,8 @@
     <ul class="grid gap-1 px-3 py-2 text-row">
       {#each body.links as link, i (i)}
         <li class="flex min-w-0 items-baseline gap-2">
-          <Pressable
-            class="link min-w-0 truncate rounded-xs text-left"
-            onclick={() => linkDialog.request(link.url)}
-          >
-            <VisibleText text={link.title} />
+          <Pressable class="link min-w-0 rounded-xs text-left" onclick={() => linkDialog.request(link.url)}>
+            <VisibleCut text={link.title} />
           </Pressable>
           <span class="shrink-0 text-label text-faint">{hostOf(link.url)}</span>
         </li>
@@ -255,7 +256,7 @@
       >
         <ExternalLink size={14} class="shrink-0 text-faint" />
         <span class="shrink-0">{t('work.openInBrowser')}</span>
-        <span class="min-w-0 truncate text-faint">{hostOf(address)}</span>
+        <CutText text={hostOf(address)} class="text-faint" />
       </Pressable>
     {/if}
   {:else if body.kind === 'todo'}
@@ -264,13 +265,11 @@
     </div>
   {:else if body.kind === 'agent' && agent}
     <div class="grid gap-1.5 px-3 pt-2.5 pb-2" data-step-agent>
-      {#if agentSays}<p class="truncate text-label text-faint tabular-nums">{agentSays}</p>{/if}
+      {#if agentSays}<CutText text={agentSays} class="text-label text-faint tabular-nums" />{/if}
       {#if doing}
         <div class="flex min-w-0 items-center gap-2 text-row whitespace-nowrap">
           <span class="shimmer shrink-0">{doing.word}</span>
-          {#if doing.target}<span class="min-w-0 truncate font-mono text-caption text-muted">
-              {doing.target}
-            </span>{/if}
+          {#if doing.target}<VisibleCut text={doing.target} class="font-mono text-caption text-muted" />{/if}
         </div>
       {:else if report}
         <div class="line-clamp-4 text-row"><Markdown text={report} class="md-muted" /></div>
@@ -282,7 +281,7 @@
     <div class="grid gap-1 px-3 py-2">
       {#each body.args as [k, v] (k)}
         <div class="flex min-w-0 gap-2.5 font-mono text-caption leading-5">
-          <span class="shrink-0 text-faint">{k}</span><span class="min-w-0 truncate text-muted">{v}</span>
+          <span class="shrink-0 text-faint">{k}</span><VisibleCut text={v} class="text-muted" />
         </div>
       {/each}
       {#if body.lines.length > 0}

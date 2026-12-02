@@ -4,10 +4,18 @@
   // menu with the reason. Bypass is per chat, behind Monolith's own question (hard constraint 7): a
   // chat that is not opted in asks it at this plate (bypass/BypassConfirm, which hangs from `plate`),
   // and so does New chat, for the chat its Send starts; once opted in, Bypass and the other modes are
-  // picked without asking again. While it is on, the plate's words stay calm and its shield-off sign
-  // is amber, as its row's sign is in the menu.
+  // picked without asking again, and the opt-in is turned off from the menu's last row (without a
+  // question: the chat goes to Ask first). While it is on, the plate's words stay calm and its
+  // shield-off sign is amber, as its row's sign is in the menu.
   import { Menu, Plate, Tip, type IconComponent } from '$lib/components/ui';
-  import { FilePen, MapIcon, ShieldOff, ShieldQuestion, WandSparkles } from '$lib/components/ui/icons';
+  import {
+    FilePen,
+    MapIcon,
+    ShieldCheck,
+    ShieldOff,
+    ShieldQuestion,
+    WandSparkles,
+  } from '$lib/components/ui/icons';
   import { BLOCK_TEXT, planHint, type BypassRow } from '$lib/bypass/model';
   import { MODE_HINT, MODE_LABEL, modeName } from '$lib/chat/composer';
   import { autoAvailable, modelTitle } from '$lib/chat/models';
@@ -33,6 +41,7 @@
     disabled = false,
     onpick,
     onbypass,
+    onbypassOff,
     plate = $bindable(null),
   }: {
     /** The mode the plate shows (what runs, or the pick on its way). */
@@ -53,6 +62,8 @@
     onpick: (mode: ChatMode) => void;
     /** Bypass while the chat (or New chat's draft) is not opted in: its question, at the plate. */
     onbypass?: () => void;
+    /** "Turn off Bypass for this chat": the chat's opt-in goes (a chat only, not New chat's draft). */
+    onbypassOff?: () => void;
     /** The plate (the question about Bypass hangs from it). */
     plate?: HTMLButtonElement | null;
   } = $props();
@@ -85,13 +96,23 @@
     later ? t(afterTurn ? 'composer.laterTurn' : 'composer.later') : (reason(off) ?? (cut ? label : '')),
   );
 
+  /** An opted-in chat can turn its opt-in off, policy's block or not. */
+  let canTurnOff = $derived(
+    onbypassOff !== undefined &&
+      (bypass?.kind === 'on' || (bypass?.kind === 'off' && bypass.canTurnOff === true)),
+  );
+
   /** Bypass was picked before it was turned on: its question takes the focus, not the plate. */
   let asking = false;
   let menuOpen = $state(false);
 
+  /** The value of "Turn off Bypass for this chat" among the picks. */
+  const TURN_OFF = 'turnOffBypass';
+
   function pick(value: string): void {
     asking = false;
-    if (value !== BYPASS_MODE) onpick(value as ChatMode);
+    if (value === TURN_OFF) onbypassOff?.();
+    else if (value !== BYPASS_MODE) onpick(value as ChatMode);
     else if (bypass?.kind === 'on') onpick(BYPASS_MODE);
     else if (bypass?.kind === 'setup') {
       asking = true;
@@ -169,6 +190,10 @@
         >
           {t('mode.bypass')}
         </Menu.Pick>
+      {/if}
+      {#if canTurnOff}
+        <!-- A row of the picks that is never the current one: it leaves Bypass for Ask first. -->
+        <Menu.Pick value={TURN_OFF} icon={ShieldCheck}>{t('mode.bypass.turnOff')}</Menu.Pick>
       {/if}
     </Menu.Picks>
   </Menu.Content>

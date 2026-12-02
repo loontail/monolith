@@ -34,7 +34,7 @@
 <script lang="ts">
   // In the composer's place when a chat takes no message: archived, its worktree removed, its folder
   // missing, its conversation lost. One button, on its click.
-  import { Button } from '$lib/components/ui';
+  import { Button, CutText } from '$lib/components/ui';
   import { Archive, Branch, CircleAlert, Folder } from '$lib/components/ui/icons';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import type { IconComponent } from '$lib/components/ui';
@@ -66,6 +66,6 @@
   data-bar={kind}
 >
   <bar.icon size={18} class="shrink-0 text-muted" />
-  <span class="min-w-0 flex-1 truncate">{t(bar.text)}</span>
+  <CutText text={t(bar.text)} class="flex-1" />
   <Button variant="quiet" {busy} onclick={onaction}>{t(bar.action)}</Button>
 </div>

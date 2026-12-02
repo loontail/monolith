@@ -3,10 +3,11 @@
   // line, its verb and what it acted on, the server or the kind of agent it went to, and at the right
   // what came of it ("212 lines", "+4 −1", "42s", an agent's time and its Open). While it runs a
   // spinner stands for its sign and its clock counts, with Run in background for a command or an
-  // agent; one that failed or was denied has a red sign and says so in red (a command says no more:
-  // its body has its exit code), one that waits for the user's answer an amber mark. The whole row
-  // opens it in place: under it, right of the line, what it did (StepBody). A file it names opens
-  // from the arrow beside its path; where a server or an agent comes from is in its tooltip.
+  // agent; one that failed has a red sign that says so (opened, its body says why: a command's exit
+  // code), one that was denied a red sign and who denied it, one that waits for the user's answer an
+  // amber mark. The whole row opens it in place: under it, right of the line, what it did
+  // (StepBody). A file it names opens from the arrow beside its path; where a server or an agent
+  // comes from is in its tooltip.
   import { IconButton, Pressable, Spinner, StateMark, Tag, Tip } from '$lib/components/ui';
   import {
     ArrowUpRight,
@@ -40,7 +41,7 @@
   import { sessions, ui } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import { cn } from '$lib/utils';
-  import VisibleText from '../../cards/VisibleText.svelte';
+  import VisibleCut from '../../cards/VisibleCut.svelte';
   import { chatPaths, clickOptions } from '../paths';
   import GitChips from './cards/GitChips.svelte';
   import MoveToBackground from './MoveToBackground.svelte';
@@ -93,6 +94,8 @@
   // A task by its subject, as the chat's TaskCreate named it.
   let words = $derived(stepWords(step, t, cwd, (id) => session?.timeline.taskSubject(id) ?? null));
   let Icon = $derived(stepIcon(step));
+  /** It names a file by its path: the path gives way before the file's name. */
+  let filed = $derived(call !== null && ['read', 'edit', 'write'].includes(call.toolKind));
   let red = $derived(mark === 'failed' || mark === 'denied');
 
   /** Words, not code: an agent's task, a message, a host, what was planned. */
@@ -225,8 +228,11 @@
         {/snippet}
       </Tip>
     {/if}
+    <!-- A failure is said by its sign alone: a screen reader hears it by its name. -->
     <span
       class={cn('grid size-4 shrink-0 place-items-center', red ? 'text-error' : 'text-faint')}
+      role={mark === 'failed' ? 'img' : undefined}
+      aria-label={mark === 'failed' ? t('ui.mark.failed') : undefined}
       data-step-sign
     >
       {#if mark === 'working'}
@@ -246,20 +252,19 @@
         <span {...props} id="{id}-words" class="flex min-w-0 items-center gap-2.5">
           <span class={cn('shrink-0', mark === 'working' ? 'shimmer' : 'text-fg')}>{words.word}</span>
           {#if words.target}
-            <span
-              class={cn('min-w-0 truncate text-muted', !prose && 'font-mono text-caption')}
+            <VisibleCut
+              text={words.target}
+              at={filed ? 'start' : 'end'}
+              class={cn('text-muted', !prose && 'font-mono text-caption')}
               data-step-target
-            >
-              <VisibleText text={words.target} />
-            </span>
+            />
           {/if}
           {#if source}
-            <span
-              class="min-w-0 shrink-[2] truncate text-label text-faint @max-[420px]/step:hidden"
+            <VisibleCut
+              text={source.text}
+              class="shrink-[2] text-label text-faint @max-[420px]/step:hidden"
               data-step-source
-            >
-              <VisibleText text={source.text} />
-            </span>
+            />
           {/if}
         </span>
       {/snippet}
@@ -301,8 +306,6 @@
         <span class="text-error">{t(denial ? denialLabel(denial) : 'work.denied')}</span>
       {:else if mark === 'stopped'}
         <span class="text-muted">{t('line.stopped')}</span>
-      {:else if mark === 'failed' && kind !== 'terminal'}
-        <span class="text-error">{t('ui.mark.failed')}</span>
       {/if}
       {#if shell?.interrupted}<span class="text-attention">{t('work.shell.interrupted')}</span>{/if}
       {#if time}

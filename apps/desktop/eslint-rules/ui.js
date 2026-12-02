@@ -5,6 +5,7 @@
 // `ui-classes` keeps what the primitives draw in the primitives (./primitives.js).
 
 import uiColours from './colours.js';
+import cutText from './cut-text.js';
 import { known } from './tailwind.js';
 import uiClasses from './ui-classes.js';
 import { utilityOf } from './utility.js';
@@ -135,5 +136,5 @@ const uiTokens = {
 
 export default {
   meta: { name: 'monolith' },
-  rules: { 'ui-tokens': uiTokens, 'ui-classes': uiClasses, 'ui-colours': uiColours },
+  rules: { 'ui-tokens': uiTokens, 'ui-classes': uiClasses, 'ui-colours': uiColours, 'cut-text': cutText },
 };

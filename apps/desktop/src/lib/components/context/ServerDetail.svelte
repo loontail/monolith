@@ -6,7 +6,7 @@
   // The pressed button keeps the focus while its click runs; when the click changed what the detail
   // offers, the focus goes to what took its place.
   import { untrack } from 'svelte';
-  import { Button, Pressable } from '$lib/components/ui';
+  import { Button, CutText, Pressable } from '$lib/components/ui';
   import { CONNECTOR_SETTINGS_URL } from '$lib/extensions/model';
   import type { ContextReads } from '$lib/context/reads';
   import { needsProcess, serverButtons, serverDetail, toolLines, type ServerItem } from '$lib/context/model';
@@ -138,7 +138,7 @@
         class="flex min-h-7 min-w-0 items-center gap-2.5 border-b border-line focus-inset"
         data-tool={tool.name}
       >
-        <span class="mono min-w-0 flex-1 truncate">{tool.name}</span>
+        <CutText text={tool.name} tip class="mono flex-1" />
         <span class={tool.writes ? 'text-attention' : 'text-muted'}>
           {tool.writes ? t('ctx.tool.writes') : t('ctx.tool.reads')}
         </span>

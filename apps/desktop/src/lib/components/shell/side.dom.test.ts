@@ -5,7 +5,7 @@
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { $, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
+import { $, cleanup, click, measureCuts, press, settle, show } from '$lib/components/ui/dom';
 import { formatMoment } from '$lib/chat/format';
 import { commands } from '$lib/ipc/bindings';
 import { i18n } from '$lib/i18n/index.svelte';
@@ -583,13 +583,22 @@ describe('the Inbox', () => {
     await press('Escape');
   });
 
-  it('names a tile’s chat in its tooltip, with its account, never when', async () => {
+  it('names a tile’s account in its tooltip, its title only while that is cut, never when', async () => {
     app.projects = [project('p1', 'atlas'), project('p2', 'billing')];
     app.sessions = [chat('f', 'p2', { status: { state: 'failed' } }, Date.now() - 5 * 60_000)];
     show(SideBar, {});
     await settle();
     side.picked = 'p2';
     await settle();
+    expect($('[data-chat-row="f"]').dataset.tip).toBe('Work');
+    await cleanup();
+    // The title has the room of three letters.
+    measureCuts((el) => (el.matches('[data-tile-title]') ? 28 : 1000));
+    show(SideBar, {});
+    await settle();
+    side.picked = 'p2';
+    await settle();
+    expect($('[data-chat-row="f"] [data-tile-title]').dataset.cut).toBe('end');
     expect($('[data-chat-row="f"]').dataset.tip).toBe('Chat f\nWork');
   });
 });

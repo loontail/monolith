@@ -90,7 +90,7 @@ describe('the Bypass row', () => {
 
   it('never says plan mode blocks edits while the chat is opted in', () => {
     expect(planHint(false)).toBe('mode.plan.hint');
-    expect(en[planHint(true)]).toMatch(/edits go through/);
+    expect(en[planHint(true)]).toMatch(/edits still go through/);
     expect(en[planHint(true)]).not.toMatch(/changes nothing/);
   });
 

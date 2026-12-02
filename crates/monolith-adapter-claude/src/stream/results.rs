@@ -147,6 +147,7 @@ pub fn project(tool: &str, r: &Value) -> Option<Value> {
         "ScheduleWakeup" => wakeup(tool, r),
         "TaskCreate" | "TaskUpdate" | "TaskList" | "TaskStop" => task(tool, r),
         "WebFetch" | "WebSearch" => web(tool, r),
+        "ToolSearch" => tool_search(tool, r),
         t if t.starts_with("mcp__") => mcp(tool, r),
         _ => None,
     }?;
@@ -567,6 +568,16 @@ fn web(tool: &str, r: &Value) -> Option<Value> {
     Some(o.done())
 }
 
+// shape: 2.1.331, b2-resume and c4-enterworktree (`{ matches: string[], query,
+// total_deferred_tools }`): the deferred tools it loaded, by name, whether it was asked for them
+// by name (`select:`) or by words.
+fn tool_search(tool: &str, r: &Value) -> Option<Value> {
+    let matches = string_list(r.get("matches"))?;
+    let mut o = Out::new("toolSearch", tool);
+    o.set("matches", Some(matches)).strs(r, &["query"]);
+    Some(o.done())
+}
+
 // shape: TS:1833-1835 (`resourceLinks`, `structuredContent`, `structuredContentOmitted`)
 // and TS:5457-5468 (`SDKMcpResourceLink`). The links' `annotations` and the
 // `structuredContent` object itself are not kept.
@@ -707,6 +718,9 @@ mod tests {
                 json!({ "query": "rust image crate", "results": [{ "tool_use_id": "s1", "content": [] }, "text"], "durationSeconds": 1.5, "searchCount": 1 })
             }
             "detached" => json!({ "detachedToolCall": true }),
+            "tool_search" => {
+                json!({ "matches": ["NotebookEdit", "NotebookRead"], "query": "notebook jupyter", "total_deferred_tools": 118 })
+            }
             "mcp" => json!({ "content": [{ "type": "text", "text": "done" }],
                 "resourceLinks": [{ "uri": "file:///p/out.png", "name": "out.png", "mimeType": "image/png", "size": 2048, "annotations": { "x": 1 } }, { "name": "no uri" }],
                 "structuredContentOmitted": true }),
@@ -887,6 +901,12 @@ mod tests {
         assert_eq!((f["code"].as_u64(), f["url"].as_str()), (Some(200), Some("https://example.com/")));
         assert!(f.get("result").is_none(), "the page text is the text result");
         assert_eq!(p("WebSearch", "web_search")["results"], 2);
+        let ts = p("ToolSearch", "tool_search");
+        assert_eq!(
+            ts,
+            json!({ "v": 1, "kind": "toolSearch", "tool": "ToolSearch", "matches": ["NotebookEdit", "NotebookRead"],
+                "query": "notebook jupyter" })
+        );
         for tool in ["WebFetch", "WebSearch"] {
             assert_eq!(project(tool, &fixture("detached")).unwrap()["detached"], true, "{tool}");
         }
@@ -915,6 +935,7 @@ mod tests {
             ("Workflow", json!({ "status": "done", "taskId": "x" })),
             ("Bash", json!({ "exit": 0 })),
             ("WebFetch", json!({ "detachedToolCall": false })),
+            ("ToolSearch", json!({ "query": "select:Read" })),
             ("mcp__a__b", json!({ "content": "text only" })),
             ("FutureTool", json!({ "anything": true })),
             ("", json!({ "detachedToolCall": true })),
