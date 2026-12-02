@@ -1644,6 +1644,8 @@ export type AppInfo_Deserialize = {
 	debug: boolean,
 	/**  The data root (MONOLITH_HOME or the LocalAppData default). */
 	dataRoot: string,
+	/**  The user's home folder, which the UI writes as `~` at the start of a path under it. */
+	home?: string | null,
 	storage: StorageMode,
 	warnings: AppWarning_Deserialize[],
 	build: BuildInfo_Deserialize,
@@ -1659,6 +1661,8 @@ export type AppInfo_Serialize = {
 	debug: boolean,
 	/**  The data root (MONOLITH_HOME or the LocalAppData default). */
 	dataRoot: string,
+	/**  The user's home folder, which the UI writes as `~` at the start of a path under it. */
+	home: string | null,
 	storage: StorageMode,
 	warnings: AppWarning_Serialize[],
 	build: BuildInfo_Serialize,

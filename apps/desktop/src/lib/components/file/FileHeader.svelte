@@ -90,7 +90,7 @@
 </script>
 
 <div bind:clientWidth={width} class="shrink-0">
-  <HeaderBar pad={18}>
+  <HeaderBar file>
     <FileCrumbs
       text={name}
       crumbs={crumbs.map((c) => ({ ...c, name: plainTitle(c.name) }))}

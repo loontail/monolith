@@ -2,13 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   allTabs,
   chatBefore,
-  closeNewSet,
   emptySets,
   everySet,
   leaveChatSet,
   MAX_STORED_SETS,
   mergeSets,
-  newClosable,
   restoreSets,
   retireSet,
   SETS_KEY,
@@ -147,34 +145,19 @@ describe('every project has its own tabs', () => {
   });
 });
 
-describe('closing New chat', () => {
-  it('goes back to the chat before it, in its project’s tabs as they were left', () => {
-    expect(newClosable(emptySets())).toBe(false);
+describe('New chat', () => {
+  it('notes the chat on screen before it, in its project’s tabs as they were left', () => {
     let sets = opened(chat(emptySets(), 'm1'), file('a.rs'));
-    expect(newClosable(sets)).toBe(false);
+    expect(chatBefore(sets)).toBeNull();
     sets = opened(showNewSet(sets, Q), file('notes.md', Q));
-    expect(newClosable(sets)).toBe(true);
     expect(chatBefore(sets)).toBe('m1');
-    sets = sound(closeNewSet(sets, projectOf));
-    expect(names(sets)).toEqual(['chat', 'a.rs']);
-    // Back where the user was.
-    expect(sets.shown.active).toBe(file('a.rs').id);
-    expect(closeNewSet(sets, projectOf)).toBe(sets);
-    expect(names(showNewSet(sets, Q))).toEqual(['new', 'notes.md']);
-    // In the same project the chat takes New chat's place again, and the tab that showed shows.
-    const same = sound(closeNewSet(showNewSet(chat(emptySets(), 'm1'), P), projectOf));
-    expect(same.shown).toMatchObject({ chatId: 'm1', active: CHAT_TAB });
-    const onFile = opened(chat(emptySets(), 'm1'), file('a.rs'));
-    const shownBefore = sound(closeNewSet(showNewSet(onFile, P), projectOf));
-    expect(shownBefore.shown).toMatchObject({ chatId: 'm1', active: file('a.rs').id });
+    expect(sets.before).toEqual({ chatId: 'm1', tab: file('a.rs').id });
     // Over Inbox: the tab Inbox returns to.
+    const onFile = opened(chat(emptySets(), 'm1'), file('a.rs'));
     const inbox = withShown(onFile, showTemp(onFile.shown, 'inbox'));
     expect(showNewSet(inbox, P).before).toEqual({ chatId: 'm1', tab: file('a.rs').id });
-    // New chat moved to another project still goes back to the chat before it.
+    // New chat moved to another project still notes the chat before it.
     expect(chatBefore(showNewSet(showNewSet(chat(emptySets(), 'm1'), P), Q))).toBe('m1');
-    // Never to a chat the window left.
-    const left = (id: string) => id === 'm1';
-    expect(newClosable(showNewSet(chat(emptySets(), 'm1'), P), left)).toBe(false);
   });
 });
 
