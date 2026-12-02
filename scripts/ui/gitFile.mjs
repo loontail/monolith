@@ -549,7 +549,10 @@ export const scenes = {
           ['syn-comment', 'A console of the runtime'],
           // A primitive type is a type, as every other.
           ['syn-type', 'u16'],
-          ['syn-number', '1000'],
+          ['syn-number', '500'],
+          // A word that changed is on the strong tint, in the text's colour.
+          ['bg-diff-add-strong', '1000'],
+          ['bg-diff-del-strong', '500'],
           // A comment keeps its colour on a tint too.
           ['syn-comment', 'Zero would hang the console'],
         ])
