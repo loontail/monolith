@@ -9955,7 +9955,13 @@ export type SignInEvent_Serialize =
 { kind: "failed"; code: string; message: string };
 
 /**  How a profile signs in to a host. */
-export type SignInMethod = "credentialManager" | "githubCli" | "gitlabCli" | "sshKey" | "token";
+export type SignInMethod = "credentialManager" | "githubCli" | "gitlabCli" | "sshKey" | "token" | 
+/**
+ *  Monolith's own sign-in in the browser (github.com, gitlab.com and bitbucket.org): its
+ *  tokens in the OS keychain under Monolith's own entries, the access token handed to git's
+ *  helpers as a typed token is.
+ */
+"browser";
 
 /**  A sign-in the repository's remote is missing. */
 export type SignInNeed = {

@@ -9,9 +9,9 @@ mod windows;
 #[cfg(target_os = "macos")]
 pub use self::macos::{
     Hive, ask_yes_no, delete_credentials, delete_host_credentials, delete_registry_value, explicit_app_user_model_id,
-    in_front, is_plain_file, is_protected, local_app_data, open_folder, open_settings_page, open_url, pick_folder,
-    pick_save_file, protect_dir, registry_binary, registry_string, registry_value_exists, set_registry_string,
-    set_restored_place, to_front, wsl_distribution,
+    in_front, is_plain_file, is_protected, keychain_delete, keychain_read, keychain_write, local_app_data, open_folder,
+    open_settings_page, open_url, pick_folder, pick_save_file, protect_dir, registry_binary, registry_string,
+    registry_value_exists, set_registry_string, set_restored_place, to_front, wsl_distribution,
 };
 #[cfg(target_os = "macos")]
 pub use self::macos::{
@@ -21,9 +21,9 @@ pub use self::macos::{
 #[cfg(windows)]
 pub use self::windows::{
     Hive, ask_yes_no, delete_credentials, delete_host_credentials, delete_registry_value, explicit_app_user_model_id,
-    in_front, is_plain_file, is_protected, local_app_data, open_folder, open_settings_page, open_url, pick_folder,
-    pick_save_file, protect_dir, registry_binary, registry_string, registry_value_exists, set_registry_string,
-    set_restored_place, small_icon_size, to_front, wsl_distribution,
+    in_front, is_plain_file, is_protected, keychain_delete, keychain_read, keychain_write, local_app_data, open_folder,
+    open_settings_page, open_url, pick_folder, pick_save_file, protect_dir, registry_binary, registry_string,
+    registry_value_exists, set_registry_string, set_restored_place, small_icon_size, to_front, wsl_distribution,
 };
 
 /// A name Git Credential Manager gives an entry of `namespace` for `address` (`https://host`
@@ -194,14 +194,27 @@ mod fallback {
     pub fn delete_host_credentials(_namespace: &str, _address: &str) -> io::Result<usize> {
         unsupported("removing a Git host's entries of the system's credential store")
     }
+
+    pub fn keychain_read(_name: &str) -> io::Result<Option<Vec<u8>>> {
+        unsupported("reading Monolith's own entries of the system's key store")
+    }
+
+    pub fn keychain_write(_name: &str, _value: &[u8]) -> io::Result<()> {
+        unsupported("keeping Monolith's own entries in the system's key store")
+    }
+
+    pub fn keychain_delete(_name: &str) -> io::Result<bool> {
+        unsupported("removing Monolith's own entries of the system's key store")
+    }
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]
 pub use fallback::{
     Hive, ask_yes_no, delete_credentials, delete_host_credentials, delete_registry_value, etc_shells,
-    explicit_app_user_model_id, in_front, is_plain_file, is_protected, local_app_data, login_shell, open_folder,
-    open_settings_page, open_url, pick_folder, pick_save_file, protect_dir, registry_binary, registry_string,
-    registry_value_exists, set_registry_string, set_restored_place, small_icon_size, to_front, wsl_distribution,
+    explicit_app_user_model_id, in_front, is_plain_file, is_protected, keychain_delete, keychain_read, keychain_write,
+    local_app_data, login_shell, open_folder, open_settings_page, open_url, pick_folder, pick_save_file, protect_dir,
+    registry_binary, registry_string, registry_value_exists, set_registry_string, set_restored_place, small_icon_size,
+    to_front, wsl_distribution,
 };
 
 #[cfg(test)]

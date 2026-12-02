@@ -1,6 +1,7 @@
 //! macOS helpers behind the same surface as `windows.rs`: owner-only folders, the data folder,
 //! links and folders through NSWorkspace, the system's open and save panels and its alert, the
-//! window brought to the front, and a removed Git host's entries in the login keychain; the
+//! window brought to the front, a removed Git host's entries in the login keychain and Monolith's
+//! own entries there (the tokens of its browser sign-in to Git hosts); the
 //! user's login shell and the list of shells for the terminal panel; the updated app started
 //! again. AppKit wants the main
 //! thread: the panels and the alert are run there and waited for, so call them from a thread of
@@ -443,11 +444,59 @@ pub fn delete_host_credentials(namespace: &str, address: &str) -> io::Result<usi
     Ok(gone)
 }
 
+/// The service of Monolith's own entries in the login keychain; each is named by its account.
+const OWN_SERVICE: &str = "Monolith Git sign-in";
+/// errSecItemNotFound.
+const NOT_FOUND: i32 = -25300;
+
+/// A name of Monolith's own entries: plain, short, never empty.
+fn own_entry(name: &str) -> io::Result<&str> {
+    let plain =
+        !name.is_empty() && name.len() <= 128 && name.chars().all(|c| c.is_ascii_alphanumeric() || "-_.:".contains(c));
+    if plain { Ok(name) } else { Err(io::Error::new(io::ErrorKind::InvalidInput, "not a name of Monolith's entries")) }
+}
+
+/// What Monolith's own entry `name` holds in the login keychain (a generic password of the
+/// service [`OWN_SERVICE`]); `None` when there is none. No other item is read.
+pub fn keychain_read(name: &str) -> io::Result<Option<Vec<u8>>> {
+    use security_framework::passwords::{PasswordOptions, generic_password};
+    match generic_password(PasswordOptions::new_generic_password(OWN_SERVICE, own_entry(name)?)) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.code() == NOT_FOUND => Ok(None),
+        Err(e) => Err(io::Error::other(format!("the keychain refused: {e}"))),
+    }
+}
+
+/// Keeps `value` as Monolith's own entry `name`, in place of what it held.
+pub fn keychain_write(name: &str, value: &[u8]) -> io::Result<()> {
+    security_framework::passwords::set_generic_password(OWN_SERVICE, own_entry(name)?, value)
+        .map_err(|e| io::Error::other(format!("the keychain refused: {e}")))
+}
+
+/// Deletes Monolith's own entry `name`; `false` when there was none.
+pub fn keychain_delete(name: &str) -> io::Result<bool> {
+    match security_framework::passwords::delete_generic_password(OWN_SERVICE, own_entry(name)?) {
+        Ok(()) => Ok(true),
+        Err(e) if e.code() == NOT_FOUND => Ok(false),
+        Err(e) => Err(io::Error::other(format!("the keychain refused: {e}"))),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used)]
 
     use super::*;
+
+    #[test]
+    fn own_entries_have_plain_names() {
+        // Refused before the keychain is asked: no test reaches the real one.
+        for bad in ["", "a b", "a/b", "é", &"x".repeat(129)] {
+            assert_eq!(keychain_read(bad).unwrap_err().kind(), io::ErrorKind::InvalidInput, "{bad}");
+            assert!(keychain_write(bad, b"x").is_err() && keychain_delete(bad).is_err());
+        }
+        assert!(own_entry("host:ab12cd34ef").is_ok());
+    }
 
     #[test]
     fn folders_are_protected_for_their_owner_only() {

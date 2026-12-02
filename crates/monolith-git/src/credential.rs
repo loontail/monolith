@@ -54,6 +54,12 @@ impl Secret {
         Some(Secret(bytes))
     }
 
+    /// A second secret of the same text, for a second owner (a helper and the keychain): a
+    /// buffer of its own, zeroed when it goes too.
+    pub fn duplicate(&self) -> Secret {
+        Secret(self.0.clone())
+    }
+
     /// The text, for the one header or protocol line it goes into.
     pub fn reveal(&self) -> &str {
         // Both constructors keep text only.

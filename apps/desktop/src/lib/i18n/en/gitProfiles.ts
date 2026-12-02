@@ -120,6 +120,9 @@ export const gitProfiles = area(['gitProfiles.'], {
   'gitProfiles.connect.pasteToken': 'Paste a token',
   'gitProfiles.connect.typeEmail': "Type the account's email",
   'gitProfiles.connect.chooseAccount': 'Choose an account',
+  'gitProfiles.connect.signInWith': 'Sign in with {name}',
+  'gitProfiles.connect.otherWays': 'Other ways to sign in',
+  'gitProfiles.connect.finishInBrowser': 'Finish in your browser…',
 
   'gitProfiles.kind.github': 'GitHub',
   'gitProfiles.kind.gitlab': 'GitLab',
@@ -129,6 +132,7 @@ export const gitProfiles = area(['gitProfiles.'], {
   'gitProfiles.method.gitlabCli': 'GitLab CLI',
   'gitProfiles.method.sshKey': 'SSH key',
   'gitProfiles.method.token': 'Access token',
+  'gitProfiles.method.browser': 'Browser',
 
   // The profile of a commit.
   'gitProfiles.picker.label': 'Commit and push as {label}',
@@ -189,4 +193,13 @@ export const gitProfiles = area(['gitProfiles.'], {
   'gitProfiles.error.profileGone': 'This profile was removed',
   'gitProfiles.error.signOutFailed': 'The sign-in before could not end',
   'gitProfiles.error.otherAccount': 'The other account was not used',
+  'gitProfiles.error.authNeeded': 'Signed out of {address}. Sign in again',
+  'gitProfiles.error.authorizationDenied': 'The sign-in was not authorized in the browser',
+  'gitProfiles.error.oauthAppRefused': '{address} does not accept Monolith’s sign-in',
+  'gitProfiles.error.codeExpired': 'The code expired',
+  'gitProfiles.error.stateMismatch': 'The browser came back from another sign-in',
+  'gitProfiles.error.callbackPortTaken': 'Another program uses the port the browser comes back to',
+  'gitProfiles.error.noKeychain': 'Credential Manager could not keep the sign-in',
+  'gitProfiles.error.browserFailed': 'The browser could not be opened',
+  'gitProfiles.error.browserTaken': 'Another profile signs in to {address} in the browser, and Git keeps one such sign-in per host here',
 });

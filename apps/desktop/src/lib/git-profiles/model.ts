@@ -226,6 +226,7 @@ export const METHOD_NAME: Readonly<Record<SignInMethod, MessageKey>> = {
   gitlabCli: 'gitProfiles.method.gitlabCli',
   sshKey: 'gitProfiles.method.sshKey',
   token: 'gitProfiles.method.token',
+  browser: 'gitProfiles.method.browser',
 };
 
 /** The address a kind starts with, and the example that stands in an empty field (6.9). */
@@ -546,6 +547,16 @@ const CODE_WORDS: Readonly<Record<string, MessageKey>> = {
   profileGone: 'gitProfiles.error.profileGone',
   signOutFailed: 'gitProfiles.error.signOutFailed',
   otherAccount: 'gitProfiles.error.otherAccount',
+  // Monolith's own browser sign-in.
+  authNeeded: 'gitProfiles.error.authNeeded',
+  authorizationDenied: 'gitProfiles.error.authorizationDenied',
+  oauthAppRefused: 'gitProfiles.error.oauthAppRefused',
+  codeExpired: 'gitProfiles.error.codeExpired',
+  stateMismatch: 'gitProfiles.error.stateMismatch',
+  callbackPortTaken: 'gitProfiles.error.callbackPortTaken',
+  noKeychain: 'gitProfiles.error.noKeychain',
+  browserFailed: 'gitProfiles.error.browserFailed',
+  browserTaken: 'gitProfiles.error.browserTaken',
 };
 
 /** The words of a code; null: the core's own message is shown. */
@@ -579,4 +590,4 @@ export function refusalText(
 
 /** What a code's failure offers instead (6.19): "Use an access token". */
 export const useToken = (code: string | null | undefined): boolean =>
-  code === 'noCredentialManager' || code === 'glabTaken';
+  code === 'noCredentialManager' || code === 'glabTaken' || code === 'browserTaken';

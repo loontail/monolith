@@ -13,6 +13,7 @@ export const MAC_WORDS: Readonly<Partial<Record<MessageKey, string>>> = {
   'git.state.refused.unavailable': 'It is gone, or macOS does not let Monolith open it.',
   'git.fail.longPath': 'A path is too long for macOS.',
   'git.fail.notTrusted': 'It belongs to another user of this Mac.',
+  'gitProfiles.error.noKeychain': 'The keychain could not keep the sign-in',
   'git.menu.explorer': 'Show in Finder',
   'git.dialog.discardNew': 'New files go to the Trash.',
   'files.reveal': 'Show in Finder',

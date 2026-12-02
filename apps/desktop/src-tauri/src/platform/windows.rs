@@ -2,8 +2,9 @@
 //! an http(s) URL with the user's default handler, two fixed pages of Windows' Settings, the native
 //! folder picker and save dialog, opening a folder in Explorer, the read-only registry and
 //! AppUserModelID lookups of the WebView2 guard (webview_env.rs), the two registry values that
-//! start an app with Windows (autostart.rs), the only ones Monolith ever writes, and the removal
-//! of a removed Git profile's own entries in Windows Credential Manager (by their names only).
+//! start an app with Windows (autostart.rs), the only ones Monolith ever writes, the removal
+//! of a removed Git profile's own entries in Windows Credential Manager (by their names only), and
+//! Monolith's own entries there (the tokens of its browser sign-in to Git hosts).
 
 use std::ffi::{OsString, c_void};
 use std::io;
@@ -492,6 +493,91 @@ fn delete_credentials_where(prefix: &str, wanted: impl Fn(&str) -> bool) -> io::
     Ok(gone)
 }
 
+/// The start of the names of Monolith's own entries in Windows Credential Manager.
+const OWN_PREFIX: &str = "Monolith Git sign-in/";
+
+/// The name of Monolith's own entry `name`, NUL-terminated.
+fn own_target(name: &str) -> io::Result<Vec<u16>> {
+    let plain =
+        !name.is_empty() && name.len() <= 128 && name.chars().all(|c| c.is_ascii_alphanumeric() || "-_.:".contains(c));
+    if !plain {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a name of Monolith's entries"));
+    }
+    Ok(format!("{OWN_PREFIX}{name}").encode_utf16().chain(std::iter::once(0)).collect())
+}
+
+/// What Monolith's own entry `name` holds in Windows Credential Manager (a generic credential
+/// named `Monolith Git sign-in/<name>`); `None` when there is none. No other entry is read.
+pub fn keychain_read(name: &str) -> io::Result<Option<Vec<u8>>> {
+    use windows::Win32::Foundation::ERROR_NOT_FOUND;
+    use windows::Win32::Security::Credentials::{CRED_TYPE_GENERIC, CREDENTIALW, CredFree, CredReadW};
+    let target = own_target(name)?;
+    let mut found: *mut CREDENTIALW = null_mut();
+    // SAFETY: a NUL-terminated name that outlives the call; the entry is allocated by the call
+    // and freed below with CredFree.
+    match unsafe { CredReadW(PCWSTR(target.as_ptr()), CRED_TYPE_GENERIC, None, &mut found) } {
+        Ok(()) => {}
+        Err(e) if e.code() == ERROR_NOT_FOUND.to_hresult() => return Ok(None),
+        Err(e) => return Err(io::Error::other(e)),
+    }
+    // SAFETY: the call succeeded: `found` points to an entry until CredFree.
+    let entry = unsafe { &*found };
+    let size = entry.CredentialBlobSize as usize;
+    let value = if size == 0 || entry.CredentialBlob.is_null() {
+        Vec::new()
+    } else {
+        // SAFETY: the entry's blob holds `size` bytes until CredFree.
+        unsafe { std::slice::from_raw_parts(entry.CredentialBlob, size) }.to_vec()
+    };
+    if size > 0 && !entry.CredentialBlob.is_null() {
+        // SAFETY: the same bytes, zeroed before the system frees them.
+        unsafe { std::ptr::write_bytes(entry.CredentialBlob, 0, size) };
+    }
+    // SAFETY: the entry CredReadW allocated, freed once.
+    unsafe { CredFree(found as *const c_void) };
+    Ok(Some(value))
+}
+
+/// Keeps `value` as Monolith's own entry `name`, in place of what it held: a generic credential
+/// of this user on this computer (it does not roam).
+pub fn keychain_write(name: &str, value: &[u8]) -> io::Result<()> {
+    use windows::Win32::Security::Credentials::{
+        CRED_MAX_CREDENTIAL_BLOB_SIZE, CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredWriteW,
+    };
+    let mut target = own_target(name)?;
+    if value.len() > CRED_MAX_CREDENTIAL_BLOB_SIZE as usize {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "too large for Credential Manager"));
+    }
+    let mut user: Vec<u16> = "Monolith".encode_utf16().chain(std::iter::once(0)).collect();
+    let mut blob = value.to_vec();
+    let entry = CREDENTIALW {
+        Type: CRED_TYPE_GENERIC,
+        TargetName: PWSTR(target.as_mut_ptr()),
+        CredentialBlobSize: u32::try_from(blob.len()).unwrap_or(0),
+        CredentialBlob: blob.as_mut_ptr(),
+        Persist: CRED_PERSIST_LOCAL_MACHINE,
+        UserName: PWSTR(user.as_mut_ptr()),
+        ..CREDENTIALW::default()
+    };
+    // SAFETY: every pointer of the entry outlives the call, which copies what they point to.
+    let written = unsafe { CredWriteW(&entry, 0) };
+    blob.iter_mut().for_each(|b| *b = 0);
+    written.map_err(io::Error::other)
+}
+
+/// Deletes Monolith's own entry `name`; `false` when there was none.
+pub fn keychain_delete(name: &str) -> io::Result<bool> {
+    use windows::Win32::Foundation::ERROR_NOT_FOUND;
+    use windows::Win32::Security::Credentials::{CRED_TYPE_GENERIC, CredDeleteW};
+    let target = own_target(name)?;
+    // SAFETY: a NUL-terminated name that outlives the call.
+    match unsafe { CredDeleteW(PCWSTR(target.as_ptr()), CRED_TYPE_GENERIC, None) } {
+        Ok(()) => Ok(true),
+        Err(e) if e.code() == ERROR_NOT_FOUND.to_hresult() => Ok(false),
+        Err(e) => Err(io::Error::other(e)),
+    }
+}
+
 /// The registry path of a startup key, under HKEY_CURRENT_USER.
 fn startup_path(key: StartupKey) -> PCWSTR {
     match key {
@@ -702,6 +788,17 @@ pub fn explicit_app_user_model_id() -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn own_entries_have_plain_names() {
+        // Refused before Credential Manager is asked: no test reaches the real one.
+        for bad in ["", "a b", "a/b", "*", "é"] {
+            assert_eq!(keychain_read(bad).unwrap_err().kind(), io::ErrorKind::InvalidInput, "{bad}");
+            assert!(keychain_write(bad, b"x").is_err() && keychain_delete(bad).is_err());
+        }
+        let name = String::from_utf16_lossy(&own_target("host:ab12").unwrap());
+        assert_eq!(name, "Monolith Git sign-in/host:ab12\0");
+    }
 
     #[test]
     fn protects_a_directory_and_recognizes_it() {

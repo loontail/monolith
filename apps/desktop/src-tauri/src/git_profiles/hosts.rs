@@ -18,7 +18,7 @@ use monolith_git::credential::{CredentialAsk, chain};
 use monolith_git::hosts::helper_chain;
 use monolith_git::signin::{self, SignedOut, Target, Verifier, VerifyAuth};
 use monolith_git::ssh::Ssh;
-use monolith_git::tools::{is_credential_manager, keeps_tokens};
+use monolith_git::tools::{is_credential_manager, keeps_in_keychain, keeps_tokens};
 use monolith_git::{ActAs, Config, Git};
 use monolith_hosts::{Auth, Client, current_user};
 use serde::{Deserialize, Serialize};
@@ -348,12 +348,24 @@ impl GitIdentities {
         let token_host = draft_host(&act, kind, &checked.address, SignInMethod::Token);
         let keeps = keeps && !self.reaches_real_manager(&user, &act, &token_host, &tools);
         let glab = view.gitlab_cli.is_some() && !self.glab_taken(git, &act, &name);
+        // Monolith's own browser sign-in: its app in this build, and a helper that keeps git's
+        // copy of the token in the system's key store.
+        let in_keychain = manager || helper_chain(&user, &url).iter().any(|h| keeps_in_keychain(h, &tools));
+        let browser_host = draft_host(&act, kind, &checked.address, SignInMethod::Browser);
+        let browser = self.browser_app(kind, &checked.address).is_some()
+            && in_keychain
+            && !self.reaches_real_manager(&user, &act, &browser_host, &tools)
+            && !self.browser_taken(&act, kind, &checked.address, manager);
         use SignInMethod as M;
         let mut methods: Vec<SignInMethod> = match kind {
-            HostKind::Github => vec![M::CredentialManager, M::GithubCli, M::SshKey, M::Token],
-            HostKind::Gitlab if name == "gitlab.com" => vec![M::CredentialManager, M::GitlabCli, M::SshKey, M::Token],
+            HostKind::Github => vec![M::Browser, M::CredentialManager, M::GithubCli, M::SshKey, M::Token],
+            HostKind::Gitlab if name == "gitlab.com" => {
+                vec![M::Browser, M::CredentialManager, M::GitlabCli, M::SshKey, M::Token]
+            }
             HostKind::Gitlab => vec![M::Token, M::GitlabCli, M::SshKey],
-            HostKind::Bitbucket if name == "bitbucket.org" => vec![M::CredentialManager, M::SshKey, M::Token],
+            HostKind::Bitbucket if name == "bitbucket.org" => {
+                vec![M::Browser, M::CredentialManager, M::SshKey, M::Token]
+            }
             HostKind::Bitbucket => vec![M::Token, M::SshKey],
         };
         methods.retain(|m| match m {
@@ -362,6 +374,7 @@ impl GitIdentities {
             M::GitlabCli => glab,
             M::SshKey => ssh,
             M::Token => keeps,
+            M::Browser => browser,
         });
         let accounts = match (kind, tools.credential_manager.as_deref()) {
             (HostKind::Github, Some(exe)) if manager => {
@@ -386,6 +399,18 @@ impl GitIdentities {
             keys_url: Some(keys_page(kind, &checked.address)),
             address: checked.address,
         })
+    }
+
+    /// A helper without namespaces keeps one GitLab or Bitbucket browser sign-in per host (its
+    /// name is the same for every account): another profile's holds it.
+    pub(super) fn browser_taken(&self, act: &ActAs, kind: HostKind, address: &str, manager: bool) -> bool {
+        if manager || kind == HostKind::Github {
+            return false;
+        }
+        let others = self.known().into_iter().filter(|a| a.profile.id != act.profile.id);
+        others
+            .flat_map(|a| a.hosts)
+            .any(|h| h.method == SignInMethod::Browser && h.kind == kind && h.address.eq_ignore_ascii_case(address))
     }
 
     /// glab keeps one sign-in per host: it is the user's own one, or another profile's.
@@ -539,8 +564,13 @@ impl GitIdentities {
         }
         let places = self.places(git, &act);
         let client = self.client(git)?;
-        let t = self.target(git, &tools, &user, &act, &host, &places);
-        let looked = signin::check(&t, &Hosts(Arc::clone(&client))).host;
+        let looked = match host.method {
+            SignInMethod::Browser => self.browser_check(git, &act, &host),
+            _ => {
+                let t = self.target(git, &tools, &user, &act, &host, &places);
+                signin::check(&t, &Hosts(Arc::clone(&client))).host
+            }
+        };
         let kept = self.store.database()?.update_git_host(id, |row| {
             if same_sign_in(row, &host) {
                 row.state = looked.state;
@@ -591,6 +621,7 @@ impl GitIdentities {
         id: &GitHostId,
     ) -> Result<ProfileSaved, CommandError> {
         let (act, host) = self.host_of(id)?;
+        self.forget_browser(&host);
         if let Some(git) = git {
             match self.sign_out_host(git, &act, &host) {
                 Ok(how) => tracing::info!(profile = %act.profile.id, ?how, "a Git host was disconnected"),
@@ -614,6 +645,8 @@ impl GitIdentities {
     /// Signs one host out, never another folder's sign-in or the user's own. A debug build
     /// without the stand-ins leaves what the real Credential Manager keeps alone.
     pub(super) fn sign_out_host(&self, git: &Git, act: &ActAs, host: &GitHost) -> Result<SignedOut, signin::FlowError> {
+        // Monolith's own entry goes whatever git's helpers do.
+        self.forget_browser(host);
         let tools = self.tools(git);
         let user = self.user_config(git).map_err(|e| signin::FlowError::new("signOutFailed", e.message))?;
         if self.reaches_real_manager(&user, act, host, &tools) {
@@ -629,6 +662,9 @@ impl GitIdentities {
     /// host's, then what Git Credential Manager still keeps in its namespace. A debug build never
     /// touches the system's store.
     pub(super) fn sign_out_all(&self, git: Option<&Git>, act: &ActAs) {
+        for host in &act.hosts {
+            self.forget_browser(host);
+        }
         if let Some(git) = git {
             for host in act.hosts.iter().filter(|h| h.own_sign_in()) {
                 if let Err(e) = self.sign_out_host(git, act, host) {
@@ -672,6 +708,14 @@ impl GitIdentities {
                 Ok(f(HostApi::Cli { cli, host: host.address.clone() }))
             }
             SignInMethod::SshKey => Err(refused("hostScope", "this sign-in cannot list pull requests")),
+            SignInMethod::Browser => {
+                if host.api == ApiAccess::GitOnly {
+                    return Err(refused("hostScope", "this sign-in cannot list pull requests"));
+                }
+                let token = self.browser_token(git, &act, &host, monolith_hosts::oauth::RENEW_BEFORE)?;
+                let client = self.client(git)?;
+                Ok(f(HostApi::Https { client: &client, auth: Auth::Bearer(&token) }))
+            }
             SignInMethod::CredentialManager | SignInMethod::Token => {
                 if host.api == ApiAccess::GitOnly {
                     return Err(refused("hostScope", "this sign-in cannot list pull requests"));

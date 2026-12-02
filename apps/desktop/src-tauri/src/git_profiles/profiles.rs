@@ -475,6 +475,10 @@ impl GitIdentities {
         if sign_out && !act.profile.machine {
             self.sign_out_all(git, &act);
         }
+        // Monolith's own keychain entries go with the profile: nothing else uses them.
+        for host in &act.hosts {
+            self.forget_browser(host);
+        }
         db.delete_git_profile(id)?;
         let dir = self.paths.git_profile_dir(id);
         if id.is_valid()

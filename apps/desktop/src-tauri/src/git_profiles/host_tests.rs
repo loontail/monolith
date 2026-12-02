@@ -66,6 +66,8 @@ struct Hosted {
     db: PathBuf,
     /// The stand-ins' folder (empty: no Credential Manager, gh, glab or SSH).
     stand_ins: PathBuf,
+    /// Monolith's own keychain entries.
+    keychain: Arc<super::keychain::MemoryKeychain>,
 }
 
 impl Hosted {
@@ -89,8 +91,10 @@ impl Hosted {
         let empty = f.tmp.path().join("no-tools");
         std::fs::create_dir_all(&empty).unwrap();
         let app = f.rt.adapter.config().paths.clone();
+        let keychain = Arc::new(super::keychain::MemoryKeychain::default());
         let ids = Arc::new(GitIdentities {
             stand_ins: Some(empty.clone()),
+            keychain: Arc::clone(&keychain) as Arc<dyn super::keychain::Keychain>,
             ..GitIdentities::new(&app, Arc::clone(&f.rt.store), f.rt.git.held())
         });
         let fixture = HostFixture::with_fakes();
@@ -98,7 +102,7 @@ impl Hosted {
             Some(Arc::new(Client::with_test_root("0.0.0-test", &fixture.ca_der, &fixture.origin())));
         let db = paths.db();
         std::mem::forget(tmp);
-        Some(Hosted { f, ids, fixture, creds, db, stand_ins: empty })
+        Some(Hosted { f, ids, fixture, creds, db, stand_ins: empty, keychain })
     }
 
     /// An SSH program among the stand-ins, so that "SSH key" is offered (it is never run here).
@@ -1072,8 +1076,14 @@ fn secrets_are_made_in_one_place_and_never_logged() {
     assert_eq!(with("Secret(text.into_bytes())"), ["crates/monolith-git/src/credential.rs"]);
     assert_eq!(
         with("Secret::from_typed("),
-        ["apps/desktop/src-tauri/src/git_profiles/signin.rs", "crates/monolith-hosts/src/client.rs"],
-        "a token typed in the dialog, and the header made of one"
+        [
+            "apps/desktop/src-tauri/src/git_profiles/keychain.rs",
+            "apps/desktop/src-tauri/src/git_profiles/signin.rs",
+            "crates/monolith-hosts/src/client.rs",
+            "crates/monolith-hosts/src/oauth.rs",
+        ],
+        "what the keychain holds, a token typed in the dialog, the header made of one, a token endpoint's \
+         form and answer"
     );
     for (path, text) in &sources {
         for line in text.lines().filter(|l| l.contains("tracing::")) {
@@ -1128,4 +1138,193 @@ fn a_profiles_picture_is_chosen_and_falls_back_when_its_host_goes() {
     h.ids.disconnect(Some(&git), &h.f.view, &row.id).unwrap();
     let after = h.f.rt.store.database().unwrap().git_profiles().unwrap();
     assert_eq!(after.iter().find(|p| p.id == work).map(|p| &p.picture), Some(&ProfilePicture::Auto));
+}
+
+// ---- Monolith's own browser sign-in ----
+
+use monolith_hosts::oauth::{App, Tokens};
+
+impl Hosted {
+    /// git's helper is a keychain's (a stand-in by that name that keeps in the test's file), and
+    /// Monolith has apps for github.com and gitlab.com; the browser goes where the stand-in
+    /// host's page sends it.
+    fn with_browser(&self, github_secret: Option<&str>) {
+        let bin = self.f.tmp.path().join("helpers");
+        std::fs::create_dir_all(&bin).unwrap();
+        let helper = bin.join("git-credential-osxkeychain");
+        let creds = self.creds.display().to_string().replace('\\', "/");
+        std::fs::write(&helper, format!("#!/bin/sh\nexec git credential-store --file '{creds}' \"$@\"\n")).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let path = helper.display().to_string().replace('\\', "/");
+        std::fs::write(
+            self.f.tmp.path().join("gitconfig"),
+            format!("[user]\n\tname = Test\n\temail = test@example.invalid\n[credential]\n\thelper = \"!'{path}'\"\n"),
+        )
+        .unwrap();
+        *super::lock(&self.ids.browser.apps) = vec![
+            App::with_client(HostKind::Github, "gh-id", github_secret).unwrap(),
+            App::with_client(HostKind::Gitlab, "lab-id", None).unwrap(),
+        ];
+        *super::lock(&self.ids.browser.opener) = Some(Box::new(|page: &str| {
+            let back = fake_git_tools::oauth::authorize_target(page).unwrap();
+            std::thread::spawn(move || {
+                use std::io::{Read, Write};
+                let rest = back.strip_prefix("http://").unwrap();
+                let (authority, path) = rest.split_at(rest.find('/').unwrap());
+                let mut stream = std::net::TcpStream::connect(authority).unwrap();
+                write!(stream, "GET {path} HTTP/1.1\r\nHost: {authority}\r\n\r\n").unwrap();
+                let mut answer = String::new();
+                let _ = stream.read_to_string(&mut answer);
+            });
+        }));
+    }
+
+    fn connect_browser(&self, profile: &GitProfileId, kind: HostKind, address: &str) -> Seen {
+        let request = ConnectRequest {
+            kind,
+            address: address.into(),
+            method: SignInMethod::Browser,
+            account: None,
+            token: None,
+            user: None,
+            ssh_key_id: None,
+            device: false,
+        };
+        let seen = Seen::default();
+        let git = self.git();
+        let plan = self.ids.plan_connect(&git, profile, request).unwrap();
+        let by = monolith_adapter_claude::structured::UserAction::clicked("git_host_connect");
+        self.ids.start_flow(&self.f.rt, &self.f.view, plan, by, Box::new(seen.clone())).unwrap();
+        seen
+    }
+
+    fn tokens(&self, host: &GitHostId) -> Option<Tokens> {
+        let kept = self.ids.keychain.read(&super::keychain::entry_of(host)).unwrap()?;
+        Tokens::from_secret(&kept)
+    }
+}
+
+#[test]
+fn the_browser_sign_in_is_offered_with_an_app_and_a_keychain_helper_only() {
+    let Some(h) = Hosted::new() else { return };
+    let work = h.profile("work", false);
+    let git = h.git();
+    let methods = |kind, address| h.ids.host_options(Some(&git), &work, kind, address).unwrap().methods;
+    // This build has no app (the ids are placeholders): no browser sign-in.
+    assert_eq!(methods(HostKind::Github, "github.com"), [SignInMethod::Token]);
+    h.with_browser(Some("gh-secret"));
+    assert_eq!(methods(HostKind::Github, "github.com"), [SignInMethod::Browser, SignInMethod::Token]);
+    assert_eq!(methods(HostKind::Gitlab, "gitlab.com")[0], SignInMethod::Browser);
+    // A server of one's own, or Bitbucket without an app, keeps today's ways.
+    assert_eq!(methods(HostKind::Github, "code.example.com"), [SignInMethod::Token]);
+    assert_eq!(methods(HostKind::Bitbucket, "bitbucket.org"), [SignInMethod::Token]);
+    // git's `store` keeps a file: the browser sign-in's token never goes there.
+    std::fs::write(
+        h.f.tmp.path().join("gitconfig"),
+        format!("[credential]\n\thelper = \"store --file '{}'\"\n", h.creds.display().to_string().replace('\\', "/")),
+    )
+    .unwrap();
+    assert_eq!(methods(HostKind::Github, "github.com"), [SignInMethod::Token]);
+}
+
+#[test]
+fn a_browser_sign_in_keeps_its_tokens_in_the_keychain_and_hands_git_the_access_token() {
+    let Some(h) = Hosted::new() else { return };
+    h.with_browser(Some("gh-secret"));
+    let work = h.profile("work", false);
+    h.pick(&work);
+    let seen = h.connect_browser(&work, HostKind::Github, "github.com");
+    let SignInEvent::Done { host } = seen.end() else { panic!("{:?}", seen.all()) };
+    assert_eq!(seen.all()[..2], [SignInEvent::Browser, SignInEvent::Checking]);
+    let row = host.host.clone();
+    assert_eq!((row.method, row.state, row.api), (SignInMethod::Browser, HostState::Connected, ApiAccess::Full));
+    assert_eq!((row.username.as_deref(), row.credential_user.as_deref()), (Some("sam"), Some("sam")));
+    // The keychain holds the tokens; git's helper the access token alone.
+    let tokens = h.tokens(&row.id).unwrap();
+    let access = tokens.access.reveal().to_string();
+    let refresh = tokens.refresh.as_ref().unwrap().reveal().to_string();
+    assert!(access.starts_with("fake-sam-") && refresh.starts_with("fakerefresh-sam-"));
+    assert_eq!(h.keychain.names(), [format!("host:{}", row.id)]);
+    let kept = h.kept();
+    assert!(kept.contains(&access) && !kept.contains(&refresh), "{kept}");
+    // The profile's repository asks that helper, by the account's name.
+    let local = h.local();
+    assert!(local.contains("git-credential-osxkeychain") && local.contains("username=sam"), "{local}");
+    // Not in the events, the database or the app's folder.
+    let events = serde_json::to_string(&seen.all()).unwrap();
+    assert!(!events.contains(&access) && !events.contains(&refresh));
+    for dir in [h.db.clone(), h.ids.paths.git()] {
+        for file in std::fs::read_dir(&dir).unwrap().flatten().filter(|f| f.path().is_file()) {
+            let bytes = std::fs::read(file.path()).unwrap_or_default();
+            for secret in [&access, &refresh] {
+                assert!(!bytes.windows(secret.len()).any(|w| w == secret.as_bytes()), "{}", file.path().display());
+            }
+        }
+    }
+    // The interface is asked with it.
+    let git = h.git();
+    let asked = h.ids.api(&git, &row.id, |api| matches!(api, HostApi::Https { .. })).unwrap();
+    assert!(asked);
+    // Disconnecting deletes the entry and takes git's copy back.
+    h.ids.disconnect(Some(&git), &h.f.view, &row.id).unwrap();
+    assert!(h.keychain.names().is_empty());
+    assert!(!h.kept().contains(&access), "{}", h.kept());
+}
+
+#[test]
+fn github_without_a_secret_shows_a_code() {
+    let Some(h) = Hosted::new() else { return };
+    h.with_browser(None);
+    let work = h.profile("work", false);
+    let seen = h.connect_browser(&work, HostKind::Github, "github.com");
+    let SignInEvent::Done { host } = seen.end() else { panic!("{:?}", seen.all()) };
+    assert_eq!(
+        seen.all()[0],
+        SignInEvent::Code { code: "WDJB-MJHT".into(), url: "https://github.com/login/device".into() }
+    );
+    assert!(h.tokens(&host.host.id).is_some());
+}
+
+#[test]
+fn a_gitlab_token_is_renewed_before_use_and_a_refused_renewal_signs_the_host_out() {
+    let Some(h) = Hosted::new() else { return };
+    h.with_browser(None);
+    let work = h.profile("work", false);
+    let seen = h.connect_browser(&work, HostKind::Gitlab, "gitlab.com");
+    let SignInEvent::Done { host } = seen.end() else { panic!("{:?}", seen.all()) };
+    let id = host.host.id.clone();
+    assert_eq!(host.host.credential_user.as_deref(), Some("oauth2"));
+    let first = h.tokens(&id).unwrap();
+    assert!(first.expires_at.is_some() && first.renewable());
+    // It ends in a minute: the next request renews it, and git gets the new one.
+    let ending = |refresh: &str| Tokens {
+        access: monolith_git::credential::Secret::from_typed(first.access.reveal().to_string()),
+        refresh: Some(monolith_git::credential::Secret::from_typed(refresh.to_string())),
+        expires_at: Some(monolith_adapter_claude::session::now().0 / 1000 + 60),
+        scopes: first.scopes.clone(),
+    };
+    let entry = super::keychain::entry_of(&id);
+    h.ids.keychain.write(&entry, &ending("fakerefresh-sam-90").to_secret()).unwrap();
+    let git = h.git();
+    h.ids.api(&git, &id, |_| ()).unwrap();
+    let renewed = h.tokens(&id).unwrap();
+    assert_ne!(renewed.access.reveal(), first.access.reveal());
+    assert_ne!(renewed.refresh.as_ref().unwrap().reveal(), "fakerefresh-sam-90", "rotated");
+    assert!(h.kept().contains(renewed.access.reveal()), "{}", h.kept());
+    // A token that does not end soon is not renewed.
+    h.ids.api(&git, &id, |_| ()).unwrap();
+    assert_eq!(h.tokens(&id).unwrap().access.reveal(), renewed.access.reveal());
+    // The host refuses the renewal: the host is signed out, and "Sign in again" is what is left.
+    h.fixture.route(
+        "/oauth/token",
+        Route::Answer { status: 400, body: r#"{"error":"invalid_grant"}"#.into(), headers: Vec::new() },
+    );
+    h.ids.keychain.write(&entry, &ending("fakerefresh-sam-91").to_secret()).unwrap();
+    let e = h.ids.api(&git, &id, |_| ()).unwrap_err();
+    assert_eq!(e.code.as_deref(), Some("authNeeded"));
+    assert_eq!(h.row(&id).state, HostState::SignedOut);
 }

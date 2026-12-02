@@ -9,16 +9,21 @@
 //! - [`profiles`], [`repos`]: the commands of the Git profiles page and of the commit button.
 //! - [`hosts`], [`signin`], [`keys`]: a profile's hosts and their sign-ins (the Connect
 //!   dialog's flows), its signing, and the SSH keys of this computer.
+//! - [`browser`], [`keychain`]: Monolith's own sign-in in the browser to github.com, gitlab.com
+//!   and bitbucket.org, whose tokens are kept in Monolith's own keychain entries.
 //!
-//! The database is the only store: without it there are no profiles, and git's own answer counts
-//! everywhere. No password and no token is kept, shown or logged here, and nothing here is
-//! reachable from a bridge endpoint or an agent: a repository gets a profile on a click alone.
+//! The database is the only store of profiles: without it there are none, and git's own answer
+//! counts everywhere. No password and no token is kept in it, shown or logged here; the browser
+//! sign-in's tokens are in the OS keychain only. Nothing here is reachable from a bridge endpoint
+//! or an agent: a repository gets a profile on a click alone.
 
 pub mod assign;
+pub mod browser;
 #[cfg(test)]
 mod host_tests;
 pub mod hosts;
 mod import;
+pub(crate) mod keychain;
 pub mod keys;
 pub mod profiles;
 pub mod repos;
@@ -120,12 +125,19 @@ pub struct GitIdentities {
     window: Mutex<Option<isize>>,
     /// Monolith's own prompt for SSH's questions, when it is installed.
     prompt: Mutex<Option<PathBuf>>,
+    /// Where the browser sign-in's tokens are kept.
+    keychain: Arc<dyn keychain::Keychain>,
+    /// What the browser sign-ins of this run share.
+    browser: browser::Browser,
+    /// Git, once it was found: a renewal in the background hands it the new token.
+    git: Mutex<Option<Arc<Git>>>,
 }
 
 /// The app's git and who it acts as; the adapter's chats get what their folder's profile changes.
 pub fn with_git(paths: &Paths, store: &Arc<StoreHandle>, adapter: &ClaudeAdapter) -> (GitState, Arc<GitIdentities>) {
     let git = GitState::default();
     let identities = Arc::new(GitIdentities::new(paths, Arc::clone(store), git.held()));
+    identities.hold_self();
     git.set_identities(Arc::clone(&identities) as Arc<dyn ProcessIdentities>);
     adapter.set_tool_env(Arc::clone(&identities) as Arc<dyn ToolEnv>);
     (git, identities)
@@ -261,6 +273,9 @@ impl GitIdentities {
             flows: signin::Flows::default(),
             window: Mutex::default(),
             prompt: Mutex::default(),
+            keychain: keychain::for_this_build(),
+            browser: browser::Browser::default(),
+            git: Mutex::default(),
         }
     }
 
@@ -333,7 +348,7 @@ impl GitIdentities {
         }
         match host.method {
             monolith_core::SignInMethod::CredentialManager => true,
-            monolith_core::SignInMethod::Token => {
+            monolith_core::SignInMethod::Token | monolith_core::SignInMethod::Browser => {
                 let mut act = act.clone();
                 act.hosts.retain(|h| h.id != host.id);
                 act.hosts.push(host.clone());
@@ -601,6 +616,9 @@ impl GitIdentities {
         act: Option<&ActAs>,
         url: &str,
     ) -> Result<ProcessIdentity, crate::runtime::CommandError> {
+        if let Some(act) = act {
+            self.renew_browser(git, act, monolith_hosts::oauth::RENEW_BEFORE);
+        }
         let user = self.user_config(git)?.with_remote("origin", url);
         let dir = self.paths.git();
         let roots = RepoRoots { top_level: dir.clone(), git_dir: dir.join(".git"), common_dir: dir.join(".git") };
@@ -703,6 +721,12 @@ impl ProcessIdentities for GitIdentities {
             c = open()?;
             who.row = self.row(&path_key(&c.roots.common_dir));
         }
+        // A browser sign-in's token that ends soon is renewed before git reaches the host.
+        if matches!(use_, ProcessUse::Network | ProcessUse::Background)
+            && let Some(act) = who.act.as_ref().filter(|_| acts_as)
+        {
+            self.renew_browser(git, act, monolith_hosts::oauth::RENEW_BEFORE);
+        }
         let acts: Vec<ActAs> = who.act.iter().cloned().collect();
         let resolve = self.resolve(git, &acts);
         let branch = branch_of(&c.roots);
@@ -732,6 +756,8 @@ impl ToolEnv for GitIdentities {
         let row = keys.iter().find_map(|k| self.row(k)).filter(|r| r.state.assigned());
         let Some(id) = row.and_then(|r| r.profile_id) else { return none };
         let Some(act) = self.known().into_iter().find(|a| a.profile.id == id) else { return none };
+        // Its git may push with a browser sign-in a while later.
+        self.renew_for_tools(&act);
         ToolEnvChange {
             set: act
                 .tool_folders()
@@ -749,8 +775,10 @@ impl GitIdentities {
         self.importing.load(Ordering::SeqCst)
     }
 
-    /// Git was found: the first time, the user's own identity becomes the first profile.
+    /// Git was found: it is kept for the browser sign-ins' renewals, and the first time the
+    /// user's own identity becomes the first profile.
     pub fn git_found(self: &Arc<Self>, git: &Arc<Git>) {
+        *lock(&self.git) = Some(Arc::clone(git));
         if self.import_began.swap(true, Ordering::SeqCst) || !self.import_due() {
             return;
         }

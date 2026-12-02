@@ -17,7 +17,7 @@ use monolith_core::{
 use crate::RepoRoots;
 use crate::config::{Config, same_key};
 use crate::hosts::{RemoteHost, helper_chain};
-use crate::tools::{Tools, is_credential_manager, keeps_tokens, quoted, slashed};
+use crate::tools::{Tools, is_credential_manager, keeps_in_keychain, keeps_tokens, quoted, slashed};
 
 /// A profile, as its repositories use it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -86,12 +86,16 @@ impl ActAs {
             Some(SignInMethod::GithubCli | SignInMethod::GitlabCli) => self.tool_helper(host?, tools),
             method => tools.credential_manager_helper().or_else(|| {
                 // A token is where it was put when it was typed; never in a Credential Manager
-                // this computer may not ask (not there, or the real one in a debug build).
-                let keeps = |h: &&&str| keeps_tokens(h) && !is_credential_manager(h, tools);
+                // this computer may not ask (not there, or the real one in a debug build). The
+                // browser sign-in's only in the system's key store.
+                let keeps = |h: &&&str| match method {
+                    Some(SignInMethod::Browser) => keeps_in_keychain(h, tools),
+                    _ => keeps_tokens(h),
+                } && !is_credential_manager(h, tools);
                 let own = config.of_the_user();
                 let chain = helper_chain(&own, &remote.url());
                 method
-                    .filter(|m| *m == SignInMethod::Token)
+                    .filter(|m| matches!(m, SignInMethod::Token | SignInMethod::Browser))
                     .and_then(|_| chain.iter().find(keeps).map(|h| (*h).to_string()))
             }),
         }
@@ -100,7 +104,7 @@ impl ActAs {
     /// What tells git's helpers the account and the kind of a remote's host.
     pub(crate) fn account_keys(&self, remote: &RemoteHost) -> Vec<(String, String)> {
         let Some(host) = remote.sign_in(&self.hosts) else { return Vec::new() };
-        if !matches!(host.method, SignInMethod::CredentialManager | SignInMethod::Token) {
+        if !matches!(host.method, SignInMethod::CredentialManager | SignInMethod::Token | SignInMethod::Browser) {
             return Vec::new();
         }
         let url = remote.url();
@@ -660,6 +664,28 @@ pub(crate) mod tests {
         assert_eq!(helpers(&both), ["credential.https://git.example.com.helper=|store"]);
         let by_address = [("local", "credential.https://git.example.com.helper", "!f() { cat >> mark; }; f")];
         assert_eq!(helpers(&by_address), ["credential.https://git.example.com.helper="]);
+    }
+
+    #[test]
+    fn a_browser_sign_in_is_kept_in_the_key_store_only() {
+        let browser = act(false, vec![host(HostKind::Gitlab, "gitlab.com", SignInMethod::Browser)]);
+        let remote = ["https://gitlab.com/o/r"];
+        let all = |entries: &[(&str, &str, &str)], tools: &Tools| {
+            keys(&browser, &config_of(entries), &Written::default(), &remote, tools)
+        };
+        let helpers = |entries: &[(&str, &str, &str)]| -> Vec<String> {
+            all(entries, &tools(false, false)).into_iter().filter(|k| k.contains(".helper=")).collect()
+        };
+        // A plain file never keeps it: git asks instead.
+        assert_eq!(helpers(&[("global", "credential.helper", "store")]), ["credential.https://gitlab.com.helper="]);
+        let keychain = [("global", "credential.helper", "store"), ("global", "credential.helper", "osxkeychain")];
+        assert_eq!(helpers(&keychain), ["credential.https://gitlab.com.helper=|osxkeychain"]);
+        let named = all(&keychain, &tools(false, false));
+        assert!(named.contains(&"credential.https://gitlab.com.username=sam-user".to_string()), "{named:?}");
+        // Git Credential Manager keeps it in the profile's namespace.
+        let manager = all(&keychain, &tools(true, false));
+        assert!(manager.contains(&"credential.namespace=monolith-work".to_string()), "{manager:?}");
+        assert!(!manager.iter().any(|k| k.contains("osxkeychain")), "{manager:?}");
     }
 
     #[test]

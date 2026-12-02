@@ -215,6 +215,32 @@ pub fn keeps_tokens(helper: &str) -> bool {
     !helper.is_empty() && !helper.contains("auth git-credential")
 }
 
+/// The helpers that keep what they are given in the system's key store, never in a file of
+/// their own: Git Credential Manager, macOS's keychain, Windows' Credential Manager, the Secret
+/// Service. `store` (a plain file) and `cache` (memory that ends) are not among them.
+const KEYCHAIN_HELPERS: [&str; 6] = ["osxkeychain", "wincred", "libsecret", "gnome-keyring", "manager", "manager-core"];
+
+/// A helper value that keeps a token in the system's key store ([`KEYCHAIN_HELPERS`], by its
+/// name or its program's path): where Monolith's own browser sign-in hands its access token.
+pub fn keeps_in_keychain(helper: &str, tools: &Tools) -> bool {
+    let helper = helper.trim();
+    if is_credential_manager(helper, tools) {
+        return true;
+    }
+    // `!<program> ...` runs a program; a bare word is git's own `git-credential-<word>`.
+    let command = helper.strip_prefix('!').unwrap_or(helper).trim_start();
+    let program = match command.chars().next() {
+        Some(q @ ('"' | '\'')) => command[1..].split(q).next().unwrap_or_default(),
+        _ => command.split(' ').next().unwrap_or_default(),
+    };
+    let name = program.rsplit(['/', '\\']).next().unwrap_or_default();
+    let name = name.strip_suffix(".exe").unwrap_or(name);
+    let name = name.strip_prefix("git-credential-").unwrap_or(name);
+    // A word after the program is an option of its own (`store --file`), never the program.
+    let alone = helper.starts_with('!') || !command.trim().contains(' ');
+    alone && KEYCHAIN_HELPERS.contains(&name)
+}
+
 /// `2.40` of `gh version 2.40.1 (2023-12-13)`.
 fn version_in(text: &str) -> Option<String> {
     let numeric = |w: &&str| w.starts_with(|c: char| c.is_ascii_digit()) && w.contains('.');
@@ -381,6 +407,23 @@ mod tests {
             assert!(!is_credential_manager(other, &tools), "{other}");
         }
         assert!(keeps_tokens("wincred") && !keeps_tokens("!'C:/gh.exe' auth git-credential") && !keeps_tokens(""));
+        let none = Tools::default();
+        for helper in [
+            "osxkeychain",
+            "wincred",
+            "manager",
+            "/usr/local/bin/git-credential-osxkeychain",
+            "!'/opt/homebrew/bin/git-credential-osxkeychain'",
+            "!\"C:/Program Files/Git/mingw64/bin/git-credential-wincred.exe\"",
+            "libsecret",
+        ] {
+            assert!(keeps_in_keychain(helper, &none), "{helper}");
+        }
+        for helper in
+            ["store", "store --file ~/.creds", "cache --timeout 900", "", "!f() { echo; }; f", "osxkeychain-x"]
+        {
+            assert!(!keeps_in_keychain(helper, &none), "{helper}");
+        }
         assert_eq!(quoted("C:/a b").as_deref(), Some("'C:/a b'"));
         assert_eq!(quoted("C:/o'hara"), None);
         let manager = Tools { credential_manager: Some("x/git-credential-manager.exe".into()), ..Tools::default() };

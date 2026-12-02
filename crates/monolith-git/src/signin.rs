@@ -231,7 +231,7 @@ impl Target<'_> {
         let name = self.name();
         self.act.hosts.iter().any(|h| {
             h.id != self.host.id
-                && matches!(h.method, SignInMethod::CredentialManager | SignInMethod::Token)
+                && matches!(h.method, SignInMethod::CredentialManager | SignInMethod::Token | SignInMethod::Browser)
                 && h.address.split('/').next().is_some_and(|n| n.eq_ignore_ascii_case(name))
         })
     }
@@ -287,6 +287,9 @@ pub fn sign_in(t: &Target<'_>, start: Start, io: &dyn FlowIo, verify: &dyn Verif
         (SignInMethod::GithubCli, _) => cli(t, CliKind::Github, start, io),
         (SignInMethod::GitlabCli, _) => cli(t, CliKind::Gitlab, start, io),
         (SignInMethod::SshKey, _) => ssh(t, start, io),
+        // Monolith's own sign-in runs in the app, which keeps its tokens; [`hand_token`] gives
+        // git the access token.
+        (SignInMethod::Browser, _) => Err(FlowError::new("methodUnavailable", "")),
     };
     if io.cancel().is_cancelled() {
         return Err(FlowError::cancelled());
@@ -295,7 +298,7 @@ pub fn sign_in(t: &Target<'_>, start: Start, io: &dyn FlowIo, verify: &dyn Verif
 }
 
 /// What the host said of the account, kept on the host.
-fn apply_found(host: &mut GitHost, found: &HostUser) {
+pub fn apply_found(host: &mut GitHost, found: &HostUser) {
     // A look that tells no picture (a command line's) keeps the one of the same account.
     let same = host.username.as_deref().is_some_and(|u| u.eq_ignore_ascii_case(&found.login));
     host.avatar = found.avatar.clone().or_else(|| if same { host.avatar.take() } else { None });
@@ -317,7 +320,7 @@ fn apply_found(host: &mut GitHost, found: &HostUser) {
 }
 
 /// What the host said, kept.
-fn signed_in(t: &Target<'_>, found: &HostUser, credential_user: Option<String>) -> SignedIn {
+pub fn signed_in(t: &Target<'_>, found: &HostUser, credential_user: Option<String>) -> SignedIn {
     let mut host = t.host.clone();
     host.credential_user = credential_user;
     host.username = None;
@@ -328,7 +331,7 @@ fn signed_in(t: &Target<'_>, found: &HostUser, credential_user: Option<String>) 
 
 /// "Sign in again" signed another account in than the host had: `(expected, actual)`. A host
 /// whose account had no name yet has nothing to compare with.
-fn other_account(before: &GitHost, found: &HostUser) -> Option<(String, String)> {
+pub fn other_account(before: &GitHost, found: &HostUser) -> Option<(String, String)> {
     let expected = before.username.clone().filter(|u| !u.is_empty())?;
     if !found.login.is_empty() {
         return (!expected.eq_ignore_ascii_case(&found.login)).then(|| (expected, found.login.clone()));
@@ -341,7 +344,7 @@ fn other_account(before: &GitHost, found: &HostUser) -> Option<(String, String)>
 }
 
 /// Asks whether another account than before is the one to keep.
-fn take_other(io: &dyn FlowIo, expected: String, actual: String) -> Result<(), FlowError> {
+pub fn take_other(io: &dyn FlowIo, expected: String, actual: String) -> Result<(), FlowError> {
     io.event(FlowEvent::OtherAccount { expected, actual });
     match io.answer() {
         Some(FlowAnswer::UseActual) => Ok(()),
@@ -432,7 +435,7 @@ fn github_manager(t: &Target<'_>, start: Start, io: &dyn FlowIo, verify: &dyn Ve
 }
 
 /// The user did not cancel: what comes next may be kept.
-fn go_on(io: &dyn FlowIo) -> Result<(), FlowError> {
+pub fn go_on(io: &dyn FlowIo) -> Result<(), FlowError> {
     if io.cancel().is_cancelled() { Err(FlowError::cancelled()) } else { Ok(()) }
 }
 
@@ -593,11 +596,28 @@ fn token(t: &Target<'_>, start: Start, io: &dyn FlowIo, verify: &dyn Verifier) -
     if api_token {
         host.account_email.clone_from(&typed_user);
     }
-    let act = t.with(&host);
-    let identity = chain(t.user, &act, &host, t.tools, false);
-    let ask = CredentialAsk::for_host(&host);
     let credential = Credential { username, password: token };
     go_on(io)?;
+    hand_token(t, &host, &credential, Some(io))?;
+    let target = Target { host: &host, ..clone_target(t) };
+    let mut done = signed_in(&target, &found, Some(credential.username.clone()));
+    done.host.machine_sign_in = host.machine_sign_in;
+    Ok(done)
+}
+
+/// Hands a token to git's helpers through `host`'s pinned chain (its `credential_user` is the
+/// name it is kept under), and reads it back without a question to prove that one keeps it. What
+/// the helpers kept before under the same name comes back when the new one does not hold, or
+/// (with `io`) when the user cancelled meanwhile. A renewed token is handed over the same way.
+pub fn hand_token(
+    t: &Target<'_>,
+    host: &GitHost,
+    credential: &Credential,
+    io: Option<&dyn FlowIo>,
+) -> Result<(), FlowError> {
+    let act = t.with(host);
+    let identity = chain(t.user, &act, host, t.tools, false);
+    let ask = CredentialAsk::for_host(host);
     // Kept under the same name before: put back if this one does not hold.
     let before = t.git.credential_fill(t.cwd, &ask, &identity).ok().flatten();
     let undo = || {
@@ -610,22 +630,19 @@ fn token(t: &Target<'_>, start: Start, io: &dyn FlowIo, verify: &dyn Verifier) -
             tracing::warn!(code = e.code(), "the sign-in before could not be kept again");
         }
     };
-    t.git.credential_approve(t.cwd, &ask, &credential, &identity).map_err(|e| FlowError::of("noHelper", &e))?;
+    t.git.credential_approve(t.cwd, &ask, credential, &identity).map_err(|e| FlowError::of("noHelper", &e))?;
     let result = (|| {
         let kept = t.git.credential_fill(t.cwd, &ask, &identity).map_err(|e| FlowError::of("noHelper", &e))?;
         if kept.is_none_or(|k| k.password.reveal() != credential.password.reveal()) {
             return Err(FlowError::new("noHelper", ""));
         }
-        go_on(io)
+        io.map_or(Ok(()), go_on)
     })();
     if let Err(e) = result {
         undo();
         return Err(e);
     }
-    let target = Target { host: &host, ..clone_target(t) };
-    let mut done = signed_in(&target, &found, Some(credential.username.clone()));
-    done.host.machine_sign_in = host.machine_sign_in;
-    Ok(done)
+    Ok(())
 }
 
 /// The GitHub or GitLab command line, in the profile's own folder (the user's own for a sign-in
@@ -887,7 +904,7 @@ pub fn sign_out(t: &Target<'_>) -> Result<SignedOut, FlowError> {
             }
             Ok(SignedOut::Done)
         }
-        SignInMethod::CredentialManager | SignInMethod::Token => {
+        SignInMethod::CredentialManager | SignInMethod::Token | SignInMethod::Browser => {
             let identity = chain(t.user, t.act, t.host, t.tools, false);
             t.git.credential_reject(t.cwd, &CredentialAsk::to_forget(t.host), &identity).map_err(fail)?;
             t.forget_renewal();
@@ -933,7 +950,7 @@ pub fn same_place(a: &GitHost, b: &GitHost) -> bool {
     match (a.method, b.method) {
         (M::SshKey, M::SshKey) | (M::GitlabCli, M::GitlabCli) => true,
         (M::GithubCli, M::GithubCli) => same_user,
-        (M::CredentialManager | M::Token, M::CredentialManager | M::Token) => {
+        (M::CredentialManager | M::Token | M::Browser, M::CredentialManager | M::Token | M::Browser) => {
             CredentialAsk::to_forget(a).host == CredentialAsk::to_forget(b).host && same_user
         }
         _ => false,
@@ -962,7 +979,7 @@ pub struct Checked {
 pub fn check(t: &Target<'_>, verify: &dyn Verifier) -> Checked {
     let mut host = t.host.clone();
     let state = match t.host.method {
-        SignInMethod::CredentialManager | SignInMethod::Token => match t.kept(t.host) {
+        SignInMethod::CredentialManager | SignInMethod::Token | SignInMethod::Browser => match t.kept(t.host) {
             Ok(Some(credential)) => {
                 let mut answer = verify.verify(t.host, kept_auth(t.host, &credential));
                 if matches!(&answer, Err(code) if code == "unauthorized")

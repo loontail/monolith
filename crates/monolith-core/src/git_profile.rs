@@ -125,6 +125,10 @@ pub enum SignInMethod {
     GitlabCli,
     SshKey,
     Token,
+    /// Monolith's own sign-in in the browser (github.com, gitlab.com and bitbucket.org): its
+    /// tokens in the OS keychain under Monolith's own entries, the access token handed to git's
+    /// helpers as a typed token is.
+    Browser,
 }
 
 /// What a sign-in may do besides git.

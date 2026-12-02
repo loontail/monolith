@@ -260,7 +260,7 @@ impl GitIdentities {
         }
         let options = self.host_options(Some(git), profile, request.kind, &checked.address)?;
         if !options.methods.contains(&request.method) {
-            return Err(self.method_refused(git, &act, request.method, &checked.address));
+            return Err(self.method_refused(git, &act, request.kind, request.method, &checked.address));
         }
         let key = match (&request.ssh_key_id, request.method) {
             (Some(id), SignInMethod::SshKey) => Some(self.key_file(git, id)?),
@@ -297,12 +297,18 @@ impl GitIdentities {
         &self,
         git: &monolith_git::Git,
         act: &ActAs,
+        kind: HostKind,
         method: SignInMethod,
         address: &str,
     ) -> CommandError {
         let code = match method {
             SignInMethod::CredentialManager => "noCredentialManager",
             SignInMethod::GitlabCli if self.glab_taken(git, act, address) => "glabTaken",
+            SignInMethod::Browser
+                if self.browser_taken(act, kind, address, self.tools(git).credential_manager.is_some()) =>
+            {
+                "browserTaken"
+            }
             _ => "methodUnavailable",
         };
         refused(code, "this way to sign in is not on this computer")
@@ -331,7 +337,7 @@ impl GitIdentities {
         if let Some(method) = request.method.filter(|m| *m != before.method) {
             let options = self.host_options(Some(git), &act.profile.id, before.kind, &before.address)?;
             if !options.methods.contains(&method) {
-                return Err(self.method_refused(git, &act, method, &before.address));
+                return Err(self.method_refused(git, &act, before.kind, method, &before.address));
             }
             host = switched(&act, &before, method);
         }
@@ -443,7 +449,11 @@ impl GitIdentities {
         let again = plan.before.is_some();
         tracing::info!(profile = %plan.profile, kind = ?plan.host.kind, method = ?plan.host.method, again, "a Git host signs in");
         let db = self.store.database().map_err(|e| fail(e.into()))?;
-        let signed = match signin::sign_in(&t, plan.start, dialog, &Hosts(Arc::clone(&client))) {
+        let signing = match plan.host.method {
+            SignInMethod::Browser => self.browser_sign_in(&t, plan.start, dialog, &client),
+            _ => signin::sign_in(&t, plan.start, dialog, &Hosts(Arc::clone(&client))),
+        };
+        let signed = match signing {
             Ok(SignedIn { host }) => host,
             Err(e) => {
                 // What was kept may have changed on the way: the next look at the row is due.
@@ -460,7 +470,13 @@ impl GitIdentities {
             None => db.upsert_git_host(&signed).map(|()| Some(signed.clone())),
             Some(old) => db.update_git_host(&old.id, |row| take_sign_in(row, &signed)),
         };
-        let kept = kept.map_err(|e| fail(e.into()))?;
+        let kept = kept.map_err(|e| {
+            // A row that was not kept has no keychain entry either.
+            if plan.before.is_none() {
+                self.forget_browser(&signed);
+            }
+            fail(e.into())
+        })?;
         let Some(kept) = kept else {
             // Disconnected meanwhile: what signed in goes again.
             if signed.own_sign_in()
@@ -470,6 +486,12 @@ impl GitIdentities {
             }
             return Err(signin::FlowError::new("cancelled", ""));
         };
+        // A browser sign-in that another way replaced leaves no keychain entry.
+        if let Some(old) = plan.before.as_ref().filter(|old| old.method == SignInMethod::Browser)
+            && kept.method != SignInMethod::Browser
+        {
+            self.forget_browser(old);
+        }
         // The sign-in before, kept elsewhere, ends: nothing would end it later.
         if let Some(old) = plan.before.as_ref().filter(|old| old.own_sign_in() && !signin::same_place(old, &kept)) {
             match self.sign_out_host(&git, &before, old) {
