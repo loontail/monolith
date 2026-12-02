@@ -259,6 +259,25 @@ export const scenes = {
     await ran.locator('[data-step-row]').hover();
     await pause(page, 300);
   }),
+  // What was planned: the tools loaded by name, each task by its subject, what happened to it.
+  'chat-planned': checked('chat-planned', 'demo,rows-named,open:m1', async (page) => {
+    await pause(page, 1500);
+    await scrollChat(page, 1);
+    await page.locator(`${LOG} [data-work-line]`).last().click();
+    await pause(page, 300);
+    const said = async (kind) =>
+      page.locator(`${LOG} [data-step="${kind}"] [data-step-row]`).evaluateAll((rows) =>
+        rows.map((r) => (r.querySelector('[id$="-words"]')?.textContent ?? '').replace(/\s+/gu, ' ').trim()),
+      );
+    same('the tools it loaded', (await said('search')).at(-1), 'Loaded tools TaskCreate, TaskUpdate');
+    same('the checklist', (await said('checklist')).slice(-2), [
+      'Planned Fix the unchecked IPC result',
+      'Completed Fix the unchecked IPC result',
+    ]);
+    await page.locator(`${LOG} [data-step="search"]`).last().evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await page.mouse.move(0, 0);
+    await pause(page, 300);
+  }),
   // A thought on the line says its time and the CLI's estimate under it.
   'chat-worklog-thought': mock('ref,worklog,open:done', async (page) => {
     await pause(page, 900);

@@ -60,6 +60,8 @@ export function stepIcon(step: Step): Component {
     case 'call':
       // Stopping a background task runs no command of its own.
       if (step.item.toolKind === 'bash' && step.item.name === 'TaskStop') return Stop;
+      // Loading tools searches no files.
+      if (step.item.name === 'ToolSearch') return Wrench;
       return BY_KIND[step.item.toolKind] ?? Wrench;
   }
 }

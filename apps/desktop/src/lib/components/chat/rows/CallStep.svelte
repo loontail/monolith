@@ -90,23 +90,17 @@
   let card = $derived(call ? sessions.cardForTool(call.key) : undefined);
   let mark = $derived(stepMark(step, card));
   let answer = $derived(stepAnswer(card));
-  let words = $derived.by(() => {
-    const said = stepWords(step, t, cwd);
-    // A checklist says how far it is: "Planned 2 of 4 done".
-    const body = kind === 'plan' ? bodyOf(step, false) : null;
-    if (body?.kind !== 'todo') return said;
-    const done = body.todos.filter((todo) => todo.status === 'completed').length;
-    return { ...said, target: t('work.planDone', { done, count: body.todos.length }) };
-  });
+  // A task by its subject, as the chat's TaskCreate named it.
+  let words = $derived(stepWords(step, t, cwd, (id) => session?.timeline.taskSubject(id) ?? null));
   let Icon = $derived(stepIcon(step));
   let red = $derived(mark === 'failed' || mark === 'denied');
 
-  /** Words, not code: an agent's task, a message, a host, how far a checklist is. */
+  /** Words, not code: an agent's task, a message, a host, what was planned. */
   let prose = $derived(
     step.kind === 'agent' ||
       step.kind === 'page' ||
       kind === 'plan' ||
-      (call !== null && ['message', 'schedule', 'notify', 'workflow'].includes(call.toolKind)),
+      (call !== null && ['message', 'schedule', 'notify', 'workflow', 'checklist'].includes(call.toolKind)),
   );
 
   // The server or the kind of agent it went to, and where that comes from (for the tooltip).

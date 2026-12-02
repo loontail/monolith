@@ -57,6 +57,8 @@ export function bodyKind(step: Step): BodyKind {
         case 'bash':
           return item.name === 'TaskStop' ? 'tool' : 'terminal';
         case 'search':
+          // ToolSearch loads tools: what it returned is no list of files.
+          if (item.name === 'ToolSearch') return 'tool';
           return item.name === 'Glob' || item.name === 'LS' ? 'files' : 'search';
         case 'web':
           return 'web';
