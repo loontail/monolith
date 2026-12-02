@@ -34,6 +34,7 @@ import { GLYPH_ICONS, glyphIcon, glyphNudge, glyphWeight } from './glyphs';
 import * as icons from './icons';
 import { fileIcons } from './icons/files/load.svelte';
 import { letterWidth } from './letters';
+import { TURN_MS, turnPhase } from './Spinner.svelte';
 
 const PROJECT_COLOR = '#4a7193';
 
@@ -87,6 +88,23 @@ describe('a state mark', () => {
     expect(show(StateMark, { state: 'working' })).toContain('spinner');
     expect(show(StateMark, { state: 'needsYou' })).not.toContain('spinner');
     expect(tag(show(Spinner, { size: 9 }))['aria-hidden']).toBe('true');
+  });
+
+  it('turns in step with the clock: one drawn anew goes on where the others are, not from the top', () => {
+    expect(turnPhase(0)).toBe(0);
+    expect(turnPhase(TURN_MS * 3 + 250.4)).toBe(250);
+    expect(turnPhase(null)).toBe(0);
+    vi.spyOn(performance, 'now').mockReturnValue(TURN_MS * 7 + 480);
+    try {
+      expect(tag(show(Spinner, {})).style).toContain('animation-delay: -480ms');
+      const ring = show(AvatarRing, {
+        state: 'working',
+        children: createRawSnippet(() => ({ render: () => '<b>P</b>' })),
+      });
+      expect(/<svg class="halo[^"]*"[^>]*style="([^"]*)"/.exec(ring)?.[1]).toContain('animation-delay: -480ms');
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });
 
