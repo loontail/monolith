@@ -307,7 +307,7 @@
   /** The lanes scroll sideways so that a row's node is in their column. */
   function seeLane(row: number) {
     const cell = cellAt(row);
-    if (cell) graphX = laneInView(cell.lane, graphX, columns.width('graph'));
+    if (cell) graphX = laneInView(cell.lane, graphX, columns.width('graph'), lanes);
   }
 
   // A name of the refs, or a commit from elsewhere: the graph goes there.

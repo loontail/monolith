@@ -109,7 +109,7 @@
   /** The lanes scroll sideways so that a row's node is in their column. */
   const seeLane = (i: number) => {
     const cell = cells[i];
-    if (cell) graphX = laneInView(cell.lane, graphX, columns.width('graph'));
+    if (cell) graphX = laneInView(cell.lane, graphX, columns.width('graph'), width);
   };
   const pick = (i: number) => {
     const row = rows[i];

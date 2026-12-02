@@ -82,13 +82,15 @@ export function nodeAt(
 }
 
 /**
- * How far lanes scrolled by `x` in a column `width` wide go so that a node in `lane` is in it, clear
- * of an edge the lanes would still go on past; at the first or last lane the edge is the lanes' own.
+ * How far lanes `total` px wide, scrolled by `x` in a column `width` wide, go so that a node in
+ * `lane` is in it, clear of an edge the lanes would still go on past; near the first or the last
+ * lane the edge is the lanes' own.
  */
-export function laneInView(lane: number, x: number, width: number): number {
+export function laneInView(lane: number, x: number, width: number, total = Infinity): number {
   const at = nodeX(lane);
-  if (at - EDGE < x) return Math.max(0, at - EDGE);
-  if (at + EDGE > x + width) return Math.max(0, at + EDGE - width);
+  const most = Math.max(0, total - width);
+  if (at - EDGE < x) return Math.min(most, Math.max(0, at - EDGE));
+  if (at + EDGE > x + width) return Math.min(most, Math.max(0, at + EDGE - width));
   return x;
 }
 

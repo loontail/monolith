@@ -621,6 +621,9 @@ describe('the paths of a row (5.4)', () => {
     expect(laneInView(3, 0, 100)).toBe(nodeX(3) + EDGE - 100);
     expect(laneInView(10, 300, 100)).toBe(nodeX(10) - EDGE);
     expect(laneInView(10, 180, 100)).toBe(180);
+    // Never past the lanes' own end, nor into a column they fit.
+    expect(laneInView(10, 0, 100, lanesWidth(11))).toBe(lanesWidth(11) - 100);
+    expect(laneInView(2, 0, 76, lanesWidth(3))).toBe(0);
   });
 
   it('pins a node cut out of its column at the edge the lanes go on past, moving with its lane till there', () => {
