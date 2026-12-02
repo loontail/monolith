@@ -12,7 +12,7 @@
   import type { LocalRef, Tip as RefTip, WorktreeRef } from '$lib/git/api';
   import { avatars } from '$lib/git/avatars.svelte';
   import type { CellRow, Piece } from '$lib/git/graph/layout';
-  import type { GraphNode } from '$lib/git/graph/paths';
+  import { laneColor, type GraphNode } from '$lib/git/graph/paths';
   import type { GraphCommit } from '$lib/git/graph/store.svelte';
   import { minute } from '$lib/git/minute.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -123,7 +123,17 @@
   data-git-stash-row={commit?.stash ? '' : undefined}
   data-measure="git-row"
 >
-  <GraphRefs {tips} {remotes} {locals} {worktrees} room={refsWidth} onrow={onclick} {onpill} {onopen} />
+  <GraphRefs
+    {tips}
+    {remotes}
+    {locals}
+    {worktrees}
+    room={refsWidth}
+    onrow={onclick}
+    {onpill}
+    {onopen}
+    color={laneColor(cells.hue)}
+  />
   <span class="relative h-full shrink-0" style:width="var(--col-graph)" data-git-graph-cell>
     <GraphCell
       pieces={cells.pieces}
@@ -136,6 +146,7 @@
       {selected}
       {faint}
       {faintPieces}
+      named={tips.length > 0}
     />
   </span>
   {#if commit}

@@ -570,6 +570,30 @@ describe('a pill of several names', () => {
     expect(all('[data-git-refs-all]')).toHaveLength(0);
   });
 
+  it("has a line of its commit's colour from the names to the node, under the lanes", async () => {
+    const at = 'c'.repeat(40);
+    const props = (tips: Tip[]) => ({
+      id: 'r',
+      commit: { id: at, parents: [], author: { name: 'Sam', email: 's@x.example' }, at: 0, subject: 's' },
+      cells: { lane: 2, hue: 3, pieces: [{ kind: 'through', from: 0, to: 0, hue: 0 }] },
+      lanes: 3,
+      tips,
+      selected: false,
+      onclick: () => {},
+    });
+    show(GraphRow, props([{ oid: at, kind: 'local', name: 'side', full: 'refs/heads/side' }]));
+    const [names, lanes] = all('[data-git-ref-link]');
+    expect(names?.closest('[data-git-refs-cell]')).not.toBeNull();
+    expect(names?.style.backgroundColor).toBe('var(--lane-3)');
+    // From the column's edge to the third lane's node, before the lanes are drawn over it.
+    expect([lanes?.getAttribute('d'), lanes?.style.stroke]).toEqual(['M0 15.5H60', 'var(--lane-3)']);
+    expect($('[data-git-lanes] path')).toBe(lanes);
+    // A commit without names has none.
+    await cleanup();
+    show(GraphRow, props([]));
+    expect(all('[data-git-ref-link]')).toHaveLength(0);
+  });
+
   /** The pointer comes over the row's pill. */
   async function point() {
     $('[data-git-row] [data-ref]').parentElement?.dispatchEvent(new PointerEvent('pointerenter'));

@@ -7,7 +7,8 @@
   // chats are not all beside it shows them whole over the lanes, each pill as in the row (a pair is
   // one) with its chats, without moving a thing. On a pill a click goes to its name among the
   // refs, a double click checks a branch out or goes to its worktree (`onopen`), a right click opens
-  // its menu (the graph reads `data-git-ref`).
+  // its menu (the graph reads `data-git-ref`). A thin line of the commit's colour runs from the
+  // names to the Graph column, where GraphCell takes it on to the node.
   import { RefPill } from '$lib/components/ui';
   import type { LocalRef, Tip, WorktreeRef } from '$lib/git/api';
   import { chatsIn, refLabels, rowNames, worktreeOfTip } from '$lib/git/refs';
@@ -39,6 +40,8 @@
     onpill?: (tip: Tip) => void;
     /** A pill was double-clicked. */
     onopen?: (tip: Tip) => void;
+    /** The colour of the commit's line: a line of it runs on from the pill to the node (GraphCell). */
+    color?: string;
   }
 
   let {
@@ -50,6 +53,7 @@
     onrow,
     onpill,
     onopen,
+    color,
   }: Props = $props();
   const t = i18n.t;
 
@@ -147,6 +151,9 @@
       {#if fit.avatars > 0}<WorktreeChats {chats} most={fit.avatars} counted={fit.counted} />{/if}
     {/if}
   </span>
+  {#if first && color}
+    <span class="link" style:background-color={color} aria-hidden="true" data-git-ref-link></span>
+  {/if}
   {#if whole}
     <span
       class="absolute z-sticky flex flex-col gap-1 overflow-y-auto rounded-md border border-line surface-card shadow-pop"
@@ -179,6 +186,16 @@
 </span>
 
 <style>
+  /* From the pill (the cell's 8 px padding) to the Graph column, on the pixel row above the middle,
+     where the lanes' part of it runs (LINK_Y). */
+  .link {
+    position: absolute;
+    top: 15px;
+    right: 0;
+    width: 8px;
+    height: 1px;
+    pointer-events: none;
+  }
   .more {
     display: inline-flex;
     height: 20px;
