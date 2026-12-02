@@ -1,8 +1,8 @@
 <script lang="ts">
   // The lanes of one row of the graph and what stands on its lane: a commit's
   // author in a ring of its line's colour, as their picture from the connected host or else the
-  // picture their address makes (`IdentityPicture`; the user's own profile's, in its colour, for any
-  // address of it), a merge as a hollow ring of its line's colour, a stash as a box, the uncommitted
+  // picture their address makes (`IdentityPicture`, in a hue of it; the user's own profile's, in its
+  // colour, for any address of it), a merge as a hollow ring of its line's colour, a stash as a box, the uncommitted
   // changes as a dashed ring. The marks stand on the lines with no gap, so a line between two commits
   // is seen whole; the selected row's mark has a ring of the text's colour, parted from it by the row's
   // ground. Lanes wider than the column move with the column's scroll (`--graph-x`). A faint row's mark
@@ -15,7 +15,7 @@
   import { gitProfiles } from '$lib/git-profiles';
   import type { Piece } from '$lib/git/graph/layout';
   import { laneColor, lanesWidth, nodeX, ROW, rowStrokes, type GraphNode } from '$lib/git/graph/paths';
-  import { identityColor, ringColor } from '$lib/identity';
+  import { identityColor } from '$lib/identity';
 
   /** An author's mark with its 2 px ring of its line's colour, px. */
   const AUTHOR = 20;
@@ -78,7 +78,7 @@
     const profile = gitProfiles.ofEmail(node.email);
     return {
       picture: profile?.authorEmail ?? (node.email || node.name),
-      color: profile ? identityColor(profile.color) : ringColor(node.email || node.name),
+      color: profile ? identityColor(profile.color) : null,
       who: [node.name, node.email].filter(Boolean).map(visibleText).join(', '),
       face: node.face && node.face !== broken ? node.face : null,
     };

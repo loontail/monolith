@@ -241,8 +241,8 @@
 
 /* A Git profile or an author: a ring of a diagonal of its colour around a tint of it, the initials
    in a shade of it; the ring is 2 px, or what the mark's style gives (`--rim-width`: thinner in small
-   rings). `identityMark` gives the ring's ends, and each theme's tint and shade. A picture inside
-   covers the tint. */
+   rings). `identityMark` gives a profile's ring's ends, and each theme's tint and shade;
+   `identityPicture` an author's ends. A picture inside covers the tint. */
 @utility identity-ring {
   /* Where the mark's style gives none: neutral, a 2 px ring. */
   --rim-width: 2px;

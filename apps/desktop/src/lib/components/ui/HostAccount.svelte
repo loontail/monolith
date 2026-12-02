@@ -2,7 +2,7 @@
   // An account on a Git host: its picture, else its first letter on the pastel tile of a colour its
   // name picks, as an AI account's, with the host's mark at its corner. An organization or a group is
   // a rounded square, without a mark. The picture comes from the core as a `data:` address only.
-  import { AUTHOR_RINGS, identityMark } from '$lib/identity';
+  import { HOST_ACCOUNT_COLORS, identityMark } from '$lib/identity';
   import { cn } from '$lib/utils';
   import HostLogo from './HostLogo.svelte';
   import { named } from './tip';
@@ -23,7 +23,7 @@
   function colourOf(text: string): string {
     let hash = 0;
     for (const c of text.toLowerCase()) hash = (hash * 31 + (c.codePointAt(0) ?? 0)) >>> 0;
-    return AUTHOR_RINGS[hash % AUTHOR_RINGS.length] ?? '';
+    return HOST_ACCOUNT_COLORS[hash % HOST_ACCOUNT_COLORS.length] ?? '';
   }
 
   let shown = $derived(picture !== null && picture.startsWith('data:image/') ? picture : null);

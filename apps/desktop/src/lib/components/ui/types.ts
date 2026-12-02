@@ -573,6 +573,11 @@ export interface ProfileRingProps extends Root {
   picture?: string | null;
   /** A `data:` address of an account's picture it holds instead (a Git profile's integration). */
   photo?: string | null;
+  /**
+   * An author who is none of the user's profiles, by e-mail (or name): the ring and the made picture
+   * take the hue their address has; `color` and `picture` stand aside.
+   */
+  author?: string | null;
   size?: 16 | 18 | 20 | 22 | 24 | 28 | 44;
   label?: string;
 }

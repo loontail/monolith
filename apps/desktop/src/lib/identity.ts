@@ -77,8 +77,8 @@ export const RING_COLORS: readonly string[] = [
   '#6b7230', // olive
 ];
 
-/** Authors who are none of the user's profiles, by hash of their e-mail. */
-export const AUTHOR_RINGS: readonly string[] = [
+/** Accounts on a Git host without a picture, by hash of their name (`HostAccount`). */
+export const HOST_ACCOUNT_COLORS: readonly string[] = [
   '#b4552d',
   '#2f7d6b',
   '#6b7230',
@@ -248,7 +248,7 @@ export interface IdentityMark {
   readonly sign: string;
   /** The tile's edge in Fog, drawn faint: it parts a pastel from a light ground. */
   readonly edge: string;
-  /** A Git profile's or an author's ring, from the top left to the bottom right. */
+  /** A Git profile's ring, from the top left to the bottom right. */
   readonly ring: readonly [string, string];
   /** Inside the ring, by theme: a tint of the colour, and the initials in a shade of it. */
   readonly inside: Readonly<Record<Theme, { readonly ground: string; readonly ink: string }>>;
@@ -341,7 +341,7 @@ export function identityMark(color: string): IdentityMark {
   return mark;
 }
 
-/** A stable number from a text (FNV-1a): the same author always gets the same ring. */
+/** A stable number from a text (FNV-1a): the same author always gets the same picture. */
 function hash(text: string): number {
   let h = 0x811c9dc5;
   for (const ch of text) {
@@ -351,57 +351,37 @@ function hash(text: string): number {
   return h >>> 0;
 }
 
-/** An author's ring: by e-mail, case aside (or by name, where Git gave no address). */
-export function ringColor(email: string): string {
-  return AUTHOR_RINGS[hash(email.trim().toLowerCase()) % AUTHOR_RINGS.length] as string;
-}
-
 // ---- A picture made from an e-mail ----
+
+/**
+ * The hues of authors who are none of the user's profiles, by hash of their e-mail: twelve about 30°
+ * apart in OKLCH, so a pastel of each is told from its neighbours.
+ */
+export const AUTHOR_HUES: readonly number[] = [20, 55, 90, 125, 150, 175, 200, 228, 255, 285, 315, 345];
 
 /** The side of the square a made picture is drawn in, units. */
 export const PICTURE_BOX = 80;
 
-/** A shape of a made picture, in a square of `PICTURE_BOX` units; every colour #rrggbb. */
-export type PictureShape =
-  | {
-      readonly kind: 'square';
-      /** Its middle. */
-      readonly cx: number;
-      readonly cy: number;
-      readonly side: number;
-      /** Turned about its middle, degrees. */
-      readonly angle: number;
-      readonly fill: string;
-    }
-  | {
-      readonly kind: 'circle';
-      readonly cx: number;
-      readonly cy: number;
-      readonly r: number;
-      readonly fill: string;
-    }
-  | {
-      readonly kind: 'bar';
-      /** Its top edge, before it is turned about the square's middle. */
-      readonly y: number;
-      readonly height: number;
-      readonly angle: number;
-      readonly fill: string;
-    };
+/** A made picture's grid: cells a side, and the margin around them, units. */
+const GRID = 5;
+const MARGIN = 8;
+const CELL = (PICTURE_BOX - 2 * MARGIN) / GRID;
 
-/** A picture made from an e-mail: a ground and three shapes over it, the last on top. */
+/**
+ * A picture made from an e-mail: a 5 × 5 grid of cells, mirrored about its middle column, in one
+ * pastel on a near white of its hue.
+ */
 export interface IdentityPicture {
   readonly ground: string;
-  readonly shapes: readonly PictureShape[];
+  /** The cells' colour. */
+  readonly ink: string;
+  /** The cells drawn, as [column, row] from the top left, row by row. */
+  readonly cells: readonly (readonly [number, number])[];
+  /** The cells as one path of squares in a square of `PICTURE_BOX` units. */
+  readonly path: string;
+  /** An author's ring around it, from the top left to the bottom right: lighter 30° on, the hue. */
+  readonly ring: readonly [string, string];
 }
-
-/** The hues of the states (amber, green, red): no tone of a picture goes near them. */
-const STATE_HUES = (['attention-fill', 'ok-fill', 'error-fill'] as const).map(
-  (token) => toOklch(parseHex(TOKENS.dark[token]) ?? BLACK)[2],
-);
-
-/** Degrees between two hues. */
-const hueGap = (a: number, b: number): number => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
 
 /** A stream of numbers in [0, 1) from a seed (mulberry32): the same seed, the same stream. */
 function stream(seed: number): () => number {
@@ -415,155 +395,73 @@ function stream(seed: number): () => number {
   };
 }
 
-/**
- * The tones of a picture of a colour, in OKLCH: its deep shade, the colour, a lighter neighbour 28°
- * along, a pale one 20° back, and a far neighbour 50° along, or 35° or 20° where that keeps it off
- * the states' hues (the way `way` first, then the other).
- */
-function pictureTones(rgb: Rgb, way: 1 | -1): { deep: Rgb; main: Rgb; lifted: Rgb; pale: Rgb; far: Rgb } {
-  const [lightness, chroma, hue] = toOklch(rgb);
-  const offStates = (turn: number) => Math.min(...STATE_HUES.map((state) => hueGap(hue + turn, state)));
-  const turns = [50, 35, 20].flatMap((turn) => [turn * way, -turn * way]);
-  const farTurn =
-    turns.find((turn) => offStates(turn) >= 18) ??
-    turns.reduce((best, turn) => (offStates(turn) > offStates(best) ? turn : best));
-  const along = Math.sign(farTurn);
-  return {
-    deep: fromOklch(lightness - 0.13, chroma * 0.95, hue - 8 * along),
-    main: rgb,
-    lifted: fromOklch(Math.min(0.8, lightness + 0.13), chroma * 0.9, hue + 28 * along),
-    pale: fromOklch(Math.min(0.9, lightness + 0.3), chroma * 0.5, hue - 20 * along),
-    far: fromOklch(lightness + 0.03, chroma, hue + farTurn),
-  };
-}
-
 const round = (n: number) => Math.round(n * 10) / 10;
 
-/** Whether a point of the square is in a shape. */
-function holds(shape: PictureShape, x: number, y: number): boolean {
-  const turned = (cx: number, cy: number, angle: number): [number, number] => {
-    const a = (-angle * Math.PI) / 180;
-    const dx = x - cx;
-    const dy = y - cy;
-    return [dx * Math.cos(a) - dy * Math.sin(a), dx * Math.sin(a) + dy * Math.cos(a)];
-  };
-  if (shape.kind === 'circle') return (x - shape.cx) ** 2 + (y - shape.cy) ** 2 <= shape.r ** 2;
-  if (shape.kind === 'square') {
-    const [dx, dy] = turned(shape.cx, shape.cy, shape.angle);
-    return Math.abs(dx) <= shape.side / 2 && Math.abs(dy) <= shape.side / 2;
-  }
-  const middle = PICTURE_BOX / 2;
-  const [, dy] = turned(middle, middle, shape.angle);
-  return dy + middle >= shape.y && dy + middle <= shape.y + shape.height;
-}
-
 /**
- * How much of what a round avatar shows each layer has, the ground first: the share of a grid of
- * points in the inscribed circle where it is the top one.
+ * Which cells a seed fills: the left three columns, row by row, each by a coin of the stream, the
+ * two left ones mirrored to the right; a draw with fewer than 6 or more than 10 of the 15 is drawn
+ * again, up to twelve times.
  */
-function shares(shapes: readonly PictureShape[]): number[] {
-  const counts = Array<number>(shapes.length + 1).fill(0);
-  let all = 0;
-  const middle = PICTURE_BOX / 2;
-  for (let i = 0; i < 16; i++)
-    for (let j = 0; j < 16; j++) {
-      const x = (i + 0.5) * (PICTURE_BOX / 16);
-      const y = (j + 0.5) * (PICTURE_BOX / 16);
-      if ((x - middle) ** 2 + (y - middle) ** 2 > middle ** 2) continue;
-      all++;
-      let top = 0;
-      shapes.forEach((shape, k) => {
-        if (holds(shape, x, y)) top = k + 1;
-      });
-      counts[top] = (counts[top] ?? 0) + 1;
-    }
-  return counts.map((n) => n / (all || 1));
-}
-
-/** The least share of the round avatar the ground and each shape keep, by layer. */
-const LEAST = [0.1, 0.12, 0.1, 0.05];
-
-/** One laying out of the shapes, by the numbers of `next`. */
-function layOut(next: () => number, tones: ReturnType<typeof pictureTones>): IdentityPicture {
-  const pick = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)] as T;
-  const span = (from: number, to: number) => from + next() * (to - from);
-  const deepGround = next() < 0.5;
-  const ground = deepGround ? tones.deep : tones.main;
-  // The square and the circle take two of the strong tones, the third shape a light one.
-  const strong = [deepGround ? tones.main : tones.deep, tones.lifted, tones.far];
-  const squareFill = pick(strong);
-  const left = strong.filter((tone) => tone !== squareFill);
-  const circleFill = pick(left);
-  const lightFill =
-    squareFill === tones.lifted || circleFill === tones.lifted
-      ? tones.pale
-      : pick([tones.pale, tones.lifted]);
-  const middle = PICTURE_BOX / 2;
-  const square: PictureShape = {
-    kind: 'square',
-    cx: round(span(22, 58)),
-    cy: round(span(22, 58)),
-    side: round(span(42, 58)),
-    angle: Math.round(span(8, 82)),
-    fill: toHex(squareFill),
-  };
-  const at = span(0, 2 * Math.PI);
-  const off = span(8, 26);
-  const circle: PictureShape = {
-    kind: 'circle',
-    cx: round(middle + off * Math.cos(at)),
-    cy: round(middle + off * Math.sin(at)),
-    r: round(span(14, 22)),
-    fill: toHex(circleFill),
-  };
-  let third: PictureShape;
-  if (next() < 0.65) {
-    const height = round(span(8, 12));
-    third = {
-      kind: 'bar',
-      y: round(middle + span(-14, 14) - height / 2),
-      height,
-      angle: Math.round(span(-60, 60)),
-      fill: toHex(lightFill),
-    };
-  } else {
-    const dotAt = span(0, 2 * Math.PI);
-    const dotOff = span(10, 22);
-    third = {
-      kind: 'circle',
-      cx: round(middle + dotOff * Math.cos(dotAt)),
-      cy: round(middle + dotOff * Math.sin(dotAt)),
-      r: round(span(6, 9)),
-      fill: toHex(lightFill),
-    };
+function pattern(seed: number): [number, number][] {
+  const next = stream(seed ^ 0xc0c0);
+  let half: boolean[] = [];
+  for (let attempt = 0; attempt < 12; attempt++) {
+    half = Array.from({ length: 15 }, () => next() < 0.5);
+    const filled = half.filter(Boolean).length;
+    if (filled >= 6 && filled <= 10) break;
   }
-  const shapes = next() < 0.5 ? [square, circle, third] : [circle, square, third];
-  return { ground: toHex(ground), shapes };
+  const cells: [number, number][] = [];
+  for (let row = 0; row < GRID; row++)
+    for (let column = 0; column < 3; column++) {
+      if (!half[row * 3 + column]) continue;
+      for (const at of column === 2 ? [2] : [column, GRID - 1 - column]) cells.push([at, row]);
+    }
+  return cells;
 }
+
+/** The chroma of an author's picture; a Git profile's colour of less keeps its own share of it. */
+const PICTURE_CHROMA = 0.14;
 
 const pictures = new Map<string, IdentityPicture>();
 
 /**
- * The picture an e-mail makes in a colour (a Git profile's, or an author's `ringColor`): on the
- * colour's deep shade or the colour itself, a turned square, a circle and a bar or a dot in other
- * tones of it, within 60° of its hue and away from the states' hues; where each lies, how large and
- * how turned comes from the e-mail, case aside. Layouts that leave the ground or a shape hardly seen
- * in a round avatar are passed over. Opaque, the same in both themes, the same on every computer;
- * nothing is kept. Whatever is stored that is not #rrggbb draws as slate.
+ * The picture an e-mail makes, case aside: which cells of a mirrored 5 × 5 grid are filled comes
+ * from its hash; the cells are a pastel (0.7 lightness in OKLCH, 0.14 chroma) on a near white of the
+ * same hue (0.955, 0.025). The hue is that of `color` where one is given (a Git profile's, its chroma
+ * no more than the colour's), else one of `AUTHOR_HUES` by the same hash (an author). Opaque, the
+ * same in both themes, the same on every computer; nothing is kept. Whatever is stored that is not
+ * #rrggbb draws as slate.
  */
-export function identityPicture(email: string, color: string): IdentityPicture {
+export function identityPicture(email: string, color?: string | null): IdentityPicture {
   const key = email.trim().toLowerCase();
-  const id = `${color}|${key}`;
+  const id = `${color ?? ''}|${key}`;
   const known = pictures.get(id);
   if (known) return known;
   const seed = hash(key);
-  const tones = pictureTones(parseHex(identityColor(color)) ?? [103, 113, 129], seed & 1 ? 1 : -1);
-  let picture = layOut(stream(seed), tones);
-  for (let attempt = 1; attempt < 8; attempt++) {
-    const seen = shares(picture.shapes);
-    if (seen.every((share, layer) => share >= (LEAST[layer] ?? 0))) break;
-    picture = layOut(stream(seed + attempt * 0x9e3779b9), tones);
+  let hue = AUTHOR_HUES[seed % AUTHOR_HUES.length] as number;
+  let share = 1;
+  if (color != null) {
+    const [, chroma, own] = toOklch(parseHex(identityColor(color)) ?? [103, 113, 129]);
+    hue = own;
+    share = Math.min(1, chroma / PICTURE_CHROMA);
   }
+  const tone = (lightness: number, chroma: number, turn = 0) =>
+    toHex(fromOklch(lightness, chroma * share, hue + turn));
+  const cells = pattern(seed);
+  const side = round(CELL);
+  const path = cells
+    .map(
+      ([column, row]) =>
+        `M${round(MARGIN + column * CELL)} ${round(MARGIN + row * CELL)}h${side}v${side}h-${side}z`,
+    )
+    .join('');
+  const picture: IdentityPicture = {
+    ground: tone(0.955, 0.025),
+    ink: tone(0.7, PICTURE_CHROMA),
+    cells,
+    path,
+    ring: [tone(0.78, 0.12, 30), tone(0.62, PICTURE_CHROMA)],
+  };
   pictures.set(id, picture);
   return picture;
 }

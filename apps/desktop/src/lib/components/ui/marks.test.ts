@@ -302,6 +302,33 @@ describe('identity', () => {
     expect(neutral.style).not.toContain('--rim');
   });
 
+  it('an author who is none of the profiles: a picture and a ring in the hue of their address', () => {
+    const made = identityPicture('k.kim@work.example');
+    const html = show(ProfileRing, { initials: 'Ki', color: '', author: 'K.Kim@Work.example ', size: 20 });
+    const ring = tag(html);
+    expect(ring.class).toContain('identity-ring');
+    expect(ring['data-letters']).toBeUndefined();
+    // Only the ring's ends: the tint inside is never seen.
+    expect(shades(ring.style ?? '')).toEqual({ '--rim-from': made.ring[0], '--rim-to': made.ring[1] });
+    expect(html).toContain(`fill="${made.ground}"`);
+    expect(html).toContain(`fill="${made.ink}"`);
+    expect(html).toContain('shape-rendering="crispEdges"');
+    // A colour given beside it stands aside, and a photo stands in the picture's place, in the same ring.
+    const photo = show(ProfileRing, {
+      initials: 'Ki',
+      color: RING_COLORS[0],
+      author: 'k.kim@work.example',
+      photo: 'data:image/png;base64,AAAA',
+    });
+    expect(photo).toContain('data-photo');
+    expect(photo).not.toContain('data-identity-picture');
+    expect(shades(tag(photo).style ?? '')).toEqual({ '--rim-from': made.ring[0], '--rim-to': made.ring[1] });
+    // No address is no author: without a colour, the neutral ring.
+    expect(tag(show(ProfileRing, { initials: 'Ki', color: '', author: '  ' })).class).not.toContain(
+      'identity-ring',
+    );
+  });
+
   it('lets only #rrggbb into a style', () => {
     const hostile = 'red;background:url(https://example.com/x)';
     for (const [component, props] of [

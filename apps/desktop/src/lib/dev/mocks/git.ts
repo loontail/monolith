@@ -59,7 +59,7 @@ const DAY = 24 * HOUR;
 const SAM = { name: 'Sam', email: 'sam@home.example' };
 /** The author name of the user's Git profiles. */
 const SAM_REED = 'Sam Reed';
-// The ring of the pictures: her address hashes to rust (AUTHOR_RINGS[0]).
+// The hue of her made picture: her address hashes to blue (AUTHOR_HUES[8], 255°).
 const KIM = { name: 'Kim', email: 'k.kim@work.example' };
 
 /** A commit's id from a few letters: always the same one. */

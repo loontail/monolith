@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AUTHOR_HUES,
   AVATAR_COLORS,
   checkedSign,
   GLYPH_GROUPS,
   glyphOf,
-  AUTHOR_RINGS,
+  HOST_ACCOUNT_COLORS,
   IDENTITY_COLORS,
   paletteColor,
   sameLook,
@@ -13,11 +14,8 @@ import {
   identityPicture,
   initials,
   MARK_GLYPHS,
-  PICTURE_BOX,
   RING_COLORS,
-  ringColor,
   safeColor,
-  type IdentityPicture,
 } from './identity';
 import { contrast, luminance, over, parseHex, toOklch, TOKENS, type Rgb } from './palette';
 import { DRAWN_THEMES, type Theme } from './theme.svelte';
@@ -52,7 +50,7 @@ describe('tiles', () => {
   // Browser profiles and host accounts are tiles of their colours too: a light pastel stands out on
   // Dusk's surfaces; on Fog's it is a pastel parted by a faint edge, known by its sign.
   it('stand out on the surfaces of Dusk, and are no surface of Fog', () => {
-    for (const color of [...RING_COLORS, ...AUTHOR_RINGS]) {
+    for (const color of [...RING_COLORS, ...HOST_ACCOUNT_COLORS]) {
       const { tile } = identityMark(color);
       const t = TOKENS.dark;
       for (const ground of [t.ground, t.side, t.card].map(rgb)) {
@@ -63,15 +61,6 @@ describe('tiles', () => {
       for (const ground of [f.ground, f.side, f.card].map(rgb))
         expect(contrast(rgb(tile.light.to), ground), color).toBeGreaterThan(1.1);
     }
-  });
-});
-
-describe('authors', () => {
-  it('are the same for an author every time, whatever the case of the address', () => {
-    expect(ringColor('Ann@Example.com ')).toBe(ringColor('ann@example.com'));
-    const seen = new Set(Array.from({ length: 60 }, (_, i) => ringColor(`person${i}@example.com`)));
-    expect(seen.size).toBe(AUTHOR_RINGS.length);
-    for (const color of seen) expect(AUTHOR_RINGS).toContain(color);
   });
 });
 
@@ -88,7 +77,12 @@ describe('letters', () => {
 describe('identity marks', () => {
   const themes = ['dark', 'light'] as const;
   const PALETTE = [
-    ...new Set([...IDENTITY_COLORS.map((c) => c.value), ...AVATAR_COLORS, ...RING_COLORS, ...AUTHOR_RINGS]),
+    ...new Set([
+      ...IDENTITY_COLORS.map((c) => c.value),
+      ...AVATAR_COLORS,
+      ...RING_COLORS,
+      ...HOST_ACCOUNT_COLORS,
+    ]),
   ];
   /** Whatever a user's database may hold: the far ends, and a blue no palette has. */
   const ODD = ['#ffff00', '#000000', '#ffffff', '#5b8def', '#00ff00', '#5B8DEF'];
@@ -295,84 +289,127 @@ describe('colours from the database', () => {
 
 describe('pictures made from an e-mail', () => {
   const people = Array.from({ length: 60 }, (_, i) => `person${i}@example.test`);
-  const colours = (p: IdentityPicture) => [p.ground, ...p.shapes.map((s) => s.fill)];
   /** Degrees between two hues. */
   const gap = (a: number, b: number) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+  const key = (cells: readonly (readonly [number, number])[]) => cells.map((c) => c.join(',')).join(' ');
 
   it('are the same every time, whatever the case of the address', () => {
+    expect(identityPicture(' Sam@Home.Example ')).toEqual(identityPicture('sam@home.example'));
     const one = identityPicture('Sam@Home.Example', RING_COLORS[0] as string);
     expect(identityPicture(' sam@home.example ', RING_COLORS[0] as string)).toEqual(one);
-    expect(identityPicture('sam@home.example', RING_COLORS[1] as string)).not.toEqual(one);
-  });
-
-  it('differ between two people of one colour', () => {
-    const drawn = new Set(
-      people.map((p) => JSON.stringify(identityPicture(p, RING_COLORS[1] as string).shapes)),
-    );
-    expect(drawn.size).toBe(people.length);
-  });
-
-  it('are a ground and three shapes in four different tones, nothing but #rrggbb', () => {
-    for (const color of [...RING_COLORS, ...AUTHOR_RINGS, 'url(x)']) {
-      const picture = identityPicture('k.kim@work.example', color);
-      expect(picture.shapes).toHaveLength(3);
-      expect(picture.shapes.map((s) => s.kind)).toEqual(expect.arrayContaining(['circle', 'square']));
-      expect(colours(picture).every((c) => /^#[0-9a-f]{6}$/u.test(c))).toBe(true);
-      expect(new Set(colours(picture)).size).toBe(4);
+    // Another colour, or none: the same cells in another hue.
+    for (const other of [
+      identityPicture('sam@home.example', RING_COLORS[1] as string),
+      identityPicture('sam@home.example'),
+    ]) {
+      expect(other.cells).toEqual(one.cells);
+      expect(other.ink).not.toBe(one.ink);
     }
   });
 
-  it('keep their tones within 60° of the colour, the far ones away from the hues of the states', () => {
-    const states = (['attention-fill', 'ok-fill', 'error-fill'] as const).map(
-      (token) => toOklch(rgb(TOKENS.dark[token]))[2],
-    );
-    for (const color of RING_COLORS) {
-      const hue = toOklch(rgb(color))[2];
-      for (const person of people.slice(0, 12))
-        for (const [, chroma, tone] of colours(identityPicture(person, color)).map((c) => toOklch(rgb(c)))) {
-          // A grey has no hue to speak of.
-          if (chroma < 0.03) continue;
-          expect(gap(tone, hue)).toBeLessThanOrEqual(60);
-          if (chroma >= 0.08 && gap(tone, hue) > 40)
-            expect(Math.min(...states.map((s) => gap(tone, s)))).toBeGreaterThanOrEqual(15);
-        }
-    }
+  it('are the chosen look, value for value', () => {
+    // As the variant the user picked drew them: 5 × 5 cells of 12.8 units in a margin of 8.
+    const cell = (x: number, y: number) => `M${x} ${y}h12.8v12.8h-12.8z`;
+    expect(identityPicture('sam@home.example')).toMatchObject({
+      ground: '#e0f4fe',
+      ink: '#04aee0',
+      path: [
+        [20.8, 8],
+        [46.4, 8],
+        [8, 20.8],
+        [59.2, 20.8],
+        [33.6, 20.8],
+        [20.8, 33.6],
+        [46.4, 33.6],
+        [8, 46.4],
+        [59.2, 46.4],
+        [20.8, 46.4],
+        [46.4, 46.4],
+        [8, 59.2],
+        [59.2, 59.2],
+        [33.6, 59.2],
+      ]
+        .map(([x = 0, y = 0]) => cell(x, y))
+        .join(''),
+      ring: ['#8ab9ff', '#0593bf'],
+    });
+    expect(identityPicture('k.kim@work.example')).toMatchObject({
+      ground: '#e7f1ff',
+      ink: '#5fa1f3',
+      ring: ['#b0adff', '#4687d8'],
+    });
+    expect(identityPicture('k.kim@work.example').cells).toHaveLength(15);
   });
 
-  it('leave the ground and every shape seen in a round avatar, nearly always', () => {
-    const turn = (x: number, y: number, cx: number, cy: number, angle: number) => {
-      const a = (-angle * Math.PI) / 180;
-      return [
-        (x - cx) * Math.cos(a) - (y - cy) * Math.sin(a),
-        (x - cx) * Math.sin(a) + (y - cy) * Math.cos(a),
-      ];
-    };
-    const middle = PICTURE_BOX / 2;
-    const shown = (p: IdentityPicture) => {
-      const counts = [0, 0, 0, 0];
-      for (let i = 0; i < 20; i++)
-        for (let j = 0; j < 20; j++) {
-          const x = (i + 0.5) * (PICTURE_BOX / 20);
-          const y = (j + 0.5) * (PICTURE_BOX / 20);
-          if ((x - middle) ** 2 + (y - middle) ** 2 > middle ** 2) continue;
-          let top = 0;
-          p.shapes.forEach((s, k) => {
-            let inside: boolean;
-            if (s.kind === 'circle') inside = (x - s.cx) ** 2 + (y - s.cy) ** 2 <= s.r ** 2;
-            else if (s.kind === 'square') {
-              const [dx = 0, dy = 0] = turn(x, y, s.cx, s.cy, s.angle);
-              inside = Math.abs(dx) <= s.side / 2 && Math.abs(dy) <= s.side / 2;
-            } else {
-              const [, dy = 0] = turn(x, y, middle, middle, s.angle);
-              inside = dy + middle >= s.y && dy + middle <= s.y + s.height;
-            }
-            if (inside) top = k + 1;
-          });
-          counts[top] = (counts[top] ?? 0) + 1;
+  it('are a 5 × 5 grid mirrored about its middle, 6 to 10 of the 15 cells of a half filled, nearly always', () => {
+    let even = 0;
+    for (const person of people) {
+      const { cells, path } = identityPicture(person);
+      const set = new Set(cells.map((c) => c.join()));
+      for (const [column, row] of cells) {
+        expect(
+          [column, row].every((n) => Number.isInteger(n) && n >= 0 && n < 5),
+          person,
+        ).toBe(true);
+        expect(set.has([4 - column, row].join()), person).toBe(true);
+      }
+      const half = cells.filter(([column]) => column <= 2).length;
+      if (half >= 6 && half <= 10) even++;
+      // One square of the path a cell, only numbers in it.
+      expect(path.match(/M/g)?.length ?? 0).toBe(cells.length);
+      expect(path).toMatch(/^(M[\d.]+ [\d.]+h12\.8v12\.8h-12\.8z)*$/u);
+    }
+    expect(even).toBeGreaterThanOrEqual(people.length - 2);
+  });
+
+  it('differ between two people', () => {
+    const drawn = new Set(people.map((p) => key(identityPicture(p).cells)));
+    expect(drawn.size).toBeGreaterThanOrEqual(people.length - 1);
+  });
+
+  it('give an author one of twelve hues by their address, every hue to someone', () => {
+    const hues = new Set<number>();
+    for (const person of [...people, ...people.map((p) => p.replace('person', 'author'))]) {
+      const { ground, ink, ring } = identityPicture(person);
+      expect([ground, ink, ...ring].every((c) => /^#[0-9a-f]{6}$/u.test(c))).toBe(true);
+      const [lightness, , hue] = toOklch(rgb(ink));
+      const near = AUTHOR_HUES.find((h) => gap(h, hue) < 3);
+      expect(near, `${person}: ${ink}`).toBeDefined();
+      hues.add(near ?? -1);
+      expect(lightness).toBeCloseTo(0.7, 1);
+      expect(toOklch(rgb(ground))[0]).toBeCloseTo(0.955, 1);
+      // Its cells are seen on its ground, a pastel on a near white.
+      expect(contrast(rgb(ink), rgb(ground)), person).toBeGreaterThanOrEqual(2);
+    }
+    expect(hues.size).toBe(AUTHOR_HUES.length);
+  });
+
+  it("make a Git profile's picture in its colour's hue, no more coloured than the colour", () => {
+    for (const color of [...RING_COLORS, '#6f7072']) {
+      const [, chroma, hue] = toOklch(rgb(color));
+      const [, inkChroma, inkHue] = toOklch(rgb(identityPicture('sam@home.example', color).ink));
+      expect(inkChroma, color).toBeLessThanOrEqual(Math.min(0.14, chroma) + 0.005);
+      if (chroma >= 0.05) expect(gap(inkHue, hue), color).toBeLessThan(4);
+    }
+    // Whatever is stored that is not #rrggbb draws as slate.
+    expect(identityPicture('sam@home.example', 'url(x)')).toEqual(
+      identityPicture('sam@home.example', '#677181'),
+    );
+  });
+
+  // The ring frames the picture, and the name stands beside it: in Fog its pastel is not held to the
+  // 3:1 of a mark that alone says who.
+  it('ring an author at one end that stands out on every surface: at 3:1 in Dusk, 2:1 in Fog', () => {
+    for (const person of people.slice(0, 24)) {
+      const ends = identityPicture(person).ring.map(rgb);
+      for (const theme of DRAWN_THEMES) {
+        const t = TOKENS[theme];
+        const solid = [t.ground, t.side, t.card, t['selected-ground'], t['selected-side']].map(rgb);
+        for (const ground of solid) {
+          const best = Math.max(...ends.map((end) => contrast(end, ground)));
+          expect(best, `${person} in ${theme}`).toBeGreaterThanOrEqual(theme === 'dark' ? 3 : 2);
         }
-      return counts.every((n) => n > 0);
-    };
-    const seen = people.filter((p) => shown(identityPicture(p, RING_COLORS[0] as string)));
-    expect(seen.length).toBeGreaterThanOrEqual(people.length - 2);
+      }
+    }
   });
 });

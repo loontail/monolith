@@ -15,7 +15,7 @@ import { git, gitDialogs } from '$lib/git';
 import type { LocalRef, Tip } from '$lib/git/api';
 import { stashKey } from '$lib/git/refs';
 import { scopeOf } from '$lib/git/solo';
-import { identityPicture, ringColor } from '$lib/identity';
+import { identityPicture } from '$lib/identity';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { soloOf } from '$lib/git/solo';
 import { app, layout } from '$lib/stores';
@@ -373,11 +373,14 @@ describe('the graph', () => {
       expect(mark.querySelector('img[data-git-face]')?.getAttribute('src')).toMatch(/^data:image\//);
       expect(mark.querySelector('[data-identity-picture]')).toBeNull();
     }
-    const made = identityPicture('k.kim@work.example', ringColor('k.kim@work.example'));
+    // Kim is none of the user's profiles: her picture is in the hue of her own address.
+    const made = identityPicture('k.kim@work.example');
     for (const mark of kim) {
       expect(mark.querySelector('img')).toBeNull();
       const picture = mark.querySelector('[data-identity-picture]');
       expect(picture?.querySelector('rect')?.getAttribute('fill')).toBe(made.ground);
+      expect(picture?.querySelector('path')?.getAttribute('fill')).toBe(made.ink);
+      expect(picture?.querySelector('path')?.getAttribute('d')).toBe(made.path);
       expect(mark.textContent?.trim()).toBe('');
     }
   });
