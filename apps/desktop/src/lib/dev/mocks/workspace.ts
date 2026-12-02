@@ -200,6 +200,8 @@ const treeOf = (rootId: string): Record<string, string | null> => {
 
 const LF = String.fromCharCode(10);
 const CRLF = String.fromCharCode(13, 10);
+/** The folder of `file-deep`'s file. */
+export const DEEP_FOLDER = 'docs/ai/modules/packages';
 
 /** Each file's version (a counter per write) and the root watchers. */
 const versions = new Map<string, number>();
@@ -1123,6 +1125,7 @@ export const workspace: MockArea = {
     'find-fails': 'find in files cannot run to its end',
     'find-large': 'find in files skips the .log files as too large',
     'find-many': 'the reference project has a trace of 25,000 lines that match "resize"',
+    'file-deep': 'the reference project has a file with a long name four folders down (its header gives way)',
     'find-perf': 'find in files streams 20,000 lines in 2,000 files, as the core does on 200,000 files',
     'archive-slow': 'archive operations take about ten seconds (their card shows how far they are)',
     'archive-fails': 'archive operations fail (another program holds a file)',
@@ -1141,6 +1144,8 @@ export const workspace: MockArea = {
       atlas['docs/trace.txt'] = Array.from({ length: 25_000 }, (_, i) => `resize ${i + 1} to 120 x 40`).join(
         LF,
       );
+    if (atlas && world.flags.has('file-deep'))
+      atlas[`${DEEP_FOLDER}/hermes-booking-calendar-integration.md`] = '# Booking calendar\n\nPlaceholder.\n';
   },
   workspace: workspaceApi,
 };
