@@ -451,6 +451,19 @@ export const scenes = {
     await page.locator('[data-replace-dialog]').waitFor();
     await pause(page, 600);
   }),
+  // With a regular expression each file shows its first new line: one that starts further in leads
+  // with "…", as a found line does.
+  'find-confirm-regex': mock(SCREEN, async (page) => {
+    await query(page).click();
+    await page.keyboard.press('Alt+KeyR');
+    await find(page, 'last_size\\.load');
+    await replaceWith(page, 'size_now');
+    await page.locator(`${PANEL} [data-find-replace-all]`).click();
+    await page.locator('[data-replace-dialog] [data-replace-line]').first().waitFor();
+    await pause(page, 600);
+    const line = (await page.locator('[data-replace-dialog] [data-replace-line]').first().textContent()) ?? '';
+    if (!line.startsWith('…')) throw new Error(`the new line reads "${line}"`);
+  }),
   'find-replaced': mock(SCREEN, async (page) => {
     await find(page, 'size');
     await replaceWith(page, 'dims');

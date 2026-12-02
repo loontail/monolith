@@ -6,6 +6,7 @@ import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MarkLook } from '$lib/identity';
 import { $, all, cleanup, click, press, settle, show } from '../dom';
+import { LATE_MS } from '../LoadingState.svelte';
 import IconEditor from './IconEditor.svelte';
 import type { IconEditorProps } from './types';
 
@@ -80,6 +81,18 @@ describe('the icon editor', () => {
     await tab('Glyphs');
     expect($('[data-sign-head="recent"]').textContent).toContain('Recent');
     expect(all('[data-sign-grid] [data-tile]')[0]?.dataset.tile).toBe('briefcase');
+  });
+
+  it('waits for the emoji with a spinner alone, after a moment, in the middle of the grid', async () => {
+    editor();
+    // Its first frame: the table is on its way.
+    const loading = $('[data-emoji-loading]');
+    expect(loading.dataset.loading).toBe('panel');
+    expect(loading.getAttribute('style')).toContain(`--late: ${LATE_MS}ms`);
+    expect(loading.textContent?.trim()).toBe('Loading…');
+    expect(loading.querySelector('.sr-only')?.textContent).toBe('Loading…');
+    await tableLoaded();
+    expect(all('[data-emoji-loading]')).toEqual([]);
   });
 
   it('finds an emoji, a sign and letters with one search, and the emoji in the tone chosen', async () => {

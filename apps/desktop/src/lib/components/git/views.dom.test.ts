@@ -3,7 +3,7 @@
 // tool's are merge/merge.dom.test.ts.
 
 import type { Component } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { all, $, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import { git } from '$lib/git';
 import { forgetDiffs } from '$lib/git/diff/doc.svelte';
@@ -576,5 +576,43 @@ describe('a file in the centre (2.7)', () => {
     expect(all('[data-git-layout]')).toHaveLength(1);
     layout.forceClose(layout.tabs.map((t) => t.id));
     app.projects = [];
+  });
+
+  it('keeps the file’s folders in a narrow column as far as they fit, the first ones giving way', async () => {
+    // What each part needs, px, as the ruler measures it: the name 65, "…" 12, "›" 14, a folder 40.
+    const needs: Record<string, number> = { name: 65, more: 12, step: 14, crumb: 40 };
+    let room = 300;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const width = needs[this.dataset.ruler ?? ''] ?? 0;
+      return { width, height: 0, x: 0, y: 0, top: 0, left: 0, right: width, bottom: 0, toJSON: () => ({}) };
+    });
+    // A column of 500 px, under the 520 that once left the folders out whatever their room.
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.matches('[data-git-file]') ? 500 : this.matches('[data-file-crumbs]') ? room : 0;
+    });
+    try {
+      const path = 'crates/runtime/src/session.rs';
+      await withApi({ gitDiff: () => ok(drawn({ path })) });
+      app.projects = [testProject(`views-${project}`, 'atlas', { path: 'C:\\src\\atlas' })];
+      const repo = git.repo(REPO_ID);
+      if (!repo) throw new Error('no repository');
+      const folders = async (width: number) => {
+        room = width;
+        repo.open({ kind: 'unstaged', path, from: null });
+        show(CentreFile, { projectId: `views-${project}`, repo, centre: repo.centre, onclose: () => {} });
+        await settle();
+        const words = all('[data-git-file-folder] > *')
+          .map((el) => el.textContent?.trim())
+          .filter(Boolean);
+        await cleanup();
+        return words;
+      };
+      expect(await folders(300)).toEqual(['crates', 'runtime', 'src']);
+      // 150: the name 65, 85 left: "…" › "runtime" › "src" is 120, "…" › "src" 66.
+      expect(await folders(150)).toEqual(['…', 'src']);
+    } finally {
+      vi.restoreAllMocks();
+      app.projects = [];
+    }
   });
 });

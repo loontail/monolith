@@ -335,7 +335,11 @@ describe('File', () => {
     ui.openPlus('file');
     await settle();
     await type('x');
-    expect($('[data-plus-step]').textContent).toContain('Looking for files…');
+    // A spinner in the middle of its row, without words: the list says what comes.
+    const loading = $('[data-plus-step] [data-state-view="loading"]');
+    expect(loading.classList.contains('justify-center')).toBe(true);
+    expect(loading.querySelector('.sr-only')?.textContent).toBe('Loading…');
+    expect(loading.textContent?.trim()).toBe('Loading…');
     fails = true;
     await type('xy');
     expect($('[data-plus-step] [data-pick-failed]').textContent).toBe('The files could not be read.');

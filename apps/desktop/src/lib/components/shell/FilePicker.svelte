@@ -124,9 +124,8 @@
             onselect={() => pick(row)}
           />
         {/each}
-        {#if finder.looking && (text !== '' || finder.rows.length === 0)}<PickList.Loading
-            text={t('shell.plus.looking')}
-          />{/if}
+        <!-- A list of files says what comes: the spinner alone, in the middle of its row. -->
+        {#if finder.looking && (text !== '' || finder.rows.length === 0)}<PickList.Loading />{/if}
       {/if}
       {#if text !== ''}<PickList.Empty text={nothing} />{/if}
       {#if onnew && asked.kind === 'files'}

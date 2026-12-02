@@ -3,7 +3,16 @@
   // a match line, a line around it, a gap, or a note at the top or the end. The current row has its
   // actions (Replace with Replace on, Dismiss); a row that cannot be replaced says why with a lock.
   import { visibleText } from '$lib/cards/visibleText';
-  import { Button, CutParts, CutText, IconButton, StatusLetter, Tip, type CutPart } from '$lib/components/ui';
+  import {
+    Button,
+    CutParts,
+    CutText,
+    ELLIPSIS,
+    IconButton,
+    StatusLetter,
+    Tip,
+    type CutPart,
+  } from '$lib/components/ui';
   import {
     ChevronDown,
     ChevronRight,
@@ -82,7 +91,7 @@
       replacing && !blocked ? 'bg-diff-del line-through' : current ? 'bg-find-current' : 'bg-find',
     );
     return [
-      ...(line.cutBefore ? [{ text: '...', class: 'text-faint' }] : []),
+      ...(line.cutBefore ? [{ text: ELLIPSIS, class: 'text-faint' }] : []),
       ...parts.map((part) => ({
         text: visibleText(part.text),
         class:

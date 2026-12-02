@@ -942,7 +942,8 @@ describe('the results by the mouse and as they stream', () => {
     const text = (selector: string) => $(selector).querySelector('span.flex-1')?.textContent;
     expect(text('[data-find-line="1"]')).toBe('let size = 1;');
     expect(text('[data-find-context="2"]')).toBe('let other = 2;');
-    expect(text('[data-find-line="7"]')).toBe('...let size = 7;');
+    // A line that starts further in leads with the ellipsis every cut has, right against its words.
+    expect(text('[data-find-line="7"]')).toBe('…let size = 7;');
   });
 
   it('shows what a file’s name, a found line or a line around it hides as tokens', async () => {

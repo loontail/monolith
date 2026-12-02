@@ -359,7 +359,6 @@ export const mark = area(['mark.'], {
   'mark.editor.found.letters': 'Letters',
   'mark.editor.useLetters': 'Use “{letters}” as letters',
   'mark.editor.nothing': 'Nothing is called “{query}”',
-  'mark.editor.loading': 'Loading the emoji…',
   'mark.editor.unread': 'The emoji could not be read',
   'mark.editor.lettersField': 'Letters',
   'mark.editor.lettersHint': 'One or two letters or digits; below {size} px only the first.',
