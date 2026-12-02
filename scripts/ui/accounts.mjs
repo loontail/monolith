@@ -22,8 +22,9 @@ const PAGE = {
 };
 const LINK = {
   'link-dialog': { w: 480, radius: 12, pad: '18px 20px 20px' },
-  // The name over its field, the field as wide as the dialog's content.
-  'link-name': { w: 440, h: 32 },
+  // The name over its field, the field as wide as the dialog's content: 480 less its 1 px border and
+  // 20 px padding on each side.
+  'link-name': { w: 438, h: 32 },
 };
 // A pill.
 const CHIP = { 'account-chip': { h: 26, radius: 13 } };
