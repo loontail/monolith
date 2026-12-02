@@ -365,10 +365,18 @@
 >
   <Bar inset="file" top={false}>
     {#if header}
-      <CutText text={visibleText(place.name)} tip class="font-semibold" data-merge-file />
-      {#if !narrow}
-        <CutText text={visibleText(place.folder)} at="start" tip class="shrink-[999] text-muted" />
-      {/if}
+      <!-- The name stays whole while the folder gives way; it is cut only where it alone is too long. -->
+      <span class="flex min-w-0 items-center gap-2.5">
+        <CutText
+          text={visibleText(place.name)}
+          tip
+          class="max-w-full shrink-0 font-semibold"
+          data-merge-file
+        />
+        {#if !narrow}
+          <CutText text={visibleText(place.folder)} at="start" tip class="text-muted" />
+        {/if}
+      </span>
     {/if}
     <span class="flex-1"></span>
     {#if read?.merge}

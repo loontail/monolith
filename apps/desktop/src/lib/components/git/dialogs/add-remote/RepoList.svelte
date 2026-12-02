@@ -210,11 +210,10 @@
     </span>
     <span class={cn('grid min-w-0 flex-1 gap-px', remote !== null && 'disabled-ink')}>
       <span class="flex min-w-0 items-center gap-1.5">
-        <!-- The owner gives way before the repository's name does. -->
+        <!-- The owner gives way before the repository's name does, at its start, as a path does. -->
         <span class="flex min-w-0">
-          <CutText text={visibleText(repo.owner)} class="shrink-[999] text-muted" />
-          <span class="shrink-0 text-muted">/</span>
-          <CutText text={visibleText(repo.name)} class="font-semibold" />
+          <CutText text="{visibleText(repo.owner)}/" at="start" class="text-muted" />
+          <CutText text={visibleText(repo.name)} class="max-w-full shrink-0 font-semibold" />
         </span>
         {#if repo.visibility === 'private'}
           <Lock size={12} class="shrink-0 text-faint" aria-label={t('git.addRemote.private')} />

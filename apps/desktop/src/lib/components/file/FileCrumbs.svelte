@@ -82,10 +82,14 @@
   />{/snippet}
 
 <span bind:this={box} class="relative flex min-w-0 shrink-[999] items-center gap-2.5" data-file-crumbs>
-  <span class="flex min-w-0">{@render title()}</span>
+  <!-- Beside a folder that gives way the name does not shrink by a hair of it: it is cut only where
+       it alone is too long. -->
+  <span class={['flex min-w-0', folders && crumbs.length === 0 && folder && 'max-w-full shrink-0']}>
+    {@render title()}
+  </span>
   {#if folders && crumbs.length === 0 && folder}
     <!-- Cut on the left, where it says least; its text keeps its own order. -->
-    <CutText text={folder} at="start" tip class="shrink-[999] text-muted" {...rest} />
+    <CutText text={folder} at="start" tip class="text-muted" {...rest} />
   {:else if folders && crumbs.length > 0}
     <span class="shrink-0 whitespace-nowrap text-muted" {...rest}>
       {#if gone.length > 0}

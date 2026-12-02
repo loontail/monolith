@@ -215,9 +215,14 @@
                   text={visibleText(folderParts.parent)}
                   at="start"
                   bind:cut={parentCut}
-                  class="shrink-[999] text-faint"
+                  class="text-faint"
                 />
-                <CutText text={visibleText(folderParts.own)} bind:cut={ownCut} class="font-medium text-fg" />
+                <!-- Whole while its parent gives way: not even a hair of the parent's shrinking is its. -->
+                <CutText
+                  text={visibleText(folderParts.own)}
+                  bind:cut={ownCut}
+                  class="max-w-full shrink-0 font-medium text-fg"
+                />
               </span>
             {/snippet}
           </Tip>
