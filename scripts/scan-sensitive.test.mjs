@@ -52,6 +52,13 @@ test("a GitHub runner's users are no one's names", () => {
   }
 });
 
+test("a Mac's bare model name is no one's, its owner's name in it is", () => {
+  const values = (host) => identityValues({ env: {}, user: { username: 'quillmore', homedir: '/Users/quillmore' }, host });
+  assert.deepEqual(values('Mac'), ['quillmore']);
+  assert.deepEqual(values('MacBook-Pro.local'), ['quillmore']);
+  assert.deepEqual(values('Quills-MacBook-Pro.local'), ['quillmore', 'Quills-MacBook-Pro.local', 'Quills-MacBook-Pro']);
+});
+
 test('rules by place: docs and fixtures strictly, every file for the machine\'s names', () => {
   const ids = identityPatterns(['Desk-7']);
   assert.deepEqual(scanFile('docs/a.md', Buffer.from('ok\nmail x@corp.io\n'), ids), ['docs/a.md:2: e-mail address: x@corp.io']);

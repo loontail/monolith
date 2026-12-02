@@ -64,8 +64,14 @@ const SANITIZED_USER = /(?<![\p{L}\p{N}])[a-z]--users-([\p{L}\p{N}]+)/giu;
 const ALLOWED_SEGMENTS = ['public', 'default', 'all'];
 const BINARY_OK = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.icns', '.bmp', '.woff', '.woff2', '.ttf', '.otf'];
 // `runner` and `runneradmin`: the users of GitHub's hosted runners (macOS and Linux, Windows), where
-// the gate runs too; "runner" is also an ordinary word of the code (runner.os, RUNNER_TEMP).
-const GENERIC = ['user', 'users', 'admin', 'administrator', 'owner', 'dev', 'test', 'home', 'root', 'guest', 'default', 'public', 'desktop', 'pc', 'localhost', 'runner', 'runneradmin'];
+// the gate runs too; "runner" is also an ordinary word of the code (runner.os, RUNNER_TEMP). The
+// bare model names: a Mac's host name when a network gives it none of its own ("Mac"); a name
+// with the owner's in it ("<name>s-MacBook-Pro") is still this machine's.
+const GENERIC = [
+  'user', 'users', 'admin', 'administrator', 'owner', 'dev', 'test', 'home', 'root', 'guest', 'default', 'public', 'desktop', 'pc', 'localhost',
+  'runner', 'runneradmin',
+  'mac', 'imac', 'macbook', 'macbook-air', 'macbook-pro', 'mac-mini', 'mac-studio', 'mac-pro',
+];
 
 /** Only http(s) URLs with a host are exempt; file:// and editor URLs are not. */
 function insideHttpUrl(line, index) {
@@ -112,7 +118,8 @@ const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export function identityValues({ env = process.env, user = userInfo(), host = hostname() } = {}) {
   const leaf = (path) => (path ? path.split(/[\\/]/).filter(Boolean).pop() : null);
   const candidates = [env.USERNAME, env.COMPUTERNAME, user.username, leaf(env.USERPROFILE), leaf(user.homedir)];
-  if (host) {
+  // A host whose first label is generic ("MacBook-Pro.local") is generic as a whole.
+  if (host && !GENERIC.includes(host.split('.')[0].toLowerCase())) {
     candidates.push(host);
     if (host.includes('.')) candidates.push(host.split('.')[0]);
   }
