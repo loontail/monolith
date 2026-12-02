@@ -346,6 +346,13 @@ export const scenes = {
     await page.locator('[data-side-bar] [data-side-row="project"]').click();
     await pause(page, 400);
   }),
+  // A folder that holds several repositories says where it stands, not a branch of one of them.
+  'side-switch-repos': checked('side-switch-repos', 'ref,open:done,git-repos', async (page) => {
+    await pause(page, 900);
+    const switcher = page.locator('[data-side-bar] [data-side-row="project"]');
+    same('the folder it stands in', await switcher.locator('[data-project-folder]').innerText(), 'C:\\src');
+    same('no branch', await switcher.locator('[data-project-branch]').count(), 0);
+  }),
   'side-switch-many': mock('many,proj-pins', async (page) => {
     await pause(page, 600);
     await page.locator('[data-side-bar] [data-side-row="project"]').click();
