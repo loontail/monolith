@@ -365,11 +365,7 @@
   {:else if profile}
     {t('git.addRemote.profileOf')}
     <span class="font-medium text-fg">{visibleText(profile)}</span> ·
-    <Pressable
-      class="text-fg underline decoration-line-strong underline-offset-3 over:decoration-fg"
-      onclick={settings}
-      data-remote-manage
-    >
+    <Pressable class="link rounded-xs" onclick={settings} data-remote-manage>
       {t('git.addRemote.manage')}
     </Pressable>
   {/if}

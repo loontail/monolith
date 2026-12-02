@@ -12,4 +12,4 @@
 </script>
 
 <!-- prettier-ignore -->
-{#each parts as part, i (i)}{#if part.t === 'text'}{part.text}{:else if part.t === 'url'}<Tip text={part.href} off={part.href === part.text}>{#snippet children({ props })}<Pressable {...props} class="inline p-0 text-left wrap-anywhere underline decoration-muted underline-offset-3" data-output-url onclick={() => linkDialog.request(part.href)}>{part.text}</Pressable>{/snippet}</Tip>{:else}<PathLink path={part.path} line={part.line} text={part.text} />{/if}{/each}
+{#each parts as part, i (i)}{#if part.t === 'text'}{part.text}{:else if part.t === 'url'}<Tip text={part.href} off={part.href === part.text}>{#snippet children({ props })}<Pressable {...props} class="link inline rounded-xs p-0 text-left wrap-anywhere" data-output-url onclick={() => linkDialog.request(part.href)}>{part.text}</Pressable>{/snippet}</Tip>{:else}<PathLink path={part.path} line={part.line} text={part.text} />{/if}{/each}

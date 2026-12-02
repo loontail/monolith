@@ -259,7 +259,7 @@
                 {#snippet children({ props })}
                   <Pressable
                     {...props}
-                    class="mono shrink-0 cursor-pointer rounded-xs decoration-1 underline-offset-3 over:underline"
+                    class="link mono shrink-0 rounded-xs"
                     onclick={() => repo.show(parent.id)}
                     data-git-parent={parent.id}
                   >
