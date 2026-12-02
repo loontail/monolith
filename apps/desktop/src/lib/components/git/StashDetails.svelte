@@ -1,7 +1,9 @@
 <script lang="ts">
-  // A stash: its message, where it was made, its files, and what can be
-  // done with it.
-  import { Button, EmptyState, ErrorState, PanelBody, Tip } from '$lib/components/ui';
+  // A stash: its message and where it was made, what can be done with it right under them (Pop the
+  // main action, Apply, and Drop away at the end, asked first), then its files. The actions stand in
+  // one place however many files there are.
+  import { Button, EmptyState, ErrorState, IconButton, PanelBody, Tip } from '$lib/components/ui';
+  import { ArchiveRestore, Pop, Trash2 } from '$lib/components/ui/icons';
   import { fullTime, longAge } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
   import { gitDialogs } from '$lib/git';
@@ -37,6 +39,38 @@
           </p>
         {/snippet}
       </Tip>
+      <div class="mt-3 flex items-center gap-2" data-git-stash-actions>
+        <Button
+          variant="primary"
+          size="sm"
+          icon={Pop}
+          disabled={off}
+          onclick={() => void repo.act({ op: 'stashPop', oid })}
+          data-git-stash-act="pop"
+        >
+          {t('git.stash.pop')}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          icon={ArchiveRestore}
+          disabled={off}
+          onclick={() => void repo.act({ op: 'stashApply', oid })}
+          data-git-stash-act="apply"
+        >
+          {t('git.stash.apply')}
+        </Button>
+        <span class="min-w-2 flex-1"></span>
+        <IconButton
+          variant="danger"
+          size="sm"
+          icon={Trash2}
+          label={t('git.stash.drop')}
+          disabled={repo.busy('refs')}
+          onclick={() => gitDialogs.open({ kind: 'dropStash', repo, stash })}
+          data-git-stash-act="drop"
+        />
+      </div>
     </div>
     {#if read?.view}
       <CommitFiles
@@ -54,26 +88,5 @@
         actions={[{ label: t('git.tryAgain'), onclick: () => void repo.needCommit(oid) }]}
       />
     {/if}
-    <div class="flex flex-wrap items-center gap-2">
-      <Button size="sm" disabled={off} onclick={() => void repo.act({ op: 'stashPop', oid })}>
-        {t('git.stash.pop')}
-      </Button>
-      <Button
-        variant="ghost"
-        size="sm"
-        disabled={off}
-        onclick={() => void repo.act({ op: 'stashApply', oid })}
-      >
-        {t('git.stash.apply')}
-      </Button>
-      <Button
-        variant="ghost"
-        size="sm"
-        disabled={repo.busy('refs')}
-        onclick={() => gitDialogs.open({ kind: 'dropStash', repo, stash })}
-      >
-        {t('git.stash.drop')}
-      </Button>
-    </div>
   {/if}
 </PanelBody>

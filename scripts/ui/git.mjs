@@ -552,6 +552,38 @@ export const scenes = {
     await page.locator('[data-git-stash] [data-file-row]').first().waitFor();
     await pause(page, 300);
   }),
+  // A stash's actions under its title and its line, before its files: Pop filled, Apply outlined,
+  // Drop a bin at the end that turns red under the pointer; the same in Fog.
+  ...Object.fromEntries(
+    [
+      ['git-stash-actions', ''],
+      ['git-stash-actions-fog', 'theme:light'],
+    ].map(([name, flags]) => [
+      name,
+      tab(flags, async (page, { shot }) => {
+        await page.locator('[data-ref-row^="stash"]').click();
+        const file = page.locator('[data-git-stash] [data-file-row]').first();
+        await file.waitFor();
+        const bar = page.locator('[data-git-stash-actions]');
+        const [title, bottom, top] = [
+          await page.locator('[data-git-stash] h2').boundingBox(),
+          await bar.boundingBox(),
+          await file.boundingBox(),
+        ];
+        same('under the title, over the files', [bottom.y > title.y, bottom.y + bottom.height < top.y], [true, true]);
+        const acts = await bar.locator('[data-git-stash-act]').evaluateAll((els) => els.map((el) => el.dataset.gitStashAct));
+        same('Pop, Apply, Drop', acts, ['pop', 'apply', 'drop']);
+        const drop = bar.locator('[data-git-stash-act="drop"]');
+        same('Drop at the end', Math.round((await drop.boundingBox()).x + 26), Math.round(bottom.x + bottom.width));
+        await pause(page, 300);
+        await shot('rest');
+        await drop.hover();
+        await pause(page, 400);
+        const ground = await drop.evaluate((el) => getComputedStyle(el).backgroundColor);
+        same('Drop red under the pointer', ground !== 'rgba(0, 0, 0, 0)', true);
+      }),
+    ]),
+  ),
   // Long lists of refs: every tile is so high at most and scrolls on its own; it draws its first rows,
   // and more as its end comes into sight.
   'git-refs-many': tab('git-refs-many', async (page) => {

@@ -149,8 +149,11 @@ export interface IconButtonProps extends Omit<PressableProps, 'inset' | 'pressed
   icon: IconComponent;
   iconSize?: number;
   size?: 'xs' | 'sm' | 'md' | 'lg';
-  /** `toggle`: a ghost one with a ground while it is `active`. */
-  variant?: 'ghost' | 'outline' | 'primary' | 'toggle';
+  /**
+   * `toggle`: a ghost one with a ground while it is `active`; `danger`: a ghost one that loses
+   * something, red under the pointer.
+   */
+  variant?: 'ghost' | 'outline' | 'primary' | 'toggle' | 'danger';
   /** On: the icon in `fg`, and `aria-pressed`. */
   active?: boolean;
   /** A ghost one has no ground while its menu is open; `active` says that it is (the browser's bar, webm). */
