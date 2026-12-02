@@ -137,7 +137,7 @@
       </div>
       <!-- The line under the name keeps its height; what is wrong takes its place. -->
       {#if problem !== null || sub !== undefined}
-        <div class="grid min-h-[1lh] min-w-0 items-center">
+        <div class={['grid min-h-[1lh] min-w-0 items-center', problem === null && 'h-[1lh]']}>
           {#if problem !== null}
             <span id="{id}-problem" class="text-label wrap-anywhere text-error" role="alert">{problem}</span>
           {:else}
@@ -156,7 +156,7 @@
       </h3>
       {#if sub !== undefined && mono}
         <!-- Its own tooltip is the whole path, where it is cut. -->
-        <CopyButton text={sub} tip={false}>
+        <CopyButton text={sub} tip={false} class="h-[1lh]">
           <CutText text={sub} tip at="start" class="font-mono text-code text-muted select-text" />
         </CopyButton>
       {:else if sub !== undefined}

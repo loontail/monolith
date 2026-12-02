@@ -190,8 +190,8 @@ export const scenes = {
     sizes: {
       ...WINDOW,
       "a settings card": ROWS["a settings card"],
-      // As high as Reset: the title stands where it is drawn.
-      "the page head": { at: "[data-settings-page] [data-page-head]", h: 26 },
+      // One height on every page: the title stands where every page has it.
+      "the page head": { at: "[data-settings-page] [data-page-head]", h: 32 },
     },
   }),
   ...ref("sproj", {

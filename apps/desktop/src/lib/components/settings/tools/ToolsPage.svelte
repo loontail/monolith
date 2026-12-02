@@ -66,7 +66,7 @@
   </CardList>
 {/snippet}
 
-<SettingsPage title={t('settings.nav.tools')} actionSize="md">
+<SettingsPage title={t('settings.nav.tools')}>
   {#snippet actions()}
     {#if id !== null}
       <AccountSelect value={id} onchange={(next) => settingsAccount.pick(next)} />
