@@ -36,6 +36,7 @@
   import type { DiffRun, DiffLine as RowLine } from '$lib/components/ui';
   import { Ban, Copy, Maximize2, Minus, Plus, Trash2 } from '$lib/components/ui/icons';
   import { isHidden, visibleText } from '$lib/cards/visibleText';
+  import { LineWords } from '$lib/diff/words';
   import { git } from '$lib/git';
   import { gitApi, type DiffSource, type DiffWhat } from '$lib/git/api';
   import { DiffDoc, type LineOp } from '$lib/git/diff/doc.svelte';
@@ -164,6 +165,9 @@
       job.stopped = true;
     };
   });
+  /** The words that changed in each changed line, from the line it takes the place of. */
+  let changes = $derived(new LineWords(doc.lines));
+
   /** A line's runs on a side, where the file is coloured. */
   function runsOf(line: Line, side: DiffSide = 'new'): readonly DiffRun[] | null {
     void painted;
@@ -742,6 +746,7 @@
                       selected={stages && doc.picked.has(row.line.at)}
                       current={marked(row.line)}
                       runs={runsOf(row.line)}
+                      changed={changes.of(row.line.at)}
                       code={grammar !== null}
                       {text}
                     />
@@ -767,6 +772,7 @@
                                 selected={stages && doc.picked.has(line.at)}
                                 current={marked(line)}
                                 runs={runsOf(line, name)}
+                                changed={changes.of(line.at)}
                                 code={grammar !== null}
                                 {text}
                               />

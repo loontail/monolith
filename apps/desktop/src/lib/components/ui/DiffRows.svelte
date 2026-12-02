@@ -3,6 +3,7 @@
   // windowed by Git's `DiffView`, which draws the same rows. Long lines scroll sideways, with their
   // tints. Rows come in pieces, so a diff of some hundred rows never takes a whole frame.
   import { tick } from 'svelte';
+  import { LineWords } from '$lib/diff/words';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import DiffRow from './DiffRow.svelte';
@@ -30,6 +31,8 @@
   let list = $state<HTMLElement>();
   let shown = $derived(all || cap === undefined ? rows : rows.slice(0, cap));
   let cut = $derived(shown.length < rows.length);
+  /** The words that changed in each changed line, from the line it takes the place of. */
+  let changes = $derived(new LineWords(rows));
 
   /** Wide enough for the longest number. */
   let digits = $derived(
@@ -77,7 +80,13 @@
 >
   <div bind:this={list} class="w-max min-w-full">
     {#each shown.slice(0, mounted) as row, i (i)}
-      <DiffRow {row} {gutter} {text} onunfold={onunfold ? () => onunfold(i) : undefined} />
+      <DiffRow
+        {row}
+        {gutter}
+        {text}
+        changed={changes.of(i)}
+        onunfold={onunfold ? () => onunfold(i) : undefined}
+      />
     {/each}
   </div>
   {#if coming}<div style="height: {coming}"></div>{/if}

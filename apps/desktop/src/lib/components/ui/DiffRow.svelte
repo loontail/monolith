@@ -25,6 +25,15 @@
     picked: `relative -ml-[18px] w-[calc(var(--diff-gutter,24px)+18px)] ${CELL} bg-selected text-fg`,
   };
   const FOLD = 'focus-inset flex h-7 items-center border-y border-line px-[18px] text-label text-faint';
+  /**
+   * The words that changed: on the strong tint, in the text's colour (the syntax colours read on the
+   * line's tint, not on the strong one).
+   */
+  const WORD = {
+    add: 'rounded-2xs bg-diff-add-strong text-fg',
+    del: 'rounded-2xs bg-diff-del-strong text-fg',
+    context: '',
+  };
   /** The sign of a change, in its colour, beside the number. */
   const SIGN = {
     add: 'w-2 shrink-0 text-change-add select-none',
@@ -37,8 +46,10 @@
   // One row of a diff: as drawn, one column of numbers at the left (the new number, a removed line's
   // old one; a half of a split diff its side's), the sign of a change beside it, then the text: an
   // unchanged line quiet unless it is code, a changed one in the text's colour on its tint, every
-  // line in its syntax colours where the view has them. A picked line has its number cell filled.
+  // line in its syntax colours where the view has them, the words that changed in a changed one on the
+  // strong tint. A picked line has its number cell filled.
   // What was added and removed is also said in words.
+  import { stretchesOf } from '$lib/diff/words';
   import { i18n } from '$lib/i18n/index.svelte';
   import Pressable from './Pressable.svelte';
   import type { DiffRowProps } from './types';
@@ -49,6 +60,7 @@
     selected = false,
     current = false,
     runs = null,
+    changed = null,
     code = false,
     text,
     onunfold,
@@ -58,6 +70,9 @@
 </script>
 
 {#snippet words(value: string)}{#if text}{@render text(value)}{:else}{value}{/if}{/snippet}
+{#snippet run(token: string | null, value: string)}{#if token}<span class="syn-{token}">
+      {@render words(value)}
+    </span>{:else}{@render words(value)}{/if}{/snippet}
 
 {#if row.kind === 'fold' && onunfold}
   <!-- As wide as what is seen of long lines (`@container` of the list). -->
@@ -98,12 +113,14 @@
       </span>
     {/if}
     <span class="relative select-text">
-      {#if runs}
-        {#each runs as run, i (i)}
-          {#if run.token}<span class="syn-{run.token}">
-              {@render words(run.text)}
-            </span>{:else}{@render words(run.text)}{/if}
+      {#if 'old' in row && row.kind !== 'context' && changed?.length}
+        {#each stretchesOf(row.text, runs, changed) as stretch, i (i)}
+          {#if stretch.changed}<span class={WORD[row.kind]}>
+              {#each stretch.runs as part, j (j)}{@render words(part.text)}{/each}
+            </span>{:else}{#each stretch.runs as part, j (j)}{@render run(part.token, part.text)}{/each}{/if}
         {/each}
+      {:else if runs}
+        {#each runs as part, i (i)}{@render run(part.token, part.text)}{/each}
       {:else}
         {@render words(row.text)}
       {/if}
