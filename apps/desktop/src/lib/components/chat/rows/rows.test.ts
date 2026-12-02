@@ -237,6 +237,8 @@ describe('a step on the line of work', () => {
     const html = row(t.get('r1'));
     expect(html).toContain('data-mark="failed"');
     expect(html).toMatch(/text-error[^>]*data-step-sign/u);
+    // Its sign is named, for a screen reader.
+    expect(html).toMatch(/role="img" aria-label="Failed" data-step-sign/u);
     expect(textOf(html)).toBe('Read C:/src/port.txt');
     expect(textOf(row(t.get('r1'), true))).toContain('File does not exist.');
   });

@@ -228,8 +228,11 @@
         {/snippet}
       </Tip>
     {/if}
+    <!-- A failure is said by its sign alone: a screen reader hears it by its name. -->
     <span
       class={cn('grid size-4 shrink-0 place-items-center', red ? 'text-error' : 'text-faint')}
+      role={mark === 'failed' ? 'img' : undefined}
+      aria-label={mark === 'failed' ? t('ui.mark.failed') : undefined}
       data-step-sign
     >
       {#if mark === 'working'}
