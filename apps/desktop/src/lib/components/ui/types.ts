@@ -1489,6 +1489,12 @@ export interface StickyFootProps extends Plain {
 
 export interface BarProps extends Plain {
   inset: 'chat' | 'file' | 'panel' | 'browser';
+  /**
+   * What is seen ends 16 px from its right edge: a chip's edge or a word; where a ghost icon ends it
+   * (`data-icon-button="ghost"`, or a group of them marked `data-bar-icons`), its button 8 px in, so
+   * its glyph is.
+   */
+  ends?: boolean;
   /** Under another bar it has no line above. */
   top?: boolean;
   gap?: number;

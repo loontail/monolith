@@ -11,6 +11,9 @@
         browser: 'gap-0.5 px-2.5',
       },
       top: { true: 'border-t' },
+      ends: {
+        true: 'pr-4 has-[>[data-icon-button=ghost]:last-child]:pr-2 has-[>[data-bar-icons]:last-child]:pr-2',
+      },
     },
   });
 </script>
@@ -22,11 +25,21 @@
   import { fullText } from './text';
   import type { BarProps } from './types';
 
-  let { inset, top = true, gap, title, subtitle, class: className, children, ...rest }: BarProps = $props();
+  let {
+    inset,
+    ends = false,
+    top = true,
+    gap,
+    title,
+    subtitle,
+    class: className,
+    children,
+    ...rest
+  }: BarProps = $props();
 </script>
 
 <div
-  class={cn(look({ inset, top }), className)}
+  class={cn(look({ inset, ends, top }), className)}
   style={gap === undefined ? undefined : `gap: ${gap}px`}
   {...rest}
 >

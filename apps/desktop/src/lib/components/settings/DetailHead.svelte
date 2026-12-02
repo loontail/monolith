@@ -156,9 +156,11 @@
       </h3>
       {#if sub !== undefined && mono}
         <!-- Its own tooltip is the whole path, where it is cut. -->
-        <CopyButton text={sub} tip={false} class="h-[1lh]">
-          <CutText text={sub} tip at="start" class="font-mono text-code text-muted select-text" />
-        </CopyButton>
+        <span class="flex h-[1lh] min-w-0 items-center">
+          <CopyButton text={sub} tip={false}>
+            <CutText text={sub} tip at="start" class="font-mono text-code text-muted select-text" />
+          </CopyButton>
+        </span>
       {:else if sub !== undefined}
         <CutText text={sub} tip class="text-muted" />
       {/if}
