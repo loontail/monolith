@@ -3,7 +3,8 @@
 //
 // - **Freshness without bursts.** One read of a kind runs, at most one more waits. A watch says what
 //   changed; while an operation of Monolith runs, its own answer is the news. What nobody looks at is
-//   read when somebody does.
+//   read when somebody does, and what was read stays on screen meanwhile: a Git tab that comes back
+//   shows its names at once and reads them again quietly.
 // - **Only staging and unstaging show before the core has answered**; a refusal takes them back.
 
 import { untrack } from 'svelte';
@@ -172,6 +173,8 @@ export class RepoState implements OpTarget {
   /** What the last read asked for. */
   #level: RepoLevel = 'full';
   #dirty = true;
+  /** The names may have moved while no tab looked: the next tab that looks reads them again. */
+  #refsOld = false;
   #readAt = 0;
   #prsAt = 0;
   /** Operations that ended: a read that began before one of them is older than its answer. */
@@ -321,7 +324,8 @@ export class RepoState implements OpTarget {
   /** The refs, and the open pull requests when they were not asked for lately. */
   async #tabReads(): Promise<void> {
     const old = this.#deps.now() - this.#prsAt > PRS_MS;
-    await Promise.all([this.refs ? this.#followGraph() : this.#read('refs'), old ? this.#read('prs') : null]);
+    const known = this.refs !== null && !this.#refsOld;
+    await Promise.all([known ? this.#followGraph() : this.#read('refs'), old ? this.#read('prs') : null]);
   }
 
   /** Reads everything that shows again; `all`: also what was asked for a moment ago (F5). */
@@ -379,7 +383,7 @@ export class RepoState implements OpTarget {
     if (what.some((c) => STATE.includes(c))) void this.#read('detail');
     if (!what.some((c) => REFS.includes(c))) return;
     if (this.#tabs > 0) void this.#read('refs');
-    else if (this.refs) this.refs = null;
+    else this.#refsOld = true;
   }
 
   #read(kind: Read, fresh = false): Promise<void> {
@@ -420,6 +424,7 @@ export class RepoState implements OpTarget {
       const r = await this.#ask(() => this.#deps.api.gitRefs(this.id));
       if (r.status === 'ok') {
         this.refs = r.data;
+        this.#refsOld = false;
         this.refsError = null;
         // What HEAD contains and what is on a remote may be others now.
         for (const id of this.#commits.keys()) this.#oldCommits.add(id);
@@ -602,7 +607,7 @@ export class RepoState implements OpTarget {
 
   #namesMoved(op: GitOp): void {
     if (this.#tabs > 0) void this.#read('refs');
-    else this.refs = null;
+    else this.#refsOld = true;
     const pushes = op.op === 'push' || op.op === 'forcePush' || op.op === 'branchPush';
     if ((op.op === 'fetch' || pushes) && this.#tabs > 0) void this.#read('prs', true);
   }

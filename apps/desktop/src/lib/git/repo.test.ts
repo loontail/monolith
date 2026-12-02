@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { GitApi, GitResult, OpNote, OpResult, RepoDetail } from './api';
-import { change, fakeGitApi, ok, refused, REPO_ID, repoDetail, repoList, repoView } from './fake';
+import { change, fakeGitApi, ok, refsView, refused, REPO_ID, repoDetail, repoList, repoView } from './fake';
 import { GitOps } from './ops.svelte';
 import { GitProjects } from './projects.svelte';
 import { RepoState } from './repo.svelte';
@@ -187,6 +187,34 @@ describe('reads', () => {
     await settle();
     expect(reads).toBe(1);
     stop();
+  });
+
+  it('keeps the names a hidden tab showed while they may move, and reads them again when it looks', async () => {
+    let refs = 0;
+    const repo = repoWith({
+      gitRepo: () => ok(repoDetail()),
+      gitRefs: () => {
+        refs++;
+        return ok(refsView());
+      },
+    });
+    // The Changes panel looks all along; the tab comes and goes.
+    const panel = repo.look('panel');
+    let tab = repo.look('tab');
+    await settle();
+    expect([refs, repo.refs !== null]).toEqual([1, true]);
+    tab();
+    // A fetch or a commit elsewhere while the tab is away: the names are not read, nor dropped.
+    repo.changed(['refs']);
+    await settle();
+    expect([refs, repo.refs !== null]).toEqual([1, true]);
+    // The tab comes back: it shows them at once, and reads them again, though the state is fresh.
+    tab = repo.look('tab');
+    expect(repo.refs).not.toBeNull();
+    await settle();
+    expect(refs).toBe(2);
+    tab();
+    panel();
   });
 });
 
