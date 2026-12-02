@@ -241,18 +241,13 @@ jobs:
         run: node scripts/release.mjs config --version "$VERSION" --out "$RUNNER_TEMP/release.conf.json"
 
       # The repository's own release build (scripts/build.mjs: tauri build with this OS's bundle
-      # config), over which the release config is merged. A secret pasted from a file keeps the
-      # file's last line break, and the key's password has none: with it the key does not open.
+      # config), over which the release config is merged.
       - name: Build
         shell: bash
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD="$(printf '%s' "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" | tr -d '\r\n')"
-          export TAURI_SIGNING_PRIVATE_KEY_PASSWORD
-          pnpm build --target '${{ matrix.target }}' --config "$RUNNER_TEMP/release.conf.json"
+        run: pnpm build --target '${{ matrix.target }}' --config "$RUNNER_TEMP/release.conf.json"
 
       - name: Collect
         shell: bash
