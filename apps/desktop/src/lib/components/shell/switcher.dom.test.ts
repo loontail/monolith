@@ -63,6 +63,41 @@ describe('under the name', () => {
     expect(line()).toEqual(['branch', 'main']);
   });
 
+  it('stays blank until the repositories are read, then is the branch the list names', async () => {
+    // A project of its own: the store keeps what it read of the others.
+    const path = `${HOME}\\src\\beacon`;
+    let answer: (list: RepoList) => void = () => undefined;
+    const held = new Promise<RepoList>((resolve) => (answer = resolve));
+    useGitApi(
+      fakeGitApi({
+        gitRepos: () => held.then(ok),
+        // The repository's own read never comes: the list's HEAD is enough.
+        gitRepo: () => new Promise(() => undefined),
+      }),
+    );
+    app.projects = [project('p9', 'beacon', { path })];
+    show(SideBar, {});
+    await settle();
+    expect(head().querySelector('[data-project-branch], [data-project-folder]')).toBeNull();
+    expect(head().querySelector('[data-project-unread]')).not.toBeNull();
+    answer(
+      repoList({
+        repos: [repoView({ id: 'beacon0123456789', key: `${path.toLowerCase()}\\.git`, path, head: 'fix/rounding' })],
+      }),
+    );
+    await settle();
+    expect(line()).toEqual(['branch', 'fix/rounding']);
+    expect(head().querySelector('[data-project-unread]')).toBeNull();
+  });
+
+  it('is the folder at once where the folder is gone', async () => {
+    useGitApi(fakeGitApi({ gitRepos: () => new Promise(() => undefined) }));
+    app.projects = [project('p8', 'gone', { path: `${HOME}\\old\\gone`, missing: true })];
+    show(SideBar, {});
+    await settle();
+    expect(line()).toEqual(['folder', '~\\old']);
+  });
+
   it('is where the folder stands, the home folder as ~, while it holds several or none at its root', async () => {
     show(SideBar, {});
     await holds({ repos: [ROOT, WEB] });
