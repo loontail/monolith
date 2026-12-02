@@ -189,7 +189,7 @@
 
   async function showStash() {
     repo.dismiss();
-    if (!repo.refs) await repo.needRefs();
+    await repo.knownRefs();
     const oid = repo.refs?.stashes[0]?.oid;
     if (oid) repo.select({ kind: 'stash', oid });
     // The panel has no column for it: the Git tab shows its details.

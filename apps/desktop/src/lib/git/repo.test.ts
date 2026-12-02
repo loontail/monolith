@@ -216,6 +216,37 @@ describe('reads', () => {
     tab();
     panel();
   });
+
+  it('acts on the names as they are now, not on what a hidden tab kept: Pop takes the newest stash', async () => {
+    const stash = (oid: string) => ({ index: 0, oid, message: oid, at: 0 });
+    let stashes = [stash('a'.repeat(40))];
+    let refs = 0;
+    const popped: string[] = [];
+    const repo = repoWith({
+      gitRepo: () => ok(repoDetail()),
+      gitRefs: () => {
+        refs++;
+        return ok(refsView({ stashes }));
+      },
+      gitOp: (_id, op) => {
+        if (op.op === 'stashPop') popped.push(op.oid);
+        return ok<OpResult>({ kind: 'done', detail: repoDetail(), refsMoved: false, note: null });
+      },
+    });
+    const tab = repo.look('tab');
+    await settle();
+    tab();
+    // Stashed from the Changes panel while the tab is away.
+    stashes = [stash('b'.repeat(40)), ...stashes];
+    repo.changed(['refs']);
+    await settle();
+    expect(repo.refs?.stashes[0]?.oid).toBe('a'.repeat(40));
+    await repo.pop();
+    expect([refs, popped]).toEqual([2, ['b'.repeat(40)]]);
+    // Known to be as they are: not read again.
+    await repo.knownRefs();
+    expect(refs).toBe(2);
+  });
 });
 
 describe('the message', () => {

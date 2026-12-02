@@ -343,6 +343,14 @@ export class RepoState implements OpTarget {
     await this.#read('refs');
   }
 
+  /**
+   * The refs as they are, for what acts on them outside the Git tab: read when there are none, or
+   * when the names may have moved while no tab looked (what a hidden tab showed stays meanwhile).
+   */
+  async knownRefs(): Promise<void> {
+    if (this.refs === null || this.#refsOld) await this.#read('refs');
+  }
+
   /** The window has the focus again. */
   focused(): void {
     if (this.#looks > 0 && this.#age() > FRESH_MS) void this.refresh();
@@ -351,6 +359,7 @@ export class RepoState implements OpTarget {
   /** Something may have changed that nobody heard of. */
   missed(): void {
     this.#dirty = true;
+    this.#refsOld = true;
     if (this.#looks > 0) void this.refresh();
   }
 
@@ -378,6 +387,7 @@ export class RepoState implements OpTarget {
   #follow(what: readonly RepoChange[]): void {
     if (this.#looks === 0) {
       this.#dirty = true;
+      if (what.some((c) => REFS.includes(c))) this.#refsOld = true;
       return;
     }
     if (what.some((c) => STATE.includes(c))) void this.#read('detail');
@@ -871,7 +881,7 @@ export class RepoState implements OpTarget {
 
   /** The newest stash. */
   async pop(): Promise<void> {
-    if (!this.refs) await this.#read('refs');
+    await this.knownRefs();
     const oid = this.refs?.stashes[0]?.oid;
     if (oid) await this.act({ op: 'stashPop', oid });
   }
