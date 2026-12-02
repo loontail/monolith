@@ -181,14 +181,7 @@
         />
       </div>
     {:else if app.projects.length === 0}
-      <div class="shrink-0 px-2 pb-1.5">
-        <NavRow
-          icon={Plus}
-          label={t('shell.side.addProject')}
-          onclick={() => void addProject()}
-          data-side-row="add"
-        />
-      </div>
+      <!-- No project: Add project leads the rows under it, where New chat stands with one. -->
     {:else if shown}
       <!-- Level with the header row beside it, right under the band; apart from the actions under it. -->
       <ProjectSwitch
@@ -201,7 +194,14 @@
     {/if}
 
     <div class="flex shrink-0 flex-col gap-0.5 px-2">
-      {#if shown}
+      {#if app.loaded && !noCore() && app.lists !== null && app.projects.length === 0}
+        <NavRow
+          icon={Plus}
+          label={t('shell.side.addProject')}
+          onclick={() => void addProject()}
+          data-side-row="add"
+        />
+      {:else if shown}
         <NavRow
           icon={SquarePen}
           label={t('shell.tab.new')}
