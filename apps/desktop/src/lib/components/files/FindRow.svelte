@@ -3,7 +3,7 @@
   // a match line, a line around it, a gap, or a note at the top or the end. The current row has its
   // actions (Replace with Replace on, Dismiss); a row that cannot be replaced says why with a lock.
   import { visibleText } from '$lib/cards/visibleText';
-  import { Button, CutText, IconButton, StatusLetter, Tip } from '$lib/components/ui';
+  import { Button, CutParts, CutText, IconButton, StatusLetter, Tip, type CutPart } from '$lib/components/ui';
   import {
     ChevronDown,
     ChevronRight,
@@ -15,6 +15,7 @@
   } from '$lib/components/ui/icons';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
+  import type { SearchLine } from '$lib/ipc/bindings';
   import type { Blocked } from '$lib/workspace/find/plan';
   import { lineParts } from '$lib/workspace/find/preview';
   import type { NoteKind, Row } from '$lib/workspace/find/rows';
@@ -71,6 +72,27 @@
       else out.push({ text: text[i] ?? '', hit });
     }
     return out;
+  }
+
+  /** A match line as parts: the lead that says it starts further in, its matches, what replaces them. */
+  function matchLine(line: SearchLine): CutPart[] {
+    const parts = lineParts(line.preview, line.previewStart, line.matches, blocked ? null : replacing);
+    const match = cn(
+      'rounded-xs text-fg',
+      replacing && !blocked ? 'bg-diff-del line-through' : current ? 'bg-find-current' : 'bg-find',
+    );
+    return [
+      ...(line.cutBefore ? [{ text: '...', class: 'text-faint' }] : []),
+      ...parts.map((part) => ({
+        text: visibleText(part.text),
+        class:
+          part.kind === 'match'
+            ? match
+            : part.kind === 'insert'
+              ? 'rounded-xs bg-diff-add text-fg'
+              : undefined,
+      })),
+    ];
   }
 </script>
 
@@ -131,13 +153,13 @@
   {@const parts = splitPath(row.item.path)}
   <div class="flex h-7 items-center gap-[9px] pr-2 pl-2 text-row text-nav" data-find-name={row.item.path}>
     <FileTypeIcon name={parts.name} />
-    <span class="min-w-0 truncate">
-      {#each nameParts(parts.name, row.item.positions, parts.dir.length) as part, i (i)}
-        {#if part.hit}<span class="font-semibold text-fg">{visibleText(part.text)}</span>{:else}{visibleText(
-            part.text,
-          )}{/if}
-      {/each}
-    </span>
+    <CutParts
+      parts={nameParts(parts.name, row.item.positions, parts.dir.length).map((part) => ({
+        text: visibleText(part.text),
+        class: part.hit ? 'font-semibold text-fg' : undefined,
+      }))}
+      tip
+    />
     {@render folder(parts.dir)}
     {#if letter}<StatusLetter status={LETTER[letter]} />{/if}
   </div>
@@ -169,33 +191,12 @@
     data-find-context={context ? row.line.line : undefined}
   >
     <span class="shrink-0 text-right text-faint tabular-nums" style:width={numbers}>{row.line.line}</span>
-    <!-- Nothing between the parts: the line is drawn as it is (`whitespace-pre`). -->
-    <span class="min-w-0 flex-1 truncate">
-      {#if row.kind === 'context'}
-        {visibleText(row.line.text)}
-      {:else}
-        {@const parts = lineParts(
-          row.line.preview,
-          row.line.previewStart,
-          row.line.matches,
-          blocked ? null : replacing,
-        )}
-        {#if row.line.cutBefore}<span class="text-faint">...</span>{/if}{#each parts as part, i (i)}
-          {#if part.kind === 'match'}
-            <span
-              class={cn(
-                'rounded-xs text-fg',
-                replacing && !blocked ? 'bg-diff-del line-through' : current ? 'bg-find-current' : 'bg-find',
-              )}
-            >
-              {visibleText(part.text)}
-            </span>
-          {:else if part.kind === 'insert'}
-            <span class="rounded-xs bg-diff-add text-fg">{visibleText(part.text)}</span>
-          {:else}{visibleText(part.text)}{/if}
-        {/each}
-      {/if}
-    </span>
+    <!-- The line is drawn as it is, its spaces kept. -->
+    <CutParts
+      parts={row.kind === 'context' ? [{ text: visibleText(row.line.text) }] : matchLine(row.line)}
+      pre
+      class="flex-1"
+    />
     {#if !context}
       {@render lock()}
       {#if current}{@render actions(t('find.replaceHere'))}{/if}

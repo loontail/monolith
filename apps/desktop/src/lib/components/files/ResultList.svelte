@@ -8,6 +8,7 @@
   import { mention, mentionPath } from '$lib/chat/mentions';
   import {
     ContextMenu,
+    CutParts,
     CutText,
     EmptyState,
     ErrorState,
@@ -366,20 +367,23 @@
                   <span class="shrink-0 text-right text-faint tabular-nums" style:width={numbers}>
                     {item.line}
                   </span>
-                  <span class="min-w-0 flex-1 truncate">
-                    {#if text === null}
-                      <span class="text-faint">{t('list.line', { n: item.line })}</span>
-                    {:else}
-                      {@const from = Math.min(item.columns[0], text.length)}
-                      {@const to = Math.min(Math.max(item.columns[1], from), text.length)}
-                      {@const lead = text.length - text.trimStart().length}
-                      {visibleText(text.slice(Math.min(lead, from), from))}<span
-                        class="rounded-xs bg-find text-fg"
-                      >
-                        {visibleText(text.slice(from, to))}
-                      </span>{visibleText(text.slice(to))}
-                    {/if}
-                  </span>
+                  {#if text === null}
+                    <CutText text={t('list.line', { n: item.line })} class="flex-1 text-faint" />
+                  {:else}
+                    {@const from = Math.min(item.columns[0], text.length)}
+                    {@const to = Math.min(Math.max(item.columns[1], from), text.length)}
+                    {@const lead = text.length - text.trimStart().length}
+                    <!-- The line as it is, its spaces kept, from its first word. -->
+                    <CutParts
+                      parts={[
+                        { text: visibleText(text.slice(Math.min(lead, from), from)) },
+                        { text: visibleText(text.slice(from, to)), class: 'rounded-xs bg-find text-fg' },
+                        { text: visibleText(text.slice(to)) },
+                      ]}
+                      pre
+                      class="flex-1"
+                    />
+                  {/if}
                 </Pressable>
               {/each}
             {/if}

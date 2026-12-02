@@ -4,7 +4,7 @@
   // A faint row (Solo, Hide, what Find does not keep) has its names, message and when faint, its mark
   // and lines too; the words Find found in its message are marked.
   import type { HTMLAttributes } from 'svelte/elements';
-  import { CutText, fullText, Tip } from '$lib/components/ui';
+  import { CutParts, CutText, Tip } from '$lib/components/ui';
   import { TriangleAlert } from '$lib/components/ui/icons';
   import { fullTime, shortAge } from '$lib/age';
   import { piecesOf } from '$lib/git/find';
@@ -152,18 +152,17 @@
   </span>
   {#if commit}
     {#if marks && marks.length > 0}
-      <!-- Find's matches stand out in it: the browser cuts what has marks. -->
-      <span
-        class={cn('min-w-0 flex-1 truncate px-2', (commit.stash || merge) && 'text-muted')}
-        use:fullText
+      <!-- The words Find found stand out in it. -->
+      <CutParts
+        parts={piecesOf(commit.subject, marks).map((piece) => ({
+          text: visibleText(piece.text),
+          mark: piece.hit,
+          class: piece.hit ? 'hit' : undefined,
+        }))}
+        tip
+        class={cn('flex-1 px-2', (commit.stash || merge) && 'text-muted')}
         data-git-subject
-      >
-        {#each piecesOf(commit.subject, marks) as piece, i (i)}
-          {#if piece.hit}<mark class="hit">{visibleText(piece.text)}</mark>{:else}{visibleText(
-              piece.text,
-            )}{/if}
-        {/each}
-      </span>
+      />
     {:else}
       <CutText
         text={visibleText(commit.subject)}
@@ -205,13 +204,13 @@
     opacity: 0.4;
   }
   /* A word Find found: the find colour of the editor under it. */
-  .hit {
+  [data-measure='git-row'] :global(.hit) {
     border-radius: 2px;
     background: var(--editor-find);
     color: inherit;
   }
   @media (forced-colors: active) {
-    .hit {
+    [data-measure='git-row'] :global(.hit) {
       background: Mark;
       color: MarkText;
     }

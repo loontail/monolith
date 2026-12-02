@@ -3,7 +3,7 @@
   // chevron ("Author ⌄"); set, its name and value and a × that takes it out ("Author: Kim ×"); open,
   // its edge in the colour of the focus.
   import type { Snippet } from 'svelte';
-  import { IconButton, Popover, Pressable, Tip } from '$lib/components/ui';
+  import { CutParts, IconButton, Popover, Pressable, Tip } from '$lib/components/ui';
   import { ChevronDown, X } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
 
@@ -61,9 +61,11 @@
               ]}
               aria-label={set ? `${label}: ${value}` : label}
             >
-              <span class="min-w-0 truncate">
-                {label}{#if set}: <span class="font-semibold">{value}</span>{/if}
-              </span>
+              <CutParts
+                parts={set
+                  ? [{ text: `${label}: ` }, { text: value, class: 'font-semibold' }]
+                  : [{ text: label }]}
+              />
               {#if !set}<ChevronDown size={12} class="shrink-0" />{/if}
             </Pressable>
           {/snippet}
