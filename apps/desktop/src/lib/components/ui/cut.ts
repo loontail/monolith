@@ -277,6 +277,9 @@ function nextFrame(): void {
   for (const [el, text] of checked) {
     const at = watched.get(el);
     if (!at || changed.has(at)) continue;
+    // It holds another text by now (a live line that went on): what the page lays out is not the
+    // cut that was drawn. A cut of the new text is checked by itself.
+    if (collapse(el.textContent ?? '') !== text) continue;
     if (text !== at.text) {
       // Another text: measured afresh, and what was missed in the last one is checked again.
       at.text = text;
@@ -289,9 +292,12 @@ function nextFrame(): void {
     }
     // The page lays the whole text out in its room: no cut, the room as wide as canvas widths take
     // the text to be (kept for the next texts: a counter's digits change, their font does not).
+    // Measured against the room the page gives it now: the observer's last may be from before the
+    // text grew (a box as wide as its last, shorter text).
     const whole = wholeWidth(el, at);
     if (whole !== null) {
-      at.slack = Math.min(0, at.room - whole);
+      at.room = whole.room;
+      at.slack = Math.min(0, whole.room - whole.width);
       changed.add(at);
       continue;
     }
@@ -310,13 +316,21 @@ const px = (value: string): number => Number.parseFloat(value) || 0;
 
 /**
  * A cut text that the page lays out whole in its room (canvas widths took it to be wider: digits of
- * `tabular-nums` narrower there than their own): its width by canvas widths; null for one that runs
- * over, or one not laid out. Cut or not, the whole text stands on its line, so the page says.
+ * `tabular-nums` narrower there than their own, or its room grew with its text): its width by canvas
+ * widths and its room as laid out now, px; null for one that runs over, or one not laid out. Cut or
+ * not, the whole text stands on its line, so the page says.
  */
-function wholeWidth(el: HTMLElement, at: Watched): number | null {
+function wholeWidth(el: HTMLElement, at: Watched): { width: number; room: number } | null {
   const width = widthsOf(at.font);
-  if (!width || !el.isConnected || !(el.clientWidth > 0)) return null;
-  return el.scrollWidth <= el.clientWidth ? laid(width(at.text)) : null;
+  if (!width || !el.isConnected || !(el.clientWidth > 0) || !(el.offsetWidth > 0)) return null;
+  if (el.scrollWidth > el.clientWidth) return null;
+  // Its content box to the fraction of a px the cut is made in; under a transform (a dialog that
+  // zooms in) the page reports the box scaled, so the layout's whole px.
+  const box = el.getBoundingClientRect().width;
+  const outer = Math.abs(box - el.offsetWidth) < 1 ? box : el.offsetWidth;
+  const style = getComputedStyle(el);
+  const inset = (side: 'Left' | 'Right') => px(style[`border${side}Width`]) + px(style[`padding${side}`]);
+  return { width: laid(width(at.text)), room: outer - inset('Left') - inset('Right') };
 }
 
 /** How far a cut's ellipsis stands past the element's room, whole px: what canvas widths missed. */

@@ -100,4 +100,9 @@
     opacity: 0;
     unicode-bidi: isolate;
   }
+  /* A shimmer paints its gradient through every letter, an unseen one too: there it is hidden (a
+     live line's words, read by a screen reader as far as they show). */
+  :global(.shimmer) .hidden-part {
+    visibility: hidden;
+  }
 </style>

@@ -129,18 +129,78 @@ describe('a cut text', () => {
   });
 });
 
+/**
+ * The page's layout where nothing is laid out: every cut text's box `box.width` px wide and its whole
+ * text as wide as `perChar` px a character (its hidden part stays on the line), an ellipsis's mark
+ * where its words end.
+ */
+function layOut(box: { width: number }, perChar: (text: string) => number = (text) => text.length * 7): void {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(() => box.width);
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(() => box.width);
+  vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockImplementation(function (this: Element) {
+    return perChar(this.textContent ?? '');
+  });
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const mark = this.classList.contains('mark');
+    const left = mark ? (this.previousSibling?.textContent?.length ?? 0) * 7 : 0;
+    const width = mark ? 0 : box.width;
+    return { left, right: left + width, width, top: 0, bottom: 20, height: 20, x: left, y: 0 } as DOMRect;
+  });
+}
+
 describe('a text the page lays out whole', () => {
   it('is not cut where the canvas measures it wider than the page draws it', async () => {
     measureCuts(() => ROOM);
     // The page lays the title out in its room (digits of tabular-nums narrower than the canvas's).
-    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(ROOM);
-    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(ROOM);
+    layOut({ width: ROOM }, () => ROOM);
     show(CutList, { texts: [TITLE] });
     await settle();
     await settle();
     const row = one('[data-cut-row="0"]');
     expect(row.hasAttribute('data-cut')).toBe(false);
     expect(seen(row)).toBe(TITLE);
+  });
+
+  it('is told apart from the next text: a cut checked after its text went on leaves the next ones as they are', async () => {
+    measureCuts(() => ROOM);
+    layOut({ width: ROOM });
+    const props = $state({ texts: [TITLE] });
+    show(CutList, props);
+    await Promise.resolve();
+    flushSync();
+    const row = one('[data-cut-row="0"]');
+    expect(row.dataset.cut).toBe('end');
+    // A live line goes on before the frame its cut is checked in: the page lays out the new, short
+    // text whole, which says nothing of the title's cut.
+    props.texts = ['Short'];
+    flushSync();
+    await settle();
+    props.texts = ['Monolith Git host browser sign'];
+    await settle();
+    expect(seen(row)).toBe('Monolith Git host browser…');
+  });
+
+  it('is measured against the room the page gives it now, not the one of its last, shorter text', async () => {
+    measureCuts(() => 49);
+    const box = { width: 49 };
+    layOut(box);
+    const props = $state({ texts: ['Working'] });
+    show(CutList, props);
+    await settle();
+    const row = one('[data-cut-row="0"]');
+    // The text grows: cut to the old room until the observer tells the new one, by when the page has
+    // laid the box out as wide as the whole text.
+    props.texts = ['Running cargo test -p monolith'];
+    flushSync();
+    expect(row.dataset.cut).toBe('end');
+    box.width = 210;
+    await settle();
+    expect(seen(row)).toBe('Running cargo test -p monolith');
+    // Then other words beside it take some of its room.
+    box.width = ROOM;
+    await resizeCuts(() => ROOM);
+    await settle();
+    expect(seen(row)).toBe('Running cargo test -p mono…');
   });
 });
 
