@@ -419,10 +419,6 @@ export const scenes = {
     await pause(page, 1500);
   },
 
-  // Live (hard constraint 7: Bypass in any folder), after live-start: the plain project
-  // chat's Bypass row offers "Set up…"; the dialog turns it on (the chat restarts with
-  // --allow-dangerously-skip-permissions at the next message, in Bypass), and "Turn off
-  // Bypass for this chat" drops the flag at the next launch.
   // New chat's Bypass, after live-project: picked and turned on in the draft, the chat its Send
   // starts comes up in Bypass (in a folder already trusted; otherwise the trust gate continues it).
   'live-new-bypass': async (page) => {
@@ -480,6 +476,10 @@ export const scenes = {
     same('the plate after', await plate.getAttribute('data-mode-chip'), 'bypass');
     await shot('live-bypass-at-work-2-restarted');
   },
+  // Live (hard constraint 7: Bypass in any folder), after live-start: the plain project
+  // chat's Bypass row asks Monolith's question at the plate, whose Turn on turns it on (a quiet
+  // chat restarts on the click with --allow-dangerously-skip-permissions, in Bypass), and "Turn off
+  // Bypass for this chat" drops the flag at the next launch.
   'live-bypass-plain': async (page) => {
     await openLiveChat(page, false);
     await openModeMenu(page);
@@ -487,12 +487,14 @@ export const scenes = {
   'live-bypass-dialog': async (page) => {
     await openLiveChat(page, false);
     await openModeMenu(page);
-    await page.locator('[data-bypass="setup"]').click();
+    await page.getByRole('menuitemradio', { name: /^Bypass/ }).click();
     await pause(page, 600);
   },
   'live-bypass-on': async (page) => {
     await scenes['live-bypass-dialog'](page);
-    await page.getByRole('button', { name: 'Turn on bypass' }).click();
+    // Turn on takes a click once the question was on screen for its settle time.
+    await pause(page, 400);
+    await page.locator('[data-bypass-confirm]').click();
     await pause(page, 1500);
   },
   'live-bypass-send': async (page) => {
