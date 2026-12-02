@@ -18,9 +18,10 @@
   // a fall-over to another account, hard constraint 5).
   //
   // Bypass (hard constraint 7): the mode menu offers it where the account's policy for the project
-  // allows it; its pick opens Monolith's own dialog, whose "Turn on" makes this draft's chat start in
-  // Bypass with its opt-in. It is the draft's alone: never remembered, never a default (the home
-  // store).
+  // allows it; its pick asks Monolith's own question at the plate, whose "Turn on" makes this draft's
+  // chat start with its opt-in (and its flag, so it switches to and from Bypass at once), in Bypass.
+  // Other modes picked after keep the opt-in. It is the draft's alone: never remembered, never a
+  // default (the home store).
   import { untrack } from 'svelte';
   import { signedIn as hasSignIn } from '$lib/accounts/signin';
   import { bypassBlock, bypassRow } from '$lib/bypass/model';
@@ -48,7 +49,7 @@
   } from '$lib/stores';
   import { chatCommands, type ChatCommands } from '$lib/stores/sessions.svelte';
   import AccountChip from './accounts/AccountChip.svelte';
-  import BypassDialog from './bypass/BypassDialog.svelte';
+  import BypassConfirm from './bypass/BypassConfirm.svelte';
   import { programPage } from './accounts/program';
   import RefusalNotice from './chat/dock/RefusalNotice.svelte';
   import { keyOf, Newest } from './chat/dock/newest.svelte';
@@ -153,6 +154,8 @@
     ),
   );
   let bypassed = $derived(bypass.kind === 'on' && options.permissionMode === BYPASS_MODE);
+  /** The mode plate: Bypass's question hangs from it. */
+  let modePlate = $state<HTMLButtonElement | null>(null);
   // The draft's pick, else the mode of Settings, General; Ask first where Auto is not to be had.
   let auto = $derived({ policyOff: autoPolicy, model: info });
   let mode = $derived<ChatMode>(
@@ -477,6 +480,7 @@
                   onload={() => profile && void sessions.checkProfileModels(profile.id)}
                 />
                 <PermissionMenu
+                  bind:plate={modePlate}
                   {mode}
                   model={info}
                   {autoPolicy}
@@ -547,4 +551,4 @@
   }}
   oncancel={() => home.cancelFable()}
 />
-<BypassDialog sessionId={null} />
+<BypassConfirm sessionId={null} anchor={modePlate} />

@@ -78,7 +78,7 @@ export const composer = area(['composer.', 'model.', 'mode.', 'effort.'], {
   'mode.auto.hint': 'Checks each action itself',
   'mode.bypass': 'Bypass',
   'mode.bypass.hint': 'Never asks',
-  'mode.bypass.setup': 'Never asks · turned on in its dialog',
+  'mode.bypass.setup': 'Never asks · confirm it first',
   'mode.thisChat': 'This chat only',
   'mode.dontAsk': 'Don’t ask',
   'mode.off.policy': 'Set by your organization',

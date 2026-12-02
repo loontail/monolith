@@ -1,10 +1,10 @@
 // Bypass permissions in a chat, in any folder (hard constraint 7), a sub-store of the
-// session store: each chat's opt-in as the runtime reports it, the opt-in dialog,
-// and the two clicks that change it. The dialog opens each time the user turns the opt-in
-// on; only its "Turn on" click reaches the runtime, and "Turn off" in the mode menu. New chat's
-// dialog is the draft's: its "Turn on" picks Bypass for the chat the draft starts, which starts
-// with the opt-in (stores/home.svelte.ts). Events only update what the UI shows (constraint 11);
-// nothing here turns bypass on by itself.
+// session store: each chat's opt-in as the runtime reports it, the opt-in's question (at the
+// permission plate, bypass/BypassConfirm), and the two clicks that change it. The question comes
+// each time the user turns the opt-in on; only its "Turn on" click reaches the runtime, and "Turn
+// off". New chat's question is the draft's: its "Turn on" picks Bypass for the chat the draft
+// starts, which starts with the opt-in (stores/home.svelte.ts). Events only update what the UI
+// shows (constraint 11); nothing here turns bypass on by itself.
 
 import { chosenMode, type LiveBypass } from '$lib/bypass/model';
 import type { ChatEvent } from '$lib/chat/events';
@@ -12,6 +12,7 @@ import {
   BYPASS_MODE,
   type BypassResult,
   type ChatMode,
+  type ChatOptions,
   type CommandError,
   type SessionId,
 } from '$lib/runtime/types';
@@ -30,7 +31,7 @@ export class SessionBypass {
   flag = $state<boolean | null>(null);
 }
 
-/** The opt-in dialog of one chat, or of New chat's draft (`sessionId` null). */
+/** The opt-in's question of one chat, or of New chat's draft (`sessionId` null). */
 export interface BypassPrompt {
   sessionId: SessionId | null;
   busy: boolean;
@@ -40,7 +41,7 @@ export interface BypassPrompt {
 }
 
 export class BypassStore implements SessionPart {
-  /** The open dialog, if any. */
+  /** The question on screen, if any. */
   prompt = $state.raw<BypassPrompt | null>(null);
 
   readonly #ctx: SessionsContext;
@@ -52,13 +53,13 @@ export class BypassStore implements SessionPart {
     this.#pick = pick;
   }
 
-  /** "Set up…" on the Bypass row: opens the dialog. Nothing reaches the runtime. */
+  /** Bypass picked before the opt-in: its question, at the plate. Nothing reaches the runtime. */
   ask(id: SessionId): void {
     this.prompt = { sessionId: id, busy: false, error: null };
   }
 
   /**
-   * Bypass in New chat's mode menu: the dialog for the chat the draft starts; its "Turn on" runs
+   * Bypass in New chat's mode menu: the question for the chat the draft starts; its "Turn on" runs
    * `pick`. Nothing reaches the runtime until that chat starts.
    */
   askDraft(pick: () => void): void {
@@ -72,34 +73,38 @@ export class BypassStore implements SessionPart {
   }
 
   /**
-   * "Turn on bypass" in the dialog, the user's click: the chat's opt-in, then the pick that
-   * opened the dialog (Bypass), as one action. A refusal (policy, a removed worktree) keeps
-   * the dialog open with the runtime's reason.
+   * "Turn on" in the question, the user's click: the chat's opt-in, then the pick that asked it
+   * (Bypass), as one action. The question goes at once and the plate shows Bypass on its way while
+   * the opt-in (and the restart it may take) runs. A refusal (policy, a removed worktree) brings
+   * the question back with the runtime's reason.
    */
   async confirm(): Promise<boolean> {
     const prompt = this.prompt;
     if (!prompt || prompt.busy) return false;
     const id = prompt.sessionId;
+    this.prompt = null;
     if (id === null) {
-      this.prompt = null;
       prompt.draft?.();
       return prompt.draft !== undefined;
     }
     const session = this.#ctx.ensure(id);
-    this.prompt = { ...prompt, busy: true, error: null };
+    const part = session.parts.options;
+    const picked: ChatOptions = { ...part.options, permissionMode: BYPASS_MODE };
+    const shown = part.pending === null ? { kind: 'mode' as const, options: picked } : null;
+    if (shown) part.pending = shown;
     let result: BypassResult | null = null;
     const ok = await this.#ctx.action(session, 'mode', async () => {
       const r = await this.#ctx.rt().sessions.setBypassOptIn(id, true);
       if (r.status === 'ok') result = r.data;
       return r;
     });
+    if (shown && part.pending === shown) part.pending = null;
     if (!ok || !result) {
       this.prompt = { ...prompt, busy: false, error: session.actionError };
       session.actionError = null;
       return false;
     }
     this.#apply(session, result);
-    this.prompt = null;
     await this.#pick(id, BYPASS_MODE);
     return true;
   }
@@ -145,6 +150,12 @@ export class BypassStore implements SessionPart {
       case 'processStarted':
         if (session.replaying || !event.bypass) break;
         part.flag = event.bypass.flag;
+        // Not known yet in this run (a new chat before its start's answer): the opt-in the process
+        // launched with is the chat's.
+        if (!part.known) {
+          part.known = true;
+          part.optIn = event.bypass.optIn;
+        }
         part.restartPending = event.bypass.optIn !== part.optIn;
         break;
       case 'processExited':

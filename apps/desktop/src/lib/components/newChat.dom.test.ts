@@ -9,6 +9,7 @@ import { installDevMocks } from '$lib/dev/mocks';
 import { ATLAS, LOONTAIL } from '$lib/dev/mocks/reference';
 import { i18n } from '$lib/i18n/index.svelte';
 import type { WsScope } from '$lib/ipc/bindings';
+import { BYPASS_MODE } from '$lib/runtime/types';
 import { accounts, app, layout, limits, projectSettings, sessions, ui, worktrees } from '$lib/stores';
 import { project } from '$lib/testing';
 import { useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
@@ -196,8 +197,9 @@ describe('New chat’s header', () => {
       expect(foot.querySelector('[data-send]')).not.toBeNull();
     });
 
-    it('offers Bypass for the chat its Send starts, behind its own dialog', async () => {
+    it('offers Bypass for the chat its Send starts, behind its own question at the plate', async () => {
       const mode = () => document.querySelector<HTMLElement>('[data-new-chat] [data-chip="mode"]');
+      const panel = () => document.querySelector<HTMLElement>('[data-bypass-confirm-panel]');
       const bypassRow = () =>
         all('[role="menuitemradio"]').find((el) => el.textContent?.includes(t('mode.bypass.setup')));
       show(NewChat, {});
@@ -205,17 +207,33 @@ describe('New chat’s header', () => {
       await click(mode() ?? $('[data-new-chat]'));
       await until(() => bypassRow() !== undefined);
       await click(bypassRow() ?? $('[data-new-chat]'));
-      await until(() => document.querySelector('[data-bypass-dialog]') !== null);
-      expect($('[data-bypass-dialog]').textContent).toContain(t('bypass.dialog.title'));
+      await until(() => panel() !== null);
+      expect(panel()?.textContent).toContain(t('bypass.dialog.title'));
+      // A panel at the plate, not a dialog over the page; Cancel has the focus.
+      expect(document.querySelector('[role="alertdialog"], [data-dialog]')).toBeNull();
+      await until(() => document.activeElement?.hasAttribute('data-safe') === true);
+      // Esc cancels, and the focus goes back to the plate.
+      document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await until(() => panel() === null);
+      expect(sessions.bypass.prompt).toBeNull();
       expect(sessions.home.bypass).toBeNull();
-      // "Turn on" (its gate takes only the user's own click: the store's call stands for it).
+      await until(() => document.activeElement === mode());
+      // Asked again, "Turn on" (its gate takes only the user's own click: the store's call stands for it).
+      await click(mode() ?? $('[data-new-chat]'));
+      await until(() => bypassRow() !== undefined);
+      await click(bypassRow() ?? $('[data-new-chat]'));
+      await until(() => panel() !== null);
       expect(await sessions.bypass.confirm()).toBe(true);
       await until(() => mode()?.dataset.modeChip === 'bypass');
       expect(sessions.home.bypassIn(ATLAS, sessions.home.bypass?.profileId ?? null)).toBe(true);
-      // Another mode ends it.
+      // Another mode keeps the opt-in: Bypass picked back asks nothing.
       sessions.home.pickMode('default');
       await until(() => mode()?.dataset.modeChip === undefined);
-      expect(sessions.home.bypass).toBeNull();
+      expect(sessions.home.bypass).not.toBeNull();
+      sessions.home.pickMode(BYPASS_MODE);
+      await until(() => mode()?.dataset.modeChip === 'bypass');
+      expect(panel()).toBeNull();
+      sessions.home.inProject(null);
     });
 
     it('has no place to start in a folder without a repository or worktrees', async () => {
