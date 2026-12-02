@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use sha2::{Digest, Sha256};
 
 use crate::checkout::Checkout;
-use crate::checks::{is_commit_id, plain_path};
+use crate::checks::{is_commit_id, path_refusal};
 use crate::discover;
 use crate::errors::FailureCode;
 use crate::invocation::Kind;
@@ -83,6 +83,18 @@ impl<'a> Source<'a> {
             self,
             Source::Work { .. } | Source::Unstaged { .. } | Source::Untracked { .. } | Source::Conflict { .. }
         )
+    }
+
+    /// The diff is of two trees of git's objects (a commit, a run of commits, a stash): its paths
+    /// are never a file's on disk, so they may be named as no folder here could hold them.
+    pub fn of_objects(&self) -> bool {
+        matches!(self, Source::Commit { .. } | Source::Range { .. } | Source::Stash { .. })
+    }
+
+    /// Why git is not given its paths; `None` where it is.
+    pub fn refusal(&self) -> Option<&'static str> {
+        let objects = self.of_objects();
+        path_refusal(self.path(), objects).or_else(|| self.from().and_then(|f| path_refusal(f, objects)))
     }
 }
 
@@ -542,8 +554,8 @@ impl Git {
     /// The diff of one file with `context` lines around each change.
     pub fn diff(&self, checkout: &Checkout, source: &Source<'_>, context: u32) -> Result<FileDiff, GitError> {
         let (path, from) = (source.path(), source.from());
-        if !plain_path(path) || from.is_some_and(|f| !plain_path(f)) {
-            return Err(GitError::Invalid("not a file of the repository".into()));
+        if let Some(why) = source.refusal() {
+            return Err(GitError::Invalid(why.into()));
         }
         let top = &checkout.roots.top_level;
         let unified = format!("-U{}", context.min(MAX_CONTEXT));
@@ -1211,6 +1223,46 @@ diff --git a/x/z b/x/z\n@@ -0,0 +1 @@\n+theirs\n";
             .unwrap();
         assert_eq!(d.what, What::NotDownloaded);
         assert_eq!(snapshot(&part.join(".git")), before, "a read downloaded something");
+    }
+
+    /// A commit made where a folder holds any name: its files are diffed and read from git's
+    /// objects, also with a name no Windows folder holds; the work tree's side says why not.
+    #[test]
+    fn a_commits_names_no_windows_folder_holds_are_read_from_its_objects() {
+        let Some(r) = repo() else { return };
+        let names = ["docs/EDD: Practice Booking.md", "docs/what?.md", "docs/dots.", "docs/CON", "docs/a<b>|\"c\".md"];
+        r.write("blob.txt", b"one\ntwo\n");
+        let blob = git_ok(&r.git, &r.dir, &["hash-object", "-w", "blob.txt"]);
+        std::fs::remove_file(r.dir.join("blob.txt")).unwrap();
+        for name in names {
+            let entry = format!("100644,{blob},{name}");
+            git_ok(&r.git, &r.dir, &["-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", &entry]);
+        }
+        git_ok(&r.git, &r.dir, &["commit", "-q", "-m", "made elsewhere"]);
+        let id = head(&r.git, &r.dir);
+        let before = snapshot(&r.dir.join(".git"));
+        for path in names {
+            let commit = r.diff(Source::Commit { id: &id, path, from: None });
+            assert_eq!(shown(&commit), ["+_:1 one", "+_:2 two"], "{path}");
+            let range = r.diff(Source::Range { oldest: &id, id: &id, path, from: None });
+            assert_eq!(range, commit, "{path}");
+        }
+        let c = r.git.checkout(&r.dir).unwrap();
+        let named = names[0];
+        let bytes = r.git.blob(&c, &crate::blob::BlobSide::Commit { id: &id, path: named }).unwrap();
+        assert_eq!(bytes, b"one\ntwo\n");
+        assert_eq!(snapshot(&r.dir.join(".git")), before, "a read touched the git folder");
+        // Where the work tree would be read, it is not, and says why.
+        fn says<T: std::fmt::Debug>(e: Result<T, GitError>) -> String {
+            match e {
+                Err(GitError::Invalid(why)) => why,
+                other => panic!("{other:?}"),
+            }
+        }
+        assert!(says(r.git.diff(&c, &Source::Work { path: named, from: None }, 3)).contains("commits only"));
+        assert!(says(r.git.blob(&c, &crate::blob::BlobSide::Head { path: named })).contains("commits only"));
+        // A step out of the repository is refused for commits too.
+        assert!(r.git.diff(&c, &Source::Commit { id: &id, path: "docs/../x", from: None }, 3).is_err());
     }
 
     #[test]
