@@ -1416,14 +1416,18 @@ export const scenes = {
     await page.getByRole('menuitem', { name: 'New branch…' }).waitFor();
     await pause(page, 300);
   }),
+  // A commit's actions are in its menu: a new branch there opens its popover at the row.
   'git-branch-here': tab('', async (page) => {
-    await row(page, 3).click();
-    await page.getByRole('button', { name: 'Branch here' }).click();
-    await pause(page, 400);
+    await ready(page);
+    await menuOf(page, row(page, 3));
+    await choose(page, 'New branch here');
+    await page.locator('[data-git-new-branch]').waitFor();
+    await pause(page, 300);
   }),
   'git-pick-onto': tab('', async (page) => {
-    await row(page, 3).click();
-    await page.getByRole('button', { name: 'Cherry-pick' }).click();
+    await ready(page);
+    await menuOf(page, row(page, 3));
+    await choose(page, 'Cherry-pick');
     await page.locator('[data-git-branches]').waitFor();
     await pause(page, 300);
   }),
