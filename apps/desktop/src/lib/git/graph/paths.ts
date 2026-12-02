@@ -27,24 +27,39 @@ export const nodeX = (lane: number): number => FIRST + PITCH * lane;
 export const LINK_Y = MID - 0.5;
 
 /**
- * The columns of a graph: the names, the lanes, the message, when. Too narrow, when goes first, then
- * the names narrow, the lanes last (they scroll in their column).
+ * The columns of a graph: the names, the lanes, the message, when. Too narrow, the names narrow to a
+ * few letters first (HEAD's pill keeps its mark, "main" and where it is), then when goes, then the
+ * lanes narrow (they scroll in their column), the names to their least last. When is as wide as its
+ * widest age ("59 min") and goes whole rather than cut it.
  */
 export const GRAPH_COLUMNS: readonly ColumnSpec[] = [
-  { id: 'refs', min: 56, max: 360, initial: 140, give: 1 },
-  { id: 'graph', min: 48, max: 2400, initial: 76, give: 2 },
+  { id: 'refs', min: 56, max: 360, initial: 140, give: 2, keep: 112 },
+  { id: 'graph', min: 48, max: 2400, initial: 76, give: 1 },
   { id: 'message', min: 190, max: 1e5, initial: 190, fill: true },
-  { id: 'when', min: 44, max: 160, initial: 60, give: 0, drop: true },
+  { id: 'when', min: 60, max: 160, initial: 60, give: 0, drop: true },
 ];
-/** Until it is dragged, the Graph column is as wide as the lanes it shows, up to this or half the table. */
+/**
+ * Until it is dragged, the Graph column is as wide as the lanes it shows, up to this, or up to half
+ * the table where the other columns leave it the room.
+ */
 export const GRAPH_FIT = 260;
 
 /** The width the lanes take. */
 export const lanesWidth = (lanes: number): number => 2 * FIRST + PITCH * Math.max(0, lanes - 1);
 
-/** The Graph column's width until it is dragged, for `lanes` in a table `room` wide. */
-export const graphFit = (lanes: number, room: number): number =>
-  Math.min(lanesWidth(lanes), Math.max(GRAPH_FIT, Math.round(room / 2)));
+/**
+ * The Graph column's width until it is dragged, for `lanes` in a table `room` wide. Past GRAPH_FIT,
+ * up to half the table, it takes what the other columns leave at their widths (`spare`, as
+ * `ColumnWidths.spare` has it), or every lane where they leave the room once they give down to what
+ * they keep (`kept`): the names give their letters to have no lane scrolled out of the column, never
+ * for more of lanes that still scroll.
+ */
+export const graphFit = (lanes: number, room: number, spare = room, kept = spare): number => {
+  const all = lanesWidth(lanes);
+  const half = Math.round(room / 2);
+  if (all <= Math.min(half, kept)) return all;
+  return Math.min(all, Math.max(GRAPH_FIT, Math.min(half, spare)));
+};
 
 /** The lanes of the rows, the widest of them. */
 export function lanesOf(rows: readonly CellRow[]): number {

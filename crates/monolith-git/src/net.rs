@@ -409,7 +409,9 @@ impl Git {
         if paths.is_empty() || paths.len() > MAX_SUBMODULES || !paths.iter().all(|p| plain_path(p)) {
             return Err(GitError::Invalid("not submodules of the repository".into()));
         }
-        let mut args: Vec<&str> = vec!["submodule", "update", "--init", "--recursive", "--progress", "--"];
+        // Literal: a path such as `:(glob)*` is its own name, not every submodule.
+        let mut args: Vec<&str> =
+            vec!["--literal-pathspecs", "submodule", "update", "--init", "--recursive", "--progress", "--"];
         args.extend(paths.iter().map(String::as_str));
         self.reached(dir, &args, run).map(drop)
     }

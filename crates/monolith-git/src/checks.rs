@@ -1,5 +1,7 @@
 //! What may go on git's command line: the only paths, ids and names commands take. No IO.
 
+use crate::HOLDS_COLON;
+
 /// True for a 40- or 64-digit object id.
 pub fn is_commit_id(id: &str) -> bool {
     (id.len() == 40 || id.len() == 64) && id.bytes().all(|b| b.is_ascii_hexdigit())
@@ -7,15 +9,16 @@ pub fn is_commit_id(id: &str) -> bool {
 
 /// A relative path git printed: no drive, no leading slash, no `..`, no control
 /// characters, and, as git's own `verify_path` has it, nothing that names the top folder itself
-/// (`.`) or a git folder (`.git`, also as Windows reads `.git.`, `.git ` and `git~1`). The only
-/// paths writes and the work tree's diffs take (a commit's: [`tree_path`]). A name may start with
-/// `-`: every command takes paths after `--`,
-/// as `<rev>:<path>` or on stdin, never where git reads options.
+/// (`.`) or a git folder (`.git`, also as Windows reads `.git.`, `.git ` and `git~1`); on Windows
+/// no `:` either ([`HOLDS_COLON`]). The only paths writes and the work tree's diffs take (a
+/// commit's: [`tree_path`]). A name may start with `-`, and elsewhere have a `:` anywhere: every
+/// command takes paths after `--` (as literal pathspecs), as `<rev>:<path>` (split at its first
+/// `:`), as `:0:<path>` or on stdin, never where git reads options or a pathspec's magic.
 pub fn plain_path(path: &str) -> bool {
     !path.is_empty()
         && path.len() <= 4096
         && !path.starts_with(['/', '\\'])
-        && !path.contains(':')
+        && (HOLDS_COLON || !path.contains(':'))
         && !path.chars().any(char::is_control)
         && path.split(['/', '\\']).all(plain_part)
 }
@@ -24,7 +27,8 @@ pub fn plain_path(path: &str) -> bool {
 /// which a name made on another system may have and a Windows folder cannot (as it cannot hold
 /// `*`, `?`, `"`, `<`, `>`, `|`, a last `.` or space, or `CON`, which [`plain_path`] lets by
 /// already). Such a path is only read from git (as `<rev>:<path>` or a literal pathspec of two
-/// trees), never joined to a folder: where the work tree is read, [`plain_path`] decides.
+/// trees), never joined to a folder: where the work tree is read, [`plain_path`] decides. Where a
+/// folder holds a `:` the two are one.
 pub fn tree_path(path: &str) -> bool {
     !path.is_empty()
         && path.len() <= 4096
@@ -34,7 +38,7 @@ pub fn tree_path(path: &str) -> bool {
 }
 
 /// Why git is not given `path`, where only its objects are read (`objects`) or where the work tree
-/// may be too; `None` where it is.
+/// may be too; `None` where it is. A name with `:` is refused from the work tree on Windows only.
 pub fn path_refusal(path: &str, objects: bool) -> Option<&'static str> {
     match (objects, plain_path(path), tree_path(path)) {
         (_, true, _) | (true, _, true) => None,
@@ -93,9 +97,11 @@ mod tests {
         ] {
             assert!(plain_path(ok), "{ok}");
         }
-        for bad in ["", "/abs", "C:/x", "a/../b", "..", "a//b", "a\nb", "\\\\server\\x"] {
+        for bad in ["", "/abs", "a/../b", "..", "a//b", "a\nb", "\\\\server\\x"] {
             assert!(!plain_path(bad), "{bad:?}");
         }
+        // A drive on Windows; elsewhere a folder named `C:`.
+        assert_eq!(plain_path("C:/x"), HOLDS_COLON);
         // The top folder itself, and git's own folders, in every spelling Windows reads.
         for bad in
             [".", "./a", "a/.", ".git", ".GIT/config", "sub/.git", "sub/.Git/hooks/x", ".git.", ".git ", "git~1/config"]
@@ -141,12 +147,18 @@ mod tests {
         ] {
             assert!(!tree_path(bad), "{bad:?}");
         }
-        // The work tree's paths stay without a `:`, and say why.
+        // On Windows the work tree's paths stay without a `:`, and say why; where a folder holds
+        // the name (macOS), the work tree's file is as any other.
         let named = "docs/EDD: Practice Booking.md";
-        assert!(!plain_path(named));
         assert_eq!(path_refusal(named, true), None);
-        assert!(path_refusal(named, false).is_some_and(|why| why.contains("commits only")));
+        for path in [named, "1:x.md", ":x", "a:b"] {
+            assert_eq!(plain_path(path), HOLDS_COLON, "{path}");
+            let why = path_refusal(path, false);
+            assert_eq!(why.is_none(), HOLDS_COLON, "{path}");
+            assert!(why.is_none_or(|why| why.contains("commits only")), "{path}: {why:?}");
+        }
         assert_eq!(path_refusal("a/../b", true), Some("not a file of the repository"));
+        assert_eq!(path_refusal("a/../b", false), Some("not a file of the repository"));
         assert_eq!(path_refusal("a.rs", false), None);
     }
 

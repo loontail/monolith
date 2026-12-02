@@ -447,6 +447,22 @@ describe('badges and pills', () => {
     expect(tag(html)['data-ref']).toBe('local');
   });
 
+  it('a ref’s mark before its name keeps its room however narrow the pill: the name gives way', () => {
+    /** The class of the part with the name (and the mark before it). */
+    const named = (props: Record<string, unknown>) =>
+      /<span class="([^"]*)"[^>]*data-ref-name/.exec(show(RefPill, props))?.[1] ?? '';
+    const places = { local: true, remote: true };
+    // Its left padding, the 12 px mark and the gap: the places after it are never drawn over.
+    for (const props of [
+      { kind: 'head', name: 'main', current: true, places },
+      { kind: 'head', name: 'a1b2c3d', detached: true },
+      { kind: 'tag', name: 'v1.0' },
+    ]) {
+      expect(named(props), JSON.stringify(props)).toContain('min-w-[21px]');
+    }
+    expect(named({ kind: 'local', name: 'task/x', places })).toContain('min-w-0');
+  });
+
   it('Git’s letters have names; an untracked file is shown as added, a moved one says from where', () => {
     const letter = (status: string) => {
       const html = show(StatusLetter, { status });

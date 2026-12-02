@@ -52,6 +52,62 @@ describe('the columns of a table', () => {
     expect(columns.widths).toEqual({ refs: 50, graph: 40, when: 0, message: 10 });
   });
 
+  it('give first down to what they keep, then in their order down to their least', () => {
+    const specs: readonly ColumnSpec[] = [
+      { id: 'refs', min: 50, max: 300, initial: 140, give: 2, keep: 110 },
+      { id: 'graph', min: 40, max: 600, initial: 200, give: 1 },
+      { id: 'message', min: 200, max: 1e5, initial: 200, fill: true },
+      { id: 'when', min: 60, max: 120, initial: 60, give: 0, drop: true },
+    ];
+    const columns = new ColumnWidths('t', specs, new ColumnStore(() => memory().store));
+    // 4 px short: the names give them, nothing goes.
+    columns.room = 596;
+    expect(columns.widths).toEqual({ refs: 136, graph: 200, when: 60, message: 200 });
+    // Short of more than the names keep: when goes whole, then the graph gives.
+    columns.room = 500;
+    expect(columns.widths).toEqual({ refs: 110, graph: 190, when: 0, message: 200 });
+    // When gone leaves more than was short: the names have it back.
+    columns.room = 560;
+    expect(columns.widths).toEqual({ refs: 140, graph: 200, when: 0, message: 220 });
+    columns.room = 530;
+    expect(columns.widths).toEqual({ refs: 130, graph: 200, when: 0, message: 200 });
+    // The graph at its least, the names give the rest.
+    columns.room = 330;
+    expect(columns.widths).toEqual({ refs: 90, graph: 40, when: 0, message: 200 });
+    // When is its own width or none, never between.
+    for (let room = 300; room <= 700; room += 1) {
+      columns.room = room;
+      expect([0, 60], String(room)).toContain(columns.width('when'));
+    }
+    // Dragged narrower than it keeps, a column has what it was dragged to.
+    columns.set('refs', 80);
+    columns.room = 596;
+    expect(columns.widths).toEqual({ refs: 80, graph: 200, when: 60, message: 256 });
+  });
+
+  it('leave a column the room the others leave at their widths, or once they give what they keep', () => {
+    const specs: readonly ColumnSpec[] = [
+      { id: 'refs', min: 50, max: 300, initial: 140, give: 2, keep: 110 },
+      { id: 'graph', min: 40, max: 600, initial: 200, give: 1 },
+      { id: 'message', min: 200, max: 1e5, initial: 200, fill: true },
+      { id: 'when', min: 60, max: 120, initial: 60, give: 0, drop: true },
+    ];
+    const columns = new ColumnWidths('t', specs, new ColumnStore(() => memory().store));
+    expect([columns.spare('graph'), columns.spare('graph', true)]).toEqual([0, 0]);
+    columns.room = 748;
+    // The names at their width, or down to what they keep; when; the message's least.
+    expect(columns.spare('graph')).toBe(748 - 140 - 60 - 200);
+    expect(columns.spare('graph', true)).toBe(748 - 110 - 60 - 200);
+    // What it prefers itself does not count; a drag of another does.
+    columns.prefer('graph', 300);
+    expect(columns.spare('graph', true)).toBe(378);
+    columns.set('refs', 90);
+    expect([columns.spare('graph'), columns.spare('graph', true)]).toEqual([398, 398]);
+    expect(columns.spare('refs')).toBe(748 - 300 - 60 - 200);
+    columns.room = 500;
+    expect(columns.spare('refs')).toBe(0);
+  });
+
   it('are dragged as far as the one that fills keeps its least, and the drag is kept', () => {
     vi.useFakeTimers();
     const { store, items } = memory();

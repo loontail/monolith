@@ -346,9 +346,14 @@
   --blame-heat-4: color-mix(in srgb, var(--blame-heat) 16%, var(--line));
   /* A row chosen in the graph, on its ground (--side) or on Find's band: a share of the text's
      colour over it, lighter than a list's selection, so the pills on it keep their contrast; the
-     bar of its line's colour at its left edge says it is chosen. */
+     bar of its line's colour at its left edge says it is chosen. On the band it is a step further
+     off, and a row under the pointer there takes half the veil: a chosen row is never taken for a
+     hovered one. The band's own edge is a softer blue than any line, so that the bar of a chosen
+     row does not run on in it. */
   --graph-selected: color-mix(in srgb, var(--fg) 5%, var(--side));
-  --find-band-selected: color-mix(in srgb, var(--fg) 5%, var(--find-band));
+  --find-band-selected: color-mix(in srgb, var(--fg) 6%, var(--find-band));
+  --find-band-hover: color-mix(in srgb, var(--hover) 50%, transparent);
+  --find-band-edge: color-mix(in srgb, var(--info-fill) 60%, var(--find-band));
   --on-ref: #ffffff;
   /* The end of a branch's pill that says how it stands with its upstream: the pill's colour, darker. */
   --ref-tail: rgb(0 0 0 / 24%);

@@ -2,7 +2,7 @@
 // reference has them, every state and dialog that is not drawn there, a walk with the keys, and how long
 // a large history takes.
 
-import { checked, mock, openBranches, pause, ref } from './lib.mjs';
+import { checked, mock, openBranches, pause, pixel, ref } from './lib.mjs';
 
 // ---- What Git measures, as the reference does ----
 
@@ -941,6 +941,24 @@ export const scenes = {
     await pause(page, 300);
     same('chosen on the band', await page.locator('[data-git-row][data-git-band][aria-selected="true"]').count(), 1);
     await tools.shot('git-find-period-1-chosen');
+    // Another row on the band under the pointer: the chosen one is not taken for it. Its ground is
+    // further off the band's, and its bar stands apart from the band's edge. Sampled above the pills
+    // and the words, in the names' column, and on the edge.
+    await rows.nth(first + 4).hover();
+    await pause(page, 300);
+    const at = async (n, x) => {
+      const box = await rows.nth(n).boundingBox();
+      if (!box) throw new Error(`no row ${n}`);
+      return pixel(page, box.x + x, box.y + 3);
+    };
+    const apart = (a, b) => a.reduce((sum, v, i) => sum + Math.abs(v - b[i]), 0);
+    const [band, chosen, hovered] = [await at(first + 1, 24), await at(first + 2, 24), await at(first + 4, 24)];
+    same('a hovered row on the band', apart(hovered, band) > 0, true);
+    same('the chosen one further off the band', apart(chosen, band) > apart(hovered, band), true);
+    same('and a step off the hovered one', apart(chosen, hovered) >= 8, true);
+    const [rim, bar] = [await at(first + 1, 1), await at(first + 2, 1)];
+    same('the bar apart from the band’s edge', apart(bar, rim) >= 60, true);
+    await tools.shot('git-find-period-2-hovered');
     await rows.nth(first - 1).click();
     await page.mouse.move(5, 5);
     await pause(page, 300);
@@ -1285,7 +1303,9 @@ export const scenes = {
     same('HEAD on it', await x(3), await x(0));
   }),
   // Fourteen lanes keep their pitch and scroll in their column, with the wheel and the bar under it;
-  // the column is dragged wider, every row with it, and a double click puts it back.
+  // the column is dragged wider, every row with it, and a double click puts it back. Narrower, the
+  // names keep theirs while the lanes scroll anyway, then a few letters, and When goes whole, never
+  // cut.
   'git-lanes': tab('git-lanes', async (page, { shot }) => {
     await ready(page);
     const scroll = page.locator('[data-git-lanes-scroll]');
@@ -1386,6 +1406,53 @@ export const scenes = {
     await handle.dblclick();
     await pause(page, 300);
     same('and back', Math.round(await width()), Math.round(fit));
+    // Every age whole: When is as wide as its widest, or not there (a column left out has no head).
+    const columnWidth = (id) =>
+      page.evaluate(
+        (id) => Math.round(document.querySelector(`[data-column="${id}"]`)?.getBoundingClientRect().width ?? 0),
+        id,
+      );
+    const agesCut = () => page.locator('[data-git-rows] [data-git-row] > span:last-child [data-cut]').count();
+    same('When at 1600', await columnWidth('when'), 60);
+    same('no age cut', await agesCut(), 0);
+    // A little narrower, lanes that scroll anyway take none of the names' letters.
+    await page.setViewportSize({ width: 1520, height: 900 });
+    await pause(page, 400);
+    same('the names whole at 1520', await columnWidth('refs'), 140);
+    same('the lanes past 260 px at 1520', (await columnWidth('graph')) > 260, true);
+    same('When at 1520', await columnWidth('when'), 60);
+    // Narrower, the names keep a few letters while the lanes have room to give: HEAD's pill shows
+    // its check, "main" and where it is; When goes whole.
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await pause(page, 400);
+    const head = page.locator('[data-git-rows] [data-ref="head"]').first();
+    const headName = () =>
+      head.locator('[data-cut-text]').evaluate((el) => Math.round(el.getBoundingClientRect().width));
+    same('the names at 1280', (await columnWidth('refs')) >= 112, true);
+    same('the lanes at 1280', (await columnWidth('graph')) >= 190, true);
+    same('When gone, not cut', await columnWidth('when'), 0);
+    same('HEAD’s name shown', (await headName()) >= 24, true);
+    await shot('narrower');
+    // Dragged to its least, the column cuts the pill at its right edge: the check stays clear of
+    // where the branch is.
+    const refs = page.locator('[data-column-resize="refs"]');
+    const at = await refs.boundingBox();
+    if (!at) throw new Error('no line to drag');
+    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(at.x + at.width / 2 - 200, at.y + at.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await pause(page, 300);
+    same('the names at their least', await columnWidth('refs'), 56);
+    const [check, places] = await Promise.all(
+      ['[role="img"]', '[data-ref-places]'].map((s) => head.locator(s).first().boundingBox()),
+    );
+    const clear = check !== null && places !== null && check.x + check.width <= places.x;
+    same('the check clear of the places', clear, true);
+    await shot('names-least');
+    await refs.dblclick();
+    await pause(page, 300);
+    same('the names back', (await columnWidth('refs')) >= 112, true);
   }),
   // Chosen rows are a light step off the graph's ground with a bar of their line's colour at their
   // left edge: a local branch's grey pill and a remote's outlined one keep their contrast; one of

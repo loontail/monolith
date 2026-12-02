@@ -1,10 +1,10 @@
 // The columns of a table whose head resizes them (`ColumnHeads`). Each column has its width, the one
 // it was dragged to or, until then, its own. A table may have one column that fills what the others
-// leave: too narrow, it takes from the others, in their order of giving way, down to their least (one
-// that may go goes then), before the one that fills goes under its own least, so that it never
-// scrolls sideways. A table without one is as wide as its columns. What was dragged is kept per table
-// as one record in a store, the webview's storage by default (never a setting, never sent anywhere);
-// two views of one table share it.
+// leave: too narrow, it takes from the others, in their order of giving way, first down to what each
+// keeps, then down to their least (one that may go goes then), before the one that fills goes under
+// its own least, so that it never scrolls sideways. A table without one is as wide as its columns.
+// What was dragged is kept per table as one record in a store, the webview's storage by default
+// (never a setting, never sent anywhere); two views of one table share it.
 
 /** One column. */
 export interface ColumnSpec {
@@ -18,6 +18,12 @@ export interface ColumnSpec {
   readonly fill?: boolean;
   /** Too narrow a table takes from the lowest first. */
   readonly give?: number;
+  /**
+   * Px: too narrow a table takes it down to this first, before any column goes or goes under what
+   * it keeps, and gives it back first what a column that goes leaves over; then, in its turn, down
+   * to its least. Without it a column gives in its turn only.
+   */
+  readonly keep?: number;
   /** Too narrow a table leaves it out (0 px) rather than keep it at its least. */
   readonly drop?: boolean;
 }
@@ -130,6 +136,8 @@ export const columnStore = new ColumnStore();
 if (typeof window !== 'undefined') window.addEventListener('pagehide', () => columnStore.flush());
 
 const clamp = (n: number, lo: number, hi: number) => Math.round(Math.min(hi, Math.max(lo, n)));
+/** What a column keeps before it gives in its turn: without `keep`, all it has. */
+const keeps = (spec: ColumnSpec) => (spec.keep === undefined ? Infinity : Math.max(spec.min, spec.keep));
 
 /** A view of a table: the widths its columns have in the room it has. */
 export class ColumnWidths {
@@ -200,6 +208,16 @@ export class ColumnWidths {
     }
     let short = fill.min - (room - fixed());
     const giving = this.#specs.filter((s) => !s.fill).sort((a, b) => (a.give ?? 0) - (b.give ?? 0));
+    // First each down to what it keeps, then each down to its least, or out.
+    const gave: [ColumnSpec, number][] = [];
+    for (const spec of giving) {
+      if (short <= 0) break;
+      const width = out[spec.id] ?? 0;
+      const taken = Math.min(short, Math.max(0, width - keeps(spec)));
+      out[spec.id] = width - taken;
+      short -= taken;
+      if (taken > 0) gave.push([spec, taken]);
+    }
     for (const spec of giving) {
       if (short <= 0) break;
       const width = out[spec.id] ?? 0;
@@ -207,8 +225,36 @@ export class ColumnWidths {
       out[spec.id] = width - taken;
       short -= taken;
     }
+    // A column that went left more than was short: the ones that gave down to what they keep have
+    // it back first, the last of them first.
+    for (const [spec, taken] of gave.reverse()) {
+      if (short >= 0) break;
+      const back = Math.min(-short, taken);
+      out[spec.id] = (out[spec.id] ?? 0) + back;
+      short += back;
+    }
     out[fill.id] = Math.max(0, room - fixed());
     return out;
+  }
+
+  /**
+   * The room a column may take while the others keep their widths (`kept`: once they give down to
+   * what they keep): the table's, less their widths and the least of the one that fills. 0 until
+   * it is laid out.
+   */
+  spare(id: string, kept = false): number {
+    if (this.room <= 0) return 0;
+    const dragged = this.#store.of(this.#table);
+    let others = 0;
+    for (const spec of this.#specs) {
+      if (spec.id === id) continue;
+      if (spec.fill) others += spec.min;
+      else {
+        const width = clamp(dragged[spec.id] ?? this.initial(spec.id), spec.min, spec.max);
+        others += kept ? Math.min(width, keeps(spec)) : width;
+      }
+    }
+    return Math.max(0, this.room - others);
   }
 
   width(id: string): number {

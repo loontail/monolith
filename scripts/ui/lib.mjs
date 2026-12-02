@@ -14,6 +14,7 @@
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inflateSync } from 'node:zlib';
 import { SCREENS, THEMES } from './reference.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -60,6 +61,24 @@ export const checked = (name, mocks, run) =>
 export function same(what, is, should) {
   const [a, b] = [JSON.stringify(is), JSON.stringify(should)];
   if (a !== b) throw new Error(`${what}: ${a}, not ${b}`);
+}
+
+/**
+ * The colour the page shows at (`x`, `y`), CSS px from the window's corner, as [r, g, b]: what is
+ * painted there, every layer over each other, without moving the pointer.
+ */
+export async function pixel(page, x, y) {
+  const png = await page.screenshot({ clip: { x, y, width: 1, height: 1 } });
+  // The image data are the IDAT chunks after the 8-byte signature; its first row starts with its
+  // filter byte, which leaves the row's first pixel as it is whatever the filter.
+  const data = [];
+  for (let at = 8; at < png.length; ) {
+    const length = png.readUInt32BE(at);
+    if (png.toString('latin1', at + 4, at + 8) === 'IDAT') data.push(png.subarray(at + 8, at + 8 + length));
+    at += 12 + length;
+  }
+  const rows = inflateSync(Buffer.concat(data));
+  return [rows[1], rows[2], rows[3]];
 }
 
 /** Keys, one after another. */
