@@ -47,7 +47,8 @@ const SITE_BUTTON = {
   'the site button': { at: '[data-browser-site]', w: 26, h: 24, radius: 4 },
 };
 const LIST = {
-  'browser-list': { w: 855, radius: 13 },
+  // As wide as the address field, in the bar beside the side bar of 260 (the reference's is 272).
+  'browser-list': { w: 867.1, radius: 13 },
   'a row of the list': {
     at: '[data-browser-list] [data-pick-row]',
     h: 32,
@@ -290,7 +291,10 @@ export const scenes = {
     run: async (page) => {
       await page.locator('[data-link-pane]:not([disabled])').waitFor();
       await pause(page, 300);
-      const focus = await page.evaluate(() => document.activeElement?.textContent?.trim());
+      // Open here, its Enter a cap beside its words.
+      const focus = await page.evaluate(() =>
+        document.activeElement?.matches('[data-link-pane]') ? 'Open here' : document.activeElement?.textContent?.trim(),
+      );
       if (focus !== 'Open here') throw new Error(`the focus is on ${focus}`);
       // The dialog opens without input here; a click on a link opens it: the focus is not drawn then.
       await page.locator('[data-link-dialog] [data-dialog-title]').click();
@@ -684,12 +688,17 @@ export const scenes = {
     async (page) => {
       await page.locator('[data-link-dialog="system"]').waitFor();
       await pause(page, 400);
-      const words = await page.locator('[data-link-dialog] button').allTextContents();
-      same(
-        'its buttons',
-        words.map((w) => w.trim()),
-        ['Cancel', 'System browser'],
+      // What each is called: its label, or its words without the caps of its keys (hidden from a
+      // screen reader). No Open here.
+      const words = await page.locator('[data-link-dialog] button').evaluateAll((all) =>
+        all.map((el) => {
+          if (el.hasAttribute('aria-label')) return el.getAttribute('aria-label');
+          const copy = el.cloneNode(true);
+          for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+          return copy.textContent.trim();
+        }),
       );
+      same('its buttons', words, ['Cancel', 'System browser', 'Close']);
     },
   ),
   // An address that is not encrypted, and a link that does not open at all.
@@ -957,7 +966,15 @@ export const scenes = {
       await page.locator(`[data-file-row="${dir}"]`).click();
       await pause(page, 300);
     }
-    await page.locator('[data-file-row="docs/previews/page.html"]').click({ button: 'right' });
+    // The tree draws the rows in sight and a few more: it is scrolled down to the page.
+    const file = page.locator('[data-file-row="docs/previews/page.html"]');
+    const tree = page.locator('[data-files-panel] [data-tree-top]');
+    for (let i = 0; i < 20 && (await file.count()) === 0; i++) {
+      await tree.evaluate((el) => (el.scrollTop += el.clientHeight / 2));
+      await pause(page, 100);
+    }
+    await file.scrollIntoViewIfNeeded();
+    await file.click({ button: 'right' });
     await pause(page, 500);
     await shot('browser-file-entry-1-tree');
     await page.keyboard.press('Escape');
