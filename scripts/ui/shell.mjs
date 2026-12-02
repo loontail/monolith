@@ -1127,7 +1127,8 @@ export const scenes = {
     await page.locator('[data-panel-button="context"]').click();
     await pause(page, 300);
     same('another panel', await box(page, button), before);
-    await page.locator('[data-panel] [role="tab"]').first().focus();
+    // A control of the panel that does not hear Esc itself: Compact now, beside the figure.
+    await page.locator('[data-panel] [data-compact-now]').focus();
     await press(page, 'Escape');
     same('Esc', [await focus(page), await page.locator('[data-panel]').count()], ['panel context', 1]);
     await press(page, 'Enter');
