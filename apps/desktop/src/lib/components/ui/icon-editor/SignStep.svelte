@@ -23,6 +23,7 @@
   import Field from '../Field.svelte';
   import { GLYPH_ICONS, ONE_LETTER_UNDER } from '../glyphs';
   import Input from '../Input.svelte';
+  import LoadingState from '../LoadingState.svelte';
   import Pressable from '../Pressable.svelte';
   import SearchField from '../SearchField.svelte';
   import Segmented from '../Segmented.svelte';
@@ -449,10 +450,13 @@
     </div>
   {/if}
 
-  {#if tab === 'emoji' && !table && !searching}
+  {#if tab === 'emoji' && !table && failed && !searching}
     <p class="grid min-h-0 flex-1 place-items-center text-label text-faint" role="status">
-      {failed ? t('mark.editor.unread') : t('mark.editor.loading')}
+      {t('mark.editor.unread')}
     </p>
+  {:else if tab === 'emoji' && !table && !searching}
+    <!-- The tab and the search over it say what comes: a spinner in the middle, after a moment. -->
+    <LoadingState scale="panel" class="min-h-0" data-emoji-loading />
   {:else if searching && found === 0 && !searchLetters}
     <p class="grid min-h-0 flex-1 place-items-center text-label text-faint" role="status">
       {t('mark.editor.nothing', { query: query.trim() })}
