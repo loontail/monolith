@@ -2,14 +2,15 @@
   // The header of a tab: what the tab puts there, and at its right end the
   // panel buttons (PanelButtons), unless a panel is open and has them or the tab stands beside a page.
   // Its first thing stands where the first tab of the strip over it has its icon, so a title lines
-  // up with the tabs.
+  // up with the tabs. What is seen ends as far from the right edge as it starts from the left: a
+  // chip's or a word's edge 16 px in, a ghost icon's glyph too, its button 8 px in.
   import type { Snippet } from 'svelte';
   import { Bar } from '$lib/components/ui';
   import { layout } from '$lib/stores';
   import PanelButtons from './PanelButtons.svelte';
 
   interface Props {
-    /** A file's header: its parts further apart, its chips ending as far from the edge as it starts. */
+    /** A file's header: its parts further apart. */
     file?: boolean;
     /** The panels belong beside this tab. */
     panels?: boolean;
@@ -24,22 +25,17 @@
   const INSET = 16;
 
   let buttons = $derived(panels && layout.panelShown === null && !layout.beside);
-  /** At the right end, px: the buttons' place is always the same, a file's chips end as its name starts. */
-  let right = $derived(buttons ? 8 : file ? INSET : 12);
 </script>
 
-<Bar
-  inset={file ? 'file' : 'chat'}
-  style="padding-left: {INSET}px; padding-right: {right}px"
-  data-measure="header"
-  data-header
->
+<!-- At the right end the inset of the left; 8 px where an icon without a ground ends it (the panel
+     buttons, a menu's ⋯), whose glyph stands about 8 px into its button. -->
+<Bar inset={file ? 'file' : 'chat'} ends style="padding-left: {INSET}px" data-measure="header" data-header>
   {@render children()}
   <!-- The room the header has to spare: what gives way first measures it. -->
   <span class="min-w-0 flex-1" data-header-room></span>
   {@render end?.()}
   {#if buttons}
-    <div class="ml-1 border-l border-line pl-2.5">
+    <div class="ml-1 border-l border-line pl-2.5" data-bar-icons>
       <PanelButtons />
     </div>
   {/if}

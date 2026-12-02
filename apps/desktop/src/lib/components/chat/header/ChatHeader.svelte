@@ -1,6 +1,6 @@
 <script lang="ts">
   // The header of a chat: its title (a fork that kept its parent's says so, as its tab does), renamed
-  // in place with F2, a double click or the menu (the text itself takes the caret, at its end; the
+  // in place with F2, a double click or the menu (the text itself takes the caret, all of it selected; the
   // bar is its place), the branch of its worktree, its account and the chat menu. The four panel
   // buttons are the shell's.
   import { untrack } from 'svelte';

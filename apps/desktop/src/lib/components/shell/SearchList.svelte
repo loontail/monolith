@@ -12,7 +12,7 @@
     PickList,
     Spinner,
     StateMark,
-    fullText,
+    CutText,
   } from '$lib/components/ui';
   import { FileSearch, MessageSquare } from '$lib/components/ui/icons';
   import { accountLetter } from '$lib/accounts/names';
@@ -258,7 +258,7 @@
 
 {#snippet facts(chat: SessionListItem)}
   {#if chat.session.archived}<span>{t('shell.search.archived')}</span>{/if}
-  <span class="max-w-[160px] truncate" use:fullText>{projectName(chat)}</span>
+  <CutText text={projectName(chat)} tip class="max-w-[160px]" />
   <AccountAvatar
     letter={accountLetter(chat.profileLabel)}
     color={chat.profileColor}

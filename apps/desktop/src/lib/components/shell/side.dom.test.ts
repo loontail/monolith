@@ -318,11 +318,16 @@ describe('the switcher', () => {
     side.show('p1');
     await settle();
     const field = () => document.querySelector<HTMLInputElement>('[data-project-name-field]');
-    // F2: the name itself takes the caret at its end; the switcher is no button while it does.
+    // F2: the name itself takes the caret, all of it selected; the switcher is no button while it does.
     head().focus();
     await press('F2');
     await settle();
-    expect([field()?.value, document.activeElement, field()?.selectionStart]).toEqual(['atlas', field(), 5]);
+    expect([field()?.value, document.activeElement, field()?.selectionStart, field()?.selectionEnd]).toEqual([
+      'atlas',
+      field(),
+      0,
+      5,
+    ]);
     expect(field()?.closest('button')).toBeNull();
     // No dialog: that is the icon's.
     expect(projectMeta.editing).toBeNull();
@@ -478,9 +483,9 @@ describe('a tile’s menu', () => {
     $('[data-chat-row="b"]').focus();
     await press('F2');
     await settle();
-    // The title itself, the caret at its end; the tile is no button while it is renamed.
+    // The title itself, all of it selected; the tile is no button while it is renamed.
     expect([field()?.value, document.activeElement]).toEqual(['Beta', field()]);
-    expect(field()?.selectionStart).toBe(4);
+    expect([field()?.selectionStart, field()?.selectionEnd]).toEqual([0, 4]);
     // Drawn as the title was: a quiet title's field is no heavier.
     expect(field()?.parentElement?.className).not.toContain('font-medium');
     expect(document.querySelector('[data-chat-renaming="b"]')?.closest('button')).toBeNull();

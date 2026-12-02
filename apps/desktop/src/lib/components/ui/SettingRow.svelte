@@ -3,8 +3,8 @@
   // stands only where the control is unclear without it, or to say why it was not saved.
   import { cn } from '$lib/utils';
   import { setRowLabel } from './around';
+  import CutText from './CutText.svelte';
   import RowFrame from './RowFrame.svelte';
-  import { fullText } from './text';
   import Tip from './Tip.svelte';
   import { toneText } from './tone';
   import type { SettingRowProps } from './types';
@@ -20,6 +20,7 @@
     leading,
     value,
     mono = false,
+    path = false,
     disabled = false,
     tight = false,
     class: className,
@@ -29,14 +30,11 @@
 
   const id = $props.id();
   // What went wrong is read whole: it wraps where a name would be cut.
-  let name = $derived(
-    cn(
-      tone === 'error' ? 'wrap-anywhere' : 'truncate',
-      mono && 'mono',
-      toneText[tone],
-      struck && 'line-through',
-    ),
-  );
+  let name = $derived(cn(mono && 'mono', toneText[tone], struck && 'line-through'));
+  /** The label is cut: its tooltip says it whole before what it says of it. */
+  let cut = $state(false);
+  /** A path gives way at its start, where it says least. */
+  let at = $derived<'start' | 'end'>(path ? 'start' : 'end');
 
   setRowLabel({
     labelledby: `${id}-label`,
@@ -54,13 +52,19 @@
   {/if}
   <span class={cn('grid min-w-0 flex-1', tight && 'leading-[1.4]')}>
     {#if tip}
-      <Tip text={tip} lines>
+      <Tip text={cut ? `${label}\n${tip}` : tip} lines>
         {#snippet children({ props })}
-          <span {...props} id="{id}-label" class={name}>{label}</span>
+          {#if tone === 'error'}
+            <span {...props} id="{id}-label" class={cn(name, 'wrap-anywhere')}>{label}</span>
+          {:else}
+            <CutText {...props} id="{id}-label" text={label} {at} bind:cut class={name} />
+          {/if}
         {/snippet}
       </Tip>
+    {:else if tone === 'error'}
+      <span id="{id}-label" class={cn(name, 'wrap-anywhere')}>{label}</span>
     {:else}
-      <span id="{id}-label" class={name} use:fullText>{label}</span>
+      <CutText id="{id}-label" text={label} {at} tip class={name} />
     {/if}
     {#if detail}
       <!-- Why it was not done is read out when it comes. -->
@@ -74,7 +78,7 @@
     {/if}
   </span>
   {#if value !== undefined}
-    <span class="max-w-[50%] min-w-0 shrink-0 truncate text-muted" use:fullText>{value}</span>
+    <CutText text={value} tip class="max-w-[50%] shrink-0 text-muted" />
   {/if}
   {@render children?.()}
 </RowFrame>

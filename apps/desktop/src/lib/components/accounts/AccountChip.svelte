@@ -12,7 +12,7 @@
   import { untrack } from 'svelte';
   import { accountLetter } from '$lib/accounts/names';
   import { conditionOf, type AccountCondition } from '$lib/accounts/state.svelte';
-  import { AccountAvatar, Button, Tip } from '$lib/components/ui';
+  import { AccountAvatar, Button, CutText, Tip } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProfileId, ProfileView } from '$lib/runtime/types';
   import { accounts, app, limits } from '$lib/stores';
@@ -139,7 +139,15 @@
           />{/snippet}
         {#if !narrow}
           <span bind:this={words} class="flex min-w-0 items-baseline gap-1.5" data-account-words>
-            <span bind:this={named} class="min-w-0 truncate">{label}</span>
+            <span
+              class="grid min-w-0"
+              {@attach (box) => {
+                named = box.firstElementChild as HTMLElement | null;
+                return () => (named = null);
+              }}
+            >
+              <CutText text={label} />
+            </span>
             {#if note}
               <span
                 class={['shrink-0 tabular-nums', note.kind === 'removed' ? 'text-muted' : 'text-attention']}

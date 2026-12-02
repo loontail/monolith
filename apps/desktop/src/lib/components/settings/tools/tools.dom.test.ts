@@ -85,8 +85,10 @@ describe('the page', () => {
     port.open = vi.fn(() => new Promise<Awaited<ReturnType<ToolsPort['open']>>>((done) => (answer = done)));
     show(ToolsPage, {});
     await settle();
-    // One spinner for the page; nothing is said of the groups yet.
-    expect(all('[data-tools-reading][data-state-view="loading"]')).toHaveLength(1);
+    // One spinner, in the first group's card, as every page of Settings waits; nothing is said of the
+    // groups yet.
+    expect(all('[data-settings-page] [data-state-view="loading"]')).toHaveLength(1);
+    expect(all('[data-tools-reading] [data-state-view="loading"]')).toHaveLength(1);
     expect(all('[data-tools-group]')).toHaveLength(0);
     answer({ status: 'error', error: { kind: 'storage', code: null, message: 'the database is locked' } });
     await settle();

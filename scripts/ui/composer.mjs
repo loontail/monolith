@@ -596,6 +596,18 @@ export const scenes = {
       ["project.folder", "project.newWorktree"],
     );
   }),
+  // A project folder of several repositories is on no one branch: the chat starts in the folder, which
+  // its list says holds them, as the side bar's switcher names the folder and not a branch.
+  'new-start-repos': checked('new-start-repos', `${NEW_CHAT},git-repos`, async (page) => {
+    const plate = page.locator(`${IN_NEW} [data-chip="start"]`);
+    await plate.filter({ hasText: 'The project folder' }).waitFor({ timeout: 5000 });
+    await openChip(page, 'Starts in');
+    same(
+      'the folder',
+      (await page.locator('[data-overlay="popover"] [data-value="project.folder"]').innerText()).split('\n'),
+      ['The project folder', '6 repositories in it'],
+    );
+  }),
   // In the card mid-page the menus open at their plates too, never at the top of the card.
   "new-model-menu": checked("new-model-menu", NEW_CHAT, async (page) => {
     await openChip(page, "Model");

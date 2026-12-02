@@ -30,10 +30,20 @@
   import { findModel, modelLabel, modelName, modelOffered } from '$lib/chat/models';
   import { startMode, startModeOff } from '$lib/chat/startMode';
   import { git } from '$lib/git';
-  import { Button, CodeText, ConfirmDialog, IconButton, Notice, ProjectMark, Tip } from '$lib/components/ui';
+  import {
+    Button,
+    CodeText,
+    ConfirmDialog,
+    CutText,
+    IconButton,
+    Notice,
+    ProjectMark,
+    Tip,
+  } from '$lib/components/ui';
   import { ArrowUp, CircleAlert, Folder, Info } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId } from '$lib/ipc/client';
+  import { oneRepository } from '$lib/projects/folder';
   import { BYPASS_MODE, type ChatMode } from '$lib/runtime/types';
   import {
     accounts,
@@ -53,7 +63,7 @@
   import { programPage } from './accounts/program';
   import RefusalNotice from './chat/dock/RefusalNotice.svelte';
   import { keyOf, Newest } from './chat/dock/newest.svelte';
-  import { Cut, keepFirst } from './composer/cut.svelte';
+  import { keepFirst } from './composer/cut.svelte';
   import ModelMenu from './composer/ModelMenu.svelte';
   import PermissionMenu from './composer/PermissionMenu.svelte';
   import PromptBox from './composer/PromptBox.svelte';
@@ -79,8 +89,10 @@
   /** Git found no repository in the project's folder: no worktree can be made. */
   let noRepository = $derived(projectId ? git.project(projectId).folder?.state === 'none' : false);
 
-  // The branch of the project's folder, for the header: its repository is watched while New chat
-  // shows (reads only). What the reads change is no reason to read again.
+  // The branch of the project's folder, for the header, where the folder is one repository, as the
+  // side bar's switcher says it: a folder of several is no one branch, and the chat starts in the
+  // folder. Its repository is watched while New chat shows (reads only). What the reads change is no
+  // reason to read again.
   let usable = $derived(project !== null && !project.missing);
   $effect(() => {
     const id = projectId;
@@ -90,16 +102,20 @@
       return git.attach(id);
     });
   });
-  let folderRepo = $derived(
-    projectId ? (git.project(projectId).repos.find((r) => r.kind === 'root') ?? null) : null,
-  );
+  let repos = $derived(projectId ? git.project(projectId).repos : []);
+  let single = $derived(oneRepository(repos));
+  /** How many repositories a folder that is no one repository holds. */
+  let several = $derived(single ? 0 : repos.filter((r) => r.kind !== 'worktree').length);
+  let folderRepo = $derived(single ? (repos.find((r) => r.kind === 'root') ?? null) : null);
   let folderState = $derived(folderRepo?.problem === null ? git.repo(folderRepo.id) : undefined);
   $effect(() => folderState?.look('panel'));
   let head = $derived(folderState?.head?.label ?? folderRepo?.brief?.head.label ?? null);
-  /** Where in the project it starts can be picked: a branch to name, or worktrees. */
-  let places = $derived(usable && (head !== null || projectWorktrees.length > 0 || worktree !== null));
+  /** Where in the project it starts can be picked: a branch to name, repositories, or worktrees. */
+  let places = $derived(
+    usable && (head !== null || several > 0 || projectWorktrees.length > 0 || worktree !== null),
+  );
   /** The project's name is longer than its room: it is in the tooltip. */
-  const nameCut = new Cut();
+  let nameCut = $state(false);
 
   let account = $derived(accounts.resolve(home.pickFor(projectId), projectId, app.sessions));
   let profile = $derived(account?.profile ?? null);
@@ -308,7 +324,7 @@
      way down to its first characters, as the plate's does. -->
 {#snippet named(shown: NonNullable<typeof project>)}
   {@const look = projectMeta.look(shown)}
-  <Tip text={nameCut.value ? shown.name : ''}>
+  <Tip text={nameCut ? shown.name : ''}>
     {#snippet children({ props })}
       <span {...props} class="flex min-w-0 items-center gap-[7px] font-medium text-fg" data-new-chat-project>
         <ProjectMark
@@ -319,9 +335,7 @@
           size={16}
         />
         <span class="grid max-w-[200px] grid-cols-[minmax(var(--keep),max-content)]" style="--keep: 0px">
-          <span class="min-w-0 truncate" {@attach nameCut.attach} {@attach keepFirst(shown.name)}>
-            {shown.name}
-          </span>
+          <CutText text={shown.name} bind:cut={nameCut} {@attach keepFirst(shown.name)} />
         </span>
       </span>
     {/snippet}
@@ -335,6 +349,7 @@
     worktrees={projectWorktrees}
     {worktree}
     {head}
+    repositories={several}
     look={projectMeta.look(shown)}
     worktreesState={worktrees.listState}
     newWorktreeWhy={noRepository ? t('git.state.none') : null}

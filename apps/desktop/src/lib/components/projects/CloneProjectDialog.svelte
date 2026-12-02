@@ -14,6 +14,7 @@
   import { untrack } from 'svelte';
   import {
     Button,
+    CutText,
     Dialog,
     HostLogo,
     Input,
@@ -78,8 +79,6 @@
   let making = $state(false);
   let now = $state(Date.now());
 
-  void gitProfiles.ensure();
-
   /** A profile has an integration that can list what it reaches. */
   const lists = () =>
     gitProfiles.profiles.some((p) => p.hosts.some((h) => h.method !== 'sshKey' && h.api !== 'gitOnly'));
@@ -92,6 +91,8 @@
     untrack(() => model?.close());
     model = null;
     if (!open) return;
+    // Read once the dialog is wanted (start reads them too), not while it waits closed.
+    void gitProfiles.ensure();
     const beside = app.project(projects.making?.near ?? '') ?? app.projects[0];
     near = beside?.id ?? null;
     tab = untrack(lists) ? 'list' : 'address';
@@ -453,11 +454,12 @@
         {:else if into}
           <p class="flex min-w-0 items-center gap-[5px] text-caption text-faint" data-clone-into>
             <CornerDownRight size={12} class="shrink-0" />
-            <span class="mono min-w-0 truncate">
-              {there && 'kind' in there && there.kind === 'empty'
-                ? t('project.clone.intoEmpty', { path: visibleText(into) })
-                : visibleText(into)}
-            </span>
+            <!-- A path keeps its end, where the folder's name is. -->
+            {#if there && 'kind' in there && there.kind === 'empty'}
+              <CutText text={t('project.clone.intoEmpty', { path: visibleText(into) })} class="mono" />
+            {:else}
+              <CutText text={visibleText(into)} at="start" class="mono" />
+            {/if}
           </p>
         {/if}
       </div>
@@ -465,7 +467,7 @@
   </form>
   {#if progress}
     <div class="grid gap-2" role="status">
-      <p class="truncate text-label text-muted">{phase}</p>
+      <CutText text={phase} class="text-label text-muted" />
       <ProgressBar value={progress.percent ?? 0} width="full" label={phase} />
     </div>
   {:else if refused}

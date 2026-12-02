@@ -81,6 +81,14 @@
   }
 </script>
 
+<!-- Read for the first time, the accounts or the account's rules: its first list with one spinner,
+     as every page of Settings waits. -->
+{#snippet waiting()}
+  <CardList label={t(LIST_LABELS.allow)} density="settings" data-rules="allow">
+    <LoadingState scale="row" class={STATE} />
+  </CardList>
+{/snippet}
+
 <SettingsPage title={t('settings.nav.permissions')}>
   {#snippet actions()}
     {#if id !== null}
@@ -89,7 +97,7 @@
   {/snippet}
   {#if id === null}
     {#if !accounts.ready}
-      <LoadingState scale="page" />
+      {@render waiting()}
     {:else if accounts.failed !== null}
       <CardList density="settings" data-rules-accounts>
         <RowState
@@ -128,9 +136,7 @@
       </CardList>
     {/if}
     {#if reading}
-      <CardList label={t(LIST_LABELS.allow)} density="settings" data-rules="allow">
-        <LoadingState scale="row" class={STATE} />
-      </CardList>
+      {@render waiting()}
     {:else if rules.ready}
       {#each groups as group (group.list)}
         {#if whole || group.items.length > 0}

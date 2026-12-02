@@ -284,8 +284,8 @@ export const scenes = {
     },
   ),
 
-  // A click on the author's e-mail makes the value itself the field, in its look and place, the
-  // caret at the end; a press beside it, in its half of the row, keeps the edit.
+  // A click on the author's e-mail makes the value itself the field, in its look and place, all of
+  // it selected; a press beside it, in its half of the row, keeps the edit.
   'look-value-edit': checked('look-value-edit', 'ref,open:working,tabs:git=atlas,settings:gitProfiles', async (page) => {
     const at = '[data-settings-page] [data-setting-row="git-profile-email"]';
     const row = page.locator(at);
@@ -315,8 +315,7 @@ export const scenes = {
     });
     same('the field’s box', box, ['rgba(0, 0, 0, 0)', '0px', 'none', '0px']);
     const caret = await field.evaluate((el) => [el.selectionStart, el.selectionEnd, el.value.length]);
-    same('the caret', [caret[0], caret[1]], [caret[2], caret[2]]);
-    same('what is selected', await page.evaluate(() => String(getSelection())), '');
+    same('what is selected', [caret[0], caret[1]], [0, caret[2]]);
     const edge = await field.boundingBox();
     await page.mouse.click(edge.x - 24, edge.y + edge.height / 2);
     await pause(page, 200);
@@ -327,7 +326,7 @@ export const scenes = {
     );
   }),
 
-  // A double click makes the title the field itself, in its look, the caret at the end.
+  // A double click makes the title the field itself, in its look, all of it selected.
   'look-rename': checked('look-rename', CHAT, async (page) => {
     const title = page.locator('[data-header] [data-chat-title]').first();
     await title.waitFor();
@@ -355,8 +354,7 @@ export const scenes = {
     });
     same('the field’s box', box, ['rgba(0, 0, 0, 0)', '0px', 'none', '0px']);
     const caret = await field.evaluate((el) => [el.selectionStart, el.selectionEnd, el.value.length]);
-    same('the caret', [caret[0], caret[1]], [caret[2], caret[2]]);
-    same('what is selected', await page.evaluate(() => String(getSelection())), '');
+    same('what is selected', [caret[0], caret[1]], [0, caret[2]]);
     // A press in the bar beside the title keeps the edit, the caret back at the end.
     await field.press('Home');
     const end = await field.evaluate((el) => el.getBoundingClientRect().right);

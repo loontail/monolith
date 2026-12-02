@@ -18,7 +18,7 @@ const PAGE = {
   'a row of a card': { at: '[data-settings-group="limits"] [data-measure="limit-row"]', w: 528 },
   'a bar': { at: '[data-settings-group="limits"] [role="meter"]', w: 120, h: 5 },
   // A circle.
-  'its avatar': { at: '[data-detail-head] > span:first-child > *', w: 44, h: 44, radius: 22 },
+  'its avatar': { at: '[data-detail-head] > span:first-child > * > :first-child', w: 44, h: 44, radius: 22 },
 };
 const LINK = {
   'link-dialog': { w: 480, radius: 12, pad: '18px 20px 20px' },
@@ -571,8 +571,7 @@ export const scenes = {
   ...accounts('accounts-menu', '', (page) => dots(page)),
   ...accounts('accounts-rename', '', async (page) => {
     await dots(page, 'Rename');
-    // The caret stands at the end of the name: the new one replaces all of it.
-    await page.keyboard.press('Control+A');
+    // All of the name is selected: the new one replaces it.
     await page.keyboard.type('Claude Work');
     await page.keyboard.press('Enter');
     await pause(page, 400);
@@ -580,7 +579,7 @@ export const scenes = {
       document.querySelector('[data-detail-head] [role="alert"]')?.textContent?.includes('already') || 'it is not',
     );
   }),
-  // A double click on the name renames it as the menu does: the name is the field, the caret at its end.
+  // A double click on the name renames it as the menu does: the name is the field, all of it selected.
   ...accounts('accounts-rename-dblclick', '', async (page) => {
     const name = await page.locator('[data-detail-head] h3').textContent();
     await page.locator('[data-detail-head] h3').dblclick();
@@ -588,12 +587,12 @@ export const scenes = {
     await pause(page, 300);
     await expectThat(
       page,
-      'the name is the field, the caret at its end',
+      'the name is the field, all of it selected',
       (was) => {
         const el = document.activeElement;
         if (!el?.matches('[data-detail-head] [data-inline-input]')) return `the focus is on ${el?.tagName}`;
         if (el.value !== was) return `it says ${el.value}`;
-        return (el.selectionStart === el.value.length && el.selectionEnd === el.value.length) || 'the caret is not at the end';
+        return (el.selectionStart === 0 && el.selectionEnd === el.value.length) || 'not all of it is selected';
       },
       name?.trim(),
     );

@@ -911,6 +911,11 @@ export interface MenuSegmentsProps<V extends string> {
 
 export interface MenuAddProps {
   onselect: () => void;
+  /**
+   * The rows above it lead with marks this wide (an account's avatar): its plus stands in the middle
+   * of as much room, so its words start where theirs do.
+   */
+  lead?: 22;
   children: Snippet;
 }
 
@@ -1089,6 +1094,11 @@ export interface PickAddProps {
   why?: string;
   /** What it makes, where a plus does not say it (rows that make one thing in different ways). */
   icon?: IconComponent;
+  /**
+   * The rows above it lead with marks this wide (a project's square): its icon stands in the middle
+   * of as much room, so its words start where theirs do.
+   */
+  lead?: 20;
   onselect: () => void;
 }
 
@@ -1269,6 +1279,8 @@ export interface SettingRowProps extends Plain {
   leading?: Snippet;
   value?: string;
   mono?: boolean;
+  /** The name is a path: cut, it gives way at its start, where it says least ("…/docs/ai"). */
+  path?: boolean;
   disabled?: boolean;
   why?: string;
   onclick?: (event: MouseEvent) => void;
@@ -1499,6 +1511,12 @@ export interface StickyFootProps extends Plain {
 
 export interface BarProps extends Plain {
   inset: 'chat' | 'file' | 'panel' | 'browser';
+  /**
+   * What is seen ends 16 px from its right edge: a chip's edge or a word; where a ghost icon ends it
+   * (`data-icon-button="ghost"`, or a group of them marked `data-bar-icons`), its button 8 px in, so
+   * its glyph is.
+   */
+  ends?: boolean;
   /** Under another bar it has no line above. */
   top?: boolean;
   gap?: number;

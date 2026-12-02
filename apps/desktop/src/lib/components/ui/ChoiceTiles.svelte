@@ -4,8 +4,8 @@
   import { mergeProps, RadioGroup } from 'bits-ui';
   import { cn } from '$lib/utils';
   import { fromKey, toKey } from './choice';
+  import CutText from './CutText.svelte';
   import RadioItem from './RadioItem.svelte';
-  import { fullText } from './text';
   import type { ChoiceTilesProps } from './types';
 
   let {
@@ -64,9 +64,9 @@
             <Icon size={20} class="shrink-0" />
           {/if}
           <span class="grid min-w-0 flex-1">
-            <span class="truncate" use:fullText>{item.label}</span>
+            <CutText text={item.label} tip />
             {#if item.detail}
-              <span class="truncate text-label leading-[1.35] text-faint" use:fullText>{item.detail}</span>
+              <CutText text={item.detail} tip class="text-label leading-[1.35] text-faint" />
             {/if}
           </span>
         </RadioItem>

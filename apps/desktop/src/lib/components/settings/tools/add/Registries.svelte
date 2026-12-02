@@ -2,7 +2,7 @@
   // The registries the dialog lists and searches: a small menu beside the field. The known ones are on
   // until the user turns them off; the user's own can be added (on) and removed. The first that is on
   // is the one asked.
-  import { Button, IconButton, Input, Popover, Switch } from '$lib/components/ui';
+  import { Button, CutText, IconButton, Input, Popover, Switch } from '$lib/components/ui';
   import { X } from '$lib/components/ui/icons';
   import { visibleLine } from '$lib/cards/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -37,7 +37,7 @@
       {#each flow.registries ?? [] as registry (registry.id)}
         {@const name = visibleLine(registry.name)}
         <div class="flex min-h-8 min-w-0 items-center gap-2" data-registry={registry.id}>
-          <span class="min-w-0 flex-1 truncate">{name}</span>
+          <CutText text={name} class="flex-1" />
           <Switch
             checked={registry.on}
             label={t('tools.registries.use', { name })}

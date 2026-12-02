@@ -2,12 +2,12 @@
   // The head of a thing in Settings: its picture, its name and what it is,
   // and a menu. A path is copied with a click; a name or path that is cut shows whole on hover.
   // Renaming edits the name in place: a double click on it, F2 or the menu make the name itself take
-  // the caret, at its end, the line under it staying. Enter or leaving it saves, Esc keeps the old one. What is wrong with the new one, or why
+  // the caret, all of it selected, the line under it staying. Enter or leaving it saves, Esc keeps the old one. What is wrong with the new one, or why
   // it was not saved, stands in the place of that line, and the field stays open with it, also when
   // the focus left it. After Enter or Esc the focus goes back to what started it (the list's row, or
   // the menu's button).
   import type { Snippet } from 'svelte';
-  import { CopyButton, fullText, IconButton, InlineInput, inlinePlace, Menu } from '$lib/components/ui';
+  import { CopyButton, CutText, IconButton, InlineInput, inlinePlace, Menu } from '$lib/components/ui';
   import { Ellipsis } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
 
@@ -137,31 +137,32 @@
       </div>
       <!-- The line under the name keeps its height; what is wrong takes its place. -->
       {#if problem !== null || sub !== undefined}
-        <div class="grid min-h-[1lh] min-w-0 items-center">
+        <div class={['grid min-h-[1lh] min-w-0 items-center', problem === null && 'h-[1lh]']}>
           {#if problem !== null}
             <span id="{id}-problem" class="text-label wrap-anywhere text-error" role="alert">{problem}</span>
           {:else}
-            <span class={['min-w-0 truncate text-muted', mono && 'font-mono text-code']} use:fullText>
-              {sub}
-            </span>
+            <CutText
+              text={sub ?? ''}
+              tip
+              at={mono ? 'start' : 'end'}
+              class={mono ? 'font-mono text-code text-muted' : 'text-muted'}
+            />
           {/if}
         </div>
       {/if}
     {:else}
-      <h3
-        class="min-w-0 truncate text-page"
-        ondblclick={rename ? () => (renaming = true) : undefined}
-        use:fullText
-      >
-        {title}
+      <h3 class="min-w-0 text-page" ondblclick={rename ? () => (renaming = true) : undefined}>
+        <CutText text={title} tip />
       </h3>
       {#if sub !== undefined && mono}
         <!-- Its own tooltip is the whole path, where it is cut. -->
-        <CopyButton text={sub} tip={false}>
-          <span class="min-w-0 truncate font-mono text-code text-muted select-text" use:fullText>{sub}</span>
-        </CopyButton>
+        <span class="flex h-[1lh] min-w-0 items-center">
+          <CopyButton text={sub} tip={false}>
+            <CutText text={sub} tip at="start" class="font-mono text-code text-muted select-text" />
+          </CopyButton>
+        </span>
       {:else if sub !== undefined}
-        <span class="min-w-0 truncate text-muted" use:fullText>{sub}</span>
+        <CutText text={sub} tip class="text-muted" />
       {/if}
     {/if}
   </div>

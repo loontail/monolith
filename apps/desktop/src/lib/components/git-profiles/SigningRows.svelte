@@ -8,7 +8,7 @@
   import {
     Button,
     CopyButton,
-    fullText,
+    CutText,
     HostLogo,
     Select,
     SettingRow,
@@ -174,7 +174,7 @@
 
 {#snippet keyLine()}
   <!-- One line: the key's name first, its fingerprint as far as it goes. -->
-  <span class="block truncate" use:fullText>{signsWith}</span>
+  <CutText text={signsWith ?? ''} tip />
 {/snippet}
 
 {#if keyless}

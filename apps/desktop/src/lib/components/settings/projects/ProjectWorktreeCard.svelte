@@ -5,7 +5,7 @@
   // dialog, and only there. Until the core says the project is in a repository the card takes no
   // room: a card that may not be there does not push the page down and then leave.
   import { untrack } from 'svelte';
-  import { Button, CardList, fullText, SettingRow } from '$lib/components/ui';
+  import { Button, CardList, CutText, SettingRow } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectItem } from '$lib/ipc/client';
@@ -38,10 +38,10 @@
 
 <!-- A second line each: one line, cut with its whole text on hover. -->
 {#snippet copies()}
-  <span class="block truncate" use:fullText>{visibleText(known?.patterns.join(', ') ?? '')}</span>
+  <CutText text={visibleText(known?.patterns.join(', ') ?? '')} tip />
 {/snippet}
 {#snippet command()}
-  <span class="block truncate font-mono" use:fullText>{visibleText(known?.run ?? '')}</span>
+  <CutText text={visibleText(known?.run ?? '')} tip class="font-mono" />
 {/snippet}
 
 {#if unread !== undefined}

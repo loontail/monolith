@@ -15,7 +15,7 @@
   import { untrack, type Snippet } from 'svelte';
   import { conditionOf, type AccountCondition } from '$lib/accounts/state.svelte';
   import { signedIn } from '$lib/accounts/signin';
-  import { Menu, type Align } from '$lib/components/ui';
+  import { CutText, Menu, type Align } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProfileId, ProfileView, SessionId } from '$lib/runtime/types';
   import { accounts, continuing, limits, link, linkAccount, sessions, ui } from '$lib/stores';
@@ -201,7 +201,7 @@
           >
             {#snippet leading()}<AccountMark account={view} size={22} />{/snippet}
             <span class="flex min-w-0 items-baseline gap-1.5">
-              <span class="truncate">{view.profile.label}</span>
+              <CutText text={view.profile.label} />
               {#if view.plan}<span class="shrink-0 text-muted">{view.plan.label}</span>{/if}
               {#if word}
                 <span
@@ -219,7 +219,7 @@
         {/if}
       {/each}
     </Menu.Picks>
-    <Menu.Add onselect={() => linkAccount(mode === 'new' ? (id) => onpick?.(id) : null)}>
+    <Menu.Add lead={22} onselect={() => linkAccount(mode === 'new' ? (id) => onpick?.(id) : null)}>
       {t('account.link')}
     </Menu.Add>
   </Menu.Content>

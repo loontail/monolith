@@ -16,6 +16,8 @@ export const home = area(['home.'], {
   'home.start': 'Start {project} in',
   'home.start.chip': 'Starts in: {place}',
   'home.start.folder': 'The project folder',
+  'home.start.repositoryOne': '1 repository in it',
+  'home.start.repositories': '{count} repositories in it',
   'home.start.worktree': 'Worktree · {folder}',
   'home.project.newWorktree': 'New worktree',
   'home.why.project': 'Choose a project first',

@@ -6,10 +6,10 @@
   // the line and the ground that hides the rows are the option's, the light is its inner box's. The
   // space over the line is its own too, so the rows that scroll under it never show there.
   import { cn } from '$lib/utils';
+  import CutText from './CutText.svelte';
   import { Plus } from './icons';
   import { pickOf } from './pick.svelte';
   import { rowBox } from './menu/look';
-  import { fullText } from './text';
   import { tipProps } from './tip';
   import type { PickAddProps } from './types';
 
@@ -19,6 +19,7 @@
     disabled = false,
     why,
     icon: Icon = Plus,
+    lead,
     onselect,
   }: PickAddProps = $props();
 
@@ -64,7 +65,11 @@
         : 'group-hover:bg-hover group-aria-selected:bg-selected',
     )}
   >
-    <Icon size={16} class="shrink-0" />
-    <span class="truncate" use:fullText>{label}</span>
+    {#if lead}
+      <span class="grid w-5 shrink-0 place-items-center"><Icon size={16} /></span>
+    {:else}
+      <Icon size={16} class="shrink-0" />
+    {/if}
+    <CutText text={label} tip />
   </span>
 </div>

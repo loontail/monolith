@@ -114,7 +114,7 @@ describe('Settings › Git profiles', () => {
     await settle();
     const field = $('[data-detail-head] [data-inline-input]') as HTMLInputElement;
     expect(document.activeElement).toBe(field);
-    expect([field.value, field.selectionStart]).toEqual(['Personal', 8]);
+    expect([field.value, field.selectionStart, field.selectionEnd]).toEqual(['Personal', 0, 8]);
     await press('Escape');
     expect($('[data-detail-head] h3').textContent?.trim()).toBe('Personal');
   });

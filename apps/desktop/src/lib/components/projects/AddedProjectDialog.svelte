@@ -12,6 +12,7 @@
     BrowserProfileMark,
     Button,
     CardList,
+    CutText,
     Dialog,
     Field,
     Input,
@@ -115,7 +116,7 @@
     <Button {...props} variant="select" size="sm" chevron class="max-w-[220px] shrink-0" data-added-account>
       <span class="flex min-w-0 items-center gap-2">
         <AccountMark {account} size={18} />
-        <span class="truncate">{visibleText(account.profile.label)}</span>
+        <CutText text={visibleText(account.profile.label)} />
       </span>
     </Button>
   {/if}
@@ -168,7 +169,7 @@
         {#if branch}
           <span aria-hidden="true">·</span>
           <Branch size={12} class="shrink-0" />
-          <span class="truncate">{visibleText(branch)}</span>
+          <CutText text={visibleText(branch)} />
         {/if}
       </p>
 
@@ -210,11 +211,11 @@
                           glyph={currentBrowser.glyph}
                           size={18}
                         />{/if}
-                      <span class="truncate">
-                        {currentBrowser
+                      <CutText
+                        text={currentBrowser
                           ? visibleText(currentBrowser.label)
                           : t('settings.projects.browser.lastUsed')}
-                      </span>
+                      />
                     </span>
                   </Button>
                 {/snippet}

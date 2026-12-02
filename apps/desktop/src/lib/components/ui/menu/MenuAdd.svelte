@@ -8,13 +8,17 @@
   import { menuLine, menuRow } from './look';
   import { menuOf } from './state';
 
-  let { onselect, children }: MenuAddProps = $props();
+  let { onselect, lead, children }: MenuAddProps = $props();
 
   menuOf('Add');
 </script>
 
 <DropdownMenu.Separator class={menuLine} />
 <DropdownMenu.Item onSelect={onselect} class={menuRow({ add: true })}>
-  <Plus size={16} class="shrink-0" />
+  {#if lead}
+    <span class="grid w-[22px] shrink-0 place-items-center"><Plus size={16} /></span>
+  {:else}
+    <Plus size={16} class="shrink-0" />
+  {/if}
   <span class="truncate" use:fullText>{@render children()}</span>
 </DropdownMenu.Item>

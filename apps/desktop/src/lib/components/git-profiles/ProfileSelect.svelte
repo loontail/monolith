@@ -4,7 +4,7 @@
   // the one of the commit button (IdentityPicker): the core writes it into the repository's own
   // settings; it shows at once and goes back when it could not be written. The dot on the ring and
   // the state line of the current row are the commit button's.
-  import { Button, Menu } from '$lib/components/ui';
+  import { Button, CutText, Menu } from '$lib/components/ui';
   import { gitProfiles } from '$lib/git-profiles';
   import { chipFace, drifted, menuRows } from '$lib/git-profiles/model';
   import type { RepoLike } from '$lib/git-profiles/store.svelte';
@@ -97,7 +97,7 @@
             dim={writing}
           />
           {#if label}
-            <span class={['truncate', face.kind === 'none' && 'text-attention']}>{label}</span>
+            <CutText text={label} class={face.kind === 'none' ? 'text-attention' : undefined} />
           {/if}
         </span>
       </Button>
