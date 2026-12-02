@@ -11,6 +11,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { cn } from '$lib/utils';
+  import SyncCount from './SyncCount.svelte';
   import WorktreeChats from './WorktreeChats.svelte';
 
   interface Props {
@@ -106,10 +107,10 @@
     {/if}
     {#if row.push}
       {@const words = b.ahead ? t('git.refs.ahead', { n: b.ahead, upstream }) : t('git.ref.ahead')}
-      {@render mark(b.ahead ? `↑${b.ahead}` : '↑', words, 'text-ok')}
+      {@render mark('push', b.ahead ?? 0, words)}
     {/if}
     {#if b.behind}
-      {@render mark(`↓${b.behind}`, t('git.refs.behind', { n: b.behind, upstream }), 'text-attention')}
+      {@render mark('pull', b.behind, t('git.refs.behind', { n: b.behind, upstream }))}
     {/if}
     {#if b.worktree !== null && chats.length > 0}
       <WorktreeChats {chats} />
@@ -153,12 +154,10 @@
   {/if}
 </div>
 
-{#snippet mark(sign: string, label: string, color: string)}
+{#snippet mark(way: 'push' | 'pull', n: number, label: string)}
   <Tip text={label}>
     {#snippet children({ props })}
-      <span {...props} role="img" aria-label={label} class={cn('shrink-0 text-label tabular-nums', color)}>
-        {sign}
-      </span>
+      <SyncCount {...props} {way} {n} role="img" aria-label={label} class="text-label" />
     {/snippet}
   </Tip>
 {/snippet}

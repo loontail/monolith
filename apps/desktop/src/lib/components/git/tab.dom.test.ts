@@ -91,6 +91,11 @@ describe('a branch checked out in another worktree', () => {
       `↑${main?.ahead}`,
       `${main?.ahead} to push to ${main?.upstream}`,
     ]);
+    // The arrow a little apart from the number.
+    expect([[...up.children].map((c) => c.textContent), up.classList.contains('gap-0.5')]).toEqual([
+      ['↑', String(main?.ahead)],
+      true,
+    ]);
   });
 
   it('goes to that worktree on a double click of its pill; another branch is checked out', async () => {
