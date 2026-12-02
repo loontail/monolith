@@ -255,9 +255,17 @@
   const cellAt = (row: number) =>
     row < lead ? first : hidden ? hidden.cells[row - lead] : graph.cells[row - lead];
 
-  // Until it is dragged, the Graph column is as wide as the lanes of the rows on screen.
-  let seen = $derived(lanesOf(shown.flatMap((row) => cellAt(row) ?? [])));
-  $effect(() => columns.prefer('graph', graphFit(seen, columns.room)));
+  // Until it is dragged, the Graph column is as wide as the lanes of the rows on screen when the
+  // checkout's first commits came, and stays so: scrolling never moves the message. Lanes wider than
+  // it scroll sideways in it.
+  let fitted = $state.raw<{ repo: string; lanes: number } | null>(null);
+  $effect(() => {
+    if (graph.commits.length === 0 || fitted?.repo === repo.id) return;
+    fitted = { repo: repo.id, lanes: untrack(() => lanesOf(shown.flatMap((row) => cellAt(row) ?? []))) };
+  });
+  $effect(() => {
+    if (fitted) columns.prefer('graph', graphFit(fitted.lanes, columns.room));
+  });
 
   $effect(() => {
     // Under Hide, the commit of the last row on screen; read on while git keeps commits not read yet.

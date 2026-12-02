@@ -383,6 +383,29 @@ describe('the graph', () => {
     }
   });
 
+  it('keeps the Graph column as wide as it came while its rows are scrolled', async () => {
+    await installDevMocks('ref,git-lanes');
+    await git.ensure(ATLAS);
+    const view = git.project(ATLAS).repos.find((r) => r.name === 'atlas');
+    const wide = view ? git.repo(view.id) : undefined;
+    if (!wide) throw new Error('no atlas');
+    const stop = wide.look('tab');
+    onTestFinished(stop);
+    await wide.refresh();
+    show(GraphView, { projectId: ATLAS, repo: wide, visible: true });
+    await settle();
+    const width = () => /--col-graph:\s*(\d+)px/u.exec($('[data-git-graph]').style.cssText)?.[1];
+    const came = width();
+    // The lanes of the merge of fourteen branches, as wide as the column may be.
+    expect(Number(came)).toBeGreaterThan(200);
+    // Down to the rows of one lane: the message keeps its place.
+    const box = $('[data-git-rows]');
+    box.scrollTop = 100 * 32;
+    box.dispatchEvent(new Event('scroll'));
+    await settle();
+    expect(width()).toBe(came);
+  });
+
   it('goes to a stash picked among the names, and not to one picked in it', async () => {
     await repo.needRefs();
     show(GraphView, { projectId: ATLAS, repo, visible: true });
