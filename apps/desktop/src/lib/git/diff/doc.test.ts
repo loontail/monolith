@@ -3,7 +3,7 @@
 // where they still are, and lines a view acts on carry the rev they were read with.
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { DiffLine, DiffSource, FileDiff, GitApi, OpResult } from '../api';
+import type { DiffLine, DiffSource, FileDiff, GitApi, GitResult, OpResult } from '../api';
 import { liveSource } from '../changes';
 import { change, fakeGitApi, fileDiff, ok, refused, repoDetail, repoView } from '../fake';
 import { GitOps } from '../ops.svelte';
@@ -119,6 +119,21 @@ describe('reading a diff (2.4)', () => {
     const { doc: late } = setup(api);
     void late.read();
     expect(late.diff).toBeNull();
+  });
+
+  it('waits with nothing to show only while it is read, and LoadingState waits its own moment', async () => {
+    let answer: (diff: GitResult<FileDiff>) => void = () => {};
+    const { doc } = setup({ gitDiff: () => new Promise((done) => (answer = done)) });
+    const reading = doc.read();
+    expect(doc.waiting).toBe(true);
+    answer(await ok(text(TWO, 'r1')));
+    await reading;
+    expect(doc.waiting).toBe(false);
+    // Read again with the diff on screen: nothing to wait for.
+    const again = doc.read();
+    expect(doc.waiting).toBe(false);
+    answer(await ok(text(TWO, 'r2')));
+    await again;
   });
 
   it('says what failed and keeps what it showed', async () => {

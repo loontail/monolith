@@ -4,7 +4,7 @@
 // keys and the pictures are scenes (scripts/ui/terminal.mjs).
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { $, all, cleanup, click, settle, show } from '$lib/components/ui/dom';
+import { $, all, cleanup, click, measureCuts, resizeCuts, settle, show } from '$lib/components/ui/dom';
 import { BufferedTerminal } from '$lib/runtime/terminal';
 import type { Result } from '$lib/runtime/types';
 import { app, layout, ui } from '$lib/stores';
@@ -98,6 +98,25 @@ describe('the head', () => {
     const [tab] = tabs();
     expect(tab?.getAttribute('aria-label')).toBe('PowerShell, atlas');
     expect([tab?.dataset.tip, tab?.querySelector('[data-tip]')]).toEqual([undefined, null]);
+  });
+
+  it('names a tab in a tooltip only when its name is cut at rest, not when the pointer cuts it', async () => {
+    // 7 px a letter: "PowerShell, atlas" is 119 px. Under the pointer the close mark takes 16 px of
+    // the name's room, the tab staying as wide as its name.
+    const width = 'PowerShell, atlas'.length * 7;
+    let widest = Infinity;
+    measureCuts((el) => {
+      const rest = Math.min(width, widest);
+      return el.hasAttribute('data-terminal-name') ? rest - 16 : rest;
+    });
+    await open(SHELLS, true);
+    const name = $('[data-terminal-name]');
+    expect(name.dataset.cut).toBe('end');
+    expect(name.dataset.tip).toBeUndefined();
+    // The tab at its widest: the name is cut at rest too, and its whole name is said.
+    widest = 100;
+    await resizeCuts((el) => (el.hasAttribute('data-terminal-name') ? widest - 16 : widest));
+    expect($('[data-terminal-name]').dataset.tip).toBe('PowerShell, atlas');
   });
 
   it('says why + starts nothing where no shell was found', async () => {

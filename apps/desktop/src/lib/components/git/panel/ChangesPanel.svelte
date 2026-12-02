@@ -2,7 +2,7 @@
   // The Changes panel: the real state of the project's repository, whatever
   // chat is open; of a chat in a worktree that worktree, as beside New chat the worktree its draft
   // picked. The repository and the branch are chosen over it, and Pull and Push stand beside them.
-  import { Button, EmptyState, Spinner, Tip } from '$lib/components/ui';
+  import { Button, CutText, EmptyState, Spinner, Tip } from '$lib/components/ui';
   import { Branch, FolderGit2, Git } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitOps } from '$lib/git';
@@ -103,7 +103,7 @@
               class="max-w-[150px] min-w-0 shrink"
               data-git-repository
             >
-              <span class="min-w-0 truncate">{name}</span>
+              <CutText text={name} tip />
             </Button>
           {/snippet}
         </RepoMenu>
@@ -123,7 +123,7 @@
           onclick={() => (branches = !branches)}
           data-git-branch
         >
-          <span class="min-w-0 truncate">{visibleText(repo.head?.label ?? '')}</span>
+          <CutText text={visibleText(repo.head?.label ?? '')} tip />
         </Button>
         <BranchMenu
           {repo}

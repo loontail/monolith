@@ -14,6 +14,7 @@
   import {
     Button,
     CardList,
+    CutText,
     IconButton,
     KeyValueRow,
     Menu,
@@ -386,7 +387,7 @@
       {:else}
         <div class="absolute inset-x-0 top-9 flex flex-col items-center gap-1.5 px-6 text-center">
           <FileTypeIcon {name} size={32} />
-          <div class="mt-2.5 max-w-full truncate text-title font-semibold">{name}</div>
+          <CutText text={name} tip class="mt-2.5 max-w-full text-title font-semibold" />
           <div class="text-label text-faint" data-media-meta>
             {[
               t('preview.media.audioOf', { container }),
@@ -542,7 +543,7 @@
             label={t('preview.media.info')}
             data-media-facts
           >
-            <div class="truncate pb-2 text-label text-faint">{name}</div>
+            <CutText text={name} tip class="pb-2 text-label text-faint" />
             <CardList>
               {#each facts as fact (fact.name)}
                 <KeyValueRow name={fact.name} value={fact.value} data-media-fact />

@@ -8,11 +8,12 @@
   import type { Attachment } from 'svelte/attachments';
   import {
     ContextMenu,
+    CutText,
     ErrorState,
+    type IconComponent,
     LoadingState,
     Pressable,
     SearchField,
-    type IconComponent,
   } from '$lib/components/ui';
   import { Branch, Cloud, FolderGit2, GitPullRequest, Search, Stash, Tag } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
@@ -315,7 +316,7 @@
                   class="flex items-center gap-2 px-1 pt-3 pb-1.5 text-row font-semibold"
                 >
                   <Icon size={14} class="shrink-0" />
-                  <span class="min-w-0 truncate">{t(labels[group.id])}</span>
+                  <CutText text={t(labels[group.id])} />
                 </div>
                 <div
                   class="grid max-h-[252px] grid-cols-[minmax(0,1fr)] gap-px overflow-y-auto rounded-md border border-line surface-card p-1"
@@ -368,10 +369,12 @@
           >
             <Search size={14} class="shrink-0 text-muted" />
             <span class="grid min-w-0 flex-1">
-              <span class="truncate">{t('git.find.searchCommits')}</span>
-              <span class="truncate text-label text-faint">
-                {t('git.find.searchCommitsFor', { text: visibleText(filter.trim()) })}
-              </span>
+              <CutText text={t('git.find.searchCommits')} />
+              <CutText
+                text={t('git.find.searchCommitsFor', { text: visibleText(filter.trim()) })}
+                tip
+                class="text-label text-faint"
+              />
             </span>
           </Pressable>
         </div>

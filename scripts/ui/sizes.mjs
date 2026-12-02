@@ -161,13 +161,14 @@ export const DRAWN_SIZES = {
   'drawn-themes': { h: 140.25, inner: '[role="radio"]', radius: 8, text: true },
   'drawn-tiles': { w: 193, h: 42.25, inner: '[role="radio"]', radius: 8, text: true },
   'drawn-name': { w: 200, h: 32 },
-  'drawn-hosts': { w: 233, h: 48, inner: '[role="radio"]', radius: 8 },
+  // A host's logo and its name, as high as any tile of an icon.
+  'drawn-hosts': { w: 233, h: 42.25, inner: '[role="radio"]', radius: 8, lines: true },
   'drawn-chips': { w: 141, h: 22, text: true, edges: 6 },
-  // A ref's mark stands 5 px in (review 4, item 10 A: one mark, the upstream's state at its end);
-  // HEAD's branch is in bold.
-  'drawn-ref-head': { w: 56.9, h: 20, text: true },
-  'drawn-ref-local': { w: 110.7, h: 20, text: true },
-  'drawn-ref-remote': { w: 92, h: 20, text: true },
+  // A ref's mark stands 5 px in; after the name where the branch is, a computer here and a cloud on
+  // its remote. HEAD's branch is in bold, with a check before its name.
+  'drawn-ref-head': { w: 76.9, h: 20, text: true },
+  'drawn-ref-local': { w: 114.7, h: 20, text: true },
+  'drawn-ref-remote': { w: 54.9, h: 20, text: true },
   'drawn-ref-tag': { w: 63.6, h: 20, radius: 10, text: true },
   'drawn-filter': { w: 207, h: 30 },
   'drawn-keys': { w: 37, h: 20, inner: 'kbd', text: true },

@@ -65,6 +65,7 @@ export { default as TabClose } from './TabClose.svelte';
 export { default as Tag } from './Tag.svelte';
 
 export { default as CodeText } from './CodeText.svelte';
+export { default as CutParts } from './CutParts.svelte';
 export { default as CutText } from './CutText.svelte';
 export { default as Divider } from './Divider.svelte';
 export { default as Keys } from './Keys.svelte';
@@ -131,3 +132,4 @@ export { focusInstead } from './focus';
 export { fullText } from './text';
 export { inlinePlace } from './inline';
 export type * from './types';
+export type { CutPart } from './cutParts';

@@ -16,7 +16,7 @@
     type SiteState,
   } from '$lib/browser/model';
   import type { Page } from '$lib/browser/store.svelte';
-  import { Input, PickControl, PickList, Popover, Pressable, Tip } from '$lib/components/ui';
+  import { CutText, Input, PickControl, PickList, Popover, Pressable, Tip } from '$lib/components/ui';
   import type { IconComponent } from '$lib/components/ui';
   import {
     Ban,
@@ -238,16 +238,15 @@
         data-browser-shown-address
       >
         {#if local}
-          <span class="min-w-0 truncate text-faint">{file.dir}</span><span
-            class="max-w-full shrink-0 truncate font-semibold text-fg"
+          <CutText text={file.dir} at="start" class="text-faint" /><CutText
+            text={file.name}
+            class="max-w-full shrink-0 font-semibold text-fg"
             data-browser-shown-site
-          >
-            {file.name}
-          </span>
+          />
         {:else}
           <span class="max-w-full shrink-0 truncate font-semibold text-fg" data-browser-shown-site>
             {#if shown.scheme}<span class="font-normal text-attention">{shown.scheme}</span>{/if}{shown.host}
-          </span><span class="min-w-0 truncate text-faint">{shown.rest}</span>
+          </span><CutText text={shown.rest} class="text-faint" />
         {/if}
       </span>
     {/if}

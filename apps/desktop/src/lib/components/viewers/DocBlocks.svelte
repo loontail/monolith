@@ -2,7 +2,7 @@
   // A document's blocks as elements and text only: no HTML string, nothing remote. A
   // link opens the app's link dialog on a click, which shows its address. `ids` names the blocks the
   // viewer's contents go to.
-  import { fullText, Pressable, scrollStop } from '$lib/components/ui';
+  import { CutText, Pressable, scrollStop } from '$lib/components/ui';
   import { ImageOff } from '$lib/components/ui/icons';
   import type { DocBlock, DocRun, RootInfo } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -138,7 +138,7 @@
     >
       <ImageOff size={14} class="shrink-0" />
       <span class="shrink-0">{t('preview.document.remoteImage')}</span>
-      <span class="truncate" use:fullText>{block.address}</span>
+      <CutText text={block.address} tip />
     </div>
   {:else if block.t === 'pageBreak'}
     <hr class="my-6 border-dashed border-line" />

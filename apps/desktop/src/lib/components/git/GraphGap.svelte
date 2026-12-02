@@ -2,6 +2,7 @@
   // A run of commits Find's Only matches hides, as one row of the graph: how many, and the lines
   // that pass them. It is no commit and cannot be selected; a click shows the run again, faint
   // (Show, under the pointer).
+  import { CutText } from '$lib/components/ui';
   import { ChevronsUpDown } from '$lib/components/ui/icons';
   import type { CellRow } from '$lib/git/graph/layout';
   import { laneColor, lanesWidth, ROW, rowStrokes } from '$lib/git/graph/paths';
@@ -57,7 +58,8 @@
   </span>
   <span class="flex min-w-0 flex-1 items-center gap-1.5 px-2" aria-hidden="true">
     <ChevronsUpDown size={12} class="shrink-0" />
-    <span class="truncate tabular-nums">{label}</span>
+    <!-- As wide as its words, so no tabular digits: the cut is measured without them. -->
+    <CutText text={label} />
     <span class="show">{t('git.graph.hiddenShowRun')}</span>
   </span>
 </div>

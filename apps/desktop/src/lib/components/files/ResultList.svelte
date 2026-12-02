@@ -8,6 +8,8 @@
   import { mention, mentionPath } from '$lib/chat/mentions';
   import {
     ContextMenu,
+    CutParts,
+    CutText,
     EmptyState,
     ErrorState,
     LoadingState,
@@ -222,7 +224,7 @@
   <h2 class="flex min-w-0 shrink-0 items-baseline gap-2 px-2 pt-1.5 pb-2 text-title">
     <span class="shrink-0">{title}</span>
     {#if detail}
-      <span class="min-w-0 truncate font-mono text-code font-normal text-faint">{visibleText(detail)}</span>
+      <CutText text={visibleText(detail)} tip class="font-mono text-code font-normal text-faint" />
     {/if}
   </h2>
 {/snippet}
@@ -239,11 +241,9 @@
   >
     <Chevron size={14} class="shrink-0 text-muted" />
     <FileTypeIcon name={parts.name} />
-    <span class="min-w-0 truncate text-fg">{visibleText(parts.name)}</span>
+    <CutText text={visibleText(parts.name)} tip class="text-fg" />
     {#if parts.dir}
-      <span class="min-w-0 flex-1 truncate text-left text-faint [direction:rtl]">
-        <bdi>{visibleText(parts.dir.replace(/\/$/u, ''))}</bdi>
-      </span>
+      <CutText text={visibleText(parts.dir.replace(/\/$/u, ''))} at="start" tip class="flex-1 text-faint" />
     {:else}
       <span class="min-w-0 flex-1"></span>
     {/if}
@@ -367,20 +367,23 @@
                   <span class="shrink-0 text-right text-faint tabular-nums" style:width={numbers}>
                     {item.line}
                   </span>
-                  <span class="min-w-0 flex-1 truncate">
-                    {#if text === null}
-                      <span class="text-faint">{t('list.line', { n: item.line })}</span>
-                    {:else}
-                      {@const from = Math.min(item.columns[0], text.length)}
-                      {@const to = Math.min(Math.max(item.columns[1], from), text.length)}
-                      {@const lead = text.length - text.trimStart().length}
-                      {visibleText(text.slice(Math.min(lead, from), from))}<span
-                        class="rounded-xs bg-find text-fg"
-                      >
-                        {visibleText(text.slice(from, to))}
-                      </span>{visibleText(text.slice(to))}
-                    {/if}
-                  </span>
+                  {#if text === null}
+                    <CutText text={t('list.line', { n: item.line })} class="flex-1 text-faint" />
+                  {:else}
+                    {@const from = Math.min(item.columns[0], text.length)}
+                    {@const to = Math.min(Math.max(item.columns[1], from), text.length)}
+                    {@const lead = text.length - text.trimStart().length}
+                    <!-- The line as it is, its spaces kept, from its first word. -->
+                    <CutParts
+                      parts={[
+                        { text: visibleText(text.slice(Math.min(lead, from), from)) },
+                        { text: visibleText(text.slice(from, to)), class: 'rounded-xs bg-find text-fg' },
+                        { text: visibleText(text.slice(to)) },
+                      ]}
+                      pre
+                      class="flex-1"
+                    />
+                  {/if}
                 </Pressable>
               {/each}
             {/if}

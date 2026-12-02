@@ -30,6 +30,7 @@
     Bar,
     Button,
     ConfirmDialog,
+    CutText,
     EmptyState,
     ErrorState,
     IconButton,
@@ -69,7 +70,6 @@
 
   let { repoId, path, project = null, header = false, visible = true, onclose, onresolved }: Props = $props();
   const t = i18n.t;
-  const LATE_MS = 150;
   /** What a block holds, by the sides picked in their order. */
   const HOLDS: Readonly<Record<string, MessageKey>> = {
     a: 'git.merge.holds.a',
@@ -85,7 +85,8 @@
 
   let read = $state.raw<ConflictView | null>(null);
   let error = $state.raw<GitError | null>(null);
-  let late = $state(false);
+  /** It is read and has nothing to show meanwhile. */
+  let reading = $state(false);
   let busy = $state(false);
   /** Saved: what the tool held was written, nothing of it is kept. */
   let resolved = false;
@@ -175,9 +176,7 @@
   /** Reads the conflict; `following`: the checkout changed while it showed. */
   async function load(following = false): Promise<void> {
     const mine = ++turn;
-    const timer = setTimeout(() => {
-      if (mine === turn && read === null) late = true;
-    }, LATE_MS);
+    reading = read === null;
     try {
       const r = await gitApi.gitConflict(repoId, path);
       if (mine !== turn) return;
@@ -204,8 +203,7 @@
     } catch (e) {
       if (mine === turn) error = errorOf(e);
     } finally {
-      clearTimeout(timer);
-      if (mine === turn) late = false;
+      if (mine === turn) reading = false;
     }
   }
 
@@ -352,9 +350,9 @@
 {#snippet paneHead(letter: string, name: string, role: string, rebuilt: boolean)}
   <div class="flex h-8 min-w-0 shrink-0 items-center gap-2 border-b border-line px-[18px] text-label">
     <span class="font-semibold">{letter}</span>
-    <span class="min-w-0 truncate font-semibold" data-merge-name>{name}</span>
+    <CutText text={name} tip class="font-semibold" data-merge-name />
     <span class="shrink-0 text-muted">{role}</span>
-    {#if rebuilt}<span class="min-w-0 truncate text-faint">{t('git.merge.rebuilt')}</span>{/if}
+    {#if rebuilt}<CutText text={t('git.merge.rebuilt')} class="text-faint" />{/if}
   </div>
 {/snippet}
 
@@ -367,33 +365,44 @@
 >
   <Bar inset="file" top={false}>
     {#if header}
-      <span class="min-w-0 truncate font-semibold" data-merge-file>{visibleText(place.name)}</span>
-      {#if !narrow}
-        <span class="min-w-0 shrink-[999] truncate text-muted">{visibleText(place.folder)}</span>
-      {/if}
+      <!-- The name stays whole while the folder gives way; it is cut only where it alone is too long. -->
+      <span class="flex min-w-0 items-center gap-2.5">
+        <CutText
+          text={visibleText(place.name)}
+          tip
+          class="max-w-full shrink-0 font-semibold"
+          data-merge-file
+        />
+        {#if !narrow}
+          <CutText text={visibleText(place.folder)} at="start" tip class="text-muted" />
+        {/if}
+      </span>
     {/if}
     <span class="flex-1"></span>
     {#if read?.merge}
-      <span class="shrink-0 text-label text-muted tabular-nums" data-merge-position>
-        {count === 0
-          ? t('git.merge.none')
-          : t(narrow ? 'git.merge.positionShort' : 'git.merge.position', { n: tool.current + 1, count })}
-      </span>
-      <IconButton
-        label={t('git.merge.previous')}
-        keys={['Shift', 'F7']}
-        icon={ChevronUp}
-        disabled={count === 0}
-        onclick={() => tool.step(-1)}
-      />
-      <IconButton
-        label={t('git.merge.next')}
-        keys={['F7']}
-        icon={ChevronDown}
-        disabled={count === 0}
-        onclick={() => tool.step(1)}
-        data-merge-next
-      />
+      <!-- Where it is and the steps to the other conflicts: one group, its arrows a pair. -->
+      <div class="flex shrink-0 items-center gap-0.5">
+        <span class="mr-1 text-label text-muted tabular-nums" data-merge-position>
+          {count === 0
+            ? t('git.merge.none')
+            : t(narrow ? 'git.merge.positionShort' : 'git.merge.position', { n: tool.current + 1, count })}
+        </span>
+        <IconButton
+          label={t('git.merge.previous')}
+          keys={['Shift', 'F7']}
+          icon={ChevronUp}
+          disabled={count === 0}
+          onclick={() => tool.step(-1)}
+        />
+        <IconButton
+          label={t('git.merge.next')}
+          keys={['F7']}
+          icon={ChevronDown}
+          disabled={count === 0}
+          onclick={() => tool.step(1)}
+          data-merge-next
+        />
+      </div>
       <Menu.Root kind="action" bind:open={takeOpen}>
         <Menu.Trigger>
           {#snippet child({ props })}
@@ -419,12 +428,14 @@
       </Button>
     {/if}
     {#if header}
-      <!-- Close stands last, as in the header of every file in place of the graph. -->
+      <!-- Close stands last, as in the header of every file in place of the graph: its cross ends as
+           far from the right edge as the name starts from the left. -->
       <IconButton
         label={t('git.diff.back')}
         keys={['Esc']}
         icon={X}
         iconSize={16}
+        class="-mr-[11px]"
         onclick={() => onclose?.()}
       />
     {/if}
@@ -438,7 +449,7 @@
       actions={[{ label: t('git.tryAgain'), onclick: () => void load() }]}
     />
   {:else if !read}
-    {#if late}<LoadingState scale="page" />{/if}
+    {#if reading}<LoadingState scale="page" />{/if}
   {:else if !read.merge}
     <MergeCard {read} name={place.name} {busy} onresolve={(how) => void resolveBy(how)} />
   {/if}
@@ -489,12 +500,11 @@
     >
       <div class="flex h-8 min-w-0 shrink-0 items-center gap-2 border-b border-line px-[18px] text-label">
         <span class="font-semibold">{t('git.merge.output')}</span>
-        <span
-          class={['min-w-0 truncate', tool.holes.length > 0 ? 'text-attention' : 'text-muted']}
+        <CutText
+          text={status}
+          class={tool.holes.length > 0 ? 'text-attention' : 'text-muted'}
           data-merge-status
-        >
-          {status}
-        </span>
+        />
       </div>
       <div bind:this={hostOut} class="min-h-0 flex-1 overflow-hidden" data-code-editor></div>
     </section>

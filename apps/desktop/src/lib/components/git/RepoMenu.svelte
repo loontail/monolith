@@ -39,7 +39,10 @@
     if (next) void git.relist(projectId);
   }
 
-  /** The branch, the tag a detached HEAD is at, or its first digits: as the repository on screen says, else its HEAD file. */
+  /**
+   * The branch, the tag a detached HEAD is at, or its first digits: as the repository on screen
+   * says, else its HEAD and tag files.
+   */
   const label = (view: RepoView): string =>
     visibleText(git.repo(view.id)?.head?.label ?? view.head ?? view.brief?.head.label ?? '');
 

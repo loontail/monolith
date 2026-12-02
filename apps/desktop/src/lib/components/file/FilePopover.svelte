@@ -2,7 +2,7 @@
   // What a file is, under its name: where it lies, and what can be done with its place (its path to
   // copy, Explorer, a reload). A preview adds what its viewer knows of the file; the facts of a text
   // are the status line's under it.
-  import { CardList, KeyValueRow, Popover, Pressable } from '$lib/components/ui';
+  import { CardList, CutText, KeyValueRow, Popover, Pressable } from '$lib/components/ui';
   import { Copy, FileTypeIcon, FolderOpen, RotateCw } from '$lib/components/ui/icons';
   import { formatBytes } from '$lib/chat/composer';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -57,10 +57,10 @@
       <Pressable
         {...props}
         aria-label={t('file.pop.open', { name })}
-        class="min-w-0 truncate rounded-xs font-semibold text-fg underline-offset-3 over:underline"
+        class="flex min-w-0 rounded-xs font-semibold text-fg underline-offset-3 over:underline"
         data-file-name
       >
-        {name}
+        <CutText text={name} tip />
       </Pressable>
     {/snippet}
   </Popover.Trigger>

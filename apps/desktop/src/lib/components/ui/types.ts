@@ -18,6 +18,7 @@ import type { Span } from '$lib/diff/words';
 import type { Gate, UserEvent } from '$lib/gate.svelte';
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { ColumnWidths } from './columns.svelte';
+import type { CutPart } from './cutParts';
 import type { HostMark } from './icons/hosts';
 import type { PickControl } from './pick.svelte';
 
@@ -739,6 +740,17 @@ export interface BrandMarkProps {
 
 export interface CodeTextProps extends Root {
   children: Snippet;
+}
+
+export interface CutPartsProps extends Root {
+  /** The line in parts that look apart (`cutParts.ts`); a run of whitespace shows as one space. */
+  parts: readonly CutPart[];
+  /** Bindable, out only: it shows less than its text now. */
+  cut?: boolean;
+  /** Its whole text is its tooltip while it is cut; for a line inside nothing that has a tooltip of its own. */
+  tip?: boolean;
+  /** Its spaces as they are, not one for a run: a line of code. */
+  pre?: boolean;
 }
 
 export interface CutTextProps extends Root {

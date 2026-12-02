@@ -272,7 +272,11 @@ export const scenes = {
     await page.mouse.up();
     const names = page.locator('[data-clash-dialog] [data-clash-names] li');
     await names.first().waitFor({ timeout: 10_000 });
-    same('the file inside the folder of the same name', await names.allTextContents(), ['src/lib.rs']);
+    same(
+      'the file inside the folder of the same name',
+      (await names.allTextContents()).map((name) => name.trim()),
+      ['src/lib.rs'],
+    );
     await pause(page, 500);
   }),
   // The whole drag by the mouse in a window too low for the tree: Esc ends it with nothing moved;

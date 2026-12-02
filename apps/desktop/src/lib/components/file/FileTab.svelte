@@ -70,9 +70,6 @@
   const t = i18n.t;
   const id = $props.id();
 
-  /** A spinner only for what takes a moment. */
-  const WAIT_MS = 150;
-
   // The strip remounts a tab whose id changed (a rename), so the file is fixed for this view; it is
   // made outside any derived value, because it is state.
   const doc = untrack(() => files.open(tab));
@@ -140,15 +137,7 @@
   let mode = $derived(view?.mode ?? 'edit');
   let kind = $derived(kindOf(mode));
   let attempt = $state(0);
-  let late = $state(false);
   let frame: HTMLElement | undefined = $state();
-
-  $effect(() => {
-    void kind;
-    late = false;
-    const timer = setTimeout(() => (late = true), WAIT_MS);
-    return () => clearTimeout(timer);
-  });
 
   // The tab it became active by may have asked for the focus; text takes it itself.
   $effect(() => {
@@ -274,7 +263,7 @@
     >
       {#key `${kind}:${attempt}`}
         {#await body(kind)}
-          {#if late}<LoadingState scale="page" />{/if}
+          <LoadingState scale="page" />
         {:then { default: Shown }}
           <Shown {tab} {doc} {visible} {mode} />
         {:catch}

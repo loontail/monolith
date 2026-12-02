@@ -278,13 +278,8 @@ export const scenes = {
     }),
     sizes: {
       'the menu of repositories': { at: '[data-overlay="menu"]', w: 340, radius: 13, pad: '6px' },
-      'a row of one line': {
-        at: '[role="menuitemradio"]:not(:has(.text-label))',
-        w: 326,
-        h: 32,
-        radius: 6,
-      },
-      'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 50.1, radius: 6 },
+      // Each its name over its branch, or over what is wrong with it.
+      'a row': { at: '[role="menuitemradio"]', w: 326, h: 50.1, radius: 6 },
     },
   }),
   ...ref('git', { run: drafted('tab'), sizes: TAB }),
@@ -1452,14 +1447,18 @@ export const scenes = {
     await page.getByRole('menuitem', { name: 'New branch…' }).waitFor();
     await pause(page, 300);
   }),
+  // A commit's actions are in its menu: a new branch there opens its popover at the row.
   'git-branch-here': tab('', async (page) => {
-    await row(page, 3).click();
-    await page.getByRole('button', { name: 'Branch here' }).click();
-    await pause(page, 400);
+    await ready(page);
+    await menuOf(page, row(page, 3));
+    await choose(page, 'New branch here');
+    await page.locator('[data-git-new-branch]').waitFor();
+    await pause(page, 300);
   }),
   'git-pick-onto': tab('', async (page) => {
-    await row(page, 3).click();
-    await page.getByRole('button', { name: 'Cherry-pick' }).click();
+    await ready(page);
+    await menuOf(page, row(page, 3));
+    await choose(page, 'Cherry-pick');
     await page.locator('[data-git-branches]').waitFor();
     await pause(page, 300);
   }),

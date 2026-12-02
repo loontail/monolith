@@ -422,7 +422,8 @@ export const scenes = {
           const end = shown.getBoundingClientRect().right;
           return [...shown.children].map((el) => ({
             cut: el.scrollWidth > el.clientWidth,
-            ellipsis: getComputedStyle(el).textOverflow === 'ellipsis',
+            // A cut text draws its own ellipsis against its words.
+            ellipsis: getComputedStyle(el).textOverflow === 'ellipsis' || el.hasAttribute('data-cut'),
             inside: el.getBoundingClientRect().right <= end + 0.5,
             shown: el.clientWidth > 0,
           }));

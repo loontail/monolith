@@ -14,6 +14,7 @@
     Bar,
     ChipButton,
     ChipToggle,
+    CutText,
     ErrorState,
     IconButton,
     LoadingState,
@@ -232,9 +233,12 @@
         onreveal={reveal}
         data-git-file-folder
       >
-        {#snippet title()}<span class="min-w-0 truncate font-semibold" data-git-file-name>
-            {visibleText(place.name)}
-          </span>{/snippet}
+        {#snippet title()}<CutText
+            text={visibleText(place.name)}
+            tip
+            class="font-semibold"
+            data-git-file-name
+          />{/snippet}
       </FileCrumbs>
       <span class="flex-1" data-header-room></span>
       {#if layouts}
@@ -312,7 +316,16 @@
           {/if}
         {/if}
       </div>
-      <IconButton label={t('git.diff.back')} keys={['Esc']} icon={X} iconSize={16} onclick={onclose} />
+      <!-- Its cross ends as far from the right edge as the name starts from the left: the button goes
+           out by its own room around the cross (the cross is 8 of the icon's 16). -->
+      <IconButton
+        label={t('git.diff.back')}
+        keys={['Esc']}
+        icon={X}
+        iconSize={16}
+        class="-mr-[11px]"
+        onclick={onclose}
+      />
     </Bar>
     {#if !diffShows}
       <FileHistory

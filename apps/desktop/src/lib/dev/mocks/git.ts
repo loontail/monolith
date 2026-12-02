@@ -1274,7 +1274,12 @@ class MockGit {
       repos: this.of(project).map((r) => ({
         ...r.view,
         brief: this.detail(r).brief,
-        head: r.content.branch ?? r.content.head?.slice(0, 7) ?? null,
+        // As the core reads the HEAD file: the branch, the tag a detached HEAD is at, its digits.
+        head:
+          r.content.branch ??
+          r.content.tags.find((t) => t.oid === r.content.head)?.name ??
+          r.content.head?.slice(0, 7) ??
+          null,
       })),
       scanning: first && this.#world.flags.has('git-load'),
       partial: first && this.#world.flags.has('git-partial'),
