@@ -7,7 +7,7 @@
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitOps } from '$lib/git';
   import type { LocalRef } from '$lib/git/api';
-  import { openWorktree } from '$lib/git/open';
+  import { checkOut } from '$lib/git/open';
   import type { RunningOp } from '$lib/git/ops.svelte';
   import { toolsOf } from '$lib/git/tools';
   import { gitUi } from '$lib/git/ui.svelte';
@@ -50,10 +50,7 @@
   }
 
   function pickBranch(branch: LocalRef) {
-    if (!repo || !projectId || branch.current) return;
-    const elsewhere = repo.refs?.worktrees.find((w) => w.branch === branch.name && !w.shown);
-    if (branch.worktree !== null && elsewhere) openWorktree(projectId, elsewhere);
-    else repo.switchTo({ kind: 'local', name: branch.name });
+    if (repo && projectId && !branch.current) checkOut(projectId, repo, branch.name);
   }
 </script>
 

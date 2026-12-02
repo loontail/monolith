@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use crate::checks::{is_commit_id, plain_path};
+use crate::checks::{is_commit_id, tree_path};
 use crate::graph::{MAX_NAME, MAX_SUBJECT, cut};
 use crate::invocation::Kind;
 use crate::porcelain::{self, ChangedFile};
@@ -308,7 +308,8 @@ impl Git {
 
     /// The commits that changed a file, newest first, through its renames, with the commits of
     /// the history each comes after (git's history of the file's paths, its parents rewritten);
-    /// from `rev`, else HEAD. Up to [`HISTORY_PAGE`], and whether there are more.
+    /// from `rev`, else HEAD. Up to [`HISTORY_PAGE`], and whether there are more. Only git's objects
+    /// are read, so a name no folder here could hold has its history too ([`tree_path`]).
     pub fn file_history(
         &self,
         dir: &Path,
@@ -316,7 +317,7 @@ impl Git {
         rev: Option<&str>,
         skip: u32,
     ) -> Result<(Vec<HistoryCommit>, bool), GitError> {
-        if !plain_path(path) || rev.is_some_and(|r| !is_commit_id(r)) {
+        if !tree_path(path) || rev.is_some_and(|r| !is_commit_id(r)) {
             return Err(GitError::Invalid("not a file of the repository".into()));
         }
         if rev.is_none() && !self.born(dir)? {
@@ -367,7 +368,7 @@ impl Git {
         let mut renames = Vec::new();
         for (id, files) in id_files(&out.stdout) {
             for (letter, to, from) in files {
-                if let Some(from) = from.filter(|f| letter == 'R' && plain_path(f)) {
+                if let Some(from) = from.filter(|f| letter == 'R' && tree_path(f)) {
                     renames.push(Rename { id: id.clone(), from, to });
                 }
             }

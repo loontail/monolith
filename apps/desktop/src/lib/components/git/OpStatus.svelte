@@ -22,6 +22,7 @@
     FAILURES,
     failureText,
     runText,
+    worktreeAt,
     type FailureAction,
   } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -85,16 +86,23 @@
     const does: FailureAction = FAILURES[failureCode(failed.failure.code)].action;
     if (does === 'download' && !repo.centre) return 'none';
     if (does === 'output') return failed.failure.output ? 'output' : 'none';
-    if (does === 'openWorktree' && !worktree) return 'none';
+    // A worktree whose folder is gone cannot be opened: it is forgotten instead.
+    if (does === 'openWorktree')
+      return !worktree
+        ? 'none'
+        : worktree.missing
+          ? 'forgetWorktree'
+          : worktree.repo === null
+            ? 'none'
+            : does;
     if (does === 'editAddress' && !remote) return 'none';
     return does;
   });
   let worktree = $derived.by(() => {
-    const path = failed?.failure.subject?.replaceAll('/', '\\').toLowerCase();
-    const all = [...(repo.refs?.worktrees ?? []), ...git.worktrees(projectId)];
-    return path === undefined
-      ? undefined
-      : all.find((w) => w.path.replaceAll('/', '\\').toLowerCase() === path);
+    const path = failed?.failure.subject;
+    return path
+      ? worktreeAt([...(repo.refs?.worktrees ?? []), ...git.worktrees(projectId)], path)
+      : undefined;
   });
   let remote = $derived(pushRemote(repo));
 
@@ -142,6 +150,9 @@
         break;
       case 'openWorktree':
         if (worktree) openWorktree(projectId, worktree);
+        break;
+      case 'forgetWorktree':
+        if (worktree) void repo.act({ op: 'worktreeForget', path: worktree.path });
         break;
       case 'skip':
         void repo.act({ op: 'skip' });

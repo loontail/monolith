@@ -9,6 +9,7 @@
 // what reaches a remote, and `git-remotes:<state>` what Add a remote finds (dev/mocks/remotes.ts).
 
 import { useGitApi } from '$lib/git/api';
+import { bodyParts } from '$lib/git/trailers';
 import { remoteApi } from './remotes';
 import type {
   ChangeEntry,
@@ -79,9 +80,10 @@ const starting = (prefix: string, seed: string): string => prefix + oid(seed).sl
  * paragraph, the key in any case): each once by e-mail, the author not.
  */
 function coAuthorsOf(body: string, author: { email: string }): { name: string; email: string }[] {
+  // Git's comment lines at the end are not read.
   const last =
-    body
-      .trim()
+    bodyParts(body)
+      .text.trim()
       .split(/\n\s*\n/)
       .at(-1) ?? '';
   const out: { name: string; email: string }[] = [];
@@ -288,6 +290,7 @@ const viewOf = (over: Partial<RepoView> & Pick<RepoView, 'id' | 'name' | 'path'>
   worktree: null,
   identity: null,
   brief: null,
+  head: null,
   problem: null,
   ...over,
 });
@@ -383,6 +386,12 @@ function atlas(now: number): Repo {
   if (audit) {
     audit.body = [
       'Every call to the OS goes through the files the code map names; the rest asks them.',
+      [
+        'The audit went through every crate and the shell:',
+        '- the PTY takes ConPTY on Windows and openpty elsewhere;',
+        '- the adapter builds its environment from the login shell on macOS;',
+        '- the scripts run under Node, one implementation for both systems.',
+      ].join('\n'),
       `Co-authored-by: Lee Park <lee@work.example>\nCo-authored-by: ${SAM_REED} <${SAM.email}>`,
     ].join('\n\n');
     audit.files = [
@@ -398,6 +407,21 @@ function atlas(now: number): Repo {
       change('docs/portability/plan.md', 'A', 64, 0),
       change('scripts/check.ps1', 'M', 3, 1),
     ].map((f) => ({ ...f, group: 'staged' as const }));
+  }
+  // A merge committed as git prepared it after its conflicts: the paths as comments, after the trailer.
+  const merge = commits.find((c) => c.subject === 'Merge task/portability');
+  if (merge) {
+    merge.body = [
+      `Co-Authored-By: ${KIM.name} <${KIM.email}>`,
+      '',
+      '# Conflicts:',
+      '#\tCargo.toml',
+      '#\tapps/desktop/src-tauri/src/platform/mod.rs',
+      '#\tcrates/adapter/src/env.rs',
+      '#\tcrates/pty/src/conpty.rs',
+      '#\tdocs/portability/plan.md',
+      '#\tscripts/check.ps1',
+    ].join('\n');
   }
   const local = (
     name: string,
@@ -975,6 +999,11 @@ class MockGit {
       main.redo.push({ kind: 'stash', label: 'stash@{0}', before: structuredClone(main.content) });
     }
     if (on('git-worktree')) this.#worktree(main);
+    // The folder of the worktree that has task/portability was deleted: git still counts it.
+    if (on('git-worktree-gone'))
+      main.content.worktrees = main.content.worktrees.map((w) =>
+        w.branch === 'task/portability' ? { ...w, missing: true, repo: null } : w,
+      );
     if (on('git-worktree') && on('git-worktree-crowd')) {
       const oid = main.content.locals.find((b) => b.name === GIT_HUNKS.branch)?.oid;
       if (oid) main.content.tags.push({ name: 'hunks-review', oid, annotated: false, at: null });
@@ -1239,7 +1268,11 @@ class MockGit {
     const first = project === ATLAS;
     return {
       folder: first ? this.#folder : { state: 'ok' },
-      repos: this.of(project).map((r) => ({ ...r.view, brief: this.detail(r).brief })),
+      repos: this.of(project).map((r) => ({
+        ...r.view,
+        brief: this.detail(r).brief,
+        head: r.content.branch ?? r.content.head?.slice(0, 7) ?? null,
+      })),
       scanning: first && this.#world.flags.has('git-load'),
       partial: first && this.#world.flags.has('git-partial'),
     };
@@ -2342,6 +2375,7 @@ export const git: MockArea = {
     'git-many': '3 000 changed files',
     'git-worktree': 'the open chat runs in a worktree',
     'git-worktree-crowd': 'with git-worktree: every chat runs in it, and a tag stands at its branch’s commit',
+    'git-worktree-gone': 'the folder of the worktree that has task/portability is gone (git still counts it)',
     'git-diff-states': 'a changed picture, a binary file and a submodule among the changes',
     'git-refs-many': '150 branches, 300 remote branches and 400 tags',
     'git-diff-big': 'the change of session.rs is 20 000 lines long',

@@ -1277,11 +1277,21 @@ export const scenes = {
     const narrow = Object.entries(widths).filter(([, rooms]) => rooms.some((w) => w < 190));
     if (narrow.length > 0) throw new Error(`the message is too narrow at ${JSON.stringify(narrow)}`);
   }),
-  // Where Branch was: the repository, each of the project's with its branch and its place in it.
+  // Where Branch was: the repository, each of the project's its name over its branch; just a list,
+  // no marks of what is to commit, push or pull.
   'git-repos-menu': tab('git-repos', async (page) => {
     await page.locator('[data-git-toolbar] [data-git-repository]').click();
-    await page.locator('[role="menu"]').getByText('the project folder').waitFor();
+    const menu = page.locator('[role="menu"]');
+    await menu.getByRole('menuitemradio', { name: /^atlas main/u }).waitFor();
     await pause(page, 300);
+    same('state marks', await menu.locator('[data-mark]').count(), 0);
+    const repeated = await menu.locator('[role="menuitemradio"]').evaluateAll((rows) =>
+      rows.filter((r) => {
+        const [name, below] = [...r.querySelectorAll('.truncate')].map((s) => s.textContent?.trim());
+        return name !== undefined && name === below;
+      }).length,
+    );
+    same('a name said twice', repeated, 0);
   }),
   // No repository: one button makes it, how it is made under it.
   'git-create': tab('git-none', async (page) => {
@@ -1303,6 +1313,16 @@ export const scenes = {
   }),
 
   // ---- Failures, questions, dialogs ----
+  // A branch checked out in a worktree whose folder is gone: Enter on it checks it out here, git
+  // refuses, and the card says why and offers to forget that worktree. Never nothing.
+  'git-checkout-gone': tab('git-worktree-gone', async (page) => {
+    await page.locator('[data-ref-row="local task/portability"]').click();
+    await page.keyboard.press('Enter');
+    const card = page.locator('[data-git-card] [data-git-strip="failed"]');
+    await card.getByText('whose folder is gone', { exact: false }).waitFor({ timeout: 5000 });
+    await card.getByRole('button', { name: 'Forget the worktree' }).waitFor();
+    await pause(page, 300);
+  }),
   ...each('git-fail', FAILURES, (code) =>
     tab(`git-error:${code}`, async (page) => {
       await tool(page, 'fetch').click();

@@ -425,7 +425,12 @@ export class RepoState implements OpTarget {
         for (const id of this.#commits.keys()) this.#oldCommits.add(id);
         if (this.selection.kind === 'commit') this.readCommit(this.selection.id);
         await this.#followGraph();
-      } else if (r.error.code !== 'cancelled') this.refsError = r.error;
+      } else if (r.error.code !== 'cancelled') {
+        // The names known may be old ones (HEAD's mark where it was before a checkout): they go,
+        // and the refs say why, with Try again.
+        this.refs = null;
+        this.refsError = r.error;
+      }
     } else {
       this.prsLoading = true;
       const r = await this.#ask(() => this.#deps.api.gitPrs(this.id, fresh));

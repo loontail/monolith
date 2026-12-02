@@ -1,12 +1,12 @@
 <script lang="ts">
   // The header of a file's tab: the name, which opens what there is to know of
-  // the file, the folders it is in (each one shows itself in the Files panel), what its saving waits
-  // for, its problems, Unified or Split while a diff shows, and the pills of what the tab shows. A
-  // preview may add a control of its own after the folders (a database's table). A narrow header
-  // leaves out the folders and the layout, then all pills but the one that is on. An HTML file has a
-  // button that opens its page in the browser.
+  // the file, the folders it is in (each one shows itself in the Files panel; they give way before
+  // the name, FileCrumbs), what its saving waits for, its problems, Unified or Split while a diff
+  // shows, and the pills of what the tab shows. A preview may add a control of its own after the
+  // folders (a database's table). A narrow header leaves out the folders and the layout, then all
+  // pills but the one that is on. An HTML file has a button that opens its page in the browser.
   import { Chips, IconButton, Pressable, Segmented, Tip } from '$lib/components/ui';
-  import { ChevronRight, CircleX, Globe, TriangleAlert } from '$lib/components/ui/icons';
+  import { CircleX, Globe, TriangleAlert } from '$lib/components/ui/icons';
   import { setSplit } from '$lib/git';
   import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -19,6 +19,7 @@
   import { problems } from '$lib/workspace/lsp/problems.svelte';
   import type { FileDoc } from '$lib/workspace/store.svelte';
   import HeaderBar from '../shell/HeaderBar.svelte';
+  import FileCrumbs from './FileCrumbs.svelte';
   import FilePopover from './FilePopover.svelte';
 
   interface Props {
@@ -90,35 +91,16 @@
 
 <div bind:clientWidth={width} class="shrink-0">
   <HeaderBar pad={18}>
-    <FilePopover {tab} {doc} {mode} {name} />
-    {#if folder && width >= NO_FOLDER}
-      <!-- Cut on the left, where it says least; its text keeps its own order. -->
-      <span
-        class="min-w-0 shrink-[999] truncate text-left text-muted [direction:rtl]"
-        data-measure="file-folder"
-      >
-        <bdi dir="ltr">
-          {#if crumbs.length === 0}
-            {plainTitle(folder)}
-          {:else}
-            {#each crumbs as crumb, i (crumb.path)}
-              {#if i > 0}<ChevronRight
-                  size={12}
-                  class="mx-px inline-block align-[-1px] text-faint"
-                  aria-hidden="true"
-                />{/if}<Pressable
-                class="rounded-xs px-0.5 text-muted over:text-fg over:underline"
-                aria-label={t('file.crumb.show', { folder: crumb.name })}
-                onclick={() => reveal(crumb.path)}
-                data-file-crumb={crumb.path}
-              >
-                {plainTitle(crumb.name)}
-              </Pressable>
-            {/each}
-          {/if}
-        </bdi>
-      </span>
-    {/if}
+    <FileCrumbs
+      text={name}
+      crumbs={crumbs.map((c) => ({ ...c, name: plainTitle(c.name) }))}
+      folder={plainTitle(folder)}
+      folders={Boolean(folder) && width >= NO_FOLDER}
+      onreveal={reveal}
+      data-measure="file-folder"
+    >
+      {#snippet title()}<FilePopover {tab} {doc} {mode} {name} />{/snippet}
+    </FileCrumbs>
     {#if doc.header && mode === 'preview'}
       <span class="mx-1 h-4 w-px shrink-0 bg-line" aria-hidden="true"></span>
       {@render doc.header()}
