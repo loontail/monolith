@@ -102,31 +102,31 @@
         {/each}
       </CardList>
     {/if}
+    {#if reading}
+      <!-- Read for the first time: one spinner for the page, not one in each group. -->
+      <LoadingState scale="page" data-tools-reading />
+    {/if}
     <!-- Not read at all: nothing is said of the groups. -->
-    {#each tools.error && !tools.view ? [] : GROUPS as group (group)}
+    {#each reading || (tools.error && !tools.view) ? [] : GROUPS as group (group)}
       <CardList
         label={t(GROUP_LABEL[group])}
         density="settings"
         data-tools-group={group}
         data-setting-row="tools-{group}"
       >
-        {#if reading}
-          <LoadingState scale="row" class={STATE} />
-        {:else}
-          {#if group === 'server'}
-            {#each serverProblems as problem (problemKey(problem))}
-              {@render unreadable(problem)}
-            {/each}
-            {#if tools.view && tools.view.serversCheckedAt === null}
-              {@render unchecked()}
-            {/if}
-          {/if}
-          {#each groups[group] as row (row.id)}
-            <ToolRow {row} rows={groups[group]} />
+        {#if group === 'server'}
+          {#each serverProblems as problem (problemKey(problem))}
+            {@render unreadable(problem)}
           {/each}
-          {#if groups[group].length === 0 && !(group === 'server' && tools.view?.serversCheckedAt === null)}
-            <EmptyState scale="row" class={STATE} text={t(GROUP_EMPTY[group])} />
+          {#if tools.view && tools.view.serversCheckedAt === null}
+            {@render unchecked()}
           {/if}
+        {/if}
+        {#each groups[group] as row (row.id)}
+          <ToolRow {row} rows={groups[group]} />
+        {/each}
+        {#if groups[group].length === 0 && !(group === 'server' && tools.view?.serversCheckedAt === null)}
+          <EmptyState scale="row" class={STATE} text={t(GROUP_EMPTY[group])} />
         {/if}
       </CardList>
     {/each}
