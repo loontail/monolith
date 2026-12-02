@@ -9,6 +9,7 @@
 // what reaches a remote, and `git-remotes:<state>` what Add a remote finds (dev/mocks/remotes.ts).
 
 import { useGitApi } from '$lib/git/api';
+import { bodyParts } from '$lib/git/trailers';
 import { remoteApi } from './remotes';
 import type {
   ChangeEntry,
@@ -79,9 +80,10 @@ const starting = (prefix: string, seed: string): string => prefix + oid(seed).sl
  * paragraph, the key in any case): each once by e-mail, the author not.
  */
 function coAuthorsOf(body: string, author: { email: string }): { name: string; email: string }[] {
+  // Git's comment lines at the end are not read.
   const last =
-    body
-      .trim()
+    bodyParts(body)
+      .text.trim()
       .split(/\n\s*\n/)
       .at(-1) ?? '';
   const out: { name: string; email: string }[] = [];
@@ -383,6 +385,12 @@ function atlas(now: number): Repo {
   if (audit) {
     audit.body = [
       'Every call to the OS goes through the files the code map names; the rest asks them.',
+      [
+        'The audit went through every crate and the shell:',
+        '- the PTY takes ConPTY on Windows and openpty elsewhere;',
+        '- the adapter builds its environment from the login shell on macOS;',
+        '- the scripts run under Node, one implementation for both systems.',
+      ].join('\n'),
       `Co-authored-by: Lee Park <lee@work.example>\nCo-authored-by: ${SAM_REED} <${SAM.email}>`,
     ].join('\n\n');
     audit.files = [
@@ -398,6 +406,21 @@ function atlas(now: number): Repo {
       change('docs/portability/plan.md', 'A', 64, 0),
       change('scripts/check.ps1', 'M', 3, 1),
     ].map((f) => ({ ...f, group: 'staged' as const }));
+  }
+  // A merge committed as git prepared it after its conflicts: the paths as comments, after the trailer.
+  const merge = commits.find((c) => c.subject === 'Merge task/portability');
+  if (merge) {
+    merge.body = [
+      `Co-Authored-By: ${KIM.name} <${KIM.email}>`,
+      '',
+      '# Conflicts:',
+      '#\tCargo.toml',
+      '#\tapps/desktop/src-tauri/src/platform/mod.rs',
+      '#\tcrates/adapter/src/env.rs',
+      '#\tcrates/pty/src/conpty.rs',
+      '#\tdocs/portability/plan.md',
+      '#\tscripts/check.ps1',
+    ].join('\n');
   }
   const local = (
     name: string,
