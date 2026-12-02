@@ -156,6 +156,7 @@ Where things live and which lists must change together. Shorthand: `app/` = `app
 
 - Engine `crates/monolith-browser` (module table in `lib.rs`): `engine.rs` (`BrowserEngine`, `SharedChords`), `policy.rs` (`APP_HOSTS`, `VENDOR_HOSTS`, `input_kind`), `guard.rs`, `approvals.rs`, `grant.rs` (`BrowserClick`, `EnvironmentCleared`), `unsupported.rs`, WebView2 in `src/windows/`, WebKit in `src/macos/` (`guard::content_rules`; a dev window: `examples/macos_harness.rs`).
 - App `app/browser/` (profiles, identities, choices, servers, files, events, tests); UI `ui/browser/` (port, model, store, pane) and `ui/components/browser/`.
+- A page's inspector, only ever the page's own: More, F12, Ctrl+Shift+I or ⌥⌘I (`paneKey`, `ui/browser/model.ts`; `pane_chords`, `app/browser/mod.rs`) call `browser_dev_tools` (`app/browser/pane.rs`). WebView2's window stands beside the main window (`src/windows/devtools.rs`, live test `windows/live/devtools.rs`, started by hand); WebKit's docks in the tab's `PageBox`, on the right at first (`dock_inspectors_right`, `src/macos/views.rs`). The browser's view shows no menu of the app's webview (`appMenuShown`, `BrowserTabView.svelte`); the scan `only_a_page_of_the_pane_has_its_inspector_opened` (`app/browser/tests.rs`).
 
 ## LSP and terminals
 

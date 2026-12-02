@@ -2393,3 +2393,43 @@ fn browser_profiles_are_a_kind_of_their_own() {
         }
     }
 }
+
+/// Which inspector opens: only ever a page's of the pane, never the app's webview's. The app's
+/// webview has developer tools in development builds only, never takes the keys that open them (its
+/// browser keys are off) and nothing in the app opens them; a page's open from one command, for a
+/// tab of the engine, by the engine's own call on each system.
+#[test]
+fn only_a_page_of_the_pane_has_its_inspector_opened() {
+    let app = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut desktop = Vec::new();
+    sources(&app.join("src"), &mut desktop);
+    let mut engine = Vec::new();
+    sources(&app.join("../../../crates/monolith-browser/src"), &mut engine);
+    let named = |all: &[(PathBuf, String)], needle: &str| -> Vec<String> {
+        let mut out: Vec<String> = all
+            .iter()
+            .filter(|(_, text)| text.contains(needle))
+            .map(|(path, _)| {
+                let path = path.to_string_lossy().replace('\\', "/");
+                path.rsplit('/').take(2).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("/")
+            })
+            .collect();
+        out.sort();
+        out
+    };
+    assert!(desktop.len() > 50 && engine.len() > 20, "{} {}", desktop.len(), engine.len());
+    // The app's webview.
+    for opens in ["open_devtools", "OpenDevToolsWindow", "_inspector", "setInspectable", "developerExtras"] {
+        assert_eq!(named(&desktop, opens), Vec::<String>::new(), "{opens}");
+    }
+    assert_eq!(named(&desktop, ".devtools("), ["src/window.rs"]);
+    let window = &desktop.iter().find(|(p, _)| p.ends_with("src/window.rs")).unwrap().1;
+    assert!(window.contains(".devtools(cfg!(debug_assertions))"));
+    assert!(window.contains("disable_browser_keys(&webview)") && window.contains("SetAreBrowserAcceleratorKeysEnabled(false)"));
+    // A page's: the command of the pane, the engine's call on each system.
+    assert_eq!(named(&desktop, ".open_dev_tools("), ["browser/pane.rs"]);
+    assert_eq!(named(&engine, "OpenDevToolsWindow()"), ["windows/mod.rs"]);
+    assert_eq!(named(&engine, "msg_send![view, _inspector]"), ["macos/views.rs"]);
+    assert_eq!(named(&engine, "setInspectable(true)"), ["macos/views.rs"]);
+    assert_eq!(named(&engine, "SetAreDevToolsEnabled(true)"), ["windows/tab.rs"]);
+}
