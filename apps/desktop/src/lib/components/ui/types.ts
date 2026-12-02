@@ -1668,6 +1668,11 @@ export interface DiffRowProps {
 export interface DiffRowsProps extends Plain {
   rows: readonly DiffLine[];
   label: string;
+  /**
+   * The file the rows are of: where the editor has a grammar for it, they are code in its colours.
+   * Without one they are plain.
+   */
+  path?: string | null;
   gutter?: 'both' | 'none';
   /** So many rows, then "Show all". */
   cap?: number;

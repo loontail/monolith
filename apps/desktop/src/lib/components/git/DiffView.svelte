@@ -1,15 +1,3 @@
-<script lang="ts" module>
-  // The colours load once, with the editor's languages, on the first diff ($lib/git/diff/syntax).
-  type Syntax = typeof import('$lib/git/diff/syntax');
-  let loading: Promise<Syntax> | null = null;
-  const load = () =>
-    (loading ??= import('$lib/git/diff/syntax').catch((e: unknown) => {
-      // A failed load stays plain and is tried again by the next diff.
-      loading = null;
-      throw e;
-    }));
-</script>
-
 <script lang="ts">
   // A file's diff: the changed lines with three around each change,
   // longer runs folded into a row that opens, unified or the two sides beside each other. Lines are picked
@@ -40,6 +28,7 @@
   import { git } from '$lib/git';
   import { gitApi, type DiffSource, type DiffWhat } from '$lib/git/api';
   import { DiffDoc, type LineOp } from '$lib/git/diff/doc.svelte';
+  import { loadSyntax, type Syntax } from '$lib/git/diff/load';
   import { rowsOf, widthOf, type Line, type Row } from '$lib/git/diff/rows';
   import type { DiffColours, DiffSide } from '$lib/git/diff/syntax';
   import { blockAt, editLine, nextBlock } from '$lib/git/diff/selection';
@@ -128,7 +117,7 @@
 
   /** The module of the colours, once it is loaded. */
   let kit = $state.raw<Syntax | null>(null);
-  void load().then(
+  void loadSyntax().then(
     (k) => (kit = k),
     () => {
       // Plain text: the lines are all there.
