@@ -242,9 +242,11 @@ export const commands = {
 	 *  with (its own project and worktree, under the organization gate
 	 *  `continueNotAllowed`); the UI sends the summary on the same click, and the source gets its
 	 *  `handedOff` divider. `bypass`: the user turned Bypass permissions on for this new chat in
-	 *  Monolith's own dialog (hard constraint 7: per chat, never a default): the chat starts with its
-	 *  opt-in, in Bypass, where the policy read now for its folder allows it (`bypassUnavailable`
-	 *  otherwise); never for a hand-off. Bypass without it is refused.
+	 *  Monolith's own question (hard constraint 7: per chat, never a default): the chat starts with its
+	 *  opt-in, and so with the flag that lets it switch to and from Bypass at once, in the mode of
+	 *  `options` (Bypass, or another mode picked after the opt-in), where the policy read now for its
+	 *  folder allows it (`bypassUnavailable` otherwise); never for a hand-off. Bypass without it is
+	 *  refused.
 	 */
 	sessionStart: (projectId: ProjectId, profileId: ProfileId, options: ChatOptions_Deserialize, worktreeId: WorktreeId | null, handoffFrom: SessionId | null, bypass: boolean, onEvents: Channel<Event_Deserialize[]>, _options?: InvokeOptions) => typedError<SessionStarted_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_start", { projectId, profileId, options, worktreeId, handoffFrom, bypass, onEvents }, _options)),
 	/**
