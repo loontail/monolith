@@ -13,6 +13,7 @@ import { installDevMocks } from '$lib/dev/mocks';
 import { ATLAS } from '$lib/dev/mocks/reference';
 import { git, gitDialogs } from '$lib/git';
 import type { LocalRef, Tip } from '$lib/git/api';
+import { WAIT_MS } from '$lib/git/find.svelte';
 import { stashKey } from '$lib/git/refs';
 import { scopeOf } from '$lib/git/solo';
 import { identityPicture, ringColor } from '$lib/identity';
@@ -767,6 +768,49 @@ describe("Find's faint rows", () => {
     await settle();
     expect(lines(true).length).toBeGreaterThan(0);
     expect(lit(lines(true))).toEqual([]);
+  });
+});
+
+describe("Find's steps", () => {
+  it('go to the first commit a new search keeps, then from one to the next', async () => {
+    await repo.needRefs();
+    const stop = repo.look('tab');
+    onTestFinished(stop);
+    const find = repo.find;
+    onTestFinished(() => find.close());
+    show(FindStrip, { projectId: ATLAS, repo });
+    show(GraphView, { projectId: ATLAS, repo, visible: true });
+    await settle();
+    const refs = repo.refs;
+    if (!refs) throw new Error('no refs');
+    const tips = scopeOf(null, refs.tips, refs.locals, repo.graph.head);
+    const kept = () =>
+      all('[data-git-rows] [data-git-row]:not([data-git-faint])').map((r) => r.dataset.gitRow);
+    find.byAuthor('Kim', 'k.kim@work.example');
+    find.follow(tips);
+    for (let i = 0; i < 20 && find.matched === null; i++) await settle();
+    await settle();
+    const [first, second] = kept();
+    expect(second).toBeDefined();
+    expect(repo.selection).toEqual({ kind: 'commit', id: first });
+    expect($('[data-find-count]').textContent?.trim()).toBe(`1 of ${find.count}`);
+    // The arrows go on from it.
+    expect($('[data-find-next]').hasAttribute('disabled')).toBe(false);
+    $('[data-find-next]').click();
+    await settle();
+    expect(repo.selection).toEqual({ kind: 'commit', id: second });
+    $('[data-find-previous]').click();
+    await settle();
+    expect(repo.selection).toEqual({ kind: 'commit', id: first });
+    // The same search read again stays where the user went.
+    $('[data-find-next]').click();
+    await settle();
+    find.follow([...tips, 'f'.repeat(40)]);
+    await new Promise((done) => setTimeout(done, WAIT_MS + 20));
+    expect(find.busy).toBe(true);
+    for (let i = 0; i < 20 && find.busy; i++) await settle();
+    await settle();
+    expect([find.busy, repo.selection]).toEqual([false, { kind: 'commit', id: second }]);
   });
 });
 

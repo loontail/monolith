@@ -5,7 +5,8 @@
   // head's lines resize the columns; lanes wider than their column scroll in it, the table does not.
   // Branches in Solo, or hidden, leave every row where it is: the others, or they, go faint (Find's
   // strip says which). So do the commits Find does not keep, the found words of a message marked;
-  // F3 and the arrows of Find go from one kept commit to the next. Under Find's Only matches only
+  // a new search goes to the first commit it keeps, F3 and the arrows of Find from one to the next,
+  // each selected and brought into view. Under Find's Only matches only
   // the kept commits and the uncommitted changes stand, each run of the rest one row that says how
   // many and shows them again, faint, on a click.
   import { tick, untrack } from 'svelte';
@@ -188,10 +189,13 @@
     });
     return pieces;
   });
-  /** The previous or the next commit Find keeps, from the selected row; past what was read, read on. */
-  async function stepFind(by: 1 | -1) {
+  /**
+   * The previous or the next commit Find keeps, from the selected row (or from `start`); past what
+   * was read, read on.
+   */
+  async function stepFind(by: 1 | -1, start = onRow ? at : lead - 1) {
     if (!lit) return;
-    for (let row = (onRow ? at : lead - 1) + by; row >= lead && row < total; row += by) {
+    for (let row = start + by; row >= lead && row < total; row += by) {
       const commit = commitAt(row);
       if (commit && !commit.stash && !dimmed?.rows.has(commit.id)) {
         go(row);
@@ -213,6 +217,16 @@
     return () => {
       if (find.stepper === own) find.stepper = null;
     };
+  });
+  // A new search goes to the first commit it keeps, once the tab shows; not again when it is seen
+  // again, nor when the same one is read again.
+  let searched = untrack(() => ({ of: find, n: find.searched }));
+  $effect(() => {
+    const n = find.searched;
+    if (searched.of !== find) searched = { of: find, n };
+    if (n === searched.n || !visible || !lit) return;
+    searched = { of: find, n };
+    untrack(() => void stepFind(1, lead - 1));
   });
   /** The places of the found words in a row's subject. */
   const marksAt = (subject: string) => marksOf(subject, find.conditions);

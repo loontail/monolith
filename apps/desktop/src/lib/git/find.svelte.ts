@@ -7,7 +7,15 @@
 // for the run as it was chosen, a rolling one moving with today.
 
 import { untrack } from 'svelte';
-import { gitApi, gitChannel, type AuthorCount, type FilterChunk, type GitApi, type GitError } from './api';
+import {
+  gitApi,
+  gitChannel,
+  type AuthorCount,
+  type FilterChunk,
+  type FilterEnd,
+  type GitApi,
+  type GitError,
+} from './api';
 import { errorOf } from './errors';
 import {
   authorKey,
@@ -15,6 +23,7 @@ import {
   daysAfter,
   filterOf,
   filters,
+  keepsAll,
   NO_CONDITIONS,
   NO_DAYS,
   type Conditions,
@@ -55,6 +64,8 @@ export class FindState {
   opened = $state.raw<ReadonlySet<string>>(EMPTY);
   busy = $state(false);
   error = $state.raw<GitError | null>(null);
+  /** Counts the answers to other conditions than the last: the graph goes to the first commit kept. */
+  searched = $state(0);
   /** Its text field is to take the focus (Ctrl+F); the strip takes it and says so. */
   wantsFocus = $state(false);
   /** The graph's way to the previous or the next commit that is kept; set while it shows. */
@@ -63,6 +74,8 @@ export class FindState {
   readonly #repo: string;
   readonly #deps: FindDeps;
   #asked = '';
+  /** The filter of the last answer that kept some commits. */
+  #answered = '';
   #read = 0;
   #timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -250,23 +263,42 @@ export class FindState {
     const read = ++this.#read;
     this.busy = true;
     const ids: string[] = [];
+    // The core sends every id before it answers, but the webview fetches a large chunk after it is
+    // told of it, and that may come after the answer: what the answer counts is taken once its ids
+    // are all here (past the most the core sends, as they come).
+    let answer: FilterEnd | null = null;
+    let waits = 0;
+    const take = (data: FilterEnd) => {
+      // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never changed
+      this.matched = wanted ? new Set(ids) : null;
+      this.order = wanted ? [...ids] : [];
+      this.count = data.matched;
+      this.total = data.total;
+      this.more = data.more;
+      this.authors = data.authors;
+      this.days = { counts: data.days, end };
+      this.error = null;
+      this.busy = false;
+      // The same conditions read again (new commits, another day) are no new search.
+      const search = wanted ? JSON.stringify(filter) : '';
+      if (search !== this.#answered && (search === '' || ids.length > 0)) {
+        if (search !== '') this.searched++;
+        this.#answered = search;
+      }
+    };
     const channel = this.#deps.channel<FilterChunk>();
     channel.onmessage = (chunk) => {
-      if (read === this.#read) ids.push(...chunk.ids);
+      if (read !== this.#read) return;
+      ids.push(...chunk.ids);
+      if (answer && ids.length >= waits) take(answer);
     };
     try {
       const r = await this.#deps.api.gitFilter(this.#repo, [...tips], filter, { end }, channel);
       if (read !== this.#read) return;
       if (r.status === 'ok') {
-        // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never changed
-        this.matched = wanted ? new Set(ids) : null;
-        this.order = wanted ? ids : [];
-        this.count = r.data.matched;
-        this.total = r.data.total;
-        this.more = r.data.more;
-        this.authors = r.data.authors;
-        this.days = { counts: r.data.days, end };
-        this.error = null;
+        answer = r.data;
+        waits = wanted && !keepsAll(filter) && !r.data.more ? r.data.matched : 0;
+        if (ids.length >= waits) take(r.data);
       } else if (r.error.code !== 'cancelled') {
         this.error = r.error;
         this.#asked = '';
@@ -277,7 +309,8 @@ export class FindState {
         this.#asked = '';
       }
     } finally {
-      if (read === this.#read) this.busy = false;
+      // An answer whose ids are still coming reads on until they are here.
+      if (read === this.#read && (answer === null || ids.length >= waits)) this.busy = false;
     }
   }
 
