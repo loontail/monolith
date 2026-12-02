@@ -9,7 +9,7 @@ Desktop cockpit for Windows and macOS (Tauri 2 + Svelte 5, Rust core) that hosts
 
 ## Hard constraints (one-line summary; the full text in docs/constraints.md wins)
 1. Unmodified binary: spawn the installed `claude.exe` by absolute path; never patch, bundle, download-and-run it or hide its login methods.
-2. Credentials: never read, copy, store, proxy or parse `.credentials.json`, `.claude.json`, Credential Manager entries or OAuth tokens; profile file ops skip the list in constraints.md item 2.
+2. Credentials: never read, copy, store, proxy or parse the vendor's `.credentials.json`, `.claude.json`, Credential Manager entries or OAuth tokens; Git-host sign-ins have their own rule there (Monolith's own browser sign-in keeps its tokens in the OS keychain only); profile file ops skip the list in constraints.md item 2.
 3. Honest identity: child env per constraints.md Appendix B; no first-party markers, custom headers/UA or proxy; only `TERM_PROGRAM=Monolith`.
 4. Human-initiated input: PTY writes only from a user action in the window; no timers, retries, auto-continue or app-chosen dialog answers.
 5. Accounts are identities, not capacity: no auto-rotation; never offer "move to another account" on limit or error UI.
