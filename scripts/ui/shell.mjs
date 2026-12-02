@@ -295,6 +295,10 @@ export const scenes = {
       },
       { band: 4, actions: 10, list: 14, group: 12, settings: 8 },
     );
+    // The header's title starts where the first tab's icon does.
+    const title = await page.locator('[data-chat-title]:visible').first().boundingBox();
+    const icon = await page.locator('[data-tab-head] > :first-child').boundingBox();
+    same('the title under the first tab', Math.round(title.x), Math.round(icon.x));
     // A group's words: 6 px over its first row (4 under them, the gap 2).
     const under = await page
       .locator(`${side} [data-side-label="chats"]`)

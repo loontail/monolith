@@ -89,7 +89,7 @@
 </script>
 
 <div bind:clientWidth={width} class="shrink-0">
-  <HeaderBar pad={18}>
+  <HeaderBar file>
     <FilePopover {tab} {doc} {mode} {name} />
     {#if folder && width >= NO_FOLDER}
       <!-- Cut on the left, where it says least; its text keeps its own order. -->
