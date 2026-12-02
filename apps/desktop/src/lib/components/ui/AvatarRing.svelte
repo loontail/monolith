@@ -70,7 +70,7 @@
     stroke: var(--spinner-track, var(--line-strong));
   }
   .head {
-    stroke: var(--spinner-head, var(--primary));
+    stroke: var(--spinner-head, var(--spinner));
     stroke-linecap: round;
   }
   .needsYou {

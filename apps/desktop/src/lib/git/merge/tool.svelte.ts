@@ -4,7 +4,7 @@
 // scroll in step: between two conflicts each goes the same share of its own way.
 
 import { history, historyKeymap, defaultKeymap, redo } from '@codemirror/commands';
-import { indentUnit, syntaxHighlighting } from '@codemirror/language';
+import { indentUnit } from '@codemirror/language';
 import { Compartment, EditorState, Text, type Extension } from '@codemirror/state';
 import { drawSelection, EditorView, highlightSpecialChars, keymap } from '@codemirror/view';
 import { untrack } from 'svelte';
@@ -12,7 +12,7 @@ import { onLook } from '$lib/theme.svelte';
 import { gap, numbers } from '$lib/workspace/editor/gutters';
 import { languageFor, loadLanguage } from '$lib/workspace/editor/languages';
 import { pageNonce } from '$lib/workspace/editor/setup';
-import { appHighlight, darkExtension, editorTheme, textTheme } from '$lib/workspace/editor/theme';
+import { codeColours, darkExtension, editorTheme, textTheme } from '$lib/workspace/editor/theme';
 import { hasMarkers } from '../conflict/markers';
 import {
   follow,
@@ -110,7 +110,7 @@ export class MergeTool {
       highlightSpecialChars(),
       drawSelection(),
       indentUnit.of('  '),
-      syntaxHighlighting(appHighlight),
+      codeColours,
       language.of([]),
       dark.of(darkExtension()),
       textTheme,

@@ -49,7 +49,7 @@
 <style>
   .spinner {
     border: 2px solid var(--spinner-track, var(--line-strong));
-    border-top-color: var(--spinner-head, var(--primary));
+    border-top-color: var(--spinner-head, var(--spinner));
     animation: turn 1.1s linear infinite;
     will-change: transform;
   }

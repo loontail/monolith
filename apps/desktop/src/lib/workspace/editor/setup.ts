@@ -18,7 +18,6 @@ import {
   indentOnInput,
   indentUnit,
   type LanguageSupport,
-  syntaxHighlighting,
 } from '@codemirror/language';
 import { highlightSelectionMatches, selectNextOccurrence, selectSelectionMatches } from '@codemirror/search';
 import { Compartment, EditorState, type Extension } from '@codemirror/state';
@@ -27,6 +26,8 @@ import {
   drawSelection,
   dropCursor,
   EditorView,
+  highlightActiveLine,
+  highlightActiveLineGutter,
   highlightSpecialChars,
   highlightWhitespace,
   keymap,
@@ -39,7 +40,7 @@ import { blameSlot } from './blame';
 import { find } from './find';
 import { flash } from './flash';
 import { folds, gap, numbers } from './gutters';
-import { appHighlight, darkExtension, editorTheme, textTheme } from './theme';
+import { codeColours, darkExtension, editorTheme, textTheme } from './theme';
 
 export type Band = 'full' | 'plain';
 
@@ -129,7 +130,7 @@ export const languageExtension = (band: Band, language: LanguageSupport | null):
 
 export function bandExtension(band: Band): Extension {
   if (band === 'plain') return gap();
-  return [syntaxHighlighting(appHighlight), folds(), bracketMatching(), closeBrackets(), indentOnInput()];
+  return [codeColours, folds(), bracketMatching(), closeBrackets(), indentOnInput()];
 }
 
 export const readOnlyExtension = (readOnly: boolean): Extension =>
@@ -166,6 +167,9 @@ export function setup(c: Compartments, o: SetupOptions): Extension[] {
     // around it is reached by the keys in every tool's eyes (axe `scrollable-region-focusable`).
     EditorView.contentAttributes.of({ 'aria-label': o.name, tabindex: '0' }),
     numbers(),
+    // The caret's line is lit, its number in the text's colour.
+    highlightActiveLine(),
+    highlightActiveLineGutter(),
     highlightSpecialChars(),
     history(),
     drawSelection(),

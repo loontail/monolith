@@ -281,6 +281,38 @@ describe('a diff', () => {
     await click(button('40 unchanged lines'));
     expect(seen).toEqual(['unfold 2']);
   });
+
+  describe('of a file of code', () => {
+    const code: DiffLine[] = [
+      { kind: 'context', old: 1, new: 1, text: 'fn resize(cols: u16) {' },
+      { kind: 'del', old: 2, new: null, text: '    self.pty.resize(cols);' },
+      { kind: 'add', old: null, new: 2, text: '    if cols > 0 { return; }' },
+      { kind: 'context', old: 3, new: 3, text: '}' },
+    ];
+    /** The words drawn in a role. */
+    const role = (name: string) => all(`.syn-${name}`).map((el) => el.textContent?.trim());
+
+    it('is in the editor’s colours, every line of it, its unchanged ones in the text’s colour', async () => {
+      show(Parts, { part: 'diff', log, rows: code, path: 'src/session.rs' });
+      await vi.waitFor(() => expect(role('function')).toEqual(['resize']), { timeout: 5000 });
+      expect(role('type')).toEqual(['u16']);
+      expect(role('method')).toEqual(['resize']);
+      expect(role('property')).toEqual(['pty']);
+      expect(role('control')).toEqual(['if', 'return']);
+      expect(all('[data-diff="context"]').every((row) => row.classList.contains('text-fg'))).toBe(true);
+    });
+
+    it('is plain without a file, or of one the editor has no grammar for', async () => {
+      show(Parts, { part: 'diff', log, rows: code });
+      await wait(300);
+      expect(all('[class^="syn-"]')).toEqual([]);
+      expect(all('[data-diff="context"]').every((row) => row.classList.contains('text-faint'))).toBe(true);
+      cleanup();
+      show(Parts, { part: 'diff', log, rows: code, path: 'notes.unknown-kind' });
+      await wait(300);
+      expect(all('[class^="syn-"]')).toEqual([]);
+    });
+  });
 });
 
 describe('an error', () => {

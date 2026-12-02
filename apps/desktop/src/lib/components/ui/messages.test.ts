@@ -269,11 +269,36 @@ describe('a diff', () => {
     const row = { ...same, text: 'fn main() { // go' };
     const html = show(DiffRow, { row, runs, code: true });
     expect(html).toContain('<span class="syn-keyword">fn</span>');
-    // A comment has its own colour on the ground, and is muted on a tint, where that is too faint.
+    // Every role keeps its colour on a tint too: each reads there (palette.test.ts).
     expect(html).toContain('<span class="syn-comment">// go</span>');
     expect(show(DiffRow, { row: { ...add, text: row.text }, runs })).toContain(
-      '<span class="text-muted">// go</span>',
+      '<span class="syn-comment">// go</span>',
     );
+  });
+
+  it('marks the words that changed on the strong tint, in the text’s colour', () => {
+    const runs = [
+      { text: '  ', token: null },
+      { text: 'let', token: 'keyword' },
+      { text: ' x = ', token: null },
+      { text: '1', token: 'number' },
+      { text: ';', token: null },
+    ];
+    /** The words drawn as changed, with the classes they are drawn with; and the text, all of it. */
+    const marked = (html: string) =>
+      [...html.matchAll(/<span class="([^"]*-strong[^"]*)">([^<]*)<\/span>/g)].map((m) => [m[1], m[2]]);
+    const all = (html: string) => html.replace(/<[^>]*>/g, '');
+    const html = show(DiffRow, { row: add, runs, changed: [[10, 11]] });
+    expect(html).toContain('<span class="syn-keyword">let</span>');
+    expect(marked(html)).toEqual([['rounded-2xs bg-diff-add-strong text-fg', '1']]);
+    expect(html).not.toContain('syn-number');
+    expect(all(html)).toContain('  let x = 1;');
+    // Plain text, and a removed line, the same.
+    const removed = show(DiffRow, { row: del, changed: [[10, 11]] });
+    expect(marked(removed)).toEqual([['rounded-2xs bg-diff-del-strong text-fg', '0']]);
+    expect(all(removed)).toContain('  let x = 0;');
+    // An unchanged line has none.
+    expect(show(DiffRow, { row: same, changed: [[0, 2]] })).not.toContain('strong');
   });
 
   it('has faint numbers, muted on its tints where faint does not read (2.3)', () => {

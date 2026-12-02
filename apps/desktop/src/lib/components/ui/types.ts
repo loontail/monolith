@@ -14,6 +14,7 @@ import type {
   HTMLInputAttributes,
   HTMLTextareaAttributes,
 } from 'svelte/elements';
+import type { Span } from '$lib/diff/words';
 import type { Gate, UserEvent } from '$lib/gate.svelte';
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { ColumnWidths } from './columns.svelte';
@@ -1663,6 +1664,11 @@ export interface DiffRowProps {
   /** The line's text in its syntax colours; without them it is plain. */
   runs?: readonly DiffRun[] | null;
   /**
+   * The stretches of a changed line's text that changed from the line it takes the place of
+   * (lib/diff/words.ts): on the strong tint, in the text's colour.
+   */
+  changed?: readonly Span[] | null;
+  /**
    * The line is code (its file has a grammar): unchanged, it is in the text's colour as in the editor,
    * not quiet, also before its colours come.
    */
@@ -1675,6 +1681,11 @@ export interface DiffRowProps {
 export interface DiffRowsProps extends Plain {
   rows: readonly DiffLine[];
   label: string;
+  /**
+   * The file the rows are of: where the editor has a grammar for it, they are code in its colours.
+   * Without one they are plain.
+   */
+  path?: string | null;
   gutter?: 'both' | 'none';
   /** So many rows, then "Show all". */
   cap?: number;

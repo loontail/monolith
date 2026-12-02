@@ -3,7 +3,6 @@
   // edit, side by side with `@codemirror/merge`. The arrows take a piece from the disk. Back and Keep
   // mine put the right side into the text as one undoable edit; nothing is written before Keep mine.
   // The edge between the sides moves; the window keeps the disk's share.
-  import { syntaxHighlighting } from '@codemirror/language';
   import { MergeView } from '@codemirror/merge';
   import { Compartment, EditorState } from '@codemirror/state';
   import { EditorView, lineNumbers } from '@codemirror/view';
@@ -16,7 +15,7 @@
   import type { Buffer } from '$lib/workspace/editor/buffer';
   import { gap } from '$lib/workspace/editor/gutters';
   import { pageNonce } from '$lib/workspace/editor/setup';
-  import { appHighlight, compareTheme, darkExtension, textTheme } from '$lib/workspace/editor/theme';
+  import { codeColours, compareTheme, darkExtension, textTheme } from '$lib/workspace/editor/theme';
   import type { FileDoc } from '$lib/workspace/store.svelte';
 
   let { buffer, doc }: { buffer: Buffer; doc: FileDoc } = $props();
@@ -40,7 +39,7 @@
     const nonce = pageNonce();
     const dark = new Compartment();
     // The editor's text style: its language and colours where it has them (not in the plain band).
-    const colours = buffer.band === 'full' ? syntaxHighlighting(appHighlight) : [];
+    const colours = buffer.band === 'full' ? codeColours : [];
     const common = [
       lineNumbers(),
       gap(),

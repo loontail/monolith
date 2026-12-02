@@ -1,5 +1,5 @@
 // A diff's code in the editor's colours: every line, each side read as one text by the editor's
-// grammar of the file, Rust's primitive types as keywords, a long side read a slice at a time, and
+// grammar of the file, in the roles of the editor's style, a long side read a slice at a time, and
 // a file without a grammar left plain.
 
 import { describe, expect, it } from 'vitest';
@@ -27,7 +27,7 @@ async function coloured(path: string, lines: readonly Line[]): Promise<DiffColou
   if (!grammar) throw new Error(`no grammar for ${path}`);
   const parser = await parserOf(grammar);
   if (!parser) throw new Error(`${grammar.name} did not load`);
-  const colours = new DiffColours(path, lines, grammar);
+  const colours = new DiffColours(path, lines);
   expect(await colours.parse(parser, { stopped: false }, () => {})).toBe(true);
   return colours;
 }
@@ -37,7 +37,7 @@ const words = (runs: readonly DiffRun[] | null, token: string) =>
   (runs ?? []).filter((r) => r.token === token).map((r) => r.text.trim());
 
 describe('the colours of a diff', () => {
-  it('colour every line, unchanged ones too, Rust’s primitive types as keywords', async () => {
+  it('colour every line, unchanged ones too, by the roles of the editor’s style', async () => {
     const lines = diffLines([
       ['context', 'pub fn resize(&self, cols: u16) -> bool {'],
       ['del', '    let size = 1;'],
@@ -47,7 +47,11 @@ describe('the colours of a diff', () => {
     ]);
     const colours = await coloured('crates/pty/src/lib.rs', lines);
     const [head, removed, added, kept] = lines.map((l) => colours.runs(l));
-    expect(words(head ?? null, 'keyword')).toEqual(['pub', 'fn', 'self', 'u16', 'bool']);
+    expect(words(head ?? null, 'keyword')).toEqual(['pub', 'fn', 'self']);
+    // Primitive types are types, as every other.
+    expect(words(head ?? null, 'type')).toEqual(['u16', 'bool']);
+    expect(words(head ?? null, 'function')).toEqual(['resize']);
+    expect(words(kept ?? null, 'constant')).toEqual(['true']);
     expect(words(removed ?? null, 'keyword')).toEqual(['let']);
     expect(words(removed ?? null, 'number')).toEqual(['1']);
     expect(words(added ?? null, 'string')).toEqual(['"wide"']);
@@ -60,6 +64,20 @@ describe('the colours of a diff', () => {
           ?.map((r) => r.text)
           .join(''),
       ).toBe(line.text);
+  });
+
+  it('colour a name in capitals as a constant, as the editor does', async () => {
+    const lines = diffLines([
+      ['del', 'pub const MAX_COLS: u16 = 500;'],
+      ['add', 'pub const MAX_COLS: u16 = 1000;'],
+      ['context', 'let cols = MAX_COLS.min(wide);'],
+    ]);
+    const colours = await coloured('src/limits.rs', lines);
+    const [removed, added, kept] = lines.map((l) => colours.runs(l));
+    expect(words(removed ?? null, 'constant')).toEqual(['MAX_COLS']);
+    expect(words(added ?? null, 'constant')).toEqual(['MAX_COLS']);
+    expect(words(kept ?? null, 'constant')).toEqual(['MAX_COLS']);
+    expect(words(kept ?? null, 'variable')).toEqual(['cols', 'wide']);
   });
 
   it('read each side as one text: a comment opened in a line goes on in the next', async () => {
@@ -108,7 +126,7 @@ describe('the colours of a diff', () => {
     if (!grammar || !parser) throw new Error('no Rust');
     const job = { stopped: false };
     let sides = 0;
-    const colours = new DiffColours('big.rs', lines, grammar);
+    const colours = new DiffColours('big.rs', lines);
     const parsing = colours.parse(parser, job, () => sides++);
     // The first slice is done and the page has the thread back before the side is read.
     expect(sides).toBe(0);
