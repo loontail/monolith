@@ -191,7 +191,7 @@
    its colour, its emoji, sign or letters on it, the sign and letters in a deep shade of the colour.
    `identityMark` (lib/identity.ts) gives the stops by theme (Dusk's a step deeper), the shade, which
    reads at 4.5:1 on all of them, and the edge that parts the tile from Fog's light grounds, as
-   #rrggbb (`tileStyle` in components/ui/mark.ts). The sign's line is the mark's size's
+   #rrggbb, which the mark sets as its `--tile-*`. The sign's line is the mark's size's
    (`--glyph-line`, `glyphWeight` in components/ui/glyphs.ts), on the screen as every icon's; a sign
    whose weight is off its square's middle is moved towards it (`--glyph-nudge`, `glyphNudge`).
    Under forced colours: an outline. */

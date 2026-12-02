@@ -1,8 +1,9 @@
 <script lang="ts">
   // The picture an e-mail makes (`identityPicture`): a mirrored 5 × 5 grid of cells in one pastel on
   // a near white of its hue, filling whatever holds it (a Git profile's ring, a node of the graph),
-  // cut to a circle. The cells' edges fall on whole pixels, so they stay sharp at 16 px. Decoration: what holds
-  // it names the person. Only #rrggbb and numbers from `identityPicture` reach the drawing.
+  // cut to a circle. Drawn with crisp edges: at 16 px a cell is about 2.5 px, and its edges go to
+  // whole pixels instead of blurring. Decoration: what holds it names the person. Only #rrggbb and
+  // numbers from `identityPicture` reach the drawing.
   import { identityPicture, PICTURE_BOX } from '$lib/identity';
   import { cn } from '$lib/utils';
 

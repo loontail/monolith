@@ -395,6 +395,17 @@ describe('pictures made from an e-mail', () => {
     expect(identityPicture('sam@home.example', 'url(x)')).toEqual(
       identityPicture('sam@home.example', '#677181'),
     );
+    // An empty stored colour too, whichever is drawn first: it is never taken for an author's hue.
+    for (const [first, second] of [
+      ['', null],
+      [null, ''],
+    ] as const) {
+      const email = `${String(first)}-first@example.test`;
+      const one = identityPicture(email, first);
+      const other = identityPicture(email, second);
+      expect(one.ink).not.toBe(other.ink);
+      expect(identityPicture(email, '')).toEqual(identityPicture(email, '#677181'));
+    }
   });
 
   // The ring frames the picture, and the name stands beside it: in Fog its pastel is not held to the

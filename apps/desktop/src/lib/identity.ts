@@ -434,7 +434,8 @@ const pictures = new Map<string, IdentityPicture>();
  */
 export function identityPicture(email: string, color?: string | null): IdentityPicture {
   const key = email.trim().toLowerCase();
-  const id = `${color ?? ''}|${key}`;
+  // An author (no colour) and a profile whose stored colour is empty draw apart: slate is not a hue.
+  const id = JSON.stringify([color ?? null, key]);
   const known = pictures.get(id);
   if (known) return known;
   const seed = hash(key);
