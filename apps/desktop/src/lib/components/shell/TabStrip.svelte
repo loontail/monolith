@@ -32,7 +32,10 @@
   let strip: HTMLElement | undefined = $state();
   /** The documents' row, which scrolls. */
   let list: HTMLElement | undefined = $state();
-  /** Documents out of view, wholly or in part; never the one on screen, which is always in view. */
+  /**
+   * Documents out of view, wholly or in part: the one on screen only where the wheel or the keys took
+   * the strip away from it, since it fits the room (`fit`).
+   */
   let hidden = $state(0);
   /** The documents whose close mark is under a fade or beyond an edge. */
   let cut = $state.raw<readonly string[]>([]);
@@ -88,10 +91,11 @@
     const marks: string[] = [];
     for (const child of list.children) {
       if (!(child instanceof HTMLElement)) continue;
-      const id = child.dataset.tabId ?? '';
-      if (id === shown) continue;
       const start = child.offsetLeft - list.offsetLeft;
       if (start < from - 1 || start + child.offsetWidth > to + 1) out++;
+      // The close mark of the one on screen always shows.
+      const id = child.dataset.tabId ?? '';
+      if (id === shown) continue;
       // Its square is placed in the tab, which is `relative`.
       const close = child.querySelector<HTMLElement>('[data-tab-close]');
       const at = close ? start + close.offsetLeft : 0;
@@ -122,10 +126,14 @@
     }
   }
 
+  /** The wheel or the keys took the documents away from the one on screen. */
+  let away = false;
+
   // The active tab stays in view, also when the strip gets narrower or the tab wider; what is beyond
   // the edges follows. Another tab's width (a page's new title) moves only that: the documents stay
-  // where the wheel took them. The bar the strip stands in getting wider gives a fitted tab its width
-  // back, also where the row itself does not change.
+  // where the wheel took them, also where the room changes only with the count of "+N" that their
+  // moving changed. The bar the strip stands in getting wider gives a fitted tab its width back, also
+  // where the row itself does not change.
   $effect(() => {
     const root = list;
     const bar = outer?.parentElement ?? null;
@@ -141,8 +149,8 @@
     const sizes = new ResizeObserver((entries) => {
       const id = untrack(() => layout.active.id);
       const shown = element(id);
-      const moved = (entry: ResizeObserverEntry) => [root, shown, bar].includes(entry.target as HTMLElement);
-      if (entries.some(moved)) reveal(id);
+      const resized = (el: Element | null) => entries.some((entry) => entry.target === el);
+      if (resized(bar) || resized(shown) || (resized(root) && !away)) reveal(id);
       else edges();
     });
     sizes.observe(root);
@@ -159,7 +167,12 @@
   function reveal(id: string): void {
     const tab = element(id);
     if (!tab || !list || !list.contains(tab)) return;
-    fit(tab);
+    const active = untrack(() => layout.active.id);
+    away = id !== active;
+    // The fit is the document's on screen, also where the keys bring another one into view: that
+    // one's width would give it back its own, and its growing would scroll the strip to it again.
+    const shown = element(active);
+    if (shown && list.contains(shown)) fit(shown);
     const left = tab.offsetLeft - list.offsetLeft;
     const right = left + tab.offsetWidth;
     const room = list.clientWidth;
@@ -182,6 +195,7 @@
   /** The documents have no scroll bar: the wheel and a sideways swipe move them. */
   function onwheel(event: WheelEvent): void {
     if (!list) return;
+    away = true;
     list.scrollLeft += Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
   }
 

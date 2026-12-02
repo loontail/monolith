@@ -358,6 +358,11 @@ describe('too many tabs', () => {
     expect([hidden('git:p1'), hidden(A)]).toEqual([true, false]);
     // "+1": the file on screen is in view.
     expect(chip()).toBe('+1');
+    // The keys bring the Git tab into view; the file on screen keeps its fit.
+    tab(A).focus();
+    await press('ArrowLeft');
+    expect(focused()).toBe('git:p1');
+    expect([fitted(), scrolled]).toEqual(['108px', 0]);
     // Room enough again: its own width.
     room = 400;
     layout.activate('git:p1');
@@ -415,10 +420,24 @@ describe('too many tabs', () => {
         strip?.told([{ target } as unknown as ResizeObserverEntry], {} as ResizeObserver);
       };
       // The wheel took the documents past the active one.
-      list.scrollLeft = 500;
+      list.dispatchEvent(new WheelEvent('wheel', { deltaY: 500, bubbles: true }));
       resized(git);
       expect(list.scrollLeft).toBe(500);
-      // The strip got narrower: the active tab comes back in view.
+      // Their moving changed the count of "+N", and with it their room: they stay.
+      resized(list);
+      expect(list.scrollLeft).toBe(500);
+      // The window got narrower: the active tab comes back in view.
+      const bar = $('[data-tab-strip]').parentElement?.parentElement ?? list;
+      expect(watching.some((w) => w.seen.has(bar) && w.seen.has(list))).toBe(true);
+      resized(bar);
+      expect(list.scrollLeft).toBeLessThanOrEqual(86);
+      // Back where it shows, the strip follows it again as its own room changes.
+      list.dispatchEvent(new WheelEvent('wheel', { deltaY: 400, bubbles: true }));
+      layout.activate('git:p1');
+      await settle();
+      layout.activate(A);
+      await settle();
+      list.scrollLeft = 500;
       resized(list);
       expect(list.scrollLeft).toBeLessThanOrEqual(86);
     } finally {
