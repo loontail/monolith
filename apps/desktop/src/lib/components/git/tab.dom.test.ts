@@ -906,6 +906,37 @@ describe('a row of the graph', () => {
     expect(node('fits').dataset.gitPinned).toBeUndefined();
     expect(all('[data-git-row="fits"] .edge, [data-git-row="fits"] .bar')).toEqual([]);
   });
+
+  it('runs the line from its names to its node where it stands, pinned or on its lane', () => {
+    const tips = (id: string) => [{ oid: id, kind: 'local', name: id, full: `refs/heads/${id}` }];
+    row('cut', 8, { tips: tips('cut') });
+    row('back', 8, { shift: 120, tips: tips('back') });
+    const link = (id: string) =>
+      $(`[data-git-row="${id}"] [data-git-lanes] [data-git-ref-link]`).getAttribute('d');
+    // In the lanes' own places: pinned 19 px from the column's right edge, or on lane 8 (192 px).
+    expect([link('cut'), link('back')]).toEqual([`M0 15.5H${196 - 19}`, 'M0 15.5H192']);
+  });
+
+  it("stands a cut outlined name, shown whole over the lanes, on the row's ground", async () => {
+    const cut = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains('truncate') ? 300 : 0;
+    });
+    onTestFinished(() => cut.mockRestore());
+    const name = 'origin/CORE-768-patient-details-form-playwright';
+    row('remote', 0, {
+      tips: [{ oid: 'remote', kind: 'remote', name, full: `refs/remotes/${name}` }],
+      remotes: ['origin'],
+      selected: true,
+    });
+    $('[data-git-row] [data-ref]').parentElement?.dispatchEvent(new PointerEvent('pointerenter'));
+    await settle();
+    const alone = $('[data-git-refs-all]');
+    expect(alone.dataset.kind).toBe('remote');
+    expect(alone.classList.contains('grounded')).toBe(true);
+    expect(alone.className).not.toMatch(/surface-/u);
+  });
 });
 
 describe('Solo of a branch', () => {
