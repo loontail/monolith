@@ -109,8 +109,6 @@ export const git = area(['git.'], {
   'git.state.none': 'No repository in this folder',
   'git.state.create': 'Create repository',
   'git.state.clone': 'Clone into this folder…',
-  'git.repo.projectFolder': 'the project folder',
-  'git.repo.submodule': '{path} · submodule',
   'git.create.title': '{project} has no Git repository',
   'git.create.nothing': 'Nothing was found in {path} or in its subfolders.',
   'git.create.how': 'How it is created',

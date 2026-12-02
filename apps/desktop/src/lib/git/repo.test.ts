@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { GitApi, GitResult, OpNote, OpResult, RepoDetail } from './api';
-import { change, fakeGitApi, ok, refused, REPO_ID, repoDetail, repoList, repoView } from './fake';
+import { change, fakeGitApi, OID, ok, refused, REPO_ID, repoDetail, repoList, repoView } from './fake';
 import { GitOps } from './ops.svelte';
 import { GitProjects } from './projects.svelte';
 import { RepoState } from './repo.svelte';
@@ -282,6 +282,62 @@ describe('a project whose folder is not watched any more', () => {
     expect(lists).toEqual([false, true, true]);
     tab();
     panel();
+  });
+});
+
+describe('the menu of a project’s repositories', () => {
+  it('is just a list: its order says nothing of their states, and opening it reads no state', async () => {
+    const row = (name: string, head: string, changed: boolean) =>
+      repoView({
+        id: name,
+        name,
+        rel: name,
+        path: `C:\\src\\${name}`,
+        key: `c:\\src\\${name}\\.git`,
+        kind: 'nested',
+        head,
+        brief: changed
+          ? {
+              head: { kind: 'branch', branch: head, oid: OID, label: head },
+              ahead: 2,
+              behind: 0,
+              changed: true,
+              conflicts: false,
+              upstream: true,
+              remotes: true,
+            }
+          : null,
+      });
+    let heads = { 'athena-domain': 'dev', 'athena-serverless': 'main' };
+    const asked: string[] = [];
+    const projects = new GitProjects({
+      ops: new GitOps(),
+      storage: memory(),
+      api: fakeGitApi({
+        gitRepos: () => {
+          asked.push('list');
+          return ok(
+            repoList({
+              repos: [
+                row('athena-serverless', heads['athena-serverless'], true),
+                row('athena-domain', heads['athena-domain'], false),
+              ],
+            }),
+          );
+        },
+        gitRepo: (_id, level) => {
+          asked.push(level);
+          return ok(repoDetail());
+        },
+      }),
+    });
+    await projects.ensure('p1');
+    expect(projects.repositories('p1').map((r) => r.name)).toEqual(['athena-domain', 'athena-serverless']);
+    heads = { 'athena-domain': 'development', 'athena-serverless': 'main' };
+    asked.length = 0;
+    await projects.relist('p1');
+    expect(asked).toEqual(['list']);
+    expect(projects.repositories('p1').map((r) => r.head)).toEqual(['development', 'main']);
   });
 });
 

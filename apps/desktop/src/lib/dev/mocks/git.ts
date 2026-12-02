@@ -290,6 +290,7 @@ const viewOf = (over: Partial<RepoView> & Pick<RepoView, 'id' | 'name' | 'path'>
   worktree: null,
   identity: null,
   brief: null,
+  head: null,
   problem: null,
   ...over,
 });
@@ -1262,7 +1263,11 @@ class MockGit {
     const first = project === ATLAS;
     return {
       folder: first ? this.#folder : { state: 'ok' },
-      repos: this.of(project).map((r) => ({ ...r.view, brief: this.detail(r).brief })),
+      repos: this.of(project).map((r) => ({
+        ...r.view,
+        brief: this.detail(r).brief,
+        head: r.content.branch ?? r.content.head?.slice(0, 7) ?? null,
+      })),
       scanning: first && this.#world.flags.has('git-load'),
       partial: first && this.#world.flags.has('git-partial'),
     };

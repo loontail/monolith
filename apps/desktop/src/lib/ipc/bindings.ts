@@ -8772,6 +8772,11 @@ export type RepoView_Deserialize = {
 	identity?: RepoIdentity_Deserialize | null,
 	/**  As last read in this run. */
 	brief?: RepoBrief_Deserialize | null,
+	/**
+	 *  What its HEAD names when the list is handed out (the branch, else a detached HEAD's commit,
+	 *  first digits), as its HEAD file says: no git runs for it.
+	 */
+	head?: string | null,
 	/**  It cannot be opened: no command takes its id. */
 	problem?: RepoProblem | null,
 };
@@ -8793,6 +8798,11 @@ export type RepoView_Serialize = {
 	identity: RepoIdentity_Serialize | null,
 	/**  As last read in this run. */
 	brief: RepoBrief_Serialize | null,
+	/**
+	 *  What its HEAD names when the list is handed out (the branch, else a detached HEAD's commit,
+	 *  first digits), as its HEAD file says: no git runs for it.
+	 */
+	head: string | null,
 	/**  It cannot be opened: no command takes its id. */
 	problem: RepoProblem | null,
 };

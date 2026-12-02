@@ -289,6 +289,25 @@ fn a_project_inside_a_repository_shows_that_one() {
     assert_eq!(f.detail(&root.id).files[0].path, "src/more.rs", "paths are from its top level");
 }
 
+/// The repository picker says each one's branch: from its HEAD file, as fresh as the list, with
+/// no status read for it.
+#[test]
+fn each_row_names_its_branch_as_its_head_says() {
+    let Some(f) = fixture() else { return };
+    let nested = f.repo.join("libs").join("a");
+    f.init(&nested);
+    f.git(&nested, &["switch", "-q", "-c", "development"]);
+    let rows = f.list();
+    assert_eq!(row(&rows, RepoKind::Root).head.as_deref(), Some("main"));
+    assert_eq!(named(&rows, "a").head.as_deref(), Some("development"));
+    assert!(rows.repos.iter().all(|r| r.brief.is_none()), "nothing was read of them");
+    // Switched elsewhere: the list handed out next says so.
+    f.git(&nested, &["switch", "-q", "--detach", "main"]);
+    let short = f.git(&nested, &["rev-parse", "--short=7", "HEAD"]);
+    let again = list(&f.rt, &f.view, &f.project.id, false).unwrap();
+    assert_eq!(named(&again, "a").head, Some(short));
+}
+
 #[test]
 fn the_states_of_a_folder_are_told_apart() {
     let Some(f) = fixture() else { return };
