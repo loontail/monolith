@@ -4,7 +4,8 @@
   // Git, pages, plans) and Inbox while it shows, which shrink, then scroll, an edge with tabs beyond
   // it fading. "+N" says how many are out of view and lists all documents; the + menu comes last. A
   // drag moves a document, a middle click closes it, a right click opens its menu; one tab stop, the
-  // arrows move along the whole strip.
+  // arrows move along the whole strip. The document on screen keeps its width and stays in view; where
+  // the room is narrower than it, it is as wide as the room. A tab under a fade shows no close mark.
   import { tick, untrack } from 'svelte';
   import { ChipButton, ContextMenu, CutText, Menu } from '$lib/components/ui';
   import { ArrowRightToLine, ChevronDown, Copy, ListX, X } from '$lib/components/ui/icons';
@@ -26,11 +27,15 @@
   /** A press that travels this far moves the tab. */
   const DRAG_PX = 6;
 
+  /** The strip with its "+N" and its +. */
+  let outer: HTMLElement | undefined = $state();
   let strip: HTMLElement | undefined = $state();
   /** The documents' row, which scrolls. */
   let list: HTMLElement | undefined = $state();
-  /** Documents out of view, wholly or in part. */
+  /** Documents out of view, wholly or in part; never the one on screen, which is always in view. */
   let hidden = $state(0);
+  /** The documents whose close mark is under a fade or beyond an edge. */
+  let cut = $state.raw<ReadonlySet<string>>(new Set());
   /** Tabs are out of view beyond the left or the right edge: that edge fades. */
   let beyond = $state({ left: false, right: false });
   /** The tab the keyboard is on, while it is in the strip. */
@@ -63,47 +68,86 @@
 
   /** How wide an edge fades that has tabs beyond it, px. */
   const FADE_PX = 24;
+  /** The narrowest a tab gets (Tab's `min-w-[84px]`). */
+  const MIN_TAB_PX = 84;
 
-  /** What is beyond the edges now, and how much is out of view; the active tab's effect does not follow it. */
+  /**
+   * What is beyond the edges now, how much is out of view, and which close marks are not in the clear;
+   * the active tab's effect does not follow it.
+   */
   function edges(): void {
     if (!list) return;
     const from = list.scrollLeft;
     const to = from + list.clientWidth;
     const left = from > 0;
     const right = to < list.scrollWidth - 1;
+    // Where nothing fades.
+    const clear = { from: from + (left ? FADE_PX : 0), to: to - (right ? FADE_PX : 0) };
+    const shown = untrack(() => layout.active.id);
     let out = 0;
+    const marks = new Set<string>();
     for (const child of list.children) {
       if (!(child instanceof HTMLElement)) continue;
+      const id = child.dataset.tabId ?? '';
+      if (id === shown) continue;
       const start = child.offsetLeft - list.offsetLeft;
       if (start < from - 1 || start + child.offsetWidth > to + 1) out++;
+      // Its square is placed in the tab, which is `relative`.
+      const close = child.querySelector<HTMLElement>('[data-tab-close]');
+      const at = close ? start + close.offsetLeft : 0;
+      if (close && (at < clear.from - 1 || at + close.offsetWidth > clear.to + 1)) marks.add(id);
     }
     untrack(() => {
       if (left !== beyond.left || right !== beyond.right) beyond = { left, right };
       if (out !== hidden) hidden = out;
+      if (marks.size !== cut.size || [...marks].some((id) => !cut.has(id))) cut = marks;
     });
+  }
+
+  /**
+   * The document on screen is as wide as the room leaves it beside the fades of its sides that have
+   * documents, where that is less than its own width: its name ends in "…" and its close mark shows,
+   * rather than being cut by the edge (84 px at least). The narrower it is, the less the head gives
+   * way and the less room the row has: it is fitted again until it holds, before anything is painted.
+   */
+  function fit(tab: HTMLElement): void {
+    if (!list) return;
+    const sides = (tab.previousElementSibling ? 1 : 0) + (tab.nextElementSibling ? 1 : 0);
+    list.style.removeProperty('--tab-fit');
+    for (let i = 0; i < 12 && list.scrollWidth > list.clientWidth; i++) {
+      const most = Math.max(MIN_TAB_PX, Math.floor(list.clientWidth - FADE_PX * sides));
+      if (tab.offsetWidth <= most) return;
+      list.style.setProperty('--tab-fit', `${most}px`);
+      if (most === MIN_TAB_PX) return;
+    }
   }
 
   // The active tab stays in view, also when the strip gets narrower or the tab wider; what is beyond
   // the edges follows. Another tab's width (a page's new title) moves only that: the documents stay
-  // where the wheel took them.
+  // where the wheel took them. The bar the strip stands in getting wider gives a fitted tab its width
+  // back, also where the row itself does not change.
   $effect(() => {
     const root = list;
+    const bar = outer?.parentElement ?? null;
     void layout.tabs;
     if (!root) {
       untrack(() => {
         hidden = 0;
         beyond = { left: false, right: false };
+        cut = new Set();
       });
       return;
     }
     const sizes = new ResizeObserver((entries) => {
       const id = untrack(() => layout.active.id);
       const shown = element(id);
-      if (entries.some((entry) => entry.target === root || entry.target === shown)) reveal(id);
+      const moved = (entry: ResizeObserverEntry) => [root, shown, bar].includes(entry.target as HTMLElement);
+      if (entries.some(moved)) reveal(id);
       else edges();
     });
     sizes.observe(root);
     for (const child of root.children) sizes.observe(child);
+    if (bar) sizes.observe(bar);
     return () => sizes.disconnect();
   });
 
@@ -115,6 +159,7 @@
   function reveal(id: string): void {
     const tab = element(id);
     if (!tab || !list || !list.contains(tab)) return;
+    fit(tab);
     const left = tab.offsetLeft - list.offsetLeft;
     const right = left + tab.offsetWidth;
     const room = list.clientWidth;
@@ -263,7 +308,7 @@
 </script>
 
 <!-- 8 px in, and the first tab's icon 8 px into it: where the header under the strip starts (HeaderBar). -->
-<div class="flex min-w-0 items-stretch gap-[3px] pl-2">
+<div bind:this={outer} class="flex min-w-0 items-stretch gap-[3px] pl-2">
   <ContextMenu.Root>
     <ContextMenu.Trigger>
       {#snippet child({ props })}
@@ -310,6 +355,7 @@
                   active={tab.id === layout.active.id}
                   stop={tab.id === stop}
                   hint={hints.get(tab.id)}
+                  cut={cut.has(tab.id)}
                 />
               {/each}
             </div>

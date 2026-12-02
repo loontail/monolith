@@ -1044,6 +1044,42 @@ export const scenes = {
     if (plus.x + plus.width > gap.x + 1)
       throw new Error(`the + ends at ${plus.x + plus.width}, the gap starts at ${gap.x}`);
   }),
+  // At the narrowest window a long file on screen is as wide as the room: whole in view, its name cut
+  // with "…", its close mark there to press; the Git tab under the fade shows none, and "+1" counts it
+  // alone. Wider, the file has its own width again.
+  'tabs-fit': checked(
+    'tabs-fit',
+    'ref,open:working,file-deep,narrow,tabs:git=atlas+file=atlas/docs/ai/modules/packages/hermes-booking-calendar-integration.md',
+    async (page, { resize }) => {
+      await pause(page, 900);
+      const look = () =>
+        page.evaluate(() => {
+          const list = document.querySelector('[data-tab-docs]').getBoundingClientRect();
+          const tab = document.querySelector('[data-tab-docs] [aria-selected="true"]');
+          const box = tab.getBoundingClientRect();
+          const close = tab.querySelector('[data-tab-close]').getBoundingClientRect();
+          const hit = document.elementFromPoint(close.x + close.width / 2, close.y + close.height / 2);
+          const git = document.querySelector('[data-tab-kind="git"] [data-tab-close]');
+          return {
+            inView: box.left >= list.left - 0.5 && box.right <= list.right + 0.5,
+            close: hit?.closest('[data-tab-close]') !== null && tab.contains(hit),
+            cut: tab.querySelector('[data-cut-text]')?.hasAttribute('data-cut') ?? false,
+            git: getComputedStyle(git).visibility,
+            more: document.querySelector('[data-tab-overflow]')?.textContent?.trim() ?? null,
+            width: Math.round(box.width),
+          };
+        });
+      const narrow = await look();
+      same(
+        'at 900 px',
+        { ...narrow, width: narrow.width < 200 },
+        { inView: true, close: true, cut: true, git: 'hidden', more: '+1', width: true },
+      );
+      await resize(1440, 900);
+      await pause(page, 500);
+      same('at 1440 px', (await look()).width, 200);
+    },
+  ),
   // A reload brings the tabs back, all but web pages.
   'layout-reload': checked(
     'layout-reload',

@@ -317,6 +317,57 @@ describe('too many tabs', () => {
     expect(list.scrollLeft).toBe(64);
   });
 
+  it('narrow the one on screen to a room narrower than it, a mark under the fade hidden', async () => {
+    // A window at its narrowest: the room of the documents is 132 px, the long file is 200 px.
+    const list = $('[data-tab-docs]');
+    const fitted = () => list.style.getPropertyValue('--tab-fit');
+    let room = 132;
+    const width = () => (fitted() ? Number.parseFloat(fitted()) : 200);
+    let scrolled = 0;
+    Object.defineProperties(list, {
+      offsetLeft: { get: () => 0, configurable: true },
+      clientWidth: { get: () => room, configurable: true },
+      scrollWidth: { get: () => 86 + width(), configurable: true },
+      scrollLeft: {
+        get: () => scrolled,
+        set: (value: number) => (scrolled = Math.max(0, Math.min(value, 86 + width() - room))),
+        configurable: true,
+      },
+    });
+    for (const [id, left, size] of [
+      ['git:p1', 0, () => 84],
+      [A, 86, width],
+    ] as const) {
+      const el = tab(id);
+      Object.defineProperty(el, 'offsetLeft', { get: () => left, configurable: true });
+      Object.defineProperty(el, 'offsetWidth', { get: size, configurable: true });
+      // The close mark: 5 px before the tab's end, 20 px wide.
+      const close = el.querySelector('[data-tab-close]') as HTMLElement;
+      Object.defineProperty(close, 'offsetLeft', { get: () => size() - 25, configurable: true });
+      Object.defineProperty(close, 'offsetWidth', { get: () => 20, configurable: true });
+    }
+    const hidden = (id: string) => tab(id).querySelector('[data-tab-close]')?.classList.contains('invisible');
+    const chip = () => document.querySelector('[data-tab-overflow]')?.textContent?.trim() ?? '';
+    layout.activate(A);
+    await settle();
+    // The room less the fade on its left, where the Git tab is: whole, its end at the room's end.
+    expect(fitted()).toBe('108px');
+    expect(scrolled).toBe(86 + 108 - 132);
+    expect(tab(A).className).toContain('max-w-[var(--tab-fit,200px)]');
+    // The Git tab's mark is all of it that would show: it is not there to be pressed.
+    expect([hidden('git:p1'), hidden(A)]).toEqual([true, false]);
+    // "+1": the file on screen is in view.
+    expect(chip()).toBe('+1');
+    // Room enough again: its own width.
+    room = 400;
+    layout.activate('git:p1');
+    await settle();
+    layout.activate(A);
+    await settle();
+    expect(fitted()).toBe('');
+    expect(hidden('git:p1')).toBe(false);
+  });
+
   it('stay where the wheel took them when another tab changes its width', async () => {
     // Resizes come when the test says.
     const watching: { told: ResizeObserverCallback; seen: Set<Element> }[] = [];
