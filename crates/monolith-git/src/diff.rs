@@ -1256,17 +1256,66 @@ diff --git a/x/z b/x/z\n@@ -0,0 +1 @@\n+theirs\n";
             assert_eq!(history.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), [id.as_str()], "{path}");
         }
         assert_eq!(snapshot(&r.dir.join(".git")), before, "a read touched the git folder");
-        // Where the work tree would be read, it is not, and says why.
+        // On Windows, where the work tree would be read, it is not, and says why; where a folder
+        // holds the name, it is read as any other's (the file is not there: it was never written).
         fn says<T: std::fmt::Debug>(e: Result<T, GitError>) -> String {
             match e {
                 Err(GitError::Invalid(why)) => why,
                 other => panic!("{other:?}"),
             }
         }
-        assert!(says(r.git.diff(&c, &Source::Work { path: named, from: None }, 3)).contains("commits only"));
-        assert!(says(r.git.blob(&c, &crate::blob::BlobSide::Head { path: named })).contains("commits only"));
+        let work = r.git.diff(&c, &Source::Work { path: named, from: None }, 3);
+        let head = r.git.blob(&c, &crate::blob::BlobSide::Head { path: named });
+        if crate::HOLDS_COLON {
+            assert_eq!(shown(&work.unwrap()), ["-1:_ one", "-2:_ two"]);
+            assert_eq!(head.unwrap(), b"one\ntwo\n");
+        } else {
+            assert!(says(work).contains("commits only"));
+            assert!(says(head).contains("commits only"));
+        }
         // A step out of the repository is refused for commits too.
         assert!(r.git.diff(&c, &Source::Commit { id: &id, path: "docs/../x", from: None }, 3).is_err());
+    }
+
+    /// Where a folder holds a name with `:` (macOS), such a file of the work tree is diffed,
+    /// staged, read from the index, unstaged and discarded as any other; `1:x.md` is its own file,
+    /// never stage 1 of `x.md` beside it.
+    #[test]
+    fn a_work_trees_names_with_a_colon_are_files_as_any_other_where_a_folder_holds_them() {
+        use crate::blob::BlobSide;
+        use crate::testing::go;
+        if !crate::HOLDS_COLON {
+            return;
+        }
+        let Some(r) = repo() else { return };
+        let named = "docs/EDD: Practice Booking.md";
+        std::fs::create_dir_all(r.dir.join("docs")).unwrap();
+        r.write("x.md", b"x\n");
+        commit_all(&r.git, &r.dir, "x");
+        r.write(named, b"# Practice booking\n");
+        r.write("1:x.md", b"one\n");
+        let c = r.git.checkout(&r.dir).unwrap();
+        assert_eq!(shown(&r.diff(Source::Untracked { path: named })), ["+_:1 # Practice booking"]);
+        assert_eq!(shown(&r.diff(Source::Work { path: "1:x.md", from: None })), ["+_:1 one"]);
+        let paths = [named.to_string(), "1:x.md".to_string()];
+        r.git.stage(&r.dir, &paths, &go().run()).unwrap();
+        let staged = git_ok(&r.git, &r.dir, &["diff", "--cached", "--name-only", "-z"]);
+        let mut staged: Vec<&str> = staged.split('\0').filter(|p| !p.is_empty()).collect();
+        staged.sort_unstable();
+        assert_eq!(staged, ["1:x.md", named]);
+        assert_eq!(shown(&r.diff(Source::Staged { path: "1:x.md", from: None })), ["+_:1 one"]);
+        assert_eq!(shown(&r.diff(Source::Staged { path: named, from: None })), ["+_:1 # Practice booking"]);
+        assert_eq!(r.git.blob(&c, &BlobSide::Index { path: "1:x.md" }).unwrap(), b"one\n");
+        assert_eq!(r.git.blob(&c, &BlobSide::Index { path: "x.md" }).unwrap(), b"x\n");
+        r.write("1:x.md", b"one\ntwo\n");
+        assert_eq!(shown(&r.diff(Source::Unstaged { path: "1:x.md", from: None })), [" 1:1 one", "+_:2 two"]);
+        // Discarded from the index's version; the file beside it is left as it was.
+        r.git.restore_files(&r.dir, &["1:x.md".to_string()], &go().run()).unwrap();
+        assert_eq!(std::fs::read(r.dir.join("1:x.md")).unwrap(), b"one\n");
+        assert_eq!(std::fs::read(r.dir.join("x.md")).unwrap(), b"x\n");
+        r.git.unstage(&r.dir, &paths, &go().run()).unwrap();
+        assert_eq!(git_ok(&r.git, &r.dir, &["diff", "--cached", "--name-only"]), "");
+        assert_eq!(shown(&r.diff(Source::Untracked { path: "1:x.md" })), ["+_:1 one"]);
     }
 
     #[test]

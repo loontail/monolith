@@ -170,6 +170,10 @@ pub fn native_path(text: &str) -> PathBuf {
 /// NTFS on Windows, APFS and HFS+ on macOS.
 pub(crate) const FOLDS_CASE: bool = cfg!(any(windows, target_os = "macos"));
 
+/// A folder of this system holds a name with a `:` as it is. On Windows a `:` joined to a folder
+/// makes a drive-relative path (`C:x`) or names a stream of another file (`a:b`).
+pub(crate) const HOLDS_COLON: bool = cfg!(not(windows));
+
 /// What two spellings of one local path have in common (case aside where [`FOLDS_CASE`];
 /// separators and a trailing separator ignored). No IO.
 pub(crate) fn path_text(p: &Path) -> String {

@@ -711,8 +711,8 @@ fn pictures_come_from_every_side() {
 }
 
 /// A merge from elsewhere brought "docs/EDD: Practice Booking.md": its diff is read from the
-/// commit, as its picture and its History would be; what would read or write the work tree says
-/// why it does not.
+/// commit, as its picture and its History would be; on Windows, what would read or write the work
+/// tree says why it does not.
 #[test]
 fn a_commits_file_with_a_name_no_windows_folder_holds_has_its_diff() {
     let Some(f) = fixture() else { return };
@@ -743,16 +743,74 @@ fn a_commits_file_with_a_name_no_windows_folder_holds_has_its_diff() {
 
     let refused = |e: CommandError| (e.code.unwrap_or_default(), e.message);
     let work = read::file_diff(&f.rt, &f.view, &id, &DiffSource::Work { path: path.clone(), from: None }, None);
-    let (code, why) = refused(work.unwrap_err());
-    assert_eq!(code, "invalid");
-    assert!(why.contains("commits only"), "{why}");
     // Lines go into the work tree, whichever diff showed them.
     let lines = GitOp::DiscardLines {
         source: DiffSource::Commit { id: commit, path, from: None },
         rev: "ab".into(),
         picks: crate::git::views::Picks { old: vec![1], new: vec![] },
     };
-    assert!(refused(f.op(&id, lines).unwrap_err()).1.contains("commits only"));
+    let lines = f.op(&id, lines);
+    #[cfg(windows)]
+    {
+        let (code, why) = refused(work.unwrap_err());
+        assert_eq!(code, "invalid");
+        assert!(why.contains("commits only"), "{why}");
+        assert!(refused(lines.unwrap_err()).1.contains("commits only"));
+    }
+    // Where a folder holds the name, the work tree's side is read as any other's (the file was
+    // never written there), and lines are taken out of a work tree's diff only.
+    #[cfg(unix)]
+    {
+        assert_eq!(texts(&work.unwrap(), DiffLineKind::Del), ["# Practice booking"]);
+        let (code, why) = refused(lines.unwrap_err());
+        assert_eq!(code, "invalid");
+        assert!(!why.contains("commits only"), "{why}");
+    }
+}
+
+/// On macOS, where a folder holds a name with ':', such a file the user made is a file of the work
+/// tree as any other: its diff reads, it is staged, unstaged and discarded by its own name, and
+/// `1:x.md` is never taken for stage 1 of `x.md` beside it.
+#[cfg(unix)]
+#[test]
+fn a_work_trees_file_with_a_colon_in_its_name_is_diffed_staged_and_discarded() {
+    use crate::git::views::{DiscardFile, OpAnswer};
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    f.write("x.md", "x\n");
+    f.commit(&f.repo, "x");
+    let named = "docs/EDD: Practice Booking.md";
+    f.write(named, "# Practice booking\n");
+    f.write("1:x.md", "one\n");
+    for source in [DiffSource::Untracked { path: named.into() }, DiffSource::Work { path: named.into(), from: None }] {
+        source.check().unwrap();
+        assert_eq!(texts(&f.diff(&id, &source), DiffLineKind::Add), ["# Practice booking"]);
+    }
+    let done = |r: Result<OpResult, CommandError>| match r.unwrap() {
+        OpResult::Done { .. } => {}
+        other => panic!("{other:?}"),
+    };
+    done(f.op(&id, GitOp::Stage { paths: vec![named.into(), "1:x.md".into()] }));
+    let staged = |f: &Fixture| -> Vec<String> {
+        let mut paths: Vec<String> =
+            f.detail(&id).files.into_iter().filter(|c| c.group == ChangeGroup::Staged).map(|c| c.path).collect();
+        paths.sort();
+        paths
+    };
+    assert_eq!(staged(&f), ["1:x.md", named]);
+    let index = BlobSide::Index { path: "1:x.md".into() };
+    assert_eq!(read::blob_bytes(&f.rt, &f.view, &id, &index).unwrap().0, b"one\n");
+    f.write("1:x.md", "two\n");
+    let unstaged = DiffSource::Unstaged { path: "1:x.md".into(), from: None };
+    assert_eq!(texts(&f.diff(&id, &unstaged), DiffLineKind::Add), ["two"]);
+    let file = DiscardFile { path: "1:x.md".into(), from: None, group: ChangeGroup::Unstaged, untracked: false };
+    let op = GitOp::Discard { files: vec![file] };
+    assert!(matches!(f.op(&id, op.clone()).unwrap(), OpResult::Need { .. }));
+    done(f.answer(&id, op, OpAnswer::Yes));
+    assert_eq!(std::fs::read_to_string(f.repo.join("1:x.md")).unwrap(), "one\n");
+    assert_eq!(std::fs::read_to_string(f.repo.join("x.md")).unwrap(), "x\n", "only the file named");
+    done(f.op(&id, GitOp::Unstage { paths: vec![named.into()] }));
+    assert_eq!(staged(&f), ["1:x.md"]);
 }
 
 #[test]

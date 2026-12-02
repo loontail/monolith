@@ -53,7 +53,8 @@ impl Git {
             return Err(GitError::Invalid(why.into()));
         }
         let names = match side {
-            BlobSide::Index { .. } => vec![format!(":{path}")],
+            // Stage 0 named: `:1:x.md` alone would be stage 1 of `x.md`, not the file `1:x.md`.
+            BlobSide::Index { .. } => vec![format!(":0:{path}")],
             BlobSide::Head { .. } => vec![format!("HEAD:{path}")],
             BlobSide::Commit { id, .. } if is_commit_id(id) => vec![format!("{id}:{path}")],
             // Untracked files of a stash are in a commit of their own.
