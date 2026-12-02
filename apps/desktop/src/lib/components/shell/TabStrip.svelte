@@ -6,7 +6,7 @@
   // drag moves a document, a middle click closes it, a right click opens its menu; one tab stop, the
   // arrows move along the whole strip.
   import { tick, untrack } from 'svelte';
-  import { ChipButton, ContextMenu, Menu } from '$lib/components/ui';
+  import { ChipButton, ContextMenu, CutText, Menu } from '$lib/components/ui';
   import { ArrowRightToLine, ChevronDown, Copy, ListX, X } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabRef } from '$lib/layout/strip';
@@ -360,8 +360,13 @@
                 file={file !== null ? { name: file } : undefined}
                 unsaved={files.isDirty(tab.id)}
               >
-                <span>{tabTitle(tab)}</span>
-                {#if where}<span class="text-faint">{where}</span>{/if}
+                <!-- The name stays whole; its folder takes the room left, cut at its start. -->
+                <span class="flex min-w-0 gap-1">
+                  <CutText text={tabTitle(tab)} tip />
+                  {#if where}<span class="flex min-w-0 flex-1">
+                      <CutText text={where} at="start" tip class="text-faint" />
+                    </span>{/if}
+                </span>
               </Menu.Pick>
             {/each}
           </Menu.Picks>

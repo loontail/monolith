@@ -317,6 +317,33 @@ describe('too many tabs', () => {
     expect(list.scrollLeft).toBe(64);
   });
 
+  it('are all listed in "+N", a file named whole, its folder giving way at its start', async () => {
+    openFile('crates/runtime/src/session.rs');
+    await settle();
+    const list = $('[data-tab-docs]');
+    Object.defineProperty(list, 'clientWidth', { value: 300, configurable: true });
+    Object.defineProperty(list, 'scrollWidth', { value: 900, configurable: true });
+    let scrolled = 0;
+    Object.defineProperty(list, 'scrollLeft', {
+      get: () => scrolled,
+      set: (value: number) => (scrolled = value),
+      configurable: true,
+    });
+    list.scrollLeft = 200;
+    list.dispatchEvent(new Event('scroll'));
+    await settle();
+    await click($('[data-tab-overflow]'));
+    await settle();
+    const row = all('[role="menuitemradio"]').find((el) => el.textContent?.includes('session.rs'));
+    const [name, folder] = [...(row?.querySelectorAll<HTMLElement>('[data-cut-text]') ?? [])];
+    expect([name?.textContent?.trim(), folder?.textContent?.trim()]).toEqual([
+      'session.rs',
+      'crates/runtime/src',
+    ]);
+    expect(folder?.className).toContain('[direction:rtl]');
+    await press('Escape');
+  });
+
   it('move with the wheel and with a sideways swipe', () => {
     const list = $('[data-tab-docs]');
     let scrolled = 0;
