@@ -1269,14 +1269,18 @@ export const scenes = {
       const box = await locator.locator('[data-git-node]').boundingBox();
       return box ? box.x + box.width / 2 : 0;
     };
+    // Its commit, on the first lane, is cut out of the column: it stands pinned at the left edge.
     const base = page.locator('[data-git-stash-row][aria-selected="true"] + [data-git-row]');
-    const apart = Math.round((await middle(stash)) - (await middle(base)));
-    same('the stash lanes right of its commit', apart > 0 && apart % 22 === 0, true);
+    same('its commit pinned at the left', await base.locator('[data-git-node]').getAttribute('data-git-pinned'), 'left');
     await shot('stash');
     // Room enough, the column is as wide as the lanes the first rows have; dragged narrower, every row
     // with it.
     await page.setViewportSize({ width: 1600, height: 900 });
     await pause(page, 300);
+    // Every lane in the column: the stash stands lanes right of its commit, both on their lanes.
+    const apart = Math.round((await middle(stash)) - (await middle(base)));
+    same('the stash lanes right of its commit', apart > 0 && apart % 22 === 0, true);
+    same('nothing pinned', await page.locator('[data-git-rows] [data-git-pinned]').count(), 0);
     const width = () => page.locator('[data-column="graph"]').evaluate((el) => el.getBoundingClientRect().width);
     const lanes = () =>
       page.locator('[data-git-lanes-cell]').first().evaluate((el) => el.getBoundingClientRect().width);
