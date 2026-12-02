@@ -671,7 +671,6 @@ export class SessionsStore {
     session.attachments = session.attachments.filter((a) => !attachments.includes(a));
     session.parts.view.lastSent = { text, attachments };
     session.parts.view.files.set(local, attachments);
-    session.parts.view.release();
     try {
       const result = await call(() => this.#rt().sessions.send(session.id, outgoing(text, attachments)));
       if (result.status === 'error') {

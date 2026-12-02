@@ -156,11 +156,11 @@ describe('the live line', () => {
       ),
     );
     expect(say(timeline)).toBeNull();
-    // While only agents run their steps say it, on the open line of the turn's work.
+    // While only agents run their steps say it, on the line of the turn's work opened.
     const rows = viewRows({
       items: timeline.items,
       running: true,
-      open: { has: () => false },
+      open: { has: (key) => key.startsWith('work:') },
       card: () => undefined,
       confirmed: () => false,
       live: () => null,

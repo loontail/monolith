@@ -93,7 +93,6 @@ const work = (over: Partial<WorkData> = {}): WorkData => ({
   members: ['r1'],
   open: false,
   opens: true,
-  auto: false,
   spent: null,
   live: null,
   failed: 0,
@@ -136,7 +135,7 @@ describe('a turn’s line of work', () => {
   });
 
   it('while the turn runs: "Working", its clock and what the model wrote so far', () => {
-    const live = (state: WorkData['live']) => work({ open: true, auto: true, live: state });
+    const live = (state: WorkData['live']) => work({ open: true, live: state });
     const html = line(live({ state: { kind: 'working' }, since: NOW - 58_000 }), 2140);
     expect(textOf(html)).toBe('Working 0:58 · 2,140 tokens');
     expect(html).toContain('data-work="live"');
@@ -153,7 +152,7 @@ describe('a turn’s line of work', () => {
     const t = timeline(bash('b1', 'cargo test', NOW - 5_000));
     const item = t.get('b1');
     if (item?.kind !== 'tool') throw new Error('no call');
-    const html = line(work({ auto: true, live: { state: { kind: 'call', item }, since: NOW - 9_000 } }));
+    const html = line(work({ live: { state: { kind: 'call', item }, since: NOW - 9_000 } }));
     expect(textOf(html)).toBe('Running cargo test 0:09');
   });
 });

@@ -83,7 +83,6 @@ function lines(): LineData[] {
   );
   const facts = {
     open: { has: () => false },
-    held: () => false,
     card: () => undefined,
     confirmed: () => false,
     live: () => null,

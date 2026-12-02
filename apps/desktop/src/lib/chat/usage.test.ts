@@ -273,7 +273,6 @@ describe('the time and tokens of a finished turn', () => {
           members: [],
           open: false,
           opens: false,
-          auto: false,
           spent,
           live: null,
           failed: 0,

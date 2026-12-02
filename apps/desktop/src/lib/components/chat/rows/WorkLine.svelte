@@ -3,7 +3,8 @@
   // and what the model wrote in it, as the CLI counts it, and in red what failed ("· 1 failed");
   // opened, the work stands under it on its line (chat/turns.ts). While the turn runs: "Working 0:58
   // · 2,140 tokens", the turn's clock and what the model wrote so far; a start, a retry or a
-  // compaction says itself, and folded by the user it says what runs, with Run in background. The
+  // compaction says itself, and folded (until the user opens it) it says what runs, with Run in
+  // background. The
   // clock only redraws the seconds; it writes nothing anywhere.
   import { Pressable, Spinner } from '$lib/components/ui';
   import { Check, ChevronDown, ChevronRight } from '$lib/components/ui/icons';
