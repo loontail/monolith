@@ -232,8 +232,11 @@
 
     <!-- The list, 14 px apart from the rows over it (its first group's name belongs to the rows under
          it), and the notices at its foot: they take at most 60 % of it and scroll, the list keeps
-         the rest. -->
-    <div class="mt-3.5 flex min-h-0 flex-1 flex-col gap-0.5 px-2" data-measure="side-middle">
+         the rest, cut 8 px over the first card as over Settings without one. -->
+    <div
+      class="mt-3.5 flex min-h-0 flex-1 flex-col gap-0.5 px-2 has-[[data-notices=side]>*]:gap-2"
+      data-measure="side-middle"
+    >
       {#if listed && shown}
         <SideList bind:this={list} {rows} label="side-project" />
       {/if}
