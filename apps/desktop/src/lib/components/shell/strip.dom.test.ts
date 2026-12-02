@@ -1,7 +1,7 @@
 // The tab strip: its tabs, the keys along it, closing, and its
 // menus. Moving a tab and the sizes are scenes (scripts/ui/shell.mjs).
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import { targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
 import { app, layout, ui } from '$lib/stores';
@@ -315,6 +315,64 @@ describe('too many tabs', () => {
     expect(chip()).toBe('+1');
     // Its end at the room's end: the whole tab shows, the Git tab beyond the left edge.
     expect(list.scrollLeft).toBe(64);
+  });
+
+  it('stay where the wheel took them when another tab changes its width', async () => {
+    // Resizes come when the test says.
+    const watching: { told: ResizeObserverCallback; seen: Set<Element> }[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        readonly seen = new Set<Element>();
+        constructor(told: ResizeObserverCallback) {
+          watching.push({ told, seen: this.seen });
+        }
+        observe(el: Element) {
+          this.seen.add(el);
+        }
+        unobserve(el: Element) {
+          this.seen.delete(el);
+        }
+        disconnect() {
+          this.seen.clear();
+        }
+      },
+    );
+    try {
+      await cleanup();
+      layout.activate(A);
+      show(TabStrip, {});
+      await settle();
+      const list = $('[data-tab-docs]');
+      let scrolled = 0;
+      Object.defineProperties(list, {
+        offsetLeft: { get: () => 0, configurable: true },
+        clientWidth: { get: () => 300, configurable: true },
+        scrollWidth: { get: () => 900, configurable: true },
+        scrollLeft: { get: () => scrolled, set: (value: number) => (scrolled = value), configurable: true },
+      });
+      const git = tab('git:p1');
+      for (const [el, left] of [
+        [git, 0],
+        [tab(A), 86],
+      ] as const) {
+        Object.defineProperty(el, 'offsetLeft', { get: () => left, configurable: true });
+        Object.defineProperty(el, 'offsetWidth', { get: () => 84, configurable: true });
+      }
+      const resized = (target: Element) => {
+        const strip = watching.find((w) => w.seen.has(list));
+        strip?.told([{ target } as unknown as ResizeObserverEntry], {} as ResizeObserver);
+      };
+      // The wheel took the documents past the active one.
+      list.scrollLeft = 500;
+      resized(git);
+      expect(list.scrollLeft).toBe(500);
+      // The strip got narrower: the active tab comes back in view.
+      resized(list);
+      expect(list.scrollLeft).toBeLessThanOrEqual(86);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('are all listed in "+N", a file named whole, its folder giving way at its start', async () => {

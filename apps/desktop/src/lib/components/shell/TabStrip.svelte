@@ -83,7 +83,9 @@
     });
   }
 
-  // The active tab stays in view, also when the strip gets narrower; what is beyond the edges follows.
+  // The active tab stays in view, also when the strip gets narrower or the tab wider; what is beyond
+  // the edges follows. Another tab's width (a page's new title) moves only that: the documents stay
+  // where the wheel took them.
   $effect(() => {
     const root = list;
     void layout.tabs;
@@ -94,7 +96,12 @@
       });
       return;
     }
-    const sizes = new ResizeObserver(() => reveal(untrack(() => layout.active.id)));
+    const sizes = new ResizeObserver((entries) => {
+      const id = untrack(() => layout.active.id);
+      const shown = element(id);
+      if (entries.some((entry) => entry.target === root || entry.target === shown)) reveal(id);
+      else edges();
+    });
     sizes.observe(root);
     for (const child of root.children) sizes.observe(child);
     return () => sizes.disconnect();
