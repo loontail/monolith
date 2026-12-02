@@ -100,7 +100,8 @@
       if (shown && name) {
         // What of them is cut: of the name, which gives way first, and of the whole.
         const hidden =
-          Math.max(0, name.scrollWidth - name.clientWidth) + Math.max(0, shown.scrollWidth - shown.clientWidth);
+          Math.max(0, name.scrollWidth - name.clientWidth) +
+          Math.max(0, shown.scrollWidth - shown.clientWidth);
         if (hidden <= 1) return;
         wide = shown.clientWidth + hidden;
         narrow = true;
