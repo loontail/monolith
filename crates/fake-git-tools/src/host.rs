@@ -57,6 +57,8 @@ pub struct Seen {
 struct Shared {
     /// By path and, when set, the `Authorization` value it answers.
     routes: Mutex<HashMap<(String, Option<String>), Route>>,
+    /// By path: answers in turn, the last one again and again.
+    queues: Mutex<HashMap<String, std::collections::VecDeque<Route>>>,
     seen: Mutex<Vec<Seen>>,
     requests: AtomicU64,
     /// Paths no route names are answered as the stand-in hosts would.
@@ -142,6 +144,11 @@ impl HostFixture {
         lock(&self.shared.routes).insert((path.to_string(), None), route);
     }
 
+    /// What `path` answers, one request after another; the last route stays.
+    pub fn route_queue(&self, path: &str, routes: Vec<Route>) {
+        lock(&self.shared.queues).insert(path.to_string(), routes.into());
+    }
+
     /// What `path` answers to exactly this `Authorization` value.
     pub fn route_for(&self, path: &str, authorization: &str, route: Route) {
         lock(&self.shared.routes).insert((path.to_string(), Some(authorization.to_string())), route);
@@ -200,16 +207,23 @@ fn serve_one<S: Read + Write>(stream: &mut S, shared: &Shared) {
     let Some(seen) = read_request(stream) else { return };
     shared.requests.fetch_add(1, Ordering::SeqCst);
     lock(&shared.seen).push(seen.clone());
-    let route = {
+    let queued = {
+        let mut queues = lock(&shared.queues);
+        queues.get_mut(&seen.path).and_then(|q| if q.len() > 1 { q.pop_front() } else { q.front().cloned() })
+    };
+    let route = queued.or_else(|| {
         let routes = lock(&shared.routes);
         routes
             .get(&(seen.path.clone(), seen.authorization.clone()))
             .or_else(|| routes.get(&(seen.path.clone(), None)))
             .cloned()
-    };
+    });
     let route = match route {
         Some(route) => route,
-        None if shared.fakes.load(Ordering::SeqCst) => fake_answer(&seen.path, seen.authorization.as_deref()),
+        None if shared.fakes.load(Ordering::SeqCst) => match crate::oauth::token_answer(&seen) {
+            Some(answer) => answer,
+            None => fake_answer(&seen.path, seen.authorization.as_deref()),
+        },
         None => Route::status(404),
     };
     respond(stream, route);

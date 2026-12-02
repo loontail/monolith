@@ -1227,6 +1227,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "url",
 ]
 
 [[package]]
@@ -2934,14 +2935,19 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "fake-git-tools",
+ "getrandom 0.4.3",
  "monolith-core",
  "monolith-git",
  "serde",
  "serde_json",
+ "sha2 0.11.1",
+ "subtle",
  "thiserror 2.0.21",
  "tracing",
  "tracing-subscriber",
  "ureq",
+ "url",
+ "zeroize",
 ]
 
 [[package]]

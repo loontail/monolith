@@ -312,6 +312,49 @@ impl Client {
     }
 }
 
+impl Client {
+    /// `POST url` with a form (`application/x-www-form-urlencoded`) as `auth`: an OAuth token
+    /// endpoint. The body may hold secrets (a code, a refresh token, the app's secret), so it is
+    /// given as one and sent from its buffer. Every status the endpoint words its refusals with
+    /// (400, 401) is an answer whose body says why; a redirect is not followed. The caller zeroes
+    /// the answer's body, which holds the tokens.
+    pub fn post_form(&self, url: &str, auth: &Auth<'_>, form: &Secret) -> Result<Answer, HostError> {
+        let host = https_authority(url).ok_or(HostError::Invalid)?;
+        if banned_host(&host) {
+            return Err(HostError::Banned);
+        }
+        let header = auth.header();
+        tracing::info!(host = %host, "git host: token request");
+        let mut request = self
+            .agent
+            .post(&self.target(url))
+            .header("Accept", "application/json")
+            .header("Content-Type", "application/x-www-form-urlencoded");
+        if let Some(value) = &header {
+            request = request.header("Authorization", value.reveal());
+        }
+        let response = request
+            .config()
+            .timeout_global(Some(self.time))
+            .build()
+            .send(form.reveal().as_bytes())
+            .map_err(transport)?;
+        let status = response.status().as_u16();
+        if (300..400).contains(&status) {
+            return Err(HostError::Redirect);
+        }
+        let body = read_body(response, MAX_BODY)?;
+        match status {
+            200..=299 | 400 | 401 => Ok(Answer { status, body, scopes: None }),
+            _ => {
+                let mut body = body;
+                zeroize::Zeroize::zeroize(&mut body);
+                answer(status, Vec::new(), None, None)
+            }
+        }
+    }
+}
+
 /// A redirect's target, when it stays on `host`.
 fn same_host(from: &str, location: &str, host: &str) -> Result<String, HostError> {
     let location = location.trim();
