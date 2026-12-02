@@ -22,10 +22,10 @@
   import { visibleText } from '$lib/cards/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
+  import CutText from './CutText.svelte';
   import { ChevronDown, ChevronRight, FileTypeIcon } from './icons';
   import Spinner from './Spinner.svelte';
   import StatusLetter from './StatusLetter.svelte';
-  import { fullText } from './text';
 
   let {
     depth,
@@ -93,7 +93,7 @@
   {#if edit}
     {@render edit()}
   {:else}
-    <span class="min-w-0 flex-1 truncate" use:fullText>{visibleText(name)}</span>
+    <CutText text={visibleText(name)} tip class="flex-1" />
     {@render trailing?.()}
     {#if dirty}
       <span class="mx-0.5 size-2 shrink-0 rounded-full bg-fg" role="img" aria-label={t('ui.unsaved')}></span>
