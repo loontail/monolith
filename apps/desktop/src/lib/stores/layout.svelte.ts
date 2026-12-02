@@ -13,13 +13,11 @@ import {
   changeSet,
   chatBefore,
   closedIds,
-  closeNewSet,
   emptySets,
   everySet,
   goneTabs,
   leaveChatSet,
   mergeSets,
-  newClosable,
   restoreSets,
   retireSet,
   SETS_KEY,
@@ -195,9 +193,6 @@ export class LayoutStore {
   #sets = $state.raw<TabSets>(emptySets());
   /** The chat that was the head before New chat came on screen in this run (its view stays). */
   #left = $state<SessionId | null>(null);
-  /** Chats the window left (archived, deleted): closing New chat never goes back to one. */
-  #away = $state.raw<readonly SessionId[]>([]);
-  readonly #isAway = (id: SessionId): boolean => this.#away.includes(id);
   sideBar = $state(true);
   /** The panel open while a chat is the head; it stays while a tab without panels shows. */
   panel = $state<PanelId | null>(null);
@@ -442,7 +437,6 @@ export class LayoutStore {
    */
   showChat(id: SessionId, projectId: ProjectId | null = null): void {
     if (projectId !== null) this.#chatProject = { id, project: projectId };
-    this.#back(id);
     const project = projectId ?? this.projectOfChat(id) ?? this.#strip.projectId;
     this.#updateSets((sets) => showChatSet(sets, id, project, { stay: this.beside }));
   }
@@ -454,15 +448,9 @@ export class LayoutStore {
   startChat(id: SessionId, projectId: ProjectId | null = null): void {
     const beside = this.chatId === null ? this.#newShown : undefined;
     if (projectId !== null) this.#chatProject = { id, project: projectId };
-    this.#back(id);
     const project = projectId ?? this.projectOfChat(id) ?? this.#strip.projectId;
     this.#updateSets((sets) => showChatSet(sets, id, project));
     if (beside !== undefined && beside !== this.panel) this.#setPanel(beside);
-  }
-
-  /** The chat is one of the window's again (an archive's Undo opened it). */
-  #back(id: SessionId): void {
-    if (this.#isAway(id)) this.#away = this.#away.filter((x) => x !== id);
   }
 
   /**
@@ -529,19 +517,17 @@ export class LayoutStore {
     this.#update((s) => activate(s, id));
   }
 
-  /** The tab has a close mark; New chat's has one while there is a chat to go back to. */
+  /** The tab has a close mark; the head, the chat or New chat, never has one. */
   closable(id: string): boolean {
-    return closable(this.#strip, id) || (id === NEW_TAB && newClosable(this.#sets, this.#isAway));
+    return closable(this.#strip, id);
   }
 
   /**
-   * Closes a tab of the set on screen; closing New chat goes back to the chat before it. A tab that
-   * is not on screen (a page that closed itself) closes wherever it is.
+   * Closes a tab of the set on screen. A tab that is not on screen (a page that closed itself)
+   * closes wherever it is.
    */
   close(id: string): void {
-    if (id === NEW_TAB && newClosable(this.#sets, this.#isAway))
-      this.#updateSets((sets) => closeNewSet(sets, (chat) => this.projectOfChat(chat), this.#isAway));
-    else if (closable(this.#strip, id)) this.#closeShown((s) => closeTabs(s, [id]));
+    if (closable(this.#strip, id)) this.#closeShown((s) => closeTabs(s, [id]));
     else this.#close((sets) => everySet(sets, (s) => closeTabs(s, [id])));
   }
   closeOthers(id: string): void {
@@ -639,11 +625,9 @@ export class LayoutStore {
 
   /**
    * The window leaves the chat (archived, deleted): its documents close, and where it was the head
-   * New chat of its project takes its place. The project's tabs stay; closing New chat never goes
-   * back to it.
+   * New chat of its project takes its place. The project's tabs stay.
    */
   leaveChat(id: SessionId): void {
-    if (!this.#isAway(id)) this.#away = [...this.#away, id];
     this.#updateSets((sets) => leaveChatSet(sets, id));
     this.#left = null;
     this.#presetNew();
@@ -652,7 +636,6 @@ export class LayoutStore {
   /** The chat is gone: its documents close, the project's other tabs stay. */
   dropChat(id: SessionId): void {
     this.#updateSets((sets) => leaveChatSet(sets, id));
-    this.#back(id);
     this.#presetNew();
   }
 
@@ -991,7 +974,6 @@ export class LayoutStore {
     this.#held = [];
     this.#sets = emptySets();
     this.#left = null;
-    this.#away = [];
     this.#lastProject = null;
     this.#chatProject = null;
     this.#focus = null;

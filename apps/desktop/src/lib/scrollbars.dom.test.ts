@@ -13,6 +13,7 @@ import {
   PAGE,
   QUIET_MS,
   REPEAT_MS,
+  scrollsForUser,
 } from './scrollbars';
 
 let stop: () => void = () => {};
@@ -194,6 +195,15 @@ describe('a bar', () => {
     el('list').scrollTop = 200;
     frame();
     expect(bars()).toEqual([]);
+  });
+
+  it('comes when code scrolls a box for the user’s wheel elsewhere, and says so', () => {
+    // The wheel over the list moves the code block sideways, as the graph's rows move their lanes.
+    wheel(el('other'));
+    scrollsForUser(el('code'));
+    el('code').scrollLeft = 120;
+    frame();
+    expect(shown().map((b) => b.dataset.axis)).toEqual(['x']);
   });
 
   it('comes with the keys too, and with a press that drags a selection out of the box', () => {

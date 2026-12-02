@@ -19,6 +19,7 @@ pub fn app_info_for(state: &AppState, licenses: bool, updates: bool) -> AppInfo 
         version: crate::VERSION.to_string(),
         debug: cfg!(debug_assertions),
         data_root: state.paths.root.to_string_lossy().into_owned(),
+        home: monolith_workspace::deny::user_home().map(|home| home.to_string_lossy().into_owned()),
         storage: match state.store.mode() {
             StoreMode::Sqlite => StorageMode::Database,
             StoreMode::Memory | StoreMode::MemoryAfterError => StorageMode::Memory,

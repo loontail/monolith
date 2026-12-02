@@ -17,7 +17,6 @@ export const documents = area(
     'preview.problem.',
   ],
   {
-    'preview.data.loading': 'Reading the table…',
     'preview.data.empty': 'This table is empty.',
     'preview.data.none': 'This file has no tables.',
     'preview.data.hidden': 'hidden',
@@ -111,7 +110,6 @@ export const documents = area(
     'preview.font.sampleCyrillic': 'Съешь же ещё этих мягких французских булок, да выпей чаю',
     'preview.font.sampleLabel': 'Sample text',
     'preview.font.refused': 'The webview does not accept this font, so only its facts are shown.',
-    'preview.font.loading': 'Loading the font…',
     'preview.font.weight': 'Weight {n}',
     'preview.font.italic': 'italic',
     'preview.font.monospaced': 'monospaced',

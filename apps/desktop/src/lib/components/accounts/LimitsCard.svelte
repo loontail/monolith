@@ -5,11 +5,10 @@
   import { untrack } from 'svelte';
   import { LOW, updated, windowRows } from '$lib/accounts/limits';
   import { PROGRAM } from '$lib/accounts/names';
-  import { Button, CardList, ProgressBar, SettingRow, Skeleton, Spinner } from '$lib/components/ui';
+  import { Button, CardList, LoadingState, ProgressBar, SettingRow, Spinner } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProfileId } from '$lib/runtime/types';
   import { limits } from '$lib/stores';
-  import Late from '../settings/Late.svelte';
 
   let { id }: { id: ProfileId } = $props();
 
@@ -59,9 +58,7 @@
     {/if}
   {/snippet}
   {#if !limits.loaded}
-    <Late>
-      <div class="px-3.5 py-3"><Skeleton lines={2} label={t('ui.loading')} /></div>
-    </Late>
+    <LoadingState scale="row" />
   {:else}
     {#each rows as row (row.id)}
       <SettingRow

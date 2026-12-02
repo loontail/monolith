@@ -36,7 +36,7 @@
   tabindex="-1"
   aria-selected="false"
   aria-label={t('git.graph.hiddenRun', { n: count.toLocaleString('en') })}
-  class="run flex h-8 min-w-0 cursor-pointer items-center text-label text-faint"
+  class="run flex h-8 min-w-0 cursor-pointer items-center text-label text-faint select-none"
   onclick={onshow}
   data-git-gap={count}
 >
@@ -58,7 +58,7 @@
   <span class="flex min-w-0 flex-1 items-center gap-1.5 px-2" aria-hidden="true">
     <ChevronsUpDown size={12} class="shrink-0" />
     <span class="truncate tabular-nums">{label}</span>
-    <span class="show text-muted">{t('git.graph.hiddenShowRun')}</span>
+    <span class="show">{t('git.graph.hiddenShowRun')}</span>
   </span>
 </div>
 
@@ -71,10 +71,11 @@
     stroke-width: 2px;
     opacity: 0.6;
   }
+  /* A link under the pointer: the whole row is pressed. */
   .show {
     visibility: hidden;
+    color: var(--link);
     text-decoration: underline;
-    text-decoration-color: var(--line-strong);
     text-underline-offset: 3px;
   }
   .run:hover {
@@ -82,7 +83,6 @@
   }
   .run:hover .show {
     visibility: visible;
-    color: var(--fg);
   }
   @media (forced-colors: active) {
     path {

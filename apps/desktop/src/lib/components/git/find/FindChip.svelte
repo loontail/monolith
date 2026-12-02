@@ -12,8 +12,8 @@
     label: string;
     /** What it is set to; '' while it is not. */
     value?: string;
-    /** What it filters by. */
-    tip: string;
+    /** What it does not say itself (what it filters by, the names its value leaves out); '': none. */
+    tip?: string;
     /** Its menu's width. */
     width?: number;
     open?: boolean;
@@ -26,7 +26,7 @@
   let {
     label,
     value = '',
-    tip,
+    tip = '',
     width = 264,
     open = $bindable(false),
     onclear,

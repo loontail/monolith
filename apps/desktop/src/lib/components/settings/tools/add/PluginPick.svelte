@@ -41,7 +41,7 @@
 </script>
 
 {#if flow.phase === 'loading' || flow.phase === 'idle'}
-  <CardList density="settings"><LoadingState scale="row" text={t('tools.plugin.reading')} /></CardList>
+  <CardList density="settings"><LoadingState scale="row" /></CardList>
 {:else if flow.phase === 'failed'}
   <CardList density="settings" data-tools-plugins-error>
     <ErrorState
@@ -145,7 +145,7 @@
       sourceKind={installing?.sourceKind ?? null}
     />
   {:else if flow.phase === 'planning'}
-    <CardList density="settings"><LoadingState scale="row" text={t('tools.reading')} /></CardList>
+    <CardList density="settings"><LoadingState scale="row" /></CardList>
   {/if}
   {#if installing && flow.phase !== 'shown' && flow.phase !== 'done'}
     <!-- Where it goes stays to be changed, also when its plan could not be made there. -->

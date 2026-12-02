@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { GitApi, GraphChunk, StashRef } from '../api';
-import { GraphStore } from './store.svelte';
+import { GraphStore, PAGE } from './store.svelte';
 
 const id = (n: number) => n.toString(16).padStart(40, '0');
 /** A line of commits, the newest first: `n` stands on `n + 1`. */
@@ -140,5 +140,50 @@ describe('the stashes in the graph', () => {
       { ...stash(101, 1, 'no base'), base: null },
     ]);
     expect(store.commits.map((c) => c.subject)).toEqual(['commit 1', 'commit 2', 'commit 3']);
+  });
+});
+
+describe('a read of the graph', () => {
+  it('is done once the rows its answer counts are here, also those that come after it', async () => {
+    // As the webview has it: a chunk of 8 KB or more is fetched once it is told of it, after the
+    // answer. Each page's last chunk comes so here, with a new author.
+    const total = PAGE + 20;
+    const asked: number[] = [];
+    let channel: { onmessage: (chunk: GraphChunk) => void } = { onmessage: () => {} };
+    const api = {
+      gitGraph: async (_repo: string, _tips: string[], skip: number, limit: number) => {
+        asked.push(skip);
+        const to = channel;
+        const end = Math.min(total, skip + limit);
+        const rows = line(1 + skip, end - skip, total);
+        const last = rows.length - 5;
+        to.onmessage({ authors: [{ name: 'Sam', email: 's@x.invalid' }], rows: rows.slice(0, last) });
+        setTimeout(() =>
+          to.onmessage({
+            authors: [{ name: 'Kim', email: 'k@x.invalid' }],
+            rows: rows.slice(last).map((r) => ({ ...r, author: 1 })),
+          }),
+        );
+        return { status: 'ok' as const, data: { total: rows.length, more: end < total, ordered: true } };
+      },
+    } as unknown as GitApi;
+    const store = new GraphStore('repo', {
+      api,
+      channel: () => {
+        channel = { onmessage: () => {} };
+        return channel as never;
+      },
+    });
+    await store.follow([id(1)], id(1));
+    expect([store.commits.length, store.busy, store.more]).toEqual([PAGE, false, true]);
+    // Read on to a commit of the next page: it starts where the first one ended.
+    expect(await store.ensure(id(PAGE + 3))).toBe(PAGE + 2);
+    expect(asked).toEqual([0, PAGE]);
+    const ids = store.commits.map((c) => c.id);
+    expect([ids.length, new Set(ids).size, store.more]).toEqual([total, total, false]);
+    // Each row by its own read's author.
+    expect(
+      [PAGE - 6, PAGE - 1, PAGE, total - 6, total - 1].map((at) => store.commits[at]?.author.name),
+    ).toEqual(['Sam', 'Kim', 'Sam', 'Sam', 'Kim']);
   });
 });

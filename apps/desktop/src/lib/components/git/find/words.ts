@@ -93,9 +93,10 @@ export function namesWords(names: readonly string[]): string {
 
 const branch = (key: string) => key.replace(/^(?:local|remote) /u, '');
 
-/** The branches' chip: those in Solo, or all but the hidden ones. */
-export function branchWords(focus: Focus): string {
-  const names = namesWords(focus.names.map(branch));
+/** The branches' chip: those in Solo, or all but the hidden ones; `all`: every name, not "main +2". */
+export function branchWords(focus: Focus, all = false): string {
+  const shown = focus.names.map(branch);
+  const names = all ? shown.map(visibleText).join(', ') : namesWords(shown);
   return focus.mode === 'solo' ? names : t('git.find.allBut', { names });
 }
 

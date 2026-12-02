@@ -9,7 +9,6 @@
     MonoText,
     PieMeter,
     ProgressBar,
-    Skeleton,
     Tip,
   } from '$lib/components/ui';
   import { LONG } from './long';
@@ -121,7 +120,4 @@
   <div class="h-20 w-[240px] overflow-y-auto rounded-md border border-line text-label">
     <p class="px-2 py-0.5" data-measure="scroll-row-fits">All of it shows</p>
   </div>
-</Row>
-<Row name="skeleton">
-  <Skeleton lines={3} label="Loading the chat" class="max-w-[320px]" data-measure="skeleton" />
 </Row>

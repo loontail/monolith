@@ -64,7 +64,7 @@
     switchTo = true;
     picking = false;
     chosen = { oid: start, label: from };
-    if (!repo.refs) void repo.needRefs();
+    void repo.knownRefs();
   });
   /** The kind is read from the refs once they are there, unless the list chose it. */
   let fromNow = $derived<BranchStart>({

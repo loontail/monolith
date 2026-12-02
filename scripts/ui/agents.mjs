@@ -365,9 +365,11 @@ export const scenes = {
     if ((await page.locator(PANEL).count()) !== 1) fail("Esc closed the panel");
   }),
 
-  // An agent's Open on its step in the chat opens the panel on that agent's page.
+  // An agent's Open on its step in the chat (the running turn's work opened) opens the panel on
+  // that agent's page.
   "agents-started": mock("ref,open:working", async (page) => {
     await pause(page, 700);
+    await openWork(page);
     await page.locator("[data-step-agent]").last().click();
     await page.locator(`${PANEL} [data-agent-view]`).first().waitFor();
     await pause(page, 200);

@@ -201,17 +201,32 @@ export function openWorktree(projectId: ProjectId, ref: WorktreeRef): void {
 }
 
 /**
+ * The other worktree that has `branch` checked out, where it can be shown; none where its folder is
+ * gone or it cannot be opened.
+ */
+export function worktreeWith(repo: RepoState, branch: string): WorktreeRef | undefined {
+  return repo.refs?.worktrees.find((w) => w.branch === branch && !w.shown && !w.missing && w.repo !== null);
+}
+
+/**
+ * Checking out a local branch: one checked out in another worktree that can be shown goes to that
+ * worktree; any other is checked out here, and where git refuses (its worktree's folder is gone) the
+ * failure says why. Never nothing.
+ */
+export function checkOut(projectId: ProjectId, repo: RepoState, branch: string): void {
+  const elsewhere = worktreeWith(repo, branch);
+  if (elsewhere) openWorktree(projectId, elsewhere);
+  else repo.switchTo({ kind: 'local', name: branch });
+}
+
+/**
  * What a double click on a branch or a worktree does, among the refs and in the graph: a branch is
  * checked out (a remote one as the local branch that follows it), one checked out in another
  * worktree goes to that worktree, as a worktree does. HEAD's branch and the rest: nothing.
  */
 export function openRef(projectId: ProjectId, repo: RepoState, row: RefRow): void {
   if (row.kind === 'local') {
-    const b = row.branch;
-    if (b.current) return;
-    if (b.worktree === null) return repo.switchTo({ kind: 'local', name: b.name });
-    const elsewhere = repo.refs?.worktrees.find((w) => w.branch === b.name);
-    if (elsewhere) openWorktree(projectId, elsewhere);
+    if (!row.branch.current) checkOut(projectId, repo, row.branch.name);
   } else if (row.kind === 'remote')
     repo.switchTo({ kind: 'remote', remote: row.remote, name: row.branch.name });
   else if (row.kind === 'worktree') openWorktree(projectId, row.worktree);

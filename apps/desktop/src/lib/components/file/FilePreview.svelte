@@ -151,6 +151,6 @@
       </div>
     {/key}
   {:else if late}
-    <LoadingState scale="page" text={t('file.state.opening')} />
+    <LoadingState scale="page" />
   {/if}
 </div>

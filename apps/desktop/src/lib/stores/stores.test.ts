@@ -16,6 +16,7 @@ function appApi(projects: ProjectItem[] = []): AppApi {
         version: '0.1.0',
         debug: true,
         dataRoot: 'D:\\dh',
+        home: null,
         storage: 'memory',
         warnings: [{ code: 'settingsNotSaved', detail: null }],
         build: { target: 't', profile: 'debug', tauriVersion: '2', webviewVersion: null },

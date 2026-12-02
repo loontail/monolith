@@ -947,3 +947,89 @@ fn a_file_takes_a_commits_version_and_back() {
     done(f.op(&id, GitOp::Undo));
     assert_eq!((read(&f, "src/lib.rs"), read(&f, "new.txt")), ("second\n".into(), "new\n".into()));
 }
+
+/// A folder of several repositories, the nested one shown: a local branch far behind what it
+/// follows is checked out with changes and untracked files about, and the state and the names say
+/// so at once.
+#[test]
+fn a_nested_repository_switches_to_a_branch_behind_its_upstream() {
+    let Some(f) = fixture() else { return };
+    let folder = f.tmp.path().join("doctify");
+    let platform = folder.join("platform");
+    f.init(&platform);
+    f.init(&folder.join("athena-domain"));
+    let origin = f.tmp.path().join("origin.git");
+    f.git(f.tmp.path(), &["clone", "-q", "--bare", platform.to_str().unwrap(), origin.to_str().unwrap()]);
+    f.git(&platform, &["remote", "add", "origin", origin.to_str().unwrap()]);
+    f.git(&platform, &["switch", "-q", "-c", "development"]);
+    for i in 0..5 {
+        std::fs::write(platform.join("dev.txt"), format!("{i}\n")).unwrap();
+        f.commit(&platform, &format!("dev {i}"));
+    }
+    f.git(&platform, &["push", "-q", "origin", "development"]);
+    f.git(&platform, &["fetch", "-q", "origin"]);
+    f.git(&platform, &["branch", "-q", "--set-upstream-to=origin/development"]);
+    f.git(&platform, &["reset", "-q", "--hard", "HEAD~5"]);
+    f.git(&platform, &["switch", "-q", "main"]);
+    std::fs::write(platform.join("src").join("lib.rs"), "changed\n").unwrap();
+    std::fs::write(platform.join("notes.md"), "n\n").unwrap();
+
+    let list = f.list_at("doctify", &folder);
+    let id = named(&list, "platform").id;
+    f.detail(&id);
+    let before = read::refs(&f.rt, &f.view, &f.open(&id).unwrap()).unwrap();
+    let development = before.locals.iter().find(|b| b.name == "development").unwrap();
+    assert_eq!((development.behind, development.worktree.as_deref()), (Some(5), None));
+
+    let (d, _) = done(f.op(&id, GitOp::Switch { to: SwitchTarget::Local { name: "development".into() } }));
+    assert_eq!(d.brief.head.branch.as_deref(), Some("development"));
+    assert_eq!(d.brief.behind, 5);
+    assert_eq!(f.git(&platform, &["branch", "--show-current"]), "development");
+    let refs = read::refs(&f.rt, &f.view, &f.open(&id).unwrap()).unwrap();
+    let head = refs.tips.iter().find(|t| t.kind == crate::git::views::TipKind::Head).unwrap();
+    assert_eq!(head.name, "development");
+    assert!(refs.locals.iter().any(|b| b.name == "development" && b.current));
+    assert_eq!(std::fs::read_to_string(platform.join("notes.md")).unwrap(), "n\n");
+    assert_eq!(std::fs::read_to_string(platform.join("src").join("lib.rs")).unwrap(), "changed\n");
+}
+
+/// The project's folder is a repository on `development` too, and the nested one has its
+/// `development` checked out in a worktree whose folder was deleted: git refuses, the failure names
+/// that worktree (the view says its folder is gone, and offers to forget it), the project's own
+/// repository stays as it was, and once the worktree is forgotten the branch is checked out.
+#[test]
+fn a_branch_of_a_worktree_whose_folder_is_gone_is_refused_with_why_until_it_is_forgotten() {
+    let Some(f) = fixture() else { return };
+    let folder = f.tmp.path().join("doctify");
+    f.init(&folder);
+    f.git(&folder, &["switch", "-q", "-c", "development"]);
+    let platform = folder.join("platform");
+    f.init(&platform);
+    f.git(&platform, &["branch", "-q", "development"]);
+    let gone = f.tmp.path().join("gone");
+    f.git(&platform, &["worktree", "add", "-q", gone.to_str().unwrap(), "development"]);
+    std::fs::remove_dir_all(&gone).unwrap();
+
+    let list = f.list_at("doctify", &folder);
+    let (root, id) = (row(&list, RepoKind::Root), named(&list, "platform").id);
+    assert_eq!((root.head.as_deref(), named(&list, "platform").head.as_deref()), (Some("development"), Some("main")));
+    let refs = read::refs(&f.rt, &f.view, &f.open(&id).unwrap()).unwrap();
+    let development = refs.locals.iter().find(|b| b.name == "development").unwrap();
+    let held = refs.worktrees.iter().find(|w| w.branch.as_deref() == Some("development")).unwrap();
+    assert!(development.worktree.is_some());
+    assert_eq!((held.missing, held.repo.as_deref()), (true, None), "it cannot be opened");
+
+    let to = GitOp::Switch { to: SwitchTarget::Local { name: "development".into() } };
+    let refused = failed(f.op(&id, to.clone()));
+    assert_eq!(refused.code, "checkedOutElsewhere");
+    let named_path = refused.subject.unwrap().replace('\\', "/").to_lowercase();
+    assert_eq!(named_path, held.path.replace('\\', "/").to_lowercase());
+    assert!(refused.line.contains("development"), "{}", refused.line);
+    assert_eq!(f.git(&platform, &["branch", "--show-current"]), "main");
+    assert_eq!(f.git(&folder, &["branch", "--show-current"]), "development", "the project's own stays");
+
+    done(f.op(&id, GitOp::WorktreeForget { path: held.path.clone() }));
+    let (d, _) = done(f.op(&id, to));
+    assert_eq!(d.brief.head.branch.as_deref(), Some("development"));
+    assert_eq!(f.git(&platform, &["branch", "--show-current"]), "development");
+}

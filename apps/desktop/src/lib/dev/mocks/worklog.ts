@@ -1,7 +1,7 @@
 // DEV ONLY. The turn the pictures of a turn's work draw (flag `worklog`, with `ref`, in "Clamp
 // terminal resize"): a thought in words, two reads, an agent that checks the callers, another
 // thought, an edit, a test run with its output, a last thought and the answer with its reply's
-// tokens; its line says 1m 34s and 6,000 tokens. With `worklog-live` the test run still goes on;
+// tokens; its line says 1m 34s and 6k tokens. With `worklog-live` the test run still goes on;
 // with `worklog-failed` a first test run fails before the edit. Nothing here is real data; paths
 // use placeholders.
 

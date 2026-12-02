@@ -30,13 +30,6 @@ function matcher(text: string, cased: boolean, regex: boolean): ((hay: string) =
   }
 }
 
-/** Nothing to keep out: the core sends no ids then, only the counts. */
-export const keepsAll = (f: GraphFilter) =>
-  (f.text.trim() === '' || !(f.lookIn.messages || f.lookIn.hashes || f.lookIn.authors)) &&
-  f.authors.length === 0 &&
-  f.since == null &&
-  f.until == null;
-
 export type Filtered = { ids: string[]; end: FilterEnd } | { error: string };
 
 /** What `gitFilter` answers for commits that are newest first. */

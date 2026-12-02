@@ -8,13 +8,22 @@
   // ground. Lanes wider than the column move with the column's scroll (`--graph-x`). A faint row's mark
   // is drawn faint, and so are the lines it is told of: under Solo or Hide those from faint commits,
   // under Find every line of a faint row; the mark keeps a disc of the ground under it, so no line
-  // shows through.
+  // shows through. A commit with names has a thin line of its colour from the column's left edge to
+  // its node, under the lanes: the names' cell draws it on from their pill (GraphRefs).
   import { IdentityPicture, Tip } from '$lib/components/ui';
   import { Archive } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { gitProfiles } from '$lib/git-profiles';
   import type { Piece } from '$lib/git/graph/layout';
-  import { laneColor, lanesWidth, nodeX, ROW, rowStrokes, type GraphNode } from '$lib/git/graph/paths';
+  import {
+    LINK_Y,
+    laneColor,
+    lanesWidth,
+    nodeX,
+    ROW,
+    rowStrokes,
+    type GraphNode,
+  } from '$lib/git/graph/paths';
   import { identityColor, ringColor } from '$lib/identity';
 
   /** An author's mark with its 2 px ring of its line's colour, px. */
@@ -46,6 +55,8 @@
     faint?: boolean;
     /** The pieces drawn faint. */
     faintPieces?: ReadonlySet<Piece>;
+    /** Names stand at the commit: a line comes to its node from the names' column, under the lanes. */
+    named?: boolean;
   }
 
   let {
@@ -59,6 +70,7 @@
     selected = false,
     faint = false,
     faintPieces,
+    named = false,
   }: Props = $props();
 
   void gitProfiles.ensure();
@@ -95,6 +107,10 @@
       aria-hidden="true"
       data-git-lanes
     >
+      {#if named}
+        <!-- On the pixel row the names' part of it is on (GraphRefs). -->
+        <path class={['link', faint && 'faint']} d="M0 {LINK_Y}H{x}" style:stroke={color} data-git-ref-link />
+      {/if}
       {#each strokes as stroke, i (i)}
         <path
           class={faintPieces?.has(stroke.piece) ? 'faint' : undefined}
@@ -179,6 +195,10 @@
   }
   path.faint {
     opacity: 0.28;
+  }
+  /* The line from the names: thinner than a lane's, so it is not taken for one. */
+  path.link {
+    stroke-width: 1px;
   }
   .faint-node {
     opacity: 0.35;

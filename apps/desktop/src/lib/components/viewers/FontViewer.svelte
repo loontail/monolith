@@ -166,7 +166,7 @@
             {#if loaded === 'refused'}
               <ErrorState text={t('preview.font.refused')} />
             {:else if loaded === 'loading'}
-              <LoadingState text={t('preview.font.loading')} />
+              <LoadingState />
             {:else}
               <!-- The sample's words: a line under the title, quiet until it is typed in. -->
               <Input

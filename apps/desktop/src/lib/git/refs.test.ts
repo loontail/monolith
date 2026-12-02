@@ -184,20 +184,19 @@ describe('the pills of a commit', () => {
       REMOTES,
     );
     if (!main || !feature || !remoteOnly || !v1) throw new Error('four labels');
-    const tipOf = (label: typeof main, more: Partial<LocalRef> = {}) =>
-      refPill(label, [branch('main', { current: true, ...more }), branch('feature')]).tip;
+    const tipOf = (label: typeof main, more: Partial<LocalRef> = {}, remotes = REMOTES) =>
+      refPill(label, [branch('main', { current: true, ...more }), branch('feature')], remotes).tip;
     // A branch by its name alone, a tag, a branch at one with its remote's on the same pill: none.
     expect([tipOf(feature), tipOf(v1), tipOf(main)]).toEqual([undefined, undefined, undefined]);
     expect(tipOf(main, { upstream: 'origin/main', ahead: 0, behind: 0 })).toBeUndefined();
-    // Ahead or behind, or following another branch than the pill's cloud: said.
-    expect(tipOf(main, { upstream: 'origin/main', ahead: 2, behind: 0 })).toBe(
-      'main\n2 to push to origin/main',
-    );
+    // Ahead or behind, or following another branch than the pill's cloud: said, not the name again.
+    expect(tipOf(main, { upstream: 'origin/main', ahead: 2, behind: 0 })).toBe('2 to push to origin/main');
     expect(tipOf(main, { upstream: 'team/fork/main', ahead: 0, behind: 0 })).toBe(
-      'main\nIn sync with team/fork/main',
+      'In sync with team/fork/main',
     );
-    // A remote's branch alone: the remote's name is not on the pill.
+    // A remote's branch alone: which remote, where there are several; with one the cloud says it.
     expect(tipOf(remoteOnly)).toBe('origin/task/x');
+    expect(tipOf(remoteOnly, {}, ['origin'])).toBeUndefined();
   });
 
   it('keep a pill a few letters wide: beside it the chats give way first, the chip last', () => {

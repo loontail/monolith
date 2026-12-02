@@ -1,11 +1,10 @@
 // The transcript's rows: the conversation as turns, each the user's message, one line of the turn's
-// work ("Worked 1m 34s · 6,000 tokens", "Working 0:58 · 2,140 tokens") and its answer under it.
+// work ("Worked 1m 34s · 6k tokens", "Working 0:58 · 2.1k tokens") and its answer under it.
 // Opened, the line lists the work in order on a vertical line: each thought as its text with its
-// time and tokens, each call as a step that opens in place, the texts said between them. While the
-// turn runs its work is open and grows; when it ends it folds, unless the user opened it, or it
-// ended while the view was away from the end (it folds once the view is there again). What never
-// folds stands between lines of work: a long text, a record of what was asked, a line of what
-// happened, a divider. Opened work is rows of this list, so thousands of steps cost nothing.
+// time and tokens, each call as a step that opens in place, the texts said between them. The work
+// is folded until the user opens it, also while its turn runs, and stays as the user left it. What
+// never folds stands between lines of work: a long text, a record of what was asked, a line of
+// what happened, a divider. Opened work is rows of this list, so thousands of steps cost nothing.
 // Pure: what a row shows beyond this is its component's.
 
 import type { CardEntry } from '$lib/stores/cards.svelte';
@@ -75,15 +74,13 @@ export type DividerData =
 
 /** A line of a turn's work. */
 export interface WorkData {
-  /** The key its opening is kept under (`fold:<id>`: folded while its turn ran). */
+  /** The key its opening is kept under. */
   id: string;
   /** The keys of the items it stands for. */
   members: readonly string[];
   open: boolean;
   /** It has something to open. */
   opens: boolean;
-  /** Its turn runs, or ended while the view was away: it stays open unless the user folds it. */
-  auto: boolean;
   /** The turn's time and tokens, in its last line once it ended. */
   spent: Spent | null;
   /** The running turn's last line: what runs, and when the turn began, for its clock. */
@@ -97,8 +94,6 @@ export interface WorkData {
 export interface OnLine {
   /** Its line of work's `id`. */
   work: string;
-  /** That line is open by itself (its turn runs). */
-  auto: boolean;
   first: boolean;
   last: boolean;
 }
@@ -150,8 +145,6 @@ export interface TurnFacts {
   running: boolean;
   /** Keys of what the user opened. */
   open: { has(key: string): boolean };
-  /** The turn ended while the view was away from the end: it stays open for now. */
-  held?: (key: string) => boolean;
   card(requestId: string): CardEntry | undefined;
   /** An MCP server confirmed the page this card asked for. */
   confirmed(entry: CardEntry): boolean;
@@ -162,8 +155,6 @@ export interface TurnFacts {
 export const openKey = (key: string): string => `step:${key}`;
 /** The key a step's "Show all" is kept under. */
 export const shownKey = (key: string): string => `show:${key}`;
-/** The key a line of work folded by the user while its turn ran is kept under. */
-export const foldKey = (id: string): string => `fold:${id}`;
 
 /** The conversation as turns: a message of the user starts one, its end or the next message ends it. */
 export function splitTurns(items: readonly ChatItem[]): ViewTurn[] {
@@ -367,7 +358,6 @@ export function turnRows(turn: ViewTurn, f: TurnFacts): ViewRow[] {
   const reply = (item: TextItem) => lastOfReply.get(item.messageId) === item;
 
   const parts = partsOf(turn, f);
-  const auto = f.running || (f.held?.(turn.key) ?? false);
   const done = turn.end?.kind === 'turn' ? turn.end : null;
   const spent: Spent | null = done ? { durationMs: done.durationMs, usage: done.usage } : null;
   const says = spent !== null && (formatTook(spent.durationMs) !== '' || spent.usage.output > 0);
@@ -401,7 +391,7 @@ export function turnRows(turn: ViewTurn, f: TurnFacts): ViewRow[] {
 
   function work(members: readonly Member[], id: string, last: boolean): void {
     const opens = members.length > 0;
-    const open = opens && (auto ? !f.open.has(foldKey(id)) : f.open.has(id));
+    const open = opens && f.open.has(id);
     let failed = 0;
     let denied = 0;
     for (const m of members) {
@@ -418,7 +408,6 @@ export function turnRows(turn: ViewTurn, f: TurnFacts): ViewRow[] {
         members: members.map(keyOf),
         open,
         opens,
-        auto,
         spent: last && says ? spent : null,
         live: last && f.running ? { state: f.live(), since: startOf(turn) } : null,
         failed,
@@ -427,7 +416,7 @@ export function turnRows(turn: ViewTurn, f: TurnFacts): ViewRow[] {
     });
     if (!open) return;
     members.forEach((m, i) => {
-      const at: OnLine = { work: id, auto, first: i === 0, last: i === members.length - 1 };
+      const at: OnLine = { work: id, first: i === 0, last: i === members.length - 1 };
       const space: Space = i === 0 ? 'list' : 'joined';
       if (m.kind === 'thought') out.push({ kind: 'thought', key: m.item.key, space, item: m.item, at });
       else if (m.kind === 'note')
@@ -502,7 +491,6 @@ export function viewRows(input: ViewInput): ViewRow[] {
         members: [],
         open: false,
         opens: false,
-        auto: true,
         spent: null,
         live: { state: input.live(), since: null },
         failed: 0,

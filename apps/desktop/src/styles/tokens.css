@@ -253,6 +253,9 @@
   --surface: var(--ground);
   /* The ground of a field: `card`, in a popover `ground`. */
   --field: var(--card);
+  /* The words of a link (the `link` utility): the blue that tells, so that a link is known as one
+     without a line under it, in the text of a dialog, a card or a chat alike. */
+  --link: var(--info-text);
   --on-attention: #1c1303;
   --scrim: rgb(0 0 0 / 55%);
   /* Behind a picture shown over the app (MediaViewer): darker, so the picture is all that is seen. */

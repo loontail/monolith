@@ -190,13 +190,13 @@
         />
       </div>
     {:else if shown}
-      <!-- Apart from the band over it and from the actions under it. -->
+      <!-- Level with the header row beside it, right under the band; apart from the actions under it. -->
       <ProjectSwitch
         project={shown}
         id="side-project"
         others={othersOf(shown.id)}
         onpick={pick}
-        class="mx-2 mt-1 mb-2.5"
+        class="mx-2 mb-2.5"
       />
     {/if}
 

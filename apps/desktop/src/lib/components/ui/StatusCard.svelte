@@ -2,7 +2,8 @@
   // A card that floats in a corner of a view and says what runs there or how it ended: its mark (a
   // spinner while it runs), a line, quieter words with a figure at their end, a bar, small buttons
   // under the words, and a mark at its corner that closes it or stops what runs. Who shows it places
-  // it and decides how long it stays.
+  // it and decides how long it stays; among the notices it lies flat, without the shadow of what
+  // floats.
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import IconButton from './IconButton.svelte';
@@ -24,6 +25,7 @@
     onclose,
     closeLabel,
     closeOff = false,
+    flat = false,
     class: className,
     ...rest
   }: StatusCardProps = $props();
@@ -41,7 +43,8 @@
   aria-labelledby="{id}-title"
   aria-describedby={children ? `${id}-words` : undefined}
   class={cn(
-    'flex min-w-0 flex-col gap-2.5 rounded-lg border border-line-strong surface-card py-3 pr-2.5 pl-3.5 text-base shadow-pop',
+    'flex min-w-0 flex-col gap-2.5 rounded-lg border border-line-strong surface-card py-3 pr-2.5 pl-3.5 text-base',
+    !flat && 'shadow-pop',
     className,
   )}
   {...rest}

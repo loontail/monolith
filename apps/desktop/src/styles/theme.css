@@ -301,6 +301,30 @@
   background-image: linear-gradient(var(--pressed), var(--pressed));
 }
 
+/* A link: words that open something (a page, a setting, more of what is shown), in the
+   link's colour and the weight of the words around them. Nothing under them at rest; under the
+   pointer, and where the keys moved the focus to them (beside the ring), a line in their own
+   colour. One that cannot be used has the disabled words and no line. Under forced colours it is
+   in the system's colour of links, not of buttons: a system colour is kept as it is, so the
+   system still colours what is inside (a code span's ground would stay the theme's if it did
+   not, under the system's words). */
+@utility link {
+  color: var(--link);
+  text-decoration-line: none;
+  text-decoration-color: currentColor;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  &:hover:not(:disabled, [aria-disabled='true']) {
+    text-decoration-line: underline;
+  }
+  :root[data-keys] &:focus-visible {
+    text-decoration-line: underline;
+  }
+  @media (forced-colors: active) {
+    color: LinkText;
+  }
+}
+
 /* Focus inside a clipped container: card rows, menu rows, tabs, the tree. */
 @utility focus-inset {
   &:focus-visible {

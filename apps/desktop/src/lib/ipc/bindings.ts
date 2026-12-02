@@ -242,9 +242,11 @@ export const commands = {
 	 *  with (its own project and worktree, under the organization gate
 	 *  `continueNotAllowed`); the UI sends the summary on the same click, and the source gets its
 	 *  `handedOff` divider. `bypass`: the user turned Bypass permissions on for this new chat in
-	 *  Monolith's own dialog (hard constraint 7: per chat, never a default): the chat starts with its
-	 *  opt-in, in Bypass, where the policy read now for its folder allows it (`bypassUnavailable`
-	 *  otherwise); never for a hand-off. Bypass without it is refused.
+	 *  Monolith's own question (hard constraint 7: per chat, never a default): the chat starts with its
+	 *  opt-in, and so with the flag that lets it switch to and from Bypass at once, in the mode of
+	 *  `options` (Bypass, or another mode picked after the opt-in), where the policy read now for its
+	 *  folder allows it (`bypassUnavailable` otherwise); never for a hand-off. Bypass without it is
+	 *  refused.
 	 */
 	sessionStart: (projectId: ProjectId, profileId: ProfileId, options: ChatOptions_Deserialize, worktreeId: WorktreeId | null, handoffFrom: SessionId | null, bypass: boolean, onEvents: Channel<Event_Deserialize[]>, _options?: InvokeOptions) => typedError<SessionStarted_Serialize, CommandError_Serialize>(__TAURI_INVOKE("session_start", { projectId, profileId, options, worktreeId, handoffFrom, bypass, onEvents }, _options)),
 	/**
@@ -390,7 +392,7 @@ export const commands = {
 	 *  policy read now turns bypass off; a chat of a removed worktree is refused with
 	 *  `worktreeRemoved` like any option change. Nothing is written to the CLI for
 	 *  "on": a quiet process launched without the opt-in restarts on this click with its flag, one at
-	 *  work at the next message; "off" leaves Bypass for Manual on the same click, and a process
+	 *  work once its work is done; "off" leaves Bypass for Manual on the same click, and a process
 	 *  launched with the opt-in restarts at the next message.
 	 */
 	sessionSetBypassOptIn: (sessionId: SessionId, on: boolean, options?: InvokeOptions) => typedError<BypassResult, CommandError_Serialize>(__TAURI_INVOKE("session_set_bypass_opt_in", { sessionId, on }, options)),
@@ -1642,6 +1644,8 @@ export type AppInfo_Deserialize = {
 	debug: boolean,
 	/**  The data root (MONOLITH_HOME or the LocalAppData default). */
 	dataRoot: string,
+	/**  The user's home folder, which the UI writes as `~` at the start of a path under it. */
+	home?: string | null,
 	storage: StorageMode,
 	warnings: AppWarning_Deserialize[],
 	build: BuildInfo_Deserialize,
@@ -1657,6 +1661,8 @@ export type AppInfo_Serialize = {
 	debug: boolean,
 	/**  The data root (MONOLITH_HOME or the LocalAppData default). */
 	dataRoot: string,
+	/**  The user's home folder, which the UI writes as `~` at the start of a path under it. */
+	home: string | null,
 	storage: StorageMode,
 	warnings: AppWarning_Serialize[],
 	build: BuildInfo_Serialize,
@@ -2381,9 +2387,9 @@ export type BypassResult = {
 	/**  The chat's opt-in now. */
 	optIn: boolean,
 	/**
-	 *  A process runs that was launched with the other setting: it restarts at the next
-	 *  message sent while it is idle (approvals given in it will be asked again). Turning the
-	 *  opt-in on restarts a quiet one on the click instead: then this is false.
+	 *  A process runs that was launched with the other setting and a restart waits for it
+	 *  (approvals given in it will be asked again): turned on, once its work is done (a quiet one
+	 *  restarts on the click instead: then this is false); turned off, at the next message.
 	 */
 	restartAtNextMessage: boolean,
 	/**  The chat's permission mode now (turning the opt-in off leaves Bypass for Manual). */
@@ -8772,6 +8778,11 @@ export type RepoView_Deserialize = {
 	identity?: RepoIdentity_Deserialize | null,
 	/**  As last read in this run. */
 	brief?: RepoBrief_Deserialize | null,
+	/**
+	 *  What its HEAD names when the list is handed out (the branch, else a detached HEAD's commit,
+	 *  first digits), as its HEAD file says: no git runs for it.
+	 */
+	head?: string | null,
 	/**  It cannot be opened: no command takes its id. */
 	problem?: RepoProblem | null,
 };
@@ -8793,6 +8804,11 @@ export type RepoView_Serialize = {
 	identity: RepoIdentity_Serialize | null,
 	/**  As last read in this run. */
 	brief: RepoBrief_Serialize | null,
+	/**
+	 *  What its HEAD names when the list is handed out (the branch, else a detached HEAD's commit,
+	 *  first digits), as its HEAD file says: no git runs for it.
+	 */
+	head: string | null,
 	/**  It cannot be opened: no command takes its id. */
 	problem: RepoProblem | null,
 };

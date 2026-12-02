@@ -692,7 +692,7 @@ describe('the list’s words', () => {
   it('says the time first and the tokens as its note; the tokens alone without a time', () => {
     expect(agentValue({ tokens: 48_100 }, 48_000)).toEqual({ value: '0:48', note: '48k' });
     expect(agentValue({ tokens: null }, 48_000)).toEqual({ value: '0:48', note: undefined });
-    expect(agentValue({ tokens: 2_200_000 }, null)).toEqual({ value: '2.2M', note: undefined });
+    expect(agentValue({ tokens: 2_200_000 }, null)).toEqual({ value: '2.2m', note: undefined });
   });
 
   it('parts the verb of what it does from its target, which does not shimmer', () => {

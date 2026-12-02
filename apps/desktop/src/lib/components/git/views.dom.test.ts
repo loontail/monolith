@@ -6,6 +6,7 @@ import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { all, $, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import { git } from '$lib/git';
+import { forgetDiffs } from '$lib/git/diff/doc.svelte';
 import {
   gitBindings,
   useGitApi,
@@ -113,6 +114,8 @@ async function withApi(over: Partial<GitApi>): Promise<void> {
 
 beforeEach(() => {
   ops = [];
+  // Each test's diffs are its own.
+  forgetDiffs();
 });
 afterEach(async () => {
   await cleanup();
@@ -287,6 +290,8 @@ describe('a diff (2.4, 2.7)', () => {
 
   it('says what a diff is that has no lines', async () => {
     const said = async (diff: FileDiff) => {
+      // Another file each time, though the fake gives them one rev.
+      forgetDiffs();
       await withApi({ gitDiff: () => ok(diff) });
       show(DiffView, { repoId: REPO_ID, source: SOURCE });
       await settle();

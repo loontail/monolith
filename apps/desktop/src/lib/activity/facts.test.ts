@@ -14,7 +14,7 @@ import type { EventsHandler, Runtime } from '$lib/runtime/ports';
 import type { Result, SessionEvent } from '$lib/runtime/types';
 import type { BackgroundTask } from '$lib/stores/activity.svelte';
 import { SessionsStore, type LiveSession } from '$lib/stores/sessions.svelte';
-import { kTokens1 } from '$lib/usage/tokens';
+import { shortTokens } from '$lib/usage/tokens';
 import {
   agentsView,
   agentTime,
@@ -526,9 +526,9 @@ describe('the real agent (b3)', () => {
     expect(modelName(task().model)).toBe('Haiku 5.5');
     expect(task().prompt).toBe('Reply with only the word SUBDONE. Use no tools.');
     // Before its end: what its one response says (one token less, the placeholder's).
-    expect([count(), kTokens1(count())]).toEqual([20_599, '20.6k']);
+    expect([count(), shortTokens(count())]).toEqual([20_599, '21k']);
     send(rows.slice(at));
-    expect([count(), kTokens1(count())]).toEqual([20_600, '20.6k']);
+    expect([count(), shortTokens(count())]).toEqual([20_600, '21k']);
     expect(task()).toMatchObject({ status: 'completed', summary: 'SUBDONE', report: true, error: null });
     expect(session.timeline.tokens.total).toBe(39_391);
     // The command beside it has neither a model nor an answer.

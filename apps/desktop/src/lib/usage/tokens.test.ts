@@ -10,7 +10,7 @@ import { modelName } from '$lib/chat/models';
 import { ChatTimeline, SubagentItem } from '$lib/chat/timeline.svelte';
 import type { SessionEvent } from '$lib/runtime/types';
 import { ChatTokens, type Ended } from './chatTokens.svelte';
-import { agentResponse, agentTokens, contextOf, countOnce, kTokens, kTokens1, type Usage } from './tokens';
+import { agentResponse, agentTokens, contextOf, countOnce, kTokens, shortTokens, type Usage } from './tokens';
 import { fixtureJson } from '$lib/dev/fixtures';
 
 // The newest fixtures folder's ($lib/dev/fixtures).
@@ -69,41 +69,45 @@ describe('counting and writing tokens', () => {
     expect(contextOf(u)).toBe(21_492);
   });
 
-  it('writes a count in a list', () => {
-    expect([null, undefined, 0, -3, Number.NaN].map(kTokens)).toEqual(['', '', '', '', '']);
-    expect([1, 499, 500, 1499, 1500, 9_600, 48_100, 999_499].map(kTokens)).toEqual([
-      '<1k',
-      '<1k',
+  it('writes a count short: as it is under a thousand, one decimal under ten of a unit, none above', () => {
+    expect([null, undefined, -1, Number.NaN, Number.POSITIVE_INFINITY].map(shortTokens)).toEqual([
+      '',
+      '',
+      '',
+      '',
+      '',
+    ]);
+    expect([0, 1, 419, 999, 999.4].map(shortTokens)).toEqual(['0', '1', '419', '999', '999']);
+    expect([999.5, 1000, 1049, 1050, 3400, 3449, 9_949].map(shortTokens)).toEqual([
       '1k',
       '1k',
-      '2k',
+      '1k',
+      '1.1k',
+      '3.4k',
+      '3.4k',
+      '9.9k',
+    ]);
+    // Ten of a unit and more: no decimal.
+    expect([9_950, 10_400, 186_876, 215_699, 999_499].map(shortTokens)).toEqual([
       '10k',
-      '48k',
+      '10k',
+      '187k',
+      '216k',
       '999k',
     ]);
-    expect([999_500, 1_000_000, 1_240_000, 12_340_000].map(kTokens)).toEqual(['1M', '1M', '1.2M', '12.3M']);
+    expect([999_500, 1_000_000, 1_240_000, 9_949_999, 9_950_000, 12_340_000].map(shortTokens)).toEqual([
+      '1m',
+      '1m',
+      '1.2m',
+      '9.9m',
+      '10m',
+      '12m',
+    ]);
   });
 
-  it('writes a count in a detail', () => {
-    expect([null, undefined, -1].map(kTokens1)).toEqual(['', '', '']);
-    expect([0, 640, 999, 1000, 1049, 48_000, 48_040, 48_100, 125_000].map(kTokens1)).toEqual([
-      '0',
-      '640',
-      '999',
-      '1k',
-      '1k',
-      '48k',
-      '48k',
-      '48.1k',
-      '125k',
-    ]);
-    expect([999_949, 999_950, 1_000_000, 1_240_000, 1_245_000].map(kTokens1)).toEqual([
-      '999.9k',
-      '1M',
-      '1M',
-      '1.24M',
-      '1.25M',
-    ]);
+  it('writes a count in a list the same way, nothing for none', () => {
+    expect([null, undefined, 0, -3, Number.NaN].map(kTokens)).toEqual(['', '', '', '', '']);
+    expect([640, 3_400, 48_100, 1_240_000].map(kTokens)).toEqual(['640', '3.4k', '48k', '1.2m']);
   });
 });
 

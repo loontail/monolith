@@ -21,6 +21,12 @@ const RADIUS = 10;
 export const nodeX = (lane: number): number => FIRST + PITCH * lane;
 
 /**
+ * Where the line from a commit's names to its node runs, px down the row: 1 px thick, on the pixel
+ * row above the middle, sharp at any scale.
+ */
+export const LINK_Y = MID - 0.5;
+
+/**
  * The columns of a graph: the names, the lanes, the message, when. Too narrow, when goes first, then
  * the names narrow, the lanes last (they scroll in their column).
  */

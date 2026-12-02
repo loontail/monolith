@@ -10,6 +10,7 @@ import type { Value } from '$lib/ipc/client';
 import { notConnected } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
 import {
+  BYPASS_MODE,
   DEFAULT_OPTIONS,
   type ApplyOutcome,
   type ChatOptions,
@@ -220,6 +221,38 @@ describe('honest chips (ux-audit P1-4, BT-04)', () => {
     emit([ev('permissionModeChanged', { permissionMode: 'default' })]);
     expect(chipView(s).mode).toBe('default');
     expect(s.options.permissionMode).toBe('default');
+  });
+
+  it('a pick of Bypass whose restart waits shows at once, with its dot, over the mode that runs', async () => {
+    const { rt, emit } = runtime({}, { stored: { ...DEFAULT_OPTIONS, permissionMode: 'default' } });
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.open('s1');
+    const s = store.get('s1') as LiveSession;
+    emit([
+      ev(
+        'vendorSessionStarted',
+        { main: true, model: 'claude-opus-5-5', permissionMode: 'default', tools: [], mcpServers: [] },
+        { kind: { type: 'vendorSessionStarted' } },
+      ),
+    ]);
+    // Opted in while it works: the process has no flag yet and restarts once its work is done.
+    s.parts.bypass.known = true;
+    s.parts.bypass.optIn = true;
+    s.parts.bypass.restartPending = true;
+    s.options = { ...s.options, permissionMode: BYPASS_MODE };
+    const markup = show(ChatComposer, { session: s });
+    expect(markup).toMatch(/data-chip="mode"[^>]*data-mode-chip="bypass"/u);
+    expect(markup).toMatch(/aria-description="Applies after this answer"[^>]*data-chip="mode"/u);
+    // The restart: the new process runs in Bypass before its CLI says so.
+    emit([
+      ev(
+        'processStarted',
+        { permissionMode: BYPASS_MODE, bypass: { optIn: true, flag: true } },
+        { kind: { type: 'processStarted' } },
+      ),
+    ]);
+    expect(s.parts.bypass.restartPending).toBe(false);
+    expect(chipView(s).mode).toBe(BYPASS_MODE);
   });
 
   it('after an app restart the chips show the stored options at once', async () => {

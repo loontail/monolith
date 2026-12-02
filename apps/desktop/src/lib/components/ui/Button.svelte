@@ -44,7 +44,8 @@
          */
         crumb:
           'gap-[5px] pr-1.5 text-fg over:bg-hover down:veil-pressed aria-expanded:bg-hover [&>svg]:text-muted',
-        link: 'h-auto border-0 px-0 leading-normal font-normal text-fg underline-offset-3 over:underline',
+        /** Words that open something: the `link` look, flush with the text beside it. */
+        link: 'link h-auto rounded-xs border-0 px-0 leading-normal font-normal',
       },
       full: { true: 'w-full' },
       /** A pill that starts with a round mark (a chat's account): the mark sits 3 px from its edge. */

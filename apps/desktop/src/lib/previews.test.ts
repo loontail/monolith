@@ -102,6 +102,19 @@ describe('Markdown images', () => {
   });
 });
 
+describe('Markdown links', () => {
+  it('have the app’s look: the link’s colour, and nothing under them at rest', () => {
+    const html = render(Markdown, {
+      props: { text: 'See the [design notes](https://example.com/notes).' },
+    }).body;
+    const link = /<button[^>]*class="([^"]*)"[^>]*>(?:<!--[^>]*-->)*design notes/u.exec(html);
+    expect(link, html).not.toBeNull();
+    const classes = (link?.[1] ?? '').split(/\s+/u);
+    expect(classes).toContain('link');
+    expect(classes.filter((c) => /^(?:underline|decoration-)/u.test(c))).toEqual([]);
+  });
+});
+
 describe('the new code builds no HTML string and loads KaTeX lazily', () => {
   const sources = import.meta.glob(
     [

@@ -4,7 +4,7 @@
 import type { ContextReport } from '$lib/chat/events';
 import { CONTEXT_LOW, contextLeft } from '$lib/chat/usage';
 import type { UsageTotals } from '$lib/chat/timeline.svelte';
-import { kTokens, kTokens1, type Usage } from '$lib/usage/tokens';
+import { kTokens, shortTokens, type Usage } from '$lib/usage/tokens';
 import { share, type Translate } from './format';
 
 export interface ContextUse {
@@ -114,20 +114,20 @@ export function meterCard(
     share: lead,
     figure:
       window === null
-        ? share(use.used)
-        : t('composer.context.ofWindow', { used: share(use.used), window: share(window) }),
-    compacts: at === null ? null : t('composer.context.compactsAt', { at: share(at) }),
+        ? shortTokens(use.used)
+        : t('composer.context.ofWindow', { used: shortTokens(use.used), window: shortTokens(window) }),
+    compacts: at === null ? null : t('composer.context.compactsAt', { at: shortTokens(at) }),
     tokens:
       chat.total > 0
         ? [
             {
               name: t('composer.context.chat'),
-              value: t('composer.context.chatTokens', { total: kTokens1(chat.total) }),
+              value: t('composer.context.chatTokens', { total: shortTokens(chat.total) }),
             },
-            { name: t('composer.context.io'), value: `${kTokens1(u.input)} · ${kTokens1(u.output)}` },
+            { name: t('composer.context.io'), value: `${shortTokens(u.input)} · ${shortTokens(u.output)}` },
             {
               name: t('composer.context.cache'),
-              value: `${kTokens1(u.cacheRead)} · ${kTokens1(u.cacheWrite)}`,
+              value: `${shortTokens(u.cacheRead)} · ${shortTokens(u.cacheWrite)}`,
             },
           ]
         : [],

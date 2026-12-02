@@ -1,7 +1,7 @@
 <script lang="ts">
   // A stash: its message, where it was made, its files, and what can be
   // done with it.
-  import { Button, EmptyState, ErrorState, PanelBody, Skeleton, Tip } from '$lib/components/ui';
+  import { Button, EmptyState, ErrorState, PanelBody, Tip } from '$lib/components/ui';
   import { fullTime, longAge } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
   import { gitDialogs } from '$lib/git';
@@ -53,8 +53,6 @@
         text={t('git.details.failed', { reason: read.error.message })}
         actions={[{ label: t('git.tryAgain'), onclick: () => void repo.needCommit(oid) }]}
       />
-    {:else}
-      <Skeleton lines={3} label={t('git.details.reading')} />
     {/if}
     <div class="flex flex-wrap items-center gap-2">
       <Button size="sm" disabled={off} onclick={() => void repo.act({ op: 'stashPop', oid })}>
