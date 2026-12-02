@@ -12,15 +12,7 @@
   import { modelLabel } from '$lib/chat/models';
   import { revealKey, showHit } from '$lib/chat/reveal';
   import { TurnRows } from '$lib/chat/turnCache.svelte';
-  import {
-    openKey,
-    rowOf,
-    shownKey,
-    SPACE_PX,
-    splitTurns,
-    viewRows,
-    type ViewRow,
-  } from '$lib/chat/turns';
+  import { openKey, rowOf, shownKey, SPACE_PX, splitTurns, viewRows, type ViewRow } from '$lib/chat/turns';
   import type { TextItem } from '$lib/chat/timeline.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
