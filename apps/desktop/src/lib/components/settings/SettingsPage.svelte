@@ -1,6 +1,7 @@
 <script lang="ts">
   // A page of the Settings window: its title with its actions, and its groups. It scrolls on its own. Without a title it is the detail of a list (`MasterDetail`).
   import type { Snippet } from 'svelte';
+  import { CutText } from '$lib/components/ui';
   import { settings } from '$lib/stores';
   import { cn } from '$lib/utils';
   import MemoryNote from './MemoryNote.svelte';
@@ -35,7 +36,7 @@
         )}
         data-page-head
       >
-        {#if title}<h3 class="min-w-0 truncate text-page">{title}</h3>{/if}
+        {#if title}<h3 class="min-w-0 text-page"><CutText text={title} /></h3>{/if}
         {#if actions}
           <span class="min-w-0 flex-1"></span>
           {@render actions()}

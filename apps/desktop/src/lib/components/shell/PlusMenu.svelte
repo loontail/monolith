@@ -3,7 +3,7 @@
   // tab. Its steps are in `ui.plus`, so Ctrl+P and Ctrl+Shift+G open it where they lead. Git is the
   // project's in view, never another's: its repository at once, or a step with its repositories
   // where it has several; the projects are listed only while none is in view.
-  import { Button, PickList, Popover, Pressable, ProjectMark, Tip } from '$lib/components/ui';
+  import { Button, CutText, PickList, Popover, Pressable, ProjectMark, Tip } from '$lib/components/ui';
   import { Check, File, Git, Globe, Plus } from '$lib/components/ui/icons';
   import { git } from '$lib/git';
   import type { RepoView } from '$lib/git/api';
@@ -258,7 +258,7 @@
             aria-label={`${t('shell.plus.project')}: ${name}`}
             onclick={() => go('project')}
           >
-            <span class="truncate">{name}</span>
+            <CutText text={name} />
           </Button>
         {/snippet}
       </Popover.Head>

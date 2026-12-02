@@ -3,7 +3,7 @@
   // In Settings the steps stand in the account's own card; the console
   // is always here, where there is room for it.
   import { signOf } from '$lib/identity';
-  import { AccountAvatar, Button, CardList, Dialog } from '$lib/components/ui';
+  import { AccountAvatar, Button, CardList, CutText, Dialog } from '$lib/components/ui';
   import { accountLetter, planText } from '$lib/accounts/names';
   import { i18n } from '$lib/i18n/index.svelte';
   import { accounts, link } from '$lib/stores';
@@ -39,8 +39,8 @@
           size={34}
         />
         <span class="grid min-w-0">
-          <span class="truncate">{view.profile.label}</span>
-          <span class="truncate text-muted">{planText(view)}</span>
+          <CutText text={view.profile.label} />
+          <CutText text={planText(view)} class="text-muted" />
         </span>
       </div>
     {/if}

@@ -14,8 +14,8 @@
     BrowserProfileMark,
     CardList,
     ConfirmDialog,
+    CutText,
     EmptyState,
-    fullText,
     IconButton,
     LoadingState,
     MarkEdit,
@@ -315,7 +315,7 @@
     </MarkEdit>
     <span class="grid min-w-0 flex-1">
       <span class="flex min-w-0 items-baseline gap-2">
-        <span class="truncate" use:fullText>{profile.label}</span>
+        <CutText text={profile.label} tip />
         {#if i === 0 && !named}
           <!-- The first of the list opens where nothing else is chosen. -->
           <span class="shrink-0 text-muted" data-profile-first>{t('browser.profiles.first')}</span>

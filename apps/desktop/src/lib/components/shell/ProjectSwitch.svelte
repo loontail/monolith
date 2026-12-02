@@ -16,7 +16,7 @@
   import {
     ContextMenu,
     CountBadge,
-    fullText,
+    CutText,
     InlineInput,
     inlinePlace,
     Popover,
@@ -173,16 +173,16 @@
 {/snippet}
 {#snippet under()}
   {#if problem !== null}
-    <span id="{id}-problem" class="truncate text-caption text-error" role="alert" use:fullText>
-      {problem}
+    <span id="{id}-problem" class="grid min-w-0" role="alert">
+      <CutText text={problem} tip class="text-caption text-error" />
     </span>
   {:else if branch}
     <span class="flex min-w-0 items-center gap-[5px] text-caption text-faint" data-project-branch>
       <Branch size={12} class="shrink-0" />
-      <span class="truncate">{branch}</span>
+      <CutText text={branch} />
     </span>
   {:else}
-    <span class="truncate text-caption text-faint" data-project-folder>{folder}</span>
+    <CutText text={folder} at="start" class="text-caption text-faint" data-project-folder />
   {/if}
 {/snippet}
 {#snippet end()}
@@ -256,13 +256,12 @@
                           <span
                             {id}
                             class={cn(
-                              'switch-name truncate text-base font-semibold',
+                              'switch-name grid min-w-0 text-base font-semibold',
                               project.missing && 'text-faint',
                             )}
-                            use:fullText
                             data-project-name
                           >
-                            {name}
+                            <CutText text={name} tip />
                           </span>
                           {@render under()}
                         </span>

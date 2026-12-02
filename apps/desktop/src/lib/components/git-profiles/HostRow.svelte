@@ -8,6 +8,7 @@
   import {
     Button,
     CopyButton,
+    CutText,
     HostAccount,
     HostLogo,
     Input,
@@ -238,7 +239,7 @@
   >
     {#if methods.length > 1}
       <div class="flex min-h-[38px] items-center gap-3">
-        <span class="min-w-0 flex-1 truncate text-muted">{t('gitProfiles.host.signInWith')}</span>
+        <CutText text={t('gitProfiles.host.signInWith')} class="flex-1 text-muted" />
         <!-- Another way is another sign-in: the dialog makes it, the one before stays until then. -->
         <Select
           label={t('gitProfiles.host.signInWith')}
@@ -252,7 +253,7 @@
     {/if}
     {#if accounts}
       <div class="flex min-h-[38px] items-center gap-3">
-        <span class="min-w-0 flex-1 truncate text-muted">{t('gitProfiles.host.account')}</span>
+        <CutText text={t('gitProfiles.host.account')} class="flex-1 text-muted" />
         <Select
           label={t('gitProfiles.host.account')}
           value={host.username ?? null}
@@ -266,7 +267,7 @@
     {/if}
     <!-- Whatever way it signs in, commits pushed to it carry this address. -->
     <div class="flex min-h-[38px] items-center gap-3">
-      <span class="min-w-0 flex-1 truncate text-muted">{t('gitProfiles.host.commitEmail')}</span>
+      <CutText text={t('gitProfiles.host.commitEmail')} class="flex-1 text-muted" />
       {#if typing}
         <Input
           bind:ref={field}
@@ -296,7 +297,7 @@
     {#if typedProblem}<p class="pb-1 text-label text-error" role="alert">{typedProblem}</p>{/if}
     {#if ssh}
       <div class="flex min-h-[38px] items-center gap-3">
-        <span class="min-w-0 flex-1 truncate text-muted">{t('gitProfiles.host.key')}</span>
+        <CutText text={t('gitProfiles.host.key')} class="flex-1 text-muted" />
         <Select
           label={t('gitProfiles.host.key')}
           value={keyId ?? DEFAULT_KEY}

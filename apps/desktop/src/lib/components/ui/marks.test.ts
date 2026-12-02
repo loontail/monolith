@@ -461,7 +461,8 @@ describe('text and lines', () => {
   it('a path is cut from the left and keeps its own order', () => {
     const html = show(MonoText, { text: 'C:\\src\\\u202Egnp.exe', path: true });
     expect(html).toContain('[direction:rtl]');
-    expect(html).toMatch(/<bdi dir="ltr">[^<]*<\/bdi>/);
+    expect(html).toContain('data-cut-text');
+    expect(html).toMatch(/<bdi dir="ltr">(?:<!--[^>]*-->)*C:\\src\\\u202Egnp\.exe/u);
     expect(show(MonoText, { text: '3f9c2ab' })).not.toContain('direction');
   });
 

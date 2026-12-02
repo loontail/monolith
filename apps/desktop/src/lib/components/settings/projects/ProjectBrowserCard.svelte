@@ -4,7 +4,7 @@
   // knows Git profiles or AI accounts. The choice is the user's pick in this menu.
   import { signOf } from '$lib/identity';
   import { untrack } from 'svelte';
-  import { BrowserProfileMark, Button, CardList, Menu, SettingRow } from '$lib/components/ui';
+  import { BrowserProfileMark, Button, CardList, CutText, Menu, SettingRow } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectItem } from '$lib/ipc/client';
@@ -84,7 +84,7 @@
                     {...signOf(current)}
                     size={18}
                   />{/if}
-                <span class="truncate">{label}</span>
+                <CutText text={label} />
               </span>
             </Button>
           {/snippet}

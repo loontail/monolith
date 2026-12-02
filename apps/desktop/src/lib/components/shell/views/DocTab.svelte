@@ -1,7 +1,7 @@
 <script lang="ts">
   // A read-only document of a chat, by its name (`doc:<chat>:<name>`): its plan.
   // A name this build does not know says it is gone.
-  import { EmptyState } from '$lib/components/ui';
+  import { CutText, EmptyState } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { app } from '$lib/stores';
   import PlanDocument from '../../chat/plan/PlanDocument.svelte';
@@ -20,8 +20,8 @@
 {:else}
   <div class="flex h-full min-h-0 flex-col">
     <HeaderBar>
-      <span class="min-w-0 truncate font-semibold">{tabTitle(tab)}</span>
-      <span class="min-w-0 shrink-[999] truncate text-muted">{chatTitle(chat)}</span>
+      <CutText text={tabTitle(tab)} class="font-semibold" />
+      <CutText text={chatTitle(chat)} class="shrink-[999] text-muted" />
     </HeaderBar>
     <EmptyState scale="page" text={t('shell.tab.docGone')} />
   </div>
