@@ -32,7 +32,7 @@
             {#snippet children({ props })}
               <Pressable
                 {...props}
-                class="max-w-full truncate text-left underline decoration-muted underline-offset-3"
+                class="link max-w-full truncate rounded-xs text-left"
                 onclick={() => linkDialog.request(href)}
               >
                 <VisibleText text={link.title ?? link.name} />

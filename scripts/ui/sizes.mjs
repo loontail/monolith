@@ -223,7 +223,7 @@ export const ROW_SIZES = {
   'master-menu-add': { w: 246, h: 32, radius: 6, pad: '6px 8px' },
   tree: { h: 28, pad: '0px 8px' },
   header: { h: 46, pad: '0px 12px 0px 22px' },
-  tabs: { h: 41, pad: '0px 8px' },
+  tabs: { h: 41, pad: '0px 6px' },
   resize: { w: 6 },
   strip: { h: 48, pad: '8px 12px 8px 18px' },
   // Its words have room where it is narrow.

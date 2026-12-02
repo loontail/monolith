@@ -231,7 +231,7 @@
       {#each body.links as link, i (i)}
         <li class="flex min-w-0 items-baseline gap-2">
           <Pressable
-            class="min-w-0 truncate text-left underline decoration-muted underline-offset-3"
+            class="link min-w-0 truncate rounded-xs text-left"
             onclick={() => linkDialog.request(link.url)}
           >
             <VisibleText text={link.title} />

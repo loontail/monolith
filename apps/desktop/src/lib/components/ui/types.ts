@@ -1480,6 +1480,11 @@ export interface TabsProps<V extends string> extends Root {
   value?: V;
   label: string;
   items: readonly Choice<V>[];
+  /**
+   * What they stand over, so that the first tab's words start where its content does: a panel's
+   * (16 px in, as its bar's title), or a dialog's (20 px in, the row reaching the dialog's edges).
+   */
+  inset?: 'panel' | 'dialog';
   /** The id of what they switch. */
   controls?: string;
   onchange?: (value: V) => void;

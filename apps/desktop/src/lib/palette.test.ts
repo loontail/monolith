@@ -230,6 +230,32 @@ describe('contrast', () => {
     }
   });
 
+  it('a link reads on every ground, on a control and on the soft ground of a note it stands in', () => {
+    const named = /^var\(--([a-z0-9-]+)\)$/.exec(DERIVED.link ?? '')?.[1] as keyof Tokens | undefined;
+    expect(named, '--link names a token').toBeDefined();
+    for (const theme of DRAWN_THEMES) {
+      const t = TOKENS[theme];
+      const link = t[named as keyof Tokens];
+      expectReadable(link, grounds(t), 4.5, `--link (${theme})`);
+      expectReadable(link, controls(t), 4.5, `--link on a control (${theme})`);
+      const notes = {
+        attention: rgb(t['attention-soft']),
+        ok: rgb(t['ok-soft']),
+        error: rgb(t['error-soft']),
+        info: rgb(t['info-soft']),
+      };
+      expectReadable(link, notes, 4.5, `--link in a note (${theme})`);
+      // Told from the words around it by its colour alone: no line under it at rest.
+      const [l, a, b] = oklab(link);
+      for (const words of ['fg', 'fg-muted'] as const) {
+        const [l2, a2, b2] = oklab(t[words]);
+        expect(Math.hypot(l - l2, a - a2, b - b2) * 100, `--link beside ${words} (${theme})`).toBeGreaterThan(
+          8,
+        );
+      }
+    }
+  });
+
   it('code reads on every ground it has, selections and matches included', () => {
     for (const theme of DRAWN_THEMES) {
       const t = TOKENS[theme];

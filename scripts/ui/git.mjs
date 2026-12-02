@@ -1688,11 +1688,20 @@ export const scenes = {
     await menuOf(page, gone);
     same('Open file in its menu', await page.getByRole('menuitem', { name: 'Open file' }).count(), 0);
   }),
-  'git-dialog-add-remote': tab('git-local', async (page) => {
-    await page.locator('[data-ref-row="addRemote"]').click();
-    await page.locator('[data-remote-repo]').first().waitFor({ timeout: 5000 });
-    await pause(page, 400);
-  }),
+  // The first tab's words and the foot's link start where the content does, 20 px inside the
+  // dialog's 1 px edge; the row of tabs and its line reach the edges.
+  'git-dialog-add-remote': {
+    ...tab('git-local', async (page) => {
+      await page.locator('[data-ref-row="addRemote"]').click();
+      await page.locator('[data-remote-repo]').first().waitFor({ timeout: 5000 });
+      await pause(page, 400);
+    }),
+    sizes: {
+      'the row of tabs': { at: '[data-remote-tabs]', of: '[data-add-remote]', h: 41, x: 1, right: 1 },
+      'the first tab': { at: '[data-remote-tabs] > :first-child', of: '[data-add-remote]', h: 40, x: 11 },
+      'the foot’s link': { at: '[data-remote-options]', of: '[data-add-remote]', x: 21 },
+    },
+  },
   // Add a remote from the Remote group's menu: the parent of the fork origin is is suggested, and
   // stands chosen as upstream; sreed/atlas is origin already.
   'git-dialog-add-remote-pick': tab('', async (page) => {

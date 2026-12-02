@@ -1,5 +1,5 @@
 // A document's blocks in the page: a run of list items is one list, so a screen reader hears
-// a list and not items without one.
+// a list and not items without one; a link has the app's look, whatever its style says.
 
 import { afterEach, describe, expect, it } from 'vitest';
 import type { DocBlock, RootInfo } from '$lib/ipc/bindings';
@@ -40,5 +40,20 @@ describe('the lists of a document', () => {
       'list',
       'after',
     ]);
+  });
+});
+
+describe('the links of a document', () => {
+  it('have the app’s look: nothing under them at rest, though their style underlines them', () => {
+    const link = { ...run('the notes'), underline: true, href: 'https://example.com/notes' };
+    const plain = { ...run('underlined'), underline: true };
+    const blocks = [{ t: 'paragraph', align: 'start', runs: [link, plain] }];
+    show(DocBlocks, { blocks: blocks as DocBlock[], root, path: 'a.docx' });
+    const [a] = all('[data-document-link]');
+    expect(a?.textContent?.trim()).toBe('the notes');
+    expect(a?.classList.contains('link')).toBe(true);
+    expect(a?.classList.contains('underline')).toBe(false);
+    // Words the document underlines that are no link keep their line.
+    expect(all('span.underline').map(words)).toEqual(['underlined']);
   });
 });

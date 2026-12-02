@@ -48,22 +48,20 @@
 </script>
 
 {#snippet runs(list: readonly DocRun[])}
+  <!-- A link has the app's look: the line its style puts under it is the pointer's. -->
   {#each list as run, i (i)}
     {@const look = [
       'whitespace-pre-wrap',
       run.bold && 'font-semibold',
       run.italic && 'italic',
-      run.underline && 'underline',
+      run.underline && !run.href && 'underline',
       run.strike && 'line-through',
       run.mono && 'mono',
     ]}
     {#if run.href}
       {@const href = run.href}
       <Pressable
-        class={[
-          ...look,
-          'inline cursor-pointer text-left text-fg underline decoration-line-strong underline-offset-[3px] over:decoration-fg',
-        ]}
+        class={[...look, 'link inline cursor-pointer rounded-xs text-left']}
         data-tip={href}
         data-tip-side="top"
         data-document-link
