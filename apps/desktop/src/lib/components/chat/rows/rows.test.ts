@@ -120,7 +120,7 @@ describe('a turn’s line of work', () => {
 
   it('says what a finished turn took and wrote, one plain number of tokens, and opens', () => {
     const html = line(work({ spent }));
-    expect(textOf(html)).toBe('Worked 1m 34s · 6,000 tokens');
+    expect(textOf(html)).toBe('Worked 1m 34s · 6k tokens');
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain('data-work="done"');
     // Opened, it says so; with nothing to open it is no button.
@@ -130,14 +130,14 @@ describe('a turn’s line of work', () => {
 
   it('says in red what failed and what was denied', () => {
     const html = line(work({ spent, failed: 1, denied: 2 }));
-    expect(textOf(html)).toBe('Worked 1m 34s · 6,000 tokens · 1 failed · 2 denied');
+    expect(textOf(html)).toBe('Worked 1m 34s · 6k tokens · 1 failed · 2 denied');
     expect(html).toMatch(/text-error[^>]*data-work-failed/u);
   });
 
   it('while the turn runs: "Working", its clock and what the model wrote so far', () => {
     const live = (state: WorkData['live']) => work({ open: true, live: state });
     const html = line(live({ state: { kind: 'working' }, since: NOW - 58_000 }), 2140);
-    expect(textOf(html)).toBe('Working 0:58 · 2,140 tokens');
+    expect(textOf(html)).toBe('Working 0:58 · 2.1k tokens');
     expect(html).toContain('data-work="live"');
     // No tokens before the model wrote any; a turn the CLI went on with by itself has no clock.
     expect(textOf(line(live({ state: { kind: 'working' }, since: NOW - 3_000 })))).toBe('Working 0:03');
@@ -386,7 +386,7 @@ describe('a thought, a text and an answer', () => {
     item.text = 'Here it is';
     item.streaming = false;
     const html = render(AnswerMessage, { props: { item, tokens: 1104, onFork: noop } }).body;
-    expect(textOf(html)).toContain('1,104 tokens · 14:02');
+    expect(textOf(html)).toContain('1.1k tokens · 14:02');
     expect(html).toContain('data-message-actions="hover"');
     expect(html).not.toContain('data-message-copy');
     const last = render(AnswerMessage, { props: { item, tokens: 1104, last: true } }).body;
@@ -396,7 +396,7 @@ describe('a thought, a text and an answer', () => {
     const forks = render(AnswerMessage, { props: { item, tokens: 1104, last: true, onFork: noop } }).body;
     expect(forks).toContain('aria-label="Fork from here"');
     // What the turn took is its line's, not the answer's.
-    expect(textOf(last)).toBe('Here it is 1,104 tokens · 14:02');
+    expect(textOf(last)).toBe('Here it is 1.1k tokens · 14:02');
   });
 });
 

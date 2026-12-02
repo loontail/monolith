@@ -193,13 +193,13 @@ export const scenes = {
     await pause(page, 400);
     await scrollChat(page, 1);
   }),
-  // A turn's work as one line over its answer, "Worked 1m 34s · 6,000 tokens", every turn of the
+  // A turn's work as one line over its answer, "Worked 1m 34s · 6k tokens", every turn of the
   // chat folded.
   ...both('chat-worklog', 'ref,worklog,open:done', async (page) => {
     await pause(page, 900);
     await scrollChat(page, 1);
     const line = page.locator(`${LOG} [data-work-line]`).last();
-    same('the last turn’s line', await words(line), 'Worked 1m 34s · 6,000 tokens');
+    same('the last turn’s line', await words(line), 'Worked 1m 34s · 6k tokens');
     same('the last turn’s line is folded', await line.getAttribute('aria-expanded'), 'false');
   }),
   // Opened, the turn's work in order on its line: thoughts in words with their time and estimate,
@@ -259,7 +259,7 @@ export const scenes = {
     await pause(page, 900);
     await scrollChat(page, 1);
     const line = page.locator(`${LOG} [data-work-line]`).last();
-    same('the line', await words(line), 'Worked 1m 34s · 6,000 tokens · 1 failed');
+    same('the line', await words(line), 'Worked 1m 34s · 6k tokens · 1 failed');
   }),
   ...both('chat-worklog-failed-open', 'ref,worklog,worklog-failed,open:done', async (page) => {
     await pause(page, 900);

@@ -10,10 +10,11 @@
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import { ticking } from '$lib/agents/clock.svelte';
   import { formatSpan, formatTook } from '$lib/chat/format';
-  import { thoughtTokens, tokenCount } from '$lib/chat/messages';
+  import { thoughtTokens } from '$lib/chat/messages';
   import type { ThinkingItem } from '$lib/chat/timeline.svelte';
   import { verbKey } from '$lib/chat/tools';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { shortTokens } from '$lib/usage/tokens';
   import MessageFoot from './MessageFoot.svelte';
   import StepLine from './StepLine.svelte';
 
@@ -32,7 +33,7 @@
   const clock = ticking(() => item.streaming);
   let tokens = $derived(thoughtTokens(item));
   let meta = $derived.by(() => {
-    const said = tokens === null ? '' : t('work.tokensAbout', { tokens: tokenCount(tokens) });
+    const said = tokens === null ? '' : t('work.tokensAbout', { tokens: shortTokens(tokens) });
     const took = streaming
       ? formatSpan(clock.now - item.startedAt)
       : formatTook(item.endedAt === null ? null : item.endedAt - item.startedAt);

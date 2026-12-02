@@ -14,13 +14,13 @@
   import { bodyOf } from '$lib/chat/bodies';
   import { formatBytes } from '$lib/chat/composer';
   import { editPath } from '$lib/chat/edits';
-  import { tokenCount } from '$lib/chat/messages';
   import { modelName } from '$lib/chat/models';
   import { callView, type Step } from '$lib/chat/steps';
   import { baseName, hostOf, outputText, relativePath } from '$lib/chat/tools';
   import { i18n } from '$lib/i18n/index.svelte';
   import { safeHref } from '$lib/markdown';
   import { links as linkDialog } from '$lib/stores';
+  import { shortTokens } from '$lib/usage/tokens';
   import { cn } from '$lib/utils';
   import VisibleText from '../../cards/VisibleText.svelte';
   import { patchLines, proposedLines } from '../diffLines';
@@ -108,7 +108,7 @@
       agent.backgrounded ? t('work.inBackground') : '',
       agentDone?.model ? (modelName(agentDone.model) ?? agentDone.model) : '',
       tools ? t(tools === 1 ? 'work.tools.one' : 'work.tools', { count: tools }) : '',
-      agentDone?.tokens ? t('work.tokens', { tokens: tokenCount(agentDone.tokens) }) : '',
+      agentDone?.tokens ? t('work.tokens', { tokens: shortTokens(agentDone.tokens) }) : '',
     ]
       .filter(Boolean)
       .join(' · ');

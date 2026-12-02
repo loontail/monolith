@@ -1,5 +1,5 @@
 // The transcript's rows: the conversation as turns, each the user's message, one line of the turn's
-// work ("Worked 1m 34s · 6,000 tokens", "Working 0:58 · 2,140 tokens") and its answer under it.
+// work ("Worked 1m 34s · 6k tokens", "Working 0:58 · 2.1k tokens") and its answer under it.
 // Opened, the line lists the work in order on a vertical line: each thought as its text with its
 // time and tokens, each call as a step that opens in place, the texts said between them. The work
 // is folded until the user opens it, also while its turn runs, and stays as the user left it. What
