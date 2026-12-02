@@ -262,6 +262,36 @@ export const scenes = {
     same('no side bar', await page.locator('[data-side-bar]').count(), 0);
     same('the toggle in the title bar', await page.locator('header [data-side-toggle]').count(), 1);
   }),
+  // Folded or not, wide or narrow: the first thing of the header under the strip (a chat's title, a
+  // file's path, New chat's words) stands where the first tab's icon does.
+  'header-under-tabs': checked(
+    'header-under-tabs',
+    'ref,open:done,bare,tabs:file=atlas/crates/runtime/src/session.rs+chat',
+    async (page, { resize }) => {
+      await pause(page, 900);
+      const under = async (what) => {
+        await pause(page, 400);
+        const first = await page
+          .locator('[data-measure="header"]:visible')
+          .first()
+          .evaluate((el) => el.firstElementChild.getBoundingClientRect().x);
+        const icon = await box(page, '[data-tab-head] > :first-child');
+        same(`${what}: the header under the first tab`, Math.round(first), Math.round(icon.x));
+      };
+      same('no side bar', await page.locator('[data-side-bar]').count(), 0);
+      await under('a chat');
+      await page.locator('[data-tab-kind="file"]').click();
+      await under('a file');
+      await press(page, 'Control+KeyN');
+      await under('New chat');
+      await resize(900, 560);
+      await under('New chat, narrow');
+      await page.locator('[data-tab-kind="file"]').click();
+      await under('a file, narrow');
+      await page.locator('header [data-side-toggle]').click();
+      await under('with the side bar');
+    },
+  ),
   'side-marks': mock('sidebar-states,unseen:m3', (page) => pause(page, 500)),
   // The rhythm of the side bar: more room between its blocks and its groups than inside them (4 over
   // the switcher, 10 under it, 14 over the list, 12 over a group's name after another group, 6 over

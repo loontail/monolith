@@ -21,7 +21,11 @@
 
   let { file = false, panels = true, children, end }: Props = $props();
 
-  /** From the left edge to the first thing, px: the strip's 8 and its tab's 8 (TabStrip, Tab). */
+  /**
+   * From where the strip starts to the first thing, px: the strip's 8 and its tab's 8 (TabStrip, Tab).
+   * The strip starts at the left edge, or after the folded side bar's toggle (`--strip-start`, which
+   * AppShell sets from TitleBar).
+   */
   const INSET = 16;
 
   let buttons = $derived(panels && layout.panelShown === null && !layout.beside);
@@ -29,7 +33,13 @@
 
 <!-- At the right end the inset of the left; 8 px where an icon without a ground ends it (the panel
      buttons, a menu's ⋯), whose glyph stands about 8 px into its button. -->
-<Bar inset={file ? 'file' : 'chat'} ends style="padding-left: {INSET}px" data-measure="header" data-header>
+<Bar
+  inset={file ? 'file' : 'chat'}
+  ends
+  style="padding-left: calc(var(--strip-start, 0px) + {INSET}px)"
+  data-measure="header"
+  data-header
+>
   {@render children()}
   <!-- The room the header has to spare: what gives way first measures it. -->
   <span class="min-w-0 flex-1" data-header-room></span>

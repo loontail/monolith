@@ -45,6 +45,8 @@
   let contentWidth = $state(0);
   /** What the tab and the terminal share. */
   let mainHeight = $state(800);
+  /** Px from the column's left edge to the tab strip (TitleBar): the headers under it start there too. */
+  let stripStart = $state(0);
 
   onMount(() => {
     void start();
@@ -158,8 +160,8 @@
 <Tooltip.Provider>
   <div class="flex h-screen overflow-hidden surface-ground">
     <SideBar />
-    <div class="flex min-w-0 flex-1 flex-col">
-      <TitleBar />
+    <div class="flex min-w-0 flex-1 flex-col" style:--strip-start="{stripStart}px">
+      <TitleBar bind:start={stripStart} />
       <div
         class="content flex min-h-0 min-w-0 flex-1 flex-col"
         bind:clientWidth={contentWidth}
