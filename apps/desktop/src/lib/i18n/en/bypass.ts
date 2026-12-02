@@ -8,7 +8,7 @@ export const bypass = area(['bypass.'], {
   'bypass.off.worktreeRemoved': 'The worktree was removed',
   'bypass.off.policy': 'Set by your organization',
 
-  'bypass.planHint': 'Plans first; with Bypass on, edits go through',
+  'bypass.planHint': 'Plans first; edits still go through',
 
   'bypass.dialog.title': 'Bypass permissions in this chat?',
   'bypass.dialog.line': 'Commands and edits go through without asking.',
