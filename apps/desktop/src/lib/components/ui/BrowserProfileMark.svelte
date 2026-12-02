@@ -1,10 +1,10 @@
 <script lang="ts">
   // A browser profile: a place, as a project is, so the same rounded square (its corners 28 % of its
-  // side), filled as an AI account is, with the first letter of its name (or the one or two the user
-  // typed) or the sign the user chose for it, weighed by its size as the account's
-  // (`glyphWeight`); an emoji stands on a tint of the colour instead. An AI account is a circle and
-  // a Git profile a ring: who and where differ by shape; a browser profile and a project never stand
-  // in one list. Drawn, not text, as in `AccountAvatar`, with the same fill.
+  // side), the pastel tile of its colour an AI account has, with the first letter of its name (or the
+  // one or two the user typed), the sign or the emoji the user chose for it, the sign weighed by its
+  // size as the account's (`glyphWeight`). An AI account is a circle and a Git profile a ring: who
+  // and where differ by shape; a browser profile and a project never stand in one list. Drawn, not
+  // text, as in `AccountAvatar`, with the same tile.
   import { identityMark, initials } from '$lib/identity';
   import { cn } from '$lib/utils';
   import { markFace } from './mark';
@@ -25,7 +25,7 @@
 
   /** The emoji whose picture did not load. */
   let broken = $state<string | null>(null);
-  let fill = $derived(identityMark(color).fill);
+  let mark = $derived(identityMark(color));
   let face = $derived(
     markFace({
       glyph,
@@ -42,8 +42,7 @@
   {...named(alone ? label : undefined)}
   {...rest}
   class={cn(
-    'inline-grid shrink-0 place-items-center leading-none font-semibold select-none',
-    face.kind === 'emoji' ? 'identity-plate' : 'identity-fill',
+    'identity-tile inline-grid shrink-0 place-items-center leading-none font-semibold select-none',
     face.kind === 'letters' && 'before:content-[attr(data-letters)]',
     className,
   )}
@@ -53,9 +52,12 @@
   style:font-size="{face.fontSize}px"
   style:--glyph-line="{face.line}px"
   style:--glyph-nudge={face.nudge}
-  style:--fill-from={fill[0]}
-  style:--fill-mid={fill[1]}
-  style:--fill-to={fill[2]}
+  style:--tile-from-light={mark.tile.light.from}
+  style:--tile-to-light={mark.tile.light.to}
+  style:--tile-from-dark={mark.tile.dark.from}
+  style:--tile-to-dark={mark.tile.dark.to}
+  style:--tile-ink={mark.sign}
+  style:--tile-edge={mark.edge}
   data-identity
   data-letters={face.kind === 'letters' ? face.letters : undefined}
   data-glyph={face.kind === 'glyph' ? glyph : undefined}
