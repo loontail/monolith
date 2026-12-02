@@ -278,13 +278,8 @@ export const scenes = {
     }),
     sizes: {
       'the menu of repositories': { at: '[data-overlay="menu"]', w: 340, radius: 13, pad: '6px' },
-      'a row of one line': {
-        at: '[role="menuitemradio"]:not(:has(.text-label))',
-        w: 326,
-        h: 32,
-        radius: 6,
-      },
-      'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 50.1, radius: 6 },
+      // Each its name over its branch, or over what is wrong with it.
+      'a row': { at: '[role="menuitemradio"]', w: 326, h: 50.1, radius: 6 },
     },
   }),
   ...ref('git', { run: drafted('tab'), sizes: TAB }),
