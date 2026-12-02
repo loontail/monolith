@@ -517,10 +517,12 @@ impl BrowserState {
         }
     }
 
-    /// The main window was resized, minimized or restored.
+    /// The main window was resized, minimized or restored: what the engine keeps beside it (a page's
+    /// developer tools on Windows) follows its size.
     pub fn window_resized(&self, app: &AppHandle) {
         let minimized = app.get_webview_window(MAIN_LABEL).and_then(|w| w.is_minimized().ok()).unwrap_or(false);
         self.window_minimized(minimized);
+        self.window_moved();
     }
 
     fn window_minimized(&self, minimized: bool) {
