@@ -688,6 +688,62 @@ async function moreContrast(page, tools) {
   await openGallery(page, tools, '', { contrast: 'more' });
 }
 
+/**
+ * The cut texts of the gallery, in both themes: the ellipsis right against a word, inside the room;
+ * a path cut at its start keeps whole names after a separator ("…\session\lifecycle\resize.rs").
+ */
+async function cuts(page, tools) {
+  await openGallery(page, tools);
+  const problems = await page.evaluate(() => {
+    const out = [];
+    for (const half of document.querySelectorAll('[data-gallery] > [data-theme]')) {
+      const theme = half.dataset.theme;
+      for (const el of half.querySelectorAll('[data-cut-sample]')) {
+        const name = `${theme} ${el.dataset.cutSample}`;
+        const whole = el.textContent.trim();
+        const mark = el.querySelector('.mark');
+        // What shows: the words outside the hidden part, the ellipsis where its mark stands.
+        const shown = (node) =>
+          [...node.childNodes]
+            .map((child) =>
+              child === mark
+                ? '…'
+                : child.nodeType === Node.TEXT_NODE
+                  ? child.textContent
+                  : child.classList?.contains('hidden-part')
+                    ? ''
+                    : shown(child),
+            )
+            .join('')
+            .trim();
+        const text = shown(el);
+        if (el.dataset.cutSample === 'fits') {
+          if (mark || text !== whole) out.push(`${name}: cut, "${text}"`);
+          continue;
+        }
+        if (!mark) {
+          out.push(`${name}: not cut`);
+          continue;
+        }
+        if (/[\s\-–—_,;:·/\\]…$/u.test(text) || /^…[\s\-–—_,;:·]/u.test(text))
+          out.push(`${name}: "${text}" has a space or a separator against its ellipsis`);
+        const box = el.getBoundingClientRect();
+        const at = mark.getBoundingClientRect();
+        const start = el.dataset.cut === 'start';
+        if (start ? at.left < box.left - 0.5 : at.right > box.right + 0.5)
+          out.push(`${name}: its ellipsis stands outside its room`);
+        if (el.dataset.cutSample === 'path') {
+          const tail = text.slice(1);
+          if (!start || !tail.startsWith('\\') || !whole.endsWith(tail))
+            out.push(`${name}: "${text}" does not keep whole names after a separator`);
+        }
+      }
+    }
+    return out;
+  });
+  fail('the cut texts', problems);
+}
+
 const SCENES = {
   'design:gallery': gallery('', true),
   'design:gallery-small': gallery('text:small', false),
@@ -698,6 +754,7 @@ const SCENES = {
   'design:gallery-forced': forcedColours('dark'),
   'design:gallery-forced-light': forcedColours('light'),
   'design:gallery-contrast': moreContrast,
+  'design:cut': cuts,
   'design:select': openSelect('dark'),
   'design:select-light': openSelect('light'),
   'design:select-long': longSelects,
