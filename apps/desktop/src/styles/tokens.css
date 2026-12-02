@@ -55,6 +55,9 @@
   --primary: #2a71d6;
   --primary-hover: #1862c5;
   --on-primary: #ffffff;
+  /* The turning head of a spinner and of an avatar's ring of work: the accent as a line, seen on
+     every ground and control (3:1 and more), where the main button's blue is too dark. */
+  --spinner: #68a5ff;
 
   /* States: text, the fill of a dot or a bar, the inner edge a dot needs where the fill alone is
      under 3:1, and a soft ground that the text reads on. */
@@ -201,6 +204,7 @@
   --primary: #025dc9;
   --primary-hover: #0150af;
   --on-primary: #ffffff;
+  --spinner: #025dc9;
 
   --attention-text: #7a5103;
   --attention-fill: #c38406;

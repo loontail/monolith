@@ -61,6 +61,7 @@ export interface Tokens {
   readonly primary: string;
   readonly 'primary-hover': string;
   readonly 'on-primary': string;
+  readonly spinner: string;
   readonly 'attention-text': string;
   readonly 'attention-fill': string;
   readonly 'edge-attention': string;
@@ -136,6 +137,7 @@ export const TOKENS: Readonly<Record<Theme, Tokens>> = {
     primary: '#2a71d6',
     'primary-hover': '#1862c5',
     'on-primary': '#ffffff',
+    spinner: '#68a5ff',
     'attention-text': '#f2af48',
     'attention-fill': '#f2a618',
     'edge-attention': 'transparent',
@@ -209,6 +211,7 @@ export const TOKENS: Readonly<Record<Theme, Tokens>> = {
     primary: '#025dc9',
     'primary-hover': '#0150af',
     'on-primary': '#ffffff',
+    spinner: '#025dc9',
     'attention-text': '#7a5103',
     'attention-fill': '#c38406',
     'edge-attention': '#b77610',

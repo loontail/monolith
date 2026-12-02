@@ -316,6 +316,13 @@ describe('contrast', () => {
     }
   });
 
+  it('a spinner’s head is seen on every ground and control it turns on, 3:1 and more', () => {
+    for (const theme of DRAWN_THEMES) {
+      const t = TOKENS[theme];
+      expectReadable(t.spinner, { ...grounds(t), ...controls(t) }, 3, `spinner (${theme})`);
+    }
+  });
+
   it('marks are seen: their fill, or the inner edge a dot draws, has 3:1', () => {
     const sheet = readFileSync(new URL('../styles/theme.css', import.meta.url), 'utf8');
     for (const name of ['attention', 'ok'])
