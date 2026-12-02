@@ -505,7 +505,7 @@ export const scenes = {
   'live-bypass-off': async (page) => {
     await openLiveChat(page, false);
     await openModeMenu(page);
-    await page.locator('[data-bypass="off"]').click();
+    await page.getByRole('menuitemradio', { name: 'Turn off Bypass for this chat' }).click();
     await pause(page, 1500);
     await typeInComposer(page, 'perm: run the tool again');
     await pause(page, 5000);

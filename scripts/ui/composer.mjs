@@ -479,6 +479,17 @@ export const scenes = {
     const row = page.getByRole('menuitemradio', { name: /^Bypass/u });
     same('Bypass', await row.getAttribute('aria-checked'), 'true');
   }),
+  // Turned off from its menu's last row, without a question: the chat goes to Ask first.
+  'composer-bypass-off': checked('composer-bypass-off', 'worktree,bypass,open:mw1', async (page) => {
+    const off = () => page.getByRole('menuitemradio', { name: 'Turn off Bypass for this chat' });
+    await openModeMenu(page);
+    await off().click();
+    await pause(page, 900);
+    const plate = await page.locator('[data-chip="mode"]').getAttribute('aria-label');
+    same('the plate', plate, 'Permission mode: Ask first');
+    await openModeMenu(page);
+    same('the row once off', await off().count(), 0);
+  }),
 
   // The `/` and `@` lists: matches, none, Esc closes and nothing stops.
   'composer-slash': mock('demo,ext,open:m1', async (page) => {

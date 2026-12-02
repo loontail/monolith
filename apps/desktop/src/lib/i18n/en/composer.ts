@@ -79,6 +79,7 @@ export const composer = area(['composer.', 'model.', 'mode.', 'effort.'], {
   'mode.bypass': 'Bypass',
   'mode.bypass.hint': 'Never asks',
   'mode.bypass.setup': 'Never asks · confirm it first',
+  'mode.bypass.turnOff': 'Turn off Bypass for this chat',
   'mode.thisChat': 'This chat only',
   'mode.dontAsk': 'Don’t ask',
   'mode.off.policy': 'Set by your organization',
