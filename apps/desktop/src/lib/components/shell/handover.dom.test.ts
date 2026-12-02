@@ -156,7 +156,7 @@ describe('a chat switched by a key while its composer has the keys', { timeout: 
     }
   });
 
-  it('a double click makes the title the field itself: the caret at its end, nothing selected', async () => {
+  it('a double click makes the title the field itself, all of it selected', async () => {
     const renamed = vi.spyOn(sessions, 'rename').mockResolvedValue(true);
     ui.openChat('a', 'p1');
     show(Centre, {});
@@ -171,7 +171,7 @@ describe('a chat switched by a key while its composer has the keys', { timeout: 
     if (!field) throw new Error('no title field');
     expect(field.matches('[data-inline-input]')).toBe(true);
     expect(document.activeElement).toBe(field);
-    expect([field.value, field.selectionStart, field.selectionEnd]).toEqual([text, text.length, text.length]);
+    expect([field.value, field.selectionStart, field.selectionEnd]).toEqual([text, 0, text.length]);
     // A double click in the field selects in it; it starts nothing again.
     field.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     await settle();
