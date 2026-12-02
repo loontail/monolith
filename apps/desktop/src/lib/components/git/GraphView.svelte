@@ -256,11 +256,11 @@
     row < lead ? first : hidden ? hidden.cells[row - lead] : graph.cells[row - lead];
 
   // Until it is dragged, the Graph column is as wide as the lanes of the rows on screen when the
-  // checkout's first commits came, and stays so: scrolling never moves the message. Lanes wider than
-  // it scroll sideways in it.
+  // checkout's first commits were first seen, and stays so: scrolling never moves the message. Lanes
+  // wider than it scroll sideways in it.
   let fitted = $state.raw<{ repo: string; lanes: number } | null>(null);
   $effect(() => {
-    if (graph.commits.length === 0 || fitted?.repo === repo.id) return;
+    if (graph.commits.length === 0 || height <= 0 || fitted?.repo === repo.id) return;
     fitted = { repo: repo.id, lanes: untrack(() => lanesOf(shown.flatMap((row) => cellAt(row) ?? []))) };
   });
   $effect(() => {

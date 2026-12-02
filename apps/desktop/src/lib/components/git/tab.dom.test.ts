@@ -383,17 +383,25 @@ describe('the graph', () => {
     }
   });
 
-  it('keeps the Graph column as wide as it came while its rows are scrolled', async () => {
+  /** The graph of a history of fourteen branches merged at once, wider than its column. */
+  async function wide() {
     await installDevMocks('ref,git-lanes');
     await git.ensure(ATLAS);
     const view = git.project(ATLAS).repos.find((r) => r.name === 'atlas');
-    const wide = view ? git.repo(view.id) : undefined;
-    if (!wide) throw new Error('no atlas');
-    const stop = wide.look('tab');
+    const shown = view ? git.repo(view.id) : undefined;
+    if (!shown) throw new Error('no atlas');
+    const stop = shown.look('tab');
     onTestFinished(stop);
-    await wide.refresh();
-    show(GraphView, { projectId: ATLAS, repo: wide, visible: true });
+    await shown.refresh();
+    show(GraphView, { projectId: ATLAS, repo: shown, visible: true });
     await settle();
+  }
+
+  it('keeps the Graph column as wide as it came while its rows are scrolled', async () => {
+    // The rows of a box this high are on screen when the first commits are seen.
+    const high = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(640);
+    onTestFinished(() => high.mockRestore());
+    await wide();
     const width = () => /--col-graph:\s*(\d+)px/u.exec($('[data-git-graph]').style.cssText)?.[1];
     const came = width();
     // The lanes of the merge of fourteen branches, as wide as the column may be.
