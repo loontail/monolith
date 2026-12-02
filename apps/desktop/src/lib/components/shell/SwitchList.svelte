@@ -190,6 +190,7 @@
               <PickList.Add
                 value="add-project"
                 icon={FolderOpen}
+                lead={20}
                 label={t('shell.side.openFolder')}
                 disabled={projects.busy}
                 onselect={() => void add()}
@@ -197,12 +198,14 @@
               <PickList.Add
                 value="new-folder"
                 icon={FolderPlus}
+                lead={20}
                 label={t('shell.side.newFolder')}
                 onselect={() => make('folder')}
               />
               <PickList.Add
                 value="clone"
                 icon={GitFork}
+                lead={20}
                 label={t('shell.side.clone')}
                 onselect={() => make('clone')}
               />

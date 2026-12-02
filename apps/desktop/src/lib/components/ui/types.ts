@@ -1069,6 +1069,11 @@ export interface PickAddProps {
   why?: string;
   /** What it makes, where a plus does not say it (rows that make one thing in different ways). */
   icon?: IconComponent;
+  /**
+   * The rows above it lead with marks this wide (a project's square): its icon stands in the middle
+   * of as much room, so its words start where theirs do.
+   */
+  lead?: 20;
   onselect: () => void;
 }
 

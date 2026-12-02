@@ -19,6 +19,7 @@
     disabled = false,
     why,
     icon: Icon = Plus,
+    lead,
     onselect,
   }: PickAddProps = $props();
 
@@ -64,7 +65,11 @@
         : 'group-hover:bg-hover group-aria-selected:bg-selected',
     )}
   >
-    <Icon size={16} class="shrink-0" />
+    {#if lead}
+      <span class="grid w-5 shrink-0 place-items-center"><Icon size={16} /></span>
+    {:else}
+      <Icon size={16} class="shrink-0" />
+    {/if}
     <CutText text={label} tip />
   </span>
 </div>

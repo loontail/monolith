@@ -12,7 +12,7 @@
     variants: {
       density: {
         panel: { root: 'gap-[7px]', head: 'min-h-[26px] gap-2 pl-0.5' },
-        page: { root: 'gap-[7px]', head: 'min-h-[30px] gap-[9px] pl-0.5' },
+        page: { root: 'gap-[7px]', head: 'min-h-[30px] gap-[9px]' },
         settings: { root: 'gap-2', head: 'min-h-5 gap-2' },
       },
       tone: { strong: { name: 'font-semibold' }, plain: { name: 'font-normal' } },
