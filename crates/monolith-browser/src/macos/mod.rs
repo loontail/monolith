@@ -78,11 +78,10 @@ use crate::prompts::{Answer, DownloadInfo, Prompt, PromptId};
 
 use self::delegate::TabDelegate;
 use self::scheme::LocalScheme;
-use self::views::{PageView, PaneView};
+use self::views::{PageBox, PageView, PaneView};
 
-/// What WebKit gives. The developer tools open from the page's own menu ("Inspect Element");
-/// WebKit has no call that opens them, so the pane offers none. There is no SmartScreen, and
-/// WebKit's own downloads are the system's.
+/// What WebKit gives. The developer tools are WebKit's inspector of the page, docked in the pane
+/// ([`views`]). There is no SmartScreen, and WebKit's own downloads are the system's.
 pub const CAPABILITIES: EngineCapabilities = EngineCapabilities {
     tabs: true,
     identities: true,
@@ -94,7 +93,7 @@ pub const CAPABILITIES: EngineCapabilities = EngineCapabilities {
     prompts: true,
     downloads: true,
     local_web: true,
-    dev_tools: false,
+    dev_tools: true,
     smart_screen: false,
     runtime_services: false,
     find: true,
@@ -249,6 +248,8 @@ struct Slot {
 struct Tab {
     info: TabInfo,
     view: Retained<PageView>,
+    /// The view the page is in, with its inspector when it is docked: what shows and hides.
+    page_box: Retained<PageBox>,
     delegate: Retained<TabDelegate>,
     /// A local page's request handler, kept as long as its page.
     _scheme: Option<Retained<LocalScheme>>,
@@ -323,6 +324,8 @@ pub struct WebKitEngine {
 
 impl WebKitEngine {
     pub fn new(config: EngineConfig) -> WebKitEngine {
+        // Before any inspector reads where it goes.
+        views::dock_inspectors_right();
         WebKitEngine {
             shared: Arc::new(Shared {
                 config,
@@ -607,8 +610,9 @@ fn adopt(
     delegate::arm(&view, &delegate);
     views::configure_page(&view);
     set_scheme_of(&view, *lock(&shared.scheme));
+    let page_box = PageBox::new(mtm, &view);
     if let Some(pane) = &pane {
-        views::add_page(pane, &view);
+        views::add_box(pane, &page_box);
     }
     let info = TabInfo {
         id,
@@ -633,6 +637,7 @@ fn adopt(
             Tab {
                 info: info.clone(),
                 view,
+                page_box,
                 delegate,
                 _scheme: scheme,
                 local,
@@ -706,11 +711,14 @@ fn close_tab(shared: &Arc<Shared>, mtm: MainThreadMarker, id: TabId, reason: Clo
         return;
     };
     delegate::disarm(&tab.view, &tab.delegate);
+    // Its inspector goes with it, docked or in a window of its own.
+    views::close_inspector(&tab.view);
     // SAFETY: plain calls on the main thread.
     unsafe {
         tab.view.stopLoading();
         tab.view.removeFromSuperview();
     }
+    tab.page_box.removeFromSuperview();
     let identity = tab.info.identity.clone();
     if tab.local.is_some() {
         let store = ui(|u| u.rule_store.clone());
@@ -1077,11 +1085,12 @@ impl BrowserEngine for WebKitEngine {
         self.run(move |_, _| ask::download_path(download))
     }
 
-    /// WebKit has no call that opens its inspector; "Inspect Element" in the page's menu does.
+    /// WebKit's inspector of the page, docked in the pane on the page's right where it fits
+    /// ([`views`]). A WebKit without the call says so.
     fn open_dev_tools(&self, tab: TabId) -> EngineResult<()> {
         self.run(move |_, _| {
-            view_of(tab)?;
-            Err(EngineError::Unsupported)
+            let view = view_of(tab)?;
+            views::show_inspector(&view)
         })
     }
 

@@ -59,7 +59,7 @@ pub struct EngineCapabilities {
     pub downloads: bool,
     /// A local page may load from named web sites.
     pub local_web: bool,
-    /// The page's developer tools in a window of their own.
+    /// The page's own developer tools: beside the main window (WebView2), docked in the pane (WebKit).
     pub dev_tools: bool,
     /// SmartScreen can be turned on.
     pub smart_screen: bool,

@@ -48,7 +48,8 @@ windows = { workspace = true, features = [
 [target.'cfg(target_os = "macos")'.dependencies]
 # Own WKWebViews in the main window: the pages and their delegates (WebKit), the pane's views,
 # keys, menus and pictures (AppKit), the holes' mask (Core Animation, Core Graphics), the main
-# queue every call runs on (dispatch2), the TCP listeners (libc's libproc).
+# queue every call runs on (dispatch2), the TCP listeners (libc's libproc), the side the pages'
+# inspector docks on (Foundation's user defaults).
 objc2.workspace = true
 block2.workspace = true
 dispatch2 = { workspace = true, features = ["std", "block2", "objc2"] }
@@ -82,6 +83,7 @@ objc2-foundation = { workspace = true, features = [
     "NSURLRequest",
     "NSURLResponse",
     "NSUUID",
+    "NSUserDefaults",
     "NSValue",
 ] }
 objc2-app-kit = { workspace = true, features = [

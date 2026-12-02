@@ -85,7 +85,7 @@ pub async fn browser_suspend(
     blocking(move || browser.require()?.suspend(tab, suspended).map_err(engine_error)).await
 }
 
-/// Opens the developer tools of the page on screen, in a window of their own.
+/// Opens the developer tools of the page on screen: the page's own, never the app's webview's.
 #[tauri::command]
 #[specta::specta]
 pub async fn browser_dev_tools(browser: State<'_, Arc<BrowserState>>, tab: TabId) -> Result<(), CommandError> {
