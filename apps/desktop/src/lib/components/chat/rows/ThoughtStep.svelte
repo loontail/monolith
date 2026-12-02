@@ -1,11 +1,11 @@
 <script lang="ts">
   // A thought on the line of opened work: its text set as an answer's is, quieter, with the sign of a
   // thought beside its first line; under it how long it took and the CLI's estimate of its tokens
-  // ("6s · ≈41 tokens"), both growing while it streams, then Copy. Without words (summaries off, or
-  // redacted) it is one quiet row that says so, with the same facts at its right. An agent's thought
-  // (its page in the Agents panel) comes whole and untimed: it says when it came, from the agent's
-  // start, and an estimate of its words instead.
-  import { Spinner } from '$lib/components/ui';
+  // ("6s · ≈41 tokens"), both growing while it streams, then Copy. Its sign stays while it streams
+  // (the turn's line has the spinner, the text its pulse at its end). Without words (summaries off,
+  // or redacted) it is one quiet row that says so, with the same facts at its right. An agent's
+  // thought (its page in the Agents panel) comes whole and untimed: it says when it came, from the
+  // agent's start, and an estimate of its words instead.
   import { Brain } from '$lib/components/ui/icons';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import { ticking } from '$lib/agents/clock.svelte';
@@ -46,10 +46,6 @@
   });
 </script>
 
-{#snippet sign()}
-  {#if streaming}<Spinner />{:else}<Brain size={16} />{/if}
-{/snippet}
-
 <StepLine {first} {last}>
   {#if item.readable}
     <div
@@ -58,7 +54,7 @@
       data-thought={streaming ? 'live' : 'done'}
     >
       <span class="mt-0.5 grid size-4 shrink-0 place-items-center text-faint" data-step-sign>
-        {@render sign()}
+        <Brain size={16} />
       </span>
       <div class="min-w-0 flex-1">
         <!-- Alt+Up and Alt+Down reach it as they reach a message. -->
@@ -79,7 +75,9 @@
       class="flex min-h-[30px] min-w-0 items-center gap-2.5 text-row whitespace-nowrap"
       data-thought={streaming ? 'live' : 'done'}
     >
-      <span class="grid size-4 shrink-0 place-items-center text-faint" data-step-sign>{@render sign()}</span>
+      <span class="grid size-4 shrink-0 place-items-center text-faint" data-step-sign>
+        <Brain size={16} />
+      </span>
       <span class={['shrink-0 text-faint', streaming && 'shimmer']}>{t(verbKey('think', streaming))}</span>
       {#if !streaming}<span class="min-w-0 truncate text-faint">{t('work.thoughtHidden')}</span>{/if}
       <span class="min-w-1.5 flex-1"></span>

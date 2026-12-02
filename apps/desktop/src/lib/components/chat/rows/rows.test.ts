@@ -367,6 +367,18 @@ describe('a thought, a text and an answer', () => {
     );
   });
 
+  it('a thought that streams keeps its own sign: the turn’s line has the spinner', () => {
+    for (const text of ['Two callers', '']) {
+      const item = thought(text, 41);
+      item.streaming = true;
+      item.endedAt = null;
+      const html = render(ThoughtStep, { props: { item, ...on } }).body;
+      expect(html).toContain('data-thought="live"');
+      expect(html).toMatch(/data-step-sign[^>]*>\s*(<!--[^>]*-->)*<svg[^>]*lucide-brain/u);
+      expect(html).not.toContain('spinner');
+    }
+  });
+
   it('an agent’s thought says an estimate of its words and when it came, from the agent’s start', () => {
     const item = thought('Two callers.', null);
     const html = render(ThoughtStep, { props: { item, ...on, agentStart: NOW - 23_000 } }).body;
