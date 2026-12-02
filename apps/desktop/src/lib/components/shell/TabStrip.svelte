@@ -341,7 +341,8 @@
               bind:this={list}
               role="none"
               class={cn(
-                'flex min-w-0 items-stretch gap-0.5 overflow-hidden',
+                // The width of the document on screen, unless `fit` narrows it.
+                'flex min-w-0 items-stretch gap-0.5 overflow-hidden [--tab-fit:200px]',
                 beyond.left && 'mask-l-from-[calc(100%-24px)]',
                 beyond.right && 'mask-r-from-[calc(100%-24px)]',
               )}

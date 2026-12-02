@@ -83,7 +83,7 @@
         // row of documents, so a narrow window still shows a good part of the chat's title.
         head ? 'shrink-[0.25]' : active ? 'shrink-0' : 'shrink',
         // Where even it does not fit, it takes the room there is (TabStrip).
-        active && !head ? 'max-w-[var(--tab-fit,200px)]' : 'max-w-[200px]',
+        active && !head ? 'max-w-(--tab-fit)' : 'max-w-[200px]',
         // The close mark ends 5 px before the tab's edge; without one the name ends 11 px before it.
         // Its square stands 5 px into the tab's 8: 3 round (TabClose).
         closable ? 'pr-[5px]' : 'pr-[11px]',

@@ -353,7 +353,7 @@ describe('too many tabs', () => {
     // The room less the fade on its left, where the Git tab is: whole, its end at the room's end.
     expect(fitted()).toBe('108px');
     expect(scrolled).toBe(86 + 108 - 132);
-    expect(tab(A).className).toContain('max-w-[var(--tab-fit,200px)]');
+    expect(tab(A).className).toContain('max-w-(--tab-fit)');
     // The Git tab's mark is all of it that would show: it is not there to be pressed.
     expect([hidden('git:p1'), hidden(A)]).toEqual([true, false]);
     // "+1": the file on screen is in view.
