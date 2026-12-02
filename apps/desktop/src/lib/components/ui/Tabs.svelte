@@ -43,8 +43,9 @@
   const look = (item: Choice<V>) =>
     cn(
       'relative flex h-10 items-center px-2.5 whitespace-nowrap',
-      'after:absolute after:inset-x-2.5 after:-bottom-px after:h-0.5 after:rounded-full',
-      item.value === value ? 'text-fg after:bg-fg' : 'text-muted over:text-fg',
+      // A border, not a ground: forced colours keep it.
+      'after:absolute after:inset-x-2.5 after:-bottom-px after:rounded-full',
+      item.value === value ? 'text-fg after:border-b-2 after:border-fg' : 'text-muted over:text-fg',
     );
 </script>
 
