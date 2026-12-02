@@ -78,8 +78,6 @@
   let making = $state(false);
   let now = $state(Date.now());
 
-  void gitProfiles.ensure();
-
   /** A profile has an integration that can list what it reaches. */
   const lists = () =>
     gitProfiles.profiles.some((p) => p.hosts.some((h) => h.method !== 'sshKey' && h.api !== 'gitOnly'));
@@ -92,6 +90,8 @@
     untrack(() => model?.close());
     model = null;
     if (!open) return;
+    // Read once the dialog is wanted (start reads them too), not while it waits closed.
+    void gitProfiles.ensure();
     const beside = app.project(projects.making?.near ?? '') ?? app.projects[0];
     near = beside?.id ?? null;
     tab = untrack(lists) ? 'list' : 'address';

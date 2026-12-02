@@ -182,6 +182,22 @@ describe('GitProfilesStore', () => {
     expect(port.list).toHaveBeenCalledTimes(2);
   });
 
+  it('forgets what a port that was replaced said: nothing is known until the new one answers', async () => {
+    const one = fake({ list: vi.fn(() => no<GitProfilesView>('noCore')) });
+    let port = one.port;
+    const store = new GitProfilesStore(() => port, shell());
+    await store.ensure();
+    expect([store.loaded, store.failed?.code]).toEqual([true, 'noCore']);
+    let answer: (result: Result<GitProfilesView>) => void = () => {};
+    const two = fake({ list: vi.fn(() => new Promise<Result<GitProfilesView>>((done) => (answer = done))) });
+    port = two.port;
+    const read = store.ensure();
+    expect([store.loaded, store.failed]).toEqual([false, null]);
+    answer({ status: 'error', error: { kind: 'refused', code: 'databaseUnavailable', message: 'no' } });
+    await read;
+    expect([store.loaded, store.failed?.code]).toEqual([true, 'databaseUnavailable']);
+  });
+
   it('finds whose an address is', async () => {
     const { port } = fake();
     const store = new GitProfilesStore(() => port, shell());
