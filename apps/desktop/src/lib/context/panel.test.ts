@@ -345,8 +345,8 @@ describe('the home (review 4-1 item 1)', () => {
     expect(text).toMatch(
       new RegExp(
         '^42k of 200k used Compact now compacts here ' +
-          'Conversation 22.1k Built-in tools 12k Built-in instructions 3.1k ' +
-          'CLAUDE.md Instruction file · project 1.5k reviewer Agent · project 0.4k$',
+          'Conversation 22k Built-in tools 12k Built-in instructions 3.1k ' +
+          'CLAUDE.md Instruction file · project 1.5k reviewer Agent · project 400$',
         'u',
       ),
     );

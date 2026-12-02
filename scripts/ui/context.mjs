@@ -368,12 +368,12 @@ export const scenes = {
       throw new Error('two Compact buttons on the home');
   }),
   'ctx-home-low-light': mock('demo,usage-near,theme:light,open:m1,panel:context', (page) => pause(page, 1200)),
-  // A window of 1M: it compacts near the bar's end, the tick as high as the bar and its name ending
+  // A window of 1m: it compacts near the bar's end, the tick as high as the bar and its name ending
   // at it.
   'ctx-home-million': {
     ...mock('demo,usage-million,open:m1,panel:context', async (page) => {
       await pause(page, 1200);
-      await page.locator('[data-panel="context"] [data-space-used]').getByText('of 1M used').waitFor();
+      await page.locator('[data-panel="context"] [data-space-used]').getByText('of 1m used').waitFor();
     }),
     sizes: USAGE,
   },

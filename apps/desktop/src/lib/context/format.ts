@@ -1,6 +1,7 @@
 // How the Context panel writes times, durations and token counts.
 
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
+import { shortTokens } from '$lib/usage/tokens';
 
 export type Translate = (key: MessageKey, params?: Params) => string;
 
@@ -37,12 +38,9 @@ export function hookTime(ms: number): string {
   return ms < 1000 ? `${Math.max(0, Math.round(ms))} ms` : seconds(ms);
 }
 
-/** Tokens in the context: `0`, `0.4k`, `3.1k`, `12k`, `22.1k`, `125k`, `1.2M`. */
+/** Tokens in the context, as the chat writes a count (`shortTokens`): `0`, `400`, `3.1k`, `22k`, `1.2m`. */
 export function share(n: number): string {
-  if (!Number.isFinite(n) || n <= 0) return '0';
-  if (n < 1000) return `${Math.max(1, Math.round(n / 100)) / 10}k`;
-  const tenths = Math.round(n / 100);
-  return tenths < 10_000 ? `${tenths / 10}k` : `${Math.round(n / 10_000) / 100}M`;
+  return Number.isFinite(n) && n > 0 ? shortTokens(n) : '0';
 }
 
 /** The last part of a path, with either separator. */

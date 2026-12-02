@@ -98,13 +98,15 @@ describe('numbers (2.0)', () => {
     expect(seconds(64_000)).toBe('1 m 4 s');
     expect(hookTime(41)).toBe('41 ms');
     expect(hookTime(1_800)).toBe('1.8 s');
-    expect([0, 400, 3_100, 12_000, 22_100, 125_000].map(share)).toEqual([
+    // As the chat writes a count of tokens (shortTokens).
+    expect([0, 400, 3_100, 12_000, 22_100, 125_000, 1_240_000].map(share)).toEqual([
       '0',
-      '0.4k',
+      '400',
       '3.1k',
       '12k',
-      '22.1k',
+      '22k',
       '125k',
+      '1.2m',
     ]);
   });
 });
@@ -421,14 +423,14 @@ describe('skills, instructions, agents and plugins (2.1)', () => {
     expect(skillDetail(byName('release-notes'), t).map((x) => [x.key, x.value])).toEqual([
       ['State', 'Loaded'],
       ['File', 'C:\\src\\atlas\\.claude\\skills\\release-notes\\SKILL.md'],
-      ['In context', '0.1k'],
+      ['In context', '120'],
     ]);
     // A built-in skill has no file; one whose file the CLI did not name says nothing of it.
     expect(byName('simplify').builtIn).toBe(true);
     expect(skillDetail(byName('simplify'), t).map((x) => [x.key, x.value])).toEqual([
       ['State', 'Available'],
       ['File', 'None, built into Claude Code'],
-      ['In context', '0.1k'],
+      ['In context', '60'],
     ]);
     expect(skillDetail(byName('pdf'), t).map((x) => x.key)).toEqual(['State', 'In context']);
     expect(skillDetail(byName('zeta'), t)[0]?.value).toBe('Off in this chat');
@@ -449,8 +451,8 @@ describe('skills, instructions, agents and plugins (2.1)', () => {
     );
     expect(files?.map((f) => [f.name, f.source, f.title])).toEqual([
       ['CLAUDE.md', 'C:\\src\\atlas', 'C:\\src\\atlas\\CLAUDE.md, 1.8k tokens'],
-      ['rules/rust.md', '.claude', 'C:\\src\\atlas\\.claude\\rules\\rust.md, 0.4k tokens'],
-      ['CLAUDE.md', 'your account', 'C:\\Users\\<user>\\.claude\\CLAUDE.md, 0.2k tokens'],
+      ['rules/rust.md', '.claude', 'C:\\src\\atlas\\.claude\\rules\\rust.md, 400 tokens'],
+      ['CLAUDE.md', 'your account', 'C:\\Users\\<user>\\.claude\\CLAUDE.md, 220 tokens'],
     ]);
   });
 
