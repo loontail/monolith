@@ -80,7 +80,7 @@
     browser.newTab();
   }
 
-  /** A kept tab; an HTML file is a page, offline. */
+  /** A kept tab; an HTML file opens as its source, its header opens the page. */
   function open(target: TabTarget, line: number | null, background: boolean): void {
     if (!background) ui.closePlus();
     openFile(target, null, { line, background });

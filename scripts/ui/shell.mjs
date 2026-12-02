@@ -1088,13 +1088,13 @@ export const scenes = {
     await press(page, 'Enter');
     await pause(page, 700);
     same('a file at its line', (await activeTab(page)).split('|')[1], 'crates/runtime/src/session.rs');
-    // An HTML file is a page.
+    // An HTML file opens as its source, as every file does; its header opens the page.
     await press(page, 'Control+KeyP');
     await page.keyboard.type('report');
     await pause(page, 600);
     await press(page, 'Enter');
     await pause(page, 700);
-    same('an HTML file', (await activeTab(page)).split(':')[0], 'browser');
+    same('an HTML file', (await activeTab(page)).split(':')[0], 'file');
   }),
   // Git on the first press, with nothing of it read, and again after Git could not read it.
   'git-first-press': checked('git-first-press', 'ref,open:done,git-unreadable', async (page) => {
