@@ -86,6 +86,7 @@ describe("a chat's plates while a pick is on its way", { timeout: 20_000 }, () =
     expect(plate('mode').getAttribute('aria-disabled')).toBe('true');
     expect(plate('mode').getAttribute('aria-description')).toBe(t('composer.why.wait'));
     expect(plate('model').getAttribute('aria-disabled')).toBe('true');
+    expect(plate('model').hasAttribute('disabled')).toBe(false);
     await press('Enter');
     expect(rows()).toEqual([]);
     // The answer: the plate is a plate again, the focus still on it.

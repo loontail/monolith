@@ -9,12 +9,12 @@
   // switch now with that model's levels; one without them closes it. While a pick of the chat is on
   // its way the plate, the other models, the effort and Ultracode wait, faded, and say so; the plate
   // keeps the focus the closing menu gives it, and opens nothing until the pick is over. Only the
-  // models scroll: what is under them stays in view. The plate writes no level for Default: "Opus
-  // 5.5" alone is the model's own level. It says the level the CLI applies; a pick it caps says so in its
-  // tooltip ("High, capped"). The catalog is the CLI's (`initialize.models`), never a fixed list;
-  // opened before any chat of the account named it, the menu asks for it (`onload`) and loads. A
-  // pick on its way shows a spinner; a refused one leaves the plate on what runs. A pick that applies
-  // with the next message leaves a dot.
+  // models scroll: what is under them stays in view. The plate writes no level for Default:
+  // "Opus 5.5" alone is the model's own level. It says the level the CLI applies; a pick it caps
+  // says so in its tooltip ("High, capped"). The catalog is the CLI's (`initialize.models`), never a
+  // fixed list; opened before any chat of the account named it, the menu asks for it (`onload`) and
+  // loads. A pick on its way shows a spinner; a refused one leaves the plate on what runs. A pick
+  // that applies with the next message leaves a dot.
   //
   // Ultracode is no level: the levels leave it as it is. It needs a model that takes Extra high and
   // the Workflow tool; what the running CLI says about its model decides once it said it. The plate

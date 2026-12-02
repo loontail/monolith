@@ -273,6 +273,23 @@ describe('the model plate', () => {
     expect(all('[role="menu"]')).not.toEqual([]);
   });
 
+  it('gives the focus back to the waiting plate when Esc closes the menu a pick left open', async () => {
+    const { calls, props } = mount();
+    calls.model.mockImplementation(() => void (props.waiting = true));
+    const plate = one('[data-chip="model"]');
+    plate.focus();
+    await press('Enter');
+    await press('ArrowDown');
+    await press('Enter');
+    expect(calls.model).toHaveBeenCalledWith('haiku');
+    // The model has levels: the menu stays open while its pick goes.
+    expect(all('[role="menu"]')).not.toEqual([]);
+    await press('Escape');
+    expect(all('[role="menu"]')).toEqual([]);
+    expect(document.activeElement).toBe(plate);
+    expect(plate.getAttribute('aria-description')).toBe(t('composer.why.wait'));
+  });
+
   it('closes on a model pick that asks first, and on one where it has no effort', async () => {
     const { calls } = mount();
     calls.model.mockReturnValue(true);
