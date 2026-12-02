@@ -198,7 +198,7 @@
     for (let row = start + by; row >= lead && row < total; row += by) {
       const commit = commitAt(row);
       if (commit && !commit.stash && !dimmed?.rows.has(commit.id)) {
-        go(row);
+        go(row, true);
         return;
       }
     }
@@ -209,7 +209,7 @@
     const row = await graph.ensure(next);
     await tick();
     const target = row >= 0 ? rowOf(next) : -1;
-    if (target >= 0) go(target);
+    if (target >= 0) go(target, true);
   }
   $effect(() => {
     const own = (by: 1 | -1) => void (lit ? stepFind(by) : step(by));
@@ -238,7 +238,7 @@
     for (let row = (onRow ? at : lead - 1) + by; row >= lead && row < total; row += by) {
       const commit = commitAt(row);
       if (commit && !commit.stash && !focused.rows.has(commit.id)) {
-        go(row);
+        go(row, true);
         return;
       }
     }
@@ -441,7 +441,8 @@
     if (row) openRef(projectId, repo, row);
   }
 
-  function go(row: number) {
+  /** To a row and selects it; `middle`: one out of view comes to the middle (Find's steps). */
+  function go(row: number, middle = false) {
     if (total === 0) return;
     const asked = Math.max(0, Math.min(total - 1, row));
     // A run of hidden commits is no row to stand on: the keys go past it, the way they went.
@@ -454,7 +455,7 @@
     const next = past(asked, by) ?? past(asked, -by);
     if (next === null) return;
     select(next);
-    see(next);
+    see(next, middle);
   }
 
   /** Shift+arrow: the commits from where the selection began to the next one that way. */
