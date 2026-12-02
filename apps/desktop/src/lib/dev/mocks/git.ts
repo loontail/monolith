@@ -47,12 +47,15 @@ import { fakeGitApi, ok, refused } from '$lib/git/fake';
 import { filesOf } from '$lib/git/picks';
 import type { ProjectRepo } from '$lib/git-profiles/contract';
 import { blameParts, MockFiles } from './gitFiles';
-import { filterCommits, keepsAll } from './gitFind';
+import { keepsAll } from '$lib/git/find';
+import { filterCommits } from './gitFind';
 import { ATLAS, BILLING } from './reference';
 import { wait, type MockArea } from './registry';
 import type { MockWorld } from './world';
 import { GIT_HUNKS, repositoryProject } from './worktrees';
 
+/** The size of a chunk's JSON from which the webview fetches it, after it is told of it (Tauri's). */
+const LARGE_CHUNK = 8192;
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -2097,7 +2100,13 @@ class MockGit {
           days,
         );
         if ('error' in found) return refused('invalid', found.error);
-        if (found.ids.length > 0 && !keepsAll(filter)) channel.onmessage({ ids: found.ids });
+        if (found.ids.length > 0 && !keepsAll(filter)) {
+          const chunk = { ids: found.ids };
+          // As the webview has it: a chunk of 8 KB or more is fetched once it is told of it, after
+          // the answer.
+          if (JSON.stringify(chunk).length < LARGE_CHUNK) channel.onmessage(chunk);
+          else setTimeout(() => channel.onmessage(chunk), 40);
+        }
         return ok(found.end);
       },
       gitCommitView: async (id, commit) => {

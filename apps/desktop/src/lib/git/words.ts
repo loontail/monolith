@@ -35,19 +35,20 @@ export function syncText({ ahead, behind, upstream: name }: Sync): string {
 /**
  * A pill of the names at a commit, as the graph draws it: its kind, its name without a remote's, a
  * check at HEAD's branch, where the branch is (here, on its remote, in another worktree), and in its
- * tooltip the whole names and how a local branch stands with its upstream (`locals`). A tooltip that
- * would only say what the pill shows is left out: a branch or a tag by its name alone, a local branch
- * at one with the remote's branch whose cloud is on the same pill.
+ * tooltip only what the pill does not show: how a local branch stands with its upstream (`locals`)
+ * unless it is at one with the remote's branch whose cloud is on the same pill, and which remote a
+ * remote's branch is on where there are several (`remotes`; with one, the cloud says it). The whole
+ * name of a pill that is cut shows where the pointer is (GraphRefs).
  */
 export function refPill(
   label: RefLabel,
   locals: readonly LocalRef[],
+  remotes: readonly string[] = [],
 ): Pick<RefPillProps, 'kind' | 'name' | 'current' | 'detached' | 'places' | 'tip'> {
   const sync = syncOf(label, locals);
   const branch = label.kind === 'branch';
-  const name = visibleText(pillNameOf(label));
-  const names = fullNamesOf(label).map(visibleText);
-  const lines = branch && label.local ? [names[0] ?? ''] : names;
+  const lines: string[] = [];
+  if (branch && !label.local && remotes.length > 1) lines.push(...fullNamesOf(label).map(visibleText));
   // One pill is one commit: its own remote's branch is where the local one is.
   const twin =
     sync !== null &&
@@ -55,11 +56,10 @@ export function refPill(
     sync.behind === 0 &&
     label.remotes.some((remote) => `${remote}/${label.name}` === sync.upstream);
   if (sync && !twin) lines.push(syncText(sync));
-  const said = lines.filter(Boolean);
-  const tip = said.length === 1 && said[0] === name ? '' : said.join('\n');
+  const tip = lines.filter(Boolean).join('\n');
   return {
     kind: pillKindOf(label),
-    name,
+    name: visibleText(pillNameOf(label)),
     current: label.current && branch,
     detached: label.kind === 'head',
     ...(branch
