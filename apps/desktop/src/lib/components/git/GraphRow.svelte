@@ -205,8 +205,9 @@
 </div>
 
 <style>
-  /* Its ground: the surface, Find's band, chosen a step off either; under the pointer a veil. At
-     its left edge the band's edge, or a chosen row's bar of its line's colour. */
+  /* Its ground: the surface, Find's band, chosen a step off either; under the pointer a veil, on
+     the band a lighter one, so that a hovered row there is not taken for the chosen one. At its
+     left edge the band's soft edge, or a chosen row's bar of its line's colour. */
   .row {
     --row-ground: var(--surface);
     --row-veil: transparent;
@@ -229,7 +230,7 @@
     inset-block: 0;
     left: 0;
     width: 2px;
-    background-color: var(--info-fill);
+    background-color: var(--find-band-edge);
     pointer-events: none;
   }
   .row.picked::before {
@@ -239,6 +240,9 @@
   .row:not(.picked):hover {
     --row-veil: var(--hover);
     background-image: linear-gradient(var(--row-veil), var(--row-veil));
+  }
+  .row.band:not(.picked):hover {
+    --row-veil: var(--find-band-hover);
   }
   /* An outlined pill and the count of the others keep their edge on a ground off the surface. */
   :is(.band, .picked)

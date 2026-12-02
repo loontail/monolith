@@ -88,9 +88,13 @@ function grounds(t: Tokens): Record<string, Rgb> {
   return out;
 }
 
+/** A translucent token, `rgb(r g b / n%)`, with `share` of its alpha (`color-mix` with transparent). */
+const veil = (token: string, share: number): string =>
+  token.replace(/\/ ([0-9.]+)%\)$/, (_, alpha: string) => `/ ${Number(alpha) * share}%)`);
+
 /**
  * The rows of the Git tab's graph on its ground (side): at rest, hovered and chosen, and the same on
- * Find's band.
+ * Find's band (hovered under half the veil).
  */
 function graphRows(
   t: Tokens,
@@ -103,8 +107,8 @@ function graphRows(
     sideHover: over(t.hover, side),
     selected: mix(side, fg, 0.05),
     band,
-    bandHover: over(t.hover, band),
-    bandSelected: mix(band, fg, 0.05),
+    bandHover: over(veil(t.hover, 0.5), band),
+    bandSelected: mix(band, fg, 0.06),
   };
 }
 
@@ -347,7 +351,9 @@ describe('contrast', () => {
   it("the graph's rows: a chosen one keeps its pills, Find's band is seen and its words read", () => {
     // The sheet mixes what the arithmetic here does.
     expect(DERIVED['graph-selected']).toBe('color-mix(in srgb, var(--fg) 5%, var(--side))');
-    expect(DERIVED['find-band-selected']).toBe('color-mix(in srgb, var(--fg) 5%, var(--find-band))');
+    expect(DERIVED['find-band-selected']).toBe('color-mix(in srgb, var(--fg) 6%, var(--find-band))');
+    expect(DERIVED['find-band-hover']).toBe('color-mix(in srgb, var(--hover) 50%, transparent)');
+    expect(DERIVED['find-band-edge']).toBe('color-mix(in srgb, var(--info-fill) 60%, var(--find-band))');
     for (const theme of DRAWN_THEMES) {
       const t = TOKENS[theme];
       const rows = graphRows(t);
@@ -358,7 +364,20 @@ describe('contrast', () => {
       // The band is a colour of its own on the graph's ground, and chosen rows on it a step off.
       const [a, b] = [oklab(t.side), oklab(t['find-band'])];
       expect(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * 100, theme).toBeGreaterThanOrEqual(3);
-      expect(contrast(rows.bandSelected, rows.band), theme).toBeGreaterThanOrEqual(1.08);
+      expect(contrast(rows.bandSelected, rows.band), theme).toBeGreaterThanOrEqual(1.12);
+      // A row under the pointer on the band is seen, and is never taken for the chosen one: the
+      // chosen row is further off the band, and a step off the hovered one.
+      expect(contrast(rows.bandHover, rows.band), theme).toBeGreaterThanOrEqual(1.05);
+      expect(contrast(rows.bandSelected, rows.band), theme).toBeGreaterThan(
+        contrast(rows.bandHover, rows.band),
+      );
+      expect(contrast(rows.bandSelected, rows.bandHover), theme).toBeGreaterThanOrEqual(1.06);
+      // The band's edge is seen on it, and the bar of a chosen row, of whatever line, stands apart
+      // from it: the bar does not run on in the edge of the rows around it.
+      const edge = mix(rows.band, rgb(t['info-fill']), 0.6);
+      expect(contrast(edge, rows.band), theme).toBeGreaterThanOrEqual(1.8);
+      for (const lane of LANES[theme])
+        expect(contrast(rgb(lane), edge), `${lane} (${theme})`).toBeGreaterThanOrEqual(1.75);
       // Every row's words: the message and the when.
       expectReadable(t.fg, rows, 7, `fg (${theme})`);
       expectReadable(t['fg-faint'], rows, 4.5, `faint (${theme})`);

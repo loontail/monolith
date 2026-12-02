@@ -2,7 +2,7 @@
 // reference has them, every state and dialog that is not drawn there, a walk with the keys, and how long
 // a large history takes.
 
-import { checked, mock, openBranches, pause, ref } from './lib.mjs';
+import { checked, mock, openBranches, pause, pixel, ref } from './lib.mjs';
 
 // ---- What Git measures, as the reference does ----
 
@@ -941,6 +941,24 @@ export const scenes = {
     await pause(page, 300);
     same('chosen on the band', await page.locator('[data-git-row][data-git-band][aria-selected="true"]').count(), 1);
     await tools.shot('git-find-period-1-chosen');
+    // Another row on the band under the pointer: the chosen one is not taken for it. Its ground is
+    // further off the band's, and its bar stands apart from the band's edge. Sampled above the pills
+    // and the words, in the names' column, and on the edge.
+    await rows.nth(first + 4).hover();
+    await pause(page, 300);
+    const at = async (n, x) => {
+      const box = await rows.nth(n).boundingBox();
+      if (!box) throw new Error(`no row ${n}`);
+      return pixel(page, box.x + x, box.y + 3);
+    };
+    const apart = (a, b) => a.reduce((sum, v, i) => sum + Math.abs(v - b[i]), 0);
+    const [band, chosen, hovered] = [await at(first + 1, 24), await at(first + 2, 24), await at(first + 4, 24)];
+    same('a hovered row on the band', apart(hovered, band) > 0, true);
+    same('the chosen one further off the band', apart(chosen, band) > apart(hovered, band), true);
+    same('and a step off the hovered one', apart(chosen, hovered) >= 8, true);
+    const [rim, bar] = [await at(first + 1, 1), await at(first + 2, 1)];
+    same('the bar apart from the band’s edge', apart(bar, rim) >= 60, true);
+    await tools.shot('git-find-period-2-hovered');
     await rows.nth(first - 1).click();
     await page.mouse.move(5, 5);
     await pause(page, 300);
