@@ -113,7 +113,8 @@
   tabindex="-1"
   aria-selected={selected}
   class={cn(
-    'flex h-8 min-w-0 items-center text-row',
+    // A click selects it, a double click on a pill checks out: neither selects its words.
+    'flex h-8 min-w-0 items-center text-row select-none',
     selected ? 'bg-selected' : 'over:bg-hover',
     faint && 'faint',
   )}

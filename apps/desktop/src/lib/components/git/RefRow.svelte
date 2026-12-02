@@ -59,8 +59,8 @@
   tabindex="-1"
   aria-selected={selected || current}
   class={cn(
-    // 5 px into its tile's 8: 3 round.
-    'row flex min-h-7 min-w-0 items-center gap-2 rounded-2xs pr-2 pl-2.5 text-row',
+    // 5 px into its tile's 8: 3 round. A double click checks out, and selects none of its words.
+    'row flex min-h-7 min-w-0 items-center gap-2 rounded-2xs pr-2 pl-2.5 text-row select-none',
     selected || current ? 'bg-selected text-fg' : 'over:bg-hover',
     !(selected || current) && (warns ? 'text-error' : 'text-nav over:text-fg'),
     row.kind === 'prsLoading' && 'text-faint',

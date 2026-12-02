@@ -639,6 +639,19 @@ describe('a pill of several names', () => {
     ]);
   });
 
+  it('selects none of its words on a double click: the row, its pill and its count', () => {
+    row([tip('main'), tip('side')]);
+    for (const el of [$('[data-git-row]'), $('[data-git-row] [data-ref]'), $('[data-ref-more]')])
+      expect(el.closest('.select-none'), el.outerHTML.slice(0, 60)).not.toBeNull();
+  });
+
+  it('nor does a row of the refs', async () => {
+    await repo.needRefs();
+    show(RefsColumn, { projectId: ATLAS, repo });
+    await settle();
+    expect($('[data-ref-row="local main"]').classList.contains('select-none')).toBe(true);
+  });
+
   /** The pointer comes over the row's pill. */
   async function point() {
     $('[data-git-row] [data-ref]').parentElement?.dispatchEvent(new PointerEvent('pointerenter'));

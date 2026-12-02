@@ -144,7 +144,7 @@
         />
         {#if labels.length > 1 && fit.chip}
           <span
-            class="more shrink-0 border border-line-strong text-caption text-muted tabular-nums"
+            class="more shrink-0 border border-line-strong text-caption text-muted tabular-nums select-none"
             data-ref-more
           >
             +{labels.length - 1}

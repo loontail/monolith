@@ -2,7 +2,7 @@
   import { tv } from './tv';
 
   const look = tv({
-    base: 'pill inline-flex h-5 max-w-[124px] min-w-0 shrink-0 items-stretch overflow-hidden border border-transparent text-caption leading-none whitespace-nowrap',
+    base: 'pill inline-flex h-5 max-w-[124px] min-w-0 shrink-0 items-stretch overflow-hidden border border-transparent text-caption leading-none whitespace-nowrap select-none',
     variants: {
       kind: {
         head: 'bg-ref-head font-semibold text-on-ref',
@@ -28,7 +28,8 @@
   // local branch and its remote's at one commit are one pill), and the folder with a branch of
   // another worktree, small. Its tooltip says the whole names and how it stands with its upstream.
   // With `onclick` it answers the pointer: a veil over it, deeper while pressed. It takes no focus
-  // of its own: the graph's rows are a list's options, and the refs column has its keys.
+  // of its own: the graph's rows are a list's options, and the refs column has its keys. A double
+  // click selects none of its text.
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import { Check, Cloud, FolderGit2, GitCommitHorizontal, Laptop, Tag } from './icons';
