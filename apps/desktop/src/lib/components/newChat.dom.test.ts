@@ -169,7 +169,9 @@ describe('New chat’s header', () => {
       show(NewChat, {});
       await until(() => plate('start') !== null);
       const words = header().textContent?.replace(/\s+/gu, ' ').trim() ?? '';
-      expect(words.startsWith(`${t('shell.tab.new')} ${t('home.in')} atlas main`)).toBe(true);
+      expect(words.startsWith(`${t('shell.tab.new')} ${t('home.in')} atlas / main`)).toBe(true);
+      // A slash stands between the project and where in it, as in a path, out of the reading.
+      expect($('[data-new-chat-slash]').getAttribute('aria-hidden')).toBe('true');
       // The project is named, with no menu to switch it: the side bar's switcher does that.
       expect(named()?.closest('button, [role="button"]')).toBeNull();
       expect(named()?.querySelector('button, [aria-haspopup]')).toBeNull();

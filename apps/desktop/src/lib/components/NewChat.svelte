@@ -360,15 +360,22 @@
   <!-- "New chat in" the project and where in it, the account at the right, where a chat has its own.
        The project's panels have nothing to show before there is a project. -->
   <HeaderBar panels={project !== null}>
-    <span class="shrink-0 font-semibold">{t('shell.tab.new')}</span>
-    {#if project}
-      <span class="shrink-0 text-faint">{t('home.in')}</span>
-      <!-- The name and the plate give way down to their first characters. -->
-      <span class="flex min-w-0 items-center gap-0.5">
-        {@render named(project)}
-        {#if places}{@render place(project)}{/if}
-      </span>
-    {/if}
+    <!-- Its parts 10 px apart; a slash stands between the project and where in it, as in a path, as
+         far from the plate's sign as from the name (the plate's own 8 px are in that room). -->
+    <span class="flex min-w-0 items-center gap-2.5">
+      <span class="shrink-0 font-semibold">{t('shell.tab.new')}</span>
+      {#if project}
+        <span class="shrink-0 text-faint">{t('home.in')}</span>
+        <!-- The name and the plate give way down to their first characters. -->
+        <span class="flex min-w-0 items-center gap-2.5">
+          {@render named(project)}
+          {#if places}
+            <span class="-mr-2 shrink-0 text-faint" aria-hidden="true" data-new-chat-slash>/</span>
+            {@render place(project)}
+          {/if}
+        </span>
+      {/if}
+    </span>
     {#snippet end()}
       {#if account}
         <DraftAccountChip value={account} onpick={(id) => home.pickAccount(id, projectId)} />
