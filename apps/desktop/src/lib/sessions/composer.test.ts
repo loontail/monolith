@@ -243,6 +243,16 @@ describe('honest chips (ux-audit P1-4, BT-04)', () => {
     const markup = show(ChatComposer, { session: s });
     expect(markup).toMatch(/data-chip="mode"[^>]*data-mode-chip="bypass"/u);
     expect(markup).toMatch(/aria-description="Applies after this answer"[^>]*data-chip="mode"/u);
+    // The restart: the new process runs in Bypass before its CLI says so.
+    emit([
+      ev(
+        'processStarted',
+        { permissionMode: BYPASS_MODE, bypass: { optIn: true, flag: true } },
+        { kind: { type: 'processStarted' } },
+      ),
+    ]);
+    expect(s.parts.bypass.restartPending).toBe(false);
+    expect(chipView(s).mode).toBe(BYPASS_MODE);
   });
 
   it('after an app restart the chips show the stored options at once', async () => {

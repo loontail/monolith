@@ -444,6 +444,42 @@ export const scenes = {
     const plate = page.locator('[data-chip="mode"]:visible');
     same('the plate', await plate.getAttribute('data-mode-chip'), 'bypass');
   },
+  // Bypass picked in a chat at work, after live-project: it shows at once with its dot, and once the
+  // answer is done the chat restarts by itself with the flag, in Bypass. Writes
+  // live-bypass-at-work-1-asked.png and -2-restarted.png.
+  'live-bypass-at-work': async (page, { shot }) => {
+    await page.getByRole('button', { name: 'New chat', exact: true }).click();
+    await homeBox(page).filter({ visible: true }).waitFor();
+    await startFromHome(page, 'hello there', 2500);
+    const trust = page.getByRole('button', { name: 'Trust', exact: true });
+    if (await trust.isVisible()) {
+      await trust.click();
+      await pause(page, 2500);
+    }
+    // Chats stay mounted beside the one on screen: its own box and plate.
+    await chatBox(page).filter({ visible: true }).click();
+    await page.keyboard.type('a lengthy answer please');
+    await page.keyboard.press('Enter');
+    await pause(page, 800);
+    await page.locator('[data-chip="mode"]:visible').click();
+    await pause(page, 300);
+    await page.getByRole('menuitemradio', { name: /^Bypass/ }).click();
+    await pause(page, 900);
+    await page.locator('[data-bypass-confirm]').click();
+    await pause(page, 600);
+    const plate = page.locator('[data-chip="mode"]:visible');
+    same('the plate at work', await plate.getAttribute('data-mode-chip'), 'bypass');
+    same('applies after the answer', await plate.locator('.later').count(), 1);
+    await shot('live-bypass-at-work-1-asked');
+    await page.waitForFunction(
+      () => document.querySelector('[data-chip="mode"][data-mode-chip="bypass"] .later') === null,
+      undefined,
+      { timeout: 40_000 },
+    );
+    await pause(page, 1500);
+    same('the plate after', await plate.getAttribute('data-mode-chip'), 'bypass');
+    await shot('live-bypass-at-work-2-restarted');
+  },
   'live-bypass-plain': async (page) => {
     await openLiveChat(page, false);
     await openModeMenu(page);
