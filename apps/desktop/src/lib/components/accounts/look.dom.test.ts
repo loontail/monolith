@@ -165,11 +165,11 @@ describe('the look of an account', () => {
 
 describe('what is known of an account', () => {
   it('cuts its folder at its start, where a path says least, whole in its tooltip', async () => {
-    // The folder's line has the room of 20 characters.
+    // The folder's line has the room of 20 characters; its name is cut text too, the path is the mono one.
     measureCuts((el) => (el.closest('[data-account-fact="folder"]') ? 140 : 1000));
     show(AccountsPage, {});
-    await vi.waitFor(() => expect(all('[data-account-fact="folder"] [data-cut-text]')).toHaveLength(1));
-    const path = $('[data-account-fact="folder"] [data-cut-text]');
+    await vi.waitFor(() => expect(all('[data-account-fact="folder"] [data-cut-text].mono')).toHaveLength(1));
+    const path = $('[data-account-fact="folder"] [data-cut-text].mono');
     await vi.waitFor(() => expect(path.dataset.cut).toBe('start'));
     const whole = path.textContent?.trim() ?? '';
     expect(whole).toMatch(/Monolith/u);
