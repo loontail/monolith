@@ -94,12 +94,13 @@
   bind:clientWidth={across}
   data-compare-view
 >
+  <!-- Its words start 16 px in, as the file's name does in the header over it. -->
   <div
     class="grid border-b border-line text-label text-muted"
     style:grid-template-columns="calc({share / 10}% - 0.8em) minmax(0, 1fr)"
   >
-    <CutText text={t('file.compare.disk')} class="px-[18px] py-1.5" />
-    <CutText text={t('file.compare.mine')} class="border-l border-line px-[18px] py-1.5" />
+    <CutText text={t('file.compare.disk')} class="px-4 py-1.5" />
+    <CutText text={t('file.compare.mine')} class="border-l border-line px-4 py-1.5" />
   </div>
   <div bind:this={host} class="min-h-0 overflow-auto [&_.cm-mergeView]:h-full"></div>
   {#if across > 0}
