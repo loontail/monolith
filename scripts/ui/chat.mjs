@@ -413,6 +413,7 @@ export const scenes = {
   // An agent's Open on its step opens the Agents panel on it.
   'chat-agents-line': mock('ref,open:working', async (page) => {
     await pause(page, 700);
+    await openLive(page);
     await page.locator('[data-step-agent]').last().click();
     await pause(page, 600);
     if ((await page.locator('[data-panel="agents"]').count()) === 0)
