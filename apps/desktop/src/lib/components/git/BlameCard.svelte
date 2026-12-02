@@ -43,7 +43,13 @@
     <div class="flex flex-col gap-2.5">
       <p class="font-semibold wrap-anywhere">{visibleText(commit.summary)}</p>
       <div class="flex min-w-0 items-center gap-2">
-        <AuthorMark name={commit.author.name} email={commit.author.email} bare />
+        <AuthorMark
+          name={commit.author.name}
+          email={commit.author.email}
+          bare
+          repo={repoId}
+          commit={commit.id}
+        />
         <CutText text={visibleText(commit.author.name || commit.author.email)} tip />
       </div>
       <span class="text-muted">{fullTime(commit.time)}</span>
