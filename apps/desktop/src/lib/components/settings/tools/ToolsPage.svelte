@@ -58,6 +58,14 @@
   }
 </script>
 
+<!-- Read for the first time, the accounts or the account's tools: its first group with one spinner,
+     as every page of Settings waits. -->
+{#snippet waiting()}
+  <CardList label={t(GROUP_LABEL[GROUPS[0]])} density="settings" data-tools-reading>
+    <LoadingState scale="row" class={STATE} />
+  </CardList>
+{/snippet}
+
 <SettingsPage title={t('settings.nav.tools')} actionSize="md">
   {#snippet actions()}
     {#if id !== null}
@@ -67,7 +75,7 @@
   {/snippet}
   {#if id === null}
     {#if !accounts.ready}
-      <LoadingState scale="page" />
+      {@render waiting()}
     {:else if accounts.failed !== null}
       <CardList density="settings" data-tools-accounts>
         <RowState
@@ -103,8 +111,7 @@
       </CardList>
     {/if}
     {#if reading}
-      <!-- Read for the first time: one spinner for the page, not one in each group. -->
-      <LoadingState scale="page" data-tools-reading />
+      {@render waiting()}
     {/if}
     <!-- Not read at all: nothing is said of the groups. -->
     {#each reading || (tools.error && !tools.view) ? [] : GROUPS as group (group)}

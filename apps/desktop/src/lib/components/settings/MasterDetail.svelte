@@ -148,7 +148,8 @@
       />
     {/each}
   </div>
-  {#if !add.hidden}
+  <!-- Not while the list is read for the first time: it would stand where the first row comes. -->
+  {#if !add.hidden && !(loading && items.length === 0)}
     <MasterRow
       add
       {menu}
@@ -216,7 +217,8 @@
       {:else if chosen}
         {#key chosen.id}{@render detail(chosen)}{/key}
       {:else if loading}
-        <LoadingState scale="panel" />
+        <!-- One spinner while the list is read: in the list where it stands beside the page. -->
+        {#if narrow}<LoadingState scale="panel" />{/if}
       {:else}
         {@render empty()}
       {/if}
