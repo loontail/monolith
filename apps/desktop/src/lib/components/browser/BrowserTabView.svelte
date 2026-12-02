@@ -130,10 +130,12 @@
     {#if page && !live}
       <PageState {page} />
     {:else if browserPane.frozen && browserPane.frozenSize}
+      <!-- In its own proportions from the top left: where WebKit docks the page's inspector, the
+           picture is of the narrower page alone. -->
       <img
         src={browserPane.frozen}
         alt=""
-        class="absolute top-0 left-0 max-w-none"
+        class="absolute top-0 left-0 max-w-none object-contain object-left-top"
         style:width="{browserPane.frozenSize.width}px"
         style:height="{browserPane.frozenSize.height}px"
         draggable="false"

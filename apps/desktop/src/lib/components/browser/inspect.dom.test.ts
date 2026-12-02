@@ -1,7 +1,7 @@
 // The page's inspector, and only the page's: every way to it (More, F12, Ctrl+Shift+I or ⌥⌘I in the
 // view or in the page) asks the engine for the tools of that page, and the app's own webview shows
 // no menu of its own in the browser's view or over the page's place, where its Inspect would be the
-// app's inspector.
+// app's inspector. The picture of a page beside its docked inspector is not stretched.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,7 +12,7 @@ import { $, all, cleanup, click, settle, show } from '$lib/components/ui/dom';
 import type { Chord } from '$lib/ipc/bindings';
 import type { TabRef } from '$lib/layout/strip';
 import { useOs } from '$lib/platform';
-import { browser, layout } from '$lib/stores';
+import { browser, browserPane, layout } from '$lib/stores';
 import BrowserTabView from './BrowserTabView.svelte';
 import MoreMenu from './MoreMenu.svelte';
 
@@ -155,5 +155,21 @@ describe('the app’s own menu', () => {
     show(View, { tab: layout.active, visible: false });
     await settle();
     expect(menuAt($('[data-browser-bar]')).defaultPrevented).toBe(false);
+  });
+});
+
+describe('the page’s picture', () => {
+  it('keeps its proportions from the top left, where a docked inspector made the page narrower', async () => {
+    // WebKit docks the inspector beside the page: the picture is of the page alone, narrower than
+    // the slot. Drawn stretched to the slot, the page would look wider than it is.
+    browserPane.frozenSize = { width: 800, height: 600 };
+    browserPane.frozen = 'data:image/png;base64,iVBORw0KGgo=';
+    await settle();
+    const picture = $('[data-browser-frozen]') as HTMLImageElement;
+    expect(picture.style.width).toBe('800px');
+    expect(picture.style.height).toBe('600px');
+    expect([...picture.classList]).toEqual(expect.arrayContaining(['object-contain', 'object-left-top']));
+    browserPane.frozen = null;
+    browserPane.frozenSize = null;
   });
 });
