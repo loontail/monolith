@@ -349,8 +349,17 @@ impl GitIdentities {
         let keeps = keeps && !self.reaches_real_manager(&user, &act, &token_host, &tools);
         let glab = view.gitlab_cli.is_some() && !self.glab_taken(git, &act, &name);
         // Monolith's own browser sign-in: its app in this build, and a helper that keeps git's
-        // copy of the token in the system's key store.
-        let in_keychain = manager || helper_chain(&user, &url).iter().any(|h| keeps_in_keychain(h, &tools));
+        // copy of the token in the system's key store. The profile's own sign-in goes to that one
+        // helper alone, pinned; the user's own sign-in (the machine profile's) to every helper of
+        // their chain, as git hands every sign-in that works to all of them: each has to keep it
+        // in the key store, or in memory (`cache`), never in a file.
+        let chain = helper_chain(&user, &url);
+        let in_memory = |h: &&str| h.trim().split(' ').next() == Some("cache");
+        let in_keychain = if act.profile.machine {
+            !chain.is_empty() && chain.iter().all(|h| keeps_in_keychain(h, &tools) || in_memory(h))
+        } else {
+            manager || chain.iter().any(|h| keeps_in_keychain(h, &tools))
+        };
         let browser_host = draft_host(&act, kind, &checked.address, SignInMethod::Browser);
         let browser = self.browser_app(kind, &checked.address).is_some()
             && in_keychain
@@ -472,6 +481,8 @@ impl GitIdentities {
             }
             // Another way is another sign-in, which the user starts with "Sign in again": the
             // way before ends now where the profile kept it on its own, else nothing would.
+            // A browser sign-in's tokens are of no other way.
+            self.forget_browser(&host);
             if host.own_sign_in() {
                 let gone = self.sign_out_host(git, &act, &host);
                 gone.map_err(|e| {
@@ -644,9 +655,9 @@ impl GitIdentities {
 
     /// Signs one host out, never another folder's sign-in or the user's own. A debug build
     /// without the stand-ins leaves what the real Credential Manager keeps alone.
+    /// A browser sign-in's keychain entry stays: the caller that ends the host deletes it
+    /// ([`GitIdentities::forget_browser`]), one that signs it in again under the same id keeps it.
     pub(super) fn sign_out_host(&self, git: &Git, act: &ActAs, host: &GitHost) -> Result<SignedOut, signin::FlowError> {
-        // Monolith's own entry goes whatever git's helpers do.
-        self.forget_browser(host);
         let tools = self.tools(git);
         let user = self.user_config(git).map_err(|e| signin::FlowError::new("signOutFailed", e.message))?;
         if self.reaches_real_manager(&user, act, host, &tools) {

@@ -479,6 +479,7 @@ impl GitIdentities {
         })?;
         let Some(kept) = kept else {
             // Disconnected meanwhile: what signed in goes again.
+            self.forget_browser(&signed);
             if signed.own_sign_in()
                 && let Err(e) = self.sign_out_host(&git, &act, &signed)
             {

@@ -20,7 +20,7 @@ use super::{CALLBACK_PATH, OauthError};
 /// The longest request head read.
 const MAX_HEAD: usize = 8 << 10;
 /// How long one connection may take to say its request.
-const READ_TIME: Duration = Duration::from_secs(5);
+const READ_TIME: Duration = Duration::from_secs(2);
 /// How often the listener looks whether the sign-in goes on.
 const TICK: Duration = Duration::from_millis(50);
 

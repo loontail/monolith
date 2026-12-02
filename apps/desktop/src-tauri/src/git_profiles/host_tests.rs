@@ -1169,8 +1169,14 @@ impl Hosted {
             App::with_client(HostKind::Github, "gh-id", github_secret).unwrap(),
             App::with_client(HostKind::Gitlab, "lab-id", None).unwrap(),
         ];
-        *super::lock(&self.ids.browser.opener) = Some(Box::new(|page: &str| {
+        self.browse_as("sam");
+    }
+
+    /// The browser authorizes the app as `login`.
+    fn browse_as(&self, login: &'static str) {
+        *super::lock(&self.ids.browser.opener) = Some(Box::new(move |page: &str| {
             let back = fake_git_tools::oauth::authorize_target(page).unwrap();
+            let back = back.replace("code=fakecode-sam-", &format!("code=fakecode-{login}-"));
             std::thread::spawn(move || {
                 use std::io::{Read, Write};
                 let rest = back.strip_prefix("http://").unwrap();
@@ -1222,6 +1228,15 @@ fn the_browser_sign_in_is_offered_with_an_app_and_a_keychain_helper_only() {
     // A server of one's own, or Bitbucket without an app, keeps today's ways.
     assert_eq!(methods(HostKind::Github, "code.example.com"), [SignInMethod::Token]);
     assert_eq!(methods(HostKind::Bitbucket, "bitbucket.org"), [SignInMethod::Token]);
+    // The user's own sign-in goes to every helper of their chain: each keeps it in the key store.
+    let me = h.profile("me", true);
+    let mine = |kind, address| h.ids.host_options(Some(&git), &me, kind, address).unwrap().methods;
+    assert_eq!(mine(HostKind::Github, "github.com")[0], SignInMethod::Browser);
+    let config = h.f.tmp.path().join("gitconfig");
+    let with_file = format!("{}\thelper = store\n", std::fs::read_to_string(&config).unwrap());
+    std::fs::write(&config, with_file).unwrap();
+    assert!(!mine(HostKind::Github, "github.com").contains(&SignInMethod::Browser));
+    assert_eq!(methods(HostKind::Github, "github.com")[0], SignInMethod::Browser, "a profile's own pins one");
     // git's `store` keeps a file: the browser sign-in's token never goes there.
     std::fs::write(
         h.f.tmp.path().join("gitconfig"),
@@ -1327,4 +1342,31 @@ fn a_gitlab_token_is_renewed_before_use_and_a_refused_renewal_signs_the_host_out
     let e = h.ids.api(&git, &id, |_| ()).unwrap_err();
     assert_eq!(e.code.as_deref(), Some("authNeeded"));
     assert_eq!(h.row(&id).state, HostState::SignedOut);
+}
+
+#[test]
+fn signing_in_again_as_another_account_keeps_the_new_tokens_and_ends_the_old_sign_in() {
+    let Some(h) = Hosted::new() else { return };
+    h.with_browser(Some("gh-secret"));
+    let work = h.profile("work", false);
+    let seen = h.connect_browser(&work, HostKind::Github, "github.com");
+    let SignInEvent::Done { host } = seen.end() else { panic!("{:?}", seen.all()) };
+    let id = host.host.id.clone();
+    let old = h.tokens(&id).unwrap().access.reveal().to_string();
+    // Sign in again; the browser comes back as kim, and the user takes kim.
+    h.browse_as("kim");
+    let (started, seen) = h.again(&id, AgainRequest::default());
+    let flow = started.unwrap();
+    let until = Instant::now() + Duration::from_secs(30);
+    while !seen.all().iter().any(|e| matches!(e, SignInEvent::OtherAccount { .. })) {
+        assert!(Instant::now() < until, "{:?}", seen.all());
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    h.ids.answer_flow(flow, SignInAnswer::UseActual).unwrap();
+    let SignInEvent::Done { host } = seen.end() else { panic!("{:?}", seen.all()) };
+    assert_eq!((host.host.username.as_deref(), host.host.credential_user.as_deref()), (Some("kim"), Some("kim")));
+    let new = h.tokens(&id).expect("the new tokens are kept").access.reveal().to_string();
+    assert!(new.starts_with("fake-kim-"), "{new}");
+    let kept = h.kept();
+    assert!(kept.contains(&new) && !kept.contains(&old), "sam's copy went from git's helper: {kept}");
 }
