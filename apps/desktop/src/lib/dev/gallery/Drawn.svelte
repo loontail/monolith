@@ -58,7 +58,7 @@
   let pull = $state<'merge' | 'rebase'>('rebase');
   let view = $state<'edit' | 'diff' | 'blame'>('diff');
   let open = $state<'chat' | 'terminal'>('chat');
-  let host = $state<'github' | 'gitlab' | 'bitbucket'>('gitlab');
+  let host = $state<'github' | 'gitlab'>('gitlab');
   let theme = $state<'dark' | 'light' | 'system'>('dark');
   let tray = $state(true);
   let start = $state(false);
@@ -248,7 +248,6 @@
     items={[
       { value: 'github', label: 'GitHub', leading: github },
       { value: 'gitlab', label: 'GitLab', leading: gitlab },
-      { value: 'bitbucket', label: 'Bitbucket', leading: bitbucket },
     ]}
     data-measure="drawn-hosts"
   />
@@ -284,7 +283,6 @@
 
 {#snippet github()}<HostLogo kind="github" />{/snippet}
 {#snippet gitlab()}<HostLogo kind="gitlab" />{/snippet}
-{#snippet bitbucket()}<HostLogo kind="bitbucket" />{/snippet}
 
 {#snippet dusk()}
   <span class="flex h-full" data-theme="dark">

@@ -155,7 +155,6 @@ pub(crate) fn provider(kind: HostKind, name: &str) -> Option<&'static str> {
     match kind {
         HostKind::Github => (!(is("github.com") || name.starts_with("github."))).then_some("github"),
         HostKind::Gitlab => (!(is("gitlab.com") || name.starts_with("gitlab."))).then_some("gitlab"),
-        HostKind::Bitbucket => (!is("bitbucket.org")).then_some("bitbucket"),
     }
 }
 
@@ -566,23 +565,6 @@ pub(crate) mod tests {
                 "https://gitlab.com/o/r",
                 &[
                     "credential.https://gitlab.com.helper=|!GLAB_CONFIG_DIR='D:/mono home/git/work/glab' 'C:/tools/glab.exe' auth git-credential",
-                ],
-            ),
-            (
-                K::Bitbucket,
-                "bitbucket.org",
-                M::CredentialManager,
-                "https://bitbucket.org/o/r",
-                &["credential.https://bitbucket.org.username=sam-user"],
-            ),
-            (
-                K::Bitbucket,
-                "git.example.com",
-                M::Token,
-                "https://git.example.com/scm/p/r.git",
-                &[
-                    "credential.https://git.example.com.username=sam-user",
-                    "credential.https://git.example.com.provider=bitbucket",
                 ],
             ),
         ];

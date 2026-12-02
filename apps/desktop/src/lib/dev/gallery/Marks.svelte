@@ -71,7 +71,7 @@
     'result',
   ];
   const RING_STATES: readonly AvatarRingState[] = ['none', 'working', 'needsYou', 'failed'];
-  const HOSTS = ['github', 'gitlab', 'bitbucket'] as const;
+  const HOSTS = ['github', 'gitlab'] as const;
   const LETTERS: readonly FileStatus[] = ['M', 'T', 'A', '?', 'D', 'R', 'C', '!'];
   const REFS: readonly RefPillProps['kind'][] = ['head', 'local', 'worktree', 'remote', 'tag'];
 </script>

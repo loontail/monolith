@@ -61,7 +61,6 @@ impl RemoteHost {
         let usual = match name.as_str() {
             "ssh.github.com" => Some("github.com"),
             "altssh.gitlab.com" => Some("gitlab.com"),
-            "altssh.bitbucket.org" => Some("bitbucket.org"),
             _ => None,
         };
         if let Some(usual) = usual {

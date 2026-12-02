@@ -321,7 +321,7 @@ describe('addresses', () => {
     expect(kindOfAddress('github.com')).toBe('github');
     expect(kindOfAddress('github.work.example')).toBe('github');
     expect(kindOfAddress('gitlab.com')).toBe('gitlab');
-    expect(kindOfAddress('bitbucket.org')).toBe('bitbucket');
+    expect(kindOfAddress('bitbucket.org')).toBeNull();
     expect(kindOfAddress('codeberg.org')).toBeNull();
     expect(kindOfAddress('git.example.com')).toBeNull();
     expect(kindOfAddress('git@github.com:org/repo.git')).toBe('github');
@@ -339,7 +339,7 @@ describe('addresses', () => {
     expect(taken('https://github.com/org/repo.git')).toEqual(['github', 'github.com', 'github.com']);
     expect(taken('git@github.com:org/repo.git')).toEqual(['github', 'github.com', 'github.com']);
     expect(taken('ssh://git@ssh.github.com:443/org/repo')).toEqual(['github', 'github.com', 'github.com']);
-    expect(taken('git@bitbucket.org:team/app.git')).toEqual(['bitbucket', 'bitbucket.org', 'bitbucket.org']);
+    expect(taken('git@bitbucket.org:team/app.git')).toBeNull();
     expect(taken('https://gitlab.corp.example:8443/team/app.git')).toEqual([
       'gitlab',
       'gitlab.corp.example:8443',
@@ -370,12 +370,13 @@ describe('addresses', () => {
     expect(publisherOf('git@github.com')).toEqual({ key: 'gitProfiles.kind.github' });
     expect(publisherOf('ssh.github.com')).toEqual({ key: 'gitProfiles.kind.github' });
     expect(publisherOf('altssh.gitlab.com')).toEqual({ key: 'gitProfiles.kind.gitlab' });
-    expect(publisherOf('bitbucket.org')).toEqual({ key: 'gitProfiles.kind.bitbucket' });
+    expect(publisherOf('bitbucket.org')).toEqual({ name: 'bitbucket.org' });
     expect(publisherOf('gitlab.work.example')).toEqual({ name: 'gitlab.work.example' });
   });
   it('start the grid at the first kind the profile has not connected', () => {
     expect(firstFreeKind({ hosts: [] })).toBe('github');
-    expect(firstFreeKind({ hosts: [host(), host({ kind: 'gitlab' })] })).toBe('bitbucket');
+    expect(firstFreeKind({ hosts: [host()] })).toBe('gitlab');
+    expect(firstFreeKind({ hosts: [host(), host({ kind: 'gitlab' })] })).toBe('github');
   });
 });
 
@@ -384,7 +385,7 @@ describe('the picture of a profile', () => {
     const [a, b, c] = [
       host({ id: 'a', picture: null }),
       host({ id: 'b', kind: 'gitlab', picture: 'data:image/png;base64,b' }),
-      host({ id: 'c', kind: 'bitbucket', picture: 'data:image/png;base64,c' }),
+      host({ id: 'c', kind: 'gitlab', address: 'git.example.com', picture: 'data:image/png;base64,c' }),
     ];
     const of = (picture: GitProfileView['picture']) =>
       pictureHost({ picture, hosts: [a, b, c] as GitHostView[] })?.id ?? null;

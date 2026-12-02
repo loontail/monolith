@@ -128,9 +128,6 @@ pub struct Target<'a> {
     /// The folders of the other profiles (with their `gh` and `glab`): gh keys a token by its
     /// login alone, so a login of this profile's may be theirs too.
     pub others: &'a [PathBuf],
-    /// Takes from the profile's own namespace, by name only, what Git Credential Manager keeps
-    /// there beyond what its `erase` takes (Bitbucket's renewal token): `(namespace, address)`.
-    pub forget: Option<fn(&str, &str)>,
 }
 
 /// How the sign-in starts.
@@ -139,8 +136,6 @@ pub enum Start {
     Connect {
         /// An access token the user typed.
         token: Option<Secret>,
-        /// The user name that goes with it (the e-mail of a Bitbucket API token).
-        user: Option<String>,
         /// A GitHub account the user's other tools are signed in with, to use as it is.
         account: Option<String>,
         /// With a one-time code instead of the browser.
@@ -148,9 +143,8 @@ pub enum Start {
         /// The SSH key, by its private half; `None`: SSH chooses.
         key: Option<(PathBuf, String)>,
     },
-    /// "Sign in again" (a new token for "Replace token"; `user` as for a new host, when it is
-    /// another than before).
-    Again { token: Option<Secret>, user: Option<String>, device: bool },
+    /// "Sign in again" (a new token for "Replace token").
+    Again { token: Option<Secret>, device: bool },
 }
 
 /// The host, signed in.
@@ -158,13 +152,6 @@ pub enum Start {
 pub struct SignedIn {
     pub host: GitHost,
 }
-
-/// The user name Bitbucket Cloud's git takes with an API token (its interface takes the
-/// account's e-mail with it).
-pub const BITBUCKET_API_TOKEN_USER: &str = "x-bitbucket-api-token-auth";
-/// The user name Bitbucket Cloud takes with an access token of a repository, a project or a
-/// workspace (its interface takes it as a bearer).
-const BITBUCKET_ACCESS_TOKEN_USER: &str = "x-token-auth";
 
 impl Target<'_> {
     /// The profile keeps this sign-in in its own namespace and folders.
@@ -236,18 +223,6 @@ impl Target<'_> {
         })
     }
 
-    /// What Git Credential Manager keeps for a Bitbucket host in the profile's own namespace
-    /// beyond its `erase` goes too.
-    fn forget_renewal(&self) {
-        if self.own()
-            && self.host.kind == HostKind::Bitbucket
-            && self.host.method == SignInMethod::CredentialManager
-            && let Some(forget) = self.forget
-        {
-            forget(&self.act.namespace, &CredentialAsk::for_host(self.host).url());
-        }
-    }
-
     /// The config folders of a command line whose logins may share a token with this one's:
     /// the user's own (`None`) and the other profiles'.
     fn cli_others(&self, kind: CliKind) -> Vec<Option<PathBuf>> {
@@ -306,17 +281,8 @@ pub fn apply_found(host: &mut GitHost, found: &HostUser) {
         host.username = Some(found.login.clone());
     }
     host.user_id.clone_from(&found.id);
-    // A Bitbucket Cloud API token goes with the e-mail the user gave; the host tells none.
-    let api_token = host.credential_user.as_deref() == Some(BITBUCKET_API_TOKEN_USER);
-    if found.email.is_some() || !api_token {
-        host.account_email.clone_from(&found.email);
-    }
+    host.account_email.clone_from(&found.email);
     host.api = found.api;
-    // A browser sign-in to Bitbucket may not read private pull requests.
-    if host.kind == HostKind::Bitbucket && host.method == SignInMethod::CredentialManager && host.api == ApiAccess::Full
-    {
-        host.api = ApiAccess::GitOnly;
-    }
 }
 
 /// What the host said, kept.
@@ -452,27 +418,7 @@ fn clone_target<'a>(t: &Target<'a>) -> Target<'a> {
         parent: t.parent.clone(),
         askpass: t.askpass,
         others: t.others,
-        forget: t.forget,
     }
-}
-
-/// How a host takes a token: Bitbucket Cloud's API tokens by a pair, every other one as a bearer.
-fn auth_for<'s>(kind: HostKind, address: &str, user: &'s str, token: &'s Secret) -> VerifyAuth<'s> {
-    match kind {
-        HostKind::Bitbucket if address == "bitbucket.org" && user.contains('@') => VerifyAuth::Basic(user, token),
-        _ => VerifyAuth::Bearer(token),
-    }
-}
-
-/// How a sign-in a helper keeps for `host` is shown to its interface: a Bitbucket Cloud API
-/// token with the account's e-mail, which git's helpers do not keep.
-pub fn kept_auth<'s>(host: &'s GitHost, credential: &'s Credential) -> VerifyAuth<'s> {
-    if credential.username == BITBUCKET_API_TOKEN_USER
-        && let Some(email) = host.account_email.as_deref()
-    {
-        return VerifyAuth::Basic(email, &credential.password);
-    }
-    auth_for(host.kind, &host.address, &credential.username, &credential.password)
 }
 
 /// Every other host through Git Credential Manager: `get`, which signs in when it has nothing,
@@ -493,10 +439,6 @@ fn manager(t: &Target<'_>, start: Start, io: &dyn FlowIo, verify: &dyn Verifier)
     if old.is_some() {
         quiet.erase(&own_ask).map_err(|e| FlowError::of("signInRefused", &e))?;
     }
-    if again {
-        // Else the manager renews the old one without asking.
-        t.forget_renewal();
-    }
     // What this sign-in leaves goes (in the user's own namespace only what Monolith stored):
     // what it replaced comes back.
     let undo = |stored: Option<&str>| {
@@ -507,9 +449,6 @@ fn manager(t: &Target<'_>, start: Start, io: &dyn FlowIo, verify: &dyn Verifier)
             if let Err(e) = quiet.erase(&gone) {
                 tracing::warn!(code = e.code(), "what a sign-in left could not be taken away");
             }
-        }
-        if alone {
-            t.forget_renewal();
         }
         if let Some(old) = &old
             && let Err(e) = quiet.store(&own_ask, old)
@@ -532,7 +471,7 @@ fn manager(t: &Target<'_>, start: Start, io: &dyn FlowIo, verify: &dyn Verifier)
     let mut stored = None;
     let result = (|| {
         let kind = t.host.kind;
-        let first = t.verify(io, verify, auth_for(kind, &t.host.address, &credential.username, &credential.password));
+        let first = t.verify(io, verify, VerifyAuth::Bearer(&credential.password));
         let found = match first {
             Err(e) if e.code == "signInRefused" && kind != HostKind::Gitlab => {
                 t.verify(io, verify, VerifyAuth::Basic(&credential.username, &credential.password))
@@ -561,31 +500,18 @@ fn manager(t: &Target<'_>, start: Start, io: &dyn FlowIo, verify: &dyn Verifier)
 /// under the same name comes back when the new one does not hold.
 fn token(t: &Target<'_>, start: Start, io: &dyn FlowIo, verify: &dyn Verifier) -> Result<SignedIn, FlowError> {
     let again = matches!(start, Start::Again { .. });
-    let address = t.host.address.as_str();
-    let bitbucket_cloud = t.host.kind == HostKind::Bitbucket && address == "bitbucket.org";
-    let (token, typed_user) = match start {
-        Start::Connect { token, user, .. } => (token, user),
-        Start::Again { token, user, .. } => {
-            let before = match t.host.kind {
-                HostKind::Bitbucket => t.host.account_email.clone(),
-                _ => t.host.credential_user.clone(),
-            };
-            (token, user.or(before))
-        }
+    let token = match start {
+        Start::Connect { token, .. } | Start::Again { token, .. } => token,
     };
     let token = token.filter(|s| !s.is_empty()).ok_or_else(|| FlowError::new("tokenRefused", ""))?;
-    let user = typed_user.clone().unwrap_or_default();
-    let auth = auth_for(t.host.kind, address, &user, &token);
-    let found = t.verify(io, verify, auth).map_err(|e| match e.code.as_str() {
+    let found = t.verify(io, verify, VerifyAuth::Bearer(&token)).map_err(|e| match e.code.as_str() {
         "signInRefused" => FlowError::new("tokenRefused", ""),
         _ => e,
     })?;
-    let api_token = bitbucket_cloud && typed_user.as_deref().is_some_and(|u| u.contains('@'));
-    let username = match t.host.kind {
-        HostKind::Bitbucket if api_token => BITBUCKET_API_TOKEN_USER.to_string(),
-        HostKind::Bitbucket if bitbucket_cloud => BITBUCKET_ACCESS_TOKEN_USER.to_string(),
-        _ if !found.login.is_empty() => found.login.clone(),
-        _ => typed_user.clone().unwrap_or_else(|| "x-access-token".into()),
+    // A host that keeps the account's name private: the name before, else git's usual one.
+    let username = match &found.login {
+        login if !login.is_empty() => login.clone(),
+        _ => t.host.credential_user.clone().filter(|_| again).unwrap_or_else(|| "x-access-token".into()),
     };
     if again && let Some((expected, actual)) = other_account(t.host, &found) {
         take_other(io, expected, actual)?;
@@ -593,9 +519,6 @@ fn token(t: &Target<'_>, start: Start, io: &dyn FlowIo, verify: &dyn Verifier) -
     let mut host = t.host.clone();
     host.credential_user = Some(username.clone());
     host.machine_sign_in = !t.own();
-    if api_token {
-        host.account_email.clone_from(&typed_user);
-    }
     let credential = Credential { username, password: token };
     go_on(io)?;
     hand_token(t, &host, &credential, Some(io))?;
@@ -907,7 +830,6 @@ pub fn sign_out(t: &Target<'_>) -> Result<SignedOut, FlowError> {
         SignInMethod::CredentialManager | SignInMethod::Token | SignInMethod::Browser => {
             let identity = chain(t.user, t.act, t.host, t.tools, false);
             t.git.credential_reject(t.cwd, &CredentialAsk::to_forget(t.host), &identity).map_err(fail)?;
-            t.forget_renewal();
             Ok(SignedOut::Done)
         }
         SignInMethod::GithubCli | SignInMethod::GitlabCli => {
@@ -981,11 +903,8 @@ pub fn check(t: &Target<'_>, verify: &dyn Verifier) -> Checked {
     let state = match t.host.method {
         SignInMethod::CredentialManager | SignInMethod::Token | SignInMethod::Browser => match t.kept(t.host) {
             Ok(Some(credential)) => {
-                let mut answer = verify.verify(t.host, kept_auth(t.host, &credential));
-                if matches!(&answer, Err(code) if code == "unauthorized")
-                    && t.host.kind != HostKind::Gitlab
-                    && credential.username != BITBUCKET_API_TOKEN_USER
-                {
+                let mut answer = verify.verify(t.host, VerifyAuth::Bearer(&credential.password));
+                if matches!(&answer, Err(code) if code == "unauthorized") && t.host.kind != HostKind::Gitlab {
                     answer = verify.verify(t.host, VerifyAuth::Basic(&credential.username, &credential.password));
                 }
                 match answer {
@@ -1124,19 +1043,5 @@ mod tests {
         let mut usual = of(k, M::Token, Some("sam"));
         usual.machine_sign_in = true;
         assert!(!same_place(&usual, &of(k, M::Token, Some("sam"))), "another namespace");
-    }
-
-    #[test]
-    fn a_bitbucket_api_token_shows_its_email() {
-        let mut bitbucket = host(HostKind::Bitbucket, "bitbucket.org", SignInMethod::Token);
-        bitbucket.account_email = Some("sam@example.com".into());
-        let kept = Credential { username: BITBUCKET_API_TOKEN_USER.into(), password: Secret::from_typed("t".into()) };
-        assert!(matches!(kept_auth(&bitbucket, &kept), VerifyAuth::Basic("sam@example.com", _)));
-        let access =
-            Credential { username: BITBUCKET_ACCESS_TOKEN_USER.into(), password: Secret::from_typed("t".into()) };
-        assert!(matches!(kept_auth(&bitbucket, &access), VerifyAuth::Bearer(_)));
-        let server = host(HostKind::Bitbucket, "git.example.com", SignInMethod::Token);
-        let token = Credential { username: "sam".into(), password: Secret::from_typed("t".into()) };
-        assert!(matches!(kept_auth(&server, &token), VerifyAuth::Bearer(_)));
     }
 }

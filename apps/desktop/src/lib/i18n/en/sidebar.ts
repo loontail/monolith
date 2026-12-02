@@ -58,10 +58,10 @@ export const sidebar = area(['project.'], {
   'project.clone.otherName': 'Pick another name',
   'project.clone.noProfile.title': 'No Git profile yet',
   'project.clone.noProfile.text':
-    'Make a Git profile in Settings and connect GitHub, GitLab or Bitbucket to it, and its repositories show here.',
+    'Make a Git profile in Settings and connect GitHub or GitLab to it, and its repositories show here.',
   'project.clone.noHosts.title': '{profile} has no integrations yet',
   'project.clone.noHosts.text':
-    'Connect GitHub, GitLab or Bitbucket to the Git profile {profile}, and its repositories show here.',
+    'Connect GitHub or GitLab to the Git profile {profile}, and its repositories show here.',
   'project.clone.gitOnly.title': '{profile} lists no repositories',
   'project.clone.gitOnly.text':
     'Its integrations sign in for Git only. Connect one with a sign-in to the host, and its repositories show here.',

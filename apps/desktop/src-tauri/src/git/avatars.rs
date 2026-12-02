@@ -94,9 +94,6 @@ fn data_url(bytes: &[u8]) -> Option<String> {
 fn host_of(rt: &Runtime, o: &Opened) -> Option<(GitHost, Repo, String)> {
     let source = sources(rt, &o.git, &o.checkout).into_iter().next()?;
     let host = rt.git_identities.host(source.host.as_ref()?).ok()?;
-    if !avatars::asked(host.kind) {
-        return None;
-    }
     let repo = pulls::repo_of(host.kind, &source.url.path)?;
     Some((host, repo, source.name))
 }

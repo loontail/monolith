@@ -1,5 +1,5 @@
 // DEV ONLY. Git profiles in the dev mocks: the profiles
-// of the approved pictures (Personal, the machine's, with GitHub, GitLab and Bitbucket; Work with its
+// of the approved pictures (Personal, the machine's, with GitHub, GitLab and a GitLab of its own; Work with its
 // own sign-ins on two hosts of the company; Open source with GitHub), in memory. Every control
 // works: profiles are made, changed and removed, hosts connect through a sign-in that walks its
 // steps, and a pick in a repository changes the Git mock's repository (git.ts). Nothing signs in
@@ -56,7 +56,6 @@ const refused = <T>(code: string, message = code): Promise<Result<T>> =>
 const NAMES: Readonly<Record<HostKind, string>> = {
   github: 'GitHub',
   gitlab: 'GitLab',
-  bitbucket: 'Bitbucket',
 };
 
 let hostIds = 0;
@@ -173,7 +172,7 @@ function pictured(now: number): GitProfileView[] {
       api: 'gitOnly',
       picture: PORTRAITS.samreed,
     }),
-    host('personal', 'bitbucket', 'bitbucket.org', 'sreed', { api: 'gitOnly' }),
+    host('personal', 'gitlab', 'git.example.com', 'sreed', { method: 'token', api: 'gitOnly' }),
   ];
   const work = profile('work', 'Work', '#2f6fd0', 'Sam Reed', 's.reed@work.example', false, now - 60 * DAY);
   work.hosts = [
@@ -226,13 +225,12 @@ const OTHER_KEYS: readonly OtherKey[] = [
   },
 ];
 /** The hosts whose SSH keys the core pins (monolith-git `ssh.rs`). */
-const PUBLISHING = ['github.com', 'gitlab.com', 'bitbucket.org'];
+const PUBLISHING = ['github.com', 'gitlab.com'];
 
 /** The addresses Monolith's own browser sign-in reaches (`monolith_hosts::oauth`). */
 const CLOUD: Readonly<Record<HostKind, string>> = {
   github: 'github.com',
   gitlab: 'gitlab.com',
-  bitbucket: 'bitbucket.org',
 };
 
 /**
@@ -248,10 +246,6 @@ function methodsOf(kind: HostKind, address: string, oauth: boolean): SignInMetho
       return address === 'gitlab.com'
         ? [...browser, 'credentialManager', 'sshKey', 'token']
         : ['token', 'sshKey'];
-    case 'bitbucket':
-      return address === 'bitbucket.org'
-        ? [...browser, 'credentialManager', 'sshKey', 'token']
-        : ['token', 'sshKey'];
   }
 }
 
@@ -259,19 +253,11 @@ const TOKEN_PAGES: Readonly<Record<HostKind, (address: string) => string>> = {
   github: (a) => `https://${a}/settings/tokens/new?scopes=repo,workflow&description=Monolith`,
   gitlab: (a) =>
     `https://${a}/-/user_settings/personal_access_tokens?name=Monolith&scopes=read_api,read_user,read_repository,write_repository`,
-  bitbucket: (a) =>
-    a === 'bitbucket.org'
-      ? 'https://id.atlassian.com/manage-profile/security/api-tokens'
-      : `https://${a}/plugins/servlet/access-tokens/manage`,
 };
 
 const KEY_PAGES: Readonly<Record<HostKind, (address: string) => string>> = {
   github: (a) => `https://${a}/settings/ssh/new`,
   gitlab: (a) => `https://${a}/-/user_settings/ssh_keys`,
-  bitbucket: (a) =>
-    a === 'bitbucket.org'
-      ? 'https://bitbucket.org/account/settings/ssh-keys/'
-      : `https://${a}/plugins/servlet/ssh/account/keys`,
 };
 
 /** A sign-in the pretend core runs. */
@@ -326,9 +312,9 @@ class MockProfiles {
       this.#edit('personal', (p) => ({
         ...p,
         hosts: p.hosts.map((h) =>
-          h.kind === 'gitlab'
+          h.address === 'gitlab.com'
             ? { ...h, state: 'signedOut' as const }
-            : h.kind === 'bitbucket'
+            : h.address === 'git.example.com'
               ? { ...h, state: 'unreachable' as const }
               : h,
         ),
@@ -869,8 +855,7 @@ export const gitProfilesMocks: MockArea = {
     'git-project-unreadable': 'git cannot read the second repository of the project',
     'git-sign-failed': 'signing with the chosen key fails',
     'git-keys-none': 'this computer has no SSH or GPG key until one is made',
-    'git-oauth':
-      'the build has Monolith’s OAuth apps: github.com, gitlab.com and bitbucket.org sign in in the browser',
+    'git-oauth': 'the build has Monolith’s OAuth apps: github.com and gitlab.com sign in in the browser',
     'git-host-browser': 'a sign-in waits for the browser',
     'git-host-window': 'a sign-in waits for a window of Git Credential Manager',
     'git-host-code': 'a sign-in shows a code',

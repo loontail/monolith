@@ -43,12 +43,12 @@ describe('Settings › Git profiles', () => {
     expect(texts('[data-host-row]')).toEqual([
       'sam-reed GitHub · github.com Picture',
       'samreed GitLab · gitlab.com',
-      'sreed Bitbucket · bitbucket.org No picture',
+      'sreed GitLab · git.example.com No picture',
     ]);
     expect(all('[data-host-row] [data-host-logo]').map((el) => el.getAttribute('data-host-logo'))).toEqual([
       'github',
       'gitlab',
-      'bitbucket',
+      'gitlab',
     ]);
     expect($('[data-detail-head] button[aria-haspopup="menu"]').getAttribute('aria-label')).toBe(
       'Rename, remove',
@@ -90,7 +90,7 @@ describe('Settings › Git profiles', () => {
     expect(tiles.map((el) => el.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false']);
     expect(tiles[2]?.hasAttribute('data-why')).toBe(true);
     expect($('[data-picture-choice]').textContent).toContain(
-      'Bitbucket has no picture of sreed on bitbucket.org.',
+      'GitLab has no picture of sreed on git.example.com.',
     );
     await click(tiles[1] as HTMLElement);
     for (let i = 0; i < 20 && all('[data-picture-choice]').length; i++) await settle();
@@ -200,13 +200,13 @@ describe('Settings › Git profiles', () => {
   });
 
   it('offers a commit e-mail for a host that signs in with an SSH key, and its key', async () => {
-    const bitbucket = gitProfiles.view('personal')?.hosts[2];
-    if (!bitbucket) throw new Error('no third host');
+    const server = gitProfiles.view('personal')?.hosts[2];
+    if (!server) throw new Error('no third host');
     // The core's way to make a host one that signs in with a key, as a sign-in would.
-    expect(await gitProfiles.updateHost(bitbucket, { method: 'sshKey' })).toBeNull();
+    expect(await gitProfiles.updateHost(server, { method: 'sshKey' })).toBeNull();
     show(GitProfilesPage, {});
     await there('[data-host-row]');
-    await click(`[data-host-row="${bitbucket.id}"]`);
+    await click(`[data-host-row="${server.id}"]`);
     await there('[data-host-open]');
     for (let i = 0; i < 20 && all('[data-host-open] button[aria-label^="Key"]').length === 0; i++)
       await settle();

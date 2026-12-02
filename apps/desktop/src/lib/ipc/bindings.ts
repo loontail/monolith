@@ -1581,11 +1581,6 @@ export type AgainRequest = AgainRequest_Serialize | AgainRequest_Deserialize;
 export type AgainRequest_Deserialize = {
 	token?: string | null,
 	/**
-	 *  A host of unknown kind: the user name of the token; Bitbucket: the token's e-mail. Left
-	 *  out: the one the host has.
-	 */
-	user?: string | null,
-	/**
 	 *  Another way to sign in than the host's (opened because a sign-in cannot list pull
 	 *  requests: Access token).
 	 */
@@ -1601,11 +1596,6 @@ export type AgainRequest_Deserialize = {
  */
 export type AgainRequest_Serialize = {
 	token: string | null,
-	/**
-	 *  A host of unknown kind: the user name of the token; Bitbucket: the token's e-mail. Left
-	 *  out: the one the host has.
-	 */
-	user: string | null,
 	/**
 	 *  Another way to sign in than the host's (opened because a sign-in cannot list pull
 	 *  requests: Access token).
@@ -2850,8 +2840,6 @@ export type ConnectRequest_Deserialize = {
 	/**  GitHub: an account of the user's other tools (one of `HostOptions.accounts`). */
 	account?: string | null,
 	token?: string | null,
-	/**  Bitbucket: the token's e-mail. */
-	user?: string | null,
 	/**  An SSH key, by its fingerprint. */
 	sshKeyId?: string | null,
 	/**  With a one-time code instead of the browser. */
@@ -2869,8 +2857,6 @@ export type ConnectRequest_Serialize = {
 	/**  GitHub: an account of the user's other tools (one of `HostOptions.accounts`). */
 	account: string | null,
 	token: string | null,
-	/**  Bitbucket: the token's e-mail. */
-	user: string | null,
 	/**  An SSH key, by its fingerprint. */
 	sshKeyId: string | null,
 	/**  With a one-time code instead of the browser. */
@@ -4603,10 +4589,7 @@ export type GitHost_Deserialize = {
 	credentialUser?: string | null,
 	/**  The address commits to this host carry instead of the profile's. */
 	commitEmail?: string | null,
-	/**
-	 *  The address the host gives for the account, when it said one; for a Bitbucket Cloud API
-	 *  token, the account's e-mail the token is shown with (the host tells none).
-	 */
+	/**  The address the host gives for the account, when it said one. */
 	accountEmail?: string | null,
 	/**  The address of the account's picture the host gave at the last look, on the host. */
 	avatar?: string | null,
@@ -4633,10 +4616,7 @@ export type GitHost_Serialize = {
 	credentialUser: string | null,
 	/**  The address commits to this host carry instead of the profile's. */
 	commitEmail: string | null,
-	/**
-	 *  The address the host gives for the account, when it said one; for a Bitbucket Cloud API
-	 *  token, the account's e-mail the token is shown with (the host tells none).
-	 */
+	/**  The address the host gives for the account, when it said one. */
 	accountEmail: string | null,
 	/**  The address of the account's picture the host gave at the last look, on the host. */
 	avatar: string | null,
@@ -5140,9 +5120,9 @@ export type HostInfo_Serialize = {
 
 /**
  *  What kind of service a Git host is: the integrations Monolith knows, each on its own site or
- *  on a server of one's own (GitHub Enterprise, GitLab self-managed, Bitbucket Data Center).
+ *  on a server of one's own (GitHub Enterprise, GitLab self-managed).
  */
-export type HostKind = "github" | "gitlab" | "bitbucket";
+export type HostKind = "github" | "gitlab";
 
 /**  What a host offers on this computer. */
 export type HostOptions = HostOptions_Serialize | HostOptions_Deserialize;
@@ -9957,7 +9937,7 @@ export type SignInEvent_Serialize =
 /**  How a profile signs in to a host. */
 export type SignInMethod = "credentialManager" | "githubCli" | "gitlabCli" | "sshKey" | "token" | 
 /**
- *  Monolith's own sign-in in the browser (github.com, gitlab.com and bitbucket.org): its
+ *  Monolith's own sign-in in the browser (github.com and gitlab.com): its
  *  tokens in the OS keychain under Monolith's own entries, the access token handed to git's
  *  helpers as a typed token is.
  */

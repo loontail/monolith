@@ -93,11 +93,11 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 describe('HostFlow', () => {
   it('starts at the first kind the profile has not connected, with its address', async () => {
     const { flow, port } = setup();
-    flow.connect(profile([host(), host({ id: 'h2', kind: 'gitlab', address: 'gitlab.com' })]));
+    flow.connect(profile([host()]));
     expect(flow.open).toBe(true);
-    expect([flow.kind, flow.address]).toEqual(['bitbucket', 'bitbucket.org']);
+    expect([flow.kind, flow.address]).toEqual(['gitlab', 'gitlab.com']);
     await settle();
-    expect(port.options).toHaveBeenCalledWith('p1', 'bitbucket', 'bitbucket.org');
+    expect(port.options).toHaveBeenCalledWith('p1', 'gitlab', 'gitlab.com');
     expect(flow.primary).toBe('signIn');
   });
 
@@ -159,7 +159,7 @@ describe('HostFlow', () => {
     flow.choose('gitlab');
     expect(flow.address).toBe('gitlab.com');
     flow.address = 'gitlab.example.com';
-    flow.choose('bitbucket');
+    flow.choose('github');
     expect(flow.address).toBe('gitlab.example.com');
   });
 
@@ -332,8 +332,8 @@ describe('HostFlow', () => {
     await settle();
     expect(port.options).toHaveBeenCalledWith('p1', 'gitlab', 'gitlab.corp.example');
     // Without a name the kind's stands in the title.
-    flow.connect(profile(), { address: 'git@bitbucket.org:team/app.git', repo: 'r2' });
-    expect([flow.kind, flow.readAddress, flow.fixedName]).toEqual(['bitbucket', 'bitbucket.org', null]);
+    flow.connect(profile(), { address: 'git@gitlab.com:team/app.git', repo: 'r2' });
+    expect([flow.kind, flow.readAddress, flow.fixedName]).toEqual(['gitlab', 'gitlab.com', null]);
     // Without a repository the grid is there.
     flow.connect(profile());
     expect(flow.fixed).toBe(false);
@@ -349,26 +349,25 @@ describe('HostFlow', () => {
     await flow.submit();
     expect(port.again).toHaveBeenCalledWith(
       'h1',
-      { token: null, user: null, method: null, sshKeyId: null, device: false },
+      { token: null, method: null, sshKeyId: null, device: false },
       expect.any(Function),
     );
   });
 
-  it('signs in again another way, with a token and the user the host has', async () => {
+  it('signs in again another way, with a token', async () => {
     const { flow, port } = setup();
-    const server = host({ kind: 'bitbucket', address: 'git.example.com', name: 'Bitbucket' });
+    const server = host({ kind: 'gitlab', address: 'git.example.com', name: 'GitLab' });
     // A sign-in that cannot list pull requests starts on an access token.
     flow.again(profile([server]), server, { method: 'token' });
     await settle();
     expect(flow.primary).toBe('connect');
     expect(flow.ready).toBe(false);
     flow.token = 'tok_secret';
-    // The user of the token is the one the host has unless another is typed.
     expect(flow.ready).toBe(true);
     await flow.submit();
     expect(port.again).toHaveBeenCalledWith(
       'h1',
-      { token: 'tok_secret', user: null, method: 'token', sshKeyId: null, device: false },
+      { token: 'tok_secret', method: 'token', sshKeyId: null, device: false },
       expect.any(Function),
     );
     expect(flow.token).toBe('');

@@ -87,8 +87,6 @@ pub struct ConnectRequest {
     /// GitHub: an account of the user's other tools (one of `HostOptions.accounts`).
     pub account: Option<String>,
     pub token: Option<String>,
-    /// Bitbucket: the token's e-mail.
-    pub user: Option<String>,
     /// An SSH key, by its fingerprint.
     pub ssh_key_id: Option<String>,
     /// With a one-time code instead of the browser.
@@ -113,9 +111,6 @@ impl std::fmt::Debug for ConnectRequest {
 #[serde(rename_all = "camelCase")]
 pub struct AgainRequest {
     pub token: Option<String>,
-    /// A host of unknown kind: the user name of the token; Bitbucket: the token's e-mail. Left
-    /// out: the one the host has.
-    pub user: Option<String>,
     /// Another way to sign in than the host's (opened because a sign-in cannot list pull
     /// requests: Access token).
     pub method: Option<SignInMethod>,
@@ -282,13 +277,8 @@ impl GitIdentities {
             }),
             ..draft_host(&act, request.kind, &checked.address, request.method)
         };
-        let start = Start::Connect {
-            token: secret(request.token),
-            user: request.user.map(|u| u.trim().to_string()).filter(|u| !u.is_empty()),
-            account: request.account,
-            device: request.device,
-            key,
-        };
+        let start =
+            Start::Connect { token: secret(request.token), account: request.account, device: request.device, key };
         Ok(Plan { profile: act.profile.id, host, start, before: None })
     }
 
@@ -352,11 +342,7 @@ impl GitIdentities {
         if self.reaches_real_manager(&user, &act, &host, &tools) {
             return Err(refused("noCredentialManager", "a debug build never asks the real Credential Manager"));
         }
-        let start = Start::Again {
-            token: secret(request.token),
-            user: request.user.map(|u| u.trim().to_string()).filter(|u| !u.is_empty()),
-            device: request.device,
-        };
+        let start = Start::Again { token: secret(request.token), device: request.device };
         Ok(Plan { profile: act.profile.id, host, start, before: Some(before) })
     }
 

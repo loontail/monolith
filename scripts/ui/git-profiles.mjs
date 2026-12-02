@@ -324,7 +324,7 @@ export const scenes = {
             tiles[2].hasAttribute("data-why") &&
             document
               .querySelector("[data-picture-choice]")
-              ?.textContent?.includes("Bitbucket has no picture of sreed")) ||
+              ?.textContent?.includes("GitLab has no picture of sreed")) ||
           `${tiles.length} tiles`
         );
       },
@@ -536,13 +536,13 @@ export const scenes = {
   "shost-browser": mock(`${SETTINGS},git-host-browser`, async (p) => {
     await ready(p);
     await profile(p, "Open source");
-    await connect(p, "Bitbucket");
+    await connect(p, "GitLab");
     await signIn(p);
   }),
   "shost-window": mock(`${SETTINGS},git-host-window`, async (p) => {
     await ready(p);
     await profile(p, "Open source");
-    await connect(p, "Bitbucket");
+    await connect(p, "GitLab");
     await signIn(p);
   }),
   "shost-code": mock(`${SETTINGS},git-host-code`, async (p) => {
@@ -554,7 +554,7 @@ export const scenes = {
   "shost-account": mock(`${SETTINGS},git-host-account`, async (p) => {
     await ready(p);
     await profile(p, "Open source");
-    await connect(p, "Bitbucket");
+    await connect(p, "GitLab");
     await signIn(p);
   }),
   "shost-hostkey": mock(`${SETTINGS},git-host-hostkey`, async (p) => {
@@ -585,7 +585,7 @@ export const scenes = {
   "shost-failed": mock(`${SETTINGS},git-host-failed`, async (p) => {
     await ready(p);
     await profile(p, "Open source");
-    await connect(p, "Bitbucket");
+    await connect(p, "GitLab");
     await signIn(p);
   }),
   "shost-token": mock(SETTINGS, async (p) => {
@@ -613,13 +613,13 @@ export const scenes = {
   "shost-done": mock(SETTINGS, async (p) => {
     await ready(p);
     await profile(p, "Open source");
-    await connect(p, "Bitbucket");
+    await connect(p, "GitLab");
     await signIn(p);
     await pause(p, 1500);
     await expectThat(p, "the new host has the focus", () =>
       document.activeElement
         ?.closest("[data-host-row]")
-        ?.textContent?.includes("bitbucket.org")
+        ?.textContent?.includes("gitlab.com")
         ? true
         : `focus on ${document.activeElement?.textContent}`,
     );
@@ -700,7 +700,7 @@ export const scenes = {
   "shost-oauth-waiting": mock(`${SETTINGS},git-oauth,git-host-browser`, async (p) => {
     await ready(p);
     await profile(p, "Open source");
-    await connect(p, "Bitbucket");
+    await connect(p, "GitLab");
     await p.locator("[data-sign-in-browser]").click();
     await pause(p, 700);
     await expectThat(p, "it waits for the browser in the button's place", () => {
@@ -737,7 +737,7 @@ export const scenes = {
   "shost-oauth-failed": mock(`${SETTINGS},git-oauth,git-host-failed`, async (p) => {
     await ready(p);
     await profile(p, "Open source");
-    await connect(p, "Bitbucket");
+    await connect(p, "GitLab");
     await p.locator("[data-sign-in-browser]").click();
     await pause(p, 700);
   }),

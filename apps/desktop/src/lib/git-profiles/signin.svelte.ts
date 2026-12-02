@@ -2,7 +2,7 @@
 // in, and where a running sign-in is. One flow at a time; its events come from the core, the
 // user's answers go back to it. A token typed here is handed over once and forgotten.
 //
-// Where Monolith's own browser sign-in is offered (github.com, gitlab.com and bitbucket.org with
+// Where Monolith's own browser sign-in is offered (github.com and gitlab.com with
 // its app in this build) the dialog is one button, "Sign in with GitHub"; the address and the
 // other ways to sign in wait behind "Other ways to sign in".
 
@@ -77,7 +77,6 @@ export class HostFlow {
   method = $state<SignInMethod | null>(null);
   account = $state<string | null>(null);
   token = $state('');
-  user = $state('');
   sshKeyId = $state<string | null>(null);
   /** The sign-in shows a code instead of opening the browser. */
   device = $state(false);
@@ -183,11 +182,7 @@ export class HostFlow {
     if (this.running || this.readAddress === null) return false;
     const method = this.chosenMethod;
     if (!method) return false;
-    if (method === 'token' && this.token.trim() === '') return false;
-    // Signing in again, the user of a token is the one the host has unless another is typed.
-    if (method === 'token' && this.kind === 'bitbucket' && !this.againHost && this.user.trim() === '')
-      return false;
-    return true;
+    return !(method === 'token' && this.token.trim() === '');
   }
 
   /**
@@ -259,7 +254,6 @@ export class HostFlow {
     this.method = null;
     this.account = null;
     this.token = '';
-    this.user = '';
     this.sshKeyId = null;
     this.device = false;
     this.sawBrowser = false;
@@ -348,7 +342,6 @@ export class HostFlow {
       method,
       account: this.account,
       token: method === 'token' ? this.token : null,
-      user: method === 'token' && this.user.trim() !== '' ? this.user.trim() : null,
       sshKeyId: method === 'sshKey' ? this.sshKeyId : null,
       device: this.device,
     };
@@ -358,7 +351,6 @@ export class HostFlow {
     const method = this.chosenMethod ?? host.method;
     return {
       token: method === 'token' ? this.token : null,
-      user: method === 'token' && this.user.trim() !== '' ? this.user.trim() : null,
       method: method === host.method ? null : method,
       sshKeyId: method === 'sshKey' ? this.sshKeyId : null,
       device: this.device,

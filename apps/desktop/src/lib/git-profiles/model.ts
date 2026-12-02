@@ -211,13 +211,12 @@ export const drifted = (identity: RepoIdentity | null): boolean =>
 // ---- Hosts ----
 
 /** The kinds of the Connect dialog's grid, in its order: the integrations. */
-export const TILE_KINDS: readonly HostKind[] = ['github', 'gitlab', 'bitbucket'];
+export const TILE_KINDS: readonly HostKind[] = ['github', 'gitlab'];
 
 /** What a kind is called on its tile (2.9). */
 export const KIND_NAME: Readonly<Record<HostKind, MessageKey>> = {
   github: 'gitProfiles.kind.github',
   gitlab: 'gitProfiles.kind.gitlab',
-  bitbucket: 'gitProfiles.kind.bitbucket',
 };
 
 export const METHOD_NAME: Readonly<Record<SignInMethod, MessageKey>> = {
@@ -233,7 +232,6 @@ export const METHOD_NAME: Readonly<Record<SignInMethod, MessageKey>> = {
 export const ADDRESS: Readonly<Record<HostKind, { readonly value: string; readonly example: string }>> = {
   github: { value: 'github.com', example: 'github.com' },
   gitlab: { value: 'gitlab.com', example: 'gitlab.com' },
-  bitbucket: { value: 'bitbucket.org', example: 'bitbucket.org' },
 };
 
 /** The first kind of the grid this profile has not connected. */
@@ -358,7 +356,6 @@ export function kindOfAddress(address: string): HostKind | null {
   const host = hostName(address);
   if (host === 'github.com' || host.startsWith('github.')) return 'github';
   if (host === 'gitlab.com' || host.startsWith('gitlab.')) return 'gitlab';
-  if (host === 'bitbucket.org') return 'bitbucket';
   return null;
 }
 
@@ -366,7 +363,6 @@ export function kindOfAddress(address: string): HostKind | null {
 const USUAL_NAME: Readonly<Record<string, string>> = {
   'ssh.github.com': 'github.com',
   'altssh.gitlab.com': 'gitlab.com',
-  'altssh.bitbucket.org': 'bitbucket.org',
 };
 
 /**
@@ -413,15 +409,12 @@ export function remoteHost(
 const PUBLISHERS: Readonly<Record<string, MessageKey>> = {
   'github.com': 'gitProfiles.kind.github',
   'gitlab.com': 'gitProfiles.kind.gitlab',
-  'bitbucket.org': 'gitProfiles.kind.bitbucket',
 };
 
 /** The SSH names that answer with another host's key (`publisher` in `ssh.rs`). */
 const KEY_OF: Readonly<Record<string, string>> = {
   'ssh.github.com': 'github.com',
   'altssh.gitlab.com': 'gitlab.com',
-  'altssh.bitbucket.org': 'bitbucket.org',
-  'ssh.bitbucket.org': 'bitbucket.org',
 };
 
 /**

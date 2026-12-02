@@ -313,12 +313,10 @@ describe('identity', () => {
   });
 
   it('draws a host by its own mark in its own colour', () => {
-    const logo = (kind: 'github' | 'gitlab' | 'bitbucket', label?: string) =>
-      tag(show(HostLogo, { kind, label }));
+    const logo = (kind: 'github' | 'gitlab', label?: string) => tag(show(HostLogo, { kind, label }));
     expect(logo('github')).toMatchObject({ 'data-host-logo': 'github', 'aria-hidden': 'true' });
     expect(logo('github').class).toContain('text-fg');
     expect(logo('gitlab').class).toContain('text-host-gitlab');
-    expect(logo('bitbucket').class).toContain('text-host-bitbucket');
 
     expect(logo('gitlab', 'GitLab')).toMatchObject({ role: 'img', 'aria-label': 'GitLab' });
     // An account: its picture only from a data: address, else its letter; an owner has no mark.

@@ -14,8 +14,6 @@ pub fn api_base(kind: HostKind, address: &str) -> String {
         HostKind::Github if host == "github.com" => "https://api.github.com".into(),
         HostKind::Github => format!("https://{host}/api/v3"),
         HostKind::Gitlab => format!("https://{host}/api/v4"),
-        HostKind::Bitbucket if host == "bitbucket.org" => "https://api.bitbucket.org/2.0".into(),
-        HostKind::Bitbucket => format!("https://{host}/rest/api/latest"),
     }
 }
 
@@ -78,20 +76,6 @@ pub fn current_user(client: &Client, kind: HostKind, address: &str, auth: &Auth<
             Some(json) => pictured(found, kind, address, &json, "/avatar_url"),
             None => found,
         }),
-        HostKind::Bitbucket if host == "bitbucket.org" => {
-            let json = client.get(&format!("{base}/user"), auth)?.json()?;
-            let login = text(&json, "username").or_else(|| text(&json, "nickname"));
-            let id = text(&json, "account_id").or_else(|| text(&json, "uuid"));
-            Ok(pictured(user(login, id, None, ApiAccess::Full), kind, address, &json, "/links/avatar/href"))
-        }
-        HostKind::Bitbucket => {
-            let answer = client.get(&format!("https://{host}/plugins/servlet/applinks/whoami"), auth)?;
-            let login = String::from_utf8_lossy(&answer.body).trim().to_string();
-            if login.is_empty() || login.contains(['<', '>', '\n']) {
-                return Err(HostError::Unauthorized);
-            }
-            Ok(user(Some(login), None, None, ApiAccess::Full))
-        }
     }
 }
 
@@ -144,8 +128,6 @@ mod tests {
             (HostKind::Github, "github.com", "https://api.github.com"),
             (HostKind::Github, "code.example.com", "https://code.example.com/api/v3"),
             (HostKind::Gitlab, "git.example.com:8443", "https://git.example.com:8443/api/v4"),
-            (HostKind::Bitbucket, "bitbucket.org", "https://api.bitbucket.org/2.0"),
-            (HostKind::Bitbucket, "git.example.com", "https://git.example.com/rest/api/latest"),
         ] {
             assert_eq!(api_base(kind, address), base, "{kind:?} {address}");
         }
@@ -163,6 +145,6 @@ mod tests {
         let gl =
             picture_of(HostKind::Gitlab, "gitlab.com", Some("https://gitlab.com/uploads/-/system/user/avatar/1/a.png"));
         assert!(gl.is_some());
-        assert_eq!(picture_of(HostKind::Bitbucket, "bitbucket.org", None), None);
+        assert_eq!(picture_of(HostKind::Gitlab, "gitlab.com", None), None);
     }
 }

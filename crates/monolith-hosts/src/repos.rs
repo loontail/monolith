@@ -5,8 +5,6 @@
 //! |---|---|---|---|
 //! | GitHub | `GET /user/repos?affiliation=owner,collaborator,organization_member` | `GET /search/repositories?q=<text> in:name fork:true user:<owner>…` | `parent` of `GET /repos/<o>/<r>` |
 //! | GitLab | `GET /projects?membership=true` | the same with `search=<text>` | `forked_from_project` of `GET /projects/<path>` |
-//! | Bitbucket Cloud | `GET /repositories?role=member` | the same with `q=name~"<text>"` | `parent` of `GET /repositories/<w>/<r>` |
-//! | Bitbucket Data Center | `GET /repos` | `GET /repos?name=<text>` | `origin` of `GET /projects/<p>/repos/<r>` |
 //!
 //! At most [`MOST_PAGES`] pages are read; a list that goes on is `truncated`. Every name and
 //! description is text, an address is kept only when it is on the host, and a picture only when
@@ -62,7 +60,7 @@ impl Visibility {
 /// A repository on a host, as its interface lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HostedRepo {
-    /// The owner, group path, workspace or project key.
+    /// The owner or group path.
     pub owner: String,
     pub name: String,
     pub description: String,
@@ -102,13 +100,9 @@ pub struct Page {
     pub last: bool,
 }
 
-fn bitbucket_cloud(address: &str) -> bool {
-    address.split('/').next().is_some_and(|h| h.eq_ignore_ascii_case("bitbucket.org"))
-}
-
 /// The request for page `page` (from 1) of the repositories, below the interface's base. Its
 /// characters are those gh and glab take in a path (a comma is encoded).
-pub fn list_request(kind: HostKind, address: &str, page: usize) -> String {
+pub fn list_request(kind: HostKind, page: usize) -> String {
     let page = page.max(1);
     match kind {
         HostKind::Github => format!(
@@ -117,10 +111,6 @@ pub fn list_request(kind: HostKind, address: &str, page: usize) -> String {
         HostKind::Gitlab => {
             format!("projects?membership=true&order_by=last_activity_at&sort=desc&per_page={PAGE}&page={page}")
         }
-        HostKind::Bitbucket if bitbucket_cloud(address) => {
-            format!("repositories?role=member&sort=-updated_on&pagelen={PAGE}&page={page}")
-        }
-        HostKind::Bitbucket => format!("repos?limit={PAGE}&start={}", (page - 1) * PAGE),
     }
 }
 
@@ -133,7 +123,7 @@ fn search_text(text: &str) -> Option<String> {
 
 /// The request that searches the host for `text` among what the sign-in reaches (on GitHub: of
 /// `owners`). `None` for a text that is nothing.
-pub fn search_request(kind: HostKind, address: &str, owners: &[String], text: &str) -> Option<String> {
+pub fn search_request(kind: HostKind, owners: &[String], text: &str) -> Option<String> {
     let text = search_text(text)?;
     match kind {
         HostKind::Github => {
@@ -147,22 +137,14 @@ pub fn search_request(kind: HostKind, address: &str, owners: &[String], text: &s
             "projects?membership=true&search={}&order_by=last_activity_at&sort=desc&per_page={PAGE}",
             segment(&text)
         )),
-        HostKind::Bitbucket if bitbucket_cloud(address) => Some(format!(
-            "repositories?role=member&q={}&sort=-updated_on&pagelen={PAGE}",
-            segment(&format!("name~\"{text}\""))
-        )),
-        HostKind::Bitbucket => Some(format!("repos?name={}&limit={PAGE}", segment(&text))),
     }
 }
 
 /// The request for one repository, whose answer names what it is a fork of.
-pub fn repo_request(kind: HostKind, address: &str, repo: &Repo) -> String {
-    let (owner, name) = (segment(&repo.owner), segment(&repo.name));
+pub fn repo_request(kind: HostKind, repo: &Repo) -> String {
     match kind {
-        HostKind::Github => format!("repos/{owner}/{name}"),
+        HostKind::Github => format!("repos/{}/{}", segment(&repo.owner), segment(&repo.name)),
         HostKind::Gitlab => format!("projects/{}", segment(&repo.full())),
-        HostKind::Bitbucket if bitbucket_cloud(address) => format!("repositories/{owner}/{name}"),
-        HostKind::Bitbucket => format!("projects/{owner}/repos/{name}"),
     }
 }
 
@@ -214,7 +196,7 @@ fn near(host: &str, home: &str) -> bool {
 }
 
 /// The https and SSH addresses a host gave, each only when it is on that host; an https address
-/// without the user in it (Bitbucket names one so).
+/// without the user in it.
 pub fn addresses(address: &str, https: Option<String>, ssh: Option<String>) -> (Option<String>, Option<String>) {
     let home = home(address);
     let https = https
@@ -299,89 +281,24 @@ fn gitlab(v: &Value, address: &str) -> Option<HostedRepo> {
     })
 }
 
-/// A clone address of Bitbucket's `links.clone` by its name.
-pub(crate) fn clone_link(v: &Value, names: &[&str]) -> Option<String> {
-    let links = v.pointer("/links/clone")?.as_array()?;
-    links
-        .iter()
-        .find(|l| names.contains(&text(l, "/name").as_str()))
-        .map(|l| text(l, "/href"))
-        .filter(|h| !h.is_empty())
-}
-
-fn bitbucket(v: &Value, address: &str) -> Option<HostedRepo> {
-    let kind = HostKind::Bitbucket;
-    let full = text(v, "/full_name");
-    let (workspace, slug) = full.split_once('/')?;
-    let host = home(address);
-    let https = clone_link(v, &["https"]).or_else(|| Some(format!("https://{host}/{full}.git")));
-    let ssh = clone_link(v, &["ssh"]).or_else(|| Some(format!("git@{host}:{full}.git")));
-    let (https, ssh) = addresses(address, https, ssh);
-    let parent = owner(&text(v, "/parent/full_name"));
-    Some(HostedRepo {
-        owner: owner(workspace)?,
-        name: name(slug)?,
-        description: description(v, "/description"),
-        visibility: if flag(v, "/is_private").unwrap_or(true) { Visibility::Private } else { Visibility::Public },
-        fork: parent.is_some(),
-        parent,
-        https,
-        ssh,
-        pushed: iso_ms(&text(v, "/updated_on")),
-        push: None,
-        owner_picture: picture(kind, address, &text(v, "/owner/links/avatar/href")),
-    })
-}
-
-fn bitbucket_server(v: &Value, address: &str) -> Option<HostedRepo> {
-    let (https, ssh) = addresses(address, clone_link(v, &["http", "https"]), clone_link(v, &["ssh"]));
-    let parent = v.get("origin").filter(|o| o.is_object()).and_then(|o| {
-        let (project, slug) = (text(o, "/project/key"), text(o, "/slug"));
-        owner(&format!("{project}/{slug}"))
-    });
-    Some(HostedRepo {
-        owner: owner(&text(v, "/project/key"))?,
-        name: name(&text(v, "/slug"))?,
-        description: description(v, "/description"),
-        visibility: if flag(v, "/public").unwrap_or(false) { Visibility::Public } else { Visibility::Private },
-        fork: parent.is_some(),
-        parent,
-        https,
-        ssh,
-        pushed: 0,
-        push: None,
-        owner_picture: None,
-    })
-}
-
 /// One repository of a host's answer; `None` for what is no repository of the host.
 pub fn parse_repo(kind: HostKind, address: &str, v: &Value) -> Option<HostedRepo> {
     match kind {
         HostKind::Github => github(v, address),
         HostKind::Gitlab => gitlab(v, address),
-        HostKind::Bitbucket if bitbucket_cloud(address) => bitbucket(v, address),
-        HostKind::Bitbucket => bitbucket_server(v, address),
     }
 }
 
-/// The repositories of an answer: a list, or the list in it (`values`, `items`).
+/// The repositories of an answer: a list, or the list in it (`items`).
 fn items(answer: &Value) -> Result<&Vec<Value>, HostError> {
-    if let Some(list) = answer.as_array() {
-        return Ok(list);
-    }
-    ["values", "items"].iter().find_map(|k| answer.get(*k).and_then(Value::as_array)).ok_or(HostError::Answer)
+    answer.as_array().or_else(|| answer.get("items").and_then(Value::as_array)).ok_or(HostError::Answer)
 }
 
 /// Reads one page of [`list_request`] or the answer of [`search_request`].
 pub fn parse_page(kind: HostKind, address: &str, answer: &Value) -> Result<Page, HostError> {
     let list = items(answer)?;
     let repos: Vec<HostedRepo> = list.iter().filter_map(|v| parse_repo(kind, address, v)).collect();
-    let last = match kind {
-        HostKind::Bitbucket if bitbucket_cloud(address) => answer.get("next").is_none_or(Value::is_null),
-        HostKind::Bitbucket => flag(answer, "/isLastPage").unwrap_or(true),
-        _ => list.len() < PAGE,
-    };
-    Ok(Page { repos, last })
+    Ok(Page { repos, last: list.len() < PAGE })
 }
 
 /// What one repository's answer ([`repo_request`]) says it is a fork of.
@@ -389,8 +306,6 @@ pub fn parse_parent(kind: HostKind, address: &str, answer: &Value) -> Option<Hos
     let parent = match kind {
         HostKind::Github => answer.get("parent"),
         HostKind::Gitlab => answer.get("forked_from_project"),
-        HostKind::Bitbucket if bitbucket_cloud(address) => answer.get("parent"),
-        HostKind::Bitbucket => answer.get("origin"),
     }?;
     parse_repo(kind, address, parent.as_object().map(|_| parent)?)
 }
@@ -412,7 +327,7 @@ pub fn list_with(
 ) -> Result<Listed, HostError> {
     let mut repos = Vec::new();
     for page in 1..=MOST_PAGES {
-        let request = list_request(kind, address, page);
+        let request = list_request(kind, page);
         let found = parse_page(kind, address, &ask(&request)?)?;
         repos.extend(found.repos);
         if found.last {
@@ -430,7 +345,7 @@ pub fn search_with(
     text: &str,
     ask: &mut dyn FnMut(&str) -> Result<Value, HostError>,
 ) -> Result<Listed, HostError> {
-    let request = search_request(kind, address, owners, text).ok_or(HostError::Invalid)?;
+    let request = search_request(kind, owners, text).ok_or(HostError::Invalid)?;
     let found = parse_page(kind, address, &ask(&request)?)?;
     Ok(Listed { repos: tidy(found.repos), truncated: !found.last })
 }
@@ -442,7 +357,7 @@ pub fn parent_with(
     repo: &Repo,
     ask: &mut dyn FnMut(&str) -> Result<Value, HostError>,
 ) -> Result<Option<HostedRepo>, HostError> {
-    let request = repo_request(kind, address, repo);
+    let request = repo_request(kind, repo);
     Ok(parse_parent(kind, address, &ask(&request)?))
 }
 
@@ -480,12 +395,10 @@ mod tests {
     #[test]
     fn every_kind_lists_a_page_at_a_time() {
         assert_eq!(
-            list_request(HostKind::Github, "github.com", 2),
+            list_request(HostKind::Github, 2),
             "user/repos?affiliation=owner%2Ccollaborator%2Corganization_member&sort=pushed&per_page=100&page=2"
         );
-        assert!(list_request(HostKind::Gitlab, "gitlab.com", 1).starts_with("projects?membership=true&"));
-        assert!(list_request(HostKind::Bitbucket, "bitbucket.org", 1).starts_with("repositories?role=member"));
-        assert_eq!(list_request(HostKind::Bitbucket, "git.example.com", 3), "repos?limit=100&start=200");
+        assert!(list_request(HostKind::Gitlab, 1).starts_with("projects?membership=true&"));
     }
 
     #[test]
@@ -560,26 +473,6 @@ mod tests {
     }
 
     #[test]
-    fn bitbucket_cloud_and_data_center_are_read_as_they_answer() {
-        let cloud = json!({ "values": [{ "full_name": "sreed/atlas-archive", "is_private": true,
-            "links": { "clone": [
-                { "name": "https", "href": "https://sreed@bitbucket.org/sreed/atlas-archive.git" },
-                { "name": "ssh", "href": "git@bitbucket.org:sreed/atlas-archive.git" }] },
-            "updated_on": "2026-03-01T00:00:00Z" }], "next": "https://api.bitbucket.org/2.0/repositories?page=2" });
-        let page = parse_page(HostKind::Bitbucket, "bitbucket.org", &cloud).unwrap();
-        assert!(!page.last, "a next page is named");
-        assert_eq!(page.repos[0].https.as_deref(), Some("https://bitbucket.org/sreed/atlas-archive.git"));
-
-        let server = json!({ "values": [{ "slug": "web", "project": { "key": "PROJ" }, "public": false,
-            "links": { "clone": [{ "name": "http", "href": "https://git.example.com/scm/proj/web.git" },
-                { "name": "ssh", "href": "ssh://git@git.example.com:7999/proj/web.git" }] } }], "isLastPage": true });
-        let page = parse_page(HostKind::Bitbucket, "git.example.com", &server).unwrap();
-        assert!(page.last);
-        assert_eq!((page.repos[0].owner.as_str(), page.repos[0].name.as_str()), ("PROJ", "web"));
-        assert_eq!(page.repos[0].ssh.as_deref(), Some("ssh://git@git.example.com:7999/proj/web.git"));
-    }
-
-    #[test]
     fn addresses_and_pictures_off_the_host_are_dropped() {
         let mut evil = gh_repo("sreed", "atlas", "2026-11-25T10:20:30Z");
         evil["clone_url"] = json!("https://evil.example/sreed/atlas.git");
@@ -598,16 +491,13 @@ mod tests {
     #[test]
     fn a_search_names_its_text_encoded_and_its_owners() {
         let owners = ["sreed".to_string(), "atlas-dev".to_string()];
-        let gh = search_request(HostKind::Github, "github.com", &owners, "atlas \"x\"").unwrap();
+        let gh = search_request(HostKind::Github, &owners, "atlas \"x\"").unwrap();
         assert_eq!(
             gh,
             "search/repositories?q=atlas%20x%20in%3Aname%20fork%3Atrue%20user%3Asreed%20user%3Aatlas-dev&per_page=100"
         );
-        assert!(search_request(HostKind::Gitlab, "gitlab.com", &[], "at las").unwrap().contains("search=at%20las"));
-        assert!(
-            search_request(HostKind::Bitbucket, "bitbucket.org", &[], "atlas").unwrap().contains("q=name~%22atlas%22")
-        );
-        assert_eq!(search_request(HostKind::Github, "github.com", &[], "  \n"), None);
+        assert!(search_request(HostKind::Gitlab, &[], "at las").unwrap().contains("search=at%20las"));
+        assert_eq!(search_request(HostKind::Github, &[], "  \n"), None);
         let items = search_with(HostKind::Github, "github.com", &owners, "atlas", &mut |_| {
             Ok(json!({ "total_count": 1, "items": [gh_repo("atlas-dev", "atlas", "2026-11-25T10:20:30Z")] }))
         })
@@ -618,8 +508,8 @@ mod tests {
     #[test]
     fn a_fork_names_its_parent_with_the_parents_addresses() {
         let repo = Repo { owner: "sreed".into(), name: "atlas".into() };
-        assert_eq!(repo_request(HostKind::Github, "github.com", &repo), "repos/sreed/atlas");
-        assert_eq!(repo_request(HostKind::Gitlab, "gitlab.com", &repo), "projects/sreed%2Fatlas");
+        assert_eq!(repo_request(HostKind::Github, &repo), "repos/sreed/atlas");
+        assert_eq!(repo_request(HostKind::Gitlab, &repo), "projects/sreed%2Fatlas");
         let mut answer = gh_repo("sreed", "atlas", "2026-11-25T10:20:30Z");
         answer["fork"] = json!(true);
         answer["parent"] = gh_repo("atlas-dev", "atlas", "2026-11-25T05:20:30Z");
@@ -639,9 +529,6 @@ mod tests {
             (p.full(), p.https.as_deref()),
             ("atlas-dev/atlas".to_string(), Some("https://gitlab.com/atlas-dev/atlas.git"))
         );
-        let bb = json!({ "full_name": "sreed/atlas", "parent": { "full_name": "loontail/atlas" } });
-        let p = parse_parent(HostKind::Bitbucket, "bitbucket.org", &bb).unwrap();
-        assert_eq!(p.ssh.as_deref(), Some("git@bitbucket.org:loontail/atlas.git"));
     }
 
     #[test]
@@ -651,12 +538,9 @@ mod tests {
             |c: char| c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '_' | '.' | '?' | '=' | '&' | '%' | ':');
         let repo = Repo { owner: "group/sub".into(), name: "p".into() };
         let owners = ["sreed".to_string()];
-        for (kind, address) in [(HostKind::Github, "github.com"), (HostKind::Gitlab, "gitlab.com")] {
-            let paths = [
-                list_request(kind, address, 3),
-                search_request(kind, address, &owners, "at las").unwrap(),
-                repo_request(kind, address, &repo),
-            ];
+        for kind in [HostKind::Github, HostKind::Gitlab] {
+            let paths =
+                [list_request(kind, 3), search_request(kind, &owners, "at las").unwrap(), repo_request(kind, &repo)];
             for path in paths {
                 assert!(path.chars().all(plain), "{path}");
             }

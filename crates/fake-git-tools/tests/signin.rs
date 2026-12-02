@@ -199,13 +199,6 @@ impl FlowIo for User {
     }
 }
 
-/// What a Bitbucket host's manager sign-in asked to forget, by `namespace address`.
-static FORGOTTEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
-
-fn forget(namespace: &str, address: &str) {
-    FORGOTTEN.lock().unwrap().push(format!("{namespace} {address}"));
-}
-
 /// Everything a sign-in needs, borrowed.
 struct Run<'a> {
     b: &'a Bench,
@@ -239,7 +232,6 @@ impl<'a> Run<'a> {
             parent: None,
             askpass: Some(Path::new(ASKPASS)),
             others: &others,
-            forget: Some(forget),
         };
         f(&t)
     }
@@ -302,20 +294,19 @@ impl<'a> Run<'a> {
 }
 
 fn connect() -> Start {
-    Start::Connect { token: None, user: None, account: None, device: false, key: None }
+    Start::Connect { token: None, account: None, device: false, key: None }
 }
 
 fn again() -> Start {
-    Start::Again { token: None, user: None, device: false }
+    Start::Again { token: None, device: false }
 }
 
-fn typed(token: &str, user: Option<&str>) -> Start {
-    let token = Some(Secret::from_typed(token.to_string()));
-    Start::Connect { token, user: user.map(str::to_string), account: None, device: false, key: None }
+fn typed(token: &str) -> Start {
+    Start::Connect { token: Some(Secret::from_typed(token.to_string())), account: None, device: false, key: None }
 }
 
-fn replaced(token: &str, user: Option<&str>) -> Start {
-    Start::Again { token: Some(Secret::from_typed(token.to_string())), user: user.map(str::to_string), device: false }
+fn replaced(token: &str) -> Start {
+    Start::Again { token: Some(Secret::from_typed(token.to_string())), device: false }
 }
 
 #[test]
@@ -383,7 +374,7 @@ fn an_account_already_signed_in_is_used_as_it_is_and_another_one_is_named() {
     // A profile of its own takes the account the user's other tools have, without a sign-in.
     let work = b.act("work", false);
     let user = User::default();
-    let start = Start::Connect { token: None, user: None, account: Some("sam".into()), device: false, key: None };
+    let start = Start::Connect { token: None, account: Some("sam".into()), device: false, key: None };
     let taken = sam
         .sign_in(&work, &host(&work, HostKind::Github, "github.com", SignInMethod::CredentialManager), start, &user)
         .unwrap();
@@ -428,27 +419,26 @@ fn other_hosts_through_the_manager() {
     assert_eq!(user.seen(), [FlowEvent::Window, FlowEvent::Checking]);
     assert_eq!((lab.credential_user.as_deref(), lab.api), (Some("oauth2"), ApiAccess::GitOnly));
     assert!(r.kept(&work, &lab).unwrap().starts_with("fakeoauth-sam-"));
-    // A browser sign-in to Bitbucket may not read private pull requests.
-    for (kind, address, api) in [
-        (HostKind::Bitbucket, "bitbucket.org", ApiAccess::GitOnly),
-        (HostKind::Bitbucket, "git.example.com", ApiAccess::GitOnly),
-    ] {
-        let done = r
-            .sign_in(&work, &host(&work, kind, address, SignInMethod::CredentialManager), connect(), &User::default())
-            .unwrap();
-        assert_eq!(
-            (done.state, done.api, done.credential_user.as_deref()),
-            (HostState::Connected, api, Some("sam")),
-            "{kind:?}"
-        );
-        assert!(done.username.is_some(), "{kind:?}");
-        assert!(r.kept(&work, &done).is_some(), "{kind:?}");
-        // A look keeps what a sign-in found.
-        assert_eq!(r.looked(&work, &done).api, api, "{kind:?}");
-    }
+    // A server of one's own, whose name does not say GitLab: the same, the manager told its kind.
+    let done = r
+        .sign_in(
+            &work,
+            &host(&work, HostKind::Gitlab, "git.example.com", SignInMethod::CredentialManager),
+            connect(),
+            &User::default(),
+        )
+        .unwrap();
+    assert_eq!(
+        (done.state, done.api, done.credential_user.as_deref()),
+        (HostState::Connected, ApiAccess::GitOnly, Some("oauth2"))
+    );
+    assert!(done.username.is_some());
+    assert!(r.kept(&work, &done).unwrap().starts_with("fakeoauth-sam-"));
+    // A look keeps what a sign-in found.
+    assert_eq!(r.looked(&work, &done).api, ApiAccess::GitOnly);
     // Nobody signs in in the window: refused, nothing kept.
     let Some(nobody) = Run::new(&b, &[]) else { return };
-    let server = host(&work, HostKind::Bitbucket, "code.example.com", SignInMethod::CredentialManager);
+    let server = host(&work, HostKind::Gitlab, "code.example.com", SignInMethod::CredentialManager);
     assert_eq!(nobody.sign_in(&work, &server, connect(), &User::default()).unwrap_err(), "signInRefused");
     assert_eq!(nobody.kept(&work, &server), None);
 }
@@ -534,7 +524,7 @@ fn a_failed_look_takes_no_sign_in_away() {
     let server = r
         .sign_in(
             &work,
-            &host(&work, HostKind::Bitbucket, "git.example.com", SignInMethod::CredentialManager),
+            &host(&work, HostKind::Gitlab, "git.example.com", SignInMethod::CredentialManager),
             connect(),
             &User::default(),
         )
@@ -558,7 +548,7 @@ fn signing_in_again_as_another_account_is_asked_on_every_way() {
     let server = sam
         .sign_in(
             &work,
-            &host(&work, HostKind::Bitbucket, "git.example.com", SignInMethod::CredentialManager),
+            &host(&work, HostKind::Gitlab, "git.example.com", SignInMethod::CredentialManager),
             connect(),
             &User::default(),
         )
@@ -568,12 +558,15 @@ fn signing_in_again_as_another_account_is_asked_on_every_way() {
         let user = User::answering(vec![answer.clone()]);
         let refused = alex.sign_in(&work, &server, again(), &user).unwrap_err();
         assert_eq!(refused, if answer.is_some() { "otherAccount" } else { "cancelled" });
-        assert!(user.seen().contains(&FlowEvent::OtherAccount { expected: "sam".into(), actual: "alex".into() }));
+        assert!(user.seen().iter().any(
+            |e| matches!(e, FlowEvent::OtherAccount { expected, .. } if Some(expected) == server.username.as_ref())
+        ));
         assert_eq!(sam.kept(&work, &server).as_deref(), Some(before.as_str()), "{answer:?}");
     }
     let now = alex.sign_in(&work, &server, again(), &User::answering(vec![Some(FlowAnswer::UseActual)])).unwrap();
-    assert_eq!((now.username.as_deref(), now.credential_user.as_deref()), (Some("alex"), Some("alex")));
-    assert!(sam.kept(&work, &now).unwrap().starts_with("fake-alex-"));
+    assert!(now.username.is_some() && now.username != server.username, "{:?}", now.username);
+    assert_eq!(now.credential_user.as_deref(), Some("oauth2"));
+    assert!(sam.kept(&work, &now).unwrap().starts_with("fakeoauth-alex-"));
     // The same account again is not asked about.
     let user = User::default();
     alex.sign_in(&work, &now, again(), &user).unwrap();
@@ -583,16 +576,16 @@ fn signing_in_again_as_another_account_is_asked_on_every_way() {
         .sign_in(
             &work,
             &host(&work, HostKind::Github, "github.com", SignInMethod::Token),
-            typed("fake-sam-11", None),
+            typed("fake-sam-11"),
             &User::default(),
         )
         .unwrap();
     let user = User::answering(vec![None]);
-    assert_eq!(sam.sign_in(&work, &github, replaced("fake-alex-12", None), &user).unwrap_err(), "cancelled");
+    assert_eq!(sam.sign_in(&work, &github, replaced("fake-alex-12"), &user).unwrap_err(), "cancelled");
     assert!(user.was_asked_other());
     assert_eq!(sam.kept(&work, &github).as_deref(), Some("fake-sam-11"));
     let user = User::answering(vec![Some(FlowAnswer::UseActual)]);
-    let taken = sam.sign_in(&work, &github, replaced("fake-alex-12", None), &user).unwrap();
+    let taken = sam.sign_in(&work, &github, replaced("fake-alex-12"), &user).unwrap();
     assert_eq!(taken.credential_user.as_deref(), Some("alex"));
     assert_eq!(sam.kept(&work, &taken).as_deref(), Some("fake-alex-12"));
 }
@@ -666,25 +659,22 @@ fn a_token_is_checked_kept_and_read_back() {
     let work = b.act("work", false);
     let github = host(&work, HostKind::Github, "github.com", SignInMethod::Token);
     let user = User::default();
-    let done = r.sign_in(&work, &github, typed("fake-typed-77", None), &user).unwrap();
+    let done = r.sign_in(&work, &github, typed("fake-typed-77"), &user).unwrap();
     assert_eq!(user.seen(), [FlowEvent::Checking]);
     assert_eq!((done.username.as_deref(), done.credential_user.as_deref()), (Some("typed"), Some("typed")));
     assert_eq!(r.kept(&work, &done).as_deref(), Some("fake-typed-77"));
     assert_eq!(r.check(&work, &done), HostState::Connected);
-    assert_eq!(
-        r.sign_in(&work, &github, typed("ghp_not-one-of-ours", None), &User::default()).unwrap_err(),
-        "tokenRefused"
-    );
-    assert_eq!(r.sign_in(&work, &github, typed("", None), &User::default()).unwrap_err(), "tokenRefused");
+    assert_eq!(r.sign_in(&work, &github, typed("ghp_not-one-of-ours"), &User::default()).unwrap_err(), "tokenRefused");
+    assert_eq!(r.sign_in(&work, &github, typed(""), &User::default()).unwrap_err(), "tokenRefused");
     // Replacing it replaces it.
-    let again = r.sign_in(&work, &done, replaced("fake-typed-78", None), &User::default()).unwrap();
+    let again = r.sign_in(&work, &done, replaced("fake-typed-78"), &User::default()).unwrap();
     assert_eq!(r.kept(&work, &again).as_deref(), Some("fake-typed-78"));
     // GitLab's token is kept under its login, so that no other entry of the host answers.
     let lab = r
         .sign_in(
             &work,
             &host(&work, HostKind::Gitlab, "gitlab.com", SignInMethod::Token),
-            typed("fake-sam-79", None),
+            typed("fake-sam-79"),
             &User::default(),
         )
         .unwrap();
@@ -697,41 +687,7 @@ fn a_token_is_checked_kept_and_read_back() {
     std::fs::write(b.tmp.path().join("gitconfig"), "").unwrap();
     bare.user = bare.git.user_config(&b.cwd()).unwrap();
     let server = host(&work, HostKind::Gitlab, "git.example.com", SignInMethod::Token);
-    assert_eq!(bare.sign_in(&work, &server, typed("fake-sam-7", None), &User::default()).unwrap_err(), "noHelper");
-}
-
-/// Bitbucket Cloud: an API token goes with the account's e-mail, which is kept for its
-/// interface (git takes the token under a fixed name); an access token is a bearer.
-#[test]
-fn a_bitbucket_api_token_keeps_its_email() {
-    let b = Bench::new();
-    let Some(r) = Run::new(&b, &[]) else { return };
-    let work = b.act("work", false);
-    let bitbucket = host(&work, HostKind::Bitbucket, "bitbucket.org", SignInMethod::Token);
-    let done = r.sign_in(&work, &bitbucket, typed("fakeapi-sam-5", Some("sam@example.com")), &User::default()).unwrap();
-    assert_eq!(done.credential_user.as_deref(), Some("x-bitbucket-api-token-auth"));
-    assert_eq!((done.username.as_deref(), done.account_email.as_deref()), (Some("sam"), Some("sam@example.com")));
-    // A look later shows it with the e-mail, as the host wants it.
-    assert_eq!(r.check(&work, &done), HostState::Connected);
-    assert_eq!(r.looked(&work, &done).account_email.as_deref(), Some("sam@example.com"));
-    // "Replace token" takes the e-mail kept.
-    let again = r.sign_in(&work, &done, replaced("fakeapi-sam-6", None), &User::default()).unwrap();
-    assert_eq!(
-        (again.account_email.as_deref(), r.kept(&work, &again).as_deref()),
-        (Some("sam@example.com"), Some("fakeapi-sam-6"))
-    );
-    // Without the e-mail the host refuses an API token.
-    assert_eq!(
-        r.sign_in(&work, &bitbucket, typed("fakeapi-sam-7", None), &User::default()).unwrap_err(),
-        "tokenRefused"
-    );
-    let mut lost = again.clone();
-    lost.account_email = None;
-    assert_eq!(r.check(&work, &lost), HostState::SignedOut);
-    // An access token of a repository or a workspace is a bearer, under its own name.
-    let access = r.sign_in(&work, &bitbucket, typed("fake-sam-8", None), &User::default()).unwrap();
-    assert_eq!((access.credential_user.as_deref(), access.account_email.as_deref()), (Some("x-token-auth"), None));
-    assert_eq!(r.check(&work, &access), HostState::Connected);
+    assert_eq!(bare.sign_in(&work, &server, typed("fake-sam-7"), &User::default()).unwrap_err(), "noHelper");
 }
 
 #[test]
@@ -811,7 +767,7 @@ fn the_command_lines_keep_their_sign_ins_where_they_key_them() {
 }
 
 /// Signing a host out takes exactly its own sign-in: GitLab's browser sign-in, which the manager
-/// keeps under one name, leaves a token of the same host alone; Bitbucket's renewal goes too.
+/// keeps under one name, leaves a token of the same host alone.
 #[test]
 fn a_sign_out_takes_only_its_own_entry() {
     let b = Bench::new();
@@ -827,49 +783,13 @@ fn a_sign_out_takes_only_its_own_entry() {
         .unwrap();
     let mut token = host(&work, HostKind::Gitlab, "gitlab.com", SignInMethod::Token);
     token.id = GitHostId::new("work-gitlab-token");
-    let token = r.sign_in(&work, &token, typed("fake-sam-30", None), &User::default()).unwrap();
+    let token = r.sign_in(&work, &token, typed("fake-sam-30"), &User::default()).unwrap();
     let mut both = work.clone();
     both.hosts = vec![lab.clone(), token.clone()];
     assert_eq!(r.sign_out(&both, &lab), SignedOut::Done);
     let store = std::fs::read_to_string(b.store()).unwrap();
     assert!(!store.contains("fakeoauth-sam-") && !store.contains("oauth2"), "{store}");
     assert_eq!(r.kept(&both, &token).as_deref(), Some("fake-sam-30"));
-    // Bitbucket through the manager: its renewal is asked to go on a sign-out, on "Sign in
-    // again" (so the manager asks anew) and when a first sign-in does not end signed in.
-    let bucket = b.act("bucket", false);
-    let ns = bucket.namespace.clone();
-    let forgotten = |ns: &str| FORGOTTEN.lock().unwrap().iter().filter(|f| f.split(' ').next() == Some(ns)).count();
-    let bitbucket = r
-        .sign_in(
-            &bucket,
-            &host(&bucket, HostKind::Bitbucket, "bitbucket.org", SignInMethod::CredentialManager),
-            connect(),
-            &User::default(),
-        )
-        .unwrap();
-    assert_eq!(forgotten(&ns), 0);
-    r.sign_in(&bucket, &bitbucket, again(), &User::default()).unwrap();
-    assert_eq!(forgotten(&ns), 1);
-    assert_eq!(r.sign_out(&bucket, &bitbucket), SignedOut::Done);
-    assert_eq!(forgotten(&ns), 2);
-    assert!(FORGOTTEN.lock().unwrap().contains(&format!("{ns} https://bitbucket.org")));
-    let Some(nobody) = Run::new(&b, &[]) else { return };
-    let mut other = host(&bucket, HostKind::Bitbucket, "bitbucket.org", SignInMethod::CredentialManager);
-    other.id = GitHostId::new("bucket-bitbucket-2");
-    assert!(nobody.sign_in(&bucket, &other, connect(), &User::default()).is_err());
-    assert_eq!(forgotten(&ns), 3);
-    // The user's own sign-in is never touched.
-    let machine = b.act("cellar", true);
-    let mine = r
-        .sign_in(
-            &machine,
-            &host(&machine, HostKind::Bitbucket, "bitbucket.org", SignInMethod::CredentialManager),
-            connect(),
-            &User::default(),
-        )
-        .unwrap();
-    r.sign_in(&machine, &mine, again(), &User::default()).unwrap();
-    assert_eq!(forgotten(&machine.namespace), 0);
 }
 
 #[test]
@@ -892,7 +812,6 @@ fn an_ssh_key_its_host_key_and_a_test() {
     git_host.ssh = Some(SshAuth { user: "git".into(), port: None, key: None });
     let start = || Start::Connect {
         token: None,
-        user: None,
         account: None,
         device: false,
         key: Some((key.path.clone().unwrap(), key.fingerprint.clone())),

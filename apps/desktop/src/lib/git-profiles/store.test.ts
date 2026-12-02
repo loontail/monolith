@@ -406,10 +406,10 @@ describe('GitProfilesStore', () => {
     ]);
     expect([store.flow.fixed, store.flow.readAddress]).toEqual([true, 'gitlab.corp.example']);
     // Over https the default way is the computer's.
-    store.signIn('home', { address: 'https://bitbucket.org/team/app.git', repo: 'r1' });
+    store.signIn('home', { address: 'https://gitlab.com/team/app.git', repo: 'r1' });
     expect([store.flow.kind, store.flow.address, store.flow.addressProblem, store.flow.method]).toEqual([
-      'bitbucket',
-      'bitbucket.org',
+      'gitlab',
+      'gitlab.com',
       null,
       null,
     ]);

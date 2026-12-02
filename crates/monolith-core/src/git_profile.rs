@@ -125,7 +125,7 @@ pub enum SignInMethod {
     GitlabCli,
     SshKey,
     Token,
-    /// Monolith's own sign-in in the browser (github.com, gitlab.com and bitbucket.org): its
+    /// Monolith's own sign-in in the browser (github.com and gitlab.com): its
     /// tokens in the OS keychain under Monolith's own entries, the access token handed to git's
     /// helpers as a typed token is.
     Browser,
@@ -154,18 +154,17 @@ pub enum HostState {
 }
 
 /// What kind of service a Git host is: the integrations Monolith knows, each on its own site or
-/// on a server of one's own (GitHub Enterprise, GitLab self-managed, Bitbucket Data Center).
+/// on a server of one's own (GitHub Enterprise, GitLab self-managed).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub enum HostKind {
     Github,
     Gitlab,
-    Bitbucket,
 }
 
 impl HostKind {
-    pub const ALL: [HostKind; 3] = [HostKind::Github, HostKind::Gitlab, HostKind::Bitbucket];
+    pub const ALL: [HostKind; 2] = [HostKind::Github, HostKind::Gitlab];
 }
 
 /// A host a profile signs in to.
@@ -187,8 +186,7 @@ pub struct GitHost {
     pub credential_user: Option<String>,
     /// The address commits to this host carry instead of the profile's.
     pub commit_email: Option<String>,
-    /// The address the host gives for the account, when it said one; for a Bitbucket Cloud API
-    /// token, the account's e-mail the token is shown with (the host tells none).
+    /// The address the host gives for the account, when it said one.
     #[serde(default)]
     pub account_email: Option<String>,
     /// The address of the account's picture the host gave at the last look, on the host.
@@ -249,7 +247,6 @@ pub fn host_name(kind: HostKind) -> &'static str {
     match kind {
         HostKind::Github => "GitHub",
         HostKind::Gitlab => "GitLab",
-        HostKind::Bitbucket => "Bitbucket",
     }
 }
 
@@ -390,10 +387,6 @@ pub fn token_page(kind: HostKind, host: &str) -> String {
         HostKind::Gitlab => format!(
             "https://{host}/-/user_settings/personal_access_tokens?name=Monolith&scopes=read_api,read_user,read_repository,write_repository"
         ),
-        HostKind::Bitbucket if host == "bitbucket.org" => {
-            "https://id.atlassian.com/manage-profile/security/api-tokens".to_string()
-        }
-        HostKind::Bitbucket => format!("https://{host}/plugins/servlet/access-tokens/manage"),
     }
 }
 
@@ -402,10 +395,6 @@ pub fn keys_page(kind: HostKind, host: &str) -> String {
     match kind {
         HostKind::Github => format!("https://{host}/settings/ssh/new"),
         HostKind::Gitlab => format!("https://{host}/-/user_settings/ssh_keys"),
-        HostKind::Bitbucket if host == "bitbucket.org" => {
-            "https://bitbucket.org/account/settings/ssh-keys/".to_string()
-        }
-        HostKind::Bitbucket => format!("https://{host}/plugins/servlet/ssh/account/keys"),
     }
 }
 
@@ -754,9 +743,10 @@ mod tests {
     fn hosts_know_their_name_and_their_addresses() {
         assert_eq!(host(HostKind::Github, "github.com").no_reply(), ["42+sam@users.noreply.github.com"]);
         assert_eq!(host(HostKind::Gitlab, "git.example.com:8443").no_reply(), ["42-sam@users.noreply.git.example.com"]);
-        assert!(host(HostKind::Bitbucket, "bitbucket.org").no_reply().is_empty());
-        let mut h = host(HostKind::Bitbucket, "git.example.com");
-        assert_eq!(h.name(), "Bitbucket");
+        let mut h = host(HostKind::Github, "git.example.com");
+        h.user_id = None;
+        assert!(h.no_reply().is_empty(), "no number: no no-reply address");
+        assert_eq!(h.name(), "GitHub");
         assert_eq!(host(HostKind::Gitlab, "gitlab.example.com").name(), "GitLab");
         assert!(h.own_sign_in());
         h.machine_sign_in = true;
@@ -767,12 +757,12 @@ mod tests {
     }
 
     #[test]
-    fn a_stored_kind_is_one_of_three() -> Result<(), serde_json::Error> {
+    fn a_stored_kind_is_one_of_two() -> Result<(), serde_json::Error> {
         for kind in HostKind::ALL {
             let word = serde_json::to_value(kind)?;
             assert_eq!(serde_json::from_value::<HostKind>(word)?, kind);
         }
-        for gone in ["gitea", "azureDevops", "ssh", "https"] {
+        for gone in ["bitbucket", "gitea", "azureDevops", "ssh", "https"] {
             assert!(serde_json::from_value::<HostKind>(serde_json::json!(gone)).is_err(), "{gone}");
         }
         Ok(())
@@ -816,27 +806,16 @@ mod tests {
             "https://code.example.com/settings/tokens/new?scopes=repo,workflow&description=Monolith"
         );
         assert_eq!(
-            token_page(HostKind::Bitbucket, "bitbucket.org"),
-            "https://id.atlassian.com/manage-profile/security/api-tokens"
-        );
-        assert_eq!(
             keys_page(HostKind::Gitlab, "git.example.com:8443"),
             "https://git.example.com:8443/-/user_settings/ssh_keys"
-        );
-        assert_eq!(
-            keys_page(HostKind::Bitbucket, "git.example.com"),
-            "https://git.example.com/plugins/servlet/ssh/account/keys"
         );
         assert_eq!(clean_name(" sam\u{202e}\n "), "sam");
         assert_eq!(clean_name(&"x".repeat(150)).len(), 100);
     }
     #[test]
     fn a_profiles_picture_is_its_choice_or_the_first_host_with_one() -> Result<(), serde_json::Error> {
-        let (mut a, mut b, mut c) = (
-            host(HostKind::Github, "github.com"),
-            host(HostKind::Gitlab, "gitlab.com"),
-            host(HostKind::Bitbucket, "x"),
-        );
+        let (mut a, mut b, mut c) =
+            (host(HostKind::Github, "github.com"), host(HostKind::Gitlab, "gitlab.com"), host(HostKind::Github, "x"));
         (a.id, b.id, c.id) = (GitHostId::new("a"), GitHostId::new("b"), GitHostId::new("c"));
         let hosts = [a, b, c];
         let pictured = |h: &GitHost| h.id.as_str() != "a";

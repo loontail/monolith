@@ -7,8 +7,8 @@
 //!   Publish and Add a remote, and who may own it; [`repos`]: the repositories a sign-in reaches,
 //!   and the one a fork was made of.
 //! - [`avatars`]: the pictures of commits' authors, for the graph.
-//! - [`oauth`]: Monolith's own sign-in to github.com, gitlab.com and bitbucket.org in the system
-//!   browser (its OAuth apps, the proof key, the loopback callback, tokens and their refresh).
+//! - [`oauth`]: Monolith's own sign-in to github.com and gitlab.com in the system browser (its
+//!   OAuth apps, the proof key, the loopback callback, tokens and their refresh).
 //!
 //! A token reaches this crate inside a [`monolith_git::credential::Secret`] for one call, and
 //! leaves it in an `Authorization` header or a token endpoint's form only. Nothing here is

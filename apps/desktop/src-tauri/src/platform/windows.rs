@@ -441,18 +441,6 @@ pub fn delete_credentials(prefix: &str) -> io::Result<usize> {
     delete_credentials_where(prefix, |name| name.starts_with(prefix))
 }
 
-/// Deletes the entries of Windows Credential Manager that Git Credential Manager keeps for one
-/// host (`https://host[:port]`) in a profile's namespace, its renewal token among them
-/// ([`super::is_host_entry`]). Only the names are looked at.
-pub fn delete_host_credentials(namespace: &str, address: &str) -> io::Result<usize> {
-    let plain =
-        namespace.len() > 9 && !namespace.contains([':', '*', '?', '\0']) && !address.contains(['*', '?', '\0']);
-    if !plain {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a profile's namespace"));
-    }
-    delete_credentials_where(&format!("{namespace}:"), |name| super::is_host_entry(name, namespace, address))
-}
-
 /// Deletes every entry whose name starts with `prefix` and that `wanted` names.
 fn delete_credentials_where(prefix: &str, wanted: impl Fn(&str) -> bool) -> io::Result<usize> {
     use windows::Win32::Foundation::ERROR_NOT_FOUND;

@@ -236,9 +236,9 @@ export const REFS: Readonly<Record<Theme, { head: string; local: string; worktre
 export const REF_INK = '#ffffff';
 
 /** The marks of Git hosts in their own colours (`--host-*`): GitHub's is the text's. */
-export const HOST_TONES: Readonly<Record<Theme, Readonly<Record<'gitlab' | 'bitbucket', string>>>> = {
-  dark: { gitlab: '#fc6d26', bitbucket: '#4090ff' },
-  light: { gitlab: '#e24329', bitbucket: '#0052cc' },
+export const HOST_TONES: Readonly<Record<Theme, Readonly<Record<'gitlab', string>>>> = {
+  dark: { gitlab: '#fc6d26' },
+  light: { gitlab: '#e24329' },
 };
 
 // ---- The terminal ----

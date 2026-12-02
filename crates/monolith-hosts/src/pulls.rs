@@ -5,7 +5,6 @@
 //! |---|---|---|
 //! | GitHub | `POST /graphql` (`/api/graphql` on a server of one's own) | draft; changes requested; conflicting; checks failed; approved; else review |
 //! | GitLab | `GET /projects/<path>/merge_requests` | draft; `detailed_merge_status` requested_changes, conflict, ci_must_pass (failed), mergeable (approved) |
-//! | Bitbucket | `GET /repositories/<w>/<r>/pullrequests` (Data Center: `/projects/<p>/repos/<r>/pull-requests`) | draft; a participant's changes requested, approved |
 //!
 //! Everything a host says is text: the caller shows it as such. Nothing here is asked without a
 //! sign-in.
@@ -24,7 +23,7 @@ const MAX_TEXT: usize = 400;
 /// A repository as a host's interface names it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Repo {
-    /// The owner, workspace, group path or project key.
+    /// The owner or group path.
     pub owner: String,
     pub name: String,
 }
@@ -53,11 +52,6 @@ pub fn repo_of(kind: HostKind, path: &str) -> Option<Repo> {
         },
         HostKind::Gitlab => match parts.as_slice() {
             [owner @ .., name] if !owner.is_empty() => repo(&owner.join("/"), name),
-            _ => None,
-        },
-        // Data Center: `scm/<project>/<repo>` over https, `<project>/<repo>` over SSH.
-        HostKind::Bitbucket => match parts.as_slice() {
-            ["scm", project, name] | [project, name] => repo(project, name),
             _ => None,
         },
     }
@@ -114,29 +108,20 @@ const GITHUB_QUERY: &str = "query($owner: String!, $name: String!) { repository(
     author { login } commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } } } } }";
 
 /// The request for the open pull requests of `repo` on a host of `kind`.
-pub fn request(kind: HostKind, address: &str, repo: &Repo) -> Request {
-    let (owner, name) = (segment(&repo.owner), segment(&repo.name));
-    let get = |path: String| Request { path, body: None };
+pub fn request(kind: HostKind, repo: &Repo) -> Request {
     match kind {
         HostKind::Github => Request {
             path: "graphql".into(),
             body: Some(json!({ "query": GITHUB_QUERY, "variables": { "owner": repo.owner, "name": repo.name } })),
         },
-        HostKind::Gitlab => get(format!(
-            "projects/{}/merge_requests?state=opened&order_by=updated_at&sort=desc&per_page={MOST}",
-            segment(&repo.full())
-        )),
-        HostKind::Bitbucket if is_bitbucket_cloud(address) => {
-            get(format!("repositories/{owner}/{name}/pullrequests?state=OPEN&pagelen={MOST}&sort=-updated_on"))
-        }
-        HostKind::Bitbucket => {
-            get(format!("projects/{owner}/repos/{name}/pull-requests?state=OPEN&limit={MOST}&order=NEWEST"))
-        }
+        HostKind::Gitlab => Request {
+            path: format!(
+                "projects/{}/merge_requests?state=opened&order_by=updated_at&sort=desc&per_page={MOST}",
+                segment(&repo.full())
+            ),
+            body: None,
+        },
     }
-}
-
-fn is_bitbucket_cloud(address: &str) -> bool {
-    address.split('/').next().is_some_and(|h| h.eq_ignore_ascii_case("bitbucket.org"))
 }
 
 /// The address of a request: GitHub's GraphQL lies beside its REST base on a server of one's own.
@@ -291,86 +276,11 @@ fn gitlab(v: &Value) -> Result<Vec<Pull>, HostError> {
         .collect())
 }
 
-fn bitbucket(v: &Value) -> Result<Vec<Pull>, HostError> {
-    let list = items(v, "/values")?;
-    Ok(list
-        .iter()
-        .filter_map(|p| {
-            let said = |what: &str| {
-                p.get("participants").and_then(Value::as_array).is_some_and(|all| {
-                    all.iter().any(|x| text(x, "/state") == what || (what == "approved" && flag(x, "/approved")))
-                })
-            };
-            let state = if flag(p, "/draft") {
-                PullState::Draft
-            } else if said("changes_requested") {
-                PullState::Changes
-            } else if said("approved") {
-                PullState::Approved
-            } else {
-                PullState::Review
-            };
-            let from = text(p, "/source/repository/full_name");
-            Some(Pull {
-                number: number(p, "/id")?,
-                title: text(p, "/title"),
-                url: page(p, "/links/html/href"),
-                author: {
-                    let nick = text(p, "/author/nickname");
-                    if nick.is_empty() { text(p, "/author/display_name") } else { nick }
-                },
-                state,
-                branch: text(p, "/source/branch/name"),
-                same_repository: !from.is_empty() && from == text(p, "/destination/repository/full_name"),
-                updated: iso_ms(&text(p, "/updated_on")),
-            })
-        })
-        .collect())
-}
-
-fn bitbucket_server(v: &Value) -> Result<Vec<Pull>, HostError> {
-    let list = items(v, "/values")?;
-    Ok(list
-        .iter()
-        .filter_map(|p| {
-            let reviewed = |what: &str| {
-                p.get("reviewers")
-                    .and_then(Value::as_array)
-                    .is_some_and(|all| all.iter().any(|r| text(r, "/status") == what))
-            };
-            let state = if flag(p, "/draft") {
-                PullState::Draft
-            } else if reviewed("NEEDS_WORK") {
-                PullState::Changes
-            } else if reviewed("APPROVED") {
-                PullState::Approved
-            } else {
-                PullState::Review
-            };
-            let repo = |side: &str| {
-                (text(p, &format!("/{side}/repository/project/key")), text(p, &format!("/{side}/repository/slug")))
-            };
-            Some(Pull {
-                number: number(p, "/id")?,
-                title: text(p, "/title"),
-                url: page(p, "/links/self/0/href"),
-                author: text(p, "/author/user/slug"),
-                state,
-                branch: text(p, "/fromRef/displayId"),
-                same_repository: repo("fromRef") == repo("toRef"),
-                updated: p.pointer("/updatedDate").and_then(Value::as_i64).unwrap_or(0),
-            })
-        })
-        .collect())
-}
-
 /// Reads the answer to [`request`].
-pub fn parse(kind: HostKind, address: &str, answer: &Value) -> Result<Vec<Pull>, HostError> {
+pub fn parse(kind: HostKind, answer: &Value) -> Result<Vec<Pull>, HostError> {
     let mut pulls = match kind {
         HostKind::Github => github(answer)?,
         HostKind::Gitlab => gitlab(answer)?,
-        HostKind::Bitbucket if is_bitbucket_cloud(address) => bitbucket(answer)?,
-        HostKind::Bitbucket => bitbucket_server(answer)?,
     };
     pulls.sort_by_key(|p| std::cmp::Reverse(p.updated));
     pulls.truncate(MOST);
@@ -385,7 +295,7 @@ pub fn pulls(
     repo: &Repo,
     auth: &Auth<'_>,
 ) -> Result<Vec<Pull>, HostError> {
-    let request = request(kind, address, repo);
+    let request = request(kind, repo);
     let url = url_of(kind, address, &request);
     let answer: Answer = match &request.body {
         Some(body) => client.post(&url, auth, body)?,
@@ -394,7 +304,7 @@ pub fn pulls(
     if !(200..300).contains(&answer.status) {
         return Err(HostError::Status(answer.status));
     }
-    parse(kind, address, &answer.json()?)
+    parse(kind, &answer.json()?)
 }
 
 #[cfg(test)]
@@ -412,9 +322,6 @@ mod tests {
             (HostKind::Github, "a/b/c", None),
             (HostKind::Gitlab, "group/sub/proj.git", r("group/sub", "proj")),
             (HostKind::Gitlab, "proj", None),
-            (HostKind::Bitbucket, "ws/repo.git", r("ws", "repo")),
-            (HostKind::Bitbucket, "scm/PROJ/repo.git", r("PROJ", "repo")),
-            (HostKind::Bitbucket, "a/b/c", None),
             (HostKind::Github, "../r", None),
             (HostKind::Github, "o/r?x=1", None),
         ] {
@@ -425,18 +332,16 @@ mod tests {
     #[test]
     fn requests_name_their_repository_encoded() {
         let repo = Repo { owner: "group/sub".into(), name: "proj x".into() };
-        let gl = request(HostKind::Gitlab, "gitlab.com", &repo);
+        let gl = request(HostKind::Gitlab, &repo);
         assert!(gl.path.starts_with("projects/group%2Fsub%2Fproj%20x/merge_requests?state=opened"), "{}", gl.path);
         assert_eq!(
             url_of(HostKind::Gitlab, "gitlab.com", &gl).split('?').next(),
             Some("https://gitlab.com/api/v4/projects/group%2Fsub%2Fproj%20x/merge_requests")
         );
-        let gh = request(HostKind::Github, "github.com", &Repo { owner: "o".into(), name: "r".into() });
+        let gh = request(HostKind::Github, &Repo { owner: "o".into(), name: "r".into() });
         assert_eq!(url_of(HostKind::Github, "github.com", &gh), "https://api.github.com/graphql");
         assert_eq!(url_of(HostKind::Github, "code.example.com", &gh), "https://code.example.com/api/graphql");
         assert_eq!(gh.body.unwrap()["variables"], json!({ "owner": "o", "name": "r" }));
-        let dc = request(HostKind::Bitbucket, "git.example.com", &Repo { owner: "P".into(), name: "r".into() });
-        assert!(dc.path.starts_with("projects/P/repos/r/pull-requests"));
     }
 
     #[test]
@@ -454,12 +359,12 @@ mod tests {
     fn what_a_host_says_is_text_and_an_address_is_https() {
         let answer = json!([{ "iid": 3, "title": "Fix\u{1b}[31m it\n", "web_url": "javascript:alert(1)",
             "author": { "username": "sam" }, "source_branch": "fix", "updated_at": "x" }]);
-        let pulls = parse(HostKind::Gitlab, "gitlab.com", &answer).unwrap();
+        let pulls = parse(HostKind::Gitlab, &answer).unwrap();
         assert_eq!(pulls[0].title, "Fix[31m it");
         assert_eq!(pulls[0].url, "");
-        assert!(parse(HostKind::Gitlab, "gitlab.com", &json!({ "message": "x" })).is_err());
+        assert!(parse(HostKind::Gitlab, &json!({ "message": "x" })).is_err());
         // Without a number it is no pull request.
-        let none = parse(HostKind::Gitlab, "gitlab.com", &json!([{ "title": "x" }])).unwrap();
+        let none = parse(HostKind::Gitlab, &json!([{ "title": "x" }])).unwrap();
         assert!(none.is_empty());
     }
 }

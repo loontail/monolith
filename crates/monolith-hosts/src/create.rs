@@ -4,13 +4,9 @@
 //! |---|---|---|---|
 //! | GitHub | the account, `/user/orgs` | `POST /user/repos`, `/orgs/<o>/repos` | private, public; internal in an organization of an enterprise |
 //! | GitLab | the account, `/groups?min_access_level=30` | `POST /projects` (in a group: its namespace) | private, internal, public |
-//! | Bitbucket Cloud | the workspaces of what it lists | `POST /repositories/<workspace>/<slug>` | private, public |
-//! | Bitbucket Data Center | the projects of what it lists | `POST /projects/<key>/repos` | private, public |
 //!
 //! A new repository starts empty: no README, licence or `.gitignore`, whose commit the first push
-//! would meet. A Bitbucket sign-in makes one only with a token that may administer repositories;
-//! one that may not is refused by the host (`cannotCreate`). The addresses the host answers with
-//! are taken only when they are on that host.
+//! would meet. The addresses the host answers with are taken only when they are on that host.
 
 use monolith_core::HostKind;
 use serde_json::{Value, json};
@@ -18,7 +14,7 @@ use serde_json::{Value, json};
 use crate::client::{Answer, Auth, Client, HostError};
 use crate::pulls::{Request, segment};
 pub use crate::repos::Visibility;
-use crate::repos::{addresses, clone_link};
+use crate::repos::addresses;
 use crate::user::api_base;
 
 /// Owners listed at most.
@@ -68,12 +64,7 @@ pub fn visibilities(kind: HostKind) -> &'static [Visibility] {
     match kind {
         HostKind::Github => &[Visibility::Private, Visibility::Public, Visibility::Internal],
         HostKind::Gitlab => &[Visibility::Private, Visibility::Internal, Visibility::Public],
-        HostKind::Bitbucket => &[Visibility::Private, Visibility::Public],
     }
-}
-
-fn bitbucket_cloud(address: &str) -> bool {
-    address.split('/').next().is_some_and(|h| h.eq_ignore_ascii_case("bitbucket.org"))
 }
 
 /// A description as it is sent: one line, without control characters.
@@ -82,13 +73,11 @@ fn one_line(text: &str) -> String {
     words.collect::<Vec<_>>().join(" ").chars().take(MAX_DESCRIPTION).collect()
 }
 
-/// What lists the owners besides the account: a path below the interface's base. `None` for
-/// Bitbucket, whose owners come with its list of repositories.
-pub fn owners_request(kind: HostKind) -> Option<String> {
+/// What lists the owners besides the account: a path below the interface's base.
+pub fn owners_request(kind: HostKind) -> String {
     match kind {
-        HostKind::Github => Some(format!("user/orgs?per_page={MOST_OWNERS}")),
-        HostKind::Gitlab => Some(format!("groups?min_access_level=30&per_page={MOST_OWNERS}")),
-        HostKind::Bitbucket => None,
+        HostKind::Github => format!("user/orgs?per_page={MOST_OWNERS}"),
+        HostKind::Gitlab => format!("groups?min_access_level=30&per_page={MOST_OWNERS}"),
     }
 }
 
@@ -109,7 +98,6 @@ pub fn parse_owners(kind: HostKind, login: &str, answer: &Value) -> Vec<String> 
             .as_array()
             .map(|l| l.iter().filter_map(|g| plain(g.get("full_path")?.as_str()?)).collect())
             .unwrap_or_default(),
-        HostKind::Bitbucket => Vec::new(),
     };
     let mut out: Vec<String> = Vec::new();
     if let Some(me) = plain(login) {
@@ -133,8 +121,7 @@ pub fn owners(
     auth: &Auth<'_>,
 ) -> Result<Vec<String>, HostError> {
     let base = api_base(kind, address);
-    let path = owners_request(kind).ok_or(HostError::Invalid)?;
-    let answer = client.get(&format!("{base}/{path}"), auth)?;
+    let answer = client.get(&format!("{base}/{}", owners_request(kind)), auth)?;
     Ok(parse_owners(kind, login, &answer.json()?))
 }
 
@@ -147,16 +134,10 @@ pub fn valid_name(name: &str) -> bool {
         && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
 }
 
-/// The request that makes `new` on the host at `address`. GitLab's group is named by its
-/// namespace's number: `namespace` is it, looked up first ([`namespace_request`]). `None` where the
-/// host makes none that may be seen so.
-pub fn create_request(
-    kind: HostKind,
-    address: &str,
-    login: &str,
-    new: &NewRepo<'_>,
-    namespace: Option<u64>,
-) -> Option<Request> {
+/// The request that makes `new` on a host of `kind`. GitLab's group is named by its namespace's
+/// number: `namespace` is it, looked up first ([`namespace_request`]). `None` where the host makes
+/// none that may be seen so.
+pub fn create_request(kind: HostKind, login: &str, new: &NewRepo<'_>, namespace: Option<u64>) -> Option<Request> {
     let NewRepo { owner, name, visibility, description } = *new;
     let mine = owner.eq_ignore_ascii_case(login);
     if !visibilities(kind).contains(&visibility) {
@@ -171,11 +152,6 @@ pub fn create_request(
         HostKind::Github if mine => "user/repos".to_string(),
         HostKind::Github => format!("orgs/{}/repos", segment(owner)),
         HostKind::Gitlab => "projects".to_string(),
-        // Its address is its slug: the name in lower case.
-        HostKind::Bitbucket if bitbucket_cloud(address) => {
-            format!("repositories/{}/{}", segment(owner), segment(&name.to_ascii_lowercase()))
-        }
-        HostKind::Bitbucket => format!("projects/{}/repos", segment(owner)),
     };
     let mut body = match kind {
         HostKind::Gitlab => {
@@ -185,10 +161,6 @@ pub fn create_request(
             }
             body
         }
-        HostKind::Bitbucket if bitbucket_cloud(address) => {
-            json!({ "scm": "git", "name": name, "is_private": visibility == Visibility::Private })
-        }
-        HostKind::Bitbucket => json!({ "name": name, "scmId": "git", "public": visibility == Visibility::Public }),
         HostKind::Github if visibility == Visibility::Internal => json!({ "name": name, "visibility": "internal" }),
         _ => json!({ "name": name, "private": visibility == Visibility::Private }),
     };
@@ -204,12 +176,11 @@ pub fn namespace_request(owner: &str) -> String {
 }
 
 /// The host refused the name because it is taken.
-pub fn name_taken(kind: HostKind, status: Option<u16>, said: &str) -> bool {
+pub fn name_taken(kind: HostKind, said: &str) -> bool {
     let said = said.to_ascii_lowercase();
     match kind {
         HostKind::Github => said.contains("already exists"),
         HostKind::Gitlab => said.contains("has already been taken"),
-        HostKind::Bitbucket => status == Some(409) || said.contains("already exists") || said.contains("already taken"),
     }
 }
 
@@ -219,7 +190,6 @@ pub fn parse_created(kind: HostKind, address: &str, answer: &Value) -> Result<Cr
     let (https, ssh) = match kind {
         HostKind::Github => (field("clone_url"), field("ssh_url")),
         HostKind::Gitlab => (field("http_url_to_repo"), field("ssh_url_to_repo")),
-        HostKind::Bitbucket => (clone_link(answer, &["https", "http"]), clone_link(answer, &["ssh"])),
     };
     let (https, ssh) = addresses(address, https, ssh);
     Ok(Created { https: https.ok_or(HostError::Answer)?, ssh })
@@ -259,11 +229,11 @@ pub fn create(
     } else {
         None
     };
-    let request = create_request(kind, address, login, new, namespace).ok_or(CreateError::CannotCreate)?;
+    let request = create_request(kind, login, new, namespace).ok_or(CreateError::CannotCreate)?;
     let answer = post(client, &base, &request, auth)?;
     if !(200..300).contains(&answer.status) {
         let said = String::from_utf8_lossy(&answer.body);
-        if name_taken(kind, Some(answer.status), &said) {
+        if name_taken(kind, &said) {
             return Err(CreateError::NameTaken);
         }
         return Err(CreateError::Host(HostError::Status(answer.status)));
@@ -283,7 +253,7 @@ mod tests {
         assert_eq!(parse_owners(HostKind::Github, "sreed", &orgs), ["sreed", "acme"]);
         let groups = json!([{ "full_path": "acme/web" }, { "id": 1 }]);
         assert_eq!(parse_owners(HostKind::Gitlab, "sam", &groups), ["sam", "acme/web"]);
-        assert_eq!(parse_owners(HostKind::Bitbucket, "sreed", &json!([{ "login": "x" }])), ["sreed"]);
+        assert_eq!(parse_owners(HostKind::Gitlab, "sreed", &json!([{ "login": "x" }])), ["sreed"]);
         assert!(parse_owners(HostKind::Github, "", &json!({})).is_empty());
     }
 
@@ -294,36 +264,14 @@ mod tests {
     #[test]
     fn a_repository_is_made_where_its_owner_is() {
         let private = Visibility::Private;
-        let gh =
-            create_request(HostKind::Github, "github.com", "sreed", &new("sreed", "atlas", private, ""), None).unwrap();
+        let gh = create_request(HostKind::Github, "sreed", &new("sreed", "atlas", private, ""), None).unwrap();
         assert_eq!((gh.path.as_str(), gh.body.unwrap()), ("user/repos", json!({ "name": "atlas", "private": true })));
-        let org = create_request(
-            HostKind::Github,
-            "github.com",
-            "sam",
-            &new("my org", "atlas", Visibility::Public, ""),
-            None,
-        )
-        .unwrap();
+        let org =
+            create_request(HostKind::Github, "sam", &new("my org", "atlas", Visibility::Public, ""), None).unwrap();
         assert_eq!(org.path, "orgs/my%20org/repos");
         assert_eq!(org.body.unwrap()["private"], json!(false));
-        let gl =
-            create_request(HostKind::Gitlab, "gitlab.com", "sam", &new("acme/web", "atlas", private, ""), Some(42))
-                .unwrap();
+        let gl = create_request(HostKind::Gitlab, "sam", &new("acme/web", "atlas", private, ""), Some(42)).unwrap();
         assert_eq!(gl.body.unwrap()["namespace_id"], json!(42));
-        let cloud = new("loontail", "Atlas", Visibility::Public, "Desktop cockpit");
-        let bb = create_request(HostKind::Bitbucket, "bitbucket.org", "sreed", &cloud, None).unwrap();
-        assert_eq!(bb.path, "repositories/loontail/atlas");
-        assert_eq!(
-            bb.body.unwrap(),
-            json!({ "scm": "git", "name": "Atlas", "is_private": false, "description": "Desktop cockpit" })
-        );
-        let dc = create_request(HostKind::Bitbucket, "git.example.com", "sam", &new("PROJ", "web", private, ""), None)
-            .unwrap();
-        assert_eq!(
-            (dc.path.as_str(), dc.body.unwrap()),
-            ("projects/PROJ/repos", json!({ "name": "web", "scmId": "git", "public": false }))
-        );
         for bad in ["", ".x", "-x", "a b", "a/b", "x.git", &"x".repeat(101)] {
             assert!(!valid_name(bad), "{bad}");
         }
@@ -333,44 +281,29 @@ mod tests {
     #[test]
     fn a_description_and_who_may_see_it_go_as_each_host_takes_them() {
         let said = "Desktop cockpit\nfor agent\u{1b} sessions";
-        let gl = create_request(
-            HostKind::Gitlab,
-            "gitlab.com",
-            "sam",
-            &new("sam", "atlas", Visibility::Internal, said),
-            None,
-        )
-        .unwrap();
+        let gl =
+            create_request(HostKind::Gitlab, "sam", &new("sam", "atlas", Visibility::Internal, said), None).unwrap();
         let body = gl.body.unwrap();
         assert_eq!(body["visibility"], json!("internal"));
         assert_eq!(body["description"], json!("Desktop cockpit for agent sessions"));
-        // Internal on GitHub is an organization's; Bitbucket has none.
+        // Internal on GitHub is an organization's.
         let org = new("atlas-dev", "atlas", Visibility::Internal, "");
-        let gh = create_request(HostKind::Github, "github.com", "sreed", &org, None).unwrap();
+        let gh = create_request(HostKind::Github, "sreed", &org, None).unwrap();
         assert_eq!(gh.body.unwrap(), json!({ "name": "atlas", "visibility": "internal" }));
         let mine = new("sreed", "atlas", Visibility::Internal, "");
-        assert_eq!(create_request(HostKind::Github, "github.com", "sreed", &mine, None), None);
-        let internal = new("sreed", "atlas", Visibility::Internal, "");
-        assert_eq!(create_request(HostKind::Bitbucket, "bitbucket.org", "sreed", &internal, None), None);
+        assert_eq!(create_request(HostKind::Github, "sreed", &mine, None), None);
         let long = "x".repeat(MAX_DESCRIPTION + 10);
         let at = new("sreed", "a", Visibility::Private, &long);
-        let gh = create_request(HostKind::Github, "github.com", "sreed", &at, None).unwrap();
+        let gh = create_request(HostKind::Github, "sreed", &at, None).unwrap();
         assert_eq!(gh.body.unwrap()["description"].as_str().map(str::len), Some(MAX_DESCRIPTION));
     }
 
     #[test]
     fn a_taken_name_is_told_apart() {
-        assert!(name_taken(
-            HostKind::Github,
-            Some(422),
-            r#"{"errors":[{"message":"name already exists on this account"}]}"#
-        ));
-        assert!(!name_taken(HostKind::Github, Some(422), r#"{"message":"Validation Failed"}"#));
-        assert!(name_taken(HostKind::Gitlab, Some(400), r#"{"message":{"name":["has already been taken"]}}"#));
-        let slug = r#"{"type":"error","error":{"message":"Repository with this Slug and Owner already exists."}}"#;
-        assert!(name_taken(HostKind::Bitbucket, Some(400), slug));
-        assert!(name_taken(HostKind::Bitbucket, Some(409), ""));
-        assert!(!name_taken(HostKind::Bitbucket, Some(400), r#"{"error":{"message":"Invalid slug"}}"#));
+        assert!(name_taken(HostKind::Github, r#"{"errors":[{"message":"name already exists on this account"}]}"#));
+        assert!(!name_taken(HostKind::Github, r#"{"message":"Validation Failed"}"#));
+        assert!(name_taken(HostKind::Gitlab, r#"{"message":{"name":["has already been taken"]}}"#));
+        assert!(!name_taken(HostKind::Gitlab, r#"{"message":{"path":["is invalid"]}}"#));
     }
 
     #[test]
@@ -395,11 +328,5 @@ mod tests {
         assert_eq!(made.ssh.as_deref(), Some("git@gitlab.com:acme/web/atlas.git"));
         let secret = json!({ "clone_url": "https://me:token@github.com/s/a.git" });
         assert_eq!(parse_created(HostKind::Github, "github.com", &secret), Err(HostError::Answer));
-        let bb = json!({ "links": { "clone": [
-            { "name": "https", "href": "https://sreed@bitbucket.org/loontail/atlas.git" },
-            { "name": "ssh", "href": "git@bitbucket.org:loontail/atlas.git" }] } });
-        let made = parse_created(HostKind::Bitbucket, "bitbucket.org", &bb).unwrap();
-        assert_eq!(made.https, "https://bitbucket.org/loontail/atlas.git");
-        assert_eq!(made.ssh.as_deref(), Some("git@bitbucket.org:loontail/atlas.git"));
     }
 }

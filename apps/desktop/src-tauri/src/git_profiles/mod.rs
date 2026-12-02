@@ -9,8 +9,8 @@
 //! - [`profiles`], [`repos`]: the commands of the Git profiles page and of the commit button.
 //! - [`hosts`], [`signin`], [`keys`]: a profile's hosts and their sign-ins (the Connect
 //!   dialog's flows), its signing, and the SSH keys of this computer.
-//! - [`browser`], [`keychain`]: Monolith's own sign-in in the browser to github.com, gitlab.com
-//!   and bitbucket.org, whose tokens are kept in Monolith's own keychain entries.
+//! - [`browser`], [`keychain`]: Monolith's own sign-in in the browser to github.com and
+//!   gitlab.com, whose tokens are kept in Monolith's own keychain entries.
 //!
 //! The database is the only store of profiles: without it there are none, and git's own answer
 //! counts everywhere. No password and no token is kept in it, shown or logged here; the browser

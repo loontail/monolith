@@ -540,7 +540,7 @@ mod tests {
 
     #[test]
     fn the_protocol_is_written_and_read_as_git_does() {
-        let mut server = host(HostKind::Bitbucket, "Git.Example.com:3000", SignInMethod::CredentialManager);
+        let mut server = host(HostKind::Github, "Git.Example.com:3000", SignInMethod::CredentialManager);
         server.credential_user = Some("sam".into());
         let ask = CredentialAsk::for_host(&server);
         assert_eq!(

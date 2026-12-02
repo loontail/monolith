@@ -300,8 +300,7 @@ fn id_of(login: &str) -> u64 {
 
 /// What the stand-in hosts answer: every host kind by its paths, for the tokens the stand-ins
 /// handed out, and git's reading of any repository (an empty one) with a basic pair. A browser
-/// sign-in's token reads repositories only on GitLab; a Bitbucket API token is taken only with
-/// the account's e-mail.
+/// sign-in's token reads repositories only on GitLab.
 pub fn fake_answer(path: &str, authorization: Option<&str>) -> Route {
     let path = path.split('?').next().unwrap_or(path);
     let signed = token_of(authorization);
@@ -322,12 +321,6 @@ pub fn fake_answer(path: &str, authorization: Option<&str>) -> Route {
         };
     }
     let Some((login, oauth)) = me else { return Route::status(401) };
-    if let Some((user, token)) = &signed
-        && crate::store::is_api_token(token)
-        && !user.as_deref().is_some_and(|u| u.contains('@'))
-    {
-        return Route::status(401);
-    }
     let id = id_of(&login);
     let user = |extra: &str| Route::json(&format!(r#"{{"login":"{login}","username":"{login}","id":{id}{extra}}}"#));
     match path {
@@ -346,14 +339,9 @@ pub fn fake_answer(path: &str, authorization: Option<&str>) -> Route {
         "/oauth/token/info" => {
             Route::json(&format!(r#"{{"resource_owner_id":{id},"scope":["read_repository","write_repository"]}}"#))
         }
-        "/2.0/user" => {
-            Route::json(&format!(r#"{{"nickname":"{login}","account_id":"acc-{id}","display_name":"{login}"}}"#))
-        }
-        "/plugins/servlet/applinks/whoami" => Route::Answer { status: 200, body: login.clone(), headers: Vec::new() },
         // Pull requests and who may own a new repository, of every kind.
         "/graphql" | "/api/graphql" => Route::json(&pulls::github()),
         p if p.starts_with("/api/v4/projects/") && p.ends_with("/merge_requests") => Route::json(&pulls::gitlab()),
-        p if p.starts_with("/2.0/repositories/") && p.ends_with("/pullrequests") => Route::json(&pulls::bitbucket()),
         "/user/orgs" | "/api/v3/user/orgs" => Route::json(&pulls::orgs()),
         "/api/v4/groups" => Route::json(&pulls::groups()),
         _ => Route::status(404),

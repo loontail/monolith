@@ -711,7 +711,6 @@ export const refusedText = (reason: RootRefusal): string => t(REFUSED[reason]);
 const HOSTS: Readonly<Record<HostKind, string>> = {
   github: 'GitHub',
   gitlab: 'GitLab',
-  bitbucket: 'Bitbucket',
 };
 
 export function hostName(remote: Pick<RemoteView, 'kind' | 'host'>): string {

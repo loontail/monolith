@@ -36,10 +36,6 @@ fn every_kind_of_host_says_how_its_pull_requests_stand() {
         "/api/v4/projects/acme%2Fatlas/merge_requests?state=opened&order_by=updated_at&sort=desc&per_page=50",
         Route::json(include_str!("fixtures/pulls/gitlab.json")),
     );
-    f.route(
-        "/2.0/repositories/acme/atlas/pullrequests?state=OPEN&pagelen=50&sort=-updated_on",
-        Route::json(include_str!("fixtures/pulls/bitbucket.json")),
-    );
 
     let github = pulls(&c, HostKind::Github, "github.com", &repo("sreed", "atlas"), &auth).unwrap();
     assert_eq!(
@@ -76,9 +72,6 @@ fn every_kind_of_host_says_how_its_pull_requests_stand() {
             (51, Failed, true),
         ]
     );
-    let bitbucket = pulls(&c, HostKind::Bitbucket, "bitbucket.org", &repo("acme", "atlas"), &auth).unwrap();
-    assert_eq!(states(&bitbucket), [(57, Review, true), (55, Approved, true), (54, Draft, true), (53, Changes, false)]);
-    assert_eq!(bitbucket[1].author, "Sam Reed", "an account without a nickname");
     for seen in f.seen() {
         assert_eq!(seen.authorization.as_deref(), Some("Bearer t0k3n"), "{}", seen.path);
     }
@@ -93,15 +86,15 @@ fn a_refusal_is_a_code_and_a_repository_that_is_not_there_too() {
     f.route("/graphql", Route::json(r#"{"data":{"repository":null},"errors":[{"type":"NOT_FOUND"}]}"#));
     assert_eq!(pulls(&c, HostKind::Github, "github.com", &repo("o", "r"), &auth), Err(HostError::NotFound));
     f.route(
-        "/rest/api/latest/projects/o/repos/r/pull-requests?state=OPEN&limit=50&order=NEWEST",
+        "/api/v4/projects/o%2Fs/merge_requests?state=opened&order_by=updated_at&sort=desc&per_page=50",
         Route::Answer { status: 403, body: r#"{"message":"insufficient scope"}"#.into(), headers: Vec::new() },
     );
     assert_eq!(
-        pulls(&c, HostKind::Bitbucket, "git.example.com", &repo("o", "r"), &auth),
+        pulls(&c, HostKind::Gitlab, "gitlab.com", &repo("o", "s"), &auth),
         Err(HostError::Forbidden { scope: true })
     );
-    f.route("/2.0/repositories/o/r/pullrequests?state=OPEN&pagelen=50&sort=-updated_on", Route::status(401));
-    assert_eq!(pulls(&c, HostKind::Bitbucket, "bitbucket.org", &repo("o", "r"), &auth), Err(HostError::Unauthorized));
+    f.route("/api/graphql", Route::status(401));
+    assert_eq!(pulls(&c, HostKind::Github, "code.example.com", &repo("o", "r"), &auth), Err(HostError::Unauthorized));
     f.route(
         "/api/v4/projects/o%2Fr/merge_requests?state=opened&order_by=updated_at&sort=desc&per_page=50",
         Route::json("{}"),
@@ -173,34 +166,6 @@ fn a_repository_is_made_for_its_owner_and_a_taken_name_is_said() {
         &auth,
     );
     assert_eq!(refused, Err(CreateError::CannotCreate));
-    // Bitbucket: in a workspace, under its slug; a token that may not administer repositories is
-    // refused.
-    let bb = r#"{"links":{"clone":[{"name":"https","href":"https://sam@bitbucket.org/acme/atlas.git"}]}}"#;
-    f.route("/2.0/repositories/acme/atlas", Route::Answer { status: 200, body: bb.into(), headers: Vec::new() });
-    let made = create::create(
-        &c,
-        HostKind::Bitbucket,
-        "bitbucket.org",
-        "sam",
-        &NewRepo { owner: "acme", name: "Atlas", visibility: Visibility::Private, description: "" },
-        &auth,
-    )
-    .unwrap();
-    assert_eq!(made.https, "https://bitbucket.org/acme/atlas.git");
-    let asked = f.seen().into_iter().find(|s| s.path == "/2.0/repositories/acme/atlas").unwrap();
-    assert!(asked.body.contains(r#""is_private":true"#) && asked.body.contains(r#""scm":"git""#), "{}", asked.body);
-    f.route("/2.0/repositories/sam/atlas", Route::status(403));
-    assert_eq!(
-        create::create(
-            &c,
-            HostKind::Bitbucket,
-            "bitbucket.org",
-            "sam",
-            &NewRepo { owner: "sam", name: "atlas", visibility: Visibility::Private, description: "" },
-            &auth
-        ),
-        Err(CreateError::CannotCreate)
-    );
     // An answer that names another host is not taken.
     let away = r#"{"clone_url":"https://evil.example/x.git"}"#;
     f.route("/api/v3/orgs/acme/repos", Route::Answer { status: 201, body: away.into(), headers: Vec::new() });

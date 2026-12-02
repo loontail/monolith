@@ -163,7 +163,6 @@ impl Hosted {
             method: SignInMethod::Token,
             account: None,
             token: Some(token.into()),
-            user: None,
             ssh_key_id: None,
             device: false,
         };
@@ -257,7 +256,7 @@ fn a_host_offers_the_ways_that_are_on_this_computer() {
     assert_eq!(options.methods, [SignInMethod::Token], "a token is kept by git's store helper");
     assert_eq!(options.default_method, Some(SignInMethod::Token));
     assert!(options.token_url.unwrap().starts_with("https://github.com/settings/tokens/new"));
-    let server = h.ids.host_options(Some(&git), &work, HostKind::Bitbucket, "https://git.example.com/scm/p/r").unwrap();
+    let server = h.ids.host_options(Some(&git), &work, HostKind::Gitlab, "https://git.example.com/g/r").unwrap();
     assert_eq!((server.address.as_str(), server.methods.as_slice()), ("git.example.com", &[SignInMethod::Token][..]));
     for (address, code) in
         [("http://github.com", "httpsOnly"), ("-x", "addressInvalid"), ("api.anthropic.com", "bannedHost")]
@@ -304,7 +303,6 @@ fn a_token_connects_its_profile_and_nothing_secret_is_left_where_it_should_not_b
         method: SignInMethod::Token,
         account: None,
         token: Some("fake-sam-31".into()),
-        user: None,
         ssh_key_id: None,
         device: false,
     };
@@ -1196,7 +1194,6 @@ impl Hosted {
             method: SignInMethod::Browser,
             account: None,
             token: None,
-            user: None,
             ssh_key_id: None,
             device: false,
         };
@@ -1225,9 +1222,9 @@ fn the_browser_sign_in_is_offered_with_an_app_and_a_keychain_helper_only() {
     h.with_browser(Some("gh-secret"));
     assert_eq!(methods(HostKind::Github, "github.com"), [SignInMethod::Browser, SignInMethod::Token]);
     assert_eq!(methods(HostKind::Gitlab, "gitlab.com")[0], SignInMethod::Browser);
-    // A server of one's own, or Bitbucket without an app, keeps today's ways.
+    // A server of one's own keeps today's ways.
     assert_eq!(methods(HostKind::Github, "code.example.com"), [SignInMethod::Token]);
-    assert_eq!(methods(HostKind::Bitbucket, "bitbucket.org"), [SignInMethod::Token]);
+    assert_eq!(methods(HostKind::Gitlab, "gitlab.example.com"), [SignInMethod::Token]);
     // The user's own sign-in goes to every helper of their chain: each keeps it in the key store.
     let me = h.profile("me", true);
     let mine = |kind, address| h.ids.host_options(Some(&git), &me, kind, address).unwrap().methods;

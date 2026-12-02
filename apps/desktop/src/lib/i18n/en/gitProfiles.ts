@@ -98,7 +98,6 @@ export const gitProfiles = area(['gitProfiles.'], {
   'gitProfiles.connect.address': 'Address',
   'gitProfiles.connect.token': 'Token',
   'gitProfiles.connect.createToken': 'Create a token',
-  'gitProfiles.connect.email': 'Email',
   'gitProfiles.connect.anotherAccount': 'Another account',
   'gitProfiles.connect.signIn': 'Sign in',
   'gitProfiles.connect.connect': 'Connect',
@@ -118,7 +117,6 @@ export const gitProfiles = area(['gitProfiles.'], {
   'gitProfiles.connect.useCode': 'Use a code instead',
   'gitProfiles.connect.typeAddress': 'Type the address',
   'gitProfiles.connect.pasteToken': 'Paste a token',
-  'gitProfiles.connect.typeEmail': "Type the account's email",
   'gitProfiles.connect.chooseAccount': 'Choose an account',
   'gitProfiles.connect.signInWith': 'Sign in with {name}',
   'gitProfiles.connect.otherWays': 'Other ways to sign in',
@@ -126,7 +124,6 @@ export const gitProfiles = area(['gitProfiles.'], {
 
   'gitProfiles.kind.github': 'GitHub',
   'gitProfiles.kind.gitlab': 'GitLab',
-  'gitProfiles.kind.bitbucket': 'Bitbucket',
   'gitProfiles.method.credentialManager': 'Credential Manager',
   'gitProfiles.method.githubCli': 'GitHub CLI',
   'gitProfiles.method.gitlabCli': 'GitLab CLI',

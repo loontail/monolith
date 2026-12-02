@@ -6,7 +6,6 @@ import type { HostKind, RemoteView } from './api';
 const COMMIT: Readonly<Record<HostKind, string>> = {
   github: 'commit',
   gitlab: '-/commit',
-  bitbucket: 'commits',
 };
 
 /**
@@ -45,8 +44,6 @@ export function newPullUrl(remote: RemoteView, branch: string): string | null {
       return `${remote.web}/compare/${pathOf(branch)}?expand=1`;
     case 'gitlab':
       return `${remote.web}/-/merge_requests/new?merge_request%5Bsource_branch%5D=${name}`;
-    case 'bitbucket':
-      return `${remote.web}/pull-requests/new?source=${name}`;
     default:
       return null;
   }

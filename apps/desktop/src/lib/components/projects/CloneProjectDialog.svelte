@@ -303,7 +303,7 @@
     data-clone-nothing={kind}
   >
     <div class="mb-1.5 flex gap-1.5" aria-hidden="true">
-      {#each ['github', 'gitlab', 'bitbucket'] as const as host (host)}
+      {#each ['github', 'gitlab'] as const as host (host)}
         <span class="grid size-[26px] place-items-center rounded-sm bg-selected">
           <HostLogo kind={host} size={16} />
         </span>

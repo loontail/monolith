@@ -111,7 +111,6 @@ impl RemoteUrl {
         Some(match host {
             "ssh.github.com" => "github.com",
             "altssh.gitlab.com" => "gitlab.com",
-            "altssh.bitbucket.org" => "bitbucket.org",
             h => h,
         })
     }
@@ -158,8 +157,6 @@ pub fn kind_of_host(host: &str) -> Option<HostKind> {
         Some(HostKind::Github)
     } else if is("gitlab.com") || host.starts_with("gitlab.") {
         Some(HostKind::Gitlab)
-    } else if is("bitbucket.org") {
-        Some(HostKind::Bitbucket)
     } else {
         None
     }
@@ -396,7 +393,7 @@ mod tests {
                 Some(HostKind::Gitlab),
                 Some("https://gitlab.example.com:8443/g/r"),
             ),
-            ("git@bitbucket.org:w/r.git", Some(HostKind::Bitbucket), Some("https://bitbucket.org/w/r")),
+            ("git@bitbucket.org:w/r.git", None, None),
             ("git@github.com:o/my repo.git", Some(HostKind::Github), Some("https://github.com/o/my%20repo")),
             ("https://codeberg.org/o/r", None, None),
             ("https://org@dev.azure.com/org/p/_git/r", None, None),

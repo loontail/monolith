@@ -46,14 +46,6 @@ const PUBLISHED: &[(&str, &[&str])] = &[
             "SHA256:ROQFvPThGrW4RuWLoL9tq9I9zJ42fK4XywyRtbOz/EQ",
         ],
     ),
-    (
-        "bitbucket.org",
-        &[
-            "SHA256:ybgmFkzwOSotHTHLJgHO0QN8L0xErw6vd0VhFA9m3SM",
-            "SHA256:FC73VB6C4OQLSCrjEayhMp9UMxS97caD/Yyi2bhW/J0",
-            "SHA256:46OSHA1Rmj8E8ERTC6xkNcmGOw9oFxYr0WF6zWW8l1E",
-        ],
-    ),
 ];
 
 /// The host whose own key an SSH address uses (`ssh.github.com` answers with github.com's).
@@ -61,7 +53,6 @@ fn publisher(host: &str) -> &str {
     match host {
         "ssh.github.com" => "github.com",
         "altssh.gitlab.com" => "gitlab.com",
-        "altssh.bitbucket.org" | "ssh.bitbucket.org" => "bitbucket.org",
         other => other,
     }
 }
@@ -200,7 +191,7 @@ pub fn greeting_user(said: &str) -> Option<String> {
             rest.chars().take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')).collect();
         Some(w.trim_end_matches('.').to_string()).filter(|w| !w.is_empty())
     };
-    for (start, skip) in [("Hi there, ", 0), ("Welcome to GitLab, @", 0), ("logged in as ", 0), ("Hi ", 0)] {
+    for (start, skip) in [("Hi there, ", 0), ("Welcome to GitLab, @", 0), ("Hi ", 0)] {
         if let Some(at) = said.find(start) {
             let rest = &said[at + start.len() + skip..];
             if start == "Hi " && rest.starts_with("there") {
@@ -599,7 +590,6 @@ mod tests {
             ("Hi sam! You've successfully authenticated, but GitHub does not provide shell access.", Some("sam")),
             ("Welcome to GitLab, @sam-x!", Some("sam-x")),
             ("Hi there, sam! You've successfully authenticated with the key named k", Some("sam")),
-            ("authenticated via ssh key.\n\nYou can use git to connect to Bitbucket. logged in as sam.", Some("sam")),
             ("remote: Shell access is not supported.", None),
         ] {
             assert_eq!(greeting_user(said).as_deref(), user, "{said}");

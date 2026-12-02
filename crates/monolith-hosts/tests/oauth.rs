@@ -34,11 +34,11 @@ fn browse(page: &str) {
 
 /// The authorization of `app` up to its code, with a free port.
 fn authorize(app: &App) -> (Secret, Pkce, String) {
-    let callback = Callback::bind(None).unwrap();
+    let callback = Callback::bind().unwrap();
     let redirect = callback.redirect_uri();
     let pkce = Pkce::new().unwrap();
     let state = oauth::new_state().unwrap();
-    let page = app.authorize_url(&redirect, &state, Some(&pkce.challenge));
+    let page = app.authorize_url(&redirect, &state, &pkce.challenge);
     let browser = std::thread::spawn(move || browse(&page));
     let code = callback.wait(&state, &CancelToken::new(), Instant::now() + Duration::from_secs(20)).unwrap();
     browser.join().unwrap();
@@ -52,7 +52,7 @@ fn github_gives_tokens_for_the_code_with_its_secret_and_the_proof_key() {
     let app = App::with_client(HostKind::Github, "gh-id", Some("gh-secret")).unwrap();
     let (code, pkce, redirect) = authorize(&app);
     assert!(code.reveal().starts_with("fakecode-sam-"));
-    let tokens = oauth::exchange(&c, &app, &code, Some(&pkce.verifier), &redirect, 1_000).unwrap();
+    let tokens = oauth::exchange(&c, &app, &code, &pkce.verifier, &redirect, 1_000).unwrap();
     assert!(tokens.access.reveal().starts_with("fake-sam-"));
     assert_eq!(tokens.expires_at, Some(1_000 + 28_800));
     assert!(tokens.renewable());
@@ -69,18 +69,17 @@ fn github_gives_tokens_for_the_code_with_its_secret_and_the_proof_key() {
 }
 
 #[test]
-fn bitbucket_knows_its_consumer_by_a_pair_and_takes_no_proof_key() {
+fn gitlab_gives_tokens_for_the_code_with_the_proof_key_and_no_secret() {
     let f = HostFixture::with_fakes();
     let c = client(&f);
-    let app = App::with_client(HostKind::Bitbucket, "bb-key", Some("bb-secret")).unwrap();
-    let page = app.authorize_url("http://127.0.0.1:47218/callback", "s", Some("ch"));
-    assert!(!page.contains("redirect_uri") && !page.contains("code_challenge"), "{page}");
-    let code = Secret::from_typed("fakecode-kim-4".into());
-    let tokens = oauth::exchange(&c, &app, &code, None, "unused", 0).unwrap();
-    assert!(tokens.access.reveal().starts_with("fake-kim-"));
-    let asked = f.seen().into_iter().find(|s| s.path == "/site/oauth2/access_token").unwrap();
-    assert_eq!(asked.authorization.as_deref(), Some("Basic YmIta2V5OmJiLXNlY3JldA=="));
-    assert!(!asked.body.contains("client_id") && !asked.body.contains("bb-secret"), "{}", asked.body);
+    let app = App::with_client(HostKind::Gitlab, "lab-id", None).unwrap();
+    let (code, pkce, redirect) = authorize(&app);
+    let tokens = oauth::exchange(&c, &app, &code, &pkce.verifier, &redirect, 0).unwrap();
+    assert!(tokens.access.reveal().starts_with("fake-sam-"));
+    let asked = f.seen().into_iter().find(|s| s.path == "/oauth/token").unwrap();
+    assert!(asked.authorization.is_none());
+    assert!(asked.body.contains("client_id=lab-id") && asked.body.contains("code_verifier="), "{}", asked.body);
+    assert!(!asked.body.contains("client_secret"), "{}", asked.body);
 }
 
 #[test]

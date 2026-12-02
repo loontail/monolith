@@ -51,8 +51,6 @@ fn every_kind_says_who_a_sign_in_is() {
         (HostKind::Github, "github.com", "sam", None, ApiAccess::Full),
         (HostKind::Github, "code.example.com", "sam", None, ApiAccess::Full),
         (HostKind::Gitlab, "gitlab.com", "sam", Some("sam@example.com"), ApiAccess::Full),
-        (HostKind::Bitbucket, "bitbucket.org", "sam", None, ApiAccess::Full),
-        (HostKind::Bitbucket, "git.example.com", "sam", None, ApiAccess::Full),
     ] {
         let found = current_user(&c, kind, address, &Auth::Bearer(&sam)).unwrap();
         assert_eq!(
@@ -60,11 +58,9 @@ fn every_kind_says_who_a_sign_in_is() {
             (login, email, api),
             "{kind:?} {address}"
         );
-        if kind != HostKind::Bitbucket || address == "bitbucket.org" {
-            assert!(found.id.is_some(), "{kind:?}");
-        }
+        assert!(found.id.is_some(), "{kind:?}");
     }
-    let basic = current_user(&c, HostKind::Bitbucket, "bitbucket.org", &Auth::Basic("sam@example.com", &sam)).unwrap();
+    let basic = current_user(&c, HostKind::Github, "github.com", &Auth::Basic("sam", &sam)).unwrap();
     assert_eq!(basic.login, "sam");
     // GitLab's browser sign-in reads repositories only: it is found through the token's record.
     let oauth = token("fakeoauth-sam-2");
@@ -77,7 +73,7 @@ fn every_kind_says_who_a_sign_in_is() {
             assert_eq!(seen.authorization, None, "a public page gets no sign-in: {}", seen.path);
         }
     }
-    let expected = format!("Basic {}", base64::engine::general_purpose::STANDARD.encode("sam@example.com:fake-sam-1"));
+    let expected = format!("Basic {}", base64::engine::general_purpose::STANDARD.encode("sam:fake-sam-1"));
     assert!(f.seen().iter().any(|s| s.authorization.as_deref() == Some(expected.as_str())));
     // A token nobody handed out.
     let nobody = token("ghp_nobody");

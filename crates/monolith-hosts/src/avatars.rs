@@ -5,7 +5,6 @@
 //! |---|---|
 //! | GitHub | `POST /graphql` (`/api/graphql` on a server of one's own): the account of each commit's author and its `avatarUrl`, [`MOST`] commits in one question |
 //! | GitLab | `GET /avatar?email=<address>&size=64`, one address a request; only a picture the account uploaded |
-//! | Bitbucket | not asked: its authors keep their letters |
 //!
 //! A picture's address counts only on the host itself or a name below it (and GitHub's
 //! `avatars.githubusercontent.com` for github.com): a host that sends an author without a picture
@@ -40,11 +39,6 @@ pub enum Found {
     Nobody,
     /// The host could not tell (the commit is not there yet).
     Unknown,
-}
-
-/// Whether a host of `kind` is asked for pictures at all.
-pub fn asked(kind: HostKind) -> bool {
-    matches!(kind, HostKind::Github | HostKind::Gitlab)
 }
 
 fn is_hash(s: &str) -> bool {
@@ -168,7 +162,6 @@ pub fn pictures_with(
                 one(ask(&request), &|json| gitlab_parse(json, address))
             })
             .collect(),
-        HostKind::Bitbucket => Ok(asks.iter().map(|_| Found::Unknown).collect()),
     }
 }
 
@@ -302,8 +295,6 @@ mod tests {
         let refused =
             pictures_with(HostKind::Gitlab, "gitlab.example.com", &repo, &asks, &mut |_| Err(HostError::Unauthorized));
         assert_eq!(refused, Err(HostError::Unauthorized));
-        let none = pictures_with(HostKind::Bitbucket, "bitbucket.org", &repo, &asks, &mut |_| unreachable!());
-        assert_eq!(none.unwrap(), [Found::Unknown, Found::Unknown, Found::Unknown]);
         // GitHub: one question, of the commits that are hashes only.
         let mut questions = 0;
         let github = pictures_with(HostKind::Github, "github.com", &repo, &asks, &mut |r| {

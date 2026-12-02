@@ -54,13 +54,11 @@ pub fn cached(rt: &Runtime, checkout: &Checkout, remote: &str, number: u32) -> O
     Some((item, kind))
 }
 
-/// The ref a host of `kind` keeps of a pull request's head in the repository itself; Bitbucket
-/// keeps none of a request from another repository.
+/// The ref a host of `kind` keeps of a pull request's head in the repository itself.
 pub fn head_of(kind: HostKind, number: u32) -> Option<String> {
     match kind {
         HostKind::Github => Some(format!("refs/pull/{number}/head")),
         HostKind::Gitlab => Some(format!("refs/merge-requests/{number}/head")),
-        HostKind::Bitbucket => None,
     }
 }
 
@@ -120,7 +118,7 @@ fn ask(rt: &Runtime, git: &Git, host: &GitHost, repo: &Repo) -> Result<Vec<Pull>
             pulls::pulls(client, host.kind, &host.address, repo, &auth).map_err(|e| missing_of(&e))
         }
         HostApi::Cli { cli, host: at } => {
-            let request = pulls::request(host.kind, &host.address, repo);
+            let request = pulls::request(host.kind, repo);
             let body = match &request.body {
                 Some(body) => {
                     let sent = serde_json::to_vec(body).map_err(|e| Missing::Failed(e.to_string()))?;
@@ -134,7 +132,7 @@ fn ask(rt: &Runtime, git: &Git, host: &GitHost, repo: &Repo) -> Result<Vec<Pull>
             };
             let json: serde_json::Value =
                 serde_json::from_slice(&body).map_err(|_| Missing::Failed(HostError::Answer.to_string()))?;
-            pulls::parse(host.kind, &host.address, &json).map_err(|e| missing_of(&e))
+            pulls::parse(host.kind, &json).map_err(|e| missing_of(&e))
         }
     });
     match asked {

@@ -1,19 +1,18 @@
-//! Monolith's own sign-in to github.com, gitlab.com and bitbucket.org: the host's OAuth
-//! authorization in the system browser, with Monolith's own OAuth apps. Servers of one's own
-//! (GitHub Enterprise, GitLab self-managed, Bitbucket Data Center) have no app of Monolith's.
+//! Monolith's own sign-in to github.com and gitlab.com: the host's OAuth authorization in the
+//! system browser, with Monolith's own OAuth apps. Servers of one's own (GitHub Enterprise,
+//! GitLab self-managed) have no app of Monolith's.
 //!
 //! | Host | Grant | Secret | Redirect | Expires |
 //! |---|---|---|---|---|
 //! | github.com | authorization code with PKCE (S256), or the device flow | needed by the code's exchange and a refresh, compiled in when the build has it; the device flow needs none | `http://127.0.0.1:<any port>/callback` (the port is not compared) | 8 h with a refresh token, or never (the app's choice) |
 //! | gitlab.com | authorization code with PKCE (S256), a public app | none | `http://127.0.0.1:<any port>/callback` (the port of a loopback address is not compared) | 2 h with a refresh token |
-//! | bitbucket.org | authorization code | needed, compiled in when the build has it | the consumer's own, `http://127.0.0.1:`[`BITBUCKET_PORT`]`/callback` | 1 to 2 h with a refresh token |
 //!
-//! Refresh tokens are rotated by every host: the new one replaces the old one at once.
+//! Refresh tokens are rotated by both hosts: the new one replaces the old one at once.
 //!
 //! - [`App`]: the app a host has in this build. Its client id is a constant here, its secret
-//!   comes from the build's environment (`MONOLITH_GITHUB_OAUTH_SECRET`,
-//!   `MONOLITH_BITBUCKET_OAUTH_SECRET`). A host whose app is not configured has none:
-//!   [`App::of`] answers `None` and the browser sign-in is not offered.
+//!   comes from the build's environment (`MONOLITH_GITHUB_OAUTH_SECRET`; gitlab.com's app is
+//!   public). A host whose app is not configured has none: [`App::of`] answers `None` and the
+//!   browser sign-in is not offered.
 //! - [`Pkce`], [`new_state`]: the proof key and the state of one authorization.
 //! - [`App::authorize_url`], [`exchange`], [`refresh`], [`device_start`], [`device_wait`]: the
 //!   steps, each one request of the one [`Client`].
@@ -43,20 +42,14 @@ pub const GITHUB_CLIENT_ID: &str = "";
 /// Monolith's application on gitlab.com (not confidential): its Application ID. Empty until it is
 /// registered.
 pub const GITLAB_CLIENT_ID: &str = "";
-/// Monolith's OAuth consumer on bitbucket.org: its Key. Empty until it is registered.
-pub const BITBUCKET_CLIENT_ID: &str = "";
 
-/// The secrets the release build is given (repository secrets of the same names); a build
-/// without them has none.
+/// The secret the release build is given (the repository secret of the same name); a build
+/// without it has none.
 const GITHUB_CLIENT_SECRET: Option<&str> = option_env!("MONOLITH_GITHUB_OAUTH_SECRET");
-const BITBUCKET_CLIENT_SECRET: Option<&str> = option_env!("MONOLITH_BITBUCKET_OAUTH_SECRET");
 
-/// The path the browser comes back to.
+/// The path the browser comes back to, on any free port: both hosts take any port of a loopback
+/// address registered without one (`http://127.0.0.1/callback`).
 pub const CALLBACK_PATH: &str = "/callback";
-/// The port of the Bitbucket consumer's callback, `http://127.0.0.1:47218/callback`: Bitbucket
-/// sends the browser to the address its consumer names. GitHub and GitLab take any port of a
-/// loopback address registered without one (`http://127.0.0.1/callback`).
-pub const BITBUCKET_PORT: u16 = 47_218;
 
 /// What Monolith asks GitHub for: private repositories, pull requests, new repositories and
 /// forks (`repo`), the organizations one may own a repository in (`read:org`), pushes of
@@ -97,9 +90,9 @@ pub enum OauthError {
     Cancelled,
     #[error("the sign-in took too long")]
     Timeout,
-    /// The callback's port is taken by another program.
-    #[error("the port the browser comes back to is in use")]
-    Port,
+    /// No port of the loopback address could be opened for the browser to come back to.
+    #[error("the browser's way back cannot be opened")]
+    Listen,
     #[error("{0}")]
     Host(HostError),
     /// An answer without what it has to hold.
@@ -118,7 +111,7 @@ impl OauthError {
             OauthError::State => "stateMismatch",
             OauthError::Cancelled => "cancelled",
             OauthError::Timeout => "signInTimeout",
-            OauthError::Port => "callbackPortTaken",
+            OauthError::Listen => "callbackFailed",
             OauthError::Host(e) => e.code(),
             OauthError::Answer => "badAnswer",
         }
@@ -152,11 +145,6 @@ fn endpoints(kind: HostKind) -> Endpoints {
             token: "https://gitlab.com/oauth/token",
             device: None,
         },
-        HostKind::Bitbucket => Endpoints {
-            authorize: "https://bitbucket.org/site/oauth2/authorize",
-            token: "https://bitbucket.org/site/oauth2/access_token",
-            device: None,
-        },
     }
 }
 
@@ -165,7 +153,6 @@ pub fn cloud_address(kind: HostKind) -> &'static str {
     match kind {
         HostKind::Github => "github.com",
         HostKind::Gitlab => "gitlab.com",
-        HostKind::Bitbucket => "bitbucket.org",
     }
 }
 
@@ -188,8 +175,8 @@ impl std::fmt::Debug for App {
 }
 
 impl App {
-    /// The app of `kind` at `address` in this build: only github.com, gitlab.com and
-    /// bitbucket.org, only with a client id, and Bitbucket only with its secret.
+    /// The app of `kind` at `address` in this build: only github.com and gitlab.com, and only
+    /// with a client id.
     pub fn of(kind: HostKind, address: &str) -> Option<App> {
         if !address.eq_ignore_ascii_case(cloud_address(kind)) {
             return None;
@@ -197,17 +184,15 @@ impl App {
         let (id, secret) = match kind {
             HostKind::Github => (GITHUB_CLIENT_ID, GITHUB_CLIENT_SECRET),
             HostKind::Gitlab => (GITLAB_CLIENT_ID, None),
-            HostKind::Bitbucket => (BITBUCKET_CLIENT_ID, BITBUCKET_CLIENT_SECRET),
         };
         App::with_client(kind, id, secret)
     }
 
-    /// An app by its id and secret (a development run's stand-in hosts, tests): `None` without an
-    /// id, and for Bitbucket without a secret.
+    /// An app by its id and secret (tests): `None` without an id.
     pub fn with_client(kind: HostKind, id: &str, secret: Option<&str>) -> Option<App> {
         let secret = secret.map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
         let id = id.trim();
-        if id.is_empty() || kind == HostKind::Bitbucket && secret.is_none() {
+        if id.is_empty() {
             return None;
         }
         let secret = if kind == HostKind::Gitlab { None } else { secret };
@@ -225,55 +210,30 @@ impl App {
         self.kind == HostKind::Github && (asked || self.secret.is_none())
     }
 
-    /// The port the browser comes back to; `None`: any free one.
-    pub fn port(&self) -> Option<u16> {
-        (self.kind == HostKind::Bitbucket).then_some(BITBUCKET_PORT)
-    }
-
-    /// The host takes the proof key (S256).
-    pub fn pkce(&self) -> bool {
-        self.kind != HostKind::Bitbucket
-    }
-
-    /// The scopes asked for; Bitbucket's are the consumer's own permissions.
-    pub fn scopes(&self) -> Option<&'static str> {
+    /// The scopes asked for.
+    pub fn scopes(&self) -> &'static str {
         match self.kind {
-            HostKind::Github => Some(GITHUB_SCOPES),
-            HostKind::Gitlab => Some(GITLAB_SCOPES),
-            HostKind::Bitbucket => None,
+            HostKind::Github => GITHUB_SCOPES,
+            HostKind::Gitlab => GITLAB_SCOPES,
         }
     }
 
     /// The host's page the browser opens: the app, the scopes, where to come back, the state
     /// and the proof key's challenge.
-    pub fn authorize_url(&self, redirect_uri: &str, state: &str, challenge: Option<&str>) -> String {
+    pub fn authorize_url(&self, redirect_uri: &str, state: &str, challenge: &str) -> String {
         let mut query = form_urlencoded::Serializer::new(String::new());
         query.append_pair("client_id", &self.client_id);
         query.append_pair("response_type", "code");
-        if self.kind != HostKind::Bitbucket {
-            query.append_pair("redirect_uri", redirect_uri);
-        }
-        if let Some(scopes) = self.scopes() {
-            query.append_pair("scope", scopes);
-        }
+        query.append_pair("redirect_uri", redirect_uri);
+        query.append_pair("scope", self.scopes());
         query.append_pair("state", state);
-        if let Some(challenge) = challenge.filter(|_| self.pkce()) {
-            query.append_pair("code_challenge", challenge);
-            query.append_pair("code_challenge_method", "S256");
-        }
+        query.append_pair("code_challenge", challenge);
+        query.append_pair("code_challenge_method", "S256");
         if self.kind == HostKind::Github {
             // Another account than the browser's may sign in.
             query.append_pair("prompt", "select_account");
         }
         format!("{}?{}", endpoints(self.kind).authorize, query.finish())
-    }
-
-    /// How the token endpoint knows the app: Bitbucket by a basic pair, the others in the form.
-    fn client_auth(&self) -> Option<(String, Secret)> {
-        match (&self.secret, self.kind) {
-            (Some(secret), HostKind::Bitbucket) => Some((self.client_id.clone(), Secret::from_typed(secret.clone()))),
-            _ => None,
-        }
     }
 
     /// A token request's form: `pairs`, then the app's id and (GitHub) its secret. Built in a
@@ -284,9 +244,7 @@ impl App {
         for (key, value) in pairs {
             form.append_pair(key, value);
         }
-        if self.kind != HostKind::Bitbucket {
-            form.append_pair("client_id", &self.client_id);
-        }
+        form.append_pair("client_id", &self.client_id);
         if let (HostKind::Github, Some(secret)) = (self.kind, &self.secret) {
             form.append_pair("client_secret", secret);
         }
@@ -295,12 +253,7 @@ impl App {
 
     /// One request to the token endpoint, its answer read into tokens.
     fn token_request(&self, client: &Client, url: &str, form: &Secret, now: i64) -> Result<Tokens, OauthError> {
-        let pair = self.client_auth();
-        let auth = match &pair {
-            Some((user, secret)) => Auth::Basic(user, secret),
-            None => Auth::None,
-        };
-        let answer = client.post_form(url, &auth, form)?;
+        let answer = client.post_form(url, &Auth::None, form)?;
         read_tokens(answer, now)
     }
 }
@@ -432,13 +385,12 @@ impl Tokens {
 
 /// The user name git signs in with over HTTPS, the access token as its password: GitHub takes
 /// any (the account's login keeps the sign-ins of two accounts apart in a helper without
-/// namespaces), GitLab `oauth2`, Bitbucket Cloud `x-token-auth`.
+/// namespaces), GitLab `oauth2`.
 pub fn git_user(kind: HostKind, login: &str) -> String {
     match kind {
         HostKind::Github if !login.is_empty() => login.to_string(),
         HostKind::Github => "x-access-token".to_string(),
         HostKind::Gitlab => "oauth2".to_string(),
-        HostKind::Bitbucket => "x-token-auth".to_string(),
     }
 }
 
@@ -449,7 +401,6 @@ pub fn api_access(kind: HostKind, scopes: Option<&str>) -> ApiAccess {
     let full = match kind {
         HostKind::Github => has("repo"),
         HostKind::Gitlab => has("api"),
-        HostKind::Bitbucket => has("pullrequest") || has("pullrequest:write"),
     };
     if full { ApiAccess::Full } else { ApiAccess::GitOnly }
 }
@@ -534,24 +485,22 @@ fn read_tokens(mut answer: Answer, now: i64) -> Result<Tokens, OauthError> {
     })
 }
 
-/// The code the browser came back with, for tokens. `verifier`: the proof key's, where the host
-/// takes one; `redirect_uri`: the one the page was opened with.
+/// The code the browser came back with, for tokens: with the proof key's verifier and the
+/// `redirect_uri` the page was opened with.
 pub fn exchange(
     client: &Client,
     app: &App,
     code: &Secret,
-    verifier: Option<&Secret>,
+    verifier: &Secret,
     redirect_uri: &str,
     now: i64,
 ) -> Result<Tokens, OauthError> {
-    let mut pairs = vec![("grant_type", "authorization_code"), ("code", code.reveal())];
-    if app.kind != HostKind::Bitbucket {
-        pairs.push(("redirect_uri", redirect_uri));
-    }
-    if let Some(verifier) = verifier.filter(|_| app.pkce()) {
-        pairs.push(("code_verifier", verifier.reveal()));
-    }
-    let form = app.form(&pairs);
+    let form = app.form(&[
+        ("grant_type", "authorization_code"),
+        ("code", code.reveal()),
+        ("redirect_uri", redirect_uri),
+        ("code_verifier", verifier.reveal()),
+    ]);
     app.token_request(client, endpoints(app.kind).token, &form, now)
 }
 
@@ -596,12 +545,8 @@ struct DeviceAnswer {
 /// Asks the host for a code (GitHub's device flow). The page is always the host's own.
 pub fn device_start(client: &Client, app: &App) -> Result<DeviceCode, OauthError> {
     let Some((url, page)) = endpoints(app.kind).device else { return Err(OauthError::Client) };
-    let mut pairs = vec![("client_id", app.client_id.as_str())];
-    if let Some(scopes) = app.scopes() {
-        pairs.push(("scope", scopes));
-    }
     let mut form = form_urlencoded::Serializer::new(String::new());
-    form.extend_pairs(pairs);
+    form.extend_pairs([("client_id", app.client_id.as_str()), ("scope", app.scopes())]);
     let mut answer = client.post_form(url, &Auth::None, &Secret::from_typed(form.finish()))?;
     let read: Result<DeviceAnswer, _> = serde_json::from_slice(&answer.body);
     let error = serde_json::from_slice::<TokenAnswer>(&answer.body).ok().and_then(|a| a.error);
@@ -708,7 +653,6 @@ mod tests {
         assert!(App::of(HostKind::Github, "git.example.com").is_none());
         assert!(App::of(HostKind::Gitlab, "gitlab.example.com").is_none());
         assert!(App::with_client(HostKind::Github, " ", None).is_none(), "no id: no app");
-        assert!(App::with_client(HostKind::Bitbucket, "key", None).is_none(), "Bitbucket needs its secret");
         let lab = App::with_client(HostKind::Gitlab, "id", Some("ignored")).unwrap();
         assert!(lab.secret.is_none(), "gitlab.com's app is public");
         assert!(!format!("{:?}", app(HostKind::Github)).contains("s3cret"));
@@ -716,8 +660,8 @@ mod tests {
         if GITHUB_CLIENT_ID.is_empty() {
             assert!(App::of(HostKind::Github, "github.com").is_none());
         }
-        if BITBUCKET_CLIENT_ID.is_empty() || BITBUCKET_CLIENT_SECRET.is_none() {
-            assert!(App::of(HostKind::Bitbucket, "bitbucket.org").is_none());
+        if GITLAB_CLIENT_ID.is_empty() {
+            assert!(App::of(HostKind::Gitlab, "gitlab.com").is_none());
         }
     }
 
@@ -728,8 +672,6 @@ mod tests {
         let full = app(HostKind::Github);
         assert!(!full.uses_device(false) && full.uses_device(true));
         assert!(!app(HostKind::Gitlab).uses_device(true));
-        assert_eq!((full.port(), app(HostKind::Gitlab).port()), (None, None));
-        assert_eq!(app(HostKind::Bitbucket).port(), Some(BITBUCKET_PORT));
     }
 
     #[test]
@@ -751,21 +693,19 @@ mod tests {
     #[test]
     fn the_pages_ask_for_what_monolith_needs() {
         let redirect = "http://127.0.0.1:50123/callback";
-        let gh = app(HostKind::Github).authorize_url(redirect, "st4te", Some("ch"));
+        let gh = app(HostKind::Github).authorize_url(redirect, "st4te", "ch");
         assert_eq!(
             gh,
             "https://github.com/login/oauth/authorize?client_id=id-1&response_type=code\
              &redirect_uri=http%3A%2F%2F127.0.0.1%3A50123%2Fcallback&scope=repo+read%3Aorg+workflow\
              &state=st4te&code_challenge=ch&code_challenge_method=S256&prompt=select_account"
         );
-        let lab = app(HostKind::Gitlab).authorize_url("http://127.0.0.1:50124/callback", "s", Some("c"));
+        let lab = app(HostKind::Gitlab).authorize_url("http://127.0.0.1:50124/callback", "s", "c");
         assert!(lab.starts_with("https://gitlab.com/oauth/authorize?client_id=id-1&response_type=code"), "{lab}");
         assert!(
             lab.contains("&scope=api+read_user+write_repository&state=s&code_challenge=c&code_challenge_method=S256"),
             "{lab}"
         );
-        let bb = app(HostKind::Bitbucket).authorize_url("http://127.0.0.1:47218/callback", "s", Some("c"));
-        assert_eq!(bb, "https://bitbucket.org/site/oauth2/authorize?client_id=id-1&response_type=code&state=s");
     }
 
     #[test]
@@ -773,12 +713,7 @@ mod tests {
         let gh = app(HostKind::Github).form(&[("grant_type", "refresh_token"), ("refresh_token", "r+1")]);
         assert_eq!(gh.reveal(), "grant_type=refresh_token&refresh_token=r%2B1&client_id=id-1&client_secret=s3cret");
         let lab = app(HostKind::Gitlab).form(&[("code", "c")]);
-        assert_eq!(lab.reveal(), "code=c&client_id=id-1");
-        let bb = app(HostKind::Bitbucket);
-        assert_eq!(bb.form(&[("code", "c")]).reveal(), "code=c");
-        let (user, secret) = bb.client_auth().unwrap();
-        assert_eq!((user.as_str(), secret.reveal()), ("id-1", "s3cret"));
-        assert!(app(HostKind::Github).client_auth().is_none());
+        assert_eq!(lab.reveal(), "code=c&client_id=id-1", "gitlab.com's app is public: no secret");
     }
 
     #[test]
@@ -842,11 +777,9 @@ mod tests {
         assert_eq!(git_user(HostKind::Github, "sam"), "sam");
         assert_eq!(git_user(HostKind::Github, ""), "x-access-token");
         assert_eq!(git_user(HostKind::Gitlab, "sam"), "oauth2");
-        assert_eq!(git_user(HostKind::Bitbucket, "sam"), "x-token-auth");
         assert_eq!(api_access(HostKind::Github, Some("repo,read:org")), ApiAccess::Full);
         assert_eq!(api_access(HostKind::Github, Some("public_repo")), ApiAccess::GitOnly);
         assert_eq!(api_access(HostKind::Gitlab, Some("read_repository api")), ApiAccess::Full);
-        assert_eq!(api_access(HostKind::Bitbucket, Some("repository:write pullrequest:write")), ApiAccess::Full);
-        assert_eq!(api_access(HostKind::Bitbucket, None), ApiAccess::Full);
+        assert_eq!(api_access(HostKind::Gitlab, None), ApiAccess::Full);
     }
 }

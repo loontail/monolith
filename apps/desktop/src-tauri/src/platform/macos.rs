@@ -1,7 +1,7 @@
 //! macOS helpers behind the same surface as `windows.rs`: owner-only folders, the data folder,
 //! links and folders through NSWorkspace, the system's open and save panels and its alert, the
-//! window brought to the front, a removed Git host's entries in the login keychain and Monolith's
-//! own entries there (the tokens of its browser sign-in to Git hosts); the
+//! window brought to the front, Monolith's own entries in the login keychain (the tokens of its
+//! browser sign-in to Git hosts); the
 //! user's login shell and the list of shells for the terminal panel; the updated app started
 //! again. AppKit wants the main
 //! thread: the panels and the alert are run there and waited for, so call them from a thread of
@@ -416,32 +416,10 @@ pub fn ask_yes_no(_owner: isize, title: &str, question: &str) -> io::Result<bool
     })
 }
 
-/// A removed Git profile's entries by prefix: refused (see the module header). The profile's
-/// hosts go one by one through [`delete_host_credentials`] first.
+/// A removed Git profile's entries by prefix: refused (see the module header). Each of the
+/// profile's hosts is signed out through Git Credential Manager's own `erase` first.
 pub fn delete_credentials(_prefix: &str) -> io::Result<usize> {
     unsupported("removing keychain entries by the start of their names")
-}
-
-/// What Git Credential Manager kept in the login keychain for `address` under Monolith's
-/// `namespace`: generic passwords whose service is exactly `<namespace>:<address>` (any account)
-/// or that address's renewal token (`/refresh_token`). Only these exact services are asked for;
-/// no other item is read. Returns how many services had entries.
-pub fn delete_host_credentials(namespace: &str, address: &str) -> io::Result<usize> {
-    use security_framework::item::{ItemClass, ItemSearchOptions};
-    let address = address.trim_end_matches('/');
-    if namespace.is_empty() || !address.starts_with("https://") {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "not a namespace and a host address"));
-    }
-    let mut gone = 0;
-    for service in [format!("{namespace}:{address}"), format!("{namespace}:{address}/refresh_token")] {
-        match ItemSearchOptions::new().class(ItemClass::generic_password()).service(&service).delete() {
-            Ok(()) => gone += 1,
-            // errSecItemNotFound: nothing was kept there.
-            Err(e) if e.code() == -25300 => {}
-            Err(e) => return Err(io::Error::other(format!("the keychain refused: {e}"))),
-        }
-    }
-    Ok(gone)
 }
 
 /// The service of Monolith's own entries in the login keychain; each is named by its account.
@@ -551,11 +529,5 @@ mod tests {
         assert_eq!(delete_credentials("monolith-ab12:").unwrap_err().kind(), io::ErrorKind::Unsupported);
         assert!(!to_front(0).unwrap());
         assert!(!in_front(0).unwrap());
-    }
-
-    #[test]
-    fn a_hosts_entries_need_a_namespace_and_an_https_address() {
-        assert!(delete_host_credentials("", "https://github.com").is_err());
-        assert!(delete_host_credentials("monolith-ab12", "http://github.com").is_err());
     }
 }

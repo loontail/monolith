@@ -1,9 +1,9 @@
-// DEV ONLY. Add a remote in the dev mocks: the Git profile Personal with five integrations, as the
+// DEV ONLY. Add a remote in the dev mocks: the Git profile Personal with four integrations, as the
 // core answers for them (`git_remote_hosts`, `git_remote_repos`, `git_remote_search`,
 // `git_remote_parent`, `git_check_access`): GitHub sreed (sreed, atlas-dev, loontail-labs), a second
 // GitHub sam-work on a server of its own (sam-work, orbit-works), GitLab sam.reed (sam.reed, the
-// group atlas-dev/platform), a GitLab of loontail's own whose sign-in has expired, and Bitbucket
-// sreed (the workspaces sreed and loontail). atlas has origin = sreed/atlas, a fork of
+// group atlas-dev/platform), and a GitLab of loontail's own whose sign-in has expired. atlas has
+// origin = sreed/atlas, a fork of
 // atlas-dev/atlas. Names, addresses and pictures are made up.
 //
 // Clone a repository asks the same of a profile by its id (`git_profile_*`): Personal has these,
@@ -92,13 +92,6 @@ export const PERSONAL_HOSTS: readonly RemoteHostView[] = [
     access: 'signedOut',
     canCreate: false,
     visibilities: ['private', 'internal', 'public'],
-  }),
-  host({
-    hostId: 'h-personal-bitbucket',
-    kind: 'bitbucket',
-    name: 'Bitbucket',
-    address: 'bitbucket.org',
-    login: 'sreed',
   }),
 ];
 
@@ -191,17 +184,6 @@ function lists(now: number, cut: boolean): Readonly<Record<string, HostRepos>> {
       ],
       truncated: false,
       picture: SAM_REED,
-    },
-    // Bitbucket names no owners: they are the workspaces of what it lists.
-    'h-personal-bitbucket': {
-      hostId: 'h-personal-bitbucket',
-      owners: ['sreed', 'loontail'],
-      repos: [
-        repo('bitbucket.org', 'sreed/atlas-archive', 240 * DAY, now, { push: null }),
-        repo('bitbucket.org', 'loontail/launcher-assets', 60 * DAY, now, { push: null }),
-      ],
-      truncated: false,
-      picture: SREED,
     },
   };
 }

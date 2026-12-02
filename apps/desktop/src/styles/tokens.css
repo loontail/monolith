@@ -120,7 +120,6 @@
   /* The marks of Git hosts in their own colours, tuned to the theme (3:1 and more on its grounds);
      GitHub's is the text's. */
   --host-gitlab: #fc6d26;
-  --host-bitbucket: #4090ff;
 
   /* The terminal and the log viewer: black, red, green, yellow, blue, magenta, cyan, white. */
   --ansi-0: #373a3e;
@@ -225,7 +224,6 @@
   --blame-heat: #0c5fd1;
 
   --host-gitlab: #e24329;
-  --host-bitbucket: #0052cc;
 
   --ansi-0: #14181c;
   --ansi-1: #b02a19;

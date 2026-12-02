@@ -42,9 +42,6 @@ describe('the page that starts a pull request', () => {
     expect(newPullUrl(remote('gitlab', 'https://gitlab.com/o/r'), 'task/x')).toBe(
       'https://gitlab.com/o/r/-/merge_requests/new?merge_request%5Bsource_branch%5D=task%2Fx',
     );
-    expect(newPullUrl(remote('bitbucket', 'https://bitbucket.org/o/r'), 'fix')).toBe(
-      'https://bitbucket.org/o/r/pull-requests/new?source=fix',
-    );
   });
 
   it("is not known for other hosts, or without the repository's page", () => {

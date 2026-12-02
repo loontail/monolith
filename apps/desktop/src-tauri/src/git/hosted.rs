@@ -177,30 +177,17 @@ fn ask_host<T>(
     asked.map_err(|e| host_error(&e))
 }
 
-/// Who may own a new repository there, the account first; a host that does not say (Bitbucket)
-/// names the owners of what it listed, else the account.
-fn owners_of(rt: &Runtime, git: &Git, host: &GitHost, repos: &[HostedRepo]) -> Vec<String> {
+/// Who may own a new repository there, the account first.
+fn owners_of(rt: &Runtime, git: &Git, host: &GitHost) -> Vec<String> {
     let login = host.username.clone().unwrap_or_default();
-    if let Some(path) = create::owners_request(host.kind) {
-        let found = ask_host(rt, git, host, |ask| ask(&path));
-        return match found {
-            Ok(json) => create::parse_owners(host.kind, &login, &json),
-            Err(e) => {
-                tracing::info!(host = %host.id, code = e.code.as_deref().unwrap_or(""), "who may own a repository was not read");
-                create::parse_owners(host.kind, &login, &Value::Null)
-            }
-        };
-    }
-    let mut owners: Vec<String> = Vec::new();
-    for r in repos {
-        if !owners.iter().any(|o| o.eq_ignore_ascii_case(&r.owner)) {
-            owners.push(r.owner.clone());
+    let path = create::owners_request(host.kind);
+    match ask_host(rt, git, host, |ask| ask(&path)) {
+        Ok(json) => create::parse_owners(host.kind, &login, &json),
+        Err(e) => {
+            tracing::info!(host = %host.id, code = e.code.as_deref().unwrap_or(""), "who may own a repository was not read");
+            create::parse_owners(host.kind, &login, &Value::Null)
         }
     }
-    if owners.is_empty() && !login.is_empty() {
-        owners.push(login);
-    }
-    owners
 }
 
 /// The account's picture: as the sign-in found it, else as its list names its own repositories'
@@ -213,7 +200,7 @@ fn picture(rt: &Runtime, git: &Git, host: &GitHost, repos: &[HostedRepo]) -> Opt
 }
 
 fn found(rt: &Runtime, git: &Git, host: &GitHost, listed: Listed) -> HostRepos {
-    let owners = owners_of(rt, git, host, &listed.repos);
+    let owners = owners_of(rt, git, host);
     let picture = picture(rt, git, host, &listed.repos);
     HostRepos {
         host_id: host.id.clone(),

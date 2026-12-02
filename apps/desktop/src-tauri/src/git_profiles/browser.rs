@@ -1,4 +1,4 @@
-//! Monolith's own sign-in to github.com, gitlab.com and bitbucket.org in the system browser
+//! Monolith's own sign-in to github.com and gitlab.com in the system browser
 //! ([`SignInMethod::Browser`], `monolith_hosts::oauth`): the Connect dialog's flow, the token
 //! before each use, a look at the sign-in, and its end.
 //!
@@ -132,18 +132,17 @@ impl GitIdentities {
             io.event(FlowEvent::Code { code: code.user_code.clone(), url: code.verification_uri.clone() });
             oauth::device_wait(client, &app, &code, io.cancel(), &now_secs).map_err(|e| flow_error(&e))?
         } else {
-            let callback = Callback::bind(app.port()).map_err(|e| flow_error(&e))?;
+            let callback = Callback::bind().map_err(|e| flow_error(&e))?;
             let redirect = callback.redirect_uri();
             let pkce = Pkce::new().map_err(|e| flow_error(&e))?;
             let state = oauth::new_state().map_err(|e| flow_error(&e))?;
-            let page = app.authorize_url(&redirect, &state, Some(&pkce.challenge));
+            let page = app.authorize_url(&redirect, &state, &pkce.challenge);
             io.event(FlowEvent::Browser);
             self.open_page(&page).map_err(|e| FlowError::new("browserFailed", e.to_string()))?;
             let until = Instant::now() + SIGN_IN_LIMIT;
             let code = callback.wait(&state, io.cancel(), until).map_err(|e| flow_error(&e))?;
             io.event(FlowEvent::Checking);
-            oauth::exchange(client, &app, &code, Some(&pkce.verifier), &redirect, now_secs())
-                .map_err(|e| flow_error(&e))?
+            oauth::exchange(client, &app, &code, &pkce.verifier, &redirect, now_secs()).map_err(|e| flow_error(&e))?
         };
         signin::go_on(io)?;
         io.event(FlowEvent::Checking);
@@ -368,7 +367,7 @@ mod tests {
         assert_eq!(flow_error(&OauthError::Timeout).code, "signInTimeout");
         assert_eq!(flow_error(&OauthError::InvalidGrant).code, "signInRefused");
         assert_eq!(flow_error(&OauthError::Denied).code, "authorizationDenied");
-        assert_eq!(flow_error(&OauthError::Port).code, "callbackPortTaken");
+        assert_eq!(flow_error(&OauthError::Listen).code, "callbackFailed");
         assert_eq!(flow_error(&OauthError::Host(monolith_hosts::HostError::Timeout)).code, "hostUnreachable");
         assert_eq!(flow_error(&OauthError::Host(monolith_hosts::HostError::Unauthorized)).code, "signInRefused");
     }

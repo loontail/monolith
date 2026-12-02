@@ -1,5 +1,5 @@
-//! The stand-in hosts' OAuth: the pages a browser opens and the token endpoints of github.com,
-//! gitlab.com and bitbucket.org, for Monolith's own browser sign-in.
+//! The stand-in hosts' OAuth: the pages a browser opens and the token endpoints of github.com and
+//! gitlab.com, for Monolith's own browser sign-in.
 //!
 //! - [`authorize_target`]: where the host's page sends the browser once the user authorized the
 //!   app: the callback with a code of the account (`FAKE_OAUTH_LOGIN`, else the store's
@@ -26,9 +26,6 @@ fn next() -> u64 {
     MINTED.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1
 }
 
-/// Where Bitbucket sends the browser: its consumer's callback.
-const BITBUCKET_CALLBACK: &str = "http://127.0.0.1:47218/callback";
-
 /// The account that authorizes the app.
 fn login() -> String {
     std::env::var("FAKE_OAUTH_LOGIN")
@@ -52,19 +49,13 @@ pub fn authorize_target(url: &str) -> Option<String> {
     let rest = url.strip_prefix("https://")?;
     let path_at = rest.find('/')?;
     let (path, query) = rest[path_at..].split_once('?')?;
-    let bitbucket = match path {
-        "/login/oauth/authorize" | "/oauth/authorize" => false,
-        "/site/oauth2/authorize" => true,
-        _ => return None,
-    };
+    if !matches!(path, "/login/oauth/authorize" | "/oauth/authorize") {
+        return None;
+    }
     let asked = pairs(query);
     value(&asked, "client_id").filter(|c| !c.is_empty())?;
     let state = value(&asked, "state").unwrap_or_default();
-    let redirect = match value(&asked, "redirect_uri") {
-        Some(r) => r.to_string(),
-        None if bitbucket => BITBUCKET_CALLBACK.to_string(),
-        None => return None,
-    };
+    let redirect = value(&asked, "redirect_uri")?;
     let mut back = form_urlencoded::Serializer::new(String::new());
     if std::env::var("FAKE_OAUTH_DENY").is_ok_and(|v| v == "1") {
         back.append_pair("error", "access_denied");
@@ -96,10 +87,9 @@ pub fn token_answer(seen: &Seen) -> Option<Route> {
         return None;
     }
     let path = seen.path.split('?').next().unwrap_or(&seen.path);
-    let (expires, scope_key, scope) = match path {
-        "/login/oauth/access_token" => (28_800, "scope", "repo,read:org,workflow"),
-        "/oauth/token" => (7_200, "scope", "api read_user write_repository"),
-        "/site/oauth2/access_token" => (3_600, "scopes", "account pullrequest:write repository:admin"),
+    let (expires, scope) = match path {
+        "/login/oauth/access_token" => (28_800, "repo,read:org,workflow"),
+        "/oauth/token" => (7_200, "api read_user write_repository"),
         "/login/device/code" => {
             let code = format!("fakedevice-{}-{}", login(), next());
             return Some(json(
@@ -113,12 +103,7 @@ pub fn token_answer(seen: &Seen) -> Option<Route> {
     };
     let form = pairs(&seen.body);
     let grant = value(&form, "grant_type").unwrap_or_default();
-    // Bitbucket knows its consumer by a basic pair, the others by the form.
-    let client = match path {
-        "/site/oauth2/access_token" => seen.authorization.as_deref().is_some_and(|a| a.starts_with("Basic ")),
-        _ => value(&form, "client_id").is_some_and(|c| !c.is_empty()),
-    };
-    if !client {
+    if !value(&form, "client_id").is_some_and(|c| !c.is_empty()) {
         return Some(refused(401, "invalid_client"));
     }
     let login = match grant {
@@ -141,7 +126,7 @@ pub fn token_answer(seen: &Seen) -> Option<Route> {
     Some(json(
         200,
         format!(
-            r#"{{"access_token":"{access}","token_type":"bearer","refresh_token":"{refresh}","expires_in":{expires},"{scope_key}":"{scope}"}}"#
+            r#"{{"access_token":"{access}","token_type":"bearer","refresh_token":"{refresh}","expires_in":{expires},"scope":"{scope}"}}"#
         ),
     ))
 }
@@ -175,9 +160,7 @@ mod tests {
         .unwrap_or_default();
         assert!(back.starts_with("http://127.0.0.1:5/callback?code=fakecode-"), "{back}");
         assert!(back.ends_with("&state=s%2B1"), "{back}");
-        let bb =
-            authorize_target("https://bitbucket.org/site/oauth2/authorize?client_id=k&state=s").unwrap_or_default();
-        assert!(bb.starts_with("http://127.0.0.1:47218/callback?code="), "{bb}");
+        assert_eq!(authorize_target("https://gitlab.com/oauth/authorize?client_id=k&state=s"), None, "nowhere to go");
         assert_eq!(authorize_target("https://github.com/login/oauth/authorize?state=s"), None, "no app");
         assert_eq!(authorize_target("https://github.com/other?client_id=x"), None);
     }
@@ -195,15 +178,8 @@ mod tests {
         assert!(lab.contains("fake-kim-") && lab.contains(r#""expires_in":7200"#), "{lab}");
         let bad = body(post("/oauth/token", "grant_type=refresh_token&refresh_token=gone&client_id=x", None));
         assert!(bad.contains("invalid_grant"));
-        let anonymous =
-            body(post("/site/oauth2/access_token", "grant_type=authorization_code&code=fakecode-sam-1", None));
+        let anonymous = body(post("/oauth/token", "grant_type=authorization_code&code=fakecode-sam-1", None));
         assert!(anonymous.contains("invalid_client"));
-        let bb = body(post(
-            "/site/oauth2/access_token",
-            "grant_type=authorization_code&code=fakecode-sam-1",
-            Some("Basic a2V5OnM="),
-        ));
-        assert!(bb.contains(r#""scopes":"#), "{bb}");
         assert!(post("/user", "", None).is_none());
     }
 }

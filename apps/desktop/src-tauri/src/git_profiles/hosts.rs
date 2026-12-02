@@ -78,19 +78,6 @@ fn refused(code: &str, words: &str) -> CommandError {
     CommandError::refused(code, words)
 }
 
-/// What Git Credential Manager keeps for a host in a profile's own namespace beyond its own
-/// `erase` (Bitbucket's renewal token) goes, by name. A debug build never touches the system's
-/// store; its stand-in keeps no such thing.
-fn forget_entries(namespace: &str, address: &str) {
-    if cfg!(debug_assertions) {
-        return;
-    }
-    match crate::platform::delete_host_credentials(namespace, address) {
-        Ok(gone) => tracing::info!(entries = gone, "what a host's sign-in left in Credential Manager went"),
-        Err(e) => tracing::warn!(error = %e, "what a host's sign-in left in Credential Manager could not go"),
-    }
-}
-
 /// A host as a profile would have it, before anything signed in.
 pub(super) fn draft_host(act: &ActAs, kind: HostKind, address: &str, method: SignInMethod) -> GitHost {
     GitHost {
@@ -303,7 +290,6 @@ impl GitIdentities {
             parent: None,
             askpass: places.askpass.as_deref(),
             others: &places.others,
-            forget: Some(forget_entries),
         }
     }
 
@@ -372,10 +358,6 @@ impl GitIdentities {
                 vec![M::Browser, M::CredentialManager, M::GitlabCli, M::SshKey, M::Token]
             }
             HostKind::Gitlab => vec![M::Token, M::GitlabCli, M::SshKey],
-            HostKind::Bitbucket if name == "bitbucket.org" => {
-                vec![M::Browser, M::CredentialManager, M::SshKey, M::Token]
-            }
-            HostKind::Bitbucket => vec![M::Token, M::SshKey],
         };
         methods.retain(|m| match m {
             M::CredentialManager => manager,
@@ -410,8 +392,8 @@ impl GitIdentities {
         })
     }
 
-    /// A helper without namespaces keeps one GitLab or Bitbucket browser sign-in per host (its
-    /// name is the same for every account): another profile's holds it.
+    /// A helper without namespaces keeps one GitLab browser sign-in per host (its name, `oauth2`,
+    /// is the same for every account): another profile's holds it.
     pub(super) fn browser_taken(&self, act: &ActAs, kind: HostKind, address: &str, manager: bool) -> bool {
         if manager || kind == HostKind::Github {
             return false;
@@ -739,11 +721,7 @@ impl GitIdentities {
                 let found = git.credential_fill(&cwd, &CredentialAsk::for_host(&host), &identity).map_err(git_error)?;
                 let credential = found.ok_or_else(|| refused("authNeeded", "sign in to the host"))?;
                 let client = self.client(git)?;
-                let auth = match signin::kept_auth(&host, &credential) {
-                    VerifyAuth::Basic(user, secret) => Auth::Basic(user, secret),
-                    VerifyAuth::Bearer(secret) => Auth::Bearer(secret),
-                };
-                Ok(f(HostApi::Https { client: &client, auth }))
+                Ok(f(HostApi::Https { client: &client, auth: Auth::Bearer(&credential.password) }))
             }
         }
     }

@@ -8,10 +8,10 @@ mod windows;
 
 #[cfg(target_os = "macos")]
 pub use self::macos::{
-    Hive, ask_yes_no, delete_credentials, delete_host_credentials, delete_registry_value, explicit_app_user_model_id,
-    in_front, is_plain_file, is_protected, keychain_delete, keychain_read, keychain_write, local_app_data, open_folder,
-    open_settings_page, open_url, pick_folder, pick_save_file, protect_dir, registry_binary, registry_string,
-    registry_value_exists, set_registry_string, set_restored_place, to_front, wsl_distribution,
+    Hive, ask_yes_no, delete_credentials, delete_registry_value, explicit_app_user_model_id, in_front, is_plain_file,
+    is_protected, keychain_delete, keychain_read, keychain_write, local_app_data, open_folder, open_settings_page,
+    open_url, pick_folder, pick_save_file, protect_dir, registry_binary, registry_string, registry_value_exists,
+    set_registry_string, set_restored_place, to_front, wsl_distribution,
 };
 #[cfg(target_os = "macos")]
 pub use self::macos::{
@@ -20,32 +20,11 @@ pub use self::macos::{
 
 #[cfg(windows)]
 pub use self::windows::{
-    Hive, ask_yes_no, delete_credentials, delete_host_credentials, delete_registry_value, explicit_app_user_model_id,
-    in_front, is_plain_file, is_protected, keychain_delete, keychain_read, keychain_write, local_app_data, open_folder,
-    open_settings_page, open_url, pick_folder, pick_save_file, protect_dir, registry_binary, registry_string,
-    registry_value_exists, set_registry_string, set_restored_place, small_icon_size, to_front, wsl_distribution,
+    Hive, ask_yes_no, delete_credentials, delete_registry_value, explicit_app_user_model_id, in_front, is_plain_file,
+    is_protected, keychain_delete, keychain_read, keychain_write, local_app_data, open_folder, open_settings_page,
+    open_url, pick_folder, pick_save_file, protect_dir, registry_binary, registry_string, registry_value_exists,
+    set_registry_string, set_restored_place, small_icon_size, to_front, wsl_distribution,
 };
-
-/// A name Git Credential Manager gives an entry of `namespace` for `address` (`https://host`
-/// with its port, if any): `<namespace>:https://[account@]host[/path]`, a path such as its
-/// renewal token's. Another host whose name only starts the same is not it.
-#[cfg_attr(not(windows), allow(dead_code))]
-pub fn is_host_entry(name: &str, namespace: &str, address: &str) -> bool {
-    let (Some(rest), Some(host)) = (
-        name.strip_prefix(namespace).and_then(|r| r.strip_prefix(':')).and_then(|r| r.strip_prefix("https://")),
-        address.strip_prefix("https://"),
-    ) else {
-        return false;
-    };
-    let (authority, path) = match rest.find('/') {
-        Some(at) => rest.split_at(at),
-        None => (rest, ""),
-    };
-    let named = authority.rsplit('@').next().unwrap_or(authority);
-    !host.is_empty()
-        && named.eq_ignore_ascii_case(host.trim_end_matches('/'))
-        && (path.is_empty() || path.starts_with('/'))
-}
 
 /// The pages of the system's own settings app that Monolith can open (fixed addresses).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, specta::Type)]
@@ -191,10 +170,6 @@ mod fallback {
         unsupported("removing a Git profile's entries of the system's credential store")
     }
 
-    pub fn delete_host_credentials(_namespace: &str, _address: &str) -> io::Result<usize> {
-        unsupported("removing a Git host's entries of the system's credential store")
-    }
-
     pub fn keychain_read(_name: &str) -> io::Result<Option<Vec<u8>>> {
         unsupported("reading Monolith's own entries of the system's key store")
     }
@@ -210,38 +185,9 @@ mod fallback {
 
 #[cfg(not(any(windows, target_os = "macos")))]
 pub use fallback::{
-    Hive, ask_yes_no, delete_credentials, delete_host_credentials, delete_registry_value, etc_shells,
-    explicit_app_user_model_id, in_front, is_plain_file, is_protected, keychain_delete, keychain_read, keychain_write,
-    local_app_data, login_shell, open_folder, open_settings_page, open_url, pick_folder, pick_save_file, protect_dir,
-    registry_binary, registry_string, registry_value_exists, set_registry_string, set_restored_place, small_icon_size,
-    to_front, wsl_distribution,
+    Hive, ask_yes_no, delete_credentials, delete_registry_value, etc_shells, explicit_app_user_model_id, in_front,
+    is_plain_file, is_protected, keychain_delete, keychain_read, keychain_write, local_app_data, login_shell,
+    open_folder, open_settings_page, open_url, pick_folder, pick_save_file, protect_dir, registry_binary,
+    registry_string, registry_value_exists, set_registry_string, set_restored_place, small_icon_size, to_front,
+    wsl_distribution,
 };
-
-#[cfg(test)]
-mod tests {
-    use super::is_host_entry;
-
-    #[test]
-    fn a_hosts_entries_are_told_by_their_names() {
-        let (ns, host) = ("monolith-ab12", "https://bitbucket.org");
-        for name in [
-            "monolith-ab12:https://bitbucket.org",
-            "monolith-ab12:https://sam@bitbucket.org",
-            "monolith-ab12:https://bitbucket.org/refresh_token",
-            "monolith-ab12:https://sam%40example.com@Bitbucket.org/refresh_token",
-        ] {
-            assert!(is_host_entry(name, ns, host), "{name}");
-        }
-        for name in [
-            "monolith-ab12:https://bitbucket.org.example.com",
-            "monolith-ab12:https://bitbucket.org:8443",
-            "monolith-ab123:https://bitbucket.org",
-            "git:https://bitbucket.org",
-            "monolith-ab12:https://github.com",
-            "monolith-ab12:http://bitbucket.org",
-        ] {
-            assert!(!is_host_entry(name, ns, host), "{name}");
-        }
-        assert!(is_host_entry("monolith-ab12:https://git.example.com:8443/x", ns, "https://git.example.com:8443"));
-    }
-}

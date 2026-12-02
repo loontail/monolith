@@ -1,5 +1,6 @@
-//! The loopback listener the browser comes back to after the host's page: `127.0.0.1` only, one
-//! sign-in's port, open until the callback came, the sign-in was cancelled or its time ran out.
+//! The loopback listener the browser comes back to after the host's page: `127.0.0.1` only, a
+//! free port of one sign-in's, open until the callback came, the sign-in was cancelled or its time
+//! ran out.
 //!
 //! It answers the callback's path once, with a page that says what to do next, and nothing else
 //! but "not found". The state the browser brings is compared in constant time with the one sent;
@@ -49,15 +50,12 @@ enum Outcome {
 }
 
 impl Callback {
-    /// Listens on `127.0.0.1:<port>`, any free port without one.
-    pub fn bind(port: Option<u16>) -> Result<Callback, OauthError> {
-        let at = SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, port.unwrap_or(0)));
-        let listener = TcpListener::bind(at).map_err(|e| match e.kind() {
-            std::io::ErrorKind::AddrInUse | std::io::ErrorKind::PermissionDenied => OauthError::Port,
-            _ => OauthError::Host(crate::HostError::Unreachable),
-        })?;
-        let port = listener.local_addr().map_err(|_| OauthError::Port)?.port();
-        listener.set_nonblocking(true).map_err(|_| OauthError::Port)?;
+    /// Listens on a free port of `127.0.0.1`.
+    pub fn bind() -> Result<Callback, OauthError> {
+        let at = SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0));
+        let listener = TcpListener::bind(at).map_err(|_| OauthError::Listen)?;
+        let port = listener.local_addr().map_err(|_| OauthError::Listen)?.port();
+        listener.set_nonblocking(true).map_err(|_| OauthError::Listen)?;
         Ok(Callback { listener, port })
     }
 
@@ -88,7 +86,7 @@ impl Callback {
                 Ok(_) => {}
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(TICK),
                 Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-                Err(_) => return Err(OauthError::Port),
+                Err(_) => return Err(OauthError::Listen),
             }
         }
     }
@@ -216,7 +214,7 @@ mod tests {
     }
 
     fn waiting(state: &'static str) -> (u16, std::thread::JoinHandle<Result<Secret, OauthError>>, CancelToken) {
-        let callback = Callback::bind(None).unwrap();
+        let callback = Callback::bind().unwrap();
         let port = callback.port();
         assert_eq!(callback.redirect_uri(), format!("http://127.0.0.1:{port}/callback"));
         let cancel = CancelToken::new();
@@ -260,15 +258,9 @@ mod tests {
         let (_port, wait, cancel) = waiting("s1");
         cancel.cancel();
         assert_eq!(wait.join().unwrap().unwrap_err(), OauthError::Cancelled);
-        let callback = Callback::bind(None).unwrap();
+        let callback = Callback::bind().unwrap();
         let ended = callback.wait("s", &CancelToken::new(), Instant::now() + Duration::from_millis(60));
         assert_eq!(ended.unwrap_err(), OauthError::Timeout);
-    }
-
-    #[test]
-    fn a_taken_port_is_said() {
-        let taken = Callback::bind(None).unwrap();
-        assert_eq!(Callback::bind(Some(taken.port())).unwrap_err(), OauthError::Port);
     }
 
     #[test]

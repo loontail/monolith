@@ -1,7 +1,7 @@
 <script lang="ts">
   // "Connect an integration" and "Sign in to {name}": the integration by its logo, its address and
   // how it signs in, each label over its field; then where the sign-in is, step by step, as the core
-  // says. Where Monolith's own browser sign-in is offered (github.com, gitlab.com, bitbucket.org) it
+  // says. Where Monolith's own browser sign-in is offered (github.com, gitlab.com) it
   // is one large button, "Sign in with GitHub", which waits for the browser in its place; the address
   // and the other ways wait behind "Other ways to sign in".
   // Over Settings and over the window alike (an entry of the shell's dialogs). Esc and Cancel end a
@@ -63,7 +63,7 @@
   /** The host in "Sign in with GitHub". */
   let hostName = $derived(flow.fixedName ?? t(KIND_NAME[flow.kind]));
 
-  const LOGOS = { github, gitlab, bitbucket } as const;
+  const LOGOS = { github, gitlab } as const;
   let tiles = $derived(
     TILE_KINDS.map((kind) => ({
       value: kind,
@@ -124,7 +124,6 @@
     if (step.kind !== 'form' || flow.ready) return undefined;
     if (flow.readAddress === null) return addressProblem ? undefined : t('gitProfiles.connect.typeAddress');
     if (method === 'token' && flow.token.trim() === '') return t('gitProfiles.connect.pasteToken');
-    if (method === 'token' && flow.kind === 'bitbucket') return t('gitProfiles.connect.typeEmail');
     return undefined;
   });
   /** "Published by GitHub": the host whose key it is, whatever tile it was reached through. */
@@ -157,7 +156,6 @@
 
 {#snippet github()}<HostLogo kind="github" tile />{/snippet}
 {#snippet gitlab()}<HostLogo kind="gitlab" tile />{/snippet}
-{#snippet bitbucket()}<HostLogo kind="bitbucket" tile />{/snippet}
 
 <Dialog
   open={flow.open}
@@ -172,7 +170,7 @@
         label={t('gitProfiles.connect.kinds')}
         value={flow.kind}
         items={tiles}
-        columns={3}
+        columns={2}
         onchange={(kind) => flow.choose(kind)}
         data-measure="host-tiles"
       />
@@ -280,22 +278,6 @@
         </Field>
       {/if}
       {#if method === 'token'}
-        {#if flow.kind === 'bitbucket'}
-          <!-- A Bitbucket API token goes with the account's e-mail. -->
-          <Field label={t('gitProfiles.connect.email')}>
-            {#snippet children({ id, describedby })}
-              <Input
-                bind:value={flow.user}
-                {id}
-                type="email"
-                disabled={running}
-                spellcheck={false}
-                maxlength={254}
-                aria-describedby={describedby}
-              />
-            {/snippet}
-          </Field>
-        {/if}
         <Field label={t('gitProfiles.connect.token')}>
           {#snippet children({ id, describedby })}
             <Input

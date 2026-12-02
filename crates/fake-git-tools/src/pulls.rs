@@ -21,15 +21,6 @@ pub fn gitlab() -> String {
     .to_string()
 }
 
-/// Bitbucket Cloud's pull requests.
-pub fn bitbucket() -> String {
-    r#"{"values":[
-{"id":57,"title":"Git hunks","draft":false,"updated_on":"2026-11-25T09:40:00+00:00","author":{"nickname":"kim"},"source":{"branch":{"name":"task/git-hunks"},"repository":{"full_name":"acme/atlas"}},"destination":{"repository":{"full_name":"acme/atlas"}},"links":{"html":{"href":"https://bitbucket.org/acme/atlas/pull-requests/57"}},"participants":[]},
-{"id":55,"title":"Usage ring","draft":false,"updated_on":"2026-11-25T08:10:00+00:00","author":{"nickname":"sreed"},"source":{"branch":{"name":"task/usage-ring"},"repository":{"full_name":"acme/atlas"}},"destination":{"repository":{"full_name":"acme/atlas"}},"links":{"html":{"href":"https://bitbucket.org/acme/atlas/pull-requests/55"}},"participants":[{"approved":true,"state":"approved"}]}
-]}"#
-    .to_string()
-}
-
 /// The organizations of a GitHub account.
 pub fn orgs() -> String {
     r#"[{"login":"acme"}]"#.to_string()
