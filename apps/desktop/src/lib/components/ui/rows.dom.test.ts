@@ -2,12 +2,19 @@
 // ellipsis right after what fits, never after a space, whole in their tooltip while they are; a row
 // that says why it is off keeps that as its only tooltip.
 
+import type { Component } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import { $ as one, all, cleanup, measureCuts, settle, show } from './dom';
 import ItemRow from './ItemRow.svelte';
 import KidRow from './KidRow.svelte';
+import type { ItemRowProps, KidRowProps } from './types';
 
 afterEach(cleanup);
+
+const showItem = (props: ItemRowProps) =>
+  show(ItemRow as unknown as Component<Record<string, unknown>>, { ...props });
+const showKid = (props: KidRowProps) =>
+  show(KidRow as unknown as Component<Record<string, unknown>>, { ...props });
 
 /** What a cut text shows: its words, then the ellipsis where it has one. */
 const seen = (el: Element): string =>
@@ -32,7 +39,7 @@ describe('a row of a card', () => {
   it('cuts its name and its second line flush, each whole in its tooltip', async () => {
     // 22 places of 7 px: 21 characters and the ellipsis.
     measureCuts(() => 154);
-    show(ItemRow, {
+    showItem({
       title: 'Compare every account with its entries',
       detail: 'Failed in Compare the entries, phase 2 of 3',
       value: '0:42',
@@ -49,7 +56,7 @@ describe('a row of a card', () => {
 
   it('lets where it comes from give way first, and says why it is off as its only tooltip', async () => {
     measureCuts(() => 154);
-    show(ItemRow, { title: 'release-notes and changelog', source: 'plugin ui-kit', why: 'Off in this chat' });
+    showItem({ title: 'release-notes and changelog', source: 'plugin ui-kit', why: 'Off in this chat' });
     await settle();
     const title = cutText(0);
     expect(seen(title)).toBe('release-notes and cha…');
@@ -60,7 +67,7 @@ describe('a row of a card', () => {
 describe('a row that hangs off another', () => {
   it('cuts its name flush, whole in its tooltip', async () => {
     measureCuts(() => 154);
-    show(KidRow, { title: 'Map the session runtime and every caller', value: '1:02' });
+    showKid({ title: 'Map the session runtime and every caller', value: '1:02' });
     await settle();
     const title = cutText(0);
     expect(seen(title)).toBe('Map the session runti…');
