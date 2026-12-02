@@ -55,6 +55,27 @@ describe('cutting a text to its room', () => {
     expect(shown('docs/ai', 90, 'start')).toBe('docs/ai');
   });
 
+  it('cuts a path at its start by whole names, at a separator (remark 30)', () => {
+    // "…untime/src" and "…runtime/src" would fit; the tail starts at a separator, a whole name after it.
+    expect(shown('crates/runtime/src', 110, 'start')).toBe('…/src');
+    expect(shown('crates/runtime/src', 120, 'start')).toBe('…/src');
+    expect(shown('crates/runtime/src', 130, 'start')).toBe('…/runtime/src');
+    expect(shown('C:\\src\\atlas\\runtime\\src', 130, 'start')).toBe('…\\runtime\\src');
+    // "…docs/ai" would fit, "…/docs/ai" does not: the name before stays out with its separator.
+    expect(shown('C:/src/atlas/docs/ai', 80, 'start')).toBe('…/ai');
+    // Mixed separators: the first that fits.
+    expect(shown('C:\\src/atlas\\docs', 70, 'start')).toBe('…\\docs');
+    // Not even the last name fits with its separator: the most characters that fit.
+    expect(shown('C:/src/a-long-file-name.ts', 80, 'start')).toBe('…name.ts');
+    expect(shown('C:/src/a-long-file-name.ts', 180, 'start')).toBe('…long-file-name.ts');
+    // The last name fits, its separator does not: the name, whole.
+    expect(shown('C:/src/main.rs', 80, 'start')).toBe('…main.rs');
+    // A separator at the end has no name after it: the folder's name gives way by characters.
+    expect(shown('a-long-owner-name/', 80, 'start')).toBe('…r-name/');
+    // A slash between spaces is no path's separator.
+    expect(shown('first part / second part', 120, 'start')).toBe('…second part');
+  });
+
   it('keeps an emoji and a letter with its marks whole', () => {
     const family = '👨‍👩‍👧';
     // The family is five code points, 50 px: it fits only whole.
