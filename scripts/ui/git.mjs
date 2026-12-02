@@ -2268,7 +2268,8 @@ export const scenes = {
     await press(page, 'ArrowRight');
     same('the next tool', await focus(), 'pull');
     await press(page, 'End');
-    same('the last tool', await focus(), 'pop');
+    // Find is the last of them, after Pop.
+    same('the last tool', await focus(), 'find');
   }),
 
   // The focus stays in the pane when its row or its group goes (2.13).
