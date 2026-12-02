@@ -103,6 +103,24 @@ export function processStartedPayload(f: StartFacts): Record<string, Value> {
   };
 }
 
+/** `slow`: how late the core and the workspace answer, ms. */
+export const SLOW_MS = 600;
+
+/** `slow`: every answer comes `SLOW_MS` late, as on a busy machine; what answers at once still does. */
+function slowly<T extends object>(api: T): T {
+  return new Proxy(api, {
+    get(target, key) {
+      const value: unknown = Reflect.get(target, key);
+      if (typeof value !== 'function') return value;
+      return (...args: unknown[]) => {
+        const out: unknown = Reflect.apply(value, target, args);
+        if (!(out instanceof Promise)) return out;
+        return out.then((answer) => new Promise((done) => setTimeout(() => done(answer), SLOW_MS)));
+      };
+    },
+  });
+}
+
 /** `core-down`: the first call of each kind does not reach the core. */
 function lateApi(api: Api): Api {
   const asked = new Set<string | symbol>();
@@ -386,12 +404,17 @@ export class MockWorld {
 
   api(): Api {
     const api: Api = Object.assign({ ...bindings }, ...this.areas.map((a) => a.api?.(this) ?? {}));
-    return this.flags.has('core-down') ? lateApi(api) : api;
+    const late = this.flags.has('core-down') ? lateApi(api) : api;
+    return this.flags.has('slow') ? slowly(late) : late;
   }
 
   /** The workspace commands: the areas' fakes over the bindings. */
   workspace(): WorkspaceApi {
-    return Object.assign({ ...workspaceBindings }, ...this.areas.map((a) => a.workspace?.(this) ?? {}));
+    const api: WorkspaceApi = Object.assign(
+      { ...workspaceBindings },
+      ...this.areas.map((a) => a.workspace?.(this) ?? {}),
+    );
+    return this.flags.has('slow') ? slowly(api) : api;
   }
 
   runtime(): Runtime {
