@@ -8,7 +8,7 @@
 import type { Value } from '$lib/ipc/client';
 import { readExcerpt, readFacts, resourceLinks, type ExcerptLine } from './cards';
 import { todosOf, type Todo } from './events';
-import type { Step } from './steps';
+import { exitCode, type Step } from './steps';
 import { isWebSearch, outputText, webLinks, type WebLink } from './tools';
 
 /** Lines a body shows before its "Show all". */
@@ -84,9 +84,16 @@ export type Body =
   | { kind: 'diff' }
   /**
    * A command's output, its last lines; `cut` earlier ones wait. `command`: the command whole, where
-   * its row cuts it (several lines, or long); null where the row says it.
+   * its row cuts it (several lines, or long); null where the row says it. `exit`: the code a failed
+   * command ended with, said under its output (its row says no code).
    */
-  | { kind: 'terminal'; command: string | null; output: readonly string[]; cut: number }
+  | {
+      kind: 'terminal';
+      command: string | null;
+      output: readonly string[];
+      cut: number;
+      exit: number | null;
+    }
   | { kind: 'hits'; rows: readonly HitRow[]; cut: number }
   | { kind: 'links'; links: readonly WebLink[]; cut: number }
   | { kind: 'page'; url: string | null; lines: readonly string[]; cut: number }
@@ -178,12 +185,13 @@ export function bodyOf(step: Step, whole: boolean): Body {
     case 'terminal': {
       const given = str(obj(item.input)?.command) ?? '';
       const command = given.includes('\n') || given.length > COMMAND_CHARS ? given : null;
-      // The exit code a failure begins with is its row's.
+      // The exit code a failure begins with is said under the output, where it is never cut away.
       const said = result || failed.replace(/^Exit code \d+\r?\n?/u, '');
       const output = item.phase === 'running' || item.denial ? [] : linesOf(said);
-      if (command === null && output.length === 0) break;
+      const exit = item.denial ? null : exitCode(item);
+      if (command === null && output.length === 0 && exit === null) break;
       const { shown, cut } = lastOf(output, TERMINAL_LINES, whole);
-      return { kind: 'terminal', command, output: shown, cut };
+      return { kind: 'terminal', command, output: shown, cut, exit };
     }
     case 'search':
     case 'files': {

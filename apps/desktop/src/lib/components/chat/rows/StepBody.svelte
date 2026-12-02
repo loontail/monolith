@@ -196,6 +196,14 @@
         </span>
       </div>
     {/if}
+    {#if body.exit !== null}
+      <p
+        class={cn('px-3 py-1.5 font-mono text-caption text-error', output && 'border-t border-line')}
+        data-step-exit={body.exit}
+      >
+        {t('work.exitCode', { code: body.exit })}
+      </p>
+    {/if}
   {:else if body.kind === 'hits'}
     <div class="py-1">
       {#each body.rows as row, i (i)}

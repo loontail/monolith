@@ -284,7 +284,8 @@ export const scenes = {
     if (!/^\s*\d+:\d\d\s*$/u.test(clock ?? '')) throw new Error(`the running step says no time (${clock})`);
     await running.locator('[data-run-in-background]').waitFor({ timeout: 5_000 });
   }),
-  // Something failed: the folded line says so in red; opened, the step is red with its exit code.
+  // Something failed: the folded line says so in red; opened, the step's sign is red, its row says no
+  // code, and opened in place its body ends with the exit code.
   ...both('chat-worklog-failed', 'ref,worklog,worklog-failed,open:done', async (page) => {
     await pause(page, 900);
     await scrollChat(page, 1);
@@ -300,7 +301,9 @@ export const scenes = {
     same('the failed step', await failed.count(), 1);
     await failed.locator('[data-step-toggle]').click();
     await pause(page, 200);
-    same('its exit code', (await failed.locator('[data-exit]').textContent())?.trim(), 'exit 101');
+    const says = await words(failed.locator('[data-step-row]'));
+    if (/exit|failed/iu.test(says)) throw new Error(`the failed step's row says "${says}"`);
+    same('its exit code', (await failed.locator('[data-step-exit]').textContent())?.trim(), 'Exit code 101');
     await failed.evaluate((el) => el.scrollIntoView({ block: 'center' }));
     await page.mouse.move(0, 0);
     await pause(page, 300);

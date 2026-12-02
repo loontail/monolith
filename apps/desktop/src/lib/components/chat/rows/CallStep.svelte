@@ -1,22 +1,20 @@
 <script lang="ts">
   // A step of a turn's work on its line (chat/steps.ts says what it says): the sign of its kind on the
   // line, its verb and what it acted on, the server or the kind of agent it went to, and at the right
-  // what came of it ("212 lines", "+4 −1", "exit 0 · 42s", an agent's time and its Open). While it runs
-  // a spinner stands for its sign and its clock counts, with Run in background for a command or an
-  // agent; one that failed or was denied has a red sign and says so in red, one that waits for the
-  // user's answer an amber mark. The whole row opens it in place: under it, right of the line, what it
-  // did (StepBody). A file it names opens from the arrow at its right; where a server or an agent
-  // comes from is in its tooltip.
+  // what came of it ("212 lines", "+4 −1", "42s", an agent's time and its Open). While it runs a
+  // spinner stands for its sign and its clock counts, with Run in background for a command or an
+  // agent; one that failed or was denied has a red sign and says so in red (a command says no more:
+  // its body has its exit code), one that waits for the user's answer an amber mark. The whole row
+  // opens it in place: under it, right of the line, what it did (StepBody). A file it names opens
+  // from the arrow at its right; where a server or an agent comes from is in its tooltip.
   import { IconButton, Pressable, Spinner, StateMark, Tag, Tip } from '$lib/components/ui';
   import {
     ArrowUpRight,
-    Check,
     ChevronDown,
     ChevronRight,
     CircleCheck,
     CircleX,
     ShieldX,
-    X,
   } from '$lib/components/ui/icons';
   import { ticking } from '$lib/agents/clock.svelte';
   import { agentFacts, gitChips, readFacts, shellFacts } from '$lib/chat/cards';
@@ -25,7 +23,6 @@
   import { formatClock, formatSpan, formatTook } from '$lib/chat/format';
   import { movable } from '$lib/chat/live';
   import {
-    exitCode,
     stepAnswer,
     stepCounts,
     stepFacts,
@@ -140,10 +137,6 @@
   let counts = $derived(stepCounts(step));
   let since = $derived(stepSince(step));
   const clock = ticking(() => since !== null);
-  let code = $derived(call ? exitCode(call) : null);
-  let terminal = $derived(
-    kind === 'terminal' && call !== null && call.phase !== 'running' && mark !== 'denied',
-  );
   let agentDone = $derived(agent ? agentFacts(agent.result?.structured) : null);
   let time = $derived.by(() => {
     if (since !== null) return formatSpan(clock.now - since);
@@ -304,21 +297,8 @@
         <span class="text-error">{t(denial ? denialLabel(denial) : 'work.denied')}</span>
       {:else if mark === 'stopped'}
         <span class="text-muted">{t('line.stopped')}</span>
-      {:else if mark === 'failed' && !terminal}
+      {:else if mark === 'failed' && kind !== 'terminal'}
         <span class="text-error">{t('ui.mark.failed')}</span>
-      {/if}
-      {#if terminal && call}
-        <span
-          class={cn(
-            'inline-flex h-5 items-center gap-1 rounded-xs px-[7px] text-caption',
-            code === null && call.phase === 'done' ? 'bg-ok-soft text-ok' : 'bg-error-soft text-error',
-          )}
-          data-exit={code ?? (call.phase === 'done' ? 0 : 'failed')}
-        >
-          {#if code === null && call.phase === 'done'}<Check size={12} />{t('work.exit', {
-              code: 0,
-            })}{:else}<X size={12} />{code === null ? t('ui.mark.failed') : t('work.exit', { code })}{/if}
-        </span>
       {/if}
       {#if shell?.interrupted}<span class="text-attention">{t('work.shell.interrupted')}</span>{/if}
       {#if time}

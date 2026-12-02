@@ -143,7 +143,7 @@ export const chat = area(
     'work.denied.mode': 'Denied by the mode',
     'work.denied.other': 'Denied',
     'work.deniedHidden': 'Holds hidden characters, shown as codes',
-    'work.exit': 'exit {code}',
+    'work.exitCode': 'Exit code {code}',
     'work.next': 'next {time}',
     'work.run.running': 'running',
     'work.run.completed': 'finished',

@@ -176,7 +176,7 @@ describe('a step on the line of work', () => {
     expiresAt: null,
   });
 
-  it('a command says its verb and itself, its exit code and time; opened, its output', () => {
+  it('a command says its verb and itself and its time, no exit code; opened, its output', () => {
     const t = timeline(
       bash('b1', 'cargo test -p runtime', 39_000),
       ev(
@@ -191,27 +191,38 @@ describe('a step on the line of work', () => {
     );
     const html = row(t.get('b1'));
     expect(html).toContain('data-step="bash"');
-    expect(textOf(html)).toBe('Ran cargo test -p runtime exit 0 42s');
-    expect(html).toContain('data-exit="0"');
+    expect(textOf(html)).toBe('Ran cargo test -p runtime 42s');
+    expect(html).not.toContain('data-exit');
     expect(html).toContain('aria-expanded="false"');
     // The row says the command: its body does not again.
     const open = row(t.get('b1'), true);
     expect(open).toContain('data-step-body="terminal"');
     expect(textOf(open)).toContain('42s test a ... ok');
     expect(open).not.toContain('data-step-command');
+    expect(open).not.toContain('data-step-exit');
   });
 
-  it('a failed command has a red sign and its exit code in red', () => {
+  it('a failed command has a red sign and no code on its row; opened, its exit code ends its body', () => {
     const t = timeline(
       bash('b1', 'rg -n MAX_COLS', 1_000),
-      ev('toolCallFailed', { toolUseId: 'b1', error: 'Exit code 1' }, { ts: 1_300 }),
+      ev('toolCallFailed', { toolUseId: 'b1', error: 'Exit code 1\nno such file' }, { ts: 1_300 }),
     );
     const html = row(t.get('b1'));
     expect(html).toContain('data-mark="failed"');
     expect(html).toMatch(/text-error[^>]*data-step-sign/u);
-    expect(html).toContain('bg-error-soft');
-    expect(html).toContain('data-exit="1"');
-    expect(textOf(html)).toContain('exit 1');
+    expect(html).not.toContain('bg-error-soft');
+    expect(html).not.toContain('data-exit');
+    expect(textOf(html)).toBe('Ran rg -n MAX_COLS');
+    // Opened: what it printed, then the code it ended with, which no cut of the output hides.
+    const open = row(t.get('b1'), true);
+    expect(textOf(open)).toContain('no such file Exit code 1');
+    expect(open).toMatch(/text-error[^>]*data-step-exit="1"/u);
+    // A command that failed with nothing printed still opens on its code.
+    const bare = timeline(
+      bash('b2', 'false', 1_000),
+      ev('toolCallFailed', { toolUseId: 'b2', error: 'Exit code 1' }, { ts: 1_300 }),
+    );
+    expect(textOf(row(bare.get('b2'), true))).toContain('Exit code 1');
   });
 
   it('a call that runs counts its own time, with a spinner for its sign', () => {
