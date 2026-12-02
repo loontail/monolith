@@ -72,6 +72,11 @@ describe('the account menu of a chat', () => {
       ['resets', false],
     ]);
     expect(resets[1]?.getAttribute('data-tip')).toBe('Resets on Saturday at 09:00');
+    // Its few words are cut with the ellipsis against them where the column is narrower.
+    expect(resets.map((r) => r.querySelector('[data-cut-text]')?.getAttribute('aria-hidden'))).toEqual([
+      'true',
+      'true',
+    ]);
     expect(text($('[data-account-limits-foot]'))).toBe('Used of each limit · updated 4 min ago');
     // No other account's figures, and it is no row again; another's word names its window.
     expect(all('[data-overlay="menu"] [role="meter"]')).toHaveLength(2);

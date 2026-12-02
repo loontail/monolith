@@ -85,10 +85,10 @@
           {#snippet children({ props })}
             <span
               {...props}
-              class={['truncate', w.reached ? 'text-attention' : 'text-faint']}
+              class={['min-w-0', w.reached ? 'text-attention' : 'text-faint']}
               data-limit-resets={w.reached ? 'until' : 'resets'}
             >
-              <span aria-hidden="true">{w.resets ?? ''}</span>
+              <CutText text={w.resets ?? ''} aria-hidden="true" />
               {#if w.resetsText}<span class="sr-only">{w.resetsText}</span>{/if}
             </span>
           {/snippet}
