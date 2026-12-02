@@ -126,7 +126,8 @@ describe('Loaded (2.1)', () => {
     expect(at.every((x) => x >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     expect(html).toContain('issue-tracker project');
-    expect(html).toContain('design-bridge plugin ui-kit Failed');
+    // A failed one: its red mark, no word.
+    expect(html).toContain('design-bridge plugin ui-kit Skills');
     // Empty groups say so in place.
     expect(html).toContain('No skills');
     expect(html).toContain('No hooks');

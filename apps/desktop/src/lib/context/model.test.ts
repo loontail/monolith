@@ -139,7 +139,8 @@ describe('MCP servers (2.1, 2.2, 2.3)', () => {
     expect(rows.map((r) => [r.name, r.source, r.mark, r.status?.text ?? null, r.state])).toEqual([
       ['issue-tracker', 'project', 'done', null, 'connected'],
       ['database', 'account', 'needsYou', 'Sign in again', 'needsAuth'],
-      ['design-bridge', 'plugin ui-kit', 'failed', 'Failed', 'failed'],
+      // A failed one says so by its red mark alone.
+      ['design-bridge', 'plugin ui-kit', 'failed', null, 'failed'],
       ['slow', 'local', 'working', 'starting', 'pending'],
       // Turned off here while the process still has it: from the next message.
       ['off-here', null, 'off', 'off', 'offNext'],
@@ -147,7 +148,7 @@ describe('MCP servers (2.1, 2.2, 2.3)', () => {
       ['denied', 'account', 'off', 'off', 'offSettings'],
     ]);
     expect(rows.find((r) => r.name === 'database')?.status?.tone).toBe('attention');
-    expect(rows.find((r) => r.name === 'design-bridge')?.status?.tone).toBe('error');
+    expect(rows.find((r) => r.name === 'design-bridge')?.status).toBeNull();
   });
 
   it('keeps a row for a server the chat turned off or on again, by what the process was launched with', () => {
@@ -508,7 +509,7 @@ describe('skills, instructions, agents and plugins (2.1)', () => {
     );
     expect(plugins.map((p) => [p.name, p.source, p.state, p.status?.text ?? null])).toEqual([
       ['issue-kit', '1.2.0', 'loaded', null],
-      ['ui-kit', null, 'failed', 'Failed'],
+      ['ui-kit', null, 'failed', null],
       ['ship', null, 'offHere', 'off'],
     ]);
     expect(pluginDetail(must(plugins[1]), t).map((x) => [x.key, x.value])).toEqual([
@@ -656,7 +657,7 @@ describe('hooks (2.1; 6.1 attribution)', () => {
     );
     expect(items.map((h) => [h.name, h.source, h.mark, h.status?.text ?? null])).toEqual([
       ['check-path.ps1', 'PreToolUse', 'done', null],
-      ['format.ps1', 'PostToolUse', 'failed', 'Failed'],
+      ['format.ps1', 'PostToolUse', 'failed', null],
       ['context.ps1', 'SessionStart', 'available', null],
       ['PreToolUse Bash', null, 'needsYou', null],
     ]);

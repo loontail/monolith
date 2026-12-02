@@ -87,11 +87,14 @@
     next?.scrollIntoView({ block: 'nearest' });
   }
 
-  /** How a row of Finished ended, under its title: a failure (its reason, where known) or a stop. */
+  /**
+   * How a row of Finished ended, under its title: why it failed, where known (its red mark says that
+   * it did), or that it was stopped.
+   */
   function endedLine(node: AgentNode | CommandNode): { text: string; tone: 'error' | 'muted' } | null {
     if (node.state === 'failed') {
       const reason = node.type === 'agent' && node.error ? firstLine(node.error) : '';
-      return { text: reason || t('agents.state.failed'), tone: 'error' };
+      return reason ? { text: reason, tone: 'error' } : null;
     }
     if (node.state === 'stopped') return { text: t('agents.state.stopped'), tone: 'muted' };
     return null;

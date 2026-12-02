@@ -95,7 +95,6 @@ export const context = area(['ctx.'], {
 
   // The word at the right of a row.
   'ctx.word.signInAgain': 'Sign in again',
-  'ctx.word.failed': 'Failed',
   'ctx.word.starting': 'starting',
   'ctx.word.off': 'off',
   'ctx.word.loaded': 'loaded',

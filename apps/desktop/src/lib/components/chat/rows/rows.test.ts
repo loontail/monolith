@@ -225,6 +225,22 @@ describe('a step on the line of work', () => {
     expect(textOf(row(bare.get('b2'), true))).toContain('Exit code 1');
   });
 
+  it('any failed call says it with its red sign alone; opened, why', () => {
+    const t = timeline(
+      ev(
+        'toolCallStarted',
+        { toolUseId: 'r1', name: 'Read', kind: 'read', input: { file_path: 'C:\\src\\port.txt' } },
+        { ts: 1_000 },
+      ),
+      ev('toolCallFailed', { toolUseId: 'r1', error: 'File does not exist.' }, { ts: 1_300 }),
+    );
+    const html = row(t.get('r1'));
+    expect(html).toContain('data-mark="failed"');
+    expect(html).toMatch(/text-error[^>]*data-step-sign/u);
+    expect(textOf(html)).toBe('Read C:/src/port.txt');
+    expect(textOf(row(t.get('r1'), true))).toContain('File does not exist.');
+  });
+
   it('a call that runs counts its own time, with a spinner for its sign', () => {
     const t = timeline(bash('b1', 'cargo test', NOW - 14_000));
     const html = row(t.get('b1'));

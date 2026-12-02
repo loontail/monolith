@@ -154,8 +154,9 @@ function serverLook(state: ServerState, status: string, t: Translate): Pick<Row,
       return { mark: 'needsYou', status: { text: t('ctx.word.signInAgain'), tone: 'attention' } };
     case 'pending':
       return { mark: 'working', status: { text: t('ctx.word.starting'), tone: 'muted' } };
+    // Its red mark says it failed; its detail says why.
     case 'failed':
-      return { mark: 'failed', status: { text: t('ctx.word.failed'), tone: 'error' } };
+      return { mark: 'failed', status: null };
     case 'other':
       return { mark: 'none', status: { text: status, tone: 'muted' } };
     default:
@@ -681,10 +682,8 @@ export function hookItems(input: HookInput, t: Translate): { items: HookItem[]; 
     const was = last.get(key);
     if (!was || was.startedAt <= run.startedAt) last.set(key, run);
   }
-  const look = (state: HookState): Pick<Row, 'mark' | 'status'> => ({
-    mark: hookMark(state),
-    status: state === 'failed' ? { text: t('ctx.word.failed'), tone: 'error' } : null,
-  });
+  // A failed one's red mark says so.
+  const look = (state: HookState): Pick<Row, 'mark' | 'status'> => ({ mark: hookMark(state), status: null });
   const items: HookItem[] = hooks.map((hook) => {
     const run = last.get(`hook:${hook.id}`) ?? null;
     const state: HookState = off ? 'off' : (run?.outcome ?? 'never');
@@ -904,12 +903,8 @@ export function pluginItems(input: PluginInput, t: Translate): PluginItem[] {
       from: marketplace ?? own?.from ?? null,
       why: error === null ? null : (errors.get(error) ?? null),
       mark: state === 'failed' ? 'failed' : state === 'loaded' ? 'done' : 'off',
-      status:
-        state === 'failed'
-          ? { text: t('ctx.word.failed'), tone: 'error' }
-          : state === 'loaded'
-            ? null
-            : { text: t('ctx.word.off'), tone: 'muted' },
+      // A failed one's red mark says so.
+      status: state === 'failed' || state === 'loaded' ? null : { text: t('ctx.word.off'), tone: 'muted' },
     });
   };
   for (const p of input.init?.plugins ?? []) {
