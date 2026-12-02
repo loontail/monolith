@@ -915,6 +915,10 @@ describe('a row of the graph', () => {
       $(`[data-git-row="${id}"] [data-git-lanes] [data-git-ref-link]`).getAttribute('d');
     // In the lanes' own places: pinned 19 px from the column's right edge, or on lane 8 (192 px).
     expect([link('cut'), link('back')]).toEqual([`M0 15.5H${196 - 19}`, 'M0 15.5H192']);
+    // Scrolled, it goes on over the left edge's fade, as far as the edge's room or a node pinned in it.
+    row('pinned', 0, { shift: 120, tips: tips('pinned') });
+    const over = (id: string) => all(`[data-git-row="${id}"] .link-over`).map((l) => l.style.width);
+    expect([over('cut'), over('back'), over('pinned')]).toEqual([[], ['36px'], ['19px']]);
   });
 
   it("stands a cut outlined name, shown whole over the lanes, on the row's ground", async () => {

@@ -10,13 +10,14 @@
   // fade out under it and a node cut out of the column, or under the edge, stands pinned there with a
   // short line of its lane's colour on the side it is, moving with its lane until it gets there. A
   // commit with names has a thin line of its colour from the column's left edge to its node, under
-  // the lanes: the names' cell draws it on from their pill (GraphRefs).
+  // the lanes and over a left edge's fade: the names' cell draws it on from their pill (GraphRefs).
   import { IdentityPicture, Tip } from '$lib/components/ui';
   import { Archive } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { gitProfiles } from '$lib/git-profiles';
   import type { Piece } from '$lib/git/graph/layout';
   import {
+    EDGE,
     LINK_Y,
     laneColor,
     lanesWidth,
@@ -130,6 +131,15 @@
     </svg>
   </span>
   <LaneEdges {...past} />
+  {#if named && past.left}
+    <!-- The line from the names goes on over the left edge's fade, under the node and its line. -->
+    <span
+      class="link-over"
+      style:width="{Math.min(EDGE, x)}px"
+      style:background-color={color}
+      aria-hidden="true"
+    ></span>
+  {/if}
   {#if node.kind === 'merge' || node.kind === 'work'}
     {@const r = node.kind === 'merge' ? MERGE : WORK}
     <svg
@@ -263,6 +273,14 @@
       0 0 0 2px var(--gap),
       0 0 0 3.5px var(--fg);
   }
+  /* On the pixel row the lanes' part of it is on (LINK_Y). */
+  .link-over {
+    position: absolute;
+    top: 15px;
+    left: 0;
+    height: 1px;
+    pointer-events: none;
+  }
   /* A pinned node's line, at the edge on the side its lane is. */
   .bar {
     position: absolute;
@@ -290,7 +308,8 @@
     .work {
       fill: Canvas !important;
     }
-    .bar {
+    .bar,
+    .link-over {
       forced-color-adjust: none;
       background-color: CanvasText !important;
     }
