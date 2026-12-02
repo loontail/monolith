@@ -219,7 +219,7 @@
         {/if}
       {/each}
     </Menu.Picks>
-    <Menu.Add onselect={() => linkAccount(mode === 'new' ? (id) => onpick?.(id) : null)}>
+    <Menu.Add lead={22} onselect={() => linkAccount(mode === 'new' ? (id) => onpick?.(id) : null)}>
       {t('account.link')}
     </Menu.Add>
   </Menu.Content>
