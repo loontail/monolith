@@ -1,7 +1,7 @@
 // Who is who: the colours, letters and signs of accounts, Git and browser profiles, authors and
-// hosts. They are data, not theme: the same colour in Dusk and Fog, never the only carrier (a
-// letter and a name stand beside them), and away from the colours of states. Only #rrggbb ever
-// reaches a style.
+// hosts. They are data, not theme: the same colour in Dusk and Fog (a mark's pastel only a step
+// deeper in Dusk), never the only carrier (a letter and a name stand beside them), and away from the
+// colours of states. Only #rrggbb ever reaches a style.
 
 import { emojiShaped } from './emoji';
 import { contrast, fromOklch, mix, parseHex, toHex, toOklch, TOKENS, type Rgb } from './palette';
@@ -9,9 +9,11 @@ import type { Theme } from './theme.svelte';
 
 /**
  * The palette of AI accounts, browser profiles and projects, in the order of their hues (the core's
- * `mark::COLORS`): what the icon editor offers. White letters read on each at 4.5:1; all have about
- * one lightness, so each stands at 3:1 on the ground of both themes. What each kind
- * takes when it is new is a list of its own, below.
+ * `mark::COLORS`): what the icon editor offers, and what is stored. A mark draws a light pastel of
+ * its colour with its sign in a deep shade of it (`identityMark`), so every colour ever stored still
+ * draws. All have about one lightness, so each stands at 3:1 on the ground of both themes (a Git
+ * profile's ring is of it), and white letters read on each at 4.5:1. What each kind takes when it is
+ * new is a list of its own, below.
  */
 export const IDENTITY_COLORS: readonly { readonly id: string; readonly value: string }[] = [
   { id: 'crimson', value: '#c7454f' },
@@ -237,12 +239,15 @@ export function checkedSign(glyph: string, emoji?: string | null, letters?: stri
 /** How an identity's colour is drawn; every value #rrggbb. */
 export interface IdentityMark {
   /**
-   * An AI account's or a browser profile's fill, from the top left to the bottom right: a neighbour
-   * hue a little lighter, the colour, a deeper shade of it. White reads on each, so on every point
-   * between them too (mixed in sRGB, none is lighter than the lighter of its ends). The same in both
-   * themes.
+   * An AI account's, a browser profile's or a project's tile, by theme, from the top left to the
+   * bottom right: a light pastel of a neighbour hue to a deeper pastel of the colour; Dusk's a step
+   * deeper than Fog's. Its emoji, sign or letters stand on it.
    */
-  readonly fill: readonly [string, string, string];
+  readonly tile: Readonly<Record<Theme, { readonly from: string; readonly to: string }>>;
+  /** The tile's sign and letters: a deep shade of the colour, 4.5:1 on every stop of both tiles. */
+  readonly sign: string;
+  /** The tile's edge in Fog, drawn faint: it parts a pastel from a light ground. */
+  readonly edge: string;
   /** A Git profile's or an author's ring, from the top left to the bottom right. */
   readonly ring: readonly [string, string];
   /** Inside the ring, by theme: a tint of the colour, and the initials in a shade of it. */
@@ -254,30 +259,6 @@ const BLACK: Rgb = [0, 0, 0];
 
 /** A colour as it is shown: whole channels. */
 const shown = (rgb: Rgb): Rgb => parseHex(toHex(rgb)) ?? BLACK;
-
-/** White letters read on a ground. */
-const whiteReads = (ground: Rgb): boolean => contrast(WHITE, ground) >= 4.5;
-
-/** As much darker, all channels scaled down alike, as white letters on it take. */
-function deepened(rgb: Rgb): Rgb {
-  for (let part = 1; part > 0; part -= 0.01) {
-    const darker = shown([rgb[0] * part, rgb[1] * part, rgb[2] * part]);
-    if (whiteReads(darker)) return darker;
-  }
-  return BLACK;
-}
-
-/**
- * The colour `shift` off `lightness` in OKLCH, or as much darker, in steps of 0.005, as white letters
- * on it take.
- */
-function underWhite(lightness: number, shift: number, chroma: number, hue: number): Rgb {
-  for (let step = shift; lightness + step > 0; step -= 0.005) {
-    const color = fromOklch(lightness + step, chroma, hue);
-    if (whiteReads(color)) return color;
-  }
-  return BLACK;
-}
 
 /**
  * A shade of `rgb` from `start` of the way to `to`, and further in steps of 0.02 until it has 4.5:1
@@ -300,26 +281,45 @@ const INSIDE: Readonly<Record<Theme, { tint: number; ink: number; toward: Rgb }>
   light: { tint: 0.14, ink: 0.3, toward: BLACK },
 };
 
+/**
+ * A tile's two stops by theme, in OKLCH: the lightness of each, and the share of the colour's chroma
+ * it keeps. The top left is of the hue 25° on, the bottom right of the colour's own.
+ */
+const TILE: Readonly<Record<Theme, Readonly<Record<'from' | 'to', readonly [number, number]>>>> = {
+  light: { from: [0.94, 0.3], to: [0.86, 0.5] },
+  dark: { from: [0.9, 0.38], to: [0.8, 0.6] },
+};
+
+/** The tile's sign: this lightness and share of the chroma, or darker until it reads on the tiles. */
+const SIGN = { lightness: 0.4, chroma: 0.9 } as const;
+
 const identityMarks = new Map<string, IdentityMark>();
 
 /**
- * How an identity of a colour is drawn. Its fill: at the top left the hue 25° on in OKLCH and 0.06
- * lighter, or less where white would not read; the colour itself, deepened where white does not read
- * on it (the rings' teal); at the bottom right 6° back and 0.08 darker. Its ring: 25° on and 0.08
+ * How an identity of a colour is drawn. Its tile: a pastel of the hue 25° on in OKLCH to a deeper one
+ * of the colour (`TILE`); its sign and letters the colour at 0.4 lightness, or darker where that does
+ * not read at 4.5:1 on every stop; in Fog an edge of the colour at 0.5. Its ring: 25° on and 0.08
  * lighter to 6° back and 0.04 darker, around a tint of the colour over the theme's card with the
- * initials in a shade of it at 4.5:1. Opaque, so the same on every ground; whatever is stored that is
- * not #rrggbb draws as slate.
+ * initials in a shade of it at 4.5:1. Opaque but the edge, so the same on every ground of a theme;
+ * whatever is stored that is not #rrggbb draws as slate.
  */
 export function identityMark(color: string): IdentityMark {
   const known = identityMarks.get(color);
   if (known) return known;
   const rgb = parseHex(identityColor(color)) ?? [103, 113, 129];
   const [lightness, chroma, hue] = toOklch(rgb);
-  const fill = [
-    underWhite(lightness, 0.06, chroma, hue + 25),
-    whiteReads(rgb) ? rgb : deepened(rgb),
-    underWhite(lightness, -0.08, chroma * 0.92, hue - 6),
-  ];
+  const tile = (theme: Theme): { from: Rgb; to: Rgb } => {
+    const { from, to } = TILE[theme];
+    return {
+      from: fromOklch(from[0], chroma * from[1], hue + 25),
+      to: fromOklch(to[0], chroma * to[1], hue),
+    };
+  };
+  const tiles = { dark: tile('dark'), light: tile('light') };
+  const stops = [tiles.dark.from, tiles.dark.to, tiles.light.from, tiles.light.to];
+  let sign = fromOklch(SIGN.lightness, chroma * SIGN.chroma, hue);
+  for (let l = SIGN.lightness - 0.01; l > 0 && stops.some((stop) => contrast(sign, stop) < 4.5); l -= 0.01)
+    sign = fromOklch(l, chroma * SIGN.chroma, hue);
   const ring = [fromOklch(lightness + 0.08, chroma, hue + 25), fromOklch(lightness - 0.04, chroma, hue - 6)];
   // Over the theme's card: the tint and its initials are opaque, so they read alike on every ground
   // of the theme.
@@ -328,10 +328,12 @@ export function identityMark(color: string): IdentityMark {
     const ground = shown(mix(parseHex(TOKENS[theme].card) ?? BLACK, rgb, tint));
     return { ground: toHex(ground), ink: toHex(inkOver(rgb, toward, ink, ground)) };
   };
-  const [from, mid, to] = fill.map(toHex) as [string, string, string];
+  const hexes = ({ from, to }: { from: Rgb; to: Rgb }) => ({ from: toHex(from), to: toHex(to) });
   const [start, end] = ring.map(toHex) as [string, string];
   const mark: IdentityMark = {
-    fill: [from, mid, to],
+    tile: { dark: hexes(tiles.dark), light: hexes(tiles.light) },
+    sign: toHex(sign),
+    edge: toHex(fromOklch(0.5, chroma, hue)),
     ring: [start, end],
     inside: { dark: inside('dark'), light: inside('light') },
   };

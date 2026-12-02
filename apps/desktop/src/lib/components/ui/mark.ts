@@ -1,5 +1,6 @@
-// What a mark (`AccountAvatar`, `BrowserProfileMark`, `ProjectMark`) draws on its colour: an emoji
-// on a tint of the colour, else a sign white on the colour, else its letters white on it. Pure.
+// What a mark (`AccountAvatar`, `BrowserProfileMark`, `ProjectMark`) draws on the pastel tile of its
+// colour: an emoji, else a sign, else its letters, the sign and letters in a deep shade of the
+// colour. Pure.
 
 import { emojiBox, emojiUrl } from '$lib/emoji';
 import { glyphIcon, glyphNudge, glyphWeight, lettersAt, lettersSize } from './glyphs';

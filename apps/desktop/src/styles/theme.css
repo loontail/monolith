@@ -187,45 +187,34 @@
   background-color: var(--error-fill);
 }
 
-/* An AI account, a browser profile or a project: a diagonal of two tones of its colour, its letter
-   or sign white. `identityMark` (lib/identity.ts) gives the three stops as #rrggbb, the same in both
-   themes; white reads on each, so on all the fill. The sign's line is the mark's size's
+/* An AI account, a browser profile, a project, a host's account without a picture: a light pastel of
+   its colour, its emoji, sign or letters on it, the sign and letters in a deep shade of the colour.
+   `identityMark` (lib/identity.ts) gives the stops by theme (Dusk's a step deeper), the shade, which
+   reads at 4.5:1 on all of them, and the edge that parts the tile from Fog's light grounds, as
+   #rrggbb (`tileStyle` in components/ui/mark.ts). The sign's line is the mark's size's
    (`--glyph-line`, `glyphWeight` in components/ui/glyphs.ts), on the screen as every icon's; a sign
    whose weight is off its square's middle is moved towards it (`--glyph-nudge`, `glyphNudge`).
    Under forced colours: an outline. */
-@utility identity-fill {
+@utility identity-tile {
   /* Where the mark's style gives none: neutral, the sign's line of the smallest mark, unmoved. */
   --glyph-line: 1.25px;
   --glyph-nudge: none;
-  --fill-from: var(--edge);
-  --fill-mid: var(--edge);
-  --fill-to: var(--edge);
-  background-color: var(--fill-mid);
-  background-image: linear-gradient(135deg, var(--fill-from), var(--fill-mid) 50%, var(--fill-to));
-  color: var(--on-identity);
+  --tile-from-light: var(--selected);
+  --tile-to-light: var(--selected);
+  --tile-from-dark: var(--selected);
+  --tile-to-dark: var(--selected);
+  --tile-ink: var(--fg);
+  --tile-edge: var(--edge);
+  --tile-from: light-dark(var(--tile-from-light), var(--tile-from-dark));
+  --tile-to: light-dark(var(--tile-to-light), var(--tile-to-dark));
+  background-color: var(--tile-to);
+  background-image: linear-gradient(135deg, var(--tile-from), var(--tile-to));
+  box-shadow: inset 0 0 0 1px light-dark(color-mix(in srgb, var(--tile-edge) 16%, transparent), transparent);
+  color: var(--tile-ink);
   & > svg {
     stroke-width: var(--glyph-line);
     translate: var(--glyph-nudge);
   }
-  @media (forced-colors: active) {
-    forced-color-adjust: none;
-    background: Canvas;
-    box-shadow: inset 0 0 0 1px CanvasText;
-    color: CanvasText;
-  }
-}
-
-/* An emoji on an identity's colour: the same diagonal as a tint over the card, so the emoji's own
-   colours read on it (`AccountAvatar`, `BrowserProfileMark`, `ProjectMark`). */
-@utility identity-plate {
-  --fill-from: var(--edge);
-  --fill-to: var(--edge);
-  background-color: var(--card);
-  background-image: linear-gradient(
-    135deg,
-    color-mix(in srgb, var(--fill-from) 58%, var(--card)),
-    color-mix(in srgb, var(--fill-to) 46%, var(--card))
-  );
   & > img {
     display: block;
     user-select: none;
@@ -234,6 +223,7 @@
     forced-color-adjust: none;
     background: Canvas;
     box-shadow: inset 0 0 0 1px CanvasText;
+    color: CanvasText;
   }
 }
 
@@ -249,7 +239,7 @@
   }
 }
 
-/* A Git profile or an author: a ring of the same diagonal around a tint of its colour, the initials
+/* A Git profile or an author: a ring of a diagonal of its colour around a tint of it, the initials
    in a shade of it; the ring is 2 px, or what the mark's style gives (`--rim-width`: thinner in small
    rings). `identityMark` gives the ring's ends, and each theme's tint and shade. A picture inside
    covers the tint. */

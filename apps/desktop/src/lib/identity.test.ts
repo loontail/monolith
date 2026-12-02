@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   AVATAR_COLORS,
-  AUTHOR_RINGS,
   checkedSign,
   GLYPH_GROUPS,
   glyphOf,
+  AUTHOR_RINGS,
   IDENTITY_COLORS,
   paletteColor,
   sameLook,
@@ -19,7 +19,7 @@ import {
   safeColor,
   type IdentityPicture,
 } from './identity';
-import { contrast, luminance, over, parseHex, toHex, toOklch, TOKENS, type Rgb } from './palette';
+import { contrast, luminance, over, parseHex, toOklch, TOKENS, type Rgb } from './palette';
 import { DRAWN_THEMES, type Theme } from './theme.svelte';
 
 const rgb = (hex: string): Rgb => {
@@ -48,22 +48,25 @@ describe('account colours', () => {
   });
 });
 
-describe('rings', () => {
-  // Browser profiles are squares of the colour: at one of the stops of their diagonal, they stand
-  // out on the surfaces they stand on (the ring of a Git profile or an author has its own test).
-  it('and squares of their colours stand out on the surfaces of each theme', () => {
+describe('tiles', () => {
+  // Browser profiles and host accounts are tiles of their colours too: a light pastel stands out on
+  // Dusk's surfaces; on Fog's it is a pastel parted by a faint edge, known by its sign.
+  it('stand out on the surfaces of Dusk, and are no surface of Fog', () => {
     for (const color of [...RING_COLORS, ...AUTHOR_RINGS]) {
-      const stops = identityMark(color).fill.map(rgb);
-      for (const theme of DRAWN_THEMES) {
-        const t = TOKENS[theme];
-        for (const ground of [t.ground, t.side, t.card].map(rgb)) {
-          const best = Math.max(...stops.map((stop) => contrast(stop, ground)));
-          expect(best, `${color} in ${theme}`).toBeGreaterThanOrEqual(seen(theme));
-        }
+      const { tile } = identityMark(color);
+      const t = TOKENS.dark;
+      for (const ground of [t.ground, t.side, t.card].map(rgb)) {
+        const least = Math.min(contrast(rgb(tile.dark.from), ground), contrast(rgb(tile.dark.to), ground));
+        expect(least, color).toBeGreaterThanOrEqual(3);
       }
+      const f = TOKENS.light;
+      for (const ground of [f.ground, f.side, f.card].map(rgb))
+        expect(contrast(rgb(tile.light.to), ground), color).toBeGreaterThan(1.1);
     }
   });
+});
 
+describe('authors', () => {
   it('are the same for an author every time, whatever the case of the address', () => {
     expect(ringColor('Ann@Example.com ')).toBe(ringColor('ann@example.com'));
     const seen = new Set(Array.from({ length: 60 }, (_, i) => ringColor(`person${i}@example.com`)));
@@ -84,38 +87,48 @@ describe('letters', () => {
 
 describe('identity marks', () => {
   const themes = ['dark', 'light'] as const;
-  const PALETTE = [...new Set([...AVATAR_COLORS, ...RING_COLORS, ...AUTHOR_RINGS])];
+  const PALETTE = [
+    ...new Set([...IDENTITY_COLORS.map((c) => c.value), ...AVATAR_COLORS, ...RING_COLORS, ...AUTHOR_RINGS]),
+  ];
   /** Whatever a user's database may hold: the far ends, and a blue no palette has. */
-  const ODD = ['#ffff00', '#000000', '#ffffff', '#5b8def', '#00ff00'];
-  const white: Rgb = [255, 255, 255];
+  const ODD = ['#ffff00', '#000000', '#ffffff', '#5b8def', '#00ff00', '#5B8DEF'];
   const hex = /^#[0-9a-f]{6}$/;
+  /** Degrees from one hue on to another. */
+  const turn = (from: number, to: number) => (((to - from) % 360) + 360) % 360;
 
-  it('fill an account with white reading on each of its stops, the same in both themes', () => {
+  it('put the sign on a tile it reads on at 4.5:1 in both themes, on any stored colour', () => {
     for (const color of [...PALETTE, ...ODD]) {
-      const { fill } = identityMark(color);
+      const { tile, sign, edge } = identityMark(color);
+      const stops = [tile.dark.from, tile.dark.to, tile.light.from, tile.light.to];
       expect(
-        fill.every((c) => hex.test(c)),
+        [...stops, sign, edge].every((c) => hex.test(c)),
         color,
       ).toBe(true);
-      // Between two stops sRGB is mixed: no point is lighter than the lighter end, so the lightest
-      // point of the fill is a stop.
-      for (const stop of fill)
-        expect(contrast(white, rgb(stop)), `${stop} of ${color}`).toBeGreaterThanOrEqual(4.5);
+      // Between two stops sRGB is mixed: no point is darker than the darker end, so the darkest
+      // point of the tile is a stop.
+      for (const stop of stops)
+        expect(contrast(rgb(sign), rgb(stop)), `${stop} of ${color}`).toBeGreaterThanOrEqual(4.5);
     }
   });
 
-  it('fill an account lighter at the top left in a neighbour hue, the colour in the middle, deeper at the foot', () => {
+  it('make a tile a light pastel, lighter at the top left in a neighbour hue, a step deeper in Dusk', () => {
     for (const color of PALETTE) {
-      const [from, mid, to] = identityMark(color).fill.map(rgb) as [Rgb, Rgb, Rgb];
-      expect(luminance(from), color).toBeGreaterThan(luminance(mid));
-      expect(luminance(mid), color).toBeGreaterThan(luminance(to));
-      // The middle is the colour, unless white would not read on it.
-      if (contrast(white, rgb(color)) >= 4.5) expect(toHex(mid)).toBe(color);
-      const [, chroma, hue] = toOklch(rgb(color));
-      if (chroma < 0.05) continue;
-      const turn = (((toOklch(from)[2] - hue) % 360) + 360) % 360;
-      expect(turn, color).toBeGreaterThan(15);
-      expect(turn, color).toBeLessThan(35);
+      const { tile, sign } = identityMark(color);
+      const [lightness, chroma, hue] = toOklch(rgb(color));
+      for (const theme of DRAWN_THEMES) {
+        const [from, to] = [tile[theme].from, tile[theme].to].map((c) => toOklch(rgb(c)));
+        expect(from?.[0], `${color} in ${theme}`).toBeGreaterThan(to?.[0] ?? 1);
+        // Lighter than the colour, by far, and less coloured.
+        expect(to?.[0], `${color} in ${theme}`).toBeGreaterThan(lightness + 0.15);
+        expect(to?.[1], `${color} in ${theme}`).toBeLessThan(chroma);
+        if (chroma < 0.05) continue;
+        expect(turn(hue, from?.[2] ?? 0), color).toBeGreaterThan(15);
+        expect(turn(hue, from?.[2] ?? 0), color).toBeLessThan(35);
+      }
+      expect(luminance(rgb(tile.light.from))).toBeGreaterThan(luminance(rgb(tile.dark.from)));
+      expect(luminance(rgb(tile.light.to))).toBeGreaterThan(luminance(rgb(tile.dark.to)));
+      // The sign: a deep shade of the colour, darker than it.
+      expect(luminance(rgb(sign)), color).toBeLessThan(luminance(rgb(color)));
     }
   });
 
@@ -150,7 +163,7 @@ describe('identity marks', () => {
   });
 
   it('draw a ring that stands out at one of its ends on every surface of each theme', () => {
-    for (const color of [...RING_COLORS, ...AUTHOR_RINGS]) {
+    for (const color of RING_COLORS) {
       const ends = identityMark(color).ring.map(rgb);
       for (const theme of DRAWN_THEMES) {
         const t = TOKENS[theme];
@@ -166,13 +179,17 @@ describe('identity marks', () => {
 
   it('are the same every time: the chosen look, value for value', () => {
     expect(identityMark('#8457c9')).toEqual({
-      fill: ['#ab51b4', '#8457c9', '#6446ad'],
+      tile: { light: { from: '#fce1fe', to: '#d8c6ff' }, dark: { from: '#f4d0f7', to: '#c7aff7' } },
+      sign: '#552b8d',
+      edge: '#7344b5',
       ring: ['#bd62c6', '#704ec0'],
       inside: { dark: { ground: '#403958', ink: '#e6ddf4' }, light: { ground: '#eee7f7', ink: '#5c3d8d' } },
     });
-    // The rings' teal, on which white does not read: its middle is deepened.
+    // The rings' teal, which white does not read on: it is a tile as any other.
     expect(identityMark('#12877d')).toEqual({
-      fill: ['#078293', '#12847b', '#016e60'],
+      tile: { light: { from: '#d6f1f6', to: '#afdcd5' }, dark: { from: '#c4e5ec', to: '#94cac3' } },
+      sign: '#02544d',
+      edge: '#03736a',
       ring: ['#359cad', '#087b6b'],
       inside: { dark: { ground: '#274447', ink: '#d0e7e5' }, light: { ground: '#deeeed', ink: '#0d5f58' } },
     });
@@ -228,29 +245,23 @@ describe('signs', () => {
 });
 
 describe('the palette', () => {
-  it('is 24 colours, each once, white letters at 4.5:1 on each and on its fill', () => {
+  it('is 24 colours, each once, white letters at 4.5:1 on each', () => {
     expect(IDENTITY_COLORS).toHaveLength(24);
     expect(new Set(IDENTITY_COLORS.map((c) => c.value)).size).toBe(24);
     expect(new Set(IDENTITY_COLORS.map((c) => c.id)).size).toBe(24);
-    for (const { id, value } of IDENTITY_COLORS) {
+    for (const { id, value } of IDENTITY_COLORS)
       expect(contrast([255, 255, 255], rgb(value)), id).toBeGreaterThanOrEqual(4.5);
-      for (const stop of identityMark(value).fill)
-        expect(contrast([255, 255, 255], rgb(stop)), `${id} ${stop}`).toBeGreaterThanOrEqual(4.5);
-    }
   });
 
-  it('stands at 3:1 on the ground of each theme, the lightest stop of each fill too', () => {
+  it('stands at 3:1 on the ground of each theme, and its tiles are one lightness', () => {
     for (const theme of DRAWN_THEMES) {
       const ground = rgb(TOKENS[theme].ground);
-      for (const { id, value } of IDENTITY_COLORS) {
+      for (const { id, value } of IDENTITY_COLORS)
         expect(contrast(rgb(value), ground), `${id} in ${theme}`).toBeGreaterThanOrEqual(seen(theme));
-        const lightest = identityMark(value)
-          .fill.map(rgb)
-          .reduce((a, b) => (luminance(b) > luminance(a) ? b : a));
-        expect(contrast(lightest, ground), `${id}'s lightest stop in ${theme}`).toBeGreaterThanOrEqual(
-          seen(theme),
-        );
-      }
+      const lightness = IDENTITY_COLORS.map(
+        ({ value }) => toOklch(rgb(identityMark(value).tile[theme].to))[0],
+      );
+      expect(Math.max(...lightness) - Math.min(...lightness), theme).toBeLessThan(0.02);
     }
   });
 

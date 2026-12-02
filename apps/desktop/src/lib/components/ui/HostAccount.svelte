@@ -1,7 +1,7 @@
 <script lang="ts">
-  // An account on a Git host: its picture, else its first letter on a colour its name picks, with
-  // the host's mark at its corner. An organization or a group is a rounded square, without a mark.
-  // The picture comes from the core as a `data:` address only.
+  // An account on a Git host: its picture, else its first letter on the pastel tile of a colour its
+  // name picks, as an AI account's, with the host's mark at its corner. An organization or a group is
+  // a rounded square, without a mark. The picture comes from the core as a `data:` address only.
   import { AUTHOR_RINGS, identityMark } from '$lib/identity';
   import { cn } from '$lib/utils';
   import HostLogo from './HostLogo.svelte';
@@ -28,7 +28,7 @@
 
   let shown = $derived(picture !== null && picture.startsWith('data:image/') ? picture : null);
   let letter = $derived(([...name.trim()][0] ?? '?').toUpperCase());
-  let fill = $derived(identityMark(colourOf(name)).fill);
+  let mark = $derived(shown ? null : identityMark(colourOf(name)));
   let badge = $derived(size >= 40 ? 18 : size >= 34 ? 17 : 14);
 </script>
 
@@ -44,12 +44,15 @@
     class={cn(
       'grid size-full place-items-center overflow-hidden leading-none font-semibold select-none',
       square ? 'rounded-xs' : 'rounded-full',
-      shown ? 'bg-selected' : 'identity-fill before:content-[attr(data-letters)]',
+      shown ? 'bg-selected' : 'identity-tile before:content-[attr(data-letters)]',
     )}
     style:font-size="{size >= 34 ? 16 : 12}px"
-    style:--fill-from={shown ? undefined : fill[0]}
-    style:--fill-mid={shown ? undefined : fill[1]}
-    style:--fill-to={shown ? undefined : fill[2]}
+    style:--tile-from-light={mark?.tile.light.from}
+    style:--tile-to-light={mark?.tile.light.to}
+    style:--tile-from-dark={mark?.tile.dark.from}
+    style:--tile-to-dark={mark?.tile.dark.to}
+    style:--tile-ink={mark?.sign}
+    style:--tile-edge={mark?.edge}
     data-letters={shown ? undefined : letter}
   >
     {#if shown}<img src={shown} alt="" draggable="false" class="size-full object-cover" />{/if}

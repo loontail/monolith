@@ -55,7 +55,8 @@
     return draft.letters ?? made;
   });
   let colourName = $derived(colorName(t, draft.color) ?? '');
-  let swatch = $derived(draft.color ? identityMark(draft.color).fill : null);
+  /** The colour step's button shows the colour as the tile it draws. */
+  let swatch = $derived(draft.color ? identityMark(draft.color) : null);
 
   async function done(): Promise<void> {
     if (busy) return;
@@ -135,12 +136,14 @@
           <span
             class={cn(
               'size-[22px]',
-              swatch ? 'identity-fill' : 'bg-selected inset-ring-1 inset-ring-line-strong',
+              swatch ? 'identity-tile' : 'bg-selected inset-ring-1 inset-ring-line-strong',
             )}
             style:border-radius={kind === 'account' ? '999px' : '6px'}
-            style:--fill-from={swatch?.[0]}
-            style:--fill-mid={swatch?.[1]}
-            style:--fill-to={swatch?.[2]}
+            style:--tile-from-light={swatch?.tile.light.from}
+            style:--tile-to-light={swatch?.tile.light.to}
+            style:--tile-from-dark={swatch?.tile.dark.from}
+            style:--tile-to-dark={swatch?.tile.dark.to}
+            style:--tile-edge={swatch?.edge}
             data-step-swatch
           ></span>
         </span>
