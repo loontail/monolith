@@ -166,7 +166,8 @@
   }
 </script>
 
-<!-- The square and the lines under the name, as the switcher draws them and while it is renamed. -->
+<!-- The square and the lines under the name, as the switcher draws them and while it is renamed. It is
+     as high as the header of a tab (Bar, 46 px), whose row it stands in. -->
 {#snippet mark()}
   <ProjectMark glyph={look.glyph} letters={look.letters} color={look.color} emoji={look.emoji} size={28} />
 {/snippet}
@@ -205,7 +206,7 @@
                   <!-- The switcher's own room and lines: nothing moves. The name's line is the
                        field's place. -->
                   <div
-                    class="flex h-[52px] w-full min-w-0 items-center gap-2.5 rounded-md pr-2 pl-2.5"
+                    class="flex h-[46px] w-full min-w-0 items-center gap-2.5 rounded-md pr-2 pl-2.5"
                     data-project-head={project.id}
                     data-project-renaming
                     data-measure="side-switch"
@@ -242,7 +243,7 @@
                         {...tipped}
                         {...props}
                         aria-label={name}
-                        class="flex h-[52px] w-full min-w-0 items-center gap-2.5 rounded-md pr-2 pl-2.5 text-left over:bg-hover aria-expanded:bg-selected"
+                        class="flex h-[46px] w-full min-w-0 items-center gap-2.5 rounded-md pr-2 pl-2.5 text-left over:bg-hover aria-expanded:bg-selected"
                         onclick={(event) => onclick(event, props.onclick as Handler<MouseEvent>)}
                         onkeydown={(event) => onkeydown(event, props.onkeydown as Handler<KeyboardEvent>)}
                         {ondblclick}

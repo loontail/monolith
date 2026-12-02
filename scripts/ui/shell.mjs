@@ -37,7 +37,7 @@ const pickRepo = async (page, key) => {
 const SIDE_BAR = {
   'title-left': { w: 259, h: 44 },
   'side-bar': { w: 260, h: 900 },
-  'side-switch': { w: 243, h: 52, radius: 8 },
+  'side-switch': { w: 243, h: 46, radius: 8 },
   'side-row': { w: 243, h: 30, radius: 6 },
 };
 const TITLE = {
@@ -293,7 +293,14 @@ export const scenes = {
         group: lastPinned ? gap(lastPinned, chats) : null,
         settings: Math.round(bar.y + bar.height - (settings.y + settings.height)),
       },
-      { band: 4, actions: 10, list: 14, group: 12, settings: 8 },
+      { band: 0, actions: 10, list: 14, group: 12, settings: 8 },
+    );
+    // The switcher stands in the row of the header beside it: as high, on the same line.
+    const header = await page.locator('[data-measure="header"]:visible').first().boundingBox();
+    same(
+      'the switcher level with the header',
+      [Math.round(head.y), Math.round(head.height)],
+      [Math.round(header.y), Math.round(header.height)],
     );
     // The header's title starts where the first tab's icon does.
     const title = await page.locator('[data-chat-title]:visible').first().boundingBox();
