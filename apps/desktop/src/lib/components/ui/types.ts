@@ -1120,7 +1120,7 @@ export interface DialogProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title
   /** One line under the title: what it is about, or what it asks; a snippet where a part of it acts. */
   description?: string | Snippet;
   /**
-   * 420 a question, 480 a form (the default), 560 a list, 640 what is read, 688 the icon editor,
+   * 420 a question, 434 the icon editor, 480 a form (the default), 560 a list, 640 what is read,
    * 720 two panes, 820 a terminal; px.
    */
   size?: 'sm' | 'md' | 'lg' | 'xl' | 'icon' | 'wide' | 'terminal';

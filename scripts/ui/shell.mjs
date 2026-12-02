@@ -582,12 +582,27 @@ export const scenes = {
     await shot('side-rename-header');
     await press(page, 'Escape');
   }),
-  // The icon of a project: its dialog from the switcher's menu, and from a row's.
-  'side-look': mock('ref,open:done', async (page) => {
+  // The icon of a project: its dialog from the switcher's menu, and from a row's. The editor stands as
+  // far in from both of its edges, and nothing scrolls sideways.
+  'side-look': checked('side-look', 'ref,open:done', async (page) => {
     await pause(page, 900);
     await page.locator('[data-side-bar] [data-side-row="project"]').click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'Change icon…' }).click();
     await pause(page, 500);
+    const dialog = await box(page, '[data-project-look]');
+    const editor = await box(page, '[data-project-look] [data-icon-editor]');
+    same(
+      'the editor’s room at both sides',
+      [Math.round(editor.x - dialog.x), Math.round(dialog.x + dialog.width - editor.x - editor.width)],
+      [21, 21],
+    );
+    same(
+      'no sideways scroll',
+      await page
+        .locator('[data-project-look] [data-dialog-body]')
+        .evaluate((el) => el.scrollWidth - el.clientWidth),
+      0,
+    );
   }),
   'side-look-letters': mock('ref,open:done', async (page) => {
     await pause(page, 900);

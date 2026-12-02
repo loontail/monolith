@@ -118,7 +118,8 @@
 </script>
 
 <div bind:this={head} class="flex min-w-0 items-center gap-2" data-detail-head>
-  <span class="flex shrink-0">{@render media()}</span>
+  <!-- A pencil at the picture's corner stands 5 px out of it: the name keeps its 8 px from that too. -->
+  <span class="flex shrink-0 has-[[data-mark-pen]]:mr-[5px]">{@render media()}</span>
   <div class="grid min-w-0 flex-1">
     {#if renaming && rename}
       <!-- The name's own size and height: nothing below moves. The line is the field's place. -->

@@ -189,6 +189,24 @@ export const scenes = {
     await pause(page, 400);
   }),
 
+  // A group's label starts at its card's edge, and the words of its Stop all end there.
+  'inbox-head-even': mock(LIST, async (page) => {
+    await pause(page, 900);
+    const group = `${PAGE} [data-inbox-group="running"]`;
+    const ends = await page.locator(group).evaluate((section) => {
+      const card = section.querySelector(':scope > [data-card]').getBoundingClientRect();
+      const words = (el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getBoundingClientRect();
+      };
+      const label = words(section.querySelector(':scope > :first-child > *'));
+      const stop = words(section.querySelector('[data-inbox-stop-all]'));
+      return [Math.round(label.left - card.left), Math.round(card.right - stop.right)];
+    });
+    if (ends[0] !== 0 || ends[1] !== 0) fail(`the label and Stop all stand ${ends.join(' and ')} px from the edges`);
+  }),
+
   // On the click every listed turn and agent ends; the dev server and the schedule run on.
   'inbox-stop-all-done': mock(LIST, async (page, { shot }) => {
     await pause(page, 900);

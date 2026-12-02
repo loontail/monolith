@@ -3,7 +3,7 @@
 // state of their rows, and a walk with the keyboard. The sections of other areas are in their own
 // files.
 
-import { mock, openSettings, pause, ref } from "./lib.mjs";
+import { checked, mock, openSettings, pause, ref, same } from "./lib.mjs";
 
 // ---- What the window measures, as the reference does ----
 
@@ -171,7 +171,67 @@ const pickProject = async (page, name) => {
   await pause(page, 250);
 };
 
+/** Where the first and the last of an element's words are, px: [left, right]. */
+const wordsOf = (page, selector) =>
+  page
+    .locator(selector)
+    .first()
+    .evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const box = range.getBoundingClientRect();
+      return [Math.round(box.left), Math.round(box.right)];
+    });
+/** An element's edges, px: [left, right]. */
+const edgesOf = (page, selector) =>
+  page
+    .locator(selector)
+    .first()
+    .evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return [Math.round(box.left), Math.round(box.right)];
+    });
+
 export const scenes = {
+  // Both ends of a head are even: a pencil at a picture's corner keeps the 8 px the picture keeps
+  // from the name; a group's label starts at its card's edge and the words of its action end there.
+  "settings-heads-even": checked(
+    "settings-heads-even",
+    "ref,open:working",
+    async (page) => {
+      await pause(page, 900);
+      await openSettings(page, "AI accounts");
+      await page.locator("[data-limits-check]").waitFor();
+      for (const section of ["AI accounts", "Git profiles", "Projects"]) {
+        if (section !== "AI accounts")
+          await page
+            .locator("[data-settings]")
+            .getByRole("tab", { name: section, exact: true })
+            .click();
+        await page.locator("[data-detail-head] [data-mark-pen]").waitFor();
+        await pause(page, 300);
+        const [, pen] = await edgesOf(
+          page,
+          "[data-detail-head] [data-mark-pen]",
+        );
+        const [name] = await edgesOf(page, "[data-detail-head] h3");
+        same(`${section}: from the pencil to the name`, name - pen, 8);
+        if (section !== "AI accounts") continue;
+        const group = '[data-settings-group="limits"]';
+        const [cardLeft, cardRight] = await edgesOf(
+          page,
+          `${group} > [data-card]`,
+        );
+        const [label] = await wordsOf(page, `${group} > :first-child > *`);
+        const [, action] = await wordsOf(page, "[data-limits-check]");
+        same(
+          "Limits: its label and its Check",
+          [label - cardLeft, cardRight - action],
+          [0, 0],
+        );
+      }
+    },
+  ),
   // Its cross has no tooltip: a cross that closes says so itself.
   "settings-close-plain": mock("ref,open:done", async (page) => {
     await pause(page, 900);

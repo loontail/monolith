@@ -6,14 +6,17 @@
       root: 'grid min-w-0 grid-cols-[minmax(0,1fr)] content-start',
       head: 'flex items-center',
       name: 'min-w-0 truncate',
+      action: 'flex shrink-0 items-center',
       fold: 'flex min-h-[26px] min-w-0 items-center gap-2 rounded-sm text-left',
       card: 'overflow-hidden rounded-md border border-line surface-card has-[textarea[data-bare]:not(:focus)]:border-edge has-[textarea[data-bare]:focus]:border-edge-focus keys:has-[textarea[data-bare]:focus]:border-focus [&>*+*]:border-t [&>*+[data-attached]]:border-t-0',
     },
     variants: {
       density: {
         panel: { root: 'gap-[7px]', head: 'min-h-[26px] gap-2 pl-0.5' },
-        page: { root: 'gap-[7px]', head: 'min-h-[30px] gap-[9px]' },
-        settings: { root: 'gap-2', head: 'min-h-5 gap-2' },
+        // The label starts at the card's edge; a ghost button's words end there, its border and
+        // padding out.
+        page: { root: 'gap-[7px]', head: 'min-h-[30px] gap-[9px]', action: '-mr-[9px]' },
+        settings: { root: 'gap-2', head: 'min-h-5 gap-2', action: '-mr-[9px]' },
       },
       tone: { strong: { name: 'font-semibold' }, plain: { name: 'font-normal' } },
       folds: { true: { head: 'pl-0' } },
@@ -32,7 +35,9 @@
 <script lang="ts">
   // A label and a bordered list under it: what panels, pages and settings
   // are made of. The rows are split by a line; what belongs to the row above it is not. A card that
-  // holds a bare text area is that field: its border is a field's edge and shows the focus.
+  // holds a bare text area is that field: its border is a field's edge and shows the focus. On a
+  // page and in Settings the action at the head's end is a ghost button, whose words end at the
+  // card's edge as the label starts at it.
   //
   // One that fills is as high as it is given: its card shrinks to that and its rows scroll in their
   // scroller (the card's child `data-fill`). It does not shrink past its head and `fill` px of its
@@ -154,7 +159,7 @@
       {#if hint || action}
         <span class="min-w-2 flex-1"></span>
         {#if hint}<span class="shrink-0 pr-[13px] text-label text-muted">{hint}</span>{/if}
-        {@render action?.()}
+        {#if action}<span class={s.action()}>{@render action()}</span>{/if}
       {/if}
     </div>
   {/if}

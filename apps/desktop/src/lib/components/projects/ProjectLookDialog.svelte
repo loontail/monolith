@@ -20,7 +20,7 @@
 <Dialog
   open={project !== undefined}
   title={t('project.look.title')}
-  size="sm"
+  size="icon"
   steady
   onclose={close}
   data-project-look
