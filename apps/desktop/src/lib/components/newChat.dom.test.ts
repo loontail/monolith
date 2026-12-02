@@ -236,6 +236,30 @@ describe('New chat’s header', () => {
       sessions.home.inProject(null);
     });
 
+    it('starts in the project folder of several repositories, never on its root repository’s branch', async () => {
+      await installDevMocks('ref,git-repos');
+      await app.load();
+      ui.composerProjectId = ATLAS;
+      show(NewChat, {});
+      // Once its repositories are read.
+      await until(() => plate('start')?.textContent?.includes(t('home.start.folder')) === true);
+      const words = header().textContent?.replace(/\s+/gu, ' ').trim() ?? '';
+      expect(
+        words.startsWith(`${t('shell.tab.new')} ${t('home.in')} atlas / ${t('home.start.folder')}`),
+      ).toBe(true);
+      expect(words).not.toContain('main');
+      expect(plate('start')?.getAttribute('aria-label')).toBe(
+        t('home.start.chip', { place: t('home.start.folder') }),
+      );
+      // Its list says the folder holds them; no branch names it.
+      await click(plate('start') ?? $('[data-new-chat]'));
+      await until(() => document.querySelector('[data-pick-row][data-value="project.folder"]') !== null);
+      const folder = $('[data-pick-row][data-value="project.folder"]');
+      expect(folder.textContent?.replace(/\s+/gu, ' ')).toContain(t('home.start.folder'));
+      expect(folder.textContent).toMatch(/\d+ repositories in it/u);
+      expect(folder.textContent).not.toContain('main');
+    });
+
     it('has no place to start in a folder without a repository or worktrees', async () => {
       ui.composerProjectId = LOONTAIL;
       show(NewChat, {});

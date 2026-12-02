@@ -4,7 +4,8 @@
   // folders (or that they are being read, or why they could not be), and "New worktree", disabled with
   // the reason where the folder has no repository. A pick is the draft's: it chooses where this one
   // chat starts. The plate gives way down to the first characters of its name. The project's own
-  // folder, where it has no branch to name, is the project's square, as on the rail.
+  // folder, where it has no branch to name (no repository, or several in it, the count said under
+  // it), is the project's square, as on the rail.
   import { untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import { Button, PickList, Popover, ProjectMark, Tip } from '$lib/components/ui';
@@ -22,6 +23,7 @@
     worktrees,
     worktree,
     head = null,
+    repositories = 0,
     look,
     worktreesState = null,
     newWorktreeWhy = null,
@@ -37,8 +39,10 @@
     worktrees: readonly Worktree[];
     /** The picked worktree; null: the project's own folder. */
     worktree: Worktree | null;
-    /** The branch the project's folder is on; null: not known, or no repository. */
+    /** The branch the project's folder is on; null: not known, no repository, or several in it. */
     head?: string | null;
+    /** How many repositories the project's folder holds where it is no one repository. */
+    repositories?: number;
     /** How the project is drawn; without the user's pick, as it is made from its name and folder. */
     look?: ProjectLook;
     /** The worktrees are being read, or why they could not be. */
@@ -189,7 +193,13 @@
           <PickList.Item
             value={FOLDER}
             label={head ?? t('home.start.folder')}
-            sub={head === null ? undefined : t('home.start.folder')}
+            sub={head !== null
+              ? t('home.start.folder')
+              : repositories === 1
+                ? t('home.start.repositoryOne')
+                : repositories > 1
+                  ? t('home.start.repositories', { count: repositories })
+                  : undefined}
             icon={head === null ? undefined : Branch}
             leading={head === null ? square : undefined}
             onselect={() => pick(() => onworktree(null))}
