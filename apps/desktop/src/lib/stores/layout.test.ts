@@ -113,7 +113,7 @@ describe('every project has its own tabs', () => {
     // A page is of no project: it opens on screen.
     store.open(page(1));
     expect([store.setProject, store.active.id]).toEqual(['p2', 'browser:1']);
-    // A project without tabs yet: its New chat, which starts a chat there and goes back on close.
+    // A project without tabs yet: its New chat, which starts a chat there and never closes.
     const fresh = make();
     fresh.store.showChat('m1', 'p1');
     fresh.store.openUntitled('p2', 'notes.md');
@@ -123,8 +123,8 @@ describe('every project has its own tabs', () => {
       'notes.md',
     ]);
     expect(fresh.presets.at(-1)).toBe('p2');
-    expect(fresh.store.closable(NEW_TAB)).toBe(true);
-    fresh.store.close(NEW_TAB);
+    expect(fresh.store.closable(NEW_TAB)).toBe(false);
+    fresh.store.showChat('m1', 'p1');
     expect([fresh.store.setProject, fresh.store.chatId]).toEqual(['p1', 'm1']);
     expect(presets).not.toContain('p2');
   });
@@ -166,7 +166,7 @@ describe('every project has its own tabs', () => {
     expect(store.keptChat).toBeNull();
     store.showNew();
     expect(store.keptChat).toMatchObject({ id: CHAT_TAB, kind: 'chat', chatId: 'm1' });
-    store.close(NEW_TAB);
+    store.showChat('m1', 'p1');
     expect(store.keptChat).toBeNull();
     // One left for good has nothing to keep.
     store.leaveChat('m1');
@@ -224,7 +224,7 @@ describe('every project has its own tabs', () => {
     expect(store.active.projectId).toBeNull();
   });
 
-  it('New chat shows at the head, Inbox only while it shows, and closing either goes back', () => {
+  it('New chat shows at the head and never closes, Inbox only while it shows', () => {
     const { store, presets } = make();
     store.showChat('m1', 'p1');
     store.open(file('a.rs'));
@@ -235,11 +235,12 @@ describe('every project has its own tabs', () => {
     expect(presets.at(-1)).toBe('p2');
     expect(ids(store)).toEqual([NEW_TAB]);
     expect(store.chatId).toBeNull();
-    // Its close mark goes back to where the user came from.
-    expect(store.closable(NEW_TAB)).toBe(true);
+    // No close mark: the chat comes back with its project's tabs.
+    expect(store.closable(NEW_TAB)).toBe(false);
     store.close(NEW_TAB);
+    expect(ids(store)).toEqual([NEW_TAB]);
+    store.showChat('m1', 'p1');
     expect(ids(store)).toEqual([CHAT_TAB, at]);
-    expect(store.active.id).toBe(at);
     store.showInbox();
     store.activate(CHAT_TAB);
     expect(ids(store)).toEqual([CHAT_TAB, at]);
@@ -259,7 +260,6 @@ describe('every project has its own tabs', () => {
     expect(store.active.id).toBe(NEW_TAB);
     // Its composer starts a chat in the chat's project.
     expect(presets.at(-1)).toBe('p1');
-    // Closing New chat never goes back to it.
     expect(store.closable(NEW_TAB)).toBe(false);
     // An archive's Undo: the documents went, the project's tabs stayed.
     store.showChat('m1', 'p1');
@@ -1069,7 +1069,7 @@ describe('storage', () => {
     fresh.showNew();
     fresh.restore(APP);
     expect(ids(fresh)).toEqual([NEW_TAB, gitId('p2')]);
-    fresh.close(NEW_TAB);
+    fresh.showChat('m2', 'p2');
     expect(ids(fresh)).toEqual([CHAT_TAB, gitId('p2')]);
     expect(fresh.chatId).toBe('m2');
     // The stored project's tabs wait for it.

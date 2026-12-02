@@ -9,7 +9,6 @@
 import type { ProjectId } from '$lib/ipc/bindings';
 import type { SessionId } from '$lib/runtime/types';
 import {
-  activate,
   CHAT_TAB,
   closeTabs,
   dropChat,
@@ -27,7 +26,7 @@ import {
   type TabRef,
 } from './strip';
 
-/** Where closing New chat goes back: the chat that was the head on screen, and the tab that showed. */
+/** What was on screen before New chat came: the chat that was the head, and the tab that showed. */
 export interface Before {
   chatId: SessionId;
   tab: string;
@@ -163,8 +162,8 @@ export function showChatSet(
 }
 
 /**
- * New chat of `projectId` comes on screen, at the head of the project's set. Closing it goes back
- * to the chat that was on screen before it.
+ * New chat of `projectId` comes on screen, at the head of the project's set; the chat that was on
+ * screen before it is noted (`chatBefore`).
  */
 export function showNewSet(sets: TabSets, projectId: ProjectId | null): TabSets {
   const { chatId, temp, back, active } = sets.shown;
@@ -173,34 +172,9 @@ export function showNewSet(sets: TabSets, projectId: ProjectId | null): TabSets 
   return withBefore(withShown(next, showHead(next.shown, null)), before);
 }
 
-/**
- * The chat whose set showed last before New chat's, of those the window has not left (`left`: an
- * archived or deleted chat); null: New chat is not on screen, or no such chat showed.
- */
-export function chatBefore(sets: TabSets, left: (id: SessionId) => boolean = () => false): SessionId | null {
-  const id = sets.before?.chatId ?? null;
-  if (sets.shown.chatId !== null || id === null) return null;
-  return left(id) ? null : id;
-}
-
-/** New chat has a close mark while there is a chat to go back to. */
-export const newClosable = (sets: TabSets, left?: (id: SessionId) => boolean): boolean =>
-  chatBefore(sets, left) !== null;
-
-/**
- * Closing New chat goes back to the chat before it, in its project's set, at the tab that showed
- * then while it is still there. `projectOf`: a chat's project.
- */
-export function closeNewSet(
-  sets: TabSets,
-  projectOf: (id: SessionId) => ProjectId | null,
-  left?: (id: SessionId) => boolean,
-): TabSets {
-  const back = chatBefore(sets, left);
-  if (back === null) return sets;
-  const tab = sets.before?.tab ?? CHAT_TAB;
-  const next = showSet(sets, projectOf(back) ?? sets.shown.projectId);
-  return withBefore(withShown(next, activate(showHead(next.shown, back, { stay: true }), tab)), null);
+/** The chat whose set showed last before New chat's; null: New chat is not on screen, or none showed. */
+export function chatBefore(sets: TabSets): SessionId | null {
+  return sets.shown.chatId === null ? (sets.before?.chatId ?? null) : null;
 }
 
 /**

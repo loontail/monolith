@@ -691,7 +691,7 @@ export const scenes = {
       await pause(page, 600);
       same('its New chat', await kinds(), ['new', 'git', 'file']);
       same('New chat at the head', await head(), 'new');
-      same('its close mark', await page.locator('[data-tab-id="new"] [data-tab-close]').count(), 1);
+      same('no close mark', await page.locator('[data-tab-id="new"] [data-tab-close]').count(), 0);
       // Another project: picked in the switcher it shows its chats and its tabs, with its New chat
       // while none of its chats was open.
       await pickProject(page, 'billing-api');
@@ -740,9 +740,9 @@ export const scenes = {
     await page.getByRole('menuitem', { name: 'Open Git' }).click();
     await pause(page, 600);
     same('its tabs', await tabIds(page), ['new', 'git:billing-api']);
-    // New chat's close mark shows under the pointer while Git is on screen.
-    await page.locator('[data-tab-id="new"]').hover();
-    await page.locator('[data-tab-id="new"] [data-tab-close]').click();
+    // Back in the first project, its chat comes with its Git.
+    await pickProject(page, 'atlas');
+    await page.locator('[data-side-list] [data-chat-row="done"]').click();
     await pause(page, 600);
     same('back to the chat before', await kinds(), ['chat', 'git']);
     same('with its Git', (await tabIds(page))[1], 'git:atlas');
@@ -757,20 +757,20 @@ export const scenes = {
   'tabs-other-project': mock('ref,open:invoice,tabs:file=billing-api/README.md', async (page) => {
     await pause(page, 900);
   }),
-  // The head in each state: the chat's title, its status in the icon's place; New chat's icon,
-  // name and close mark.
+  // The head in each state: the chat's title, its status in the icon's place; New chat's icon and
+  // name, and no close mark.
   'tabs-heads': checked('tabs-heads', 'ref,open:sketch,tabs:file=atlas/README.md', async (page, { out }) => {
     await pause(page, 900);
     await heads(page, out, ['sketch', 'working', 'decide', 'done']);
     await page.locator('[data-side-row="new"]').click();
     await pause(page, 700);
-    // New chat's icon where a document has its own, its name, then its close mark back to the chat.
+    // New chat's icon where a document has its own and its name; as the chat, it never closes.
     const head = await box(page, '[data-tab-head]');
     same('New chat at the head', await page.locator('[data-tab-head]').getAttribute('data-tab-id'), 'new');
     const icon = await box(page, '[data-tab-head] svg.lucide-message-square-plus');
     same('its icon where a document has its own', Math.round(icon.x - head.x), 8);
     same('its name', (await page.locator('[data-tab-head] [data-tab-name]').innerText()).trim(), 'New chat');
-    same('its close mark', await page.locator('[data-tab-head] [data-tab-close]').count(), 1);
+    same('no close mark', await page.locator('[data-tab-head] [data-tab-close]').count(), 0);
     await page.locator('[data-tab-head]').screenshot({
       path: out('tabs-heads-new.png'),
       animations: 'disabled',
