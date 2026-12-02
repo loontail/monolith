@@ -14,6 +14,8 @@ const FILE = {
   'a number': { at: '[data-file-tab] .cm-lineNumbers .cm-gutterElement:not(:first-child)', w: 24, h: 21 },
 };
 const SESSION = 'crates/runtime/src/session.rs';
+/** Blame's column, 136 px, with the edge left of it that its band covers (editor/blame.ts). */
+const BLAME_COLUMN = 18 + 136;
 const at = (path) => `ref,open:working,tabs:git=atlas+file=atlas/${path}`;
 const FLAGS = at(SESSION);
 /** An unsaved new file of the project (the + menu's New file). */
@@ -276,7 +278,7 @@ export const scenes = {
     await page.getByRole('tab', { name: 'Blame' }).click();
     await page.locator('[data-file-tab] .cm-blameGutter').waitFor({ timeout: 2_000 });
     const [code, column] = [await box('.cm-content'), await box('.cm-blameGutter')];
-    same('the column before git tells every line', column?.width, 120);
+    same('the column before git tells every line', column?.width, BLAME_COLUMN);
     // The newest commits' lines, the rest still empty.
     await marks.first().waitFor({ timeout: 5_000 });
     const first = await told();
@@ -284,9 +286,51 @@ export const scenes = {
     await shot('wait');
     for (let n = first; n < 3; n = await told()) await pause(page, 100);
     same('where the code starts once git answers', (await box('.cm-content'))?.x, code?.x);
-    same('the column once git answers', (await box('.cm-blameGutter'))?.width, 120);
+    same('the column once git answers', (await box('.cm-blameGutter'))?.width, BLAME_COLUMN);
     await pause(page, 300);
   }),
+  // Each run of one commit: its first line has the author's ring (16 px), first word and age; every
+  // other run lies on a band from the text area's edge to the bar; a 4 px bar on every line, by the
+  // commit's place among the file's. In both themes.
+  ...Object.fromEntries(
+    [
+      ['file-blame-runs', FLAGS],
+      ['file-blame-runs-fog', `${FLAGS},theme:light`],
+    ].map(([name, flags]) => [
+      name,
+      mock(flags, async (page) => {
+        await editor(page);
+        await page.getByRole('tab', { name: 'Blame' }).click();
+        await page.locator('[data-file-tab] [data-git-blame-who]').first().waitFor({ timeout: 10_000 });
+        await pause(page, 600);
+        const runs = await page.evaluate(() => {
+          const area = document.querySelector('[data-file-tab] .cm-scroller')?.getBoundingClientRect();
+          return [...document.querySelectorAll('[data-file-tab] .cm-blameGutter .cm-gutterElement')]
+            .map((el) => [el, el.querySelector('.cm-blameMark')])
+            .filter(([, mark]) => mark?.querySelector('.cm-blameName'))
+            .map(([el, mark]) => {
+              const ring = mark.querySelector('.cm-blameFace [data-identity]')?.getBoundingClientRect();
+              const bar = mark.querySelector('.cm-blameBar')?.getBoundingClientRect();
+              return {
+                band: el.classList.contains('cm-blameBand'),
+                ring: ring ? [Math.round(ring.width), Math.round(ring.height)] : null,
+                bar: bar ? Math.round(bar.width) : null,
+                edge: Math.round(el.getBoundingClientRect().left - (area?.left ?? 0)),
+              };
+            });
+        });
+        same('runs in view', runs.length >= 3, true);
+        same(
+          'every other run on the band',
+          runs.every((r, i) => r.band === (i % 2 === 1)),
+          true,
+        );
+        same('a 16 px ring at each run', runs.every((r) => r.ring?.join() === '16,16'), true);
+        same('a 4 px bar', runs.every((r) => r.bar === 4), true);
+        same('the band from the text area’s edge', runs.every((r) => r.edge === 0), true);
+      }),
+    ]),
+  ),
   // Blame read ahead (git-blame-slow: 3 s): the file shows in Edit for a while; Blame then has its
   // lines as it opens, with no wait for git.
   'file-blame-ahead': mock(`${FLAGS},git-blame-slow`, async (page) => {
@@ -298,7 +342,7 @@ export const scenes = {
     await marks.first().waitFor({ timeout: 300 });
     await pause(page, 300);
   }),
-  // The bars in Fog.
+  // The rings, the bands and the bars in Fog.
   'file-blame-fog': mock(`${FLAGS},theme:light`, async (page) => {
     await editor(page);
     await page.getByRole('tab', { name: 'Blame' }).click();

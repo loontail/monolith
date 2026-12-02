@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { DAY, HOUR, MONTH, WEEK } from '$lib/age';
-import { contrast, mix, parseHex, TOKENS, type Rgb } from '$lib/palette';
+import { DAY } from '$lib/age';
+import { contrast, mix, over, parseHex, TOKENS, type Rgb } from '$lib/palette';
 import { DRAWN_THEMES } from '$lib/theme.svelte';
 import type { BlameCommit } from './api';
-import { commitsOf, gitLinesOf, HEAT_STEPS, heatOf, keptLines, nameOf } from './blame';
+import { commitsOf, gitLinesOf, HEAT_STEPS, heatsOf, keptLines, nameOf } from './blame';
 const commit = (id: string, name: string, days: number, uncommitted = false): BlameCommit => ({
   id: id.repeat(40),
   author: { name, email: `${name.toLowerCase().replace(/\s/gu, '')}@example.invalid` },
@@ -36,13 +36,31 @@ describe('Blame of a text (2.7)', () => {
     );
   });
 
-  it('makes a line’s bar as strong as its change is new: an hour, a day, a week, a month, older', () => {
-    const now = 1_000 * DAY;
-    const ages = [0, HOUR - 1, HOUR, DAY - 1, DAY, WEEK - 1, WEEK, MONTH - 1, MONTH, 3_000 * DAY];
-    expect(ages.map((age) => heatOf(now - age, now))).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4, 4]);
-    // A commit dated after the clock (another machine's) is new.
-    expect(heatOf(now + DAY, now)).toBe(0);
+  it('makes a line’s bar as strong as its change is new among the file’s, the newest and oldest apart', () => {
     expect(HEAT_STEPS).toBe(5);
+    const steps = (commits: BlameCommit[]) => [...heatsOf(commits).values()];
+    // Four commits as in an old file: the newest at full strength, the oldest the faintest, the
+    // others spread between by their place, not by how many days they are apart.
+    const [kim, oscar, andrii, sam] = [
+      commit('k', 'Kim', 3),
+      commit('o', 'Oscar', 14),
+      commit('a', 'Andrii', 120),
+      commit('s', 'Sam', 210),
+    ];
+    expect(steps([andrii, kim, sam, oscar])).toEqual([3, 0, 4, 1]);
+    // Every file has its ends, however old: two commits of years ago are the two ends.
+    expect(steps([commit('x', 'X', 900), commit('y', 'Y', 1_400)])).toEqual([0, 4]);
+    expect(steps([commit('x', 'X', 1), commit('y', 'Y', 2), commit('z', 'Z', 3)])).toEqual([0, 2, 4]);
+    // One commit, or several of one moment, is the newest.
+    expect(steps([sam])).toEqual([0]);
+    expect(steps([commit('x', 'X', 5), commit('y', 'Y', 5)])).toEqual([0, 0]);
+    // Many commits spread over every step, in order.
+    const many = Array.from({ length: 12 }, (_, i) => commit(String.fromCharCode(97 + i), 'A', i));
+    const spread = steps(many);
+    expect(spread[0]).toBe(0);
+    expect(spread.at(-1)).toBe(4);
+    expect(new Set(spread).size).toBe(HEAT_STEPS);
+    expect(spread.every((s, i) => i === 0 || s >= (spread[i - 1] as number))).toBe(true);
   });
 
   it('draws the steps apart on the editor’s ground, the newest seen as a mark', () => {
@@ -72,6 +90,9 @@ describe('Blame of a text (2.7)', () => {
       }
       // The oldest is still a bar, not the placeholder's grey.
       expect(contrast(steps[4] as Rgb, rgb(t['selected-ground'])), theme).toBeGreaterThanOrEqual(1.1);
+      // Every other run lies on a band, `--hover` over the ground: the bars are seen on it too.
+      const band = over(t.hover, ground);
+      for (const step of steps) expect(contrast(step, band), theme).toBeGreaterThanOrEqual(1.1);
     }
   });
 

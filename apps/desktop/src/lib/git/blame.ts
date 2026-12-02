@@ -1,9 +1,8 @@
 // Who wrote each line of a file last: git's blame of the saved text, laid on the text the editor
-// has now. Every committed line has a bar as strong as its change is new; the author's first word
-// and the age stand on the first line of each run of one commit. Lines that are not committed, or
-// that changed since the save, have neither. Pure.
+// has now. Every committed line has a bar as strong as its change is new among the file's; the
+// author's picture, first word and the age stand on the first line of each run of one commit. Lines
+// that are not committed, or that changed since the save, have neither. Pure.
 
-import { DAY, HOUR, MONTH, WEEK } from '$lib/age';
 import type { BlameCommit, BlameView } from './api';
 
 /** The commit each line of the blamed text came from; null: the line is not committed yet. */
@@ -19,19 +18,27 @@ export function nameOf(commit: BlameCommit): string {
   return commit.author.name.trim().split(/\s+/u)[0] || commit.author.email;
 }
 
-/** The ages that end each step of a line's bar but the last: an hour, a day, a week, a month. */
-const HEAT_UNTIL: readonly number[] = [HOUR, DAY, WEEK, MONTH];
+/**
+ * The steps of a line's bar, from the file's newest change to its oldest: each has its colour,
+ * `--blame-heat-<step>` (styles/tokens.css), less of `--blame-heat` over `--line` each.
+ */
+export const HEAT_STEPS = 5;
 
 /**
- * The steps of a line's bar, from a change of the last hour to one older than a month: each has its
- * colour, `--blame-heat-<step>` (styles/tokens.css), less of `--blame-heat` over `--line` each.
+ * Each commit's step (by its id) among the commits of one text, by when it was made: the newest is
+ * 0, the oldest the last step, the others spread between them by their place in that order; commits
+ * of one moment share a step. Every file has its newest and its oldest change apart, however old.
  */
-export const HEAT_STEPS = HEAT_UNTIL.length + 1;
-
-/** The step of a change made at `at`: 0 under an hour ago (or ahead of `now`), 4 over a month. */
-export function heatOf(at: number, now: number): number {
-  const step = HEAT_UNTIL.findIndex((until) => now - at < until);
-  return step === -1 ? HEAT_UNTIL.length : step;
+export function heatsOf(commits: readonly BlameCommit[]): Map<string, number> {
+  const times = [...new Set(commits.map((c) => c.time))].sort((a, b) => b - a);
+  const place = new Map(times.map((time, i) => [time, i]));
+  const last = HEAT_STEPS - 1;
+  const heats = new Map<string, number>();
+  for (const commit of commits) {
+    const at = place.get(commit.time) ?? 0;
+    heats.set(commit.id, times.length < 2 ? 0 : Math.round((at * last) / (times.length - 1)));
+  }
+  return heats;
 }
 
 /**
