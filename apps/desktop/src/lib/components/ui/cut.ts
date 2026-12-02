@@ -52,8 +52,8 @@ export function graphemeBounds(text: string): number[] {
  * whole. At the end `text.slice(0, offset)` shows, the ellipsis after it; at the start the ellipsis,
  * then `text.slice(offset)`. The most graphemes that fit, less the whitespace and separators the cut
  * leaves on its edge, so the ellipsis stands right against a word; at the start a path is cut at a
- * separator, which stays before the whole names kept, and only where its last name does not fit
- * within one.
+ * separator, which stays before the whole names kept, and inside a name only where not even its
+ * last one fits.
  */
 export function cutAt(text: string, room: number, width: Width, at: CutAt = 'end'): number | null {
   if (text === '' || !(room > 0) || laid(width(text)) <= room) return null;
