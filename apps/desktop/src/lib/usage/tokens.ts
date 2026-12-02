@@ -27,20 +27,25 @@ export function contextOf(u: Pick<Usage, 'input' | 'cacheRead' | 'cacheWrite'>):
   return u.input + u.cacheRead + u.cacheWrite;
 }
 
-/** A count in a list: "<1k", "48k", "1.2M"; empty for none. */
-export function kTokens(n: number | null | undefined): string {
-  if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0) return '';
-  if (n < 500) return '<1k';
+/**
+ * A count of tokens as Monolith writes it wherever the chat shows one: "640", "1k", "3.4k",
+ * "187k", "1m", "1.2m", "12m"; one decimal under ten of a unit, none above it, and below a
+ * thousand the count itself. Empty for an unknown one.
+ */
+export function shortTokens(n: number | null | undefined): string {
+  if (typeof n !== 'number' || !Number.isFinite(n) || n < 0) return '';
+  if (Math.round(n) < 1000) return String(Math.round(n));
+  const tenths = Math.round(n / 100);
+  if (tenths < 100) return `${tenths / 10}k`;
   const k = Math.round(n / 1000);
-  return k < 1000 ? `${k}k` : `${Math.round(n / 100_000) / 10}M`;
+  if (k < 1000) return `${k}k`;
+  const millionTenths = Math.round(n / 100_000);
+  return millionTenths < 100 ? `${millionTenths / 10}m` : `${Math.round(n / 1_000_000)}m`;
 }
 
-/** A count in a detail: "640", "48.1k", "1.24M"; empty for an unknown one. */
-export function kTokens1(n: number | null | undefined): string {
-  if (typeof n !== 'number' || !Number.isFinite(n) || n < 0) return '';
-  if (n < 999.5) return String(Math.round(n));
-  const tenths = Math.round(n / 100);
-  return tenths < 10_000 ? `${tenths / 10}k` : `${Math.round(n / 10_000) / 100}M`;
+/** A count in a list, as `shortTokens` writes it; empty for none. */
+export function kTokens(n: number | null | undefined): string {
+  return typeof n === 'number' && n > 0 ? shortTokens(n) : '';
 }
 
 /** What the responses of one call say about its agent (`agentUsage`), when no total came yet. */

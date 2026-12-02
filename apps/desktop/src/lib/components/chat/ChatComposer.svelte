@@ -15,8 +15,8 @@
   import { app, chatActions, keymap, policy, sessions } from '$lib/stores';
   import { chipView, effortMarks } from '$lib/stores/options.svelte';
   import { chatCommands, stopTarget, type LiveSession } from '$lib/stores/sessions.svelte';
-  import type { EffortSettings } from '$lib/runtime/types';
-  import BypassDialog from '../bypass/BypassDialog.svelte';
+  import { BYPASS_MODE, type EffortSettings } from '$lib/runtime/types';
+  import BypassConfirm from '../bypass/BypassConfirm.svelte';
   import ModelMenu from '../composer/ModelMenu.svelte';
   import PermissionMenu from '../composer/PermissionMenu.svelte';
   import PromptBox from '../composer/PromptBox.svelte';
@@ -101,7 +101,12 @@
       session.parts.bypass.optIn,
     ),
   );
-  let mode = $derived(shownMode(view.mode, bypass, autoPolicy));
+  // A pick of Bypass whose restart waits (the process has no flag yet: it restarts once its work is
+  // done) shows at once, with the plate's dot for when it applies.
+  let waits = $derived(session.parts.bypass.restartPending && session.options.permissionMode === BYPASS_MODE);
+  let mode = $derived(shownMode(waits ? BYPASS_MODE : view.mode, bypass, autoPolicy));
+  /** The mode plate: Bypass's question hangs from it. */
+  let modePlate = $state<HTMLButtonElement | null>(null);
   let info = $derived(findModel(catalog, view.model, session.init?.model ?? null));
   let later = $derived(session.parts.options.nextStart);
   let picking = $derived(!sessions.available || session.pending !== null);
@@ -169,13 +174,14 @@
       onload={() => profileId && void sessions.checkProfileModels(profileId)}
     />
     <PermissionMenu
+      bind:plate={modePlate}
       {mode}
       model={info}
       {autoPolicy}
       {bypass}
       pending={view.pending === 'mode'}
       later={'mode' in later || session.parts.bypass.restartPending}
-      afterTurn={session.working}
+      afterTurn={session.working || waits}
       disabled={picking}
       onpick={(m) => void sessions.setPermissionMode(session.id, m)}
       onbypass={() => sessions.bypass.ask(session.id)}
@@ -233,4 +239,4 @@
   onconfirm={() => void sessions.options.confirmFable(session.id)}
   oncancel={() => sessions.options.cancelFable(session.id)}
 />
-<BypassDialog sessionId={session.id} />
+<BypassConfirm sessionId={session.id} anchor={modePlate} />

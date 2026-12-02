@@ -1,10 +1,11 @@
 <script lang="ts">
   // The project the side bar lists, as the switcher to another one: its square, its name, the branch
-  // of its folder's checkout (its folder until the checkout is read; the folder in the tooltip), how
-  // many chats of the other projects need the user, and the sign that it opens a list. A click, Enter
-  // or Space opens the list of projects under it (SwitchList). The right click, Shift+F10 and the
-  // menu key open the project's menu. The checkout is the Changes panel's: watched while it shows,
-  // read as that panel reads it.
+  // of its folder's checkout where the folder is one repository, else the folder it stands in (also
+  // until its repositories are read; its whole path in the tooltip), how many chats of the other
+  // projects need the user, and the sign that it opens a list. A click, Enter or Space opens the list
+  // of projects under it (SwitchList). The right click, Shift+F10 and the menu key open the
+  // project's menu. The checkout is the Changes panel's: watched while it shows, read as that panel
+  // reads it.
   //
   // The name is renamed in place: a double click on it, F2 or Rename of the project's menu make the
   // name itself take the caret, all of it selected (InlineInput), and the switcher is no button while it
@@ -28,8 +29,9 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId, ProjectItem } from '$lib/ipc/client';
   import { plainTitle } from '$lib/layout/title';
+  import { oneRepository, whereItLies } from '$lib/projects/folder';
   import { MAX_PROJECT_NAME, projectNameProblem } from '$lib/projects/name';
-  import { projectMeta, projects } from '$lib/stores';
+  import { app, projectMeta, projects } from '$lib/stores';
   import { cn } from '$lib/utils';
   import ProjectItems from './ProjectItems.svelte';
   import { side } from './sideState.svelte';
@@ -63,7 +65,10 @@
   let view = $derived(project.missing ? null : git.view(project.id, 'panel'));
   let repo = $derived(project.missing ? null : git.shown(project.id, 'panel'));
   $effect(() => repo?.look('panel'));
-  let branch = $derived(repo?.head?.label ?? view?.brief?.head.label ?? null);
+  /** A folder that holds several repositories, or none at its root, has no one branch. */
+  let single = $derived(!project.missing && oneRepository(git.project(project.id).repos));
+  let branch = $derived(single ? (repo?.head?.label ?? view?.brief?.head.label ?? null) : null);
+  let folder = $derived(whereItLies(project.path, app.info?.home));
 
   type Handler<E extends Event> = ((event: E) => void) | undefined;
 
@@ -161,7 +166,8 @@
   }
 </script>
 
-<!-- The square and the lines under the name, as the switcher draws them and while it is renamed. -->
+<!-- The square and the lines under the name, as the switcher draws them and while it is renamed. It is
+     as high as the header of a tab (Bar, 46 px), whose row it stands in. -->
 {#snippet mark()}
   <ProjectMark glyph={look.glyph} letters={look.letters} color={look.color} emoji={look.emoji} size={28} />
 {/snippet}
@@ -176,7 +182,7 @@
       <span class="truncate">{branch}</span>
     </span>
   {:else}
-    <span class="truncate text-caption text-faint">{project.path}</span>
+    <span class="truncate text-caption text-faint" data-project-folder>{folder}</span>
   {/if}
 {/snippet}
 {#snippet end()}
@@ -200,7 +206,7 @@
                   <!-- The switcher's own room and lines: nothing moves. The name's line is the
                        field's place. -->
                   <div
-                    class="flex h-[52px] w-full min-w-0 items-center gap-2.5 rounded-md pr-2 pl-2.5"
+                    class="flex h-[46px] w-full min-w-0 items-center gap-2.5 rounded-md pr-2 pl-2.5"
                     data-project-head={project.id}
                     data-project-renaming
                     data-measure="side-switch"
@@ -230,14 +236,14 @@
                     {@render end()}
                   </div>
                 {:else}
-                  <!-- The folder, where the branch stands in its place. -->
-                  <Tip text={branch ? project.path : ''} side="right">
+                  <!-- The whole path of the folder. -->
+                  <Tip text={project.path} side="right">
                     {#snippet children({ props: tipped })}
                       <Pressable
                         {...tipped}
                         {...props}
                         aria-label={name}
-                        class="flex h-[52px] w-full min-w-0 items-center gap-2.5 rounded-md pr-2 pl-2.5 text-left over:bg-hover aria-expanded:bg-selected"
+                        class="flex h-[46px] w-full min-w-0 items-center gap-2.5 rounded-md pr-2 pl-2.5 text-left over:bg-hover aria-expanded:bg-selected"
                         onclick={(event) => onclick(event, props.onclick as Handler<MouseEvent>)}
                         onkeydown={(event) => onkeydown(event, props.onkeydown as Handler<KeyboardEvent>)}
                         {ondblclick}

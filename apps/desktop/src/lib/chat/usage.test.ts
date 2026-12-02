@@ -220,7 +220,7 @@ describe('what is left of the context (CH 2.12, the Usage bar)', () => {
       figure: '170k of 200k',
       compacts: null,
       tokens: [
-        { name: 'This chat', value: '15.5k tokens' },
+        { name: 'This chat', value: '16k tokens' },
         { name: 'Input · output', value: '1.5k · 4k' },
         { name: 'Cache read · write', value: '50k · 10k' },
       ],
@@ -235,7 +235,7 @@ describe('what is left of the context (CH 2.12, the Usage bar)', () => {
       'Context · 21% used\n42k of 200k · compacts at 167k',
     );
     expect(meterTip(meterCard(use(170_000), true, { total: 15_500, usage }, t), t)).toBe(
-      'Context · 15% context left\n170k of 200k\nThis chat: 15.5k tokens\nInput · output: 1.5k · 4k\nCache read · write: 50k · 10k',
+      'Context · 15% context left\n170k of 200k\nThis chat: 16k tokens\nInput · output: 1.5k · 4k\nCache read · write: 50k · 10k',
     );
     expect(meterTip(meterCard(use(42_000, null), false, { total: 0, usage: nothing }, t), t)).toBe(
       'Context\n42k',
@@ -273,7 +273,6 @@ describe('the time and tokens of a finished turn', () => {
           members: [],
           open: false,
           opens: false,
-          auto: false,
           spent,
           live: null,
           failed: 0,
@@ -291,7 +290,7 @@ describe('the time and tokens of a finished turn', () => {
     });
     expect(html).toContain('data-work-facts');
     expect(html).toContain('Worked');
-    expect(html).toContain('1m 34s · 6,000 tokens');
+    expect(html).toContain('1m 34s · 6k tokens');
     expect(html).not.toContain('$');
     expect(html).not.toContain('data-tip');
     expect('showCostEstimate' in settings).toBe(false);

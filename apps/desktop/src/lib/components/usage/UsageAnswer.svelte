@@ -3,10 +3,11 @@
   // (`context_usage`, `usage_report`) instead of the CLI's text. The
   // `/usage` rows are the server's, in its order. Data to show only (hard constraint 5).
   import type { AnswerReport, UsageLimitRow } from '$lib/chat/events';
-  import { formatCost, formatTokens } from '$lib/chat/format';
+  import { formatCost } from '$lib/chat/format';
   import { formatWhen } from '$lib/chat/usage';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { fullText, Tip } from '$lib/components/ui';
+  import { shortTokens } from '$lib/usage/tokens';
   import { cn } from '$lib/utils';
 
   let { report }: { report: AnswerReport } = $props();
@@ -38,8 +39,8 @@
       {#if r.maxTokens}
         <span class="ml-2 font-mono text-muted tabular-nums">
           {t('usage.report.contextTotal', {
-            used: formatTokens(r.totalTokens),
-            window: formatTokens(r.maxTokens),
+            used: shortTokens(r.totalTokens),
+            window: shortTokens(r.maxTokens),
             percent: Math.round((r.totalTokens / r.maxTokens) * 100),
           })}
         </span>
@@ -62,7 +63,7 @@
                     {t(KIND[c.kind] as MessageKey)}
                   </span>{/if}
               </td>
-              <td class={cn(td, 'text-right font-mono tabular-nums')}>{formatTokens(c.tokens)}</td>
+              <td class={cn(td, 'text-right font-mono tabular-nums')}>{shortTokens(c.tokens)}</td>
               <td class={cn(td, 'text-right font-mono text-muted tabular-nums')}>
                 {share(c.tokens, r.maxTokens)}
               </td>
@@ -86,7 +87,7 @@
                 <td class={cn(td, 'max-w-0 truncate font-mono text-caption text-nav')} use:fullText={f.path}>
                   {f.path}<span class="ml-1.5 font-sans text-faint">{f.type}</span>
                 </td>
-                <td class={cn(td, 'text-right font-mono tabular-nums')}>{formatTokens(f.tokens)}</td>
+                <td class={cn(td, 'text-right font-mono tabular-nums')}>{shortTokens(f.tokens)}</td>
               </tr>
             {/each}
           </tbody>
@@ -101,21 +102,21 @@
               <tr class="border-b border-line last:border-0">
                 <td class={cn(td, 'text-faint')}>{t('usage.mcpTools')}</td>
                 <td class={cn(td, 'text-nav')}>{tool.name}</td>
-                <td class={cn(td, 'text-right font-mono tabular-nums')}>{formatTokens(tool.tokens)}</td>
+                <td class={cn(td, 'text-right font-mono tabular-nums')}>{shortTokens(tool.tokens)}</td>
               </tr>
             {/each}
             {#each r.skills.items as skill, i (`s${i}`)}
               <tr class="border-b border-line last:border-0">
                 <td class={cn(td, 'text-faint')}>{t('usage.skills')}</td>
                 <td class={cn(td, 'text-nav')}>{skill.name}</td>
-                <td class={cn(td, 'text-right font-mono tabular-nums')}>{formatTokens(skill.tokens)}</td>
+                <td class={cn(td, 'text-right font-mono tabular-nums')}>{shortTokens(skill.tokens)}</td>
               </tr>
             {/each}
             {#each r.agents as agent, i (`a${i}`)}
               <tr class="border-b border-line last:border-0">
                 <td class={cn(td, 'text-faint')}>{t('usage.agents')}</td>
                 <td class={cn(td, 'text-nav')}>{agent.agentType}</td>
-                <td class={cn(td, 'text-right font-mono tabular-nums')}>{formatTokens(agent.tokens)}</td>
+                <td class={cn(td, 'text-right font-mono tabular-nums')}>{shortTokens(agent.tokens)}</td>
               </tr>
             {/each}
           </tbody>

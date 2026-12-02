@@ -30,7 +30,7 @@ import { goalAfter } from './lifecycle';
 import { SvelteMap } from 'svelte/reactivity';
 import { MarkdownStream } from './markdownStream';
 import { TurnOutput } from './output.svelte';
-import { toolDiffs, type ToolPhase } from './tools';
+import { namedTask, toolDiffs, type ToolPhase } from './tools';
 
 /** Runs a flush later: one animation frame in the app, by hand in tests. */
 export type Schedule = (run: () => void) => void;
@@ -496,6 +496,16 @@ export class ChatTimeline {
    * `message_delta`: `outputProgress` live, `usageUpdated` stored): its last text says it.
    */
   readonly replies = new SvelteMap<string, number>();
+  /**
+   * The subject of each task Claude's task tools made in this chat, by its id (a finished
+   * TaskCreate, a TaskUpdate that renamed it): a TaskUpdate's step names its task by it.
+   */
+  readonly #tasks = new SvelteMap<string, string>();
+
+  /** The subject of the chat's task of this id; null for one this chat did not make. */
+  taskSubject(id: string): string | null {
+    return this.#tasks.get(id) ?? null;
+  }
   /** The latest context breakdown an open Usage view asked for, with its time. */
   contextReport = $state.raw<{ report: ContextReport; at: number } | null>(null);
   /** Finished edits and writes, oldest first (the Changes panel). */
@@ -1042,6 +1052,8 @@ export class ChatTimeline {
           if (item.toolKind === 'edit' || item.toolKind === 'write') {
             this.edits = [...this.edits, item];
           }
+          const task = item.toolKind === 'checklist' ? namedTask(item) : null;
+          if (task) this.#tasks.set(task.id, task.subject);
         } else if (item instanceof SubagentItem) {
           if (e.background) {
             // Only launched: the result is the CLI's placeholder; the task's end closes it.

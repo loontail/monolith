@@ -2,14 +2,16 @@
 // three lines of context when it is not, nothing changes while the same lines changed, picked lines stay
 // where they still are, and lines a view acts on carry the rev they were read with.
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { DiffLine, DiffSource, FileDiff, GitApi, OpResult } from '../api';
 import { liveSource } from '../changes';
 import { change, fakeGitApi, fileDiff, ok, refused, repoDetail, repoView } from '../fake';
 import { GitOps } from '../ops.svelte';
 import { RepoState } from '../repo.svelte';
 import { GitStorage } from '../storage';
-import { DiffDoc, WHOLE } from './doc.svelte';
+import { DiffDoc, forgetDiffs, KEPT_DIFFS, WHOLE } from './doc.svelte';
+
+beforeEach(forgetDiffs);
 
 const line = (kind: DiffLine['kind'], old: number | null, now: number | null, text = ''): DiffLine => ({
   kind,
@@ -89,6 +91,34 @@ describe('reading a diff (2.4)', () => {
     await doc.read();
     expect([...doc.picked].sort()).toEqual([3, 4]);
     expect(doc.current).toBe(0);
+  });
+
+  it('shows a diff read lately at once in a view that comes back, and reads it again', async () => {
+    let answer = text(TWO, 'r1');
+    let reads = 0;
+    const api = {
+      gitDiff: () => {
+        reads++;
+        return ok(answer);
+      },
+    };
+    const { doc } = setup(api);
+    await doc.read();
+    // The view went and comes back: a new view of the same file.
+    const { doc: again } = setup(api);
+    answer = text(ONE, 'r2');
+    const reading = again.read();
+    expect([again.diff?.rev, again.whole, again.current]).toEqual(['r1', true, 0]);
+    await reading;
+    expect([again.diff?.rev, reads]).toEqual(['r2', 2]);
+    // Another file waits for its own.
+    const { doc: other } = setup(api, { ...SOURCE, path: 'b.rs' });
+    void other.read();
+    expect(other.diff).toBeNull();
+    for (let i = 0; i < KEPT_DIFFS; i++) await setup(api, { ...SOURCE, path: `f${i}.rs` }).doc.read();
+    const { doc: late } = setup(api);
+    void late.read();
+    expect(late.diff).toBeNull();
   });
 
   it('says what failed and keeps what it showed', async () => {

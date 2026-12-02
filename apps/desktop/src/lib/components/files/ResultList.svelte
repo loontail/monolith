@@ -335,7 +335,7 @@
   {:else}
     {@render head(t('list.references'), refs?.symbol)}
     {#if !refs || refs.status === 'looking'}
-      <LoadingState text={t('list.looking')} />
+      <LoadingState />
     {:else if refs.status === 'failed'}
       <ErrorState
         text={t('list.failed')}

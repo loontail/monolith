@@ -6,14 +6,12 @@
   import type { HistoryRow } from '$lib/git/api';
   import { LocatedFile } from '$lib/git/located.svelte';
   import { openCommit } from '$lib/git/open';
-  import { i18n } from '$lib/i18n/index.svelte';
   import { files } from '$lib/workspace/files';
   import FileHistory from '../git/FileHistory.svelte';
   import type { FileBodyProps } from './FileTab.svelte';
   import GitState, { type GitFileState } from './GitState.svelte';
 
   let { tab, doc, visible }: FileBodyProps = $props();
-  const t = i18n.t;
 
   // A tab that opened here has not read its file: its root is found as Edit and Preview find it, for
   // the header's folders, the strips and Create repository, and its changes on disk are heard.
@@ -50,11 +48,5 @@
     <FileHistory repoId={found.repo.id} path={found.path} onpick={open} />
   </div>
 {:else}
-  <GitState
-    state={shown}
-    reading={t('git.history.reading')}
-    projectId={tab.projectId}
-    root={doc.root}
-    onretry={() => void file.find()}
-  />
+  <GitState state={shown} projectId={tab.projectId} root={doc.root} onretry={() => void file.find()} />
 {/if}

@@ -212,7 +212,7 @@
         {/if}
         {#if !book || status === 'loading'}
           <div class="absolute inset-0 z-sticky flex surface-card">
-            <LoadingState scale="page" text={t('frame.loading')} />
+            <LoadingState scale="page" />
           </div>
         {:else if status === 'failed'}
           <div class="absolute inset-0 z-sticky flex surface-card">

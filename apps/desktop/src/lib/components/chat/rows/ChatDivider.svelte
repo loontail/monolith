@@ -111,11 +111,7 @@
         {#if parts.fork}<GitFork size={12} class="shrink-0 text-faint" />{/if}
         {#if parts.before}<span class="shrink-0">{parts.before}</span>{/if}
         {#if target !== null}
-          <Pressable
-            class="min-w-0 rounded-xs text-fg decoration-muted underline-offset-3 hover:underline"
-            onclick={() => onOpen(target)}
-            data-divider-link
-          >
+          <Pressable class="link min-w-0 rounded-xs" onclick={() => onOpen(target)} data-divider-link>
             <span class="block truncate" use:fullText>{parts.title}</span>
           </Pressable>
         {:else}

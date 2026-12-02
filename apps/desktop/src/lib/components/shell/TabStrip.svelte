@@ -255,6 +255,7 @@
   }
 </script>
 
+<!-- 8 px in, and the first tab's icon 8 px into it: where the header under the strip starts (HeaderBar). -->
 <div class="flex min-w-0 items-stretch gap-[3px] pl-2">
   <ContextMenu.Root>
     <ContextMenu.Trigger>

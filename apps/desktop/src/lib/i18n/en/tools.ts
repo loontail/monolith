@@ -12,7 +12,6 @@ export const tools = area(['tools.'], {
   'tools.save': 'Save',
   'tools.noAccounts': 'No AI accounts',
   'tools.addAccount': 'Add an account',
-  'tools.reading': 'Reading',
   'tools.notRead': 'The settings files could not be read: {reason}',
   'tools.truncated': 'There are more rows than are listed.',
   'tools.notChecked': 'Not checked yet',
@@ -86,7 +85,6 @@ export const tools = area(['tools.'], {
   'tools.server.byHand': 'By hand',
   'tools.server.allOff': 'Every registry is turned off',
   'tools.server.turnOn': 'Turn on {name}',
-  'tools.server.searching': 'Searching',
   'tools.server.none': 'No servers found',
   'tools.server.name': 'Name',
   'tools.server.option': 'Install as',
@@ -126,7 +124,6 @@ export const tools = area(['tools.'], {
   'tools.skill.create': 'Create',
   'tools.skill.fromFolder': 'From a folder',
 
-  'tools.plugin.reading': 'Reading the marketplaces',
   'tools.plugin.marketplace': 'Marketplace',
   'tools.plugin.marketplaces': 'Marketplaces',
   'tools.plugin.all': 'All',

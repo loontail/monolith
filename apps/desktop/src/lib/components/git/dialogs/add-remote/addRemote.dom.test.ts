@@ -150,6 +150,25 @@ describe('Add a remote', () => {
     ]);
   });
 
+  it('opens its choices from a link at the foot, which says whether they are open', async () => {
+    await opened();
+    const link = $('[data-remote-options]');
+    // A link: the words in the link's colour, flush with the content, no button's ground.
+    expect(link.classList.contains('link')).toBe(true);
+    expect(link.getAttribute('aria-expanded')).toBe('false');
+    expect(all('[data-remote-more]')).toEqual([]);
+    await click(link);
+    expect(link.getAttribute('aria-expanded')).toBe('true');
+    expect($('[data-remote-more]').id).toBe(link.getAttribute('aria-controls'));
+    await click(link);
+    expect(link.getAttribute('aria-expanded')).toBe('false');
+    expect(all('[data-remote-more]')).toEqual([]);
+    // Manage, in the line under the title, is a link too: nothing under it until the pointer is.
+    const manage = $('[data-remote-manage]');
+    expect(manage.classList.contains('link')).toBe(true);
+    expect(manage.className).not.toMatch(/(?:^|\s)(?:underline|decoration-\S+)(?:\s|$)/);
+  });
+
   it('names a remote of another owner by the owner, and takes the name typed', async () => {
     const { ops } = await opened();
     await click('[data-remote-repo="gh:acme/web"]');

@@ -37,15 +37,13 @@
 
   interface Props {
     state: GitFileState;
-    /** What is being read. */
-    reading: string;
     /** The tab's project, and the root its file is in: `git init` makes the project's folder one. */
     projectId: string | null;
     root: Pick<RootInfo, 'kind'> | null;
     onretry: () => void;
   }
 
-  let { state: shown, reading, projectId, root, onretry }: Props = $props();
+  let { state: shown, projectId, root, onretry }: Props = $props();
   const t = i18n.t;
 
   /** A spinner only for what takes a moment. */
@@ -84,7 +82,7 @@
 </script>
 
 {#if shown.kind === 'reading'}
-  {#if late}<LoadingState scale="page" text={reading} />{/if}
+  {#if late}<LoadingState scale="page" />{/if}
 {:else if shown.kind === 'gone'}
   <EmptyState scale="page" text={t('file.state.gone')} />
 {:else if shown.kind === 'folder'}

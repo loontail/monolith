@@ -6,7 +6,6 @@ import { area } from './area';
 export const files = area(['files.', 'find.', 'list.'], {
   // ---- The tree ----
   'files.label': 'Files of {folder}',
-  'files.reading': 'Reading the folder',
   'files.empty': 'This folder is empty.',
   'files.folderFailed': 'Could not be read.',
   'files.rootFailed': 'This folder could not be read.',
@@ -258,7 +257,6 @@ export const files = area(['files.', 'find.', 'list.'], {
   'list.noProblems': 'No problems.',
   'list.noServers': 'No language server runs for the open files.',
   'list.languages': 'Languages',
-  'list.looking': 'Looking',
   'list.noReferences': 'No references.',
   'list.failed': 'The references could not be read.',
   'list.open': 'Open',

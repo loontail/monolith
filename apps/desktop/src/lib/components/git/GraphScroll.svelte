@@ -1,8 +1,13 @@
 <script lang="ts">
   // The scroll bar of a graph's lanes, under their column, when they are wider than it: a strip as
-  // high as a bar's (lib/scrollbars.ts draws it there); shift and the wheel, or a wheel that goes
-  // sideways, over the lanes of `rows` moves them too. The rows read where the lanes are from
-  // `--graph-x` (GraphCell).
+  // high as a bar's (lib/scrollbars.ts draws it there, also while the wheel moves the lanes). The
+  // rows read where the lanes are from `--graph-x` (GraphCell). A gesture of the wheel over the rows
+  // keeps to the way it started (`gestureOf`): one that starts clearly sideways, or with Shift,
+  // moves the lanes and not the rows; any other is the rows' own, so a trackpad's swipe down never
+  // stalls on the little it goes sideways.
+  import { gestureOf, type Gesture } from '$lib/git/graph/gesture';
+  import { scrollsForUser } from '$lib/scrollbars';
+
   interface Props {
     /** Where the Graph column begins, and its width, px. */
     left: number;
@@ -29,11 +34,16 @@
   $effect(() => {
     const box = rows;
     if (!box) return;
+    let gesture: Gesture | null = null;
     const wheel = (event: WheelEvent) => {
-      const dx = event.deltaX !== 0 ? event.deltaX : event.shiftKey ? event.deltaY : 0;
-      const on = event.target instanceof Element ? event.target.closest('[data-git-lanes-cell]') : null;
-      if (dx === 0 || !on || over === 0) return;
+      gesture = gestureOf(gesture, event);
+      if (gesture.axis !== 'x' || over === 0) return;
+      // The rows do not move under a gesture that goes sideways.
       event.preventDefault();
+      // Only its sideways part moves them (a wheel's with Shift): what goes down in it moves nothing.
+      const dx = event.deltaX !== 0 ? event.deltaX : event.shiftKey ? event.deltaY : 0;
+      if (dx === 0) return;
+      if (strip) scrollsForUser(strip);
       x = Math.max(0, Math.min(over, x + dx));
     };
     box.addEventListener('wheel', wheel, { passive: false });

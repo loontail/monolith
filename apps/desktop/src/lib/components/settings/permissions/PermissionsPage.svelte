@@ -15,7 +15,6 @@
   import { accounts, rules, settingsAccount, ui } from '$lib/stores';
   import { fileName, problemText, refusalText } from '$lib/tools/file';
   import AccountSelect from '../../accounts/AccountSelect.svelte';
-  import Late from '../Late.svelte';
   import RowState from '../RowState.svelte';
   import SettingsPage from '../SettingsPage.svelte';
   import RuleRow from './RuleRow.svelte';
@@ -90,7 +89,7 @@
   {/snippet}
   {#if id === null}
     {#if !accounts.ready}
-      <Late><LoadingState scale="page" /></Late>
+      <LoadingState scale="page" />
     {:else if accounts.failed !== null}
       <CardList density="settings" data-rules-accounts>
         <RowState
@@ -130,7 +129,7 @@
     {/if}
     {#if reading}
       <CardList label={t(LIST_LABELS.allow)} density="settings" data-rules="allow">
-        <LoadingState scale="row" class={STATE} text={t('permissions.reading')} />
+        <LoadingState scale="row" class={STATE} />
       </CardList>
     {:else if rules.ready}
       {#each groups as group (group.list)}

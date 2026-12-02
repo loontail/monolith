@@ -6,7 +6,7 @@
   // focus here; a double click or Ctrl Enter goes to its text. Replace and Dismiss
   // are on the current row, its menu and the keys; nothing is on hover only.
   import { tick, untrack } from 'svelte';
-  import { ContextMenu, ErrorState, Spinner } from '$lib/components/ui';
+  import { ContextMenu, ErrorState, LoadingState } from '$lib/components/ui';
   import {
     ArrowUpRight,
     Copy,
@@ -54,8 +54,6 @@
   const t = i18n.t;
   /** Rows drawn above and below the window. */
   const MORE = 8;
-  /** "Searching" waits this long. */
-  const SLOW_MS = 150;
 
   // ---- Rows ----
 
@@ -102,16 +100,6 @@
         : file.lossy
           ? ('lossy' as const)
           : null;
-
-  let slow = $state(false);
-  $effect(() => {
-    if (s.status !== 'running' || found) {
-      slow = false;
-      return;
-    }
-    const timer = setTimeout(() => (slow = true), SLOW_MS);
-    return () => clearTimeout(timer);
-  });
 
   // ---- Windowing ----
 
@@ -424,11 +412,7 @@
       actions={[{ label: t('ui.tryAgain'), onclick: () => void s.run() }]}
     />
   {:else if !found && s.status === 'running'}
-    {#if slow}
-      <div class="flex h-7 items-center gap-2 pl-2 text-row text-muted" role="status" data-find-searching>
-        <Spinner size={12} />{t('find.searching')}
-      </div>
-    {/if}
+    <LoadingState data-find-searching />
   {:else if !found && (s.status === 'done' || s.status === 'stopped')}
     <p class="flex h-7 items-center pl-2 text-row text-muted" role="status" data-find-none>
       {t('find.none')}

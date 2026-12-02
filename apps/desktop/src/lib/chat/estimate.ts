@@ -19,7 +19,7 @@ const STEP_FOOT_PX = 24;
 const WORK_PX = 26;
 const STEP_PX = 31;
 /** An opened step's body: its frame and the air around it, and a line of code in it. */
-const BODY_PX = 10;
+const BODY_PX = 14;
 const CODE_PX = 20;
 
 const lines = (text: string, width: number): number => {

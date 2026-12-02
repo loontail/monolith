@@ -112,7 +112,6 @@ export const PRIMITIVE_SIZES = {
   'bar-selected': { w: 216, h: 5, radius: 3 },
   divider: { h: 1 },
   'divider-vertical': { w: 1, h: 20 },
-  skeleton: { h: 12, inner: 'span', radius: 4 },
   // A row of a box that scrolls is as wide as one of a box that does not: the bar is drawn over it.
   // Each box is 240 px with its 1 px edges.
   'scroll-row': { w: 238 },
@@ -224,7 +223,7 @@ export const ROW_SIZES = {
   'master-menu-add': { w: 246, h: 32, radius: 6, pad: '6px 8px' },
   tree: { h: 28, pad: '0px 8px' },
   header: { h: 46, pad: '0px 12px 0px 22px' },
-  tabs: { h: 41, pad: '0px 8px' },
+  tabs: { h: 41, pad: '0px 6px' },
   resize: { w: 6 },
   strip: { h: 48, pad: '8px 12px 8px 18px' },
   // Its words have room where it is narrow.

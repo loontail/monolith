@@ -12,6 +12,7 @@
   import { dashed, validName } from '$lib/git/names';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
+  import SyncCount from './SyncCount.svelte';
 
   interface Props {
     repo: RepoState;
@@ -165,8 +166,8 @@
                   <Laptop size={14} />
                   {#if b.worktree}<FolderGit2 size={12} />{/if}
                   {#if even(b)}<Cloud size={14} />{/if}
-                  {#if b.ahead}<span class="text-ok tabular-nums">↑{b.ahead}</span>{/if}
-                  {#if b.behind}<span class="text-attention tabular-nums">↓{b.behind}</span>{/if}
+                  {#if b.ahead}<SyncCount way="push" n={b.ahead} />{/if}
+                  {#if b.behind}<SyncCount way="pull" n={b.behind} />{/if}
                 {/snippet}
               </PickList.Item>
             {/each}

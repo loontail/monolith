@@ -19,7 +19,7 @@
     Segmented,
     Tabs,
   } from '$lib/components/ui';
-  import { ChevronDown, ChevronRight, Link, Plus, Settings } from '$lib/components/ui/icons';
+  import { ChevronDown, ChevronUp, Link, Plus, Settings } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { gitProfiles } from '$lib/git-profiles';
   import type { RepoVisibility } from '$lib/git/api';
@@ -365,11 +365,7 @@
   {:else if profile}
     {t('git.addRemote.profileOf')}
     <span class="font-medium text-fg">{visibleText(profile)}</span> ·
-    <Pressable
-      class="text-fg underline decoration-line-strong underline-offset-3 over:decoration-fg"
-      onclick={settings}
-      data-remote-manage
-    >
+    <Pressable class="link rounded-xs" onclick={settings} data-remote-manage>
       {t('git.addRemote.manage')}
     </Pressable>
   {/if}
@@ -391,7 +387,8 @@
     items={tabs}
     controls="{uid}-panel"
     onchange={show}
-    class="-mx-5 -mt-1.5"
+    inset="dialog"
+    class="-mt-1.5"
     data-remote-tabs
   />
   <div
@@ -550,10 +547,12 @@
 
   {#snippet aside()}
     {#if pane === 'list' || pane === 'create' || pane === 'address'}
+      {@const Chevron = more ? ChevronUp : ChevronDown}
+      <!-- A link whose words start where the content does; it opens and closes the choices it
+        names, and its chevron says which. -->
       <Button
-        variant="ghost"
+        variant="link"
         size="sm"
-        icon={more ? ChevronDown : ChevronRight}
         class="min-w-0 shrink"
         aria-expanded={more}
         aria-controls={more ? `${uid}-more` : undefined}
@@ -561,6 +560,7 @@
         data-remote-options
       >
         <span class="min-w-0 truncate">{summary}</span>
+        <Chevron size={12} class="shrink-0" />
       </Button>
     {/if}
   {/snippet}

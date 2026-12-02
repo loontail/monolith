@@ -146,7 +146,6 @@ export const settings = area(['settings.'], {
   // Its cards of other areas.
   'settings.projects.git': 'Git profile',
   'settings.projects.git.commits': 'Commits',
-  'settings.projects.git.looking': 'Looking for repositories',
   'settings.projects.git.repositories': 'Repositories',
   'settings.projects.git.none': 'No repository in this folder',
   'settings.projects.git.own': 'Git’s own settings',

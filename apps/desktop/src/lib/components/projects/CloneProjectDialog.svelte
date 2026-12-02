@@ -439,11 +439,7 @@
             </span>
             {#if taken.free}
               {@const free = taken.free}
-              <Pressable
-                class="font-medium text-fg underline decoration-line-strong underline-offset-3 over:decoration-fg"
-                onclick={() => rename(free)}
-                data-clone-free
-              >
+              <Pressable class="link rounded-xs" onclick={() => rename(free)} data-clone-free>
                 {t('project.clone.useFree', { name: visibleText(free) })}
               </Pressable>
             {/if}

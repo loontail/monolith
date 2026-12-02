@@ -1,7 +1,9 @@
 // A checkout's commits as the graph shows them: streamed while
 // git prints, laid out as they come, 20 000 at a time. A read that starts over replaces the rows once
 // it has as many as are on screen, so the view stays where it is; one that is not needed any more is
-// not heard. A stash is a row right before the commit it was made on, its line to it dashed.
+// not heard. A stash is a row right before the commit it was made on, its line to it dashed. A read
+// is done once every row its answer counts is here: the webview fetches a chunk of 8 KB or more
+// once it is told of it, which may be after the answer.
 
 import {
   gitApi,
@@ -19,6 +21,24 @@ import { createLayout, type CellRow, type Layout } from './layout';
 export const PAGE = 20_000;
 /** Further commits are read this many rows before the end. */
 export const AHEAD = 400;
+
+/** The rows a read's chunks brought, heard or not, and a wait for as many as its answer counts. */
+function arrivals() {
+  let came = 0;
+  let wanted = Infinity;
+  let done = () => {};
+  return {
+    took(rows: number) {
+      came += rows;
+      if (came >= wanted) done();
+    },
+    all(total: number): Promise<void> {
+      if (came >= total) return Promise.resolve();
+      wanted = total;
+      return new Promise((resolve) => (done = resolve));
+    },
+  };
+}
 
 export interface GraphCommit {
   readonly id: string;
@@ -216,7 +236,9 @@ export class GraphStore {
     // As many as were there: a page that was scrolled to stays.
     const limit = Math.max(PAGE, Math.min(this.#rows.read, this.lastShown + AHEAD));
     const channel = this.#deps.channel();
+    const rows = arrivals();
     channel.onmessage = (chunk) => {
+      rows.took(chunk.rows.length);
       if (read !== this.#read) return;
       next.take(chunk);
       if (next === this.#rows) this.#changed();
@@ -224,6 +246,8 @@ export class GraphStore {
     };
     try {
       const r = await this.#deps.api.gitGraph(this.#repo, [...tips], 0, limit, channel);
+      if (read !== this.#read) return;
+      if (r.status === 'ok') await rows.all(r.data.total);
       if (read !== this.#read) return;
       if (r.status === 'ok') {
         // Also when there is less than was there.
@@ -253,13 +277,18 @@ export class GraphStore {
     // Authors are numbered per read.
     rows.authors.length = 0;
     const channel = this.#deps.channel();
+    const came = arrivals();
     channel.onmessage = (chunk) => {
+      came.took(chunk.rows.length);
       if (read !== this.#read) return;
       rows.take(chunk);
       this.#changed();
     };
     try {
       const r = await this.#deps.api.gitGraph(this.#repo, [...this.#tips], before, PAGE, channel);
+      if (read !== this.#read) return;
+      // The next page starts where this one ends, its authors numbered anew.
+      if (r.status === 'ok') await came.all(r.data.total);
       if (read !== this.#read) return;
       if (r.status === 'ok') this.more = r.data.more && rows.read > before;
       else this.#fail(r.error);

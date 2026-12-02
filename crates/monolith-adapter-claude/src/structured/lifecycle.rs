@@ -331,6 +331,7 @@ impl ClaudeAdapter {
                 launching: false,
                 ultracode: req.ultracode,
                 bypass_opt_in: req.bypass_opt_in,
+                bypass_restart: BypassRestart::None,
                 add_dirs: merge_folders(&[], &req.add_dirs),
                 extensions: req.extensions,
                 status: "exited",
@@ -675,6 +676,10 @@ impl ChatShared {
             if st.mode_pending == 0 {
                 st.mode.clone_from(&mode);
             }
+            // A process with the chat's opt-in: no restart for Bypass waits any more.
+            if bypass.opted_in {
+                st.bypass_restart = BypassRestart::None;
+            }
             st.generation
         };
         let proc = Arc::new(Proc {
@@ -995,11 +1000,14 @@ impl ChatShared {
                         }
                     }
                     Signal::PermissionMode(m) => {
-                        // Not while the user's own change is on its way. Bypass only
-                        // while the chat is opted in.
+                        // Not while the user's own change is on its way, nor while a pick of
+                        // Bypass waits for the restart that gives the process its flag (this
+                        // process reports the mode it still runs in). Bypass only while the
+                        // chat is opted in.
                         let offered = LAUNCH_PERMISSION_MODES.contains(&m.as_str())
                             || (m == crate::bypass::BYPASS_MODE && st.bypass_opt_in);
-                        if offered && st.mode_pending == 0 {
+                        let waits = st.bypass_restart != BypassRestart::None && st.mode == crate::bypass::BYPASS_MODE;
+                        if offered && st.mode_pending == 0 && !waits {
                             st.mode = m.clone();
                         }
                     }
@@ -1352,6 +1360,12 @@ async fn run(
                 break;
             },
             () = sleep_until(deadline), if deadline.is_some() => contained(&shared, &proc, "timer", shared.on_timer(&proc)).await,
+        }
+        // The restart for Bypass that waited for this process's work (`restart.rs`): it ends this
+        // process, so it runs beside this loop.
+        if shared.bypass_restart_due(&proc) {
+            let restart = Arc::clone(&shared);
+            tokio::spawn(restart.restart_waiting());
         }
         if !stdout_open && exit_code.is_none() {
             // stdout ended first: the exit follows (bounded).

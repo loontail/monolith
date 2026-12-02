@@ -89,7 +89,10 @@ export interface StepWords {
   title: string;
 }
 
-export function stepWords(step: Step, t: T, cwd: string | null): StepWords {
+/** The subject of the chat's task of an id, for a step that names a task ("Completed Fix the resize"). */
+export type TaskSubject = (id: string) => string | null;
+
+export function stepWords(step: Step, t: T, cwd: string | null, tasks?: TaskSubject): StepWords {
   const say = (word: MessageKey, target = '', title = target): StepWords => ({
     word: t(word),
     target,
@@ -115,7 +118,10 @@ export function stepWords(step: Step, t: T, cwd: string | null): StepWords {
       if (item.provisional) return say(view.verb, '', view.title);
       // A file by its path in the chat's folder.
       const file = ['read', 'edit', 'write'].includes(item.toolKind) ? editPath(item) : null;
-      return say(view.verb, file ? relativePath(file, cwd) : view.target, file ?? view.title);
+      if (file) return say(view.verb, relativePath(file, cwd), file);
+      // A task by its subject where the chat knows it, else by its id.
+      const subject = view.task === undefined ? null : (tasks?.(view.task) ?? null);
+      return subject ? say(view.verb, subject) : say(view.verb, view.target, view.title);
     }
   }
 }
@@ -184,7 +190,7 @@ export function stepFacts(step: Step, t: T, cwd: string | null): string[] {
     return lines ? [lines] : [];
   }
   const note = callView(item, cwd).note;
-  return note ? [t(note.key, { count: note.count ?? 0, name: note.name ?? '' })] : [];
+  return note ? [t(note.key, { count: note.count ?? 0, name: note.name ?? '', done: note.done ?? 0 })] : [];
 }
 
 export type StepMark = 'working' | 'waits' | 'failed' | 'denied' | 'stopped' | null;

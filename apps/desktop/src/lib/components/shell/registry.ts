@@ -73,8 +73,12 @@ export interface TabEntry {
   tip?(tab: TabRef): string | null;
 }
 
-/** Views kept mounted of the kinds with `keep: 'recent'`. */
-export const KEPT_VIEWS = 3;
+/**
+ * Views of the kinds with `keep: 'recent'` kept mounted, the one on screen among them, of any
+ * project's set (kept.ts). Their data lives in the stores anyway; this keeps their editors, scroll
+ * and what they laid out, at the cost of their DOM.
+ */
+export const KEPT_VIEWS = 5;
 
 const chatOf = (tab: TabRef) => (tab.chatId ? app.chat(tab.chatId) : undefined);
 
@@ -117,7 +121,8 @@ export const TABS: Readonly<Record<TabKind, TabEntry>> = {
     view: FileTab,
     icon: () => File,
     panels: hasPanels('file'),
-    keep: 'never',
+    // Its editor, its scroll and its Blame survive a look elsewhere.
+    keep: 'recent',
     title: (tab) => tab.title || untitledName(tab.untitled),
     file: (tab) => tabTitle(tab),
     tip: filePath,

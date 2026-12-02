@@ -93,7 +93,6 @@ const work = (over: Partial<WorkData> = {}): WorkData => ({
   members: ['r1'],
   open: false,
   opens: true,
-  auto: false,
   spent: null,
   live: null,
   failed: 0,
@@ -121,7 +120,7 @@ describe('a turn’s line of work', () => {
 
   it('says what a finished turn took and wrote, one plain number of tokens, and opens', () => {
     const html = line(work({ spent }));
-    expect(textOf(html)).toBe('Worked 1m 34s · 6,000 tokens');
+    expect(textOf(html)).toBe('Worked 1m 34s · 6k tokens');
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain('data-work="done"');
     // Opened, it says so; with nothing to open it is no button.
@@ -129,16 +128,21 @@ describe('a turn’s line of work', () => {
     expect(line(work({ spent, opens: false }))).not.toContain('aria-expanded');
   });
 
-  it('says in red what failed and what was denied', () => {
+  it('says in red what failed and what was denied, apart from the rest by the same quiet dot', () => {
     const html = line(work({ spent, failed: 1, denied: 2 }));
-    expect(textOf(html)).toBe('Worked 1m 34s · 6,000 tokens · 1 failed · 2 denied');
-    expect(html).toMatch(/text-error[^>]*data-work-failed/u);
+    expect(textOf(html)).toBe('Worked 1m 34s · 6k tokens · 1 failed · 2 denied');
+    // Only the words are red; the dots stand in the facts' own run, no wider gap before them.
+    const red = [...html.matchAll(/<span class="text-error" data-work-failed="">([^<]*)<\/span>/gu)];
+    expect(red.map((m) => m[1])).toEqual(['1 failed', '2 denied']);
+    expect(html.replace(/<!--.*?-->/gu, '')).toMatch(/data-work-facts="">1m 34s · 6k tokens · <span/u);
+    // Nothing else to say: what failed stands alone, without a dot before it.
+    expect(textOf(line(work({ failed: 1 })))).toBe('Worked 1 failed');
   });
 
   it('while the turn runs: "Working", its clock and what the model wrote so far', () => {
-    const live = (state: WorkData['live']) => work({ open: true, auto: true, live: state });
+    const live = (state: WorkData['live']) => work({ open: true, live: state });
     const html = line(live({ state: { kind: 'working' }, since: NOW - 58_000 }), 2140);
-    expect(textOf(html)).toBe('Working 0:58 · 2,140 tokens');
+    expect(textOf(html)).toBe('Working 0:58 · 2.1k tokens');
     expect(html).toContain('data-work="live"');
     // No tokens before the model wrote any; a turn the CLI went on with by itself has no clock.
     expect(textOf(line(live({ state: { kind: 'working' }, since: NOW - 3_000 })))).toBe('Working 0:03');
@@ -153,7 +157,7 @@ describe('a turn’s line of work', () => {
     const t = timeline(bash('b1', 'cargo test', NOW - 5_000));
     const item = t.get('b1');
     if (item?.kind !== 'tool') throw new Error('no call');
-    const html = line(work({ auto: true, live: { state: { kind: 'call', item }, since: NOW - 9_000 } }));
+    const html = line(work({ live: { state: { kind: 'call', item }, since: NOW - 9_000 } }));
     expect(textOf(html)).toBe('Running cargo test 0:09');
   });
 });
@@ -172,7 +176,7 @@ describe('a step on the line of work', () => {
     expiresAt: null,
   });
 
-  it('a command says its verb and itself, its exit code and time; opened, its output', () => {
+  it('a command says its verb and itself and its time, no exit code; opened, its output', () => {
     const t = timeline(
       bash('b1', 'cargo test -p runtime', 39_000),
       ev(
@@ -187,27 +191,38 @@ describe('a step on the line of work', () => {
     );
     const html = row(t.get('b1'));
     expect(html).toContain('data-step="bash"');
-    expect(textOf(html)).toBe('Ran cargo test -p runtime exit 0 42s');
-    expect(html).toContain('data-exit="0"');
+    expect(textOf(html)).toBe('Ran cargo test -p runtime 42s');
+    expect(html).not.toContain('data-exit');
     expect(html).toContain('aria-expanded="false"');
     // The row says the command: its body does not again.
     const open = row(t.get('b1'), true);
     expect(open).toContain('data-step-body="terminal"');
     expect(textOf(open)).toContain('42s test a ... ok');
     expect(open).not.toContain('data-step-command');
+    expect(open).not.toContain('data-step-exit');
   });
 
-  it('a failed command has a red sign and its exit code in red', () => {
+  it('a failed command has a red sign and no code on its row; opened, its exit code ends its body', () => {
     const t = timeline(
       bash('b1', 'rg -n MAX_COLS', 1_000),
-      ev('toolCallFailed', { toolUseId: 'b1', error: 'Exit code 1' }, { ts: 1_300 }),
+      ev('toolCallFailed', { toolUseId: 'b1', error: 'Exit code 1\nno such file' }, { ts: 1_300 }),
     );
     const html = row(t.get('b1'));
     expect(html).toContain('data-mark="failed"');
     expect(html).toMatch(/text-error[^>]*data-step-sign/u);
-    expect(html).toContain('bg-error-soft');
-    expect(html).toContain('data-exit="1"');
-    expect(textOf(html)).toContain('exit 1');
+    expect(html).not.toContain('bg-error-soft');
+    expect(html).not.toContain('data-exit');
+    expect(textOf(html)).toBe('Ran rg -n MAX_COLS');
+    // Opened: what it printed, then the code it ended with, which no cut of the output hides.
+    const open = row(t.get('b1'), true);
+    expect(textOf(open)).toContain('no such file Exit code 1');
+    expect(open).toMatch(/text-error[^>]*data-step-exit="1"/u);
+    // A command that failed with nothing printed still opens on its code.
+    const bare = timeline(
+      bash('b2', 'false', 1_000),
+      ev('toolCallFailed', { toolUseId: 'b2', error: 'Exit code 1' }, { ts: 1_300 }),
+    );
+    expect(textOf(row(bare.get('b2'), true))).toContain('Exit code 1');
   });
 
   it('a call that runs counts its own time, with a spinner for its sign', () => {
@@ -363,6 +378,18 @@ describe('a thought, a text and an answer', () => {
     );
   });
 
+  it('a thought that streams keeps its own sign: the turn’s line has the spinner', () => {
+    for (const text of ['Two callers', '']) {
+      const item = thought(text, 41);
+      item.streaming = true;
+      item.endedAt = null;
+      const html = render(ThoughtStep, { props: { item, ...on } }).body;
+      expect(html).toContain('data-thought="live"');
+      expect(html).toMatch(/data-step-sign[^>]*>\s*(<!--[^>]*-->)*<svg[^>]*lucide-brain/u);
+      expect(html).not.toContain('spinner');
+    }
+  });
+
   it('an agent’s thought says an estimate of its words and when it came, from the agent’s start', () => {
     const item = thought('Two callers.', null);
     const html = render(ThoughtStep, { props: { item, ...on, agentStart: NOW - 23_000 } }).body;
@@ -387,7 +414,7 @@ describe('a thought, a text and an answer', () => {
     item.text = 'Here it is';
     item.streaming = false;
     const html = render(AnswerMessage, { props: { item, tokens: 1104, onFork: noop } }).body;
-    expect(textOf(html)).toContain('1,104 tokens · 14:02');
+    expect(textOf(html)).toContain('1.1k tokens · 14:02');
     expect(html).toContain('data-message-actions="hover"');
     expect(html).not.toContain('data-message-copy');
     const last = render(AnswerMessage, { props: { item, tokens: 1104, last: true } }).body;
@@ -397,7 +424,7 @@ describe('a thought, a text and an answer', () => {
     const forks = render(AnswerMessage, { props: { item, tokens: 1104, last: true, onFork: noop } }).body;
     expect(forks).toContain('aria-label="Fork from here"');
     // What the turn took is its line's, not the answer's.
-    expect(textOf(last)).toBe('Here it is 1,104 tokens · 14:02');
+    expect(textOf(last)).toBe('Here it is 1.1k tokens · 14:02');
   });
 });
 

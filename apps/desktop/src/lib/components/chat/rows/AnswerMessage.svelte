@@ -1,6 +1,6 @@
 <script lang="ts">
   // An answer: the text (AnswerText), and under it the exact output of its model reply when it is that
-  // reply's last text ("1,104 tokens"), its time, Copy and Fork. What the turn took stands in its line
+  // reply's last text ("1.1k tokens"), its time, Copy and Fork. What the turn took stands in its line
   // of work above. An agent's answer (the Agents panel) has no count of the CLI's: an estimate of its
   // words, when it came from the agent's start, and Copy alone.
   import { answerMeta } from '$lib/chat/messages';

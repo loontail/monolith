@@ -30,6 +30,7 @@
     EmptyState,
     ErrorState,
     fullText,
+    LoadingState,
     Spinner,
     Tip,
     TreeRow,
@@ -122,15 +123,6 @@
       if (doc.isDirty && doc.target.base.toLowerCase() === root.path.toLowerCase())
         out.add(doc.target.path.toLowerCase());
     return out;
-  });
-
-  // The first read says so only when it is slow.
-  let slow = $state(false);
-  $effect(() => {
-    if (top?.status !== 'loading') return;
-    slow = false;
-    const timer = setTimeout(() => (slow = true), SLOW_MS);
-    return () => clearTimeout(timer);
   });
 
   // ---- The first showing ----
@@ -1287,9 +1279,7 @@
 {/snippet}
 
 {#snippet reading()}
-  <div class="flex h-7 items-center gap-[9px] pl-2 text-row text-muted" role="status" data-tree-reading>
-    <Spinner size={16} />{t('files.reading')}
-  </div>
+  <LoadingState data-tree-reading />
 {/snippet}
 
 <div
@@ -1305,7 +1295,7 @@
       actions={[{ label: t('ui.tryAgain'), onclick: () => void tree.list('') }]}
     />
   {:else if !top || (top.status === 'loading' && top.entries.length === 0)}
-    {#if slow}{@render reading()}{/if}
+    {@render reading()}
   {:else if top.status === 'ok' && top.entries.length === 0 && !editing}
     <EmptyState
       text={t('files.empty')}
@@ -1357,7 +1347,7 @@
       <TreeMenu target={menuFor} {actions} />
     </ContextMenu.Root>
     {#if !settled && waiting.slow}
-      <div class="absolute inset-x-0 top-0">{@render reading()}</div>
+      <div class="absolute inset-0 flex">{@render reading()}</div>
     {/if}
     {#if marked === ''}
       <div

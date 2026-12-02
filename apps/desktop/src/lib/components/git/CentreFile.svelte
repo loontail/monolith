@@ -18,10 +18,9 @@
     IconButton,
     LoadingState,
     Menu,
-    Pressable,
     Segmented,
   } from '$lib/components/ui';
-  import { ChevronRight, Ellipsis, X } from '$lib/components/ui/icons';
+  import { Ellipsis, X } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { setSplit } from '$lib/git';
   import type { DiffWhat } from '$lib/git/api';
@@ -39,6 +38,7 @@
   import { openFile } from '$lib/workspace/open';
   import { rootOf } from '$lib/workspace/roots';
   import { loadBlameCode } from '../file/blameCode';
+  import FileCrumbs from '../file/FileCrumbs.svelte';
   import FileHistory from './FileHistory.svelte';
 
   interface Props {
@@ -214,7 +214,7 @@
   {#if source.kind === 'conflict'}
     {#key attempt}
       {#await conflictView()}
-        <LoadingState scale="page" text={t('git.merge.reading')} />
+        <LoadingState scale="page" />
       {:then { default: MergeTool }}
         <MergeTool repoId={repo.id} path={source.path} header {visible} {onclose} onresolved={resolved} />
       {:catch}
@@ -224,33 +224,19 @@
   {:else}
     <Bar inset="file" top={false} data-measure="git-diff-head">
       <!-- The name says which file this is: the folders give way first. -->
-      <span class="min-w-0 truncate font-semibold" data-git-file-name>{visibleText(place.name)}</span>
-      {#if folder && (width === 0 || width >= NO_FOLDER)}
-        <!-- Cut on the left, where it says least; its text keeps its own order. -->
-        <span class="min-w-0 shrink-[999] truncate text-left text-muted [direction:rtl]" data-git-file-folder>
-          <bdi dir="ltr">
-            {#if crumbs.length === 0}
-              {visibleText(folder)}
-            {:else}
-              {#each crumbs as crumb, i (crumb.path)}
-                {#if i > 0}<ChevronRight
-                    size={12}
-                    class="mx-px inline-block align-[-1px] text-faint"
-                    aria-hidden="true"
-                  />{/if}<Pressable
-                  class="rounded-xs px-0.5 text-muted over:text-fg over:underline"
-                  aria-label={t('file.crumb.show', { folder: crumb.name })}
-                  onclick={() => reveal(crumb.path)}
-                  data-file-crumb={crumb.path}
-                >
-                  {visibleText(crumb.name)}
-                </Pressable>
-              {/each}
-            {/if}
-          </bdi>
-        </span>
-      {/if}
-      <span class="flex-1"></span>
+      <FileCrumbs
+        text={visibleText(place.name)}
+        crumbs={crumbs.map((c) => ({ ...c, name: visibleText(c.name) }))}
+        folder={visibleText(folder)}
+        folders={Boolean(folder) && (width === 0 || width >= NO_FOLDER)}
+        onreveal={reveal}
+        data-git-file-folder
+      >
+        {#snippet title()}<span class="min-w-0 truncate font-semibold" data-git-file-name>
+            {visibleText(place.name)}
+          </span>{/snippet}
+      </FileCrumbs>
+      <span class="flex-1" data-header-room></span>
       {#if layouts}
         <Segmented
           size="sm"

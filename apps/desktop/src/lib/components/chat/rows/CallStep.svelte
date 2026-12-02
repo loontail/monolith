@@ -1,22 +1,20 @@
 <script lang="ts">
   // A step of a turn's work on its line (chat/steps.ts says what it says): the sign of its kind on the
   // line, its verb and what it acted on, the server or the kind of agent it went to, and at the right
-  // what came of it ("212 lines", "+4 −1", "exit 0 · 42s", an agent's time and its Open). While it runs
-  // a spinner stands for its sign and its clock counts, with Run in background for a command or an
-  // agent; one that failed or was denied has a red sign and says so in red, one that waits for the
-  // user's answer an amber mark. The whole row opens it in place: under it, right of the line, what it
-  // did (StepBody). A file it names opens from the arrow at its right; where a server or an agent
-  // comes from is in its tooltip.
+  // what came of it ("212 lines", "+4 −1", "42s", an agent's time and its Open). While it runs a
+  // spinner stands for its sign and its clock counts, with Run in background for a command or an
+  // agent; one that failed or was denied has a red sign and says so in red (a command says no more:
+  // its body has its exit code), one that waits for the user's answer an amber mark. The whole row
+  // opens it in place: under it, right of the line, what it did (StepBody). A file it names opens
+  // from the arrow beside its path; where a server or an agent comes from is in its tooltip.
   import { IconButton, Pressable, Spinner, StateMark, Tag, Tip } from '$lib/components/ui';
   import {
     ArrowUpRight,
-    Check,
     ChevronDown,
     ChevronRight,
     CircleCheck,
     CircleX,
     ShieldX,
-    X,
   } from '$lib/components/ui/icons';
   import { ticking } from '$lib/agents/clock.svelte';
   import { agentFacts, gitChips, readFacts, shellFacts } from '$lib/chat/cards';
@@ -25,7 +23,6 @@
   import { formatClock, formatSpan, formatTook } from '$lib/chat/format';
   import { movable } from '$lib/chat/live';
   import {
-    exitCode,
     stepAnswer,
     stepCounts,
     stepFacts,
@@ -93,23 +90,17 @@
   let card = $derived(call ? sessions.cardForTool(call.key) : undefined);
   let mark = $derived(stepMark(step, card));
   let answer = $derived(stepAnswer(card));
-  let words = $derived.by(() => {
-    const said = stepWords(step, t, cwd);
-    // A checklist says how far it is: "Planned 2 of 4 done".
-    const body = kind === 'plan' ? bodyOf(step, false) : null;
-    if (body?.kind !== 'todo') return said;
-    const done = body.todos.filter((todo) => todo.status === 'completed').length;
-    return { ...said, target: t('work.planDone', { done, count: body.todos.length }) };
-  });
+  // A task by its subject, as the chat's TaskCreate named it.
+  let words = $derived(stepWords(step, t, cwd, (id) => session?.timeline.taskSubject(id) ?? null));
   let Icon = $derived(stepIcon(step));
   let red = $derived(mark === 'failed' || mark === 'denied');
 
-  /** Words, not code: an agent's task, a message, a host, how far a checklist is. */
+  /** Words, not code: an agent's task, a message, a host, what was planned. */
   let prose = $derived(
     step.kind === 'agent' ||
       step.kind === 'page' ||
       kind === 'plan' ||
-      (call !== null && ['message', 'schedule', 'notify', 'workflow'].includes(call.toolKind)),
+      (call !== null && ['message', 'schedule', 'notify', 'workflow', 'checklist'].includes(call.toolKind)),
   );
 
   // The server or the kind of agent it went to, and where that comes from (for the tooltip).
@@ -128,22 +119,17 @@
     }
     return null;
   });
-  /** What the row shows only a part of: the whole target, where a server or an agent comes from. */
-  let tip = $derived(
-    [words.title && words.title !== words.target ? words.title : '', source?.from ?? '']
-      .filter(Boolean)
-      .join('\n'),
-  );
+  /**
+   * Its tooltip: where a server or an agent comes from, never the whole of what it acted on (a
+   * command, a script can fill the screen): opened, the step shows that.
+   */
+  let tip = $derived(source?.from ?? '');
 
   // ---- What came of it ----
 
   let counts = $derived(stepCounts(step));
   let since = $derived(stepSince(step));
   const clock = ticking(() => since !== null);
-  let code = $derived(call ? exitCode(call) : null);
-  let terminal = $derived(
-    kind === 'terminal' && call !== null && call.phase !== 'running' && mark !== 'denied',
-  );
   let agentDone = $derived(agent ? agentFacts(agent.result?.structured) : null);
   let time = $derived.by(() => {
     if (since !== null) return formatSpan(clock.now - since);
@@ -218,11 +204,10 @@
 </script>
 
 <StepLine {first} {last} data-step={step.kind === 'call' ? step.item.toolKind : step.kind} data-mark={mark}>
+  <!-- What the pointer lights and presses starts after the sign: the line and the sign stay as they
+       are. What opens under the row has the same edges. -->
   <div
-    class={cn(
-      'group/step @container/step relative -mx-1.5 flex min-h-[30px] min-w-0 items-center gap-2.5 rounded-sm px-1.5 text-row whitespace-nowrap',
-      opens && onToggle && 'hover:bg-hover',
-    )}
+    class="group/step @container/step relative flex min-h-[30px] min-w-0 items-center gap-2.5 pr-1.5 text-row whitespace-nowrap"
     data-step-row
   >
     {#if opens && onToggle}
@@ -231,7 +216,7 @@
           <Pressable
             {...props}
             inset
-            class="absolute inset-0 rounded-sm"
+            class="absolute inset-y-0 right-0 left-5 rounded-sm group-hover/step:bg-hover down:veil-pressed"
             aria-labelledby="{id}-words"
             aria-expanded={open}
             onclick={onToggle}
@@ -279,6 +264,18 @@
         </span>
       {/snippet}
     </Tip>
+    <!-- Beside the file it opens, not before the facts: they stand right before the chevron. -->
+    {#if linked}
+      <span class="relative -ml-1.5 shrink-0 opacity-0 group-hover/step:opacity-100 focus-within:opacity-100">
+        <IconButton
+          icon={ArrowUpRight}
+          label={t('work.openFile')}
+          size="sm"
+          onclick={openFile}
+          data-step-file
+        />
+      </span>
+    {/if}
     <span class="min-w-1.5 flex-1"></span>
     <!-- Where the row is narrow (the Agents panel) its body says it. -->
     {#if background}<span class="shrink-0 @max-[480px]/step:hidden">
@@ -304,21 +301,8 @@
         <span class="text-error">{t(denial ? denialLabel(denial) : 'work.denied')}</span>
       {:else if mark === 'stopped'}
         <span class="text-muted">{t('line.stopped')}</span>
-      {:else if mark === 'failed' && !terminal}
+      {:else if mark === 'failed' && kind !== 'terminal'}
         <span class="text-error">{t('ui.mark.failed')}</span>
-      {/if}
-      {#if terminal && call}
-        <span
-          class={cn(
-            'inline-flex h-5 items-center gap-1 rounded-xs px-[7px] text-caption',
-            code === null && call.phase === 'done' ? 'bg-ok-soft text-ok' : 'bg-error-soft text-error',
-          )}
-          data-exit={code ?? (call.phase === 'done' ? 0 : 'failed')}
-        >
-          {#if code === null && call.phase === 'done'}<Check size={12} />{t('work.exit', {
-              code: 0,
-            })}{:else}<X size={12} />{code === null ? t('ui.mark.failed') : t('work.exit', { code })}{/if}
-        </span>
       {/if}
       {#if shell?.interrupted}<span class="text-attention">{t('work.shell.interrupted')}</span>{/if}
       {#if time}
@@ -328,17 +312,6 @@
         </span>
       {/if}
     </span>
-    {#if linked}
-      <span class="relative opacity-0 group-hover/step:opacity-100 focus-within:opacity-100">
-        <IconButton
-          icon={ArrowUpRight}
-          label={t('work.openFile')}
-          size="sm"
-          onclick={openFile}
-          data-step-file
-        />
-      </span>
-    {/if}
     {#if session && moves && mark === 'working'}
       <span class="relative"><MoveToBackground {session} call={moves} /></span>
     {/if}
@@ -359,7 +332,7 @@
     {/if}
   </div>
   {#if open && opens}
-    <div class="mt-0.5 mb-1.5 ml-[26px]">
+    <div class="mt-1.5 mb-1.5 ml-5" data-step-opened>
       <StepBody {step} {cwd} {whole} {onWhole} {why} />
     </div>
   {/if}

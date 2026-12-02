@@ -107,6 +107,27 @@ beforeEach(() => {
   });
 });
 
+describe('the page', () => {
+  it('shows at once the rows of the account it showed last, and reads them again', async () => {
+    await store.open('p1');
+    store.close();
+    expect(store.view).toBeNull();
+    let answer: (v: Result<ToolsView>) => void = () => {};
+    port.open.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    const opening = store.open('p1');
+    expect(store.view?.rows.map((r) => r.name)).toEqual(['pdf', 'issue-kit']);
+    answer(ok(view([PDF])));
+    await opening;
+    expect(store.view?.rows.map((r) => r.name)).toEqual(['pdf']);
+    // Another account waits for its own.
+    store.close();
+    const other = store.open('p2');
+    expect(store.view).toBeNull();
+    await other;
+    expect(port.open.mock.calls.map(([id]) => id)).toEqual(['p1', 'p1', 'p2']);
+  });
+});
+
 describe('a switch', () => {
   it('writes on the click alone, is busy while it runs, and shows the rows it answered with', async () => {
     await store.open('work');

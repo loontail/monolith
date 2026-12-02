@@ -46,7 +46,8 @@ const items = (page) =>
 export const scenes = {
   "git-refs-names": checked("git-refs-names", TABS, async (page) => {
     await ready(page);
-    // A branch here and on origin at one commit: one pill, two names.
+    // A branch here and on origin at one commit: one pill, two names (a computer and a cloud); cut in
+    // its column, it stands whole under the pointer, alone, in no panel.
     const row = rowOf(page, "refs/heads/task/usage-ring");
     const before = await row.locator("[data-git-subject]").boundingBox();
     await pill(page, "refs/heads/task/usage-ring").hover({ force: true });
@@ -54,11 +55,13 @@ export const scenes = {
     const names = await page
       .locator("[data-git-refs-all] [data-git-ref]")
       .evaluateAll((all) =>
-        all.map((p) => `${p.dataset.ref} ${p.textContent?.trim()}`),
+        all.map((p) => `${p.dataset.ref} ${p.textContent?.trim()} ${p.querySelector("[data-ref-places]")?.dataset.refPlaces}`),
       );
     console.log(`ui-snapshot: git-refs-names: ${JSON.stringify(names)}`);
-    if (!names.includes("remote origin/task/usage-ring"))
-      throw new Error(`no origin's among ${names}`);
+    if (JSON.stringify(names) !== JSON.stringify(["local task/usage-ring local remote"]))
+      throw new Error(`not the one pill of both: ${names}`);
+    if ((await page.locator("[data-git-refs-all].shadow-pop").count()) > 0)
+      throw new Error("one name in a panel");
     const after = await row.locator("[data-git-subject]").boundingBox();
     if (JSON.stringify(before) !== JSON.stringify(after))
       throw new Error("the row moved under the pointer");

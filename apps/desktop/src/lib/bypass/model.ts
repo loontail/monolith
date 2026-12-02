@@ -11,7 +11,7 @@ import { BYPASS_MODE, type PolicyView } from '$lib/runtime/types';
 /**
  * Why the Bypass row is disabled: the chat's worktree was removed, or policy turns it off
  * (`permissions.disableBypassPermissionsMode`, any scope). Any folder may use it otherwise, a new
- * chat too: its dialog is the draft's, for the chat its Send starts.
+ * chat too: its question is the draft's, for the chat its Send starts.
  */
 export type BypassBlock = 'worktreeRemoved' | 'policy';
 
@@ -40,7 +40,7 @@ export type BypassRow =
    * opt-in off (`canTurnOff`).
    */
   | { kind: 'off'; reason: BypassBlock; canTurnOff?: boolean }
-  /** Available, not opted in: "Set up…" opens the dialog (each time). */
+  /** Available, not opted in: its pick asks Monolith's question first (each time). */
   | { kind: 'setup' }
   /** Opted in: Bypass is a mode to pick, and the opt-in can be turned off. */
   | { kind: 'on' };

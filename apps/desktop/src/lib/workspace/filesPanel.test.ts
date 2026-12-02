@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import type { RootInfo } from '$lib/ipc/bindings';
 import type { TabRef } from '$lib/layout/strip';
-import { filesPanel, keepPlace, replacedWords, rootFor, sameWant, wantOf } from './filesPanel.svelte';
+import {
+  filesPanel,
+  KEPT_PLACES,
+  keepPlace,
+  Places,
+  replacedWords,
+  rootFor,
+  sameWant,
+  wantOf,
+} from './filesPanel.svelte';
 
 const root = (id: string, kind: RootInfo['kind'], path: string, isFile = false) =>
   ({ id, kind, path, name: id, readOnly: false, isFile }) as RootInfo;
@@ -99,6 +108,26 @@ describe('the folder of the Files panel', () => {
     expect(keepPlace(shown, ofChat)).toBe(ofChat);
     expect(keepPlace(shown, null)).toBeNull();
     expect(keepPlace(null, shown)).toBe(shown);
+  });
+
+  it('opens again at once on the folder it found for the same want, the latest kept', () => {
+    const places = new Places();
+    const scope = { kind: 'project' as const, id: 'p1' };
+    const want = { scope, prefer: ['project'] as const };
+    const shown = { scope, root: root('p', 'project', 'C:\\src\\atlas') };
+    expect(places.of(want, 'p1')).toBeNull();
+    places.found(want, 'p1', shown);
+    // The same want, made anew as a new tab makes it.
+    expect(places.of({ scope: { ...scope }, prefer: ['project'] }, 'p1')).toBe(shown);
+    expect(places.of(want, 'p2')).toBeNull();
+    expect(places.of(null, 'p1')).toBeNull();
+    // A folder that is not there any more is not offered again.
+    places.found(want, 'p1', null);
+    expect(places.of(want, 'p1')).toBeNull();
+    for (let i = 0; i <= KEPT_PLACES; i++)
+      places.found({ scope: { kind: 'project', id: `p${i}` }, prefer: ['project'] }, `p${i}`, shown);
+    expect(places.of({ scope: { kind: 'project', id: 'p0' }, prefer: ['project'] }, 'p0')).toBeNull();
+    expect(places.of({ scope: { kind: 'project', id: 'p1' }, prefer: ['project'] }, 'p1')).toBe(shown);
   });
 });
 

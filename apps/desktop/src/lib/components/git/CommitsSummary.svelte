@@ -4,7 +4,15 @@
   // list or a tree; and what their menu offers. One run of a line (`runOf`) is one change: its files
   // and each file's diff are the newest against the parent of the oldest. Others are each file's diff
   // in the newest of them that changed it, and the pane says so.
-  import { CardList, EmptyState, fullText, PanelBody, Pressable, Skeleton, Tip } from '$lib/components/ui';
+  import {
+    CardList,
+    EmptyState,
+    fullText,
+    LoadingState,
+    PanelBody,
+    Pressable,
+    Tip,
+  } from '$lib/components/ui';
   import { fullTime, longAge, shortAge } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
   import type { Author, ChangeEntry, CommitView, DiffSource } from '$lib/git/api';
@@ -92,13 +100,6 @@
       : t('git.several.apart'),
   );
 
-  /** After a moment what is still on its way has its place. */
-  let late = $state(false);
-  $effect(() => {
-    const timer = setTimeout(() => (late = true), 150);
-    return () => clearTimeout(timer);
-  });
-
   // ---- What their menu has (CommitsMenu) ----
 
   let menu = $derived.by(() => {
@@ -172,8 +173,10 @@
     <CardList label={t('git.details.files')}>
       <EmptyState scale="row" text={t('git.several.unread')} />
     </CardList>
-  {:else if late}
-    <Skeleton lines={3} label={t('git.details.reading')} />
+  {:else}
+    <CardList label={t('git.details.files')}>
+      <LoadingState scale="row" data-git-several-reading />
+    </CardList>
   {/if}
   <p class="text-label text-faint" data-git-several-menu>
     {t('git.several.menu', { items: menu.join(', ') })}

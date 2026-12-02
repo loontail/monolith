@@ -107,6 +107,13 @@ describe('the base rules', () => {
     expect(theme).toContain('--animate-spin: spin 1.1s linear infinite;');
     expect(hits(components, /\[animation-duration:/g)).toEqual([]);
   });
+
+  it('give a link the system’s colour of links under forced colours, and what is in it the system’s', () => {
+    const link = /@utility link {([\s\S]*?)\n}/.exec(theme)?.[1] ?? '';
+    expect(link).toMatch(/@media \(forced-colors: active\) {\s*color: LinkText;/);
+    // Taking the system's colours away would leave a code span in a link on the theme's ground.
+    expect(link).not.toContain('forced-color-adjust');
+  });
 });
 
 describe('tooltips', () => {

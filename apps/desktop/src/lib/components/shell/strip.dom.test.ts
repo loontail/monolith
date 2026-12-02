@@ -349,22 +349,27 @@ describe('the temporary tab', () => {
     expect(ids()).toEqual(['chat', 'git:p1', A]);
   });
 
-  it('is not New chat, which heads the project’s tabs; its close mark goes back to the chat', async () => {
+  it('is not New chat, which heads the project’s tabs as the chat does and never closes', async () => {
     layout.activate(A);
     layout.showNew();
     await settle();
     expect(ids()).toEqual(['new', 'git:p1', A]);
-    // The chat's icon with a plus, its name and the close mark's room, also behind a document.
+    // The chat's icon with a plus and its name, also behind a document; no close mark.
     expect(tab('new').dataset.measure).toBe('tab-head');
     expect([tab('new').getAttribute('aria-label'), tab('new').dataset.tip]).toEqual(['New chat', 'New chat']);
     expect(tab('new').querySelector('svg.lucide-message-square-plus')).not.toBeNull();
     expect(tab('new').querySelector('[data-tab-name]')?.textContent?.trim()).toBe('New chat');
     layout.activate(A);
     await settle();
-    expect(tab('new').classList).toContain('pr-[5px]');
-    expect(tab('new').querySelector('[data-tab-close]')?.classList).not.toContain('hidden');
-    await click(tab('new').querySelector('[data-tab-close]') as HTMLElement);
-    expect([ids(), active()]).toEqual([['chat', 'git:p1', A], A]);
+    expect(tab('new').querySelector('[data-tab-close]')).toBeNull();
+    expect(tab('new').classList).toContain('pr-[11px]');
+    expect(layout.closable('new')).toBe(false);
+    // Neither Delete nor the middle button closes it.
+    tab('new').focus();
+    await press('Delete');
+    tab('new').dispatchEvent(new MouseEvent('auxclick', { bubbles: true, button: 1 }));
+    await settle();
+    expect(ids()).toEqual(['new', 'git:p1', A]);
   });
 
   it('is the first one while no chat is open, without a close mark', async () => {

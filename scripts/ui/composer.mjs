@@ -430,6 +430,19 @@ export const scenes = {
     const plate = page.locator(`${IN_NEW} [data-chip="mode"]`);
     same('the plate', await plate.getAttribute('data-mode-chip'), 'bypass');
   }),
+  // The chat New chat's Send starts comes up in the Bypass its draft picked.
+  'new-bypass-start': checked('new-bypass-start', NEW_CHAT, async (page) => {
+    await openChip(page, 'Permission mode');
+    await page.getByRole('menuitemradio', { name: /^Bypass/ }).click();
+    await pause(page, 900);
+    await page.locator('[data-bypass-confirm]').click();
+    await pause(page, 400);
+    await startFromHome(page, 'Map the session runtime', 1500);
+    await page.locator(IN_NEW).waitFor({ state: 'hidden' });
+    await pause(page, 1200);
+    const plate = page.locator('[data-chip="mode"]:visible');
+    same('the plate', await plate.getAttribute('data-mode-chip'), 'bypass');
+  }),
   'composer-bypass-dialog': mock('demo,open:m1', async (page) => {
     await openModeMenu(page);
     await page.getByRole('menuitemradio', { name: /^Bypass/ }).click();
@@ -445,6 +458,18 @@ export const scenes = {
     const plate = page.locator('[data-chip="mode"]:visible');
     same('the plate', await plate.getAttribute('data-mode-chip'), 'bypass');
     same('applies now', await plate.locator('.later').count(), 0);
+  }),
+  // A chat at work: Bypass shows at once, its dot says it applies after the answer (the chat
+  // restarts once its work is done).
+  'composer-bypass-at-work': checked('composer-bypass-at-work', working(), async (page) => {
+    await openModeMenu(page);
+    await page.getByRole('menuitemradio', { name: /^Bypass/ }).click();
+    await pause(page, 900);
+    await page.locator('[data-bypass-confirm]').click();
+    await pause(page, 800);
+    const plate = page.locator('[data-chip="mode"]:visible');
+    same('the plate', await plate.getAttribute('data-mode-chip'), 'bypass');
+    same('applies after the answer', await plate.locator('.later').count(), 1);
   }),
   'composer-bypass-policy': mock('worktree,policy,open:mw1', (page) => openModeMenu(page)),
   'composer-bypass-on': mock('worktree,bypass,open:mw1', (page) => pause(page, 900)),

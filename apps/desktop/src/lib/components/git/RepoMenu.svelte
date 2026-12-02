@@ -1,7 +1,8 @@
 <script lang="ts">
-  // Choosing a repository: a menu that only picks. A worktree that
-  // shows stands first, then the project's repositories, each with its branch and where it is in the
-  // project (or what is wrong with it). Opening it reads their brief states again.
+  // Choosing a repository: a menu that only picks, a list and nothing more. A worktree that shows
+  // stands first, then the project's repositories, each its name over its branch (or what is wrong
+  // with it). Opening it reads the list again for the branches, as their HEAD files say: nothing of
+  // their changes is read for it.
   import type { Snippet } from 'svelte';
   import { Menu } from '$lib/components/ui';
   import { FolderGit2, Git } from '$lib/components/ui/icons';
@@ -35,24 +36,17 @@
 
   function onopen(next: boolean) {
     open = next;
-    if (next) void git.refreshBriefs(projectId);
+    if (next) void git.relist(projectId);
   }
 
-  /** The branch, the tag a detached HEAD is at, or its first digits. */
-  const label = (view: RepoView): string => (git.repo(view.id)?.head ?? view.brief?.head)?.label ?? '';
+  /** The branch, the tag a detached HEAD is at, or its first digits: as the repository on screen says, else its HEAD file. */
+  const label = (view: RepoView): string =>
+    visibleText(git.repo(view.id)?.head?.label ?? view.head ?? view.brief?.head.label ?? '');
 
   function problem(view: RepoView): string | undefined {
     const host = git.signIn(view);
     if (view.problem) return t('git.panel.unreadable');
     return host ? t('git.panel.signIn', { host }) : undefined;
-  }
-
-  /** Where it is: the project's folder itself, its folder in the project, or a worktree's own. */
-  function place(view: RepoView): string {
-    if (view.kind === 'worktree') return visibleText(view.path);
-    if (view.rel === '') return t('git.repo.projectFolder');
-    const rel = visibleText(view.rel.replaceAll('\\', '/'));
-    return view.kind === 'submodule' ? t('git.repo.submodule', { path: rel }) : rel;
   }
 </script>
 
@@ -72,12 +66,10 @@
           value={view.id}
           icon={view.kind === 'worktree' ? FolderGit2 : Git}
           iconSize={18}
-          mark={git.todo(view) ? 'needsYou' : undefined}
-          markLabel={t('git.panel.dot')}
-          detail={wrong ?? place(view)}
+          detail={wrong ?? (label(view) || undefined)}
           tone={wrong ? 'error' : 'faint'}
         >
-          {git.nameOf(projectId, view)} <span class="text-muted">{label(view)}</span>
+          {git.nameOf(projectId, view)}
         </Menu.Pick>
       {/each}
     </Menu.Picks>

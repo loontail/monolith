@@ -11,6 +11,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { cn } from '$lib/utils';
+  import SyncCount from './SyncCount.svelte';
   import WorktreeChats from './WorktreeChats.svelte';
 
   interface Props {
@@ -59,11 +60,12 @@
   tabindex="-1"
   aria-selected={selected || current}
   class={cn(
-    // 5 px into its tile's 8: 3 round.
-    'row flex min-h-7 min-w-0 items-center gap-2 rounded-2xs pr-2 pl-2.5 text-row',
+    // 5 px into its tile's 8: 3 round. A double click checks out, and selects none of its words.
+    'row flex min-h-7 min-w-0 items-center gap-2 rounded-2xs pr-2 pl-2.5 text-row select-none',
     selected || current ? 'bg-selected text-fg' : 'over:bg-hover',
     !(selected || current) && (warns ? 'text-error' : 'text-nav over:text-fg'),
-    row.kind === 'prsLoading' && 'text-faint',
+    // Alone in its tile, as every spinner of a card stands: in the middle.
+    row.kind === 'prsLoading' && 'justify-center text-faint',
   )}
   {onclick}
   {ondblclick}
@@ -76,8 +78,9 @@
     <Plus size={14} class="shrink-0" />
     <span class="min-w-0 flex-1 truncate">{t('git.ref.addRemote')}</span>
   {:else if row.kind === 'prsLoading'}
+    <!-- Its group's name says what comes. -->
     <Spinner />
-    <span class="min-w-0 flex-1 truncate">{t('git.pr.loading')}</span>
+    <span class="sr-only">{t('git.pr.loading')}</span>
   {:else if row.kind === 'prsSignIn'}
     {@const words = t('git.pr.signIn', { host: visibleText(row.host) })}
     {#if row.scope}
@@ -106,10 +109,10 @@
     {/if}
     {#if row.push}
       {@const words = b.ahead ? t('git.refs.ahead', { n: b.ahead, upstream }) : t('git.ref.ahead')}
-      {@render mark(b.ahead ? `↑${b.ahead}` : '↑', words, 'text-ok')}
+      {@render mark('push', b.ahead ?? 0, words)}
     {/if}
     {#if b.behind}
-      {@render mark(`↓${b.behind}`, t('git.refs.behind', { n: b.behind, upstream }), 'text-attention')}
+      {@render mark('pull', b.behind, t('git.refs.behind', { n: b.behind, upstream }))}
     {/if}
     {#if b.worktree !== null && chats.length > 0}
       <WorktreeChats {chats} />
@@ -153,12 +156,10 @@
   {/if}
 </div>
 
-{#snippet mark(sign: string, label: string, color: string)}
+{#snippet mark(way: 'push' | 'pull', n: number, label: string)}
   <Tip text={label}>
     {#snippet children({ props })}
-      <span {...props} role="img" aria-label={label} class={cn('shrink-0 text-label tabular-nums', color)}>
-        {sign}
-      </span>
+      <SyncCount {...props} {way} {n} role="img" aria-label={label} class="text-label" />
     {/snippet}
   </Tip>
 {/snippet}

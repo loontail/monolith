@@ -538,11 +538,16 @@ impl GitView {
         ids
     }
 
-    /// A list as it is handed out: with what this run last read of each repository.
+    /// A list as it is handed out: with what this run last read of each repository, and what the
+    /// HEAD of each that opens names now (its file only: a picker of many repositories runs no git).
     fn with_briefs(&self, mut list: RepoList, scanning: bool) -> RepoList {
-        let repos = lock(&self.repos);
-        for r in &mut list.repos {
-            r.brief = repos.get(&r.id).and_then(|e| lock(&e.kept).brief.clone());
+        let entries: Vec<Option<Arc<RepoEntry>>> = {
+            let repos = lock(&self.repos);
+            list.repos.iter().map(|r| repos.get(&r.id).cloned()).collect()
+        };
+        for (r, entry) in list.repos.iter_mut().zip(entries) {
+            r.brief = entry.as_ref().and_then(|e| lock(&e.kept).brief.clone());
+            r.head = entry.as_ref().and_then(|e| discover::head_name(&e.path));
         }
         list.scanning = scanning;
         list
@@ -879,6 +884,7 @@ impl GitView {
                 worktree: c.worktree,
                 identity: who,
                 brief: None,
+                head: None,
                 problem,
             });
         }
@@ -953,6 +959,7 @@ impl GitView {
                 worktree,
                 identity: None,
                 brief: None,
+                head: None,
                 problem: None,
             });
         }

@@ -72,6 +72,35 @@ describe('RulesStore', () => {
     expect([store.profileId, store.items.length]).toEqual([null, 0]);
   });
 
+  it('shows at once what it showed of the account when the page comes back, and reads it again', async () => {
+    let answer: (v: ReturnType<typeof ok<RulesView>>) => void = () => {};
+    const { store, permissions } = make();
+    await store.open('p1');
+    await store.remove(keyOf(store, 'a'), user);
+    const kept = keyOf(store, 'b');
+    store.close();
+    permissions.list.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    const opening = store.open('p1');
+    // The rules as they were, without the removal and its Undo, while they are read again.
+    expect([store.ready, store.loading]).toEqual([true, true]);
+    expect(store.items.map((i) => [i.row.raw, i.gone])).toEqual([['b', null]]);
+    answer(ok(view(row('b', 0), row('c', 1))));
+    await opening;
+    expect(store.items.map((i) => i.row.raw)).toEqual(['b', 'c']);
+    expect(keyOf(store, 'b')).toBe(kept);
+    // Another account's rules are not those.
+    store.close();
+    const other = store.open('p2');
+    expect([store.ready, store.items.length]).toEqual([false, 0]);
+    await other;
+    // Forgotten, the page waits for them again.
+    store.close();
+    store.forget();
+    const again = store.open('p2');
+    expect(store.ready).toBe(false);
+    await again;
+  });
+
   it('a read that comes late is not shown', async () => {
     let first: (v: unknown) => void = () => {};
     const list = vi

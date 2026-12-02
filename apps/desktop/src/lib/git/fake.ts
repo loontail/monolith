@@ -64,6 +64,7 @@ export const repoView = (over: Partial<RepoView> = {}): RepoView => ({
   worktree: null,
   identity: repoIdentity(),
   brief: null,
+  head: null,
   problem: null,
   ...over,
 });

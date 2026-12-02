@@ -2,7 +2,7 @@
   // Squash: commits of the branch's own line made one. The message is theirs, oldest first, for the
   // user to change. Commits a remote has already are history that was pushed: the next push replaces
   // it there. Squash waits for a message; Enter in it starts a new line.
-  import { Button, Dialog, Field, Skeleton, Textarea } from '$lib/components/ui';
+  import { Button, Dialog, Field, LoadingState, Textarea } from '$lib/components/ui';
   import type { CommitView } from '$lib/git/api';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -68,7 +68,7 @@
         {/snippet}
       </Field>
     {:else}
-      <Skeleton lines={4} label={t('git.dialog.squashReading')} />
+      <LoadingState />
     {/if}
     {#if pushed}<p class="text-attention" data-git-squash-pushed>{t('git.dialog.squashPushed')}</p>{/if}
   </form>

@@ -25,10 +25,6 @@ export class SessionView {
   readonly open = new OpenKeys();
   /** Where the view was left; null: at its end. */
   anchor: Anchor | null = null;
-  /** Turns that ended while the view was away from its end: they fold when it is there again. */
-  // A set published as state, not state itself.
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity
-  held = $state.raw<ReadonlySet<string>>(new Set());
   reveal = $state.raw<Reveal | null>(null);
   /** When the user typed last: a card waits for a pause before it takes the composer's place. */
   typedAt = 0;
@@ -63,19 +59,5 @@ export class SessionView {
 
   show(key: string): void {
     this.reveal = { key, n: (this.reveal?.n ?? 0) + 1 };
-  }
-
-  /** A turn that runs or just ended stays as it is for now. */
-  hold(key: string): void {
-    if (this.held.has(key)) return;
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity
-    this.held = new Set([...this.held, key]);
-  }
-
-  /** What waited folds. */
-  release(): void {
-    if (this.held.size === 0) return;
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity
-    this.held = new Set();
   }
 }

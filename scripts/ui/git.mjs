@@ -686,8 +686,8 @@ export const scenes = {
     same('the old side put back', await old(), half);
   }),
   // Find: a strip on top of the graph, a chip for each filter. Kim's commits of the last 7 days,
-  // only they shown (each run of the others one row, which shows Show under the pointer); Enter
-  // goes from one of them to the next, the count says where.
+  // only they shown (each run of the others one row, which shows Show under the pointer); the search
+  // goes to the first of them, Enter from one to the next, the count says where.
   'git-find': tab('', async (page) => {
     await findOpen(page);
     await chipPick(page, 'author', 'k.kim@work.example');
@@ -697,8 +697,9 @@ export const scenes = {
     same('kept', await page.locator('[data-git-rows] [data-git-row]:not([data-git-faint])').count(), 5);
     same('the changes stay', await row(page, 0).textContent().then((t) => t.includes('Uncommitted')), true);
     same('the chips', await page.locator('[data-find-chip][data-find-set]').count(), 2);
+    same('at the first', (await page.locator('[data-find-count]').textContent()).trim(), '1 of 5');
     await page.locator('input[data-find-text]').click();
-    await press(page, 'Enter', 'Enter');
+    await press(page, 'Enter');
     same('where', (await page.locator('[data-find-count]').textContent()).trim(), '2 of 5');
     same(
       'the second of them',
@@ -716,16 +717,17 @@ export const scenes = {
     same('no count', await page.locator('[data-find-count]').count(), 0);
     same('nothing to clear', await page.locator('[data-find-clear]').count(), 0);
   }),
-  // A word in the messages: the commits that have it, the word marked; Enter to the first of them.
+  // A word in the messages: the commits that have it, the word marked, the first of them selected;
+  // Enter to the next.
   'git-find-text': tab('', async (page) => {
     await findOpen(page);
     await page.keyboard.type('resize');
     await pause(page, 700);
     same('marked', await page.locator('[data-git-subject] mark').count(), 2);
     same('lit', await page.locator('[data-git-row]:not([data-git-faint])').count(), 2);
-    same('how many', (await page.locator('[data-find-count]').textContent()).trim(), '2 found');
+    same('how many', (await page.locator('[data-find-count]').textContent()).trim(), '1 of 2');
     await press(page, 'Enter');
-    same('where', (await page.locator('[data-find-count]').textContent()).trim(), '1 of 2');
+    same('where', (await page.locator('[data-find-count]').textContent()).trim(), '2 of 2');
   }),
   // A row Find does not keep is faint whole: the lines of kept commits that run down through it or
   // end in it are faint there too; a kept row draws its lines as ever. Kim's commits, the others'
@@ -1015,7 +1017,7 @@ export const scenes = {
     await chipPick(page, 'author', 'k.kim@work.example');
     await chipPick(page, 'date', '7');
     await page.locator('input[data-find-text]').click();
-    await press(page, 'Enter', 'Enter');
+    await press(page, 'Enter');
     same('the count', (await page.locator('[data-find-count]').textContent()).trim(), '2 of 5');
     let b = await boxes();
     holds(b, 'wide');
@@ -1201,7 +1203,19 @@ export const scenes = {
     await pause(page, 200);
     same('the wheel moved the lanes', (await left()) < before, true);
     same('and the bar', (await scroll.evaluate((el) => el.scrollLeft)) > 0, true);
+    // Its bar shows under the column while the wheel moves them.
+    const bar = page.locator('.scroll-layer .scroll-bar[data-axis="x"][data-shown]');
+    same('the bar in sight', await bar.count(), 1);
     await shot('scrolled');
+    // A swipe down that drifts sideways scrolls the rows and leaves the lanes.
+    const moved = await left();
+    await page.mouse.wheel(6, 120);
+    await pause(page, 300);
+    const down = await page.locator('[data-git-rows]').evaluate((el) => el.scrollTop);
+    same('the rows scrolled', down > 0, true);
+    same('the lanes stayed', Math.round(await left()), Math.round(moved));
+    await page.locator('[data-git-rows]').evaluate((el) => (el.scrollTop = 0));
+    await pause(page, 200);
     // A row picked, or gone to with the keys, has its node in the column: the lanes scroll to it.
     const column = await page.locator('[data-column="graph"]').boundingBox();
     const inView = async (locator) => {
@@ -1214,8 +1228,8 @@ export const scenes = {
     await press(page, ...Array.from({ length: 14 }, () => 'ArrowDown'));
     same('the last branch’s node in the column', await inView(row(page, 15)), true);
     same('the lanes scrolled to it', (await scroll.evaluate((el) => el.scrollLeft)) > 0, true);
-    // A stash among the lines, picked among the names: its row and node come into view, a lane right
-    // of the commit it was made on, the lines right of that one stepping aside for it.
+    // A stash among the lines, picked among the names: its row and node come into view, in the first
+    // lane free right of the commit it was made on (no line steps aside for it).
     await row(page, 1).click();
     await page.locator('[data-ref-row^="stash"]').first().click();
     const stash = page.locator('[data-git-stash-row][aria-selected="true"]');
@@ -1227,9 +1241,11 @@ export const scenes = {
       return box ? box.x + box.width / 2 : 0;
     };
     const base = page.locator('[data-git-stash-row][aria-selected="true"] + [data-git-row]');
-    same('the stash beside its commit', Math.round((await middle(stash)) - (await middle(base))), 22);
+    const apart = Math.round((await middle(stash)) - (await middle(base)));
+    same('the stash lanes right of its commit', apart > 0 && apart % 22 === 0, true);
     await shot('stash');
-    // Room enough, the column is as wide as the lanes on screen; dragged narrower, every row with it.
+    // Room enough, the column is as wide as the lanes the first rows have; dragged narrower, every row
+    // with it.
     await page.setViewportSize({ width: 1600, height: 900 });
     await pause(page, 300);
     const width = () => page.locator('[data-column="graph"]').evaluate((el) => el.getBoundingClientRect().width);
@@ -1277,11 +1293,21 @@ export const scenes = {
     const narrow = Object.entries(widths).filter(([, rooms]) => rooms.some((w) => w < 190));
     if (narrow.length > 0) throw new Error(`the message is too narrow at ${JSON.stringify(narrow)}`);
   }),
-  // Where Branch was: the repository, each of the project's with its branch and its place in it.
+  // Where Branch was: the repository, each of the project's its name over its branch; just a list,
+  // no marks of what is to commit, push or pull.
   'git-repos-menu': tab('git-repos', async (page) => {
     await page.locator('[data-git-toolbar] [data-git-repository]').click();
-    await page.locator('[role="menu"]').getByText('the project folder').waitFor();
+    const menu = page.locator('[role="menu"]');
+    await menu.getByRole('menuitemradio', { name: /^atlas main/u }).waitFor();
     await pause(page, 300);
+    same('state marks', await menu.locator('[data-mark]').count(), 0);
+    const repeated = await menu.locator('[role="menuitemradio"]').evaluateAll((rows) =>
+      rows.filter((r) => {
+        const [name, below] = [...r.querySelectorAll('.truncate')].map((s) => s.textContent?.trim());
+        return name !== undefined && name === below;
+      }).length,
+    );
+    same('a name said twice', repeated, 0);
   }),
   // No repository: one button makes it, how it is made under it.
   'git-create': tab('git-none', async (page) => {
@@ -1303,6 +1329,16 @@ export const scenes = {
   }),
 
   // ---- Failures, questions, dialogs ----
+  // A branch checked out in a worktree whose folder is gone: Enter on it checks it out here, git
+  // refuses, and the card says why and offers to forget that worktree. Never nothing.
+  'git-checkout-gone': tab('git-worktree-gone', async (page) => {
+    await page.locator('[data-ref-row="local task/portability"]').click();
+    await page.keyboard.press('Enter');
+    const card = page.locator('[data-git-card] [data-git-strip="failed"]');
+    await card.getByText('whose folder is gone', { exact: false }).waitFor({ timeout: 5000 });
+    await card.getByRole('button', { name: 'Forget the worktree' }).waitFor();
+    await pause(page, 300);
+  }),
   ...each('git-fail', FAILURES, (code) =>
     tab(`git-error:${code}`, async (page) => {
       await tool(page, 'fetch').click();
@@ -1652,11 +1688,20 @@ export const scenes = {
     await menuOf(page, gone);
     same('Open file in its menu', await page.getByRole('menuitem', { name: 'Open file' }).count(), 0);
   }),
-  'git-dialog-add-remote': tab('git-local', async (page) => {
-    await page.locator('[data-ref-row="addRemote"]').click();
-    await page.locator('[data-remote-repo]').first().waitFor({ timeout: 5000 });
-    await pause(page, 400);
-  }),
+  // The first tab's words and the foot's link start where the content does, 20 px inside the
+  // dialog's 1 px edge; the row of tabs and its line reach the edges.
+  'git-dialog-add-remote': {
+    ...tab('git-local', async (page) => {
+      await page.locator('[data-ref-row="addRemote"]').click();
+      await page.locator('[data-remote-repo]').first().waitFor({ timeout: 5000 });
+      await pause(page, 400);
+    }),
+    sizes: {
+      'the row of tabs': { at: '[data-remote-tabs]', of: '[data-add-remote]', h: 41, x: 1, right: 1 },
+      'the first tab': { at: '[data-remote-tabs] > :first-child', of: '[data-add-remote]', h: 40, x: 11 },
+      'the foot’s link': { at: '[data-remote-options]', of: '[data-add-remote]', x: 21 },
+    },
+  },
   // Add a remote from the Remote group's menu: the parent of the fork origin is is suggested, and
   // stands chosen as upstream; sreed/atlas is origin already.
   'git-dialog-add-remote-pick': tab('', async (page) => {
@@ -2252,7 +2297,8 @@ export const scenes = {
     await press(page, 'ArrowRight');
     same('the next tool', await focus(), 'pull');
     await press(page, 'End');
-    same('the last tool', await focus(), 'pop');
+    // Find is the last of them, after Pop.
+    same('the last tool', await focus(), 'find');
   }),
 
   // The focus stays in the pane when its row or its group goes (2.13).

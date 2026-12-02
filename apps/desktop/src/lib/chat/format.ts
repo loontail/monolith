@@ -1,4 +1,4 @@
-// Numbers as the chat shows them: durations, token counts, cost.
+// Numbers as the chat shows them: durations and cost (token counts: usage/tokens.ts `shortTokens`).
 
 /**
  * How long a step or a turn took, in whole seconds: "8s", "42s", "1m 34s", "1h 2m"; '' under half a
@@ -13,14 +13,6 @@ export function formatTook(ms: number | null): string {
   if (m < 60) return rest ? `${m}m ${rest}s` : `${m}m`;
   const h = Math.floor(m / 60);
   return m % 60 ? `${h}h ${m % 60}m` : `${h}h`;
-}
-
-export function formatTokens(n: number): string {
-  if (!Number.isFinite(n) || n < 0) return '0';
-  if (n < 1000) return String(Math.round(n));
-  if (n < 10_000) return `${(n / 1000).toFixed(1).replace(/\.0$/u, '')}k`;
-  if (n < 1_000_000) return `${Math.round(n / 1000)}k`;
-  return `${(n / 1_000_000).toFixed(1).replace(/\.0$/u, '')}M`;
 }
 
 /** An API-equivalent estimate: never presented as what a subscription bills. */

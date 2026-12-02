@@ -81,10 +81,10 @@
   <span class="min-w-0">
     {t('account.site.text')}
     <Pressable
-      class="inline-flex items-center gap-[3px] rounded-xs text-fg underline decoration-line-strong underline-offset-3 over:decoration-fg"
+      class="link inline-flex items-center gap-[3px] rounded-xs"
       onclick={() => links.request(ACCOUNT_SITE.url, { pane: false })}
     >
-      {ACCOUNT_SITE.host}<ExternalLink size={12} class="text-muted" />
+      {ACCOUNT_SITE.host}<ExternalLink size={12} />
     </Pressable>
   </span>
 </p>

@@ -55,7 +55,9 @@
   let want = $derived(
     project ? wantOf(layout.active, chatPlace, project, () => filesPanel.last, draftWorktree(project)) : null,
   );
-  let place = $state.raw<PanelPlace | null>(null);
+  // The place found for the same folder before shows at once (the tree as it was left), while it is
+  // made sure of: nothing flickers as the panel or the tab comes back.
+  let place = $state.raw<PanelPlace | null>(untrack(() => filesPanel.places.of(want, project)));
   let missing = $state(false);
   let asked = 0;
 
@@ -67,8 +69,14 @@
       place = null;
       return;
     }
+    const known = filesPanel.places.of(w, id);
+    if (known) {
+      missing = false;
+      place = keepPlace(place, known);
+    }
     const [found] = await Promise.all([placeFor(w, id), refusals.check(id)]);
     if (n !== asked) return;
+    filesPanel.places.found(w, id, found);
     missing = found === null;
     place = keepPlace(place, found);
     if (found && !sameWant(filesPanel.last, w)) filesPanel.last = w;

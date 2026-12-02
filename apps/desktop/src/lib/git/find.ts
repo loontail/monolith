@@ -125,6 +125,13 @@ export function filterOf(c: Conditions, now: number): GraphFilter {
   };
 }
 
+/** A filter that keeps every commit: the core sends no ids for it, only the counts. */
+export const keepsAll = (f: GraphFilter): boolean =>
+  (f.text.trim() === '' || !(f.lookIn.messages || f.lookIn.hashes || f.lookIn.authors)) &&
+  f.authors.length === 0 &&
+  f.since == null &&
+  f.until == null;
+
 /** The places of the text in a subject, to mark: plain, or a pattern's matches; [] when none. */
 export function marksOf(subject: string, c: Conditions): readonly (readonly [number, number])[] {
   const text = c.text.trim();
