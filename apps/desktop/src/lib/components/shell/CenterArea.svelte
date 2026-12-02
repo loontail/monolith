@@ -1,9 +1,8 @@
 <script lang="ts">
-  // The centre: the active tab's view. The registry says which views stay mounted
-  // while another tab of the project's set shows: its head chat always (its scroll, its draft, its
-  // live rows), Git for the last three; the chat also while New chat heads the set. With a page beside the
-  // chat both show, in the two columns of browser/split.ts. While the window loads it is empty, and
-  // a spinner says so when that takes a while (LoadingState).
+  // The centre: the active tab's view, and the views that stay mounted, hidden, while another tab
+  // shows (kept.ts): its set's head chat, and the last Git and file views of any project. With a
+  // page beside the chat both show, in the two columns of browser/split.ts. While the window loads
+  // it is empty, and a spinner says so when that takes a while (LoadingState).
   import { chatWidth } from '$lib/browser/split';
   import { LoadingState, ResizeHandle } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -12,33 +11,27 @@
   import { PANES } from '$lib/stores/layout.svelte';
   import { cn } from '$lib/utils';
   import ViewerFrames from '../viewers/ViewerFrames.svelte';
-  import { KEPT_VIEWS, TABS, tabLabel } from './registry';
+  import { KeptViews } from './kept';
+  import { TABS, tabLabel } from './registry';
   import { ready } from './start';
 
   const t = i18n.t;
 
   // Bookkeeping, not state: read as the list is made.
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity
-  const shown = new Set<string>();
+  const kept = new KeptViews();
   $effect.pre(() => {
-    if (ready()) shown.add(layout.active.id);
+    if (ready()) kept.shown(layout.active);
   });
 
   /** The tabs with a mounted view. */
   let mounted = $derived.by(() => {
     if (!ready()) return [];
-    const active = layout.active.id;
-    const recent = layout.recent.filter((id) =>
-      layout.tabs.some((tab) => tab.id === id && TABS[tab.kind].keep === 'recent'),
-    );
-    // A tab that never was on screen has nothing to keep.
-    const kept = recent.filter((id) => shown.has(id)).slice(0, KEPT_VIEWS);
-    const own = layout.tabs.filter(
-      (tab) => tab.id === active || TABS[tab.kind].keep === 'always' || kept.includes(tab.id),
-    );
-    // While New chat heads the set, the chat that headed it before stays mounted, hidden, for the way
-    // back.
-    return layout.keptChat ? [...own, layout.keptChat] : own;
+    return kept.mounted({
+      active: layout.active,
+      tabs: layout.tabs,
+      all: layout.allTabs,
+      keptChat: layout.keptChat,
+    });
   });
 
   // The edge between the chat and the page moves: the window keeps the chat's share, per mille.
