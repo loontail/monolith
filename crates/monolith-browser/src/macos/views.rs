@@ -1,16 +1,25 @@
 //! The pane's views: [`PaneView`], one view in the main window's content view, above everything
 //! else there (the app's own webview included), at the pane's place, with its holes cut by a mask
-//! and left out of its hit testing; and [`PageView`], each tab's WKWebView, which hands the host's
-//! chords to it, refuses drops from outside the app and shows a context menu without what leaves
-//! the page.
+//! and left out of its hit testing; in it a [`PageBox`] per tab, which holds the tab's page and the
+//! page's inspector when WebKit docks it; and [`PageView`], each tab's WKWebView, which hands the
+//! host's chords to it, refuses drops from outside the app and shows a context menu without what
+//! leaves the page.
+//!
+//! A page's inspector is WebKit's own, the page's and never the app's webview's. WebKit docks it in
+//! the page's superview, its box, beside the page (the page keeps at least 320 pt where there is
+//! room, the inspector at least 500 pt), so it shows, hides and goes with its tab. It docks only
+//! where the page is at least 500 pt wide and about 334 pt tall; a narrower pane gets it in a
+//! window of its own. Its bar has WebKit's choice of side (right, left, bottom) and of a window of
+//! its own; WebKit keeps the choice in the app's defaults. The first is the right
+//! ([`dock_inspectors_right`]).
 
 use std::cell::RefCell;
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, Once, Weak};
 
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, Bool, ProtocolObject, Sel};
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAutoresizingMaskOptions, NSBitmapImageFileType, NSBitmapImageRep, NSDragOperation, NSDraggingInfo, NSEvent,
     NSEventModifierFlags, NSImage, NSMenu, NSMenuItem, NSResponder, NSUserInterfaceItemIdentification, NSView,
@@ -18,7 +27,9 @@ use objc2_app_kit::{
 };
 use objc2_core_foundation::CGFloat;
 use objc2_core_graphics::{CGMutablePath, CGPath};
-use objc2_foundation::{NSDictionary, NSError, NSObjectProtocol, NSPoint, NSRect, NSSize};
+use objc2_foundation::{
+    NSDictionary, NSError, NSNumber, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString, NSUserDefaults,
+};
 use objc2_quartz_core::CAShapeLayer;
 use objc2_web_kit::{WKSnapshotConfiguration, WKWebView, WKWebViewConfiguration};
 
@@ -88,9 +99,9 @@ pub fn pane(shared: &Arc<Shared>, mtm: MainThreadMarker) -> Option<Retained<Pane
     parent.addSubview_positioned_relativeTo(&pane, NSWindowOrderingMode::Above, None);
     ui(|u| u.pane = Some(pane.clone()));
     // Pages made before the pane was there.
-    let pages: Vec<Retained<PageView>> = ui(|u| u.tabs.values().map(|t| t.view.clone()).collect());
-    for page in pages {
-        add_page(&pane, &page);
+    let boxes: Vec<Retained<PageBox>> = ui(|u| u.tabs.values().map(|t| t.page_box.clone()).collect());
+    for page_box in boxes {
+        add_box(&pane, &page_box);
     }
     Some(pane)
 }
@@ -107,14 +118,14 @@ fn parent_view(handle: isize) -> Option<Retained<NSView>> {
     object.downcast::<NSView>().ok()
 }
 
-/// Puts a tab's page into the pane, filling it.
-pub fn add_page(pane: &PaneView, page: &PageView) {
-    page.setFrame(pane.bounds());
-    page.setAutoresizingMask(
+/// Puts a tab's box into the pane, filling it, hidden.
+pub fn add_box(pane: &PaneView, page_box: &PageBox) {
+    page_box.setFrame(pane.bounds());
+    page_box.setAutoresizingMask(
         NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable,
     );
-    page.setHidden(true);
-    pane.addSubview(page);
+    page_box.setHidden(true);
+    pane.addSubview(page_box);
 }
 
 /// Puts the pane at `rect` (`None`: hidden) without `holes`, on top of its siblings.
@@ -175,19 +186,56 @@ fn cut(pane: &PaneView, holes: &[Hole]) {
     unsafe { layer.setMask(Some(&mask)) };
 }
 
-/// Shows the active tab's page, once something of it has arrived, and hides the others'. The pane
-/// shows when it is placed and something is active.
+/// Shows the active tab's page (with its docked inspector), once something of it has arrived, and
+/// hides the others'. The pane shows when it is placed and something is active.
 pub fn show_active(_mtm: MainThreadMarker) {
-    let (pane, pages, placed) = ui(|u| {
-        let pages: Vec<(Retained<PageView>, bool)> =
-            u.tabs.iter().map(|(id, t)| (t.view.clone(), u.active == Some(*id) && t.info.ready)).collect();
-        (u.pane.clone(), pages, u.rect.is_some() && u.active.is_some())
+    let (pane, boxes, placed) = ui(|u| {
+        let boxes: Vec<(Retained<PageBox>, bool)> =
+            u.tabs.iter().map(|(id, t)| (t.page_box.clone(), u.active == Some(*id) && t.info.ready)).collect();
+        (u.pane.clone(), boxes, u.rect.is_some() && u.active.is_some())
     });
-    for (page, shown) in &pages {
-        page.setHidden(!shown);
+    for (page_box, shown) in &boxes {
+        page_box.setHidden(!shown);
     }
     if let Some(pane) = pane {
         pane.setHidden(!placed);
+    }
+}
+
+// ---- A page's box ------------------------------------------------------------------------
+
+define_class!(
+    // SAFETY: NSView may be subclassed; no Drop.
+    #[unsafe(super(NSView, NSResponder, objc2_foundation::NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "MonolithBrowserPageBox"]
+    pub struct PageBox;
+
+    impl PageBox {
+        /// Only the page and its inspector take the mouse; elsewhere what is under the pane does.
+        #[unsafe(method_id(hitTest:))]
+        fn hit_test(&self, point: NSPoint) -> Option<Retained<NSView>> {
+            // SAFETY: the superclass's own method, with its own arguments.
+            let hit: Option<Retained<NSView>> = unsafe { msg_send![super(self), hitTest: point] };
+            hit.filter(|v| !std::ptr::eq(&**v, &**self as &NSView))
+        }
+    }
+
+    unsafe impl NSObjectProtocol for PageBox {}
+);
+
+impl PageBox {
+    /// A box with `page` in it, filling it: the superview WebKit docks the page's inspector in.
+    pub fn new(mtm: MainThreadMarker, page: &PageView) -> Retained<PageBox> {
+        let this = PageBox::alloc(mtm).set_ivars(());
+        // SAFETY: NSView's designated initializer.
+        let page_box: Retained<PageBox> = unsafe { msg_send![super(this), initWithFrame: page.frame()] };
+        page.setFrame(page_box.bounds());
+        page.setAutoresizingMask(
+            NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable,
+        );
+        page_box.addSubview(page);
+        page_box
     }
 }
 
@@ -367,12 +415,87 @@ fn from_outside(info: &ProtocolObject<dyn NSDraggingInfo>) -> bool {
 pub fn configure_page(view: &PageView) {
     // SAFETY: plain setters on the main thread.
     unsafe {
-        // The user's own inspector, from the page's menu ("Inspect Element"); never the app's.
+        // The page's own inspector, from its menu's Inspect Element, More, F12 or ⌥⌘I; never the
+        // app's webview's.
         view.setInspectable(true);
         // Swipes and Force Touch previews would navigate or load outside the delegate.
         view.setAllowsBackForwardNavigationGestures(false);
         view.setAllowsLinkPreview(false);
         view.setAllowsMagnification(false);
+    }
+}
+
+// ---- The inspector -----------------------------------------------------------------------
+
+/// Where WebKit keeps the place of a page's inspector: its inspector pages' group's preferences in
+/// the app's defaults (the group, WebKit's key prefix, then the preference).
+const INSPECTOR_DEFAULTS: &str = "__WebInspectorPageGroupLevel1__.WebKit2";
+/// WebKit's sides: bottom 0, right 1, left 2.
+const DOCK_RIGHT: u32 = 1;
+/// The width it starts with: its least, so a pane beside a chat keeps most of its page.
+const DOCKED_WIDTH: u32 = 500;
+
+/// The keys and the values [`dock_inspectors_right`] registers.
+pub fn inspector_defaults() -> [(String, u32); 2] {
+    [
+        (format!("{INSPECTOR_DEFAULTS}InspectorAttachmentSide"), DOCK_RIGHT),
+        (format!("{INSPECTOR_DEFAULTS}InspectorAttachedWidth"), DOCKED_WIDTH),
+    ]
+}
+
+/// The inspector docks on the right of its page, until the user chooses another side or a window of
+/// its own in its bar: registered defaults are what WebKit reads where the user chose nothing, and
+/// are never stored.
+pub fn dock_inspectors_right() {
+    static ONCE: Once = Once::new();
+    ONCE.call_once(|| {
+        let entries = inspector_defaults();
+        let keys: Vec<Retained<NSString>> = entries.iter().map(|(k, _)| NSString::from_str(k)).collect();
+        let values: Vec<Retained<NSNumber>> = entries.iter().map(|(_, v)| NSNumber::new_u32(*v)).collect();
+        let keys: Vec<&NSString> = keys.iter().map(|k| &**k).collect();
+        let values: Vec<&AnyObject> = values.iter().map(|v| -> &AnyObject { v }).collect();
+        let defaults = NSDictionary::from_slices(&keys, &values);
+        // SAFETY: a dictionary of strings to numbers, as the defaults take it.
+        unsafe { NSUserDefaults::standardUserDefaults().registerDefaults(&defaults) };
+    });
+}
+
+/// The page's inspector (WebKit's `_WKInspector`), where this WebKit has one.
+fn inspector_of(view: &PageView) -> Option<Retained<AnyObject>> {
+    if !view.respondsToSelector(sel!(_inspector)) {
+        return None;
+    }
+    // SAFETY: WebKit's own method, which the page answers to: the page's inspector.
+    unsafe { msg_send![view, _inspector] }
+}
+
+fn answers(object: &AnyObject, selector: Sel) -> bool {
+    // SAFETY: NSObject's own question.
+    unsafe { msg_send![object, respondsToSelector: selector] }
+}
+
+/// Opens the page's inspector where WebKit puts it (see the module's text), or brings it forward.
+pub fn show_inspector(view: &PageView) -> EngineResult<()> {
+    let inspector = inspector_of(view).filter(|i| answers(i, sel!(show))).ok_or(EngineError::Unsupported)?;
+    // SAFETY: the inspector's own method, which it answers to.
+    unsafe {
+        let () = msg_send![&*inspector, show];
+    }
+    Ok(())
+}
+
+/// Closes the page's inspector, wherever it is (the page closes).
+pub fn close_inspector(view: &PageView) {
+    let Some(inspector) = inspector_of(view) else { return };
+    if !answers(&inspector, sel!(isVisible)) || !answers(&inspector, sel!(close)) {
+        return;
+    }
+    // SAFETY: the inspector's own methods, which it answers to.
+    unsafe {
+        let visible: bool = msg_send![&*inspector, isVisible];
+        if visible {
+            let () = msg_send![&*inspector, close];
+        }
     }
 }
 
@@ -503,6 +626,18 @@ fn png_of(image: &NSImage) -> EngineResult<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_inspector_starts_on_the_right_at_its_least_width() {
+        // WebKit's names: the group of a page's inspector, its key prefix, the preference.
+        assert_eq!(
+            inspector_defaults(),
+            [
+                ("__WebInspectorPageGroupLevel1__.WebKit2InspectorAttachmentSide".to_string(), 1),
+                ("__WebInspectorPageGroupLevel1__.WebKit2InspectorAttachedWidth".to_string(), 500),
+            ]
+        );
+    }
 
     #[test]
     fn the_menu_keeps_what_stays_in_the_page() {

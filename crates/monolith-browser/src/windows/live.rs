@@ -532,6 +532,7 @@ macro_rules! need_runtime {
 }
 
 // After the macro it uses.
+mod devtools;
 mod functions;
 
 // ---- Pages -------------------------------------------------------------------------------

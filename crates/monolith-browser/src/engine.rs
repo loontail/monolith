@@ -59,7 +59,7 @@ pub struct EngineCapabilities {
     pub downloads: bool,
     /// A local page may load from named web sites.
     pub local_web: bool,
-    /// The page's developer tools in a window of their own.
+    /// The page's own developer tools: beside the main window (WebView2), docked in the pane (WebKit).
     pub dev_tools: bool,
     /// SmartScreen can be turned on.
     pub smart_screen: bool,
@@ -587,7 +587,7 @@ pub trait BrowserEngine: Send + Sync {
     /// arrived ([`TabInfo::ready`]). A hidden tab hides only its window, so it keeps rendering.
     fn place(&self, rect: Option<PixelRect>, active: Option<TabId>, holes: &[PixelHole]) -> EngineResult<()>;
 
-    /// The main window moved.
+    /// The main window moved, or changed its size.
     fn window_moved(&self);
 
     /// The main window was minimized or restored: the engine does not pause by itself.
@@ -629,7 +629,8 @@ pub trait BrowserEngine: Send + Sync {
     /// Where a finished download is (to show it in its folder; it is never opened).
     fn download_path(&self, download: PromptId) -> EngineResult<PathBuf>;
 
-    /// Opens the page's developer tools in a window of their own (the user's action).
+    /// Opens the page's own developer tools (the user's action): never the app's webview's. Where
+    /// they go is the engine's: beside the main window (WebView2), docked in the pane (WebKit).
     fn open_dev_tools(&self, tab: TabId) -> EngineResult<()>;
 
     /// A PNG of the tab as it is shown.

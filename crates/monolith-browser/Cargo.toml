@@ -28,13 +28,18 @@ webview2-com.workspace = true
 # start (Wdk_System_Threading); the pane's child windows (Graphics_Gdi, LibraryLoader,
 # UI_WindowsAndMessaging); WebView2's streams (System_Com, UI_Shell); the modifier keys of
 # an accelerator (UI_Input_KeyboardAndMouse); the table of TCP listeners
-# (NetworkManagement_IpHelper, Networking_WinSock).
+# (NetworkManagement_IpHelper, Networking_WinSock); a page's developer tools beside the main window
+# (UI_Accessibility for the window event hook, Graphics_Dwm and UI_HiDpi for the frames' visible
+# bounds).
 windows = { workspace = true, features = [
     "Wdk_System_Threading",
+    "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
     "Win32_NetworkManagement_IpHelper",
     "Win32_Networking_WinSock",
     "Win32_System_Com",
+    "Win32_UI_Accessibility",
+    "Win32_UI_HiDpi",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
@@ -43,7 +48,8 @@ windows = { workspace = true, features = [
 [target.'cfg(target_os = "macos")'.dependencies]
 # Own WKWebViews in the main window: the pages and their delegates (WebKit), the pane's views,
 # keys, menus and pictures (AppKit), the holes' mask (Core Animation, Core Graphics), the main
-# queue every call runs on (dispatch2), the TCP listeners (libc's libproc).
+# queue every call runs on (dispatch2), the TCP listeners (libc's libproc), the side the pages'
+# inspector docks on (Foundation's user defaults).
 objc2.workspace = true
 block2.workspace = true
 dispatch2 = { workspace = true, features = ["std", "block2", "objc2"] }
@@ -77,6 +83,7 @@ objc2-foundation = { workspace = true, features = [
     "NSURLRequest",
     "NSURLResponse",
     "NSUUID",
+    "NSUserDefaults",
     "NSValue",
 ] }
 objc2-app-kit = { workspace = true, features = [

@@ -17,7 +17,7 @@ import type {
   TabInfo_Serialize,
 } from '$lib/ipc/bindings';
 import type { MessageKey } from '$lib/i18n/index.svelte';
-import { codeOfVirtualKey } from '$lib/keys/chord';
+import { codeOfVirtualKey, primaryIsControl } from '$lib/keys/chord';
 import { isMac } from '$lib/platform';
 import type { ThemeSetting } from '$lib/theme.svelte';
 
@@ -340,13 +340,24 @@ const KEY_NAMES: Readonly<Record<string, string>> = {
   NumpadSubtract: '-',
 };
 
-/** A chord pressed in a page, as the key event the app's own handlers know. */
+/**
+ * A chord pressed in a page, as the key event the app's own handlers know. On macOS a chord's
+ * primary modifier is ⌘, but the Control key's where it is that one's (Tab, `), as the engine read it.
+ */
 export function chordEvent(chord: Chord): KeyboardEventInit | null {
   const code = codeOfVirtualKey(chord.key);
   if (code === null) return null;
   const letter = /^(?:Key|Digit)(.)$/u.exec(code)?.[1];
   const key = letter ? (chord.shift ? letter : letter.toLowerCase()) : (KEY_NAMES[code] ?? code);
-  return { ctrlKey: chord.ctrl, shiftKey: chord.shift, altKey: chord.alt, code, key };
+  const command = chord.ctrl && !primaryIsControl(code);
+  return {
+    ctrlKey: chord.ctrl && !command,
+    metaKey: command,
+    shiftKey: chord.shift,
+    altKey: chord.alt,
+    code,
+    key,
+  };
 }
 
 /** What the pane itself does with a key (the browser tab is on screen). */
@@ -388,10 +399,22 @@ const WITH_CTRL: Readonly<Record<string, PaneKey>> = {
 const signOf = (e: PaneKeyEvent): string | undefined => (/^(?:Key|Digit)/u.test(e.code) ? undefined : e.key);
 
 /**
+ * The page's inspector besides F12, as the system's browser has it: Ctrl+Shift+I on Windows, ⌥⌘I on
+ * macOS. It is always the page's own: the app's webview never gets these keys.
+ */
+function inspectorKey(e: PaneKeyEvent): boolean {
+  if (e.code !== 'KeyI') return false;
+  return isMac()
+    ? e.metaKey && e.altKey && !e.ctrlKey && !e.shiftKey
+    : e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey;
+}
+
+/**
  * The pane's key a press is, or null. On macOS ⌘ stands for Ctrl, back and forward are ⌘[ and ⌘]
  * (Option+arrow moves by word in a field), and Control is the page's.
  */
 export function paneKey(e: PaneKeyEvent): PaneKey | null {
+  if (inspectorKey(e)) return 'devTools';
   if (!isMac()) return windowsPaneKey(e);
   if (e.ctrlKey || e.altKey) return null;
   // The keys that type [ and ] (a layout that types a plus there zooms, as on Windows).
@@ -426,6 +449,29 @@ function windowsPaneKey(e: PaneKeyEvent): PaneKey | null {
   if (e.code === 'F5') return 'reload';
   return e.code === 'F12' ? 'devTools' : null;
 }
+
+/** A point (client pixels) is where the page shows. */
+export function overPage(
+  slot: Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>,
+  x: number,
+  y: number,
+): boolean {
+  return x >= slot.left && x < slot.right && y >= slot.top && y < slot.bottom;
+}
+
+/**
+ * Whether the app's webview may show its own menu at `target` in the browser's view: only a text
+ * field's editing menu, and only in a build whose webview has no inspector of its own (in a
+ * development build that menu has the app's Inspect).
+ */
+export function appMenuShown(target: EventTarget | null, devBuild: boolean): boolean {
+  if (devBuild || !(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable || target instanceof HTMLTextAreaElement) return true;
+  return target instanceof HTMLInputElement && TEXT_INPUTS.has(target.type);
+}
+
+/** The kinds of `<input>` the engine's editing menu is for. */
+const TEXT_INPUTS = new Set(['text', 'search', 'url', 'email', 'tel', 'password', 'number']);
 
 /** Whether a pane's key pressed in a page leaves the focus there. */
 export function staysInPage(key: PaneKey | null): boolean {

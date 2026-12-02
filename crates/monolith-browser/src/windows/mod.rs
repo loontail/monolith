@@ -10,6 +10,7 @@ mod args;
 mod ask;
 mod claims;
 mod com;
+mod devtools;
 mod find;
 pub mod listen;
 #[cfg(test)]
@@ -232,6 +233,8 @@ struct Slot {
     /// Tabs whose controller is being created, with who waits for them.
     creating: BTreeMap<u64, TabDone>,
     running: Option<Running>,
+    /// Puts its pages' developer tools beside the main window.
+    tools: Option<devtools::Watch>,
 }
 
 /// What was being created for an identity when it was stopped. It ends as soon as it is there;
@@ -856,9 +859,13 @@ fn tie(
         running.kill();
         return Err(e);
     }
+    let tools = devtools::watch(shared.config.parent.0, pid);
     // What is replaced, or comes too late, ends outside the borrow.
     let tied = ui(|u| match u.slots.get_mut(identity) {
-        Some(slot) => Ok(slot.running.replace(running)),
+        Some(slot) => {
+            slot.tools = tools;
+            Ok(slot.running.replace(running))
+        }
         None => Err(running),
     });
     tied.map(drop).map_err(|_| EngineError::Stopped)
@@ -1118,6 +1125,7 @@ impl BrowserEngine for WebView2Engine {
                     let _ = c.NotifyParentWindowPositionChanged();
                 }
             }
+            devtools::follow();
         });
     }
 
@@ -1136,6 +1144,7 @@ impl BrowserEngine for WebView2Engine {
                     let _ = c.SetIsVisible(!minimized);
                 }
             }
+            devtools::away(minimized);
         });
     }
 
@@ -1219,6 +1228,7 @@ impl BrowserEngine for WebView2Engine {
         self.run(move |_| ask::download_path(download))
     }
 
+    /// The runtime's window of the page's tools, beside the main window ([`devtools`]).
     fn open_dev_tools(&self, tab: TabId) -> EngineResult<()> {
         self.run(move |_| {
             let core = core_of(tab)?;

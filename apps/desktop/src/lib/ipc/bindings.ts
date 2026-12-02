@@ -1382,7 +1382,7 @@ export const commands = {
 	browserCapture: (tab: TabId, options?: InvokeOptions) => typedError<string, CommandError_Serialize>(__TAURI_INVOKE("browser_capture", { tab }, options)),
 	/**  Pauses a hidden tab, or starts it again (showing it does that by itself). */
 	browserSuspend: (tab: TabId, suspended: boolean, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_suspend", { tab, suspended }, options)),
-	/**  Opens the developer tools of the page on screen, in a window of their own. */
+	/**  Opens the developer tools of the page on screen: the page's own, never the app's webview's. */
 	browserDevTools: (tab: TabId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_dev_tools", { tab }, options)),
 	/**  Stops a download. */
 	browserDownloadCancel: (download: PromptId, options?: InvokeOptions) => typedError<null, CommandError_Serialize>(__TAURI_INVOKE("browser_download_cancel", { download }, options)),
@@ -3579,7 +3579,7 @@ export type EngineCapabilities = {
 	downloads: boolean,
 	/**  A local page may load from named web sites. */
 	localWeb: boolean,
-	/**  The page's developer tools in a window of their own. */
+	/**  The page's own developer tools: beside the main window (WebView2), docked in the pane (WebKit). */
 	devTools: boolean,
 	/**  SmartScreen can be turned on. */
 	smartScreen: boolean,
