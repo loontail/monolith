@@ -240,7 +240,7 @@
     fitted = { repo: repo.id, lanes: lanesOf(first.filter((cell) => cell !== undefined)) };
   });
   $effect(() => {
-    if (fitted) columns.prefer('graph', graphFit(fitted.lanes, columns.room));
+    if (fitted) columns.prefer('graph', graphFit(fitted.lanes, columns.room, columns.spare('graph')));
   });
 
   $effect(() => {

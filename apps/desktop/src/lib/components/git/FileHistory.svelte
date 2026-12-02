@@ -90,7 +90,7 @@
   const columns = new ColumnWidths('git.history', COLUMNS);
   let outer = $state(0);
   let width = $derived(lanesWidth(lanes));
-  $effect(() => columns.prefer('graph', graphFit(lanes, columns.room)));
+  $effect(() => columns.prefer('graph', graphFit(lanes, columns.room, columns.spare('graph'))));
   let bar = $derived(pane && columns.room > 0 ? Math.max(0, outer - columns.room) : 0);
 
   // ---- The keys ----
