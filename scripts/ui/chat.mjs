@@ -240,6 +240,24 @@ export const scenes = {
     const file = await box('[data-step-file]');
     const target = await box('[data-step-target]');
     if (!(file.x > target.x && file.x < facts.x)) throw new Error('the arrow does not stand beside the path');
+    // What the pointer lights starts after the sign, where the line runs.
+    const lit = await box('[data-step-toggle]');
+    const sign = await box('[data-step-sign]');
+    const lighted = await read
+      .locator('[data-step-toggle]')
+      .evaluate((el) => getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)');
+    if (!lighted) throw new Error('the read under the pointer is not lit');
+    if (lit.x < sign.x + sign.width) throw new Error(`the light starts at ${lit.x}, the sign ends at ${sign.x + sign.width}`);
+    // Opened, a command's box has the row's edges, a little under it.
+    await openStep(page, 'bash', 'cargo test');
+    const ran = step(page, 'bash', 'cargo test').last();
+    const row = (await ran.locator('[data-step-toggle]').boundingBox()) ?? lit;
+    const body = (await ran.locator('[data-step-body]').boundingBox()) ?? row;
+    if (Math.abs(body.x - row.x) > 0.5 || Math.abs(body.x + body.width - (row.x + row.width)) > 0.5)
+      throw new Error(`the box stands at ${body.x}–${body.x + body.width}, its row at ${row.x}–${row.x + row.width}`);
+    if (body.y - (row.y + row.height) < 4) throw new Error(`the box is ${body.y - (row.y + row.height)} px under its row`);
+    await ran.locator('[data-step-row]').hover();
+    await pause(page, 300);
   }),
   // A thought on the line says its time and the CLI's estimate under it.
   'chat-worklog-thought': mock('ref,worklog,open:done', async (page) => {

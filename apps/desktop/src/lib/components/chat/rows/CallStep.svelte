@@ -338,7 +338,7 @@
     {/if}
   </div>
   {#if open && opens}
-    <div class="mt-0.5 mb-1.5 ml-[26px]">
+    <div class="mt-1.5 mb-1.5 ml-5" data-step-opened>
       <StepBody {step} {cwd} {whole} {onWhole} {why} />
     </div>
   {/if}
