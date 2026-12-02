@@ -239,6 +239,13 @@ pub async fn session_start(
             return Err(e.into());
         }
     };
+    // The chat's options and its opt-in are stored before it launches: whatever reads the chat
+    // while it starts (the side bar's list, a view that attaches, `session_options`) finds the
+    // mode and the opt-in it starts with. A refused start takes them back with the chat.
+    save_options(&rt, &id, &options);
+    if bypass && let Err(e) = super::bypass::save_bypass(&rt, &id, true) {
+        tracing::warn!(error = %e.message, "cannot keep the new chat's bypass opt-in");
+    }
     let live = register(&rt, chat, Some(on_events));
     // At the profile cap, the oldest idle chat of the same account makes room, inside this
     // click, and the launch runs once more (automatic eviction).
@@ -258,12 +265,9 @@ pub async fn session_start(
         if let Ok(db) = rt.db() {
             let _ = crate::attachments::delete_chat(&rt.adapter.config().paths, db, &profile_id, &id);
         }
+        forget_start(&rt, &id);
         tracing::info!(error = %e, "chat start refused");
         return Err(launch_refusal(&rt, &profile_id, CommandError::from_core(e)));
-    }
-    save_options(&rt, &id, &options);
-    if bypass && let Err(e) = super::bypass::save_bypass(&rt, &id, true) {
-        tracing::warn!(error = %e.message, "cannot keep the new chat's bypass opt-in");
     }
     // The project remembers the account its last chat started under.
     crate::accounts::remember_project(&rt, &project_id, &profile_id);
@@ -272,6 +276,12 @@ pub async fn session_start(
     }
     let setup = crate::worktree_setup::setup_due(&rt.store, &project_id, in_worktree.as_ref());
     Ok(SessionStarted { session_id: id, setup })
+}
+
+/// A refused start's stored options and opt-in go with its chat.
+fn forget_start(rt: &Runtime, id: &SessionId) {
+    let _ = rt.store.setting_delete(&super::options::options_key(id));
+    let _ = super::bypass::forget_bypass(rt, id);
 }
 
 /// A new chat's Bypass: only with the opt-in its own dialog gave (`bypass`), and never for a
