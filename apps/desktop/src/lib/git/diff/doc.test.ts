@@ -121,6 +121,21 @@ describe('reading a diff (2.4)', () => {
     expect(late.diff).toBeNull();
   });
 
+  it('waits with nothing to show only while it is read, and LoadingState waits its own moment', async () => {
+    let answer: (diff: OpResult<FileDiff>) => void = () => {};
+    const { doc } = setup({ gitDiff: () => new Promise((done) => (answer = done)) });
+    const reading = doc.read();
+    expect(doc.waiting).toBe(true);
+    answer(ok(text(TWO, 'r1')));
+    await reading;
+    expect(doc.waiting).toBe(false);
+    // Read again with the diff on screen: nothing to wait for.
+    const again = doc.read();
+    expect(doc.waiting).toBe(false);
+    answer(ok(text(TWO, 'r2')));
+    await again;
+  });
+
   it('says what failed and keeps what it showed', async () => {
     let fail = false;
     const { doc } = setup({
