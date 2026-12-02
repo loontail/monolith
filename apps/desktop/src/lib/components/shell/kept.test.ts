@@ -38,9 +38,26 @@ describe('kept views', () => {
     // Never shown: nothing to keep.
     expect(at(chat)).toEqual(['chat']);
     expect(at(a)).toEqual(['chat', 'file:a']);
-    expect(at(git)).toEqual(['chat', 'git:p1', 'file:a']);
-    expect(at(inbox)).toEqual(['chat', 'git:p1', 'file:a', 'inbox']);
-    expect(at(a)).toEqual(['chat', 'git:p1', 'file:a']);
+    expect(at(git)).toEqual(['chat', 'file:a', 'git:p1']);
+    expect(at(inbox)).toEqual(['chat', 'file:a', 'git:p1', 'inbox']);
+    expect(at(a)).toEqual(['chat', 'file:a', 'git:p1']);
+  });
+
+  it('keep their place among the others: a view moved in the page would lose its scroll', () => {
+    const kept = new KeptViews();
+    const own = [chat, git, a];
+    const other = { ...chat, projectId: 'p2', chatId: 'c2' };
+    const all = [git, a];
+    const at = (active: TabRef, tabs: readonly TabRef[]) => {
+      kept.shown(active);
+      return ids(kept.mounted({ active, tabs, all, keptChat: null }));
+    };
+    at(git, own);
+    expect(at(a, own)).toEqual(['chat', 'git:p1', 'file:a']);
+    // Another project's set, whose recency puts the file first: nothing moves.
+    expect(at(other, [other])).toEqual(['chat', 'git:p1', 'file:a']);
+    // The strip's order changed: nothing moves either.
+    expect(at(git, [chat, a, git])).toEqual(['chat', 'git:p1', 'file:a']);
   });
 
   it('keep the views of another project’s set across a switch, and forget a closed tab', () => {
