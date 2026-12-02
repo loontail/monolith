@@ -4,8 +4,8 @@
   import { mergeProps } from 'bits-ui';
   import { cn } from '$lib/utils';
   import Button from './Button.svelte';
+  import CutText from './CutText.svelte';
   import * as Menu from './menu/menu';
-  import { fullText } from './text';
   import type { Choice, SelectProps } from './types';
 
   let {
@@ -87,16 +87,15 @@
         )}
         style={typeof width === 'number' ? `width: ${width}px` : undefined}
       >
-        <span
+        <CutText
+          text={current?.label ?? placeholder ?? ''}
+          tip
           class={cn(
-            'min-w-0 truncate leading-normal',
-            width !== undefined && 'flex-1 text-left',
+            'leading-normal',
+            width !== undefined && 'flex-1',
             tone === 'attention' ? 'text-attention' : !current && 'text-faint',
           )}
-          use:fullText
-        >
-          {current?.label ?? placeholder}
-        </span>
+        />
       </Button>
     {/snippet}
   </Menu.Trigger>

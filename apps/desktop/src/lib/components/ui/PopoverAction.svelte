@@ -4,8 +4,8 @@
   // Forced colours keep the ring.
   import { cn } from '$lib/utils';
   import { menuRow } from './menu/look';
+  import CutText from './CutText.svelte';
   import Pressable from './Pressable.svelte';
-  import { fullText } from './text';
   import type { PopoverActionProps } from './types';
 
   let { label, icon: Icon, ...rest }: PopoverActionProps = $props();
@@ -13,5 +13,5 @@
 
 <Pressable {...rest} class={cn(menuRow(), 'min-w-0 over:bg-hover keys:focus-visible:bg-hover')}>
   {#if Icon}<Icon size={16} class="shrink-0 text-muted" />{/if}
-  <span class="min-w-0 truncate" use:fullText>{label}</span>
+  <CutText text={label} tip />
 </Pressable>

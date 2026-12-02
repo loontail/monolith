@@ -4,6 +4,7 @@
   // where several are picked has a box at its start, as `Checkbox` draws it.
   import { visibleText } from '$lib/cards/visibleText';
   import { cn } from '$lib/utils';
+  import CutText from './CutText.svelte';
   import { Check, ChevronRight, FileTypeIcon } from './icons';
   import { matched } from './match';
   import { menuLines, menuSecond, ROW_GAP, rowBox } from './menu/look';
@@ -95,19 +96,23 @@
         What comes after the label gives way first, all of it: it has no width of its own but the
         room the label leaves, so the label is cut only once that is none.
       -->
-      <span class={cn('min-w-0 truncate', mono && 'font-mono text-code')} use:fullText>
-        {#each parts as part, i (i)}{#if part.hit}<span class="font-semibold">
-              {visibleText(part.text)}
-            </span>{:else}{visibleText(part.text)}{/if}{/each}
-      </span>
+      {#if parts.some((part) => part.hit)}
+        <span class={cn('min-w-0 truncate', mono && 'font-mono text-code')} use:fullText>
+          {#each parts as part, i (i)}{#if part.hit}<span class="font-semibold">
+                {visibleText(part.text)}
+              </span>{:else}{visibleText(part.text)}{/if}{/each}
+        </span>
+      {:else}
+        <CutText text={visibleText(label)} tip class={mono ? 'font-mono text-code' : undefined} />
+      {/if}
       {#if hint || detail || path}<span class="flex min-w-0 flex-1 gap-1 overflow-hidden">
-          {#if hint}<span class="min-w-0 truncate text-faint" use:fullText>{visibleText(hint)}</span>{/if}
-          {#if detail}<span class="min-w-0 truncate text-muted" use:fullText>{visibleText(detail)}</span>{/if}
-          {#if path}<span class="min-w-0 truncate text-faint" use:fullText>{visibleText(path)}</span>{/if}
+          {#if hint}<CutText text={visibleText(hint)} tip class="text-faint" />{/if}
+          {#if detail}<CutText text={visibleText(detail)} tip class="text-muted" />{/if}
+          {#if path}<CutText text={visibleText(path)} tip at="start" class="text-faint" />{/if}
         </span>{/if}
     </span>
     {#if typeof sub === 'string'}
-      <span class={cn('truncate text-muted', menuSecond)} use:fullText>{visibleText(sub)}</span>
+      <CutText text={visibleText(sub)} tip class={cn('text-muted', menuSecond)} />
     {:else if sub}
       <span class={cn('truncate text-muted', menuSecond)} use:fullText>{@render sub()}</span>
     {/if}

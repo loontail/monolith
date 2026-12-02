@@ -2,6 +2,7 @@
   // A value that goes up and down while the menu stays open (the browser's zoom). On the row, Left
   // and Right step, and Enter puts the value back where that is offered.
   import { DropdownMenu } from 'bits-ui';
+  import CutText from '../CutText.svelte';
   import { Minus, Plus } from '../icons';
   import IconButton from '../IconButton.svelte';
   import Pressable from '../Pressable.svelte';
@@ -55,7 +56,7 @@
       ]}
       aria-label="{label} {value}"
     >
-      <span class="min-w-0 flex-1 truncate">{label}</span>
+      <CutText text={label} class="flex-1" />
       {@render step(less, Minus, onless)}
       {#if reset}
         <Pressable

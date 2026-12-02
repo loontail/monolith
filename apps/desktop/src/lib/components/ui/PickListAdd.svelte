@@ -6,10 +6,10 @@
   // the line and the ground that hides the rows are the option's, the light is its inner box's. The
   // space over the line is its own too, so the rows that scroll under it never show there.
   import { cn } from '$lib/utils';
+  import CutText from './CutText.svelte';
   import { Plus } from './icons';
   import { pickOf } from './pick.svelte';
   import { rowBox } from './menu/look';
-  import { fullText } from './text';
   import { tipProps } from './tip';
   import type { PickAddProps } from './types';
 
@@ -65,6 +65,6 @@
     )}
   >
     <Icon size={16} class="shrink-0" />
-    <span class="truncate" use:fullText>{label}</span>
+    <CutText text={label} tip />
   </span>
 </div>

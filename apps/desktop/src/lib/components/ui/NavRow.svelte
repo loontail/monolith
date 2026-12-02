@@ -19,11 +19,11 @@
   // A place to go to: the rows of the side bar and of the settings menu.
   import { cn } from '$lib/utils';
   import CountBadge from './CountBadge.svelte';
+  import CutText from './CutText.svelte';
   import Keys from './Keys.svelte';
   import { ariaKeys } from './press';
   import Pressable from './Pressable.svelte';
   import StateMark from './StateMark.svelte';
-  import { fullText } from './text';
   import type { NavRowProps } from './types';
 
   let {
@@ -58,7 +58,7 @@
   {:else if Icon}
     <Icon size={iconSize} class="shrink-0 text-muted" />
   {/if}
-  <span class="min-w-0 flex-1 truncate" use:fullText>{label}</span>
+  <CutText text={label} tip class="flex-1" />
   {@render trailing?.()}
   {#if keys}<Keys keys={keys.split(' ')} size="sm" tone="muted" aria-hidden="true" />{/if}
   {#if count}<CountBadge value={count} label={String(count)} />{/if}
