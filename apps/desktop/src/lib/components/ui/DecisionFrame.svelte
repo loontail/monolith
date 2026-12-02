@@ -12,7 +12,7 @@
   // A question only the user answers: what it is, where, its whole content, and the buttons. Esc in
   // it never reaches the chat (`data-own-esc`); its other keys are the chat's.
   import { cn } from '$lib/utils';
-  import { fullText } from './text';
+  import CutText from './CutText.svelte';
   import type { DecisionFrameProps } from './types';
 
   let {
@@ -37,7 +37,7 @@
   <div class="flex shrink-0 items-baseline gap-2">
     <h2 {id} class="min-w-0 flex-1 font-semibold wrap-anywhere">{title}</h2>
     {@render before?.()}
-    {#if context}<span class="max-w-[50%] shrink-0 truncate text-muted" use:fullText>{context}</span>{/if}
+    {#if context}<CutText text={context} tip class="max-w-[50%] shrink-0 text-muted" />{/if}
     {@render after?.()}
   </div>
   {#if sub}<div class="-mt-2.5 grid shrink-0 gap-0.5 text-label wrap-anywhere">{@render sub()}</div>{/if}

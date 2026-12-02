@@ -1,12 +1,13 @@
 // The words of a card's row (ItemRow) and of a row that hangs off it (KidRow) are cut with their
 // ellipsis right after what fits, never after a space, whole in their tooltip while they are; a row
-// that says why it is off keeps that as its only tooltip. A plate under the composer cuts its
-// details the same way.
+// that says why it is off keeps that as its only tooltip. A name and its value, and a plate under
+// the composer's details, are cut the same way.
 
 import { createRawSnippet, type Component } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import { $ as one, all, cleanup, measureCuts, settle, show } from './dom';
 import ItemRow from './ItemRow.svelte';
+import KeyValueRow from './KeyValueRow.svelte';
 import KidRow from './KidRow.svelte';
 import Plate from './Plate.svelte';
 import type { ItemRowProps, KidRowProps } from './types';
@@ -95,5 +96,20 @@ describe('a plate under the composer', () => {
     await settle();
     expect([seen(cutText(0)), seen(cutText(1))]).toEqual(['Extra…', 'Ultrac…']);
     expect(plate.cut).toBe(true);
+  });
+});
+
+describe('a name and its value', () => {
+  it('cut each flush, whole in its tooltip', async () => {
+    measureCuts(() => 154);
+    show(KeyValueRow as unknown as Component<Record<string, unknown>>, {
+      name: 'Folder',
+      value: 'C:/src/atlas/.claude/worktrees/review-hooks',
+      mono: true,
+    });
+    await settle();
+    expect([seen(cutText(0)), cutText(0).dataset.tip]).toEqual(['Folder', undefined]);
+    expect(seen(cutText(1))).toBe('C:/src/atlas/.claude…');
+    expect(cutText(1).dataset.tip).toBe('C:/src/atlas/.claude/worktrees/review-hooks');
   });
 });
