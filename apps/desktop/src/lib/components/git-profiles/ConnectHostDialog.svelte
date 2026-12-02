@@ -1,7 +1,9 @@
 <script lang="ts">
   // "Connect an integration" and "Sign in to {name}": the integration by its logo, its address and
   // how it signs in, each label over its field; then where the sign-in is, step by step, as the core
-  // says.
+  // says. Where Monolith's own browser sign-in is offered (github.com, gitlab.com, bitbucket.org) it
+  // is one large button, "Sign in with GitHub", which waits for the browser in its place; the address
+  // and the other ways wait behind "Other ways to sign in".
   // Over Settings and over the window alike (an entry of the shell's dialogs). Esc and Cancel end a
   // running sign-in first. A typed token is handed over once.
   import {
@@ -20,6 +22,7 @@
     type Choice,
   } from '$lib/components/ui';
   import { gitProfiles } from '$lib/git-profiles';
+  import { RUNNING_STEPS } from '$lib/git-profiles/signin.svelte';
   import type { SignInMethod, SshKeyView } from '$lib/git-profiles/contract';
   import {
     ADDRESS,
@@ -53,6 +56,12 @@
   let running = $derived(flow.running);
   let method = $derived<SignInMethod | null>(flow.chosenMethod);
   let address = $derived(flow.readAddress ?? flow.address.trim());
+  /** One button: the browser sign-in, while nothing else asks the user. */
+  let simple = $derived(
+    flow.simple && (step.kind === 'form' || RUNNING_STEPS.includes(step.kind)) && step.kind !== 'window',
+  );
+  /** The host in "Sign in with GitHub". */
+  let hostName = $derived(flow.fixedName ?? t(KIND_NAME[flow.kind]));
 
   const LOGOS = { github, gitlab, bitbucket } as const;
   let tiles = $derived(
@@ -97,13 +106,15 @@
     }[flow.primary],
   );
   let waiting = $derived(
-    step.kind === 'browser'
-      ? t('gitProfiles.connect.browser')
-      : step.kind === 'window'
-        ? t('gitProfiles.connect.window')
-        : step.kind === 'checking' || step.kind === 'starting'
-          ? t('gitProfiles.connect.checking')
-          : null,
+    step.kind === 'browser' && simple
+      ? t('gitProfiles.connect.finishInBrowser')
+      : step.kind === 'browser'
+        ? t('gitProfiles.connect.browser')
+        : step.kind === 'window'
+          ? t('gitProfiles.connect.window')
+          : step.kind === 'checking' || step.kind === 'starting'
+            ? t('gitProfiles.connect.checking')
+            : null,
   );
   let changedKey = $derived(flow.failure?.code === 'hostKeyChanged');
   /** What the primary waits for, where the fields say it nowhere else; null while its ways are read. */
@@ -196,6 +207,29 @@
       <p class="text-muted" data-sign-in-other>
         {t('gitProfiles.connect.otherAccount', { actual: step.actual, expected: step.expected })}
       </p>
+    {:else if simple}
+      <!-- The one action: the host's page opens in the system browser, and the dialog waits here. -->
+      <div class="grid gap-2.5 pt-0.5" data-sign-in-simple>
+        {#if running}
+          <span
+            class="flex h-10 items-center justify-center gap-2 text-muted"
+            role="status"
+            data-sign-in-waiting={step.kind}
+          >
+            <Spinner />{waiting}
+          </span>
+        {:else}
+          <Button variant="primary" size="lg" full type="submit" {form} data-sign-in-browser>
+            {#snippet leading()}<HostLogo kind={flow.kind} plain />{/snippet}
+            {t('gitProfiles.connect.signInWith', { name: hostName })}
+          </Button>
+          <span class="justify-self-center">
+            <Button variant="link" size="sm" onclick={() => flow.showOthers()} data-sign-in-others>
+              {t('gitProfiles.connect.otherWays')}
+            </Button>
+          </span>
+        {/if}
+      </div>
     {:else}
       <Field label={t('gitProfiles.connect.address')} error={addressProblem ?? optionsFailed}>
         {#snippet children({ id, describedby, invalid })}
@@ -324,7 +358,7 @@
   </form>
 
   {#snippet aside()}
-    {#if waiting}
+    {#if waiting && !simple}
       <span class="flex items-center gap-2 text-label text-muted" role="status" data-sign-in-waiting>
         <Spinner />{waiting}
       </span>
@@ -337,7 +371,7 @@
       <Button variant="primary" onclick={() => links.request(step.url)}>
         {t('gitProfiles.connect.openPage')}
       </Button>
-    {:else if !changedKey}
+    {:else if !changedKey && !simple}
       <Button
         type="submit"
         {form}

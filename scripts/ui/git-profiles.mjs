@@ -681,6 +681,90 @@ export const scenes = {
       () => !document.querySelector("[data-connect-host]") || "still open",
     );
   }),
+  // ---- Monolith's own browser sign-in (a build with its OAuth apps) ----
+  // The cloud host is one button; the address and the other ways wait behind a link.
+  "shost-oauth": mock(`${SETTINGS},git-oauth`, async (p) => {
+    await ready(p);
+    await profile(p, "Open source");
+    await connect(p, "GitLab");
+    await expectThat(p, "one button signs in, nothing to fill in", () => {
+      const button = document.querySelector("[data-sign-in-browser]");
+      return (
+        (button?.textContent?.includes("Sign in with GitLab") &&
+          !document.querySelector("[data-host-address]") &&
+          !document.querySelector("[data-connect-primary]")) ||
+        "the form"
+      );
+    });
+  }),
+  "shost-oauth-waiting": mock(`${SETTINGS},git-oauth,git-host-browser`, async (p) => {
+    await ready(p);
+    await profile(p, "Open source");
+    await connect(p, "Bitbucket");
+    await p.locator("[data-sign-in-browser]").click();
+    await pause(p, 700);
+    await expectThat(p, "it waits for the browser in the button's place", () => {
+      const waiting = document.querySelector('[data-sign-in-waiting="browser"]');
+      return waiting?.textContent?.includes("Finish in your browser…") || "no";
+    });
+  }),
+  "shost-oauth-others": mock(`${SETTINGS},git-oauth`, async (p) => {
+    await ready(p);
+    await profile(p, "Open source");
+    await connect(p, "GitLab");
+    await p.locator("[data-sign-in-others]").click();
+    await pause(p, 300);
+    await expectThat(p, "the address and the other ways", () =>
+      (document.querySelector("[data-host-address]") !== null &&
+        document.querySelector("[data-sign-in-method]")?.textContent?.includes("Credential Manager")) ||
+      "missing",
+    );
+    await p.getByRole("button", { name: /^Sign in with/u }).click();
+    await pause(p, 300);
+    await expectThat(p, "the browser's way is not among them", () =>
+      ![...document.querySelectorAll('[role="menuitemradio"]')].some((m) => m.textContent?.includes("Browser")) ||
+      "Browser is listed",
+    );
+    await press(p, "Escape");
+  }),
+  "shost-oauth-code": mock(`${SETTINGS},git-oauth,git-host-code`, async (p) => {
+    await ready(p);
+    await profile(p, "Open source");
+    await connect(p, "GitLab");
+    await p.locator("[data-sign-in-browser]").click();
+    await pause(p, 600);
+  }),
+  "shost-oauth-failed": mock(`${SETTINGS},git-oauth,git-host-failed`, async (p) => {
+    await ready(p);
+    await profile(p, "Open source");
+    await connect(p, "Bitbucket");
+    await p.locator("[data-sign-in-browser]").click();
+    await pause(p, 700);
+  }),
+  // A host of another way signs in in the browser from its row.
+  "shost-oauth-switch": mock(`${SETTINGS},git-oauth`, async (p) => {
+    await ready(p);
+    await openHost(p, "github.com");
+    await page(p).getByRole("button", { name: /^Sign in with/u }).click();
+    await p.getByRole("menuitemradio", { name: "Browser" }).click();
+    await pause(p, 400);
+    await expectThat(p, "Sign in to GitHub is one button", () =>
+      (document.querySelector("[data-connect-host]")?.textContent?.includes("Sign in to GitHub") &&
+        document.querySelector("[data-sign-in-browser]")?.textContent?.includes("Sign in with GitHub")) ||
+      "the form",
+    );
+  }),
+  // Without Monolith's apps (today's build) nothing changes: the form, and no broken button.
+  "shost-oauth-none": mock(SETTINGS, async (p) => {
+    await ready(p);
+    await profile(p, "Open source");
+    await connect(p, "GitLab");
+    await expectThat(p, "the form, without the browser's button", () =>
+      (!document.querySelector("[data-sign-in-browser]") && document.querySelector("[data-host-address]") !== null) ||
+      "the button",
+    );
+  }),
+
   // ---- The profile of a commit: the states of 2.3 and 2.4 ----
   // The panel's card is wider than the tab's: the menu's right edge stays on the card's (2.3).
   "gitm-panel-menu": mock(PANEL, async (p) => {

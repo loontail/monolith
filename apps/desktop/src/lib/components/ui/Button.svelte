@@ -9,6 +9,8 @@
     base: 'inline-flex shrink-0 items-center justify-center rounded-md border border-transparent whitespace-nowrap select-none transition-colors [&>.truncate]:leading-normal',
     variants: {
       size: {
+        /** The one action a dialog is about, across its width ("Sign in with GitHub"). */
+        lg: 'h-10 gap-2 px-4 text-base leading-none font-medium',
         md: 'h-8 gap-[7px] px-[11px] text-base leading-none font-medium',
         sm: 'h-[26px] gap-[7px] px-2 text-label leading-none font-medium',
         strip: 'h-[30px] gap-[7px] px-2 text-label leading-none font-medium',
@@ -58,7 +60,7 @@
     defaultVariants: { steady: false },
   });
 
-  const ICON = { md: 16, sm: 14, strip: 14, chip: 16 } as const;
+  const ICON = { lg: 16, md: 16, sm: 14, strip: 14, chip: 16 } as const;
 </script>
 
 <script lang="ts">

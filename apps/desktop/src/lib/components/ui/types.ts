@@ -82,7 +82,8 @@ export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
     | 'ghostDanger'
     | 'crumb'
     | 'link';
-  size?: 'md' | 'sm' | 'strip' | 'chip';
+  /** `lg`: the one action a dialog is about, across its width. */
+  size?: 'lg' | 'md' | 'sm' | 'strip' | 'chip';
   /**
    * Before the label. A running button has its spinner there; without an icon or a mark it stands in
    * the chevron's place, or over the words. The width stays.
@@ -603,6 +604,8 @@ export interface HostLogoProps extends Root {
   size?: 10 | 12 | 14 | 16 | 18;
   /** On a 26 px square of the selected ground: a row's or a choice's leading mark. */
   tile?: boolean;
+  /** In the colour of the words beside it, not the host's: on a filled button. */
+  plain?: boolean;
   /** Its name where no words beside it say it; else it is not read out. */
   label?: string;
 }

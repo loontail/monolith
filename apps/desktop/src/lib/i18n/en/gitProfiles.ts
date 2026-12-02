@@ -201,5 +201,6 @@ export const gitProfiles = area(['gitProfiles.'], {
   'gitProfiles.error.callbackPortTaken': 'Another program uses the port the browser comes back to',
   'gitProfiles.error.noKeychain': 'Credential Manager could not keep the sign-in',
   'gitProfiles.error.browserFailed': 'The browser could not be opened',
-  'gitProfiles.error.browserTaken': 'Another profile signs in to {address} in the browser, and Git keeps one such sign-in per host here',
+  'gitProfiles.error.browserTaken':
+    'Another profile signs in to {address} in the browser, and Git keeps one such sign-in per host here',
 });

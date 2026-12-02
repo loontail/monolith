@@ -1,7 +1,12 @@
 // The Connect dialog's state: which host, how it signs
 // in, and where a running sign-in is. One flow at a time; its events come from the core, the
 // user's answers go back to it. A token typed here is handed over once and forgotten.
+//
+// Where Monolith's own browser sign-in is offered (github.com, gitlab.com and bitbucket.org with
+// its app in this build) the dialog is one button, "Sign in with GitHub"; the address and the
+// other ways to sign in wait behind "Other ways to sign in".
 
+import { SvelteMap } from 'svelte/reactivity';
 import type {
   AgainRequest,
   CommandError,
@@ -78,6 +83,8 @@ export class HostFlow {
   device = $state(false);
   /** The last sign-in waited for the browser. */
   sawBrowser = $state(false);
+  /** "Other ways to sign in" is open: the address and the ways besides the browser sign-in. */
+  others = $state(false);
   options = $state.raw<HostOptions | null>(null);
   /** Why the ways to sign in could not be read (a banned host, an address the core refuses). */
   optionsFailed = $state.raw<CommandError | null>(null);
@@ -98,6 +105,8 @@ export class HostFlow {
   #asked = 0;
   /** The sign-in starts as soon as the ways to sign in are read ("Connect" of an unknown host key). */
   #startOnRead = false;
+  /** What each host offered this session, by profile, kind and address: shown at once next time. */
+  readonly #known = new SvelteMap<string, HostOptions>();
   #typing: ReturnType<typeof setTimeout> | undefined;
   readonly #port: () => HostsPort;
   readonly #ondone: (host: GitHostView) => void;
@@ -135,13 +144,26 @@ export class HostFlow {
     return this.againHost?.name ?? this.hostName;
   }
 
-  /** The methods to choose from: with one there is no row. */
+  /** The methods to choose from: with one there is no row. Behind "Other ways", the browser's is not one. */
   get methods(): readonly SignInMethod[] {
-    return this.options?.methods ?? [];
+    const all = this.options?.methods ?? [];
+    return this.others ? all.filter((m) => m !== 'browser') : all;
+  }
+
+  /** Monolith's own browser sign-in is offered for this host. */
+  get offersBrowser(): boolean {
+    return this.options?.methods.includes('browser') ?? false;
+  }
+
+  /** The dialog is the one button "Sign in with GitHub": the browser sign-in, nothing to fill in. */
+  get simple(): boolean {
+    return this.offersBrowser && !this.others && (this.method === null || this.method === 'browser');
   }
 
   /** How it signs in: the one chosen, else the default of this computer. */
   get chosenMethod(): SignInMethod | null {
+    if (this.simple) return 'browser';
+    if (this.others) return this.method ?? this.methods[0] ?? null;
     return this.method ?? this.options?.defaultMethod ?? this.methods[0] ?? null;
   }
 
@@ -241,6 +263,16 @@ export class HostFlow {
     this.sshKeyId = null;
     this.device = false;
     this.sawBrowser = false;
+    this.others = false;
+    this.failure = null;
+  }
+
+  /** "Other ways to sign in": the address, and the ways besides the browser sign-in. */
+  showOthers(): void {
+    if (this.running) return;
+    this.others = true;
+    if (this.method === 'browser') this.method = null;
+    this.device = false;
     this.failure = null;
   }
 
@@ -254,11 +286,15 @@ export class HostFlow {
       this.#startOnRead = false;
       return;
     }
+    const key = `${this.profileId} ${this.kind} ${address}`;
+    const known = this.#known.get(key);
+    if (known) this.options = known;
     const read = await port.options(this.profileId, this.kind, address);
     if (asked !== this.#asked || !this.open) return;
     const start = this.#startOnRead;
     this.#startOnRead = false;
     if (read.status === 'ok') {
+      this.#known.set(key, read.data);
       this.options = read.data;
       this.optionsFailed = null;
       if (this.method !== null && !read.data.methods.includes(this.method)) this.method = null;

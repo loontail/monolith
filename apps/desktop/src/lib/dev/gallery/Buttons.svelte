@@ -43,7 +43,7 @@
     'ghostDanger',
     'link',
   ];
-  const SIZES: readonly NonNullable<ButtonProps['size']>[] = ['md', 'sm', 'strip', 'chip'];
+  const SIZES: readonly NonNullable<ButtonProps['size']>[] = ['lg', 'md', 'sm', 'strip', 'chip'];
   const ICON_SIZES: readonly NonNullable<IconButtonProps['size']>[] = ['xs', 'sm', 'md', 'lg'];
   const PRESSED = 'hover active';
 

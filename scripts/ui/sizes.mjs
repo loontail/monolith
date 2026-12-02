@@ -11,6 +11,7 @@
 
 /** The primitives (apps/desktop/src/lib/components/ui), as the gallery shows them (`?gallery`). */
 export const PRIMITIVE_SIZES = {
+  'button-lg': { h: 40, radius: 8 },
   'button-md': { h: 32, radius: 8 },
   'button-sm': { h: 26, radius: 8 },
   'button-strip': { h: 30, radius: 8 },

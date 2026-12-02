@@ -101,6 +101,52 @@ describe('HostFlow', () => {
     expect(flow.primary).toBe('signIn');
   });
 
+  it('is one button where the browser sign-in is offered, the other ways behind a link', async () => {
+    const { flow, port } = setup();
+    vi.mocked(port.options).mockImplementation((_p, _k, address) =>
+      ok({
+        address,
+        methods: ['browser', 'credentialManager', 'token'],
+        defaultMethod: 'browser',
+        accounts: [],
+        tokenUrl: 'https://x',
+        keysUrl: null,
+      }),
+    );
+    flow.connect(profile());
+    await settle();
+    expect([flow.offersBrowser, flow.simple, flow.chosenMethod]).toEqual([true, true, 'browser']);
+    expect(flow.ready).toBe(true);
+    await flow.submit();
+    expect(port.connect).toHaveBeenCalledWith(
+      'p1',
+      expect.objectContaining({ method: 'browser', token: null, address: 'github.com' }),
+      expect.any(Function),
+    );
+    await flow.cancel();
+    // Other ways: the address and every way but the browser's, the first of them chosen.
+    flow.connect(profile());
+    await settle();
+    flow.showOthers();
+    expect(flow.simple).toBe(false);
+    expect(flow.methods).toEqual(['credentialManager', 'token']);
+    expect(flow.chosenMethod).toBe('credentialManager');
+    flow.use('token');
+    expect(flow.chosenMethod).toBe('token');
+    // Another tile starts over at the button.
+    flow.choose('gitlab');
+    expect(flow.others).toBe(false);
+    await settle();
+    expect(flow.simple).toBe(true);
+  });
+
+  it('is the form where the browser sign-in is not offered (a server, a build without the apps)', async () => {
+    const { flow } = setup();
+    flow.connect(profile());
+    await settle();
+    expect([flow.offersBrowser, flow.simple, flow.chosenMethod]).toEqual([false, false, 'credentialManager']);
+  });
+
   it('takes a repository’s host as it is given, and its kind from a known address', () => {
     const { flow } = setup();
     flow.connect(profile(), { address: 'gitlab.com', repo: 'r1' });

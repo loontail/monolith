@@ -228,15 +228,30 @@ const OTHER_KEYS: readonly OtherKey[] = [
 /** The hosts whose SSH keys the core pins (monolith-git `ssh.rs`). */
 const PUBLISHING = ['github.com', 'gitlab.com', 'bitbucket.org'];
 
-/** What a kind signs in with on this pretend computer. */
-function methodsOf(kind: HostKind, address: string): SignInMethod[] {
+/** The addresses Monolith's own browser sign-in reaches (`monolith_hosts::oauth`). */
+const CLOUD: Readonly<Record<HostKind, string>> = {
+  github: 'github.com',
+  gitlab: 'gitlab.com',
+  bitbucket: 'bitbucket.org',
+};
+
+/**
+ * What a kind signs in with on this pretend computer. `oauth`: the build has Monolith's apps
+ * (flag `git-oauth`), so the cloud hosts offer the browser sign-in first.
+ */
+function methodsOf(kind: HostKind, address: string, oauth: boolean): SignInMethod[] {
+  const browser: SignInMethod[] = oauth && address === CLOUD[kind] ? ['browser'] : [];
   switch (kind) {
     case 'github':
-      return ['credentialManager', 'githubCli', 'sshKey', 'token'];
+      return [...browser, 'credentialManager', 'githubCli', 'sshKey', 'token'];
     case 'gitlab':
-      return address === 'gitlab.com' ? ['credentialManager', 'sshKey', 'token'] : ['token', 'sshKey'];
+      return address === 'gitlab.com'
+        ? [...browser, 'credentialManager', 'sshKey', 'token']
+        : ['token', 'sshKey'];
     case 'bitbucket':
-      return address === 'bitbucket.org' ? ['credentialManager', 'sshKey', 'token'] : ['token', 'sshKey'];
+      return address === 'bitbucket.org'
+        ? [...browser, 'credentialManager', 'sshKey', 'token']
+        : ['token', 'sshKey'];
   }
 }
 
@@ -627,7 +642,7 @@ class MockProfiles {
         if (!('kept' in read)) return refused(read.problem);
         const address = read.kept;
         const accounts = kind === 'github' && profile.machine ? ['sam-reed', 'sam-reed-old'] : [];
-        const methods = methodsOf(kind, address);
+        const methods = methodsOf(kind, address, this.#flags.has('git-oauth'));
         const options: HostOptions = {
           address,
           methods,
@@ -854,6 +869,8 @@ export const gitProfilesMocks: MockArea = {
     'git-project-unreadable': 'git cannot read the second repository of the project',
     'git-sign-failed': 'signing with the chosen key fails',
     'git-keys-none': 'this computer has no SSH or GPG key until one is made',
+    'git-oauth':
+      'the build has Monolith’s OAuth apps: github.com, gitlab.com and bitbucket.org sign in in the browser',
     'git-host-browser': 'a sign-in waits for the browser',
     'git-host-window': 'a sign-in waits for a window of Git Credential Manager',
     'git-host-code': 'a sign-in shows a code',
