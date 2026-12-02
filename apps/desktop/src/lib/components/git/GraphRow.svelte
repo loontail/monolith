@@ -186,23 +186,36 @@
 </div>
 
 <style>
-  /* Its ground: the surface, Find's band, chosen a step off either; under the pointer a veil. */
+  /* Its ground: the surface, Find's band, chosen a step off either; under the pointer a veil. At
+     its left edge the band's edge, or a chosen row's bar of its line's colour. */
   .row {
     --row-ground: var(--surface);
     --row-veil: transparent;
+    position: relative;
   }
   .band {
     --row-ground: var(--find-band);
     background-color: var(--row-ground);
-    box-shadow: inset 2px 0 0 var(--info-fill);
   }
   .picked {
     --row-ground: var(--graph-selected);
     background-color: var(--row-ground);
-    box-shadow: inset 3px 0 0 var(--row-lane);
   }
   .band.picked {
     --row-ground: var(--find-band-selected);
+  }
+  .row:is(.band, .picked)::before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    width: 2px;
+    background-color: var(--info-fill);
+    pointer-events: none;
+  }
+  .row.picked::before {
+    width: 3px;
+    background-color: var(--row-lane);
   }
   .row:not(.picked):hover {
     --row-veil: var(--hover);
@@ -225,6 +238,14 @@
     .hit {
       background: Mark;
       color: MarkText;
+    }
+    /* The band's edge and the bar are what is left of them: the system's colours. */
+    .row:is(.band, .picked)::before {
+      forced-color-adjust: none;
+      background-color: CanvasText;
+    }
+    .row.picked::before {
+      background-color: Highlight;
     }
   }
 </style>

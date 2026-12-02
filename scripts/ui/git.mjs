@@ -1302,7 +1302,7 @@ export const scenes = {
     const bars = await page
       .locator('[data-git-rows] [data-git-row][aria-selected="true"]')
       .evaluateAll((rows) =>
-        rows.map((r) => getComputedStyle(r).boxShadow.includes('inset') && r.style.getPropertyValue('--row-lane')),
+        rows.map((r) => getComputedStyle(r, '::before').width === '3px' && r.style.getPropertyValue('--row-lane')),
       );
     same('two chosen, each with its line’s bar', bars.length === 2 && bars.every((lane) => /^var\(--lane-\d\)$/u.test(lane)), true);
     await shot('git-chosen-1-pills');
