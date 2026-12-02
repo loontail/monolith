@@ -63,6 +63,7 @@ export interface Tokens {
   readonly 'syn-comment': string;
   readonly 'editor-selection': string;
   readonly 'blame-heat': string;
+  readonly 'find-band': string;
 }
 
 export const TOKENS: Readonly<Record<Theme, Tokens>> = {
@@ -122,6 +123,7 @@ export const TOKENS: Readonly<Record<Theme, Tokens>> = {
     'syn-comment': '#aab2bb',
     'editor-selection': 'rgb(255 255 255 / 10%)',
     'blame-heat': '#5b9dff',
+    'find-band': '#2c3440',
   },
   light: {
     ground: '#f5f7f9',
@@ -179,6 +181,7 @@ export const TOKENS: Readonly<Record<Theme, Tokens>> = {
     'syn-comment': '#545a62',
     'editor-selection': 'rgb(0 0 0 / 11%)',
     'blame-heat': '#0c5fd1',
+    'find-band': '#d6e4f7',
   },
 };
 

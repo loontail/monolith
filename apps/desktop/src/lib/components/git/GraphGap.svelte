@@ -1,11 +1,12 @@
 <script lang="ts">
   // A run of commits Find's Only matches hides, as one row of the graph: how many, and the lines
-  // that pass them. It is no commit and cannot be selected; a click shows the run again, faint
-  // (Show, under the pointer).
+  // that pass them (fading out at an edge of their column they go on past). It is no commit and
+  // cannot be selected; a click shows the run again, off Find's band (Show, under the pointer).
   import { ChevronsUpDown } from '$lib/components/ui/icons';
   import type { CellRow } from '$lib/git/graph/layout';
-  import { laneColor, lanesWidth, ROW, rowStrokes } from '$lib/git/graph/paths';
+  import { laneColor, lanesWidth, pastEdges, ROW, rowStrokes } from '$lib/git/graph/paths';
   import { i18n } from '$lib/i18n/index.svelte';
+  import LaneEdges from './LaneEdges.svelte';
 
   interface Props {
     id: string;
@@ -17,9 +18,12 @@
     count: number;
     /** They show again. */
     onshow: () => void;
+    /** How far the lanes are scrolled in their column, and its width, px. */
+    shift?: number;
+    room?: number;
   }
 
-  let { id, cells, top, lanes, count, onshow }: Props = $props();
+  let { id, cells, top, lanes, count, onshow, shift = 0, room = Infinity }: Props = $props();
   const t = i18n.t;
 
   const DASH = 3;
@@ -54,6 +58,7 @@
         {/each}
       </svg>
     </span>
+    <LaneEdges {...pastEdges(shift, width, room)} />
   </span>
   <span class="flex min-w-0 flex-1 items-center gap-1.5 px-2" aria-hidden="true">
     <ChevronsUpDown size={12} class="shrink-0" />
@@ -78,6 +83,7 @@
     text-underline-offset: 3px;
   }
   .run:hover {
+    --row-veil: var(--hover);
     background: var(--hover);
   }
   .run:hover .show {

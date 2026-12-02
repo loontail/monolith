@@ -108,6 +108,9 @@
   --lane-3-soft: #4f393c;
   --lane-4-soft: #403d58;
   --lane-5-soft: #334737;
+  /* Under the graph's rows Find keeps: a soft blue over the graph's ground (--side), on which every
+     line keeps 3:1, the rows chosen and hovered too. */
+  --find-band: #2c3440;
 
   /* The grounds of ref pills under --on-ref: HEAD's branch, a local one, one of another worktree. */
   --ref-head: #1762b6;
@@ -216,6 +219,7 @@
   --lane-3-soft: #eddadc;
   --lane-4-soft: #e2def1;
   --lane-5-soft: #d7e6d6;
+  --find-band: #d6e4f7;
 
   --ref-head: #0961bb;
   --ref-local: #4d535b;
@@ -276,6 +280,11 @@
   --blame-heat-2: color-mix(in srgb, var(--blame-heat) 65%, var(--line));
   --blame-heat-3: color-mix(in srgb, var(--blame-heat) 45%, var(--line));
   --blame-heat-4: color-mix(in srgb, var(--blame-heat) 30%, var(--line));
+  /* A row chosen in the graph, on its ground (--side) or on Find's band: a share of the text's
+     colour over it, lighter than a list's selection, so the pills on it keep their contrast; the
+     bar of its line's colour at its left edge says it is chosen. */
+  --graph-selected: color-mix(in srgb, var(--fg) 5%, var(--side));
+  --find-band-selected: color-mix(in srgb, var(--fg) 5%, var(--find-band));
   --on-ref: #ffffff;
   /* The end of a branch's pill that says how it stands with its upstream: the pill's colour, darker. */
   --ref-tail: rgb(0 0 0 / 24%);

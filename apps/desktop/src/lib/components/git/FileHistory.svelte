@@ -198,6 +198,8 @@
               top={i * ROW}
               {lanes}
               active={i === active}
+              shift={graphX}
+              graphWidth={columns.width('graph')}
               onclick={() => pick(i)}
             />
           {/if}

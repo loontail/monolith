@@ -1,8 +1,11 @@
 <script lang="ts">
   // One row of the graph: the names at the commit, its lanes, its message (a merge's and a stash's
-  // muted) and when. Without `commit` it is the uncommitted changes, with the files in conflict counted. Its columns are as wide as the table's head says (`--col-<id>`).
-  // A faint row (Solo, Hide, what Find does not keep) has its names, message and when faint, its mark
-  // and lines too; the words Find found in its message are marked.
+  // muted) and when. Without `commit` it is the uncommitted changes, with the files in conflict
+  // counted. Its columns are as wide as the table's head says (`--col-<id>`). A row Find keeps (its
+  // conditions, the branches in Solo or not hidden) lies on Find's band, its left edge marked; the
+  // rest look as ever. The words Find found in its message are marked. A chosen row is a step off its
+  // ground with a bar of its line's colour at its left edge; outlined pills there and on the band
+  // take a firmer edge. Its ground is `--row-ground` for the marks in its lanes.
   import type { HTMLAttributes } from 'svelte/elements';
   import { fullText, Tip } from '$lib/components/ui';
   import { TriangleAlert } from '$lib/components/ui/icons';
@@ -11,8 +14,8 @@
   import { visibleText } from '$lib/cards/visibleText';
   import type { LocalRef, Tip as RefTip, WorktreeRef } from '$lib/git/api';
   import { avatars } from '$lib/git/avatars.svelte';
-  import type { CellRow, Piece } from '$lib/git/graph/layout';
-  import type { GraphNode } from '$lib/git/graph/paths';
+  import type { CellRow } from '$lib/git/graph/layout';
+  import { laneColor, type GraphNode } from '$lib/git/graph/paths';
   import type { GraphCommit } from '$lib/git/graph/store.svelte';
   import { minute } from '$lib/git/minute.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -36,10 +39,11 @@
     selected: boolean;
     /** Where the words Find looks for are in the subject. */
     marks?: readonly (readonly [number, number])[];
-    /** Its commit is faint: the branches in Solo do not reach it, or only hidden ones do. */
-    faint?: boolean;
-    /** The pieces of its lines drawn faint. */
-    faintPieces?: ReadonlySet<Piece>;
+    /** Find keeps it: it lies on Find's band. */
+    band?: boolean;
+    /** How far the lanes are scrolled in their column, and its width, px. */
+    shift?: number;
+    graphWidth?: number;
     /** There are changes: the row of the uncommitted ones says so, and their line is drawn. */
     dirty?: boolean;
     /** Files in conflict: the row of the uncommitted changes counts them, with the conflict mark. */
@@ -69,8 +73,9 @@
     remotes = [],
     selected,
     marks,
-    faint = false,
-    faintPieces,
+    band = false,
+    shift = 0,
+    graphWidth,
     dirty = false,
     conflicts = 0,
     onclick,
@@ -112,14 +117,11 @@
   role="option"
   tabindex="-1"
   aria-selected={selected}
-  class={cn(
-    'flex h-8 min-w-0 items-center text-row',
-    selected ? 'bg-selected' : 'over:bg-hover',
-    faint && 'faint',
-  )}
+  class={cn('row flex h-8 min-w-0 items-center text-row', band && 'band', selected && 'picked')}
+  style:--row-lane={laneColor(cells.hue)}
   {onclick}
   data-git-row={commit?.id ?? 'work'}
-  data-git-faint={faint ? '' : undefined}
+  data-git-band={band ? '' : undefined}
   data-git-stash-row={commit?.stash ? '' : undefined}
   data-measure="git-row"
 >
@@ -134,8 +136,8 @@
       {node}
       work={dirty}
       {selected}
-      {faint}
-      {faintPieces}
+      {shift}
+      room={graphWidth}
     />
   </span>
   {#if commit}
@@ -184,9 +186,34 @@
 </div>
 
 <style>
-  /* A faint row: its names, message and when; the lanes' cell draws its own. */
-  .faint > :global(:not([data-git-graph-cell])) {
-    opacity: 0.4;
+  /* Its ground: the surface, Find's band, chosen a step off either; under the pointer a veil. */
+  .row {
+    --row-ground: var(--surface);
+    --row-veil: transparent;
+  }
+  .band {
+    --row-ground: var(--find-band);
+    background-color: var(--row-ground);
+    box-shadow: inset 2px 0 0 var(--info-fill);
+  }
+  .picked {
+    --row-ground: var(--graph-selected);
+    background-color: var(--row-ground);
+    box-shadow: inset 3px 0 0 var(--row-lane);
+  }
+  .band.picked {
+    --row-ground: var(--find-band-selected);
+  }
+  .row:not(.picked):hover {
+    --row-veil: var(--hover);
+    background-image: linear-gradient(var(--row-veil), var(--row-veil));
+  }
+  /* An outlined pill and the count of the others keep their edge on a ground off the surface. */
+  :is(.band, .picked)
+    :global(
+      [data-git-refs-cell] > span:first-child :is([data-ref='remote'], [data-ref='tag'], [data-ref-more])
+    ) {
+    border-color: var(--edge);
   }
   /* A word Find found: the find colour of the editor under it. */
   .hit {

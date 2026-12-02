@@ -694,7 +694,7 @@ export const scenes = {
     await chipPick(page, 'date', '7');
     await page.locator('[data-find-only]').click();
     await pause(page, 600);
-    same('kept', await page.locator('[data-git-rows] [data-git-row]:not([data-git-faint])').count(), 5);
+    same('kept', await page.locator('[data-git-rows] [data-git-row][data-git-band]').count(), 5);
     same('the changes stay', await row(page, 0).textContent().then((t) => t.includes('Uncommitted')), true);
     same('the chips', await page.locator('[data-find-chip][data-find-set]').count(), 2);
     await page.locator('input[data-find-text]').click();
@@ -722,28 +722,39 @@ export const scenes = {
     await page.keyboard.type('resize');
     await pause(page, 700);
     same('marked', await page.locator('[data-git-subject] mark').count(), 2);
-    same('lit', await page.locator('[data-git-row]:not([data-git-faint])').count(), 2);
+    same('on the band', await page.locator('[data-git-row][data-git-band]').count(), 2);
     same('how many', (await page.locator('[data-find-count]').textContent()).trim(), '2 found');
     await press(page, 'Enter');
     same('where', (await page.locator('[data-find-count]').textContent()).trim(), '1 of 2');
   }),
-  // A row Find does not keep is faint whole: the lines of kept commits that run down through it or
-  // end in it are faint there too; a kept row draws its lines as ever. Kim's commits, the others'
-  // rows between them; then today's, the older ones at the foot.
-  'git-find-faint': tab('', async (page, tools) => {
+  // The rows Find keeps lie on its band, its left edge marked; the rest look as ever, nothing faint,
+  // every line whole. Kim's commits, the others' rows between them (one chosen, on the band); then
+  // today's, the older ones at the foot off it.
+  'git-find-band': tab('', async (page, tools) => {
     await findOpen(page);
-    const lit = (where) => page.locator(`[data-git-rows] [data-git-row]${where} [data-git-lanes] path:not(.faint)`);
+    // What a faint row dimmed: its columns, its lines and its node.
+    const faint = () =>
+      page.locator('[data-git-rows] [data-git-row]').evaluateAll((rows) =>
+        rows
+          .flatMap((r) => [...r.children, ...r.querySelectorAll('[data-git-lanes] path, [data-git-node]')])
+          .filter((el) => getComputedStyle(el).opacity !== '1').length,
+      );
+    const off = () => page.locator('[data-git-rows] [data-git-row]:not([data-git-band])').count();
     await chipPick(page, 'author', 'k.kim@work.example');
     await pause(page, 400);
-    same('a lit line in a faint row', await lit('[data-git-faint]').count(), 0);
-    same('lit lines in the kept rows', (await lit(':not([data-git-faint])').count()) > 0, true);
-    await tools.shot('git-find-faint-1-author');
+    const band = page.locator('[data-git-rows] [data-git-row][data-git-band]');
+    same('on the band', (await band.count()) > 0, true);
+    same('off it', (await off()) > 0, true);
+    same('nothing faint', await faint(), 0);
+    await band.nth(1).click();
+    await pause(page, 300);
+    await tools.shot('git-find-band-1-author');
     await page.locator('[data-find-chip="author"] [data-find-chip-clear]').click();
     await chipPick(page, 'date', 'today');
     await page.locator('[data-git-rows]').evaluate((el) => (el.scrollTop = el.scrollHeight));
     await pause(page, 400);
-    same('faint rows', (await page.locator('[data-git-rows] [data-git-faint]').count()) > 0, true);
-    same('a lit line in a faint row', await lit('[data-git-faint]').count(), 0);
+    same('the older ones off the band', (await off()) > 0, true);
+    same('nothing faint at the foot', await faint(), 0);
   }),
   // The menus of the chips: Author with its counts, Date with the whole history, Branch found by
   // typing (Solo).
@@ -813,7 +824,11 @@ export const scenes = {
     ]);
     same('the ends', await menu.locator('.num.edge').count(), 2);
     same('still open', await menu.isVisible(), true);
-    same('the recent ones faint', (await page.locator('[data-git-rows] [data-git-faint]').count()) > 5, true);
+    same(
+      'the recent ones off the band',
+      (await page.locator('[data-git-rows] [data-git-row]:not([data-git-band])').count()) > 5,
+      true,
+    );
     // A third day starts another range.
     await dayCell(menu, 2026, 11, 2).click();
     await pause(page, 200);
@@ -1085,7 +1100,7 @@ export const scenes = {
     await pause(page, 400);
     same('no chip set', await page.locator('[data-find-chip][data-find-set]').count(), 0);
     same('still open', await page.locator('[data-find-strip]').count(), 1);
-    same('nothing faint', await page.locator('[data-git-faint]').count(), 0);
+    same('no band', await page.locator('[data-git-band]').count(), 0);
   }),
   'git-find-closed': tab('', async (page) => {
     await findOpen(page);
@@ -1093,16 +1108,16 @@ export const scenes = {
     await page.locator('[data-find-close]').click();
     await pause(page, 400);
     same('closed', await page.locator('[data-find-strip]').count(), 0);
-    same('nothing faint', await page.locator('[data-git-faint]').count(), 0);
+    same('no band', await page.locator('[data-git-band]').count(), 0);
     same('the tool', await tool(page, 'find').getAttribute('aria-label'), 'Find');
   }),
-  // Only matches: only Kim's commits and the uncommitted changes; a run's click shows it, faint.
+  // Only matches: only Kim's commits and the uncommitted changes; a run's click shows it, off the band.
   'git-filter-hide': tab('', async (page) => {
     await findOpen(page);
     await chipPick(page, 'author', 'k.kim@work.example');
     await page.locator('[data-find-only]').click();
     await pause(page, 500);
-    same('kept', await page.locator('[data-git-rows] [data-git-row]:not([data-git-faint])').count(), 5);
+    same('kept', await page.locator('[data-git-rows] [data-git-row][data-git-band]').count(), 5);
     same('runs', await page.locator('[data-git-gap]').count(), 4);
     same('older', await page.locator('[data-git-hidden-older]').count(), 1);
     await page.locator('[data-git-gap]').first().click();
@@ -1192,21 +1207,40 @@ export const scenes = {
     await ready(page);
     const scroll = page.locator('[data-git-lanes-scroll]');
     await scroll.waitFor();
-    const left = async () => (await row(page, 1).locator('[data-git-node]').boundingBox())?.x ?? 0;
+    const column = await page.locator('[data-column="graph"]').boundingBox();
+    const pinned = (side) => page.locator(`[data-git-rows] [data-git-pinned="${side}"]`);
+    // The nodes the column cuts out stand pinned at its right edge, one under the other, each in its
+    // column; the lines fade out under that edge.
+    same('pinned at the right', (await pinned('right').count()) > 3, true);
+    same('none at the left', await pinned('left').count(), 0);
+    const xs = await pinned('right').evaluateAll((els) =>
+      els.map((el) => {
+        const box = el.getBoundingClientRect();
+        return Math.round(box.left + box.width / 2);
+      }),
+    );
+    same('one under the other', new Set(xs).size, 1);
+    same('in the column', xs[0] <= column.x + column.width, true);
+    await shot('pinned');
+    const left = async () => (await row(page, 1).locator('[data-git-lanes]').boundingBox())?.x ?? 0;
     const before = await left();
     await page.locator('[data-git-row] [data-git-lanes-cell]').nth(3).hover();
     await page.keyboard.down('Shift');
-    await page.mouse.wheel(0, 120);
+    await page.mouse.wheel(0, 50);
     await page.keyboard.up('Shift');
     await pause(page, 200);
     same('the wheel moved the lanes', (await left()) < before, true);
     same('and the bar', (await scroll.evaluate((el) => el.scrollLeft)) > 0, true);
+    // Scrolled half way: main's nodes stand pinned at the left edge, the last branches' at the right.
+    same('pinned at both edges', [(await pinned('left').count()) > 0, (await pinned('right').count()) > 0], [true, true]);
     await shot('scrolled');
-    // A row picked, or gone to with the keys, has its node in the column: the lanes scroll to it.
-    const column = await page.locator('[data-column="graph"]').boundingBox();
+    // A row picked, or gone to with the keys, has its node in the column, on its lane: the lanes
+    // scroll to it.
     const inView = async (locator) => {
-      const box = await locator.locator('[data-git-node]').boundingBox();
-      return box !== null && box.x >= column.x && box.x + box.width <= column.x + column.width;
+      const node = locator.locator('[data-git-node]');
+      const box = await node.boundingBox();
+      const on = (await node.getAttribute('data-git-pinned')) === null;
+      return on && box !== null && box.x >= column.x && box.x + box.width <= column.x + column.width;
     };
     await row(page, 1).click();
     await pause(page, 200);
@@ -1251,6 +1285,32 @@ export const scenes = {
     await handle.dblclick();
     await pause(page, 300);
     same('and back', Math.round(await width()), Math.round(fit));
+  }),
+  // Chosen rows are a light step off the graph's ground with a bar of their line's colour at their
+  // left edge: a local branch's grey pill and a remote's outlined one keep their contrast; one of
+  // them on Find's band too.
+  'git-chosen': tab('', async (page, { shot }) => {
+    await settled(page);
+    const at = (name) =>
+      page.locator('[data-git-rows] [data-git-row]', { has: page.locator(`[data-git-ref="${name}"]`) });
+    await at('refs/remotes/origin/main').click();
+    await page.keyboard.down('Control');
+    await at('refs/heads/task/usage-ring').click();
+    await page.keyboard.up('Control');
+    await page.mouse.move(5, 5);
+    await pause(page, 300);
+    const bars = await page
+      .locator('[data-git-rows] [data-git-row][aria-selected="true"]')
+      .evaluateAll((rows) =>
+        rows.map((r) => getComputedStyle(r).boxShadow.includes('inset') && r.style.getPropertyValue('--row-lane')),
+      );
+    same('two chosen, each with its line’s bar', bars.length === 2 && bars.every((lane) => /^var\(--lane-\d\)$/u.test(lane)), true);
+    await shot('git-chosen-1-pills');
+    await findOpen(page);
+    await chipPick(page, 'author', 'k.kim@work.example');
+    await at('refs/heads/task/usage-ring').click();
+    await pause(page, 400);
+    same('chosen on the band', await page.locator('[data-git-row][data-git-band][aria-selected="true"]').count(), 1);
   }),
   // The message keeps its room at every width of the window (2.15 #12); the picture is the last one.
   'git-widths': tab('', async (page) => {
@@ -1546,24 +1606,24 @@ export const scenes = {
     // A tag's name alone: no tooltip repeats it.
     same('the hand, a veil, no tooltip', look, ['pointer', true, false]);
   }),
-  // In Solo nothing moves: what the branch does not reach goes faint, Find's Branch chip says which.
+  // In Solo nothing moves: what the branch reaches lies on Find's band, Find's Branch chip says which.
   'git-solo': tab('', async (page) => {
     await ready(page);
     await menuOf(page, page.locator('[data-ref-row="local task/git-hunks"]'));
     await choose(page, 'Solo');
     await page.locator('[data-find-chip="branch"][data-find-set]').waitFor();
-    same('faint rows', (await page.locator('[data-git-faint]').count()) > 0, true);
+    same('on the band', (await page.locator('[data-git-band]').count()) > 0, true);
+    same('off it', (await page.locator('[data-git-row]:not([data-git-band])').count()) > 0, true);
     same('the marks of the branch and its worktree', await page.locator('[data-ref-focus="solo"]').count(), 2);
     await pause(page, 300);
   }),
-  // In Hide what only the hidden branch reaches goes faint; the lines of the others stay lit through
-  // its rows.
+  // In Hide what only the hidden branch reaches is left off Find's band, the rest lies on it.
   'git-hide': tab('', async (page) => {
     await ready(page);
     await menuOf(page, page.locator('[data-ref-row="local task/git-hunks"]'));
     await choose(page, 'Hide');
     await page.locator('[data-find-chip="branch"][data-find-set]').waitFor();
-    same('faint rows', (await page.locator('[data-git-faint]').count()) > 0, true);
+    same('off the band', (await page.locator('[data-git-row]:not([data-git-band])').count()) > 0, true);
     await pause(page, 300);
   }),
   'git-menu-remote': tab('', (page) => menuOf(page, page.locator('[data-ref-row="remote origin/main"]'))),

@@ -3,13 +3,17 @@ import { brokenLines, looseEnds } from './continuity';
 import { createLayout, type CellRow, type CommitLike, type Piece } from './layout';
 import {
   drawOrder,
+  EDGE,
   graphFit,
   laneInView,
   laneOf,
   lanesOf,
   lanesWidth,
+  nodeAt,
   nodeX,
+  pastEdges,
   piecePath,
+  PIN,
   rowStrokes,
 } from './paths';
 
@@ -609,12 +613,33 @@ describe('the paths of a row (5.4)', () => {
     expect([graphFit(6, 0), graphFit(29, 400), graphFit(29, 700)]).toEqual([142, 260, 350]);
   });
 
-  it('scrolls the lanes so that a node is in their column', () => {
-    // Lanes scrolled 40 px: lane 0 is left of the column; 3 is in a column 100 px wide, 4 is not.
+  it('scrolls the lanes so that a node is in their column, clear of an edge they go on past', () => {
+    // Lanes scrolled 40 px: lane 0 is left of the column, and the lanes go back to their own edge.
     expect(laneInView(0, 40, 100)).toBe(0);
-    expect(laneInView(3, 0, 100)).toBe(0);
-    expect(laneInView(4, 0, 100)).toBe(20);
-    expect(laneInView(10, 300, 100)).toBe(nodeX(10) - 16);
-    expect(laneInView(10, 160, 100)).toBe(160);
+    // In a column 100 px wide lane 2 is clear of the right edge's room, 3 is under it.
+    expect(laneInView(2, 0, 100)).toBe(0);
+    expect(laneInView(3, 0, 100)).toBe(nodeX(3) + EDGE - 100);
+    expect(laneInView(10, 300, 100)).toBe(nodeX(10) - EDGE);
+    expect(laneInView(10, 180, 100)).toBe(180);
+  });
+
+  it('pins a node cut out of its column at the edge the lanes go on past, moving with its lane till there', () => {
+    // Sixteen lanes in a column 196 px wide.
+    const width = lanesWidth(16);
+    expect(pastEdges(0, width, 196)).toEqual({ left: false, right: true });
+    expect(pastEdges(75, width, 196)).toEqual({ left: true, right: true });
+    expect(pastEdges(width - 196, width, 196)).toEqual({ left: true, right: false });
+    expect(pastEdges(0, lanesWidth(3), 196)).toEqual({ left: false, right: false });
+    const right = pastEdges(0, width, 196);
+    expect(nodeAt(7, 0, 196, right)).toEqual({ at: nodeX(7), pinned: null });
+    expect(nodeAt(8, 0, 196, right)).toEqual({ at: 196 - PIN, pinned: 'right' });
+    expect(nodeAt(15, 0, 196, right)).toEqual({ at: 196 - PIN, pinned: 'right' });
+    // Scrolled 100 px: lane 0 is pinned at the left edge, lane 5 stands on its lane.
+    const both = pastEdges(100, width, 196);
+    expect(nodeAt(0, 100, 196, both)).toEqual({ at: PIN, pinned: 'left' });
+    expect(nodeAt(5, 100, 196, both)).toEqual({ at: nodeX(5) - 100, pinned: null });
+    // At the end of the lanes nothing is past the right edge: the last node stands on its lane.
+    const end = width - 196;
+    expect(nodeAt(15, end, 196, pastEdges(end, width, 196))).toEqual({ at: nodeX(15) - end, pinned: null });
   });
 });

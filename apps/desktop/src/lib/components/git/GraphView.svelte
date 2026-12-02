@@ -2,12 +2,13 @@
   // The history of a checkout: the uncommitted changes when there are some, then every commit the
   // names reach, with its lanes, and each stash at the commit it was made on. Rows are drawn as they
   // are seen; older commits are read on the way down, and new ones leave the view where it is. The
-  // head's lines resize the columns; lanes wider than their column scroll in it, the table does not.
-  // Branches in Solo, or hidden, leave every row where it is: the others, or they, go faint (Find's
-  // strip says which). So do the commits Find does not keep, the found words of a message marked;
-  // F3 and the arrows of Find go from one kept commit to the next. Under Find's Only matches only
-  // the kept commits and the uncommitted changes stand, each run of the rest one row that says how
-  // many and shows them again, faint, on a click.
+  // head's lines resize the columns; lanes wider than their column scroll in it, the table does not,
+  // and a row's node cut out of it stands pinned at its edge.
+  // Find leaves every row where it is and as it looks: the rows it keeps (its conditions, the
+  // branches in Solo or not hidden, its strip says which) lie on its band, the found words of a
+  // message marked; F3 and the arrows of Find go from one kept commit to the next. Under Find's Only
+  // matches only the kept commits and the uncommitted changes stand, each run of the rest one row
+  // that says how many and shows them again, off the band, on a click.
   import { tick, untrack } from 'svelte';
   import {
     Button,
@@ -21,7 +22,7 @@
   import type { StashRef, Tip } from '$lib/git/api';
   import { marksOf } from '$lib/git/find';
   import { hiddenView } from '$lib/git/graph/hidden';
-  import type { CellRow, Piece } from '$lib/git/graph/layout';
+  import type { CellRow } from '$lib/git/graph/layout';
   import { GRAPH_COLUMNS, graphFit, laneInView, lanesOf, lanesWidth, ROW } from '$lib/git/graph/paths';
   import { AHEAD } from '$lib/git/graph/store.svelte';
   import { minute } from '$lib/git/minute.svelte';
@@ -29,7 +30,7 @@
   import { extend, pickedOf, toggle } from '$lib/git/picks';
   import { keyOfTip, rowOfTip, stashKey, tipsByCommit } from '$lib/git/refs';
   import type { RepoState } from '$lib/git/repo.svelte';
-  import { dimmedOf, faintOf } from '$lib/git/solo';
+  import { bandOf, leftOutOf } from '$lib/git/solo';
   import { i18n } from '$lib/i18n/index.svelte';
   import CommitMenu from './CommitMenu.svelte';
   import CommitsMenu from './CommitsMenu.svelte';
@@ -55,16 +56,15 @@
     if (visible) return minute.follow();
   });
 
-  // ---- What Solo, Hide and Find leave of the rows ----
+  // ---- What Solo, Hide and Find keep of the rows ----
 
   let rows = $derived({
     commits: graph.commits,
-    cells: graph.cells,
     indexOf: (id: string) => graph.indexOf(id),
   });
-  /** What Solo or Hide makes faint: Find's Branch chip says which branches. */
+  /** What Solo or Hide leaves out: Find's Branch chip says which branches. */
   let focused = $derived(
-    dimmedOf(repo.focus, rows, repo.refs?.tips ?? [], repo.refs?.locals ?? [], graph.head),
+    leftOutOf(repo.focus, rows, repo.refs?.tips ?? [], repo.refs?.locals ?? [], graph.head),
   );
   let find = $derived(repo.find);
   let dirty = $derived(
@@ -153,7 +153,7 @@
     const shown = hidden && row >= lead ? hidden.rows[row - lead] : undefined;
     return shown?.kind === 'gap' ? shown.count : null;
   }
-  /** A run of hidden commits shows again, faint. */
+  /** A run of hidden commits shows again, off Find's band. */
   function showGap(row: number) {
     const shown = hidden && row >= lead ? hidden.rows[row - lead] : undefined;
     if (shown?.kind === 'gap') find.showRun(graph.commits.slice(shown.from, shown.to).map((c) => c.id));
@@ -161,39 +161,14 @@
 
   // ---- Solo, Hide and Find ----
 
-  /**
-   * What is faint: what Solo or Hide makes faint, and what Find does not keep with the changes and
-   * the stashes; under Find a faint row is faint whole, the lines of kept commits through it too.
-   */
-  let dimmed = $derived.by(() => {
-    if (!lit) return focused;
-    const off = focused?.rows;
-    const faint = faintOf(
-      rows,
-      (c) => Boolean(c.stash) || !lit.has(c.id) || (off?.has(c.id) ?? false),
-      true,
-      graph.head,
-      true,
-    );
-    return { names: focused?.names ?? [], work: true, ...faint };
-  });
-  /** Under Only matches the lines of the runs shown again, faint with their rows. */
-  let openedFaint = $derived.by(() => {
-    if (!hidden || !dimmed) return undefined;
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- made again with what it is of
-    const pieces = new Set<Piece>();
-    hidden.rows.forEach((shown, r) => {
-      const commit = shown.kind === 'commit' ? graph.commits[shown.index] : undefined;
-      if (commit && dimmed.rows.has(commit.id)) for (const p of hidden.cells[r]?.pieces ?? []) pieces.add(p);
-    });
-    return pieces;
-  });
+  /** The rows on Find's band: what its conditions keep of what Solo or Hide does; null: no filter. */
+  let band = $derived(bandOf(lit, focused));
   /** The previous or the next commit Find keeps, from the selected row; past what was read, read on. */
   async function stepFind(by: 1 | -1) {
     if (!lit) return;
     for (let row = (onRow ? at : lead - 1) + by; row >= lead && row < total; row += by) {
       const commit = commitAt(row);
-      if (commit && !commit.stash && !dimmed?.rows.has(commit.id)) {
+      if (commit && band?.has(commit)) {
         go(row);
         return;
       }
@@ -216,8 +191,6 @@
   });
   /** The places of the found words in a row's subject. */
   const marksAt = (subject: string) => marksOf(subject, find.conditions);
-  /** The row of the uncommitted changes: its line is faint with it. */
-  let workFaint = $derived(dimmed?.work ? new Set(first.pieces) : undefined);
   /** The previous or the next commit the branches in Solo reach, from the selected row. */
   function step(by: 1 | -1) {
     if (!focused) return;
@@ -573,6 +546,8 @@
                     lanes={laneCount}
                     count={gap}
                     onshow={() => showGap(row)}
+                    shift={graphX}
+                    room={columns.width('graph')}
                   />
                 {:else if cell && (row < lead || commit)}
                   <GraphRow
@@ -586,8 +561,9 @@
                     {remotes}
                     selected={(onRow && row === at) || (commit !== null && several.has(commit.id))}
                     marks={commit && !commit.stash ? marksAt(commit.subject) : undefined}
-                    faint={dimmed !== null && (commit ? dimmed.rows.has(commit.id) : dimmed.work)}
-                    faintPieces={row < lead ? workFaint : hidden ? openedFaint : dimmed?.pieces}
+                    band={band !== null && (commit ? band.has(commit) : band.work)}
+                    shift={graphX}
+                    graphWidth={columns.width('graph')}
                     dirty={dirty && (!hidden || hidden.work)}
                     conflicts={commit ? 0 : repo.groups.conflicts.length}
                     onclick={(event) => select(row, event)}

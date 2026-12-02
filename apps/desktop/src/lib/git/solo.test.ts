@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { LocalRef, Tip } from './api';
-import { createLayout } from './graph/layout';
 import {
-  dimmedOf,
-  faintOf,
+  bandOf,
   focusKeyOf,
   hideOf,
+  leftOutOf,
   scopeOf,
   soloOf,
   tipsOf,
@@ -36,9 +35,8 @@ const local = (name: string, upstream: string | null): LocalRef =>
 const LOCALS = [local('main', null), local('fix', 'origin/fix')];
 
 function rows(): FocusRows {
-  const cells = createLayout('m3').push(COMMITS);
   const index = new Map(COMMITS.map((c, i) => [c.id, i]));
-  return { commits: COMMITS, cells, indexOf: (id) => index.get(id) ?? -1 };
+  return { commits: COMMITS, indexOf: (id) => index.get(id) ?? -1 };
 }
 
 describe('Solo and Hide of branches', () => {
@@ -66,56 +64,52 @@ describe('Solo and Hide of branches', () => {
     expect(tipsOf(['local gone'], TIPS, LOCALS).size).toBe(0);
   });
 
-  it('dims in Solo what the branch does not reach, and the lines from it', () => {
-    const graph = rows();
-    const dim = dimmedOf({ mode: 'solo', names: ['local fix'] }, graph, TIPS, LOCALS, 'm3');
-    expect([...(dim?.rows ?? [])].sort()).toEqual(['m2', 'm3', 's']);
+  it('leaves out in Solo what the branch does not reach', () => {
+    const out = leftOutOf({ mode: 'solo', names: ['local fix'] }, rows(), TIPS, LOCALS, 'm3');
+    // The stash goes with the commit it was made on.
+    expect([...(out?.rows ?? [])].sort()).toEqual(['m2', 'm3', 's']);
     // The changes are HEAD's, which is not in it.
-    expect(dim?.work).toBe(true);
-    // m1: main's line comes from m2 (faint), the branch's from f1 (lit); its own line on is lit.
-    const m1 = graph.cells[5]?.pieces ?? [];
-    const faint = m1.map((p) => `${p.kind} ${p.from}>${p.to} ${dim?.pieces.has(p) ? 'faint' : 'lit'}`);
-    expect(faint).toEqual(['into 0>0 faint', 'into 1>0 lit', 'out 0>0 lit']);
+    expect(out?.work).toBe(true);
   });
 
-  it("keeps HEAD's changes lit where HEAD's branch is in Solo", () => {
-    const dim = dimmedOf({ mode: 'solo', names: ['local main'] }, rows(), TIPS, LOCALS, 'm3');
-    expect(dim?.work).toBe(false);
-    expect([...(dim?.rows ?? [])].sort()).toEqual(['f1', 'f2']);
+  it("keeps HEAD's changes where HEAD's branch is in Solo", () => {
+    const out = leftOutOf({ mode: 'solo', names: ['local main'] }, rows(), TIPS, LOCALS, 'm3');
+    expect(out?.work).toBe(false);
+    expect([...(out?.rows ?? [])].sort()).toEqual(['f1', 'f2']);
   });
 
-  it('dims in Hide only what the hidden branches alone reach', () => {
-    const dim = dimmedOf({ mode: 'hide', names: ['local fix'] }, rows(), TIPS, LOCALS, 'm3');
-    expect([...(dim?.rows ?? [])].sort()).toEqual(['f1', 'f2']);
-    expect(dim?.work).toBe(false);
+  it('leaves out in Hide only what the hidden branches alone reach', () => {
+    const out = leftOutOf({ mode: 'hide', names: ['local fix'] }, rows(), TIPS, LOCALS, 'm3');
+    expect([...(out?.rows ?? [])].sort()).toEqual(['f1', 'f2']);
+    expect(out?.work).toBe(false);
   });
 
-  it('dims nothing where none of the branches is there any more', () => {
-    expect(dimmedOf({ mode: 'solo', names: ['local gone'] }, rows(), TIPS, LOCALS, 'm3')).toBeNull();
-    expect(dimmedOf(null, rows(), TIPS, LOCALS, 'm3')).toBeNull();
+  it('leaves out nothing where none of the branches is there any more', () => {
+    expect(leftOutOf({ mode: 'solo', names: ['local gone'] }, rows(), TIPS, LOCALS, 'm3')).toBeNull();
+    expect(leftOutOf(null, rows(), TIPS, LOCALS, 'm3')).toBeNull();
   });
 
-  it('makes faint for Find the rows it is told of and the lines from them', () => {
-    const graph = rows();
-    const off = faintOf(graph, (c) => c.id !== 'f1' && c.id !== 'f2', true, 'm3');
-    expect([...off.rows].sort()).toEqual(['m0', 'm1', 'm2', 'm3', 's']);
-    const m1 = graph.cells[5]?.pieces ?? [];
-    expect(m1.map((p) => off.pieces.has(p))).toEqual([true, false, true]);
+  it("lays on Find's band what a focus keeps, the changes with HEAD", () => {
+    const out = leftOutOf({ mode: 'solo', names: ['local fix'] }, rows(), TIPS, LOCALS, 'm3');
+    const band = bandOf(null, out);
+    expect(COMMITS.filter((c) => band?.has(c)).map((c) => c.id)).toEqual(['f2', 'f1', 'm1', 'm0']);
+    expect(band?.work).toBe(false);
+    const main = bandOf(null, leftOutOf({ mode: 'solo', names: ['local main'] }, rows(), TIPS, LOCALS, 'm3'));
+    expect(main?.has({ id: 's', stash: {} })).toBe(true);
+    expect(main?.work).toBe(true);
+    expect(bandOf(null, null)).toBeNull();
   });
 
-  it('makes a faint row faint whole where asked, and draws a lit row as ever', () => {
-    const graph = rows();
-    const off = faintOf(graph, (c) => c.id !== 'f1' && c.id !== 'f2', true, 'm3', true);
-    const drawn = (i: number) =>
-      (graph.cells[i]?.pieces ?? []).map(
-        (p) => `${p.kind} ${p.from}>${p.to} ${off.pieces.has(p) ? 'faint' : 'lit'}`,
-      );
-    // The stash and m1 are faint: the branch's line from the lit f2 past the stash, and from the lit
-    // f1 into m1, are faint there too.
-    expect(drawn(2)).toEqual(['through 0>0 faint', 'through 1>1 faint', 'out 2>2 faint']);
-    expect(drawn(5)).toEqual(['into 0>0 faint', 'into 1>0 faint', 'out 0>0 faint']);
-    // f1 is lit: the branch's line comes into it lit, main's from the faint m2 passes faint.
-    expect(drawn(4)).toEqual(['through 0>0 faint', 'into 1>1 lit', 'out 1>1 lit']);
+  it("lays on Find's band the commits its conditions keep that the focus does, never a stash or the changes", () => {
+    const lit = new Set(['m3', 'f2', 'f1', 's']);
+    const alone = bandOf(lit, null);
+    expect(COMMITS.filter((c) => alone?.has(c)).map((c) => c.id)).toEqual(['m3', 'f2', 'f1']);
+    expect(alone?.work).toBe(false);
+    const out = leftOutOf({ mode: 'solo', names: ['local fix'] }, rows(), TIPS, LOCALS, 'm3');
+    const both = bandOf(lit, out);
+    expect(COMMITS.filter((c) => both?.has(c)).map((c) => c.id)).toEqual(['f2', 'f1']);
+    // Conditions that keep nothing: an empty band, not none.
+    expect(bandOf(new Set(), null)?.has({ id: 'm3' })).toBe(false);
   });
 
   it('has Find start where the focus says', () => {
