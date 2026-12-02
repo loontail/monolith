@@ -64,6 +64,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await cleanup();
+  rules.forget();
   settingsAccount.closed();
   ui.settings.focus = null;
   useRuntime(before);

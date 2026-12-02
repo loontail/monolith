@@ -39,6 +39,7 @@ beforeEach(() => {
 afterEach(async () => {
   await cleanup();
   tools.close();
+  tools.forget();
   settingsAccount.closed();
   ui.settings.focus = null;
   useToolsPort(mock);
