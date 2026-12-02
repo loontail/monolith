@@ -35,7 +35,7 @@
   /** Documents out of view, wholly or in part; never the one on screen, which is always in view. */
   let hidden = $state(0);
   /** The documents whose close mark is under a fade or beyond an edge. */
-  let cut = $state.raw<ReadonlySet<string>>(new Set());
+  let cut = $state.raw<readonly string[]>([]);
   /** Tabs are out of view beyond the left or the right edge: that edge fades. */
   let beyond = $state({ left: false, right: false });
   /** The tab the keyboard is on, while it is in the strip. */
@@ -85,7 +85,7 @@
     const clear = { from: from + (left ? FADE_PX : 0), to: to - (right ? FADE_PX : 0) };
     const shown = untrack(() => layout.active.id);
     let out = 0;
-    const marks = new Set<string>();
+    const marks: string[] = [];
     for (const child of list.children) {
       if (!(child instanceof HTMLElement)) continue;
       const id = child.dataset.tabId ?? '';
@@ -95,12 +95,12 @@
       // Its square is placed in the tab, which is `relative`.
       const close = child.querySelector<HTMLElement>('[data-tab-close]');
       const at = close ? start + close.offsetLeft : 0;
-      if (close && (at < clear.from - 1 || at + close.offsetWidth > clear.to + 1)) marks.add(id);
+      if (close && (at < clear.from - 1 || at + close.offsetWidth > clear.to + 1)) marks.push(id);
     }
     untrack(() => {
       if (left !== beyond.left || right !== beyond.right) beyond = { left, right };
       if (out !== hidden) hidden = out;
-      if (marks.size !== cut.size || [...marks].some((id) => !cut.has(id))) cut = marks;
+      if (marks.length !== cut.length || marks.some((id, i) => id !== cut[i])) cut = marks;
     });
   }
 
@@ -134,7 +134,7 @@
       untrack(() => {
         hidden = 0;
         beyond = { left: false, right: false };
-        cut = new Set();
+        cut = [];
       });
       return;
     }
@@ -355,7 +355,7 @@
                   active={tab.id === layout.active.id}
                   stop={tab.id === stop}
                   hint={hints.get(tab.id)}
-                  cut={cut.has(tab.id)}
+                  cut={cut.includes(tab.id)}
                 />
               {/each}
             </div>
