@@ -189,9 +189,9 @@
         <pre
           class="m-0 px-3 pt-[9px] pb-2.5 font-mono text-caption wrap-anywhere whitespace-pre-wrap text-muted select-text"
           data-tool-output><OutputText text={output} /></pre>
-        <!-- All of it, also what is cut from the top. -->
+        <!-- All of it, also what is cut from the top; its sign ends where the lines do. -->
         <span
-          class="absolute top-1 right-1 opacity-0 group-hover/output:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100"
+          class="absolute top-1 right-2 opacity-0 group-hover/output:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100"
         >
           <CopyButton text={() => everything} label={t('work.copyOutput')} size="sm" data-copy-output />
         </span>

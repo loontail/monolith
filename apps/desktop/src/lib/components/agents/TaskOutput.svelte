@@ -85,7 +85,10 @@
       <span class="min-w-0 flex-1 wrap-anywhere whitespace-pre-wrap select-text">
         <span class="text-faint select-none" aria-hidden="true">$&nbsp;</span><VisibleText text={command} />
       </span>
-      <CopyButton size="sm" text={command} label={t('work.copyCommand')} tip="left" />
+      <!-- Centred on the first line; its sign ends where the foot's words do. -->
+      <span class="-my-[3px] flex shrink-0">
+        <CopyButton size="sm" text={command} label={t('work.copyCommand')} tip="left" />
+      </span>
     </div>
   {/if}
   {#if !node.taskId}
@@ -112,7 +115,8 @@
         data-agent-output-text>{#await import('../chat/rows/cards/OutputText.svelte')}<TerminalText
             {lines}
           />{:then m}<TerminalText {lines} links={m.default} />{/await}</pre>
-      <span class="absolute top-1.5 right-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+      <!-- Under the command's Copy, centred on the first line. -->
+      <span class="absolute top-1.5 right-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100">
         <CopyButton size="sm" text={plain} label={t('agents.output.copy')} tip="left" />
       </span>
     </div>
