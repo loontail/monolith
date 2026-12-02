@@ -45,6 +45,8 @@
   const t = i18n.t;
   const uid = $props.id();
   const OVER = 8;
+  /** The rows whose lanes the Graph column fits until it is dragged: a tall window's. */
+  const FIT_ROWS = 40;
 
   let graph = $derived(repo.graph);
   let root = $state<HTMLElement>();
@@ -255,13 +257,14 @@
   const cellAt = (row: number) =>
     row < lead ? first : hidden ? hidden.cells[row - lead] : graph.cells[row - lead];
 
-  // Until it is dragged, the Graph column is as wide as the lanes of the rows on screen when the
-  // checkout's first commits were first seen, and stays so: scrolling never moves the message. Lanes
-  // wider than it scroll sideways in it.
+  // Until it is dragged, the Graph column is as wide as the lanes of the checkout's first rows (as
+  // many as a tall window shows) once its first commits came, and stays so: scrolling never moves the
+  // message. Lanes wider than it scroll sideways in it.
   let fitted = $state.raw<{ repo: string; lanes: number } | null>(null);
   $effect(() => {
-    if (graph.commits.length === 0 || height <= 0 || fitted?.repo === repo.id) return;
-    fitted = { repo: repo.id, lanes: untrack(() => lanesOf(shown.flatMap((row) => cellAt(row) ?? []))) };
+    if (graph.commits.length === 0 || fitted?.repo === repo.id) return;
+    const first = untrack(() => Array.from({ length: Math.min(total, FIT_ROWS) }, (_, row) => cellAt(row)));
+    fitted = { repo: repo.id, lanes: lanesOf(first.filter((cell) => cell !== undefined)) };
   });
   $effect(() => {
     if (fitted) columns.prefer('graph', graphFit(fitted.lanes, columns.room));

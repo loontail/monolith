@@ -403,9 +403,6 @@ describe('the graph', () => {
   }
 
   it('keeps the Graph column as wide as it came while its rows are scrolled', async () => {
-    // The rows of a box this high are on screen when the first commits are seen.
-    const high = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(640);
-    onTestFinished(() => high.mockRestore());
     await wide();
     const width = () => /--col-graph:\s*(\d+)px/u.exec($('[data-git-graph]').style.cssText)?.[1];
     const came = width();

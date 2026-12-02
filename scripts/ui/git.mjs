@@ -686,8 +686,8 @@ export const scenes = {
     same('the old side put back', await old(), half);
   }),
   // Find: a strip on top of the graph, a chip for each filter. Kim's commits of the last 7 days,
-  // only they shown (each run of the others one row, which shows Show under the pointer); Enter
-  // goes from one of them to the next, the count says where.
+  // only they shown (each run of the others one row, which shows Show under the pointer); the search
+  // goes to the first of them, Enter from one to the next, the count says where.
   'git-find': tab('', async (page) => {
     await findOpen(page);
     await chipPick(page, 'author', 'k.kim@work.example');
@@ -697,8 +697,9 @@ export const scenes = {
     same('kept', await page.locator('[data-git-rows] [data-git-row]:not([data-git-faint])').count(), 5);
     same('the changes stay', await row(page, 0).textContent().then((t) => t.includes('Uncommitted')), true);
     same('the chips', await page.locator('[data-find-chip][data-find-set]').count(), 2);
+    same('at the first', (await page.locator('[data-find-count]').textContent()).trim(), '1 of 5');
     await page.locator('input[data-find-text]').click();
-    await press(page, 'Enter', 'Enter');
+    await press(page, 'Enter');
     same('where', (await page.locator('[data-find-count]').textContent()).trim(), '2 of 5');
     same(
       'the second of them',
@@ -716,16 +717,17 @@ export const scenes = {
     same('no count', await page.locator('[data-find-count]').count(), 0);
     same('nothing to clear', await page.locator('[data-find-clear]').count(), 0);
   }),
-  // A word in the messages: the commits that have it, the word marked; Enter to the first of them.
+  // A word in the messages: the commits that have it, the word marked, the first of them selected;
+  // Enter to the next.
   'git-find-text': tab('', async (page) => {
     await findOpen(page);
     await page.keyboard.type('resize');
     await pause(page, 700);
     same('marked', await page.locator('[data-git-subject] mark').count(), 2);
     same('lit', await page.locator('[data-git-row]:not([data-git-faint])').count(), 2);
-    same('how many', (await page.locator('[data-find-count]').textContent()).trim(), '2 found');
+    same('how many', (await page.locator('[data-find-count]').textContent()).trim(), '1 of 2');
     await press(page, 'Enter');
-    same('where', (await page.locator('[data-find-count]').textContent()).trim(), '1 of 2');
+    same('where', (await page.locator('[data-find-count]').textContent()).trim(), '2 of 2');
   }),
   // A row Find does not keep is faint whole: the lines of kept commits that run down through it or
   // end in it are faint there too; a kept row draws its lines as ever. Kim's commits, the others'
@@ -1015,7 +1017,7 @@ export const scenes = {
     await chipPick(page, 'author', 'k.kim@work.example');
     await chipPick(page, 'date', '7');
     await page.locator('input[data-find-text]').click();
-    await press(page, 'Enter', 'Enter');
+    await press(page, 'Enter');
     same('the count', (await page.locator('[data-find-count]').textContent()).trim(), '2 of 5');
     let b = await boxes();
     holds(b, 'wide');
