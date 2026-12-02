@@ -28,8 +28,8 @@ const LOOK_KEY: &str = "monolith.look";
 
 /// The grounds of Dusk, the dark theme, and of Fog, the light one (src/styles/tokens.css
 /// `--ground`).
-const DUSK: Color = Color(0x26, 0x2a, 0x30, 0xff);
-const FOG: Color = Color(0xf5, 0xf7, 0xf9, 0xff);
+const DUSK: Color = Color(0x1d, 0x1f, 0x21, 0xff);
+const FOG: Color = Color(0xf7, 0xf9, 0xfd, 0xff);
 
 /// The family each code font means, in the order of src/lib/theme.svelte.ts.
 const FAMILIES: [(&str, &str); 6] = [
@@ -176,7 +176,7 @@ mod tests {
             "Consolas, 'Geist Mono Variable', 'Cascadia Mono', ui-monospace, monospace"
         );
         // A ground for each theme.
-        assert_eq!(args["grounds"], serde_json::json!({ "dark": "#262a30", "light": "#f5f7f9" }));
+        assert_eq!(args["grounds"], serde_json::json!({ "dark": "#1d1f21", "light": "#f7f9fd" }));
         assert_eq!(args["key"], LOOK_KEY);
         assert_eq!(args.as_object().unwrap().len(), 6);
         // Every code font the script may take from the page is one a setting may hold.

@@ -150,7 +150,7 @@
       .parserOf(g)
       .then((parser) => {
         if (!parser || job.stopped) return;
-        const next = new k.DiffColours(path, lines, g);
+        const next = new k.DiffColours(path, lines);
         // The rows keep the colours they have until a side of the new reading is coloured.
         return next.parse(parser, job, () => {
           colours = next;

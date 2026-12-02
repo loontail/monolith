@@ -3,6 +3,7 @@
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { HUES } from './git/graph/layout';
 import { AVATAR_COLORS } from './identity';
 import {
   ANSI,
@@ -18,6 +19,7 @@ import {
   readable,
   REF_INK,
   REFS,
+  SYNTAX_ROLES,
   terminalTheme,
   toHex,
   toOklch,
@@ -118,7 +120,7 @@ describe('the copy of the tokens', () => {
       for (const [host, value] of Object.entries(HOST_TONES[theme]))
         expect(SHEETS[theme][`host-${host}`], `--host-${host} (${theme})`).toBe(value);
       expect(ANSI[theme]).toHaveLength(16);
-      expect(LANES[theme]).toHaveLength(6);
+      expect(LANES[theme]).toHaveLength(HUES);
       LANES[theme].forEach((_, n) =>
         expect(SHEETS[theme][`lane-${n}-soft`], `--lane-${n}-soft`).toBeDefined(),
       );
@@ -126,6 +128,16 @@ describe('the copy of the tokens', () => {
         expect(SHEETS[theme][`ref-${kind}`], `--ref-${kind} (${theme})`).toBe(REFS[theme][kind]);
     }
     expect(DERIVED['on-ref']).toBe(REF_INK);
+  });
+
+  it('has a token and a class for every role of code, and nothing else of code', () => {
+    const prose = readFileSync(new URL('../styles/prose.css', import.meta.url), 'utf8');
+    for (const role of SYNTAX_ROLES)
+      expect(prose, role).toMatch(new RegExp(String.raw`\.syn-${role} \{\s+color: var\(--syn-${role}\);`));
+    for (const theme of DRAWN_THEMES)
+      expect(Object.keys(SHEETS[theme]).filter((name) => name.startsWith('syn-'))).toEqual(
+        SYNTAX_ROLES.map((role) => `syn-${role}`),
+      );
   });
 
   it('leaves no token of one theme out of the other, and has one set of colours for each', () => {
@@ -233,14 +245,21 @@ describe('contrast', () => {
   it('code reads on every ground it has, selections and matches included', () => {
     for (const theme of DRAWN_THEMES) {
       const t = TOKENS[theme];
-      // Diffs show plain text; syntax stands on the surfaces and on the editor's selection, and
-      // an editor's ground is always `ground`.
+      // Syntax stands on the surfaces and on the editor's selection, and an editor's ground is always
+      // `ground`; a diff's changed lines are in their syntax colours on their tints (the words that
+      // changed in them are in the text's colour, on the strong tints).
       const on = { ...grounds(t), selection: over(t['editor-selection'], rgb(t.ground)) };
-      for (const name of ['syn-keyword', 'syn-string', 'syn-number', 'syn-comment'] as const)
-        expectReadable(t[name], on, 4.5, `${name} (${theme})`);
-      // A diff's changed lines are in their syntax colours on their tints; a comment there is muted.
-      for (const name of ['syn-keyword', 'syn-string', 'syn-number'] as const)
-        expectReadable(t[name], tints(t), 4.5, `${name} in a diff (${theme})`);
+      // The merge tool's grounds: A's lines, B's, a hole (git/merge/theme.ts).
+      const merge = {
+        a: rgb(SHEETS[theme]['lane-0-soft'] as string),
+        b: rgb(SHEETS[theme]['lane-1-soft'] as string),
+        hole: rgb(t['attention-soft']),
+      };
+      for (const role of SYNTAX_ROLES) {
+        expectReadable(t[`syn-${role}`], on, 4.5, `syn-${role} (${theme})`);
+        expectReadable(t[`syn-${role}`], tints(t), 4.5, `syn-${role} in a diff (${theme})`);
+        expectReadable(t[`syn-${role}`], merge, 4.5, `syn-${role} in the merge tool (${theme})`);
+      }
       for (const share of [0.26, 0.52, 0.18]) {
         const match = mix(rgb(t.ground), rgb(t['attention-fill']), share);
         expect(contrast(rgb(t.fg), match), `text in a match of ${share} (${theme})`).toBeGreaterThanOrEqual(
@@ -285,12 +304,14 @@ describe('contrast', () => {
         const turn = (h * Math.PI) / 180;
         return [l, c * Math.cos(turn), c * Math.sin(turn)] as const;
       });
+      // In Dusk the yellow and the lime stand 0.03 lighter, so they do not turn olive.
       const lightness = lab.map(([l]) => l);
-      expect(Math.max(...lightness) - Math.min(...lightness), theme).toBeLessThan(0.03);
-      // Each neighbour, and the last with the first (lanes take the hues in turn), in OKLab.
+      expect(Math.max(...lightness) - Math.min(...lightness), theme).toBeLessThan(0.035);
+      // Each neighbour, and the last with the first (lanes take the hues in turn), in OKLab: ten hues
+      // of one lightness, the closest neighbours (the green and the yellow) 13 apart.
       lab.forEach(([l, a, b], i) => {
         const [l2, a2, b2] = lab[(i + 1) % lab.length] as (typeof lab)[number];
-        expect(Math.hypot(l - l2, a - a2, b - b2) * 100, `${theme} ${i}`).toBeGreaterThanOrEqual(15);
+        expect(Math.hypot(l - l2, a - a2, b - b2) * 100, `${theme} ${i}`).toBeGreaterThanOrEqual(13);
       });
     }
   });
@@ -317,7 +338,7 @@ describe('contrast', () => {
   });
 
   // Edges are quiet: a field's border, a box, a ring and the track of a switch that is off stand
-  // about 1.8:1 on the ground and the card, and do not outline the page; on a lit or chosen row they
+  // about 2:1 on the ground and the card, and do not outline the page; on a lit or chosen row they
   // are fainter, never gone. What says a control is there besides: a box and a ring draw it 1.5 px
   // wide, a switch that is off its thumb in muted text on a control's ground (switch.ts).
   it('the edge of a control is calm and still seen on every ground it stands on', () => {
@@ -410,21 +431,21 @@ describe('contrast', () => {
       ['faint on side', of('fg-faint', 'side'), 4.5],
       ['muted to faint', of('fg-muted', 'fg-faint'), 1.3],
       ['faint on a selected row', of('fg-faint', 'selected-side'), 4.5],
-      ['card to ground', of('card', 'ground'), 1.06],
+      ['card to ground', of('card', 'ground'), 1.05],
       ['a composer plate to ground', of('control', 'ground'), 1.2],
       ['a quiet button to card', of('control', 'card'), 1.15],
-      ['a selected row to side', of('selected-side', 'side'), 1.25],
+      ['a selected row to side', of('selected-side', 'side'), 1.2],
       ['a selected graph row to ground', of('selected-ground', 'ground'), 1.18],
-      ['line to card', of('line', 'card'), 1.15, 1.4],
+      ['line to card', of('line', 'card'), 1.15, 1.5],
       ['strong line to ground', of('line-strong', 'ground'), 1.45, 1.7],
-      ['a field’s edge to card', of('edge', 'card'), 1.6, 2],
-      ['a field’s edge to ground', of('edge', 'ground'), 1.7, 2],
-      ['a focused field’s edge to card', of('edge-focus', 'card'), 2, 2.5],
-      ['a focused field’s edge to ground', of('edge-focus', 'ground'), 2, 2.5],
-      ['the ring of the keys to ground', of('focus', 'ground'), 3.5, 5],
-      ['a disabled button to card', of('fill-disabled', 'card'), 1.1, 1.35],
+      ['a field’s edge to card', of('edge', 'card'), 1.8, 2.25],
+      ['a field’s edge to ground', of('edge', 'ground'), 2, 2.25],
+      ['a focused field’s edge to card', of('edge-focus', 'card'), 2.6, 3.1],
+      ['a focused field’s edge to ground', of('edge-focus', 'ground'), 2.75, 3.1],
+      ['the ring of the keys to ground', of('focus', 'ground'), 5, 7],
+      ['a disabled button to card', of('fill-disabled', 'card'), 1.08, 1.35],
       ['a disabled button to ground', of('fill-disabled', 'ground'), 1.15, 1.45],
-      ['its words', of('fg-disabled', 'fill-disabled'), 2.5, 3.3],
+      ['its words', of('fg-disabled', 'fill-disabled'), 2.4, 3.3],
       ['amber words on side', of('attention-text', 'side'), 4.5],
       ['amber words on their ground', of('attention-text', 'attention-soft'), 4.5],
       ['the letter M on card', of('change-mod', 'card'), 4.5],
@@ -446,7 +467,7 @@ describe('contrast', () => {
         const step = contrast(rgb(t['fill-disabled']), rgb(t[surface]));
         // Not a slab, and not gone either: a dialog's Create stands on the card, Send on the ground.
         expect(step, `${surface} (${theme})`).toBeLessThan(1.45);
-        if (surface !== 'side') expect(step, `${surface} (${theme})`).toBeGreaterThanOrEqual(1.1);
+        if (surface !== 'side') expect(step, `${surface} (${theme})`).toBeGreaterThanOrEqual(1.08);
       }
       // Dimmer than any text that can be read, so it is not taken for one.
       expect(contrast(rgb(t['fg-disabled']), rgb(t.card))).toBeLessThan(

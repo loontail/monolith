@@ -69,6 +69,8 @@
   --color-syn-keyword: var(--syn-keyword);
   --color-syn-string: var(--syn-string);
   --color-syn-number: var(--syn-number);
+  --color-syn-constant: var(--syn-constant);
+  --color-syn-property: var(--syn-property);
   --color-syn-comment: var(--syn-comment);
 
   --text-*: initial;

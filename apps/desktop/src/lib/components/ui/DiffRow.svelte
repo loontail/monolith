@@ -25,9 +25,6 @@
     picked: `relative -ml-[18px] w-[calc(var(--diff-gutter,24px)+18px)] ${CELL} bg-selected text-fg`,
   };
   const FOLD = 'focus-inset flex h-7 items-center border-y border-line px-[18px] text-label text-faint';
-  /** A token's colour; a comment on a tint is muted, its own colour is too faint there. */
-  const tokenClass = (token: string, tinted: boolean) =>
-    token === 'comment' && tinted ? 'text-muted' : `syn-${token}`;
   /** The sign of a change, in its colour, beside the number. */
   const SIGN = {
     add: 'w-2 shrink-0 text-change-add select-none',
@@ -103,7 +100,7 @@
     <span class="relative select-text">
       {#if runs}
         {#each runs as run, i (i)}
-          {#if run.token}<span class={tokenClass(run.token, row.kind !== 'context')}>
+          {#if run.token}<span class="syn-{run.token}">
               {@render words(run.text)}
             </span>{:else}{@render words(run.text)}{/if}
         {/each}

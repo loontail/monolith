@@ -1,7 +1,7 @@
 // A diff's code in the editor's colours. Each side of the diff (its unchanged lines with the removed
 // ones, and with the added ones) is read as one text by the grammar the editor gives the file
-// (workspace/editor/languages.ts) and coloured by the editor's style (`appHighlight`, Rust's
-// primitive types as keywords as the editor's `rustPrimitives` does). A diff read whole holds the
+// (workspace/editor/languages.ts) and coloured by the editor's style (`appHighlight`). A diff read
+// whole holds the
 // whole file, so each side is that file and a string or a comment over several lines is coloured as
 // in the editor; of a diff read in pieces, a run that began in a line that is not shown may be
 // coloured wrong. A side is parsed a few milliseconds at a time, so a long diff never holds a frame,
@@ -12,7 +12,7 @@ import type { Language, LanguageDescription } from '@codemirror/language';
 import { highlightTree } from '@lezer/highlight';
 import type { DiffRun } from '$lib/components/ui';
 import { languageFor, loadLanguage } from '$lib/workspace/editor/languages';
-import { appHighlight, isRustPrimitive, RUST_TYPE_NODE } from '$lib/workspace/editor/theme';
+import { appHighlight } from '$lib/workspace/editor/theme';
 import type { Line } from './rows';
 
 type Parser = Language['parser'];
@@ -101,41 +101,29 @@ class SideText {
   }
 
   /** The runs of its `i`th line; null while it is not parsed, or where the line stays plain. */
-  runs(i: number, rust: boolean): readonly DiffRun[] | null {
+  runs(i: number): readonly DiffRun[] | null {
     const tree = this.tree;
     if (!tree) return null;
-    if (!this.#runs.has(i)) this.#colour(tree, Math.floor(i / BLOCK) * BLOCK, rust);
+    if (!this.#runs.has(i)) this.#colour(tree, Math.floor(i / BLOCK) * BLOCK);
     return this.#runs.get(i) ?? null;
   }
 
   /** Colours the block of lines from `first` on. */
-  #colour(tree: Tree, first: number, rust: boolean): void {
+  #colour(tree: Tree, first: number): void {
     const last = Math.min(this.lines.length, first + BLOCK) - 1;
     const from = this.starts[first] ?? 0;
     const to = (this.starts[last] ?? 0) + (this.lines[last]?.text.length ?? 0);
-    const spans: Span[] = [];
+    const marks: Span[] = [];
     highlightTree(
       tree,
       appHighlight,
       (a, b, classes) => {
         const token = tokenOf(classes);
-        if (token) spans.push({ from: a, to: b, token });
+        if (token) marks.push({ from: a, to: b, token });
       },
       from,
       to,
     );
-    // Laid over the style's, which leaves these names plain.
-    const primitives: Span[] = [];
-    if (rust)
-      tree.iterate({
-        from,
-        to,
-        enter: (node) => {
-          if (node.name === RUST_TYPE_NODE && isRustPrimitive(this.text.slice(node.from, node.to)))
-            primitives.push({ from: node.from, to: node.to, token: 'keyword' });
-        },
-      });
-    const marks = merge(spans, primitives);
     let k = 0;
     for (let i = first; i <= last; i++) {
       const start = this.starts[i] ?? 0;
@@ -159,20 +147,6 @@ class SideText {
       this.#runs.set(i, runs);
     }
   }
-}
-
-/** Two lists of marks in the text's order as one; where they overlap, the first one's stands. */
-function merge(first: readonly Span[], second: readonly Span[]): readonly Span[] {
-  if (second.length === 0) return first;
-  const out: Span[] = [];
-  let j = 0;
-  for (const s of first) {
-    for (let o = second[j]; o && o.to <= s.from; o = second[++j]) out.push(o);
-    while ((second[j]?.from ?? Infinity) < s.to) j++;
-    out.push(s);
-  }
-  out.push(...second.slice(j));
-  return out;
 }
 
 /** Parses a text a slice at a time; null when it was stopped, or the grammar failed on it. */
@@ -199,12 +173,10 @@ async function parseSliced(parser: Parser, text: string, job: { stopped: boolean
 export class DiffColours {
   readonly path: string;
   readonly #sides: Readonly<Record<DiffSide, SideText>>;
-  readonly #rust: boolean;
 
-  constructor(path: string, lines: readonly Line[], grammar: LanguageDescription) {
+  constructor(path: string, lines: readonly Line[]) {
     this.path = path;
     this.#sides = { new: new SideText(lines, 'new'), old: new SideText(lines, 'old') };
-    this.#rust = grammar.name === 'Rust';
   }
 
   /**
@@ -234,6 +206,6 @@ export class DiffColours {
     const text = this.#sides[own];
     const i = text.index.get(line.at);
     if (i === undefined || text.lines[i]?.text !== line.text) return null;
-    return text.runs(i, this.#rust);
+    return text.runs(i);
   }
 }

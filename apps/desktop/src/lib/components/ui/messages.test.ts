@@ -249,10 +249,10 @@ describe('a diff', () => {
     const row = { ...same, text: 'fn main() { // go' };
     const html = show(DiffRow, { row, runs, code: true });
     expect(html).toContain('<span class="syn-keyword">fn</span>');
-    // A comment has its own colour on the ground, and is muted on a tint, where that is too faint.
+    // Every role keeps its colour on a tint too: each reads there (palette.test.ts).
     expect(html).toContain('<span class="syn-comment">// go</span>');
     expect(show(DiffRow, { row: { ...add, text: row.text }, runs })).toContain(
-      '<span class="text-muted">// go</span>',
+      '<span class="syn-comment">// go</span>',
     );
   });
 
