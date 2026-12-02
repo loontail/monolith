@@ -6,9 +6,9 @@
 // font, widths kept), and the one watch over every cut text (`watchCut`): a shared ResizeObserver
 // for the room, a shared MutationObserver for the classes and style of the element, its parent and
 // the page, the fonts as they load, and a check after each new cut that its ellipsis stands inside
-// the room. Reads come before writes: an observer's callback reads every element first (layout is
-// clean there), then hands each owner its box; what waits for a frame waits for one
-// `requestAnimationFrame` together.
+// the room and that the page does not lay the whole text out in it. Reads come before writes: an
+// observer's callback reads every element first (layout is clean there), then hands each owner its
+// box; what waits for a frame waits for one `requestAnimationFrame` together.
 
 export type CutAt = 'end' | 'start';
 
