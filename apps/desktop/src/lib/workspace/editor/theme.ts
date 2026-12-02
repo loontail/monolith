@@ -1,10 +1,10 @@
 // How the editor looks: one theme for both of the app's, every colour a token.
 // The syntax colours are the chat's `syn-*` classes (styles/prose.css).
 
-import { HighlightStyle } from '@codemirror/language';
-import type { Extension } from '@codemirror/state';
-import { EditorView } from '@codemirror/view';
-import { tags } from '@lezer/highlight';
+import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language';
+import { type Extension, Prec, RangeSetBuilder } from '@codemirror/state';
+import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view';
+import { highlightTree, tags } from '@lezer/highlight';
 import { lookNow } from '$lib/theme.svelte';
 
 /**
@@ -66,6 +66,58 @@ export const appHighlight = HighlightStyle.define([
   { tag: tags.strong, fontWeight: '600' },
   { tag: tags.strikethrough, textDecoration: 'line-through' },
 ]);
+
+/**
+ * A name in capitals (`MAX_COLS`, `LIMIT`): a constant by the custom of most languages, whose grammars
+ * read it as any other variable's name. Among the names the style gives the variable's role, it takes
+ * the constant's, in the editor (`codeColours`) as in the diffs (git/diff/syntax.ts).
+ */
+export const isConstantName = (name: string): boolean => /^[A-Z][A-Z\d_]*[A-Z\d]$/u.test(name);
+
+const constantMark = Decoration.mark({ class: 'syn-constant' });
+
+/** The names in capitals on screen that the style gives the variable's role. */
+function constantsOnScreen(view: EditorView): DecorationSet {
+  const builder = new RangeSetBuilder<Decoration>();
+  const tree = syntaxTree(view.state);
+  for (const { from, to } of view.visibleRanges)
+    highlightTree(
+      tree,
+      appHighlight,
+      (a, b, classes) => {
+        if (classes.split(' ').includes('syn-variable') && isConstantName(view.state.sliceDoc(a, b)))
+          builder.add(a, b, constantMark);
+      },
+      from,
+      to,
+    );
+  return builder.finish();
+}
+
+/**
+ * The names in capitals as constants. Above the style's own marks in precedence, so its mark is the
+ * inner one and its colour the one that shows.
+ */
+const constantNames: Extension = Prec.highest(
+  ViewPlugin.fromClass(
+    class {
+      decorations: DecorationSet;
+
+      constructor(view: EditorView) {
+        this.decorations = constantsOnScreen(view);
+      }
+
+      update(u: ViewUpdate): void {
+        if (u.docChanged || u.viewportChanged || syntaxTree(u.startState) !== syntaxTree(u.state))
+          this.decorations = constantsOnScreen(u.view);
+      }
+    },
+    { decorations: (p) => p.decorations },
+  ),
+);
+
+/** Code in the roles of the style, the names in capitals as constants: the editor's, Compare's, the merge tool's. */
+export const codeColours: Extension = [syntaxHighlighting(appHighlight), constantNames];
 
 /** CodeMirror sizes its own controls in percent; nothing in the app is under 12 px. */
 const SMALL = 'var(--fs-caption)';

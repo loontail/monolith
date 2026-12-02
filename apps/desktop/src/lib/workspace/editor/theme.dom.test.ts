@@ -1,12 +1,12 @@
 // The editor's code in the roles of the style (`appHighlight`): keywords apart from control flow,
-// functions apart from methods, types (primitive ones too) apart from properties and constants.
+// functions apart from methods, types (primitive ones too) apart from properties and constants, names
+// in capitals as constants (`codeColours`).
 
-import { syntaxHighlighting } from '@codemirror/language';
 import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { languageNamed, loadLanguage } from './languages';
-import { appHighlight } from './theme';
+import { codeColours, isConstantName } from './theme';
 
 let view: EditorView | null = null;
 afterEach(() => {
@@ -22,7 +22,7 @@ async function drawn(language: string, doc: string): Promise<(role: string) => s
   view = new EditorView({
     state: EditorState.create({
       doc,
-      extensions: [support ?? [], syntaxHighlighting(appHighlight)],
+      extensions: [support ?? [], codeColours],
     }),
     parent: document.body,
   });
@@ -63,6 +63,25 @@ describe('code in the editor', () => {
     expect(words('operator')).toEqual(['=', '=', '===']);
     expect(words('type')).toEqual(['Error']);
     expect(words('punctuation')).toContain(';');
+  });
+
+  it('draws names in capitals as constants, over the variable’s role, and no other name', async () => {
+    const words = await drawn('TypeScript', 'const LIMIT = 1;\nconst size = LIMIT + max(T_MAX, X);\n');
+    await vi.waitFor(() => expect(words('constant')).toEqual(['LIMIT', 'LIMIT', 'T_MAX']));
+    // The constant's mark is the inner one: its colour is the one that shows.
+    const spans = [...(view?.contentDOM.querySelectorAll('span') ?? [])].filter(
+      (el) => el.textContent === 'LIMIT' && el.children.length === 0,
+    );
+    expect(spans.map((el) => el.className)).toEqual(['syn-constant', 'syn-constant']);
+    expect(words('variable')).toContain('size');
+    expect(words('function')).toEqual(['max']);
+    // One letter is a name like any other; a name of mixed case is not one in capitals.
+    expect([
+      isConstantName('X'),
+      isConstantName('MaxCols'),
+      isConstantName('MAX_'),
+      isConstantName('U8'),
+    ]).toEqual([false, false, false, true]);
   });
 
   it('is the same support each time it is loaded', async () => {

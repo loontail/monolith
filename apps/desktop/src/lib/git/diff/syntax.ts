@@ -12,7 +12,7 @@ import type { Language, LanguageDescription } from '@codemirror/language';
 import { highlightTree } from '@lezer/highlight';
 import type { DiffRun } from '$lib/components/ui';
 import { languageFor, loadLanguage } from '$lib/workspace/editor/languages';
-import { appHighlight } from '$lib/workspace/editor/theme';
+import { appHighlight, isConstantName } from '$lib/workspace/editor/theme';
 import type { Line } from './rows';
 
 type Parser = Language['parser'];
@@ -119,7 +119,10 @@ class SideText {
       appHighlight,
       (a, b, classes) => {
         const token = tokenOf(classes);
-        if (token) marks.push({ from: a, to: b, token });
+        // A name in capitals is a constant, as the editor draws it.
+        if (token === 'variable' && isConstantName(this.text.slice(a, b)))
+          marks.push({ from: a, to: b, token: 'constant' });
+        else if (token) marks.push({ from: a, to: b, token });
       },
       from,
       to,

@@ -66,6 +66,20 @@ describe('the colours of a diff', () => {
       ).toBe(line.text);
   });
 
+  it('colour a name in capitals as a constant, as the editor does', async () => {
+    const lines = diffLines([
+      ['del', 'pub const MAX_COLS: u16 = 500;'],
+      ['add', 'pub const MAX_COLS: u16 = 1000;'],
+      ['context', 'let cols = MAX_COLS.min(wide);'],
+    ]);
+    const colours = await coloured('src/limits.rs', lines);
+    const [removed, added, kept] = lines.map((l) => colours.runs(l));
+    expect(words(removed ?? null, 'constant')).toEqual(['MAX_COLS']);
+    expect(words(added ?? null, 'constant')).toEqual(['MAX_COLS']);
+    expect(words(kept ?? null, 'constant')).toEqual(['MAX_COLS']);
+    expect(words(kept ?? null, 'variable')).toEqual(['cols', 'wide']);
+  });
+
   it('read each side as one text: a comment opened in a line goes on in the next', async () => {
     const lines = diffLines([
       ['context', 'const a = 1;'],
