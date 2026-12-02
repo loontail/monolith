@@ -6,7 +6,7 @@
   // agent; one that failed or was denied has a red sign and says so in red (a command says no more:
   // its body has its exit code), one that waits for the user's answer an amber mark. The whole row
   // opens it in place: under it, right of the line, what it did (StepBody). A file it names opens
-  // from the arrow at its right; where a server or an agent comes from is in its tooltip.
+  // from the arrow beside its path; where a server or an agent comes from is in its tooltip.
   import { IconButton, Pressable, Spinner, StateMark, Tag, Tip } from '$lib/components/ui';
   import {
     ArrowUpRight,
@@ -271,6 +271,18 @@
         </span>
       {/snippet}
     </Tip>
+    <!-- Beside the file it opens, not before the facts: they stand right before the chevron. -->
+    {#if linked}
+      <span class="relative -ml-1.5 shrink-0 opacity-0 group-hover/step:opacity-100 focus-within:opacity-100">
+        <IconButton
+          icon={ArrowUpRight}
+          label={t('work.openFile')}
+          size="sm"
+          onclick={openFile}
+          data-step-file
+        />
+      </span>
+    {/if}
     <span class="min-w-1.5 flex-1"></span>
     <!-- Where the row is narrow (the Agents panel) its body says it. -->
     {#if background}<span class="shrink-0 @max-[480px]/step:hidden">
@@ -307,17 +319,6 @@
         </span>
       {/if}
     </span>
-    {#if linked}
-      <span class="relative opacity-0 group-hover/step:opacity-100 focus-within:opacity-100">
-        <IconButton
-          icon={ArrowUpRight}
-          label={t('work.openFile')}
-          size="sm"
-          onclick={openFile}
-          data-step-file
-        />
-      </span>
-    {/if}
     {#if session && moves && mark === 'working'}
       <span class="relative"><MoveToBackground {session} call={moves} /></span>
     {/if}

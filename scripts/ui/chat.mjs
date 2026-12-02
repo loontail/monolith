@@ -222,6 +222,25 @@ export const scenes = {
     await page.mouse.move(0, 0);
     await pause(page, 400);
   }),
+  // A read under the pointer: its Open file arrow beside its path, what came of it ("212 lines") right
+  // before its chevron as on every row, no room kept between them.
+  'chat-step-hover': checked('chat-step-hover', 'ref,worklog,open:done', async (page) => {
+    await pause(page, 900);
+    await scrollChat(page, 1);
+    await page.locator(`${LOG} [data-work-line]`).last().click();
+    await pause(page, 300);
+    const read = page.locator(`${LOG} [data-step="read"]`).first();
+    await read.locator('[data-step-row]').hover();
+    await pause(page, 300);
+    const box = async (css) => (await read.locator(css).first().boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+    const facts = await box('[data-step-facts]');
+    const chevron = await box('[data-step-row] > svg:last-child');
+    const gap = chevron.x - (facts.x + facts.width);
+    if (gap > 12) throw new Error(`${gap} px between the read's facts and its chevron`);
+    const file = await box('[data-step-file]');
+    const target = await box('[data-step-target]');
+    if (!(file.x > target.x && file.x < facts.x)) throw new Error('the arrow does not stand beside the path');
+  }),
   // A thought on the line says its time and the CLI's estimate under it.
   'chat-worklog-thought': mock('ref,worklog,open:done', async (page) => {
     await pause(page, 900);

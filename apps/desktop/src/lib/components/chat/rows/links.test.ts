@@ -108,9 +108,12 @@ describe('paths in a chat', () => {
         cwd: 'C:\\src\\app',
         onToggle: () => {},
       });
-    // The arrow at its step's right opens it.
+    // The arrow beside its path opens it; what came of the read stands right before the chevron,
+    // no room kept for the arrow there.
     expect(step(tool)).toContain('data-step-file');
     expect(step(tool)).toContain('aria-label="Open file"');
+    expect(step(tool)).toMatch(/data-step-target[\s\S]*data-step-file[\s\S]*data-step-facts/u);
+    expect(step(tool)).not.toMatch(/data-step-facts[\s\S]*data-step-file/u);
     const away = new ToolItem(
       't2',
       'Read',
