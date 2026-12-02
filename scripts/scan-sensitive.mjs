@@ -63,7 +63,9 @@ const MAC_USER = /\/Users\/([\p{L}\p{N}][^/\s"'<>`*|:]*)/gu;
 const SANITIZED_USER = /(?<![\p{L}\p{N}])[a-z]--users-([\p{L}\p{N}]+)/giu;
 const ALLOWED_SEGMENTS = ['public', 'default', 'all'];
 const BINARY_OK = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.ico', '.icns', '.bmp', '.woff', '.woff2', '.ttf', '.otf'];
-const GENERIC = ['user', 'users', 'admin', 'administrator', 'owner', 'dev', 'test', 'home', 'root', 'guest', 'default', 'public', 'desktop', 'pc', 'localhost'];
+// `runner` and `runneradmin`: the users of GitHub's hosted runners (macOS and Linux, Windows), where
+// the gate runs too; "runner" is also an ordinary word of the code (runner.os, RUNNER_TEMP).
+const GENERIC = ['user', 'users', 'admin', 'administrator', 'owner', 'dev', 'test', 'home', 'root', 'guest', 'default', 'public', 'desktop', 'pc', 'localhost', 'runner', 'runneradmin'];
 
 /** Only http(s) URLs with a host are exempt; file:// and editor URLs are not. */
 function insideHttpUrl(line, index) {

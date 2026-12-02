@@ -41,6 +41,17 @@ test("this machine's names: long enough, not generic, whole words only", () => {
   assert.equal(re.test('quillmoreko'), false);
 });
 
+test("a GitHub runner's users are no one's names", () => {
+  for (const name of ['runner', 'runneradmin']) {
+    const values = identityValues({
+      env: { USERNAME: name },
+      user: { username: name, homedir: `/Users/${name}` },
+      host: 'fv-az123-456',
+    });
+    assert.deepEqual(values, ['fv-az123-456']);
+  }
+});
+
 test('rules by place: docs and fixtures strictly, every file for the machine\'s names', () => {
   const ids = identityPatterns(['Desk-7']);
   assert.deepEqual(scanFile('docs/a.md', Buffer.from('ok\nmail x@corp.io\n'), ids), ['docs/a.md:2: e-mail address: x@corp.io']);
