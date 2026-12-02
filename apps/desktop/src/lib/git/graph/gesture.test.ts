@@ -6,12 +6,12 @@ function axes(events: readonly (readonly [number, number, number, boolean?])[]):
   let last: Gesture | null = null;
   return events.map(([timeStamp, deltaX, deltaY, shiftKey = false]) => {
     last = gestureOf(last, { timeStamp, deltaX, deltaY, shiftKey });
-    return last?.axis ?? null;
+    return last.axis;
   });
 }
 
 describe('a gesture of the wheel', () => {
-  it('keeps the way its first moving event went until the wheel rests', () => {
+  it('keeps the way it first went until the wheel rests', () => {
     // A trackpad's swipe down that drifts sideways, its glide too: down all the way.
     expect(
       axes([
@@ -37,13 +37,26 @@ describe('a gesture of the wheel', () => {
     ).toEqual(['y', 'x']);
   });
 
-  it('is sideways with Shift, and undecided while it has not moved', () => {
-    expect(axes([[0, 0, 40, true]])).toEqual(['x']);
+  it('is sideways only when it went clearly so, once it went a few pixels', () => {
+    // At a slant: the rows'.
+    expect(axes([[0, 6, 4]])).toEqual(['y']);
+    // A trackpad's tiny first events tell nothing; the way is what they come to.
+    expect(
+      axes([
+        [0, 1, 0],
+        [16, 1, 0],
+        [32, 1, 8],
+      ]),
+    ).toEqual([null, null, 'y']);
     expect(
       axes([
         [0, 0, 0],
         [16, 5, 1],
       ]),
     ).toEqual([null, 'x']);
+  });
+
+  it('is sideways with Shift', () => {
+    expect(axes([[0, 0, 40, true]])).toEqual(['x']);
   });
 });
