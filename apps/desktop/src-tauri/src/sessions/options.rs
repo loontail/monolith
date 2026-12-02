@@ -231,8 +231,8 @@ pub async fn session_set_permission_mode(
     let rt = Arc::clone(&rt);
     let live = open_or_reopen(&rt, &session_id).await?;
     let applied = live.chat.set_permission_mode(&mode).await.map_err(CommandError::from_core)?;
-    // A Bypass pick that waits for the restart at the next message (the running
-    // process was launched without the opt-in's flag) is the pick the next start uses.
+    // A Bypass pick that waits for the restart (the running process was launched without the
+    // opt-in's flag; it restarts once its work is done) is the pick the next start uses.
     let waits_for_restart = mode == monolith_adapter_claude::bypass::BYPASS_MODE && applied == Applied::NextStart;
     let running = live.chat.is_running() && !waits_for_restart;
     let options = keep_change(&rt, &session_id, applied, running, |o| o.permission_mode = Some(mode));

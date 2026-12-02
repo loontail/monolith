@@ -1,7 +1,7 @@
 // DEV ONLY. Bypass permissions in a chat, in any folder, in the dev mocks: the opt-in
 // command with the runtime's refusal (policy), the pick of
 // Bypass (refused before the opt-in; a quiet process without the flag restarts on the click,
-// one at work waits for the restart at the next message), and a seeded bypass chat. The texts
+// one at work once its work is done), and a seeded bypass chat. The texts
 // follow the adapter's.
 
 import { BYPASS_MODE, type BypassResult } from '$lib/runtime/types';
@@ -99,7 +99,6 @@ export const bypass: MockArea = {
         s.bypassOptIn = on;
         const restart = s.running && s.bypassFlag !== on;
         const now = on && restart && quiet(s);
-        const state = on ? 'on' : 'off';
         s.emit('bypassChanged', { optIn: on, restartAtNextMessage: restart && !now });
         s.emit(
           'notification',
@@ -107,14 +106,18 @@ export const bypass: MockArea = {
             on ? 'bypassOn' : 'bypassOff',
             now
               ? 'Bypass permissions is on for this chat.'
-              : restart
-                ? `Bypass permissions is ${state} for this chat. The chat restarts at your next message. ${APPROVALS}`
-                : on
-                  ? 'Bypass permissions is on for this chat from its next launch.'
-                  : 'Bypass permissions is off for this chat.',
+              : restart && on
+                ? `Bypass permissions is on for this chat. The chat restarts once its work is done. ${APPROVALS}`
+                : restart
+                  ? `Bypass permissions is off for this chat. The chat restarts at your next message. ${APPROVALS}`
+                  : on
+                    ? 'Bypass permissions is on for this chat from its next launch.'
+                    : 'Bypass permissions is off for this chat.',
           ),
         );
         if (now) restartForBypass(s);
+        // At work: the restart waits for its work to end (adapter `restart.rs`).
+        s.afterWork = on && restart && !now ? () => restartForBypass(s) : null;
         if (!on && s.options.permissionMode === BYPASS_MODE) {
           s.options = { ...s.options, permissionMode: 'default' };
           if (s.running) s.emit('permissionModeChanged', { permissionMode: 'default', applied: 'now' });

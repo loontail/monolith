@@ -281,17 +281,15 @@
     />
     <RefsCreate {projectId} {repo} />
   </div>
-  {#if repo.refs === null}
+  {#if repo.refs === null && !repo.refsError}
+    <LoadingState />
+  {:else if repo.refs === null}
     <div class="pt-3">
-      {#if repo.refsError}
-        <ErrorState
-          scale="row"
-          text={repo.refsError.message}
-          actions={[{ label: t('git.tryAgain'), onclick: () => void repo.refresh() }]}
-        />
-      {:else}
-        <LoadingState scale="row" />
-      {/if}
+      <ErrorState
+        scale="row"
+        text={repo.refsError?.message}
+        actions={[{ label: t('git.tryAgain'), onclick: () => void repo.refresh() }]}
+      />
     </div>
   {:else}
     <ContextMenu.Root>

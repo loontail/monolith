@@ -18,7 +18,6 @@ import {
   type GitError,
   type GitEvent,
   type GitResult,
-  type RepoBrief,
   type RepoList,
   type RepoView,
   type WorktreeRef,
@@ -37,9 +36,6 @@ import {
 import type { GitOps } from './ops.svelte';
 import { RepoState, type LookWhere } from './repo.svelte';
 import type { GitStorage } from './storage';
-
-/** Repositories whose brief state is read at once. */
-const AT_ONCE = 4;
 
 const NO_FILES: readonly ChangeEntry[] = [];
 
@@ -314,13 +310,15 @@ export class GitProjects {
 
   // ---- Which repository shows ----
 
-  /** The repositories a menu lists: the folder's own, those with something to do, the rest, the unreadable. */
+  /**
+   * The repositories a menu lists: the folder's own, the rest by where they are, the unreadable. Just
+   * a list: nothing of their states orders it.
+   */
   repositories(id: string): RepoView[] {
     const p = this.project(id);
     const rank = (v: RepoView): number => {
-      if (v.problem || this.signIn(v)) return 3;
-      if (v.kind === 'root' && v.rel === '') return 0;
-      return this.todo(v) ? 1 : 2;
+      if (v.problem || this.signIn(v)) return 2;
+      return v.kind === 'root' && v.rel === '' ? 0 : 1;
     };
     const byRel = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }).compare;
     return p.repos
@@ -519,6 +517,7 @@ export class GitProjects {
           : { origin: ref.origin, worktreeId: ref.worktreeId, chats: ref.chats, locked: ref.locked },
         identity: null,
         brief: null,
+        head: null,
         problem: null,
       });
     this.showInTab(id, ref.repo);
@@ -548,25 +547,13 @@ export class GitProjects {
     );
   }
 
-  /** Reads the brief state of every listed repository (the menu opened), a few at a time. */
-  async refreshBriefs(id: string): Promise<void> {
-    const p = this.project(id);
-    const waiting = p.repos.filter((r) => r.problem === null && r.kind !== 'worktree').map((r) => r.id);
-    const worker = async (): Promise<void> => {
-      for (let next = waiting.shift(); next !== undefined; next = waiting.shift()) {
-        try {
-          const r = await this.#deps.api.gitRepo(next, 'brief');
-          if (r.status === 'ok') this.#brief(id, next, r.data.brief);
-        } catch {
-          // The row keeps what it knew.
-        }
-      }
-    };
-    await Promise.all(Array.from({ length: AT_ONCE }, worker));
-  }
-
-  #brief(id: string, repo: string, brief: RepoBrief): void {
-    this.#patch(id, { repos: this.project(id).repos.map((r) => (r.id === repo ? { ...r, brief } : r)) });
+  /**
+   * The list again, without a look through the folder (a menu of them opened): each row's branch as
+   * its HEAD says now. Nothing of their states is read for it.
+   */
+  relist(id: string): Promise<void> {
+    if (this.#book(id).loading) return this.#looked(id);
+    return this.#list(id, false);
   }
 
   // ---- Freshness ----
@@ -697,6 +684,7 @@ export class GitProjects {
       worktree: null,
       identity: null,
       brief: null,
+      head: null,
       problem: null,
     };
     const repo = new RepoState(view, {

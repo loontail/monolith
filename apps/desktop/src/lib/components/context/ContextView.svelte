@@ -112,7 +112,7 @@
 {:else}
   <PanelBody bind:ref={body} {onkeydown} data-context-page={page}>
     {#if !session}
-      <LoadingState scale="row" text={t('ctx.reading')} />
+      <LoadingState />
     {:else if page === 'loaded'}
       <LoadedPage {session} chat={context.chat} {reads} {loaded} />
     {:else if page === 'log'}

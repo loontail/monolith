@@ -2,7 +2,8 @@
 // file around the changes while it is small, read again whenever its checkout's state was, and kept as
 // it is (scroll, picked lines, the current run of changes) while the same lines are changed. The lines a
 // view acts on carry the `rev` they were read with: a diff that changed meanwhile is refused, read
-// again, and the picked lines stay picked where they still are.
+// again, and the picked lines stay picked where they still are. The diffs read lately are kept
+// (`KEPT_DIFFS`): a view that shows one of them again shows it at once and reads it again quietly.
 
 import { untrack } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
@@ -19,6 +20,20 @@ export const WHOLE = 1_000_000;
 export const WHOLE_BYTES = 2 * 1024 * 1024;
 /** After this long a spinner says that the diff is read, ms. */
 export const LATE_MS = 150;
+/** Diffs kept for a view that shows them again. */
+export const KEPT_DIFFS = 24;
+/** A diff whose text is larger is not kept. */
+const KEPT_BYTES = 512 * 1024;
+
+/** The diffs read lately, by their checkout and source, the oldest first. Bookkeeping, never rendered. */
+// eslint-disable-next-line svelte/prefer-svelte-reactivity
+const kept = new Map<string, { diff: FileDiff; whole: boolean; three: boolean }>();
+const keptKey = (repo: string, source: DiffSource) => `${repo}\u0000${JSON.stringify(source)}`;
+
+/** Forgets the diffs read lately (between tests). */
+export function forgetDiffs(): void {
+  kept.clear();
+}
 
 /** What a view can do with lines of this source. */
 export type LineActions =
@@ -128,12 +143,23 @@ export class DiffDoc {
     this.anchor = null;
     this.current = null;
     this.#version = this.#deps.repo()?.version ?? -1;
+    this.#fromKept();
     if (this.#deps.visible()) void this.read();
     else this.#missed = true;
   }
 
+  /** What was read of the source lately shows until it is read again. */
+  #fromKept(): void {
+    const repo = this.#deps.repo();
+    const known = repo ? kept.get(keptKey(repo.id, this.source)) : undefined;
+    if (!known || this.diff !== null) return;
+    this.#three = known.three;
+    this.#take(known.diff, known.whole);
+  }
+
   /** Reads the diff again: one read runs, one more waits. */
   read(): Promise<void> {
+    if (this.diff === null) this.#fromKept();
     if (this.#reading) {
       this.#again = true;
       return this.#reading;
@@ -180,6 +206,13 @@ export class DiffDoc {
         return;
       }
       this.#take(r.data, whole);
+      const key = keptKey(repo.id, source);
+      kept.delete(key);
+      if (textBytes(r.data) <= KEPT_BYTES) kept.set(key, { diff: r.data, whole, three: this.#three });
+      for (const old of kept.keys()) {
+        if (kept.size <= KEPT_DIFFS) break;
+        kept.delete(old);
+      }
     } finally {
       clearTimeout(timer);
       if (turn === this.#turn) this.late = false;

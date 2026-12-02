@@ -710,6 +710,51 @@ fn pictures_come_from_every_side() {
     assert_eq!(code(bytes(BlobSide::Head { path: "nope.png".into() })).as_deref(), Some("gone"));
 }
 
+/// A merge from elsewhere brought "docs/EDD: Practice Booking.md": its diff is read from the
+/// commit, as its picture and its History would be; what would read or write the work tree says
+/// why it does not.
+#[test]
+fn a_commits_file_with_a_name_no_windows_folder_holds_has_its_diff() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let path = "docs/EDD: Practice Booking.md".to_string();
+    f.write("blob.txt", "# Practice booking\n");
+    let blob = f.git(&f.repo, &["hash-object", "-w", "blob.txt"]);
+    std::fs::remove_file(f.repo.join("blob.txt")).unwrap();
+    let entry = format!("100644,{blob},{path}");
+    f.git(&f.repo, &["-c", "core.protectNTFS=false", "update-index", "--add", "--cacheinfo", &entry]);
+    f.git(&f.repo, &["commit", "-q", "-m", "made elsewhere"]);
+    let commit = f.head();
+    let files = f.view_of(&id, &commit).files;
+    assert_eq!(files.iter().map(|e| e.path.as_str()).collect::<Vec<_>>(), [path.as_str()]);
+
+    let d = f.diff(&id, &DiffSource::Commit { id: commit.clone(), path: path.clone(), from: None });
+    assert_eq!((d.what, texts(&d, DiffLineKind::Add)), (DiffWhat::Text, vec!["# Practice booking"]));
+    let range = DiffSource::Range { oldest: commit.clone(), id: commit.clone(), path: path.clone(), from: None };
+    assert_eq!(texts(&f.diff(&id, &range), DiffLineKind::Add), ["# Practice booking"]);
+    let side = BlobSide::Commit { id: commit.clone(), path: path.clone() };
+    assert_eq!(read::blob_bytes(&f.rt, &f.view, &id, &side).unwrap().0, b"# Practice booking\n");
+    // The History the Git tab shows in place of a file the work tree does not have.
+    for rev in [None, Some(commit.as_str())] {
+        let page = read::history(&f.rt, &f.view, &id, &path, rev, 0).unwrap();
+        let rows: Vec<(&str, &str)> = page.rows.iter().map(|r| (r.id.as_str(), r.path.as_str())).collect();
+        assert_eq!(rows, [(commit.as_str(), path.as_str())], "{rev:?}");
+    }
+
+    let refused = |e: CommandError| (e.code.unwrap_or_default(), e.message);
+    let work = read::file_diff(&f.rt, &f.view, &id, &DiffSource::Work { path: path.clone(), from: None }, None);
+    let (code, why) = refused(work.unwrap_err());
+    assert_eq!(code, "invalid");
+    assert!(why.contains("commits only"), "{why}");
+    // Lines go into the work tree, whichever diff showed them.
+    let lines = GitOp::DiscardLines {
+        source: DiffSource::Commit { id: commit, path, from: None },
+        rev: "ab".into(),
+        picks: crate::git::views::Picks { old: vec![1], new: vec![] },
+    };
+    assert!(refused(f.op(&id, lines).unwrap_err()).1.contains("commits only"));
+}
+
 #[test]
 fn blame_and_history_of_a_file() {
     let Some(f) = fixture() else { return };

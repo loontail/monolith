@@ -126,6 +126,8 @@ pub struct AppInfo {
     pub debug: bool,
     /// The data root (MONOLITH_HOME or the LocalAppData default).
     pub data_root: String,
+    /// The user's home folder, which the UI writes as `~` at the start of a path under it.
+    pub home: Option<String>,
     pub storage: StorageMode,
     pub warnings: Vec<AppWarning>,
     pub build: BuildInfo,

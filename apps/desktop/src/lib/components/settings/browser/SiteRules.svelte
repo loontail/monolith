@@ -6,12 +6,11 @@
   import { errorKey, FEATURE_LABEL, identityKey, ruleSite, type Identity } from '$lib/browser/model';
   import type { SiteRule } from '$lib/browser/port';
   import type { PageError } from '$lib/browser/store.svelte';
-  import { EmptyState, IconButton, SettingRow, Skeleton } from '$lib/components/ui';
+  import { EmptyState, IconButton, LoadingState, SettingRow } from '$lib/components/ui';
   import { X } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { browser } from '$lib/stores';
   import IdentityMark from '../../browser/IdentityMark.svelte';
-  import Late from '../Late.svelte';
   import RowState from '../RowState.svelte';
 
   const t = i18n.t;
@@ -137,7 +136,5 @@
     onretry={() => void again()}
   />
 {:else}
-  <Late>
-    <div class="px-3.5 py-3" data-browser-loading><Skeleton lines={3} label={t('ui.loading')} /></div>
-  </Late>
+  <div data-browser-loading><LoadingState scale="row" /></div>
 {/if}

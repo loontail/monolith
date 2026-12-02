@@ -169,6 +169,9 @@ pub struct RepoView {
     pub identity: Option<RepoIdentity>,
     /// As last read in this run.
     pub brief: Option<RepoBrief>,
+    /// What its HEAD names when the list is handed out (the branch, else a detached HEAD's commit,
+    /// first digits), as its HEAD file says: no git runs for it.
+    pub head: Option<String>,
     /// It cannot be opened: no command takes its id.
     pub problem: Option<RepoProblem>,
 }

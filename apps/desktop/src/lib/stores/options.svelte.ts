@@ -448,9 +448,11 @@ export class OptionsStore implements SessionPart {
         // The CLI changed the mode on its own (e.g. "Approve and accept edits"): the next
         // resume uses it too (the runtime keeps it), and the chip shows it. Bypass only while
         // the chat is opted in; a launch that could not use it reports Manual, which
-        // replaces the pick.
+        // replaces the pick. A pick of Bypass that waits for its restart stays: the process
+        // reports the mode it still runs in.
         if (
           !event.requested &&
+          !(session.parts.bypass.restartPending && part.options.permissionMode === BYPASS_MODE) &&
           (PERMISSION_MODES.includes(event.permissionMode as PermissionMode) ||
             (event.permissionMode === BYPASS_MODE && session.parts.bypass.optIn))
         )

@@ -652,7 +652,7 @@
     </div>
   {:else if diff === null}
     {#if doc.late}
-      <div class="px-[18px] py-2.5"><LoadingState scale="row" text={t('git.diff.loading')} /></div>
+      <LoadingState scale="page" />
     {/if}
   {:else if diff.what === 'binary' && diff.image}
     <ImageDiff {repoId} {source} {diff} {target} />

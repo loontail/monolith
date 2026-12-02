@@ -12,7 +12,6 @@ import { accounts, app, continuing, limits, link, sessions, ui } from '$lib/stor
 import { $, all, cleanup, click, focused, settle, show } from '../ui/dom';
 import AccountChip from './AccountChip.svelte';
 import ContinueDialog from './ContinueDialog.svelte';
-import DraftAccountChip from './DraftAccountChip.svelte';
 
 async function world(flags: string): Promise<void> {
   await installDevMocks(`ref${flags}`);
@@ -186,7 +185,7 @@ describe('New chat’s account menu', () => {
     await world('');
     const client = accounts.view(ACCOUNT.C);
     if (!client) throw new Error('no Claude Client');
-    show(DraftAccountChip, { value: client, onpick: () => {} });
+    show(AccountChip, { value: client, onpick: () => {} });
     await settle();
     await click('[data-draft-account]');
     await until(() => rows().length > 0);

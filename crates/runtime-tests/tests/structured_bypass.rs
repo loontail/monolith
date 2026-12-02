@@ -7,7 +7,7 @@
 //! before the opt-in; a policy in any readable scope turns it off; the CLI's own refusal is
 //! shown as it is; a runtime-file change ends a bypass chat; turning the opt-in off drops
 //! the flag at the next launch. Turning it on restarts a quiet chat on that click, so Bypass
-//! applies at once; a chat at work restarts at the first message after its turn.
+//! applies at once; a chat at work restarts by itself once its turn ends, in Bypass.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -279,10 +279,11 @@ async fn an_opted_in_project_chat_passes_the_flag_on_every_launch_until_turned_o
     stop_and_check(&h, &chat, &mut rec).await;
 }
 
-/// A chat at work takes the opt-in at the first message after its turn: nothing it does is cut
-/// short. A pick of Bypass once it is quiet restarts it on that click instead.
+/// A chat at work takes the opt-in and the pick of Bypass once its work is done: nothing it does
+/// is cut short, and no message has to come first. The restart is the click's own consequence: it
+/// writes nothing to the CLI, and the new process resumes in Bypass, so later picks are instant.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_chat_at_work_takes_bypass_after_its_turn() {
+async fn a_chat_at_work_takes_bypass_once_its_turn_ends() {
     let h = Harness::new(Options::default()).await;
     let profile = h.signed_in_profile().await;
     let session = h.chat_session(&profile);
@@ -296,22 +297,43 @@ async fn a_chat_at_work_takes_bypass_after_its_turn() {
     assert!(on.opt_in && on.restart_at_next_message, "the turn goes on");
     assert_eq!(chat.set_permission_mode(BYPASS_MODE).await.unwrap(), Applied::NextStart);
     assert!(mode_requests(&h).is_empty(), "nothing was written: {:?}", mode_requests(&h));
+    assert_eq!(chat.permission_mode(), BYPASS_MODE, "the pick waits for the restart");
     let done = rec.next_kind(from, EventKind::TurnCompleted).await;
     assert_ne!(done.payload["interrupted"], true);
-    chat_idle(&mut rec).await;
-    assert_eq!(h.chat_starts().len(), 1, "nothing restarts after the turn by itself");
-    assert!(!rec.seen[from..].iter().any(|e| notice(e, "bypassRestart")));
 
-    // Quiet now: the pick of Bypass restarts it on the click, in Bypass.
-    let from = rec.mark();
-    assert_eq!(chat.set_permission_mode(BYPASS_MODE).await.unwrap(), Applied::Now);
-    rec.wait_from(from, "the restart notice", |e| notice(e, "bypassRestart")).await;
-    let started = rec.next_kind(from, EventKind::ProcessStarted).await;
-    assert_eq!(started.payload["bypass"]["flag"], true);
+    // The turn ended: the chat restarts by itself, with the flag, in Bypass.
+    let n = rec.wait_from(from, "the restart notice", |e| notice(e, "bypassRestart")).await;
+    assert!(n.payload["message"].as_str().unwrap().contains(APPROVALS), "{}", n.payload);
+    let exit = rec.next_kind(from, EventKind::ProcessExited).await;
+    assert_eq!(exit.payload["stopRequested"], true);
+    let exited = rec.mark();
+    let started = rec
+        .wait_from(from, "the second process", |e| {
+            e.kind == EventKind::ProcessStarted && e.payload["bypass"]["flag"] == true
+        })
+        .await;
     assert_eq!(started.payload["permissionMode"], BYPASS_MODE);
+    rec.wait_from(exited, "idle again", |e| state(e, "idle")).await;
+    // The new process logs its start as it comes up.
+    for _ in 0..100 {
+        if h.chat_starts().len() == 2 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(h.chat_starts().len(), 2);
     let start = h.chat_starts().last().cloned().unwrap();
     assert!(has_flag(&start));
     assert_eq!(argv_after(&start, "--permission-mode").as_deref(), Some(BYPASS_MODE));
+    let prompts = h.log_events("stdin").iter().filter(|l| l["type"] == "user").count();
+    assert_eq!(prompts, 1, "the restart wrote no message");
+    assert_eq!(chat.permission_mode(), BYPASS_MODE);
+
+    // Later picks go to the process with the flag at once, and the next message restarts nothing.
+    assert_eq!(chat.set_permission_mode("default").await.unwrap(), Applied::Now);
+    assert_eq!(chat.set_permission_mode(BYPASS_MODE).await.unwrap(), Applied::Now);
+    turn(&chat, &mut rec, "hello").await;
+    assert_eq!(h.chat_starts().len(), 2);
     stop_and_check(&h, &chat, &mut rec).await;
 }
 

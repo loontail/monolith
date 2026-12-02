@@ -112,8 +112,8 @@
         </div>
       </div>
     {:else if reading && slow}
-      <div class="absolute inset-0 flex justify-center pt-5">
-        <LoadingState scale="row" />
+      <div class="absolute inset-0 flex">
+        <LoadingState scale="page" />
       </div>
     {/if}
     {#if !atEnd}

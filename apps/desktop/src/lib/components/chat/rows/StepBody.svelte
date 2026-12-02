@@ -14,13 +14,13 @@
   import { bodyOf } from '$lib/chat/bodies';
   import { formatBytes } from '$lib/chat/composer';
   import { editPath } from '$lib/chat/edits';
-  import { tokenCount } from '$lib/chat/messages';
   import { modelName } from '$lib/chat/models';
   import { callView, type Step } from '$lib/chat/steps';
   import { baseName, hostOf, outputText, relativePath } from '$lib/chat/tools';
   import { i18n } from '$lib/i18n/index.svelte';
   import { safeHref } from '$lib/markdown';
   import { links as linkDialog } from '$lib/stores';
+  import { shortTokens } from '$lib/usage/tokens';
   import { cn } from '$lib/utils';
   import VisibleText from '../../cards/VisibleText.svelte';
   import { patchLines, proposedLines } from '../diffLines';
@@ -108,7 +108,7 @@
       agent.backgrounded ? t('work.inBackground') : '',
       agentDone?.model ? (modelName(agentDone.model) ?? agentDone.model) : '',
       tools ? t(tools === 1 ? 'work.tools.one' : 'work.tools', { count: tools }) : '',
-      agentDone?.tokens ? t('work.tokens', { tokens: tokenCount(agentDone.tokens) }) : '',
+      agentDone?.tokens ? t('work.tokens', { tokens: shortTokens(agentDone.tokens) }) : '',
     ]
       .filter(Boolean)
       .join(' · ');
@@ -196,6 +196,14 @@
         </span>
       </div>
     {/if}
+    {#if body.exit !== null}
+      <p
+        class={cn('px-3 py-1.5 font-mono text-caption text-error', output && 'border-t border-line')}
+        data-step-exit={body.exit}
+      >
+        {t('work.exitCode', { code: body.exit })}
+      </p>
+    {/if}
   {:else if body.kind === 'hits'}
     <div class="py-1">
       {#each body.rows as row, i (i)}
@@ -223,7 +231,7 @@
       {#each body.links as link, i (i)}
         <li class="flex min-w-0 items-baseline gap-2">
           <Pressable
-            class="min-w-0 truncate text-left underline decoration-muted underline-offset-3"
+            class="link min-w-0 truncate rounded-xs text-left"
             onclick={() => linkDialog.request(link.url)}
           >
             <VisibleText text={link.title} />

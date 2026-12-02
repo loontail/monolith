@@ -68,7 +68,6 @@ export const viewers = area(['frame.', 'model3d.', 'viewer.'], {
 
   'frame.unavailable.notBuilt': 'The PDF, HTML and 3D viewers are not part of this build.',
   'frame.unavailable.noHandler': 'The PDF, HTML and 3D viewers could not start.',
-  'frame.loading': 'Opening…',
   'frame.error.invalid': 'This file could not be read as a PDF.',
   'frame.error.tooLarge': 'This file is too large to show here.',
   'frame.error.unreadable': 'This file could not be read.',

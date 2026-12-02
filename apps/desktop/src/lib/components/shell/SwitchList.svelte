@@ -2,13 +2,14 @@
   // The list of the project switcher: a field that finds a project by its name, the pinned projects in
   // their order, then every other one, the most recently used first ("Recent" only where "Pinned"
   // stands above); each project once. A row has the project's square, its name, how many of its chats
-  // need the user (in words), else the strongest mark of its chats, a check on the project the side
-  // bar shows and, while nothing is typed, the digit that picks it: 1 to 9 for the first nine rows
-  // (Ctrl with a digit stays the tabs'). The right click opens the project's menu, which pins it;
-  // Alt with Up or Down moves the pinned project the keys are on among the pinned ones. At the foot
-  // the three ways to add one: Open a folder… (the system's folder picker, then the new project's
-  // card), New folder… and Clone a repository… (their dialogs). Picking a project shows its chats,
-  // never changes the tabs.
+  // need the user (in words), one place for a mark (a check on the project the side bar shows, which
+  // goes to the one picked at once, else the strongest mark of its chats while none needs the user)
+  // and, while nothing is typed, the digit that picks it: 1 to 9 for the first nine rows (Ctrl with
+  // a digit stays the tabs'). The right click opens the project's menu, which pins it; Alt with Up or
+  // Down moves the pinned project the keys are on among the pinned ones. At the foot the three ways
+  // to add one: Open a folder… (the system's folder picker, then the new project's card), New
+  // folder… and Clone a repository… (their dialogs). Picking a project shows its chats, never changes
+  // the tabs.
   import { chatMark } from '$lib/attention/marks';
   import { matchRanges } from '$lib/chat/composer';
   import { ContextMenu, PickControl, PickList, ProjectMark, StateMark } from '$lib/components/ui';
@@ -17,7 +18,6 @@
   import type { ProjectId, ProjectItem } from '$lib/ipc/client';
   import { plainTitle } from '$lib/layout/title';
   import { app, projectMeta, projects, sessions, ui, waitingChats } from '$lib/stores';
-  import { cn } from '$lib/utils';
   import { addProject } from './actions';
   import ProjectItems from './ProjectItems.svelte';
   import { projectMarks, switchProjects, waitingByProject } from './side';
@@ -50,8 +50,12 @@
     ),
   );
   let waiting = $derived(waitingByProject(waitingChats()));
+  /** The project picked here: its row has the check at once, while the list goes. */
+  let chosen = $state<ProjectId | null>(null);
+  let current = $derived(chosen ?? shown);
 
   function pick(id: ProjectId): void {
+    chosen = id;
     close();
     onpick(id);
   }
@@ -140,15 +144,15 @@
         <span class="text-attention" data-switch-waiting>
           {waits === 1 ? t('shell.side.needsOne') : t('shell.side.needs', { count: waits })}
         </span>
-      {:else if mark}
-        <StateMark state={mark} />
       {/if}
-      <Check
-        size={16}
-        class={cn('shrink-0 text-fg', project.id !== shown && 'invisible')}
-        aria-hidden="true"
-        data-switch-current={project.id === shown || undefined}
-      />
+      <!-- One place for the row's mark, one gap before the digit: the check, else its chats'. -->
+      <span class="grid size-4 shrink-0 place-items-center" data-switch-mark>
+        {#if project.id === current}
+          <Check size={16} class="text-fg" aria-hidden="true" data-switch-current />
+        {:else if waits === 0 && mark}
+          <StateMark state={mark} />
+        {/if}
+      </span>
       <!-- The digit's place is every row's, so what stands before it lines up. -->
       {#if typed === '' && at < 9}
         <span class="w-2 text-center tabular-nums" aria-hidden="true" data-switch-key>{at + 1}</span>

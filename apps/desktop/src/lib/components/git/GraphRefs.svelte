@@ -5,9 +5,11 @@
   // letters of its name: in a narrow column the chats give way first (to one avatar, then none),
   // the chip last. Under the pointer a pill whose name is cut, one of several names, or one whose
   // chats are not all beside it shows them whole over the lanes, each pill as in the row (a pair is
-  // one) with its chats, without moving a thing. On a pill a click goes to its name among the
-  // refs, a double click checks a branch out or goes to its worktree (`onopen`), a right click opens
-  // its menu (the graph reads `data-git-ref`).
+  // one) with its chats, without moving a thing: several in a panel, one alone where it stands. On a
+  // pill a click goes to its name among the refs, a double click checks a branch out or goes to its
+  // worktree (`onopen`), a right click opens its menu (the graph reads `data-git-ref`). A thin line
+  // of the commit's colour runs from the names to the Graph column, where GraphCell takes it on to
+  // the node.
   import { RefPill } from '$lib/components/ui';
   import type { LocalRef, Tip, WorktreeRef } from '$lib/git/api';
   import { chatsIn, refLabels, rowNames, worktreeOfTip } from '$lib/git/refs';
@@ -16,6 +18,8 @@
   import { app } from '$lib/stores';
   import WorktreeChats from './WorktreeChats.svelte';
 
+  /** The pills with no ground of their own: one shown whole over the lanes stands on the page's. */
+  const OUTLINED: ReadonlySet<string> = new Set(['remote', 'tag']);
   /** The list's padding and border, px: its first pill stands where the row's does. */
   const PAD = 5;
   /** A pill of the list and the gap under it, px. */
@@ -39,6 +43,8 @@
     onpill?: (tip: Tip) => void;
     /** A pill was double-clicked. */
     onopen?: (tip: Tip) => void;
+    /** The colour of the commit's line: a line of it runs on from the pill to the node (GraphCell). */
+    color?: string;
   }
 
   let {
@@ -50,6 +56,7 @@
     onrow,
     onpill,
     onopen,
+    color,
   }: Props = $props();
   const t = i18n.t;
 
@@ -62,7 +69,7 @@
       return {
         tip,
         key: tip?.full ?? label.name,
-        pill: refPill(label, locals),
+        pill: refPill(label, locals, remotes),
         chats: worktree ? chatsIn(worktree, app.sessions) : [],
       };
     }),
@@ -127,7 +134,7 @@
       <span bind:this={lead} class="flex min-w-0 items-center gap-1" onpointerenter={show}>
         <RefPill
           class="max-w-full shrink"
-          {...refPill(first, locals)}
+          {...refPill(first, locals, remotes)}
           onclick={onpill ? (e: MouseEvent) => click(e, first.tips[0]) : undefined}
           ondblclick={() => {
             const tip = first.tips[0];
@@ -137,7 +144,7 @@
         />
         {#if labels.length > 1 && fit.chip}
           <span
-            class="more shrink-0 border border-line-strong text-caption text-muted tabular-nums"
+            class="more shrink-0 border border-line-strong text-caption text-muted tabular-nums select-none"
             data-ref-more
           >
             +{labels.length - 1}
@@ -147,7 +154,27 @@
       {#if fit.avatars > 0}<WorktreeChats {chats} most={fit.avatars} counted={fit.counted} />{/if}
     {/if}
   </span>
-  {#if whole}
+  {#if first && color}
+    <span class="link" style:background-color={color} aria-hidden="true" data-git-ref-link></span>
+  {/if}
+  {#if whole && !many}
+    <!-- One name: its pill whole where it stands, in no panel; an outlined one on the ground, so no
+         lane shows through it. -->
+    {@const kind = entries[0]?.pill.kind ?? 'local'}
+    <span
+      class={['alone absolute z-sticky flex', OUTLINED.has(kind) && 'surface-ground']}
+      style:left="{whole.x}px"
+      style:top="{whole.y}px"
+      style:max-width="{whole.room}px"
+      role="group"
+      aria-label={t('git.refs.names')}
+      onpointerleave={hide}
+      data-git-refs-all
+      data-kind={kind}
+    >
+      {@render names()}
+    </span>
+  {:else if whole}
     <span
       class="absolute z-sticky flex flex-col gap-1 overflow-y-auto rounded-md border border-line surface-card shadow-pop"
       style:left="{whole.x - PAD}px"
@@ -160,25 +187,46 @@
       onpointerleave={hide}
       data-git-refs-all
     >
-      {#each entries as entry (entry.key)}
-        <span class="flex min-w-0 items-center gap-1">
-          <RefPill
-            class="max-w-none shrink"
-            {...entry.pill}
-            onclick={onpill ? (e: MouseEvent) => click(e, entry.tip) : undefined}
-            ondblclick={() => {
-              if (entry.tip) onopen?.(entry.tip);
-            }}
-            data-git-ref={entry.tip?.full}
-          />
-          {#if entry.chats.length > 0}<WorktreeChats chats={entry.chats} />{/if}
-        </span>
-      {/each}
+      {@render names()}
     </span>
   {/if}
 </span>
 
+{#snippet names()}
+  {#each entries as entry (entry.key)}
+    <span class="flex min-w-0 items-center gap-1">
+      <RefPill
+        class="max-w-none shrink"
+        {...entry.pill}
+        onclick={onpill ? (e: MouseEvent) => click(e, entry.tip) : undefined}
+        ondblclick={() => {
+          if (entry.tip) onopen?.(entry.tip);
+        }}
+        data-git-ref={entry.tip?.full}
+      />
+      {#if entry.chats.length > 0}<WorktreeChats chats={entry.chats} />{/if}
+    </span>
+  {/each}
+{/snippet}
+
 <style>
+  /* From the pill (the cell's 8 px padding) to the Graph column, on the pixel row above the middle,
+     where the lanes' part of it runs (LINK_Y). */
+  .link {
+    position: absolute;
+    top: 15px;
+    right: 0;
+    width: 8px;
+    height: 1px;
+    pointer-events: none;
+  }
+  /* As round as the pill it stands under (RefPill). */
+  .alone {
+    border-radius: var(--radius-xs);
+  }
+  .alone[data-kind='tag'] {
+    border-radius: 10px;
+  }
   .more {
     display: inline-flex;
     height: 20px;

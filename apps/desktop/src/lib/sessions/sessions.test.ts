@@ -10,7 +10,7 @@ import {
   type DraftAttachment,
 } from '$lib/chat/composer';
 import { trustChips, trustGroups, trustSections } from '$lib/chat/trust';
-import { formatCost, formatTokens } from '$lib/chat/format';
+import { formatCost } from '$lib/chat/format';
 import type { UserItem } from '$lib/chat/timeline.svelte';
 import { appliedOf, sendResultOf, signInEventOf, trustStatusOf } from '$lib/runtime/ipc';
 import { notConnected } from '$lib/runtime';
@@ -103,10 +103,7 @@ describe('composer', () => {
     expect(modeOf(null)).toBe('default');
   });
 
-  it('formats tokens and the cost estimate', () => {
-    expect(formatTokens(812)).toBe('812');
-    expect(formatTokens(3240)).toBe('3.2k');
-    expect(formatTokens(41_000)).toBe('41k');
+  it('formats the cost estimate', () => {
     expect(formatCost(0.004)).toBe('<$0.01');
     expect(formatCost(0.31)).toBe('$0.31');
     expect(formatCost(null)).toBe('');

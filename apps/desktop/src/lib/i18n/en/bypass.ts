@@ -1,5 +1,5 @@
 // English UI strings for Bypass permissions in a chat, in any folder: why the mode menu's Bypass row is
-// off, its opt-in dialog and the plan-mode hint while the chat is opted in.
+// off, its opt-in's question and the plan-mode hint while the chat is opted in.
 
 import { area } from './area';
 

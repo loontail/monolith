@@ -41,7 +41,7 @@
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitDialogs } from '$lib/git';
   import { reaches } from '$lib/git/graph/reach';
-  import { folderTarget, openPr, openWorktree, showInExplorer } from '$lib/git/open';
+  import { checkOut, folderTarget, openPr, openWorktree, showInExplorer } from '$lib/git/open';
   import type { RefRow } from '$lib/git/refs';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { focusKeyOf, hideOf, soloOf, withoutOf } from '$lib/git/solo';
@@ -166,15 +166,7 @@
   {@const follows = remotes.length > 0 || b.upstream !== null}
   {@const syncs = pulls || pullsIt || forwards || pushes || pushesIt || publishesIt || publishes || follows}
   {#if goes}
-    <ContextMenu.Item
-      icon={LogIn}
-      keys={key('Enter')}
-      onselect={() => {
-        const elsewhere = repo.refs?.worktrees.find((w) => w.branch === b.name);
-        if (b.worktree !== null && elsewhere) openWorktree(projectId, elsewhere);
-        else repo.switchTo({ kind: 'local', name: b.name });
-      }}
-    >
+    <ContextMenu.Item icon={LogIn} keys={key('Enter')} onselect={() => checkOut(projectId, repo, b.name)}>
       {t('git.menu.checkOut')}
     </ContextMenu.Item>
   {/if}

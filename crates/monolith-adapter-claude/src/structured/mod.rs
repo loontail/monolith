@@ -541,6 +541,20 @@ pub(crate) struct ForkLaunch {
     pub moved: bool,
 }
 
+/// The restart that gives a running process launched without the chat's bypass opt-in its flag
+/// (hard constraint 7): the user's click asked for it (the opt-in, or a pick of Bypass) while the
+/// process could not close without losing work.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BypassRestart {
+    /// None is asked for.
+    None,
+    /// It waits for the process's work to end (its turn, cards, tasks): then it runs by itself,
+    /// once, as the click's own consequence ([`ChatShared::bypass_restart_due`]).
+    Waiting,
+    /// It runs.
+    Running,
+}
+
 struct ChatState {
     start: StartSession,
     trusted: Option<String>,
@@ -559,6 +573,8 @@ struct ChatState {
     ultracode: bool,
     /// The chat's bypass opt-in ([`ChatRequest::bypass_opt_in`]).
     bypass_opt_in: bool,
+    /// The restart that gives a process launched without the opt-in its flag (`restart.rs`).
+    bypass_restart: BypassRestart,
     /// The Folders list, passed as `--add-dir` on every launch ([`ChatRequest::add_dirs`]).
     add_dirs: Vec<String>,
     /// The chat's extension choices ([`ChatRequest::extensions`]; the next launch's).

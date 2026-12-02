@@ -89,6 +89,21 @@ pub fn git_dir(dir: &Path) -> Option<PathBuf> {
     Some(out)
 }
 
+/// What the HEAD of the checkout at `dir` names, as its file says (git is not asked): the branch,
+/// else the first digits of a detached HEAD's commit; `None` where it says neither (a repository
+/// that keeps its names elsewhere).
+pub fn head_name(dir: &Path) -> Option<String> {
+    use std::io::Read as _;
+    let mut text = String::new();
+    std::fs::File::open(git_dir(dir)?.join("HEAD")).ok()?.take(MAX_GITFILE).read_to_string(&mut text).ok()?;
+    let head = text.trim();
+    match head.strip_prefix("ref: refs/heads/") {
+        Some(".invalid") => None,
+        Some(branch) => Some(branch.to_string()),
+        None => crate::checks::is_commit_id(head).then(|| crate::state::short(head)),
+    }
+}
+
 /// The git folder the checkout at `dir` shares with the other worktrees of its repository, as its
 /// own `.git` says, when it is on this computer. Git is not asked.
 pub fn common_dir(dir: &Path) -> Option<PathBuf> {
@@ -252,6 +267,28 @@ mod tests {
 
     fn repo(dir: &Path) {
         std::fs::create_dir_all(dir.join(".git")).unwrap();
+    }
+
+    #[test]
+    fn heads_name_their_branch_or_commit_without_git() {
+        let tmp = crate::testing::tempdir();
+        let (plain, linked) = (tmp.path().join("plain"), tmp.path().join("linked"));
+        repo(&plain);
+        let head = |text: &str| std::fs::write(plain.join(".git").join("HEAD"), text).unwrap();
+        head("ref: refs/heads/development\n");
+        assert_eq!(head_name(&plain).as_deref(), Some("development"));
+        head(&format!("{}\n", "ab12".repeat(10)));
+        assert_eq!(head_name(&plain).as_deref(), Some("ab12ab1"));
+        head("ref: refs/heads/.invalid\n");
+        assert_eq!(head_name(&plain), None);
+        // A worktree's own HEAD, through its `.git` file.
+        let admin = plain.join(".git").join("worktrees").join("linked");
+        std::fs::create_dir_all(&admin).unwrap();
+        std::fs::write(admin.join("HEAD"), "ref: refs/heads/task/x\n").unwrap();
+        std::fs::create_dir_all(&linked).unwrap();
+        std::fs::write(linked.join(".git"), format!("gitdir: {}\n", admin.display())).unwrap();
+        assert_eq!(head_name(&linked).as_deref(), Some("task/x"));
+        assert_eq!(head_name(tmp.path()), None);
     }
 
     #[test]

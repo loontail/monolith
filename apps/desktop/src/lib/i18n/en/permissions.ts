@@ -9,7 +9,6 @@ export const permissions = area(['permissions.'], {
   'permissions.ask': 'Ask',
   'permissions.deny': 'Deny',
   'permissions.organization': 'Organization',
-  'permissions.reading': 'Reading the settings files',
   'permissions.none': 'No rules',
   // The rules, where there are more than are listed.
   'permissions.truncated': 'There are more rules than are listed here',

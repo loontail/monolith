@@ -172,9 +172,7 @@
         />
       </div>
     {:else if rows.length === 0 && reading}
-      {#if late}<div class="px-[18px] py-2.5">
-          <LoadingState scale="row" text={t('git.history.reading')} />
-        </div>{/if}
+      {#if late}<LoadingState scale="page" />{/if}
     {:else if rows.length === 0}
       <div class="px-[18px] py-2.5"><EmptyState scale="row" text={t('git.history.none')} /></div>
     {:else}

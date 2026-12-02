@@ -5,7 +5,8 @@
   // head's lines resize the columns; lanes wider than their column scroll in it, the table does not.
   // Branches in Solo, or hidden, leave every row where it is: the others, or they, go faint (Find's
   // strip says which). So do the commits Find does not keep, the found words of a message marked;
-  // F3 and the arrows of Find go from one kept commit to the next. Under Find's Only matches only
+  // a new search goes to the first commit it keeps, F3 and the arrows of Find from one to the next,
+  // each selected and brought into view. Under Find's Only matches only
   // the kept commits and the uncommitted changes stand, each run of the rest one row that says how
   // many and shows them again, faint, on a click.
   import { tick, untrack } from 'svelte';
@@ -44,6 +45,8 @@
   const t = i18n.t;
   const uid = $props.id();
   const OVER = 8;
+  /** The rows whose lanes the Graph column fits until it is dragged: a tall window's. */
+  const FIT_ROWS = 40;
 
   let graph = $derived(repo.graph);
   let root = $state<HTMLElement>();
@@ -188,13 +191,16 @@
     });
     return pieces;
   });
-  /** The previous or the next commit Find keeps, from the selected row; past what was read, read on. */
-  async function stepFind(by: 1 | -1) {
+  /**
+   * The previous or the next commit Find keeps, from the selected row (or from `start`); past what
+   * was read, read on.
+   */
+  async function stepFind(by: 1 | -1, start = onRow ? at : lead - 1) {
     if (!lit) return;
-    for (let row = (onRow ? at : lead - 1) + by; row >= lead && row < total; row += by) {
+    for (let row = start + by; row >= lead && row < total; row += by) {
       const commit = commitAt(row);
       if (commit && !commit.stash && !dimmed?.rows.has(commit.id)) {
-        go(row);
+        go(row, true);
         return;
       }
     }
@@ -205,7 +211,7 @@
     const row = await graph.ensure(next);
     await tick();
     const target = row >= 0 ? rowOf(next) : -1;
-    if (target >= 0) go(target);
+    if (target >= 0) go(target, true);
   }
   $effect(() => {
     const own = (by: 1 | -1) => void (lit ? stepFind(by) : step(by));
@@ -213,6 +219,16 @@
     return () => {
       if (find.stepper === own) find.stepper = null;
     };
+  });
+  // A new search goes to the first commit it keeps, once the tab shows; not again when it is seen
+  // again, nor when the same one is read again.
+  let searched = untrack(() => ({ of: find, n: find.searched }));
+  $effect(() => {
+    const n = find.searched;
+    if (searched.of !== find) searched = { of: find, n };
+    if (n === searched.n || !visible || !lit) return;
+    searched = { of: find, n };
+    untrack(() => void stepFind(1, lead - 1));
   });
   /** The places of the found words in a row's subject. */
   const marksAt = (subject: string) => marksOf(subject, find.conditions);
@@ -224,7 +240,7 @@
     for (let row = (onRow ? at : lead - 1) + by; row >= lead && row < total; row += by) {
       const commit = commitAt(row);
       if (commit && !commit.stash && !focused.rows.has(commit.id)) {
-        go(row);
+        go(row, true);
         return;
       }
     }
@@ -241,9 +257,18 @@
   const cellAt = (row: number) =>
     row < lead ? first : hidden ? hidden.cells[row - lead] : graph.cells[row - lead];
 
-  // Until it is dragged, the Graph column is as wide as the lanes of the rows on screen.
-  let seen = $derived(lanesOf(shown.flatMap((row) => cellAt(row) ?? [])));
-  $effect(() => columns.prefer('graph', graphFit(seen, columns.room)));
+  // Until it is dragged, the Graph column is as wide as the lanes of the checkout's first rows (as
+  // many as a tall window shows) once its first commits came, and stays so: scrolling never moves the
+  // message. Lanes wider than it scroll sideways in it.
+  let fitted = $state.raw<{ repo: string; lanes: number } | null>(null);
+  $effect(() => {
+    if (graph.commits.length === 0 || fitted?.repo === repo.id) return;
+    const first = untrack(() => Array.from({ length: Math.min(total, FIT_ROWS) }, (_, row) => cellAt(row)));
+    fitted = { repo: repo.id, lanes: lanesOf(first.filter((cell) => cell !== undefined)) };
+  });
+  $effect(() => {
+    if (fitted) columns.prefer('graph', graphFit(fitted.lanes, columns.room));
+  });
 
   $effect(() => {
     // Under Hide, the commit of the last row on screen; read on while git keeps commits not read yet.
@@ -419,7 +444,8 @@
     if (row) openRef(projectId, repo, row);
   }
 
-  function go(row: number) {
+  /** To a row and selects it; `middle`: one out of view comes to the middle (Find's steps). */
+  function go(row: number, middle = false) {
     if (total === 0) return;
     const asked = Math.max(0, Math.min(total - 1, row));
     // A run of hidden commits is no row to stand on: the keys go past it, the way they went.
@@ -432,7 +458,7 @@
     const next = past(asked, by) ?? past(asked, -by);
     if (next === null) return;
     select(next);
-    see(next);
+    see(next, middle);
   }
 
   /** Shift+arrow: the commits from where the selection began to the next one that way. */
@@ -652,8 +678,6 @@
   {:else if graph.commits.length === 0 && repo.head?.kind === 'unborn'}
     <p class="shrink-0 px-3.5 py-2 text-row text-faint" data-git-graph-state="none">{t('git.graph.none')}</p>
   {:else if graph.commits.length === 0}
-    <div class="shrink-0 px-3.5 py-2" data-git-graph-state="loading">
-      <LoadingState scale="row" text={t('git.graph.loading')} />
-    </div>
+    <LoadingState data-git-graph-state="loading" />
   {/if}
 </div>

@@ -644,7 +644,7 @@ export interface RefPillProps extends Root {
   detached?: boolean;
   /** Where the branch is, after its name: here (a computer), on its remote (a cloud), checked out in another worktree. */
   places?: { local?: boolean; remote?: boolean; worktree?: boolean };
-  /** The tooltip: its whole names, how it stands with its upstream. */
+  /** The tooltip: only what the pill does not show (how it stands with its upstream, which remote). */
   tip?: string;
 }
 
@@ -750,12 +750,6 @@ export interface MonoTextProps extends Root {
   text: string;
   /** Cut from the left: the end of a path says most. */
   path?: boolean;
-}
-
-export interface SkeletonProps extends Root {
-  lines: number;
-  /** What is loading, for screen readers. */
-  label: string;
 }
 
 // ---- Menus and popovers ----
@@ -1497,6 +1491,11 @@ export interface TabsProps<V extends string> extends Root {
   value?: V;
   label: string;
   items: readonly Choice<V>[];
+  /**
+   * What they stand over, so that the first tab's words start where its content does: a panel's
+   * (16 px in, as its bar's title), or a dialog's (20 px in, the row reaching the dialog's edges).
+   */
+  inset?: 'panel' | 'dialog';
   /** The id of what they switch. */
   controls?: string;
   onchange?: (value: V) => void;
@@ -1531,6 +1530,15 @@ export interface ResizeHandleProps extends Omit<Plain, 'onchange'> {
 }
 
 // ---- States and messages ----
+
+export interface LoadingStateProps extends Plain {
+  /** `page`, `panel`: in the middle of its room; `row`: at the start of its line. */
+  scale?: 'page' | 'panel' | 'row';
+  /** Only where the room it stands in does not say what comes. */
+  text?: string | Snippet;
+  /** False: it repeats a state beside it that is told already, so it is no live region. */
+  live?: boolean;
+}
 
 export interface StateViewProps extends Plain {
   scale?: 'page' | 'panel' | 'row';
@@ -1601,6 +1609,11 @@ export interface StatusCardProps extends Plain {
   closeLabel?: string;
   /** It cannot be pressed now (what runs cannot be stopped, or is stopping). */
   closeOff?: boolean;
+  /**
+   * It stands among cards in a column that scrolls (the notices), not over a view: no shadow, which
+   * the column would cut at its edge.
+   */
+  flat?: boolean;
 }
 
 export interface DecisionFrameProps extends Plain {

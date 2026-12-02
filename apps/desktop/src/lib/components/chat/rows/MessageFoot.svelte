@@ -2,9 +2,10 @@
   // The line under a message, at its left: its own facts (a thought's time and token estimate, an
   // answer's tokens and time), then Copy, and Fork under an answer that can be forked from. Copy and
   // Fork show under the pointer, and while a key is on them; under the chat's last message they always
-  // stand. Under a text on the line of opened work it sits closer (`compact`). A long chat draws many
-  // of these lines as it scrolls: the buttons are made once the pointer or the keys first come to
-  // their message (`data-message-group`), and stand from then on.
+  // stand. Under a text on the line of opened work it sits closer (`compact`), 24 px high whether its
+  // 26 px buttons are there or not: the pointer never makes a row taller. A long chat draws many of
+  // these lines as it scrolls: the buttons are made once the pointer or the keys first come to their
+  // message (`data-message-group`), and stand from then on.
   import { CopyButton, IconButton } from '$lib/components/ui';
   import { GitFork } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -49,7 +50,7 @@
   <div
     class={cn(
       'flex items-center gap-0.5 text-label whitespace-nowrap text-faint tabular-nums',
-      compact ? 'min-h-6' : 'mt-[3px] min-h-[26px]',
+      compact ? 'h-6' : 'mt-[3px] min-h-[26px]',
     )}
     data-message-foot
     {@attach arm}

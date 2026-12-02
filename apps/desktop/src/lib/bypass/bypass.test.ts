@@ -1,11 +1,11 @@
 // Bypass permissions in a chat, in any folder, UI side. The rules for the mode menu's row,
-// the opt-in dialog's text, the events, the sub-store (the opt-in changes only on
+// the opt-in question's text, the events, the sub-store (the opt-in changes only on
 // its clicks).
 
 import { describe, expect, it, vi } from 'vitest';
 import { chatEvent } from '$lib/chat/events';
 import homeSource from '$lib/components/NewChat.svelte?raw';
-import dialogSource from '$lib/components/bypass/BypassDialog.svelte?raw';
+import confirmSource from '$lib/components/bypass/BypassConfirm.svelte?raw';
 import menuSource from '$lib/components/composer/PermissionMenu.svelte?raw';
 import { en } from '$lib/i18n/en';
 import type { Value } from '$lib/ipc/client';
@@ -105,8 +105,8 @@ describe('the Bypass row', () => {
   });
 });
 
-describe('the opt-in dialog', () => {
-  it('asks in one band: the question, one line, Cancel and Turn on', () => {
+describe('the opt-in question', () => {
+  it('asks the question, one line, Cancel and Turn on', () => {
     expect(en['bypass.dialog.title']).toBe('Bypass permissions in this chat?');
     expect(en['bypass.dialog.line']).toBe('Commands and edits go through without asking.');
     expect(en['bypass.dialog.confirm']).toBe('Turn on');
@@ -118,22 +118,24 @@ describe('the opt-in dialog', () => {
     ).toEqual(['bypass.dialog.confirm', 'bypass.dialog.error', 'bypass.dialog.line', 'bypass.dialog.title']);
   });
 
-  it('is a band that settles and starts on Cancel', () => {
-    const src = dialogSource;
-    expect(src).toContain('{#snippet sign()}');
+  it('is a panel at the plate that settles and starts on Cancel', () => {
+    const src = confirmSource;
+    // At the plate where Bypass was picked, not a dialog over the page.
+    expect(src).toContain('<Popover.Content');
+    expect(src).toContain('{anchor}');
+    expect(src).not.toMatch(/<Dialog|<ConfirmDialog/u);
     expect(src).toContain('<ShieldOff');
     expect(src).not.toMatch(/<ul|<li/u);
-    expect(src).toContain('initialFocus="safe"');
-    expect(src).toMatch(/<Button variant="ghost" data-safe/);
-    expect(src).toContain('const SETTLE = 700;');
-    expect(src).toContain('settleMs={SETTLE}');
+    // Cancel comes first: the panel's first control has the focus.
+    expect(src.indexOf('data-safe')).toBeLessThan(src.search(/data-bypass-confirm\s*>/u));
+    expect(src).toContain('new Gate(READ_MS)');
     // Until it settled Turn on takes no click, whatever the event says.
     expect(src).toMatch(/if \(gate\.armed && gate\.takes\(e\)\)/u);
-    // No "don't ask again": the dialog opens every time the opt-in is turned on.
+    // No "don't ask again": the question comes every time the opt-in is turned on.
     expect(src.toLowerCase()).not.toMatch(/again\W*<\/(label|input)|dontask|remember|checkbox/);
   });
 
-  it('New chat offers Bypass behind its own dialog, for the chat its Send starts', () => {
+  it('New chat offers Bypass behind its own question, for the chat its Send starts', () => {
     const home = homeSource;
     const block = home.slice(
       home.indexOf('<PermissionMenu'),
@@ -141,13 +143,13 @@ describe('the opt-in dialog', () => {
     );
     expect(block).toContain('{bypass}');
     expect(block).toMatch(/sessions\.bypass\.askDraft\(\(\) => home\.pickBypass\(project, account\)\)/u);
-    expect(home).toContain('<BypassDialog sessionId={null} />');
+    expect(home).toContain('<BypassConfirm sessionId={null} anchor={modePlate} />');
     // The row follows the policy of the account and the project, as a chat's does.
     expect(home).toMatch(/bypassBlock\(\{ removed: false, views: \[policy\.view\(profileId, projectId\)/u);
     // Without a row the menu has no Bypass, and a pick of it opens the dialog unless opted in.
     expect(menuSource).toContain('bypass = null');
     expect(menuSource).toMatch(/\{#if bypass\}/u);
-    expect(menuSource).toMatch(/else if \(bypass\?\.kind === 'setup'\) onbypass\?\.\(\)/u);
+    expect(menuSource).toMatch(/else if \(bypass\?\.kind === 'setup'\) \{[^}]*onbypass\?\.\(\)/u);
     expect(Object.keys(en)).not.toContain('bypass.off.newChat');
   });
 });
@@ -234,7 +236,7 @@ describe('New chat’s Bypass', () => {
     return { home: new HomeStore(context), start, session };
   };
 
-  it('is the draft’s alone: turned on in its dialog, it ends with another mode, project or account', () => {
+  it('is the draft’s alone: turned on in its question, it holds across modes and ends with another project or account', () => {
     const { home } = ctx();
     const { store } = setup();
     store.bypass.askDraft(() => home.pickBypass('p1', 'a1'));
@@ -250,12 +252,13 @@ describe('New chat’s Bypass', () => {
     // Not for another place or account.
     expect(home.bypassIn('p2', 'a1')).toBe(false);
     expect(home.bypassIn('p1', 'a2')).toBe(false);
-    // Picked back, it holds; another mode ends it.
+    // The account it was given for is the draft's now: what New chat would choose by itself may change.
+    expect(home.pickFor('p1')).toBe('a1');
+    // Another mode keeps it, and Bypass picked back does not ask again.
+    home.pickMode('plan');
+    expect(home.bypassIn('p1', 'a1')).toBe(true);
     home.pickMode(BYPASS_MODE);
     expect(home.bypassIn('p1', 'a1')).toBe(true);
-    home.pickMode('plan');
-    expect(home.bypassIn('p1', 'a1')).toBe(false);
-    home.pickBypass('p1', 'a1');
     home.inProject('p2');
     expect(home.bypass).toBeNull();
     home.inProject('p1');
@@ -276,6 +279,7 @@ describe('New chat’s Bypass', () => {
     expect(home.bypass).toBeNull();
     expect(home.options.permissionMode).toBeNull();
     // Without the draft's opt-in there, Bypass is no start mode, and nothing asks for the flag.
+    home.pickMode(BYPASS_MODE);
     home.editDraft('again');
     const plain = home.draftRequest('p1', 'a1', BYPASS_MODE);
     expect(plain.bypass).toBeUndefined();
@@ -283,8 +287,91 @@ describe('New chat’s Bypass', () => {
   });
 });
 
+describe('New chat’s Bypass at Send (remark 1.1)', () => {
+  const ctx = (start = vi.fn(async () => ok({ sessionId: 'n1', setup: null }))) => {
+    const session = new LiveSession('n1');
+    const rt: Runtime = { ...notConnected, available: true, sessions: { ...notConnected.sessions, start } };
+    const context = {
+      rt: () => rt,
+      ensure: () => session,
+      setState: vi.fn(),
+      send: vi.fn(async () => true),
+      onEvents: vi.fn(),
+      hooks: { reloadSessions: vi.fn(async () => {}) },
+    } as unknown as SessionsContext;
+    return { home: new HomeStore(context), start, session };
+  };
+
+  it('starts the chat in Bypass under the account the question was answered for', async () => {
+    const { home, start } = ctx();
+    // Nothing picked: New chat shows a1 when Bypass is turned on, then would choose a2 by itself
+    // (another chat of a2 became the latest). The draft keeps a1, and its opt-in holds there.
+    home.pickBypass('p1', 'a1');
+    expect(home.pickFor('p1')).toBe('a1');
+    home.editDraft('hello');
+    await home.start(home.draftRequest('p1', home.pickFor('p1') ?? 'a2', BYPASS_MODE));
+    expect(start).toHaveBeenCalledWith(
+      'p1',
+      'a1',
+      expect.objectContaining({ permissionMode: BYPASS_MODE }),
+      expect.any(Function),
+      null,
+      null,
+      true,
+    );
+  });
+
+  it('starts with the opt-in in another mode picked after it, so its switches are instant', async () => {
+    const { home, start, session } = ctx();
+    home.pickBypass('p1', 'a1');
+    home.pickMode('plan');
+    home.editDraft('hello');
+    const request = home.draftRequest('p1', 'a1', 'plan');
+    expect(request).toMatchObject({ bypass: true, options: { permissionMode: 'plan' } });
+    await home.start(request);
+    expect(start).toHaveBeenCalledWith('p1', 'a1', expect.anything(), expect.any(Function), null, null, true);
+    expect(session.parts.bypass).toMatchObject({ known: true, optIn: true });
+  });
+
+  it('learns the opt-in from its launch before the start answers', () => {
+    const { store } = setup();
+    const s = new LiveSession('n2');
+    const started = chatEvent({
+      ...ev(1, 'x'),
+      sessionId: 'n2',
+      kind: { type: 'processStarted' },
+      payload: { bypass: { optIn: true, flag: true } },
+    } as SessionEvent);
+    if (!started) throw new Error('no event');
+    store.bypass.onEvent(s, started);
+    expect(s.parts.bypass).toMatchObject({ known: true, optIn: true, flag: true, restartPending: false });
+  });
+});
+
+describe('a pick of Bypass whose restart waits (remark 1.2)', () => {
+  it('stays the pick while the process at work reports the mode it still runs in', async () => {
+    const { store, emit } = setup();
+    await store.open('s1');
+    const s = store.get('s1') as LiveSession;
+    emit(ev(0, 'replayDone', { lastSeq: 0, running: true, bypassOptIn: true }));
+    s.parts.bypass.restartPending = true;
+    s.options = { ...s.options, permissionMode: BYPASS_MODE };
+    emit(ev(1, 'permissionModeChanged', { permissionMode: 'default' }));
+    expect(s.options.permissionMode).toBe(BYPASS_MODE);
+    // Once the process with the flag runs, the CLI's reports count again.
+    emit({
+      ...ev(2, 'x'),
+      kind: { type: 'processStarted' },
+      payload: { bypass: { optIn: true, flag: true } },
+    } as SessionEvent);
+    expect(s.parts.bypass.restartPending).toBe(false);
+    emit(ev(3, 'permissionModeChanged', { permissionMode: 'plan' }));
+    expect(s.options.permissionMode).toBe('plan');
+  });
+});
+
 describe('the bypass sub-store', () => {
-  it('opens the dialog without reaching the runtime; Cancel changes nothing', () => {
+  it('asks its question without reaching the runtime; Cancel changes nothing', () => {
     const { store, setBypassOptIn, setPermissionMode } = setup();
     store.bypass.ask('s1');
     expect(store.bypass.prompt).toMatchObject({ sessionId: 's1', busy: false });
@@ -311,7 +398,7 @@ describe('the bypass sub-store', () => {
     expect(store.bypass.prompt).toBeNull();
   });
 
-  it('a refusal keeps the dialog open with the runtime text and picks nothing', async () => {
+  it('a refusal brings the question back with the runtime text and picks nothing', async () => {
     const refusal: Result<BypassResult> = {
       status: 'error',
       error: {

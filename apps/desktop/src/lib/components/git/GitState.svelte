@@ -64,11 +64,7 @@
 </script>
 
 {#if state.state === 'looking'}
-  <LoadingState
-    {scale}
-    text={where === 'tab' ? t('git.state.lookingIn', { path }) : t('git.state.looking')}
-    data-git-state="looking"
-  />
+  <LoadingState {scale} data-git-state="looking" />
 {:else if state.state === 'none' && where === 'tab'}
   <GitCreate {projectId} />
 {:else if state.state === 'none'}

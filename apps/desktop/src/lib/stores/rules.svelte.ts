@@ -36,6 +36,13 @@ export class RulesStore {
   #lastKey = 0;
   /** The read that counts: an earlier one that comes late is not used. */
   #turn = 0;
+  /** What the page showed of an account when it closed. */
+  #last: {
+    profileId: ProfileId;
+    items: readonly RuleItem[];
+    problems: readonly FileProblem[];
+    truncated: boolean;
+  } | null = null;
   /** The last change sent for each file, by its place. */
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never shown
   readonly #changes = new Map<string, Promise<void>>();
@@ -44,27 +51,45 @@ export class RulesStore {
     this.#deps = deps;
   }
 
-  /** The page opened, or its account changed: the rules anew, nothing is remembered. */
+  /**
+   * The page opened, or its account changed: the rules anew, nothing removed is remembered. The rules
+   * the page showed last for this account show at once meanwhile (`#last`), so coming back to the page
+   * never waits for them.
+   */
   async open(profileId: ProfileId): Promise<void> {
+    const last = this.#last?.profileId === profileId ? this.#last : null;
     this.profileId = profileId;
-    this.ready = false;
+    this.ready = last !== null;
     this.error = null;
-    this.items = [];
-    this.problems = [];
-    this.truncated = false;
+    this.items = last?.items ?? [];
+    this.problems = last?.problems ?? [];
+    this.truncated = last?.truncated ?? false;
     this.notShown = null;
     await this.read();
   }
 
-  /** The page closed. */
+  /** The page closed: what it showed of the account is kept for its next look, without its clicks. */
   close(): void {
     this.#turn += 1;
+    const profileId = this.profileId;
+    if (profileId && this.ready)
+      this.#last = {
+        profileId,
+        items: this.items.filter((i) => i.gone === null).map((i) => ({ ...i, busy: false, failed: null })),
+        problems: this.problems,
+        truncated: this.truncated,
+      };
     this.profileId = null;
     this.ready = false;
     this.loading = false;
     this.error = null;
     this.items = [];
     this.problems = [];
+  }
+
+  /** Forgets what the page showed last (between tests). */
+  forget(): void {
+    this.#last = null;
   }
 
   /** The rules as the files are now; what was removed stays. */

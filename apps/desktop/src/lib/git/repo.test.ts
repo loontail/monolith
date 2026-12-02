@@ -4,7 +4,18 @@
 
 import { describe, expect, it } from 'vitest';
 import type { GitApi, GitResult, OpNote, OpResult, RepoDetail } from './api';
-import { change, fakeGitApi, ok, refused, REPO_ID, repoDetail, repoList, repoView } from './fake';
+import {
+  change,
+  fakeGitApi,
+  OID,
+  ok,
+  refsView,
+  refused,
+  REPO_ID,
+  repoDetail,
+  repoList,
+  repoView,
+} from './fake';
 import { GitOps } from './ops.svelte';
 import { GitProjects } from './projects.svelte';
 import { RepoState } from './repo.svelte';
@@ -92,6 +103,19 @@ describe('staging shows at once', () => {
 });
 
 describe('reads', () => {
+  it('drops the names it knew when they cannot be read again, and says why', async () => {
+    let fails = false;
+    const repo = repoWith({
+      gitRefs: () => (fails ? refused('gitFailed', 'cannot lock ref') : ok(refsView())),
+    });
+    await repo.needRefs();
+    expect(repo.refs?.locals[0]?.name).toBe('main');
+    // A checkout went: the names that showed HEAD where it was are not shown as if they were now.
+    fails = true;
+    await repo.needRefs();
+    expect([repo.refs, repo.refsError?.message]).toEqual([null, 'cannot lock ref']);
+  });
+
   it('runs one of a kind and lets one more wait, however many ask', async () => {
     let reads = 0;
     const first = later<GitResult<RepoDetail>>();
@@ -188,6 +212,65 @@ describe('reads', () => {
     expect(reads).toBe(1);
     stop();
   });
+
+  it('keeps the names a hidden tab showed while they may move, and reads them again when it looks', async () => {
+    let refs = 0;
+    const repo = repoWith({
+      gitRepo: () => ok(repoDetail()),
+      gitRefs: () => {
+        refs++;
+        return ok(refsView());
+      },
+    });
+    // The Changes panel looks all along; the tab comes and goes.
+    const panel = repo.look('panel');
+    let tab = repo.look('tab');
+    await settle();
+    expect([refs, repo.refs !== null]).toEqual([1, true]);
+    tab();
+    // A fetch or a commit elsewhere while the tab is away: the names are not read, nor dropped.
+    repo.changed(['refs']);
+    await settle();
+    expect([refs, repo.refs !== null]).toEqual([1, true]);
+    // The tab comes back: it shows them at once, and reads them again, though the state is fresh.
+    tab = repo.look('tab');
+    expect(repo.refs).not.toBeNull();
+    await settle();
+    expect(refs).toBe(2);
+    tab();
+    panel();
+  });
+
+  it('acts on the names as they are now, not on what a hidden tab kept: Pop takes the newest stash', async () => {
+    const stash = (oid: string) => ({ index: 0, oid, message: oid, branch: 'main', at: 0, base: null });
+    let stashes = [stash('a'.repeat(40))];
+    let refs = 0;
+    const popped: string[] = [];
+    const repo = repoWith({
+      gitRepo: () => ok(repoDetail()),
+      gitRefs: () => {
+        refs++;
+        return ok(refsView({ stashes }));
+      },
+      gitOp: (_id, op) => {
+        if (op.op === 'stashPop') popped.push(op.oid);
+        return ok<OpResult>({ kind: 'done', detail: repoDetail(), refsMoved: false, note: null });
+      },
+    });
+    const tab = repo.look('tab');
+    await settle();
+    tab();
+    // Stashed from the Changes panel while the tab is away.
+    stashes = [stash('b'.repeat(40)), ...stashes];
+    repo.changed(['refs']);
+    await settle();
+    expect(repo.refs?.stashes[0]?.oid).toBe('a'.repeat(40));
+    await repo.pop();
+    expect([refs, popped]).toEqual([2, ['b'.repeat(40)]]);
+    // Known to be as they are: not read again.
+    await repo.knownRefs();
+    expect(refs).toBe(2);
+  });
 });
 
 describe('the message', () => {
@@ -282,6 +365,62 @@ describe('a project whose folder is not watched any more', () => {
     expect(lists).toEqual([false, true, true]);
     tab();
     panel();
+  });
+});
+
+describe('the menu of a project’s repositories', () => {
+  it('is just a list: its order says nothing of their states, and opening it reads no state', async () => {
+    const row = (name: string, head: string, changed: boolean) =>
+      repoView({
+        id: name,
+        name,
+        rel: name,
+        path: `C:\\src\\${name}`,
+        key: `c:\\src\\${name}\\.git`,
+        kind: 'nested',
+        head,
+        brief: changed
+          ? {
+              head: { kind: 'branch', branch: head, oid: OID, label: head },
+              ahead: 2,
+              behind: 0,
+              changed: true,
+              conflicts: false,
+              upstream: true,
+              remotes: true,
+            }
+          : null,
+      });
+    let heads = { 'athena-domain': 'dev', 'athena-serverless': 'main' };
+    const asked: string[] = [];
+    const projects = new GitProjects({
+      ops: new GitOps(),
+      storage: memory(),
+      api: fakeGitApi({
+        gitRepos: () => {
+          asked.push('list');
+          return ok(
+            repoList({
+              repos: [
+                row('athena-serverless', heads['athena-serverless'], true),
+                row('athena-domain', heads['athena-domain'], false),
+              ],
+            }),
+          );
+        },
+        gitRepo: (_id, level) => {
+          asked.push(level);
+          return ok(repoDetail());
+        },
+      }),
+    });
+    await projects.ensure('p1');
+    expect(projects.repositories('p1').map((r) => r.name)).toEqual(['athena-domain', 'athena-serverless']);
+    heads = { 'athena-domain': 'development', 'athena-serverless': 'main' };
+    asked.length = 0;
+    await projects.relist('p1');
+    expect(asked).toEqual(['list']);
+    expect(projects.repositories('p1').map((r) => r.head)).toEqual(['development', 'main']);
   });
 });
 
