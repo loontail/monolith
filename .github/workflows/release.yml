@@ -1,7 +1,8 @@
 # The release: a push to `stable` (a merge into it) or a run by hand of stable builds Monolith for
-# macOS on Apple silicon (aarch64-apple-darwin) and Windows x64 (x86_64-pc-windows-msvc), each after the gate
-# (scripts/check.mjs --fast), and publishes the GitHub release v<version> with the installers, the
-# update packages, their signatures and latest.json: the feed the installed apps read
+# macOS on Apple silicon (aarch64-apple-darwin) and Windows x64 (x86_64-pc-windows-msvc), each after
+# the checks of what is published (gitleaks and scan-sensitive; the whole gate runs on main in
+# check.yml before a merge into stable), and publishes the GitHub release v<version> with the
+# installers, the update packages, their signatures and latest.json: the feed the installed apps read
 # (plugins.updater in apps/desktop/src-tauri/tauri.conf.json, .../releases/latest/download/latest.json).
 # Actions are pinned by commit SHA (the tag in the comment); tool downloads by version and SHA-256.
 #
@@ -140,12 +141,20 @@ jobs:
           rustc --version
           cargo --version
 
+      # The release build's dependencies, kept between releases (a cache of its own: another
+      # profile than check.yml's), so a release compiles the workspace's own crates only.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: release-${{ matrix.target }}
+
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
 
-      # The pnpm version comes from packageManager in package.json.
+      # The pnpm version comes from packageManager in package.json; its store is kept between runs.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
 
       - name: Install gitleaks (Windows)
         if: runner.os == 'Windows'
@@ -183,9 +192,10 @@ jobs:
       - name: Install npm dependencies
         run: pnpm install --frozen-lockfile
 
-      # The gate as check.yml runs it, without the slow steps (the tests ran on main before the merge).
+      # What guards what is published: no secret and no personal data in its history or files.
+      # The whole gate (clippy for both OSes, lint, tests) ran on main in check.yml before the merge.
       - name: Gate
-        run: node scripts/check.mjs --fast
+        run: node scripts/check.mjs --only gitleaks,scan-sensitive
 
       # Only the secrets that are set reach the Tauri CLI: an empty one would make it try to sign or
       # notarize with nothing.

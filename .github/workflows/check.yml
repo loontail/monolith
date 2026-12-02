@@ -58,13 +58,24 @@ jobs:
           rustc --version
           cargo --version
 
+      # The dependencies' build, kept between runs (keyed by the target, Cargo.lock and the
+      # toolchain): a run compiles the workspace's own crates only. Pull requests read it and
+      # never write it, so they cannot crowd out main's.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.deny-target }}
+          save-if: ${{ github.event_name != 'pull_request' }}
+
       # The LTS line used for development (Node 24).
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
 
-      # The pnpm version comes from packageManager in package.json (pnpm@12.21.0).
+      # The pnpm version comes from packageManager in package.json (pnpm@12.21.0); its store is
+      # kept between runs, keyed by pnpm-lock.yaml.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
 
       - name: Install cargo-deny and gitleaks (Windows)
         if: runner.os == 'Windows'
