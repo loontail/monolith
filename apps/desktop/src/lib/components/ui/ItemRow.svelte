@@ -29,6 +29,7 @@
   // status or a chevron. A line of words that does not fit is cut with its ellipsis against them
   // (CutText), whole in its tooltip while it is, unless the row has a tooltip of its own (`why`).
   import { cn } from '$lib/utils';
+  import CutParts from './CutParts.svelte';
   import CutText from './CutText.svelte';
   import { ChevronDown, ChevronRight, FileTypeIcon } from './icons';
   import RadioItem from './RadioItem.svelte';
@@ -132,15 +133,16 @@
   {#if value !== undefined}
     {#if valueNote && stacked}
       <span class={cn(s.value(), 'grid justify-items-end leading-[1.45]')} data-value>
-        <span class="max-w-full truncate" use:fullText>{value}</span>
-        <span class="max-w-full truncate text-label text-faint" use:fullText data-value-note>
-          {valueNote}
-        </span>
+        <CutText text={value} {tip} class="max-w-full" />
+        <CutText text={valueNote} {tip} class="max-w-full text-label text-faint" data-value-note />
       </span>
     {:else if valueNote}
-      <span class={s.value()} use:fullText data-value>
-        {value}<span class="text-faint" data-value-note>{` · ${valueNote}`}</span>
-      </span>
+      <CutParts
+        parts={[{ text: value }, { text: ` · ${valueNote}`, class: 'text-faint' }]}
+        {tip}
+        class={s.value()}
+        data-value
+      />
     {:else}
       <CutText text={value} {tip} class={s.value()} data-value />
     {/if}

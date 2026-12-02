@@ -3,11 +3,11 @@
   // name over a muted line of what the page holds, a meter under them where the page is about how
   // full something is, and at its end a figure or a mark, then a chevron.
   import { cn } from '$lib/utils';
+  import CutText from './CutText.svelte';
   import { ChevronRight } from './icons';
   import Pressable from './Pressable.svelte';
   import ProgressBar from './ProgressBar.svelte';
   import StateMark from './StateMark.svelte';
-  import { fullText } from './text';
   import { toneText } from './tone';
   import type { PageRowProps } from './types';
 
@@ -36,11 +36,9 @@
     <Icon size={16} />
   </span>
   <span class="grid min-w-0 flex-1 gap-px">
-    <span class="truncate text-row leading-[1.45] font-medium" use:fullText>{label}</span>
+    <CutText text={label} tip class="text-row leading-[1.45] font-medium" />
     {#if detail}
-      <span class="truncate text-label leading-[1.45] text-muted" use:fullText data-page-row-detail>
-        {detail}
-      </span>
+      <CutText text={detail} tip class="text-label leading-[1.45] text-muted" data-page-row-detail />
     {/if}
     {#if meter}
       <ProgressBar value={meter.value} width="full" tone={meter.tone} {label} class="mt-1.5" />

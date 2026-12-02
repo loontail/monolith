@@ -3,10 +3,10 @@
   // is pressed as a whole, with a chevron at its end; one that opens its detail under it is lit
   // while the detail shows.
   import { cn } from '$lib/utils';
+  import CutText from './CutText.svelte';
   import { ChevronRight } from './icons';
   import Pressable from './Pressable.svelte';
   import ProgressBar from './ProgressBar.svelte';
-  import { fullText } from './text';
   import { tipProps } from './tip';
   import type { BarRowProps } from './types';
 
@@ -25,8 +25,11 @@
 </script>
 
 {#snippet content()}
-  <span class="min-w-0 flex-1 truncate" use:fullText>
-    {name}{#if source}<span class="ml-[7px] text-label text-muted">{source}</span>{/if}
+  <!-- Where it comes from gives way before its name; the row's own tooltip, where it has one, is the
+       only one. -->
+  <span class="flex min-w-0 flex-1 items-baseline gap-[7px]">
+    <CutText text={name} tip={!title} />
+    {#if source}<CutText text={source} tip={!title} class="shrink-[999] text-label text-muted" />{/if}
   </span>
   {#if percent !== null}<ProgressBar value={percent} {tone} width={110} label={name} />{/if}
   <span class="min-w-11 shrink-0 text-right whitespace-nowrap tabular-nums">{value}</span>

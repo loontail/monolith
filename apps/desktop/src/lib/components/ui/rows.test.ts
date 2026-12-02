@@ -514,6 +514,31 @@ describe('a bar', () => {
   });
 });
 
+describe('the words of a row that may not fit', () => {
+  /** The texts cut with their ellipsis against their words, in order (CutText, CutParts). */
+  const cuts = (html: string) =>
+    [...html.matchAll(/<span[^>]*data-cut-text[^>]*>([\s\S]*?)<\/span>/g)].map((m) => text(m[1] ?? ''));
+
+  it('are each cut with the ellipsis against them, not by the browser after a space (remark 31)', () => {
+    const page = show(PageRow, { icon: Gauge, label: 'Usage', detail: '42k of 200k', onclick: nothing });
+    expect(cuts(page)).toEqual(['Usage', '42k of 200k']);
+    const stacked = show(ItemRow, {
+      title: 'Explore',
+      detail: 'Reading files',
+      value: '0:29',
+      valueNote: '12k tokens',
+    });
+    expect(cuts(stacked)).toEqual(['Explore', 'Reading files', '0:29', '12k tokens']);
+    const inline = show(ItemRow, { title: 'Explore', value: '0:29', valueNote: '12k tokens' });
+    expect(cuts(inline).at(-1)).toBe('0:29 · 12k tokens');
+    expect(tag(inline, 'data-value')).toHaveProperty('data-cut-text');
+    expect(cuts(show(BarRow, { name: 'Messages', source: 'project', percent: 14, value: '22.1k' }))).toEqual([
+      'Messages',
+      'project',
+    ]);
+  });
+});
+
 describe('a row that opens a page, and a bar row that does', () => {
   it('is a button with a chevron; a page row has its line, its meter and its figure', () => {
     const html = show(PageRow, {

@@ -15,6 +15,7 @@
   import { overlay, overlays } from '$lib/overlays.svelte';
   import { cn } from '$lib/utils';
   import { setModal } from './around';
+  import CutText from './CutText.svelte';
   import { giveBack, openers } from './focus';
   import IconButton from './IconButton.svelte';
   import { ChevronLeft, ChevronRight, ImageOff, Maximize2, Minus, Plus, X } from './icons';
@@ -339,7 +340,7 @@
                 <p
                   class="flex h-[36px] min-w-0 items-center gap-2.5 rounded-pop border border-line-strong surface-card px-3"
                 >
-                  <span class="min-w-0 truncate" data-media-label>{item?.label ?? ''}</span>
+                  <CutText text={item?.label ?? ''} tip data-media-label />
                   {#if several}
                     <span class="shrink-0 text-label text-muted tabular-nums" data-media-counter>
                       {t('ui.media.counter', { at: at + 1, count: items.length })}

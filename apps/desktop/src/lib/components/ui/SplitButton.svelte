@@ -6,6 +6,7 @@
   // done, it is green for a moment.
   import { cn } from '$lib/utils';
   import Button from './Button.svelte';
+  import CutText from './CutText.svelte';
   import { Check, ChevronDown } from './icons';
   import Menu from './menu/MenuRoot.svelte';
   import MenuTrigger from './menu/MenuTrigger.svelte';
@@ -54,7 +55,8 @@
       done && 'border-transparent bg-ok-soft text-ok disabled:text-ok',
     )}
   >
-    <span class="min-w-0 truncate">{off ?? label}</span>
+    <!-- The button's own tooltip says what it does; cut, the words keep their ellipsis against them. -->
+    <CutText text={off ?? label} />
     {#if note && resting}<span class="shrink-0 font-normal opacity-60">{note}</span>{/if}
   </Button>
   <Menu kind="pick" bind:open>
