@@ -149,7 +149,6 @@ export const editor = area(['file.'], {
   'file.notice.outside': 'Choose a place in the project.',
   'file.notice.noPlace': 'This project has no folder to save the file in.',
 
-  'file.state.opening': 'Opening',
   'file.state.failed': 'This file could not be read.',
   'file.state.gone': 'This file is no longer there.',
   'file.state.refused': 'This file is not opened here.',
@@ -158,7 +157,6 @@ export const editor = area(['file.'], {
   'file.compare.mine': 'Yours',
   'file.compare.width': 'Width of the side on disk',
 
-  'file.diff.reading': 'Reading the diff',
   'file.git.none': 'No repository in this folder',
   'file.git.create': 'Create repository',
   'file.git.notTrusted': 'Its repository belongs to another Windows user.',

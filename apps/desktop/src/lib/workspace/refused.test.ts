@@ -130,7 +130,8 @@ describe('a project folder that is not a workspace root', () => {
   it('the Git tab never hides: it says what there is, or why there is nothing', async () => {
     let resolve: (list: RepoList) => void = () => {};
     const waiting = listed(() => new Promise((r) => (resolve = (list) => r({ status: 'ok', data: list }))));
-    expect(tabText()).toContain(i18n.t('git.state.lookingIn', { path: '' }).trim());
+    // Looking for repositories: a spinner, which a screen reader hears as Loading.
+    expect(tabText()).toContain(i18n.t('ui.loading'));
     resolve(repoList({ repos: [] }));
     await waiting;
     expect(tabText()).toContain(i18n.t('git.create.title', { project: '' }).trim());

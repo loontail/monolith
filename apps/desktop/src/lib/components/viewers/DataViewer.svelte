@@ -187,7 +187,7 @@
       {:else if tables && tables.tables.length === 0}
         <EmptyState scale="page" text={t('preview.data.none')} />
       {:else if !first}
-        <LoadingState scale="page" text={t('preview.data.loading')} />
+        <LoadingState scale="page" />
       {:else if total === 0 && columns.length === 0}
         <EmptyState scale="page" text={t('preview.data.empty')} />
       {:else}

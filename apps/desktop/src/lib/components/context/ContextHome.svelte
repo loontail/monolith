@@ -252,7 +252,7 @@
         actions={[{ label: t('ctx.tryAgain'), onclick: retry }]}
       />
     {:else if reading}
-      <LoadingState scale="row" text={t('ctx.reading')} />
+      <LoadingState scale="row" />
     {/if}
   {:else if error}
     <ErrorState
@@ -261,7 +261,7 @@
       actions={[{ label: t('ctx.tryAgain'), onclick: retry }]}
     />
   {:else if reading}
-    <LoadingState scale="row" text={t('ctx.reading')} />
+    <LoadingState scale="row" />
   {:else}
     <EmptyState scale="row" text={t('ctx.notReported')} />
   {/if}

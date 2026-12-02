@@ -127,7 +127,7 @@
   {:else if flow.searching || flow.searchError || flow.page}
     <CardList density="settings" data-tools-results>
       {#if flow.searching}
-        <LoadingState scale="row" text={t('tools.server.searching')} />
+        <LoadingState scale="row" />
       {:else if flow.searchError}
         <ErrorState scale="row" text={failureText(t, null, flow.searchError)} />
       {:else if flow.entries.length === 0}

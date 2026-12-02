@@ -4,13 +4,12 @@
   // whether the installed ones update themselves, and the shell of new terminals. Opening it makes
   // no request.
   import { onMount } from 'svelte';
-  import { CardList, Skeleton } from '$lib/components/ui';
+  import { CardList, LoadingState } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { errorText } from '$lib/lsp/store.svelte';
   import { lsp } from '$lib/stores';
   import { activeLsp } from '$lib/workspace/lsp/active.svelte';
   import { languageOrder, languageRows } from '$lib/workspace/lsp/rows';
-  import Late from '../Late.svelte';
   import RowState from '../RowState.svelte';
   import SettingsPage from '../SettingsPage.svelte';
   import SettingSwitch from '../SettingSwitch.svelte';
@@ -64,9 +63,7 @@
         onretry={() => void lsp.load()}
       />
     {:else}
-      <Late>
-        <div class="px-3.5 py-3" data-languages-loading><Skeleton lines={3} label={t('ui.loading')} /></div>
-      </Late>
+      <div data-languages-loading><LoadingState scale="row" /></div>
     {/if}
     <SettingSwitch setting="lsp.autoUpdate" row="lsp-auto-update" label={t('settings.editor.autoUpdate')} />
   </CardList>

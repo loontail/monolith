@@ -12,7 +12,6 @@
   import Notices from '../shell/Notices.svelte';
   import PaneEdge, { paneWidth } from '../shell/PaneEdge.svelte';
   import { light, whenThere } from './focus';
-  import Late from './Late.svelte';
   import { entryOf } from './sections';
   import SettingsNav from './SettingsNav.svelte';
 
@@ -109,7 +108,7 @@
         {:else if Page}
           <Page />
         {:else}
-          <Late><LoadingState scale="page" /></Late>
+          <LoadingState scale="page" />
         {/if}
         {#snippet failed(error, reset)}
           {@render broken(reason(error), reset)}

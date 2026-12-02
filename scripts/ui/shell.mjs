@@ -627,11 +627,19 @@ export const scenes = {
       await page.locator('[data-measure="side-bar"] [role="status"]').innerText(),
       'Loading…',
     );
-    // Its layout box: the one on screen turns.
+    // Its layout box: the one on screen turns, a page's size, in the middle of the centre.
     const spinner = await page
-      .locator('[data-center-loading] > span')
-      .evaluate((el) => [el.offsetWidth, el.offsetHeight]);
-    same('its size', spinner, [12, 12]);
+      .locator('[data-center-loading] [data-spinner]')
+      .evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const room = el.closest('[data-center-loading]').getBoundingClientRect();
+        const off = Math.hypot(
+          box.x + box.width / 2 - (room.x + room.width / 2),
+          box.y + box.height / 2 - (room.y + room.height / 2),
+        );
+        return [el.offsetWidth, el.offsetHeight, off <= 1];
+      });
+    same('its size, and in the middle', spinner, [16, 16, true]);
   }),
   'side-failed': mock('lists-locked', (page) => pause(page, 500)),
   'side-keys': checked('side-keys', 'ref,open:done', async (page) => {

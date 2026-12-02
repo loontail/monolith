@@ -153,7 +153,7 @@
 
 <div class="flex min-h-0 flex-1 flex-col overflow-auto p-[18px]" data-git-image>
   {#if pictures === null}
-    <LoadingState scale="row" text={t('git.diff.loading')} />
+    <LoadingState scale="page" />
   {:else if failure}
     <ErrorState
       scale="row"

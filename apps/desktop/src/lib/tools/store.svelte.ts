@@ -141,6 +141,8 @@ export class ToolsStore {
   readonly #deps: ToolsDeps;
   /** Counts reads: a late answer of an earlier one changes nothing. */
   #read = 0;
+  /** The rows of the account the page showed when it closed. */
+  #last: { profileId: ProfileId; view: ToolsView } | null = null;
   #listening = false;
   /** The last switch of each file that runs or waits, by the file. */
   readonly #files = new SvelteMap<string, Promise<void>>();
@@ -170,15 +172,19 @@ export class ToolsStore {
       });
     }
     if (this.profileId !== profileId) {
+      const last = this.#last?.profileId === profileId ? this.#last.view : null;
       this.#reset();
       this.profileId = profileId;
+      // The rows it showed last for this account, at once; the read below brings them up to date.
+      this.view = last;
     }
     await this.read();
   }
 
-  /** Settings closed, or another section: nothing typed stays. */
+  /** Settings closed, or another section: nothing typed stays; the rows stay for the next look. */
   close(): void {
     this.#read += 1;
+    if (this.profileId && this.view) this.#last = { profileId: this.profileId, view: this.view };
     this.profileId = null;
     this.#reset();
   }
@@ -200,6 +206,11 @@ export class ToolsStore {
     this.closeSignIn();
     this.add?.close(true);
     this.add = null;
+  }
+
+  /** Forgets the rows the page showed last (between tests). */
+  forget(): void {
+    this.#last = null;
   }
 
   /** Reads the rows again (also "Try again" of a failed read). */

@@ -678,8 +678,6 @@
   {:else if graph.commits.length === 0 && repo.head?.kind === 'unborn'}
     <p class="shrink-0 px-3.5 py-2 text-row text-faint" data-git-graph-state="none">{t('git.graph.none')}</p>
   {:else if graph.commits.length === 0}
-    <div class="shrink-0 px-3.5 py-2" data-git-graph-state="loading">
-      <LoadingState scale="row" text={t('git.graph.loading')} />
-    </div>
+    <LoadingState data-git-graph-state="loading" />
   {/if}
 </div>

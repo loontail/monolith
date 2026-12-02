@@ -56,7 +56,9 @@
       {/if}
     {/snippet}
   </HeaderBar>
-  {#if plan || failed || loading}
+  {#if loading && !plan && !failed}
+    <LoadingState scale="page" />
+  {:else if plan || failed}
     <div class="min-h-0 flex-1 overflow-y-auto">
       {#if plan}
         <article class="mx-auto w-full max-w-[828px] px-[34px] py-[26px] select-text" data-plan-text>
@@ -73,8 +75,6 @@
             ]}
           />
         </div>
-      {:else}
-        <div class="flex justify-center pt-[26px]"><LoadingState scale="row" /></div>
       {/if}
     </div>
   {:else}

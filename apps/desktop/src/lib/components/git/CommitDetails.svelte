@@ -6,7 +6,7 @@
   // says more. Its parents are Into and From, each with its branch where that is known, faint and
   // marked where no branch has that name now; Brought in counts the commits it took in, and its files
   // say what they are against. The names at the commit are not here: the graph's row has them. What
-  // can be done with it is in its menu. The subject is there at once, from the graph. The author's
+  // can be done with it is in its menu; until it is read the column has its spinner. The author's
   // row has, under the pointer or the keys, Filter by them (Find).
   import {
     CardList,
@@ -18,7 +18,6 @@
     KeyValueRow,
     PanelBody,
     Pressable,
-    Skeleton,
     Tag,
     Tip,
   } from '$lib/components/ui';
@@ -76,13 +75,6 @@
         ? t('git.details.commits.one')
         : t('git.details.commits.many', { n: view.broughtIn }),
   );
-  /** After a moment what is still on its way has its place. */
-  let late = $state(false);
-  $effect(() => {
-    const timer = setTimeout(() => (late = true), 150);
-    return () => clearTimeout(timer);
-  });
-
   let gone = $derived(read?.error?.code === 'gone' || read?.error?.code === 'invalid');
   let who = $derived.by(() => {
     if (!author) return '';
@@ -294,8 +286,6 @@
         text={t('git.details.failed', { reason: read.error.message })}
         actions={[{ label: t('git.tryAgain'), onclick: () => void repo.needCommit(id) }]}
       />
-    {:else if late}
-      <Skeleton lines={3} label={t('git.details.reading')} />
     {/if}
   {/if}
 </PanelBody>

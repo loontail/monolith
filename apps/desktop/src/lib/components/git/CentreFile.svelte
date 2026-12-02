@@ -214,7 +214,7 @@
   {#if source.kind === 'conflict'}
     {#key attempt}
       {#await conflictView()}
-        <LoadingState scale="page" text={t('git.merge.reading')} />
+        <LoadingState scale="page" />
       {:then { default: MergeTool }}
         <MergeTool repoId={repo.id} path={source.path} header {visible} {onclose} onresolved={resolved} />
       {:catch}

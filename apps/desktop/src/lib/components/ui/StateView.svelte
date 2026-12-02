@@ -28,15 +28,15 @@
 </script>
 
 <script lang="ts">
-  // What stands where there is nothing to show yet: the title says what is
-  // the case, the text why, and a button does the one thing. The three states share it.
+  // What stands where there is nothing to show: the title says what is the
+  // case, the text why, and a button does the one thing. Empty and failed share it; what is on its
+  // way is LoadingState's.
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import Button from './Button.svelte';
   import CopyButton from './CopyButton.svelte';
   import { ChevronDown, ChevronRight } from './icons';
   import Pressable from './Pressable.svelte';
-  import Spinner from './Spinner.svelte';
   import { fullText } from './text';
   import type { StateViewProps } from './types';
 
@@ -50,7 +50,7 @@
     live = true,
     class: className,
     ...rest
-  }: StateViewProps & { of: 'empty' | 'error' | 'loading' } = $props();
+  }: StateViewProps & { of: 'empty' | 'error' } = $props();
 
   const t = i18n.t;
   const id = $props.id();
@@ -58,7 +58,7 @@
   let s = $derived(look({ scale }));
   let unfolded = $state(false);
   let role = $derived(!live ? undefined : of === 'error' ? ('alert' as const) : ('status' as const));
-  let words = $derived(text ?? (of === 'loading' ? t('ui.loading') : undefined));
+  let words = $derived(text);
   /** The first button does the one thing; a lone one on a page is quiet. */
   function variant(i: number): 'primary' | 'quiet' | 'ghost' {
     if (scale === 'page') return i === 0 && actions.length > 1 ? 'primary' : 'quiet';
@@ -67,66 +67,54 @@
 </script>
 
 <div {...rest} {role} data-state-view={of} class={cn(s.root(), className)}>
-  {#if of === 'loading'}
-    {#if scale === 'panel'}
-      <span class="flex max-w-full items-center gap-2 text-muted">
-        <Spinner />
-        <span class="min-w-0 wrap-anywhere">{@render say()}</span>
-      </span>
-    {:else}
-      <Spinner size={scale === 'page' ? 22 : 12} />
-      <span class={s.text()}>{@render say()}</span>
-    {/if}
-  {:else}
-    {#if title}<div class={s.title()}>{title}</div>{/if}
-    {#if words}
-      <div class={cn(s.text(), of === 'error' && scale === 'row' && 'text-error')} use:fullText>
-        {@render say()}
-      </div>
-    {/if}
-    {#if details}
-      <div class={cn('min-w-0', scale === 'page' ? 'w-full max-w-[640px]' : 'mb-3 w-full')}>
-        <Pressable
-          class="inline-flex h-[26px] items-center gap-1.5 rounded-sm px-1 text-label text-muted over:text-fg"
-          aria-expanded={unfolded}
-          aria-controls={unfolded ? `${id}-details` : undefined}
-          onclick={() => (unfolded = !unfolded)}
-        >
-          {#if unfolded}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}
-          {t('ui.details')}
-        </Pressable>
-        {#if unfolded}
-          <div id="{id}-details" class="relative mt-1 rounded-md border border-line surface-card text-left">
-            <pre
-              class="max-h-60 overflow-auto px-[13px] py-2.5 pr-11 font-mono text-code wrap-anywhere whitespace-pre-wrap select-text">{details}</pre>
-            <span class="absolute top-1 right-1">
-              <CopyButton text={details} words="ghost" size="sm" />
-            </span>
-          </div>
-        {/if}
-      </div>
-    {/if}
-    {#if actions.length > 0}
-      <div
-        class={cn(
-          s.actions(),
-          scale === 'row' && 'ml-auto shrink-0',
-          scale === 'panel' && !words && !details && 'mt-3',
-        )}
+  {#if title}<div class={s.title()}>{title}</div>{/if}
+  {#if words}
+    <div class={cn(s.text(), of === 'error' && scale === 'row' && 'text-error')} use:fullText>
+      {@render say()}
+    </div>
+  {/if}
+  {#if details}
+    <div class={cn('min-w-0', scale === 'page' ? 'w-full max-w-[640px]' : 'mb-3 w-full')}>
+      <Pressable
+        class="inline-flex h-[26px] items-center gap-1.5 rounded-sm px-1 text-label text-muted over:text-fg"
+        aria-expanded={unfolded}
+        aria-controls={unfolded ? `${id}-details` : undefined}
+        onclick={() => (unfolded = !unfolded)}
       >
-        {#each actions as action, i (action.label)}
-          <Button
-            size={scale === 'page' ? 'md' : 'sm'}
-            variant={variant(i)}
-            busy={action.busy}
-            why={action.why}
-            onclick={action.onclick}
-          >
-            {action.label}
-          </Button>
-        {/each}
-      </div>
-    {/if}
+        {#if unfolded}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}
+        {t('ui.details')}
+      </Pressable>
+      {#if unfolded}
+        <div id="{id}-details" class="relative mt-1 rounded-md border border-line surface-card text-left">
+          <pre
+            class="max-h-60 overflow-auto px-[13px] py-2.5 pr-11 font-mono text-code wrap-anywhere whitespace-pre-wrap select-text">{details}</pre>
+          <span class="absolute top-1 right-1">
+            <CopyButton text={details} words="ghost" size="sm" />
+          </span>
+        </div>
+      {/if}
+    </div>
+  {/if}
+  {#if actions.length > 0}
+    <div
+      class={cn(
+        s.actions(),
+        scale === 'row' && 'ml-auto shrink-0',
+        scale === 'panel' && !words && !details && 'mt-3',
+      )}
+    >
+      {#each actions as action, i (action.label)}
+        <Button
+          size={scale === 'page' ? 'md' : 'sm'}
+          variant={variant(i)}
+          busy={action.busy}
+          why={action.why}
+          onclick={action.onclick}
+        >
+          {action.label}
+        </Button>
+      {/each}
+    </div>
   {/if}
 </div>
 

@@ -274,7 +274,7 @@
     >
       {#key `${kind}:${attempt}`}
         {#await body(kind)}
-          {#if late}<LoadingState scale="page" text={t('file.state.opening')} />{/if}
+          {#if late}<LoadingState scale="page" />{/if}
         {:then { default: Shown }}
           <Shown {tab} {doc} {visible} {mode} />
         {:catch}

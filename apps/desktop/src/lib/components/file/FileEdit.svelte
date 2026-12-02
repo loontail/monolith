@@ -164,7 +164,7 @@
       {@const target = tab.target}
       {#key linesAttempt}
         {#await import('../viewers/LinesViewer.svelte')}
-          {#if longLate}<LoadingState scale="page" text={t('file.state.opening')} />{/if}
+          {#if longLate}<LoadingState scale="page" />{/if}
         {:then { default: Lines }}
           <div class="min-h-0 flex-1">
             <Lines
@@ -190,7 +190,7 @@
         {/await}
       {/key}
     {:else if longLate}
-      <LoadingState scale="page" text={t('file.state.opening')} />
+      <LoadingState scale="page" />
     {/if}
   {:else if doc.status === 'failed'}
     <CannotShow
@@ -207,7 +207,7 @@
     <!-- The guard keeps it out, and Show in Explorer goes through the guard too. -->
     <EmptyState scale="page" text={t('file.state.refused')} actions={away} />
   {:else if !buffer}
-    {#if late}<LoadingState scale="page" text={t('file.state.opening')} />{/if}
+    {#if late}<LoadingState scale="page" />{/if}
   {:else}
     {#if mode === 'blame' && !(doc.comparing && doc.conflict === 'changed' && buffer.pending)}
       <!-- A chunk of its own: Edit does without it. One that could not be loaded says so over the text. -->

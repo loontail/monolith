@@ -71,7 +71,6 @@ export const context = area(['ctx.'], {
   'ctx.starting': 'Starting',
 
   // States of a card.
-  'ctx.reading': 'Reading',
   'ctx.tryAgain': 'Try again',
   'ctx.notReported': 'Not reported yet',
   'ctx.empty.mcp': 'No MCP servers',
