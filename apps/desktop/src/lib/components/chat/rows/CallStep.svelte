@@ -210,11 +210,10 @@
 </script>
 
 <StepLine {first} {last} data-step={step.kind === 'call' ? step.item.toolKind : step.kind} data-mark={mark}>
+  <!-- What the pointer lights and presses starts after the sign: the line and the sign stay as they
+       are. What opens under the row has the same edges. -->
   <div
-    class={cn(
-      'group/step @container/step relative -mx-1.5 flex min-h-[30px] min-w-0 items-center gap-2.5 rounded-sm px-1.5 text-row whitespace-nowrap',
-      opens && onToggle && 'hover:bg-hover',
-    )}
+    class="group/step @container/step relative flex min-h-[30px] min-w-0 items-center gap-2.5 pr-1.5 text-row whitespace-nowrap"
     data-step-row
   >
     {#if opens && onToggle}
@@ -223,7 +222,7 @@
           <Pressable
             {...props}
             inset
-            class="absolute inset-0 rounded-sm"
+            class="absolute inset-y-0 right-0 left-5 rounded-sm group-hover/step:bg-hover down:veil-pressed"
             aria-labelledby="{id}-words"
             aria-expanded={open}
             onclick={onToggle}
