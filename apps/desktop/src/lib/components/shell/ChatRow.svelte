@@ -19,6 +19,7 @@
   import { rowState } from '$lib/chats';
   import {
     AccountAvatar,
+    CutText,
     IconButton,
     inlinePlace,
     Menu,
@@ -89,8 +90,13 @@
       : (name ?? '');
   });
 
-  /** The whole title, then its account. */
-  let tip = $derived([title, item.profileLabel].filter(Boolean).join('\n'));
+  /** The title and the second line show less than they say. */
+  let titleCut = $state(false);
+  let reasonCut = $state(false);
+  /** What the tile does not show: its title and second line whole where they are cut, its account by name. */
+  let tip = $derived(
+    [titleCut ? title : '', reasonCut ? reason : '', item.profileLabel].filter(Boolean).join('\n'),
+  );
 
   /** The tile's room and lines, as a button and while it is renamed. */
   let box = $derived(
@@ -175,12 +181,12 @@
           <ChatTitleField chatId={id} title={sessions.get(id)?.title ?? item.session.title} onend={renamed} />
         </span>
       {:else}
-        <span
-          class={cn('min-w-0 flex-1 truncate', strong && 'font-medium text-fg', archived && 'text-faint')}
+        <CutText
+          text={title}
+          bind:cut={titleCut}
+          class={cn('flex-1', strong && 'font-medium text-fg', archived && 'text-faint')}
           data-tile-title
-        >
-          {title}
-        </span>
+        />
       {/if}
       <span class="flex shrink-0 items-center gap-1.5">
         {#if status || acting}
@@ -202,15 +208,15 @@
       </span>
     </span>
     {#if row.reason}
-      <span
+      <CutText
+        text={reason}
+        bind:cut={reasonCut}
         class={cn(
-          '-mt-px truncate text-label',
+          '-mt-px text-label',
           row.mark === 'needsYou' ? 'text-attention' : row.mark === 'failed' ? 'text-error' : 'text-faint',
         )}
         data-chat-reason
-      >
-        {reason}
-      </span>
+      />
     {/if}
   </span>
 {/snippet}
