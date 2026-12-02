@@ -40,7 +40,8 @@
       if (gesture?.axis !== 'x' || over === 0) return;
       // The rows do not move under a gesture that goes sideways.
       event.preventDefault();
-      const dx = event.deltaX !== 0 ? event.deltaX : event.deltaY;
+      // Only its sideways part moves them (a wheel's with Shift): what goes down in it moves nothing.
+      const dx = event.deltaX !== 0 ? event.deltaX : event.shiftKey ? event.deltaY : 0;
       if (dx === 0) return;
       if (strip) scrollsForUser(strip);
       x = Math.max(0, Math.min(over, x + dx));

@@ -644,7 +644,7 @@ export interface RefPillProps extends Root {
   detached?: boolean;
   /** Where the branch is, after its name: here (a computer), on its remote (a cloud), checked out in another worktree. */
   places?: { local?: boolean; remote?: boolean; worktree?: boolean };
-  /** The tooltip: its whole names, how it stands with its upstream. */
+  /** The tooltip: only what the pill does not show (how it stands with its upstream, which remote). */
   tip?: string;
 }
 

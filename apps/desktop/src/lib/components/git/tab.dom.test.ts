@@ -421,9 +421,11 @@ describe('the graph', () => {
     const lanes = all('[data-git-row] [data-git-lanes-cell]')[3];
     if (!lanes) throw new Error('no lanes');
     /** A wheel's event over the lanes at `at` ms; whether the rows were kept from scrolling. */
-    const roll = (at: number, deltaX: number, deltaY: number) => {
+    const roll = (at: number, deltaX: number, deltaY: number, shiftKey = false) => {
       const event = new WheelEvent('wheel', { deltaX, deltaY, bubbles: true, cancelable: true });
+      // The test's DOM takes neither from the event's init.
       Object.defineProperty(event, 'timeStamp', { value: at });
+      Object.defineProperty(event, 'shiftKey', { value: shiftKey });
       lanes.dispatchEvent(event);
       return event.defaultPrevented;
     };
@@ -433,10 +435,15 @@ describe('the graph', () => {
     await settle();
     expect(x()).toBe('0px');
     // After a rest, a swipe that starts sideways moves the lanes, and the rows stay, all of it.
-    expect([roll(500, 10, 2), roll(516, 1, 20)]).toEqual([true, true]);
+    // Only what it goes sideways moves them: a turn down within it moves neither them nor the rows.
+    expect([roll(500, 10, 2), roll(516, 1, 20), roll(532, 0, 24)]).toEqual([true, true, true]);
     await settle();
     expect(x()).toBe('-11px');
     expect($('[data-git-lanes-scroll]').scrollLeft).toBe(11);
+    // A mouse's wheel with Shift moves them by its turn.
+    expect(roll(1000, 0, 30, true)).toBe(true);
+    await settle();
+    expect(x()).toBe('-41px');
   });
 
   it('goes to a stash picked among the names, and not to one picked in it', async () => {

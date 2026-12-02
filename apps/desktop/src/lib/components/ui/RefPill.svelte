@@ -26,7 +26,7 @@
   // its name), a local one, one checked out in another worktree, a remote's alone, a tag (its mark
   // before the name). After the name where the branch is: a computer here, a cloud on its remote (a
   // local branch and its remote's at one commit are one pill), and the folder with a branch of
-  // another worktree, small. Its tooltip says the whole names and how it stands with its upstream.
+  // another worktree, small. Its tooltip (`tip`) says only what the pill does not show.
   // With `onclick` it answers the pointer: a veil over it, deeper while pressed. It takes no focus
   // of its own: the graph's rows are a list's options, and the refs column has its keys. A double
   // click selects none of its text.
