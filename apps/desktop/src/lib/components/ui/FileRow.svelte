@@ -41,6 +41,18 @@
    */
   const revealed =
     'flex w-0 shrink-0 overflow-hidden group-hover/row:w-auto group-has-focus-visible/row:w-auto';
+  /**
+   * Before a button the counts keep clear of the focus ring, which is drawn inside it; a row whose
+   * only buttons are out of sight keeps its counts where a row without any has them.
+   */
+  const SHOWN = 'group-hover/row:pr-1 group-has-focus-visible/row:pr-1';
+  let pad = $derived(
+    action
+      ? { row: 'pr-1', open: 'pr-1' }
+      : extra
+        ? { row: SHOWN, open: `pr-3.5 ${SHOWN}` }
+        : { row: '', open: 'pr-3.5' },
+  );
 </script>
 
 {#snippet open()}
@@ -48,11 +60,7 @@
     inset
     tabindex={tab}
     aria-current={!grid && selected ? 'true' : undefined}
-    class={[
-      'flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-sm pl-[13px] text-left',
-      // Before an action the counts keep clear of the focus ring, which is drawn inside the button.
-      action || extra ? 'pr-1' : 'pr-3.5',
-    ]}
+    class={['flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-sm pl-[13px] text-left', pad.open]}
     {onclick}
   >
     <StatusLetter {status} {from} to={name} />
@@ -91,7 +99,7 @@
 <div
   class={cn(
     'group/row flex h-[38px] min-w-0 items-center',
-    (action || extra) && 'pr-1',
+    pad.row,
     selected ? 'bg-selected' : 'hover:bg-hover',
     className,
   )}
