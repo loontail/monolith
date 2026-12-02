@@ -72,9 +72,7 @@
   /** A folder that holds several repositories, or none at its root, has no one branch. */
   let single = $derived(known !== null && oneRepository(known.repos));
   /** As the repository says once it is read, else its HEAD file as the list has it. */
-  let branch = $derived(
-    single ? (repo?.head?.label ?? view?.head ?? view?.brief?.head.label ?? null) : null,
-  );
+  let branch = $derived(single ? (repo?.head?.label ?? view?.head ?? view?.brief?.head.label ?? null) : null);
   let folder = $derived(whereItLies(project.path, app.info?.home));
 
   type Handler<E extends Event> = ((event: E) => void) | undefined;

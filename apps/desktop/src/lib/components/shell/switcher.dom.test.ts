@@ -82,7 +82,14 @@ describe('under the name', () => {
     expect(head().querySelector('[data-project-unread]')).not.toBeNull();
     answer(
       repoList({
-        repos: [repoView({ id: 'beacon0123456789', key: `${path.toLowerCase()}\\.git`, path, head: 'fix/rounding' })],
+        repos: [
+          repoView({
+            id: 'beacon0123456789',
+            key: `${path.toLowerCase()}\\.git`,
+            path,
+            head: 'fix/rounding',
+          }),
+        ],
       }),
     );
     await settle();
