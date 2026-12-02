@@ -114,6 +114,9 @@ const closeMark = (state = '') => `.cm-dialog-close${state}`;
 
 /** What only the editor itself has. */
 export const editorTheme = EditorView.theme({
+  // The caret's line: lit as a row under the pointer, its number in the text's colour.
+  '.cm-activeLine': { backgroundColor: 'var(--hover)' },
+  '.cm-activeLineGutter': { backgroundColor: 'transparent', color: 'var(--fg)' },
   '.cm-selectionMatch': { backgroundColor: 'var(--hover)' },
   '&.cm-focused .cm-matchingBracket': { backgroundColor: 'var(--selected)', color: 'inherit' },
   '&.cm-focused .cm-nonmatchingBracket': { backgroundColor: 'transparent', color: 'var(--error-text)' },

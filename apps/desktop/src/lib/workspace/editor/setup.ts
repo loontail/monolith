@@ -27,6 +27,8 @@ import {
   drawSelection,
   dropCursor,
   EditorView,
+  highlightActiveLine,
+  highlightActiveLineGutter,
   highlightSpecialChars,
   highlightWhitespace,
   keymap,
@@ -166,6 +168,9 @@ export function setup(c: Compartments, o: SetupOptions): Extension[] {
     // around it is reached by the keys in every tool's eyes (axe `scrollable-region-focusable`).
     EditorView.contentAttributes.of({ 'aria-label': o.name, tabindex: '0' }),
     numbers(),
+    // The caret's line is lit, its number in the text's colour.
+    highlightActiveLine(),
+    highlightActiveLineGutter(),
     highlightSpecialChars(),
     history(),
     drawSelection(),
