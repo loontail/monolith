@@ -171,7 +171,8 @@
         </span>
       {/if}
       {#if renaming}
-        <span class="flex min-w-0 flex-1 font-medium text-fg" {@attach inlinePlace}>
+        <!-- The title's own weight: the field is drawn as the title was. -->
+        <span class={cn('flex min-w-0 flex-1 text-fg', strong && 'font-medium')} {@attach inlinePlace}>
           <ChatTitleField chatId={id} title={sessions.get(id)?.title ?? item.session.title} onend={renamed} />
         </span>
       {:else}

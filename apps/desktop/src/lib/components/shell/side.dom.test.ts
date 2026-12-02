@@ -481,6 +481,8 @@ describe('a tile’s menu', () => {
     // The title itself, the caret at its end; the tile is no button while it is renamed.
     expect([field()?.value, document.activeElement]).toEqual(['Beta', field()]);
     expect(field()?.selectionStart).toBe(4);
+    // Drawn as the title was: a quiet title's field is no heavier.
+    expect(field()?.parentElement?.className).not.toContain('font-medium');
     expect(document.querySelector('[data-chat-renaming="b"]')?.closest('button')).toBeNull();
     // Its keys are the field's: the list does not move on them.
     await press('ArrowUp');
