@@ -406,23 +406,41 @@ describe('what was planned, and the tools the CLI loaded (b2-resume of 2.1.331)'
     expect(stepFacts(call(tool(t, 'w1')), i18n.t, null)).toEqual(['1 of 3 done']);
   });
 
-  it('a ToolSearch loads tools: their names, never "in 0 files"', () => {
+  it('a ToolSearch loads tools: the names its result gives, never "in 0 files"', () => {
     const t = timeline();
-    t.apply(
-      events(
-        started('s1', 'ToolSearch', 'search', { query: 'select:TaskCreate,TaskUpdate', max_results: 2 }),
-        finished('s1', ''),
-        started('s2', 'ToolSearch', 'search', { query: 'notebook jupyter', max_results: 5 }),
-        finished('s2', ''),
-      ),
-    );
+    const search = (key: string, query: string, matches?: string[]) =>
+      t.apply(
+        events(
+          started(key, 'ToolSearch', 'search', { query, max_results: 5 }),
+          finished(
+            key,
+            '',
+            matches && { kind: 'toolSearch', tool: 'ToolSearch', matches, query, total_deferred_tools: 118 },
+          ),
+        ),
+      );
+    search('s1', 'select:TaskCreate,TaskUpdate', ['TaskCreate', 'TaskUpdate']);
+    search('s2', 'notebook jupyter', ['NotebookEdit', 'NotebookRead']);
+    search('s3', 'select:CronCreate', ['CronCreate']);
+    search('s4', 'kubernetes', []);
+    // Kept before its result named them: a selection names them itself, words say the words.
+    search('s5', 'select:TaskCreate,TaskUpdate');
+    search('s6', 'notebook jupyter');
     expect(said(t, 's1')).toBe('Loaded tools TaskCreate, TaskUpdate');
-    expect(said(t, 's2')).toBe('Looked for tools notebook jupyter');
-    for (const key of ['s1', 's2']) {
+    expect(said(t, 's2')).toBe('Loaded tools NotebookEdit, NotebookRead');
+    expect(said(t, 's3')).toBe('Loaded tool CronCreate');
+    expect(said(t, 's4')).toBe('Looked for tools kubernetes');
+    expect(said(t, 's5')).toBe('Loaded tools TaskCreate, TaskUpdate');
+    expect(said(t, 's6')).toBe('Looked for tools notebook jupyter');
+    expect(stepFacts(call(tool(t, 's4')), i18n.t, null)).toEqual(['none found']);
+    for (const key of ['s1', 's2', 's3', 's5', 's6']) {
       expect(stepFacts(call(tool(t, key)), i18n.t, null)).toEqual([]);
       // Nothing to open: what it returned is the tools, no list of files.
       expect(opens(call(tool(t, key)))).toBe(false);
     }
+    // While it runs, a selection loads what it names.
+    t.apply(events(started('s7', 'ToolSearch', 'search', { query: 'select:Monitor' })));
+    expect(said(t, 's7')).toBe('Loading tool Monitor');
   });
 });
 

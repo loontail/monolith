@@ -47,7 +47,7 @@
 {"itemId":"toolu_0016","kind":{"type":"toolCallStarted"},"payload":{"input":{"max_results":1,"query":"select:ExitPlanMode"},"kind":"search","name":"ToolSearch","toolUseId":"toolu_0016"},"ts":25116},
 {"itemId":null,"kind":{"type":"outputProgress"},"payload":{"messageId":"msg_0015","outputTokens":82},"ts":25123},
 {"itemId":null,"kind":{"type":"usageUpdated"},"payload":{"contextTokens":35929,"messageId":"msg_0015","model":"claude-sonnet-5-5","usage":{"cacheRead":18973,"cacheWrite":16872,"input":2,"output":82}},"ts":25123},
-{"itemId":"toolu_0016","kind":{"type":"toolCallFinished"},"payload":{"durationMs":9,"result":{"bytes":0,"text":"","truncated":false},"toolUseId":"toolu_0016"},"ts":25125},
+{"itemId":"toolu_0016","kind":{"type":"toolCallFinished"},"payload":{"durationMs":9,"result":{"bytes":0,"text":"","truncated":false},"structured":{"kind":"toolSearch","matches":["ExitPlanMode"],"query":"select:ExitPlanMode","tool":"ToolSearch","v":1},"toolUseId":"toolu_0016"},"ts":25125},
 {"itemId":null,"kind":{"type":"agentThinkingProgress"},"payload":{"blockIndex":0,"estimatedTokens":0,"messageId":"msg_0017","started":true},"ts":25847},
 {"itemId":null,"kind":{"type":"agentThinkingProgress"},"payload":{"blockIndex":0,"estimatedTokens":50,"messageId":"msg_0017"},"ts":26230},
 {"itemId":null,"kind":{"type":"agentThinkingProgress"},"payload":{"blockIndex":0,"estimatedTokens":192,"messageId":"msg_0017"},"ts":26439},

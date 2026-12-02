@@ -87,6 +87,8 @@ export const chat = area(
     'tool.findings.done': 'Reported findings',
     'tool.taskStop.running': 'Stopping background task',
     'tool.taskStop.done': 'Stopped background task',
+    'tool.loadTool.running': 'Loading tool',
+    'tool.loadTool.done': 'Loaded tool',
     'tool.loadTools.running': 'Loading tools',
     'tool.loadTools.done': 'Loaded tools',
     'tool.findTools.running': 'Looking for tools',
@@ -116,6 +118,7 @@ export const chat = area(
     'tool.note.findings.one': '1 finding',
     'tool.note.items': '{count} in all',
     'tool.note.items.one': '1 in all',
+    'tool.note.noTools': 'none found',
     'tool.note.worktreeRemoved': 'and removed it',
     'tool.note.worktreeKept': 'and kept it',
 

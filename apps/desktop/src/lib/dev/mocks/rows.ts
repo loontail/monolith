@@ -113,8 +113,24 @@ function named(): Script {
     },
     'Reported.',
   );
-  // The task tools come deferred: ToolSearch loads them first (2.1.331, b2-resume).
-  s.tool('ToolSearch', 'search', { query: 'select:TaskCreate,TaskUpdate', max_results: 2 }, '');
+  // The task tools come deferred: ToolSearch loads them first (2.1.331, b2-resume), its result
+  // names what it loaded; found by words, it names them too.
+  s.tool('ToolSearch', 'search', { query: 'select:TaskCreate,TaskUpdate', max_results: 2 }, '', {
+    structured: {
+      kind: 'toolSearch',
+      tool: 'ToolSearch',
+      matches: ['TaskCreate', 'TaskUpdate'],
+      query: 'select:TaskCreate,TaskUpdate',
+    },
+  });
+  s.tool('ToolSearch', 'search', { query: 'notebook jupyter', max_results: 5 }, '', {
+    structured: {
+      kind: 'toolSearch',
+      tool: 'ToolSearch',
+      matches: ['NotebookEdit'],
+      query: 'notebook jupyter',
+    },
+  });
   s.tool(
     'TaskCreate',
     'checklist',

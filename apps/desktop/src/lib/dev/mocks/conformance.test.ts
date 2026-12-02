@@ -414,6 +414,7 @@ const NAMES = new Set([
   'skills',
   'plugins',
   'tools',
+  'matches',
   'slashCommands',
 ]);
 const isNames = (path: string) =>
