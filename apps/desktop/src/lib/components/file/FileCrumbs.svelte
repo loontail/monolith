@@ -6,7 +6,7 @@
   // room is what this takes and what the header has to spare (`[data-header-room]` beside it).
   // A folder that is no steps (a picked file's) is one text, cut on the left.
   import type { Snippet } from 'svelte';
-  import { Pressable, Tip } from '$lib/components/ui';
+  import { CutText, Pressable, Tip } from '$lib/components/ui';
   import { ChevronRight } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { Crumb } from '$lib/workspace/fileFacts';
@@ -85,9 +85,7 @@
   <span class="flex min-w-0">{@render title()}</span>
   {#if folders && crumbs.length === 0 && folder}
     <!-- Cut on the left, where it says least; its text keeps its own order. -->
-    <span class="min-w-0 shrink-[999] truncate text-left text-muted [direction:rtl]" {...rest}>
-      <bdi dir="ltr">{folder}</bdi>
-    </span>
+    <CutText text={folder} at="start" tip class="shrink-[999] text-muted" {...rest} />
   {:else if folders && crumbs.length > 0}
     <span class="shrink-0 whitespace-nowrap text-muted" {...rest}>
       {#if gone.length > 0}

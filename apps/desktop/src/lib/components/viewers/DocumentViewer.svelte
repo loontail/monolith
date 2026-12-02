@@ -6,7 +6,7 @@
   // the real pages. Author and pages or slides go to the file popover. A new version on disk is read
   // again in place.
   import { onDestroy, tick, untrack } from 'svelte';
-  import { Button, EmptyState, IconButton, LoadingState, Pressable } from '$lib/components/ui';
+  import { Button, CutText, EmptyState, IconButton, LoadingState, Pressable } from '$lib/components/ui';
   import { FileType, ListTree } from '$lib/components/ui/icons';
   import type { DocBlock, DocumentPreview } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -204,7 +204,7 @@
               style="padding-left: {8 + 15 * heading.depth}px"
               onclick={() => void go(heading)}
             >
-              <span class="truncate">{heading.text}</span>
+              <CutText text={heading.text} tip />
             </Pressable>
           {:else}
             <EmptyState scale="row" text={t('viewer.noContents')} />

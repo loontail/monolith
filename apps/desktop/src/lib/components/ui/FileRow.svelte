@@ -5,11 +5,11 @@
   // grid's `row` that says whether it is selected and carries the full name, and the button and the
   // actions each stand in a `gridcell`: a list box's option cannot hold buttons.
   import { cn } from '$lib/utils';
+  import CutText from './CutText.svelte';
   import { FileTypeIcon } from './icons';
   import IconButton from './IconButton.svelte';
   import Pressable from './Pressable.svelte';
   import StatusLetter from './StatusLetter.svelte';
-  import { fullText } from './text';
   import type { FileRowProps } from './types';
 
   let {
@@ -67,10 +67,8 @@
     <FileTypeIcon {name} />
     <span class="flex min-w-0 flex-1 items-baseline gap-[7px]">
       <!-- The folder takes only what the name leaves: it gives way first, the name once it is gone. -->
-      <span class="min-w-0 flex-[0_1_auto] truncate" use:fullText>{name}</span>
-      {#if path}<span class="min-w-0 flex-[1_1_0%] truncate text-label text-muted" use:fullText>
-          {path}
-        </span>{/if}
+      <CutText text={name} tip class="flex-[0_1_auto]" />
+      {#if path}<CutText text={path} at="start" tip class="flex-[1_1_0%] text-label text-muted" />{/if}
     </span>
     {#if !binary && (added || removed)}
       <span class="shrink-0 text-label whitespace-nowrap tabular-nums">

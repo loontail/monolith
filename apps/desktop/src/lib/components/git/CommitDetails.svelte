@@ -11,9 +11,9 @@
   import {
     CardList,
     CopyButton,
+    CutText,
     EmptyState,
     ErrorState,
-    fullText,
     IconButton,
     KeyValueRow,
     PanelBody,
@@ -76,9 +76,11 @@
         : t('git.details.commits.many', { n: view.broughtIn }),
   );
   let gone = $derived(read?.error?.code === 'gone' || read?.error?.code === 'invalid');
+  /** The author's name is cut: the tooltip says it whole. */
+  let authorCut = $state(false);
   let who = $derived.by(() => {
     if (!author) return '';
-    const lines = [visibleText(author.email)];
+    const lines = [authorCut ? visibleText(author.name) : '', visibleText(author.email)];
     if (view?.committer)
       lines.push(
         t('git.details.committer', {
@@ -103,7 +105,7 @@
       {#snippet children({ props })}
         <span {...props} class="flex min-w-0 items-center gap-1.5" data-git-merge-branch={full}>
           <Cloud size={12} class="shrink-0 text-muted" />
-          <span class={['truncate', tone]}>{visibleText(name)}</span>
+          <CutText text={visibleText(name)} class={tone} />
         </span>
       {/snippet}
     </Tip>
@@ -111,7 +113,7 @@
     <span class="flex min-w-0 items-center gap-1.5" data-git-merge-branch={full}>
       {#if hue !== null}<span class="dot" style:background-color={laneColor(hue)} aria-hidden="true"
         ></span>{/if}
-      <span class={['truncate', tone]} use:fullText>{visibleText(name)}</span>
+      <CutText text={visibleText(name)} tip class={tone} />
     </span>
   {/if}
 {/snippet}
@@ -174,7 +176,7 @@
             {#snippet children({ props })}
               <span {...props} class="flex min-w-0 items-center gap-2">
                 <AuthorMark name={author.name} email={author.email} repo={repo.id} commit={id} bare />
-                <span class="truncate">{visibleText(author.name)}</span>
+                <CutText text={visibleText(author.name)} bind:cut={authorCut} />
               </span>
             {/snippet}
           </Tip>
@@ -207,9 +209,7 @@
                       <AuthorMark name={p.name} email={p.email} repo={repo.id} bare />
                     {/each}
                   </span>
-                  <span class="truncate">
-                    {coAuthors.map((p) => visibleText(p.name || p.email)).join(', ')}
-                  </span>
+                  <CutText text={coAuthors.map((p) => visibleText(p.name || p.email)).join(', ')} />
                 </span>
               {/snippet}
             </Tip>
@@ -246,7 +246,7 @@
                   </Tip>
                 {/if}
               {:else if merge && i < 2}
-                <span class="truncate text-faint">{t('git.details.noName')}</span>
+                <CutText text={t('git.details.noName')} class="text-faint" />
               {/if}
               <Tip text={visibleText(parent.subject)}>
                 {#snippet children({ props })}

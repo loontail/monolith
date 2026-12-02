@@ -7,7 +7,16 @@
   // searched there for what is typed once typing rests, and again on a click. An integration that
   // cannot list says why in the card's place. Clone a repository lists all of a profile's integrations
   // at once: without `onsource` there is no menu.
-  import { Button, HostLogo, IconButton, Pressable, SearchField, Spinner, Tag } from '$lib/components/ui';
+  import {
+    Button,
+    CutText,
+    HostLogo,
+    IconButton,
+    Pressable,
+    SearchField,
+    Spinner,
+    Tag,
+  } from '$lib/components/ui';
   import { Building2, Check, Lock, RotateCw } from '$lib/components/ui/icons';
   import { shortAge } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
@@ -179,6 +188,13 @@
   {@const remote = takenBy(listed)}
   {@const on = picked === listed.key && remote === null}
   {@const repo = listed.repo}
+  {@const detail =
+    said ||
+    (remote !== null
+      ? t('git.addRemote.already', { remote: visibleText(remote) })
+      : repo.description
+        ? visibleText(repo.description)
+        : t('git.addRemote.where', { login: visibleText(word(listed)), host: listed.host.name }))}
   <Pressable
     class={cn(
       'flex min-h-[44px] w-full min-w-0 items-center gap-2.5 px-3 py-[5px] text-left text-row focus-inset',
@@ -194,10 +210,11 @@
     </span>
     <span class={cn('grid min-w-0 flex-1 gap-px', remote !== null && 'disabled-ink')}>
       <span class="flex min-w-0 items-center gap-1.5">
-        <span class="truncate">
-          <span class="text-muted">{visibleText(repo.owner)}/</span><span class="font-semibold">
-            {visibleText(repo.name)}
-          </span>
+        <!-- The owner gives way before the repository's name does. -->
+        <span class="flex min-w-0">
+          <CutText text={visibleText(repo.owner)} class="shrink-[999] text-muted" />
+          <span class="shrink-0 text-muted">/</span>
+          <CutText text={visibleText(repo.name)} class="font-semibold" />
         </span>
         {#if repo.visibility === 'private'}
           <Lock size={12} class="shrink-0 text-faint" aria-label={t('git.addRemote.private')} />
@@ -205,17 +222,7 @@
           <Building2 size={12} class="shrink-0 text-faint" aria-label={t('git.addRemote.internal')} />
         {/if}
       </span>
-      <span class="truncate text-caption text-faint">
-        {#if said}
-          {said}
-        {:else if remote !== null}
-          {t('git.addRemote.already', { remote: visibleText(remote) })}
-        {:else if repo.description}
-          {visibleText(repo.description)}
-        {:else}
-          {t('git.addRemote.where', { login: visibleText(word(listed)), host: listed.host.name })}
-        {/if}
-      </span>
+      <CutText text={detail} tip={remote === null} class="text-caption text-faint" />
     </span>
     {#if repo.fork}<Tag text={t('git.addRemote.fork')} tone="muted" />{/if}
     {#if remote !== null}<Tag text={visibleText(remote)} />{/if}

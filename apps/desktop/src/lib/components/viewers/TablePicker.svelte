@@ -3,7 +3,7 @@
   // name (and what it is: a view, a hidden sheet, or its place among many), which opens the list of
   // them. The list is grouped (Sheets; Tables, then Views), says the rows a file counts without
   // reading them, and has a field that filters it where there are many.
-  import { Button, PickList, Popover } from '$lib/components/ui';
+  import { Button, CutText, PickList, Popover } from '$lib/components/ui';
   import { Check, Eye, EyeOff, Table } from '$lib/components/ui/icons';
   import type { DataTable } from '$lib/ipc/bindings';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
@@ -80,7 +80,7 @@
         class="max-w-[min(320px,40%)] min-w-0 shrink"
         data-data-table={current}
       >
-        <span class="truncate">{shown?.name ?? ''}</span>
+        <CutText text={shown?.name ?? ''} tip />
         {#if detail}<span class="shrink-0 text-faint">{detail}</span>{/if}
       </Button>
     {/snippet}

@@ -2,7 +2,7 @@
   // One row of the refs: its name, and at the right how many commits there are to push or pull,
   // where it is checked out (the chats that work there, as beside its pill in the graph), or how a
   // pull request stands; a branch in Solo or hidden in the graph has that mark last.
-  import { fullText, Spinner, Tip } from '$lib/components/ui';
+  import { CutText, Spinner, Tip } from '$lib/components/ui';
   import { EyeOff, Focus, FolderGit2, Lock, Plus } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import type { WorktreeRef } from '$lib/git/api';
@@ -76,7 +76,7 @@
 >
   {#if row.kind === 'addRemote'}
     <Plus size={14} class="shrink-0" />
-    <span class="min-w-0 flex-1 truncate">{t('git.ref.addRemote')}</span>
+    <CutText text={t('git.ref.addRemote')} class="flex-1" />
   {:else if row.kind === 'prsLoading'}
     <!-- Its group's name says what comes. -->
     <Spinner />
@@ -86,20 +86,20 @@
     {#if row.scope}
       <Tip text={t(merges ? 'git.pr.scopeMerges' : 'git.pr.scopePulls')}>
         {#snippet children({ props })}
-          <span {...props} class="min-w-0 flex-1 truncate">{words}</span>
+          <CutText {...props} text={words} class="flex-1" />
         {/snippet}
       </Tip>
     {:else}
-      <span class="min-w-0 flex-1 truncate">{words}</span>
+      <CutText text={words} tip class="flex-1" />
     {/if}
   {:else if row.kind === 'prsFailed'}
     <Tip text={visibleText(row.message)}>
       {#snippet children({ props })}
-        <span {...props} class="min-w-0 flex-1 truncate">{t('git.pr.unreadable')}</span>
+        <CutText {...props} text={t('git.pr.unreadable')} class="flex-1" />
       {/snippet}
     </Tip>
   {:else}
-    <span class="min-w-0 flex-1 truncate" use:fullText>{visibleText(row.label)}</span>
+    <CutText text={visibleText(row.label)} tip class="flex-1" />
   {/if}
   {#if row.kind === 'local'}
     {@const b = row.branch}

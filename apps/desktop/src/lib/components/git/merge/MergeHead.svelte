@@ -1,7 +1,7 @@
 <script lang="ts">
   // The head over a conflict's hunk in A or B: its box takes the whole hunk into the output, or out
   // of it (a hunk part of which is picked shows a dash), then which conflict it is and its lines.
-  import { Checkbox } from '$lib/components/ui';
+  import { Checkbox, CutText } from '$lib/components/ui';
   import { hunkState, sizeOf, type Side } from '$lib/git/merge/model';
   import type { MergeTool } from '$lib/git/merge/tool.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -42,5 +42,5 @@
       {t('git.merge.conflict', { n: index + 1 })}
     </span>
   </Checkbox>
-  <span class="truncate text-muted">{lines}</span>
+  <CutText text={lines} class="text-muted" />
 </div>

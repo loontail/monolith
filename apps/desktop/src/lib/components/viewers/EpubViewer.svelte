@@ -6,7 +6,7 @@
   // of the chapters), previous and next. Author and chapter go to the file popover. A new version on
   // disk opens again at the same chapter.
   import { onDestroy } from 'svelte';
-  import { IconButton, LoadingState, Pressable } from '$lib/components/ui';
+  import { CutText, IconButton, LoadingState, Pressable } from '$lib/components/ui';
   import { ChevronLeft, ChevronRight, ListTree } from '$lib/components/ui/icons';
   import type { EpubPreview, ViewerStatus } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -192,7 +192,7 @@
               data-epub-chapter={i}
               onclick={() => go(i)}
             >
-              <span class="truncate">{item.title ?? t('preview.epub.chapter', { n: i + 1 })}</span>
+              <CutText text={item.title ?? t('preview.epub.chapter', { n: i + 1 })} tip />
             </Pressable>
           {/each}
         </nav>

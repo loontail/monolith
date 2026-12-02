@@ -3,7 +3,7 @@
   // their folders (with a regular expression each with its first new line, as the core makes it),
   // and what is left out. Nothing is written without the click on Replace.
   import { visibleText } from '$lib/cards/visibleText';
-  import { Button, CardList, Dialog } from '$lib/components/ui';
+  import { Button, CardList, CutText, Dialog } from '$lib/components/ui';
   import { FileTypeIcon } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { workspace } from '$lib/workspace';
@@ -89,10 +89,12 @@
 >
   {#if s.replacement !== ''}
     <div class="flex min-w-0 flex-col gap-1 font-mono text-code" data-replace-words>
-      <span class="truncate rounded-xs bg-diff-del px-1.5 line-through">
-        {s.ran?.options.pattern ?? s.query}
-      </span>
-      <span class="truncate rounded-xs bg-diff-add px-1.5">{s.replacement}</span>
+      <CutText
+        text={s.ran?.options.pattern ?? s.query}
+        tip
+        class="rounded-xs bg-diff-del px-1.5 line-through"
+      />
+      <CutText text={s.replacement} tip class="rounded-xs bg-diff-add px-1.5" />
     </div>
   {/if}
   <CardList>
@@ -102,10 +104,13 @@
       <div class="flex min-w-0 flex-col gap-0.5 px-[13px] py-2" data-replace-file={file.path}>
         <span class="flex min-w-0 items-center gap-2">
           <FileTypeIcon name={parts.name} />
-          <span class="min-w-0 truncate">{visibleText(parts.name)}</span>
-          <span class="min-w-0 flex-1 truncate text-left text-faint [direction:rtl]">
-            <bdi>{visibleText(parts.dir.replace(/\/$/u, ''))}</bdi>
-          </span>
+          <CutText text={visibleText(parts.name)} tip />
+          <CutText
+            text={visibleText(parts.dir.replace(/\/$/u, ''))}
+            at="start"
+            tip
+            class="flex-1 text-faint"
+          />
         </span>
         {#if regex && line !== undefined}
           <!-- Under the name, past the 16 px icon and its 8 px gap. -->

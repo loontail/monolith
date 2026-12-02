@@ -11,6 +11,7 @@
   import {
     Button,
     Checkbox,
+    CutText,
     Dialog,
     HostAccount,
     Input,
@@ -471,12 +472,12 @@
         aria-describedby="{uid}-name-hint"
         data-remote-name
       />
-      <span
+      <CutText
         id="{uid}-name-hint"
-        class={['min-w-0 truncate text-label', nameError ? 'text-error' : 'text-faint']}
-      >
-        {nameError ?? nameHint ?? ''}
-      </span>
+        text={nameError ?? nameHint ?? ''}
+        tip
+        class={['text-label', nameError ? 'text-error' : 'text-faint']}
+      />
     </div>
     {#if more}
       <div id="{uid}-more" class="grid gap-2.5 rounded-md border border-line px-3 py-2.5" data-remote-more>
@@ -502,9 +503,12 @@
               ]}
               onchange={(v) => (protocol = v)}
             />
-            <span class="mono min-w-0 flex-1 truncate text-code text-muted" data-remote-address>
-              {pickedAddress ? visibleText(pickedAddress) : ''}
-            </span>
+            <CutText
+              text={pickedAddress ? visibleText(pickedAddress) : ''}
+              tip
+              class="flex-1 mono text-code text-muted"
+              data-remote-address
+            />
           </div>
         {:else if pane === 'create'}
           <div class={row}>
@@ -559,7 +563,7 @@
         onclick={() => (more = !more)}
         data-remote-options
       >
-        <span class="min-w-0 truncate">{summary}</span>
+        <CutText text={summary} />
         <Chevron size={12} class="shrink-0" />
       </Button>
     {/if}

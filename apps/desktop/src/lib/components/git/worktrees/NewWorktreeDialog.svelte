@@ -9,13 +9,14 @@
     Button,
     Checkbox,
     CopyButton,
+    CutText,
     Dialog,
     ErrorState,
     Input,
     LoadingState,
     Segmented,
     Select,
-    fullText,
+    Tip,
   } from '$lib/components/ui';
   import { Folder, GitBranch } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
@@ -121,6 +122,10 @@
     return { parent: folder.slice(0, at), own: folder.slice(at) };
   });
 
+  /** A part of the folder is cut: the tooltip says it whole. */
+  let parentCut = $state(false);
+  let ownCut = $state(false);
+
   const close = () => worktrees.cancelCreate();
   function create(event: SubmitEvent) {
     event.preventDefault();
@@ -203,17 +208,19 @@
         >
           <Folder size={16} class="shrink-0 text-muted" />
           <!-- Cut on the left, where it says least: the worktree's own folder stays in sight. -->
-          <span
-            class="block min-w-0 flex-1 truncate text-left text-faint [direction:rtl]"
-            use:fullText={visibleText(folder)}
-            data-worktree-path
-          >
-            <bdi dir="ltr">
-              {visibleText(folderParts.parent)}<span class="font-medium text-fg">
-                {visibleText(folderParts.own)}
+          <Tip text={parentCut || ownCut ? visibleText(folder) : ''}>
+            {#snippet children({ props })}
+              <span {...props} class="flex min-w-0 flex-1" data-worktree-path>
+                <CutText
+                  text={visibleText(folderParts.parent)}
+                  at="start"
+                  bind:cut={parentCut}
+                  class="shrink-[999] text-faint"
+                />
+                <CutText text={visibleText(folderParts.own)} bind:cut={ownCut} class="font-medium text-fg" />
               </span>
-            </bdi>
-          </span>
+            {/snippet}
+          </Tip>
           <CopyButton text={folder} label={t('worktree.new.copyPath')} size="sm" />
         </div>
       </div>

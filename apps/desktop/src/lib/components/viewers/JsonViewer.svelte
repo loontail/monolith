@@ -6,7 +6,15 @@
   // TOML and XML (`tree`) come as JSON from the core and use the same tree. A new version on
   // disk is parsed again with the same nodes open. What it cannot show offers the text first, then
   // Show in Explorer.
-  import { EmptyState, IconButton, Input, LoadingState, Pressable, scrollStop } from '$lib/components/ui';
+  import {
+    CutText,
+    EmptyState,
+    IconButton,
+    Input,
+    LoadingState,
+    Pressable,
+    scrollStop,
+  } from '$lib/components/ui';
   import { ChevronRight, ChevronsDownUp, ChevronsUpDown, Search } from '$lib/components/ui/icons';
   import { formatBytes } from '$lib/chat/composer';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -289,7 +297,7 @@
                     <span class="size-4 shrink-0"></span>
                   {/if}
                   <span class="text-fg">{node.key}</span><span class="text-faint">:</span>
-                  <span class={cn('min-w-0 truncate', COLORS[node.type])}>{node.preview}</span>
+                  <CutText text={node.preview} tip class={COLORS[node.type]} />
                   {#if node.size > 0}
                     <span class="text-caption text-faint">{sizeText(node)}</span>
                   {/if}

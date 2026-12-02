@@ -4,15 +4,7 @@
   // list or a tree; and what their menu offers. One run of a line (`runOf`) is one change: its files
   // and each file's diff are the newest against the parent of the oldest. Others are each file's diff
   // in the newest of them that changed it, and the pane says so.
-  import {
-    CardList,
-    EmptyState,
-    fullText,
-    LoadingState,
-    PanelBody,
-    Pressable,
-    Tip,
-  } from '$lib/components/ui';
+  import { CardList, CutText, EmptyState, LoadingState, PanelBody, Pressable, Tip } from '$lib/components/ui';
   import { fullTime, longAge, shortAge } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
   import type { Author, ChangeEntry, CommitView, DiffSource } from '$lib/git/api';
@@ -122,7 +114,7 @@
       data-git-several-facts
     >
       {#if on}
-        <span class="min-w-0 truncate" use:fullText>{t('git.several.on', { branch: visibleText(on) })}</span>
+        <CutText text={t('git.several.on', { branch: visibleText(on) })} tip />
         <span aria-hidden="true">·</span>
       {/if}
       {#if authors.length > 0}
@@ -136,7 +128,7 @@
                     bare
                   />{/each}
               </span>
-              <span class="truncate">{authors.map((a) => visibleText(a.name || a.email)).join(', ')}</span>
+              <CutText text={authors.map((a) => visibleText(a.name || a.email)).join(', ')} />
             </span>
           {/snippet}
         </Tip>
@@ -157,7 +149,7 @@
         data-git-several-row={c.id}
       >
         <AuthorMark name={c.author.name} email={c.author.email} />
-        <span class="min-w-0 flex-1 truncate" use:fullText>{visibleText(c.subject)}</span>
+        <CutText text={visibleText(c.subject)} tip class="flex-1" />
         <span class="shrink-0 mono text-faint">{c.id.slice(0, 7)}</span>
       </Pressable>
     {/each}

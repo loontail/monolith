@@ -7,7 +7,7 @@
   // tokens.
   import type { Snippet } from 'svelte';
   import { visibleText } from '$lib/cards/visibleText';
-  import { Button, Dialog, fullText } from '$lib/components/ui';
+  import { Button, CutText, Dialog } from '$lib/components/ui';
   import { FileTypeIcon } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
 
@@ -81,7 +81,7 @@
       {#each names as name, i (i)}
         <li class="flex min-h-9 min-w-0 items-center gap-2.5 px-3 py-1.5">
           <FileTypeIcon name={nameOf(name)} />
-          <span class="min-w-0 flex-1 truncate" use:fullText>{visibleText(name)}</span>
+          <CutText text={visibleText(name)} tip class="flex-1" />
         </li>
       {/each}
       {#if count > names.length}

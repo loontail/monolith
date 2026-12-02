@@ -3,7 +3,7 @@
   // a match line, a line around it, a gap, or a note at the top or the end. The current row has its
   // actions (Replace with Replace on, Dismiss); a row that cannot be replaced says why with a lock.
   import { visibleText } from '$lib/cards/visibleText';
-  import { Button, IconButton, StatusLetter, Tip } from '$lib/components/ui';
+  import { Button, CutText, IconButton, StatusLetter, Tip } from '$lib/components/ui';
   import {
     ChevronDown,
     ChevronRight,
@@ -76,9 +76,7 @@
 
 {#snippet folder(dir: string)}
   {#if dir}
-    <span class="min-w-0 flex-1 truncate text-left text-faint [direction:rtl]">
-      <bdi>{visibleText(dir.replace(/\/$/u, ''))}</bdi>
-    </span>
+    <CutText text={visibleText(dir.replace(/\/$/u, ''))} at="start" tip class="flex-1 text-faint" />
   {:else}
     <span class="min-w-0 flex-1"></span>
   {/if}
@@ -151,7 +149,7 @@
   <div class="flex h-7 items-center gap-[9px] pr-1 pl-2 text-row text-nav" data-find-file={row.file.path}>
     <Chevron size={14} class="shrink-0 text-muted" />
     <FileTypeIcon name={parts.name} />
-    <span class="min-w-0 truncate text-fg">{visibleText(parts.name)}</span>
+    <CutText text={visibleText(parts.name)} tip class="text-fg" />
     {@render folder(parts.dir)}
     {@render lock()}
     {#if current}
@@ -210,7 +208,7 @@
     class="flex h-7 items-center gap-2 pr-1 pl-2 text-label text-muted"
     data-find-note={row.note satisfies NoteKind}
   >
-    <span class="min-w-0 truncate">{note.text}</span>
+    <CutText text={note.text} tip />
     {#if note.action}
       {@const action = note.action}
       <Button

@@ -14,7 +14,7 @@
   // text nodes, whatever they look like: a formula, a link or markup in a cell is its own text. The
   // line at the end of a column's head resizes it (a double click gives it its own width again); the
   // grid scrolls sideways when its columns are wider than it.
-  import { ColumnWidths, fullText, ResizeHandle, scrollStop } from '$lib/components/ui';
+  import { ColumnWidths, CutText, ResizeHandle, scrollStop } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { scrollRows } from '$lib/workspace/previewData';
   import { ROW_HEIGHT } from '$lib/workspace/table';
@@ -109,8 +109,8 @@
         role="columnheader"
         data-grid-column={c}
       >
-        <span class="truncate" use:fullText>{column.name}</span>
-        {#if column.hint}<span class="shrink-0 truncate font-normal text-faint">{column.hint}</span>{/if}
+        <CutText text={column.name} tip />
+        {#if column.hint}<CutText text={column.hint} class="shrink-0 font-normal text-faint" />{/if}
         {#if c < widths.length}
           <ResizeHandle
             axis="x"
@@ -156,9 +156,10 @@
                 style:width="{w}px"
                 role="gridcell"
               >
-                {#if cell !== null && cell !== undefined}<span class="truncate" use:fullText>
-                    {cell}
-                  </span>{:else if columns[c]?.hint !== undefined}<span class="text-faint italic">
+                {#if cell !== null && cell !== undefined}<CutText
+                    text={String(cell)}
+                    tip
+                  />{:else if columns[c]?.hint !== undefined}<span class="text-faint italic">
                     {t('preview.data.null')}
                   </span>{/if}
               </span>

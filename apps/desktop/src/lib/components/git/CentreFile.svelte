@@ -14,6 +14,7 @@
     Bar,
     ChipButton,
     ChipToggle,
+    CutText,
     ErrorState,
     IconButton,
     LoadingState,
@@ -232,9 +233,12 @@
         onreveal={reveal}
         data-git-file-folder
       >
-        {#snippet title()}<span class="min-w-0 truncate font-semibold" data-git-file-name>
-            {visibleText(place.name)}
-          </span>{/snippet}
+        {#snippet title()}<CutText
+            text={visibleText(place.name)}
+            tip
+            class="font-semibold"
+            data-git-file-name
+          />{/snippet}
       </FileCrumbs>
       <span class="flex-1" data-header-room></span>
       {#if layouts}

@@ -32,6 +32,7 @@
     ConfirmDialog,
     ContextMenu,
     CopyButton,
+    CutText,
     EmptyState,
     IconButton,
     LoadingState,
@@ -835,7 +836,7 @@
 </script>
 
 {#snippet head()}
-  <span class="min-w-0 shrink-[998] truncate text-label text-faint" data-file-head>{summary}</span>
+  <CutText text={summary} tip class="shrink-[998] text-label text-faint" data-file-head />
   {#if listing && !writable(listing.write)}
     <Tag text={t('preview.archive.readOnly')} data-file-head-badge />
   {/if}
@@ -931,7 +932,7 @@
     >
       {#snippet trailing()}
         {#if link && entry?.link}
-          <span class="max-w-[45%] shrink-0 truncate text-label text-faint">{entry.link}</span>
+          <CutText text={entry.link} at="start" tip class="max-w-[45%] shrink-0 text-label text-faint" />
         {/if}
       {/snippet}
     </TreeRow>
@@ -1044,7 +1045,7 @@
                     class="mx-0.5 shrink-0 text-faint"
                     aria-hidden="true"
                   />{/if}
-                <span class={i === crumbs.length - 1 ? 'truncate text-fg' : 'truncate'}>{crumb}</span>
+                <CutText text={crumb} class={i === crumbs.length - 1 ? 'text-fg' : undefined} />
               {/each}
             </span>
             {#if note}<span class={entry.unsafePath ? 'shrink-0 text-error' : 'shrink-0 text-muted'}>

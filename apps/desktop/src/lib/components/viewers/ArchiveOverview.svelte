@@ -3,6 +3,7 @@
   // figures (files, folders, packed and unpacked), what to look at first (paths that lead out of
   // the folder, entries that unpack to far more than they take up, entries with a password, links)
   // and the README it carries, rendered.
+  import { CutText } from '$lib/components/ui';
   import { formatBytes } from '$lib/chat/composer';
   import { formatDateTime } from '$lib/chat/format';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
@@ -81,7 +82,7 @@
     <div class="flex items-center gap-3">
       <FileTypeIcon {name} class="size-6" />
       <div class="grid min-w-0">
-        <span class="truncate text-title font-semibold">{name}</span>
+        <CutText text={name} tip class="text-title font-semibold" />
         <span class="text-label text-muted">
           {latest === null ? kind : t('preview.archive.newest', { kind, date: formatDateTime(latest) })}
         </span>
@@ -112,7 +113,7 @@
                 />
               {/if}
               <div class="grid min-w-0">
-                <span class="truncate">{w.path}</span>
+                <CutText text={w.path} at="start" tip />
                 <span class="text-label text-muted">
                   {#if w.kind === 'unsafe'}
                     {t('preview.archive.warn.unsafe')}
@@ -139,7 +140,7 @@
       <div class="overflow-hidden rounded-lg border border-line" data-archive-readme>
         <div class="flex items-center gap-2 border-b border-line px-4 py-2 text-label text-muted">
           <FileTypeIcon name={readme.path} />
-          <span class="truncate">{readme.path}</span>
+          <CutText text={readme.path} at="start" tip />
         </div>
         <article class="px-4 py-3 text-base leading-relaxed">
           <Markdown {blocks} />

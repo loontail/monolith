@@ -30,6 +30,7 @@
     Bar,
     Button,
     ConfirmDialog,
+    CutText,
     EmptyState,
     ErrorState,
     IconButton,
@@ -349,9 +350,9 @@
 {#snippet paneHead(letter: string, name: string, role: string, rebuilt: boolean)}
   <div class="flex h-8 min-w-0 shrink-0 items-center gap-2 border-b border-line px-[18px] text-label">
     <span class="font-semibold">{letter}</span>
-    <span class="min-w-0 truncate font-semibold" data-merge-name>{name}</span>
+    <CutText text={name} tip class="font-semibold" data-merge-name />
     <span class="shrink-0 text-muted">{role}</span>
-    {#if rebuilt}<span class="min-w-0 truncate text-faint">{t('git.merge.rebuilt')}</span>{/if}
+    {#if rebuilt}<CutText text={t('git.merge.rebuilt')} class="text-faint" />{/if}
   </div>
 {/snippet}
 
@@ -364,9 +365,9 @@
 >
   <Bar inset="file" top={false}>
     {#if header}
-      <span class="min-w-0 truncate font-semibold" data-merge-file>{visibleText(place.name)}</span>
+      <CutText text={visibleText(place.name)} tip class="font-semibold" data-merge-file />
       {#if !narrow}
-        <span class="min-w-0 shrink-[999] truncate text-muted">{visibleText(place.folder)}</span>
+        <CutText text={visibleText(place.folder)} at="start" tip class="shrink-[999] text-muted" />
       {/if}
     {/if}
     <span class="flex-1"></span>
@@ -486,12 +487,11 @@
     >
       <div class="flex h-8 min-w-0 shrink-0 items-center gap-2 border-b border-line px-[18px] text-label">
         <span class="font-semibold">{t('git.merge.output')}</span>
-        <span
-          class={['min-w-0 truncate', tool.holes.length > 0 ? 'text-attention' : 'text-muted']}
+        <CutText
+          text={status}
+          class={tool.holes.length > 0 ? 'text-attention' : 'text-muted'}
           data-merge-status
-        >
-          {status}
-        </span>
+        />
       </div>
       <div bind:this={hostOut} class="min-h-0 flex-1 overflow-hidden" data-code-editor></div>
     </section>

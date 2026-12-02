@@ -8,7 +8,7 @@
   import { Compartment, EditorState } from '@codemirror/state';
   import { EditorView, lineNumbers } from '@codemirror/view';
   import { onMount } from 'svelte';
-  import { ResizeHandle } from '$lib/components/ui';
+  import { CutText, ResizeHandle } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
   import { PANES } from '$lib/stores/layout.svelte';
@@ -98,8 +98,8 @@
     class="grid border-b border-line text-label text-muted"
     style:grid-template-columns="calc({share / 10}% - 0.8em) minmax(0, 1fr)"
   >
-    <span class="truncate px-[18px] py-1.5">{t('file.compare.disk')}</span>
-    <span class="truncate border-l border-line px-[18px] py-1.5">{t('file.compare.mine')}</span>
+    <CutText text={t('file.compare.disk')} class="px-[18px] py-1.5" />
+    <CutText text={t('file.compare.mine')} class="border-l border-line px-[18px] py-1.5" />
   </div>
   <div bind:this={host} class="min-h-0 overflow-auto [&_.cm-mergeView]:h-full"></div>
   {#if across > 0}

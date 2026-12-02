@@ -27,9 +27,9 @@
     CardList,
     ConfirmDialog,
     ContextMenu,
+    CutText,
     EmptyState,
     ErrorState,
-    fullText,
     LoadingState,
     Tip,
     TreeRow,
@@ -1183,12 +1183,12 @@
       {#if row.note === 'loading'}
         <LoadingState scale="row" live={false} class="w-3.5 shrink-0" />
       {:else if row.note === 'failed'}
-        <span class="min-w-0 truncate">{t('files.folderFailed')}</span>
+        <CutText text={t('files.folderFailed')} />
         <Button size="sm" variant="ghost" onclick={() => void tree.list(row.folder)}>
           {t('ui.tryAgain')}
         </Button>
       {:else}
-        <span class="min-w-0 truncate">{t('files.truncated')}</span>
+        <CutText text={t('files.truncated')} />
       {/if}
     </div>
   {:else if row.kind === 'edit'}
@@ -1350,15 +1350,13 @@
       ></div>
     {/if}
     {#if drag?.active && archiveDrag.current?.source.kind !== 'files'}
-      <div
-        class="pointer-events-none absolute z-tip max-w-60 truncate rounded-sm border border-line-strong surface-card px-2 py-1 text-caption text-fg"
-        style:left="{drag.lx + 14}px"
-        style:top="{drag.ly + 10}px"
+      <CutText
+        text={dragLabel}
+        class="pointer-events-none absolute z-tip max-w-60 rounded-sm border border-line-strong surface-card px-2 py-1 text-caption text-fg"
+        style="left: {drag.lx + 14}px; top: {drag.ly + 10}px"
         aria-hidden="true"
         data-drag-label
-      >
-        {dragLabel}
-      </div>
+      />
     {/if}
   {/if}
   {#if question}
@@ -1380,7 +1378,7 @@
       {#each deleting.slice(0, DELETE_SHOWN) as path (path)}
         <div class="flex min-h-9 min-w-0 items-center gap-2.5 px-3 py-1.5 text-row">
           <FileTypeIcon name={nameOf(path)} folder={!!entryAt(path)?.isDir} />
-          <span class="min-w-0 flex-1 truncate" use:fullText>{visibleText(nameOf(path))}</span>
+          <CutText text={visibleText(nameOf(path))} tip class="flex-1" />
         </div>
       {/each}
       {#if deleting.length > DELETE_SHOWN}
