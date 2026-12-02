@@ -129,6 +129,21 @@ describe('a cut text', () => {
   });
 });
 
+describe('a text the page lays out whole', () => {
+  it('is not cut where the canvas measures it wider than the page draws it', async () => {
+    measureCuts(() => ROOM);
+    // The page lays the title out in its room (digits of tabular-nums narrower than the canvas's).
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(ROOM);
+    vi.spyOn(Element.prototype, 'scrollWidth', 'get').mockReturnValue(ROOM);
+    show(CutList, { texts: [TITLE] });
+    await settle();
+    await settle();
+    const row = one('[data-cut-row="0"]');
+    expect(row.hasAttribute('data-cut')).toBe(false);
+    expect(seen(row)).toBe(TITLE);
+  });
+});
+
 describe('a thousand cut texts', () => {
   it('are cut in one pass that reads no layout, under a millisecond each', async () => {
     const words = ['Fix', 'the', 'Git', 'host', 'browser', 'sign-in', 'flow', 'for', 'tabs', 'pills'];

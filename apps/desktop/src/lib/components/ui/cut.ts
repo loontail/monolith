@@ -181,7 +181,10 @@ interface Watched {
   set: (box: CutBox) => void;
   room: number;
   font: string;
-  /** What canvas widths missed here, px (digits of `tabular-nums`): taken off the room. */
+  /**
+   * What canvas widths missed here, px (digits of `tabular-nums`): taken off the room; below zero
+   * where they took the text to be wider than the page lays it out, added to it.
+   */
   slack: number;
   /** The text and how often its cut was moved in after it ran over. */
   text: string;
@@ -284,6 +287,14 @@ function nextFrame(): void {
         continue;
       }
     }
+    // The page lays the whole text out in its room: no cut, the room as wide as canvas widths take
+    // the text to be (kept for the next texts: a counter's digits change, their font does not).
+    const whole = wholeWidth(el, at);
+    if (whole !== null) {
+      at.slack = Math.min(0, at.room - whole);
+      changed.add(at);
+      continue;
+    }
     if (at.rounds >= ROUNDS) continue;
     const over = overrun(el, at);
     if (over === 0) continue;
@@ -296,6 +307,17 @@ function nextFrame(): void {
 }
 
 const px = (value: string): number => Number.parseFloat(value) || 0;
+
+/**
+ * A cut text that the page lays out whole in its room (canvas widths took it to be wider: digits of
+ * `tabular-nums` narrower there than their own): its width by canvas widths; null for one that runs
+ * over, or one not laid out. Cut or not, the whole text stands on its line, so the page says.
+ */
+function wholeWidth(el: HTMLElement, at: Watched): number | null {
+  const width = widthsOf(at.font);
+  if (!width || !el.isConnected || !(el.clientWidth > 0)) return null;
+  return el.scrollWidth <= el.clientWidth ? laid(width(at.text)) : null;
+}
 
 /** How far a cut's ellipsis stands past the element's room, whole px: what canvas widths missed. */
 function overrun(el: HTMLElement, at: Watched): number {
