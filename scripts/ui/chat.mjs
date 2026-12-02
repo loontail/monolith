@@ -234,6 +234,36 @@ export const scenes = {
     const meta = (await thought.locator('[data-message-meta]').textContent())?.trim() ?? '';
     if (!/^\d+s · ≈[\d,.]+k? tokens$/u.test(meta)) throw new Error(`the thought says "${meta}"`);
   }),
+  // The pointer never makes a row taller: over each row of the opened work and each message (the
+  // buttons under them are made on the way), every row in view keeps its height.
+  'chat-hover-still': checked('chat-hover-still', 'ref,worklog,open:done', async (page) => {
+    await pause(page, 900);
+    await scrollChat(page, 1);
+    await page.locator(`${LOG} [data-work-line]`).last().click();
+    await pause(page, 300);
+    await page.locator(`${LOG} [data-work-line]`).last().evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await pause(page, 300);
+    const heights = () =>
+      page.locator(`${LOG} [data-key]`).evaluateAll((els) => els.map((el) => [el.dataset.key, el.getBoundingClientRect().height]));
+    const before = new Map(await heights());
+    const view = page.viewportSize()?.height ?? 0;
+    const over = page.locator(`${LOG} [data-on-line], ${LOG} [data-message-group]`);
+    let hovered = 0;
+    for (let i = 0, n = await over.count(); i < n; i++) {
+      const box = await over.nth(i).boundingBox();
+      if (!box || box.y < 0 || box.y + 12 > view) continue;
+      await page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height / 2, 12));
+      await pause(page, 120);
+      hovered++;
+      for (const [key, height] of await heights()) {
+        const was = before.get(key);
+        if (was !== undefined && Math.abs(was - height) > 0.5)
+          throw new Error(`the pointer over row ${i} made ${key} ${height} px high, ${was} before`);
+      }
+    }
+    if (hovered < 5) throw new Error(`only ${hovered} rows were in view`);
+    await page.mouse.move(0, 0);
+  }),
   // While the turn runs its work is folded: its line says what runs with the turn's clock and
   // tokens, and Run in background. Opened, "Working" with the clock and tokens, the work growing on
   // its line, the test run last with its spinner, its clock and Run in background.
