@@ -2,7 +2,7 @@
   // The user's message: a quiet surface at the right, its files above it. A long one is cut until it
   // is asked for. What became of it stands under it: not sent, or dropped by Stop.
   import { tick } from 'svelte';
-  import { Button, ContextMenu, focusInstead, Pressable, Tip } from '$lib/components/ui';
+  import { Button, ContextMenu, CutText, focusInstead, Pressable, Tip } from '$lib/components/ui';
   import { Copy, FileTypeIcon, GitFork } from '$lib/components/ui/icons';
   import { formatDateTime } from '$lib/chat/format';
   import { attachmentKey } from '$lib/chat/media';
@@ -107,7 +107,7 @@
                 class="inline-flex h-[26px] max-w-[260px] items-center gap-1.5 rounded-md bg-selected px-2 text-label"
               >
                 <FileTypeIcon name={a.name} size={14} />
-                <span class="max-w-[220px] truncate">{a.name}</span>
+                <CutText text={a.name} class="max-w-[220px]" />
               </span>
             {/snippet}
           </Tip>

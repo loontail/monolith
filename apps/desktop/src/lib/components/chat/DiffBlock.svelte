@@ -95,10 +95,14 @@
   data-diff-block={rows.length}
 >
   <header class="flex h-[30px] items-center gap-2 border-b border-line pr-1 pl-[13px] text-label">
-    <!-- The cut name keeps room for the link's focus ring (2 px and its 1 px offset). -->
-    <span class="-m-[3px] min-w-0 flex-1 truncate p-[3px] font-mono text-caption">
-      <PathLink {path} {line} text={relativePath(path, cwd) || t('work.noFile')} />
-    </span>
+    <!-- Its folders give way before the file's name. -->
+    <PathLink
+      {path}
+      {line}
+      text={relativePath(path, cwd) || t('work.noFile')}
+      cut="start"
+      class="flex-1 font-mono text-caption"
+    />
     {#if diff?.replaceAll}<span class="shrink-0 text-attention">{t('work.replaceAll')}</span>{/if}
     <span class="shrink-0 whitespace-nowrap tabular-nums">
       {#if counts.added}<span class="text-change-add">+{counts.added}</span>{/if}

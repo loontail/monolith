@@ -6,7 +6,7 @@
   // 26 px buttons are there or not: the pointer never makes a row taller. A long chat draws many of
   // these lines as it scrolls: the buttons are made once the pointer or the keys first come to their
   // message (`data-message-group`), and stand from then on.
-  import { CopyButton, IconButton } from '$lib/components/ui';
+  import { CopyButton, CutText, IconButton } from '$lib/components/ui';
   import { GitFork } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
@@ -55,9 +55,7 @@
     data-message-foot
     {@attach arm}
   >
-    {#if meta}<span class={cn('mr-1 min-w-0 truncate', live && 'text-muted')} data-message-meta>
-        {meta}
-      </span>{/if}
+    {#if meta}<CutText text={meta} class={cn('mr-1', live && 'text-muted')} data-message-meta />{/if}
     {#if acts}
       <!-- Hidden by its opacity, not its visibility: the keys still reach the buttons and show them. -->
       <span

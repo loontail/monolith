@@ -41,7 +41,7 @@
   import { sessions, ui } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import { cn } from '$lib/utils';
-  import VisibleText from '../../cards/VisibleText.svelte';
+  import VisibleCut from '../../cards/VisibleCut.svelte';
   import { chatPaths, clickOptions } from '../paths';
   import GitChips from './cards/GitChips.svelte';
   import MoveToBackground from './MoveToBackground.svelte';
@@ -94,6 +94,8 @@
   // A task by its subject, as the chat's TaskCreate named it.
   let words = $derived(stepWords(step, t, cwd, (id) => session?.timeline.taskSubject(id) ?? null));
   let Icon = $derived(stepIcon(step));
+  /** It names a file by its path: the path gives way before the file's name. */
+  let filed = $derived(call !== null && ['read', 'edit', 'write'].includes(call.toolKind));
   let red = $derived(mark === 'failed' || mark === 'denied');
 
   /** Words, not code: an agent's task, a message, a host, what was planned. */
@@ -247,20 +249,19 @@
         <span {...props} id="{id}-words" class="flex min-w-0 items-center gap-2.5">
           <span class={cn('shrink-0', mark === 'working' ? 'shimmer' : 'text-fg')}>{words.word}</span>
           {#if words.target}
-            <span
-              class={cn('min-w-0 truncate text-muted', !prose && 'font-mono text-caption')}
+            <VisibleCut
+              text={words.target}
+              at={filed ? 'start' : 'end'}
+              class={cn('text-muted', !prose && 'font-mono text-caption')}
               data-step-target
-            >
-              <VisibleText text={words.target} />
-            </span>
+            />
           {/if}
           {#if source}
-            <span
-              class="min-w-0 shrink-[2] truncate text-label text-faint @max-[420px]/step:hidden"
+            <VisibleCut
+              text={source.text}
+              class="shrink-[2] text-label text-faint @max-[420px]/step:hidden"
               data-step-source
-            >
-              <VisibleText text={source.text} />
-            </span>
+            />
           {/if}
         </span>
       {/snippet}

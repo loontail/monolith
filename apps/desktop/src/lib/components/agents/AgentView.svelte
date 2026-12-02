@@ -21,7 +21,7 @@
   import { agentFactsLine, agentTitle, endedText, nowText, workflowFacts } from '$lib/agents/words';
   import { workflowPlan } from '$lib/activity/workflow';
   import { modelName } from '$lib/chat/models';
-  import { Button, Notice, PanelBody, Spinner, StateMark } from '$lib/components/ui';
+  import { Button, CutText, Notice, PanelBody, Spinner, StateMark } from '$lib/components/ui';
   import { ChevronDown, CircleAlert, CircleCheck } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
@@ -196,7 +196,7 @@
               <StepLine first last={onLine === 1}>
                 <p class="flex min-h-[30px] min-w-0 items-center gap-2.5 text-row text-muted" data-agent-live>
                   <span class="grid size-4 shrink-0 place-items-center"><Spinner /></span>
-                  <span class="shimmer min-w-0 truncate">{liveWord}</span>
+                  <CutText text={liveWord} class="shimmer" />
                 </p>
               </StepLine>
             {/if}
@@ -260,7 +260,7 @@
         size={14}
         class="shrink-0 text-ok"
       />{/if}
-    <span class="min-w-0 truncate">{facts}</span>
+    <CutText text={facts} />
   </span>
 {/snippet}
 
@@ -269,7 +269,7 @@
     {@const parent = node.parent}
     <span>{t('agents.task.fromAgent')}</span>
     <Button variant="link" size="sm" class="min-w-0" onclick={() => onopen(parent.key)} data-agent-parent>
-      <span class="truncate">{agentTitle(parent, t)}</span>
+      <CutText text={agentTitle(parent, t)} />
     </Button>
   {:else}
     <span>{t('agents.task.fromChat')}</span>

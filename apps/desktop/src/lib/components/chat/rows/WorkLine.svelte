@@ -16,7 +16,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import { shortTokens } from '$lib/usage/tokens';
-  import VisibleText from '../../cards/VisibleText.svelte';
+  import VisibleCut from '../../cards/VisibleCut.svelte';
   import MoveToBackground from './MoveToBackground.svelte';
 
   interface Props {
@@ -70,10 +70,11 @@
   <span class="grid size-4 shrink-0 place-items-center">
     {#if live}<Spinner />{:else}<Check size={16} />{/if}
   </span>
-  <span class={['min-w-0 truncate', live && 'shimmer']} data-work-word>
-    {says.word}
-    {#if says.target}<VisibleText text={says.target} />{/if}
-  </span>
+  <VisibleCut
+    text={says.target ? `${says.word} ${says.target}` : says.word}
+    class={live ? 'shimmer' : undefined}
+    data-work-word
+  />
   <!-- One run of text: every part apart by the same " · ", the dots quiet, only what failed red. -->
   {#if facts || bad.length > 0}
     <span class="shrink-0 text-faint tabular-nums" data-work-facts>

@@ -2,7 +2,7 @@
   // The files of a draft, above its text: a picture as itself,
   // 64 px; a PDF or a text file as a chip with its name and size. Each has its close button on its
   // corner. The tooltip says how it is sent.
-  import { IconButton, Tip } from '$lib/components/ui';
+  import { CutText, IconButton, Tip } from '$lib/components/ui';
   import { FileTypeIcon, X } from '$lib/components/ui/icons';
   import { formatBytes, type DraftAttachment } from '$lib/chat/composer';
   import { kindOf } from '$lib/chat/drafts';
@@ -43,7 +43,7 @@
               aria-label={file.name}
             >
               <FileTypeIcon name={file.name} />
-              <span class="max-w-[180px] truncate">{file.name}</span>
+              <CutText text={file.name} class="max-w-[180px]" />
               <span class="shrink-0 text-label text-faint tabular-nums">{formatBytes(file.size)}</span>
             </span>
           {/if}

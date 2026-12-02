@@ -4,7 +4,7 @@
   // view's facts, in line with the words of how it stands where its view says that (`indent`).
   import type { AgentNode } from '$lib/agents/model';
   import { agentTitle } from '$lib/agents/words';
-  import { Button, KeyValueRow } from '$lib/components/ui';
+  import { Button, CutText, KeyValueRow } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
 
@@ -37,6 +37,6 @@
 
 {#snippet link(node: AgentNode)}
   <Button variant="link" size="sm" class="min-w-0" onclick={() => onopen(node.key)}>
-    <span class="truncate">{agentTitle(node, t)}</span>
+    <CutText text={agentTitle(node, t)} />
   </Button>
 {/snippet}

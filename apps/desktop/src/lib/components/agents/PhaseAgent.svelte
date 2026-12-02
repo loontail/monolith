@@ -4,7 +4,7 @@
   // tokens; why it failed on a second line. The rows of a phase that stand for several agents ("5
   // finished", "3 more") are drawn the same way, muted.
   import type { HTMLAttributes } from 'svelte/elements';
-  import { fullText, Pressable, StateMark, TreeLines, type MarkState } from '$lib/components/ui';
+  import { CutText, Pressable, StateMark, TreeLines, type MarkState } from '$lib/components/ui';
   import { ChevronDown, ChevronRight } from '$lib/components/ui/icons';
   import { cn } from '$lib/utils';
 
@@ -74,13 +74,11 @@
   <TreeLines {level} {bars} {last} />
   <span class="flex h-[34px] min-w-0 items-center gap-[11px]">
     <StateMark state={mark} label={markLabel} />
-    <span class="min-w-0 flex-1 truncate" use:fullText>{title}</span>
-    {#if value}<span class="max-w-[50%] shrink-0 truncate text-muted tabular-nums" use:fullText>
-        {value}
-      </span>{/if}
+    <CutText text={title} tip class="flex-1" />
+    {#if value}<CutText text={value} tip class="max-w-[50%] shrink-0 text-muted tabular-nums" />{/if}
     {#if expanded !== undefined}<Chevron size={14} class="shrink-0 text-faint" />{/if}
   </span>
   {#if detail}
-    <span class="-mt-1.5 truncate pb-2 pl-[27px] text-label text-error" use:fullText>{detail}</span>
+    <CutText text={detail} tip class="-mt-1.5 pb-2 pl-[27px] text-label text-error" />
   {/if}
 {/snippet}

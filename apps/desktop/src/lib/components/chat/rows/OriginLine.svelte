@@ -1,6 +1,7 @@
 <script lang="ts">
   // Where a turn the CLI began by itself starts, in place of a message of the user's: why it began
   // ("Continued after Trace how a session starts finished", "Ran on schedule").
+  import { CutText } from '$lib/components/ui';
   import { Repeat } from '$lib/components/ui/icons';
   import type { TurnOrigin } from '$lib/chat/events';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -27,5 +28,5 @@
 
 <p class="flex min-h-[26px] items-center gap-[9px] text-label text-faint" data-origin={origin.kind}>
   <Repeat size={14} class="shrink-0" />
-  <span class="min-w-0 truncate">{says}</span>
+  <CutText text={says} />
 </p>

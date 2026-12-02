@@ -6,7 +6,7 @@
   import { formatCost } from '$lib/chat/format';
   import { formatWhen } from '$lib/chat/usage';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { fullText, Tip } from '$lib/components/ui';
+  import { CutText, Tip } from '$lib/components/ui';
   import { shortTokens } from '$lib/usage/tokens';
   import { cn } from '$lib/utils';
 
@@ -84,8 +84,12 @@
           <tbody>
             {#each r.memoryFiles as f, i (i)}
               <tr class="border-b border-line last:border-0">
-                <td class={cn(td, 'max-w-0 truncate font-mono text-caption text-nav')} use:fullText={f.path}>
-                  {f.path}<span class="ml-1.5 font-sans text-faint">{f.type}</span>
+                <!-- The path gives way from its start; its kind stays. -->
+                <td class={cn(td, 'max-w-0')}>
+                  <span class="flex min-w-0 items-baseline gap-1.5">
+                    <CutText text={f.path} at="start" tip class="font-mono text-caption text-nav" />
+                    <span class="shrink-0 text-faint">{f.type}</span>
+                  </span>
                 </td>
                 <td class={cn(td, 'text-right font-mono tabular-nums')}>{shortTokens(f.tokens)}</td>
               </tr>

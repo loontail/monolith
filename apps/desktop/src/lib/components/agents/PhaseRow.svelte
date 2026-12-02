@@ -8,7 +8,7 @@
   // lighter. What it does and its facts stand under its name. A row that opens its agents is a button that says whether it is open.
   import type { HTMLAttributes } from 'svelte/elements';
   import type { FactPart } from '$lib/agents/words';
-  import { fullText, Pressable, StateMark, TreeLines, type MarkState } from '$lib/components/ui';
+  import { CutText, Pressable, StateMark, TreeLines, type MarkState } from '$lib/components/ui';
   import { cn } from '$lib/utils';
 
   interface Props extends Omit<HTMLAttributes<HTMLElement>, 'title' | 'children' | 'onclick' | 'class'> {
@@ -92,8 +92,10 @@
 {/if}
 
 {#snippet name()}
-  <span class={cn('min-w-0 flex-1 truncate', TONE[tone])} use:fullText>
-    {title}{#if count}<span class="font-normal text-faint">{SEP}{count}</span>{/if}
+  <!-- The count stays whole; the title gives way. -->
+  <span class="flex min-w-0 flex-1">
+    <CutText text={title} tip class={TONE[tone]} />
+    {#if count}<span class="shrink-0 whitespace-pre text-faint">{SEP}{count}</span>{/if}
   </span>
 {/snippet}
 
@@ -131,7 +133,7 @@
     <StateMark state={mark} label={markLabel} />
     {@render name()}
     {#if value}
-      <span class="max-w-[50%] shrink-0 truncate text-muted tabular-nums" use:fullText>{value}</span>
+      <CutText text={value} tip class="max-w-[50%] shrink-0 text-muted tabular-nums" />
     {/if}
     {#if hasKids}
       <span class="rail top-[calc(50%+11px)] bottom-0" style:left="{20 + 33 * level}px" aria-hidden="true"

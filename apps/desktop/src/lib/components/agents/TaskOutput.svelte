@@ -11,7 +11,7 @@
   import { onMount } from 'svelte';
   import type { CommandNode } from '$lib/agents/model';
   import { formatBytes } from '$lib/chat/composer';
-  import { Button, CopyButton, Spinner } from '$lib/components/ui';
+  import { Button, CopyButton, CutText, Spinner } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
@@ -123,9 +123,10 @@
       data-agent-output-foot
     >
       {#if shown > 0 && out?.view}
-        <span class="min-w-0 truncate" data-agent-output-cut>
-          {t('agents.output.cut', { shown: formatBytes(shown), size: formatBytes(out.view.totalBytes) })}
-        </span>
+        <CutText
+          text={t('agents.output.cut', { shown: formatBytes(shown), size: formatBytes(out.view.totalBytes) })}
+          data-agent-output-cut
+        />
       {/if}
       <span class="min-w-2 flex-1"></span>
       {#if running}

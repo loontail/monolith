@@ -6,6 +6,7 @@
   // or redacted) it is one quiet row that says so, with the same facts at its right. An agent's
   // thought (its page in the Agents panel) comes whole and untimed: it says when it came, from the
   // agent's start, and an estimate of its words instead.
+  import { CutText } from '$lib/components/ui';
   import { Brain } from '$lib/components/ui/icons';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import { ticking } from '$lib/agents/clock.svelte';
@@ -79,7 +80,7 @@
         <Brain size={16} />
       </span>
       <span class={['shrink-0 text-faint', streaming && 'shimmer']}>{t(verbKey('think', streaming))}</span>
-      {#if !streaming}<span class="min-w-0 truncate text-faint">{t('work.thoughtHidden')}</span>{/if}
+      {#if !streaming}<CutText text={t('work.thoughtHidden')} class="text-faint" />{/if}
       <span class="min-w-1.5 flex-1"></span>
       {#if meta}
         <span class="shrink-0 text-label text-faint tabular-nums" data-message-meta>{meta}</span>
