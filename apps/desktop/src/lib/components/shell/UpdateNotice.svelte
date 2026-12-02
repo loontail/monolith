@@ -54,7 +54,11 @@
     children={notice.percent === null && notice.received > 0 ? received : undefined}
   />
 {:else if notice?.kind === 'restarting'}
-  <StatusCard flat title={t('update.restarting', { version: notice.version })} data-update-notice="restarting" />
+  <StatusCard
+    flat
+    title={t('update.restarting', { version: notice.version })}
+    data-update-notice="restarting"
+  />
 {:else if notice?.kind === 'failed'}
   <StatusCard
     flat
