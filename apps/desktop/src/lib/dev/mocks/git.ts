@@ -49,7 +49,7 @@ import { blameParts, MockFiles } from './gitFiles';
 import { filterCommits, keepsAll } from './gitFind';
 import { ATLAS, BILLING } from './reference';
 import { wait, type MockArea } from './registry';
-import type { MockWorld } from './world';
+import { slowly, type MockWorld } from './world';
 import { GIT_HUNKS, repositoryProject } from './worktrees';
 
 const MINUTE = 60_000;
@@ -2378,11 +2378,12 @@ export const git: MockArea = {
     const api = mock.api();
     const none = () => ok({ folder: { state: 'none' as const }, repos: [], scanning: false, partial: false });
     // The first project has them, and billing-api one (`tabs`).
-    useGitApi({
+    const git: GitApi = {
       ...api,
       gitRepos: (project, rescan) =>
         project === ATLAS || mock.elsewhere.has(project) ? api.gitRepos(project, rescan) : none(),
-    });
+    };
+    useGitApi(world.flags.has('slow') ? slowly(git) : git);
   },
   reference: (world) => {
     if (world.flags.has('git-worktree')) {

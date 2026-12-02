@@ -107,7 +107,7 @@ export function processStartedPayload(f: StartFacts): Record<string, Value> {
 export const SLOW_MS = 600;
 
 /** `slow`: every answer comes `SLOW_MS` late, as on a busy machine; what answers at once still does. */
-function slowly<T extends object>(api: T): T {
+export function slowly<T extends object>(api: T): T {
   return new Proxy(api, {
     get(target, key) {
       const value: unknown = Reflect.get(target, key);
