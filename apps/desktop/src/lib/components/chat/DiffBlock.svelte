@@ -94,7 +94,15 @@
   class={['overflow-hidden rounded-md border border-line', lift ? 'surface-card' : 'surface-ground']}
   data-diff-block={rows.length}
 >
-  <header class="flex h-[30px] items-center gap-2 border-b border-line pr-1 pl-[13px] text-label">
+  <!-- Its words end as far from the right edge as they start from the left; Diff's button stands
+       in that inset with its own. -->
+  <header
+    class={cn(
+      'flex h-[30px] items-center gap-2 border-b border-line pl-[13px] text-label',
+      finished && paths ? 'pr-1' : 'pr-[13px]',
+    )}
+    data-diff-head
+  >
     <!-- Its folders give way before the file's name. -->
     <PathLink
       {path}
@@ -113,8 +121,6 @@
       <Button variant="ghost" size="sm" class="focus-inset" onclick={() => void showDiff()} data-diff-open>
         {t('work.diff')}
       </Button>
-    {:else}
-      <span class="w-2 shrink-0"></span>
     {/if}
   </header>
   <div

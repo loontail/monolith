@@ -64,6 +64,20 @@ export const scenes = {
   ...kinds('plan'),
   ...kinds('elicitation'),
   ...kinds('diff-card'),
+  // The change's head: its path starts as far from the card's left edge as its counts end from the right.
+  'card-diff-card-head': mock('ref,chat-diff-card,open:decide', async (page) => {
+    await settled(page);
+    await expectThat(page, 'the head of the change', () => {
+      const head = document.querySelector('[data-decision] [data-diff-head]');
+      if (!head) return 'no head';
+      const box = head.getBoundingClientRect();
+      const words = [...head.children].filter((el) => el.textContent.trim() !== '');
+      const first = words[0].getBoundingClientRect();
+      const last = words.at(-1).getBoundingClientRect();
+      const [left, right] = [first.left - box.left, box.right - last.right].map(Math.round);
+      return Math.abs(left - right) <= 1 || `${left} px at its left, ${right} px at its right`;
+    });
+  }),
   ...kinds('mcp-card'),
   ...kinds('guard'),
 
