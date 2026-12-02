@@ -1652,8 +1652,8 @@ export const scenes = {
     await menuOf(page, gone);
     same('Open file in its menu', await page.getByRole('menuitem', { name: 'Open file' }).count(), 0);
   }),
-  // The first tab's words start where the content does, 20 px inside the dialog's 1 px edge; the
-  // row of tabs and its line reach the edges.
+  // The first tab's words and the foot's link start where the content does, 20 px inside the
+  // dialog's 1 px edge; the row of tabs and its line reach the edges.
   'git-dialog-add-remote': {
     ...tab('git-local', async (page) => {
       await page.locator('[data-ref-row="addRemote"]').click();
@@ -1663,6 +1663,7 @@ export const scenes = {
     sizes: {
       'the row of tabs': { at: '[data-remote-tabs]', of: '[data-add-remote]', h: 41, x: 1, right: 1 },
       'the first tab': { at: '[data-remote-tabs] > :first-child', of: '[data-add-remote]', h: 40, x: 11 },
+      'the foot’s link': { at: '[data-remote-options]', of: '[data-add-remote]', x: 21 },
     },
   },
   // Add a remote from the Remote group's menu: the parent of the fork origin is is suggested, and

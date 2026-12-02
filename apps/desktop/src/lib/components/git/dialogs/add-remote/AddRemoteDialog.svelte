@@ -19,7 +19,7 @@
     Segmented,
     Tabs,
   } from '$lib/components/ui';
-  import { ChevronDown, ChevronRight, Link, Plus, Settings } from '$lib/components/ui/icons';
+  import { ChevronDown, ChevronUp, Link, Plus, Settings } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { gitProfiles } from '$lib/git-profiles';
   import type { RepoVisibility } from '$lib/git/api';
@@ -547,10 +547,12 @@
 
   {#snippet aside()}
     {#if pane === 'list' || pane === 'create' || pane === 'address'}
+      {@const Chevron = more ? ChevronUp : ChevronDown}
+      <!-- A link whose words start where the content does; it opens and closes the choices it
+        names, and its chevron says which. -->
       <Button
-        variant="ghost"
+        variant="link"
         size="sm"
-        icon={more ? ChevronDown : ChevronRight}
         class="min-w-0 shrink"
         aria-expanded={more}
         aria-controls={more ? `${uid}-more` : undefined}
@@ -558,6 +560,7 @@
         data-remote-options
       >
         <span class="min-w-0 truncate">{summary}</span>
+        <Chevron size={12} class="shrink-0" />
       </Button>
     {/if}
   {/snippet}
