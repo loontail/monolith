@@ -6,7 +6,9 @@
   // and so does New chat, for the chat its Send starts; once opted in, Bypass and the other modes are
   // picked without asking again, and the opt-in is turned off from the menu's last row (without a
   // question: the chat goes to Ask first). While it is on, the plate's words stay calm and its
-  // shield-off sign is amber, as its row's sign is in the menu.
+  // shield-off sign is amber, as its row's sign is in the menu. While a pick of the chat is on its
+  // way (`waiting`) the plate and the other rows wait, faded, and say so; the plate keeps the focus
+  // the closing menu or Bypass's question gives back to it, and opens nothing until the pick is over.
   import { Menu, Plate, Tip, type IconComponent } from '$lib/components/ui';
   import {
     FilePen,
@@ -38,6 +40,7 @@
     pending = false,
     later = false,
     afterTurn = false,
+    waiting = false,
     disabled = false,
     onpick,
     onbypass,
@@ -58,6 +61,11 @@
     later?: boolean;
     /** A turn runs: what applies later applies after its answer (the tooltip says so). */
     afterTurn?: boolean;
+    /**
+     * A pick or another action of the chat is on its way: no pick is taken until it is over. The
+     * plate waits too, still focusable (`disabled` is for what has no runtime, or a chat starting).
+     */
+    waiting?: boolean;
     disabled?: boolean;
     onpick: (mode: ChatMode) => void;
     /** Bypass while the chat (or New chat's draft) is not opted in: its question, at the plate. */
@@ -88,8 +96,17 @@
     return undefined;
   }
 
+  /** While a pick is on its way the CLI takes no other: the plate and the rows say so and refuse. */
+  let wait = $derived(waiting ? t('composer.why.wait') : undefined);
+
+  /** Why the row of `m` cannot be picked: the mode is off here, or the wait. */
   function why(m: string): string | undefined {
-    return reason(modeOff(m, { autoPolicy, autoSupported: autoAvailable(model) }));
+    return reason(modeOff(m, { autoPolicy, autoSupported: autoAvailable(model) })) ?? waits(m);
+  }
+
+  /** The wait, for a row other than the mode the chat is in (picking that one changes nothing). */
+  function waits(m: string): string | undefined {
+    return m === mode ? undefined : wait;
   }
 
   let tip = $derived(
@@ -145,6 +162,7 @@
             tone={bypassed ? 'attention' : undefined}
             {later}
             busy={pending}
+            why={wait}
             class="max-w-[180px] shrink"
             aria-label={t('mode.chip', { mode: label })}
             data-chip="mode"
@@ -185,7 +203,7 @@
           value={BYPASS_MODE}
           icon={ShieldOff}
           iconAttention
-          why={bypass.kind === 'off' ? t(BLOCK_TEXT[bypass.reason]) : undefined}
+          why={bypass.kind === 'off' ? t(BLOCK_TEXT[bypass.reason]) : waits(BYPASS_MODE)}
           detail={t(bypass.kind === 'setup' ? 'mode.bypass.setup' : 'mode.bypass.hint')}
         >
           {t('mode.bypass')}
@@ -193,7 +211,7 @@
       {/if}
       {#if canTurnOff}
         <!-- A row of the picks that is never the current one: it leaves Bypass for Ask first. -->
-        <Menu.Pick value={TURN_OFF} icon={ShieldCheck}>{t('mode.bypass.turnOff')}</Menu.Pick>
+        <Menu.Pick value={TURN_OFF} icon={ShieldCheck} why={wait}>{t('mode.bypass.turnOff')}</Menu.Pick>
       {/if}
     </Menu.Picks>
   </Menu.Content>

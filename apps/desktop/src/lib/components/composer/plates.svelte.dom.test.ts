@@ -230,12 +230,12 @@ describe('the model plate', () => {
     // Until the CLI answered, no level and no other model is taken, and the rows say so.
     props.waiting = true;
     await settle();
-    expect(hint()).toBe(t('effort.wait'));
+    expect(hint()).toBe(t('composer.why.wait'));
     await click(segment('High'));
     expect(calls.effort).not.toHaveBeenCalled();
     const opus = modelRow('Opus 5.5');
     expect(opus.getAttribute('aria-disabled')).toBe('true');
-    expect(opus.getAttribute('aria-description')).toBe(t('effort.wait'));
+    expect(opus.getAttribute('aria-description')).toBe(t('composer.why.wait'));
     expect(modelRow('Haiku 5.5').hasAttribute('data-why')).toBe(false);
     await click(opus);
     expect(calls.model).toHaveBeenCalledTimes(1);
@@ -246,6 +246,48 @@ describe('the model plate', () => {
     expect(modelRow('Opus 5.5').hasAttribute('data-why')).toBe(false);
     await click(segment('High'));
     expect(calls.effort).toHaveBeenCalledWith('high');
+  });
+
+  it('a pick that closes the menu leaves the focus on the plate, which waits for the answer', async () => {
+    const plain: ModelInfo = { ...row('plain', 'Plain 5', []), supportsEffort: false };
+    const { calls, props } = mount({ catalog: [OPUS, plain] });
+    // The chat's pick goes: the plate waits until the CLI answered.
+    calls.model.mockImplementation(() => void (props.waiting = true));
+    const plate = one('[data-chip="model"]');
+    plate.focus();
+    await press('Enter');
+    expect(focused()).toContain('Opus 5.5');
+    await press('ArrowDown');
+    await press('Enter');
+    expect(calls.model).toHaveBeenCalledWith('plain');
+    expect(all('[role="menu"]')).toEqual([]);
+    expect(document.activeElement).toBe(plate);
+    expect(plate.hasAttribute('disabled')).toBe(false);
+    expect(plate.getAttribute('aria-description')).toBe(t('composer.why.wait'));
+    await press('Enter');
+    expect(all('[role="menu"]')).toEqual([]);
+    props.waiting = false;
+    await settle();
+    expect(document.activeElement).toBe(plate);
+    await press('Enter');
+    expect(all('[role="menu"]')).not.toEqual([]);
+  });
+
+  it('gives the focus back to the waiting plate when Esc closes the menu a pick left open', async () => {
+    const { calls, props } = mount();
+    calls.model.mockImplementation(() => void (props.waiting = true));
+    const plate = one('[data-chip="model"]');
+    plate.focus();
+    await press('Enter');
+    await press('ArrowDown');
+    await press('Enter');
+    expect(calls.model).toHaveBeenCalledWith('haiku');
+    // The model has levels: the menu stays open while its pick goes.
+    expect(all('[role="menu"]')).not.toEqual([]);
+    await press('Escape');
+    expect(all('[role="menu"]')).toEqual([]);
+    expect(document.activeElement).toBe(plate);
+    expect(plate.getAttribute('aria-description')).toBe(t('composer.why.wait'));
   });
 
   it('closes on a model pick that asks first, and on one where it has no effort', async () => {
@@ -345,9 +387,12 @@ describe('Ultracode, under the effort', () => {
   });
 
   it('waits while a pick goes, and spins while its own goes', async () => {
-    const { calls, props } = mount({ waiting: true });
+    const { calls, props } = mount();
     await click('[data-chip="model"]');
-    expect(ultracodeRow().getAttribute('aria-description')).toBe(t('effort.wait'));
+    // A pick of the open menu goes (the plate opens nothing while one does).
+    props.waiting = true;
+    await settle();
+    expect(ultracodeRow().getAttribute('aria-description')).toBe(t('composer.why.wait'));
     await click(ultracodeRow());
     expect(calls.ultracode).not.toHaveBeenCalled();
     props.ultracodePending = true;
