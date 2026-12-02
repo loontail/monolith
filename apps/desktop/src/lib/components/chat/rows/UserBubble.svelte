@@ -100,17 +100,13 @@
             />
           {/if}
         {:else}
-          <Tip text={a.name}>
-            {#snippet children({ props })}
-              <span
-                {...props}
-                class="inline-flex h-[26px] max-w-[260px] items-center gap-1.5 rounded-md bg-selected px-2 text-label"
-              >
-                <FileTypeIcon name={a.name} size={14} />
-                <CutText text={a.name} class="max-w-[220px]" />
-              </span>
-            {/snippet}
-          </Tip>
+          <!-- Its name, whole in its tooltip while it is cut. -->
+          <span
+            class="inline-flex h-[26px] max-w-[260px] items-center gap-1.5 rounded-md bg-selected px-2 text-label"
+          >
+            <FileTypeIcon name={a.name} size={14} />
+            <CutText text={a.name} tip class="max-w-[220px]" />
+          </span>
         {/if}
       {/each}
     </div>
