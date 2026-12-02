@@ -1,12 +1,14 @@
 // The words of a card's row (ItemRow) and of a row that hangs off it (KidRow) are cut with their
 // ellipsis right after what fits, never after a space, whole in their tooltip while they are; a row
-// that says why it is off keeps that as its only tooltip.
+// that says why it is off keeps that as its only tooltip. A plate under the composer cuts its
+// details the same way.
 
-import type { Component } from 'svelte';
+import { createRawSnippet, type Component } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import { $ as one, all, cleanup, measureCuts, settle, show } from './dom';
 import ItemRow from './ItemRow.svelte';
 import KidRow from './KidRow.svelte';
+import Plate from './Plate.svelte';
 import type { ItemRowProps, KidRowProps } from './types';
 
 afterEach(cleanup);
@@ -72,5 +74,26 @@ describe('a row that hangs off another', () => {
     const title = cutText(0);
     expect(seen(title)).toBe('Map the session runti…');
     expect(title.dataset.tip).toBe('Map the session runtime and every caller');
+  });
+});
+
+describe('a plate under the composer', () => {
+  it('cuts its details flush and lets its caller know', async () => {
+    // 7 places of 7 px: 6 characters and the ellipsis.
+    measureCuts(() => 49);
+    const plate = $state({ cut: false });
+    show(Plate as unknown as Component<Record<string, unknown>>, {
+      detail: ['Extra high', 'Ultracode'],
+      get cut() {
+        return plate.cut;
+      },
+      set cut(value: boolean) {
+        plate.cut = value;
+      },
+      children: createRawSnippet(() => ({ render: () => '<span>Opus</span>' })),
+    });
+    await settle();
+    expect([seen(cutText(0)), seen(cutText(1))]).toEqual(['Extra…', 'Ultrac…']);
+    expect(plate.cut).toBe(true);
   });
 });

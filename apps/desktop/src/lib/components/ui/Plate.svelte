@@ -4,8 +4,10 @@
   // one. A setting that never asks (`attention`, Bypass) starts with the shield-off sign in amber,
   // its ground and words as calm as the others': the sign says it, and coloured words would fringe
   // where Windows draws text, a line does not. A running one has its spinner in the chevron's place.
+  // Its details give way first, each cut with its ellipsis against its words (CutText).
   import type { Attachment } from 'svelte/attachments';
   import { cn } from '$lib/utils';
+  import CutText from './CutText.svelte';
   import { ChevronDown, ShieldOff } from './icons';
   import Pressable from './Pressable.svelte';
   import Spinner from './Spinner.svelte';
@@ -65,12 +67,11 @@
   </span>
   {#each details as part, i (i)}
     <span class="-mx-px shrink-0 text-faint" aria-hidden="true">·</span>
-    <span
-      class="min-w-0 shrink-[2] truncate leading-normal text-muted group-aria-expanded/plate:text-fg"
-      {@attach watch((v) => (detailCut[i] = v))}
-    >
-      {part}
-    </span>
+    <CutText
+      text={part}
+      bind:cut={() => detailCut[i] ?? false, (v) => (detailCut[i] = v)}
+      class="shrink-[2] leading-normal text-muted group-aria-expanded/plate:text-fg"
+    />
   {/each}
   {#if later}
     <span class="later -mr-px ml-px size-1.5 shrink-0 rounded-full" aria-hidden="true"></span>
