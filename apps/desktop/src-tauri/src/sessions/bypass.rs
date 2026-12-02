@@ -57,9 +57,9 @@ pub(crate) fn is_bypass_chat(store: &crate::store::StoreHandle, session: &Sessio
 pub struct BypassResult {
     /// The chat's opt-in now.
     pub opt_in: bool,
-    /// A process runs that was launched with the other setting: it restarts at the next
-    /// message sent while it is idle (approvals given in it will be asked again). Turning the
-    /// opt-in on restarts a quiet one on the click instead: then this is false.
+    /// A process runs that was launched with the other setting and a restart waits for it
+    /// (approvals given in it will be asked again): turned on, once its work is done (a quiet one
+    /// restarts on the click instead: then this is false); turned off, at the next message.
     pub restart_at_next_message: bool,
     /// The chat's permission mode now (turning the opt-in off leaves Bypass for Manual).
     pub permission_mode: String,
@@ -71,7 +71,7 @@ pub struct BypassResult {
 /// policy read now turns bypass off; a chat of a removed worktree is refused with
 /// `worktreeRemoved` like any option change. Nothing is written to the CLI for
 /// "on": a quiet process launched without the opt-in restarts on this click with its flag, one at
-/// work at the next message; "off" leaves Bypass for Manual on the same click, and a process
+/// work once its work is done; "off" leaves Bypass for Manual on the same click, and a process
 /// launched with the opt-in restarts at the next message.
 #[tauri::command]
 #[specta::specta]
