@@ -372,26 +372,29 @@
     {/if}
     <span class="flex-1"></span>
     {#if read?.merge}
-      <span class="shrink-0 text-label text-muted tabular-nums" data-merge-position>
-        {count === 0
-          ? t('git.merge.none')
-          : t(narrow ? 'git.merge.positionShort' : 'git.merge.position', { n: tool.current + 1, count })}
-      </span>
-      <IconButton
-        label={t('git.merge.previous')}
-        keys={['Shift', 'F7']}
-        icon={ChevronUp}
-        disabled={count === 0}
-        onclick={() => tool.step(-1)}
-      />
-      <IconButton
-        label={t('git.merge.next')}
-        keys={['F7']}
-        icon={ChevronDown}
-        disabled={count === 0}
-        onclick={() => tool.step(1)}
-        data-merge-next
-      />
+      <!-- Where it is and the steps to the other conflicts: one group, its arrows a pair. -->
+      <div class="flex shrink-0 items-center gap-0.5">
+        <span class="mr-1 text-label text-muted tabular-nums" data-merge-position>
+          {count === 0
+            ? t('git.merge.none')
+            : t(narrow ? 'git.merge.positionShort' : 'git.merge.position', { n: tool.current + 1, count })}
+        </span>
+        <IconButton
+          label={t('git.merge.previous')}
+          keys={['Shift', 'F7']}
+          icon={ChevronUp}
+          disabled={count === 0}
+          onclick={() => tool.step(-1)}
+        />
+        <IconButton
+          label={t('git.merge.next')}
+          keys={['F7']}
+          icon={ChevronDown}
+          disabled={count === 0}
+          onclick={() => tool.step(1)}
+          data-merge-next
+        />
+      </div>
       <Menu.Root kind="action" bind:open={takeOpen}>
         <Menu.Trigger>
           {#snippet child({ props })}
@@ -417,12 +420,14 @@
       </Button>
     {/if}
     {#if header}
-      <!-- Close stands last, as in the header of every file in place of the graph. -->
+      <!-- Close stands last, as in the header of every file in place of the graph: its cross ends as
+           far from the right edge as the name starts from the left. -->
       <IconButton
         label={t('git.diff.back')}
         keys={['Esc']}
         icon={X}
         iconSize={16}
+        class="-mr-[11px]"
         onclick={() => onclose?.()}
       />
     {/if}

@@ -232,10 +232,11 @@
   </PickList.Root>
 {/snippet}
 
+<!-- Its first words and its last mark stand 16 px from the edges, as the header's name does over it. -->
 <div
   bind:this={line}
   bind:clientWidth={width}
-  class="flex h-[27px] shrink-0 items-center gap-0.5 border-t border-line pr-2 pl-3 text-caption whitespace-nowrap text-muted"
+  class="flex h-[27px] shrink-0 items-center gap-0.5 border-t border-line pr-[11px] pl-2.5 text-caption whitespace-nowrap text-muted"
   role="group"
   aria-label={t('file.status.label')}
   data-file-status

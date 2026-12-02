@@ -316,7 +316,16 @@
           {/if}
         {/if}
       </div>
-      <IconButton label={t('git.diff.back')} keys={['Esc']} icon={X} iconSize={16} onclick={onclose} />
+      <!-- Its cross ends as far from the right edge as the name starts from the left: the button goes
+           out by its own room around the cross (the cross is 8 of the icon's 16). -->
+      <IconButton
+        label={t('git.diff.back')}
+        keys={['Esc']}
+        icon={X}
+        iconSize={16}
+        class="-mr-[11px]"
+        onclick={onclose}
+      />
     </Bar>
     {#if !diffShows}
       <FileHistory
