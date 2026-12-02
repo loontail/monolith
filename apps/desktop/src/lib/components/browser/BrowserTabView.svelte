@@ -5,7 +5,7 @@
   // While the app shows a dialog over the slot, a picture of the page stands in; menus and popovers are
   // seen through holes in the page (lib/browser/pane.svelte.ts).
   import { tick, untrack } from 'svelte';
-  import { escInView, paneHasKeys, paneKey } from '$lib/browser/model';
+  import { appMenuShown, escInView, overPage, paneHasKeys, paneKey } from '$lib/browser/model';
   import { modalOpen } from '$lib/keys/modal';
   import { overlays } from '$lib/overlays.svelte';
   import { browser, browserPane, layout, ui } from '$lib/stores';
@@ -85,6 +85,19 @@
     });
   }
 
+  /**
+   * The app's own webview shows no menu of its own in the browser's view, nor over the page's place
+   * (a menu, a dialog or a picture of the page there): its Inspect would be the app's inspector,
+   * never the page's. The page's own menu is the engine's, in the page's window.
+   */
+  function oncontextmenu(event: MouseEvent): void {
+    if (!visible || event.defaultPrevented || !slot) return;
+    const target = event.target instanceof Node ? event.target : null;
+    const inView = target !== null && !!slot.closest('[data-browser-view]')?.contains(target);
+    if (!inView && !overPage(slot.getBoundingClientRect(), event.clientX, event.clientY)) return;
+    if (!appMenuShown(event.target, import.meta.env.DEV)) event.preventDefault();
+  }
+
   /** Ctrl+L: a menu or popover that holds the focus lets it go first. */
   async function focusAddress(): Promise<void> {
     overlays.closeFloating();
@@ -97,7 +110,7 @@
   }
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} {oncontextmenu} />
 
 <div class="flex h-full min-h-0 flex-col surface-ground" data-browser-view={tab.id}>
   {#if page}

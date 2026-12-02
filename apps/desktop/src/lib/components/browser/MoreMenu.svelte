@@ -1,19 +1,25 @@
 <script lang="ts">
   // More: find in the page, its size, which changes while the menu
   // stays open (over a live page the menu is a hole in it), the address or the file's path, the system
-  // browser through the link dialog, and the developer tools. On a blank tab every row is off. A new
-  // tab is the + menu's, the settings are Settings'.
+  // browser through the link dialog, and the developer tools (the page's own, never the app's). On a
+  // blank tab every row is off. A new tab is the + menu's, the settings are Settings'.
   import { siteOf } from '$lib/browser/model';
   import type { Page } from '$lib/browser/store.svelte';
   import { IconButton, Menu } from '$lib/components/ui';
   import { Ellipsis } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { capsOf } from '$lib/keys/chord';
+  import { isMac } from '$lib/platform';
   import { browser, browserPane, links } from '$lib/stores';
   import { copyText } from '$lib/workspace/external';
   import { filePath } from '../shell/paths';
 
   let { page }: { page: Page } = $props();
   const t = i18n.t;
+  /** The page's inspector: ⌥⌘I on macOS, F12 on Windows (Ctrl+Shift+I opens it too). */
+  const INSPECTOR_KEYS = isMac()
+    ? capsOf({ ctrl: true, alt: true, shift: false, code: 'KeyI' }).join(' ')
+    : 'F12';
 
   let open = $state(false);
   let local = $derived(page.target !== null || page.info?.local === true);
@@ -79,7 +85,11 @@
         </Menu.Item>
       {/if}
       {#if browser.status?.capabilities.devTools !== false}
-        <Menu.Item keys="F12" disabled={page.tab === null} onselect={() => void browser.devTools(page.id)}>
+        <Menu.Item
+          keys={INSPECTOR_KEYS}
+          disabled={page.tab === null}
+          onselect={() => void browser.devTools(page.id)}
+        >
           {t('browser.more.devTools')}
         </Menu.Item>
       {/if}

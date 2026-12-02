@@ -233,6 +233,7 @@ describe('keys in a page', () => {
       [key('KeyR', { ctrlKey: true }), 'reload'],
       [key('F5'), 'reload'],
       [key('F12'), 'devTools'],
+      [key('KeyI', { ctrlKey: true, shiftKey: true }), 'devTools'],
       [key('ArrowLeft', { altKey: true }), 'back'],
       [key('ArrowRight', { altKey: true }), 'forward'],
       [key('KeyF', { ctrlKey: true }), 'find'],
@@ -441,5 +442,25 @@ describe('the pane keys on macOS', () => {
     expect(paneKey(press('KeyL', { ctrlKey: true }))).toBeNull();
     expect(paneKey(press('ArrowLeft', { altKey: true }))).toBeNull();
     expect(paneKey(press('KeyR', { metaKey: true, ctrlKey: true }))).toBeNull();
+  });
+
+  it('open the page’s inspector on ⌥⌘I, as Safari does, and F12', () => {
+    useOs('macos');
+    expect(paneKey(press('KeyI', { metaKey: true, altKey: true }))).toBe('devTools');
+    expect(paneKey(press('F12'))).toBe('devTools');
+    expect(paneKey(press('KeyI', { ctrlKey: true, shiftKey: true }))).toBeNull();
+    expect(paneKey(press('KeyI', { metaKey: true, shiftKey: true }))).toBeNull();
+    expect(paneKey(press('KeyI', { metaKey: true, altKey: true, shiftKey: true }))).toBeNull();
+  });
+
+  it('read a chord a page hands over with ⌘ as its primary modifier, Control with Tab and `', () => {
+    useOs('macos');
+    const at = (key: number, alt = false) => chordEvent({ ctrl: true, shift: false, alt, key });
+    expect(at(0x4c)).toMatchObject({ metaKey: true, ctrlKey: false, code: 'KeyL' });
+    expect(at(0x49, true)).toMatchObject({ metaKey: true, altKey: true, ctrlKey: false, code: 'KeyI' });
+    expect(at(0x09)).toMatchObject({ metaKey: false, ctrlKey: true, code: 'Tab' });
+    expect(at(0xc0)).toMatchObject({ metaKey: false, ctrlKey: true, code: 'Backquote' });
+    expect(paneKey({ ...press(''), ...at(0x4c) })).toBe('address');
+    expect(paneKey({ ...press(''), ...at(0x49, true) })).toBe('devTools');
   });
 });

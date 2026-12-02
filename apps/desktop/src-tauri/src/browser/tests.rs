@@ -1652,11 +1652,14 @@ fn the_pane_has_its_own_chords() {
         ctrl(0x60),
     ]
     .into();
-    // Back and forward: Alt with the arrows; ⌘[ and ⌘] on macOS (a chord's ctrl is ⌘ there).
+    // Back and forward: Alt with the arrows; ⌘[ and ⌘] on macOS (a chord's ctrl is ⌘ there). The
+    // page's inspector: Ctrl+Shift+I; ⌥⌘I on macOS.
     let wanted: BTreeSet<Chord> = if cfg!(target_os = "macos") {
-        wanted.into_iter().chain([ctrl(0xDB), ctrl(0xDD)]).collect()
+        let inspector = Chord { alt: true, ..ctrl(letter('I')) };
+        wanted.into_iter().chain([ctrl(0xDB), ctrl(0xDD), inspector]).collect()
     } else {
-        wanted.into_iter().chain([alt(0x25), alt(0x27)]).collect()
+        let inspector = Chord { shift: true, ..ctrl(letter('I')) };
+        wanted.into_iter().chain([alt(0x25), alt(0x27), inspector]).collect()
     };
     let pane: BTreeSet<Chord> = pane_chords().into_iter().collect();
     assert_eq!(pane, wanted);

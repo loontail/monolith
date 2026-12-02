@@ -138,7 +138,9 @@ fn app_chords() -> Vec<Chord> {
 /// The pane's own chords, whatever the app's are bound to: the address, a new tab, reload, the
 /// developer tools, back and forward, find and its next and previous match, and zoom (with the main
 /// keys, where a plus may be a shifted one, and the numeric ones). Back and forward are Alt+← and
-/// Alt+→ on Windows, ⌘[ and ⌘] on macOS (Option+arrow moves by word there).
+/// Alt+→ on Windows, ⌘[ and ⌘] on macOS (Option+arrow moves by word there). The developer tools are
+/// F12, and the system's browser's key: Ctrl+Shift+I on Windows, ⌥⌘I on macOS: handed over, the UI
+/// asks for the page's own (`browser_dev_tools`); the app's webview never gets them.
 fn pane_chords() -> Vec<Chord> {
     const VK_F3: u16 = 0x72;
     const VK_F5: u16 = 0x74;
@@ -153,9 +155,21 @@ fn pane_chords() -> Vec<Chord> {
     let mut out: Vec<Chord> = ['L', 'T', 'R', 'F', '0'].map(|c| ctrl(letter(c))).to_vec();
     out.extend([VK_OEM_PLUS, VK_OEM_MINUS, VK_NUMPAD0, VK_ADD, VK_SUBTRACT].map(ctrl));
     out.extend([plain(VK_F3), shift(plain(VK_F3)), shift(ctrl(VK_OEM_PLUS))]);
-    out.extend([plain(VK_F5), plain(VK_F12)]);
+    out.extend([plain(VK_F5), plain(VK_F12), inspector()]);
     out.extend(back_and_forward());
     out
+}
+
+/// Ctrl+Shift+I.
+#[cfg(not(target_os = "macos"))]
+fn inspector() -> Chord {
+    Chord { ctrl: true, shift: true, alt: false, key: letter('I') }
+}
+
+/// ⌥⌘I (a chord's ctrl is ⌘ on macOS).
+#[cfg(target_os = "macos")]
+fn inspector() -> Chord {
+    Chord { ctrl: true, shift: false, alt: true, key: letter('I') }
 }
 
 /// Alt+← and Alt+→.

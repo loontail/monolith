@@ -1787,7 +1787,9 @@ describe('hidden tabs', () => {
     store.newTab('a.example');
     await tick();
     e.emit({ kind: 'accelerator', tab: 1, chord: { ctrl: true, shift: false, alt: false, key: 0x4b } });
-    expect(keys).toEqual([{ ctrlKey: true, shiftKey: false, altKey: false, code: 'KeyK', key: 'k' }]);
+    expect(keys).toEqual([
+      { ctrlKey: true, metaKey: false, shiftKey: false, altKey: false, code: 'KeyK', key: 'k' },
+    ]);
   });
 });
 
