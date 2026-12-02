@@ -384,12 +384,17 @@ export const scenes = {
       if (await page.locator('[data-file-tab]').getByRole('tab', { name }).count())
         throw new Error(`${name} shows for a file outside a repository`);
   }),
-  // Under 520 px of header the folder goes, under 400 the chips are one menu of them.
-  'file-narrow': mock(`${FLAGS},panel:files`, async (page, { resize }) => {
+  // A narrow header keeps the folders as far as they fit, the first ones giving way first; under
+  // 400 px the chips are one menu of them.
+  'file-narrow': mock(`${FLAGS},panel:files`, async (page, { resize, shot }) => {
     await resize(1100, 760);
     await editor(page);
-    if (await page.locator('[data-file-tab] [data-measure="file-folder"]').count())
-      throw new Error('the folder shows in a narrow header');
+    const folders = () =>
+      page
+        .locator('[data-file-tab] [data-measure="file-folder"] > *')
+        .evaluateAll((all) => all.map((el) => el.textContent.trim()).filter(Boolean));
+    same('the folders of a narrow header', await folders(), ['crates', 'runtime', 'src']);
+    await shot('file-narrow-folders');
     // A wider panel leaves less.
     const edge = await page.locator('[data-measure="panel"]').boundingBox();
     if (!edge) throw new Error('no panel');
@@ -397,6 +402,8 @@ export const scenes = {
     await page.mouse.down();
     await page.mouse.move(edge.x - 240, edge.y + 300, { steps: 6 });
     await page.mouse.up();
+    await pause(page, 300);
+    same('the folders beside one chip', await folders(), ['crates', 'runtime', 'src']);
     // One chip as the others are: 22 high and round, with `down`.
     const chip = page.locator('[data-file-tab] [data-chips-one]');
     const box = await chip.boundingBox();
@@ -405,6 +412,34 @@ export const scenes = {
     await page.locator('[data-overlay="menu"]').waitFor();
     await pause(page, 300);
   }),
+  // A long name four folders down in ever narrower windows: the folders give way from the first,
+  // each whole, then "…" too; the name is cut only with nothing of them left, never beside "…".
+  'file-deep': mock(
+    'ref,open:working,file-deep,panel:files,tabs:git=atlas+file=atlas/docs/ai/modules/packages/hermes-booking-calendar-integration.md',
+    async (page, { resize, shot }) => {
+      await page.locator('[data-file-tab] [data-file-name]').waitFor({ timeout: 15_000 });
+      const seen = [];
+      // Under about 1100 px the panel stands over the tab, which keeps its width.
+      for (const width of [1440, 1380, 1320, 1250, 1180]) {
+        await resize(width, 800);
+        await pause(page, 300);
+        const { words, cut } = await page.evaluate(() => ({
+          words: [...document.querySelectorAll('[data-file-tab] [data-measure="file-folder"] > *')]
+            .map((el) => el.textContent.trim())
+            .filter(Boolean),
+          cut: document.querySelector('[data-file-tab] [data-file-name] [data-cut]') !== null,
+        }));
+        if (cut && words.length > 0) throw new Error(`at ${width} px the name is cut beside ${words.join(' › ')}`);
+        if (seen.length > 0 && words.length > seen.at(-1).words.length)
+          throw new Error(`at ${width} px more shows than wider: ${words.join(' › ')}`);
+        seen.push({ width, words });
+        await shot(`file-deep-${width}`);
+      }
+      if (!seen.some(({ words }) => words[0] === '…' && words.length > 1))
+        throw new Error('the first folders never gave way to "…" alone');
+      same('the folders of the narrowest', seen.at(-1).words, []);
+    },
+  ),
 
   // The strips.
   'file-conflict': mock(`${FLAGS},file-changes`, async (page) => {

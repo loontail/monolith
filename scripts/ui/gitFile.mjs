@@ -112,6 +112,19 @@ export const scenes = {
     await pause(page, 500);
     same('pairs', await page.locator('[data-git-diff] [role="option"]').count(), 9);
   }),
+  // The column of a 1280 px window keeps the name whole and the folders that fit, the first ones
+  // given way to "…".
+  'git-diff-folders': tab('', async (page) => {
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await open(page, 'tab', 'session.rs');
+    await pause(page, 300);
+    const folders = await page
+      .locator('[data-git-tab] [data-git-file-folder] > *')
+      .evaluateAll((all) => all.map((el) => el.textContent.trim()).filter(Boolean));
+    same('the folders', folders, ['…', 'src']);
+    if (await page.locator('[data-git-tab] [data-git-file-name][data-cut]').count())
+      throw new Error('the name is cut');
+  }),
   'git-diff-fold': tab('', async (page, { shot }) => {
     await open(page, 'tab', 'lib.rs');
     same('folds', await page.locator('[data-git-fold]').count(), 3);

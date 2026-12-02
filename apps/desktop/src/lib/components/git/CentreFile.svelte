@@ -6,9 +6,9 @@
   // tree does not have shows its History here; a commit of it opens in the graph. A file in conflict
   // shows the merge tool with its own header. What does not apply is left out: the layout of a diff
   // that is no text, the file's tabs where there is no file, Blame and History of a submodule. Its
-  // folders show themselves in the Files panel, as the file tab's do. A narrower column leaves out the
-  // folders first, then shows the diff unified, without the choice, and keeps Edit beside a menu of the
-  // rest.
+  // folders show themselves in the Files panel, as the file tab's do, and give way before the name as
+  // far as the room asks, the first ones first (FileCrumbs). A narrower column shows the diff unified,
+  // without the choice, and keeps Edit beside a menu of the rest.
   import { untrack } from 'svelte';
   import {
     Bar,
@@ -53,8 +53,6 @@
   let { projectId, repo, centre, visible = true, onclose }: Props = $props();
   const t = i18n.t;
 
-  /** Px of the column under which the folders go, as the file tab's header does. */
-  const NO_FOLDER = 520;
   /**
    * Px of the column under which two sides beside each other do not fit (the diff is unified), and
    * the pills but Edit go into a menu.
@@ -229,7 +227,6 @@
         text={visibleText(place.name)}
         crumbs={crumbs.map((c) => ({ ...c, name: visibleText(c.name) }))}
         folder={visibleText(folder)}
-        folders={Boolean(folder) && (width === 0 || width >= NO_FOLDER)}
         onreveal={reveal}
         data-git-file-folder
       >

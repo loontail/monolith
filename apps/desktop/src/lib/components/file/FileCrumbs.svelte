@@ -1,10 +1,11 @@
 <script lang="ts">
   // A file's name and the folders it is in, as a header shows them (a file's tab, the Git tab's
   // file): the name stays whole while the folders give way, the first ones first, each one whole,
-  // to "…" ("… › modules › packages", the nearest folder last); only with "…" alone left is the
-  // name cut. Each folder shows itself in the Files panel; "…" says the ones it stands for. The
-  // room is what this takes and what the header has to spare (`[data-header-room]` beside it).
-  // A folder that is no steps (a picked file's) is one text, cut on the left.
+  // to "…" ("… › modules › packages", the nearest folder last), then "…" too; only with no folder
+  // left is the name cut. Each folder shows itself in the Files panel; "…" says the ones it stands
+  // for. The room is what this takes and what the header has to spare (`[data-header-room]`
+  // beside it), however narrow the header is: what gives way is measured, never guessed from a
+  // width. A folder that is no steps (a picked file's) is one text, cut on the left.
   import type { Snippet } from 'svelte';
   import { CutText, Pressable, Tip } from '$lib/components/ui';
   import { ChevronRight } from '$lib/components/ui/icons';
@@ -18,28 +19,26 @@
     text: string;
     /** The folders, as they show. */
     crumbs: readonly Crumb[];
-    /** With no folders: the folder, as one text. */
+    /** With no folders: the folder, as one text; empty for a file with none. */
     folder: string;
-    /** The folders show at all (a narrow header leaves them out). */
-    folders: boolean;
     onreveal: (path: string) => void;
     /** On the folders. */
     [data: `data-${string}`]: unknown;
   }
 
-  let { title, text, crumbs, folder, folders, onreveal, ...rest }: Props = $props();
+  let { title, text, crumbs, folder, onreveal, ...rest }: Props = $props();
   const t = i18n.t;
 
   let box: HTMLElement | undefined = $state();
   let ruler: HTMLElement | undefined = $state();
-  /** How many folders, from the first, "…" stands for. */
+  /** How many folders, from the first, "…" stands for; one more than there are: no "…" either. */
   let hidden = $state(0);
   let shown = $derived(crumbs.slice(Math.min(hidden, crumbs.length)));
   let gone = $derived(crumbs.slice(0, Math.min(hidden, crumbs.length)));
 
   /** The fewest first folders to leave out so that the rest and the whole name have room. */
   function fit(): void {
-    if (!box || !ruler || !folders || crumbs.length === 0) {
+    if (!box || !ruler || crumbs.length === 0) {
       hidden = 0;
       return;
     }
@@ -52,17 +51,21 @@
     const step = width(ruler.querySelector('[data-ruler="step"]'));
     const each = [...ruler.querySelectorAll('[data-ruler="crumb"]')].map(width);
     const n = each.length;
+    // Past the last folder nothing is left, "…" neither, nor the gap before it: the name has the
+    // whole room. That room stays as it was, as the header's spare room takes what "…" gives up.
     const need = (k: number) =>
-      k === n
-        ? more
-        : (k > 0 ? more + step : 0) + each.slice(k).reduce((a, b) => a + b, 0) + (n - k - 1) * step;
+      k > n
+        ? 0
+        : k === n
+          ? more
+          : (k > 0 ? more + step : 0) + each.slice(k).reduce((a, b) => a + b, 0) + (n - k - 1) * step;
     let k = 0;
-    while (k < n && need(k) > free + 0.5) k++;
+    while (k <= n && need(k) > free + 0.5) k++;
     hidden = k;
   }
 
   $effect(() => {
-    void [crumbs, text, folders];
+    void [crumbs, text];
     const [own, measured] = [box, ruler];
     if (!own || !measured) return;
     fit();
@@ -84,13 +87,13 @@
 <span bind:this={box} class="relative flex min-w-0 shrink-[999] items-center gap-2.5" data-file-crumbs>
   <!-- Beside a folder that gives way the name does not shrink by a hair of it: it is cut only where
        it alone is too long. -->
-  <span class={['flex min-w-0', folders && crumbs.length === 0 && folder && 'max-w-full shrink-0']}>
+  <span class={['flex min-w-0', crumbs.length === 0 && folder && 'max-w-full shrink-0']}>
     {@render title()}
   </span>
-  {#if folders && crumbs.length === 0 && folder}
+  {#if crumbs.length === 0 && folder}
     <!-- Cut on the left, where it says least; its text keeps its own order. -->
     <CutText text={folder} at="start" tip class="text-muted" {...rest} />
-  {:else if folders && crumbs.length > 0}
+  {:else if crumbs.length > 0 && hidden <= crumbs.length}
     <span class="shrink-0 whitespace-nowrap text-muted" {...rest}>
       {#if gone.length > 0}
         <Tip text={gone.map((c) => c.name).join(' › ')}>

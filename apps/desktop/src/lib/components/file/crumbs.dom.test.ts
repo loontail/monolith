@@ -1,9 +1,10 @@
 // A file's name and its folders in a header: the name stays whole while the folders give way, the
-// first ones first and each one whole, to "…"; with only "…" left the name is what is cut.
+// first ones first and each one whole, to "…", then "…" too; with nothing left the name is what is
+// cut.
 
 import { createRawSnippet, type Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { all, cleanup, settle, show } from '../ui/dom';
+import { all, cleanup, measureCuts, resizeCuts, settle, show } from '../ui/dom';
 import CrumbsOf from './FileCrumbs.svelte';
 
 const FileCrumbs = CrumbsOf as unknown as Component<Record<string, unknown>>;
@@ -43,7 +44,6 @@ async function header(width: number) {
     text: 'hermes-booking-calendar.md',
     crumbs: CRUMBS,
     folder: CRUMBS.at(-1)?.path ?? '',
-    folders: true,
     onreveal: () => {},
     'data-folders': '',
   });
@@ -63,9 +63,21 @@ describe('the folders of a file’s header', () => {
     expect(all('[data-file-crumbs-more]')[0]?.dataset.fileCrumbsMore).toBe('3');
   });
 
-  it('end as "…" alone, and only then does the name give way', async () => {
+  it('end as "…" alone while it fits beside the whole name', async () => {
     await header(220);
     expect(words()).toEqual(['…']);
     expect(all('[data-file-crumb]')).toHaveLength(0);
+  });
+
+  it('go, "…" too, before the name gives way: the name is never cut beside a lone "…"', async () => {
+    measureCuts(() => room);
+    // 205: the name 200, 5 left, under the 12 of "…".
+    await header(205);
+    expect(all('[data-folders]')).toHaveLength(0);
+    expect(all('[data-file-crumbs-more], [data-file-crumb]')).toHaveLength(0);
+    expect(all('[data-name]')).toHaveLength(1);
+    // A wider header has them again.
+    await resizeCuts(() => (room = 300));
+    expect(words()).toEqual(['…', 'packages']);
   });
 });

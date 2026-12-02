@@ -3,8 +3,9 @@
   // the file, the folders it is in (each one shows itself in the Files panel; they give way before
   // the name, FileCrumbs), what its saving waits for, its problems, Unified or Split while a diff
   // shows, and the pills of what the tab shows. A preview may add a control of its own after the
-  // folders (a database's table). A narrow header leaves out the folders and the layout, then all
-  // pills but the one that is on. An HTML file has a button that opens its page in the browser.
+  // folders (a database's table). A narrow header leaves out the layout, then all pills but the one
+  // that is on; the folders give way in FileCrumbs, as far as the room asks. An HTML file has a
+  // button that opens its page in the browser.
   import { Chips, IconButton, Pressable, Segmented, Tip } from '$lib/components/ui';
   import { CircleX, Globe, TriangleAlert } from '$lib/components/ui/icons';
   import { setSplit } from '$lib/git';
@@ -42,15 +43,15 @@
   let { tab, doc, modes, mode, labels, layouts = false, controls, onmode, onpage }: Props = $props();
   const t = i18n.t;
 
-  /** Px of the header under which the folders go, and the pills become one. */
-  const NO_FOLDER = 520;
+  /** Px of the header under which the pills become one. */
   const ONE_CHIP = 400;
   /** Px under which a diff is unified, without the choice (as the Git tab's). */
   const NARROW = 480;
   /** A save that is shorter than this says nothing. */
   const SAVING_MS = 400;
 
-  let width = $state(NO_FOLDER);
+  /** The header's width, px; until it is laid out, room for the layout and every pill. */
+  let width = $state(NARROW);
   let name = $derived(plainTitle(doc.name));
   let folder = $derived(tab.target ? folderOf(tab.target, doc.root) : '');
   /** The folders, each a step of the Files panel's tree; none for a file that is its own root. */
@@ -95,7 +96,6 @@
       text={name}
       crumbs={crumbs.map((c) => ({ ...c, name: plainTitle(c.name) }))}
       folder={plainTitle(folder)}
-      folders={Boolean(folder) && width >= NO_FOLDER}
       onreveal={reveal}
       data-measure="file-folder"
     >
