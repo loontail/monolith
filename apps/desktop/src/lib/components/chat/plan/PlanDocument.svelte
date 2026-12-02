@@ -61,11 +61,12 @@
   {:else if plan || failed}
     <div class="min-h-0 flex-1 overflow-y-auto">
       {#if plan}
-        <article class="mx-auto w-full max-w-[828px] px-[34px] py-[26px] select-text" data-plan-text>
+        <!-- In the chat's column: its text starts and ends where the dock's card does. -->
+        <article class="mx-auto w-full max-w-[748px] px-6 py-[26px] select-text" data-plan-text>
           <Markdown text={plan.text} />
         </article>
       {:else if failed}
-        <div class="mx-auto w-full max-w-[828px] px-[34px] py-[26px]">
+        <div class="mx-auto w-full max-w-[748px] px-6 py-[26px]">
           <ErrorState
             scale="panel"
             title={t('chat.failed')}
