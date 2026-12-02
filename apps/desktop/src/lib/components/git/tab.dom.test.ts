@@ -524,12 +524,12 @@ describe('a pill of several names', () => {
     // At one with the cloud on it: the pill says all, so no tooltip repeats its name.
     expect(pills[0]?.hasAttribute('data-tip')).toBe(false);
     expect($('[data-ref-more]').textContent?.trim()).toBe('+1');
-    // Its upstream elsewhere: no cloud, no counts on the pill; the tooltip says them.
+    // Its upstream elsewhere: no cloud, no counts on the pill; the tooltip says them, not its name.
     await cleanup();
     show(GraphRow, { ...props, tips: tips.slice(1), locals: [{ ...main, ahead: 2, behind: 3 }] });
     expect($('[data-git-row] [data-ref-places]').dataset.refPlaces).toBe('local');
     expect($('[data-git-row] [data-ref]').textContent?.trim()).toBe('main');
-    expect($('[data-git-row] [data-ref]').dataset.tip).toBe('main\n2 to push to origin/main, 3 to pull');
+    expect($('[data-git-row] [data-ref]').dataset.tip).toBe('2 to push to origin/main, 3 to pull');
     await cleanup();
     show(GraphRow, props);
     // The author stands on the lane, named; there is no column of authors.
@@ -541,9 +541,9 @@ describe('a pill of several names', () => {
     expect(all('[data-author-profile]')).toHaveLength(0);
   });
 
-  it("draws a merge as a ring, and a remote's pill by its name and a cloud, its remote in the tooltip", async () => {
+  it("draws a merge as a ring, and a remote's pill by its name and a cloud, which remote in the tooltip", async () => {
     const at = 'b'.repeat(40);
-    show(GraphRow, {
+    const props = (remotes: string[]) => ({
       id: 'r',
       commit: {
         id: at,
@@ -555,19 +555,24 @@ describe('a pill of several names', () => {
       cells: { lane: 0, hue: 0, pieces: [] },
       lanes: 1,
       tips: [{ oid: at, kind: 'remote', name: 'origin/task/x', full: 'refs/remotes/origin/task/x' }],
-      remotes: ['origin'],
+      remotes,
       selected: false,
       onclick: () => {},
     });
+    show(GraphRow, props(['origin', 'fork']));
     expect(all('[data-git-node]').map((n) => n.dataset.gitNode)).toEqual(['merge']);
     // A merge's message is muted, as a stash's.
     expect($('[data-git-subject]').className).toContain('text-muted');
     expect($('[data-git-row] [data-ref]').textContent?.trim()).toBe('task/x');
     expect($('[data-git-row] [data-ref-places]').dataset.refPlaces).toBe('remote');
+    // Of two remotes, which one; of one, the cloud says it all.
     expect($('[data-git-row] [data-ref]').dataset.tip).toBe('origin/task/x');
     // Whole already, it has nothing more to show under the pointer.
     await point();
     expect(all('[data-git-refs-all]')).toHaveLength(0);
+    await cleanup();
+    show(GraphRow, props(['origin']));
+    expect($('[data-git-row] [data-ref]').hasAttribute('data-tip')).toBe(false);
   });
 
   it("has a line of its commit's colour from the names to the node, under the lanes", async () => {
@@ -592,6 +597,46 @@ describe('a pill of several names', () => {
     await cleanup();
     show(GraphRow, props([]));
     expect(all('[data-git-ref-link]')).toHaveLength(0);
+  });
+
+  it('shows one cut name whole where it stands, in no panel, its tooltip only what the pill does not say', async () => {
+    const at = 'a'.repeat(40);
+    const cut = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains('truncate') ? 300 : 0;
+    });
+    onTestFinished(() => cut.mockRestore());
+    const name = 'CORE-768-patient-details-form-playwright';
+    show(GraphRow, {
+      id: 'r',
+      commit: { id: at, parents: [], author: { name: 'Sam', email: 's@x.example' }, at: 0, subject: 's' },
+      cells: { lane: 0, hue: 0, pieces: [] },
+      lanes: 1,
+      tips: [{ oid: at, kind: 'local', name, full: `refs/heads/${name}` }],
+      remotes: ['origin'],
+      locals: [
+        {
+          name,
+          oid: at,
+          current: false,
+          upstream: `origin/${name}`,
+          ahead: 0,
+          behind: 2,
+          gone: false,
+          worktree: null,
+        },
+      ],
+      selected: false,
+      onclick: () => {},
+    });
+    await point();
+    const alone = $('[data-git-refs-all]');
+    expect(alone.className).not.toMatch(/surface-card|shadow-pop|border/u);
+    const pills = [...alone.querySelectorAll<HTMLElement>('[data-ref]')];
+    expect(pills.map((p) => [p.textContent?.trim(), p.dataset.tip])).toEqual([
+      [name, `2 to pull from origin/${name}`],
+    ]);
   });
 
   /** The pointer comes over the row's pill. */
