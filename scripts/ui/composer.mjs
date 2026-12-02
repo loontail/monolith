@@ -75,6 +75,15 @@ const CHAT = {
 const WORKING = { ...CHAT, stop: { w: 32, h: 32, radius: 17 } };
 
 const NEW_CHAT = "ref,open:working,tabs:git=atlas+new=atlas";
+
+/** The plate that has the keyboard's focus (`data-chip`), or what else has it. */
+const focusedChip = (page) =>
+  page.evaluate(
+    () =>
+      document.activeElement?.getAttribute("data-chip") ??
+      document.activeElement?.tagName ??
+      "nothing",
+  );
 /** A first message whose first line is longer than a title (cut at 80 characters). */
 const FIRST_MESSAGE =
   "here I will write feedback about the app and in this same session you will fix everything I find, one item after another";
@@ -709,7 +718,8 @@ export const scenes = {
     await page.getByRole("menuitemradio", { name: /^Bypass/ }).click();
     await pause(page, 600);
   }),
-  // A quiet chat restarts on "Turn on": Bypass applies at once, no dot on the plate.
+  // A quiet chat restarts on "Turn on": Bypass applies at once, no dot on the plate, and the focus
+  // is back on the plate it was picked at.
   "composer-bypass-now": checked(
     "composer-bypass-now",
     "demo,open:m1",
@@ -722,6 +732,52 @@ export const scenes = {
       const plate = page.locator('[data-chip="mode"]:visible');
       same("the plate", await plate.getAttribute("data-mode-chip"), "bypass");
       same("applies now", await plate.locator(".later").count(), 0);
+      same("the focus", await focusedChip(page), "mode");
+    },
+  ),
+  // A mode picked by keys in a running chat whose CLI is slow: until it answered the plate waits,
+  // faded, says so and opens nothing, and it keeps the focus throughout.
+  "composer-mode-keys-waiting": checked(
+    "composer-mode-keys-waiting",
+    "demo,slow-options,open:m1",
+    async (page) => {
+      await pause(page, 700);
+      const plate = page.locator('[data-chip="mode"]:visible');
+      await plate.focus();
+      await page.keyboard.press("Enter");
+      await pause(page, 400);
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      await pause(page, 600);
+      same("the focus while it goes", await focusedChip(page), "mode");
+      same("the plate waits", await plate.getAttribute("aria-disabled"), "true");
+      same(
+        "the plate says",
+        await plate.getAttribute("aria-description"),
+        "One moment: the last change is being applied",
+      );
+      await page.keyboard.press("Enter");
+      await pause(page, 300);
+      same(
+        "the menu while it goes",
+        await page.locator('[role="menu"][data-state="open"]').count(),
+        0,
+      );
+      await page.waitForFunction(
+        () =>
+          !document
+            .querySelector('[data-chip="mode"]')
+            ?.hasAttribute("aria-disabled"),
+        null,
+        { timeout: 10_000 },
+      );
+      same("the focus once it applied", await focusedChip(page), "mode");
+      same(
+        "the plate",
+        (await plate.getAttribute("aria-label")) ?? "",
+        "Permission mode: Accept edits",
+      );
+      await pause(page, 400);
     },
   ),
   // A chat at work: Bypass shows at once, its dot says it applies after the answer (the chat

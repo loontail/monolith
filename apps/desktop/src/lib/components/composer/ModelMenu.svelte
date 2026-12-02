@@ -7,9 +7,10 @@
   // and a line on what the one under the pointer does; under that, with `onpickUltracode`,
   // Ultracode's switch and what it does. A model with levels picked there leaves the menu open, the
   // switch now with that model's levels; one without them closes it. While a pick of the chat is on
-  // its way the other models, the effort and Ultracode wait, faded, and say so. Only the models
-  // scroll: what is under them stays in view. The plate writes no level for Default: "Opus 5.5"
-  // alone is the model's own level. It says the level the CLI applies; a pick it caps says so in its
+  // its way the plate, the other models, the effort and Ultracode wait, faded, and say so; the plate
+  // keeps the focus the closing menu gives it, and opens nothing until the pick is over. Only the
+  // models scroll: what is under them stays in view. The plate writes no level for Default: "Opus
+  // 5.5" alone is the model's own level. It says the level the CLI applies; a pick it caps says so in its
   // tooltip ("High, capped"). The catalog is the CLI's (`initialize.models`), never a fixed list;
   // opened before any chat of the account named it, the menu asks for it (`onload`) and loads. A
   // pick on its way shows a spinner; a refused one leaves the plate on what runs. A pick that applies
@@ -72,7 +73,10 @@
     running?: string | null;
     /** A pick of this plate is on its way to the CLI. */
     pending?: boolean;
-    /** A pick or another action of the chat is on its way: no pick is taken until it is over. */
+    /**
+     * A pick or another action of the chat is on its way: no pick is taken until it is over. The
+     * plate waits too, still focusable (`disabled` is for a chat that has no runtime).
+     */
     waiting?: boolean;
     /** The pick applies with the next message. */
     later?: boolean;
@@ -138,7 +142,7 @@
   }
 
   /** While a pick is on its way the CLI takes no other: the rows say so and refuse. */
-  let wait = $derived(waiting ? t('effort.wait') : undefined);
+  let wait = $derived(waiting ? t('composer.why.wait') : undefined);
 
   // ---- The effort ----
 
@@ -283,6 +287,7 @@
             detail={details}
             {later}
             busy={pending}
+            why={wait}
             class="max-w-[300px] shrink"
             aria-label={t('model.chip', { model: whole })}
             data-chip="model"

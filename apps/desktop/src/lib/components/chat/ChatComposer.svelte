@@ -109,7 +109,11 @@
   let modePlate = $state<HTMLButtonElement | null>(null);
   let info = $derived(findModel(catalog, view.model, session.init?.model ?? null));
   let later = $derived(session.parts.options.nextStart);
-  let picking = $derived(!sessions.available || session.pending !== null);
+  /**
+   * A pick or another action of the chat is on its way: the plates wait, and keep the focus the
+   * pick gave back to them (a disabled plate would drop it to the page).
+   */
+  let waiting = $derived(session.pending !== null || view.pending !== null);
   /**
    * The effort and Ultracode go to the CLI together, from the one plate: what the pick changed gives
    * it the spinner and the dot, and Ultracode's row its spinner.
@@ -157,11 +161,11 @@
       reported={session.init?.model ?? null}
       running={view.runningModel}
       pending={view.pending === 'model' || marks.level.pending || marks.ultracode.pending}
-      waiting={session.pending !== null || view.pending !== null}
+      {waiting}
       later={'model' in later || marks.level.later || marks.ultracode.later}
       loading={catalogState === 'loading'}
       failed={catalogState && catalogState !== 'loading' ? catalogState.message : null}
-      disabled={picking}
+      disabled={!sessions.available}
       effort={view.effort}
       ultracode={view.ultracode}
       effective={session.effective}
@@ -182,7 +186,8 @@
       pending={view.pending === 'mode'}
       later={'mode' in later || session.parts.bypass.restartPending}
       afterTurn={session.working || waits}
-      disabled={picking}
+      {waiting}
+      disabled={!sessions.available}
       onpick={(m) => void sessions.setPermissionMode(session.id, m)}
       onbypass={() => sessions.bypass.ask(session.id)}
       onbypassOff={() => void sessions.bypass.turnOff(session.id)}
