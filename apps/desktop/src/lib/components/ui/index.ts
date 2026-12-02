@@ -133,3 +133,4 @@ export { fullText } from './text';
 export { inlinePlace } from './inline';
 export type * from './types';
 export type { CutPart } from './cutParts';
+export { ELLIPSIS } from './cut';

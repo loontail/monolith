@@ -97,7 +97,7 @@ describe('the question before a replace', () => {
     ]);
     const line = (path: string) => $(`[data-replace-file="${path}"] [data-replace-line]`).textContent;
     expect(line('src/a.rs')).toBe('let n = 1; // the rest');
-    expect(line('src/b.rs')).toBe(`...${tail.slice(14)}n = 2`);
+    expect(line('src/b.rs')).toBe(`…${tail.slice(14)}n = 2`);
     // The line that is written shows what it hides, as the results do.
     expect(line('src/c.rs')).toBe('let n = 3; /*⟨U+202E⟩ } if (admin) { */');
     // A line wider than the dialog is cut with the ellipsis against its words, its spaces kept.

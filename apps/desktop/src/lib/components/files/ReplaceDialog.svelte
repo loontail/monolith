@@ -3,7 +3,7 @@
   // their folders (with a regular expression each with its first new line, as the core makes it),
   // and what is left out. Nothing is written without the click on Replace.
   import { visibleText } from '$lib/cards/visibleText';
-  import { Button, CardList, CutParts, CutText, Dialog } from '$lib/components/ui';
+  import { Button, CardList, CutParts, CutText, Dialog, ELLIPSIS } from '$lib/components/ui';
   import { FileTypeIcon } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { workspace } from '$lib/workspace';
@@ -116,7 +116,7 @@
           <!-- Under the name, past the 16 px icon and its 8 px gap. -->
           <CutParts
             parts={[
-              ...(line.cut ? [{ text: '...', class: 'text-faint' }] : []),
+              ...(line.cut ? [{ text: ELLIPSIS, class: 'text-faint' }] : []),
               { text: visibleText(line.text) },
             ]}
             pre
