@@ -3,7 +3,7 @@
   // tab. Its steps are in `ui.plus`, so Ctrl+P and Ctrl+Shift+G open it where they lead. Git is the
   // project's in view, never another's: its repository at once, or a step with its repositories
   // where it has several; the projects are listed only while none is in view.
-  import { Button, PickList, Popover, Pressable, ProjectMark, StateMark, Tip } from '$lib/components/ui';
+  import { Button, PickList, Popover, Pressable, ProjectMark, Tip } from '$lib/components/ui';
   import { Check, File, Git, Globe, Plus } from '$lib/components/ui/icons';
   import { git } from '$lib/git';
   import type { RepoView } from '$lib/git/api';
@@ -71,8 +71,9 @@
     openGit(gitProject);
   }
 
-  /** The branch, the tag a detached HEAD is at, or its first digits. */
-  const label = (view: RepoView): string => (git.repo(view.id)?.head ?? view.brief?.head)?.label ?? '';
+  /** The branch, the tag a detached HEAD is at, or its first digits: as the repository on screen says, else its HEAD file. */
+  const label = (view: RepoView): string =>
+    git.repo(view.id)?.head?.label ?? view.head ?? view.brief?.head.label ?? '';
 
   function newPage(): void {
     ui.closePlus();
@@ -232,7 +233,6 @@
               onselect={() => openRepo(view)}
             >
               {#snippet right()}
-                {#if git.todo(view)}<StateMark state="needsYou" label={t('git.panel.dot')} class="w-3" />{/if}
                 {#if shown?.id === view.id}<Check size={14} class="text-fg" />{/if}
               {/snippet}
             </PickList.Item>

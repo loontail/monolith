@@ -338,14 +338,6 @@ export class GitProjects {
     return identity?.signIn?.hostName ?? null;
   }
 
-  /** Something to commit, push or pull. */
-  todo(view: RepoView): boolean {
-    const repo = this.repo(view.id);
-    if (repo?.detail) return repo.todo;
-    const b = view.brief;
-    return b !== null && (b.changed || b.conflicts || b.ahead > 0 || b.behind > 0);
-  }
-
   /** What a row is called: the folder's name, or its path where two have the same. */
   nameOf(id: string, view: RepoView): string {
     const twin = this.project(id).repos.some(

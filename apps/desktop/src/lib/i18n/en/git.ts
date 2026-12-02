@@ -27,7 +27,6 @@ export const git = area(['git.'], {
   'git.panel.push': 'Push',
   'git.panel.publish': 'Publish',
   'git.panel.openTab': 'Open in the Git tab',
-  'git.panel.dot': 'Something to commit, push or pull',
   'git.panel.unreadable': 'Cannot be read',
   'git.panel.signIn': 'Sign in to {host}',
   'git.files.conflicts': 'Conflicts',

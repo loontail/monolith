@@ -264,11 +264,6 @@ export class RepoState implements OpTarget {
     }
   }
 
-  /** Something to commit, push or pull, or to be told. */
-  readonly todo = $derived.by(() => {
-    const b = this.detail?.brief ?? this.view.brief;
-    return this.failure !== null || (b ? b.changed || b.conflicts || b.ahead > 0 || b.behind > 0 : false);
-  });
   /** What the strip says: one thing at a time. */
   readonly strip: StripState | null = $derived.by(() => stripOf(this));
   /** What the Git tab's card says: the strip's, and for a moment how a long operation ended. */
