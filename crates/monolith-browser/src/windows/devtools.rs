@@ -230,13 +230,29 @@ fn rect(hwnd: HWND) -> Option<Bounds> {
     unsafe { GetWindowRect(hwnd, &mut r) }.ok().map(|()| Bounds::of(r))
 }
 
-fn work_area(monitor: HMONITOR) -> Option<Bounds> {
+/// A screen's work area and its whole rectangle.
+fn screen(monitor: HMONITOR) -> Option<(Bounds, Bounds)> {
     if monitor.is_invalid() {
         return None;
     }
     let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
     // SAFETY: an out-parameter whose size is set.
-    unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool().then(|| Bounds::of(info.rcWork))
+    unsafe { GetMonitorInfoW(monitor, &mut info) }
+        .as_bool()
+        .then(|| (Bounds::of(info.rcWork), Bounds::of(info.rcMonitor)))
+}
+
+/// `hwnd` is still the tools window of `pid`: a handle another window took since is not ours.
+fn still_tools(hwnd: HWND, pid: u32) -> bool {
+    // SAFETY: reads of the window.
+    unsafe { IsWindow(Some(hwnd)) }.as_bool() && tools_pid(hwnd) == Some(pid)
+}
+
+/// The windows left after a pass over `seen`: those it kept, then those that showed meanwhile. One
+/// it found gone is forgotten.
+fn after_pass(seen: &[HWND], kept: Vec<Shown>, now: Vec<Shown>) -> Vec<Shown> {
+    let new = now.into_iter().filter(|s| !seen.contains(&s.hwnd));
+    kept.into_iter().chain(new).collect()
 }
 
 /// Puts every tools window beside the main window again (it moved, or changed its size); those
@@ -249,20 +265,20 @@ pub fn follow() {
     // SAFETY: reads of the main window and its screens.
     let screens = unsafe {
         let here = MonitorFromWindow(main, MONITOR_DEFAULTTONEAREST);
-        frame(main).zip(work_area(here)).map(|(main_frame, work)| {
-            let right = POINT { x: work.right, y: (main_frame.top + main_frame.bottom) / 2 };
+        frame(main).zip(screen(here)).map(|(main_frame, (work, whole))| {
+            // The next screen starts where this one ends, past a taskbar on its right.
+            let right = POINT { x: whole.right, y: (main_frame.top + main_frame.bottom) / 2 };
             let next = MonitorFromPoint(right, MONITOR_DEFAULTTONULL);
-            (main_frame, work, if next == here { None } else { work_area(next) })
+            (main_frame, work, if next == here { None } else { screen(next).map(|(work, _)| work) })
         })
     };
     let Some((main_frame, work, next)) = screens else { return };
     let windows: Vec<(HWND, u32, i32, Option<Bounds>)> =
         tools(|t| t.shown.iter().map(|s| (s.hwnd, s.pid, s.width, s.placed)).collect());
+    let seen: Vec<HWND> = windows.iter().map(|w| w.0).collect();
     let mut kept = Vec::new();
     for (hwnd, pid, width, placed) in windows {
-        // A handle another window took since is not ours.
-        // SAFETY: reads of the window.
-        if !unsafe { IsWindow(Some(hwnd)) }.as_bool() || tools_pid(hwnd) != Some(pid) {
+        if !still_tools(hwnd, pid) {
             continue;
         }
         let (now, outer) = (frame(hwnd), rect(hwnd));
@@ -296,9 +312,8 @@ pub fn follow() {
         kept.push(Shown { hwnd, pid, width, placed });
     }
     tools(|t| {
-        // What showed meanwhile stays too.
-        let new: Vec<Shown> = t.shown.drain(..).filter(|s| !kept.iter().any(|k| k.hwnd == s.hwnd)).collect();
-        t.shown = kept.into_iter().chain(new).collect();
+        let now = std::mem::take(&mut t.shown);
+        t.shown = after_pass(&seen, kept, now);
     });
 }
 
@@ -307,8 +322,11 @@ pub fn away(away: bool) {
     if AWAY.replace(away) == away {
         return;
     }
-    let windows: Vec<HWND> = tools(|t| t.shown.iter().map(|s| s.hwnd).collect());
-    for hwnd in windows {
+    let windows: Vec<(HWND, u32)> = tools(|t| t.shown.iter().map(|s| (s.hwnd, s.pid)).collect());
+    for (hwnd, pid) in windows {
+        if !still_tools(hwnd, pid) {
+            continue;
+        }
         // SAFETY: a window of the pane's own browser; nothing waits for its process.
         unsafe {
             let _ = ShowWindowAsync(hwnd, if away { SW_HIDE } else { SW_SHOWNOACTIVATE });
@@ -367,6 +385,18 @@ mod tests {
         assert_eq!(beside(b(0, 0, 1600, 1040), work, None, 700), b(1220, 0, 1920, 1040));
         // Never wider than the screen.
         assert_eq!(beside(full, b(0, 0, 400, 300), None, 700), b(0, 0, 400, 300));
+    }
+
+    #[test]
+    fn a_window_found_gone_is_forgotten_one_shown_meanwhile_stays() {
+        let at = |n: usize| Shown { hwnd: HWND(n as *mut _), pid: 1, width: MIN_WIDTH, placed: None };
+        let handles = |list: &[Shown]| list.iter().map(|s| s.hwnd.0 as usize).collect::<Vec<_>>();
+        // The pass saw 1 and 2 and kept 1 (2 was gone); 3 showed meanwhile.
+        let left = after_pass(&[at(1).hwnd, at(2).hwnd], vec![at(1)], vec![at(1), at(2), at(3)]);
+        assert_eq!(handles(&left), [1, 3]);
+        // Nothing was gone: all stay, once each.
+        let left = after_pass(&[at(1).hwnd], vec![at(1)], vec![at(1)]);
+        assert_eq!(handles(&left), [1]);
     }
 
     #[test]
