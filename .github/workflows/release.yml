@@ -30,6 +30,13 @@
 #   APPLE_API_KEY                       its key ID,
 #   APPLE_API_PRIVATE_KEY               and the content of its AuthKey_<key ID>.p8 (written to a file
 #                                       for the Tauri CLI's APPLE_API_KEY_PATH). Needs the signing group.
+#   Optional, Monolith's own browser sign-in to Git hosts (compiled into the app by option_env!, in
+#   crates/monolith-hosts/src/oauth.rs beside the apps' client ids, which are constants there):
+#   MONOLITH_GITHUB_OAUTH_SECRET        The client secret of Monolith's OAuth app on github.com. Without
+#                                       it GitHub signs in with a code (the device flow).
+#   MONOLITH_BITBUCKET_OAUTH_SECRET     The secret of Monolith's OAuth consumer on bitbucket.org. Without
+#                                       it Bitbucket offers no browser sign-in. (gitlab.com's app is
+#                                       public and has none.)
 #
 # Without the Apple secrets the app is signed ad hoc (tauri.bundle.macos.conf.json) under the
 # hardened runtime, not notarized: Gatekeeper refuses its first start until the user allows it
@@ -51,6 +58,9 @@
 #   gh secret set APPLE_API_ISSUER --repo loontail/monolith --body <issuer ID>
 #   gh secret set APPLE_API_KEY --repo loontail/monolith --body <key ID>
 #   gh secret set APPLE_API_PRIVATE_KEY --repo loontail/monolith < AuthKey_<key ID>.p8
+#   The browser sign-in, once the OAuth apps are registered:
+#   gh secret set MONOLITH_GITHUB_OAUTH_SECRET --repo loontail/monolith       (asks for the value)
+#   gh secret set MONOLITH_BITBUCKET_OAUTH_SECRET --repo loontail/monolith    (asks for the value)
 name: release
 
 on:
@@ -257,6 +267,9 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Optional: an empty one is none (monolith_hosts::oauth).
+          MONOLITH_GITHUB_OAUTH_SECRET: ${{ secrets.MONOLITH_GITHUB_OAUTH_SECRET }}
+          MONOLITH_BITBUCKET_OAUTH_SECRET: ${{ secrets.MONOLITH_BITBUCKET_OAUTH_SECRET }}
         run: pnpm build --target '${{ matrix.target }}' --config "$RUNNER_TEMP/release.conf.json"
 
       - name: Collect

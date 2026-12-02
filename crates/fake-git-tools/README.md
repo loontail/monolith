@@ -11,7 +11,7 @@ Dev-only stand-ins for the programs beside git that sign in, connect and sign, a
 | `fake-ssh-keyscan` | `ssh-keyscan`: a host's key (from the store, else a fixed one made from its name); `*.invalid` cannot be reached |
 | `fake-gpg` | GnuPG: `--list-secret-keys --with-colons` and `-bsau` |
 | `fake-askpass` | the window that asks an SSH passphrase |
-| `fake-git-host` | the hosts' interfaces, and git's reading of a repository (an empty one, over smart HTTP, for a basic pair): an HTTPS server on 127.0.0.1 with its own test CA; who a sign-in is, two open pull requests per repository in each host's shape (`pulls.rs`), and the owners a new repository may have. It makes no repository: what git would push to is no stand-in |
+| `fake-git-host` | the hosts' interfaces, and git's reading of a repository (an empty one, over smart HTTP, for a basic pair): an HTTPS server on 127.0.0.1 with its own test CA; who a sign-in is, two open pull requests per repository in each host's shape (`pulls.rs`), the owners a new repository may have, and the OAuth token endpoints of Monolith's browser sign-in (`oauth.rs`; `authorize_target` is where a host's page sends the browser). It makes no repository: what git would push to is no stand-in |
 
 The library holds the same HTTPS fixture for tests (`host::HostFixture`) and the store.
 
@@ -30,7 +30,7 @@ Everything is kept in one JSON file, named by `FAKE_GIT_TOOLS_STORE`; without it
 - `fake-gh` keys its tokens by host and login, not by folder: two folders with one login share it, and a sign-out takes it from both. A folder that knows no host is answered by `auth git-credential` with the token the last sign-in left.
 - `fake-git-host` knows every token the stand-ins handed out: `fake-sam-1` is the account `sam` on every kind of host. `fakeapi-sam-1` is a Bitbucket Cloud API token: taken only as a basic pair with an e-mail, never as a bearer.
 
-Knobs for tests (the environment of the run; a development run reads `answer` from the store): `FAKE_GCM_ANSWER`, `FAKE_GCM_WAIT_MS` (how long the user takes), `FAKE_GCM_BROWSER=<file>` (a browser that outlives the sign-in writes `<file>.started` at once and the file a moment later), `FAKE_GCM_QUIET_FAIL=1` (a look that asks nobody fails as a renewal over the network would), `FAKE_GH_LOGIN`, `FAKE_GLAB_LOGIN`, `FAKE_CLI_WAIT_MS`, `FAKE_GH_PLAIN_TEXT=1`, `FAKE_SSH_DENY=1`, `FAKE_SSH_PASSPHRASE` (the key of `-i` wants it), `FAKE_ASKPASS_ANSWER`, `FAKE_ASKPASS_LOG`.
+Knobs for tests (the environment of the run; a development run reads `answer` from the store): `FAKE_GCM_ANSWER`, `FAKE_GCM_WAIT_MS` (how long the user takes), `FAKE_GCM_BROWSER=<file>` (a browser that outlives the sign-in writes `<file>.started` at once and the file a moment later), `FAKE_GCM_QUIET_FAIL=1` (a look that asks nobody fails as a renewal over the network would), `FAKE_GH_LOGIN`, `FAKE_GLAB_LOGIN`, `FAKE_CLI_WAIT_MS`, `FAKE_GH_PLAIN_TEXT=1`, `FAKE_SSH_DENY=1`, `FAKE_SSH_PASSPHRASE` (the key of `-i` wants it), `FAKE_ASKPASS_ANSWER`, `FAKE_ASKPASS_LOG`, `FAKE_OAUTH_LOGIN` (the account that authorizes Monolith's app), `FAKE_OAUTH_DENY=1` (the user says no on the host's page).
 
 The development app uses them with `MONOLITH_DEV_GIT_TOOLS=target/debug` through `node scripts/clean-env.mjs` (debug builds only). Its git then reads no settings of the user's either (the global ones are `<MONOLITH_HOME>\dev-gitconfig`, the home folder of its SSH tools `<MONOLITH_HOME>\dev-home`), and it asks the hosts through `fake-git-host`.
 
