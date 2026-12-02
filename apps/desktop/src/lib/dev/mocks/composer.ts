@@ -179,10 +179,13 @@ export const composer: MockArea = {
             if (refused) return refused;
             s.chat.bypass = true;
             // A process started before the opt-in restarts on this click while it is quiet; one at
-            // work takes it at the restart of the next message.
+            // work once its work is done.
             if (s.running && !s.bypassFlag) {
               s.options = { ...s.options, permissionMode: mode };
-              if (!quiet(s)) return ok<ApplyOutcome>({ applied: 'nextStart', options: { ...s.options } });
+              if (!quiet(s)) {
+                s.afterWork = () => restartForBypass(s);
+                return ok<ApplyOutcome>({ applied: 'nextStart', options: { ...s.options } });
+              }
               restartForBypass(s);
             }
           } else if (s) s.chat.bypass = false;

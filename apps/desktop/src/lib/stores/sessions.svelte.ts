@@ -1363,7 +1363,13 @@ export class SessionsStore {
         break;
       }
       case 'processStarted':
-        if (!session.replaying) session.running = true;
+        if (!session.replaying) {
+          session.running = true;
+          // A new process runs in the mode it was launched with until its CLI reports one: what
+          // the last process reported is not what this one runs (a restart into Bypass).
+          if (session.init && event.permissionMode)
+            session.init = { ...session.init, permissionMode: event.permissionMode };
+        }
         session.exitCode = null;
         break;
       case 'accountMoved':

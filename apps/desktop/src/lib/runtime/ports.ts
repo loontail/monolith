@@ -213,7 +213,7 @@ export interface SessionPort {
    * `worktreeId` the chat runs in that Monolith worktree, whose folder asks for its own trust.
    * `handoffFrom`: the chat whose summary this one starts with (the hand-off dialog only; its
    * own project and worktree, `continueNotAllowed` under the organization gate). `bypass`: the
-   * user turned Bypass on for this new chat in its dialog: it starts with the opt-in
+   * user turned Bypass on for this new chat in its question: it starts with the opt-in
    * (`bypassUnavailable` where policy turns it off). `setup`: it is the worktree's first chat and
    * its project's command for new worktrees is due there.
    */
@@ -257,9 +257,11 @@ export interface SessionPort {
    */
   options(sessionId: SessionId): Promise<Result<ChatOptions>>;
   /**
-   * -> `session_set_bypass_opt_in(sessionId, on)`: only from "Turn on" in the bypass dialog,
-   * which shows each time, or "Turn off". Refused with `bypassUnavailable` outside a
-   * Monolith worktree or under policy. A running process restarts at the next message.
+   * -> `session_set_bypass_opt_in(sessionId, on)`: only from "Turn on" in the bypass question,
+   * which shows each time, or "Turn off". Refused with `bypassUnavailable` for a removed
+   * worktree's chat or under policy. A running process launched with the other setting restarts:
+   * turned on, on the click while it is quiet, else once its work is done; turned off, at the next
+   * message.
    */
   setBypassOptIn(sessionId: SessionId, on: boolean): Promise<Result<BypassResult>>;
   /**
