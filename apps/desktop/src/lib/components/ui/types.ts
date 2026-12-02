@@ -750,6 +750,8 @@ export interface CutTextProps extends Root {
   cut?: boolean;
   /** Its whole text is its tooltip while it is cut; for a text inside nothing that has a tooltip of its own. */
   tip?: boolean;
+  /** Its spaces as they are, not one for a run: a line of code, its indentation kept. */
+  pre?: boolean;
 }
 
 export interface MonoTextProps extends Root {

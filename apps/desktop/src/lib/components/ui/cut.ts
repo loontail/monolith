@@ -279,7 +279,8 @@ function nextFrame(): void {
     if (!at || changed.has(at)) continue;
     // It holds another text by now (a live line that went on): what the page lays out is not the
     // cut that was drawn. A cut of the new text is checked by itself.
-    if (collapse(el.textContent ?? '') !== text) continue;
+    const held = el.textContent ?? '';
+    if (held !== text && collapse(held) !== text) continue;
     if (text !== at.text) {
       // Another text: measured afresh, and what was missed in the last one is checked again.
       at.text = text;

@@ -6,7 +6,8 @@
   // truncated text's: what it does not show stays on the line, unseen, so its width, height and
   // overflow do not change, a selection and a copy take the whole text, a screen reader reads it
   // whole, and a tooltip that repeats it opens only while it is cut (`repeats` in tip.ts). `cut` says
-  // whether it is; `tip` makes its whole text its tooltip while it is. A text that starts in a
+  // whether it is; `tip` makes its whole text its tooltip while it is; `pre` keeps its spaces, as a
+  // line of code keeps its indentation. A text that starts in a
   // right-to-left script runs that way, kept from its start, its ellipsis on its left; at the start
   // the text runs left to right, as a path does. `class` places it (it is a block: a flex or grid
   // item takes `min-w-0`, `flex-1` and the like) and may give it its font and colour; a font a class
@@ -21,6 +22,7 @@
     at = 'end',
     cut = $bindable(false),
     tip = false,
+    pre = false,
     class: className,
     ...rest
   }: CutTextProps = $props();
@@ -28,7 +30,7 @@
   let el = $state<HTMLElement | null>(null);
   let mark = $state<HTMLElement | null>(null);
   let box = $state.raw<CutBox | null>(null);
-  let whole = $derived(collapse(text));
+  let whole = $derived(pre ? text : collapse(text));
   /** Where it is cut, or null: it is whole. */
   let offset = $derived.by(() => {
     const width = box && widthsOf(box.font);
@@ -59,7 +61,12 @@
   {...rest}
   {...tip && offset !== null ? tipProps({ text: whole }) : {}}
   bind:this={el}
-  class={cn('block min-w-0 truncate text-left', at === 'start' && '[direction:rtl]', className)}
+  class={cn(
+    'block min-w-0 truncate text-left',
+    at === 'start' && '[direction:rtl]',
+    pre && 'whitespace-pre',
+    className,
+  )}
   data-cut-text
   data-cut={offset === null ? undefined : at}
   {@attach watch}

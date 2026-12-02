@@ -84,6 +84,18 @@ describe('a cut text', () => {
     expect(seen(text)).toBe('Monolith Git host…');
   });
 
+  it('keeps a line of code as it is: its indentation, its runs of spaces; none before its ellipsis', async () => {
+    // 27 places of 7 px: 26 characters and the ellipsis.
+    measureCuts(() => 189);
+    show(CutList, { texts: ['    let size = clamp(cols,  rows, limits);'], pre: true });
+    await settle();
+    const text = one('[data-cut-row="0"]');
+    expect(text.className).toMatch(/\bwhitespace-pre\b/u);
+    // 26 characters end on "clamp(cols, ": its space and comma go, the indentation stays.
+    expect(seen(text)).toBe('    let size = clamp(cols…');
+    expect(text.textContent).toBe('    let size = clamp(cols,  rows, limits);');
+  });
+
   it('follows its text', async () => {
     measureCuts(() => ROOM);
     const props = $state({ texts: [TITLE] });

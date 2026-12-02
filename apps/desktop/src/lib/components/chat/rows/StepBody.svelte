@@ -159,7 +159,7 @@
       {#each body.lines as line (line.n)}
         <div class="flex min-w-0 pr-3">
           <span class="w-11 shrink-0 pr-3.5 text-right text-faint tabular-nums select-none">{line.n}</span>
-          <span class="min-w-0 truncate whitespace-pre">{line.text}</span>
+          <CutText text={line.text} pre />
         </div>
       {/each}
     </div>
@@ -226,7 +226,7 @@
         {:else}
           <div class="flex min-w-0 pr-3 font-mono text-caption leading-5">
             <span class="w-11 shrink-0 pr-3.5 text-right text-faint tabular-nums">{row.line}</span>
-            <span class="min-w-0 truncate whitespace-pre text-muted">{row.text}</span>
+            <CutText text={row.text} pre class="text-muted" />
           </div>
         {/if}
       {/each}
