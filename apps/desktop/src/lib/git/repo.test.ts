@@ -4,7 +4,18 @@
 
 import { describe, expect, it } from 'vitest';
 import type { GitApi, GitResult, OpNote, OpResult, RepoDetail } from './api';
-import { change, fakeGitApi, OID, ok, refused, REPO_ID, repoDetail, repoList, repoView } from './fake';
+import {
+  change,
+  fakeGitApi,
+  OID,
+  ok,
+  refsView,
+  refused,
+  REPO_ID,
+  repoDetail,
+  repoList,
+  repoView,
+} from './fake';
 import { GitOps } from './ops.svelte';
 import { GitProjects } from './projects.svelte';
 import { RepoState } from './repo.svelte';
@@ -92,6 +103,19 @@ describe('staging shows at once', () => {
 });
 
 describe('reads', () => {
+  it('drops the names it knew when they cannot be read again, and says why', async () => {
+    let fails = false;
+    const repo = repoWith({
+      gitRefs: () => (fails ? refused('gitFailed', 'cannot lock ref') : ok(refsView())),
+    });
+    await repo.needRefs();
+    expect(repo.refs?.locals[0]?.name).toBe('main');
+    // A checkout went: the names that showed HEAD where it was are not shown as if they were now.
+    fails = true;
+    await repo.needRefs();
+    expect([repo.refs, repo.refsError?.message]).toEqual([null, 'cannot lock ref']);
+  });
+
   it('runs one of a kind and lets one more wait, however many ask', async () => {
     let reads = 0;
     const first = later<GitResult<RepoDetail>>();
