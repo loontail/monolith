@@ -414,6 +414,29 @@ describe('the graph', () => {
     expect(width()).toBe(came);
   });
 
+  it('moves the lanes on a gesture that starts sideways, and leaves one that starts down to the rows', async () => {
+    await wide();
+    const lanes = all('[data-git-row] [data-git-lanes-cell]')[3];
+    if (!lanes) throw new Error('no lanes');
+    /** A wheel's event over the lanes at `at` ms; whether the rows were kept from scrolling. */
+    const roll = (at: number, deltaX: number, deltaY: number) => {
+      const event = new WheelEvent('wheel', { deltaX, deltaY, bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'timeStamp', { value: at });
+      lanes.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const x = () => $('[data-git-graph]').style.getPropertyValue('--graph-x');
+    // A swipe down that drifts sideways, its glide too: the rows scroll, the lanes stay.
+    expect([roll(0, 1, 12), roll(16, 8, 1), roll(32, 6, 0)]).toEqual([false, false, false]);
+    await settle();
+    expect(x()).toBe('0px');
+    // After a rest, a swipe that starts sideways moves the lanes, and the rows stay, all of it.
+    expect([roll(500, 10, 2), roll(516, 1, 20)]).toEqual([true, true]);
+    await settle();
+    expect(x()).toBe('-11px');
+    expect($('[data-git-lanes-scroll]').scrollLeft).toBe(11);
+  });
+
   it('goes to a stash picked among the names, and not to one picked in it', async () => {
     await repo.needRefs();
     const stop = repo.look('tab');

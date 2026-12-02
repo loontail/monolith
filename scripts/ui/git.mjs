@@ -1201,7 +1201,19 @@ export const scenes = {
     await pause(page, 200);
     same('the wheel moved the lanes', (await left()) < before, true);
     same('and the bar', (await scroll.evaluate((el) => el.scrollLeft)) > 0, true);
+    // Its bar shows under the column while the wheel moves them.
+    const bar = page.locator('.scroll-layer .scroll-bar[data-axis="x"][data-shown]');
+    same('the bar in sight', await bar.count(), 1);
     await shot('scrolled');
+    // A swipe down that drifts sideways scrolls the rows and leaves the lanes.
+    const moved = await left();
+    await page.mouse.wheel(6, 120);
+    await pause(page, 300);
+    const down = await page.locator('[data-git-rows]').evaluate((el) => el.scrollTop);
+    same('the rows scrolled', down > 0, true);
+    same('the lanes stayed', Math.round(await left()), Math.round(moved));
+    await page.locator('[data-git-rows]').evaluate((el) => (el.scrollTop = 0));
+    await pause(page, 200);
     // A row picked, or gone to with the keys, has its node in the column: the lanes scroll to it.
     const column = await page.locator('[data-column="graph"]').boundingBox();
     const inView = async (locator) => {
@@ -1214,8 +1226,8 @@ export const scenes = {
     await press(page, ...Array.from({ length: 14 }, () => 'ArrowDown'));
     same('the last branch’s node in the column', await inView(row(page, 15)), true);
     same('the lanes scrolled to it', (await scroll.evaluate((el) => el.scrollLeft)) > 0, true);
-    // A stash among the lines, picked among the names: its row and node come into view, a lane right
-    // of the commit it was made on, the lines right of that one stepping aside for it.
+    // A stash among the lines, picked among the names: its row and node come into view, in the first
+    // lane free right of the commit it was made on (no line steps aside for it).
     await row(page, 1).click();
     await page.locator('[data-ref-row^="stash"]').first().click();
     const stash = page.locator('[data-git-stash-row][aria-selected="true"]');
@@ -1227,9 +1239,11 @@ export const scenes = {
       return box ? box.x + box.width / 2 : 0;
     };
     const base = page.locator('[data-git-stash-row][aria-selected="true"] + [data-git-row]');
-    same('the stash beside its commit', Math.round((await middle(stash)) - (await middle(base))), 22);
+    const apart = Math.round((await middle(stash)) - (await middle(base)));
+    same('the stash lanes right of its commit', apart > 0 && apart % 22 === 0, true);
     await shot('stash');
-    // Room enough, the column is as wide as the lanes on screen; dragged narrower, every row with it.
+    // Room enough, the column is as wide as the lanes the first rows have; dragged narrower, every row
+    // with it.
     await page.setViewportSize({ width: 1600, height: 900 });
     await pause(page, 300);
     const width = () => page.locator('[data-column="graph"]').evaluate((el) => el.getBoundingClientRect().width);

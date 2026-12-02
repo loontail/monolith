@@ -7,7 +7,9 @@
 // scroll. Dragging the thumb scrolls its box; a press beside the thumb pages toward the press, again
 // and again while held. The wheel and the keys stay the box's own: the layer lets the pointer through
 // but while a thumb is dragged, and a press in a strip is taken where it is, before the page hears
-// it. A box scrolled by code (a chat that follows what it streams) shows no bar.
+// it. A box scrolled by code (a chat that follows what it streams) shows no bar, unless the code
+// scrolls it for the user's wheel elsewhere and says so (`scrollsForUser`: the graph's lanes, which
+// the wheel over their rows moves).
 //
 // The layer is above every layer of the page, and where something else lies over a box (a menu, a
 // dialog, a panel that floats) that part of its bar is cut away: the page is asked what it shows
@@ -50,6 +52,17 @@ const OWN_BARS = '.xterm';
 const KEEP_MS = 2000;
 /** How long after a press of ours its click and context menu may come, ms. */
 const AFTER_MS = 1000;
+
+/** The event of `scrollsForUser`. */
+const FOR_USER = 'monolith:scroll-for-user';
+
+/**
+ * Code is about to scroll `box` for what the user does elsewhere (their wheel over the rows whose
+ * lanes it scrolls): its bar shows as if they scrolled it themselves.
+ */
+export function scrollsForUser(box: Element): void {
+  box.dispatchEvent(new Event(FOR_USER, { bubbles: true }));
+}
 
 export type Axis = 'x' | 'y';
 
@@ -698,6 +711,7 @@ export function followScrollbars(win: Window & typeof globalThis = window): () =
   const listeners: [string, EventListener, AddEventListenerOptions][] = [
     ['scroll', onscroll, passive],
     ['wheel', note, passive],
+    [FOR_USER, note, passive],
     ['keydown', onkey as EventListener, passive],
     ['touchstart', note, passive],
     ['touchmove', note, passive],
