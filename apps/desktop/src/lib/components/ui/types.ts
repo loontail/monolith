@@ -14,9 +14,11 @@ import type {
   HTMLInputAttributes,
   HTMLTextareaAttributes,
 } from 'svelte/elements';
+import type { Span } from '$lib/diff/words';
 import type { Gate, UserEvent } from '$lib/gate.svelte';
 import type { MessageKey, Params } from '$lib/i18n/index.svelte';
 import type { ColumnWidths } from './columns.svelte';
+import type { CutPart } from './cutParts';
 import type { HostMark } from './icons/hosts';
 import type { PickControl } from './pick.svelte';
 
@@ -573,6 +575,11 @@ export interface ProfileRingProps extends Root {
   picture?: string | null;
   /** A `data:` address of an account's picture it holds instead (a Git profile's integration). */
   photo?: string | null;
+  /**
+   * An author who is none of the user's profiles, by e-mail (or name): the ring and the made picture
+   * take the hue their address has; `color` and `picture` stand aside.
+   */
+  author?: string | null;
   size?: 16 | 18 | 20 | 22 | 24 | 28 | 44;
   label?: string;
 }
@@ -644,7 +651,7 @@ export interface RefPillProps extends Root {
   detached?: boolean;
   /** Where the branch is, after its name: here (a computer), on its remote (a cloud), checked out in another worktree. */
   places?: { local?: boolean; remote?: boolean; worktree?: boolean };
-  /** The tooltip: its whole names, how it stands with its upstream. */
+  /** The tooltip: only what the pill does not show (how it stands with its upstream, which remote). */
   tip?: string;
 }
 
@@ -735,16 +742,34 @@ export interface CodeTextProps extends Root {
   children: Snippet;
 }
 
+export interface CutPartsProps extends Root {
+  /** The line in parts that look apart (`cutParts.ts`); a run of whitespace shows as one space. */
+  parts: readonly CutPart[];
+  /** Bindable, out only: it shows less than its text now. */
+  cut?: boolean;
+  /** Its whole text is its tooltip while it is cut; for a line inside nothing that has a tooltip of its own. */
+  tip?: boolean;
+  /** Its spaces as they are, not one for a run: a line of code. */
+  pre?: boolean;
+}
+
+export interface CutTextProps extends Root {
+  /** The whole text; a run of whitespace shows as one space, as on any line that does not wrap. */
+  text: string;
+  /** Where it gives way when it does not fit: its end, or its start (a path's tail, "…/docs/ai"). */
+  at?: 'end' | 'start';
+  /** Bindable, out only: it shows less than its text now. */
+  cut?: boolean;
+  /** Its whole text is its tooltip while it is cut; for a text inside nothing that has a tooltip of its own. */
+  tip?: boolean;
+  /** Its spaces as they are, not one for a run: a line of code, its indentation kept. */
+  pre?: boolean;
+}
+
 export interface MonoTextProps extends Root {
   text: string;
   /** Cut from the left: the end of a path says most. */
   path?: boolean;
-}
-
-export interface SkeletonProps extends Root {
-  lines: number;
-  /** What is loading, for screen readers. */
-  label: string;
 }
 
 // ---- Menus and popovers ----
@@ -886,6 +911,11 @@ export interface MenuSegmentsProps<V extends string> {
 
 export interface MenuAddProps {
   onselect: () => void;
+  /**
+   * The rows above it lead with marks this wide (an account's avatar): its plus stands in the middle
+   * of as much room, so its words start where theirs do.
+   */
+  lead?: 22;
   children: Snippet;
 }
 
@@ -1064,6 +1094,11 @@ export interface PickAddProps {
   why?: string;
   /** What it makes, where a plus does not say it (rows that make one thing in different ways). */
   icon?: IconComponent;
+  /**
+   * The rows above it lead with marks this wide (a project's square): its icon stands in the middle
+   * of as much room, so its words start where theirs do.
+   */
+  lead?: 20;
   onselect: () => void;
 }
 
@@ -1244,6 +1279,8 @@ export interface SettingRowProps extends Plain {
   leading?: Snippet;
   value?: string;
   mono?: boolean;
+  /** The name is a path: cut, it gives way at its start, where it says least ("…/docs/ai"). */
+  path?: boolean;
   disabled?: boolean;
   why?: string;
   onclick?: (event: MouseEvent) => void;
@@ -1474,6 +1511,12 @@ export interface StickyFootProps extends Plain {
 
 export interface BarProps extends Plain {
   inset: 'chat' | 'file' | 'panel' | 'browser';
+  /**
+   * What is seen ends 16 px from its right edge: a chip's edge or a word; where a ghost icon ends it
+   * (`data-icon-button="ghost"`, or a group of them marked `data-bar-icons`), its button 8 px in, so
+   * its glyph is.
+   */
+  ends?: boolean;
   /** Under another bar it has no line above. */
   top?: boolean;
   gap?: number;
@@ -1486,6 +1529,11 @@ export interface TabsProps<V extends string> extends Root {
   value?: V;
   label: string;
   items: readonly Choice<V>[];
+  /**
+   * What they stand over, so that the first tab's words start where its content does: a panel's
+   * (16 px in, as its bar's title), or a dialog's (20 px in, the row reaching the dialog's edges).
+   */
+  inset?: 'panel' | 'dialog';
   /** The id of what they switch. */
   controls?: string;
   onchange?: (value: V) => void;
@@ -1520,6 +1568,15 @@ export interface ResizeHandleProps extends Omit<Plain, 'onchange'> {
 }
 
 // ---- States and messages ----
+
+export interface LoadingStateProps extends Plain {
+  /** `page`, `panel`: in the middle of its room; `row`: at the start of its line. */
+  scale?: 'page' | 'panel' | 'row';
+  /** Only where the room it stands in does not say what comes. */
+  text?: string | Snippet;
+  /** False: it repeats a state beside it that is told already, so it is no live region. */
+  live?: boolean;
+}
 
 export interface StateViewProps extends Plain {
   scale?: 'page' | 'panel' | 'row';
@@ -1590,6 +1647,11 @@ export interface StatusCardProps extends Plain {
   closeLabel?: string;
   /** It cannot be pressed now (what runs cannot be stopped, or is stopping). */
   closeOff?: boolean;
+  /**
+   * It stands among cards in a column that scrolls (the notices), not over a view: no shadow, which
+   * the column would cut at its edge.
+   */
+  flat?: boolean;
 }
 
 export interface DecisionFrameProps extends Plain {
@@ -1650,6 +1712,11 @@ export interface DiffRowProps {
   /** The line's text in its syntax colours; without them it is plain. */
   runs?: readonly DiffRun[] | null;
   /**
+   * The stretches of a changed line's text that changed from the line it takes the place of
+   * (lib/diff/words.ts): on the strong tint, in the text's colour.
+   */
+  changed?: readonly Span[] | null;
+  /**
    * The line is code (its file has a grammar): unchanged, it is in the text's colour as in the editor,
    * not quiet, also before its colours come.
    */
@@ -1662,6 +1729,11 @@ export interface DiffRowProps {
 export interface DiffRowsProps extends Plain {
   rows: readonly DiffLine[];
   label: string;
+  /**
+   * The file the rows are of: where the editor has a grammar for it, they are code in its colours.
+   * Without one they are plain.
+   */
+  path?: string | null;
   gutter?: 'both' | 'none';
   /** So many rows, then "Show all". */
   cap?: number;

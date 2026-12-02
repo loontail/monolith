@@ -71,7 +71,6 @@ export const context = area(['ctx.'], {
   'ctx.starting': 'Starting',
 
   // States of a card.
-  'ctx.reading': 'Reading',
   'ctx.tryAgain': 'Try again',
   'ctx.notReported': 'Not reported yet',
   'ctx.empty.mcp': 'No MCP servers',
@@ -96,7 +95,6 @@ export const context = area(['ctx.'], {
 
   // The word at the right of a row.
   'ctx.word.signInAgain': 'Sign in again',
-  'ctx.word.failed': 'Failed',
   'ctx.word.starting': 'starting',
   'ctx.word.off': 'off',
   'ctx.word.loaded': 'loaded',

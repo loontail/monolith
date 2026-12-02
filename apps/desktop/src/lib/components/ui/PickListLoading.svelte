@@ -1,23 +1,21 @@
 <script lang="ts">
-  // More rows are on their way. Under rows the list is a list box, which holds options only: the
-  // words are one that cannot be chosen.
-  import { i18n } from '$lib/i18n/index.svelte';
+  // More rows are on their way: a spinner in the middle of its row, after a moment, and words only
+  // where the list does not tell what comes (LoadingState). Under rows the list is a list box, which
+  // holds options only: the wait is one that cannot be chosen.
+  import LoadingState from './LoadingState.svelte';
   import { pickOf } from './pick.svelte';
-  import Spinner from './Spinner.svelte';
 
   let { text }: { text?: string } = $props();
 
   const { control } = pickOf();
-  const t = i18n.t;
 
   $effect(() => control.wait());
 </script>
 
 <div
   {...control.hasRows ? { role: 'option', 'aria-selected': 'false', 'aria-disabled': 'true' } : {}}
-  class="flex min-h-8 items-center gap-2.5 px-2 text-muted"
+  class="flex min-h-8 items-center px-2"
   aria-live="polite"
 >
-  <Spinner />
-  <span class="truncate">{text ?? t('ui.loading')}</span>
+  <LoadingState scale="row" live={false} {text} class="flex-1" />
 </div>

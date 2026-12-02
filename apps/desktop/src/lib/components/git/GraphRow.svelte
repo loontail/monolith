@@ -7,7 +7,7 @@
   // ground with a bar of its line's colour at its left edge; outlined pills there and on the band
   // take a firmer edge. Its ground is `--row-ground` for the marks in its lanes.
   import type { HTMLAttributes } from 'svelte/elements';
-  import { fullText, Tip } from '$lib/components/ui';
+  import { CutParts, CutText, Tip } from '$lib/components/ui';
   import { TriangleAlert } from '$lib/components/ui/icons';
   import { fullTime, shortAge } from '$lib/age';
   import { piecesOf } from '$lib/git/find';
@@ -117,7 +117,12 @@
   role="option"
   tabindex="-1"
   aria-selected={selected}
-  class={cn('row flex h-8 min-w-0 items-center text-row', band && 'band', selected && 'picked')}
+  class={cn(
+    // A click selects it, a double click on a pill checks out: neither selects its words.
+    'row flex h-8 min-w-0 items-center text-row select-none',
+    band && 'band',
+    selected && 'picked',
+  )}
   style:--row-lane={laneColor(cells.hue)}
   {onclick}
   data-git-row={commit?.id ?? 'work'}
@@ -125,7 +130,17 @@
   data-git-stash-row={commit?.stash ? '' : undefined}
   data-measure="git-row"
 >
-  <GraphRefs {tips} {remotes} {locals} {worktrees} room={refsWidth} onrow={onclick} {onpill} {onopen} />
+  <GraphRefs
+    {tips}
+    {remotes}
+    {locals}
+    {worktrees}
+    room={refsWidth}
+    onrow={onclick}
+    {onpill}
+    {onopen}
+    color={laneColor(cells.hue)}
+  />
   <span class="relative h-full shrink-0" style:width="var(--col-graph)" data-git-graph-cell>
     <GraphCell
       pieces={cells.pieces}
@@ -138,37 +153,41 @@
       {selected}
       {shift}
       room={graphWidth}
+      named={tips.length > 0}
     />
   </span>
   {#if commit}
-    <span
-      class={cn('min-w-0 flex-1 truncate px-2', (commit.stash || merge) && 'text-muted')}
-      use:fullText
-      data-git-subject
-    >
-      {#if marks && marks.length > 0}
-        {#each piecesOf(commit.subject, marks) as piece, i (i)}
-          {#if piece.hit}<mark class="hit">{visibleText(piece.text)}</mark>{:else}{visibleText(
-              piece.text,
-            )}{/if}
-        {/each}
-      {:else}
-        {visibleText(commit.subject)}
-      {/if}
-    </span>
+    {#if marks && marks.length > 0}
+      <!-- The words Find found stand out in it. -->
+      <CutParts
+        parts={piecesOf(commit.subject, marks).map((piece) => ({
+          text: visibleText(piece.text),
+          mark: piece.hit,
+          class: piece.hit ? 'hit' : undefined,
+        }))}
+        tip
+        class={cn('flex-1 px-2', (commit.stash || merge) && 'text-muted')}
+        data-git-subject
+      />
+    {:else}
+      <CutText
+        text={visibleText(commit.subject)}
+        tip
+        class={cn('flex-1 px-2', (commit.stash || merge) && 'text-muted')}
+        data-git-subject
+      />
+    {/if}
     <!-- Left out (0 px) where the table is too narrow. -->
     <span class="shrink-0 overflow-hidden" style:width="var(--col-when)">
       <Tip text={fullTime(commit.at)}>
         {#snippet children({ props })}
-          <span {...props} class="block truncate px-2 whitespace-nowrap text-faint tabular-nums">
-            {shortAge(commit.at, minute.now)}
-          </span>
+          <CutText {...props} text={shortAge(commit.at, minute.now)} class="px-2 text-faint tabular-nums" />
         {/snippet}
       </Tip>
     </span>
   {:else}
     <span class="flex min-w-0 flex-1 items-center gap-2.5 px-2">
-      <span class="min-w-0 truncate font-semibold">{t('git.graph.uncommitted')}</span>
+      <CutText text={t('git.graph.uncommitted')} class="font-semibold" />
       {#if conflicts > 0}
         <span
           class="flex shrink-0 items-center gap-1 text-label text-error"
@@ -180,7 +199,7 @@
       {/if}
     </span>
     <span class="shrink-0 overflow-hidden" style:width="var(--col-when)">
-      <span class="block truncate px-2 text-faint">{t('git.age.now')}</span>
+      <CutText text={t('git.age.now')} class="px-2 text-faint" />
     </span>
   {/if}
 </div>
@@ -229,13 +248,13 @@
     border-color: var(--edge);
   }
   /* A word Find found: the find colour of the editor under it. */
-  .hit {
+  [data-measure='git-row'] :global(.hit) {
     border-radius: 2px;
     background: var(--editor-find);
     color: inherit;
   }
   @media (forced-colors: active) {
-    .hit {
+    [data-measure='git-row'] :global(.hit) {
       background: Mark;
       color: MarkText;
     }

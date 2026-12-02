@@ -2,7 +2,7 @@
   // The right panel's frame: a header with the panel's name, the page it shows, its own action and
   // the panel buttons, and the panel's view under it. It stands beside the centre and its terminal;
   // under 1100 px it floats over them, and a click outside closes it.
-  import { Bar, ResizeHandle, Tip } from '$lib/components/ui';
+  import { Bar, CutText, ResizeHandle, Tip } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
   import { PANEL_WIDTH } from '$lib/stores/layout.svelte';
@@ -84,7 +84,7 @@
     <Bar inset="panel" data-measure="panel-header">
       <Tip text={panel.tip?.() ?? ''}>
         {#snippet children({ props })}
-          <span {...props} class="min-w-0 truncate font-semibold" data-panel-title>{t(panel.label)}</span>
+          <CutText {...props} text={t(panel.label)} class="font-semibold" data-panel-title />
         {/snippet}
       </Tip>
       {#if Page}<Page {context} />{/if}

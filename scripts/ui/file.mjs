@@ -5,7 +5,8 @@
 import { mock, pause, ref, same } from './lib.mjs';
 
 /** What the screen `file` measures (the reference's markup). */
-const HEADER = { 'the header of a file': { at: '[data-file-tab] [data-measure="header"]', h: 46, pad: '0px 18px' } };
+// Its name stands under the icon of the first tab over it, its chips end as far from the right edge.
+const HEADER = { 'the header of a file': { at: '[data-file-tab] [data-measure="header"]', h: 46, pad: '0px 16px' } };
 const FILE = {
   ...HEADER,
   'the chips': { at: '[data-file-tab] [data-measure="chips"] > *', h: 22 },

@@ -7,10 +7,13 @@
   // class is not `ring`: Tailwind's utility of that name, a box shadow, would draw its square around
   // the drawing. The box is the same in every state: what follows it does not move.
   import { cn } from '$lib/utils';
+  import { turnPhase } from './Spinner.svelte';
   import { named } from './tip';
   import type { AvatarRingProps } from './types';
 
   let { state = 'none', label, children, class: className, ...rest }: AvatarRingProps = $props();
+  /** It turns as the spinners do (Spinner.svelte), in step with them. */
+  const phase = turnPhase();
 </script>
 
 <span
@@ -23,7 +26,12 @@
     {@render children()}
   </span>
   {#if state !== 'none'}
-    <svg class="halo {state}" viewBox="0 0 24 24" aria-hidden="true">
+    <svg
+      class="halo {state}"
+      viewBox="0 0 24 24"
+      style:animation-delay={state === 'working' ? `-${phase}ms` : undefined}
+      aria-hidden="true"
+    >
       {#if state === 'working'}
         <circle class="track" cx="12" cy="12" r="10.75" />
         <!-- A third of the way round, from the top. -->
@@ -56,12 +64,13 @@
   }
   .working {
     animation: turn 1.1s linear infinite;
+    will-change: transform;
   }
   .track {
     stroke: var(--spinner-track, var(--line-strong));
   }
   .head {
-    stroke: var(--spinner-head, var(--primary));
+    stroke: var(--spinner-head, var(--spinner));
     stroke-linecap: round;
   }
   .needsYou {
@@ -75,6 +84,9 @@
     stroke: var(--edge-attention);
   }
   @keyframes turn {
+    from {
+      transform: rotate(0deg);
+    }
     to {
       transform: rotate(360deg);
     }
@@ -82,6 +94,7 @@
   @media (prefers-reduced-motion: reduce) {
     .working {
       animation: none;
+      will-change: auto;
     }
   }
   @media (forced-colors: active) {

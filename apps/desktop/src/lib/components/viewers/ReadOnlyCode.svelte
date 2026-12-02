@@ -3,6 +3,7 @@
   // folds, find, and under it a line with what it is (Read-only, its indentation, encoding, line
   // breaks and language). For what is not a file of its own: an entry inside an archive. Nothing is
   // saved; there is no buffer behind it.
+  import { CutText } from '$lib/components/ui';
   import { defaultKeymap } from '@codemirror/commands';
   import { EditorState, StateEffect } from '@codemirror/state';
   import { drawSelection, EditorView, highlightSpecialChars, keymap } from '@codemirror/view';
@@ -81,7 +82,7 @@
 <div class="flex h-full min-h-0 flex-col" data-read-only-code>
   <div bind:this={host} class="min-h-0 flex-1 overflow-hidden" data-code-editor></div>
   <div class="flex h-7 shrink-0 items-center gap-4 border-t border-line px-4 text-label text-muted">
-    <span class="min-w-0 flex-1 truncate">{t('preview.archive.readOnlyText')}</span>
+    <CutText text={t('preview.archive.readOnlyText')} class="flex-1" />
     <span>{indent.tabs ? t('preview.archive.tabs') : t('preview.archive.spaces', { n: indent.size })}</span>
     <span>{encoding}</span>
     {#if breaks}<span>{breaks}</span>{/if}

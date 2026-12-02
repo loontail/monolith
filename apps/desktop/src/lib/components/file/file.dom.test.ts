@@ -1045,13 +1045,13 @@ describe('Diff, Blame and History of a file', () => {
     const made = vi.spyOn(git, 'createRepository').mockResolvedValue(true);
     const onretry = vi.fn();
     const state = { kind: 'folder' as const, folder: { state: 'none' as const } };
-    mountOf(GitState, { state, reading: '', projectId: 'p1', root: { kind: 'project' }, onretry });
+    mountOf(GitState, { state, projectId: 'p1', root: { kind: 'project' }, onretry });
     expect(document.body.textContent).toContain('No repository in this folder');
     await click($('[data-state-view] button'));
     expect(made).toHaveBeenCalledWith('p1');
     expect(onretry).toHaveBeenCalled();
     await cleanup();
-    mountOf(GitState, { state, reading: '', projectId: 'p1', root: { kind: 'worktree' }, onretry });
+    mountOf(GitState, { state, projectId: 'p1', root: { kind: 'worktree' }, onretry });
     expect(document.querySelector('[data-state-view] button')).toBeNull();
   });
 });

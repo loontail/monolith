@@ -4,7 +4,7 @@
   // through `monolith-fs`. The font is used inside this view only. The sample shows at every size
   // and is typed over in place; no bar. Family, style, version and glyphs go to the file popover. A
   // new version on disk is loaded again. A font inside an archive is loaded from its bytes.
-  import { Button, ErrorState, Input, LoadingState, Slider, Tip } from '$lib/components/ui';
+  import { Button, CutText, ErrorState, Input, LoadingState, Slider, Tip } from '$lib/components/ui';
   import type { FontPreview } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
   import { fileUrl, workspace } from '$lib/workspace';
@@ -166,7 +166,7 @@
             {#if loaded === 'refused'}
               <ErrorState text={t('preview.font.refused')} />
             {:else if loaded === 'loading'}
-              <LoadingState text={t('preview.font.loading')} />
+              <LoadingState />
             {:else}
               <!-- The sample's words: a line under the title, quiet until it is typed in. -->
               <Input
@@ -197,16 +197,17 @@
                 {#each SIZES as px (px)}
                   <div class="flex items-baseline gap-4">
                     <span class="w-8 shrink-0 text-right text-label text-faint tabular-nums">{px}</span>
-                    <span
-                      class="truncate text-fg"
-                      style:font-family={`"${family}"`}
-                      style:font-size="{px}px"
-                      style:font-weight="400"
-                      style:font-variation-settings={variation}
-                      style:line-height="1.35"
-                    >
-                      {sample}
-                    </span>
+                    <CutText
+                      text={sample}
+                      class="text-fg"
+                      style={[
+                        `font-family: "${family}"`,
+                        `font-size: ${px}px`,
+                        'font-weight: 400',
+                        `font-variation-settings: ${variation ?? 'normal'}`,
+                        'line-height: 1.35',
+                      ].join('; ')}
+                    />
                   </div>
                 {/each}
               </div>

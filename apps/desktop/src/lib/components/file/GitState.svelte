@@ -37,26 +37,14 @@
 
   interface Props {
     state: GitFileState;
-    /** What is being read. */
-    reading: string;
     /** The tab's project, and the root its file is in: `git init` makes the project's folder one. */
     projectId: string | null;
     root: Pick<RootInfo, 'kind'> | null;
     onretry: () => void;
   }
 
-  let { state: shown, reading, projectId, root, onretry }: Props = $props();
+  let { state: shown, projectId, root, onretry }: Props = $props();
   const t = i18n.t;
-
-  /** A spinner only for what takes a moment. */
-  const WAIT_MS = 150;
-
-  let late = $state(false);
-  $effect(() => {
-    if (shown.kind !== 'reading') return;
-    const timer = setTimeout(() => (late = true), WAIT_MS);
-    return () => clearTimeout(timer);
-  });
 
   let again = $derived([{ label: t('file.do.retry'), onclick: onretry }]);
 
@@ -84,7 +72,7 @@
 </script>
 
 {#if shown.kind === 'reading'}
-  {#if late}<LoadingState scale="page" text={reading} />{/if}
+  <LoadingState scale="page" />
 {:else if shown.kind === 'gone'}
   <EmptyState scale="page" text={t('file.state.gone')} />
 {:else if shown.kind === 'folder'}

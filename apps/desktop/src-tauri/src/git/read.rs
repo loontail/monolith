@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use monolith_core::workspace::{FileKind, FsErrorCode, RootKind, RootRefusal, SaveEncoding};
 use monolith_core::{RootId, Timestamp};
 use monolith_git::blame::BlameError;
-use monolith_git::checks::{is_commit_id, plain_path};
+use monolith_git::checks::{is_commit_id, path_refusal, plain_path};
 use monolith_git::conflicts::{self, side_names};
 use monolith_git::diff::{self, LineKind, Source, What};
 use monolith_git::graph::{GraphCommit, GraphQuery};
@@ -133,6 +133,12 @@ fn refuse_protected() -> CommandError {
 
 fn check_path(path: &str) -> Result<(), CommandError> {
     if plain_path(path) { Ok(()) } else { Err(invalid("not a file of the repository")) }
+}
+
+/// [`check_path`] for a path of git's objects alone (`objects`): a commit's may have a name no
+/// folder here could hold, and says so where the work tree would be read.
+fn check_object_path(path: &str, objects: bool) -> Result<(), CommandError> {
+    path_refusal(path, objects).map_or(Ok(()), |why| Err(invalid(why)))
 }
 
 fn check_id(id: &str) -> Result<(), CommandError> {
@@ -836,9 +842,9 @@ impl DiffSource {
 
     /// Its paths and ids can be given to git.
     pub fn check(&self) -> Result<(), CommandError> {
-        let source = self.source();
-        check_path(source.path())?;
-        source.from().map_or(Ok(()), check_path)?;
+        if let Some(why) = self.source().refusal() {
+            return Err(invalid(why));
+        }
         match self {
             DiffSource::Commit { id, .. } => check_id(id),
             DiffSource::Range { oldest, id, .. } => {
@@ -848,6 +854,15 @@ impl DiffSource {
             DiffSource::Stash { oid, .. } => check_id(oid),
             _ => Ok(()),
         }
+    }
+
+    /// [`DiffSource::check`] for lines that go into the index or the work tree: there its paths
+    /// are the work tree's, whatever diff showed them.
+    pub fn check_lines(&self) -> Result<(), CommandError> {
+        self.check()?;
+        let source = self.source();
+        check_object_path(source.path(), false)?;
+        source.from().map_or(Ok(()), |from| check_object_path(from, false))
     }
 }
 
@@ -976,7 +991,7 @@ impl specta::Type for BlobBytes {
 
 pub(super) fn blob_bytes(rt: &Runtime, view: &GitView, repo: &str, side: &BlobSide) -> Result<BlobBytes, CommandError> {
     let side = side.side();
-    check_path(side.path())?;
+    check_object_path(side.path(), side.of_objects())?;
     let o = view.open(rt, repo)?;
     if Hidden::of(&view.ws, o.dir()).touched(side.path()) {
         return Err(refuse_protected());
@@ -1086,7 +1101,8 @@ pub(super) fn history(
     rev: Option<&str>,
     skip: u32,
 ) -> Result<HistoryPage, CommandError> {
-    check_path(path)?;
+    // Git's log alone: a commit's file whose name no folder here holds has its history too.
+    check_object_path(path, true)?;
     rev.map_or(Ok(()), check_id)?;
     let o = view.open(rt, repo)?;
     let read = |o: &Opened| o.git.file_history(o.dir(), path, rev, skip).map_err(git_error);

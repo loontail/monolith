@@ -29,11 +29,7 @@
   let { tab, doc, visible, mode }: FileBodyProps = $props();
   const t = i18n.t;
 
-  /** A spinner only for what takes a moment. */
-  const WAIT_MS = 150;
-
   let buffer = $derived(doc.status === 'ready' ? (doc.buffer as Buffer | null) : null);
-  let late = $state(false);
 
   function load(): void {
     if (doc.loading) return;
@@ -52,15 +48,6 @@
       if (!doc.buffer && (doc.status === 'loading' || again)) load();
       else if (doc.buffer && shown) void doc.buffer.diskChanged();
     });
-  });
-
-  $effect(() => {
-    if (doc.status !== 'loading') return;
-    const timer = setTimeout(() => (late = true), WAIT_MS);
-    return () => {
-      clearTimeout(timer);
-      late = false;
-    };
   });
 
   /** The place the tab was asked to show, once per request. */
@@ -86,7 +73,6 @@
   let long = $state.raw<{ kind: 'reading' } | { kind: 'failed' } | { kind: 'ok'; stat: FsStat }>({
     kind: 'reading',
   });
-  let longLate = $state(false);
   let longTurn = 0;
   let linesAttempt = $state(0);
 
@@ -123,17 +109,6 @@
     if (doc.status === 'tooLarge' && visible) untrack(() => void readLong());
   });
 
-  // A spinner while its facts or the viewer's chunk take a moment.
-  $effect(() => {
-    if (doc.status !== 'tooLarge' || long.kind === 'failed') return;
-    void linesAttempt;
-    const timer = setTimeout(() => (longLate = true), WAIT_MS);
-    return () => {
-      clearTimeout(timer);
-      longLate = false;
-    };
-  });
-
   const close = () => layout.close(tab.id);
   let again = $derived({ label: t('file.do.retry'), onclick: load });
   let away = $derived([{ label: t('file.do.closeTab'), onclick: close }]);
@@ -164,7 +139,7 @@
       {@const target = tab.target}
       {#key linesAttempt}
         {#await import('../viewers/LinesViewer.svelte')}
-          {#if longLate}<LoadingState scale="page" text={t('file.state.opening')} />{/if}
+          <LoadingState scale="page" />
         {:then { default: Lines }}
           <div class="min-h-0 flex-1">
             <Lines
@@ -189,8 +164,8 @@
           />
         {/await}
       {/key}
-    {:else if longLate}
-      <LoadingState scale="page" text={t('file.state.opening')} />
+    {:else}
+      <LoadingState scale="page" />
     {/if}
   {:else if doc.status === 'failed'}
     <CannotShow
@@ -207,7 +182,7 @@
     <!-- The guard keeps it out, and Show in Explorer goes through the guard too. -->
     <EmptyState scale="page" text={t('file.state.refused')} actions={away} />
   {:else if !buffer}
-    {#if late}<LoadingState scale="page" text={t('file.state.opening')} />{/if}
+    {#if doc.status === 'loading'}<LoadingState scale="page" />{/if}
   {:else}
     {#if mode === 'blame' && !(doc.comparing && doc.conflict === 'changed' && buffer.pending)}
       <!-- A chunk of its own: Edit does without it. One that could not be loaded says so over the text. -->

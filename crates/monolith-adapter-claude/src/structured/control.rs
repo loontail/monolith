@@ -1039,7 +1039,7 @@ impl ChatSession {
     /// refused (`bypassNotOptedIn`) without a write, and so is bypass where the place or the
     /// latest launch's policy blocks it (`bypassUnavailable`). A process launched before the
     /// opt-in cannot enter bypass: it restarts on this click while nothing in it may be lost
-    /// (`restart_for_bypass`), else the pick applies at the restart of the next message.
+    /// (`restart_for_bypass`), else once its work is done (restart.rs), in Bypass.
     pub async fn set_permission_mode(&self, mode: &str) -> Result<Applied, CoreError> {
         if mode == crate::bypass::BYPASS_MODE {
             self.shared.bypass_pick_allowed()?;
@@ -1070,7 +1070,7 @@ impl ChatSession {
         let _one = self.shared.options_lock.lock().await;
         // Bypass goes only to a process launched with the opt-in's flag; one without it
         // cannot enter the mode ("can't be entered from a session started without it"), so
-        // the pick waits for the restart at the next message.
+        // the pick waits for the restart (once the work is done, or at the next message).
         let target = self.shared.settled().await.filter(|p| mode != crate::bypass::BYPASS_MODE || p.bypass.flag);
         let applied = match target {
             Some(p) => {

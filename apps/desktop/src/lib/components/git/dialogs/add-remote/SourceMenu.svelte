@@ -2,7 +2,7 @@
   // What the list of Add a remote shows, beside its search: all the integrations of the repository's
   // Git profile, one of them, or one owner of one, each with how many repositories it has; one whose
   // sign-in ended has an amber mark. Connect an integration is its last row.
-  import { Button, HostAccount, Menu } from '$lib/components/ui';
+  import { Button, CutText, HostAccount, Menu } from '$lib/components/ui';
   import { Layers } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import type { Source } from '$lib/git/addRemote';
@@ -70,7 +70,7 @@
         aria-label={`${t('git.addRemote.sources')}: ${shown}`}
         data-remote-sources
       >
-        <span class="min-w-0 truncate leading-normal">{shown}</span>
+        <CutText text={shown} class="leading-normal" />
       </Button>
     {/snippet}
   </Menu.Trigger>

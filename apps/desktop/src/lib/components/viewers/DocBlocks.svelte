@@ -2,7 +2,7 @@
   // A document's blocks as elements and text only: no HTML string, nothing remote. A
   // link opens the app's link dialog on a click, which shows its address. `ids` names the blocks the
   // viewer's contents go to.
-  import { fullText, Pressable, scrollStop } from '$lib/components/ui';
+  import { CutText, Pressable, scrollStop } from '$lib/components/ui';
   import { ImageOff } from '$lib/components/ui/icons';
   import type { DocBlock, DocRun, RootInfo } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -48,22 +48,20 @@
 </script>
 
 {#snippet runs(list: readonly DocRun[])}
+  <!-- A link has the app's look: the line its style puts under it is the pointer's. -->
   {#each list as run, i (i)}
     {@const look = [
       'whitespace-pre-wrap',
       run.bold && 'font-semibold',
       run.italic && 'italic',
-      run.underline && 'underline',
+      run.underline && !run.href && 'underline',
       run.strike && 'line-through',
       run.mono && 'mono',
     ]}
     {#if run.href}
       {@const href = run.href}
       <Pressable
-        class={[
-          ...look,
-          'inline cursor-pointer text-left text-fg underline decoration-line-strong underline-offset-[3px] over:decoration-fg',
-        ]}
+        class={[...look, 'link inline cursor-pointer rounded-xs text-left']}
         data-tip={href}
         data-tip-side="top"
         data-document-link
@@ -140,7 +138,7 @@
     >
       <ImageOff size={14} class="shrink-0" />
       <span class="shrink-0">{t('preview.document.remoteImage')}</span>
-      <span class="truncate" use:fullText>{block.address}</span>
+      <CutText text={block.address} tip />
     </div>
   {:else if block.t === 'pageBreak'}
     <hr class="my-6 border-dashed border-line" />

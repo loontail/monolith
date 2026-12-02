@@ -7,7 +7,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { chatActions, sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
-  import VisibleText from '../../cards/VisibleText.svelte';
+  import VisibleCut from '../../cards/VisibleCut.svelte';
 
   let { session }: { session: LiveSession } = $props();
   const t = i18n.t;
@@ -29,7 +29,7 @@
   <CardList aria-label={t('goal.title')} data-goal-line>
     <div class="flex h-9 items-center gap-3 pr-1 pl-[13px]">
       <Target size={16} class="shrink-0 text-muted" />
-      <span class="min-w-0 flex-1 truncate select-text"><VisibleText text={goal} /></span>
+      <VisibleCut text={goal} class="flex-1 select-text" />
       <IconButton
         size="sm"
         label={t('goal.clear')}

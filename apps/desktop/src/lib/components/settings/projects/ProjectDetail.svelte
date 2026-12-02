@@ -204,7 +204,7 @@
 {#if extra.length > 0 || notAdded !== null}
   <CardList label={t('settings.projects.folders')} density="settings" data-settings-group="folders">
     {#each extra as folder (keyOf(folder))}
-      <SettingRow label={folder.path} mono {...detailOf(folder)} data-project-folder={folder.path}>
+      <SettingRow label={folder.path} mono path {...detailOf(folder)} data-project-folder={folder.path}>
         <IconButton
           label={t('settings.projects.removeFolder', { path: folder.path })}
           icon={X}

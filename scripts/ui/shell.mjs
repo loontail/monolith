@@ -37,7 +37,7 @@ const pickRepo = async (page, key) => {
 const SIDE_BAR = {
   'title-left': { w: 259, h: 44 },
   'side-bar': { w: 260, h: 900 },
-  'side-switch': { w: 243, h: 52, radius: 8 },
+  'side-switch': { w: 243, h: 46, radius: 8 },
   'side-row': { w: 243, h: 30, radius: 6 },
 };
 const TITLE = {
@@ -293,8 +293,19 @@ export const scenes = {
         group: lastPinned ? gap(lastPinned, chats) : null,
         settings: Math.round(bar.y + bar.height - (settings.y + settings.height)),
       },
-      { band: 4, actions: 10, list: 14, group: 12, settings: 8 },
+      { band: 0, actions: 10, list: 14, group: 12, settings: 8 },
     );
+    // The switcher stands in the row of the header beside it: as high, on the same line.
+    const header = await page.locator('[data-measure="header"]:visible').first().boundingBox();
+    same(
+      'the switcher level with the header',
+      [Math.round(head.y), Math.round(head.height)],
+      [Math.round(header.y), Math.round(header.height)],
+    );
+    // The header's title starts where the first tab's icon does.
+    const title = await page.locator('[data-chat-title]:visible').first().boundingBox();
+    const icon = await page.locator('[data-tab-head] > :first-child').boundingBox();
+    same('the title under the first tab', Math.round(title.x), Math.round(icon.x));
     // A group's words: 6 px over its first row (4 under them, the gap 2).
     const under = await page
       .locator(`${side} [data-side-label="chats"]`)
@@ -345,6 +356,13 @@ export const scenes = {
     await pause(page, 900);
     await page.locator('[data-side-bar] [data-side-row="project"]').click();
     await pause(page, 400);
+  }),
+  // A folder that holds several repositories says where it stands, not a branch of one of them.
+  'side-switch-repos': checked('side-switch-repos', 'ref,open:done,git-repos', async (page) => {
+    await pause(page, 900);
+    const switcher = page.locator('[data-side-bar] [data-side-row="project"]');
+    same('the folder it stands in', await switcher.locator('[data-project-folder]').innerText(), 'C:\\src');
+    same('no branch', await switcher.locator('[data-project-branch]').count(), 0);
   }),
   'side-switch-many': mock('many,proj-pins', async (page) => {
     await pause(page, 600);
@@ -482,15 +500,15 @@ export const scenes = {
   }),
   // Renaming in place: a project's name in the switcher (Rename of a row's menu in its list, F2, a
   // double click on the name), a chat's title on its tile and, by F2 on its head, in its header. The
-  // text itself takes the caret at its end, nothing selected; Esc and Enter give the keys back to
-  // what started it.
+  // text itself takes the caret, all of it selected and the caret at its start, so a long one stays
+  // where its label stood; Esc and Enter give the keys back to what started it.
   'side-rename': checked('side-rename', 'ref,open:done', async (page, { shot }) => {
     await pause(page, 900);
     const caret = (selector) =>
       page
         .locator(selector)
         .evaluate((el) => [el.value, el.selectionStart, el.selectionEnd, document.activeElement === el]);
-    const end = (text) => [text, text.length, text.length, true];
+    const end = (text) => [text, 0, text.length, true];
     const switcher = page.locator('[data-side-bar] [data-side-row="project"]');
     await switcher.click();
     await page.locator('[data-project-switch] [data-value="billing-api"]').click({ button: 'right' });
@@ -527,13 +545,18 @@ export const scenes = {
     await pause(page, 500);
     same('a tile’s Rename', await caret('[data-chat-title-field]'), end(title));
     await shot('side-rename-chat');
-    // Typed past the tile's width, the caret at the end stays in view, and so it is when the long
-    // title is renamed again (F2 on the tile).
+    // Typed past the tile's width after End, the caret at the end stays in view; the long title
+    // renamed again (F2 on the tile) opens at its start, where its label stood.
     const more = ' 2, with words enough to run past the tile';
     const atEnd = () =>
       page
         .locator('[data-chat-title-field]')
         .evaluate((el) => el.scrollWidth > el.clientWidth && el.scrollLeft + el.clientWidth >= el.scrollWidth - 1);
+    const atStart = () =>
+      page
+        .locator('[data-chat-title-field]')
+        .evaluate((el) => el.scrollWidth > el.clientWidth && el.scrollLeft === 0);
+    await press(page, 'End');
     await page.keyboard.type(more);
     same('the caret in view while typed', await atEnd(), true);
     await press(page, 'Enter');
@@ -543,7 +566,7 @@ export const scenes = {
     await press(page, 'F2');
     await pause(page, 400);
     same('F2 on the tile', await caret('[data-chat-title-field]'), end(`${title}${more}`));
-    same('the caret at the end of a long title in view', await atEnd(), true);
+    same('a long title opens at its start', await atStart(), true);
     await shot('side-rename-long');
     await press(page, 'Escape');
     // The chat's head has no title: a double click leaves it, F2 on it renames the chat in its header.
@@ -609,11 +632,19 @@ export const scenes = {
       await page.locator('[data-measure="side-bar"] [role="status"]').innerText(),
       'Loading…',
     );
-    // Its layout box: the one on screen turns.
+    // Its layout box: the one on screen turns, a page's size, in the middle of the centre.
     const spinner = await page
-      .locator('[data-center-loading] > span')
-      .evaluate((el) => [el.offsetWidth, el.offsetHeight]);
-    same('its size', spinner, [12, 12]);
+      .locator('[data-center-loading] [data-spinner]')
+      .evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        const room = el.closest('[data-center-loading]').getBoundingClientRect();
+        const off = Math.hypot(
+          box.x + box.width / 2 - (room.x + room.width / 2),
+          box.y + box.height / 2 - (room.y + room.height / 2),
+        );
+        return [el.offsetWidth, el.offsetHeight, off <= 1];
+      });
+    same('its size, and in the middle', spinner, [16, 16, true]);
   }),
   'side-failed': mock('lists-locked', (page) => pause(page, 500)),
   'side-keys': checked('side-keys', 'ref,open:done', async (page) => {
@@ -684,7 +715,7 @@ export const scenes = {
       await pause(page, 600);
       same('its New chat', await kinds(), ['new', 'git', 'file']);
       same('New chat at the head', await head(), 'new');
-      same('its close mark', await page.locator('[data-tab-id="new"] [data-tab-close]').count(), 1);
+      same('no close mark', await page.locator('[data-tab-id="new"] [data-tab-close]').count(), 0);
       // Another project: picked in the switcher it shows its chats and its tabs, with its New chat
       // while none of its chats was open.
       await pickProject(page, 'billing-api');
@@ -733,9 +764,9 @@ export const scenes = {
     await page.getByRole('menuitem', { name: 'Open Git' }).click();
     await pause(page, 600);
     same('its tabs', await tabIds(page), ['new', 'git:billing-api']);
-    // New chat's close mark shows under the pointer while Git is on screen.
-    await page.locator('[data-tab-id="new"]').hover();
-    await page.locator('[data-tab-id="new"] [data-tab-close]').click();
+    // Back in the first project, its chat comes with its Git.
+    await pickProject(page, 'atlas');
+    await page.locator('[data-side-list] [data-chat-row="done"]').click();
     await pause(page, 600);
     same('back to the chat before', await kinds(), ['chat', 'git']);
     same('with its Git', (await tabIds(page))[1], 'git:atlas');
@@ -750,20 +781,20 @@ export const scenes = {
   'tabs-other-project': mock('ref,open:invoice,tabs:file=billing-api/README.md', async (page) => {
     await pause(page, 900);
   }),
-  // The head in each state: the chat's title, its status in the icon's place; New chat's icon,
-  // name and close mark.
+  // The head in each state: the chat's title, its status in the icon's place; New chat's icon and
+  // name, and no close mark.
   'tabs-heads': checked('tabs-heads', 'ref,open:sketch,tabs:file=atlas/README.md', async (page, { out }) => {
     await pause(page, 900);
     await heads(page, out, ['sketch', 'working', 'decide', 'done']);
     await page.locator('[data-side-row="new"]').click();
     await pause(page, 700);
-    // New chat's icon where a document has its own, its name, then its close mark back to the chat.
+    // New chat's icon where a document has its own and its name; as the chat, it never closes.
     const head = await box(page, '[data-tab-head]');
     same('New chat at the head', await page.locator('[data-tab-head]').getAttribute('data-tab-id'), 'new');
     const icon = await box(page, '[data-tab-head] svg.lucide-message-square-plus');
     same('its icon where a document has its own', Math.round(icon.x - head.x), 8);
     same('its name', (await page.locator('[data-tab-head] [data-tab-name]').innerText()).trim(), 'New chat');
-    same('its close mark', await page.locator('[data-tab-head] [data-tab-close]').count(), 1);
+    same('no close mark', await page.locator('[data-tab-head] [data-tab-close]').count(), 0);
     await page.locator('[data-tab-head]').screenshot({
       path: out('tabs-heads-new.png'),
       animations: 'disabled',
@@ -1057,13 +1088,13 @@ export const scenes = {
     await press(page, 'Enter');
     await pause(page, 700);
     same('a file at its line', (await activeTab(page)).split('|')[1], 'crates/runtime/src/session.rs');
-    // An HTML file is a page.
+    // An HTML file opens as its source, as every file does; its header opens the page.
     await press(page, 'Control+KeyP');
     await page.keyboard.type('report');
     await pause(page, 600);
     await press(page, 'Enter');
     await pause(page, 700);
-    same('an HTML file', (await activeTab(page)).split(':')[0], 'browser');
+    same('an HTML file', (await activeTab(page)).split(':')[0], 'file');
   }),
   // Git on the first press, with nothing of it read, and again after Git could not read it.
   'git-first-press': checked('git-first-press', 'ref,open:done,git-unreadable', async (page) => {

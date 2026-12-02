@@ -1,7 +1,7 @@
 <script lang="ts">
   // A commit of Blame: its subject, who and when, its hash, and the way to
   // it in the Git tab. It hangs at the line's "who" cell, 320 wide.
-  import { Button, Popover } from '$lib/components/ui';
+  import { Button, CutText, Popover } from '$lib/components/ui';
   import { fullTime } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
   import { git } from '$lib/git';
@@ -44,7 +44,7 @@
       <p class="font-semibold wrap-anywhere">{visibleText(commit.summary)}</p>
       <div class="flex min-w-0 items-center gap-2">
         <AuthorMark name={commit.author.name} email={commit.author.email} bare />
-        <span class="min-w-0 truncate">{visibleText(commit.author.name || commit.author.email)}</span>
+        <CutText text={visibleText(commit.author.name || commit.author.email)} tip />
       </div>
       <span class="text-muted">{fullTime(commit.time)}</span>
       <span class="mono text-label text-muted">{commit.id.slice(0, 7)}</span>

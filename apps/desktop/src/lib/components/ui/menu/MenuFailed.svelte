@@ -4,6 +4,7 @@
   // row that reads again is described by it, so the keys hear why.
   import { DropdownMenu } from 'bits-ui';
   import { i18n } from '$lib/i18n/index.svelte';
+  import CutText from '../CutText.svelte';
   import type { MenuFailedProps } from '../types';
   import MenuRowFrame from './MenuRowFrame.svelte';
   import { menuOf } from './state';
@@ -28,7 +29,7 @@
 <DropdownMenu.Item closeOnSelect={false} onSelect={onretry}>
   {#snippet child({ props })}
     <MenuRowFrame props={{ ...props, 'aria-describedby': `${id}-why` }}>
-      <span class="truncate">{t('ui.tryAgain')}</span>
+      <CutText text={t('ui.tryAgain')} />
     </MenuRowFrame>
   {/snippet}
 </DropdownMenu.Item>

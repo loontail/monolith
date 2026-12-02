@@ -8,13 +8,16 @@
   // ground (`--row-ground`, set by the row; else the surface). Lanes wider than the column move with
   // the column's scroll (`--graph-x`, and `shift` for the node); at an edge they go on past, the lines
   // fade out under it and a node cut out of the column, or under the edge, stands pinned there with a
-  // short line of its lane's colour on the side it is, moving with its lane until it gets there.
+  // short line of its lane's colour on the side it is, moving with its lane until it gets there. A
+  // commit with names has a thin line of its colour from the column's left edge to its node, under
+  // the lanes: the names' cell draws it on from their pill (GraphRefs).
   import { IdentityPicture, Tip } from '$lib/components/ui';
   import { Archive } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { gitProfiles } from '$lib/git-profiles';
   import type { Piece } from '$lib/git/graph/layout';
   import {
+    LINK_Y,
     laneColor,
     lanesWidth,
     nodeAt,
@@ -23,7 +26,7 @@
     rowStrokes,
     type GraphNode,
   } from '$lib/git/graph/paths';
-  import { identityColor, ringColor } from '$lib/identity';
+  import { identityColor } from '$lib/identity';
   import LaneEdges from './LaneEdges.svelte';
 
   /** An author's mark with its 2 px ring of its line's colour, px. */
@@ -57,6 +60,8 @@
     shift?: number;
     /** The column's width, px; without it the lanes are never cut. */
     room?: number;
+    /** Names stand at the commit: a line comes to its node from the names' column, under the lanes. */
+    named?: boolean;
   }
 
   let {
@@ -70,6 +75,7 @@
     selected = false,
     shift = 0,
     room = Infinity,
+    named = false,
   }: Props = $props();
 
   void gitProfiles.ensure();
@@ -92,7 +98,7 @@
     const profile = gitProfiles.ofEmail(node.email);
     return {
       picture: profile?.authorEmail ?? (node.email || node.name),
-      color: profile ? identityColor(profile.color) : ringColor(node.email || node.name),
+      color: profile ? identityColor(profile.color) : null,
       who: [node.name, node.email].filter(Boolean).map(visibleText).join(', '),
       face: node.face && node.face !== broken ? node.face : null,
     };
@@ -109,6 +115,10 @@
       aria-hidden="true"
       data-git-lanes
     >
+      {#if named}
+        <!-- On the pixel row the names' part of it is on (GraphRefs), to the node where it stands. -->
+        <path class="link" d="M0 {LINK_Y}H{x + shift}" style:stroke={color} data-git-ref-link />
+      {/if}
       {#each strokes as stroke, i (i)}
         <path
           d={stroke.d}
@@ -197,6 +207,10 @@
   .node {
     position: absolute;
     top: 0;
+  }
+  /* The line from the names: thinner than a lane's, so it is not taken for one. */
+  path.link {
+    stroke-width: 1px;
   }
   .merge,
   .work {

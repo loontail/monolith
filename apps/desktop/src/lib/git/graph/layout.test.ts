@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { brokenLines, looseEnds } from './continuity';
-import { createLayout, type CellRow, type CommitLike, type Piece } from './layout';
+import { createLayout, HUES, type CellRow, type CommitLike, type Piece } from './layout';
 import {
   drawOrder,
   EDGE,
@@ -490,17 +490,17 @@ describe('the colour of a line', () => {
     ]);
 
   it("is another than the merge's for the line to what it took in", () => {
-    // The second parent goes to lane 6, which has lane 0's colour where lanes have theirs.
-    const rows = fan(5, { id: 'm', parents: ['p', 'q'] });
+    // The second parent goes to lane HUES, which has lane 0's colour where lanes have theirs.
+    const rows = fan(HUES - 1, { id: 'm', parents: ['p', 'q'] });
     const merge = rows.at(-1);
-    const line = merge?.pieces.find((p) => p.kind === 'out' && p.to === 6);
+    const line = merge?.pieces.find((p) => p.kind === 'out' && p.to === HUES);
     expect(merge?.hue).toBe(0);
     expect(line?.hue).not.toBe(0);
-    expect(line?.hue).not.toBe(rows[4]?.hue);
+    expect(line?.hue).not.toBe(rows[HUES - 2]?.hue);
     // Joined to a line of the merge's colour on its way to the same parent, that line goes on in another.
-    const joined = fan(6, { id: 'm', parents: ['p', 'u6'] });
-    const into = joined.at(-1)?.pieces.find((p) => p.kind === 'out' && p.to === 6);
-    expect(joined[5]?.hue).toBe(0);
+    const joined = fan(HUES, { id: 'm', parents: ['p', `u${HUES}`] });
+    const into = joined.at(-1)?.pieces.find((p) => p.kind === 'out' && p.to === HUES);
+    expect(joined[HUES - 1]?.hue).toBe(0);
     expect(into?.hue).not.toBe(0);
   });
 

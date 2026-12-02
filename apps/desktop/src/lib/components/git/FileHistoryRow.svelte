@@ -4,7 +4,7 @@
   // columns are as wide as the table's head says (`--col-<id>`); a node its lanes' column cuts out
   // stands pinned at the column's edge.
   import type { HTMLAttributes } from 'svelte/elements';
-  import { fullText, Tip } from '$lib/components/ui';
+  import { CutText, Tip } from '$lib/components/ui';
   import { fullTime, shortAge } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
   import type { HistoryRow } from '$lib/git/api';
@@ -82,16 +82,12 @@
       room={graphWidth}
     />
   </span>
-  <span class="min-w-0 flex-1 truncate px-2" use:fullText data-git-subject>
-    {visibleText(row.subject)}
-  </span>
+  <CutText text={visibleText(row.subject)} tip class="flex-1 px-2" data-git-subject />
   <!-- Left out (0 px) where the table is too narrow. -->
   <span class="shrink-0 overflow-hidden" style:width="var(--col-when)">
     <Tip text={fullTime(row.at)}>
       {#snippet children({ props })}
-        <span {...props} class="block truncate px-2 whitespace-nowrap text-faint tabular-nums">
-          {shortAge(row.at, minute.now)}
-        </span>
+        <CutText {...props} text={shortAge(row.at, minute.now)} class="px-2 text-faint tabular-nums" />
       {/snippet}
     </Tip>
   </span>

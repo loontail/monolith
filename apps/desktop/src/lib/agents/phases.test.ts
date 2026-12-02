@@ -220,7 +220,7 @@ describe('a workflow’s phases', () => {
     expect(facts('running', { done: 2, failed: 1, running: 3, queued: 2 }, 790_000)).toBe(
       '3 of 8 agents done · !1 failed · 790k tokens',
     );
-    expect(facts('done', { done: 14 }, 2_310_000)).toBe('14 agents · 2.31M tokens');
+    expect(facts('done', { done: 14 }, 2_310_000)).toBe('14 agents · 2.3m tokens');
     expect(facts('done', { done: 1 })).toBe('1 agent');
     expect(facts('done', {})).toBe('');
     expect(facts('stopped', { done: 1, stopped: 2 })).toBe('1 of 3 agents done');

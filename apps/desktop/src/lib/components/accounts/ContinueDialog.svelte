@@ -9,7 +9,7 @@
   // a pending move's source, which the core takes back first (the preview names it). Its card says
   // "Now" while that is the chat's account, else "From": the chip names the pending move's account.
   import { PROGRAM } from '$lib/accounts/names';
-  import { Button, Dialog, fullText, IconBadge, Skeleton } from '$lib/components/ui';
+  import { Button, CutText, Dialog, IconBadge, LoadingState } from '$lib/components/ui';
   import { ArrowRight, Info, RefreshCw, TriangleAlert } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ContinueWarning, ProfileView } from '$lib/runtime/types';
@@ -204,10 +204,8 @@
       {which === 'to' ? t('continue.to') : fromNow ? t('continue.now') : t('continue.from')}
     </span>
     <span class="mt-1 mb-1.5 flex"><AccountMark account={view} size={34} /></span>
-    <span class="max-w-full truncate font-semibold" use:fullText data-continue-name>
-      {view.profile.label}
-    </span>
-    {#if about}<span class="max-w-full truncate text-label text-muted" use:fullText>{about}</span>{/if}
+    <CutText text={view.profile.label} tip class="max-w-full font-semibold" data-continue-name />
+    {#if about}<CutText text={about} tip class="max-w-full text-label text-muted" />{/if}
   </div>
 {/snippet}
 
@@ -228,7 +226,7 @@
     </div>
   {/if}
   {#if !ready}
-    <Skeleton lines={2} label={t('continue.title', { account: to?.profile.label ?? '' })} />
+    <LoadingState />
   {:else}
     {#if lines.length > 0}
       <ul class="m-0 grid list-none gap-2.5 p-0" data-continue-lines>
@@ -285,9 +283,9 @@
         class="max-w-[320px]"
         data-continue-yes
       >
-        <span class="min-w-0 truncate">
-          {working ? t('continue.working') : t('continue.title', { account: to?.profile.label ?? '' })}
-        </span>
+        <CutText
+          text={working ? t('continue.working') : t('continue.title', { account: to?.profile.label ?? '' })}
+        />
       </Button>
     {/if}
   {/snippet}

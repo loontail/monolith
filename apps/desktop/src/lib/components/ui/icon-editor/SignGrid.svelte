@@ -6,6 +6,7 @@
   import { tick } from 'svelte';
   import { emojiUrl } from '$lib/emoji';
   import { cn } from '$lib/utils';
+  import CutText from '../CutText.svelte';
   import { GLYPH_ICONS } from '../glyphs';
   import Pressable from '../Pressable.svelte';
   import { tipProps } from '../tip';
@@ -142,7 +143,7 @@
           style:height="{row.height}px"
           data-sign-head={row.section.id}
         >
-          <span class="truncate">{row.section.label}</span>
+          <CutText text={row.section.label} />
           {#if row.section.note}<span class="shrink-0 text-caption">{row.section.note}</span>{/if}
         </div>
       {:else}

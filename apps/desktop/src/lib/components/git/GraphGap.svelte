@@ -2,6 +2,7 @@
   // A run of commits Find's Only matches hides, as one row of the graph: how many, and the lines
   // that pass them (fading out at an edge of their column they go on past). It is no commit and
   // cannot be selected; a click shows the run again, off Find's band (Show, under the pointer).
+  import { CutText } from '$lib/components/ui';
   import { ChevronsUpDown } from '$lib/components/ui/icons';
   import type { CellRow } from '$lib/git/graph/layout';
   import { laneColor, lanesWidth, pastEdges, ROW, rowStrokes } from '$lib/git/graph/paths';
@@ -40,7 +41,7 @@
   tabindex="-1"
   aria-selected="false"
   aria-label={t('git.graph.hiddenRun', { n: count.toLocaleString('en') })}
-  class="run flex h-8 min-w-0 cursor-pointer items-center text-label text-faint"
+  class="run flex h-8 min-w-0 cursor-pointer items-center text-label text-faint select-none"
   onclick={onshow}
   data-git-gap={count}
 >
@@ -62,8 +63,9 @@
   </span>
   <span class="flex min-w-0 flex-1 items-center gap-1.5 px-2" aria-hidden="true">
     <ChevronsUpDown size={12} class="shrink-0" />
-    <span class="truncate tabular-nums">{label}</span>
-    <span class="show text-muted">{t('git.graph.hiddenShowRun')}</span>
+    <!-- As wide as its words, so no tabular digits: the cut is measured without them. -->
+    <CutText text={label} />
+    <span class="show">{t('git.graph.hiddenShowRun')}</span>
   </span>
 </div>
 
@@ -76,10 +78,11 @@
     stroke-width: 2px;
     opacity: 0.6;
   }
+  /* A link under the pointer: the whole row is pressed. */
   .show {
     visibility: hidden;
+    color: var(--link);
     text-decoration: underline;
-    text-decoration-color: var(--line-strong);
     text-underline-offset: 3px;
   }
   .run:hover {
@@ -88,7 +91,6 @@
   }
   .run:hover .show {
     visibility: visible;
-    color: var(--fg);
   }
   @media (forced-colors: active) {
     path {

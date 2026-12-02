@@ -138,6 +138,20 @@ describe('a row', () => {
     expect(show(ItemRow, { title: 'One', mark: 'done', onclick: nothing })).not.toContain('spinner');
   });
 
+  it('keeps a file’s counts at its edge while its only buttons are out of sight', () => {
+    const edit = { label: 'Edit', icon: Plus, onclick: nothing };
+    const plain = show(FileRow, { status: 'M', name: 'a.rs', added: 1, onclick: nothing });
+    const hidden = show(FileRow, { status: 'M', name: 'a.rs', added: 1, extra: edit, onclick: nothing });
+    const shown = show(FileRow, { status: 'M', name: 'a.rs', added: 1, action: edit, onclick: nothing });
+    expect(classes(plain, '<button')).toContain('pr-3.5');
+    // At rest as the plain row; the room before its button comes with the button.
+    expect(classes(hidden, '<button')).toContain('pr-3.5');
+    expect(classes(hidden, '<button')).toContain('group-hover/row:pr-1');
+    expect(classes(hidden)).not.toContain('pr-1');
+    expect(classes(shown, '<button')).toContain('pr-1');
+    expect(classes(shown)).toContain('pr-1');
+  });
+
   it('shows names as text, whatever they are', () => {
     const hostile = '<img src=x onerror=alert(1)>';
     for (const html of [
@@ -492,6 +506,11 @@ describe('a bar', () => {
       expect.arrayContaining(['h-[46px]', 'border-t', 'border-b']),
     );
     expect(classes(show(Bar, { inset: 'chat', title: 'One', top: false }))).not.toContain('border-t');
+  });
+
+  it('cuts its title and its folder with their ellipses against their words', () => {
+    const html = show(Bar, { inset: 'file', title: 'session.rs', subtitle: 'crates/runtime/src' });
+    expect(html.match(/data-cut-text/gu)).toHaveLength(2);
   });
 });
 

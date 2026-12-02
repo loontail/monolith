@@ -1,13 +1,14 @@
 // How a tool call reads: one table of verbs for the transcript's steps, a turn's line of work and
 // the Agents panel, what each call acted on ("Read lib.rs", "Ran cargo test", "Looked for
-// **/*.rs") and what its result says in a word ("in 3 files"). Everything is text.
+// **/*.rs", "Planned Fix the resize", "Completed #2", "Loaded tools TaskCreate, TaskUpdate") and
+// what its result says in a word ("in 3 files", "2 of 4 done"). Everything is text.
 
 import { diffCounts, editDiffs, type DiffCounts, type EditDiff } from '$lib/cards/diff';
 import { skillChip } from '$lib/extensions/chips';
 import type { MessageKey } from '$lib/i18n/index.svelte';
 import type { Value } from '$lib/ipc/client';
 import { safeHref } from '$lib/markdown';
-import type { Denial, ToolKind, ToolResult } from './events';
+import { todosOf, type Denial, type ToolKind, type ToolResult } from './events';
 
 type Obj = Record<string, Value>;
 const obj = (v: Value | undefined): Obj | null =>
@@ -37,8 +38,13 @@ export interface ToolView {
   target: string;
   /** The full target for the tooltip (an absolute path, a multi-line command). */
   title: string;
-  /** What its result says ("in 12 files"). */
-  note: { key: MessageKey; count?: number; name?: string } | null;
+  /** What its result says ("in 12 files", "2 of 4 done"). */
+  note: { key: MessageKey; count?: number; name?: string; done?: number } | null;
+  /**
+   * The id of the chat's task it is about (TaskUpdate, TaskGet): its target is "#2" until the chat
+   * names that task by its subject.
+   */
+  task?: string;
 }
 
 const firstLine = (text: string, max = 200): string => {
@@ -101,7 +107,17 @@ export type Verb =
   | 'agents'
   | 'notify'
   | 'findings'
-  | 'taskStop';
+  | 'taskStop'
+  | 'loadTool'
+  | 'loadTools'
+  | 'findTools'
+  | 'taskDone'
+  | 'taskStart'
+  | 'taskReopen'
+  | 'taskDelete'
+  | 'taskUpdate'
+  | 'taskGet'
+  | 'taskList';
 
 export function verbKey(verb: Verb, running: boolean): MessageKey {
   return `tool.${verb}.${running ? 'running' : 'done'}`;
@@ -281,6 +297,20 @@ export function toolView(tool: ToolLike, cwd: string | null): ToolView {
           str(f.pattern) ?? '',
           files === null ? null : counted('found', files),
         );
+      // Not a search of files: the CLI loads the tools it names, or those its words find. Done, its
+      // result names what it loaded; until then (and in a chat kept before it did) a selection
+      // names them itself, a search by words says its words.
+      if (tool.name === 'ToolSearch') {
+        const query = str(f.query) ?? '';
+        const names = query.startsWith('select:') ? query.slice('select:'.length).split(',') : null;
+        const matches = Array.isArray(structured?.matches)
+          ? structured.matches.flatMap((m) => str(m) ?? [])
+          : null;
+        const loaded = matches ?? (names ?? []).map((n) => n.trim()).filter(Boolean);
+        if (loaded.length === 0)
+          return view('findTools', query, query, matches ? { key: 'tool.note.noTools' } : null);
+        return view(loaded.length === 1 ? 'loadTool' : 'loadTools', loaded.join(', '));
+      }
       const pattern = str(f.pattern) ?? str(f.query) ?? path ?? tool.name;
       return view('grep', pattern, pattern, files === null ? null : counted('inFiles', files));
     }
@@ -356,12 +386,91 @@ export function toolView(tool: ToolLike, cwd: string | null): ToolView {
       return view('findings', '', '', count === null ? null : counted('findings', count));
     }
     case 'checklist':
-    case 'todo':
-      return view('plan', '');
+      return taskView(tool, f, structured, view, counted);
+    case 'todo': {
+      // What was planned, item by item, and how far it is.
+      const todos = todosOf(f.todos);
+      const items = todos.map((todo) => todo.content);
+      const done = todos.filter((todo) => todo.status === 'completed').length;
+      return view(
+        'plan',
+        items.join(', '),
+        items.join('\n'),
+        todos.length > 0 ? { key: 'work.planDone', count: todos.length, done } : null,
+      );
+    }
     case 'mcp':
       return view('use', mcpToolName(tool.name), tool.name);
     default:
       return view('use', tool.name);
+  }
+}
+
+/** The id of the task a TaskUpdate or a TaskGet is about, under any of the names the CLI repairs. */
+export function taskIdOf(input: Value): string | null {
+  const f = obj(input);
+  return str(f?.taskId) ?? str(f?.task_id) ?? str(f?.id);
+}
+
+/**
+ * The task a finished call names with its subject: a TaskCreate's (its id from its result, or its
+ * text "Task #4 created"), a TaskUpdate's that renamed it; null for any other.
+ */
+export function namedTask(
+  tool: Pick<ToolLike, 'name' | 'input' | 'result'>,
+): { id: string; subject: string } | null {
+  const f = obj(tool.input);
+  if (tool.name === 'TaskUpdate') {
+    const id = taskIdOf(tool.input);
+    const subject = str(f?.subject);
+    return id && subject ? { id, subject } : null;
+  }
+  if (tool.name !== 'TaskCreate' || !tool.result) return null;
+  const made = obj(obj(tool.result.structured as Value | undefined)?.task);
+  const id = str(made?.id) ?? /Task #(\S+) created/u.exec(tool.result.text)?.[1] ?? null;
+  const subject = str(f?.subject) ?? str(made?.subject);
+  return id && subject ? { id, subject } : null;
+}
+
+/** What a call of Claude's task tools did, and to which task. */
+function taskView(
+  tool: ToolLike,
+  f: Obj,
+  structured: Obj | null,
+  view: (verb: Verb, target: string, title?: string, note?: ToolView['note']) => ToolView,
+  counted: (key: 'items', count: number) => NonNullable<ToolView['note']>,
+): ToolView {
+  switch (tool.name) {
+    case 'TaskCreate':
+      return view('plan', str(f.subject) ?? str(obj(structured?.task)?.subject) ?? '');
+    case 'TaskUpdate': {
+      const id = taskIdOf(tool.input);
+      const status = str(f.status) ?? str(obj(structured?.statusChange)?.to);
+      const verb: Verb =
+        status === 'completed'
+          ? 'taskDone'
+          : status === 'in_progress'
+            ? 'taskStart'
+            : status === 'pending'
+              ? 'taskReopen'
+              : status === 'deleted'
+                ? 'taskDelete'
+                : 'taskUpdate';
+      const renamed = str(f.subject);
+      const named = view(verb, renamed ?? (id ? `#${id}` : ''));
+      return id && !renamed ? { ...named, task: id } : named;
+    }
+    case 'TaskGet': {
+      const id = taskIdOf(tool.input);
+      const named = view('taskGet', id ? `#${id}` : '');
+      return id ? { ...named, task: id } : named;
+    }
+    case 'TaskList': {
+      const total = num(structured?.total);
+      return view('taskList', '', '', total === null ? null : counted('items', total));
+    }
+    default:
+      return view('plan', '');
   }
 }
 

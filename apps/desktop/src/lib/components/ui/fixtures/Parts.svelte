@@ -30,11 +30,13 @@
       | 'code';
     log: (what: string) => void;
     rows?: readonly DiffLine[];
+    /** The file of the diff's rows. */
+    path?: string;
     cap?: number;
     shown?: boolean;
   };
 
-  let { part, log, rows = [], cap, shown = true }: Props = $props();
+  let { part, log, rows = [], path, cap, shown = true }: Props = $props();
 
   let tab = $state<'loaded' | 'usage' | 'log'>('loaded');
   let width = $state(300);
@@ -118,7 +120,7 @@
     </NoticeCard>
   {/if}
 {:else if part === 'diff'}
-  <DiffRows {rows} label="session.rs" {cap} style="color: red" onunfold={(i) => log(`unfold ${i}`)} />
+  <DiffRows {rows} {path} label="session.rs" {cap} style="color: red" onunfold={(i) => log(`unfold ${i}`)} />
 {:else if part === 'error'}
   <ErrorState
     title="Broken"

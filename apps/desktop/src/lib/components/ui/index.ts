@@ -65,13 +65,14 @@ export { default as TabClose } from './TabClose.svelte';
 export { default as Tag } from './Tag.svelte';
 
 export { default as CodeText } from './CodeText.svelte';
+export { default as CutParts } from './CutParts.svelte';
+export { default as CutText } from './CutText.svelte';
 export { default as Divider } from './Divider.svelte';
 export { default as Keys } from './Keys.svelte';
 export { default as KeysText } from './KeysText.svelte';
 export { default as MonoText } from './MonoText.svelte';
 export { default as PieMeter } from './PieMeter.svelte';
 export { default as ProgressBar } from './ProgressBar.svelte';
-export { default as Skeleton } from './Skeleton.svelte';
 
 export * as ContextMenu from './menu/context-menu';
 export * as Menu from './menu/menu';
@@ -131,3 +132,4 @@ export { focusInstead } from './focus';
 export { fullText } from './text';
 export { inlinePlace } from './inline';
 export type * from './types';
+export type { CutPart } from './cutParts';

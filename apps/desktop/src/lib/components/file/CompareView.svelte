@@ -3,12 +3,11 @@
   // edit, side by side with `@codemirror/merge`. The arrows take a piece from the disk. Back and Keep
   // mine put the right side into the text as one undoable edit; nothing is written before Keep mine.
   // The edge between the sides moves; the window keeps the disk's share.
-  import { syntaxHighlighting } from '@codemirror/language';
   import { MergeView } from '@codemirror/merge';
   import { Compartment, EditorState } from '@codemirror/state';
   import { EditorView, lineNumbers } from '@codemirror/view';
   import { onMount } from 'svelte';
-  import { ResizeHandle } from '$lib/components/ui';
+  import { CutText, ResizeHandle } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
   import { PANES } from '$lib/stores/layout.svelte';
@@ -16,7 +15,7 @@
   import type { Buffer } from '$lib/workspace/editor/buffer';
   import { gap } from '$lib/workspace/editor/gutters';
   import { pageNonce } from '$lib/workspace/editor/setup';
-  import { appHighlight, compareTheme, darkExtension, textTheme } from '$lib/workspace/editor/theme';
+  import { codeColours, compareTheme, darkExtension, textTheme } from '$lib/workspace/editor/theme';
   import type { FileDoc } from '$lib/workspace/store.svelte';
 
   let { buffer, doc }: { buffer: Buffer; doc: FileDoc } = $props();
@@ -40,7 +39,7 @@
     const nonce = pageNonce();
     const dark = new Compartment();
     // The editor's text style: its language and colours where it has them (not in the plain band).
-    const colours = buffer.band === 'full' ? syntaxHighlighting(appHighlight) : [];
+    const colours = buffer.band === 'full' ? codeColours : [];
     const common = [
       lineNumbers(),
       gap(),
@@ -94,12 +93,13 @@
   bind:clientWidth={across}
   data-compare-view
 >
+  <!-- Its words start 16 px in, as the file's name does in the header over it. -->
   <div
     class="grid border-b border-line text-label text-muted"
     style:grid-template-columns="calc({share / 10}% - 0.8em) minmax(0, 1fr)"
   >
-    <span class="truncate px-[18px] py-1.5">{t('file.compare.disk')}</span>
-    <span class="truncate border-l border-line px-[18px] py-1.5">{t('file.compare.mine')}</span>
+    <CutText text={t('file.compare.disk')} class="px-4 py-1.5" />
+    <CutText text={t('file.compare.mine')} class="border-l border-line px-4 py-1.5" />
   </div>
   <div bind:this={host} class="min-h-0 overflow-auto [&_.cm-mergeView]:h-full"></div>
   {#if across > 0}

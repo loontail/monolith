@@ -6,7 +6,7 @@
   // encoding and the line breaks. What the choices set holds for this tab; the switches are the app's
   // settings Wrap lines and Show spaces (Settings, Editor): every open text follows them at once.
   import { tick } from 'svelte';
-  import { Menu, PickList, Popover, Pressable, StateMark, Tip } from '$lib/components/ui';
+  import { CutText, Menu, PickList, Popover, Pressable, StateMark, Tip } from '$lib/components/ui';
   import { Check, Pilcrow, TextWrap } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabRef } from '$lib/layout/strip';
@@ -232,16 +232,17 @@
   </PickList.Root>
 {/snippet}
 
+<!-- Its first words and its last mark stand 16 px from the edges, as the header's name does over it. -->
 <div
   bind:this={line}
   bind:clientWidth={width}
-  class="flex h-[27px] shrink-0 items-center gap-0.5 border-t border-line pr-2 pl-3 text-caption whitespace-nowrap text-muted"
+  class="flex h-[27px] shrink-0 items-center gap-0.5 border-t border-line pr-[11px] pl-2.5 text-caption whitespace-nowrap text-muted"
   role="group"
   aria-label={t('file.status.label')}
   data-file-status
 >
   {#if unsaved}
-    <span class="min-w-0 truncate px-1.5" data-status="position">{positionText(doc.cursor)}</span>
+    <CutText text={positionText(doc.cursor)} class="px-1.5" data-status="position" />
   {:else}
     <Tip text={t('file.status.goTo')} keys={keymap.caps('goToLine')} side="top">
       {#snippet children({ props })}
@@ -253,7 +254,7 @@
           onclick={() => runAction('goToLine')}
           data-status="position"
         >
-          <span class="truncate">{positionText(doc.cursor)}</span>
+          <CutText text={positionText(doc.cursor)} />
         </Pressable>
       {/snippet}
     </Tip>
@@ -393,7 +394,7 @@
               aria-label={fact(t('file.status.language'), languageText(doc, standIn))}
               data-status="language"
             >
-              <span class="truncate">{languageText(doc, standIn)}</span>
+              <CutText text={languageText(doc, standIn)} />
             </Pressable>
           {/snippet}
         </Tip>
@@ -433,7 +434,7 @@
                 data-server={now.mark}
               >
                 <StateMark state={now.mark} size="badge" label="" />
-                {#if named}<span class="truncate">{serverName}</span>{/if}
+                {#if named}<CutText text={serverName} />{/if}
               </Pressable>
             {/snippet}
           </Tip>
@@ -448,7 +449,7 @@
         data-file-status-list="server"
       >
         <Popover.Head title={serverName}>
-          {#snippet right()}<span class="truncate px-2 text-label text-muted">{now.state}</span>{/snippet}
+          {#snippet right()}<CutText text={now.state} class="px-2 text-label text-muted" />{/snippet}
         </Popover.Head>
         <!-- Their clicks must be the user's own: rows, not a menu's. -->
         <div class="grid" role="group" aria-label={t('file.status.server')}>

@@ -26,8 +26,10 @@
 
 <script lang="ts">
   // A thing in a card: a mark or an icon, its name over a second line, and at the right a value, a
-  // status or a chevron.
+  // status or a chevron. A line of words that does not fit is cut with its ellipsis against them
+  // (CutText), whole in its tooltip while it is, unless the row has a tooltip of its own (`why`).
   import { cn } from '$lib/utils';
+  import CutText from './CutText.svelte';
   import { ChevronDown, ChevronRight, FileTypeIcon } from './icons';
   import RadioItem from './RadioItem.svelte';
   import RadioMark from './RadioMark.svelte';
@@ -69,6 +71,8 @@
   let Chevron = $derived(chevron === 'down' ? ChevronDown : ChevronRight);
   /** Where the second line is cut: at its end, or at the end of its second line. */
   let cut = $derived(detailLines === 2 ? 'line-clamp-2' : 'truncate');
+  /** Its cut words name themselves in a tooltip, unless the row's own says why it is off. */
+  let tip = $derived(!rest.why);
   /** A running row turns where its mark or its icon is, else at the right. */
   let turns = $derived(busy && !leading && (mark !== undefined || Icon !== undefined));
 </script>
@@ -100,14 +104,24 @@
     <span class={s.icon()}><Icon size={iconSize} /></span>
   {/if}
   <span class={s.text()}>
-    <span class={cn('truncate', mono && 'mono')} use:fullText>
-      {#if typeof title === 'string'}{title}{:else}{@render title()}{/if}{#if source}<span
-          class="ml-[7px] font-sans text-label text-muted"
-        >
-          {source}
-        </span>{/if}
-    </span>
-    {#if typeof detail === 'string'}
+    {#if typeof title !== 'string'}
+      <span class={cn('truncate', mono && 'mono')} use:fullText>
+        {@render title()}{#if source}<span class="ml-[7px] font-sans text-label text-muted">
+            {source}
+          </span>{/if}
+      </span>
+    {:else if source}
+      <!-- Where it comes from gives way before its name. -->
+      <span class="flex min-w-0 items-baseline gap-[7px]">
+        <CutText text={title} {tip} class={mono ? 'mono' : undefined} />
+        <CutText text={source} {tip} class="shrink-[999] font-sans text-label text-muted" />
+      </span>
+    {:else}
+      <CutText text={title} {tip} class={mono ? 'mono' : undefined} />
+    {/if}
+    {#if typeof detail === 'string' && detailLines === 1}
+      <CutText text={detail} {tip} class={cn('text-row leading-[1.45]', toneText[detailTone])} />
+    {:else if typeof detail === 'string'}
       <span class={cn(cut, 'text-row leading-[1.45]', toneText[detailTone])} use:fullText>{detail}</span>
     {:else if detail}
       <span class={cn(cut, 'text-row leading-[1.45]', toneText[detailTone])} use:fullText>
@@ -123,16 +137,16 @@
           {valueNote}
         </span>
       </span>
-    {:else}
+    {:else if valueNote}
       <span class={s.value()} use:fullText data-value>
-        {value}{#if valueNote}<span class="text-faint" data-value-note>{` · ${valueNote}`}</span>{/if}
+        {value}<span class="text-faint" data-value-note>{` · ${valueNote}`}</span>
       </span>
+    {:else}
+      <CutText text={value} {tip} class={s.value()} data-value />
     {/if}
   {/if}
   {#if status}
-    <span class={cn('max-w-[50%] shrink-0 truncate text-label', toneText[status.tone])} use:fullText>
-      {status.text}
-    </span>
+    <CutText text={status.text} {tip} class={cn('max-w-[50%] shrink-0 text-label', toneText[status.tone])} />
   {/if}
   {@render trailing?.()}
   {#if busy && !turns}<Spinner />{/if}

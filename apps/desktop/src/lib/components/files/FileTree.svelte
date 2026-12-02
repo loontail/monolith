@@ -27,10 +27,10 @@
     CardList,
     ConfirmDialog,
     ContextMenu,
+    CutText,
     EmptyState,
     ErrorState,
-    fullText,
-    Spinner,
+    LoadingState,
     Tip,
     TreeRow,
     type TreeRowProps,
@@ -93,8 +93,6 @@
   const ROW = 28;
   /** Rows drawn above and below the window. */
   const MORE = 8;
-  /** "Reading the folder" waits this long. */
-  const SLOW_MS = 150;
   /** Letters typed within this long are one name. */
   const TYPED_MS = 700;
 
@@ -124,33 +122,20 @@
     return out;
   });
 
-  // The first read says so only when it is slow.
-  let slow = $state(false);
-  $effect(() => {
-    if (top?.status !== 'loading') return;
-    slow = false;
-    const timer = setTimeout(() => (slow = true), SLOW_MS);
-    return () => clearTimeout(timer);
-  });
-
   // ---- The first showing ----
   // Until the first listing is in (the top and the open folders that show) and the folders of the
   // active file (or of one asked for) are open, the rows wait unseen in their place; then they come
   // scrolled once: where they were left, and to that file where it is out of that view. A slow
-  // folder holds them no longer than `SETTLE_MS`, and says it is read meanwhile.
+  // folder holds them no longer than `SETTLE_MS`, and a spinner says it is read meanwhile.
 
   /** The rows wait for their first listing at most this long, ms. */
   const SETTLE_MS = 600;
   let settled = $state(false);
-  /** `SLOW_MS` and `SETTLE_MS` since the tree came. */
-  let waiting = $state({ slow: false, late: false });
+  /** `SETTLE_MS` since the tree came. */
+  let late = $state(false);
   $effect(() => {
-    const slowly = setTimeout(() => (waiting = { ...waiting, slow: true }), SLOW_MS);
-    const late = setTimeout(() => (waiting = { ...waiting, late: true }), SETTLE_MS);
-    return () => {
-      clearTimeout(slowly);
-      clearTimeout(late);
-    };
+    const timer = setTimeout(() => (late = true), SETTLE_MS);
+    return () => clearTimeout(timer);
   });
   /** Folders opening for the active file or an ask, which the first showing waits for. */
   let opening = $state(0);
@@ -163,7 +148,7 @@
   );
   let settling = false;
   $effect(() => {
-    if (settled || settling || !(waiting.late || (listed && opening === 0))) return;
+    if (settled || settling || !(late || (listed && opening === 0))) return;
     settling = true;
     void tick().then(() => {
       const el = scroller;
@@ -1196,14 +1181,14 @@
       data-tree-note={row.note}
     >
       {#if row.note === 'loading'}
-        <span class="late grid w-3.5 shrink-0 place-items-center"><Spinner size={12} /></span>
+        <LoadingState scale="row" live={false} class="w-3.5 shrink-0" />
       {:else if row.note === 'failed'}
-        <span class="min-w-0 truncate">{t('files.folderFailed')}</span>
+        <CutText text={t('files.folderFailed')} />
         <Button size="sm" variant="ghost" onclick={() => void tree.list(row.folder)}>
           {t('ui.tryAgain')}
         </Button>
       {:else}
-        <span class="min-w-0 truncate">{t('files.truncated')}</span>
+        <CutText text={t('files.truncated')} />
       {/if}
     </div>
   {:else if row.kind === 'edit'}
@@ -1287,9 +1272,7 @@
 {/snippet}
 
 {#snippet reading()}
-  <div class="flex h-7 items-center gap-[9px] pl-2 text-row text-muted" role="status" data-tree-reading>
-    <Spinner size={16} />{t('files.reading')}
-  </div>
+  <LoadingState data-tree-reading />
 {/snippet}
 
 <div
@@ -1305,7 +1288,7 @@
       actions={[{ label: t('ui.tryAgain'), onclick: () => void tree.list('') }]}
     />
   {:else if !top || (top.status === 'loading' && top.entries.length === 0)}
-    {#if slow}{@render reading()}{/if}
+    {@render reading()}
   {:else if top.status === 'ok' && top.entries.length === 0 && !editing}
     <EmptyState
       text={t('files.empty')}
@@ -1356,8 +1339,8 @@
       </ContextMenu.Trigger>
       <TreeMenu target={menuFor} {actions} />
     </ContextMenu.Root>
-    {#if !settled && waiting.slow}
-      <div class="absolute inset-x-0 top-0">{@render reading()}</div>
+    {#if !settled}
+      <div class="absolute inset-0 flex">{@render reading()}</div>
     {/if}
     {#if marked === ''}
       <div
@@ -1367,15 +1350,13 @@
       ></div>
     {/if}
     {#if drag?.active && archiveDrag.current?.source.kind !== 'files'}
-      <div
-        class="pointer-events-none absolute z-tip max-w-60 truncate rounded-sm border border-line-strong surface-card px-2 py-1 text-caption text-fg"
-        style:left="{drag.lx + 14}px"
-        style:top="{drag.ly + 10}px"
+      <CutText
+        text={dragLabel}
+        class="pointer-events-none absolute z-tip max-w-60 rounded-sm border border-line-strong surface-card px-2 py-1 text-caption text-fg"
+        style="left: {drag.lx + 14}px; top: {drag.ly + 10}px"
         aria-hidden="true"
         data-drag-label
-      >
-        {dragLabel}
-      </div>
+      />
     {/if}
   {/if}
   {#if question}
@@ -1397,7 +1378,7 @@
       {#each deleting.slice(0, DELETE_SHOWN) as path (path)}
         <div class="flex min-h-9 min-w-0 items-center gap-2.5 px-3 py-1.5 text-row">
           <FileTypeIcon name={nameOf(path)} folder={!!entryAt(path)?.isDir} />
-          <span class="min-w-0 flex-1 truncate" use:fullText>{visibleText(nameOf(path))}</span>
+          <CutText text={visibleText(nameOf(path))} tip class="flex-1" />
         </div>
       {/each}
       {#if deleting.length > DELETE_SHOWN}
@@ -1430,18 +1411,3 @@
   }}
   oncancel={() => (asking = null)}
 />
-
-<style>
-  /* A folder that is read at once shows no spinner: it comes only after a moment. */
-  .late {
-    animation: late-in 0s linear 150ms both;
-  }
-  @keyframes late-in {
-    from {
-      visibility: hidden;
-    }
-    to {
-      visibility: visible;
-    }
-  }
-</style>

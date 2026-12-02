@@ -2,7 +2,7 @@
   // Context, Session: the chat's account, model, effort and permissions, its folders, Claude Code's
   // version, when it started and where its settings came from; and its Claude Code session id, to
   // copy whole.
-  import { CardList, CopyButton, KeyValueRow } from '$lib/components/ui';
+  import { CardList, CopyButton, CutText, KeyValueRow } from '$lib/components/ui';
   import { cliSessionId } from '$lib/context/model';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
@@ -23,7 +23,7 @@
   {#if vendorId}
     <KeyValueRow name={t('ctx.session.id')} data-session-row="id">
       <CopyButton text={vendorId} label={t('ctx.session.copy')} data-copy-session>
-        <span class="mono truncate">{vendorId.slice(0, 8)}</span>
+        <CutText text={vendorId.slice(0, 8)} class="mono" />
       </CopyButton>
     </KeyValueRow>
   {/if}

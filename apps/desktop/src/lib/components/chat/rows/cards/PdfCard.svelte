@@ -25,7 +25,7 @@
 <div class="grid gap-2" data-pdf-card>
   <div class="flex min-w-0 items-center gap-2">
     <FileTypeIcon name={baseName(path)} />
-    <span class="min-w-0 truncate font-mono text-caption"><PathLink {path} text={baseName(path)} /></span>
+    <PathLink {path} text={baseName(path)} cut class="font-mono text-caption" />
     <span class="shrink-0 text-faint tabular-nums">
       {[facts.bytes !== null ? formatBytes(facts.bytes) : null, pages].filter(Boolean).join(', ')}
     </span>

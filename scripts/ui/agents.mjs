@@ -8,11 +8,13 @@
 
 import {
   chatBox,
+  checked,
   framesP95,
   mock,
   openWork,
   pause,
   ref,
+  same,
   typeInComposer,
 } from "./lib.mjs";
 import { WINDOW } from "./reference.mjs";
@@ -365,9 +367,11 @@ export const scenes = {
     if ((await page.locator(PANEL).count()) !== 1) fail("Esc closed the panel");
   }),
 
-  // An agent's Open on its step in the chat opens the panel on that agent's page.
+  // An agent's Open on its step in the chat (the running turn's work opened) opens the panel on
+  // that agent's page.
   "agents-started": mock("ref,open:working", async (page) => {
     await pause(page, 700);
+    await openWork(page);
     await page.locator("[data-step-agent]").last().click();
     await page.locator(`${PANEL} [data-agent-view]`).first().waitFor();
     await pause(page, 200);
@@ -414,6 +418,22 @@ export const scenes = {
   // The live line while things run: a foreground `cargo test` and "Run in background".
   "chat-live-line": mock("demo,act,act-turn,open:m1", (page) =>
     pause(page, 5600),
+  ),
+  // The same at the window's smallest: the command gives way with its ellipsis against its words,
+  // and what is cut off stays unseen under the shimmer.
+  "chat-live-line-narrow": checked(
+    "chat-live-line-narrow",
+    "demo,act,act-turn,open:m1,narrow",
+    async (page) => {
+      await pause(page, 5600);
+      const line = page.locator("[data-work-word]").last();
+      same("the live line", await line.getAttribute("data-cut"), "end");
+      same(
+        "what is cut off",
+        await line.locator(".hidden-part").evaluate((el) => getComputedStyle(el).visibility),
+        "hidden",
+      );
+    },
   ),
 
   // The Workflow card (name, planned phases, the usage caution, Ultracode on).

@@ -1,7 +1,7 @@
 // The tab strip: its tabs, the keys along it, closing, and its
 // menus. Moving a tab and the sizes are scenes (scripts/ui/shell.mjs).
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import { targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
 import { app, layout, ui } from '$lib/stores';
@@ -271,6 +271,137 @@ describe('too many tabs', () => {
     expect(await fades(600)).toEqual(['l']);
   });
 
+  it('keep the document on screen in view at one place, also when "+N" changes their room', async () => {
+    layout.activate(A);
+    await settle();
+    // The Git tab, then the long file on screen; "+2" is a little wider than "+1", so the room
+    // depends on how many are out of view (a window about 1000 px wide).
+    const list = $('[data-tab-docs]');
+    const chip = () => document.querySelector('[data-tab-overflow]')?.textContent?.trim() ?? '';
+    const room = () => (chip() === '+2' ? 220 : 222);
+    let scrolled = 0;
+    Object.defineProperties(list, {
+      offsetLeft: { get: () => 0, configurable: true },
+      clientWidth: { get: room, configurable: true },
+      scrollWidth: { get: () => 286, configurable: true },
+      // The browser keeps the scroll within what the room leaves.
+      scrollLeft: {
+        get: () => Math.min(scrolled, 286 - room()),
+        set: (value: number) => (scrolled = Math.max(0, Math.min(value, 286 - room()))),
+        configurable: true,
+      },
+    });
+    for (const [id, left, width] of [
+      [tabs()[1]?.dataset.tabId, 0, 84],
+      [A, 86, 200],
+    ] as const) {
+      const el = tab(id ?? '');
+      Object.defineProperty(el, 'offsetLeft', { get: () => left, configurable: true });
+      Object.defineProperty(el, 'offsetWidth', { get: () => width, configurable: true });
+    }
+    const errors: unknown[] = [];
+    const caught = (event: ErrorEvent) => errors.push(event.error);
+    window.addEventListener('error', caught);
+    try {
+      openFile('b/other.rs');
+      layout.activate(A);
+      await settle();
+      layout.close(targetId('file', target('b/other.rs')));
+      await settle();
+    } finally {
+      window.removeEventListener('error', caught);
+    }
+    expect(errors).toEqual([]);
+    expect(chip()).toBe('+1');
+    // Its end at the room's end: the whole tab shows, the Git tab beyond the left edge.
+    expect(list.scrollLeft).toBe(64);
+  });
+
+  it('stay where the wheel took them when another tab changes its width', async () => {
+    // Resizes come when the test says.
+    const watching: { told: ResizeObserverCallback; seen: Set<Element> }[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        readonly seen = new Set<Element>();
+        constructor(told: ResizeObserverCallback) {
+          watching.push({ told, seen: this.seen });
+        }
+        observe(el: Element) {
+          this.seen.add(el);
+        }
+        unobserve(el: Element) {
+          this.seen.delete(el);
+        }
+        disconnect() {
+          this.seen.clear();
+        }
+      },
+    );
+    try {
+      await cleanup();
+      layout.activate(A);
+      show(TabStrip, {});
+      await settle();
+      const list = $('[data-tab-docs]');
+      let scrolled = 0;
+      Object.defineProperties(list, {
+        offsetLeft: { get: () => 0, configurable: true },
+        clientWidth: { get: () => 300, configurable: true },
+        scrollWidth: { get: () => 900, configurable: true },
+        scrollLeft: { get: () => scrolled, set: (value: number) => (scrolled = value), configurable: true },
+      });
+      const git = tab('git:p1');
+      for (const [el, left] of [
+        [git, 0],
+        [tab(A), 86],
+      ] as const) {
+        Object.defineProperty(el, 'offsetLeft', { get: () => left, configurable: true });
+        Object.defineProperty(el, 'offsetWidth', { get: () => 84, configurable: true });
+      }
+      const resized = (target: Element) => {
+        const strip = watching.find((w) => w.seen.has(list));
+        strip?.told([{ target } as unknown as ResizeObserverEntry], {} as ResizeObserver);
+      };
+      // The wheel took the documents past the active one.
+      list.scrollLeft = 500;
+      resized(git);
+      expect(list.scrollLeft).toBe(500);
+      // The strip got narrower: the active tab comes back in view.
+      resized(list);
+      expect(list.scrollLeft).toBeLessThanOrEqual(86);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('are all listed in "+N", a file named whole, its folder giving way at its start', async () => {
+    openFile('crates/runtime/src/session.rs');
+    await settle();
+    const list = $('[data-tab-docs]');
+    Object.defineProperty(list, 'clientWidth', { value: 300, configurable: true });
+    Object.defineProperty(list, 'scrollWidth', { value: 900, configurable: true });
+    let scrolled = 0;
+    Object.defineProperty(list, 'scrollLeft', {
+      get: () => scrolled,
+      set: (value: number) => (scrolled = value),
+      configurable: true,
+    });
+    list.scrollLeft = 200;
+    list.dispatchEvent(new Event('scroll'));
+    await settle();
+    await click($('[data-tab-overflow]'));
+    await settle();
+    const row = all('[role="menuitemradio"]').find((el) => el.textContent?.includes('session.rs'));
+    const [name, folder] = [...(row?.querySelectorAll<HTMLElement>('[data-cut-text]') ?? [])];
+    expect([name?.textContent?.trim(), folder?.textContent?.trim()]).toEqual([
+      'session.rs',
+      'crates/runtime/src',
+    ]);
+    expect(folder?.className).toContain('[direction:rtl]');
+    await press('Escape');
+  });
+
   it('move with the wheel and with a sideways swipe', () => {
     const list = $('[data-tab-docs]');
     let scrolled = 0;
@@ -303,22 +434,27 @@ describe('the temporary tab', () => {
     expect(ids()).toEqual(['chat', 'git:p1', A]);
   });
 
-  it('is not New chat, which heads the project’s tabs; its close mark goes back to the chat', async () => {
+  it('is not New chat, which heads the project’s tabs as the chat does and never closes', async () => {
     layout.activate(A);
     layout.showNew();
     await settle();
     expect(ids()).toEqual(['new', 'git:p1', A]);
-    // The chat's icon with a plus, its name and the close mark's room, also behind a document.
+    // The chat's icon with a plus and its name, also behind a document; no close mark.
     expect(tab('new').dataset.measure).toBe('tab-head');
     expect([tab('new').getAttribute('aria-label'), tab('new').dataset.tip]).toEqual(['New chat', 'New chat']);
     expect(tab('new').querySelector('svg.lucide-message-square-plus')).not.toBeNull();
     expect(tab('new').querySelector('[data-tab-name]')?.textContent?.trim()).toBe('New chat');
     layout.activate(A);
     await settle();
-    expect(tab('new').classList).toContain('pr-[5px]');
-    expect(tab('new').querySelector('[data-tab-close]')?.classList).not.toContain('hidden');
-    await click(tab('new').querySelector('[data-tab-close]') as HTMLElement);
-    expect([ids(), active()]).toEqual([['chat', 'git:p1', A], A]);
+    expect(tab('new').querySelector('[data-tab-close]')).toBeNull();
+    expect(tab('new').classList).toContain('pr-[11px]');
+    expect(layout.closable('new')).toBe(false);
+    // Neither Delete nor the middle button closes it.
+    tab('new').focus();
+    await press('Delete');
+    tab('new').dispatchEvent(new MouseEvent('auxclick', { bubbles: true, button: 1 }));
+    await settle();
+    expect(ids()).toEqual(['new', 'git:p1', A]);
   });
 
   it('is the first one while no chat is open, without a close mark', async () => {

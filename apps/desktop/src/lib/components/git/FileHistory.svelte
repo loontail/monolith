@@ -33,7 +33,6 @@
   let { repoId, path, rev = null, onpick }: Props = $props();
   const t = i18n.t;
   const uid = $props.id();
-  const LATE_MS = 150;
   /** The graph's columns, without the names at the commits. */
   const COLUMNS = GRAPH_COLUMNS.filter((c) => c.id !== 'refs');
 
@@ -43,7 +42,6 @@
   let layout: Layout = createLayout(null);
   let more = $state(false);
   let reading = $state(false);
-  let late = $state(false);
   let error = $state.raw<GitError | null>(null);
   let turn = 0;
   let pane = $state<HTMLElement>();
@@ -55,9 +53,6 @@
   async function read(skip: number): Promise<void> {
     const mine = ++turn;
     reading = true;
-    const timer = setTimeout(() => {
-      if (mine === turn) late = true;
-    }, LATE_MS);
     try {
       const r = await gitApi.gitFileHistory(repoId, path, rev, skip);
       if (mine !== turn) return;
@@ -73,11 +68,7 @@
     } catch (e) {
       if (mine === turn) error = errorOf(e);
     } finally {
-      clearTimeout(timer);
-      if (mine === turn) {
-        reading = false;
-        late = false;
-      }
+      if (mine === turn) reading = false;
     }
   }
 
@@ -172,9 +163,7 @@
         />
       </div>
     {:else if rows.length === 0 && reading}
-      {#if late}<div class="px-[18px] py-2.5">
-          <LoadingState scale="row" text={t('git.history.reading')} />
-        </div>{/if}
+      <LoadingState scale="page" />
     {:else if rows.length === 0}
       <div class="px-[18px] py-2.5"><EmptyState scale="row" text={t('git.history.none')} /></div>
     {:else}

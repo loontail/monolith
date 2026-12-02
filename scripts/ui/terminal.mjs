@@ -6,8 +6,9 @@ import { checked, mock, pause, press, ref, same } from './lib.mjs';
 
 const SIZES = {
   // The centre beside the side bar's rail and list (300) and the right panel (392).
-  terminal: { w: 748, h: 210 },
-  'terminal-head': { w: 748, h: 42 },
+  // Under the chat, between the side bar (260) and the panel (392).
+  terminal: { w: 788, h: 210 },
+  'terminal-head': { w: 788, h: 42 },
   'terminal-tab': { w: 119, h: 26, radius: 8, text: true },
   'the + of the terminal': { at: '[data-measure="terminal-head"] > button', w: 30, h: 30, radius: 6 },
 };
@@ -239,8 +240,8 @@ export const scenes = {
           row: row.getBoundingClientRect().height,
         };
       });
-    const dark = { ground: 'rgb(31, 34, 39)', ink: 'rgb(230, 236, 242)', cursor: 'rgb(230, 236, 242)' };
-    const light = { ground: 'rgb(232, 235, 239)', ink: 'rgb(21, 25, 30)', cursor: 'rgb(21, 25, 30)' };
+    const dark = { ground: 'rgb(18, 19, 22)', ink: 'rgb(241, 244, 248)', cursor: 'rgb(241, 244, 248)' };
+    const light = { ground: 'rgb(229, 231, 234)', ink: 'rgb(20, 22, 25)', cursor: 'rgb(20, 22, 25)' };
     await page.locator('[data-composer] textarea').first().focus();
     await pause(page);
     const before = await look();

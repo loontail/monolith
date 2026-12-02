@@ -12,9 +12,9 @@ use crate::bypass::{BYPASS_MODE, Block, BypassLaunch};
 pub struct BypassOptIn {
     /// The chat's opt-in now.
     pub opt_in: bool,
-    /// A process runs that was launched with the other setting: it restarts at the next
-    /// message sent while it may close. Turning the opt-in on restarts one that may close now
-    /// on the click instead: then this is false.
+    /// A process runs that was launched with the other setting and a restart waits for it:
+    /// turned on, once its work is done (one that may close now restarts on the click: then this
+    /// is false); turned off, at the next message.
     pub restart_at_next_message: bool,
     /// The chat's permission mode now (turning the opt-in off leaves Bypass for Manual).
     pub permission_mode: String,
@@ -136,8 +136,8 @@ impl ChatSession {
     /// click, in any folder (the user's decision of 2026-11-24). On: refused
     /// (`bypassUnavailable`) where the policy read now for the chat's folder turns bypass off,
     /// and for a removed worktree's chat; a running process launched without it restarts on this
-    /// click while nothing in it may be lost (`restart_for_bypass`), else at the next message
-    /// (`restartAtNextMessage`). Off: a chat in Bypass leaves it for Manual on the same click (a
+    /// click while nothing in it may be lost (`restart_for_bypass`), else once its work is done
+    /// (`restartAtNextMessage`, restart.rs). Off: a chat in Bypass leaves it for Manual on the same click (a
     /// `set_permission_mode` while its process runs); a process launched with the opt-in
     /// restarts at the next message. A `bypassChanged` event and a notice follow.
     pub async fn set_bypass_opt_in(&self, on: bool) -> Result<BypassOptIn, CoreError> {
@@ -168,15 +168,20 @@ impl ChatSession {
             st.bypass_opt_in = on;
             let proc = st.proc.clone().filter(|p| !*p.exited.borrow() && p.bypass.opted_in != on);
             let now = on && proc.as_ref().is_some_and(|p| self.shared.close_facts(&st, p).may_close());
+            // On, at work: the restart waits for its work to end (restart.rs). Off: none waits; a
+            // process launched with the opt-in restarts at the next message.
+            st.bypass_restart = if on && proc.is_some() && !now { BypassRestart::Waiting } else { BypassRestart::None };
             (proc.is_some(), now, !on && st.mode == BYPASS_MODE)
         };
         tracing::info!(session = %self.id, on, restart, now, "bypass opt-in changed");
-        let state = if on { "on" } else { "off" };
         let message = match (on, restart, now) {
             // The restart's own notice says the rest.
             (true, true, true) => "Bypass permissions is on for this chat.".to_string(),
-            (_, true, _) => format!(
-                "Bypass permissions is {state} for this chat. The chat restarts at your next message. {APPROVALS_ASKED_AGAIN}"
+            (true, true, false) => format!(
+                "Bypass permissions is on for this chat. The chat restarts once its work is done. {APPROVALS_ASKED_AGAIN}"
+            ),
+            (false, true, _) => format!(
+                "Bypass permissions is off for this chat. The chat restarts at your next message. {APPROVALS_ASKED_AGAIN}"
             ),
             (true, false, _) => "Bypass permissions is on for this chat from its next launch.".to_string(),
             (false, false, _) => "Bypass permissions is off for this chat.".to_string(),

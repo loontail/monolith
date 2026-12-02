@@ -2,7 +2,7 @@
   import { tv } from './tv';
 
   const look = tv({
-    base: 'pill inline-flex h-5 max-w-[124px] min-w-0 shrink-0 items-stretch overflow-hidden border border-transparent text-caption leading-none whitespace-nowrap',
+    base: 'pill inline-flex h-5 max-w-[124px] min-w-0 shrink-0 items-stretch overflow-hidden border border-transparent text-caption leading-none whitespace-nowrap select-none',
     variants: {
       kind: {
         head: 'bg-ref-head font-semibold text-on-ref',
@@ -26,13 +26,14 @@
   // its name), a local one, one checked out in another worktree, a remote's alone, a tag (its mark
   // before the name). After the name where the branch is: a computer here, a cloud on its remote (a
   // local branch and its remote's at one commit are one pill), and the folder with a branch of
-  // another worktree, small. Its tooltip says the whole names and how it stands with its upstream.
+  // another worktree, small. Its tooltip (`tip`) says only what the pill does not show.
   // With `onclick` it answers the pointer: a veil over it, deeper while pressed. It takes no focus
-  // of its own: the graph's rows are a list's options, and the refs column has its keys.
+  // of its own: the graph's rows are a list's options, and the refs column has its keys. A double
+  // click selects none of its text.
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
+  import CutText from './CutText.svelte';
   import { Check, Cloud, FolderGit2, GitCommitHorizontal, Laptop, Tag } from './icons';
-  import { fullText } from './text';
   import { tipProps } from './tip';
   import type { RefPillProps } from './types';
 
@@ -72,7 +73,8 @@
     {:else if kind === 'tag'}
       <Tag size={12} class="shrink-0 text-muted" />
     {/if}
-    <span class="min-w-0 truncate leading-[18px]" use:fullText>{name}</span>
+    <!-- Its whole name is its tooltip while it is cut, where the pill has none of its own. -->
+    <CutText text={name} tip={!tip} class="leading-[18px]" />
   </span>
   {#if marks.length > 0}
     <span

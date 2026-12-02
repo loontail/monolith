@@ -4,8 +4,8 @@
   // panel's 13: 4 round.
   import { i18n } from '$lib/i18n/index.svelte';
   import { ChevronLeft } from './icons';
+  import CutText from './CutText.svelte';
   import Pressable from './Pressable.svelte';
-  import { fullText } from './text';
   import type { PopoverHeadProps } from './types';
 
   let { title, onback, right }: PopoverHeadProps = $props();
@@ -24,12 +24,14 @@
       onclick={onback}
     >
       <ChevronLeft size={14} class="shrink-0" />
-      <span class="truncate font-semibold" use:fullText>{title}</span>
+      <CutText text={title} tip class="font-semibold" />
     </Pressable>
   {:else}
-    <span class={['min-w-0 truncate px-2 font-semibold', right && 'max-w-[60%] shrink-0']} use:fullText>
-      {title}
-    </span>
+    <CutText
+      text={title}
+      tip
+      class={['px-2 font-semibold', right && 'max-w-[60%] shrink-0'].filter(Boolean).join(' ')}
+    />
   {/if}
   {#if right}
     <span class="min-w-2 flex-1"></span>

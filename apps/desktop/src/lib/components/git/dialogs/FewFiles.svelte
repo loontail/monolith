@@ -4,7 +4,7 @@
   // The card is as high for one file as for forty, until the rest is asked for; then the focus goes
   // to the card where it scrolls, else to the dialog, never out of it.
   import { tick } from 'svelte';
-  import { fullText, Pressable, scrollStop } from '$lib/components/ui';
+  import { CutText, Pressable, scrollStop } from '$lib/components/ui';
   import { ChevronDown, File } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { split } from '$lib/git/changes';
@@ -33,11 +33,14 @@
     <div class="flex h-8 min-w-0 items-center gap-2 px-3 text-row" data-few-file>
       <File size={14} class="shrink-0 text-faint" />
       <!-- The folder takes only what the name leaves: it gives way first, the name once it is gone. -->
-      <span class="min-w-0 flex-[0_1_auto] truncate select-text" use:fullText>{visibleText(name)}</span>
+      <CutText text={visibleText(name)} tip class="flex-[0_1_auto] select-text" />
       {#if folder}
-        <span class="min-w-0 flex-[1_1_0%] truncate text-label text-faint select-text" use:fullText>
-          {visibleText(folder)}
-        </span>
+        <CutText
+          text={visibleText(folder)}
+          at="start"
+          tip
+          class="flex-[1_1_0%] text-label text-faint select-text"
+        />
       {/if}
     </div>
   {/each}

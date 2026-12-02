@@ -1,0 +1,400 @@
+// Text cut to its room with the ellipsis flush against what stays: "browser…", never "browser …";
+// a path's tail "…/docs/ai". The browser's own `text-overflow: ellipsis` sets its mark after the
+// last character that fits, a space too, and no CSS moves it, so `CutText` measures instead.
+//
+// Here: the maths (`cutAt`, pure), the widths of text in an element's font (a canvas context per
+// font, widths kept), and the one watch over every cut text (`watchCut`): a shared ResizeObserver
+// for the room, a shared MutationObserver for the classes and style of the element, its parent and
+// the page, the fonts as they load, and a check after each new cut that its ellipsis stands inside
+// the room and that the page does not lay the whole text out in it. Reads come before writes: an
+// observer's callback reads every element first (layout is clean there), then hands each owner its
+// box; what waits for a frame waits for one `requestAnimationFrame` together.
+
+export type CutAt = 'end' | 'start';
+
+export const ELLIPSIS = '…';
+
+/** Widths of text, px. */
+export type Width = (text: string) => number;
+
+/** What a cut text stands in: its room, px, and the key of its font. */
+export interface CutBox {
+  room: number;
+  font: string;
+  /** Moves on when the same font measures otherwise (a web font loaded). */
+  turn: number;
+}
+
+/** A width as layout keeps it: in 64ths of a px, rounded up (a canvas's is a hair under the page's). */
+const laid = (width: number): number => Math.ceil(width * 64 - 1e-3) / 64;
+
+/** Whitespace and separators: dropped where the cut leaves them on its edge. */
+const LOOSE = /^[\s\-‐‑‒–—_/\\·•,;:|]+$/u;
+/** A path's separator right before what is kept of its tail stays: "…/docs/ai". */
+const PATH = /^[/\\]$/u;
+
+const graphemes =
+  typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+
+/** Offsets between the graphemes of `text`, both ends included: an emoji or a letter with its marks is one. */
+export function graphemeBounds(text: string): number[] {
+  const out = [0];
+  if (graphemes) for (const { index, segment } of graphemes.segment(text)) out.push(index + segment.length);
+  else {
+    let at = 0;
+    for (const point of text) out.push((at += point.length));
+  }
+  return out;
+}
+
+/**
+ * Where `text` is cut to stand in `room` px with the ellipsis, widths by `width`: null when it fits
+ * whole. At the end `text.slice(0, offset)` shows, the ellipsis after it; at the start the ellipsis,
+ * then `text.slice(offset)`. The most graphemes that fit, less the whitespace and separators the cut
+ * leaves on its edge, so the ellipsis stands right against a word; at the start a path's separator
+ * before the kept part stays.
+ */
+export function cutAt(text: string, room: number, width: Width, at: CutAt = 'end'): number | null {
+  if (text === '' || !(room > 0) || laid(width(text)) <= room) return null;
+  const limit = room - laid(width(ELLIPSIS));
+  const bounds = graphemeBounds(text);
+  const count = bounds.length - 1;
+  const piece = (i: number) => text.slice(bounds[i], bounds[i + 1]);
+  if (at === 'end') {
+    // The most graphemes from the start that fit: each one more is wider.
+    let low = 0;
+    let high = count - 1;
+    while (low < high) {
+      const mid = (low + high + 1) >> 1;
+      if (laid(width(text.slice(0, bounds[mid]))) <= limit) low = mid;
+      else high = mid - 1;
+    }
+    while (low > 0 && LOOSE.test(piece(low - 1))) low--;
+    return bounds[low] ?? 0;
+  }
+  // The fewest graphemes dropped from the start.
+  let low = 1;
+  let high = count;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (laid(width(text.slice(bounds[mid]))) <= limit) high = mid;
+    else low = mid + 1;
+  }
+  while (low < count && LOOSE.test(piece(low))) {
+    if (PATH.test(piece(low)) && low + 1 < count && !LOOSE.test(piece(low + 1))) break;
+    low++;
+  }
+  return bounds[low] ?? text.length;
+}
+
+/** Runs of ASCII whitespace as one space, none at the ends: what a line that does not wrap shows. */
+export function collapse(text: string): string {
+  return text.replace(/[\t\n\f\r ]+/gu, ' ').trim();
+}
+
+// ---- Widths in an element's font ----
+
+/** How many widths a font keeps; then it starts again. */
+const KEPT = 4000;
+
+/** A font's widths: its own canvas context, and what it measured. */
+class FontWidths {
+  readonly #context: CanvasRenderingContext2D | null;
+  readonly #spacing: number;
+  readonly #transform: string;
+  readonly #kept = new Map<string, number>();
+
+  constructor(key: string) {
+    const [font = '', spacing = '', transform = ''] = key.split('|');
+    this.#context = document.createElement('canvas').getContext('2d');
+    if (this.#context) this.#context.font = font;
+    this.#spacing = Number.parseFloat(spacing) || 0;
+    this.#transform = transform;
+  }
+
+  get ready(): boolean {
+    return this.#context !== null;
+  }
+
+  readonly width: Width = (text) => {
+    const kept = this.#kept.get(text);
+    if (kept !== undefined) return kept;
+    if (this.#kept.size >= KEPT) this.#kept.clear();
+    const shown =
+      this.#transform === 'uppercase'
+        ? text.toUpperCase()
+        : this.#transform === 'lowercase'
+          ? text.toLowerCase()
+          : text;
+    let width = this.#context?.measureText(shown).width ?? 0;
+    // Letter spacing follows every typographic character, the last one too.
+    if (this.#spacing !== 0) width += this.#spacing * (graphemeBounds(text).length - 1);
+    this.#kept.set(text, width);
+    return width;
+  };
+}
+
+let given: ((font: string) => Width) | null = null;
+const fonts = new Map<string, FontWidths>();
+
+/**
+ * For tests: widths by `measure` instead of a canvas (null: the canvas again), and the watch starts
+ * over, with the ResizeObserver the page has now.
+ */
+export function measureWith(measure: ((font: string) => Width) | null): void {
+  given = measure;
+  fonts.clear();
+  sizes?.disconnect();
+  looks?.disconnect();
+  sizes = looks = null;
+  watched.clear();
+  restyled.clear();
+  checked.clear();
+}
+
+/** The widths of text in the font of `key`; null where nothing measures (no canvas). */
+export function widthsOf(key: string): Width | null {
+  if (given) return given(key);
+  let font = fonts.get(key);
+  if (!font) fonts.set(key, (font = new FontWidths(key)));
+  return font.ready ? font.width : null;
+}
+
+/** An element's font as a key: the canvas's `font`, then letter spacing and case. */
+function fontKey(style: CSSStyleDeclaration): string {
+  const font = [
+    style.fontStyle,
+    style.fontVariantCaps === 'small-caps' ? 'small-caps' : '',
+    style.fontWeight,
+    style.fontSize,
+    style.fontFamily,
+  ]
+    .filter(Boolean)
+    .join(' ');
+  return `${font}|${style.letterSpacing === 'normal' ? '' : style.letterSpacing}|${style.textTransform}`;
+}
+
+// ---- The watch ----
+
+interface Watched {
+  /** The owner's: the box changed. */
+  set: (box: CutBox) => void;
+  room: number;
+  font: string;
+  /**
+   * What canvas widths missed here, px (digits of `tabular-nums`): taken off the room; below zero
+   * where they took the text to be wider than the page lays it out, added to it.
+   */
+  slack: number;
+  /** The text and how often its cut was moved in after it ran over. */
+  text: string;
+  rounds: number;
+  /** Its ellipsis, while it is cut. */
+  mark: () => HTMLElement | null;
+}
+
+/** Marks a watched element, for what changes above it. */
+const MARK = 'data-cut-text';
+/** A cut that still runs over after this many moves is left as it is: the page misreads it (a transform). */
+const ROUNDS = 3;
+const watched = new Map<HTMLElement, Watched>();
+let turn = 0;
+let sizes: ResizeObserver | null = null;
+let looks: MutationObserver | null = null;
+/** What waits for the next frame: its font read again; its cut checked, with its text. */
+const restyled = new Set<HTMLElement>();
+const checked = new Map<HTMLElement, string>();
+/** Every font is measured again: one has loaded. */
+let reloaded = false;
+let frame = 0;
+
+function hand(at: Watched): void {
+  at.set({ room: Math.max(0, at.room - at.slack), font: at.font, turn });
+}
+
+/** A new font: what canvas widths missed in the old one does not hold. */
+function refont(at: Watched, font: string): void {
+  if (font === at.font) return;
+  at.font = font;
+  at.slack = 0;
+  at.rounds = 0;
+}
+
+function resized(entries: readonly ResizeObserverEntry[] = []): void {
+  const changed: Watched[] = [];
+  // Every read first: layout is clean here.
+  for (const entry of entries) {
+    const at = watched.get(entry.target as HTMLElement);
+    const room = entry.contentBoxSize?.[0]?.inlineSize ?? entry.contentRect?.width;
+    if (!at || typeof room !== 'number') continue;
+    const font = fontKey(getComputedStyle(entry.target));
+    if (room === at.room && font === at.font) continue;
+    refont(at, font);
+    at.room = room;
+    changed.push(at);
+  }
+  for (const at of changed) hand(at);
+}
+
+/** Classes or a style changed on a watched element, its parent or the page: its font may have. */
+function restyle(records: readonly MutationRecord[]): void {
+  for (const { target } of records) {
+    if (!(target instanceof HTMLElement)) continue;
+    if (watched.has(target)) restyled.add(target);
+    else
+      for (const el of target.querySelectorAll<HTMLElement>(`[${MARK}]`))
+        if (watched.has(el)) restyled.add(el);
+  }
+  if (restyled.size > 0) later();
+}
+
+function fontsLoaded(): void {
+  turn++;
+  reloaded = true;
+  fonts.clear();
+  for (const el of watched.keys()) restyled.add(el);
+  later();
+}
+
+function later(): void {
+  if (frame === 0) frame = requestAnimationFrame(nextFrame);
+}
+
+/** The reads of a frame, then the writes. */
+function nextFrame(): void {
+  frame = 0;
+  const changed = new Set<Watched>();
+  for (const el of restyled) {
+    const at = watched.get(el);
+    if (!at || at.room < 0) continue;
+    const font = fontKey(getComputedStyle(el));
+    if (font === at.font && !reloaded) continue;
+    refont(at, font);
+    changed.add(at);
+  }
+  restyled.clear();
+  reloaded = false;
+  for (const [el, text] of checked) {
+    const at = watched.get(el);
+    if (!at || changed.has(at)) continue;
+    // It holds another text by now (a live line that went on): what the page lays out is not the
+    // cut that was drawn. A cut of the new text is checked by itself.
+    const held = el.textContent ?? '';
+    if (held !== text && collapse(held) !== text) continue;
+    if (text !== at.text) {
+      // Another text: measured afresh, and what was missed in the last one is checked again.
+      at.text = text;
+      at.rounds = 0;
+      if (at.slack > 0) {
+        at.slack = 0;
+        changed.add(at);
+        continue;
+      }
+    }
+    // The page lays the whole text out in its room: no cut, the room as wide as canvas widths take
+    // the text to be (kept for the next texts: a counter's digits change, their font does not).
+    // Measured against the room the page gives it now: the observer's last may be from before the
+    // text grew (a box as wide as its last, shorter text).
+    const whole = wholeWidth(el, at);
+    if (whole !== null) {
+      at.room = whole.room;
+      at.slack = Math.min(0, whole.room - whole.width);
+      changed.add(at);
+      continue;
+    }
+    if (at.rounds >= ROUNDS) continue;
+    const over = overrun(el, at);
+    if (over === 0) continue;
+    at.rounds++;
+    at.slack += over;
+    changed.add(at);
+  }
+  checked.clear();
+  for (const at of changed) hand(at);
+}
+
+const px = (value: string): number => Number.parseFloat(value) || 0;
+
+/**
+ * A cut text that the page lays out whole in its room (canvas widths took it to be wider: digits of
+ * `tabular-nums` narrower there than their own, or its room grew with its text): its width by canvas
+ * widths and its room as laid out now, px; null for one that runs over, or one not laid out. Cut or
+ * not, the whole text stands on its line, so the page says.
+ */
+function wholeWidth(el: HTMLElement, at: Watched): { width: number; room: number } | null {
+  const width = widthsOf(at.font);
+  if (!width || !el.isConnected || !(el.clientWidth > 0) || !(el.offsetWidth > 0)) return null;
+  if (el.scrollWidth > el.clientWidth) return null;
+  // Its content box to the fraction of a px the cut is made in; under a transform (a dialog that
+  // zooms in) the page reports the box scaled, so the layout's whole px.
+  const box = el.getBoundingClientRect().width;
+  const outer = Math.abs(box - el.offsetWidth) < 1 ? box : el.offsetWidth;
+  const style = getComputedStyle(el);
+  const inset = (side: 'Left' | 'Right') => px(style[`border${side}Width`]) + px(style[`padding${side}`]);
+  return { width: laid(width(at.text)), room: outer - inset('Left') - inset('Right') };
+}
+
+/** How far a cut's ellipsis stands past the element's room, whole px: what canvas widths missed. */
+function overrun(el: HTMLElement, at: Watched): number {
+  const mark = at.mark();
+  const width = widthsOf(at.font);
+  if (!mark || !width || !el.isConnected) return 0;
+  const box = el.getBoundingClientRect();
+  // Not laid out (hidden): nothing to check.
+  if (!(box.width > 0) || !(el.offsetWidth > 0)) return 0;
+  // A transform (a dialog that zooms in) scales what the page reports; the layout is unscaled.
+  const scale = box.width / el.offsetWidth;
+  const style = getComputedStyle(el);
+  const place = mark.getBoundingClientRect();
+  const ellipsis = width(ELLIPSIS) * scale;
+  const inset = (side: 'Left' | 'Right') =>
+    (px(style[`border${side}Width`]) + px(style[`padding${side}`])) * scale;
+  // The ellipsis is drawn from its mark the way the mark runs: rightwards, or leftwards.
+  const over =
+    getComputedStyle(mark).direction === 'rtl'
+      ? box.left + inset('Left') - (place.right - ellipsis)
+      : place.left + ellipsis - (box.right - inset('Right'));
+  return over / scale > 0.5 ? Math.ceil(over / scale) : 0;
+}
+
+/**
+ * Watches `el`, a text that may be cut (`data-cut-text` on it): `set` gets its room and font once
+ * they are known and whenever they change; until then it is not cut. `mark` finds its ellipsis
+ * while it is cut. Returns the end of the watch. Where nothing measures (no ResizeObserver) it
+ * never calls `set`: the CSS truncation stays.
+ */
+export function watchCut(
+  el: HTMLElement,
+  set: (box: CutBox) => void,
+  mark: () => HTMLElement | null,
+): () => void {
+  if (typeof ResizeObserver === 'undefined' || typeof requestAnimationFrame !== 'function') return () => {};
+  if (!sizes || !looks) {
+    sizes = new ResizeObserver(resized);
+    looks = new MutationObserver(restyle);
+    // The look of the page: its text size, its fonts.
+    looks.observe(document.documentElement, { attributes: true });
+    document.fonts?.addEventListener('loadingdone', fontsLoaded);
+  }
+  watched.set(el, { set, room: -1, font: '', slack: 0, text: '', rounds: 0, mark });
+  sizes.observe(el);
+  const classes = { attributes: true, attributeFilter: ['class', 'style'] };
+  looks.observe(el, classes);
+  if (el.parentElement) looks.observe(el.parentElement, classes);
+  return () => {
+    watched.delete(el);
+    restyled.delete(el);
+    checked.delete(el);
+    sizes?.unobserve(el);
+  };
+}
+
+/**
+ * After a cut of `text` is drawn: in the next frame, where its ellipsis ran over the room, the room
+ * shrinks by as much, a few times at most.
+ */
+export function checkCut(el: HTMLElement, text: string): void {
+  if (!watched.has(el)) return;
+  checked.set(el, text);
+  later();
+}

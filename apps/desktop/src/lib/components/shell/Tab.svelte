@@ -7,11 +7,11 @@
   // what its status says after it on the head. Filled while it shows and under the pointer. Every
   // tab that can be closed has its close mark at its end, at rest too, in a room of its own that the
   // name never runs into, so nothing moves under the pointer; one with unsaved edits has a dot in
-  // its place until the pointer is over the tab. The chat at the head never closes and has none. It
-  // is `role="tab"`, so it never drags the window; the strip hears its clicks and keys. The chat is
-  // renamed in its header (F2 on the head while the chat shows, which the header hears) and on its
-  // tile.
-  import { StateMark, TabClose, Tip } from '$lib/components/ui';
+  // its place until the pointer is over the tab. The head, the chat or New chat, never closes and has
+  // none. It is `role="tab"`, so it never drags the window; the strip hears its clicks and keys. The
+  // chat is renamed in its header (F2 on the head while the chat shows, which the header hears) and
+  // on its tile.
+  import { CutText, StateMark, TabClose, Tip } from '$lib/components/ui';
   import { FileTypeIcon } from '$lib/components/ui/icons';
   import { markText, MARK_NAME } from '$lib/attention/marks';
   import { minute } from '$lib/git/minute.svelte';
@@ -57,10 +57,10 @@
   );
 </script>
 
-<!-- Its name, the hint after it giving way first. -->
+<!-- Its name, the hint after it giving way first; each cut with its ellipsis against its words. -->
 {#snippet named()}
-  <span class="min-w-0 truncate">{title}</span>
-  {#if hint}<span class="min-w-0 shrink-[999] truncate text-faint">{hint}</span>{/if}
+  <CutText text={title} />
+  {#if hint}<CutText text={hint} class="shrink-[999] text-faint" />{/if}
 {/snippet}
 
 <Tip text={tabTip(tab) ?? ''} note={head ? said : undefined} names={head}>

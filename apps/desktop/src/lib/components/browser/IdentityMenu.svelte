@@ -6,7 +6,7 @@
   import { signOf } from '$lib/identity';
   import { identityKey, PRIVATE, type Identity } from '$lib/browser/model';
   import type { Page } from '$lib/browser/store.svelte';
-  import { BrowserProfileMark, Button, fullText, Menu, Tip } from '$lib/components/ui';
+  import { BrowserProfileMark, Button, CutText, Menu, Tip } from '$lib/components/ui';
   import { EyeOff, Sliders } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { browser, ui } from '$lib/stores';
@@ -18,6 +18,8 @@
 
   let open = $state(false);
   let name = $derived(identityName(page.identity));
+  /** Its name is cut: the tooltip says it whole under what the button is. */
+  let nameCut = $state(false);
   /** After a pick on a blank tab the address is next, not the chip. */
   let toAddress = false;
 
@@ -39,7 +41,11 @@
 <Menu.Root kind="action" bind:open>
   <Menu.Trigger>
     {#snippet child({ props })}
-      <Tip text={t('browser.bar.identity')} side="top">
+      <Tip
+        text={[t('browser.bar.identity'), nameCut ? name : ''].filter(Boolean).join('\n')}
+        lines
+        side="top"
+      >
         {#snippet children({ props: tip })}
           <!-- Open, it keeps the look it has at rest. -->
           <Button
@@ -56,7 +62,7 @@
             data-measure="browser-identity"
           >
             {#snippet leading()}<IdentityMark identity={page.identity} size={20} />{/snippet}
-            {#if !compact}<span class="truncate" use:fullText>{name}</span>{/if}
+            {#if !compact}<CutText text={name} bind:cut={nameCut} />{/if}
           </Button>
         {/snippet}
       </Tip>

@@ -295,7 +295,7 @@ describe('the side bar', () => {
     ];
     const html = show();
     const reason = (id: string) =>
-      textOf(row(html, `chat:${id}`).match(/data-chat-reason[^>]*>([^<]*)</u)?.[1] ?? '');
+      textOf(row(html, `chat:${id}`).match(/data-chat-reason[^>]*>(.*?)<\/span>/u)?.[1] ?? '');
     // Its cards are not read here: what it asks stands in general words.
     expect(reason('n')).toBe('Needs you');
     expect(reason('i')).toBe('Interrupted: Monolith closed during its turn');
@@ -474,7 +474,8 @@ describe('the side bar', () => {
     app.projects = [];
     expect(textOf(row(show(), 'add'))).toBe('Add project');
     app.projects = [project('p1', 'atlas')];
-    expect(textOf(show())).toContain('atlas C:\\src\\p1 New chat');
+    // Until its repositories are read: where its folder stands.
+    expect(textOf(show())).toContain('atlas C:\\src New chat');
     expect(textOf(show())).toContain('No chats yet');
     app.projects = [project('p1', 'atlas', { missing: true })];
     app.sessions = [chat('a', 'p1')];

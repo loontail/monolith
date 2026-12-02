@@ -6,19 +6,18 @@
   // says more. Its parents are Into and From, each with its branch where that is known, faint and
   // marked where no branch has that name now; Brought in counts the commits it took in, and its files
   // say what they are against. The names at the commit are not here: the graph's row has them. What
-  // can be done with it is in its menu. The subject is there at once, from the graph. The author's
+  // can be done with it is in its menu; until it is read the column has its spinner. The author's
   // row has, under the pointer or the keys, Filter by them (Find).
   import {
     CardList,
     CopyButton,
+    CutText,
     EmptyState,
     ErrorState,
-    fullText,
     IconButton,
     KeyValueRow,
     PanelBody,
     Pressable,
-    Skeleton,
     Tag,
     Tip,
   } from '$lib/components/ui';
@@ -30,7 +29,7 @@
   import { branchHere, branchName, mergeNames, type MergeNames } from '$lib/git/merge';
   import { minute } from '$lib/git/minute.svelte';
   import type { RepoState } from '$lib/git/repo.svelte';
-  import { withoutCoAuthors } from '$lib/git/trailers';
+  import { bodyParts, withoutCoAuthors } from '$lib/git/trailers';
   import { i18n } from '$lib/i18n/index.svelte';
   import AuthorMark from '../git-profiles/AuthorMark.svelte';
   import CommitBody from './CommitBody.svelte';
@@ -50,8 +49,9 @@
   let author = $derived(view?.author ?? row?.author ?? null);
   let at = $derived(view?.at ?? row?.at ?? null);
   let coAuthors = $derived(view?.coAuthors ?? []);
-  /** Its Co-authors row says who its trailers name. */
-  let body = $derived(view ? (coAuthors.length > 0 ? withoutCoAuthors(view.body) : view.body) : '');
+  /** Git's comment lines at its end apart; its Co-authors row says who its trailers name. */
+  let parts = $derived(bodyParts(view?.body ?? ''));
+  let body = $derived(coAuthors.length > 0 ? withoutCoAuthors(parts.text) : parts.text);
 
   let parents = $derived(view?.parents.map((p) => p.id) ?? row?.parents ?? []);
   let merge = $derived(parents.length > 1);
@@ -75,17 +75,12 @@
         ? t('git.details.commits.one')
         : t('git.details.commits.many', { n: view.broughtIn }),
   );
-  /** After a moment what is still on its way has its place. */
-  let late = $state(false);
-  $effect(() => {
-    const timer = setTimeout(() => (late = true), 150);
-    return () => clearTimeout(timer);
-  });
-
   let gone = $derived(read?.error?.code === 'gone' || read?.error?.code === 'invalid');
+  /** The author's name is cut: the tooltip says it whole. */
+  let authorCut = $state(false);
   let who = $derived.by(() => {
     if (!author) return '';
-    const lines = [visibleText(author.email)];
+    const lines = [authorCut ? visibleText(author.name) : '', visibleText(author.email)];
     if (view?.committer)
       lines.push(
         t('git.details.committer', {
@@ -110,7 +105,7 @@
       {#snippet children({ props })}
         <span {...props} class="flex min-w-0 items-center gap-1.5" data-git-merge-branch={full}>
           <Cloud size={12} class="shrink-0 text-muted" />
-          <span class={['truncate', tone]}>{visibleText(name)}</span>
+          <CutText text={visibleText(name)} class={tone} />
         </span>
       {/snippet}
     </Tip>
@@ -118,7 +113,7 @@
     <span class="flex min-w-0 items-center gap-1.5" data-git-merge-branch={full}>
       {#if hue !== null}<span class="dot" style:background-color={laneColor(hue)} aria-hidden="true"
         ></span>{/if}
-      <span class={['truncate', tone]} use:fullText>{visibleText(name)}</span>
+      <CutText text={visibleText(name)} tip class={tone} />
     </span>
   {/if}
 {/snippet}
@@ -171,7 +166,7 @@
         </div>
       {/if}
       <h2 class="mb-1 text-title wrap-anywhere select-text">{visibleText(title)}</h2>
-      {#if body !== ''}<CommitBody text={body} />{/if}
+      {#if body !== '' || parts.comments !== ''}<CommitBody text={body} comments={parts.comments} />{/if}
     </div>
     <CardList label={t('git.details.title')}>
       {#if author && at !== null}
@@ -181,7 +176,7 @@
             {#snippet children({ props })}
               <span {...props} class="flex min-w-0 items-center gap-2">
                 <AuthorMark name={author.name} email={author.email} repo={repo.id} commit={id} bare />
-                <span class="truncate">{visibleText(author.name)}</span>
+                <CutText text={visibleText(author.name)} bind:cut={authorCut} />
               </span>
             {/snippet}
           </Tip>
@@ -214,9 +209,7 @@
                       <AuthorMark name={p.name} email={p.email} repo={repo.id} bare />
                     {/each}
                   </span>
-                  <span class="truncate">
-                    {coAuthors.map((p) => visibleText(p.name || p.email)).join(', ')}
-                  </span>
+                  <CutText text={coAuthors.map((p) => visibleText(p.name || p.email)).join(', ')} />
                 </span>
               {/snippet}
             </Tip>
@@ -253,13 +246,13 @@
                   </Tip>
                 {/if}
               {:else if merge && i < 2}
-                <span class="truncate text-faint">{t('git.details.noName')}</span>
+                <CutText text={t('git.details.noName')} class="text-faint" />
               {/if}
               <Tip text={visibleText(parent.subject)}>
                 {#snippet children({ props })}
                   <Pressable
                     {...props}
-                    class="mono shrink-0 cursor-pointer rounded-xs decoration-1 underline-offset-3 over:underline"
+                    class="link mono shrink-0 rounded-xs"
                     onclick={() => repo.show(parent.id)}
                     data-git-parent={parent.id}
                   >
@@ -293,8 +286,6 @@
         text={t('git.details.failed', { reason: read.error.message })}
         actions={[{ label: t('git.tryAgain'), onclick: () => void repo.needCommit(id) }]}
       />
-    {:else if late}
-      <Skeleton lines={3} label={t('git.details.reading')} />
     {/if}
   {/if}
 </PanelBody>

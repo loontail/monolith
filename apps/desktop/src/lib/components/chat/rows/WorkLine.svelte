@@ -1,21 +1,22 @@
 <script lang="ts">
-  // A turn's line of work, over its answer: "✓ Worked 1m 34s · 6,000 tokens ›", what the turn took
-  // and what the model wrote in it, as the CLI counts it, and in red what failed ("· 1 failed");
-  // opened, the work stands under it on its line (chat/turns.ts). While the turn runs: "Working 0:58
-  // · 2,140 tokens", the turn's clock and what the model wrote so far; a start, a retry or a
-  // compaction says itself, and folded by the user it says what runs, with Run in background. The
+  // A turn's line of work, over its answer: "✓ Worked 1m 34s · 6k tokens ›", what the turn took and
+  // what the model wrote in it, as the CLI counts it, and in red what failed ("· 1 failed"); opened,
+  // the work stands under it on its line (chat/turns.ts). While the turn runs: "Working 0:58 · 2.1k
+  // tokens", the turn's clock and what the model wrote so far; a start, a retry or a compaction says
+  // itself, and folded (until the user opens it) it says what runs, with Run in background. The
   // clock only redraws the seconds; it writes nothing anywhere.
   import { Pressable, Spinner } from '$lib/components/ui';
   import { Check, ChevronDown, ChevronRight } from '$lib/components/ui/icons';
   import { ticking } from '$lib/agents/clock.svelte';
   import { formatSpan } from '$lib/chat/format';
   import { liveWords } from '$lib/chat/live';
-  import { spentWords, tokenCount } from '$lib/chat/messages';
+  import { spentWords } from '$lib/chat/messages';
   import type { SubagentItem, ToolItem } from '$lib/chat/timeline.svelte';
   import type { WorkData } from '$lib/chat/turns';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
-  import VisibleText from '../../cards/VisibleText.svelte';
+  import { shortTokens } from '$lib/usage/tokens';
+  import VisibleCut from '../../cards/VisibleCut.svelte';
   import MoveToBackground from './MoveToBackground.svelte';
 
   interface Props {
@@ -41,7 +42,7 @@
     if (!live) return { word: t('work.worked'), target: '' };
     const own = state && ['starting', 'retrying', 'compacting'].includes(state.kind);
     if (state && (own || !work.open)) {
-      const words = liveWords(state, clock.now, t, cwd);
+      const words = liveWords(state, clock.now, t, cwd, (id) => session?.timeline.taskSubject(id) ?? null);
       return { word: words.word, target: words.target };
     }
     return { word: t('live.working'), target: '' };
@@ -51,18 +52,17 @@
     if (state?.kind === 'retrying') return '';
     return [
       live.since === null ? '' : formatSpan(clock.now - live.since),
-      tokens > 0 ? t('work.tokens', { tokens: tokenCount(tokens) }) : '',
+      tokens > 0 ? t('work.tokens', { tokens: shortTokens(tokens) }) : '',
     ]
       .filter(Boolean)
       .join(' · ');
   });
+  /** What failed and what was denied, each in red. */
   let bad = $derived(
     [
       work.failed > 0 ? t('work.failedCount', { count: work.failed }) : '',
       work.denied > 0 ? t('work.deniedCount', { count: work.denied }) : '',
-    ]
-      .filter(Boolean)
-      .join(' · '),
+    ].filter(Boolean),
   );
 </script>
 
@@ -70,12 +70,22 @@
   <span class="grid size-4 shrink-0 place-items-center">
     {#if live}<Spinner />{:else}<Check size={16} />{/if}
   </span>
-  <span class={['min-w-0 truncate', live && 'shimmer']} data-work-word>
-    {says.word}
-    {#if says.target}<VisibleText text={says.target} />{/if}
-  </span>
-  {#if facts}<span class="shrink-0 text-faint tabular-nums" data-work-facts>{facts}</span>{/if}
-  {#if bad}<span class="shrink-0 text-error" data-work-failed>· {bad}</span>{/if}
+  <VisibleCut
+    text={says.target ? `${says.word} ${says.target}` : says.word}
+    class={live ? 'shimmer' : undefined}
+    data-work-word
+  />
+  <!-- One run of text: every part apart by the same " · ", the dots quiet, only what failed red. -->
+  {#if facts || bad.length > 0}
+    <span class="shrink-0 text-faint tabular-nums" data-work-facts>
+      {facts}{#each bad as part, i (part)}{facts || i > 0 ? ' · ' : ''}<span
+          class="text-error"
+          data-work-failed
+        >
+          {part}
+        </span>{/each}
+    </span>
+  {/if}
 {/snippet}
 
 <div class="flex min-h-[26px] min-w-0 items-center gap-3" data-work={live ? 'live' : 'done'}>

@@ -33,6 +33,10 @@ pub const SKIPPED: &[&str] = &["node_modules", "target", ".venv", "venv", "__pyc
 
 /// The largest `.git` file read.
 const MAX_GITFILE: u64 = 4 << 10;
+/// The most of `packed-refs` read for a detached HEAD's tag.
+const MAX_PACKED: u64 = 8 << 20;
+/// Entries of `refs/tags` looked at for a detached HEAD's tag.
+const MAX_TAG_FILES: usize = 2_000;
 
 /// How a found repository sits in its folder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,6 +91,77 @@ pub fn git_dir(dir: &Path) -> Option<PathBuf> {
         }
     }
     Some(out)
+}
+
+/// What the HEAD of the checkout at `dir` names, as its files say (git is not asked): the branch,
+/// else the tag a detached HEAD is exactly at ([`tag_at`]), else the first digits of its commit;
+/// `None` where it says neither (a repository that keeps its names elsewhere).
+pub fn head_name(dir: &Path) -> Option<String> {
+    use std::io::Read as _;
+    let mut text = String::new();
+    std::fs::File::open(git_dir(dir)?.join("HEAD")).ok()?.take(MAX_GITFILE).read_to_string(&mut text).ok()?;
+    let head = text.trim();
+    match head.strip_prefix("ref: refs/heads/") {
+        Some(".invalid") => None,
+        Some(branch) => Some(branch.to_string()),
+        None if crate::checks::is_commit_id(head) => {
+            Some(tag_at(dir, head).unwrap_or_else(|| crate::state::short(head)))
+        }
+        None => None,
+    }
+}
+
+/// The tag at the commit `oid` in the repository of the checkout at `dir`, as its files keep it
+/// (git is not asked): a line of `packed-refs`, an annotated tag's by the commit under it, or a
+/// tag's own file that names the commit (its own file wins over its packed line, as in git). An
+/// annotated tag in a file of its own names its tag object, which is not read: it is not found.
+/// Of several, the first by name.
+pub fn tag_at(dir: &Path, oid: &str) -> Option<String> {
+    use std::collections::BTreeMap;
+    use std::io::Read as _;
+    let common = common_dir(dir)?;
+    // Each tag's name, and whether it is at the commit.
+    let mut tags: BTreeMap<String, bool> = BTreeMap::new();
+    let mut packed = String::new();
+    if let Ok(file) = std::fs::File::open(common.join("packed-refs")) {
+        // What could not be read is no tag.
+        let _ = file.take(MAX_PACKED).read_to_string(&mut packed);
+    }
+    let mut last: Option<String> = None;
+    for line in packed.lines() {
+        if let Some(peeled) = line.strip_prefix('^') {
+            // The commit the annotated tag of the line before is at.
+            if let Some(name) = last.take() {
+                tags.insert(name, peeled.trim().eq_ignore_ascii_case(oid));
+            }
+            continue;
+        }
+        last = None;
+        let Some((id, name)) = line.split_once(' ') else { continue };
+        let Some(name) = name.trim().strip_prefix("refs/tags/") else { continue };
+        tags.insert(name.to_string(), id.eq_ignore_ascii_case(oid));
+        last = Some(name.to_string());
+    }
+    let mut folders = vec![(common.join("refs").join("tags"), String::new())];
+    let mut seen = 0;
+    while let Some((folder, prefix)) = folders.pop() {
+        let Ok(entries) = std::fs::read_dir(&folder) else { continue };
+        for entry in entries.flatten() {
+            seen += 1;
+            if seen > MAX_TAG_FILES {
+                break;
+            }
+            let Ok(meta) = std::fs::symlink_metadata(entry.path()) else { continue };
+            let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
+            if meta.is_dir() {
+                folders.push((entry.path(), format!("{name}/")));
+            } else if meta.is_file() && meta.len() <= MAX_GITFILE {
+                let text = std::fs::read_to_string(entry.path()).unwrap_or_default();
+                tags.insert(name, text.trim().eq_ignore_ascii_case(oid));
+            }
+        }
+    }
+    tags.into_iter().find_map(|(name, at)| at.then_some(name))
 }
 
 /// The git folder the checkout at `dir` shares with the other worktrees of its repository, as its
@@ -252,6 +327,57 @@ mod tests {
 
     fn repo(dir: &Path) {
         std::fs::create_dir_all(dir.join(".git")).unwrap();
+    }
+
+    #[test]
+    fn heads_name_their_branch_or_commit_without_git() {
+        let tmp = crate::testing::tempdir();
+        let (plain, linked) = (tmp.path().join("plain"), tmp.path().join("linked"));
+        repo(&plain);
+        let head = |text: &str| std::fs::write(plain.join(".git").join("HEAD"), text).unwrap();
+        head("ref: refs/heads/development\n");
+        assert_eq!(head_name(&plain).as_deref(), Some("development"));
+        head(&format!("{}\n", "ab12".repeat(10)));
+        assert_eq!(head_name(&plain).as_deref(), Some("ab12ab1"));
+        // At a tag it is named by the tag.
+        let tags = plain.join(".git").join("refs").join("tags").join("release");
+        std::fs::create_dir_all(&tags).unwrap();
+        std::fs::write(tags.join("v2"), format!("{}\n", "ab12".repeat(10))).unwrap();
+        assert_eq!(head_name(&plain).as_deref(), Some("release/v2"));
+        head("ref: refs/heads/.invalid\n");
+        assert_eq!(head_name(&plain), None);
+        // A worktree's own HEAD, through its `.git` file.
+        let admin = plain.join(".git").join("worktrees").join("linked");
+        std::fs::create_dir_all(&admin).unwrap();
+        std::fs::write(admin.join("HEAD"), "ref: refs/heads/task/x\n").unwrap();
+        std::fs::create_dir_all(&linked).unwrap();
+        std::fs::write(linked.join(".git"), format!("gitdir: {}\n", admin.display())).unwrap();
+        assert_eq!(head_name(&linked).as_deref(), Some("task/x"));
+        assert_eq!(head_name(tmp.path()), None);
+    }
+
+    #[test]
+    fn a_tag_at_a_commit_is_found_in_its_files_packed_or_its_own() {
+        let tmp = crate::testing::tempdir();
+        let dir = tmp.path().join("repo");
+        repo(&dir);
+        let (at, other, object) = ("c0ffee".repeat(7)[..40].to_string(), "1".repeat(40), "2".repeat(40));
+        assert_eq!(tag_at(&dir, &at), None);
+        // A light tag of another commit; an annotated one at it, by the line under it.
+        let packed = format!(
+            "# pack-refs with: peeled fully-peeled sorted\n{other} refs/tags/v1\n{object} refs/tags/v2\n^{at}\n{at} refs/heads/main\n"
+        );
+        std::fs::write(dir.join(".git").join("packed-refs"), packed).unwrap();
+        assert_eq!(tag_at(&dir, &at).as_deref(), Some("v2"));
+        assert_eq!(tag_at(&dir, &other).as_deref(), Some("v1"));
+        assert_eq!(tag_at(&dir, &object), None);
+        // Its own file moved v2 elsewhere; a light tag of its own names the commit.
+        let tags = dir.join(".git").join("refs").join("tags");
+        std::fs::create_dir_all(&tags).unwrap();
+        std::fs::write(tags.join("v2"), format!("{other}\n")).unwrap();
+        std::fs::write(tags.join("v3"), format!("{}\n", at.to_uppercase())).unwrap();
+        assert_eq!(tag_at(&dir, &at).as_deref(), Some("v3"));
+        assert_eq!(tag_at(&dir, &other).as_deref(), Some("v1"));
     }
 
     #[test]

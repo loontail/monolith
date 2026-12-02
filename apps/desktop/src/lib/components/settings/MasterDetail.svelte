@@ -21,11 +21,10 @@
   // profiles, Projects). The list is a vertical list of tabs: Up, Down, Home and End choose at once,
   // Enter and Right go into the page, F2 renames. Where the window is too narrow for both, the list is
   // one row over the page that opens it, as a menu of its rows.
-  import { LoadingState, MasterRow, Popover, Skeleton } from '$lib/components/ui';
+  import { LoadingState, MasterRow, Popover } from '$lib/components/ui';
   import { ChevronDown } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import PaneEdge, { paneWidth } from '../shell/PaneEdge.svelte';
-  import Late from './Late.svelte';
   import RowState from './RowState.svelte';
   import SettingsPage from './SettingsPage.svelte';
 
@@ -117,9 +116,7 @@
 {#snippet rows(menu: boolean)}
   <!-- The bars stand beside the list of tabs, which holds tabs only. -->
   {#if loading && items.length === 0}
-    <Late>
-      <div class="px-2.5 py-3" data-master-loading><Skeleton lines={3} label={t('ui.loading')} /></div>
-    </Late>
+    <div class="flex h-[38px]" data-master-loading><LoadingState scale="row" class="flex-1" /></div>
   {/if}
   <!-- svelte-ignore a11y_interactive_supports_focus (its tabs have the focus) -->
   <div
@@ -151,7 +148,8 @@
       />
     {/each}
   </div>
-  {#if !add.hidden}
+  <!-- Not while the list is read for the first time: it would stand where the first row comes. -->
+  {#if !add.hidden && !(loading && items.length === 0)}
     <MasterRow
       add
       {menu}
@@ -219,7 +217,8 @@
       {:else if chosen}
         {#key chosen.id}{@render detail(chosen)}{/key}
       {:else if loading}
-        <Late><LoadingState scale="panel" /></Late>
+        <!-- One spinner while the list is read: in the list where it stands beside the page. -->
+        {#if narrow}<LoadingState scale="panel" />{/if}
       {:else}
         {@render empty()}
       {/if}

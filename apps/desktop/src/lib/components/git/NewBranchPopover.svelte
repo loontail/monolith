@@ -2,7 +2,7 @@
   // A new branch: its name, where it starts ("From": where you are, the selected commit, a branch,
   // a tag), and whether HEAD goes to it, said before the click with what becomes of the uncommitted
   // changes: they come along, as git carries them, or stay where they are.
-  import { Button, Checkbox, Input, Popover } from '$lib/components/ui';
+  import { Button, Checkbox, CutText, Input, Popover } from '$lib/components/ui';
   import {
     Branch,
     ChevronDown,
@@ -64,7 +64,7 @@
     switchTo = true;
     picking = false;
     chosen = { oid: start, label: from };
-    if (!repo.refs) void repo.needRefs();
+    void repo.knownRefs();
   });
   /** The kind is read from the refs once they are there, unless the list chose it. */
   let fromNow = $derived<BranchStart>({
@@ -133,7 +133,7 @@
           maxlength={255}
         />
         {#if error !== null}
-          <p {id} class="truncate text-label text-error" aria-live="polite">{error}</p>
+          <CutText {id} text={error} tip class="text-label text-error" aria-live="polite" />
         {/if}
       </div>
       <div class="flex items-center gap-2.5">
@@ -152,9 +152,10 @@
           data-git-new-branch-from
         >
           {#snippet leading()}<FromIcon size={14} class="shrink-0 text-muted" />{/snippet}
-          <span class={cn('min-w-0 truncate', fromNow.kind === 'commit' && 'font-mono text-code')}>
-            {visibleText(fromNow.label)}
-          </span>
+          <CutText
+            text={visibleText(fromNow.label)}
+            class={cn(fromNow.kind === 'commit' && 'font-mono text-code')}
+          />
           {#if fromNow.kind === 'head'}<span class="shrink-0 text-faint">HEAD</span>{/if}
           <span class="flex-1"></span>
           <ChevronDown size={12} class="shrink-0" />

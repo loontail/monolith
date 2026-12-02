@@ -13,7 +13,7 @@
   import { dayOf } from '$lib/days';
   import { minute } from '$lib/git/minute.svelte';
   import { scopeOf } from '$lib/git/solo';
-  import { openWorktree } from '$lib/git/open';
+  import { checkOut } from '$lib/git/open';
   import { undoable } from '$lib/git/tools';
   import { gitUi } from '$lib/git/ui.svelte';
   import type { TabViewProps } from '../shell/registry';
@@ -97,10 +97,7 @@
   });
 
   function pickBranch(branch: LocalRef) {
-    if (!repo || branch.current) return;
-    const elsewhere = repo.refs?.worktrees.find((w) => w.branch === branch.name && !w.shown);
-    if (branch.worktree !== null && elsewhere) openWorktree(projectId, elsewhere);
-    else repo.switchTo({ kind: 'local', name: branch.name });
+    if (repo && !branch.current) checkOut(projectId, repo, branch.name);
   }
 
   const inField = (event: KeyboardEvent) =>

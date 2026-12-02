@@ -112,7 +112,6 @@ export const PRIMITIVE_SIZES = {
   'bar-selected': { w: 216, h: 5, radius: 3 },
   divider: { h: 1 },
   'divider-vertical': { w: 1, h: 20 },
-  skeleton: { h: 12, inner: 'span', radius: 4 },
   // A row of a box that scrolls is as wide as one of a box that does not: the bar is drawn over it.
   // Each box is 240 px with its 1 px edges.
   'scroll-row': { w: 238 },
@@ -162,13 +161,14 @@ export const DRAWN_SIZES = {
   'drawn-themes': { h: 140.25, inner: '[role="radio"]', radius: 8, text: true },
   'drawn-tiles': { w: 193, h: 42.25, inner: '[role="radio"]', radius: 8, text: true },
   'drawn-name': { w: 200, h: 32 },
-  'drawn-hosts': { w: 233, h: 48, inner: '[role="radio"]', radius: 8 },
+  // A host's logo and its name, as high as any tile of an icon.
+  'drawn-hosts': { w: 233, h: 42.25, inner: '[role="radio"]', radius: 8, lines: true },
   'drawn-chips': { w: 141, h: 22, text: true, edges: 6 },
-  // A ref's mark stands 5 px in (review 4, item 10 A: one mark, the upstream's state at its end);
-  // HEAD's branch is in bold.
-  'drawn-ref-head': { w: 56.9, h: 20, text: true },
-  'drawn-ref-local': { w: 110.7, h: 20, text: true },
-  'drawn-ref-remote': { w: 92, h: 20, text: true },
+  // A ref's mark stands 5 px in; after the name where the branch is, a computer here and a cloud on
+  // its remote. HEAD's branch is in bold, with a check before its name.
+  'drawn-ref-head': { w: 76.9, h: 20, text: true },
+  'drawn-ref-local': { w: 114.7, h: 20, text: true },
+  'drawn-ref-remote': { w: 54.9, h: 20, text: true },
   'drawn-ref-tag': { w: 63.6, h: 20, radius: 10, text: true },
   'drawn-filter': { w: 207, h: 30 },
   'drawn-keys': { w: 37, h: 20, inner: 'kbd', text: true },
@@ -224,7 +224,7 @@ export const ROW_SIZES = {
   'master-menu-add': { w: 246, h: 32, radius: 6, pad: '6px 8px' },
   tree: { h: 28, pad: '0px 8px' },
   header: { h: 46, pad: '0px 12px 0px 22px' },
-  tabs: { h: 41, pad: '0px 8px' },
+  tabs: { h: 41, pad: '0px 6px' },
   resize: { w: 6 },
   strip: { h: 48, pad: '8px 12px 8px 18px' },
   // Its words have room where it is narrow.

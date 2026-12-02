@@ -1,10 +1,10 @@
 <script lang="ts">
   // The header of a chat: its title (a fork that kept its parent's says so, as its tab does), renamed
-  // in place with F2, a double click or the menu (the text itself takes the caret, at its end; the
+  // in place with F2, a double click or the menu (the text itself takes the caret, all of it selected; the
   // bar is its place), the branch of its worktree, its account and the chat menu. The four panel
   // buttons are the shell's.
   import { untrack } from 'svelte';
-  import { InlineInput, inlinePlace, Tip } from '$lib/components/ui';
+  import { CutText, InlineInput, inlinePlace, Tip } from '$lib/components/ui';
   import { Branch } from '$lib/components/ui/icons';
   import { TitleEdit } from '$lib/chat/titleEdit.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -84,7 +84,7 @@
 <HeaderBar>
   <!-- svelte-ignore a11y_no_static_element_interactions (F2 and the menu rename it, too) -->
   <span
-    class={cn('min-w-10 truncate', shown || edit.editing ? 'font-semibold' : 'text-muted')}
+    class={cn('min-w-10', shown || edit.editing ? 'font-semibold' : 'text-muted')}
     ondblclick={rename}
     {@attach (title) => inlinePlace(title.closest<HTMLElement>('[data-header]') ?? title)}
     data-chat-title
@@ -98,7 +98,7 @@
         onblur={() => void save()}
       />
     {:else}
-      {shown ? chatTitle(chat) : t('shell.tab.new')}
+      <CutText text={shown ? chatTitle(chat) : t('shell.tab.new')} tip />
     {/if}
   </span>
   {#if worktree}
@@ -113,7 +113,7 @@
           data-worktree-badge={removed ? 'removed' : 'live'}
         >
           <Branch size={14} class="shrink-0" />
-          <span class="truncate">{worktree.branch.split('/').at(-1)}</span>
+          <CutText text={worktree.branch.split('/').at(-1) ?? ''} />
         </span>
       {/snippet}
     </Tip>

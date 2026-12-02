@@ -18,9 +18,10 @@
   // a fall-over to another account, hard constraint 5).
   //
   // Bypass (hard constraint 7): the mode menu offers it where the account's policy for the project
-  // allows it; its pick opens Monolith's own dialog, whose "Turn on" makes this draft's chat start in
-  // Bypass with its opt-in. It is the draft's alone: never remembered, never a default (the home
-  // store).
+  // allows it; its pick asks Monolith's own question at the plate, whose "Turn on" makes this draft's
+  // chat start with its opt-in (and its flag, so it switches to and from Bypass at once), in Bypass.
+  // Other modes picked after keep the opt-in. It is the draft's alone: never remembered, never a
+  // default (the home store).
   import { untrack } from 'svelte';
   import { signedIn as hasSignIn } from '$lib/accounts/signin';
   import { bypassBlock, bypassRow } from '$lib/bypass/model';
@@ -29,10 +30,20 @@
   import { findModel, modelLabel, modelName, modelOffered } from '$lib/chat/models';
   import { startMode, startModeOff } from '$lib/chat/startMode';
   import { git } from '$lib/git';
-  import { Button, CodeText, ConfirmDialog, IconButton, Notice, ProjectMark, Tip } from '$lib/components/ui';
+  import {
+    Button,
+    CodeText,
+    ConfirmDialog,
+    CutText,
+    IconButton,
+    Notice,
+    ProjectMark,
+    Tip,
+  } from '$lib/components/ui';
   import { ArrowUp, CircleAlert, Folder, Info } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId } from '$lib/ipc/client';
+  import { oneRepository } from '$lib/projects/folder';
   import { BYPASS_MODE, type ChatMode } from '$lib/runtime/types';
   import {
     accounts,
@@ -47,12 +58,12 @@
     worktrees,
   } from '$lib/stores';
   import { chatCommands, type ChatCommands } from '$lib/stores/sessions.svelte';
-  import DraftAccountChip from './accounts/DraftAccountChip.svelte';
-  import BypassDialog from './bypass/BypassDialog.svelte';
+  import AccountChip from './accounts/AccountChip.svelte';
+  import BypassConfirm from './bypass/BypassConfirm.svelte';
   import { programPage } from './accounts/program';
   import RefusalNotice from './chat/dock/RefusalNotice.svelte';
   import { keyOf, Newest } from './chat/dock/newest.svelte';
-  import { Cut, keepFirst } from './composer/cut.svelte';
+  import { keepFirst } from './composer/cut.svelte';
   import ModelMenu from './composer/ModelMenu.svelte';
   import PermissionMenu from './composer/PermissionMenu.svelte';
   import PromptBox from './composer/PromptBox.svelte';
@@ -78,8 +89,10 @@
   /** Git found no repository in the project's folder: no worktree can be made. */
   let noRepository = $derived(projectId ? git.project(projectId).folder?.state === 'none' : false);
 
-  // The branch of the project's folder, for the header: its repository is watched while New chat
-  // shows (reads only). What the reads change is no reason to read again.
+  // The branch of the project's folder, for the header, where the folder is one repository, as the
+  // side bar's switcher says it: a folder of several is no one branch, and the chat starts in the
+  // folder. Its repository is watched while New chat shows (reads only). What the reads change is no
+  // reason to read again.
   let usable = $derived(project !== null && !project.missing);
   $effect(() => {
     const id = projectId;
@@ -89,16 +102,20 @@
       return git.attach(id);
     });
   });
-  let folderRepo = $derived(
-    projectId ? (git.project(projectId).repos.find((r) => r.kind === 'root') ?? null) : null,
-  );
+  let repos = $derived(projectId ? git.project(projectId).repos : []);
+  let single = $derived(oneRepository(repos));
+  /** How many repositories a folder that is no one repository holds. */
+  let several = $derived(single ? 0 : repos.filter((r) => r.kind !== 'worktree').length);
+  let folderRepo = $derived(single ? (repos.find((r) => r.kind === 'root') ?? null) : null);
   let folderState = $derived(folderRepo?.problem === null ? git.repo(folderRepo.id) : undefined);
   $effect(() => folderState?.look('panel'));
   let head = $derived(folderState?.head?.label ?? folderRepo?.brief?.head.label ?? null);
-  /** Where in the project it starts can be picked: a branch to name, or worktrees. */
-  let places = $derived(usable && (head !== null || projectWorktrees.length > 0 || worktree !== null));
+  /** Where in the project it starts can be picked: a branch to name, repositories, or worktrees. */
+  let places = $derived(
+    usable && (head !== null || several > 0 || projectWorktrees.length > 0 || worktree !== null),
+  );
   /** The project's name is longer than its room: it is in the tooltip. */
-  const nameCut = new Cut();
+  let nameCut = $state(false);
 
   let account = $derived(accounts.resolve(home.pickFor(projectId), projectId, app.sessions));
   let profile = $derived(account?.profile ?? null);
@@ -153,6 +170,8 @@
     ),
   );
   let bypassed = $derived(bypass.kind === 'on' && options.permissionMode === BYPASS_MODE);
+  /** The mode plate: Bypass's question hangs from it. */
+  let modePlate = $state<HTMLButtonElement | null>(null);
   // The draft's pick, else the mode of Settings, General; Ask first where Auto is not to be had.
   let auto = $derived({ policyOff: autoPolicy, model: info });
   let mode = $derived<ChatMode>(
@@ -305,7 +324,7 @@
      way down to its first characters, as the plate's does. -->
 {#snippet named(shown: NonNullable<typeof project>)}
   {@const look = projectMeta.look(shown)}
-  <Tip text={nameCut.value ? shown.name : ''}>
+  <Tip text={nameCut ? shown.name : ''}>
     {#snippet children({ props })}
       <span {...props} class="flex min-w-0 items-center gap-[7px] font-medium text-fg" data-new-chat-project>
         <ProjectMark
@@ -316,9 +335,7 @@
           size={16}
         />
         <span class="grid max-w-[200px] grid-cols-[minmax(var(--keep),max-content)]" style="--keep: 0px">
-          <span class="min-w-0 truncate" {@attach nameCut.attach} {@attach keepFirst(shown.name)}>
-            {shown.name}
-          </span>
+          <CutText text={shown.name} bind:cut={nameCut} {@attach keepFirst(shown.name)} />
         </span>
       </span>
     {/snippet}
@@ -332,6 +349,7 @@
     worktrees={projectWorktrees}
     {worktree}
     {head}
+    repositories={several}
     look={projectMeta.look(shown)}
     worktreesState={worktrees.listState}
     newWorktreeWhy={noRepository ? t('git.state.none') : null}
@@ -360,18 +378,25 @@
   <!-- "New chat in" the project and where in it, the account at the right, where a chat has its own.
        The project's panels have nothing to show before there is a project. -->
   <HeaderBar panels={project !== null}>
-    <span class="shrink-0 font-semibold">{t('shell.tab.new')}</span>
-    {#if project}
-      <span class="shrink-0 text-faint">{t('home.in')}</span>
-      <!-- The name and the plate give way down to their first characters. -->
-      <span class="flex min-w-0 items-center gap-0.5">
-        {@render named(project)}
-        {#if places}{@render place(project)}{/if}
-      </span>
-    {/if}
+    <!-- Its parts 10 px apart; a slash stands between the project and where in it, as in a path, as
+         far from the plate's sign as from the name (the plate's own 8 px are in that room). -->
+    <span class="flex min-w-0 items-center gap-2.5">
+      <span class="shrink-0 font-semibold">{t('shell.tab.new')}</span>
+      {#if project}
+        <span class="shrink-0 text-faint">{t('home.in')}</span>
+        <!-- The name and the plate give way down to their first characters. -->
+        <span class="flex min-w-0 items-center gap-2.5">
+          {@render named(project)}
+          {#if places}
+            <span class="-mr-2 shrink-0 text-faint" aria-hidden="true" data-new-chat-slash>/</span>
+            {@render place(project)}
+          {/if}
+        </span>
+      {/if}
+    </span>
     {#snippet end()}
       {#if account}
-        <DraftAccountChip value={account} onpick={(id) => home.pickAccount(id, projectId)} />
+        <AccountChip value={account} onpick={(id) => home.pickAccount(id, projectId)} />
       {/if}
     {/snippet}
   </HeaderBar>
@@ -470,6 +495,7 @@
                   onload={() => profile && void sessions.checkProfileModels(profile.id)}
                 />
                 <PermissionMenu
+                  bind:plate={modePlate}
                   {mode}
                   model={info}
                   {autoPolicy}
@@ -540,4 +566,4 @@
   }}
   oncancel={() => home.cancelFable()}
 />
-<BypassDialog sessionId={null} />
+<BypassConfirm sessionId={null} anchor={modePlate} />

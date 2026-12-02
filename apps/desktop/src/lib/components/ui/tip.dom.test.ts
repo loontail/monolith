@@ -49,7 +49,7 @@ afterEach(async () => {
 });
 
 describe('the pointer', () => {
-  it('shows a tooltip after it rested for 300 ms, and hides it when it leaves', () => {
+  it('shows a tooltip after it rested for 300 ms, and hides it once it rests elsewhere', () => {
     const button = element('button', tipProps({ text: 'Close' }));
     const inside = element('span', {}, button);
     pointer('pointerover', inside);
@@ -58,6 +58,9 @@ describe('the pointer', () => {
     wait(1);
     expect(shown()).toBe('Close');
     pointer('pointerover', document.body);
+    wait(119);
+    expect(shown()).toBe('Close');
+    wait(1);
     expect(shown()).toBeNull();
     // It fades out for a moment, and is gone.
     expect(document.querySelectorAll('[role="tooltip"]')).toHaveLength(1);
@@ -74,21 +77,56 @@ describe('the pointer', () => {
     expect(shown()).toBeNull();
   });
 
-  it('shows the next at once while one is open, and for a moment after', () => {
+  it('gives the next its place once the pointer rests there, and shows it at once for a moment after', () => {
     const one = element('button', tipProps({ text: 'One' }));
     const two = element('button', tipProps({ text: 'Two' }));
     pointer('pointerover', one);
     wait(300);
     pointer('pointerover', two);
+    expect(shown()).toBe('One');
+    wait(120);
     expect(shown()).toBe('Two');
     pointer('pointerover', document.body);
+    wait(120);
+    expect(shown()).toBeNull();
     wait(200);
     pointer('pointerover', one);
     expect(shown()).toBe('One');
     pointer('pointerover', document.body);
-    wait(301);
+    wait(120 + 301);
     pointer('pointerover', two);
     expect(shown()).toBeNull();
+  });
+
+  it('never goes and comes back between neighbours: what the pointer passes over changes nothing', () => {
+    // A chat's tile: its tooltip, and in it ⋯ and the account, a gap of the tile between them.
+    const tile = element('div', tipProps({ text: 'Fix flaky migration, Work' }));
+    const menu = element('button', tipProps({ text: 'Chat menu' }), tile);
+    const gap = element('span', {}, tile);
+    const account = element('span', tipProps({ text: 'Work' }), tile);
+    const tooltip = () => document.querySelector<HTMLElement>('[role="tooltip"]');
+    pointer('pointerover', menu);
+    wait(300);
+    const box = tooltip();
+    expect([shown(), box?.classList.contains('animate-in')]).toEqual(['Chat menu', true]);
+    pointer('pointerover', gap);
+    wait(40);
+    pointer('pointerover', account);
+    // The tile's own never showed; the menu's stays until the pointer rests on the account.
+    expect(shown()).toBe('Chat menu');
+    wait(120);
+    expect(shown()).toBe('Work');
+    // The same box, open all along, does not fade in again.
+    expect([tooltip(), tooltip()?.dataset.state, tooltip()?.classList.contains('animate-in')]).toEqual([
+      box,
+      'open',
+      false,
+    ]);
+    // Off it and back before it rests elsewhere: the account's stays.
+    pointer('pointerover', gap);
+    pointer('pointerover', account);
+    wait(200);
+    expect(shown()).toBe('Work');
   });
 
   it('shows none by touch', () => {

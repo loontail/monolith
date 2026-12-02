@@ -10,9 +10,9 @@
   // only opens its dialog (CompactDialog).
   import {
     Button,
+    CutText,
     EmptyState,
     ErrorState,
-    fullText,
     LoadingState,
     Pressable,
     Spinner,
@@ -174,10 +174,14 @@
   }
 </script>
 
+<!-- Its note gives way first; each cut part is whole in its tooltip, unless the row's own (a file's
+     path) is. -->
 {#snippet content(row: SizeRow, low: boolean)}
   <Swatch group={row.group} {low} />
-  <span class="min-w-0 truncate text-row" use:fullText>{row.name}</span>
-  <span class="min-w-0 flex-1 truncate text-label text-faint" use:fullText>{row.note}</span>
+  <CutText text={row.name} tip={!row.title} class="text-row" />
+  {#if row.note}<CutText text={row.note} tip={!row.title} class="flex-1 text-label text-faint" />{:else}<span
+      class="flex-1"
+    ></span>{/if}
   <span class="shrink-0 text-row text-muted tabular-nums">{row.value}</span>
 {/snippet}
 
@@ -187,11 +191,12 @@
     <div class="mt-1 flex min-w-0 items-center gap-2.5">
       <p class="flex min-w-0 flex-1 items-baseline gap-[7px]" data-space-used>
         <span class={['text-page tabular-nums', space.low && 'text-attention']}>{share(space.used)}</span>
-        <span class="truncate text-muted">
-          {space.window === null
+        <CutText
+          text={space.window === null
             ? t('ctx.space.usedPlain')
             : t('ctx.space.of', { window: share(space.window) })}
-        </span>
+          class="text-muted"
+        />
       </p>
       {#if lowLine === null}
         <Button variant="ghost" size="sm" {why} onclick={() => chatActions.askCompact(id)} data-compact-now>
@@ -252,7 +257,7 @@
         actions={[{ label: t('ctx.tryAgain'), onclick: retry }]}
       />
     {:else if reading}
-      <LoadingState scale="row" text={t('ctx.reading')} />
+      <LoadingState scale="row" />
     {/if}
   {:else if error}
     <ErrorState
@@ -261,7 +266,7 @@
       actions={[{ label: t('ctx.tryAgain'), onclick: retry }]}
     />
   {:else if reading}
-    <LoadingState scale="row" text={t('ctx.reading')} />
+    <LoadingState scale="row" />
   {:else}
     <EmptyState scale="row" text={t('ctx.notReported')} />
   {/if}
@@ -274,8 +279,10 @@
       {#each problems as p (p.item)}
         <div class="flex h-[38px] min-w-0 items-center gap-2 px-1.5" data-attention={p.item}>
           <StateMark state={p.mark} />
-          <span class="min-w-0 flex-1 truncate text-row text-muted" use:fullText>
-            <span class="mr-1.5 font-medium text-fg">{p.name}</span>{p.text}
+          <!-- What it says gives way before its name. -->
+          <span class="flex min-w-0 flex-1 gap-1.5 text-row">
+            <CutText text={p.name} tip class="font-medium" />
+            <CutText text={p.text} tip class="flex-1 text-muted" />
           </span>
           {#if p.action === 'signIn' && p.server}
             {@const server = p.server}

@@ -3,7 +3,7 @@
   // choice; the branches are the refs' own. The tools centred over the graph, Find last (pressed while
   // its strip shows, how many kinds of condition filter at its icon; its name and width stay, so
   // nothing moves), nothing over the commit column; as wide as the tab gives them.
-  import { Divider, fullText, Pressable } from '$lib/components/ui';
+  import { CutText, Divider, Pressable } from '$lib/components/ui';
   import {
     ArrowDownToLine,
     ArrowUpFromLine,
@@ -177,9 +177,9 @@
 {/snippet}
 
 {#snippet words(label: string, value: string)}
-  <span class="caption truncate text-caption text-faint">{label}</span>
+  <CutText text={label} class="text-caption text-faint" />
   <span class="flex min-w-0 items-center gap-1.5 font-semibold">
-    <span class="min-w-0 truncate" use:fullText>{value}</span>
+    <CutText text={value} tip />
     <ChevronDown size={12} class="shrink-0" />
   </span>
 {/snippet}
@@ -252,7 +252,7 @@
 <style>
   :global(.selector),
   /* The caption's named size brings a line height of its own. */
-  .caption {
+  :global(.selector > [data-cut-text]) {
     line-height: 1.3;
   }
 </style>

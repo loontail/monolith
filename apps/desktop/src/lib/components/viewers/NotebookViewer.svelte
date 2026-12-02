@@ -6,7 +6,7 @@
   // its top edge moves, and the window keeps its share of the height.
   // Cells and language go to the file popover. A new version on disk is read again in place.
   import { onDestroy } from 'svelte';
-  import { Button, EmptyState, IconButton, LoadingState, ResizeHandle } from '$lib/components/ui';
+  import { Button, CutText, EmptyState, IconButton, LoadingState, ResizeHandle } from '$lib/components/ui';
   import { X } from '$lib/components/ui/icons';
   import CodeFence from '$lib/components/markdown/CodeFence.svelte';
   import { setMarkdownImages } from '$lib/components/markdown/images';
@@ -220,13 +220,14 @@
           />
         {/if}
         <div
-          class="flex h-8 shrink-0 items-center gap-2 border-b border-line pr-1 pl-4 text-label text-muted"
+          class="flex h-8 shrink-0 items-center gap-2 border-b border-line pr-[7px] pl-4 text-label text-muted"
         >
-          <span class="flex-1 truncate">
-            {html.count === null
+          <CutText
+            text={html.count === null
               ? t('preview.notebook.htmlTitleNoCount')
               : t('preview.notebook.htmlTitle', { n: html.count })}
-          </span>
+            class="flex-1"
+          />
           <IconButton
             size="sm"
             icon={X}

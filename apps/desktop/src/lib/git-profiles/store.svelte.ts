@@ -149,6 +149,9 @@ export class GitProfilesStore {
     if (port !== this.#from) {
       this.#from = port;
       this.#ensured = null;
+      // What the port before said is not this one's: nothing is known until it answers.
+      this.loaded = false;
+      this.failed = null;
       void port.listen((change) => {
         if (this.#port() !== port) return;
         if (change.profiles) void this.reload();

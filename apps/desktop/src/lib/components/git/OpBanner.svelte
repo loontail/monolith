@@ -3,7 +3,7 @@
   // revert, patches or bisect, the commit it stopped at, the files still in conflict, and the ways
   // out: Abort (Stop of a bisect), and Skip of a rebase's step or of a pick or revert with more
   // commits after it. What finishes it is the commit button's.
-  import { Button, Notice } from '$lib/components/ui';
+  import { Button, CutText, Notice } from '$lib/components/ui';
   import { GitMerge } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import type { RepoState } from '$lib/git/repo.svelte';
@@ -35,7 +35,7 @@
     <span class="block font-semibold">{opTitle(op, repo.head?.label ?? '')}</span>
     {#if subject || resolves}
       <span class="mt-0.5 flex min-w-0 flex-wrap gap-x-1.5 text-label">
-        {#if subject}<span class="min-w-0 truncate text-muted">“{visibleText(subject)}”</span>{/if}
+        {#if subject}<CutText text="“{visibleText(subject)}”" tip class="text-muted" />{/if}
         {#if resolves}
           <span class={left > 0 ? 'text-error' : 'text-muted'} data-git-banner-files>
             {conflictsText(left)}

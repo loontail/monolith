@@ -2,7 +2,7 @@
 //! they would stand in the work tree.
 
 use crate::checkout::Checkout;
-use crate::checks::{is_commit_id, plain_path};
+use crate::checks::{is_commit_id, path_refusal, plain_path};
 use crate::invocation::Kind;
 use crate::run::{Git, GitError};
 
@@ -26,6 +26,11 @@ impl<'a> BlobSide<'a> {
             | BlobSide::Stash { path, .. } => path,
         }
     }
+
+    /// A commit's or a stash's: its path is never a file's on disk (see [`crate::checks::tree_path`]).
+    pub fn of_objects(&self) -> bool {
+        matches!(self, BlobSide::Commit { .. } | BlobSide::Stash { .. })
+    }
 }
 
 impl Git {
@@ -44,8 +49,8 @@ impl Git {
     /// Git LFS keeps comes from what is here ([`crate::lfs`]).
     pub fn blob(&self, checkout: &Checkout, side: &BlobSide<'_>) -> Result<Vec<u8>, GitError> {
         let path = side.path();
-        if !plain_path(path) {
-            return Err(GitError::Invalid("not a file of the repository".into()));
+        if let Some(why) = path_refusal(path, side.of_objects()) {
+            return Err(GitError::Invalid(why.into()));
         }
         let names = match side {
             BlobSide::Index { .. } => vec![format!(":{path}")],

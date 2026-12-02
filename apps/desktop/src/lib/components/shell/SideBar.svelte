@@ -181,27 +181,27 @@
         />
       </div>
     {:else if app.projects.length === 0}
-      <div class="shrink-0 px-2 pb-1.5">
+      <!-- No project: Add project leads the rows under it, where New chat stands with one. -->
+    {:else if shown}
+      <!-- Level with the header row beside it, right under the band; apart from the actions under it. -->
+      <ProjectSwitch
+        project={shown}
+        id="side-project"
+        others={othersOf(shown.id)}
+        onpick={pick}
+        class="mx-2 mb-2.5"
+      />
+    {/if}
+
+    <div class="flex shrink-0 flex-col gap-0.5 px-2">
+      {#if app.loaded && !noCore() && app.lists !== null && app.projects.length === 0}
         <NavRow
           icon={Plus}
           label={t('shell.side.addProject')}
           onclick={() => void addProject()}
           data-side-row="add"
         />
-      </div>
-    {:else if shown}
-      <!-- Apart from the band over it and from the actions under it. -->
-      <ProjectSwitch
-        project={shown}
-        id="side-project"
-        others={othersOf(shown.id)}
-        onpick={pick}
-        class="mx-2 mt-1 mb-2.5"
-      />
-    {/if}
-
-    <div class="flex shrink-0 flex-col gap-0.5 px-2">
-      {#if shown}
+      {:else if shown}
         <NavRow
           icon={SquarePen}
           label={t('shell.tab.new')}

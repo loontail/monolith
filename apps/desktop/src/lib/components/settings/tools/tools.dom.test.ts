@@ -39,6 +39,7 @@ beforeEach(() => {
 afterEach(async () => {
   await cleanup();
   tools.close();
+  tools.forget();
   settingsAccount.closed();
   ui.settings.focus = null;
   useToolsPort(mock);
@@ -84,7 +85,11 @@ describe('the page', () => {
     port.open = vi.fn(() => new Promise<Awaited<ReturnType<ToolsPort['open']>>>((done) => (answer = done)));
     show(ToolsPage, {});
     await settle();
-    expect(all('[data-tools-group] [data-state-view="loading"]')).toHaveLength(4);
+    // One spinner, in the first group's card, as every page of Settings waits; nothing is said of the
+    // groups yet.
+    expect(all('[data-settings-page] [data-state-view="loading"]')).toHaveLength(1);
+    expect(all('[data-tools-reading] [data-state-view="loading"]')).toHaveLength(1);
+    expect(all('[data-tools-group]')).toHaveLength(0);
     answer({ status: 'error', error: { kind: 'storage', code: null, message: 'the database is locked' } });
     await settle();
     expect(text($('[data-tools-error]'))).toContain('the database is locked');

@@ -12,7 +12,7 @@
     variants: {
       density: {
         panel: { root: 'gap-[7px]', head: 'min-h-[26px] gap-2 pl-0.5' },
-        page: { root: 'gap-[7px]', head: 'min-h-[30px] gap-[9px] pl-0.5' },
+        page: { root: 'gap-[7px]', head: 'min-h-[30px] gap-[9px]' },
         settings: { root: 'gap-2', head: 'min-h-5 gap-2' },
       },
       tone: { strong: { name: 'font-semibold' }, plain: { name: 'font-normal' } },
@@ -38,11 +38,11 @@
   // scroller (the card's child `data-fill`). It does not shrink past its head and `fill` px of its
   // rows, or all of them where they take less: there the panel it stands in scrolls instead.
   import { cn } from '$lib/utils';
+  import CutText from './CutText.svelte';
   import { ChevronDown, ChevronRight } from './icons';
   import Pressable from './Pressable.svelte';
   import Spinner from './Spinner.svelte';
   import StateMark from './StateMark.svelte';
-  import { fullText } from './text';
   import type { CardListProps } from './types';
 
   let {
@@ -138,11 +138,11 @@
           onclick={turn}
         >
           <Chevron size={14} class="-ml-0.5 shrink-0" />
-          <span {id} class={s.name()} use:fullText>{label}</span>
+          <CutText {id} text={label} tip class={s.name()} />
           {#if mark && mark !== 'none'}<StateMark state={mark} class="-ml-0.5" />{/if}
         </Pressable>
       {:else}
-        <span {id} class={s.name()} use:fullText>{label}</span>
+        <CutText {id} text={label} tip class={s.name()} />
         {#if mark && mark !== 'none'}<StateMark state={mark} class="-ml-0.5" />{/if}
       {/if}
       {#if beside}<span

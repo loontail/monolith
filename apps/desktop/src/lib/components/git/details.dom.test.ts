@@ -58,6 +58,36 @@ describe('a commit', () => {
     expect($('[data-git-details]').textContent).toContain('Every call to the OS goes through');
   });
 
+  it('shows three lines of its body until more is asked for', async () => {
+    // Its text is taller than its three lines.
+    const tall = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.matches('[data-git-body]') ? 120 : 0;
+    });
+    await details('Portability audit and plan');
+    tall.mockRestore();
+    expect($('[data-git-body]').classList).toContain('line-clamp-3');
+    $('[data-git-body-more]').click();
+    await settle();
+    expect($('[data-git-body]').classList).not.toContain('line-clamp-3');
+    expect(words('[data-git-body-more]')).toBe('Show less');
+  });
+
+  it('leaves out the trailer over git’s comment lines, and shows those lines only when opened', async () => {
+    await details('Merge task/portability');
+    expect(words('[data-git-co-authors]')).toBe('Co-author Kim');
+    const text = () => $('[data-git-details]').textContent ?? '';
+    expect(text()).not.toContain('Co-Authored-By');
+    expect(text()).not.toContain('Conflicts');
+    expect(all('[data-git-body]')).toHaveLength(0);
+    expect(words('[data-git-body-more]')).toBe('Show more');
+    $('[data-git-body-more]').click();
+    await settle();
+    expect(words('[data-git-body-comments]')).toMatch(/^# Conflicts: #\s+Cargo\.toml/u);
+    expect(text()).not.toContain('Co-Authored-By');
+  });
+
   it('has one co-author by that name', async () => {
     await details('Clamp terminal resize to the runtime limits');
     expect(words('[data-git-co-authors]')).toBe('Co-author Kim');

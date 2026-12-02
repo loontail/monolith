@@ -2,7 +2,7 @@
   // The Git tab of a project whose folder has no repository: one button makes it, another clones
   // into the folder, and under them how it will be made, open: its first branch, the user's own
   // (`init.defaultBranch`) until another name is typed.
-  import { Button, Input, Pressable } from '$lib/components/ui';
+  import { Button, CutText, Input, Pressable } from '$lib/components/ui';
   import { ChevronDown, ChevronRight, FolderGit2 } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitDialogs } from '$lib/git';
@@ -93,17 +93,17 @@
           aria-describedby="{id}-branch-note"
           maxlength={255}
         />
-        <span
+        <CutText
           id="{id}-branch-note"
-          class={['min-w-0 truncate text-caption', wrong ? 'text-error' : 'text-faint']}
-          aria-live="polite"
-        >
-          {wrong
+          text={wrong
             ? t('git.dialog.badName')
             : first?.configured && branch.trim() === first.name
               ? t('git.create.fromSettings')
               : ''}
-        </span>
+          tip
+          class={['text-caption', wrong ? 'text-error' : 'text-faint']}
+          aria-live="polite"
+        />
       </div>
     {/if}
   </div>

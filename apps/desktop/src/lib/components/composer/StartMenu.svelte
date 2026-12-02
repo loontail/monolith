@@ -4,10 +4,11 @@
   // folders (or that they are being read, or why they could not be), and "New worktree", disabled with
   // the reason where the folder has no repository. A pick is the draft's: it chooses where this one
   // chat starts. The plate gives way down to the first characters of its name. The project's own
-  // folder, where it has no branch to name, is the project's square, as on the rail.
+  // folder, where it has no branch to name (no repository, or several in it, the count said under
+  // it), is the project's square, as on the rail.
   import { untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
-  import { Button, PickList, Popover, ProjectMark, Tip } from '$lib/components/ui';
+  import { Button, CutText, PickList, Popover, ProjectMark, Tip } from '$lib/components/ui';
   import { Branch, Check, Plus } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { pathKey } from '$lib/git/marks';
@@ -15,13 +16,14 @@
   import { madeLook, type ProjectLook } from '$lib/projects/look';
   import type { Worktree, WorktreeId } from '$lib/runtime/types';
   import { shortBranch } from '$lib/worktrees/model';
-  import { Cut, keepFirst } from './cut.svelte';
+  import { keepFirst } from './cut.svelte';
 
   let {
     project,
     worktrees,
     worktree,
     head = null,
+    repositories = 0,
     look,
     worktreesState = null,
     newWorktreeWhy = null,
@@ -37,8 +39,10 @@
     worktrees: readonly Worktree[];
     /** The picked worktree; null: the project's own folder. */
     worktree: Worktree | null;
-    /** The branch the project's folder is on; null: not known, or no repository. */
+    /** The branch the project's folder is on; null: not known, no repository, or several in it. */
     head?: string | null;
+    /** How many repositories the project's folder holds where it is no one repository. */
+    repositories?: number;
     /** How the project is drawn; without the user's pick, as it is made from its name and folder. */
     look?: ProjectLook;
     /** The worktrees are being read, or why they could not be. */
@@ -117,7 +121,7 @@
     };
   };
   /** The name is longer than the plate's room: it is in the tooltip. */
-  const cut = new Cut();
+  let cut = $state(false);
 
   /**
    * Where a worktree's folder is: from the project's folder when inside it; else its path, of which a
@@ -156,7 +160,7 @@
 <Popover.Root bind:open>
   <Popover.Trigger {disabled}>
     {#snippet child({ props })}
-      <Tip text={cut.value ? place : ''}>
+      <Tip text={cut ? place : ''}>
         {#snippet children({ props: tip })}
           <Button
             {...props}
@@ -173,9 +177,7 @@
             {#snippet leading()}{@render square()}{/snippet}
             <!-- It gives way to its first characters, never to its chevron alone. -->
             <span class="grid max-w-[200px] grid-cols-[minmax(var(--keep),max-content)]" style="--keep: 0px">
-              <span class="min-w-0 truncate leading-normal" {@attach cut.attach} {@attach keepFirst(place)}>
-                {place}
-              </span>
+              <CutText text={place} bind:cut class="leading-normal" {@attach keepFirst(place)} />
             </span>
           </Button>
         {/snippet}
@@ -189,7 +191,13 @@
           <PickList.Item
             value={FOLDER}
             label={head ?? t('home.start.folder')}
-            sub={head === null ? undefined : t('home.start.folder')}
+            sub={head !== null
+              ? t('home.start.folder')
+              : repositories === 1
+                ? t('home.start.repositoryOne')
+                : repositories > 1
+                  ? t('home.start.repositories', { count: repositories })
+                  : undefined}
             icon={head === null ? undefined : Branch}
             leading={head === null ? square : undefined}
             onselect={() => pick(() => onworktree(null))}

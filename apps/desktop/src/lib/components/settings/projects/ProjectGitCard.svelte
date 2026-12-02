@@ -53,7 +53,7 @@
 
 <CardList label={t('settings.projects.git')} density="settings" data-settings-group="git-profile">
   {#if known.state === 'loading'}
-    <LoadingState scale="row" text={t('settings.projects.git.looking')} data-setting-row="git-profile" />
+    <LoadingState scale="row" data-setting-row="git-profile" />
   {:else if known.state === 'failed'}
     <RowState
       label={t('settings.projects.git.repositories')}

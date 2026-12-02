@@ -2,7 +2,8 @@
 // file around the changes while it is small, read again whenever its checkout's state was, and kept as
 // it is (scroll, picked lines, the current run of changes) while the same lines are changed. The lines a
 // view acts on carry the `rev` they were read with: a diff that changed meanwhile is refused, read
-// again, and the picked lines stay picked where they still are.
+// again, and the picked lines stay picked where they still are. The diffs read lately are kept
+// (`KEPT_DIFFS`): a view that shows one of them again shows it at once and reads it again quietly.
 
 import { untrack } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
@@ -17,8 +18,20 @@ import { carry, carryBlock, linesOfBlock, nothingPicked, picksOf } from './selec
 export const WHOLE = 1_000_000;
 /** A diff whose text is larger is read with three lines of context only. */
 export const WHOLE_BYTES = 2 * 1024 * 1024;
-/** After this long a spinner says that the diff is read, ms. */
-export const LATE_MS = 150;
+/** Diffs kept for a view that shows them again. */
+export const KEPT_DIFFS = 24;
+/** A diff whose text is larger is not kept. */
+const KEPT_BYTES = 512 * 1024;
+
+/** The diffs read lately, by their checkout and source, the oldest first. Bookkeeping, never rendered. */
+// eslint-disable-next-line svelte/prefer-svelte-reactivity
+const kept = new Map<string, { diff: FileDiff; whole: boolean; three: boolean }>();
+const keptKey = (repo: string, source: DiffSource) => `${repo}\u0000${JSON.stringify(source)}`;
+
+/** Forgets the diffs read lately (between tests). */
+export function forgetDiffs(): void {
+  kept.clear();
+}
 
 /** What a view can do with lines of this source. */
 export type LineActions =
@@ -43,8 +56,8 @@ export interface DiffDocDeps {
 export class DiffDoc {
   diff = $state.raw<FileDiff | null>(null);
   error = $state.raw<GitError | null>(null);
-  /** It is read for longer than a moment. */
-  late = $state(false);
+  /** It is read and has nothing to show meanwhile (LoadingState waits a moment before it shows). */
+  waiting = $state(false);
   /** The diff holds the whole file: its unchanged runs fold and open. */
   whole = $state(false);
   /** The folds that are open, by id. */
@@ -122,18 +135,30 @@ export class DiffDoc {
     this.#three = false;
     this.diff = null;
     this.error = null;
+    this.waiting = false;
     this.whole = false;
     this.open.clear();
     this.picked.clear();
     this.anchor = null;
     this.current = null;
     this.#version = this.#deps.repo()?.version ?? -1;
+    this.#fromKept();
     if (this.#deps.visible()) void this.read();
     else this.#missed = true;
   }
 
+  /** What was read of the source lately shows until it is read again. */
+  #fromKept(): void {
+    const repo = this.#deps.repo();
+    const known = repo ? kept.get(keptKey(repo.id, this.source)) : undefined;
+    if (!known || this.diff !== null) return;
+    this.#three = known.three;
+    this.#take(known.diff, known.whole);
+  }
+
   /** Reads the diff again: one read runs, one more waits. */
   read(): Promise<void> {
+    if (this.diff === null) this.#fromKept();
     if (this.#reading) {
       this.#again = true;
       return this.#reading;
@@ -163,9 +188,7 @@ export class DiffDoc {
     const source = this.source;
     if (!repo) return;
     const turn = this.#turn;
-    const timer = setTimeout(() => {
-      if (turn === this.#turn && this.diff === null) this.late = true;
-    }, LATE_MS);
+    this.waiting = this.diff === null;
     try {
       let whole = !this.#three;
       let r = await this.#ask(repo.id, source, whole ? WHOLE : null);
@@ -180,9 +203,15 @@ export class DiffDoc {
         return;
       }
       this.#take(r.data, whole);
+      const key = keptKey(repo.id, source);
+      kept.delete(key);
+      if (textBytes(r.data) <= KEPT_BYTES) kept.set(key, { diff: r.data, whole, three: this.#three });
+      for (const old of kept.keys()) {
+        if (kept.size <= KEPT_DIFFS) break;
+        kept.delete(old);
+      }
     } finally {
-      clearTimeout(timer);
-      if (turn === this.#turn) this.late = false;
+      if (turn === this.#turn) this.waiting = false;
     }
   }
 

@@ -2219,7 +2219,7 @@
           ]
         },
         "structured": {
-          "count": 27,
+          "count": 31,
           "types": [
             "object"
           ]
@@ -2285,7 +2285,7 @@
           ]
         },
         "structured.kind": {
-          "count": 27,
+          "count": 31,
           "types": [
             "string"
           ],
@@ -2296,8 +2296,28 @@
             "read",
             "shell",
             "task",
+            "toolSearch",
             "wakeup",
             "write"
+          ]
+        },
+        "structured.matches": {
+          "count": 4,
+          "types": [
+            "list"
+          ]
+        },
+        "structured.matches[]": {
+          "count": 5,
+          "types": [
+            "string"
+          ],
+          "values": [
+            "CronCreate",
+            "EnterWorktree",
+            "ExitPlanMode",
+            "TaskCreate",
+            "TaskUpdate"
           ]
         },
         "structured.nextFireAt": {
@@ -2370,6 +2390,12 @@
           "count": 2,
           "types": [
             "number"
+          ]
+        },
+        "structured.query": {
+          "count": 4,
+          "types": [
+            "string"
           ]
         },
         "structured.recurring": {
@@ -2469,7 +2495,7 @@
           ]
         },
         "structured.tool": {
-          "count": 27,
+          "count": 31,
           "types": [
             "string"
           ],
@@ -2482,6 +2508,7 @@
             "ScheduleWakeup",
             "TaskCreate",
             "TaskUpdate",
+            "ToolSearch",
             "Write"
           ]
         },
@@ -2524,7 +2551,7 @@
           ]
         },
         "structured.v": {
-          "count": 27,
+          "count": 31,
           "types": [
             "number"
           ]

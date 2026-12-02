@@ -9,7 +9,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { chatActions, sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
-  import VisibleText from '../../cards/VisibleText.svelte';
+  import VisibleCut from '../../cards/VisibleCut.svelte';
 
   let { session }: { session: LiveSession } = $props();
   const t = i18n.t;
@@ -56,7 +56,7 @@
         <div class="flex h-9 items-center gap-3 pr-1 pl-[13px]" data-queue-row>
           <Clock size={16} class="shrink-0 text-faint" />
           <span class="-ml-0.5 shrink-0 text-caption text-faint">{t('queue.queued')}</span>
-          <span class="min-w-0 flex-1 truncate select-text"><VisibleText text={item.text} /></span>
+          <VisibleCut text={item.text} class="flex-1 select-text" />
           {#if item.attachments.length > 0}<Paperclip size={14} class="shrink-0 text-muted" />{/if}
           {#if acts(item)}
             <span class="flex shrink-0 items-center">

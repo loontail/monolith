@@ -163,16 +163,16 @@ describe('the list by size', () => {
     const rows = sizeRows({ report: report(), conversation: 21_900, servers: [server as ServerItem] }, t);
     // A row whose name says what it is has no note.
     expect(rows.map((r) => [r.group, r.name, r.note, r.value])).toEqual([
-      ['conversation', 'Conversation', null, '21.9k'],
-      ['builtIn', 'Built-in tools', null, '11.8k'],
+      ['conversation', 'Conversation', null, '22k'],
+      ['builtIn', 'Built-in tools', null, '12k'],
       ['builtIn', 'Built-in instructions', null, '3.1k'],
       ['added', 'CLAUDE.md', 'Instruction file · project', '1.5k'],
       ['added', 'issue-tracker', 'Server · project · 2 tools', '1k'],
-      ['added', '4 skills', 'release-notes, triage, pr-summary, changelog', '0.9k'],
-      ['added', 'CLAUDE.md', 'Instruction file · project', '0.6k'],
-      ['added', 'reviewer', 'Agent · project', '0.3k'],
-      ['added', 'CLAUDE.md', 'Instruction file · account', '0.2k'],
-      ['added', 'explorer', 'Agent · plugin kit', '0.2k'],
+      ['added', '4 skills', 'release-notes, triage, pr-summary, changelog', '860'],
+      ['added', 'CLAUDE.md', 'Instruction file · project', '610'],
+      ['added', 'reviewer', 'Agent · project', '260'],
+      ['added', 'CLAUDE.md', 'Instruction file · account', '220'],
+      ['added', 'explorer', 'Agent · plugin kit', '160'],
     ]);
     const by = (key: string) => rows.find((r) => r.key === key);
     expect(by('messages')?.action).toBeNull();
@@ -214,10 +214,10 @@ describe('the list by size', () => {
     ).toEqual([
       ['Instruction files', null, '2k'],
       ['Server tools', null, '1.2k'],
-      ['Conversation', null, '0.9k'],
-      ['Agents', 'Their names and descriptions', '0.4k'],
-      ['Server notes', 'What your servers tell the model', '0.3k'],
-      ['Something new', null, '0.1k'],
+      ['Conversation', null, '900'],
+      ['Agents', 'Their names and descriptions', '400'],
+      ['Server notes', 'What your servers tell the model', '300'],
+      ['Something new', null, '50'],
     ]);
   });
 });

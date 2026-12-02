@@ -3,7 +3,7 @@
   // tab. Its steps are in `ui.plus`, so Ctrl+P and Ctrl+Shift+G open it where they lead. Git is the
   // project's in view, never another's: its repository at once, or a step with its repositories
   // where it has several; the projects are listed only while none is in view.
-  import { Button, PickList, Popover, Pressable, ProjectMark, StateMark, Tip } from '$lib/components/ui';
+  import { Button, CutText, PickList, Popover, Pressable, ProjectMark, Tip } from '$lib/components/ui';
   import { Check, File, Git, Globe, Plus } from '$lib/components/ui/icons';
   import { git } from '$lib/git';
   import type { RepoView } from '$lib/git/api';
@@ -71,15 +71,16 @@
     openGit(gitProject);
   }
 
-  /** The branch, the tag a detached HEAD is at, or its first digits. */
-  const label = (view: RepoView): string => (git.repo(view.id)?.head ?? view.brief?.head)?.label ?? '';
+  /** The branch, the tag a detached HEAD is at, or its first digits: as the repository on screen says, else its HEAD file. */
+  const label = (view: RepoView): string =>
+    git.repo(view.id)?.head?.label ?? view.head ?? view.brief?.head.label ?? '';
 
   function newPage(): void {
     ui.closePlus();
     browser.newTab();
   }
 
-  /** A kept tab; an HTML file is a page, offline. */
+  /** A kept tab; an HTML file opens as its source, its header opens the page. */
   function open(target: TabTarget, line: number | null, background: boolean): void {
     if (!background) ui.closePlus();
     openFile(target, null, { line, background });
@@ -129,7 +130,12 @@
         <PickList.Failed text={t('shell.side.failed')} onretry={() => void readAgain()} />
       {:else if app.projects.length === 0}
         <PickList.Empty text={t('shell.plus.noProjects')} />
-        <PickList.Add value="add-project" label={t('shell.side.addProject')} onselect={() => void add()} />
+        <PickList.Add
+          value="add-project"
+          lead={20}
+          label={t('shell.side.addProject')}
+          onselect={() => void add()}
+        />
       {:else}
         {#each app.projects as project (project.id)}
           {@const look = projectMeta.look(project)}
@@ -232,7 +238,6 @@
               onselect={() => openRepo(view)}
             >
               {#snippet right()}
-                {#if git.todo(view)}<StateMark state="needsYou" label={t('git.panel.dot')} class="w-3" />{/if}
                 {#if shown?.id === view.id}<Check size={14} class="text-fg" />{/if}
               {/snippet}
             </PickList.Item>
@@ -258,7 +263,7 @@
             aria-label={`${t('shell.plus.project')}: ${name}`}
             onclick={() => go('project')}
           >
-            <span class="truncate">{name}</span>
+            <CutText text={name} />
           </Button>
         {/snippet}
       </Popover.Head>

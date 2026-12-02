@@ -6,6 +6,7 @@
   import {
     Button,
     CardList,
+    CutText,
     DetailRow,
     EmptyState,
     ErrorState,
@@ -137,7 +138,7 @@
       actions={[{ label: t('ctx.tryAgain'), onclick: error.retry }]}
     />
   {:else if rows === 0 && reading}
-    <LoadingState scale="row" text={t('ctx.reading')} />
+    <LoadingState scale="row" />
   {:else if rows === 0}
     <EmptyState scale="row" text={known ? empty : t('ctx.notReported')} />
   {/if}
@@ -274,7 +275,7 @@
   {/each}
   {#each problems as problem (problem.file)}
     <div class="flex min-h-[38px] min-w-0 items-center px-[13px] text-label text-error" data-problem>
-      <span class="truncate">{problemText(problem, t)}</span>
+      <CutText text={problemText(problem, t)} tip />
     </div>
   {/each}
   <!-- The files name the hooks: without them the runs are named after their events, and the card

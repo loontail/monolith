@@ -28,7 +28,7 @@ import {
 } from '$lib/stores';
 import { updatesPort, useUpdatesPort, type UpdatesPort } from '$lib/updates/port';
 import { shellPort, useShellPort, type ShellsView } from '$lib/terminal/shells';
-import { $, all, cleanup, click, focused, press, settle, show } from '../ui/dom';
+import { $, all, cleanup, click, focused, measureCuts, press, settle, show } from '../ui/dom';
 import Broken, { broken } from './fixtures/Broken.svelte';
 import Things from './fixtures/Things.svelte';
 import { entryOf, SETTINGS } from './sections';
@@ -939,16 +939,14 @@ describe('a list and the thing chosen in it', () => {
 
   it('a name or a path that is cut shows whole on hover', async () => {
     const long = 'Alpha of the western office team and of the shared libraries';
+    measureCuts(() => 70);
     show(Things, { log, things: [{ id: 'a', name: long }] });
     await settle();
-    const h3 = $('[data-detail-head] h3');
-    const path = $('[data-detail-head] button span');
-    for (const el of [h3, path]) {
-      vi.spyOn(el, 'scrollWidth', 'get').mockReturnValue(600);
-      vi.spyOn(el, 'clientWidth', 'get').mockReturnValue(300);
-      el.dispatchEvent(new PointerEvent('pointerenter'));
-    }
-    expect([h3.title, path.title]).toEqual([long, 'C:\\things\\a']);
+    const name = $('[data-detail-head] h3 [data-cut-text]');
+    const path = $('[data-detail-head] button [data-cut-text]');
+    // The name gives way at its end, the path at its start, where it says least.
+    expect([name.dataset.cut, path.dataset.cut]).toEqual(['end', 'start']);
+    expect([name.dataset.tip, path.dataset.tip]).toEqual([long, 'C:\\things\\a']);
   });
 
   it('says what is missing: nothing yet, or why the list could not be read', async () => {

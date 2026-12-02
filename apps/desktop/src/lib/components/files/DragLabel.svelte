@@ -2,6 +2,7 @@
   // What a drag between an archive's tree and the Files tree carries, beside the pointer: the names,
   // and what a drop there does ("Extract into crates/runtime", "Add to src in source.zip", "Move into
   // docs" within the archive), or why it does nothing (an archive that takes no files).
+  import { CutText } from '$lib/components/ui';
   import { FileTypeIcon } from '$lib/components/ui/icons';
   import { ArrowDownToLine, Ban } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -49,14 +50,14 @@
 >
   <FileTypeIcon name={first} folder={!first.includes('.')} />
   <span class="grid min-w-0">
-    <span class="truncate text-fg">{names}</span>
+    <CutText text={names} class="text-fg" />
     {#if words}
       <span class={cn('flex min-w-0 items-center gap-1', drag.refused ? 'text-error' : 'text-muted')}>
         {#if drag.refused}<Ban size={12} class="shrink-0" />{:else}<ArrowDownToLine
             size={12}
             class="shrink-0"
           />{/if}
-        <span class="truncate">{words}</span>
+        <CutText text={words} />
       </span>
     {/if}
   </span>

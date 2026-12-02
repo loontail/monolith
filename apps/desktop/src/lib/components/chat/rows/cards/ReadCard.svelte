@@ -82,9 +82,13 @@
   data-read-card={lines.length}
 >
   <header class="flex h-[30px] items-center gap-2 border-b border-line px-[13px] text-label">
-    <span class="min-w-0 truncate font-mono text-caption">
-      <PathLink {path} line={first > 1 ? first : null} text={baseName(path)} />
-    </span>
+    <PathLink
+      {path}
+      line={first > 1 ? first : null}
+      text={baseName(path)}
+      cut
+      class="font-mono text-caption"
+    />
     {#if facts.capped}<span class="text-attention">{t('work.read.capped')}</span>{/if}
   </header>
   <div

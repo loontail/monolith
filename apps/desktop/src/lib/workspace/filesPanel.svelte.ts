@@ -107,6 +107,30 @@ export function keepPlace(shown: PanelPlace | null, next: PanelPlace | null): Pa
   return same ? shown : next;
 }
 
+/** Places the panel remembers, the latest first. */
+export const KEPT_PLACES = 16;
+
+/**
+ * The places the panel found lately, by what was wanted in which project: a panel that shows again
+ * (opened anew, back from another panel, beside another tab) starts from there at once, its tree as
+ * it was, and makes sure meanwhile. The latest first; `KEPT_PLACES` at most.
+ */
+export class Places {
+  #found: { want: RootWant; project: string; place: PanelPlace }[] = [];
+
+  /** The place last found for `want` in `project`. */
+  of(want: RootWant | null, project: string | null): PanelPlace | null {
+    if (!want || !project) return null;
+    return this.#found.find((f) => f.project === project && sameWant(f.want, want))?.place ?? null;
+  }
+
+  /** What was found for `want` in `project`; null: nothing there (it is not offered again). */
+  found(want: RootWant, project: string, place: PanelPlace | null): void {
+    const others = this.#found.filter((f) => !(f.project === project && sameWant(f.want, want)));
+    this.#found = place ? [{ want, project, place }, ...others].slice(0, KEPT_PLACES) : others;
+  }
+}
+
 /** The root a want names among a scope's roots; null: none (a picked file has no tree). */
 export function rootFor(want: RootWant, roots: readonly RootInfo[]): RootInfo | null {
   const folders = roots.filter((r) => !r.isFile);
@@ -182,6 +206,8 @@ class FilesPanel {
   find = $state.raw<FindSession | null>(null);
   /** The folder the tree shows (the panel title's tooltip). */
   rootPath = $state<string | null>(null);
+  /** The places found lately: the panel opens on them at once. */
+  readonly places = new Places();
 
   /** Find in files: the panel on Files, the field focused, with this text, folder and Replace. */
   findIn(o: { query?: string; include?: string; replace?: boolean } = {}): void {

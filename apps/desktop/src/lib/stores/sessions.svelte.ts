@@ -671,7 +671,6 @@ export class SessionsStore {
     session.attachments = session.attachments.filter((a) => !attachments.includes(a));
     session.parts.view.lastSent = { text, attachments };
     session.parts.view.files.set(local, attachments);
-    session.parts.view.release();
     try {
       const result = await call(() => this.#rt().sessions.send(session.id, outgoing(text, attachments)));
       if (result.status === 'error') {
@@ -1363,7 +1362,13 @@ export class SessionsStore {
         break;
       }
       case 'processStarted':
-        if (!session.replaying) session.running = true;
+        if (!session.replaying) {
+          session.running = true;
+          // A new process runs in the mode it was launched with until its CLI reports one: what
+          // the last process reported is not what this one runs (a restart into Bypass).
+          if (session.init && event.permissionMode)
+            session.init = { ...session.init, permissionMode: event.permissionMode };
+        }
         session.exitCode = null;
         break;
       case 'accountMoved':

@@ -20,12 +20,8 @@
   let { tab, doc, visible }: FileBodyProps = $props();
   const t = i18n.t;
 
-  /** A spinner only for what takes a moment. */
-  const WAIT_MS = 150;
-
   /** What reading its facts came to; the file itself is `doc.stat`. */
   let status = $state<'loading' | 'ok' | 'failed' | 'gone' | 'refused'>('loading');
-  let late = $state(false);
   /** Answers of an earlier question say nothing any more. */
   let asked = 0;
 
@@ -59,11 +55,6 @@
   $effect(() => {
     void doc.touched;
     if (visible) untrack(() => void look());
-  });
-
-  $effect(() => {
-    const timer = setTimeout(() => (late = true), WAIT_MS);
-    return () => clearTimeout(timer);
   });
 
   let viewer = $derived.by((): ViewerKind | null => {
@@ -150,7 +141,7 @@
         />
       </div>
     {/key}
-  {:else if late}
-    <LoadingState scale="page" text={t('file.state.opening')} />
+  {:else}
+    <LoadingState scale="page" />
   {/if}
 </div>

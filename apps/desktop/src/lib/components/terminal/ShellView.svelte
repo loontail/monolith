@@ -4,7 +4,7 @@
   // is the emulator's reply to a query). Addresses open only through the confirm dialog; OSC 52 may
   // set the clipboard, never read it. A restart builds a new view.
   import { untrack } from 'svelte';
-  import { EmptyState, ErrorState } from '$lib/components/ui';
+  import { CutText, EmptyState, ErrorState } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { keymap, layout, links, ui } from '$lib/stores';
   import { shellPanel as panel } from '$lib/terminal';
@@ -118,7 +118,7 @@
   data-terminal-view={tab.id}
 >
   {#if tab.cwdFallback}
-    <p class="shrink-0 truncate px-4 text-label text-faint">{t('shell.terminal.folderGone')}</p>
+    <CutText text={t('shell.terminal.folderGone')} tip class="shrink-0 px-4 text-label text-faint" />
   {/if}
   <div bind:this={container} class="relative min-h-0 flex-1 overflow-hidden">
     {#if tab.state === 'starting'}

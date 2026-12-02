@@ -1,10 +1,11 @@
 <script lang="ts">
   // What a viewer left out or turned off: one line at its bottom, 32 px,
-  // 12.5 px in `textMuted`, with its one action when there is one. Several notes share the line; a
-  // line that is cut shows all of it on hover. A viewer with a status line (the 3D model's) puts its
-  // facts here as notes and its switches at the end; the notes give way first.
+  // 12.5 px in `textMuted`, with its one action when there is one. Several notes share the line,
+  // a dot between them; a line that is cut ends with its ellipsis against its words and shows all of
+  // it on hover. A viewer with a status line (the 3D model's) puts its facts here as notes and its
+  // switches at the end; the notes give way first.
   import type { Snippet } from 'svelte';
-  import { Button, fullText } from '$lib/components/ui';
+  import { Button, CutParts, type CutPart } from '$lib/components/ui';
 
   let {
     notes,
@@ -20,7 +21,13 @@
     label?: string;
   } = $props();
 
-  let whole = $derived(notes.map((note) => note.text).join(' · '));
+  /** Between two notes: a dot with half an em on each side. */
+  const BETWEEN = ' · ';
+  let parts = $derived(
+    notes.flatMap((note, i): CutPart[] =>
+      i > 0 ? [{ text: BETWEEN }, { text: note.text }] : [{ text: note.text }],
+    ),
+  );
 </script>
 
 {#if notes.length > 0 || end}
@@ -31,13 +38,13 @@
     aria-label={label}
     data-viewer-note
   >
-    <span class="min-w-0 flex-1 truncate" role={end ? 'status' : undefined} use:fullText={whole}>
-      <!-- By place: the notes come from the core and the viewer, and nothing makes them unique. -->
-      {#each notes as note, i (i)}{#if i > 0}<span class="mx-1.5" aria-hidden="true">·</span>{/if}<span
-          data-preview-note={note.id}
-        >
-          {note.text}
-        </span>{/each}
+    <span class="flex min-w-0 flex-1" role={end ? 'status' : undefined}>
+      <CutParts
+        {parts}
+        tip
+        class="flex-1"
+        data-preview-note={notes.length > 0 ? notes.map((note) => note.id).join(' ') : undefined}
+      />
     </span>
     {#if action}
       <Button size="sm" variant="ghost" onclick={action.onclick}>{action.label}</Button>

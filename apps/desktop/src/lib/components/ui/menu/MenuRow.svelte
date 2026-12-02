@@ -11,6 +11,7 @@
   import Spinner from '../Spinner.svelte';
   import StateMark from '../StateMark.svelte';
   import SwitchMark from '../SwitchMark.svelte';
+  import CutText from '../CutText.svelte';
   import { fullText } from '../text';
   import type { IconComponent, MarkState, Tone } from '../types';
   import { menuDetail, menuLines, menuSecond } from './look';
@@ -87,17 +88,28 @@
 {#if beside}
   <!-- The name keeps its width; the line beside it takes what is left and is cut. -->
   <span class="min-w-0 truncate" use:fullText>{@render children()}</span>
-  <span class={cn('min-w-0 flex-1 truncate', menuSecond, menuDetail[tone])} use:fullText>
-    {@render line()}
-  </span>
+  {#if typeof detail === 'string'}
+    <CutText text={detail} tip class={cn('flex-1', menuSecond, menuDetail[tone])} />
+  {:else}
+    <span class={cn('min-w-0 flex-1 truncate', menuSecond, menuDetail[tone])} use:fullText>
+      {@render line()}
+    </span>
+  {/if}
 {:else}
   <span class={menuLines}>
     <span class="truncate" use:fullText>{@render children()}</span>
     {#if detail && working}
       <span class={cn('flex min-w-0 items-center gap-1.5', menuSecond, menuDetail[tone])}>
         <Spinner />
-        <span class="truncate" use:fullText>{@render line()}</span>
+        {#if typeof detail === 'string'}<CutText text={detail} tip />{:else}<span
+            class="truncate"
+            use:fullText
+          >
+            {@render line()}
+          </span>{/if}
       </span>
+    {:else if typeof detail === 'string'}
+      <CutText text={detail} tip class={cn(menuSecond, menuDetail[tone])} />
     {:else if detail}
       <span class={cn('truncate', menuSecond, menuDetail[tone])} use:fullText>{@render line()}</span>
     {/if}

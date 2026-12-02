@@ -519,40 +519,93 @@ describe('highlighting', () => {
     expect(highlight(null, 'x')).toBeNull();
   });
 
-  it('colours keywords, primitive types, strings, numbers and comments, and nothing else', async () => {
+  it('gives code the roles the editor gives it', async () => {
     const { highlight } = await import('./highlight');
     const of = (lang: string, code: string) =>
-      Object.fromEntries((highlight(lang, code) ?? []).filter((r) => r.token).map((r) => [r.text, r.token]));
-    // As drawn in the reference: names of functions and types stay plain.
-    expect(of('rust', 'impl Session { pub fn resize(&self, cols: u16) -> Replay { 12 } }')).toEqual({
-      impl: 'keyword',
-      pub: 'keyword',
-      fn: 'keyword',
-      self: 'keyword',
-      u16: 'keyword',
-      '12': 'number',
-    });
-    const ts = of(
-      'ts',
-      'class Foo extends Bar { x: string = `a${b.c}d`; m(): void { return this.x; } } // hi',
+      (highlight(lang, code) ?? []).filter((r) => r.token).map((r) => [r.text.trim(), r.token]);
+    // Control flow apart from the other keywords, a method apart from a function, primitive types
+    // as types, an attribute as an attribute.
+    expect(
+      of(
+        'rust',
+        '#[inline] pub fn resize(&self) -> Replay { if x { return 12; } self.pty.resize(c); u16::MAX }',
+      ),
+    ).toEqual([
+      ['#[inline]', 'attribute'],
+      ['pub', 'keyword'],
+      ['fn', 'keyword'],
+      ['resize', 'function'],
+      ['self', 'keyword'],
+      ['->', 'punctuation'],
+      ['if', 'control'],
+      ['return', 'control'],
+      ['12', 'number'],
+      ['self', 'keyword'],
+      ['resize', 'method'],
+      ['u16', 'type'],
+    ]);
+    const ts = Object.fromEntries(
+      of(
+        'ts',
+        'class Foo extends Bar { x: string = `a${b.c}d`; m(): void { if (!Number.isFinite(1)) throw new Error(); return this.x; } } // hi',
+      ),
     );
-    expect(ts).toMatchObject({ class: 'keyword', string: 'keyword', void: 'keyword', this: 'keyword' });
+    expect(ts).toMatchObject({ class: 'keyword', Foo: 'type', Bar: 'type', string: 'type', void: 'type' });
+    expect(ts).toMatchObject({ if: 'control', throw: 'control', return: 'control', this: 'keyword' });
+    expect(ts).toMatchObject({ Number: 'type', isFinite: 'method', Error: 'type', x: 'property' });
     expect(ts).toMatchObject({ '`a': 'string', 'd`': 'string', '// hi': 'comment' });
-    for (const plain of ['Foo', 'Bar', 'm', '${b.c}']) expect(ts).not.toHaveProperty([plain]);
-    expect(of('csharp', 'int x = 1; string s = "a";')).toMatchObject({ int: 'keyword', string: 'keyword' });
-    // Python's `int` is a built-in name there, not a keyword.
-    expect(of('python', 'def f(x: int): return len(x)')).toEqual({ def: 'keyword', return: 'keyword' });
-    // A tag's name is coloured, its attributes and brackets are not.
-    expect(of('html', '<div class="x">y</div>')).toEqual({ div: 'keyword', '"x"': 'string' });
-    expect(of('json', '{"a": [true, null, 1]}')).toEqual({ true: 'number', null: 'number', '1': 'number' });
-    expect(of('diff', '+a\n-b')).toEqual({ '+a': 'addition', '-b': 'deletion' });
-    expect(of('markdown', '# Title')).toEqual({ '# Title': 'heading' });
+    expect(ts).not.toHaveProperty(['${b.c}']);
+    expect(Object.fromEntries(of('csharp', 'int x = 1; string s = "a";'))).toMatchObject({
+      int: 'type',
+      string: 'type',
+    });
+    // A list of parameters: its names are parameters, its punctuation punctuation; built-in names are
+    // types where they are, functions elsewhere.
+    expect(of('python', 'def f(x: int, y=None): return len(x)')).toEqual([
+      ['def', 'keyword'],
+      ['f', 'function'],
+      ['x', 'parameter'],
+      [':', 'punctuation'],
+      ['', 'parameter'],
+      ['int', 'type'],
+      [',', 'punctuation'],
+      ['y', 'parameter'],
+      ['=', 'punctuation'],
+      ['None', 'constant'],
+      ['return', 'control'],
+      ['len', 'function'],
+    ]);
+    // A tag's name, its attributes and its brackets.
+    expect(of('html', '<div class="x">y</div>')).toEqual([
+      ['<', 'punctuation'],
+      ['div', 'tag'],
+      ['', 'punctuation'],
+      ['class', 'attribute'],
+      ['=', 'punctuation'],
+      ['"x"', 'string'],
+      ['>', 'punctuation'],
+      ['</', 'punctuation'],
+      ['div', 'tag'],
+      ['>', 'punctuation'],
+    ]);
+    // A key is a property; JSON's `true` and `null` are constants.
+    expect(Object.fromEntries(of('json', '{"a": [true, null, 1]}'))).toMatchObject({
+      '"a"': 'property',
+      true: 'constant',
+      null: 'constant',
+      '1': 'number',
+    });
+    expect(of('diff', '+a\n-b')).toEqual([
+      ['+a', 'addition'],
+      ['-b', 'deletion'],
+    ]);
+    expect(of('markdown', '# Title')).toEqual([['# Title', 'heading']]);
   });
 
   it('reads a scope that lowlight writes as two classes (title.class, variable.language)', async () => {
     const { highlight } = await import('./highlight');
     const runs = highlight('typescript', 'class Foo { m() { return this; } }') ?? [];
     expect(runs.find((r) => r.text === 'this')?.token).toBe('keyword');
-    expect(runs.find((r) => r.text.includes('Foo'))?.token).toBeNull();
+    expect(runs.find((r) => r.text.includes('Foo'))?.token).toBe('type');
   });
 });

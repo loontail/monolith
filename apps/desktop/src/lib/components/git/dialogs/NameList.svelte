@@ -1,7 +1,7 @@
 <script lang="ts">
   // A few files or commits in a dialog, in a card, and that there are more. What a dialog would lose
   // is listed the same way: its button is the red in it.
-  import { CardList, fullText } from '$lib/components/ui';
+  import { CardList, CutText } from '$lib/components/ui';
   import { File, GitCommitHorizontal } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -27,7 +27,7 @@
   {#each shown as name, i (i)}
     <div class="flex min-h-9 min-w-0 items-center gap-2.5 px-3 py-1.5 text-row">
       <Icon size={16} class="shrink-0 text-faint" />
-      <span class="block min-w-0 flex-1 truncate select-text" use:fullText>{visibleText(name)}</span>
+      <CutText text={visibleText(name)} tip class="flex-1 select-text" />
     </div>
   {/each}
   {#if more || names.length > most}

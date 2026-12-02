@@ -109,25 +109,13 @@
       };
     return null;
   });
-
-  /** The spinner shows when starting takes a while (300 ms), never as a flash. */
-  let late = $state(false);
-  let starting = $derived(view?.kind === 'starting');
-  $effect(() => {
-    if (!starting) return;
-    const timer = setTimeout(() => (late = true), 300);
-    return () => {
-      clearTimeout(timer);
-      late = false;
-    };
-  });
 </script>
 
 {#if view}
   <!-- Its middle is above the slot's: 60 px of the state's own and 60 here. -->
   <div class="flex h-full flex-col pb-[60px]" data-browser-state={view.id}>
     {#if view.kind === 'starting'}
-      {#if late}<LoadingState scale="page" text={t('browser.page.starting')} />{/if}
+      <LoadingState scale="page" text={t('browser.page.starting')} />
     {:else}
       <ErrorState
         scale="page"

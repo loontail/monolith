@@ -2,8 +2,8 @@
 // what an agent does now in plain words ("Reading lifecycle.rs",
 // "Searching for size_for", "Waiting for 2 agents", a workflow's "Review · phase 2 of 5" or, one
 // without phases, "3/8 agents"), how it stands once it ended ("Failed in Verify: …"), a workflow's
-// facts ("5.02M tokens · 21:48 · 34 agents"), what its phases hold in its view ("3 of 6 agents done
-// · 0.79M tokens") and in the list's branch ("3 of 6", "28 agents", "next"), and what a schedule is
+// facts ("5m tokens · 21:48 · 34 agents"), what its phases hold in its view ("3 of 6 agents done
+// · 790k tokens") and in the list's branch ("3 of 6", "28 agents", "next"), and what a schedule is
 // called; and what a waiting chat asks, the Inbox's line 1. Words of the model and of tools are
 // text, never markup.
 
@@ -12,7 +12,7 @@ import { scheduleWords } from '$lib/activity/schedule';
 import { workflowPlan } from '$lib/activity/workflow';
 import { cardHeadline, cardKind, elicitationPayload, permissionPayload } from '$lib/cards/model';
 import { formatSpan } from '$lib/chat/format';
-import { kTokens, kTokens1 } from '$lib/usage/tokens';
+import { kTokens, shortTokens } from '$lib/usage/tokens';
 import { baseName, hostOf, mcpServerName, mcpToolName } from '$lib/chat/tools';
 import type { Value } from '$lib/ipc/client';
 import type { InteractionRequest } from '$lib/runtime/types';
@@ -100,7 +100,7 @@ export function phaseFacts(
       : { text: t('agents.phase.doneOf', { finished, total: a.total }) },
   ];
   if (a.failed > 0) parts.push({ text: t('agents.phase.failed', { count: a.failed }), error: true });
-  if (phase.tokens) parts.push({ text: t('agents.facts.tokens', { count: kTokens1(phase.tokens) }) });
+  if (phase.tokens) parts.push({ text: t('agents.facts.tokens', { count: shortTokens(phase.tokens) }) });
   return parts;
 }
 
@@ -129,7 +129,7 @@ export function phaseCount(phase: Pick<PhaseRow, 'state' | 'agents'>, t: T): str
 
 /**
  * A workflow's facts under how it stands: its tokens, how long it ran, how many agents it started,
- * "5.02M tokens · 21:48 · 34 agents".
+ * "5m tokens · 21:48 · 34 agents".
  */
 export function workflowFacts(
   node: Pick<AgentNode, 'tokens' | 'runAgents'>,
@@ -137,7 +137,7 @@ export function workflowFacts(
   t: T,
 ): string {
   const parts: string[] = [];
-  if (node.tokens !== null) parts.push(t('agents.facts.tokens', { count: kTokens1(node.tokens) }));
+  if (node.tokens !== null) parts.push(t('agents.facts.tokens', { count: shortTokens(node.tokens) }));
   if (time !== null) parts.push(formatSpan(time));
   if (node.runAgents && node.runAgents.total > 0) parts.push(agentCount(node.runAgents.total, t));
   return parts.join(' · ');
@@ -195,7 +195,7 @@ export function agentFactsLine(
   const parts: string[] = [];
   if (node.agentType) parts.push(node.agentType);
   if (node.model) parts.push(model(node.model));
-  if (node.tokens !== null) parts.push(t('agents.facts.tokens', { count: kTokens1(node.tokens) }));
+  if (node.tokens !== null) parts.push(t('agents.facts.tokens', { count: shortTokens(node.tokens) }));
   if (time !== null) parts.push(formatSpan(time));
   if (node.toolUses !== null && node.toolUses > 0)
     parts.push(

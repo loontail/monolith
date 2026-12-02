@@ -8,7 +8,7 @@
   import type { ResourceLink } from '$lib/chat/cards';
   import { baseName } from '$lib/chat/tools';
   import { links as linkDialog } from '$lib/stores';
-  import VisibleText from '../../../cards/VisibleText.svelte';
+  import VisibleCut from '../../../cards/VisibleCut.svelte';
   import PathLink from '../../PathLink.svelte';
 
   let { links }: { links: ResourceLink[] } = $props();
@@ -23,30 +23,28 @@
       {:else}
         <Icon size={16} class="shrink-0 text-muted" />
       {/if}
-      <span class="min-w-0 truncate">
-        {#if link.path}
-          <PathLink path={link.path} text={link.title ?? link.name} />
-        {:else if link.href}
-          {@const href = link.href}
-          <Tip text={href}>
-            {#snippet children({ props })}
-              <Pressable
-                {...props}
-                class="max-w-full truncate text-left underline decoration-muted underline-offset-3"
-                onclick={() => linkDialog.request(href)}
-              >
-                <VisibleText text={link.title ?? link.name} />
-              </Pressable>
-            {/snippet}
-          </Tip>
-        {:else}
-          <Tip text={link.uri}>
-            {#snippet children({ props })}
-              <span {...props}><VisibleText text={link.title ?? link.name} /></span>
-            {/snippet}
-          </Tip>
-        {/if}
-      </span>
+      {#if link.path}
+        <PathLink path={link.path} text={link.title ?? link.name} cut />
+      {:else if link.href}
+        {@const href = link.href}
+        <Tip text={href}>
+          {#snippet children({ props })}
+            <Pressable
+              {...props}
+              class="link min-w-0 rounded-xs text-left"
+              onclick={() => linkDialog.request(href)}
+            >
+              <VisibleCut text={link.title ?? link.name} />
+            </Pressable>
+          {/snippet}
+        </Tip>
+      {:else}
+        <Tip text={link.uri}>
+          {#snippet children({ props })}
+            <VisibleCut {...props} text={link.title ?? link.name} />
+          {/snippet}
+        </Tip>
+      {/if}
       <span class="shrink-0 text-faint tabular-nums">
         {[link.mimeType, link.size !== null ? formatBytes(link.size) : null].filter(Boolean).join(', ')}
       </span>

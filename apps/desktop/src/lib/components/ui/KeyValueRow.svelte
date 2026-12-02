@@ -1,7 +1,7 @@
 <script lang="ts">
-  // A name and what it is.
+  // A name and what it is, each cut with its ellipsis against its words, whole in its tooltip.
   import { cn } from '$lib/utils';
-  import { fullText } from './text';
+  import CutText from './CutText.svelte';
   import { toneText } from './tone';
   import type { KeyValueRowProps } from './types';
 
@@ -25,10 +25,10 @@
   )}
   {...rest}
 >
-  <span class="max-w-[60%] shrink-0 truncate text-muted" use:fullText>{name}</span>
+  <CutText text={name} tip class="max-w-[60%] shrink-0 text-muted" />
   <span class="flex min-w-0 flex-1 items-center justify-end gap-2">
     {#if value !== undefined}
-      <span class={cn('truncate', toneText[tone], mono && 'mono')} use:fullText>{value}</span>
+      <CutText text={value} tip class={cn(toneText[tone], mono && 'mono')} />
     {/if}
     {@render children?.()}
   </span>

@@ -14,7 +14,6 @@
   import { GROUP_EMPTY, GROUP_LABEL, GROUPS, grouped } from '$lib/tools/model';
   import { problemKey } from '$lib/tools/store.svelte';
   import AccountSelect from '../../accounts/AccountSelect.svelte';
-  import Late from '../Late.svelte';
   import RowState from '../RowState.svelte';
   import SettingsPage from '../SettingsPage.svelte';
   import AddDialog from './add/AddDialog.svelte';
@@ -59,7 +58,15 @@
   }
 </script>
 
-<SettingsPage title={t('settings.nav.tools')} actionSize="md">
+<!-- Read for the first time, the accounts or the account's tools: its first group with one spinner,
+     as every page of Settings waits. -->
+{#snippet waiting()}
+  <CardList label={t(GROUP_LABEL[GROUPS[0]])} density="settings" data-tools-reading>
+    <LoadingState scale="row" class={STATE} />
+  </CardList>
+{/snippet}
+
+<SettingsPage title={t('settings.nav.tools')}>
   {#snippet actions()}
     {#if id !== null}
       <AccountSelect value={id} onchange={(next) => settingsAccount.pick(next)} />
@@ -68,7 +75,7 @@
   {/snippet}
   {#if id === null}
     {#if !accounts.ready}
-      <Late><LoadingState scale="page" /></Late>
+      {@render waiting()}
     {:else if accounts.failed !== null}
       <CardList density="settings" data-tools-accounts>
         <RowState
@@ -103,31 +110,30 @@
         {/each}
       </CardList>
     {/if}
+    {#if reading}
+      {@render waiting()}
+    {/if}
     <!-- Not read at all: nothing is said of the groups. -->
-    {#each tools.error && !tools.view ? [] : GROUPS as group (group)}
+    {#each reading || (tools.error && !tools.view) ? [] : GROUPS as group (group)}
       <CardList
         label={t(GROUP_LABEL[group])}
         density="settings"
         data-tools-group={group}
         data-setting-row="tools-{group}"
       >
-        {#if reading}
-          <LoadingState scale="row" class={STATE} text={t('tools.reading')} />
-        {:else}
-          {#if group === 'server'}
-            {#each serverProblems as problem (problemKey(problem))}
-              {@render unreadable(problem)}
-            {/each}
-            {#if tools.view && tools.view.serversCheckedAt === null}
-              {@render unchecked()}
-            {/if}
-          {/if}
-          {#each groups[group] as row (row.id)}
-            <ToolRow {row} rows={groups[group]} />
+        {#if group === 'server'}
+          {#each serverProblems as problem (problemKey(problem))}
+            {@render unreadable(problem)}
           {/each}
-          {#if groups[group].length === 0 && !(group === 'server' && tools.view?.serversCheckedAt === null)}
-            <EmptyState scale="row" class={STATE} text={t(GROUP_EMPTY[group])} />
+          {#if tools.view && tools.view.serversCheckedAt === null}
+            {@render unchecked()}
           {/if}
+        {/if}
+        {#each groups[group] as row (row.id)}
+          <ToolRow {row} rows={groups[group]} />
+        {/each}
+        {#if groups[group].length === 0 && !(group === 'server' && tools.view?.serversCheckedAt === null)}
+          <EmptyState scale="row" class={STATE} text={t(GROUP_EMPTY[group])} />
         {/if}
       </CardList>
     {/each}

@@ -2,7 +2,7 @@
 // its last stretch of work stands. Nothing is counted in it but the seconds until a retry.
 
 import type { Params, MessageKey } from '$lib/i18n/index.svelte';
-import { callView, isPage, isQuiet, type T } from './steps';
+import { callView, isPage, isQuiet, type T, type TaskSubject } from './steps';
 import type { ChatItem, SubagentItem, ToolItem } from './timeline.svelte';
 import { fetchTarget, verbKey } from './tools';
 
@@ -59,7 +59,14 @@ export interface LiveWords {
   title: string;
 }
 
-export function liveWords(state: LiveState, now: number, t: T, cwd: string | null): LiveWords {
+/** `tasks`: the subject of the chat's task of an id, as its step names it ("Completing Write the test"). */
+export function liveWords(
+  state: LiveState,
+  now: number,
+  t: T,
+  cwd: string | null,
+  tasks?: TaskSubject,
+): LiveWords {
   const say = (key: MessageKey, target = '', title = target, params?: Params): LiveWords => ({
     word: t(key, params),
     target,
@@ -79,7 +86,8 @@ export function liveWords(state: LiveState, now: number, t: T, cwd: string | nul
       // While its input streams only an edit says what is done: it is being written.
       if (state.item.provisional)
         return ['edit', 'write'].includes(state.item.toolKind) ? say(view.verb) : say('live.working');
-      return say(view.verb, view.target, view.title);
+      const subject = view.task === undefined ? null : (tasks?.(view.task) ?? null);
+      return subject ? say(view.verb, subject) : say(view.verb, view.target, view.title);
     }
     case 'page': {
       const page = fetchTarget(state.item.input);

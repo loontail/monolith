@@ -314,7 +314,7 @@ describe('the 2.1.330 tools have rows of their own', () => {
     });
     expect(view('TaskCreate', 'checklist', { subject: 'Fix the test' })).toMatchObject({
       verb: 'tool.plan.done',
-      target: '',
+      target: 'Fix the test',
     });
     expect(view('TaskStop', 'bash', { task_id: 'bash_1' })).toMatchObject({
       verb: 'tool.taskStop.done',
@@ -327,6 +327,120 @@ describe('the 2.1.330 tools have rows of their own', () => {
         const { verb } = view('X', kind, {}, { phase });
         expect(i18n.t(verb), verb).not.toBe(verb);
       }
+  });
+});
+
+describe('what was planned, and the tools the CLI loaded (b2-resume of 2.1.331)', () => {
+  // The recording's calls: TaskCreate {subject, description} returns {task: {id, subject}} and
+  // "Task #1 created successfully: demo"; TaskUpdate {taskId, status} returns its statusChange.
+  const created = (t: ChatTimeline, id: string, subject: string, structured = true) =>
+    t.apply(
+      events(
+        started(`c${id}`, 'TaskCreate', 'checklist', { subject, description: `${subject}.` }),
+        finished(
+          `c${id}`,
+          `Task #${id} created successfully: ${subject}`,
+          structured ? { kind: 'task', tool: 'TaskCreate', task: { id, subject } } : undefined,
+        ),
+      ),
+    );
+  const updated = (t: ChatTimeline, key: string, input: Record<string, Value>) =>
+    t.apply(
+      events(
+        started(key, 'TaskUpdate', 'checklist', input),
+        finished(key, `Updated task #${String(input.taskId)} status`, {
+          kind: 'task',
+          tool: 'TaskUpdate',
+          success: true,
+          taskId: String(input.taskId),
+          updatedFields: ['status'],
+        }),
+      ),
+    );
+  const said = (t: ChatTimeline, key: string) => {
+    const { word, target } = stepWords(call(tool(t, key)), i18n.t, null, (id) => t.taskSubject(id));
+    return `${word} ${target}`;
+  };
+
+  it('a TaskCreate says its subject; a TaskUpdate what happened to which task, by its subject', () => {
+    const t = timeline();
+    created(t, '1', 'demo');
+    // An earlier build kept no structured result: the id comes from its text.
+    created(t, '2', 'Write the test', false);
+    updated(t, 'u1', { taskId: '1', status: 'completed' });
+    updated(t, 'u2', { taskId: '2', status: 'in_progress' });
+    updated(t, 'u3', { taskId: '2', status: 'pending' });
+    updated(t, 'u4', { taskId: '2', status: 'deleted' });
+    updated(t, 'u5', { taskId: '9', owner: 'reviewer' });
+    expect(said(t, 'c1')).toBe('Planned demo');
+    expect(said(t, 'c2')).toBe('Planned Write the test');
+    expect(said(t, 'u1')).toBe('Completed demo');
+    expect(said(t, 'u2')).toBe('Started Write the test');
+    expect(said(t, 'u3')).toBe('Reopened Write the test');
+    expect(said(t, 'u4')).toBe('Removed Write the test');
+    // A task the chat did not make is named by its id.
+    expect(said(t, 'u5')).toBe('Updated #9');
+    // A renamed task goes by its new subject from then on.
+    updated(t, 'u6', { taskId: '1', subject: 'demo, renamed' });
+    expect(said(t, 'u6')).toBe('Updated demo, renamed');
+    expect(said(t, 'u1')).toBe('Completed demo, renamed');
+    // Outside a chat (no subjects): the id.
+    expect(words(call(tool(t, 'u1'))).target).toBe('#1');
+  });
+
+  it('a TodoWrite says its items, and how far they are among its facts', () => {
+    const t = timeline();
+    t.apply(
+      events(
+        started('w1', 'TodoWrite', 'todo', {
+          todos: [
+            { content: 'Read the code', activeForm: 'Reading the code', status: 'completed' },
+            { content: 'Write the test', activeForm: 'Writing the test', status: 'in_progress' },
+            { content: 'Run it', activeForm: 'Running it', status: 'pending' },
+          ],
+        }),
+        finished('w1', 'Todos have been modified successfully.'),
+      ),
+    );
+    expect(said(t, 'w1')).toBe('Planned Read the code, Write the test, Run it');
+    expect(stepFacts(call(tool(t, 'w1')), i18n.t, null)).toEqual(['1 of 3 done']);
+  });
+
+  it('a ToolSearch loads tools: the names its result gives, never "in 0 files"', () => {
+    const t = timeline();
+    const search = (key: string, query: string, matches?: string[]) =>
+      t.apply(
+        events(
+          started(key, 'ToolSearch', 'search', { query, max_results: 5 }),
+          finished(
+            key,
+            '',
+            matches && { kind: 'toolSearch', tool: 'ToolSearch', matches, query, total_deferred_tools: 118 },
+          ),
+        ),
+      );
+    search('s1', 'select:TaskCreate,TaskUpdate', ['TaskCreate', 'TaskUpdate']);
+    search('s2', 'notebook jupyter', ['NotebookEdit', 'NotebookRead']);
+    search('s3', 'select:CronCreate', ['CronCreate']);
+    search('s4', 'kubernetes', []);
+    // Kept before its result named them: a selection names them itself, words say the words.
+    search('s5', 'select:TaskCreate,TaskUpdate');
+    search('s6', 'notebook jupyter');
+    expect(said(t, 's1')).toBe('Loaded tools TaskCreate, TaskUpdate');
+    expect(said(t, 's2')).toBe('Loaded tools NotebookEdit, NotebookRead');
+    expect(said(t, 's3')).toBe('Loaded tool CronCreate');
+    expect(said(t, 's4')).toBe('Looked for tools kubernetes');
+    expect(said(t, 's5')).toBe('Loaded tools TaskCreate, TaskUpdate');
+    expect(said(t, 's6')).toBe('Looked for tools notebook jupyter');
+    expect(stepFacts(call(tool(t, 's4')), i18n.t, null)).toEqual(['none found']);
+    for (const key of ['s1', 's2', 's3', 's5', 's6']) {
+      expect(stepFacts(call(tool(t, key)), i18n.t, null)).toEqual([]);
+      // Nothing to open: what it returned is the tools, no list of files.
+      expect(opens(call(tool(t, key)))).toBe(false);
+    }
+    // While it runs, a selection loads what it names.
+    t.apply(events(started('s7', 'ToolSearch', 'search', { query: 'select:Monitor' })));
+    expect(said(t, 's7')).toBe('Loading tool Monitor');
   });
 });
 

@@ -2,7 +2,7 @@
   // "Clone into this folder": the folder itself while it is empty,
   // else a new one in it, called as the repository. Its button shows the Git profile the core gives a
   // clone of the address typed until another is picked.
-  import { Button, Dialog, ProgressBar } from '$lib/components/ui';
+  import { Button, CutText, Dialog, ProgressBar } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitOps } from '$lib/git';
   import { gitProfiles } from '$lib/git-profiles';
@@ -109,7 +109,11 @@
       }}
     />
     {#if into}
-      <p class="truncate text-label text-faint">{t('git.dialog.cloneTo', { path: visibleText(into) })}</p>
+      <CutText
+        text={t('git.dialog.cloneTo', { path: visibleText(into) })}
+        tip
+        class="text-label text-faint"
+      />
     {/if}
   </form>
   {#if gitProfiles.profiles.length > 0}
@@ -120,7 +124,7 @@
   {/if}
   {#if progress}
     <div class="grid gap-2" role="status">
-      <p class="truncate text-label text-muted">{phase}</p>
+      <CutText text={phase} class="text-label text-muted" />
       <ProgressBar value={progress.percent ?? 0} width="full" label={phase} />
     </div>
   {:else if failure?.code === 'nameTaken'}

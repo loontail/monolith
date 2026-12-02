@@ -4,8 +4,8 @@
   // which Enter then presses. The answer that loses something is red on a soft red ground.
   import { i18n } from '$lib/i18n/index.svelte';
   import Button from './Button.svelte';
+  import CutText from './CutText.svelte';
   import Dialog from './Dialog.svelte';
-  import { fullText } from './text';
   import type { ConfirmDialogProps } from './types';
 
   let {
@@ -53,7 +53,7 @@
         if (gate.takes(e)) onconfirm(e);
       }}
     >
-      <span class="min-w-0 truncate" use:fullText>{confirm.label}</span>
+      <CutText text={confirm.label} tip />
     </Button>
   {/snippet}
 </Dialog>

@@ -80,6 +80,7 @@
     iconButton({ size, variant, active: active === true && variant === 'ghost', steady, round, corner }),
     className,
   )}
+  data-icon-button={variant}
 >
   {#if busy}
     <Spinner size={size === 'xs' ? 9 : 12} />

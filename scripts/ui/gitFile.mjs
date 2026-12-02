@@ -547,10 +547,14 @@ export const scenes = {
           ['syn-comment', 'wider or taller ones are clamped'],
           ['syn-string', 'to the limits above'],
           ['syn-comment', 'A console of the runtime'],
-          ['syn-keyword', 'u16'],
-          ['syn-number', '1000'],
-          // A comment on a tint is muted: its own colour is too faint there.
-          ['text-muted', 'Zero would hang the console'],
+          // A primitive type is a type, as every other.
+          ['syn-type', 'u16'],
+          ['syn-number', '500'],
+          // A word that changed is on the strong tint, in the text's colour.
+          ['bg-diff-add-strong', '1000'],
+          ['bg-diff-del-strong', '500'],
+          // A comment keeps its colour on a tint too.
+          ['syn-comment', 'Zero would hang the console'],
         ])
           if (!(await coloured(token, text))) throw new Error(`“${text}” is not ${token}`);
         // An unchanged line of code is in the text's colour, not quiet.

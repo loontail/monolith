@@ -341,9 +341,11 @@ describe('the lists', () => {
     expect(html.match(/data-agent-row="[^"]+"/gu)).toEqual(
       ['run1', 'run2', 'cut', 'bad', 'agent', 'ok'].map((k) => `data-agent-row="${k}"`),
     );
-    // A failed command says so under its title, a stopped one too; a finished one has no word.
+    // A stopped command says so under its title; a failed one by its red mark, with no reason to
+    // add; a finished one has no word.
     const finished = textOf(html.slice(html.indexOf('data-agents-group="finished"')));
-    expect(finished).toMatch(/make cut Stopped .*make bad Failed .*make ok/u);
+    expect(finished).toMatch(/make cut Stopped 0:00 make bad 0:00 agent 0:00 make ok/u);
+    expect(html).toMatch(/data-agent-row="bad"[^]*?data-mark="failed"/u);
   });
 
   it('say how a row stands: needs you, failed with its reason, stopped, ended without a word', () => {
@@ -692,7 +694,7 @@ describe('the list’s words', () => {
   it('says the time first and the tokens as its note; the tokens alone without a time', () => {
     expect(agentValue({ tokens: 48_100 }, 48_000)).toEqual({ value: '0:48', note: '48k' });
     expect(agentValue({ tokens: null }, 48_000)).toEqual({ value: '0:48', note: undefined });
-    expect(agentValue({ tokens: 2_200_000 }, null)).toEqual({ value: '2.2M', note: undefined });
+    expect(agentValue({ tokens: 2_200_000 }, null)).toEqual({ value: '2.2m', note: undefined });
   });
 
   it('parts the verb of what it does from its target, which does not shimmer', () => {

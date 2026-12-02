@@ -135,7 +135,7 @@ impl GitOp {
             GitOp::StageLines { source, rev, picks: p }
             | GitOp::UnstageLines { source, rev, picks: p }
             | GitOp::DiscardLines { source, rev, picks: p } => {
-                source.check()?;
+                source.check_lines()?;
                 if rev.is_empty() || rev.len() > 128 || !rev.bytes().all(|b| b.is_ascii_alphanumeric()) {
                     return Err(invalid("not a version of the diff"));
                 }

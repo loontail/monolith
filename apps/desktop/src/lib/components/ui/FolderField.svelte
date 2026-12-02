@@ -4,9 +4,9 @@
   // the folder makes, under it. The button stands 4 px into the field's 8: 4 round.
   import { cn } from '$lib/utils';
   import Button from './Button.svelte';
+  import CutText from './CutText.svelte';
   import { CornerDownRight, Folder } from './icons';
   import MonoText from './MonoText.svelte';
-  import { fullText } from './text';
   import type { FolderFieldProps } from './types';
 
   let {
@@ -36,7 +36,7 @@
     {#if path}
       <MonoText id="{uid}-path" text={path} path class="flex-1 text-code" data-folder-path />
     {:else}
-      <span id="{uid}-path" class="min-w-0 flex-1 truncate text-row text-faint">{empty}</span>
+      <CutText id="{uid}-path" text={empty} class="flex-1 text-row text-faint" />
     {/if}
     <Button
       variant="ghost"
@@ -54,7 +54,7 @@
   {#if hint}
     <p class="flex min-w-0 items-center gap-[5px] text-caption text-faint" data-folder-hint>
       <CornerDownRight size={12} class="shrink-0" />
-      <span class="min-w-0 truncate" use:fullText>{hint}</span>
+      <CutText text={hint} tip />
     </p>
   {/if}
 </div>

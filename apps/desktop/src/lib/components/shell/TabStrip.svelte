@@ -6,7 +6,7 @@
   // drag moves a document, a middle click closes it, a right click opens its menu; one tab stop, the
   // arrows move along the whole strip.
   import { tick, untrack } from 'svelte';
-  import { ChipButton, ContextMenu, Menu } from '$lib/components/ui';
+  import { ChipButton, ContextMenu, CutText, Menu } from '$lib/components/ui';
   import { ArrowRightToLine, ChevronDown, Copy, ListX, X } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabRef } from '$lib/layout/strip';
@@ -83,6 +83,9 @@
     });
   }
 
+  // The active tab stays in view, also when the strip gets narrower or the tab wider; what is beyond
+  // the edges follows. Another tab's width (a page's new title) moves only that: the documents stay
+  // where the wheel took them.
   $effect(() => {
     const root = list;
     void layout.tabs;
@@ -93,31 +96,42 @@
       });
       return;
     }
-    const sizes = new ResizeObserver(() => edges());
+    const sizes = new ResizeObserver((entries) => {
+      const id = untrack(() => layout.active.id);
+      const shown = element(id);
+      if (entries.some((entry) => entry.target === root || entry.target === shown)) reveal(id);
+      else edges();
+    });
     sizes.observe(root);
     for (const child of root.children) sizes.observe(child);
     return () => sizes.disconnect();
   });
 
-  /** Scrolls a document into view, clear of the fade unless it is the first or the last. */
+  /**
+   * Scrolls a document into view, clear of the fade unless it is the first or the last. Where the
+   * tab and its fades do not fit, they share the room left: one place for one room, whatever the
+   * scroll was, so the count of "+N", whose width changes the room, cannot swing it back and forth.
+   */
   function reveal(id: string): void {
     const tab = element(id);
     if (!tab || !list || !list.contains(tab)) return;
     const left = tab.offsetLeft - list.offsetLeft;
     const right = left + tab.offsetWidth;
-    const before = left <= 0 ? 0 : FADE_PX;
-    const after = right >= list.scrollWidth ? 0 : FADE_PX;
-    if (left - before < list.scrollLeft) list.scrollLeft = left - before;
-    else if (right + after > list.scrollLeft + list.clientWidth)
-      list.scrollLeft = right + after - list.clientWidth;
+    const room = list.clientWidth;
+    const sides = (left > 0 ? 1 : 0) + (right < list.scrollWidth ? 1 : 0);
+    const fade = sides === 0 ? 0 : Math.max(0, Math.min(FADE_PX, (room - tab.offsetWidth) / sides));
+    const before = left > 0 ? fade : 0;
+    const after = right < list.scrollWidth ? fade : 0;
+    // The least scroll that shows its end, the most that shows its start; its start where both cannot.
+    const at = Math.min(Math.max(list.scrollLeft, right + after - room), left - before);
+    if (at !== list.scrollLeft) list.scrollLeft = at;
     edges();
   }
 
-  // The active tab stays in view, also when the strip gets narrower.
   $effect(() => {
-    void hidden;
     void layout.tabs;
-    reveal(layout.active.id);
+    const id = layout.active.id;
+    untrack(() => reveal(id));
   });
 
   /** The documents have no scroll bar: the wheel and a sideways swipe move them. */
@@ -248,6 +262,7 @@
   }
 </script>
 
+<!-- 8 px in, and the first tab's icon 8 px into it: where the header under the strip starts (HeaderBar). -->
 <div class="flex min-w-0 items-stretch gap-[3px] pl-2">
   <ContextMenu.Root>
     <ContextMenu.Trigger>
@@ -352,8 +367,13 @@
                 file={file !== null ? { name: file } : undefined}
                 unsaved={files.isDirty(tab.id)}
               >
-                <span>{tabTitle(tab)}</span>
-                {#if where}<span class="text-faint">{where}</span>{/if}
+                <!-- The name stays whole; its folder takes the room left, cut at its start. -->
+                <span class="flex min-w-0 gap-1">
+                  <CutText text={tabTitle(tab)} tip />
+                  {#if where}<span class="flex min-w-0 flex-1">
+                      <CutText text={where} at="start" tip class="text-faint" />
+                    </span>{/if}
+                </span>
               </Menu.Pick>
             {/each}
           </Menu.Picks>

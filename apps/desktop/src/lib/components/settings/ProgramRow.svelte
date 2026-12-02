@@ -2,7 +2,7 @@
   // A program of Settings, About: its version, or what is the matter with it and where the vendor says
   // what to do. The page opens behind the link dialog; an AI vendor's only in the system browser,
   // since Monolith's own refuses it.
-  import { Button, SettingRow, Spinner, Tip } from '$lib/components/ui';
+  import { Button, CutText, SettingRow, Spinner, Tip } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProgramRow as Program } from '$lib/ipc/client';
   import { links } from '$lib/stores';
@@ -58,17 +58,16 @@
       <!-- Where it is: on hover, and for the keyboard on the version's focus. -->
       <Tip text={program.path ?? ''} side="left">
         {#snippet children({ props })}
-          <!-- svelte-ignore a11y_no_noninteractive_tabindex (a stop of Tab where the keyboard is shown the path) -->
-          <span
+          <!-- A stop of Tab where the keyboard is shown the path. -->
+          <CutText
             {...props}
+            text={text ?? ''}
             tabindex={program.path ? 0 : undefined}
             class={[
-              'max-w-[60%] min-w-0 truncate rounded-xs tabular-nums',
+              'max-w-[60%] rounded-xs tabular-nums',
               program.state === 'old' ? 'text-attention' : 'text-muted',
-            ]}
-          >
-            {text}
-          </span>
+            ].join(' ')}
+          />
         {/snippet}
       </Tip>
     {/if}

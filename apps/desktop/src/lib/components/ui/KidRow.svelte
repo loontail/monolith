@@ -1,6 +1,8 @@
 <script lang="ts">
-  // A row that hangs off the one above it (a sub-agent).
+  // A row that hangs off the one above it (a sub-agent). Its words that do not fit are cut with their
+  // ellipsis against them, whole in their tooltip while they are.
   import { cn } from '$lib/utils';
+  import CutText from './CutText.svelte';
   import RowFrame from './RowFrame.svelte';
   import StateMark from './StateMark.svelte';
   import { fullText } from './text';
@@ -27,11 +29,13 @@
 >
   <TreeLines {level} {bars} {last} />
   <StateMark state={mark} />
-  <span class="min-w-0 flex-1 truncate" use:fullText>
-    {#if typeof title === 'string'}{title}{:else}{@render title()}{/if}
-  </span>
+  {#if typeof title === 'string'}
+    <CutText text={title} tip class="flex-1" />
+  {:else}
+    <span class="min-w-0 flex-1 truncate" use:fullText>{@render title()}</span>
+  {/if}
   {#if value !== undefined}
-    <span class="max-w-[50%] shrink-0 truncate text-muted tabular-nums" use:fullText>{value}</span>
+    <CutText text={value} tip class="max-w-[50%] shrink-0 text-muted tabular-nums" />
   {/if}
   {#if hasKids}
     <span

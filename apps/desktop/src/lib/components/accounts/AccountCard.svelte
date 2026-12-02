@@ -8,7 +8,7 @@
   // and its card only shows.
   import { cardFoot, cardWindows, LOW } from '$lib/accounts/limits';
   import { conditionOf } from '$lib/accounts/state.svelte';
-  import { fullText, Menu, ProgressBar, Spinner, Tip, type MenuCardLead } from '$lib/components/ui';
+  import { CutText, Menu, ProgressBar, Spinner, Tip, type MenuCardLead } from '$lib/components/ui';
   import { Settings } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProfileView } from '$lib/runtime/types';
@@ -47,7 +47,7 @@
   {#snippet head()}
     <AccountMark account={view} size={34} />
     <span class="grid min-w-0 flex-1">
-      <span class="truncate font-semibold">{view.profile.label}</span>
+      <CutText text={view.profile.label} class="font-semibold" />
       {#if state}
         <span
           class={[
@@ -57,10 +57,10 @@
           data-account-state={state.kind}
         >
           {#if state.kind === 'signingIn'}<Spinner />{/if}
-          <span class="truncate">{state.text}</span>
+          <CutText text={state.text} />
         </span>
       {:else if about}
-        <span class="truncate text-label text-muted" use:fullText data-account-about>{about}</span>
+        <CutText text={about} tip class="text-label text-muted" data-account-about />
       {/if}
     </span>
   {/snippet}
@@ -71,7 +71,7 @@
       data-account-limits
     >
       {#each windows as w (w.id)}
-        <span class="truncate text-muted" use:fullText>{w.label}</span>
+        <CutText text={w.label} tip class="text-muted" />
         <ProgressBar
           value={w.percent ?? 0}
           tone={(w.percent ?? 0) > LOW ? 'attention' : 'muted'}

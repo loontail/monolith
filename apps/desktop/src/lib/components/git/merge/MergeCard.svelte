@@ -3,7 +3,7 @@
   // version is in the work tree), deleted on both, added on one, a picture or another file that is
   // no text, a link, a submodule, or text too large for the tool. One card says what happened and
   // offers the two ways out: keep it or delete it, or take one side whole.
-  import { Button } from '$lib/components/ui';
+  import { Button, CutText } from '$lib/components/ui';
   import { FileOff, GitMerge } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import type { ConflictView } from '$lib/git/api';
@@ -82,7 +82,7 @@
     <div class="grid gap-2" style:grid-template-columns="repeat({card.ways.length}, minmax(0, 1fr))">
       {#each card.ways as way (way.way)}
         <div class="flex min-w-0 flex-col gap-2 rounded-sm border border-line p-3">
-          <span class="truncate text-label text-muted">{way.detail}</span>
+          <CutText text={way.detail} tip class="text-label text-muted" />
           <Button
             variant="outline"
             size="sm"

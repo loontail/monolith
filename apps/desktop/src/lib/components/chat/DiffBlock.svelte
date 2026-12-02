@@ -94,11 +94,23 @@
   class={['overflow-hidden rounded-md border border-line', lift ? 'surface-card' : 'surface-ground']}
   data-diff-block={rows.length}
 >
-  <header class="flex h-[30px] items-center gap-2 border-b border-line pr-1 pl-[13px] text-label">
-    <!-- The cut name keeps room for the link's focus ring (2 px and its 1 px offset). -->
-    <span class="-m-[3px] min-w-0 flex-1 truncate p-[3px] font-mono text-caption">
-      <PathLink {path} {line} text={relativePath(path, cwd) || t('work.noFile')} />
-    </span>
+  <!-- Its words end as far from the right edge as they start from the left; Diff's button stands
+       in that inset with its own. -->
+  <header
+    class={cn(
+      'flex h-[30px] items-center gap-2 border-b border-line pl-[13px] text-label',
+      finished && paths ? 'pr-1' : 'pr-[13px]',
+    )}
+    data-diff-head
+  >
+    <!-- Its folders give way before the file's name. -->
+    <PathLink
+      {path}
+      {line}
+      text={relativePath(path, cwd) || t('work.noFile')}
+      cut="start"
+      class="flex-1 font-mono text-caption"
+    />
     {#if diff?.replaceAll}<span class="shrink-0 text-attention">{t('work.replaceAll')}</span>{/if}
     <span class="shrink-0 whitespace-nowrap tabular-nums">
       {#if counts.added}<span class="text-change-add">+{counts.added}</span>{/if}
@@ -109,8 +121,6 @@
       <Button variant="ghost" size="sm" class="focus-inset" onclick={() => void showDiff()} data-diff-open>
         {t('work.diff')}
       </Button>
-    {:else}
-      <span class="w-2 shrink-0"></span>
     {/if}
   </header>
   <div
@@ -119,6 +129,7 @@
   >
     <DiffRows
       {rows}
+      {path}
       label={t('work.changesOf', { path })}
       gutter={hunks ? 'both' : 'none'}
       cap={cap ?? undefined}

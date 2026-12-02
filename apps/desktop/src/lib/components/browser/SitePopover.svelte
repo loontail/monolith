@@ -14,7 +14,16 @@
   } from '$lib/browser/model';
   import type { SiteFeature, SiteRule } from '$lib/browser/port';
   import type { Page } from '$lib/browser/store.svelte';
-  import { Button, CardList, ErrorState, IconButton, ItemRow, Popover, Tip } from '$lib/components/ui';
+  import {
+    Button,
+    CardList,
+    CutText,
+    ErrorState,
+    IconButton,
+    ItemRow,
+    Popover,
+    Tip,
+  } from '$lib/components/ui';
   import type { IconComponent } from '$lib/components/ui';
   import {
     Ban,
@@ -149,7 +158,7 @@
     <div class="flex items-center gap-3">
       <Icon size={18} class={cn('shrink-0', warns && 'text-attention')} />
       <div class="grid min-w-0 leading-snug">
-        <span class="truncate font-semibold" data-browser-site-title>{title}</span>
+        <CutText text={title} tip class="font-semibold" data-browser-site-title />
         {#if stateText}<span class="text-muted" data-browser-site-state>{stateText}</span>{/if}
       </div>
     </div>

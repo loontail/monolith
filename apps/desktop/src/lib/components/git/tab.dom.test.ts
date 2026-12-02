@@ -14,9 +14,10 @@ import { installDevMocks } from '$lib/dev/mocks';
 import { ATLAS } from '$lib/dev/mocks/reference';
 import { git, gitDialogs } from '$lib/git';
 import type { LocalRef, Tip } from '$lib/git/api';
+import { WAIT_MS } from '$lib/git/find.svelte';
 import { stashKey } from '$lib/git/refs';
 import { scopeOf } from '$lib/git/solo';
-import { identityPicture, ringColor } from '$lib/identity';
+import { identityPicture } from '$lib/identity';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { soloOf } from '$lib/git/solo';
 import { app, layout } from '$lib/stores';
@@ -29,6 +30,7 @@ import PaneOf from './WorkingPane.svelte';
 import UpstreamOf from './dialogs/UpstreamDialog.svelte';
 import StripOf from './find/FindStrip.svelte';
 import ToolbarOf from './GitToolbar.svelte';
+import StatusOf from './OpStatus.svelte';
 
 type View = Component<Record<string, unknown>>;
 const GraphRow = RowOf as unknown as View;
@@ -38,6 +40,7 @@ const WorkingPane = PaneOf as unknown as View;
 const UpstreamDialog = UpstreamOf as unknown as View;
 const FindStrip = StripOf as unknown as View;
 const GitToolbar = ToolbarOf as unknown as View;
+const OpStatusView = StatusOf as unknown as View;
 
 let repo: RepoState;
 
@@ -91,6 +94,11 @@ describe('a branch checked out in another worktree', () => {
       `↑${main?.ahead}`,
       `${main?.ahead} to push to ${main?.upstream}`,
     ]);
+    // The arrow a little apart from the number.
+    expect([[...up.children].map((c) => c.textContent), up.classList.contains('gap-0.5')]).toEqual([
+      ['↑', String(main?.ahead)],
+      true,
+    ]);
   });
 
   it('goes to that worktree on a double click of its pill; another branch is checked out', async () => {
@@ -129,6 +137,39 @@ describe('a branch checked out in another worktree', () => {
     await vi.waitFor(() =>
       expect([repo.head?.branch, repo.failure?.failure.code]).toEqual(['task/usage-ring', undefined]),
     );
+  });
+});
+
+describe('a branch checked out in a worktree whose folder is gone', () => {
+  it('is checked out here on a double click, the card says why git refuses, and Forget lets it', async () => {
+    await installDevMocks('ref,git-worktree-gone');
+    await git.ensure(ATLAS);
+    const view = git.project(ATLAS).repos.find((r) => r.name === 'atlas');
+    const atlas = view ? git.repo(view.id) : undefined;
+    if (!atlas) throw new Error('no atlas');
+    const stop = atlas.look('tab');
+    onTestFinished(stop);
+    await atlas.refresh();
+    await atlas.needRefs();
+    atlas.failure = null;
+    show(RefsColumn, { projectId: ATLAS, repo: atlas });
+    show(OpStatusView, { projectId: ATLAS, repo: atlas, look: 'card' });
+    await settle();
+    const row = () => $('[data-ref-row="local task/portability"]');
+    row().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await vi.waitFor(() => expect(atlas.failure?.failure.code).toBe('checkedOutElsewhere'));
+    await settle();
+    const card = $('[data-git-card] [data-git-strip]');
+    expect(card.textContent).toContain('task/portability is checked out in the worktree portability');
+    expect(card.textContent).toContain('whose folder is gone');
+    const forget = all('[data-git-card] button').find((b) => b.textContent?.trim() === 'Forget the worktree');
+    forget?.click();
+    await vi.waitFor(() =>
+      expect(atlas.refs?.worktrees.some((w) => w.branch === 'task/portability')).toBe(false),
+    );
+    await settle();
+    row().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await vi.waitFor(() => expect(atlas.head?.branch).toBe('task/portability'));
   });
 });
 
@@ -374,19 +415,82 @@ describe('the graph', () => {
       expect(mark.querySelector('img[data-git-face]')?.getAttribute('src')).toMatch(/^data:image\//);
       expect(mark.querySelector('[data-identity-picture]')).toBeNull();
     }
-    const made = identityPicture('k.kim@work.example', ringColor('k.kim@work.example'));
+    // Kim is none of the user's profiles: her picture is in the hue of her own address.
+    const made = identityPicture('k.kim@work.example');
     for (const mark of kim) {
       expect(mark.querySelector('img')).toBeNull();
       const picture = mark.querySelector('[data-identity-picture]');
       expect(picture?.querySelector('rect')?.getAttribute('fill')).toBe(made.ground);
+      expect(picture?.querySelector('path')?.getAttribute('fill')).toBe(made.ink);
+      expect(picture?.querySelector('path')?.getAttribute('d')).toBe(made.path);
       expect(mark.textContent?.trim()).toBe('');
     }
   });
 
+  /** The graph of a history of fourteen branches merged at once, wider than its column. */
+  async function wide() {
+    await installDevMocks('ref,git-lanes');
+    await git.ensure(ATLAS);
+    const view = git.project(ATLAS).repos.find((r) => r.name === 'atlas');
+    const shown = view ? git.repo(view.id) : undefined;
+    if (!shown) throw new Error('no atlas');
+    const stop = shown.look('tab');
+    onTestFinished(stop);
+    await shown.refresh();
+    show(GraphView, { projectId: ATLAS, repo: shown, visible: true });
+    await settle();
+  }
+
+  it('keeps the Graph column as wide as it came while its rows are scrolled', async () => {
+    await wide();
+    const width = () => /--col-graph:\s*(\d+)px/u.exec($('[data-git-graph]').style.cssText)?.[1];
+    const came = width();
+    // The lanes of the merge of fourteen branches, as wide as the column may be.
+    expect(Number(came)).toBeGreaterThan(200);
+    // Down to the rows of one lane: the message keeps its place.
+    const box = $('[data-git-rows]');
+    box.scrollTop = 100 * 32;
+    box.dispatchEvent(new Event('scroll'));
+    await settle();
+    expect(width()).toBe(came);
+  });
+
+  it('moves the lanes on a gesture that starts sideways, and leaves one that starts down to the rows', async () => {
+    await wide();
+    const lanes = all('[data-git-row] [data-git-lanes-cell]')[3];
+    if (!lanes) throw new Error('no lanes');
+    /** A wheel's event over the lanes at `at` ms; whether the rows were kept from scrolling. */
+    const roll = (at: number, deltaX: number, deltaY: number, shiftKey = false) => {
+      const event = new WheelEvent('wheel', { deltaX, deltaY, bubbles: true, cancelable: true });
+      // The test's DOM takes neither from the event's init.
+      Object.defineProperty(event, 'timeStamp', { value: at });
+      Object.defineProperty(event, 'shiftKey', { value: shiftKey });
+      lanes.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const x = () => $('[data-git-graph]').style.getPropertyValue('--graph-x');
+    // A swipe down that drifts sideways, its glide too: the rows scroll, the lanes stay.
+    expect([roll(0, 1, 12), roll(16, 8, 1), roll(32, 6, 0)]).toEqual([false, false, false]);
+    await settle();
+    expect(x()).toBe('0px');
+    // After a rest, a swipe that starts sideways moves the lanes, and the rows stay, all of it.
+    // Only what it goes sideways moves them: a turn down within it moves neither them nor the rows.
+    expect([roll(500, 10, 2), roll(516, 1, 20), roll(532, 0, 24)]).toEqual([true, true, true]);
+    await settle();
+    expect(x()).toBe('-11px');
+    expect($('[data-git-lanes-scroll]').scrollLeft).toBe(11);
+    // A mouse's wheel with Shift moves them by its turn.
+    expect(roll(1000, 0, 30, true)).toBe(true);
+    await settle();
+    expect(x()).toBe('-41px');
+  });
+
   it('goes to a stash picked among the names, and not to one picked in it', async () => {
     await repo.needRefs();
+    const stop = repo.look('tab');
+    onTestFinished(stop);
     show(GraphView, { projectId: ATLAS, repo, visible: true });
-    await settle();
+    for (let i = 0; i < 20 && all('[data-git-stash-row]').length === 0; i++) await settle();
     const box = $('[data-git-rows]');
     const stash = repo.refs?.stashes[0];
     if (!stash) throw new Error('no stash');
@@ -468,12 +572,12 @@ describe('a pill of several names', () => {
     // At one with the cloud on it: the pill says all, so no tooltip repeats its name.
     expect(pills[0]?.hasAttribute('data-tip')).toBe(false);
     expect($('[data-ref-more]').textContent?.trim()).toBe('+1');
-    // Its upstream elsewhere: no cloud, no counts on the pill; the tooltip says them.
+    // Its upstream elsewhere: no cloud, no counts on the pill; the tooltip says them, not its name.
     await cleanup();
     show(GraphRow, { ...props, tips: tips.slice(1), locals: [{ ...main, ahead: 2, behind: 3 }] });
     expect($('[data-git-row] [data-ref-places]').dataset.refPlaces).toBe('local');
     expect($('[data-git-row] [data-ref]').textContent?.trim()).toBe('main');
-    expect($('[data-git-row] [data-ref]').dataset.tip).toBe('main\n2 to push to origin/main, 3 to pull');
+    expect($('[data-git-row] [data-ref]').dataset.tip).toBe('2 to push to origin/main, 3 to pull');
     await cleanup();
     show(GraphRow, props);
     // The author stands on the lane, named; there is no column of authors.
@@ -485,9 +589,9 @@ describe('a pill of several names', () => {
     expect(all('[data-author-profile]')).toHaveLength(0);
   });
 
-  it("draws a merge as a ring, and a remote's pill by its name and a cloud, its remote in the tooltip", async () => {
+  it("draws a merge as a ring, and a remote's pill by its name and a cloud, which remote in the tooltip", async () => {
     const at = 'b'.repeat(40);
-    show(GraphRow, {
+    const props = (remotes: string[]) => ({
       id: 'r',
       commit: {
         id: at,
@@ -499,19 +603,101 @@ describe('a pill of several names', () => {
       cells: { lane: 0, hue: 0, pieces: [] },
       lanes: 1,
       tips: [{ oid: at, kind: 'remote', name: 'origin/task/x', full: 'refs/remotes/origin/task/x' }],
-      remotes: ['origin'],
+      remotes,
       selected: false,
       onclick: () => {},
     });
+    show(GraphRow, props(['origin', 'fork']));
     expect(all('[data-git-node]').map((n) => n.dataset.gitNode)).toEqual(['merge']);
     // A merge's message is muted, as a stash's.
     expect($('[data-git-subject]').className).toContain('text-muted');
     expect($('[data-git-row] [data-ref]').textContent?.trim()).toBe('task/x');
     expect($('[data-git-row] [data-ref-places]').dataset.refPlaces).toBe('remote');
+    // Of two remotes, which one; of one, the cloud says it all.
     expect($('[data-git-row] [data-ref]').dataset.tip).toBe('origin/task/x');
     // Whole already, it has nothing more to show under the pointer.
     await point();
     expect(all('[data-git-refs-all]')).toHaveLength(0);
+    await cleanup();
+    show(GraphRow, props(['origin']));
+    expect($('[data-git-row] [data-ref]').hasAttribute('data-tip')).toBe(false);
+  });
+
+  it("has a line of its commit's colour from the names to the node, under the lanes", async () => {
+    const at = 'c'.repeat(40);
+    const props = (tips: Tip[]) => ({
+      id: 'r',
+      commit: { id: at, parents: [], author: { name: 'Sam', email: 's@x.example' }, at: 0, subject: 's' },
+      cells: { lane: 2, hue: 3, pieces: [{ kind: 'through', from: 0, to: 0, hue: 0 }] },
+      lanes: 3,
+      tips,
+      selected: false,
+      onclick: () => {},
+    });
+    show(GraphRow, props([{ oid: at, kind: 'local', name: 'side', full: 'refs/heads/side' }]));
+    const [names, lanes] = all('[data-git-ref-link]');
+    expect(names?.closest('[data-git-refs-cell]')).not.toBeNull();
+    expect(names?.style.backgroundColor).toBe('var(--lane-3)');
+    // From the column's edge to the third lane's node, before the lanes are drawn over it.
+    expect([lanes?.getAttribute('d'), lanes?.style.stroke]).toEqual(['M0 15.5H60', 'var(--lane-3)']);
+    expect($('[data-git-lanes] path')).toBe(lanes);
+    // A commit without names has none.
+    await cleanup();
+    show(GraphRow, props([]));
+    expect(all('[data-git-ref-link]')).toHaveLength(0);
+  });
+
+  it('shows one cut name whole where it stands, in no panel, its tooltip only what the pill does not say', async () => {
+    const at = 'a'.repeat(40);
+    const cut = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains('truncate') ? 300 : 0;
+    });
+    onTestFinished(() => cut.mockRestore());
+    const name = 'CORE-768-patient-details-form-playwright';
+    show(GraphRow, {
+      id: 'r',
+      commit: { id: at, parents: [], author: { name: 'Sam', email: 's@x.example' }, at: 0, subject: 's' },
+      cells: { lane: 0, hue: 0, pieces: [] },
+      lanes: 1,
+      tips: [{ oid: at, kind: 'local', name, full: `refs/heads/${name}` }],
+      remotes: ['origin'],
+      locals: [
+        {
+          name,
+          oid: at,
+          current: false,
+          upstream: `origin/${name}`,
+          ahead: 0,
+          behind: 2,
+          gone: false,
+          worktree: null,
+        },
+      ],
+      selected: false,
+      onclick: () => {},
+    });
+    await point();
+    const alone = $('[data-git-refs-all]');
+    expect(alone.className).not.toMatch(/surface-card|shadow-pop|border/u);
+    const pills = [...alone.querySelectorAll<HTMLElement>('[data-ref]')];
+    expect(pills.map((p) => [p.textContent?.trim(), p.dataset.tip])).toEqual([
+      [name, `2 to pull from origin/${name}`],
+    ]);
+  });
+
+  it('selects none of its words on a double click: the row, its pill and its count', () => {
+    row([tip('main'), tip('side')]);
+    for (const el of [$('[data-git-row]'), $('[data-git-row] [data-ref]'), $('[data-ref-more]')])
+      expect(el.closest('.select-none'), el.outerHTML.slice(0, 60)).not.toBeNull();
+  });
+
+  it('nor does a row of the refs', async () => {
+    await repo.needRefs();
+    show(RefsColumn, { projectId: ATLAS, repo });
+    await settle();
+    expect($('[data-ref-row="local main"]').classList.contains('select-none')).toBe(true);
   });
 
   /** The pointer comes over the row's pill. */
@@ -824,6 +1010,48 @@ describe("Find's band", () => {
     all('[data-git-gap]')[0]?.click();
     await settle();
     expect(rows().some((r) => r.dataset.gitRow !== 'work' && !r.hasAttribute('data-git-band'))).toBe(true);
+  });
+});
+
+describe("Find's steps", () => {
+  it('go to the first commit a new search keeps, then from one to the next', async () => {
+    await repo.needRefs();
+    const stop = repo.look('tab');
+    onTestFinished(stop);
+    const find = repo.find;
+    onTestFinished(() => find.close());
+    show(FindStrip, { projectId: ATLAS, repo });
+    show(GraphView, { projectId: ATLAS, repo, visible: true });
+    await settle();
+    const refs = repo.refs;
+    if (!refs) throw new Error('no refs');
+    const tips = scopeOf(null, refs.tips, refs.locals, repo.graph.head);
+    const kept = () => all('[data-git-rows] [data-git-row][data-git-band]').map((r) => r.dataset.gitRow);
+    find.byAuthor('Kim', 'k.kim@work.example');
+    find.follow(tips);
+    for (let i = 0; i < 20 && find.matched === null; i++) await settle();
+    await settle();
+    const [first, second] = kept();
+    expect(second).toBeDefined();
+    expect(repo.selection).toEqual({ kind: 'commit', id: first });
+    expect($('[data-find-count]').textContent?.trim()).toBe(`1 of ${find.count}`);
+    // The arrows go on from it.
+    expect($('[data-find-next]').hasAttribute('disabled')).toBe(false);
+    $('[data-find-next]').click();
+    await settle();
+    expect(repo.selection).toEqual({ kind: 'commit', id: second });
+    $('[data-find-previous]').click();
+    await settle();
+    expect(repo.selection).toEqual({ kind: 'commit', id: first });
+    // The same search read again stays where the user went.
+    $('[data-find-next]').click();
+    await settle();
+    find.follow([...tips, 'f'.repeat(40)]);
+    await new Promise((done) => setTimeout(done, WAIT_MS + 20));
+    expect(find.busy).toBe(true);
+    for (let i = 0; i < 20 && find.busy; i++) await settle();
+    await settle();
+    expect([find.busy, repo.selection]).toEqual([false, { kind: 'commit', id: second }]);
   });
 });
 

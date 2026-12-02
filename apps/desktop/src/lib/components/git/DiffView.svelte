@@ -1,15 +1,3 @@
-<script lang="ts" module>
-  // The colours load once, with the editor's languages, on the first diff ($lib/git/diff/syntax).
-  type Syntax = typeof import('$lib/git/diff/syntax');
-  let loading: Promise<Syntax> | null = null;
-  const load = () =>
-    (loading ??= import('$lib/git/diff/syntax').catch((e: unknown) => {
-      // A failed load stays plain and is tried again by the next diff.
-      loading = null;
-      throw e;
-    }));
-</script>
-
 <script lang="ts">
   // A file's diff: the changed lines with three around each change,
   // longer runs folded into a row that opens, unified or the two sides beside each other. Lines are picked
@@ -36,9 +24,11 @@
   import type { DiffRun, DiffLine as RowLine } from '$lib/components/ui';
   import { Ban, Copy, Maximize2, Minus, Plus, Trash2 } from '$lib/components/ui/icons';
   import { isHidden, visibleText } from '$lib/cards/visibleText';
+  import { LineWords } from '$lib/diff/words';
   import { git } from '$lib/git';
   import { gitApi, type DiffSource, type DiffWhat } from '$lib/git/api';
   import { DiffDoc, type LineOp } from '$lib/git/diff/doc.svelte';
+  import { loadSyntax, type Syntax } from '$lib/git/diff/load';
   import { rowsOf, widthOf, type Line, type Row } from '$lib/git/diff/rows';
   import type { DiffColours, DiffSide } from '$lib/git/diff/syntax';
   import { blockAt, editLine, nextBlock } from '$lib/git/diff/selection';
@@ -127,7 +117,7 @@
 
   /** The module of the colours, once it is loaded. */
   let kit = $state.raw<Syntax | null>(null);
-  void load().then(
+  void loadSyntax().then(
     (k) => (kit = k),
     () => {
       // Plain text: the lines are all there.
@@ -150,7 +140,7 @@
       .parserOf(g)
       .then((parser) => {
         if (!parser || job.stopped) return;
-        const next = new k.DiffColours(path, lines, g);
+        const next = new k.DiffColours(path, lines);
         // The rows keep the colours they have until a side of the new reading is coloured.
         return next.parse(parser, job, () => {
           colours = next;
@@ -164,6 +154,9 @@
       job.stopped = true;
     };
   });
+  /** The words that changed in each changed line, from the line it takes the place of. */
+  let changes = $derived(new LineWords(doc.lines));
+
   /** A line's runs on a side, where the file is coloured. */
   function runsOf(line: Line, side: DiffSide = 'new'): readonly DiffRun[] | null {
     void painted;
@@ -651,9 +644,7 @@
       />
     </div>
   {:else if diff === null}
-    {#if doc.late}
-      <div class="px-[18px] py-2.5"><LoadingState scale="row" text={t('git.diff.loading')} /></div>
-    {/if}
+    {#if doc.waiting}<LoadingState scale="page" />{/if}
   {:else if diff.what === 'binary' && diff.image}
     <ImageDiff {repoId} {source} {diff} {target} />
   {:else if diff.what === 'submodule'}
@@ -742,6 +733,7 @@
                       selected={stages && doc.picked.has(row.line.at)}
                       current={marked(row.line)}
                       runs={runsOf(row.line)}
+                      changed={changes.of(row.line.at)}
                       code={grammar !== null}
                       {text}
                     />
@@ -767,6 +759,7 @@
                                 selected={stages && doc.picked.has(line.at)}
                                 current={marked(line)}
                                 runs={runsOf(line, name)}
+                                changed={changes.of(line.at)}
                                 code={grammar !== null}
                                 {text}
                               />

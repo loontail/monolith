@@ -119,6 +119,8 @@ describe('Projects', () => {
     expect(core.pickFolder).toHaveBeenCalledOnce();
     expect(core.projectFolderAdd).toHaveBeenCalledExactlyOnceWith('atlas', 'C:\\src\\picked');
     const folder = await there('[data-project-folder="C:\\\\src\\\\picked"]');
+    // A path: where it is cut, it gives way at its start.
+    expect(folder.querySelector('[data-cut-text]')?.className).toContain('[direction:rtl]');
     expect(core.projectFolderRemove).not.toHaveBeenCalled();
     await click(folder.querySelector('button') as HTMLElement);
     expect(core.projectFolderRemove).toHaveBeenCalledExactlyOnceWith('atlas', 'C:\\src\\picked');

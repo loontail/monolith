@@ -45,6 +45,14 @@
   let nothing = $derived(find.lit !== null && find.lit.size === 0);
   /** Nothing to clear. */
   let clean = $derived(JSON.stringify(c) === JSON.stringify(NO_CONDITIONS) && repo.focus === null);
+  /** Branch's tooltip: what Solo is while none is chosen, every name where the chip shows one. */
+  let branchTip = $derived(
+    repo.focus === null
+      ? t('git.find.branchTip')
+      : repo.focus.names.length > 1
+        ? branchWords(repo.focus, true)
+        : '',
+  );
   /** The Date chip's menu: a rolling time picked closes it; days picked keep it open. */
   let date = $state(false);
 
@@ -121,10 +129,11 @@
       role="group"
       aria-label={t('git.find.filters')}
     >
+      <!-- A chip's tooltip says what it does not: the names "Kim +2" leaves out, what Branch is. -->
       <FindChip
         id="author"
         label={t('git.find.author')}
-        tip={t('git.find.authorTip')}
+        tip={c.authors.length > 1 ? c.authors.map((a) => visibleText(a.name)).join(', ') : ''}
         value={namesWords(c.authors.map((a) => a.name))}
         onclear={() => find.set({ authors: [] })}
       >
@@ -133,7 +142,6 @@
       <FindChip
         id="date"
         label={t('git.find.date')}
-        tip={t('git.find.dateTip')}
         value={c.when.kind === 'any' ? '' : whenChip(c.when)}
         width={700}
         bind:open={date}
@@ -144,7 +152,7 @@
       <FindChip
         id="branch"
         label={t('git.find.branch')}
-        tip={t('git.find.branchTip')}
+        tip={branchTip}
         value={repo.focus ? branchWords(repo.focus) : ''}
         onclear={() => (repo.focus = null)}
       >

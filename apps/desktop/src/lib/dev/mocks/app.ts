@@ -23,6 +23,7 @@ export const app: MockArea = {
         // The picture's window is the one people have.
         debug: !world.flags.has('ref'),
         dataRoot: 'C:\\Users\\<user>\\AppData\\Local\\Monolith-dev\\mock',
+        home: world.flags.has('os-mac') ? '/Users/<user>' : 'C:\\Users\\<user>',
         storage:
           world.flags.has('settings-memory') || world.flags.has('storage-failed') ? 'memory' : 'database',
         warnings: world.flags.has('problems')

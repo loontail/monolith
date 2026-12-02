@@ -55,7 +55,8 @@ describe('lineage dividers', () => {
     // Its link is a control, so the row is no separator (whose children are presentational).
     expect(parent).not.toContain('role="separator"');
     expect(parent).toContain('<button');
-    expect(parent).toMatch(/<button[^>]*class="[^"]*\btruncate|<button[\s\S]*?class="block truncate"/u);
+    // Its title is cut with its ellipsis against its words.
+    expect(parent).toMatch(/<button[^>]*data-divider-link[^>]*>\s*<span[^>]*data-cut-text/u);
     const gone = show(ChatDivider, { divider: branched({ exists: false }), onOpen: () => {} });
     expect(text(gone)).toMatch(/^Forked from Fix login bug · \S/u);
     expect(gone).not.toContain('<button');

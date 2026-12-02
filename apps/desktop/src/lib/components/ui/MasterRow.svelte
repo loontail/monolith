@@ -5,12 +5,12 @@
   // right, lit by its ground alone under the pointer and under the keys; the row that adds is muted
   // until it is lit, under a line where rows stand before it (`line`).
   import { cn } from '$lib/utils';
+  import CutText from './CutText.svelte';
   import { Check, Plus } from './icons';
   import { menuLine, menuLines, menuSecond, rowBox } from './menu/look';
   import Pressable from './Pressable.svelte';
   import Spinner from './Spinner.svelte';
   import StateMark from './StateMark.svelte';
-  import { fullText } from './text';
   import type { MasterRowProps } from './types';
 
   let {
@@ -68,13 +68,12 @@
     <Icon size={menu ? 16 : iconSize} class="shrink-0 text-muted" />
   {/if}
   <span class={menu ? menuLines : 'grid min-w-0 flex-1 leading-[1.35]'}>
-    <span class="truncate" use:fullText>{label}</span>
-    {#if detail}<span
-        class={cn('truncate', menu ? [menuSecond, 'text-muted'] : 'text-label text-faint')}
-        use:fullText
-      >
-        {detail}
-      </span>{/if}
+    <CutText text={label} tip />
+    {#if detail}<CutText
+        text={detail}
+        tip
+        class={menu ? cn(menuSecond, 'text-muted') : 'text-label text-faint'}
+      />{/if}
   </span>
   {#if busy && !add}
     <span class="grid size-4 shrink-0 place-items-center"><Spinner /></span>

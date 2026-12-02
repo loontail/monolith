@@ -126,7 +126,8 @@ describe('Loaded (2.1)', () => {
     expect(at.every((x) => x >= 0)).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     expect(html).toContain('issue-tracker project');
-    expect(html).toContain('design-bridge plugin ui-kit Failed');
+    // A failed one: its red mark, no word.
+    expect(html).toContain('design-bridge plugin ui-kit Skills');
     // Empty groups say so in place.
     expect(html).toContain('No skills');
     expect(html).toContain('No hooks');
@@ -160,10 +161,11 @@ describe('Loaded (2.1)', () => {
     // The process starts: every group is read.
     const starting = session();
     starting.state = 'starting';
+    // Each with its spinner, which a screen reader hears as Loading.
     const reading = words(loadedTab(starting));
-    expect(reading.match(/Reading/gu)?.length).toBe(6);
+    expect(reading.match(/Loading…/gu)?.length).toBe(6);
     // Folded groups draw no rows.
-    expect(words(loadedTab(starting, ['mcp'])).match(/Reading/gu)?.length).toBe(1);
+    expect(words(loadedTab(starting, ['mcp'])).match(/Loading…/gu)?.length).toBe(1);
     // Failures: the panel's read, the files, the context read; each with Try again.
     const failed = loaded(session());
     failed.parts.extensions.servers = [];
@@ -181,14 +183,14 @@ describe('Loaded (2.1)', () => {
     expect(words(html)).toContain('MCP servers Not reported yet');
   });
 
-  it('before the init: what the launch reads told, and no endless Reading', () => {
+  it('before the init: what the launch reads told, and no endless spinner', () => {
     // Ready, no init yet (it comes with the first message), the panel's read on its way.
     const s = session();
     s.parts.context.files = { ...must(loaded(session()).parts.context.files) };
     s.parts.extensions.viewing = true;
     const asking = words(loadedTab(s));
-    expect(asking.match(/Reading/gu)?.length).toBe(1);
-    expect(asking).toMatch(/MCP servers Reading/u);
+    expect(asking.match(/Loading…/gu)?.length).toBe(1);
+    expect(asking).toMatch(/MCP servers Loading…/u);
     // It answered with no servers; the context report and the catalog came; plugins wait for an init.
     s.parts.extensions.viewing = false;
     s.parts.extensions.servers = [];
@@ -209,7 +211,7 @@ describe('Loaded (2.1)', () => {
       ),
     ]);
     const told = words(loadedTab(s));
-    expect(told).not.toContain('Reading');
+    expect(told).not.toContain('Loading…');
     expect(told).toContain('No MCP servers');
     expect(told).toContain('No skills');
     expect(told).toContain('No instruction files');
@@ -217,8 +219,8 @@ describe('Loaded (2.1)', () => {
     expect(told).toMatch(/Plugins Not reported yet/u);
     // Nothing on its way and nothing told: not reported; only the files are read.
     const quiet = words(loadedTab(session()));
-    expect(quiet.match(/Reading/gu)?.length).toBe(1);
-    expect(quiet).toMatch(/Hooks Reading/u);
+    expect(quiet.match(/Loading…/gu)?.length).toBe(1);
+    expect(quiet).toMatch(/Hooks Loading…/u);
     expect(quiet).toMatch(/MCP servers Not reported yet/u);
   });
 
@@ -344,8 +346,8 @@ describe('the home (review 4-1 item 1)', () => {
     expect(text).toMatch(
       new RegExp(
         '^42k of 200k used Compact now compacts here ' +
-          'Conversation 22.1k Built-in tools 12k Built-in instructions 3.1k ' +
-          'CLAUDE.md Instruction file · project 1.5k reviewer Agent · project 0.4k$',
+          'Conversation 22k Built-in tools 12k Built-in instructions 3.1k ' +
+          'CLAUDE.md Instruction file · project 1.5k reviewer Agent · project 400$',
         'u',
       ),
     );
@@ -418,13 +420,13 @@ describe('the home (review 4-1 item 1)', () => {
     expect(text.match(/needs you/giu)?.length).toBe(1);
   });
 
-  it('before any answer: not reported; while reading, Reading; a read that failed offers Try again', () => {
+  it('before any answer: not reported; while reading, a spinner; a read that failed offers Try again', () => {
     expect(words(panelAt(session(false), 'home'))).toMatch(/^Not reported yet$/u);
-    // Running, the read on its way: Reading; the CLI did not answer it: why, and Try again.
+    // Running, the read on its way: a spinner; the CLI did not answer it: why, and Try again.
     const running = session();
     sessions.usage.viewing.add('s1');
     try {
-      expect(words(panelAt(running, 'home'))).toMatch(/^Reading$/u);
+      expect(words(panelAt(running, 'home'))).toMatch(/^Loading…$/u);
     } finally {
       sessions.usage.viewing.delete('s1');
     }
@@ -432,7 +434,7 @@ describe('the home (review 4-1 item 1)', () => {
     try {
       const text = words(panelAt(running, 'home'));
       expect(text).toContain('The CLI did not say what the context holds Try again');
-      expect(text).not.toContain('Reading');
+      expect(text).not.toContain('Loading…');
     } finally {
       sessions.usage.viewErrors.delete('s1');
     }

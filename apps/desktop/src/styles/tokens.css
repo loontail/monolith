@@ -1,146 +1,181 @@
 /*
- * The colours, sizes and depths of the app: Dusk (`data-theme='dark'`, the default, soft blue-grey)
- * and Fog (`data-theme='light'`). `lib/theme.svelte.ts` sets the attribute on <html>; a subtree
- * drawn in the other theme (a picture of it in Settings) carries its own.
+ * The colours, sizes and depths of the app: Dusk (`data-theme='dark'`, the default) and Fog
+ * (`data-theme='light'`), both graphite: neutral greys, one blue accent, colour only where it means
+ * something. `lib/theme.svelte.ts` sets the attribute on <html>; a subtree drawn in the other theme
+ * (a picture of it in Settings) carries its own.
  * Every colour of the front end is here: only styles/theme.css turns these into utilities, and only
  * `lib/palette.ts` repeats what JavaScript needs; `palette.test.ts` compares the two and checks the
  * contrast of every pair that carries a meaning. eslint's `monolith/ui-tokens` refuses a colour
  * written anywhere else.
  *
- * Both themes have one ladder of depth: the side panels under the centre's ground, cards and
- * controls over it, each step about 0.03 of OKLCH lightness.
+ * Both themes have one ladder of depth in OKLCH lightness, its steps big enough to tell the panels
+ * apart without their lines. Dusk: the side panels 0.05 under the centre's ground, cards 0.045 over
+ * it, controls 0.09, a selected row 0.11. Fog: the side panels 0.055 under the ground, cards white,
+ * controls 0.08 and a selected row 0.09 under the ground.
  */
 
 :root,
 [data-theme='dark'] {
   color-scheme: dark;
-  --ground: #262a30;
-  --side: #1f2227;
-  --card: #2d3138;
+  --ground: #1d1f21;
+  --side: #121316;
+  --card: #282a2c;
   /* What a control stands on that is neither pressed nor chosen: the composer's plates, a quiet
      button, the track of a segmented control. */
-  --control: #383d45;
+  --control: #333537;
   --control-edge: transparent;
   /* The unfolded part of a row. */
-  --detail: #32363d;
-  --selected-ground: #3e444d;
-  --selected-side: #363b43;
-  --hover: rgb(255 255 255 / 5%);
-  --pressed: rgb(255 255 255 / 9%);
-  /* Lines and dividers, barely there (about 1.3:1 to the ground): a card is told by its own ground
-     more than by its line. The strong one edges what floats (a menu, a tip) and a quiet button. */
-  --line: #373c44;
-  --line-strong: #40464d;
+  --detail: #232426;
+  --selected-ground: #383a3d;
+  --selected-side: #292b2d;
+  --hover: rgb(255 255 255 / 6%);
+  --pressed: rgb(255 255 255 / 10%);
+  /* Lines and dividers (about 1.35:1 to the ground): a card is told by its own ground more than by
+     its line. The strong one edges what floats (a menu, a tip) and a quiet button. */
+  --line: #333537;
+  --line-strong: #3c3e41;
   /* The edge that makes a control: a field's border, a box, a ring, the track of a switch that is
-     off. A quiet step off its ground, about 1.8:1: a field is seen by it, it does not outline the
-     page. */
-  --edge: #4c525a;
-  /* A focused field's border: a little brighter than at rest. */
-  --edge-focus: #5b6169;
-  /* The ring the keys show, and the border of a field they moved the focus to: clearly seen on
-     every ground (3:1 and more), nowhere near the text colour. */
-  --focus: #899098;
-  --fg: #e6ecf2;
-  --fg-nav: #cdd3da;
-  --fg-muted: #c6cdd5;
-  --fg-faint: #aab2bb;
-  /* What cannot be used now: its words and icons (2.5 to 3.2:1 on its fill, under any text that
-     reads), and the ground of a button that has one, a step off the card's (about 1.15:1), so the
-     button is seen as one and not taken for one that acts. */
-  --fg-disabled: #767d86;
-  --fill-disabled: #373b43;
-  --primary: #d6dce3;
-  --primary-hover: #c0c7cf;
-  --on-primary: #1c1f23;
+     off. About 2:1 on its ground: a field is seen by it, it does not outline the page. */
+  --edge: #505255;
+  /* A focused field's border: a step brighter than at rest. */
+  --edge-focus: #686a6d;
+  /* The ring the keys show, and the border of a field they moved the focus to: the accent's blue,
+     clearly seen on every ground, nowhere near the text colour. */
+  --focus: #68a5ff;
+  --fg: #f1f4f8;
+  --fg-nav: #d2d4d8;
+  --fg-muted: #bbbec2;
+  --fg-faint: #a1a3a7;
+  /* What cannot be used now: its words and icons (about 2.5:1 on its fill, under any text that
+     reads), and the ground of a button that has one, a step off the card's, so the button is seen as
+     one and not taken for one that acts. */
+  --fg-disabled: #67696c;
+  --fill-disabled: #2e3032;
+  /* The accent, the one colour of the chrome: the main action, a box or a switch that is on. */
+  --primary: #2a71d6;
+  --primary-hover: #1862c5;
+  --on-primary: #ffffff;
+  /* The turning head of a spinner and of an avatar's ring of work: the accent as a line, seen on
+     every ground and control (3:1 and more), where the main button's blue is too dark. */
+  --spinner: #68a5ff;
 
   /* States: text, the fill of a dot or a bar, the inner edge a dot needs where the fill alone is
      under 3:1, and a soft ground that the text reads on. */
-  --attention-text: #e8b868;
-  --attention-fill: #d79c38;
+  --attention-text: #f2af48;
+  --attention-fill: #f2a618;
   --edge-attention: transparent;
-  --attention-soft: #423c30;
-  --ok-text: #86ce9f;
-  --ok-fill: #79b98f;
+  --attention-soft: #3a2a12;
+  --ok-text: #75d78d;
+  --ok-fill: #4ac06c;
   --edge-ok: transparent;
-  --ok-soft: #2f4039;
-  --error-text: #f39c95;
-  --error-fill: #e09089;
-  --error-soft: #45353a;
+  --ok-soft: #1c3421;
+  --error-text: #ffa098;
+  --error-fill: #f97770;
+  --error-soft: #412422;
   /* What tells without asking: a help, a review that is under way, work that runs. */
-  --info-text: #8ebde9;
-  --info-fill: #80aad2;
-  --info-soft: #323e4c;
+  --info-text: #80c5ff;
+  --info-fill: #3cacff;
+  --info-soft: #193042;
 
   /* What changed in a file: the letters M and R, A, D and the counts of lines added and removed. */
-  --change-mod: #8ebde9;
-  --change-add: #86ce9f;
-  --change-del: #f39c95;
-  /* A diff's rows, and the words that changed in them. */
-  --diff-add: #28392f;
-  --diff-del: #442b34;
-  --diff-add-strong: #3b5745;
-  --diff-del-strong: #654347;
+  --change-mod: #80c5ff;
+  --change-add: #75d78d;
+  --change-del: #ffa098;
+  /* A diff's rows, and the words that changed in them (the text on those is --fg). */
+  --diff-add: #17321d;
+  --diff-del: #421f20;
+  --diff-add-strong: #144f26;
+  --diff-del-strong: #6d272d;
 
   --thumb: rgb(255 255 255 / 18%);
   --thumb-hover: rgb(255 255 255 / 30%);
   --terminal-selection: rgb(255 255 255 / 20%);
   --terminal-selection-inactive: rgb(255 255 255 / 12%);
 
-  /* Code: keywords and primitive types, strings, numbers and comments; the rest is --fg. */
-  --syn-keyword: #c4aef0;
-  --syn-string: #a4d4b8;
-  --syn-number: #e6c48e;
-  --syn-comment: #aab2bb;
-  --editor-selection: rgb(255 255 255 / 10%);
+  /* Code, by role (styles/prose.css `syn-*`): each reads on every surface, on a diff's rows and on
+     the editor's selection (4.5:1 and more). Control flow is bold, parameters and comments italic;
+     punctuation and comments are quieter than the text by their colour. */
+  --syn-keyword: #c699f8;
+  --syn-control: #f387c7;
+  --syn-string: #86d489;
+  --syn-number: #fba962;
+  --syn-constant: #fd9976;
+  --syn-function: #83c0ff;
+  --syn-method: #7bd0f9;
+  --syn-type: #edcf6f;
+  --syn-variable: #e1e5eb;
+  --syn-parameter: #f8beaf;
+  --syn-property: #86d7e0;
+  --syn-operator: #56d3da;
+  --syn-punctuation: #a1a5ab;
+  --syn-comment: #a1a6b0;
+  --syn-tag: #fa8785;
+  --syn-attribute: #f1bd73;
+  --syn-regex: #59d7b9;
+  --syn-escape: #f09be8;
+  --syn-heading: #89c3fe;
+  --syn-link: #51c7f1;
+  --editor-selection: rgb(120 160 255 / 22%);
 
-  /* The lines of the commit graph: blue, orange, aqua, red, violet, green. One lightness and
-     chroma for all six; neighbours stay apart for colour-blind eyes too (3:1 on every row). Each
-     has a soft ground of its own (text reads on it) for what belongs to its line. */
-  --lane-0: #5aa3ff;
-  --lane-1: #ed8031;
-  --lane-2: #2abaa4;
-  --lane-3: #f5746d;
-  --lane-4: #aa8afa;
-  --lane-5: #66b953;
-  --lane-0-soft: #304259;
-  --lane-1-soft: #4e3b30;
-  --lane-2-soft: #274747;
-  --lane-3-soft: #4f393c;
-  --lane-4-soft: #403d58;
-  --lane-5-soft: #334737;
+  /* The lines of the commit graph: blue, orange, teal, red, violet, green, yellow, pink, cyan and
+     lime. One lightness and chroma for all ten (the yellows a little lighter); neighbours stay far
+     apart on the circle of hues, for colour-blind eyes too (3:1 on every row). Each has a soft
+     ground of its own (text reads on it) for what belongs to its line: a fifth of the line's colour
+     over the ground. */
+  --lane-0: #67aaff;
+  --lane-1: #f28832;
+  --lane-2: #06c1b2;
+  --lane-3: #fc7a73;
+  --lane-4: #b88efc;
+  --lane-5: #6cbf5a;
+  --lane-6: #daaa09;
+  --lane-7: #ec7abf;
+  --lane-8: #09bbda;
+  --lane-9: #afbc2a;
+  --lane-0-soft: #2c3b4d;
+  --lane-1-soft: #483424;
+  --lane-2-soft: #183f3e;
+  --lane-3-soft: #4a3131;
+  --lane-4-soft: #3c354d;
+  --lane-5-soft: #2d3f2c;
+  --lane-6-soft: #433b1c;
+  --lane-7-soft: #463141;
+  --lane-8-soft: #193e46;
+  --lane-9-soft: #3a3e23;
   /* Under the graph's rows Find keeps: a soft blue over the graph's ground (--side), on which every
      line keeps 3:1, the rows chosen and hovered too. */
-  --find-band: #2c3440;
+  --find-band: #1b2938;
 
-  /* The grounds of ref pills under --on-ref: HEAD's branch, a local one, one of another worktree. */
-  --ref-head: #1762b6;
-  --ref-local: #464b52;
-  --ref-worktree: #057558;
+  /* The grounds of ref pills under --on-ref: HEAD's branch (the accent), a local one, one of another
+     worktree. */
+  --ref-head: #145ec1;
+  --ref-local: #45484d;
+  --ref-worktree: #036f4f;
 
   /* Blame's bar of a line changed within the hour; older changes fade into --line. */
-  --blame-heat: #5b9dff;
+  --blame-heat: #67aaff;
 
   /* The marks of Git hosts in their own colours, tuned to the theme (3:1 and more on its grounds);
      GitHub's is the text's. */
   --host-gitlab: #fc6d26;
 
   /* The terminal and the log viewer: black, red, green, yellow, blue, magenta, cyan, white. */
-  --ansi-0: #373a3e;
+  --ansi-0: #383a3d;
   --ansi-1: #f2776c;
   --ansi-2: #4cc38a;
   --ansi-3: #f0b03f;
   --ansi-4: #5b9dff;
   --ansi-5: #c58bff;
   --ansi-6: #3fb5ac;
-  --ansi-7: #ced5dd;
-  --ansi-8: #939aa1;
+  --ansi-7: #d2d4d8;
+  --ansi-8: #97999d;
   --ansi-9: #ff9c92;
   --ansi-10: #7fdcae;
   --ansi-11: #f7cb7c;
   --ansi-12: #93bfff;
   --ansi-13: #dab5ff;
   --ansi-14: #7bd3cb;
-  --ansi-15: #eff6fe;
+  --ansi-15: #f3f5f9;
 
   --checker-a: #1b1b1b;
   --checker-b: #262626;
@@ -148,103 +183,129 @@
 
 [data-theme='light'] {
   color-scheme: light;
-  --ground: #f5f7f9;
-  --side: #e8ebef;
+  --ground: #f7f9fd;
+  --side: #e5e7ea;
   --card: #ffffff;
-  --control: #dce0e6;
+  --control: #dddfe2;
   --control-edge: transparent;
-  --detail: #eceff2;
-  --selected-ground: #dce2ea;
-  --selected-side: #cdd3dc;
+  --detail: #eff1f4;
+  --selected-ground: #d9dbdf;
+  --selected-side: #d1d3d7;
   --hover: rgb(0 0 0 / 5%);
-  --pressed: rgb(0 0 0 / 8%);
-  --line: #d8dde3;
-  --line-strong: #c5cbd3;
-  --edge: #b6bbc1;
-  --edge-focus: #a5aab0;
-  --focus: #6d7279;
-  --fg: #15191e;
-  --fg-nav: #2c3137;
-  --fg-muted: #3b424a;
-  --fg-faint: #545a62;
-  --fg-disabled: #848990;
-  --fill-disabled: #dee2e7;
-  --primary: #1d2228;
-  --primary-hover: #33383f;
+  --pressed: rgb(0 0 0 / 9%);
+  --line: #d3d5d8;
+  --line-strong: #c4c6ca;
+  --edge: #adafb2;
+  --edge-focus: #949699;
+  --focus: #0462d3;
+  --fg: #141619;
+  --fg-nav: #2c2e31;
+  --fg-muted: #46484b;
+  --fg-faint: #595b5e;
+  --fg-disabled: #909296;
+  --fill-disabled: #e3e5e9;
+  --primary: #025dc9;
+  --primary-hover: #0150af;
   --on-primary: #ffffff;
+  --spinner: #025dc9;
 
-  --attention-text: #874c02;
-  --attention-fill: #f5a420;
-  --edge-attention: #b97515;
-  --attention-soft: #fef2e0;
-  --ok-text: #166837;
-  --ok-fill: #259f56;
-  --edge-ok: #227c45;
-  --ok-soft: #e0f2e7;
-  --error-text: #ad2724;
-  --error-fill: #c9302d;
-  --error-soft: #f7e2e2;
-  --info-text: #115aae;
-  --info-fill: #2072d5;
-  --info-soft: #e0ebf9;
+  --attention-text: #7a5103;
+  --attention-fill: #c38406;
+  --edge-attention: #b77610;
+  --attention-soft: #fbe8ce;
+  --ok-text: #026a2e;
+  --ok-fill: #059a46;
+  --edge-ok: #21763c;
+  --ok-soft: #d9f3dd;
+  --error-text: #9e2c2c;
+  --error-fill: #d24c49;
+  --error-soft: #ffe4e1;
+  --info-text: #015f98;
+  --info-fill: #0486d3;
+  --info-soft: #dbeefe;
 
-  --change-mod: #115aae;
-  --change-add: #166837;
-  --change-del: #ad2724;
-  --diff-add: #cbe5d8;
-  --diff-del: #f0d3d3;
-  --diff-add-strong: #a2d4b8;
-  --diff-del-strong: #ebafad;
+  --change-mod: #015f98;
+  --change-add: #026a2e;
+  --change-del: #9e2c2c;
+  --diff-add: #d2f6d8;
+  --diff-del: #fedada;
+  --diff-add-strong: #a2e5af;
+  --diff-del-strong: #ffb7b8;
 
   --thumb: rgb(0 0 0 / 20%);
   --thumb-hover: rgb(0 0 0 / 34%);
   --terminal-selection: rgb(0 0 0 / 12%);
   --terminal-selection-inactive: rgb(0 0 0 / 8%);
 
-  --syn-keyword: #6d35c9;
-  --syn-string: #026933;
-  --syn-number: #7f5101;
-  --syn-comment: #545a62;
-  --editor-selection: rgb(0 0 0 / 11%);
+  --syn-keyword: #7638c0;
+  --syn-control: #a91a71;
+  --syn-string: #06691b;
+  --syn-number: #8f4802;
+  --syn-constant: #a23519;
+  --syn-function: #015ab1;
+  --syn-method: #026188;
+  --syn-type: #735601;
+  --syn-variable: #1f2227;
+  --syn-parameter: #8a4338;
+  --syn-property: #026572;
+  --syn-operator: #016569;
+  --syn-punctuation: #52555b;
+  --syn-comment: #565b63;
+  --syn-tag: #ac262a;
+  --syn-attribute: #805002;
+  --syn-regex: #036755;
+  --syn-escape: #962e91;
+  --syn-heading: #0053a4;
+  --syn-link: #026283;
+  --editor-selection: rgb(40 90 220 / 16%);
 
-  --lane-0: #2474cf;
-  --lane-1: #b45700;
-  --lane-2: #038777;
-  --lane-3: #c04442;
-  --lane-4: #7d5cc7;
-  --lane-5: #378a21;
-  --lane-0-soft: #d4e2f2;
-  --lane-1-soft: #ebddd1;
-  --lane-2-soft: #cee5e4;
-  --lane-3-soft: #eddadc;
-  --lane-4-soft: #e2def1;
-  --lane-5-soft: #d7e6d6;
-  --find-band: #d6e4f7;
+  /* The soft grounds: a sixth of the line's colour over the ground. */
+  --lane-0: #1570d1;
+  --lane-1: #ac5701;
+  --lane-2: #058379;
+  --lane-3: #c13c3b;
+  --lane-4: #8254c4;
+  --lane-5: #2d8810;
+  --lane-6: #8d6d01;
+  --lane-7: #b23e88;
+  --lane-8: #067f94;
+  --lane-9: #707902;
+  --lane-0-soft: #d3e3f6;
+  --lane-1-soft: #ebdfd5;
+  --lane-2-soft: #d0e6e8;
+  --lane-3-soft: #eedbde;
+  --lane-4-soft: #e4dff4;
+  --lane-5-soft: #d7e7d7;
+  --lane-6-soft: #e6e3d5;
+  --lane-7-soft: #ecdbea;
+  --lane-8-soft: #d0e5ec;
+  --lane-9-soft: #e1e5d5;
+  --find-band: #cde4fb;
 
-  --ref-head: #0961bb;
-  --ref-local: #4d535b;
-  --ref-worktree: #016f53;
+  --ref-head: #025dc9;
+  --ref-local: #4a4d53;
+  --ref-worktree: #036c4d;
 
-  --blame-heat: #0c5fd1;
+  --blame-heat: #1570d1;
 
-  --host-gitlab: #e24329;
+  --host-gitlab: #e04127;
 
-  --ansi-0: #14181c;
+  --ansi-0: #16181a;
   --ansi-1: #b02a19;
   --ansi-2: #156b39;
   --ansi-3: #825200;
   --ansi-4: #1f5fa8;
   --ansi-5: #6d35c9;
   --ansi-6: #0f6b64;
-  --ansi-7: #48515a;
-  --ansi-8: #525c66;
+  --ansi-7: #4e5053;
+  --ansi-8: #595b5e;
   --ansi-9: #bc2e27;
   --ansi-10: #037439;
   --ansi-11: #8d5901;
   --ansi-12: #0c5fd1;
   --ansi-13: #8441c7;
   --ansi-14: #01716b;
-  --ansi-15: #14181c;
+  --ansi-15: #16181a;
 
   --checker-a: #ffffff;
   --checker-b: #e6e6e6;
@@ -257,6 +318,9 @@
   --surface: var(--ground);
   /* The ground of a field: `card`, in a popover `ground`. */
   --field: var(--card);
+  /* The words of a link (the `link` utility): the blue that tells, so that a link is known as one
+     without a line under it, in the text of a dialog, a card or a chat alike. */
+  --link: var(--info-text);
   --on-attention: #1c1303;
   --scrim: rgb(0 0 0 / 55%);
   /* Behind a picture shown over the app (MediaViewer): darker, so the picture is all that is seen. */
@@ -357,24 +421,24 @@
 @media (prefers-contrast: more) {
   :root,
   [data-theme='dark'] {
-    --line: #61676f;
-    --line-strong: #9ba2ab;
-    --edge: #9ba2ab;
-    --edge-focus: #ced6df;
-    --focus: #ced6df;
-    --fg-muted: #dce4ec;
-    --fg-faint: #c1c9d3;
-    --syn-comment: #c1c9d3;
+    --line: #64676a;
+    --line-strong: #9fa1a5;
+    --edge: #9fa1a5;
+    --edge-focus: #d3d5d9;
+    --focus: #bcd7fe;
+    --fg-muted: #e1e3e7;
+    --fg-faint: #c6c8cc;
+    --syn-comment: #c6c8cc;
   }
 
   [data-theme='light'] {
-    --line: #8e959d;
-    --line-strong: #5d646d;
-    --edge: #5d646d;
-    --edge-focus: #3d434b;
-    --focus: #3d434b;
-    --fg-muted: #2d333a;
-    --fg-faint: #3d434b;
-    --syn-comment: #3d434b;
+    --line: #929498;
+    --line-strong: #616367;
+    --edge: #616367;
+    --edge-focus: #414346;
+    --focus: #013e8b;
+    --fg-muted: #313235;
+    --fg-faint: #414346;
+    --syn-comment: #414346;
   }
 }
