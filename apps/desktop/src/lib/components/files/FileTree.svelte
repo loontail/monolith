@@ -31,7 +31,6 @@
     ErrorState,
     fullText,
     LoadingState,
-    Spinner,
     Tip,
     TreeRow,
     type TreeRowProps,

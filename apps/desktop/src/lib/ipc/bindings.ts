@@ -8779,8 +8779,8 @@ export type RepoView_Deserialize = {
 	/**  As last read in this run. */
 	brief?: RepoBrief_Deserialize | null,
 	/**
-	 *  What its HEAD names when the list is handed out (the branch, else a detached HEAD's commit,
-	 *  first digits), as its HEAD file says: no git runs for it.
+	 *  What its HEAD names when the list is handed out (the branch, else the tag a detached HEAD is
+	 *  at, else its commit's first digits), as its files say: no git runs for it.
 	 */
 	head?: string | null,
 	/**  It cannot be opened: no command takes its id. */
@@ -8805,8 +8805,8 @@ export type RepoView_Serialize = {
 	/**  As last read in this run. */
 	brief: RepoBrief_Serialize | null,
 	/**
-	 *  What its HEAD names when the list is handed out (the branch, else a detached HEAD's commit,
-	 *  first digits), as its HEAD file says: no git runs for it.
+	 *  What its HEAD names when the list is handed out (the branch, else the tag a detached HEAD is
+	 *  at, else its commit's first digits), as its files say: no git runs for it.
 	 */
 	head: string | null,
 	/**  It cannot be opened: no command takes its id. */
