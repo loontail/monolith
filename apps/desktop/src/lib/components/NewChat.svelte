@@ -47,7 +47,7 @@
     worktrees,
   } from '$lib/stores';
   import { chatCommands, type ChatCommands } from '$lib/stores/sessions.svelte';
-  import DraftAccountChip from './accounts/DraftAccountChip.svelte';
+  import AccountChip from './accounts/AccountChip.svelte';
   import BypassDialog from './bypass/BypassDialog.svelte';
   import { programPage } from './accounts/program';
   import RefusalNotice from './chat/dock/RefusalNotice.svelte';
@@ -378,7 +378,7 @@
     </span>
     {#snippet end()}
       {#if account}
-        <DraftAccountChip value={account} onpick={(id) => home.pickAccount(id, projectId)} />
+        <AccountChip value={account} onpick={(id) => home.pickAccount(id, projectId)} />
       {/if}
     {/snippet}
   </HeaderBar>
