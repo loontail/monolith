@@ -4,12 +4,12 @@
   // where several are picked has a box at its start, as `Checkbox` draws it.
   import { visibleText } from '$lib/cards/visibleText';
   import { cn } from '$lib/utils';
+  import CutParts from './CutParts.svelte';
   import CutText from './CutText.svelte';
   import { Check, ChevronRight, FileTypeIcon } from './icons';
   import { matched } from './match';
   import { menuLines, menuSecond, ROW_GAP, rowBox } from './menu/look';
   import { pickOf } from './pick.svelte';
-  import { fullText } from './text';
   import type { PickItemProps } from './types';
 
   let {
@@ -38,7 +38,13 @@
   const id = $props.id();
 
   let on = $derived(control.active === value);
-  let parts = $derived(matched(label, match));
+  /** The label in parts, those that match in weight 600; null where nothing matches. */
+  let marked = $derived.by(() => {
+    const parts = matched(label, match);
+    return parts.some((part) => part.hit)
+      ? parts.map((part) => ({ text: visibleText(part.text), class: part.hit ? 'font-semibold' : undefined }))
+      : null;
+  });
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events (the field has the keys) -->
@@ -96,12 +102,8 @@
         What comes after the label gives way first, all of it: it has no width of its own but the
         room the label leaves, so the label is cut only once that is none.
       -->
-      {#if parts.some((part) => part.hit)}
-        <span class={cn('min-w-0 truncate', mono && 'font-mono text-code')} use:fullText>
-          {#each parts as part, i (i)}{#if part.hit}<span class="font-semibold">
-                {visibleText(part.text)}
-              </span>{:else}{visibleText(part.text)}{/if}{/each}
-        </span>
+      {#if marked}
+        <CutParts parts={marked} tip class={mono ? 'font-mono text-code' : undefined} />
       {:else}
         <CutText text={visibleText(label)} tip class={mono ? 'font-mono text-code' : undefined} />
       {/if}
@@ -113,8 +115,11 @@
     </span>
     {#if typeof sub === 'string'}
       <CutText text={visibleText(sub)} tip class={cn('text-muted', menuSecond)} />
+    {:else if typeof sub === 'function'}
+      <!-- What it draws cuts itself (CutText). -->
+      <span class={cn('min-w-0 overflow-hidden text-muted', menuSecond)}>{@render sub()}</span>
     {:else if sub}
-      <span class={cn('truncate text-muted', menuSecond)} use:fullText>{@render sub()}</span>
+      <CutParts parts={sub} tip class={cn('text-muted', menuSecond)} />
     {/if}
   </span>
   {#if right}<span class="flex shrink-0 items-center gap-2 text-label text-faint">

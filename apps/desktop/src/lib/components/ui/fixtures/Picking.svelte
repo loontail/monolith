@@ -1,6 +1,7 @@
 <script lang="ts">
   // A pick list in a popover, and one whose field stands outside (pick.dom.test.ts).
   import Button from '../Button.svelte';
+  import type { CutPart } from '../cutParts';
   import * as PickList from '../pick-list-parts';
   import { PickControl } from '../pick.svelte';
   import * as Popover from '../popover-parts';
@@ -19,6 +20,8 @@
     failed?: string;
     /** The row that is the choice now. */
     current?: string;
+    /** Every row's second line, in parts. */
+    said?: readonly CutPart[];
   };
 
   let {
@@ -32,6 +35,7 @@
     off = 'off.rs',
     failed,
     current,
+    said,
   }: Props = $props();
 
   let open = $state(false);
@@ -77,6 +81,7 @@
             value={name}
             label={name}
             match={text ? [[name.indexOf(text), name.indexOf(text) + text.length]] : []}
+            sub={said}
             disabled={name === off}
             onselect={() => log(`pick ${name}`)}
           />

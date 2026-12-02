@@ -1049,8 +1049,11 @@ export interface PickItemProps {
   detail?: string;
   /** After the label, faint: a folder. */
   path?: string;
-  /** A second line. */
-  sub?: string | Snippet;
+  /**
+   * A second line: a text, a text in parts that look apart (what a search found in it, marked), or
+   * a snippet whose text is a CutText.
+   */
+  sub?: string | readonly CutPart[] | Snippet;
   icon?: IconComponent;
   /** 16; 18 in the + menu's first step. */
   iconSize?: number;
