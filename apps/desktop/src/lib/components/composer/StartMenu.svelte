@@ -214,9 +214,10 @@
               {#snippet sub()}
                 <Tip text={visibleText(w.path)}>
                   {#snippet children({ props })}
-                    <span {...props}>
-                      {visibleText(t('home.start.worktree', { folder: folderOf(w.path) }))}
-                    </span>
+                    <CutText
+                      {...props}
+                      text={visibleText(t('home.start.worktree', { folder: folderOf(w.path) }))}
+                    />
                   {/snippet}
                 </Tip>
               {/snippet}

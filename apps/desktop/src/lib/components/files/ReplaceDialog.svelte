@@ -3,7 +3,7 @@
   // their folders (with a regular expression each with its first new line, as the core makes it),
   // and what is left out. Nothing is written without the click on Replace.
   import { visibleText } from '$lib/cards/visibleText';
-  import { Button, CardList, CutText, Dialog } from '$lib/components/ui';
+  import { Button, CardList, CutParts, CutText, Dialog } from '$lib/components/ui';
   import { FileTypeIcon } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { workspace } from '$lib/workspace';
@@ -114,9 +114,16 @@
         </span>
         {#if regex && line !== undefined}
           <!-- Under the name, past the 16 px icon and its 8 px gap. -->
-          <span class="truncate pl-6 font-mono text-code whitespace-pre text-muted" data-replace-line>
-            {#if line.cut}<span class="text-faint">...</span>{/if}{visibleText(line.text)}
-          </span>
+          <CutParts
+            parts={[
+              ...(line.cut ? [{ text: '...', class: 'text-faint' }] : []),
+              { text: visibleText(line.text) },
+            ]}
+            pre
+            tip
+            class="pl-6 font-mono text-code text-muted"
+            data-replace-line
+          />
         {/if}
       </div>
     {/each}

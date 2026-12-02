@@ -51,8 +51,9 @@ export function graphemeBounds(text: string): number[] {
  * Where `text` is cut to stand in `room` px with the ellipsis, widths by `width`: null when it fits
  * whole. At the end `text.slice(0, offset)` shows, the ellipsis after it; at the start the ellipsis,
  * then `text.slice(offset)`. The most graphemes that fit, less the whitespace and separators the cut
- * leaves on its edge, so the ellipsis stands right against a word; at the start a path's separator
- * before the kept part stays.
+ * leaves on its edge, so the ellipsis stands right against a word; at the start a path is cut at a
+ * separator, which stays before the whole names kept, and inside a name only where not even its
+ * last one fits.
  */
 export function cutAt(text: string, room: number, width: Width, at: CutAt = 'end'): number | null {
   if (text === '' || !(room > 0) || laid(width(text)) <= room) return null;
@@ -80,6 +81,11 @@ export function cutAt(text: string, room: number, width: Width, at: CutAt = 'end
     if (laid(width(text.slice(bounds[mid]))) <= limit) high = mid;
     else low = mid + 1;
   }
+  // A path gives way by whole names: what is kept starts at its first separator that fits with a
+  // name after it ("…/runtime/src", never "…untime/src"); where not even the last name fits, or
+  // there is no separator, the most characters that fit.
+  for (let i = low; i < count - 1; i++)
+    if (PATH.test(piece(i)) && !LOOSE.test(piece(i + 1))) return bounds[i] ?? text.length;
   while (low < count && LOOSE.test(piece(low))) {
     if (PATH.test(piece(low)) && low + 1 < count && !LOOSE.test(piece(low + 1))) break;
     low++;

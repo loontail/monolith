@@ -12,6 +12,7 @@
   // and fades in; for a user who prefers less motion it comes then at once.
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
+  import CutText from './CutText.svelte';
   import Spinner from './Spinner.svelte';
   import type { LoadingStateProps } from './types';
 
@@ -40,8 +41,10 @@
     <Spinner size={row ? 12 : 16} />
     {#if text === undefined}
       <span class="sr-only">{t('ui.loading')}</span>
+    {:else if typeof text === 'string' && row}
+      <CutText {text} tip />
     {:else if typeof text === 'string'}
-      <span class={cn('min-w-0', row ? 'truncate' : 'max-w-[440px] wrap-anywhere')}>{text}</span>
+      <span class="max-w-[440px] min-w-0 wrap-anywhere">{text}</span>
     {:else}
       <span class={cn('min-w-0', row ? 'truncate' : 'max-w-[440px] wrap-anywhere')}>{@render text()}</span>
     {/if}

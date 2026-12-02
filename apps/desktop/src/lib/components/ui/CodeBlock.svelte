@@ -2,6 +2,7 @@
   // A block of code with its language and a copy button.
   import { cn } from '$lib/utils';
   import CopyButton from './CopyButton.svelte';
+  import CutText from './CutText.svelte';
   import { textScrollStop } from './scroll';
   import type { CodeBlockProps } from './types';
 
@@ -12,7 +13,7 @@
 
 <div class={cn('overflow-hidden rounded-md border border-line surface-card', className)} {...rest}>
   <div class="flex h-[30px] items-center gap-2 pr-0.5 pl-[13px]">
-    <span class="min-w-0 flex-1 truncate text-label text-muted">{language ?? ''}</span>
+    <CutText text={language ?? ''} tip class="flex-1 text-label text-muted" />
     <!-- 3 px into the card's 8: 4 round, never more than the 5 that leaves. -->
     <CopyButton text={code} size="sm" tip="left" class="rounded-xs" />
   </div>

@@ -284,31 +284,33 @@ export const scenes = {
     },
   ),
 
-  // A click on the author's e-mail makes the value itself the field, in its look and place, all of
-  // it selected; a press beside it, in its half of the row, keeps the edit.
+  // A double click on a Git profile's name, at the head of its page, makes the name itself the field,
+  // in its look and place, all of it selected, and nothing under it moves; a press beside it, in the
+  // name's line, keeps the edit. (The author is edited in a dialog: no value of the page is a field.)
   'look-value-edit': checked('look-value-edit', 'ref,open:working,tabs:git=atlas,settings:gitProfiles', async (page) => {
-    const at = '[data-settings-page] [data-setting-row="git-profile-email"]';
-    const row = page.locator(at);
-    await row.waitFor({ timeout: 10_000 });
+    const head = '[data-settings-page] [data-detail-head]';
+    const name = page.locator(`${head} h3 [data-cut-text]`);
+    await name.waitFor({ timeout: 10_000 });
     await pause(page, 400);
-    /** How the text of `el` is drawn, its right edge and its row's height. */
+    /** How the text of `el` is drawn, where it starts, and where the line under it stands. */
     const look = (el) => {
       const s = getComputedStyle(el);
+      const under = el.closest('[data-detail-head]').querySelector('[data-cut-text]:not(h3 *, input)');
       return [
         `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`,
         s.letterSpacing,
         s.lineHeight,
         s.color,
-        Math.round(el.getBoundingClientRect().right),
-        Math.round(el.closest('[data-setting-row]').getBoundingClientRect().height),
+        Math.round(el.getBoundingClientRect().left),
+        Math.round(under?.getBoundingClientRect().top ?? -1),
       ];
     };
-    const before = await row.locator('span.text-muted').last().evaluate(look);
-    await row.click();
-    const field = page.locator(`${at} [data-inline-input]`);
+    const before = await name.evaluate(look);
+    await name.dblclick();
+    const field = page.locator(`${head} [data-inline-input]`);
     await field.waitFor();
     await pause(page, 300);
-    same('the value as a field: its look, right edge and row height', await field.evaluate(look), before);
+    same('the name as a field: its look, its start and the line under it', await field.evaluate(look), before);
     const box = await field.evaluate((el) => {
       const s = getComputedStyle(el);
       return [s.backgroundColor, s.borderTopWidth, s.outlineStyle, s.paddingLeft];
@@ -316,14 +318,26 @@ export const scenes = {
     same('the field’s box', box, ['rgba(0, 0, 0, 0)', '0px', 'none', '0px']);
     const caret = await field.evaluate((el) => [el.selectionStart, el.selectionEnd, el.value.length]);
     same('what is selected', [caret[0], caret[1]], [0, caret[2]]);
-    const edge = await field.boundingBox();
-    await page.mouse.click(edge.x - 24, edge.y + edge.height / 2);
+    // Its line runs on past the name: a press there keeps the edit.
+    const edge = await field.evaluate((el) => {
+      const range = document.createElement('span');
+      range.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;font:inherit';
+      range.textContent = el.value;
+      el.parentElement.append(range);
+      const width = range.getBoundingClientRect().width;
+      range.remove();
+      const box = el.getBoundingClientRect();
+      return { x: box.left + width, y: box.top + box.height / 2, right: el.parentElement.getBoundingClientRect().right };
+    });
+    if (edge.right - edge.x < 40) throw new Error('the name fills its line: no room beside it');
+    await page.mouse.click(edge.x + 24, edge.y);
     await pause(page, 200);
     same(
-      'the edit after a press beside the value',
+      'the edit after a press beside the name',
       await field.evaluate((el) => document.activeElement === el),
       true,
     );
+    await field.press('Escape');
   }),
 
   // A double click makes the title the field itself, in its look, all of it selected.

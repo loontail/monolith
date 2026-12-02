@@ -68,6 +68,15 @@ describe('a state', () => {
     );
   });
 
+  it('that loads in a row cuts its words with the ellipsis against them; on a page they wrap', () => {
+    expect(
+      tag(show(LoadingState, { scale: 'row', text: 'Reading the history' }), 'data-cut-text'),
+    ).toHaveProperty('data-cut-text');
+    expect(show(LoadingState, { scale: 'page', text: 'Starting the browser' })).not.toContain(
+      'data-cut-text',
+    );
+  });
+
   it('that loads stands in the middle of its room, in a row at its start, the same size everywhere', () => {
     const spinner = (html: string) => /class="spinner[^"]*"[^>]*style="width: (\d+)px/.exec(html)?.[1];
     for (const scale of ['page', 'panel'] as const) {
@@ -212,6 +221,11 @@ describe('a block of code', () => {
     const html = show(CodeBlock, { code, language: 'html' });
     expect(html).not.toContain('<script>');
     expect(html).toContain('&lt;script>alert(1)&lt;/script>\n&amp;amp;');
+  });
+
+  it('cuts its language with the ellipsis against it', () => {
+    const html = show(CodeBlock, { code: 'x', language: 'Rust script' });
+    expect(tag(html, 'data-cut-text').class).toContain('text-muted');
   });
 
   it('in coloured runs is the same text, line by line', () => {

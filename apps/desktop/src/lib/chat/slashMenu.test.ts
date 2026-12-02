@@ -106,7 +106,7 @@ describe('the `/` menu groups the 96 fixture commands by source', () => {
         onpick: () => {},
       },
     }).body;
-    expect(fuzzy).toMatch(/<span class="font-semibold">\s*rev\s*<\/span>/u);
+    expect(fuzzy).toMatch(/<span class="font-semibold\b[^"]*">\s*rev\s*<\/span>/u);
   });
 
   it('lists the real CLI’s 57 commands, each once (V1, a1-control:2; F12)', () => {

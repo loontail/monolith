@@ -55,6 +55,7 @@
         ],
     className,
   )}
+  data-menu-row={menu || undefined}
   {...rest}
 >
   {#if add}

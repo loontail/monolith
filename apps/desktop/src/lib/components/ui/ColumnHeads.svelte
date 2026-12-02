@@ -4,6 +4,7 @@
   // after the column that fills sizes the one after it. A column the table left out has no head.
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
+  import CutText from './CutText.svelte';
   import ResizeHandle from './ResizeHandle.svelte';
   import type { ColumnHeadsProps } from './types';
 
@@ -34,7 +35,7 @@
         style:width={fill ? undefined : `${columns.width(head.id)}px`}
         data-column={head.id}
       >
-        <span class="min-w-0 truncate">{head.label}</span>
+        <CutText text={head.label} tip />
         {@render cell?.(head.id)}
         {#if line && columns.width(line.id) > 0}
           <span class="pointer-events-none absolute top-2 right-0 bottom-2 w-px bg-line" aria-hidden="true"

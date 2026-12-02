@@ -78,6 +78,49 @@ export const scenes = {
   }),
   ...both('search-none', 'ref,open:done', (page) => search(page, 'nothing of this kind')),
   ...both('search-failed', 'ref,open:done,search-fails', (page) => search(page, 'tray')),
+  // A found chat whose title is longer than its row: the title cut with its ellipsis against its last
+  // word, the letters typed in bold before it; the line of what was said under it cut so too.
+  ...bothChecked('search-cut', 'ref,open:done', async (page) => {
+    await page.locator('[data-tab-id]').first().waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    // Renamed in its header.
+    const title = page.locator('[data-header] [data-chat-title]').first();
+    await title.dblclick();
+    const field = title.locator('input');
+    await field.waitFor();
+    await field.fill(
+      'Clamp terminal resize to the runtime limits, keep the last size for a replay after re-attach and cover the pseudo console with a test',
+    );
+    await field.press('Enter');
+    await pause(page, 400);
+    await press(page, 'Control+KeyK');
+    await page.keyboard.type('resize');
+    await pause(page, 700);
+    const lines = await page.locator('[data-search] [data-value="chat:done"] [data-cut-text]').evaluateAll((all) =>
+      all.map((el) => {
+        const mark = el.querySelector('.mark');
+        const shown = [...el.childNodes]
+          .map((child) =>
+            child === mark ? '…' : child.classList?.contains('hidden-part') ? '' : child.textContent,
+          )
+          .join('')
+          .replace(/\s+/gu, ' ')
+          .trim();
+        const bold = el.querySelector('.font-semibold, .font-medium');
+        const room = el.getBoundingClientRect();
+        return {
+          shown,
+          flush: !/[\s\-–—_,;:·]…$/u.test(shown),
+          inside: !mark || mark.getBoundingClientRect().right <= room.right + 0.5,
+          bold: bold && !bold.closest('.hidden-part') ? bold.textContent.trim() : null,
+        };
+      }),
+    );
+    // Its name, the line under it, then its project's.
+    const [name, said] = lines;
+    same('the title', [name.shown.endsWith('…'), name.flush, name.inside, name.bold], [true, true, true, 'resize']);
+    same('what was said', [said.shown.endsWith('…'), said.flush, said.inside, said.bold], [true, true, true, 'Resize']);
+  }),
   'search-slow': mock('ref,open:done,search-slow', (page) => search(page, 'tray')),
   'search-narrow': mock('ref,open:done,narrow', (page) => search(page, 'resize')),
   'search-sizes': checked('search-sizes', 'ref,open:done', async (page) => {

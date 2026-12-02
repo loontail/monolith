@@ -2,7 +2,7 @@
 // matches; a list that grows as it is scrolled stays where it was scrolled.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { $, all, cleanup, click, focused, press, settle, show } from './dom';
+import { $, all, cleanup, click, focused, measureCuts, press, settle, show } from './dom';
 import Picking from './fixtures/Picking.svelte';
 import { PickControl } from './pick.svelte';
 
@@ -291,6 +291,41 @@ describe('a pick list of names from a repository or a folder', () => {
     await type('e\u202et');
     expect($('[data-value="invoice\u202etxt.exe"] .font-semibold').textContent?.trim()).toBe('e⟨U+202E⟩t');
     expect(all('[data-value="a\u200bb.rs"]')).toEqual([]);
+  });
+});
+
+describe('a pick row with what was found in it', () => {
+  /** What a cut line shows: its words, then the ellipsis where it has one; the hidden part not. */
+  const shown = (el: HTMLElement): string =>
+    [...el.childNodes]
+      .map((child) =>
+        child instanceof HTMLElement && child.classList.contains('mark')
+          ? '\u2026'
+          : child instanceof HTMLElement && child.classList.contains('hidden-part')
+            ? ''
+            : (child.textContent ?? ''),
+      )
+      .join('');
+
+  it('cuts its name and its second line with the ellipsis against a word, the found words apart (remark 31)', async () => {
+    // 13 places of 7 px in a row: 12 characters and the ellipsis.
+    measureCuts((el) => (el.closest('[data-pick-row]') ? 13 * 7 : 1000));
+    show(Picking, {
+      log,
+      names: ['session and its resize.rs'],
+      said: [{ text: 'the ' }, { text: 'session', class: 'font-medium' }, { text: ' resized' }],
+    });
+    await click('#trigger');
+    await type('session');
+    const [name, said] = all('[data-value="session and its resize.rs"] [data-cut-text]');
+    if (!name || !said) throw new Error('no name or second line');
+    // "session and " fits; its space goes.
+    expect([name.dataset.cut, shown(name)]).toEqual(['end', 'session and\u2026']);
+    expect(name.querySelector('.font-semibold')?.textContent?.trim()).toBe('session');
+    expect(name.dataset.tip).toBe('session and its resize.rs');
+    expect([said.dataset.cut, shown(said)]).toEqual(['end', 'the session\u2026']);
+    expect(said.querySelector('.font-medium')?.textContent?.trim()).toBe('session');
+    expect(said.textContent?.replace(/\s+/gu, ' ').trim()).toBe('the session resized');
   });
 });
 

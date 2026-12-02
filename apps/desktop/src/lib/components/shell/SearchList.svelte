@@ -13,6 +13,7 @@
     Spinner,
     StateMark,
     CutText,
+    type CutPart,
   } from '$lib/components/ui';
   import { FileSearch, MessageSquare } from '$lib/components/ui/icons';
   import { accountLetter } from '$lib/accounts/names';
@@ -225,6 +226,13 @@
     sessions.reveal(item.session.id, hit);
   }
 
+  /** What was written, the words found in it apart. */
+  const said = (hit: ChatHit): CutPart[] =>
+    hit.parts.map((part) => ({
+      text: plainPlace(part.text),
+      class: part.hit ? 'font-medium text-fg' : undefined,
+    }));
+
   /** A kept tab, at the line asked for; an HTML file without one is a page, offline. */
   function openFoundFile({ projectId, row, line }: FoundFile): void {
     ui.closeSearch();
@@ -285,13 +293,6 @@
 
 {#snippet turning()}<Spinner />{/snippet}
 
-<!-- What was written, its words apart. -->
-{#snippet said(hit: ChatHit)}
-  {#each hit.parts as part, i (i)}{#if part.hit}<span class="font-medium text-fg">
-        {plainPlace(part.text)}
-      </span>{:else}{plainPlace(part.text)}{/if}{/each}
-{/snippet}
-
 <PickList.Root
   bind:value={ui.search.query}
   label={t('shell.search.title')}
@@ -331,10 +332,10 @@
               value="chat:{item.session.id}"
               label={chatTitle(item)}
               {match}
+              sub={said(hit)}
               onselect={() => openMessage({ item, hit })}
             >
               {#snippet leading()}{@render state(item)}{/snippet}
-              {#snippet sub()}{@render said(hit)}{/snippet}
               {#snippet right()}{@render facts(item)}{/snippet}
             </PickList.Item>
           {:else}
@@ -353,10 +354,10 @@
           <PickList.Item
             value="message:{row.item.session.id}"
             label={chatTitle(row.item)}
+            sub={said(row.hit)}
             onselect={() => openMessage(row)}
           >
             {#snippet leading()}{@render state(row.item)}{/snippet}
-            {#snippet sub()}{@render said(row.hit)}{/snippet}
             {#snippet right()}{@render facts(row.item)}{/snippet}
           </PickList.Item>
         {/each}

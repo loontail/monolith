@@ -91,6 +91,12 @@ export default defineConfig(
     rules: PRIMITIVES_ONLY,
   },
   {
+    // The primitives' own words that may not fit are cut with their ellipsis against them too.
+    files: ['src/lib/components/ui/**/*.svelte'],
+    plugins: { monolith: uiRules },
+    rules: { 'monolith/cut-text': 'warn' },
+  },
+  {
     // Tests feed hostile links on purpose.
     files: ['**/*.test.ts'],
     rules: { 'no-script-url': 'off' },
