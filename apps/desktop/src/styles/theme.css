@@ -304,7 +304,8 @@
 /* A link: words that open something (a page, a setting, more of what is shown), in the
    link's colour and the weight of the words around them. Nothing under them at rest; under the
    pointer, and where the keys moved the focus to them (beside the ring), a line in their own
-   colour. One that cannot be used has the disabled words and no line. */
+   colour. One that cannot be used has the disabled words and no line. Under forced colours it is
+   in the system's colour of links, not of buttons. */
 @utility link {
   color: var(--link);
   text-decoration-line: none;
@@ -316,6 +317,10 @@
   }
   :root[data-keys] &:focus-visible {
     text-decoration-line: underline;
+  }
+  @media (forced-colors: active) {
+    color: LinkText;
+    forced-color-adjust: none;
   }
 }
 
