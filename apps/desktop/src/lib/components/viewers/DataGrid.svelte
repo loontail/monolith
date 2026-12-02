@@ -156,9 +156,12 @@
                 style:width="{w}px"
                 role="gridcell"
               >
+                <!-- As wide as the cell: tabular digits are not what the cut measures, so a number
+                     as wide as its words would be cut by a hair. -->
                 {#if cell !== null && cell !== undefined}<CutText
                     text={String(cell)}
                     tip
+                    class={columns[c]?.numeric ? 'flex-1 text-right' : 'flex-1'}
                   />{:else if columns[c]?.hint !== undefined}<span class="text-faint italic">
                     {t('preview.data.null')}
                   </span>{/if}

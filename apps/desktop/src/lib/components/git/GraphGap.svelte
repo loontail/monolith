@@ -58,7 +58,8 @@
   </span>
   <span class="flex min-w-0 flex-1 items-center gap-1.5 px-2" aria-hidden="true">
     <ChevronsUpDown size={12} class="shrink-0" />
-    <CutText text={label} class="tabular-nums" />
+    <!-- As wide as its words, so no tabular digits: the cut is measured without them. -->
+    <CutText text={label} />
     <span class="show">{t('git.graph.hiddenShowRun')}</span>
   </span>
 </div>
