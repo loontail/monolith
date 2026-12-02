@@ -1,102 +1,123 @@
 // How the editor looks: one theme for both of the app's, every colour a token.
 // The syntax colours are the chat's `syn-*` classes (styles/prose.css).
 
-import { HighlightStyle, syntaxTree } from '@codemirror/language';
-import { type Extension, RangeSetBuilder } from '@codemirror/state';
+import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language';
+import { type Extension, Prec, RangeSetBuilder } from '@codemirror/state';
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view';
-import { tags } from '@lezer/highlight';
+import { highlightTree, tags } from '@lezer/highlight';
 import { lookNow } from '$lib/theme.svelte';
 
 /**
- * Keywords with `self`, primitive types and tag names, strings, numbers, comments; names of
- * functions, types and fields are plain text. Rust's grammar names its primitive types as any
- * other type: `rustPrimitives` gives them the keyword colour.
+ * The grammars' tags as the roles of code (lib/palette.ts `SYNTAX_ROLES`). A tag takes the role of
+ * the most specific one listed: a call's name is a function, a call through a field a method, a tag's
+ * name a tag (not the type it is under), `null` a constant (not the keyword it is under). Primitive
+ * types are types, as every other; a name the grammar says nothing of is plain text.
  */
 export const appHighlight = HighlightStyle.define([
   {
     tag: [
       tags.keyword,
       tags.modifier,
-      tags.controlKeyword,
+      tags.definitionKeyword,
+      tags.moduleKeyword,
       tags.operatorKeyword,
       tags.self,
-      tags.standard(tags.typeName),
-      tags.tagName,
     ],
     class: 'syn-keyword',
   },
+  { tag: tags.controlKeyword, class: 'syn-control' },
   {
-    tag: [tags.string, tags.special(tags.string), tags.regexp, tags.character, tags.attributeValue],
+    tag: [tags.string, tags.special(tags.string), tags.docString, tags.character, tags.attributeValue],
     class: 'syn-string',
   },
-  { tag: [tags.number, tags.bool, tags.null, tags.atom], class: 'syn-number' },
-  { tag: [tags.comment, tags.lineComment, tags.blockComment, tags.docComment], class: 'syn-comment' },
+  { tag: [tags.number, tags.unit], class: 'syn-number' },
+  {
+    tag: [
+      tags.literal,
+      tags.bool,
+      tags.null,
+      tags.atom,
+      tags.color,
+      tags.constant(tags.variableName),
+      tags.constant(tags.className),
+    ],
+    class: 'syn-constant',
+  },
+  {
+    tag: [tags.function(tags.variableName), tags.standard(tags.variableName), tags.macroName],
+    class: 'syn-function',
+  },
+  { tag: tags.function(tags.propertyName), class: 'syn-method' },
+  { tag: [tags.typeName, tags.className, tags.namespace], class: 'syn-type' },
+  { tag: tags.variableName, class: 'syn-variable' },
+  { tag: tags.propertyName, class: 'syn-property' },
+  { tag: [tags.operator, tags.function(tags.punctuation)], class: 'syn-operator' },
+  { tag: [tags.punctuation, tags.derefOperator, tags.processingInstruction], class: 'syn-punctuation' },
+  { tag: tags.comment, class: 'syn-comment' },
+  { tag: tags.tagName, class: 'syn-tag' },
+  { tag: [tags.attributeName, tags.meta], class: 'syn-attribute' },
+  { tag: tags.regexp, class: 'syn-regex' },
+  { tag: tags.escape, class: 'syn-escape' },
+  { tag: tags.heading, class: 'syn-heading' },
+  { tag: [tags.link, tags.url], class: 'syn-link' },
   { tag: [tags.inserted], class: 'syn-addition' },
   { tag: [tags.deleted, tags.invalid], class: 'syn-deletion' },
-  { tag: tags.heading, class: 'syn-heading' },
   { tag: tags.emphasis, fontStyle: 'italic' },
   { tag: tags.strong, fontWeight: '600' },
-  { tag: tags.link, textDecoration: 'underline' },
+  { tag: tags.strikethrough, textDecoration: 'line-through' },
 ]);
 
-/** The primitive types of Rust, as `@lezer/rust` reads them: a `TypeIdentifier` like `Session`. */
-const RUST_PRIMITIVES: ReadonlySet<string> = new Set([
-  'bool',
-  'char',
-  'str',
-  'u8',
-  'u16',
-  'u32',
-  'u64',
-  'u128',
-  'usize',
-  'i8',
-  'i16',
-  'i32',
-  'i64',
-  'i128',
-  'isize',
-  'f32',
-  'f64',
-]);
-/** The node `@lezer/rust` makes of every type's name, a primitive one's too. */
-export const RUST_TYPE_NODE = 'TypeIdentifier';
-/** A type's name that is one of Rust's primitive types: it takes the keyword colour. */
-export const isRustPrimitive = (name: string): boolean => RUST_PRIMITIVES.has(name);
-const primitiveMark = Decoration.mark({ class: 'syn-keyword' });
+/**
+ * A name in capitals (`MAX_COLS`, `LIMIT`): a constant by the custom of most languages, whose grammars
+ * read it as any other variable's name. Among the names the style gives the variable's role, it takes
+ * the constant's, in the editor (`codeColours`) as in the diffs (git/diff/syntax.ts).
+ */
+export const isConstantName = (name: string): boolean => /^[A-Z][A-Z\d_]*[A-Z\d]$/u.test(name);
 
-function primitivesOnScreen(view: EditorView): DecorationSet {
+const constantMark = Decoration.mark({ class: 'syn-constant' });
+
+/** The names in capitals on screen that the style gives the variable's role. */
+function constantsOnScreen(view: EditorView): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
   const tree = syntaxTree(view.state);
   for (const { from, to } of view.visibleRanges)
-    tree.iterate({
+    highlightTree(
+      tree,
+      appHighlight,
+      (a, b, classes) => {
+        if (classes.split(' ').includes('syn-variable') && isConstantName(view.state.sliceDoc(a, b)))
+          builder.add(a, b, constantMark);
+      },
       from,
       to,
-      enter: (node) => {
-        if (node.name !== RUST_TYPE_NODE) return;
-        if (isRustPrimitive(view.state.sliceDoc(node.from, node.to)))
-          builder.add(node.from, node.to, primitiveMark);
-      },
-    });
+    );
   return builder.finish();
 }
 
-/** Part of the Rust language's support (languages.ts): `u16`, `str`, `bool` in the keyword colour. */
-export const rustPrimitives: Extension = ViewPlugin.fromClass(
-  class {
-    decorations: DecorationSet;
+/**
+ * The names in capitals as constants. Above the style's own marks in precedence, so its mark is the
+ * inner one and its colour the one that shows.
+ */
+const constantNames: Extension = Prec.highest(
+  ViewPlugin.fromClass(
+    class {
+      decorations: DecorationSet;
 
-    constructor(view: EditorView) {
-      this.decorations = primitivesOnScreen(view);
-    }
+      constructor(view: EditorView) {
+        this.decorations = constantsOnScreen(view);
+      }
 
-    update(u: ViewUpdate): void {
-      if (u.docChanged || u.viewportChanged || syntaxTree(u.startState) !== syntaxTree(u.state))
-        this.decorations = primitivesOnScreen(u.view);
-    }
-  },
-  { decorations: (p) => p.decorations },
+      update(u: ViewUpdate): void {
+        if (u.docChanged || u.viewportChanged || syntaxTree(u.startState) !== syntaxTree(u.state))
+          this.decorations = constantsOnScreen(u.view);
+      }
+    },
+    { decorations: (p) => p.decorations },
+  ),
 );
+
+/** Code in the roles of the style, the names in capitals as constants: the editor's, Compare's, the merge tool's. */
+export const codeColours: Extension = [syntaxHighlighting(appHighlight), constantNames];
 
 /** CodeMirror sizes its own controls in percent; nothing in the app is under 12 px. */
 const SMALL = 'var(--fs-caption)';
@@ -145,6 +166,9 @@ const closeMark = (state = '') => `.cm-dialog-close${state}`;
 
 /** What only the editor itself has. */
 export const editorTheme = EditorView.theme({
+  // The caret's line: lit as a row under the pointer, its number in the text's colour.
+  '.cm-activeLine': { backgroundColor: 'var(--hover)' },
+  '.cm-activeLineGutter': { backgroundColor: 'transparent', color: 'var(--fg)' },
   '.cm-selectionMatch': { backgroundColor: 'var(--hover)' },
   '&.cm-focused .cm-matchingBracket': { backgroundColor: 'var(--selected)', color: 'inherit' },
   '&.cm-focused .cm-nonmatchingBracket': { backgroundColor: 'transparent', color: 'var(--error-text)' },

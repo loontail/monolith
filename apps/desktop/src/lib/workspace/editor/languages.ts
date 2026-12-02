@@ -2,9 +2,8 @@
 // name, as `@codemirror/language-data` lists them), then the shebang. Each language loads lazily, in
 // its own chunk. Files with no match open as plain text with indentation.
 
-import { LanguageDescription, LanguageSupport } from '@codemirror/language';
+import { LanguageDescription, type LanguageSupport } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
-import { rustPrimitives } from './theme';
 
 /** Interpreters named by `#!` lines, by the language-data name they map to. */
 const SHEBANG: Readonly<Record<string, string>> = {
@@ -103,23 +102,10 @@ export function languageFor(fileName: string, firstLine = ''): LanguageDescripti
   return mapped ? byName(mapped) : null;
 }
 
-const supports = new WeakMap<LanguageSupport, LanguageSupport>();
-
-/** Rust's support with its primitive types coloured as keywords (`rustPrimitives`). */
-function withPrimitives(support: LanguageSupport): LanguageSupport {
-  let own = supports.get(support);
-  if (!own) {
-    own = new LanguageSupport(support.language, [support.support, rustPrimitives]);
-    supports.set(support, own);
-  }
-  return own;
-}
-
 /** Loads a language (its chunk), or null when it fails to load. */
 export async function loadLanguage(desc: LanguageDescription): Promise<LanguageSupport | null> {
   try {
-    const support = desc.support ?? (await desc.load());
-    return desc.name === 'Rust' ? withPrimitives(support) : support;
+    return desc.support ?? (await desc.load());
   } catch {
     return null;
   }

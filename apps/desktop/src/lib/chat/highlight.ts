@@ -70,59 +70,78 @@ type Element = Extract<Node, { type: 'element' }>;
 /** Larger blocks stay plain: colouring them would cost more than it gives. */
 export const MAX_HIGHLIGHT = 60_000;
 
-/** One run of text with the token class it belongs to (null: plain). */
+/**
+ * One run of text with the token class it belongs to: a role of code (lib/palette.ts `SYNTAX_ROLES`),
+ * `addition` or `deletion` of a diff; null: plain.
+ */
 export interface Run {
   text: string;
   token: string | null;
 }
 
 /**
- * highlight.js scopes folded into the few classes the theme colours: keywords (with primitive
- * types, `this` and tag names), strings, numbers, comments. `null` is a scope that is plain
- * text whatever it stands in: names of functions, types and fields, `${…}` inside a string,
- * attribute names inside a tag. A scope that is not listed takes what surrounds it.
+ * highlight.js scopes as the roles of code, the ones the editor's style hands out
+ * (workspace/editor/theme.ts `appHighlight`). `null` is a scope that is plain text whatever it stands
+ * in: `${…}` inside a string, a selector's id, the whole of a function's head. A scope that is not
+ * listed takes what surrounds it. Some are decided by more than the scope: a keyword of control flow
+ * (`CONTROL`), a built-in name (`builtIn`), a name inside a tag or a list of parameters (`attr`), a
+ * function called through a field (a method).
  */
 const TOKEN: Readonly<Record<string, string | null>> = {
   keyword: 'keyword',
-  'selector-tag': 'keyword',
-  type: 'keyword',
   'variable.language': 'keyword',
-  name: 'keyword',
+  type: 'type',
+  'title.class': 'type',
+  'title.class.inherited': 'type',
+  class: 'type',
+  'selector-class': 'type',
+  title: 'function',
+  'title.function': 'function',
+  'title.function.invoke': 'function',
+  'template-tag': 'function',
   string: 'string',
   char: 'string',
-  'char.escape': 'string',
-  regexp: 'string',
-  'template-tag': 'string',
+  'char.escape': 'escape',
+  regexp: 'regex',
   number: 'number',
-  literal: 'number',
-  symbol: 'number',
+  literal: 'constant',
+  symbol: 'constant',
+  'variable.constant': 'constant',
+  'selector-pseudo': 'constant',
+  variable: 'variable',
+  'template-variable': 'variable',
+  params: 'parameter',
+  property: 'property',
+  attribute: 'property',
+  operator: 'operator',
+  punctuation: 'punctuation',
+  bullet: 'punctuation',
+  tag: 'punctuation',
+  name: 'tag',
+  'selector-tag': 'tag',
+  attr: 'attribute',
+  'selector-attr': 'attribute',
+  meta: 'attribute',
   comment: 'comment',
   quote: 'comment',
   section: 'heading',
+  link: 'link',
   addition: 'addition',
   deletion: 'deletion',
   subst: null,
-  variable: null,
-  'template-variable': null,
-  params: null,
-  attr: null,
-  attribute: null,
-  property: null,
-  'selector-attr': null,
-  'selector-class': null,
   'selector-id': null,
-  'selector-pseudo': null,
-  title: null,
-  class: null,
   function: null,
-  built_in: null,
-  meta: null,
-  operator: null,
-  punctuation: null,
 };
 
-/** Primitive types that a grammar calls built-in names: they are keywords here, as in the others. */
-const PRIMITIVES: Readonly<Record<string, ReadonlySet<string>>> = {
+/** The keywords of control flow, which a grammar calls keywords as any other. */
+const CONTROL: ReadonlySet<string> = new Set(
+  'if else elif elsif for foreach while do switch case default break continue return throw raise try catch except finally match loop yield await goto when unless until then fi done esac defer fallthrough'.split(
+    ' ',
+  ),
+);
+
+/** Names of types that a grammar calls built-in names, as any other built-in name. */
+const TYPES: Readonly<Record<string, ReadonlySet<string>>> = {
   typescript: new Set(
     'any bigint boolean never null number object string symbol undefined unknown void'.split(' '),
   ),
@@ -132,10 +151,13 @@ const PRIMITIVES: Readonly<Record<string, ReadonlySet<string>>> = {
     ),
   ),
   kotlin: new Set('Any Boolean Byte Char Double Float Int Long Nothing Short String Unit'.split(' ')),
+  python: new Set(
+    'bool bytearray bytes complex dict float frozenset int list object set str tuple'.split(' '),
+  ),
 };
 
 /** The fences' short names of those languages. */
-const PRIMITIVES_OF: Readonly<Record<string, string>> = {
+const LANGUAGE_OF: Readonly<Record<string, string>> = {
   ts: 'typescript',
   tsx: 'typescript',
   mts: 'typescript',
@@ -144,6 +166,7 @@ const PRIMITIVES_OF: Readonly<Record<string, string>> = {
   'c#': 'csharp',
   kt: 'kotlin',
   kts: 'kotlin',
+  py: 'python',
 };
 
 /** The text of an element (a scope's own words). */
@@ -153,30 +176,76 @@ function textOf(element: Element): string {
     .join('');
 }
 
-/**
- * The class of an element; undefined when its scope says nothing. lowlight writes a scope such
- * as `title.class` as two classes (`hljs-title`, `class_`), so the joined scope is asked first.
- */
-function tokenOf(element: Element, language: string): string | null | undefined {
+/** The scopes of an element: lowlight writes `title.class.inherited` as `hljs-title class_ inherited__`. */
+function scopesOf(element: Element): string[] {
   const names = element.properties?.className;
   const list = Array.isArray(names) ? names.map(String) : typeof names === 'string' ? [names] : [];
-  const scopes = list.map((name) => name.replace(/^hljs-/u, '').replace(/_$/u, ''));
-  if (scopes[0] === 'built_in' && PRIMITIVES[language]?.has(textOf(element))) return 'keyword';
+  return list.map((name) => name.replace(/^hljs-/u, '').replace(/_+$/u, ''));
+}
+
+/**
+ * A built-in name: a type where the language says so or where it is capitalised (`Number`, `Vec`),
+ * else a function (`len`, `print`, `echo`).
+ */
+function builtIn(text: string, language: string): string {
+  if (TYPES[language]?.has(text) || /^\p{Lu}/u.test(text)) return 'type';
+  return 'function';
+}
+
+/** Where an element stands: inside a tag, or a list of parameters. */
+interface Within {
+  readonly tag: boolean;
+  readonly params: boolean;
+}
+
+/** The role of an element; undefined when its scope says nothing. The joined scope is asked first. */
+function tokenOf(element: Element, language: string, within: Within): string | null | undefined {
+  const scopes = scopesOf(element);
+  const text = textOf(element);
+  if (scopes[0] === 'built_in') return builtIn(text, language);
+  if (scopes[0] === 'keyword' && CONTROL.has(text)) return 'control';
+  // A name in a tag is its attribute's, in a list of parameters a parameter's, anywhere else a key.
+  if (scopes[0] === 'attr') return within.tag ? 'attribute' : within.params ? 'parameter' : 'property';
   for (const scope of [scopes.join('.'), ...scopes]) if (scope in TOKEN) return TOKEN[scope];
   return undefined;
 }
 
-function flatten(nodes: readonly Node[], token: string | null, language: string, out: Run[]): void {
+/** Characters that are not part of a name: in a run of parameters they are punctuation. */
+const NOT_NAME = /([^\p{L}\p{N}_$\s]+)/u;
+
+/** Adds a run, joined to the last one where it has the same role. */
+function push(out: Run[], text: string, token: string | null): void {
+  if (!text) return;
+  const last = out.at(-1);
+  if (last && last.token === token) last.text += text;
+  else out.push({ text, token });
+}
+
+function flatten(
+  nodes: readonly Node[],
+  token: string | null,
+  language: string,
+  within: Within,
+  out: Run[],
+): void {
   for (const node of nodes) {
     if (node.type === 'text') {
-      const last = out.at(-1);
-      if (last && last.token === token) last.text += node.value;
-      else out.push({ text: node.value, token });
+      // A list of parameters: its names are parameters, its commas and colons punctuation.
+      if (token === 'parameter')
+        node.value.split(NOT_NAME).forEach((part, i) => push(out, part, i % 2 ? 'punctuation' : token));
+      else push(out, node.value, token);
     } else if (node.type === 'element') {
-      const own = tokenOf(node, language);
+      let own = tokenOf(node, language, within);
       // JSON's `true` and `null` are keywords inside a literal: literals keep their colour.
-      const literal = token === 'number' && own === 'keyword';
-      flatten(node.children as Node[], own === undefined || literal ? token : own, language, out);
+      if (token === 'constant' && own === 'keyword') own = undefined;
+      // A function called through a field is a method.
+      if (own === 'function' && out.at(-1)?.text.endsWith('.')) own = 'method';
+      const scope = scopesOf(node)[0];
+      const inner = {
+        tag: within.tag || scope === 'tag',
+        params: within.params || scope === 'params',
+      };
+      flatten(node.children as Node[], own === undefined ? token : own, language, inner, out);
     }
   }
 }
@@ -197,6 +266,6 @@ export function highlight(lang: string | null, code: string): Run[] | null {
   }
   const out: Run[] = [];
   const name = lang.toLowerCase();
-  flatten(tree.children, null, PRIMITIVES_OF[name] ?? name, out);
+  flatten(tree.children, null, LANGUAGE_OF[name] ?? name, { tag: false, params: false }, out);
   return out;
 }

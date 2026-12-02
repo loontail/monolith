@@ -123,6 +123,7 @@
   >
     <DiffRows
       {rows}
+      {path}
       label={t('work.changesOf', { path })}
       gutter={hunks ? 'both' : 'none'}
       cap={cap ?? undefined}

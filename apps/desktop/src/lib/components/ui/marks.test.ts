@@ -113,21 +113,28 @@ describe('identity', () => {
   /** The colours a mark's style gives, by their property. */
   const shades = (style: string) =>
     Object.fromEntries(
-      [...style.matchAll(/(--(?:fill|rim)[a-z-]*): (#[0-9a-f]{6})/g)].map((m) => [m[1], m[2]]),
+      [...style.matchAll(/(--(?:tile|rim)[a-z-]*): (#[0-9a-f]{6})/g)].map((m) => [m[1], m[2]]),
     );
+  /** What a mark's tile of a colour sets: its stops by theme, its sign's shade and Fog's edge. */
+  const tileOf = (color: string) => {
+    const { tile, sign, edge } = identityMark(color);
+    return {
+      '--tile-from-light': tile.light.from,
+      '--tile-to-light': tile.light.to,
+      '--tile-from-dark': tile.dark.from,
+      '--tile-to-dark': tile.dark.to,
+      '--tile-ink': sign,
+      '--tile-edge': edge,
+    };
+  };
 
-  it('an avatar draws one letter on a diagonal of its colour, and is decoration without a name', () => {
+  it('an avatar draws one letter on the pastel tile of its colour, and is decoration without a name', () => {
     const plain = show(AccountAvatar, { letter: 'Personal', color: AVATAR_COLORS[0] });
     expect(tag(plain)['data-letters']).toBe('P');
     expect(tag(plain)['aria-hidden']).toBe('true');
     expect(text(plain)).toBe('');
-    expect(tag(plain).class).toContain('identity-fill');
-    const [from, mid, to] = identityMark(AVATAR_COLORS[0] as string).fill;
-    expect(shades(tag(plain).style ?? '')).toEqual({
-      '--fill-from': from,
-      '--fill-mid': mid,
-      '--fill-to': to,
-    });
+    expect(tag(plain).class).toContain('identity-tile');
+    expect(shades(tag(plain).style ?? '')).toEqual(tileOf(AVATAR_COLORS[0] as string));
     // A circle at every size; a browser profile and a project are rounded squares.
     const big = tag(show(AccountAvatar, { letter: 'P', color: AVATAR_COLORS[0], size: 44 }));
     expect(big.class).toContain('rounded-full');
@@ -162,13 +169,14 @@ describe('identity', () => {
     }
   });
 
-  it('an emoji stands on a tint of the colour: the 3D picture at every size', () => {
+  it('an emoji stands on the same tile as a letter: the 3D picture at every size', () => {
     for (const component of [AccountAvatar, BrowserProfileMark] as const) {
       const at = (size: number, emoji: unknown) =>
         show(component as Component, { letter: 'W', label: 'Work', color: AVATAR_COLORS[1], emoji, size });
       const small = at(16, 'fox');
       expect(tag(small)['data-emoji']).toBe('fox');
-      expect(tag(small).class).toContain('identity-plate');
+      expect(tag(small).class).toContain('identity-tile');
+      expect(shades(tag(small).style ?? '')).toEqual(tileOf(AVATAR_COLORS[1] as string));
       expect(small).toContain('src="/emoji/3d/fox.webp"');
       expect(small).toMatch(/width="12" height="12"/);
       const large = at(44, 'waving_hand-dark');
@@ -221,13 +229,8 @@ describe('identity', () => {
     ]);
     const plain = show(BrowserProfileMark, { label: 'Work', color: RING_COLORS[1], size: 24 });
     expect(text(plain)).toBe('');
-    expect(tag(plain).class).toContain('identity-fill');
-    const [from, mid, to] = identityMark(RING_COLORS[1] as string).fill;
-    expect(shades(tag(plain).style ?? '')).toEqual({
-      '--fill-from': from,
-      '--fill-mid': mid,
-      '--fill-to': to,
-    });
+    expect(tag(plain).class).toContain('identity-tile');
+    expect(shades(tag(plain).style ?? '')).toEqual(tileOf(RING_COLORS[1] as string));
     expect(tag(plain).style).toContain('width: 24px');
     // A place, as a project: a rounded square, never an account's circle or a ring.
     expect(tag(plain).class).not.toContain('rounded-full');
@@ -260,16 +263,28 @@ describe('identity', () => {
     expect(avatar.style).toContain('font-size: 12px');
   });
 
-  it('a project is a square with round corners, filled as an account is; neutral without a colour', () => {
+  it('a project is a square with round corners, on the tile an account has; neutral without a colour', () => {
     const color = PROJECT_COLOR;
     const filled = tag(show(ProjectMark, { glyph: 'map', letters: 'A', color, size: 20 }));
-    expect(filled.class).toContain('identity-fill');
+    expect(filled.class).toContain('identity-tile');
     expect(filled.style).toContain('border-radius: 6px');
-    const [from, mid, to] = identityMark(color).fill;
-    expect(shades(filled.style ?? '')).toEqual({ '--fill-from': from, '--fill-mid': mid, '--fill-to': to });
+    expect(shades(filled.style ?? '')).toEqual(tileOf(color));
+    const emoji = tag(show(ProjectMark, { glyph: 'initial', letters: 'A', color, emoji: 'fox', size: 20 }));
+    expect(emoji.class).toContain('identity-tile');
     const plain = tag(show(ProjectMark, { glyph: 'initial', letters: 'A', color: null, size: 20 }));
-    expect(plain.class).not.toContain('identity-fill');
-    expect(plain.style).not.toContain('--fill');
+    expect(plain.class).not.toContain('identity-tile');
+    expect(plain.style).not.toContain('--tile');
+  });
+
+  it('a stored colour the palette has not still draws its tile; what is no colour draws slate', () => {
+    // A colour the palette had once, and one it never had: stored, they still draw.
+    for (const color of ['#5b8def', '#5B8DEF', '#12877d']) {
+      const mark = tag(show(AccountAvatar, { letter: 'P', color }));
+      expect(shades(mark.style ?? '')).toEqual(tileOf(color));
+    }
+    // Whatever is not #rrggbb draws as slate.
+    const odd = tag(show(BrowserProfileMark, { label: 'Work', color: 'nonsense' }));
+    expect(shades(odd.style ?? '')).toEqual(tileOf('#677181'));
   });
 
   it('a Git profile draws its initials in a ring of its colour around a tint of it, by theme', () => {
@@ -304,6 +319,33 @@ describe('identity', () => {
     expect(neutral.class).not.toContain('identity-ring');
     expect(neutral.class).toContain('border-line-strong');
     expect(neutral.style).not.toContain('--rim');
+  });
+
+  it('an author who is none of the profiles: a picture and a ring in the hue of their address', () => {
+    const made = identityPicture('k.kim@work.example');
+    const html = show(ProfileRing, { initials: 'Ki', color: '', author: 'K.Kim@Work.example ', size: 20 });
+    const ring = tag(html);
+    expect(ring.class).toContain('identity-ring');
+    expect(ring['data-letters']).toBeUndefined();
+    // Only the ring's ends: the tint inside is never seen.
+    expect(shades(ring.style ?? '')).toEqual({ '--rim-from': made.ring[0], '--rim-to': made.ring[1] });
+    expect(html).toContain(`fill="${made.ground}"`);
+    expect(html).toContain(`fill="${made.ink}"`);
+    expect(html).toContain('shape-rendering="crispEdges"');
+    // A colour given beside it stands aside, and a photo stands in the picture's place, in the same ring.
+    const photo = show(ProfileRing, {
+      initials: 'Ki',
+      color: RING_COLORS[0],
+      author: 'k.kim@work.example',
+      photo: 'data:image/png;base64,AAAA',
+    });
+    expect(photo).toContain('data-photo');
+    expect(photo).not.toContain('data-identity-picture');
+    expect(shades(tag(photo).style ?? '')).toEqual({ '--rim-from': made.ring[0], '--rim-to': made.ring[1] });
+    // No address is no author: without a colour, the neutral ring.
+    expect(tag(show(ProfileRing, { initials: 'Ki', color: '', author: '  ' })).class).not.toContain(
+      'identity-ring',
+    );
   });
 
   it('lets only #rrggbb into a style', () => {
@@ -349,6 +391,9 @@ describe('identity', () => {
     const away = show(HostAccount, { name: 'sreed', picture: 'https://example.com/a.png' });
     expect(away).not.toContain('<img');
     expect(away).toContain('data-letters="S"');
+    // Its letter on the pastel tile of a colour its name picks, as an account's.
+    expect(away).toContain('identity-tile');
+    expect(away).toContain('--tile-ink: #');
     expect(show(HostAccount, { name: 'atlas-dev', kind: 'github', square: true })).not.toContain(
       'data-host-logo',
     );

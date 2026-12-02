@@ -16,7 +16,7 @@
 // survives between pages: a page goes on where the last one ended.
 
 /** Colours of the lines. */
-export const HUES = 6;
+export const HUES = 10;
 
 /** What the layout needs of a commit. */
 export interface CommitLike {

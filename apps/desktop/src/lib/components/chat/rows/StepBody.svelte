@@ -168,6 +168,7 @@
       <div class="py-1.5">
         <DiffRows
           rows={diffShown}
+          path={file}
           label={t('work.changesOf', { path: file ?? '' })}
           gutter={hunked ? 'both' : 'none'}
         >

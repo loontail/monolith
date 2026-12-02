@@ -216,8 +216,8 @@
   const COLORS: Record<string, string> = {
     string: 'text-syn-string',
     number: 'text-syn-number',
-    boolean: 'text-syn-number',
-    null: 'text-syn-number',
+    boolean: 'text-syn-constant',
+    null: 'text-syn-constant',
     object: 'text-faint',
     array: 'text-faint',
   };
@@ -288,7 +288,7 @@
                   {:else}
                     <span class="size-4 shrink-0"></span>
                   {/if}
-                  <span class="text-fg">{node.key}</span><span class="text-faint">:</span>
+                  <span class="text-syn-property">{node.key}</span><span class="text-faint">:</span>
                   <span class={cn('min-w-0 truncate', COLORS[node.type])}>{node.preview}</span>
                   {#if node.size > 0}
                     <span class="text-caption text-faint">{sizeText(node)}</span>

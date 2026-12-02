@@ -24,7 +24,7 @@
     type ProjectMarkProps,
     type RefPillProps,
   } from '$lib/components/ui';
-  import { AVATAR_COLORS, AUTHOR_RINGS, MARK_GLYPHS, RING_COLORS } from '$lib/identity';
+  import { AVATAR_COLORS, MARK_GLYPHS, RING_COLORS } from '$lib/identity';
   import { ArrowRight } from '$lib/components/ui/icons';
   import { PROJECT_COLORS } from '$lib/projects/look';
   import { ACCOUNTS, RINGS } from './colors';
@@ -50,13 +50,28 @@
   const AVATARS: readonly NonNullable<AccountAvatarProps['size']>[] = [16, 18, 20, 22, 26, 28, 34, 44];
   const RING_SIZES: readonly NonNullable<ProfileRingProps['size']>[] = [18, 20, 22, 24, 28, 44];
   const PICTURE_SIZES: readonly NonNullable<ProfileRingProps['size']>[] = [16, 18, 20, 22, 24, 28, 44];
-  /** E-mails and the colours their pictures are made in: three profiles, two authors. */
-  const PICTURES: readonly (readonly [string, string])[] = [
+  /** E-mails and the colours their pictures are made in: three profiles, two authors (their own hue). */
+  const PICTURES: readonly (readonly [string, string | null])[] = [
     ['sam@home.example', RINGS[0]],
     ['s.reed@work.example', RINGS[1]],
     ['sreed@oss.example', RINGS[2]],
-    ['k.kim@work.example', AUTHOR_RINGS[0] ?? RINGS[0]],
-    ['l.ortiz@oss.example', AUTHOR_RINGS[6] ?? RINGS[0]],
+    ['k.kim@work.example', null],
+    ['l.ortiz@oss.example', null],
+  ];
+  /** Authors who are none of the profiles: their pictures and rings in the hues of their addresses. */
+  const AUTHORS = [
+    'alex.morgan@example.com',
+    'priya@shah.example',
+    'mateo@example.org',
+    'build-bot@ci.example',
+    'yuki@tanaka.example',
+    'lena.fischer@example.com',
+    'omar@example.net',
+    'chloe@example.fr',
+    'ivan.petrov@example.com',
+    'ana@souza.example',
+    'noah@becker.example',
+    'mei.lin@example.com',
   ];
   const PROFILE_SIZES: readonly NonNullable<BrowserProfileMarkProps['size']>[] = [18, 20, 24];
   const PAIRS = [
@@ -183,7 +198,7 @@
 {#each PICTURES as [email, color] (email)}
   <Row name="pictures, {email.split('@')[0]}">
     {#each PICTURE_SIZES as size (size)}
-      <ProfileRing initials="Pe" {color} picture={email} {size} />
+      <ProfileRing initials="Pe" color={color ?? ''} picture={email} author={color ? null : email} {size} />
     {/each}
   </Row>
 {/each}
@@ -219,10 +234,7 @@
   </Row>
 {/each}
 <Row name="authors">
-  {#each AUTHOR_RINGS as color, i (color)}<ProfileRing
-      initials={['Ki', 'An', 'Jo', 'Mi', 'Lu', 'Te', 'Ro', 'Si'][i] ?? '?'}
-      {color}
-    />{/each}
+  {#each AUTHORS as email (email)}<ProfileRing initials="?" color="" author={email} />{/each}
 </Row>
 <Row name="hosts">
   {#each HOSTS as kind (kind)}<HostLogo {kind} data-measure="host-16" />{/each}

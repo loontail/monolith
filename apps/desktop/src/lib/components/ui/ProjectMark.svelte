@@ -1,11 +1,11 @@
 <script lang="ts">
-  // A project: a rounded square (its corners 28 % of its side) filled with the diagonal of two tones
-  // of its colour an AI account has, its sign or letters white, the sign weighed by the mark's size
-  // (`glyphWeight`); an emoji stands on a tint of the colour instead. The shape tells it from an
-  // account (a circle). Without a colour it is the neutral ground of what is selected. The colour is
-  // data, the same in both themes (`identityMark` gives the stops; only #rrggbb reaches the style).
-  // Its corner may carry the strongest mark of its chats, on a disc of the surface it stands on. The
-  // letters are drawn, not text, so a menu's type-ahead finds a row by its name.
+  // A project: a rounded square (its corners 28 % of its side), the pastel tile of its colour an AI
+  // account has, with its emoji, sign or letters, the sign and letters in a deep shade of the colour,
+  // the sign weighed by the mark's size (`glyphWeight`). The shape tells it from an account (a
+  // circle). Without a colour it is the neutral ground of what is selected. The colour is data
+  // (`identityMark` gives the tile by theme; only #rrggbb reaches the style). Its corner may carry
+  // the strongest mark of its chats, on a disc of the surface it stands on. The letters are drawn,
+  // not text, so a menu's type-ahead finds a row by its name.
   import { identityColor, identityMark } from '$lib/identity';
   import { cn } from '$lib/utils';
   import { markFace } from './mark';
@@ -28,7 +28,7 @@
   /** The emoji whose picture did not load. */
   let broken = $state<string | null>(null);
   let face = $derived(markFace({ glyph, emoji, fallback: letters, size, broken: broken === emoji }));
-  let fill = $derived(color === null ? null : identityMark(identityColor(color)).fill);
+  let mark = $derived(color === null ? null : identityMark(identityColor(color)));
 </script>
 
 <span
@@ -36,7 +36,7 @@
   {...rest}
   class={cn(
     'project-mark relative inline-grid shrink-0 place-items-center leading-none font-semibold select-none',
-    !fill ? 'plain' : face.kind === 'emoji' ? 'identity-plate' : 'identity-fill',
+    mark ? 'identity-tile' : 'plain',
     face.kind === 'letters' && 'before:content-[attr(data-letters)]',
     className,
   )}
@@ -46,9 +46,12 @@
   style:font-size="{face.fontSize}px"
   style:--glyph-line="{face.line}px"
   style:--glyph-nudge={face.nudge}
-  style:--fill-from={fill?.[0]}
-  style:--fill-mid={fill?.[1]}
-  style:--fill-to={fill?.[2]}
+  style:--tile-from-light={mark?.tile.light.from}
+  style:--tile-to-light={mark?.tile.light.to}
+  style:--tile-from-dark={mark?.tile.dark.from}
+  style:--tile-to-dark={mark?.tile.dark.to}
+  style:--tile-ink={mark?.sign}
+  style:--tile-edge={mark?.edge}
   data-project-mark={face.kind === 'emoji' ? 'emoji' : glyph}
   data-letters={face.kind === 'letters' ? face.letters : undefined}
   data-emoji={face.kind === 'emoji' ? emoji : undefined}

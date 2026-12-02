@@ -171,9 +171,14 @@
   }
 }
 
-/* Syntax tokens of highlighted code. What has no class here is plain text. */
+/* The roles of highlighted code (lib/palette.ts `SYNTAX_ROLES`). What has no class here is plain
+   text. Control flow and headings are bold, parameters and comments italic, links underlined. */
 .syn-keyword {
   color: var(--syn-keyword);
+}
+.syn-control {
+  color: var(--syn-control);
+  font-weight: 600;
 }
 .syn-string {
   color: var(--syn-string);
@@ -181,11 +186,58 @@
 .syn-number {
   color: var(--syn-number);
 }
+.syn-constant {
+  color: var(--syn-constant);
+}
+.syn-function {
+  color: var(--syn-function);
+}
+.syn-method {
+  color: var(--syn-method);
+}
+.syn-type {
+  color: var(--syn-type);
+}
+.syn-variable {
+  color: var(--syn-variable);
+}
+.syn-parameter {
+  color: var(--syn-parameter);
+  font-style: italic;
+}
+.syn-property {
+  color: var(--syn-property);
+}
+.syn-operator {
+  color: var(--syn-operator);
+}
+.syn-punctuation {
+  color: var(--syn-punctuation);
+}
 .syn-comment {
   color: var(--syn-comment);
+  font-style: italic;
+}
+.syn-tag {
+  color: var(--syn-tag);
+}
+.syn-attribute {
+  color: var(--syn-attribute);
+}
+.syn-regex {
+  color: var(--syn-regex);
+}
+.syn-escape {
+  color: var(--syn-escape);
 }
 .syn-heading {
+  color: var(--syn-heading);
   font-weight: 600;
+}
+.syn-link {
+  color: var(--syn-link);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .syn-addition {
   color: var(--change-add);

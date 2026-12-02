@@ -400,7 +400,7 @@ export const scenes = {
           document.documentElement.dataset.palette === undefined &&
           getComputedStyle(document.documentElement)
             .getPropertyValue("--ground")
-            .trim() === "#262a30") ||
+            .trim() === "#1d1f21") ||
         JSON.stringify(document.documentElement.dataset),
     );
   }),
