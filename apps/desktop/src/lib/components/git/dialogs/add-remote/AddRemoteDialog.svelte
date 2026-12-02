@@ -387,7 +387,8 @@
     items={tabs}
     controls="{uid}-panel"
     onchange={show}
-    class="-mx-5 -mt-1.5"
+    inset="dialog"
+    class="-mt-1.5"
     data-remote-tabs
   />
   <div
