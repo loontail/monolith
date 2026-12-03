@@ -189,13 +189,14 @@ export const openFirstChat = async (page, nth = 0) => {
   await pause(page);
 };
 /**
- * A view of the right panel (`agents`, `changes`, `files`, `context`), and a page of it by name,
- * picked in the menu its header names the page with (Context: `Loaded`, `Log`, `Session`).
+ * A view of the right panel (`agents`, `changes`, `files`, `context`), by its button in the frame
+ * row, and a page of it by name, picked in the menu its head names the page with (Context:
+ * `Loaded`, `Log`, `Session`).
  */
 export const openPanel = async (page, id, inner) => {
   const panel = page.locator('[data-panel]');
   const open = (await panel.count()) > 0 ? await panel.getAttribute('data-panel') : null;
-  // A chat behind another tab keeps its header, which nobody sees.
+  // The frame row's buttons: the one on screen.
   if (open !== id) await page.locator(`[data-panel-button="${id}"]:visible`).first().click();
   await panel.waitFor();
   if (inner) {
@@ -273,7 +274,7 @@ export const chatMenuItem = async (page, name) => {
   await openChatMenu(page);
   await page.getByRole('menuitem', { name }).click();
 };
-/** The chat's title as a field in place in its header, with F2 on its tab (the tab has no title). */
+/** The chat's title as a field in place in its tab, with F2 on the tab. */
 export const renameChat = async (page) => {
   await page.locator('[data-tab-kind="chat"]').focus();
   await page.keyboard.press('F2');
@@ -479,7 +480,7 @@ export const openLiveChat = async (page, worktree) => {
   for (let i = 0; i < (await rows.count()); i++) {
     await rows.nth(i).click();
     await pause(page, 2500);
-    // Its header names the branch of a worktree.
+    // The frame row's end names the branch of a worktree.
     const inWorktree = (await page.locator('[data-worktree-badge]').count()) > 0;
     if (worktree === undefined || worktree === inWorktree) return;
   }
