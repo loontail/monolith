@@ -66,11 +66,14 @@ const NEW = {
     text: true,
   },
 };
-/** A chat's composer of 700: its field of one line, 48 high, and the row of plates 6 under it. */
+/**
+ * A chat's composer of 700, one card as New chat's: its text of one line over the row of plates,
+ * the context, Stop and Send, 80 high.
+ */
 const CHAT = {
   ...SEND,
-  "composer-field": { w: 700, h: 48.25, radius: 14 },
-  composer: { w: 700, h: 82.25 },
+  "composer-field": { w: 700, h: 80.25, radius: 14 },
+  composer: { w: 700, h: 80.25 },
 };
 const WORKING = { ...CHAT, stop: { w: 32, h: 32, radius: 17 } };
 

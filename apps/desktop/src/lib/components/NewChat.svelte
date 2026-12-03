@@ -411,7 +411,7 @@
               onRemoveFile={(id) => home.removeAttachment(id)}
               onProblem={(text) => (problem = { text })}
               onSend={start}
-              card
+              tall
             >
               {#snippet chips()}
                 {#if project && places}{@render place(project)}{/if}
