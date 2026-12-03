@@ -126,6 +126,14 @@ describe('Find of a checkout', () => {
     find.follow(['t1', 't2']);
     await vi.runAllTimersAsync();
     expect([gitFilter.mock.calls.length, find.searched]).toEqual([4, 2]);
+    // Cleared, and the same text again: a new search.
+    find.clear();
+    find.follow(['t1', 't2']);
+    await vi.runAllTimersAsync();
+    find.set({ text: 'resiz' });
+    find.follow(['t1', 't2']);
+    await vi.runAllTimersAsync();
+    expect(find.searched).toBe(3);
   });
 
   it('keeps a rolling time rolling: called on the next day, it reads that day’s days', async () => {
