@@ -278,10 +278,11 @@
             <OpStatus {projectId} {repo} look="card" />
           </div>
           <!-- The commit pane: the right island beside the graph's sheet, drawn over the place the tab
-               reserves for it there (fixed in the sheets' place: `island`), its edge across the frame
-               between them; under the graph in a narrow window. -->
+               reserves for it there (`island`), its edge across the frame between them; under the
+               graph in a narrow window. Fixed where the frame puts the sheets: under its row of 44,
+               8 px from the window's right and bottom edges. -->
           <div
-            class={docked ? 'fixed inset-y-0 right-0 flex' : 'contents'}
+            class={docked ? 'fixed top-11 right-2 bottom-2 flex' : 'contents'}
             style:width={docked ? `${widths.column + ISLAND_GAP}px` : undefined}
             data-git-island={docked || undefined}
           >

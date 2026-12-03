@@ -2,9 +2,9 @@
 // frame between them, where a view's right column stands (the right panel beside a chat or a file;
 // the Git tab's commit pane). The shell keeps its place at the sheets' right: the right panel stands
 // there itself; a view whose right column is a part of its own (the Git tab) reserves the place
-// while it shows and draws that column over it, `fixed` in the sheets' place (a size container,
-// so the containing block of what is fixed in it), so the column stays in its view's tree, with its
-// keys, its state and its tests.
+// while it shows and draws that column over it, `fixed` where the frame puts the sheets (under the
+// frame row of 44, 8 px from the window's right and bottom edges), so the column stays in its
+// view's tree, with its keys, its state and its tests.
 
 /** The frame between the main sheet and an island, px. */
 export const ISLAND_GAP = 8;

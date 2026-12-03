@@ -237,6 +237,7 @@ describe('the commit pane as the right island', () => {
     // Fixed in the sheets' place, its edge across the frame before it, still in the tab's tree.
     const place = $('[data-git-island]');
     expect(place.className).toContain('fixed');
+    expect(place.className).toContain('top-11');
     expect(place.closest('[data-git-tab]')).not.toBeNull();
     expect(place.querySelector('[data-island-gap] [data-git-edge="column"]')).not.toBeNull();
     expect(island.reserved).toBe(364);

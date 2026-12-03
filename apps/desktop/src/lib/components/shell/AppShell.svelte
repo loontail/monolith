@@ -238,10 +238,8 @@
 </Tooltip.Provider>
 
 <style>
-  /* Areas ask how wide the content is with container queries. What is fixed in it stands in it (the
-     Git tab's commit pane over the island's place: `island`). */
+  /* Areas ask how wide the content is with container queries. */
   .content {
     container: content / inline-size;
-    contain: layout;
   }
 </style>
