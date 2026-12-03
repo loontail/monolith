@@ -122,8 +122,6 @@ pub struct Kept {
     pub label: Option<(Oid, String)>,
     /// Ordering the graph.
     pub plain: Slow,
-    /// The graph's first page came as git finds the commits: so do the others.
-    pub unordered: bool,
     pub brief: Option<RepoBrief>,
 }
 

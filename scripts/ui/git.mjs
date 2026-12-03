@@ -2539,6 +2539,28 @@ export const scenes = {
     same('and back', await focused(), 'Stage all');
   }),
 
+  // The end of a history read in two pages, the second one cut off by the core while its rows were
+  // still on their way: every commit once, each line whole down to the first commit.
+  'git-graph-end': tab('git-graph-cut', async (page) => {
+    const commits = () =>
+      page.evaluate(() => Number(document.querySelector('[data-git-graph]')?.dataset.gitCommits));
+    const rows = page.locator('[data-git-rows]');
+    await page.waitForFunction(
+      () => Number(document.querySelector('[data-git-graph]')?.dataset.gitCommits) >= 20_000,
+      undefined,
+      { timeout: 15_000 },
+    );
+    for (let i = 0; i < 12; i++) {
+      await rows.evaluate((el) => (el.scrollTop = el.scrollHeight));
+      await pause(page, 150);
+    }
+    // The rows of the read that was cut off come late.
+    await pause(page, 800);
+    await rows.evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await pause(page, 300);
+    same('every commit once', await commits(), 23_000);
+  }),
+
   // ---- How long it takes (6.18) ----
   'git-perf': tab('git-big', async (page, { out }) => {
     const { writeFileSync } = await import('node:fs');

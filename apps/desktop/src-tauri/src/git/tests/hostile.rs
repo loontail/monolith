@@ -129,7 +129,7 @@ fn read_everything(f: &Fixture, id: &str, root: &RootId) -> (RepoDetail, RefsVie
     let refs = read::refs(&f.rt, &f.view, &o).unwrap();
     let tips: Vec<String> = refs.tips.iter().map(|t| t.oid.clone()).collect();
     let mut chunks = Vec::new();
-    read::graph(&f.rt, &o, &tips, 0, 500, &mut |c| {
+    read::graph(&f.rt, &o, &tips, 0, 500, None, &mut |c| {
         chunks.push(c);
         true
     })

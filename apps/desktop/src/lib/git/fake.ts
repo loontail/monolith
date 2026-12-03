@@ -200,12 +200,13 @@ export function fakeGitApi(over: Partial<GitApi> = {}): GitApi {
     gitRepos: () => ok(repoList()),
     gitRepo: () => ok(repoDetail()),
     gitRefs: () => ok(refsView()),
-    gitGraph: (_repo, tips, skip, _limit, onChunk) => {
+    gitGraph: (_repo, tips, skip, _limit, _ordered, onChunk) => {
       const rows = skip === 0 && tips.includes(OID);
       if (rows)
         onChunk.onmessage({
           authors: [{ name: 'Pe', email: 'pe@example.invalid' }],
           rows: [{ id: OID, parents: [], author: 0, at: 0, subject: 'init' }],
+          ordered: true,
         });
       return ok({ total: rows ? 1 : 0, more: false, ordered: true });
     },

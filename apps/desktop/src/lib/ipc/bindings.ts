@@ -1155,8 +1155,11 @@ export const commands = {
 	gitRepo: (repo: string, level: RepoLevel, options?: InvokeOptions) => typedError<RepoDetail_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_repo", { repo, level }, options)),
 	/**  Branches, remotes, tags, worktrees and stashes. */
 	gitRefs: (repo: string, options?: InvokeOptions) => typedError<RefsView_Serialize, CommandError_Serialize>(__TAURI_INVOKE("git_refs", { repo }, options)),
-	/**  The commits from `tips`, newest first, streamed while git prints. */
-	gitGraph: (repo: string, tips: string[], skip: number, limit: number, onChunk: Channel<GraphChunk>, options?: InvokeOptions) => typedError<GraphEnd, CommandError_Serialize>(__TAURI_INVOKE("git_graph", { repo, tips, skip, limit, onChunk }, options)),
+	/**
+	 *  The commits from `tips`, newest first, streamed while git prints. A page says the order of the
+	 *  rows it goes on from (`ordered`); a read from the top leaves it to the core.
+	 */
+	gitGraph: (repo: string, tips: string[], skip: number, limit: number, ordered: boolean | null, onChunk: Channel<GraphChunk>, options?: InvokeOptions) => typedError<GraphEnd, CommandError_Serialize>(__TAURI_INVOKE("git_graph", { repo, tips, skip, limit, ordered, onChunk }, options)),
 	/**  The commits from `tips` a filter keeps, streamed; with the authors' and the days' counts. */
 	gitFilter: (repo: string, tips: string[], filter: GraphFilter_Deserialize, days: DayCounts | null, onChunk: Channel<FilterChunk>, options?: InvokeOptions) => typedError<FilterEnd, CommandError_Serialize>(__TAURI_INVOKE("git_filter", { repo, tips, filter, days, onChunk }, options)),
 	/**  One commit (or stash): its message, people, parents and files. */
@@ -4867,6 +4870,11 @@ export type GraphChunk = {
 	/**  Authors this chunk adds. */
 	authors: Author[],
 	rows: GraphRow[],
+	/**
+	 *  The read's order: every parent after all its children, else as git found them. The pages
+	 *  that go on from its rows ask for the same.
+	 */
+	ordered: boolean,
 };
 
 export type GraphEnd = {

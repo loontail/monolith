@@ -1,6 +1,7 @@
 // For the tests: whether a graph's lines are whole, as they are laid out and as each row draws them.
-// Every line from a commit goes down, piece after piece, to the node of a parent of it; every end of
-// a stroke meets another stroke, a node, or the top or foot of the list.
+// Every commit stands in one row, above its parents; a line goes from it to each parent, down, piece
+// after piece, to the parent's node, or to the foot of the list while the parent is not read yet;
+// every end of a stroke meets another stroke, a node, or the top or foot of the list.
 
 import type { CellRow, CommitLike, Piece } from './layout';
 import { nodeX, ROW, rowStrokes } from './paths';
@@ -13,18 +14,34 @@ const seen = (rows: readonly CellRow[], work: boolean) =>
 
 /**
  * The lines that do not go whole from a commit to a parent of it: each followed down from the
- * commit's node, through the rows on the way, to the node it ends in.
+ * commit's node, through the rows on the way, to the node it ends in. `ended`: the history is read
+ * to its end, so a line that goes on past the last row has lost its parent.
  */
 export function brokenLines(
   commits: readonly CommitLike[],
   rows: readonly CellRow[],
   work = false,
+  ended = false,
 ): string[] {
   const pieces = seen(rows, work);
-  const index = new Map(commits.map((c, i) => [c.id, i]));
+  const index = new Map<string, number>();
   const broken: string[] = [];
   commits.forEach((commit, r) => {
-    for (const out of pieces[r]?.filter((p) => p.kind === 'out') ?? []) {
+    const first = index.get(commit.id);
+    if (first === undefined) index.set(commit.id, r);
+    else broken.push(`${commit.id}: stands in row ${first} and again in row ${r}`);
+  });
+  commits.forEach((commit, r) => {
+    const parents = [...new Set(commit.parents)];
+    const above = parents.filter((p) => (index.get(p) ?? Infinity) <= r);
+    for (const parent of above) broken.push(`${commit.id}: its parent ${parent} stands above it`);
+    if (ended)
+      for (const parent of parents.filter((p) => !index.has(p)))
+        broken.push(`${commit.id}: its parent ${parent} is not in the history`);
+    const outs = pieces[r]?.filter((p) => p.kind === 'out') ?? [];
+    if (outs.length !== parents.length - above.length)
+      broken.push(`${commit.id}: draws ${outs.length} lines to its ${parents.length} parents`);
+    for (const out of outs) {
       let lane = out.to;
       let at = r + 1;
       let end: number | null = null;
@@ -38,7 +55,10 @@ export function brokenLines(
         lane = next.to;
       }
       // Past the rows that are read: its parent is further down.
-      if (end === null && at >= commits.length) continue;
+      if (end === null && at >= commits.length) {
+        if (ended) broken.push(`${commit.id}: its line from lane ${out.from} goes on past the last row`);
+        continue;
+      }
       const parent = end === null ? undefined : commits[end];
       if (!parent || !commit.parents.includes(parent.id))
         broken.push(`${commit.id}: its line from lane ${out.from} stops before row ${at} (lane ${lane})`);
