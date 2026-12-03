@@ -746,6 +746,8 @@ async function cuts(page, tools) {
 
 const SCENES = {
   'design:gallery': gallery('', true),
+  // The same halves, with what opens over the page in Fog.
+  'design:gallery-light': gallery('theme:light', true),
   'design:gallery-small': gallery('text:small', false),
   'design:gallery-large': gallery('text:large', false),
   'design:gallery-125': scaled(1.25),

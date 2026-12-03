@@ -12,9 +12,11 @@ import Marks from './Marks.svelte';
 import Messages from './Messages.svelte';
 import Overlays from './Overlays.svelte';
 import Panels from './Panels.svelte';
+import Surfaces from './Surfaces.svelte';
 import Words from './Words.svelte';
 
 export const SECTIONS: readonly { name: string; component: Component }[] = [
+  { name: 'Frame and sheet', component: Surfaces },
   { name: 'As drawn', component: Drawn },
   { name: 'Buttons', component: Buttons },
   { name: 'Choices', component: Choices },
