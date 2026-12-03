@@ -586,7 +586,11 @@ export const scenes = {
     "about",
     ",about-old,cli-old,update-available",
     async (page) => {
-      await page.getByRole("button", { name: "Restart to update" }).waitFor();
+      // About's own button (the side bar's update notice has one too).
+      await page
+        .locator(page_)
+        .getByRole("button", { name: "Restart to update" })
+        .waitFor();
       await pause(page, 200);
     },
   ),
