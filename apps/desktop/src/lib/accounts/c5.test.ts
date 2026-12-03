@@ -245,11 +245,9 @@ describe('R1-R5: where an account can change (source scan)', () => {
       'components/accounts/AccountChip.svelte',
       'components/projects/AddedProjectDialog.svelte',
     ]);
-    // A chat's header and New chat's have the one chip; New chat's picks the account of the chat to be.
-    expect(uses(/import AccountChip\b/u)).toEqual([
-      'components/NewChat.svelte',
-      'components/chat/header/ChatHeader.svelte',
-    ]);
+    // The frame row's chat end has the one chip, a chat's and New chat's; New chat's picks the
+    // account of the chat to be.
+    expect(uses(/import AccountChip\b/u)).toEqual(['components/chat/header/ChatEnd.svelte']);
     // The chat's menu names no account and continues nowhere else.
     expect(SOURCES['chat/menu.ts']).not.toMatch(/account|continue/iu);
     expect(SOURCES['components/chat/header/ChatMenu.svelte']).not.toMatch(/account/iu);

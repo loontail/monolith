@@ -579,8 +579,6 @@ describe('a chat switch (CU-11)', () => {
     const view = source['../../shell/views/ChatTab.svelte'] ?? '';
     const own = /\{#key chat\.session\.id\}([\s\S]*?)\{\/key\}/u.exec(view)?.[1] ?? '';
     expect(own).toContain('<ChatView {chat} {visible} />');
-    // Its header too: a title that is being renamed is this chat's.
-    expect(own).toContain('<ChatHeader {chat}');
     // A drag over the box and a pending paste are the prompt box's own state: a remount clears
     // them. A refused file is the chat's own notice (its view), not the box's.
     expect(source['../../composer/PromptBox.svelte']).toMatch(/let dragging = \$state/u);
