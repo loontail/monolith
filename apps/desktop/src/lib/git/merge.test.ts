@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { branchHere, branchName, mergeNames, namesOf } from './merge';
+import { branchesOf, branchHere, branchName, mergeNames, namesOf } from './merge';
 
 describe('the branches of a merge', () => {
   it('are read from git’s and the hosts’ messages', () => {
@@ -92,5 +92,20 @@ describe('the branches of a merge', () => {
   it('are named as the pills name them: a remote’s without its remote', () => {
     expect(branchName('origin/main', ['origin'])).toEqual({ name: 'main', remote: 'origin' });
     expect(branchName('task/x', ['origin'])).toEqual({ name: 'task/x', remote: null });
+  });
+
+  it('of an octopus are the ones git’s message names, and none where it names none', () => {
+    expect(branchesOf("Merge branches 'task/a', 'task/b' and 'spike/c' into main")).toEqual([
+      'task/a',
+      'task/b',
+      'spike/c',
+    ]);
+    expect(branchesOf("Merge branches 'a' and 'b'")).toEqual(['a', 'b']);
+    expect(branchesOf("Merge remote-tracking branches 'origin/a' and 'origin/b'")).toEqual([
+      'origin/a',
+      'origin/b',
+    ]);
+    expect(branchesOf('Merge 14 branches')).toEqual([]);
+    expect(branchesOf("Merge branch 'a'")).toEqual([]);
   });
 });

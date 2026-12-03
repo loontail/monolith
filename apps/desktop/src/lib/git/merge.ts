@@ -46,6 +46,18 @@ export function namesOf(subject: string): MergeNames {
 }
 
 /**
+ * The branches an octopus merge took in, as git's message names them ("Merge branches 'a', 'b' and
+ * 'c' into main"); none where it does not.
+ */
+export function branchesOf(subject: string): string[] {
+  const took = /^Merge (?:remote-tracking )?branches (?<names>.*?)(?: into \S+)?(?::.*)?$/u.exec(
+    subject.trim(),
+  );
+  const names = took?.groups?.names ?? '';
+  return [...names.matchAll(/'([^']+)'/gu)].map((m) => m[1] as string);
+}
+
+/**
  * The branches of a merge: as its subject names them; where it does not say where, the local branch
  * whose tip it is (HEAD's first), else the one whose own line has it among the commits read.
  */

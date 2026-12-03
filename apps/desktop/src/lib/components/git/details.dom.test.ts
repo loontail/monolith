@@ -1,6 +1,7 @@
-// The commit pane in a DOM: the names at a commit under its message, one line of co-authors (and
-// their trailers not twice), the author's picture from the host, a merge with what it took in and
-// where, its files as a list with their folders or as their tree, the choice kept for every commit,
+// The commit pane in a DOM: three lines under a commit's message (who with whom and when; for a
+// merge what it took in and where; its hash and parents), the co-authors' trailers not twice, the
+// author's picture from the host, its files as a list with their folders or as their tree, the choice
+// kept for every commit,
 // the tree's keys; several commits with what they are on, by whom, their files together and what
 // their menu offers; a stash's actions under its title.
 
@@ -53,9 +54,12 @@ async function details(subject: string) {
 }
 
 describe('a commit', () => {
-  it('says its co-authors on one line, and its body leaves out their trailers', async () => {
+  it('says who wrote it with whom and when on one line, and its body leaves out their trailers', async () => {
     await details('Portability audit and plan');
-    expect(words('[data-git-co-authors]')).toBe('Co-authors Lee Park, Sam Reed');
+    expect(words('[data-git-co-authors]')).toBe('Lee Park and Sam Reed');
+    expect(words('[data-git-author]')).toMatch(/^\S.* with Lee Park and Sam Reed · .+ ago$/u);
+    // No table of facts: no names of rows.
+    expect($('[data-git-details]').textContent).not.toMatch(/Author|Co-authors?|Hash/u);
     expect($('[data-git-details]').textContent).not.toContain('Co-authored-by');
     expect($('[data-git-details]').textContent).toContain('Every call to the OS goes through');
   });
@@ -78,7 +82,7 @@ describe('a commit', () => {
 
   it('leaves out the trailer over git’s comment lines, and shows those lines only when opened', async () => {
     await details('Merge task/portability');
-    expect(words('[data-git-co-authors]')).toBe('Co-author Kim');
+    expect(words('[data-git-co-authors]')).toBe('Kim');
     const text = () => $('[data-git-details]').textContent ?? '';
     expect(text()).not.toContain('Co-Authored-By');
     expect(text()).not.toContain('Conflicts');
@@ -92,32 +96,34 @@ describe('a commit', () => {
 
   it('has one co-author by that name', async () => {
     await details('Clamp terminal resize to the runtime limits');
-    expect(words('[data-git-co-authors]')).toBe('Co-author Kim');
+    expect(words('[data-git-co-authors]')).toBe('Kim');
   });
 
-  it('leaves the names at it to the graph, and names its parent', async () => {
+  it('leaves the names at it to the graph, and has its hash and its parent on one line', async () => {
     await details('Clamp terminal resize to the runtime limits');
     expect(all('[data-git-details] [data-ref]')).toHaveLength(0);
     expect(all('[data-git-merge]')).toHaveLength(0);
     expect(words('[data-git-details] [data-git-parent]')).toMatch(/^[0-9a-f]{7}$/u);
-    expect($('[data-git-parent]').closest('[data-measure], div')?.textContent).toContain('Parent');
+    expect(words('[data-git-facts] > p:last-child')).toMatch(/^[0-9a-f]{7} · Parent [0-9a-f]{7}$/u);
+    // Two lines: who and when, then the hash; a merge's line is not there.
+    expect(all('[data-git-facts] > p')).toHaveLength(2);
   });
 
-  it('says a merge is one, what it took in and where, its parents as Into and From', async () => {
+  it('says on its own line what a merge took in and where, and its parents by their hashes', async () => {
     await details('Merge task/portability');
-    expect(words('[data-git-merge-badge]')).toBe('Merge');
+    expect(words('[data-git-merge]')).toBe('Merged task/portability into main · 1 commit');
     expect(all('[data-git-merge] [data-git-merge-branch]').map((b) => b.dataset.gitMergeBranch)).toEqual([
       'task/portability',
       'main',
     ]);
     expect(words('[data-git-details] h2')).toBe('Merge task/portability');
-    const text = $('[data-git-details]').textContent ?? '';
-    expect(text).not.toContain('Parent');
-    expect(all('[data-git-parent]')).toHaveLength(2);
-    expect(words('[data-git-side="into"]')).toMatch(/^Into main [0-9a-f]{7}$/u);
-    expect(words('[data-git-side="from"]')).toMatch(/^From task\/portability [0-9a-f]{7}$/u);
+    expect(words('[data-git-facts] > p:last-child')).toMatch(/^[0-9a-f]{7} · Parents/u);
+    expect(all('[data-git-facts] [data-git-parent]').map((p) => p.textContent?.trim())).toEqual([
+      expect.stringMatching(/^[0-9a-f]{7}$/u),
+      expect.stringMatching(/^[0-9a-f]{7}$/u),
+    ]);
     expect(all('[data-git-no-branch]')).toHaveLength(0);
-    expect(words('[data-git-brought-in]')).toBe('Brought in 1 commit');
+    expect(words('[data-git-brought-in]')).toBe('1 commit');
     expect(words('[data-git-files-against]')).toBe('Against main before the merge');
     // The names alone: no mark of their lines' colours before any of them.
     expect(all('[data-git-details] [style*="--lane-"]')).toHaveLength(0);
