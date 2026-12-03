@@ -107,6 +107,25 @@ describe('the page', () => {
     ]);
   });
 
+  it('keeps the rows that show, out of reach, while another account’s are read', async () => {
+    await open();
+    const before = text(group('skill'));
+    const other = accounts.live.find((a) => a.profile.id !== settingsAccount.current?.profile.id);
+    if (!other) throw new Error('one account');
+    let answer: (v: Awaited<ReturnType<ToolsPort['open']>>) => void = () => {};
+    port.open = vi.fn(() => new Promise<Awaited<ReturnType<ToolsPort['open']>>>((done) => (answer = done)));
+    settingsAccount.pick(other.profile.id);
+    await settle();
+    expect(port.open).toHaveBeenCalledOnce();
+    expect([text(group('skill')), all('[data-state-view="loading"]').length]).toEqual([before, 0]);
+    const list = $('[data-tools-list]');
+    expect([list.dataset.steady, list.hasAttribute('inert')]).toEqual(['pending', true]);
+    answer(ok(view()));
+    await settle();
+    expect(text(group('skill'))).toBe('Skills No skills');
+    expect([list.dataset.steady, list.hasAttribute('inert')]).toEqual(['ready', false]);
+  });
+
   it('says the servers were never seen, and "Check" starts them once', async () => {
     port.open = vi.fn(async () => ok(view({ serversCheckedAt: null })));
     port.probe = vi.fn(async () => ok({ servers: [], pending: false, asOf: 1 }));

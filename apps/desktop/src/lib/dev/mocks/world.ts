@@ -425,10 +425,16 @@ export class MockWorld {
   }
 
   runtime(): Runtime {
-    return {
+    const runtime: Runtime = {
       available: true,
       replayMarker: true,
       ...composeRuntime(this.areas.map((a) => a.runtime?.(this) ?? {})),
     };
+    if (!this.flags.has('slow')) return runtime;
+    // A chat's stored events come `SLOW_MS` late, as from a busy disk.
+    const attach = runtime.sessions.attachEvents;
+    const attachEvents: typeof attach = (...args) =>
+      new Promise((done) => later(SLOW_MS, () => done(attach(...args))));
+    return { ...runtime, sessions: { ...runtime.sessions, attachEvents } };
   }
 }

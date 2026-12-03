@@ -59,7 +59,7 @@ export const WINDOW_FLAGS: Readonly<Record<string, string>> = {
   bare: 'without the side bar',
   split: 'pages show beside the chat',
   'autosave-off': 'Save automatically is off: edited files wait for Ctrl+S, their drafts hold them',
-  slow: 'the core and the workspace answer every call 600 ms late, as on a busy machine (loaders show)',
+  slow: "the core and the workspace answer every call 600 ms late, a chat's stored events come as late, as on a busy machine (loaders show)",
 };
 
 /** The flags with a value, `name:value`, in the order they are applied. */

@@ -10,12 +10,14 @@
   // empty one), adds it as a project and clones into it, as the Git tab's "Clone into this folder"
   // does an empty folder; then the project shows and a new one's card follows. A clone that failed
   // can be tried again into the same folder; Cancel then takes a project it made back out of
-  // Monolith, and the core deletes the folder it made while it is empty.
+  // Monolith, and the core deletes the folder it made while it is empty. Another profile leaves the
+  // list that shows, out of reach, until the other's lists are read.
   import { untrack } from 'svelte';
   import {
     Button,
     CutText,
     Dialog,
+    Held,
     HostLogo,
     Input,
     LoadingState,
@@ -23,6 +25,7 @@
     ProgressBar,
     Segmented,
     Select,
+    Steady,
   } from '$lib/components/ui';
   import { CircleAlert, CornerDownRight, Folder, Link, Settings } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
@@ -151,6 +154,24 @@
     picked = null;
     void next.open();
   });
+
+  /**
+   * The list that shows: the profile's once its hosts and their lists are read, or why its hosts
+   * could not be; none before there is a profile to list.
+   */
+  const listing = new Held((): { model: AddRemote | null } | null => {
+    const m = model;
+    if (!m) return { model: null };
+    if (m.hostsFailed !== null) return { model: m };
+    if (!m.hosts) return null;
+    const read = m.ready.every((h) => {
+      const state = m.lists.get(h.hostId)?.state;
+      return state !== undefined && state !== 'loading';
+    });
+    return read ? { model: m } : null;
+  });
+  /** Another profile's list is read: the one that shows stays, with its line. */
+  let shownList = $derived({ value: listing.value, pending: listing.pending && !!listing.value?.model });
 
   /** The repository's name, as a folder's: the picked one's, or the address's. */
   let repoName = $derived(tab === 'list' ? (picked?.repo.name ?? '') : cloneName(address));
@@ -364,30 +385,42 @@
       <div class="flex h-[290px] min-w-0 flex-col gap-2.5" inert={locked} data-clone-list>
         {#if nothing}
           {@render empty(nothing)}
-        {:else if model?.hostsFailed}
-          <p
-            class="flex flex-1 items-center justify-center rounded-md border border-line px-7 text-center text-label text-error"
-          >
-            {t('project.clone.hostsFailed', { profile: label, reason: visibleText(model.hostsFailed) })}
-          </p>
-        {:else if model?.hosts}
-          <RepoList
-            {model}
-            source={{ kind: 'all' }}
-            {text}
-            picked={picked?.key ?? null}
-            takenBy={() => null}
-            {now}
-            ontext={(next) => (text = next)}
-            onpick={(listed) => {
-              picked = listed;
-              refused = null;
-              failure = null;
-            }}
-            onsettings={() => void settings(null)}
-          />
         {:else}
-          <LoadingState scale="row" />
+          <Steady
+            of={shownList}
+            scale="row"
+            class="flex min-h-0 flex-1 flex-col"
+            inert={shownList.pending || undefined}
+            data-clone-repos
+          >
+            {#snippet children({ model })}
+              {#if !model}
+                <LoadingState scale="row" />
+              {:else if model.hostsFailed}
+                <p
+                  class="flex flex-1 items-center justify-center rounded-md border border-line px-7 text-center text-label text-error"
+                >
+                  {t('project.clone.hostsFailed', { profile: label, reason: visibleText(model.hostsFailed) })}
+                </p>
+              {:else}
+                <RepoList
+                  {model}
+                  source={{ kind: 'all' }}
+                  {text}
+                  picked={picked?.key ?? null}
+                  takenBy={() => null}
+                  {now}
+                  ontext={(next) => (text = next)}
+                  onpick={(listed) => {
+                    picked = listed;
+                    refused = null;
+                    failure = null;
+                  }}
+                  onsettings={() => void settings(null)}
+                />
+              {/if}
+            {/snippet}
+          </Steady>
         {/if}
       </div>
     {:else}

@@ -5,9 +5,19 @@
   // accounts are known it says so, and where they could not be read, why. Why the last read of the
   // rules failed, and the files it could not read, stand above the groups; what an earlier read found
   // stays below. A group says "No rules" only when the last read read every file: while it reads, or
-  // where something could not be read, an empty group is left out.
+  // where something could not be read, an empty group is left out. Another account leaves the rules
+  // that show, out of reach, until its own are read.
   import { tick, untrack } from 'svelte';
-  import { Button, CardList, EmptyState, ErrorState, LoadingState, SettingRow } from '$lib/components/ui';
+  import {
+    Button,
+    CardList,
+    EmptyState,
+    ErrorState,
+    Held,
+    LoadingState,
+    SettingRow,
+    Steady,
+  } from '$lib/components/ui';
   import { visibleLine } from '$lib/cards/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import { placeKey, LIST_LABELS, ruleGroups } from '$lib/permissions/model';
@@ -42,6 +52,13 @@
   let reading = $derived(!rules.ready && rules.error === null);
   /** The last read read every file: a group without rules has none. */
   let whole = $derived(rules.ready && rules.error === null && rules.problems.length === 0);
+  /** What the list shows: the account's rules once read, nothing where they could not be. */
+  const listed = new Held(() => {
+    if (rules.ready) return { groups, whole, problems: rules.problems, truncated: rules.truncated };
+    return rules.error ? { groups: [], whole: false, problems: [], truncated: false } : null;
+  });
+  /** Between the groups of the page. */
+  const LIST = 'grid grid-cols-[minmax(0,1fr)] gap-[22px]';
 
   const STATE = 'in-data-card:min-h-[42px] in-data-card:px-3.5';
   let retrying = $state(false);
@@ -128,31 +145,36 @@
         />
       </CardList>
     {/if}
-    {#if rules.ready && rules.problems.length > 0}
-      <CardList density="settings" data-rules-problems>
-        {#each rules.problems as problem (placeKey(problem.file))}
-          {@render unreadable(problem)}
-        {/each}
-      </CardList>
-    {/if}
-    {#if reading}
+    {#if reading && listed.value === undefined}
       {@render waiting()}
-    {:else if rules.ready}
-      {#each groups as group (group.list)}
-        {#if whole || group.items.length > 0}
-          <CardList label={t(LIST_LABELS[group.list])} density="settings" data-rules={group.list}>
-            {#each group.items as item (item.key)}
-              <RuleRow {item} />
-            {/each}
-            {#if group.items.length === 0}
-              <EmptyState scale="row" class={STATE} text={t('permissions.none')} />
+    {:else}
+      <!-- The rules of the account before: out of reach until the account's own come. -->
+      <Steady of={listed} scale="row" class={LIST} inert={listed.pending || undefined} data-rules-list>
+        {#snippet children({ groups, whole, problems, truncated })}
+          {#if problems.length > 0}
+            <CardList density="settings" data-rules-problems>
+              {#each problems as problem (placeKey(problem.file))}
+                {@render unreadable(problem)}
+              {/each}
+            </CardList>
+          {/if}
+          {#each groups as group (group.list)}
+            {#if whole || group.items.length > 0}
+              <CardList label={t(LIST_LABELS[group.list])} density="settings" data-rules={group.list}>
+                {#each group.items as item (item.key)}
+                  <RuleRow {item} />
+                {/each}
+                {#if group.items.length === 0}
+                  <EmptyState scale="row" class={STATE} text={t('permissions.none')} />
+                {/if}
+              </CardList>
             {/if}
-          </CardList>
-        {/if}
-      {/each}
-      {#if rules.truncated}
-        <p class="text-label text-muted" data-rules-truncated>{t('permissions.truncated')}</p>
-      {/if}
+          {/each}
+          {#if truncated}
+            <p class="text-label text-muted" data-rules-truncated>{t('permissions.truncated')}</p>
+          {/if}
+        {/snippet}
+      </Steady>
     {/if}
   {/if}
 </SettingsPage>

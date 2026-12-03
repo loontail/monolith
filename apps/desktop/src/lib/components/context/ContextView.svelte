@@ -6,13 +6,15 @@
   // menu (nav.ts). The open groups stay with the window (`layout.context`), the page while the panel
   // is open: an open of the panel shows its home. `ui.openContext(page, item)` opens a page, or the
   // item's page, group and item. While it shows, `ContextReads` is the one thing that asks the
-  // chat's CLI for anything.
+  // chat's CLI for anything. Another chat leaves the panel of the one that shows until its events
+  // are read, as the chat's column does.
   import { tick, untrack } from 'svelte';
-  import { EmptyState, LoadingState, PanelBody } from '$lib/components/ui';
+  import { EmptyState, LoadingState, PanelBody, Steady } from '$lib/components/ui';
   import { trackContextReads } from '$lib/context/reads.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { layout } from '$lib/stores';
+  import { layout, sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
+  import { ShownChat } from '../chat/shown.svelte';
   import type { PanelContext } from '../shell/registry';
   import ContextHome from './ContextHome.svelte';
   import LoadedPage from './LoadedPage.svelte';
@@ -25,11 +27,17 @@
   let { context }: { context: PanelContext } = $props();
   const t = i18n.t;
 
-  let session = $derived(context.chat ? context.session : null);
+  const shown = new ShownChat(() => context.chat);
+  let chat = $derived(shown.value.chat);
+  let session = $derived.by(() => {
+    if (!chat) return null;
+    const id = chat.session.id;
+    return id === context.chat?.session.id ? context.session : (sessions.get(id) ?? null);
+  });
   let page = $derived(layout.context.page);
   let body: HTMLElement | null = $state(null);
 
-  const reads = trackContextReads(() => ({ session, chat: context.chat, open: true, page }));
+  const reads = trackContextReads(() => ({ session, chat, open: true, page }));
   // One set of what the chat loaded for every page; read only while a session shows.
   const loaded = loadedView(() => session as LiveSession);
 
@@ -107,20 +115,24 @@
   });
 </script>
 
-{#if !context.chat}
-  <EmptyState text={t('shell.panel.noChat')} />
-{:else}
-  <PanelBody bind:ref={body} {onkeydown} data-context-page={page}>
-    {#if !session}
-      <LoadingState />
-    {:else if page === 'loaded'}
-      <LoadedPage {session} chat={context.chat} {reads} {loaded} />
-    {:else if page === 'log'}
-      <LogPage {session} scroller={body} />
-    {:else if page === 'session'}
-      <SessionPage {session} chat={context.chat} />
+<Steady of={shown} scale="panel">
+  {#snippet children({ chat })}
+    {#if !chat}
+      <EmptyState text={t('shell.panel.noChat')} />
     {:else}
-      <ContextHome {session} {loaded} {reads} onreveal={revealHere} />
+      <PanelBody bind:ref={body} {onkeydown} data-context-page={page}>
+        {#if !session}
+          <LoadingState />
+        {:else if page === 'loaded'}
+          <LoadedPage {session} {chat} {reads} {loaded} />
+        {:else if page === 'log'}
+          <LogPage {session} scroller={body} />
+        {:else if page === 'session'}
+          <SessionPage {session} {chat} />
+        {:else}
+          <ContextHome {session} {loaded} {reads} onreveal={revealHere} />
+        {/if}
+      </PanelBody>
     {/if}
-  </PanelBody>
-{/if}
+  {/snippet}
+</Steady>

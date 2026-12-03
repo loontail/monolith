@@ -265,18 +265,25 @@ describe('chats', () => {
     expect(sessions.revealing).toEqual({ id: 'c2', target: hits[0] });
   });
 
-  it('show nothing an earlier text found while the core looks for this one', async () => {
+  it('keep what an earlier text found while the core looks for this one, only where it still matches', async () => {
     hits = [hit('c4'), hit('c1', 9)];
     await open('resize');
     expect(rows()).toContain('message:c4');
     expect(text(row('chat:c1'))).toContain('…the resize is clamped');
+    const chats = () => rows().filter((value) => value.startsWith('chat:') || value.startsWith('message:'));
     let answer: (result: Awaited<ReturnType<Api['chatsSearch']>>) => void = () => undefined;
     chatsSearch.mockImplementationOnce(() => new Promise((done) => (answer = done)));
-    await type('clamp');
+    // More of it: the passages that hold it stay as they were until the core answers.
+    await type('resize clamp');
+    expect(chats()).toEqual(['chat:c1', 'message:c4']);
+    expect(text(row('chat:c1'))).toContain('…the resize is clamped');
+    answer(ok([hit('c1', 9)]));
+    await settle();
+    expect(chats()).toEqual(['chat:c1']);
+    chatsSearch.mockImplementationOnce(() => new Promise((done) => (answer = done)));
+    await type('terminal');
     // Its title still finds the chat, without the message of the text before; Enter opens no message.
-    expect(rows().filter((value) => value.startsWith('chat:') || value.startsWith('message:'))).toEqual([
-      'chat:c1',
-    ]);
+    expect(chats()).toEqual(['chat:c1']);
     expect(text(row('chat:c1'))).not.toContain('…the resize');
     await press('Enter');
     expect([layout.chatId, sessions.revealing]).toEqual(['c1', null]);

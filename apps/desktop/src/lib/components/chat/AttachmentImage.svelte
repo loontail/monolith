@@ -1,6 +1,7 @@
 <script lang="ts">
   // A stored image: a local preview while the message is new, else the thumbnail the runtime
-  // kept (it shows after a restart). One that is no longer kept says so in its tooltip.
+  // kept (it shows after a restart). One that is no longer kept says so in its tooltip. Another
+  // image leaves the one that shows until its thumbnail is read.
   import { Image as ImageIcon, ImageOff } from '$lib/components/ui/icons';
   import { Tip } from '$lib/components/ui';
   import type { ImageRef } from '$lib/chat/events';
@@ -23,8 +24,6 @@
     if (url || !image) return;
     const { sessionId, hash } = image;
     let alive = true;
-    loaded = null;
-    missing = false;
     void thumbnailUrl(sessionId, hash).then((u) => {
       if (!alive) return;
       loaded = u;
@@ -35,7 +34,7 @@
     };
   });
 
-  let src = $derived(url ?? loaded);
+  let src = $derived(url ?? (image ? loaded : null));
   let ratio = $derived(image?.width && image?.height ? `${image.width} / ${image.height}` : undefined);
 </script>
 

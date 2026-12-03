@@ -3,15 +3,26 @@
   // plugins and hooks, each with its switch and its menu, and Add. The rows are read from the files
   // when the page opens; Claude Code runs only for a click. Until the accounts are known it says so,
   // and where they could not be read, why. A file that cannot be read stands above the groups (a
-  // `.mcp.json` in MCP servers); what was read of the others is listed.
+  // `.mcp.json` in MCP servers); what was read of the others is listed. Another account leaves the
+  // rows that show, out of reach, until its own are read.
   import { untrack } from 'svelte';
-  import { Button, CardList, EmptyState, ErrorState, LoadingState, SettingRow } from '$lib/components/ui';
+  import {
+    Button,
+    CardList,
+    EmptyState,
+    ErrorState,
+    Held,
+    LoadingState,
+    SettingRow,
+    Steady,
+  } from '$lib/components/ui';
   import { visibleLine } from '$lib/cards/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { FileProblem } from '$lib/runtime/types';
   import { accounts, settingsAccount, tools, ui } from '$lib/stores';
   import { fileName, problemText, refusalText } from '$lib/tools/file';
   import { GROUP_EMPTY, GROUP_LABEL, GROUPS, grouped } from '$lib/tools/model';
+  import type { ToolsView } from '$lib/tools/port';
   import { problemKey } from '$lib/tools/store.svelte';
   import AccountSelect from '../../accounts/AccountSelect.svelte';
   import RowState from '../RowState.svelte';
@@ -41,11 +52,18 @@
   });
   $effect(() => () => tools.close());
 
-  let groups = $derived(grouped(tools.view));
   /** The first read of the account; later ones leave the rows. */
   let reading = $derived(tools.view === null && tools.error === null);
-  let fileProblems = $derived((tools.view?.problems ?? []).filter((p) => p.file.kind !== 'mcpJson'));
-  let serverProblems = $derived((tools.view?.problems ?? []).filter((p) => p.file.kind === 'mcpJson'));
+  /** What the list shows: the account's rows once read, nothing where they could not be. */
+  const listed = new Held((): { view: ToolsView | null } | null => {
+    if (tools.view) return { view: tools.view };
+    return tools.error ? { view: null } : null;
+  });
+  const LIST = 'grid grid-cols-[minmax(0,1fr)] gap-[22px]';
+  const fileProblems = (view: ToolsView | null) =>
+    (view?.problems ?? []).filter((p) => p.file.kind !== 'mcpJson');
+  const serverProblems = (view: ToolsView | null) =>
+    (view?.problems ?? []).filter((p) => p.file.kind === 'mcpJson');
   let retrying = $state(false);
   const STATE = 'in-data-card:min-h-[53px] in-data-card:px-3.5';
   /** A row of its own in a group: as high as a tool's. */
@@ -103,42 +121,49 @@
         />
       </CardList>
     {/if}
-    {#if fileProblems.length > 0}
-      <CardList density="settings" data-tools-problems>
-        {#each fileProblems as problem (problemKey(problem))}
-          {@render unreadable(problem)}
-        {/each}
-      </CardList>
-    {/if}
-    {#if reading}
+    {#if reading && listed.value === undefined}
       {@render waiting()}
-    {/if}
-    <!-- Not read at all: nothing is said of the groups. -->
-    {#each reading || (tools.error && !tools.view) ? [] : GROUPS as group (group)}
-      <CardList
-        label={t(GROUP_LABEL[group])}
-        density="settings"
-        data-tools-group={group}
-        data-setting-row="tools-{group}"
-      >
-        {#if group === 'server'}
-          {#each serverProblems as problem (problemKey(problem))}
-            {@render unreadable(problem)}
-          {/each}
-          {#if tools.view && tools.view.serversCheckedAt === null}
-            {@render unchecked()}
+    {:else}
+      <!-- The rows of the account before: out of reach until the account's own come. -->
+      <Steady of={listed} scale="row" class={LIST} inert={listed.pending || undefined} data-tools-list>
+        {#snippet children({ view })}
+          {@const groups = grouped(view)}
+          {#if fileProblems(view).length > 0}
+            <CardList density="settings" data-tools-problems>
+              {#each fileProblems(view) as problem (problemKey(problem))}
+                {@render unreadable(problem)}
+              {/each}
+            </CardList>
           {/if}
-        {/if}
-        {#each groups[group] as row (row.id)}
-          <ToolRow {row} rows={groups[group]} />
-        {/each}
-        {#if groups[group].length === 0 && !(group === 'server' && tools.view?.serversCheckedAt === null)}
-          <EmptyState scale="row" class={STATE} text={t(GROUP_EMPTY[group])} />
-        {/if}
-      </CardList>
-    {/each}
-    {#if tools.view?.truncated}
-      <p class="text-label text-muted" data-tools-truncated>{t('tools.truncated')}</p>
+          <!-- Not read at all: nothing is said of the groups. -->
+          {#each view === null ? [] : GROUPS as group (group)}
+            <CardList
+              label={t(GROUP_LABEL[group])}
+              density="settings"
+              data-tools-group={group}
+              data-setting-row="tools-{group}"
+            >
+              {#if group === 'server'}
+                {#each serverProblems(view) as problem (problemKey(problem))}
+                  {@render unreadable(problem)}
+                {/each}
+                {#if view && view.serversCheckedAt === null}
+                  {@render unchecked()}
+                {/if}
+              {/if}
+              {#each groups[group] as row (row.id)}
+                <ToolRow {row} rows={groups[group]} />
+              {/each}
+              {#if groups[group].length === 0 && !(group === 'server' && view?.serversCheckedAt === null)}
+                <EmptyState scale="row" class={STATE} text={t(GROUP_EMPTY[group])} />
+              {/if}
+            </CardList>
+          {/each}
+          {#if view?.truncated}
+            <p class="text-label text-muted" data-tools-truncated>{t('tools.truncated')}</p>
+          {/if}
+        {/snippet}
+      </Steady>
     {/if}
   {/if}
 </SettingsPage>

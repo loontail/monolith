@@ -7,8 +7,10 @@
   // viewer that is (as one outside a menu closes it). What can be done
   // with the one shown, and the small pictures of the strip, are the caller's; a small picture is
   // drawn while its cell is in view or near the one shown. The viewer is the `media` container: the
-  // caller's actions can fold in a narrow one.
+  // caller's actions can fold in a narrow one. Another picture leaves the one drawn where it was
+  // until the next is drawn; a spinner only while none was.
   import { Dialog } from 'bits-ui';
+  import { untrack } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import { SvelteSet } from 'svelte/reactivity';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -71,10 +73,28 @@
   let zoom = $state(1);
   let pan = $state<Point>({ x: 0, y: 0 });
 
+  /** One picture as it is drawn: its address and its box in the stage. */
+  interface Drawn {
+    readonly src: string;
+    readonly left: number;
+    readonly top: number;
+    readonly width: number;
+    readonly height: number;
+    readonly pixelated: boolean;
+  }
+  /** What is drawn now (bookkeeping for the next picture's wait, never rendered by itself). */
+  let drawn: Drawn | null = null;
+  /** The picture drawn before, where it was, while the next one is not drawn yet. */
+  let previous = $state.raw<Drawn | null>(null);
+
   /** One picture at one address: each comes fitted, and loads anew. */
   let shown = $derived(`${item?.key ?? ''}|${src ?? ''}`);
   $effect.pre(() => {
     void shown;
+    untrack(() => {
+      if (drawn) previous = drawn;
+      drawn = null;
+    });
     natural = null;
     fit = true;
     pan = { x: 0, y: 0 };
@@ -92,7 +112,26 @@
     const img = e.currentTarget as HTMLImageElement;
     // An SVG without a size of its own reports none: give it one.
     natural = { w: img.naturalWidth || 512, h: img.naturalHeight || 512 };
+    previous = null;
   }
+
+  $effect(() => {
+    if (!open) {
+      drawn = previous = null;
+      return;
+    }
+    // One that cannot be shown leaves nothing of the one before.
+    if (why) previous = null;
+    else if (natural && src)
+      drawn = {
+        src,
+        left: place.x,
+        top: place.y,
+        width: natural.w * scale,
+        height: natural.h * scale,
+        pixelated: scale >= 3,
+      };
+  });
 
   /** To `next`, around `around` (a point of the stage; its centre without one). */
   function zoomTo(next: number, around?: Point): void {
@@ -284,6 +323,29 @@
   let percent = $derived(`${Math.round(scale * 100)}%`);
 </script>
 
+<!-- The picture drawn before while the next is not drawn, else a spinner. -->
+{#snippet waiting()}
+  {#if previous}
+    <img
+      src={previous.src}
+      alt=""
+      aria-hidden="true"
+      draggable="false"
+      class="preview-checker pointer-events-none absolute block max-w-none rounded-sm"
+      style:left="{previous.left}px"
+      style:top="{previous.top}px"
+      style:width="{previous.width}px"
+      style:height="{previous.height}px"
+      style:image-rendering={previous.pixelated ? 'pixelated' : 'auto'}
+      data-media-previous
+    />
+  {:else}
+    <span class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-md surface-card p-4">
+      <Spinner size={22} />
+    </span>
+  {/if}
+{/snippet}
+
 <Dialog.Root bind:open={() => open, () => undefined}>
   <Dialog.Portal disabled={scope === 'area'}>
     <Dialog.Overlay
@@ -445,19 +507,9 @@
                     data-media-image
                   />
                 {/key}
-                {#if !natural}
-                  <span
-                    class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-md surface-card p-4"
-                  >
-                    <Spinner size={22} />
-                  </span>
-                {/if}
+                {#if !natural}{@render waiting()}{/if}
               {:else}
-                <span
-                  class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-md surface-card p-4"
-                >
-                  <Spinner size={22} />
-                </span>
+                {@render waiting()}
               {/if}
               {#if several}
                 <span class="absolute top-1/2 left-3 -translate-y-1/2 rounded-md surface-card">

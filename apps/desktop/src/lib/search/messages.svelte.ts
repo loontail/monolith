@@ -2,6 +2,7 @@
 // answers, from the core's index (`chats_search`), as they are typed for. It only reads.
 
 import { api, type ChatHit } from '$lib/ipc/client';
+import { wordsOf } from './all';
 
 /** Chats in an answer at most. */
 export const FOUND_CHATS = 50;
@@ -69,9 +70,16 @@ export class MessageFinder {
     return this.#answer.query === this.#query ? this.#answer : null;
   }
 
-  /** Best first; none while the text that is typed now was not answered yet. */
+  /**
+   * Best first. While the text that is typed now is not answered yet, those of the last answer whose
+   * passage holds every word of it: no row comes and goes with each letter, and none shows (or opens)
+   * that does not match what is typed.
+   */
   get hits(): readonly ChatHit[] {
-    return this.#current?.hits ?? [];
+    const current = this.#current;
+    if (current) return current.hits ?? [];
+    const words = wordsOf(this.#query);
+    return (this.#answer.hits ?? []).filter((hit) => holds(hit, words));
   }
 
   /** The core could not search for what is typed now. */
@@ -82,4 +90,10 @@ export class MessageFinder {
   retry(): void {
     this.#again += 1;
   }
+}
+
+/** Every word is in the hit's passage. */
+function holds(hit: ChatHit, words: readonly string[]): boolean {
+  const passage = wordsOf(hit.parts.map((part) => part.text).join('')).join(' ');
+  return words.every((word) => passage.includes(word));
 }

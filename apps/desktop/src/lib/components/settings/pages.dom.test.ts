@@ -85,7 +85,9 @@ const openProjects = async (name?: string) => {
     const tab = all('[data-master] [role="tab"]').find((t) => t.textContent?.trim() === name);
     await click(tab as HTMLElement);
   }
-  await there('[data-setting-row="trust"]');
+  // Another project's page comes once it is read: the one before stays until then.
+  const page = name ? `[data-master-page="${name}"]` : '[data-master-page]';
+  await there(`${page}[data-steady="ready"] [data-setting-row="trust"]`);
 };
 const projectMenu = async (item: string) => {
   await click(button('[data-detail-head]', 'More'));

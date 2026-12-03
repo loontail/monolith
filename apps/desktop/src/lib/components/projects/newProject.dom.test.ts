@@ -8,7 +8,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { installDevMocks } from '$lib/dev/mocks';
 import { gitOps } from '$lib/git';
 import { gitProfiles } from '$lib/git-profiles';
-import type { OpResult } from '$lib/git/api';
+import { gitApi, gitBindings, useGitApi, type GitApi, type OpResult } from '$lib/git/api';
 import { inFolder, parentFolder } from '$lib/projects/name';
 import { app, projectMeta, projects } from '$lib/stores';
 import { $, all, cleanup, click, settle, show } from '../ui/dom';
@@ -214,6 +214,49 @@ describe('Clone a repository', () => {
     ]);
     // As the profile the list is of.
     expect(clone.mock.calls[0]?.[3]).toBe('personal');
+  });
+
+  it('keeps the list that shows, out of reach, while another profile’s lists are read', async () => {
+    const near = app.projects[0];
+    if (!near) throw new Error('no project');
+    await openClone(near.id, 'list');
+    await until(() => $('[data-clone-repos]').dataset.steady === 'ready');
+    const repos = () => all('[data-remote-repo]').map((row) => row.dataset.remoteRepo);
+    const before = repos();
+    // The other profile's hosts and lists wait until they are let through.
+    // What answers now, not the switch `gitApi` is.
+    const keys = Object.keys(gitBindings) as (keyof GitApi)[];
+    const now = Object.fromEntries(keys.map((k) => [k, gitApi[k]])) as unknown as GitApi;
+    const waiting: (() => void)[] = [];
+    let shut = true;
+    const held = (name: 'gitProfileHosts' | 'gitProfileRepos') => {
+      const call = now[name] as unknown as (...args: never[]) => Promise<unknown>;
+      return (async (...args: never[]) => {
+        const answer = await call(...args);
+        if (shut) await new Promise<void>((done) => waiting.push(done));
+        return answer;
+      }) as never;
+    };
+    useGitApi({ ...now, gitProfileHosts: held('gitProfileHosts'), gitProfileRepos: held('gitProfileRepos') });
+    try {
+      await click('[data-clone-profile] [data-identity-picker]');
+      const oss = all('[data-overlay="menu"] [role="menuitemradio"]').find((el) =>
+        el.textContent?.includes('Open source'),
+      );
+      await click(oss as HTMLElement);
+      await until(() => waiting.length > 0);
+      const list = $('[data-clone-repos]');
+      expect([repos(), all('[data-clone-list] [data-state-view="loading"]').length]).toEqual([before, 0]);
+      expect([list.dataset.steady, list.hasAttribute('inert')]).toEqual(['pending', true]);
+      shut = false;
+      for (const done of waiting.splice(0)) done();
+      await until(() => $('[data-clone-repos]').dataset.steady === 'ready');
+      expect(repos()).not.toEqual(before);
+      expect(repos().length).toBeGreaterThan(0);
+      expect($('[data-clone-repos]').hasAttribute('inert')).toBe(false);
+    } finally {
+      useGitApi(now);
+    }
   });
 
   it('says a folder with files in it before Clone, and takes the free name in one click', async () => {
