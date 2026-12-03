@@ -53,7 +53,7 @@ describe('an agent’s merge', () => {
     expect(from.dataset.gitMergeBranch).toBe('worktree-agent-5f3c9e21b7d04a86');
     expect(from.className).toContain('text-faint');
     expect(from.getAttribute('data-tip')).toBe(
-      'No branch has this name here now: it was deleted, or never fetched',
+      'worktree-agent-5f3c9e21b7d04a86\nNo branch has this name here now: it was deleted, or never fetched',
     );
     expect(all('[data-git-no-branch]')).toHaveLength(1);
     expect(words('[data-git-merge]')).toMatch(/^Merged worktree-agent-5f3c9e21b7d04a86 into \S+/u);

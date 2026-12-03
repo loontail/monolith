@@ -109,12 +109,19 @@
   const pieces = (text: string) => text.split(/(\{\w+\})/u).filter((piece) => piece.trim() !== '');
 </script>
 
-<!-- A branch of a merge: its name, a remote's by a cloud and without its remote's; faint, and its
-     tooltip says so, where no branch has the name now. -->
+<!-- A branch of a merge: its name, a remote's by a cloud and without its remote's; faint where no
+     branch has the name now, its tooltip the whole name and why. Both names give way alike. -->
 {#snippet branch(full: string)}
   {@const { name, remote } = branchName(full, remotes)}
   {@const known = here(full)}
-  <Tip text={known ? (remote !== null ? visibleText(full) : '') : t('git.details.noBranchTip')}>
+  <Tip
+    text={known
+      ? remote !== null
+        ? visibleText(full)
+        : ''
+      : `${visibleText(full)}\n${t('git.details.noBranchTip')}`}
+    lines={!known}
+  >
     {#snippet children({ props })}
       <span
         {...props}
@@ -228,7 +235,7 @@
             {#if octopus}
               {#each pieces(t('git.details.mergedMany', { n: parents.length - 1 })) as piece, i (i)}
                 {#if piece === '{into}'}
-                  <span class="flex max-w-[50%] min-w-0 shrink-0">
+                  <span class="flex min-w-0">
                     {@render side(names.into, parents[0])}
                   </span>
                 {:else}
@@ -244,7 +251,7 @@
                 {#if piece === '{from}'}
                   {@render side(names.from, parents[1])}
                 {:else if piece === '{into}'}
-                  <span class="flex max-w-[50%] min-w-0 shrink-0">
+                  <span class="flex min-w-0">
                     {@render side(names.into, parents[0])}
                   </span>
                 {:else}
