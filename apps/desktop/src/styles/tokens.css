@@ -139,10 +139,10 @@
      code reads on it. */
   --editor-selection: rgb(231 226 218 / 16%);
 
-  /* The lines of the commit graph: teal (HEAD's first line), ochre, blue, rose,
-     sky, green, pink, mint, violet and apricot. Neighbours stand apart by hue and, in turn, by
-     lightness, so eyes that confuse red and green still tell them (3:1 on every row of the sheet).
-     Each has a soft ground of its own (text reads on it) for what belongs to its line. */
+  /* The lines of the commit graph: teal (HEAD's first line), ochre, blue, rose, sky, green, pink,
+     mint, violet and apricot. Neighbours stand apart by hue and, in turn, by lightness, so eyes that
+     confuse red and green still tell them (3:1 on every row of the sheet). Each has a soft ground of
+     its own (text reads on it) for what belongs to its line. */
   --lane-0: #66d2ce;
   --lane-1: #bda257;
   --lane-2: #8ca2e4;
