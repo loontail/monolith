@@ -3,7 +3,9 @@
   // ranges), the glyphs from the webview's own font loader, which sanitizes the file; the bytes come
   // through `monolith-fs`. The font is used inside this view only. The sample shows at every size
   // and is typed over in place; no bar. Family, style, version and glyphs go to the file popover. A
-  // new version on disk is loaded again. A font inside an archive is loaded from its bytes.
+  // new version on disk is loaded again, its glyphs taking the old ones' place once they are in. A
+  // font inside an archive is loaded from its bytes.
+  import { onDestroy } from 'svelte';
   import { Button, CutText, ErrorState, Input, LoadingState, Slider, Tip } from '$lib/components/ui';
   import type { FontPreview } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -28,6 +30,8 @@
   let values = $state<Record<string, number>>({});
   /** A family name of this view's own: nothing else in the page uses it. */
   const family = `monolith-preview-${crypto.randomUUID()}`;
+  /** The glyphs in the page under that name: bookkeeping, not state. */
+  let glyphs: FontFace | null = null;
 
   let ranges = $derived(face?.ranges ?? []);
   let chars = $derived(characters(ranges, limit));
@@ -94,15 +98,16 @@
       loaded = 'refused';
       return;
     }
-    let added: FontFace | null = null;
     let alive = true;
     const source = url?.startsWith('http') ? `${url}?v=${encodeURIComponent(tag)}` : url;
     const ff = new FontFace(family, bytes ? bytes.slice().buffer : `url("${source}")`, { weight: '1 1000' });
     ff.load()
       .then((f) => {
         if (!alive) return;
+        // The glyphs that show stay until the new ones are in: then they give way at once.
         document.fonts.add(f);
-        added = f;
+        if (glyphs) document.fonts.delete(glyphs);
+        glyphs = f;
         loaded = 'ok';
       })
       .catch(() => {
@@ -110,8 +115,10 @@
       });
     return () => {
       alive = false;
-      if (added) document.fonts.delete(added);
     };
+  });
+  onDestroy(() => {
+    if (glyphs) document.fonts.delete(glyphs);
   });
 
   $effect(() => {

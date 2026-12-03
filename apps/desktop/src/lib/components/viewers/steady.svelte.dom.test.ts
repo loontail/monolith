@@ -1,18 +1,21 @@
 // The viewers keep what they show while the next is read: another entry of an archive picked leaves
 // the entry that shows, its row with it, until the next one is read; a workbook's new version leaves
-// its sheet until the next one's rows are read.
+// its sheet until the next one's rows are read; a font's new version leaves its glyphs until the
+// next ones are in.
 
 import type { Component } from 'svelte';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PREVIEW_DOCS } from '$lib/dev/mocks/previewDocs';
 import type { RootInfo } from '$lib/ipc/bindings';
 import { useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
 import { $ as one, all, cleanup, click, settle, show } from '../ui/dom';
 import ArchiveViewerOf from './ArchiveViewer.svelte';
 import DataViewerOf from './DataViewer.svelte';
+import FontViewerOf from './FontViewer.svelte';
 
 const ArchiveViewer = ArchiveViewerOf as unknown as Component<Record<string, unknown>>;
 const DataViewer = DataViewerOf as unknown as Component<Record<string, unknown>>;
+const FontViewer = FontViewerOf as unknown as Component<Record<string, unknown>>;
 
 const ROOT = {
   id: 'r1',
@@ -120,5 +123,51 @@ describe('a workbook', () => {
       one('[data-data-viewer] [role="grid"]') === grid,
       one('[data-data-viewer] [data-steady]').dataset.steady,
     ]).toEqual([false, 'ready']);
+  });
+});
+
+/** The font loads that wait, by their source. */
+const loads = new Map<string, () => void>();
+
+/** A font face whose load waits until told (`loads`). */
+class Face {
+  constructor(
+    readonly family: string,
+    readonly source: string,
+  ) {}
+  load(): Promise<Face> {
+    return new Promise((done) => loads.set(this.source, () => done(this)));
+  }
+}
+
+describe('a font', () => {
+  it('keeps the glyphs that show while a new version loads, then gives them way', async () => {
+    /** The faces the page holds, by their source. */
+    const held = new Set<string>();
+    loads.clear();
+    vi.stubGlobal('FontFace', Face);
+    const fonts = {
+      add: (f: Face) => held.add(f.source),
+      delete: (f: Face) => held.delete(f.source),
+    };
+    Object.defineProperty(document, 'fonts', { value: fonts, configurable: true });
+    useWorkspace({ ...workspaceBindings, ...PREVIEW_DOCS } as WorkspaceApi);
+    const props = $state({ ...viewerOf('fonts/Inter.ttf'), viewer: 'font' });
+    show(FontViewer, props);
+    await settle();
+    const version = (tag: string) => [...loads.keys()].find((s) => s.includes(`v=${tag}`)) ?? '';
+    loads.get(version('t1'))?.();
+    await settle();
+    expect([...held]).toEqual([version('t1')]);
+    props.stat = { ...props.stat, version: { tag: 't2', size: 4096 } };
+    await settle();
+    // The new version loads: the glyphs that show stay in the page meanwhile.
+    expect([...held, loads.has(version('t2'))]).toEqual([version('t1'), true]);
+    loads.get(version('t2'))?.();
+    await settle();
+    expect([...held]).toEqual([version('t2')]);
+    await cleanup();
+    expect(held.size).toBe(0);
+    vi.unstubAllGlobals();
   });
 });
