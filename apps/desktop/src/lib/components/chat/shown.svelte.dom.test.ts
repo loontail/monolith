@@ -10,6 +10,7 @@ import { runtime, useRuntime } from '$lib/runtime';
 import type { Runtime } from '$lib/runtime/ports';
 import { app, sessions } from '$lib/stores';
 import AgentsOf from '../agents/AgentsPanel.svelte';
+import StopAllOf from '../agents/AgentsStopAll.svelte';
 import ContextOf from '../context/ContextView.svelte';
 import type { PanelContext } from '../shell/registry';
 import TabOf from '../shell/views/ChatTab.svelte';
@@ -19,6 +20,7 @@ type View = Component<Record<string, unknown>>;
 const ChatTab = TabOf as unknown as View;
 const AgentsPanel = AgentsOf as unknown as View;
 const ContextView = ContextOf as unknown as View;
+const AgentsStopAll = StopAllOf as unknown as View;
 
 /** A chat's stored events wait until `open` lets them through, as from a busy disk. */
 function gate() {
@@ -119,5 +121,38 @@ describe('another chat', () => {
     context.session = null;
     await settle();
     expect(all('[data-agents], [data-context-page]')).toHaveLength(0);
+  });
+
+  it('leaves the Agents panel’s “Stop all” of the chat whose list stays until the other is read', async () => {
+    await read(CHAT.working);
+    const context = $state<PanelContext>({
+      projectId: null,
+      chat: item(CHAT.working),
+      session: sessions.get(CHAT.working) ?? null,
+    });
+    show(AgentsPanel, { context });
+    show(AgentsStopAll, { context });
+    await settle();
+    expect([one('[data-agents]').dataset.agents, all('[data-agents-stop-all]').length]).toEqual([
+      CHAT.working,
+      1,
+    ]);
+    const slow = gate();
+    context.chat = item(CHAT.tray);
+    context.session = sessions.get(CHAT.tray) ?? null;
+    await settle();
+    expect(slow.waiting).toBeGreaterThan(0);
+    // The list and its "Stop all" stay together, and go together.
+    expect([one('[data-agents]').dataset.agents, all('[data-agents-stop-all]').length]).toEqual([
+      CHAT.working,
+      1,
+    ]);
+    await slow.open();
+    context.session = sessions.get(CHAT.tray) ?? null;
+    await settle();
+    expect([one('[data-agents]').dataset.agents, all('[data-agents-stop-all]').length]).toEqual([
+      CHAT.tray,
+      0,
+    ]);
   });
 });

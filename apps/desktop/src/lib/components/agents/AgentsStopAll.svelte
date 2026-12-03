@@ -4,7 +4,8 @@
   // stopped already). It asks first with the list of what stops, in the panel's order; on the click
   // every running row of Working and Commands gets its own Stop, children before parents, and
   // reads "Stopping…" until its end. The chat's own turn and its schedules stay. The view of one
-  // agent, command or schedule has no "Stop all": it has its own Stop.
+  // agent, command or schedule has no "Stop all": it has its own Stop. It is of the chat whose list
+  // the panel shows: while another chat's events are read, that of the one that stays (ShownChat).
   import {
     agentsView,
     commandTitle,
@@ -17,6 +18,7 @@
   import { Button } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions, ui } from '$lib/stores';
+  import { ShownChat } from '../chat/shown.svelte';
   import { focusPanelButton } from '../shell/panel';
   import type { PanelContext } from '../shell/registry';
   import StopAllDialog, { type StopRow } from './StopAllDialog.svelte';
@@ -24,7 +26,12 @@
   let { context }: { context: PanelContext } = $props();
   const t = i18n.t;
 
-  let session = $derived(context.session);
+  const shown = new ShownChat(() => context.chat);
+  let session = $derived.by(() => {
+    const id = shown.value.chat?.session.id;
+    if (id === undefined) return null;
+    return id === context.chat?.session.id ? context.session : (sessions.get(id) ?? null);
+  });
   let view = $derived(session?.running ? agentsView(session) : null);
   /** The panel shows one item's view: what the body opens, a key of this chat that is still there. */
   let viewing = $derived.by(() => {
