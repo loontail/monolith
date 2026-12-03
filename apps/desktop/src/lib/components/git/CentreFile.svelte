@@ -249,7 +249,7 @@
       {/await}
     {/key}
   {:else}
-    <Bar inset="file" top={false} data-measure="git-diff-head">
+    <Bar inset="file" line data-measure="git-diff-head">
       <!-- The name says which file this is: the folders give way first. -->
       <FileCrumbs
         text={visibleText(place.name)}

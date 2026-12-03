@@ -378,7 +378,7 @@
   data-git-merge={read?.merge ? 'text' : read ? 'card' : undefined}
   {onkeydown}
 >
-  <Bar inset="file" top={false}>
+  <Bar inset="file" line>
     {#if header}
       <!-- The name stays whole while the folder gives way; it is cut only where it alone is too long. -->
       <span class="flex min-w-0 items-center gap-2.5">
