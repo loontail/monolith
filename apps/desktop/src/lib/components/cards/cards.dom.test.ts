@@ -9,6 +9,7 @@ import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, press, settle, show, trusted } from '$lib/components/ui/dom';
 import { elicitationUrlCard, hiddenCard, permissionCard, planCard, questionCard } from '$lib/dev/mocks/cards';
+import { i18n } from '$lib/i18n/index.svelte';
 import { notConnected, runtime, useRuntime } from '$lib/runtime';
 import type {
   ChatSendResult,
@@ -355,13 +356,21 @@ describe('a question', { timeout: 20_000 }, () => {
     show(Dock, { id: 's1' });
     await settled();
     expect($('[data-decision]').textContent).toContain('Which renderer should the terminal use by default?');
-    // No answer yet: Next waits for one, and the key does nothing.
+    // No answer yet: Next waits for one, and the key does nothing. Its tooltip says why, and no
+    // keys while they press nothing.
     await ctrl('Enter');
     expect($('[data-decision] h2').textContent).toContain('Which renderer');
+    const next = () => $('[data-card-allow]');
+    expect(next().getAttribute('data-tip')).toBe(i18n.t('card.question.choose'));
+    expect(next().hasAttribute('data-tip-keys')).toBe(false);
+    expect(next().hasAttribute('aria-keyshortcuts')).toBe(false);
     const own = $('[data-question-own]') as HTMLInputElement;
     own.value = 'Canvas 2D';
     own.dispatchEvent(new Event('input', { bubbles: true }));
     await settle();
+    // Answered, it says its keys again.
+    expect(next().getAttribute('data-tip-keys')).toContain('Ctrl');
+    expect(next().getAttribute('aria-keyshortcuts')).toBe('Control+Enter');
     await trusted('[data-card-allow]');
     expect($('[data-decision] h2').textContent).toContain('Which checks should run before each commit?');
     expect(document.querySelectorAll('[data-dot="done"]')).toHaveLength(1);
