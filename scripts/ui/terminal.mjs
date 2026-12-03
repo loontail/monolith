@@ -240,8 +240,8 @@ export const scenes = {
           row: row.getBoundingClientRect().height,
         };
       });
-    const dark = { ground: 'rgb(18, 19, 22)', ink: 'rgb(241, 244, 248)', cursor: 'rgb(241, 244, 248)' };
-    const light = { ground: 'rgb(229, 231, 234)', ink: 'rgb(20, 22, 25)', cursor: 'rgb(20, 22, 25)' };
+    const dark = { ground: 'rgb(26, 24, 21)', ink: 'rgb(231, 226, 218)', cursor: 'rgb(231, 226, 218)' };
+    const light = { ground: 'rgb(244, 239, 234)', ink: 'rgb(34, 27, 22)', cursor: 'rgb(34, 27, 22)' };
     await page.locator('[data-composer] textarea').first().focus();
     await pause(page);
     const before = await look();
