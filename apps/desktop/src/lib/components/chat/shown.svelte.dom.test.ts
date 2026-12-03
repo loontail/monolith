@@ -1,0 +1,123 @@
+// Another chat picked: the chat's column and the Agents and Context panels keep the chat that shows,
+// as it was, while the other's stored events are read, and then show the other in one step.
+
+import type { Component } from 'svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installDevMocks } from '$lib/dev/mocks';
+import { CHAT } from '$lib/dev/mocks/reference';
+import type { TabRef } from '$lib/layout/strip';
+import { runtime, useRuntime } from '$lib/runtime';
+import type { Runtime } from '$lib/runtime/ports';
+import { app, sessions } from '$lib/stores';
+import AgentsOf from '../agents/AgentsPanel.svelte';
+import ContextOf from '../context/ContextView.svelte';
+import type { PanelContext } from '../shell/registry';
+import TabOf from '../shell/views/ChatTab.svelte';
+import { $ as one, all, cleanup, settle, show } from '../ui/dom';
+
+type View = Component<Record<string, unknown>>;
+const ChatTab = TabOf as unknown as View;
+const AgentsPanel = AgentsOf as unknown as View;
+const ContextView = ContextOf as unknown as View;
+
+/** A chat's stored events wait until `open` lets them through, as from a busy disk. */
+function gate() {
+  const now = runtime();
+  const waiting: (() => void)[] = [];
+  let shut = true;
+  const attachEvents: Runtime['sessions']['attachEvents'] = async (...args) => {
+    if (shut) await new Promise<void>((done) => waiting.push(done));
+    return now.sessions.attachEvents(...args);
+  };
+  useRuntime({ ...now, sessions: { ...now.sessions, attachEvents } });
+  return {
+    get waiting() {
+      return waiting.length;
+    },
+    async open() {
+      shut = false;
+      for (const done of waiting.splice(0)) done();
+      await settle();
+    },
+  };
+}
+
+const loaders = () => all('[data-state-view="loading"]').length;
+const tab = (chatId: string): TabRef => ({ id: 'chat', kind: 'chat', title: '', projectId: null, chatId });
+
+/** The chats of the window, by id. */
+function item(id: string) {
+  const found = app.chat(id);
+  if (!found) throw new Error(`no chat ${id}`);
+  return found;
+}
+
+/** Shows `id` and waits until its events were read. */
+async function read(id: string): Promise<void> {
+  await sessions.open(id);
+  await settle();
+}
+
+beforeEach(async () => {
+  await installDevMocks('ref');
+  await app.load();
+});
+afterEach(cleanup);
+
+describe('another chat', () => {
+  it('leaves the chat that shows in its column until it is read, then shows it whole', async () => {
+    await read(CHAT.done);
+    const props = $state({ tab: tab(CHAT.done), visible: true });
+    show(ChatTab, props);
+    await settle();
+    expect(all('[data-chat-view]').map((v) => v.dataset.chatView)).toEqual([CHAT.done]);
+    const view = one('[data-chat-view]');
+    const slow = gate();
+    props.tab = tab(CHAT.sketch);
+    await settle();
+    expect(slow.waiting).toBe(1);
+    expect([all('[data-chat-view]').map((v) => v.dataset.chatView), loaders()]).toEqual([[CHAT.done], 0]);
+    expect(one('[data-chat-view]')).toBe(view);
+    expect(one('[data-chat-tab]').dataset.steady).toBe('pending');
+    await slow.open();
+    expect(all('[data-chat-view]').map((v) => v.dataset.chatView)).toEqual([CHAT.sketch]);
+    expect(one('[data-chat-tab]').dataset.steady).toBe('ready');
+    // A chat read before shows at once.
+    props.tab = tab(CHAT.done);
+    await settle();
+    expect(all('[data-chat-view]').map((v) => v.dataset.chatView)).toEqual([CHAT.done]);
+  });
+
+  it('leaves the Agents and Context panels of the chat that shows until it is read', async () => {
+    await read(CHAT.decide);
+    const context = $state<PanelContext>({
+      projectId: null,
+      chat: item(CHAT.decide),
+      session: sessions.get(CHAT.decide) ?? null,
+    });
+    show(AgentsPanel, { context });
+    show(ContextView, { context });
+    // What the home reads of the chat it shows first.
+    await vi.waitFor(() => expect(loaders()).toBe(0));
+    const before = [one('[data-agents]'), one('[data-context-page]')];
+    expect(one('[data-agents]').dataset.agents).toBe(CHAT.decide);
+    const slow = gate();
+    context.chat = item(CHAT.limit);
+    context.session = sessions.get(CHAT.limit) ?? null;
+    await settle();
+    expect(slow.waiting).toBeGreaterThan(0);
+    expect([one('[data-agents]').dataset.agents, loaders()]).toEqual([CHAT.decide, 0]);
+    expect([one('[data-agents]'), one('[data-context-page]')]).toEqual(before);
+    expect(all('[data-steady="pending"]')).toHaveLength(2);
+    await slow.open();
+    context.session = sessions.get(CHAT.limit) ?? null;
+    await settle();
+    expect(one('[data-agents]').dataset.agents).toBe(CHAT.limit);
+    expect(all('[data-steady="pending"]')).toHaveLength(0);
+    // No chat: at once.
+    context.chat = null;
+    context.session = null;
+    await settle();
+    expect(all('[data-agents], [data-context-page]')).toHaveLength(0);
+  });
+});
