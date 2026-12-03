@@ -1,22 +1,18 @@
 <script lang="ts">
   // A step of a turn's work on its line (chat/steps.ts says what it says): the sign of its kind on the
   // line, its verb and what it acted on, the server or the kind of agent it went to, and at the right
-  // what came of it ("212 lines", "+4 −1", "42s", an agent's time and its Open). While it runs a
-  // spinner stands for its sign and its clock counts, with Run in background for a command or an
-  // agent; one that failed has a red sign that says so (opened, its body says why: a command's exit
-  // code), one that was denied a red sign and who denied it, one that waits for the user's answer an
-  // amber mark. The whole row opens it in place: under it, right of the line, what it did
-  // (StepBody). A file it names opens from the arrow beside its path; where a server or an agent
-  // comes from is in its tooltip.
+  // what came of it ("212 lines", "+4 −1", "42s", an agent's time and its Open). Those figures, an
+  // agent's Open and the chevron show under the pointer and while the keys are in the row; their
+  // room stays, so nothing moves, and the toggle's name says the figures. What needs the eye stands
+  // at rest: who denied it, that it waits, stopped or was interrupted, the commits and pushes it
+  // made, and Run in background while a command or an agent runs. A step that went well has no mark
+  // of its own; one that failed has a red sign that says so (opened, its body says why: a command's
+  // exit code), one that was denied a red sign, one that waits for the user's answer an amber mark.
+  // While it runs a spinner stands for its sign. The whole row opens it in place: under it, right of
+  // the line, what it did (StepBody). A file it names opens from the arrow beside its path; where a
+  // server or an agent comes from is in its tooltip.
   import { IconButton, Pressable, Spinner, StateMark, Tag, Tip } from '$lib/components/ui';
-  import {
-    ArrowUpRight,
-    ChevronDown,
-    ChevronRight,
-    CircleCheck,
-    CircleX,
-    ShieldX,
-  } from '$lib/components/ui/icons';
+  import { ArrowUpRight, ChevronDown, ChevronRight, CircleX, ShieldX } from '$lib/components/ui/icons';
   import { ticking } from '$lib/agents/clock.svelte';
   import { agentFacts, gitChips, readFacts, shellFacts } from '$lib/chat/cards';
   import { bodyKind, bodyOf, hasBody } from '$lib/chat/bodies';
@@ -156,11 +152,13 @@
   };
   let job = $derived(call?.toolKind === 'schedule' ? sessions.jobForTool(call.key) : null);
   let read = $derived(call?.toolKind === 'read' ? readFacts(call.result?.structured) : null);
+  /** A workflow's run that did not end well says so at rest; running or done, it is a figure. */
+  let runBad = $derived(run !== null && (run.status === 'failed' || run.status === 'stopped'));
   let facts = $derived.by(() => {
     const out = stepFacts(step, t, cwd);
     if (read?.type === 'unchanged') out.push(t('work.read.unchanged'));
     if (read?.type === 'notebook') out.push(t('work.read.notebook', { count: read.cells ?? 0 }));
-    if (run && RUN[run.status]) out.push(t(RUN[run.status] as MessageKey));
+    if (run && !runBad && RUN[run.status]) out.push(t(RUN[run.status] as MessageKey));
     if (job && job.nextFireAt !== null) out.push(t('work.next', { time: formatClock(job.nextFireAt) }));
     return out;
   });
@@ -182,6 +180,22 @@
   );
 
   let opens = $derived(hasBody(step, bodyOf(step, false)) || why !== '' || denial?.hiddenCharacters === true);
+  /** It has something to say at rest, right of its figures. */
+  let says = $derived(
+    git.length > 0 ||
+      runBad ||
+      mark === 'waits' ||
+      mark === 'denied' ||
+      mark === 'stopped' ||
+      shell?.interrupted === true,
+  );
+  /**
+   * What shows under the pointer and while the keys brought the focus into the row (a touch screen
+   * shows it): its room stays at rest, so the row never moves, and a click that opens the row does
+   * not leave it standing.
+   */
+  const REVEAL =
+    'opacity-0 group-hover/step:opacity-100 keys:group-focus-within/step:opacity-100 pointer-coarse:opacity-100';
 
   // ---- What it opens ----
 
@@ -220,7 +234,7 @@
             {...props}
             inset
             class="absolute inset-y-0 right-0 left-5 rounded-sm group-hover/step:bg-hover down:veil-pressed"
-            aria-labelledby="{id}-words"
+            aria-labelledby="{id}-words {id}-facts {id}-says"
             aria-expanded={open}
             onclick={onToggle}
             data-step-toggle
@@ -271,7 +285,7 @@
     </Tip>
     <!-- Beside the file it opens, not before the facts: they stand right before the chevron. -->
     {#if linked}
-      <span class="relative -ml-1.5 shrink-0 opacity-0 group-hover/step:opacity-100 focus-within:opacity-100">
+      <span class={cn('relative -ml-1.5 shrink-0', REVEAL)}>
         <IconButton
           icon={ArrowUpRight}
           label={t('work.openFile')}
@@ -286,7 +300,11 @@
     {#if background}<span class="shrink-0 @max-[480px]/step:hidden">
         <Tag text={t('work.inBackground')} />
       </span>{/if}
-    <span class="flex shrink-0 items-center gap-2.5 text-label text-faint tabular-nums" data-step-facts>
+    <span
+      id="{id}-facts"
+      class={cn('flex shrink-0 items-center gap-2.5 text-label text-faint tabular-nums', REVEAL)}
+      data-step-facts
+    >
       {#if counts}
         <span class="flex items-center gap-1">
           {#if counts.added}<span class="text-change-add">+{counts.added}</span>{/if}
@@ -294,33 +312,36 @@
         </span>
       {/if}
       {#each facts as fact (fact)}<span>{fact}</span>{/each}
-      {#if git.length > 0}<GitChips chips={git} />{/if}
       {#if answer && mark !== 'denied'}
         <span class="text-muted" data-step-answer={answer}>
           {t(answer === 'allowOnce' ? 'work.allowedOnce' : 'work.allowedAlways')}
         </span>
       {/if}
-      {#if mark === 'waits'}
-        <span class="text-attention">{t('work.waits')}</span>
-      {:else if mark === 'denied'}
-        <span class="text-error">{t(denial ? denialLabel(denial) : 'work.denied')}</span>
-      {:else if mark === 'stopped'}
-        <span class="text-muted">{t('line.stopped')}</span>
-      {/if}
-      {#if shell?.interrupted}<span class="text-attention">{t('work.shell.interrupted')}</span>{/if}
-      {#if time}
-        <span class="flex items-center gap-1.5" data-step-time>
-          {#if agent?.phase === 'done'}<CircleCheck size={14} class="text-ok" />{/if}
-          {time}
-        </span>
-      {/if}
+      {#if time}<span data-step-time>{time}</span>{/if}
     </span>
+    {#if says}
+      <span id="{id}-says" class="flex shrink-0 items-center gap-2.5 text-label text-faint" data-step-says>
+        {#if git.length > 0}<GitChips chips={git} />{/if}
+        {#if run && runBad}<span class="text-muted">{t(RUN[run.status] as MessageKey)}</span>{/if}
+        {#if mark === 'waits'}
+          <span class="text-attention">{t('work.waits')}</span>
+        {:else if mark === 'denied'}
+          <span class="text-error">{t(denial ? denialLabel(denial) : 'work.denied')}</span>
+        {:else if mark === 'stopped'}
+          <span class="text-muted">{t('line.stopped')}</span>
+        {/if}
+        {#if shell?.interrupted}<span class="text-attention">{t('work.shell.interrupted')}</span>{/if}
+      </span>
+    {/if}
     {#if session && moves && mark === 'working'}
       <span class="relative"><MoveToBackground {session} call={moves} /></span>
     {/if}
     {#if agent}
       <Pressable
-        class="relative -mr-1 inline-flex h-[26px] shrink-0 items-center gap-1 rounded-sm px-2 text-label text-muted over:bg-hover over:text-fg"
+        class={cn(
+          'relative -mr-1 inline-flex h-[26px] shrink-0 items-center gap-1 rounded-sm px-2 text-label text-muted over:bg-hover over:text-fg',
+          REVEAL,
+        )}
         onclick={openAgent}
         data-step-agent
       >
@@ -328,9 +349,9 @@
       </Pressable>
     {/if}
     {#if opens && onToggle}
-      {#if open}<ChevronDown size={14} class="shrink-0 text-faint" />{:else}<ChevronRight
+      {#if open}<ChevronDown size={14} class={cn('shrink-0 text-faint', REVEAL)} />{:else}<ChevronRight
           size={14}
-          class="shrink-0 text-faint"
+          class={cn('shrink-0 text-faint', REVEAL)}
         />{/if}
     {/if}
   </div>

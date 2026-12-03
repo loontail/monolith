@@ -5,7 +5,8 @@
   // stand. Under a text on the line of opened work it sits closer (`compact`), 24 px high whether its
   // 26 px buttons are there or not: the pointer never makes a row taller. A long chat draws many of
   // these lines as it scrolls: the buttons are made once the pointer or the keys first come to their
-  // message (`data-message-group`), and stand from then on.
+  // message (`data-message-group`), and stand from then on. A thought's facts are `quiet`: they show
+  // with its buttons, under the pointer and while the keys are in the message, their room kept.
   import { CopyButton, CutText, IconButton } from '$lib/components/ui';
   import { GitFork } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -24,9 +25,20 @@
     always?: boolean;
     /** Under a text on the line of opened work: closer under it. */
     compact?: boolean;
+    /** Its facts show only under the pointer and while the keys are in the message. */
+    quiet?: boolean;
   }
 
-  let { meta, live = false, copy, copyLabel, onFork, always = false, compact = false }: Props = $props();
+  let {
+    meta,
+    live = false,
+    copy,
+    copyLabel,
+    onFork,
+    always = false,
+    compact = false,
+    quiet = false,
+  }: Props = $props();
   const t = i18n.t;
   let acts = $derived(!live && (copy !== undefined || onFork !== undefined));
   let armed = $state(false);
@@ -55,7 +67,16 @@
     data-message-foot
     {@attach arm}
   >
-    {#if meta}<CutText text={meta} class={cn('mr-1', live && 'text-muted')} data-message-meta />{/if}
+    {#if meta}<CutText
+        text={meta}
+        class={cn(
+          'mr-1',
+          live && 'text-muted',
+          quiet &&
+            'opacity-0 group-hover/message:opacity-100 keys:group-focus-within/message:opacity-100 pointer-coarse:opacity-100',
+        )}
+        data-message-meta
+      />{/if}
     {#if acts}
       <!-- Hidden by its opacity, not its visibility: the keys still reach the buttons and show them. -->
       <span
