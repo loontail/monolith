@@ -154,8 +154,8 @@
   {#if busy && !turns}<Spinner />{/if}
   {#if chevron}<Chevron size={14} class="shrink-0 text-faint" />{/if}
   {#if hasKids}
-    <!-- Where the line to its children starts. -->
-    <span class="absolute top-[calc(50%+11px)] bottom-0 left-5 w-0.5 bg-line-strong" aria-hidden="true"
+    <!-- Where the line to its children starts: 3 px under what its mark draws (a spinner's ring). -->
+    <span class="absolute top-[calc(50%+9px)] bottom-0 left-5 w-0.5 bg-line-strong" aria-hidden="true"
     ></span>
   {/if}
 {/snippet}

@@ -55,7 +55,8 @@ const LIST = {
   "the line to the agents it started": {
     at: `${PANEL} [data-agent-row="ref_manifests"] .corner`,
     of: `${PANEL} [data-agent-row="ref_manifests"]`,
-    w: 17,
+    // To 3 px before its mark's ring.
+    w: 25,
     x: 20,
   },
 };

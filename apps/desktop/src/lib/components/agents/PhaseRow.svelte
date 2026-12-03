@@ -136,7 +136,7 @@
       <CutText text={value} tip class="max-w-[50%] shrink-0 text-muted tabular-nums" />
     {/if}
     {#if hasKids}
-      <span class="rail top-[calc(50%+11px)] bottom-0" style:left="{20 + 33 * level}px" aria-hidden="true"
+      <span class="rail top-[calc(50%+9px)] bottom-0" style:left="{20 + 33 * level}px" aria-hidden="true"
       ></span>
     {/if}
   {/if}
