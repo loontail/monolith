@@ -108,9 +108,12 @@ async function headerWhole(page) {
 const widthOf = (page) =>
   page.locator('[data-panel="context"]').evaluate((el) => Math.round(el.getBoundingClientRect().width));
 
+/** The panel's edge: across the frame before its island, or at a floating panel's left. */
+const EDGE = '[data-island-gap] [role="separator"], [data-panel="context"] > [role="separator"]';
+
 /** The panel at its least width (340), by the keys on its edge, which then lets the focus go. */
 async function narrowest(page) {
-  await page.locator('[data-panel="context"] [role="separator"]').focus();
+  await page.locator(EDGE).focus();
   await page.keyboard.press('Home');
   await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : null));
   await pause(page, 300);
@@ -120,7 +123,7 @@ async function narrowest(page) {
 
 /** The panel 520 px wide, its edge dragged. */
 async function wide(page) {
-  const box = await page.locator('[data-panel="context"] [role="separator"]').boundingBox();
+  const box = await page.locator(EDGE).boundingBox();
   if (!box) throw new Error('the panel has no edge');
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
   await page.mouse.move(x, y);

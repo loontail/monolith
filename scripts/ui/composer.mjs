@@ -1270,8 +1270,9 @@ export const scenes = {
     await resize(1100, 700);
     await page.locator("[data-files-panel]").waitFor();
     await pause(page, 600);
+    // The panel's edge: the frame between the sheet and its island.
     const edge = await page
-      .locator('[data-panel] [role="separator"]')
+      .locator('[data-island-gap] [role="separator"]')
       .boundingBox();
     await page.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2);
     await page.mouse.down();

@@ -201,9 +201,10 @@ export const scenes = {
     await shot('file-status-narrow-panel');
     const edge = await page.locator('[data-measure="panel"]').boundingBox();
     if (!edge) throw new Error('no panel');
-    await page.mouse.move(edge.x + 1, edge.y + 300);
+    // The panel's edge: the frame before its island.
+    await page.mouse.move(edge.x - 4, edge.y + 300);
     await page.mouse.down();
-    await page.mouse.move(edge.x - 100, edge.y + 300, { steps: 6 });
+    await page.mouse.move(edge.x - 4 - 100, edge.y + 300, { steps: 6 });
     await page.mouse.up();
     await pause(page, 300);
     same('the items of a narrow text', await items(page), ['position', 'indent', 'language', 'server', 'wrap', 'spaces']);
@@ -398,9 +399,10 @@ export const scenes = {
     // A wider panel leaves less.
     const edge = await page.locator('[data-measure="panel"]').boundingBox();
     if (!edge) throw new Error('no panel');
-    await page.mouse.move(edge.x + 1, edge.y + 300);
+    // The panel's edge: the frame before its island.
+    await page.mouse.move(edge.x - 4, edge.y + 300);
     await page.mouse.down();
-    await page.mouse.move(edge.x - 240, edge.y + 300, { steps: 6 });
+    await page.mouse.move(edge.x - 4 - 240, edge.y + 300, { steps: 6 });
     await page.mouse.up();
     await pause(page, 300);
     same('the folders beside one chip', await folders(), ['crates', 'runtime', 'src']);

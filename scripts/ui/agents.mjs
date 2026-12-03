@@ -373,6 +373,8 @@ export const scenes = {
   "agents-started": mock("ref,open:working", async (page) => {
     await pause(page, 700);
     await openWork(page);
+    // Open shows, and takes its room, with the pointer on its step.
+    await page.locator("[data-step-row]", { has: page.locator("[data-step-agent]") }).last().hover();
     await page.locator("[data-step-agent]").last().click();
     await page.locator(`${PANEL} [data-agent-view]`).first().waitFor();
     await pause(page, 200);

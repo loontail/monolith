@@ -358,8 +358,10 @@ export const scenes = {
     const meta = (await thought.locator('[data-message-meta]').textContent())?.trim() ?? '';
     if (!/^\d+s · ≈[\d,.]+k? tokens$/u.test(meta)) throw new Error(`the thought says "${meta}"`);
   }),
-  // The pointer never makes a row taller: over each row of the opened work and each message (the
-  // buttons under them are made on the way), every row in view keeps its height.
+  // The pointer makes no row taller but the one under it, and that one only by what shows there (a
+  // thought's line of its time and Copy): over each row of the opened work and each message (the
+  // buttons under them are made on the way), every other row in view keeps its height, and away
+  // from them all have theirs again.
   'chat-hover-still': checked('chat-hover-still', 'ref,worklog,open:done', async (page) => {
     await pause(page, 900);
     await scrollChat(page, 1);
@@ -379,14 +381,26 @@ export const scenes = {
       await page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height / 2, 12));
       await pause(page, 120);
       hovered++;
+      // What shows under the pointer takes its room then (a thought's time and Copy, a line of 24
+      // px under it): only the row under the pointer may grow, by no more than that line.
+      const own = await over.nth(i).evaluate((el) => el.closest('[data-key]')?.getAttribute('data-key') ?? null);
       for (const [key, height] of await heights()) {
         const was = before.get(key);
-        if (was !== undefined && Math.abs(was - height) > 0.5)
+        if (was === undefined) continue;
+        const grew = height - was;
+        if (key === own ? grew < -0.5 || grew > 24.5 : Math.abs(grew) > 0.5)
           throw new Error(`the pointer over row ${i} made ${key} ${height} px high, ${was} before`);
       }
     }
     if (hovered < 5) throw new Error(`only ${hovered} rows were in view`);
     await page.mouse.move(0, 0);
+    await pause(page, 200);
+    // Away from them, every row has its height of before.
+    for (const [key, height] of await heights()) {
+      const was = before.get(key);
+      if (was !== undefined && Math.abs(was - height) > 0.5)
+        throw new Error(`away from the rows ${key} is ${height} px high, ${was} before`);
+    }
   }),
   // While the turn runs its work is folded: its line says what runs with the turn's clock and
   // tokens, and Run in background. Opened, "Working" with the clock and tokens, the work growing on
@@ -493,6 +507,8 @@ export const scenes = {
   'chat-agents-line': mock('ref,open:working', async (page) => {
     await pause(page, 700);
     await openLive(page);
+    // Open shows, and takes its room, with the pointer on its step.
+    await page.locator('[data-step-row]', { has: page.locator('[data-step-agent]') }).last().hover();
     await page.locator('[data-step-agent]').last().click();
     await pause(page, 600);
     if ((await page.locator('[data-panel="agents"]').count()) === 0)
