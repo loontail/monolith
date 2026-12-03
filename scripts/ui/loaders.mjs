@@ -18,7 +18,7 @@ const FILES = 'ref,open:done,tabs:git=atlas+chat,panel:files,find-slow';
 const loaders = (page) =>
   page.evaluate(() =>
     [...document.querySelectorAll('[data-state-view="loading"]')]
-      // A view that comes under the one that shows (Handover) is not seen until it has something.
+      // A view that comes behind the one that shows (Handover) is not seen until it has something.
       .filter((el) => !el.closest('[inert], [data-handover-view="coming"]') && el.getClientRects().length > 0)
       .map((el) => {
         const own = [...el.attributes].find(
@@ -199,10 +199,11 @@ export const scenes = {
     await page.getByRole('tab', { name: 'Preview' }).click();
     await pause(page, 400);
     same('loaders while Preview reads', await loaders(page), []);
-    same('the tab while Preview reads', await kept(page, '[data-handover-view="going"]', '.cm-content'), {
-      part: 1,
-      line: true,
-    });
+    same(
+      'the tab while Preview reads',
+      await kept(page, '[data-file-bodies]', '[data-handover-view="going"] .cm-content'),
+      { part: 1, line: true },
+    );
     await shot('loaders-file-mode-reading');
     await page.locator('[data-file-bodies][data-handover="ready"]').waitFor({ timeout: 10_000 });
     same(
@@ -232,7 +233,11 @@ export const scenes = {
       same('loaders while the entry is read', await loaders(page), []);
       same(
         'the entry while the next is read',
-        await kept(page, '[data-handover-view="going"]', '[data-archive-entry-view="markdown"]'),
+        await kept(
+          page,
+          '[data-archive-pane]',
+          '[data-handover-view="going"] [data-archive-entry-view="markdown"]',
+        ),
         { part: 1, line: true },
       );
       await shot('loaders-archive-entry-reading');
@@ -259,7 +264,7 @@ export const scenes = {
     await page.keyboard.press('Enter');
     await pause(page, 300);
     same('loaders while the first results come', await loaders(page), []);
-    const tree = await kept(page, '[data-handover-view="going"]', '[data-file-row]');
+    const tree = await kept(page, '[data-files-view]', '[data-handover-view="going"] [data-file-row]');
     same('the tree while the first results come', tree.part > 0 && tree.line, true);
     await shot('loaders-find-first');
     await found.first().waitFor({ timeout: 10_000 });
