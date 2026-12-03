@@ -3,9 +3,10 @@
   // open section. It opens where it was left, or at what a link asked for: a row is scrolled to, has
   // the focus and is lit for a moment; what else is asked for is the page's. Values apply at once,
   // so closing it never asks. X, Esc and a click outside close it, after whatever lies over it.
+  // Another section leaves the page that shows until the other's page is loaded.
   import type { Component } from 'svelte';
   import { tick, untrack } from 'svelte';
-  import { ErrorState, LoadingState, Window } from '$lib/components/ui';
+  import { ErrorState, Held, Steady, Window } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { keymap, settingsAccount, ui } from '$lib/stores';
   import type { SettingsSection } from '$lib/settings/sections';
@@ -24,6 +25,14 @@
   let unloaded = $state.raw<Readonly<Partial<Record<SettingsSection, string>>>>({});
   let host = $state<HTMLElement>();
   let Page = $derived(pages[entry.id]);
+  /** The page that shows: the one asked for once it is loaded, or why it could not be. */
+  const shown = new Held(() => {
+    const id = entry.id;
+    const failed = unloaded[id];
+    if (failed !== undefined) return { id, Page: null, failed };
+    const Page = pages[id];
+    return Page ? { id, Page, failed: null } : null;
+  });
 
   const reason = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -101,20 +110,22 @@
     data-settings-section={entry.id}
     class="flex min-h-0 flex-1 flex-col focus-inset [&_[data-lit]]:bg-selected"
   >
-    {#key entry.id}
-      <svelte:boundary>
-        {#if unloaded[entry.id] !== undefined}
-          {@render broken(unloaded[entry.id] ?? '', () => void load(entry.id))}
-        {:else if Page}
-          <Page />
-        {:else}
-          <LoadingState scale="page" />
-        {/if}
-        {#snippet failed(error, reset)}
-          {@render broken(reason(error), reset)}
-        {/snippet}
-      </svelte:boundary>
-    {/key}
+    <Steady of={shown} scale="page">
+      {#snippet children({ id, Page, failed: unread })}
+        {#key id}
+          <svelte:boundary>
+            {#if unread !== null}
+              {@render broken(unread, () => void load(id))}
+            {:else if Page}
+              <Page />
+            {/if}
+            {#snippet failed(error, reset)}
+              {@render broken(reason(error), reset)}
+            {/snippet}
+          </svelte:boundary>
+        {/key}
+      {/snippet}
+    </Steady>
   </div>
   <!-- The notices while the window is open, at the foot of its page: they cover none of it. -->
   <Notices place="window" />

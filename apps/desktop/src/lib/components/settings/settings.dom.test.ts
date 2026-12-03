@@ -219,6 +219,28 @@ describe('the window', () => {
     expect($('#settings-page').textContent).toContain('Shown');
   });
 
+  it('leaves the page that shows until the next one is loaded, then shows it at once', async () => {
+    await page('general');
+    const before = $('[data-settings-page]');
+    const title = $('#settings-page h3').textContent;
+    const loaded = await entryOf('keyboard').view();
+    let give: (page: typeof loaded) => void = () => {};
+    vi.spyOn(entryOf('keyboard'), 'view').mockReturnValue(new Promise((done) => (give = done)));
+    await click($('[data-section="keyboard"]'));
+    await new Promise((done) => setTimeout(done, 200));
+    await settle();
+    expect([$('[data-settings-page]'), all('#settings-page [data-state-view="loading"]').length]).toEqual([
+      before,
+      0,
+    ]);
+    expect($('#settings-page > [data-steady]').dataset.steady).toBe('pending');
+    give(loaded);
+    await settle();
+    expect($('#settings-page h3').textContent).not.toBe(title);
+    expect(all('[data-settings-page]')).toHaveLength(1);
+    expect($('#settings-page > [data-steady]').dataset.steady).toBe('ready');
+  });
+
   it('a page that cannot be loaded says why and is loaded again', async () => {
     const view = vi.spyOn(entryOf('browser'), 'view').mockRejectedValueOnce(new Error('the file is gone'));
     ui.openSettings('browser');
