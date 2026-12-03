@@ -476,6 +476,9 @@
        sheet and the tab on screen. */
     --sheet-ring: var(--line);
     --depth-sheet: 0 0 0 1px var(--sheet-ring);
+    /* A spinner's track (and an avatar's ring of work) on the line's tone, not the strong line's:
+       that one comes up close to the ink of the head, which has no hue to stand apart by. */
+    --spinner-track: var(--line);
   }
 
   [data-theme='light'] {
@@ -489,5 +492,6 @@
     --syn-comment: #463f3a;
     --sheet-ring: var(--line);
     --depth-sheet: 0 0 0 1px var(--sheet-ring), 0 1px 3px rgb(41 32 21 / 6%);
+    --spinner-track: var(--line);
   }
 }

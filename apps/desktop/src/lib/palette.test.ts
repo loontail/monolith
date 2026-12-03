@@ -692,6 +692,25 @@ describe('contrast', () => {
       );
     }
   });
+
+  it('a spinner’s head still stands out of its track with more contrast asked for', () => {
+    const more = css.slice(css.indexOf('@media (prefers-contrast: more)'));
+    const inner = more.slice(more.indexOf('{') + 1);
+    for (const theme of DRAWN_THEMES) {
+      const strong = { ...SHEETS[theme], ...block(SELECTOR[theme], inner) };
+      // The head is ink with no hue, so only lightness parts it from the track it turns on.
+      const named = /^var\(--([a-z0-9-]+)\)$/u.exec(strong['spinner-track'] ?? 'var(--line-strong)')?.[1];
+      const track = rgb(strong[named ?? ''] as string);
+      expect(
+        contrast(rgb(TOKENS[theme].spinner), track),
+        `head on its track (${theme}, more)`,
+      ).toBeGreaterThanOrEqual(3);
+      // And the track, a line, is clearer on the ground than it is without more contrast.
+      expect(contrast(track, rgb(TOKENS[theme].ground)), theme).toBeGreaterThan(
+        contrast(rgb(TOKENS[theme]['line-strong']), rgb(TOKENS[theme].ground)),
+      );
+    }
+  });
 });
 
 describe('the terminal', () => {
