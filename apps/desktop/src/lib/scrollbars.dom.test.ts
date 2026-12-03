@@ -168,6 +168,30 @@ describe('a bar', () => {
     expect(bar?.hasAttribute('data-wide')).toBe(false);
   });
 
+  it('keeps its track out of a round corner that clips its box: none of it stands over the frame', () => {
+    // The sheet, rounded 12, clips a pane: its top right corner is the pane's, its bottom right
+    // corner 20 px under the pane's foot.
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<div id="sheet" style="overflow: hidden; border-radius: 12px"><div id="pane" style="overflow-y: auto"><p id="text">A</p></div></div>',
+    );
+    el('sheet').getBoundingClientRect = () => new DOMRect(600, 200, 300, 120);
+    lay('pane', { x: 700, y: 200, w: 200, h: 100, high: 200 });
+    wheel(el('text'));
+    el('pane').scrollTop = 0;
+    el('pane').scrollTop = 1;
+    frame();
+    const [bar] = shown();
+    // At the top the curve ends 12 px down: the track starts there, 10 past the inset. At the foot
+    // the corner is 20 px further down, out of the bar's reach.
+    const lead = 12 - INSET_PX;
+    const track = 100 - 2 * INSET_PX - lead;
+    expect(thumb(bar as HTMLElement).style.height).toBe(`${track / 2}px`);
+    expect(thumb(bar as HTMLElement).style.transform).toMatch(
+      new RegExp(`^translateY\\(${INSET_PX + lead}(?:\\.\\d+)?px\\)$`),
+    );
+  });
+
   it('follows the scroll while it shows, also by code, and goes a second after the user’s last', () => {
     wheel(el('row'));
     el('list').scrollTop = 10;
