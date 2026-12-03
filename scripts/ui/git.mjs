@@ -1869,7 +1869,7 @@ export const scenes = {
   // An agent's merge: "Merge branch 'x': what it brought". What it brought is the title, the name is
   // in the line under it, faint: no branch has the name now, its tooltip says so. Its many files reach down
   // to the foot of the column and scroll there where the window has no room for all of them; on a
-  // lower window they keep seven rows and the column scrolls (shot `git-details-merge-agent-low`).
+  // low window they keep seven rows and the column scrolls (shot `git-details-merge-agent-low`).
   'git-details-merge-agent': tab('git-merge-agent', async (page, tools) => {
     await ready(page);
     await page.locator('[data-git-row]', { hasText: 'Usage ring popover, tokens by model' }).click();
@@ -1904,8 +1904,8 @@ export const scenes = {
     same('its rows scroll', await scrolls(list), true);
     same('the column does not', await scrolls(pane), false);
     await tools.shot('git-details-merge-agent-mid');
-    // 1280 × 640: seven rows at least, and the column scrolls.
-    await tools.resize(1280, 640);
+    // 1280 × 580: seven rows at least, and the column scrolls.
+    await tools.resize(1280, 580);
     await pause(page, 300);
     same('seven rows', Math.round((await list.boundingBox()).height), 7 * 38);
     same('the column scrolls', await scrolls(pane), true);
