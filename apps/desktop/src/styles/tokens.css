@@ -87,9 +87,9 @@
   --info-fill: #3d9fd6;
   --info-soft: #142d3b;
 
-  /* What changed in a file: the letters M and R (ochre, apart from the amber that asks), A, D and
-     the counts of lines added and removed. */
-  --change-mod: #cf9e45;
+  /* What changed in a file: the letters M and R (an olive ochre, apart from the amber that asks,
+     the letters' and the dots' alike), A, D and the counts of lines added and removed. */
+  --change-mod: #bdb35a;
   --change-add: #62c78a;
   --change-del: #ee8473;
   /* A diff's rows, and the words that changed in them (the text on those is --fg). */

@@ -297,6 +297,11 @@ describe('contrast', () => {
     for (const theme of DRAWN_THEMES) {
       const t = TOKENS[theme];
       expect(distance(t['change-mod'], t['attention-text']), theme).toBeGreaterThanOrEqual(6);
+      // The Files tree's folder dots in it stand beside the side bar's dots of a chat that needs you.
+      expect(
+        distance(t['change-mod'], t['attention-fill']),
+        `beside a needs-you dot (${theme})`,
+      ).toBeGreaterThanOrEqual(6);
     }
   });
 

@@ -158,7 +158,7 @@ export const TOKENS: Readonly<Record<Theme, Tokens>> = {
     'info-text': '#6ab8e2',
     'info-fill': '#3d9fd6',
     'info-soft': '#142d3b',
-    'change-mod': '#cf9e45',
+    'change-mod': '#bdb35a',
     'change-add': '#62c78a',
     'change-del': '#ee8473',
     'diff-add': '#12301e',
