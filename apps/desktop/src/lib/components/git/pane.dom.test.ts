@@ -452,6 +452,8 @@ describe('the commit (2.1)', () => {
     await pane('panel');
     expect([commitText(), commitOff(), commitWhy()]).toEqual(['Commit', true, 'Write a message to commit']);
     expect($('[data-git-commit]').getAttribute('data-tip')).toBe('Write a message to commit');
+    // The reason alone: no keys while it cannot run.
+    expect($('[data-git-commit]').hasAttribute('data-tip-keys')).toBe(false);
     // Its icon is the one it has when it can run.
     expect($('[data-git-commit] svg').outerHTML).toContain('git-commit-horizontal');
     expect(more().disabled).toBe(false);

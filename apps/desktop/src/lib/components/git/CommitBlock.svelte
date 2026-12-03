@@ -163,8 +163,8 @@
   <p class="text-label text-attention" role="status">{t('git.commit.pushed')}</p>
 {/if}
 <!-- It always says what it does, its icon as when it can run; while it cannot, the reason is its
-     tooltip (`why`: it keeps the focus, and says it to a screen reader too) and it shows as a button
-     that is off. -->
+     tooltip, alone, without the keys (`why`: it keeps the focus, and says it to a screen reader too)
+     and it shows as a button that is off. -->
 <SplitButton
   icon={finishes
     ? GitMerge
@@ -178,11 +178,10 @@
   {...waits}
   {busy}
   {done}
-  tip={{
-    text: repo.pushes ? then : into,
-    note: repo.skipHooks ? t('git.commit.skipHooksTip') : undefined,
-  }}
-  keys={['Ctrl', 'Enter']}
+  tip={waits.why === undefined
+    ? { text: repo.pushes ? then : into, note: repo.skipHooks ? t('git.commit.skipHooksTip') : undefined }
+    : undefined}
+  keys={waits.why === undefined ? ['Ctrl', 'Enter'] : undefined}
   more={marks.length > 0 ? t('git.commit.optionsOn', { on: marks.join(', ') }) : t('git.commit.options')}
   marked={marks.length > 0}
   aria-keyshortcuts="Control+Enter"
