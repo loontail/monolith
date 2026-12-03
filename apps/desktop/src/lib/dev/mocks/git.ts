@@ -863,6 +863,8 @@ class MockGit {
   #asking = new Map<number, (answer: string | null) => void>();
   #prompt = 0;
   #outputs = new Map<number, string>();
+  /** `git-graph-cut` cut its page off. */
+  #cut = false;
 
   constructor(world: MockWorld) {
     this.#world = world;
@@ -983,8 +985,8 @@ class MockGit {
           ]
         : [];
     }
-    if (on('git-big')) {
-      main.content.commits = big(this.#now, 20_000);
+    if (on('git-big') || on('git-graph-cut')) {
+      main.content.commits = big(this.#now, on('git-graph-cut') ? 23_000 : 20_000);
       main.content.head = main.content.commits[0]?.id ?? null;
       main.content.locals = [
         { name: 'main', oid: main.content.head ?? '', upstream: 'origin/main', worktree: null },
@@ -2078,6 +2080,10 @@ class MockGit {
         const wanted = this.#reach(c, tips);
         const all = c.commits.filter((x) => wanted.has(x.id));
         const page = all.slice(skip, skip + limit);
+        // The core cuts the first page after the top off once its first rows are sent: the
+        // webview has the rest of what was sent after the answer.
+        const cut = skip > 0 && this.#world.flags.has('git-graph-cut') && !this.#cut;
+        if (cut) this.#cut = true;
         const authors: { name: string; email: string }[] = [];
         for (let i = 0; i < page.length;) {
           const size = i === 0 ? 300 : 2000;
@@ -2087,10 +2093,13 @@ class MockGit {
             if (author < 0) author = authors.push(x.author) - 1;
             return { id: x.id, parents: x.parents, author, at: x.at, subject: x.subject };
           });
-          channel.onmessage({ authors: authors.slice(known), rows, ordered: true });
+          const chunk = { authors: authors.slice(known), rows, ordered: true };
+          if (cut && i > 0) setTimeout(() => channel.onmessage(chunk), 300);
+          else channel.onmessage(chunk);
           i += size;
           if (i < page.length) await wait(0);
         }
+        if (cut) return refused('cancelled', 'the graph is not needed any more');
         return ok({ total: page.length, more: skip + limit < all.length, ordered: true });
       },
       gitFilter: async (id, tips, filter, days, channel) => {
@@ -2384,6 +2393,8 @@ export const git: MockArea = {
     'git-blame-slow':
       'Blame’s answer takes 3 s and comes a commit at a time, as git’s on a file of a long history',
     'git-big': '20 000 commits',
+    'git-graph-cut':
+      '23 000 commits; the core cuts the second page off after its first rows, the rest of them come after its answer',
     'git-history': 'the atlas has 32 months of history before its last two days, some days without commits',
     'git-lanes': 'an octopus merge of fourteen branches: more lanes than their column has room for',
     'git-many': '3 000 changed files',
