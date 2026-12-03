@@ -356,17 +356,27 @@ describe('the card "New worktree"', () => {
     await there('[data-settings-group="worktree"] [data-setting-row="run"]');
   });
 
-  it('takes no room for a project outside a repository, not even while it reads', async () => {
+  it('takes no room for a project outside a repository; the page before stays while it reads', async () => {
     worktreeSetup.known.delete('web-admin');
     let answer: (value: Awaited<ReturnType<Api['projectWorktreeGet']>>) => void = () => {};
     core.projectWorktreeGet.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
     ui.openSettings('projects', { project: 'web-admin' });
-    await until(() => ($('[data-detail-head]').textContent ?? '').includes('web-admin'), 'web-admin shows');
-    await there('[data-settings-group="git-profile"] [data-setting-row="git-profile"]');
-    expect(core.projectWorktreeGet).toHaveBeenLastCalledWith('web-admin');
-    expect(all('[data-settings-group="worktree"]')).toHaveLength(0);
-    answer({ status: 'ok', data: { repository: false, patterns: [], version: null, run: null } });
+    await until(() => core.projectWorktreeGet.mock.lastCall?.[0] === 'web-admin', 'web-admin is read');
     await settle();
+    // atlas's page as it was, out of reach, until web-admin's cards can all show at once.
+    const held = $('[data-master-page]');
+    expect([held.getAttribute('data-master-page'), held.getAttribute('data-steady')]).toEqual([
+      'atlas',
+      'pending',
+    ]);
+    expect(held.hasAttribute('inert')).toBe(true);
+    expect($('[data-detail-head]').textContent).toContain('atlas');
+    expect(all('[data-settings-group="worktree"] [data-setting-row="run"]')).toHaveLength(1);
+    expect(all('[data-settings-section] [data-state-view="loading"]')).toHaveLength(0);
+    answer({ status: 'ok', data: { repository: false, patterns: [], version: null, run: null } });
+    await until(() => ($('[data-detail-head]').textContent ?? '').includes('web-admin'), 'web-admin shows');
+    expect($('[data-master-page]').getAttribute('data-steady')).toBe('ready');
+    await there('[data-settings-group="git-profile"] [data-setting-row="git-profile"]');
     expect(all('[data-settings-group="worktree"]')).toHaveLength(0);
     ui.openSettings('projects', { project: 'atlas' });
     await there('[data-settings-group="worktree"] [data-setting-row="run"]');

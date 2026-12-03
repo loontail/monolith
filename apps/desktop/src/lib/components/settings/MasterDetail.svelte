@@ -20,8 +20,11 @@
   // A page that is a list and the thing chosen in it (AI accounts, Git
   // profiles, Projects). The list is a vertical list of tabs: Up, Down, Home and End choose at once,
   // Enter and Right go into the page, F2 renames. Where the window is too narrow for both, the list is
-  // one row over the page that opens it, as a menu of its rows.
-  import { LoadingState, MasterRow, Popover } from '$lib/components/ui';
+  // one row over the page that opens it, as a menu of its rows. With `ready`, another thing chosen
+  // leaves the page that shows, out of reach and a line along its top past a moment, until the
+  // chosen one's page has what it shows (`read` asks for it); the first page shows at once.
+  import { untrack } from 'svelte';
+  import { Held, LoadingState, MasterRow, Popover, Steady } from '$lib/components/ui';
   import { ChevronDown } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import PaneEdge, { paneWidth } from '../shell/PaneEdge.svelte';
@@ -42,6 +45,8 @@
     loading = false,
     failed = null,
     onretry,
+    ready,
+    read,
   }: {
     /** What the list is called. */
     label: string;
@@ -62,6 +67,10 @@
     /** Why the list could not be read. */
     failed?: string | null;
     onretry?: () => void;
+    /** The thing's page has what it shows: until then the page before stays. Absent: at once. */
+    ready?: (of: T) => boolean;
+    /** Asks for what the page of a thing chosen while another shows waits for. */
+    read?: (of: T) => void;
   } = $props();
 
   const t = i18n.t;
@@ -76,6 +85,29 @@
   let list = $state<HTMLElement>();
   let page = $state<HTMLElement>();
   let chosen = $derived(items.find((i) => i.id === selected) ?? items[0]);
+  /** The last thing whose page was ready, by its id. */
+  const lastReady = new Held(() => {
+    const now = chosen;
+    return now && (!ready || ready(now)) ? { id: now.id } : null;
+  });
+  /** Whose page shows: the chosen thing's once it is ready, else the one before, if it is still listed. */
+  let shown = $derived.by(() => {
+    const before = lastReady.value?.id;
+    if (before === undefined || before === chosen?.id) return chosen;
+    return items.find((i) => i.id === before) ?? chosen;
+  });
+  /** The page of another thing than the chosen one shows while the chosen one's is read. */
+  let switching = $derived(shown !== undefined && chosen !== undefined && shown.id !== chosen.id);
+  /** The chosen thing, while its page is waited for. */
+  let waiting = $derived(switching ? chosen?.id : undefined);
+  $effect(() => {
+    const asked = waiting;
+    if (asked === undefined) return;
+    untrack(() => {
+      const thing = items.find((i) => i.id === asked);
+      if (thing) read?.(thing);
+    });
+  });
 
   function pick(to: string): void {
     open = false;
@@ -214,8 +246,23 @@
     <SettingsPage>
       {#if failed !== null}
         <RowState {label} {failed} {onretry} />
-      {:else if chosen}
-        {#key chosen.id}{@render detail(chosen)}{/key}
+      {:else if shown && ready}
+        <!-- The page that shows stays, out of reach, while the chosen one's is read. -->
+        <Steady
+          of={{ value: shown, pending: switching }}
+          scale="row"
+          inert={switching || undefined}
+          data-master-page={shown.id}
+        >
+          {#snippet children(thing)}
+            <!-- The groups of the page, as far apart as the page's own. -->
+            <div class="grid grid-cols-[minmax(0,1fr)] gap-[22px]">
+              {#key thing.id}{@render detail(thing)}{/key}
+            </div>
+          {/snippet}
+        </Steady>
+      {:else if shown}
+        {#key shown.id}{@render detail(shown)}{/key}
       {:else if loading}
         <!-- One spinner while the list is read: in the list where it stands beside the page. -->
         {#if narrow}<LoadingState scale="panel" />{/if}

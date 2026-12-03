@@ -344,6 +344,11 @@ describe('the index of Search', () => {
     const head = () => $('[data-settings-section] [data-detail-head] h3').textContent;
     const item = (section: SettingsSection, id: string) =>
       there(`[data-settings-section="${section}"] [data-item="${id}"]`);
+    /** Another project's page comes once it is read; the one before stays until then. */
+    const shows = async (name: string) => {
+      for (let i = 0; i < 200 && head() !== name; i++) await settle();
+      expect(head()).toBe(name);
+    };
     try {
       // Claude Personal is no organization's account: Claude Work is.
       ui.openSettings('aiAccounts');
@@ -360,12 +365,12 @@ describe('the index of Search', () => {
       // the one shown when it is, else of the first, each after it was read.
       ui.openSettings('projects');
       await click(await item('projects', 'billing-api'));
-      expect(head()).toBe('billing-api');
+      await shows('billing-api');
       ui.openSettings('projects', { row: 'copy-files' });
       await there('[data-setting-row="copy-files"]');
       expect(head()).toBe('billing-api');
       await click(await item('projects', 'loontail-launcher'));
-      expect(head()).toBe('loontail-launcher');
+      await shows('loontail-launcher');
       ui.openSettings('projects', { row: 'run' });
       await there('[data-setting-row="run"]');
       expect(head()).toBe('atlas');
@@ -373,7 +378,7 @@ describe('the index of Search', () => {
       await click(await item('projects', 'web-admin'));
       ui.openSettings('projects', { row: 'trust' });
       await there('[data-setting-row="trust"]');
-      expect(head()).toBe('web-admin');
+      await shows('web-admin');
     } finally {
       live.mockRestore();
     }
