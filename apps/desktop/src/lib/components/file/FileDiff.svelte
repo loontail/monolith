@@ -8,6 +8,7 @@
   import { untrack } from 'svelte';
   import { LoadingState } from '$lib/components/ui';
   import { git } from '$lib/git';
+  import type { DiffWhat } from '$lib/git/api';
   import { LocatedFile } from '$lib/git/located.svelte';
   import { tabDiff } from '$lib/git/open';
   import { gitUi } from '$lib/git/ui.svelte';
@@ -16,6 +17,7 @@
   import DiffView from '../git/DiffView.svelte';
   import type { FileBodyProps } from './FileTab.svelte';
   import GitState, { type GitFileState } from './GitState.svelte';
+  import { keepsLine } from './pane';
 
   let { tab, doc, visible }: FileBodyProps = $props();
 
@@ -63,6 +65,11 @@
   const NARROW = 480;
   let width = $state(0);
   let wide = $derived(width >= NARROW);
+  /** What was read: only text stands in two sides. */
+  let what = $state<DiffWhat | null>(null);
+  let layout = $derived<'split' | 'unified'>(wide && gitUi.split ? 'split' : 'unified');
+  /** The two sides beside each other: their split meets the line of the file's head. */
+  let sides = $derived(layout === 'split' && what === 'text');
 </script>
 
 {#if found && (conflicted || asked.kind === 'conflict')}
@@ -78,11 +85,16 @@
     />
   {/await}
 {:else if found}
-  <div class="flex min-h-0 min-w-0 flex-1 flex-col" bind:clientWidth={width}>
+  <div
+    class="flex min-h-0 min-w-0 flex-1 flex-col"
+    bind:clientWidth={width}
+    {@attach sides ? keepsLine : null}
+  >
     <DiffView
       repoId={found.repo.id}
       source={tabDiff(found.path, asked)}
-      layout={wide && gitUi.split ? 'split' : 'unified'}
+      {layout}
+      bind:what
       tools="bar"
       {visible}
       target={tab.target ?? null}

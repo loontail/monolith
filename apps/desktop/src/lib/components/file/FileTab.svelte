@@ -66,6 +66,7 @@
   import { loadBlameCode } from './blameCode';
   import FileHeader from './FileHeader.svelte';
   import FileStrip from './FileStrip.svelte';
+  import { scrollsUnder } from './pane';
 
   let { tab, visible }: TabViewProps = $props();
   const t = i18n.t;
@@ -235,8 +236,11 @@
 <svelte:window {onkeydown} />
 
 {#if doc}
+  <!-- A pane (./pane.ts): its head's line closes what scrolls under it, and meets the split of a
+       view that stands in columns. -->
   <div
     class="flex h-full min-h-0 flex-col surface-ground"
+    data-pane
     data-file-tab
     data-file-mode={mode}
     data-untitled={doc.untitled ?? undefined}
@@ -261,6 +265,7 @@
       role={modes.length > 1 ? 'tabpanel' : undefined}
       aria-label={modes.length > 1 ? labels[mode] : undefined}
       data-file-body
+      {@attach scrollsUnder}
     >
       <!-- Another mode: the body that shows stays until the next one has read what it shows. -->
       <Handover key="{kind}:{attempt}" value={{ kind, mode }} data-file-bodies>

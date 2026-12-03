@@ -70,6 +70,7 @@
     type ArchiveRow,
   } from '$lib/workspace/previewData';
   import { nameProblem } from '$lib/workspace/tree';
+  import { keepsLine } from '../file/pane';
   import ArchiveCard from '../files/ArchiveCard.svelte';
   import ArchiveQuestion from '../files/ArchiveQuestion.svelte';
   import ArchiveTreeMenu, {
@@ -981,6 +982,7 @@
       <div
         class="flex shrink-0 flex-col surface-side border-r border-line"
         data-archive-side
+        {@attach keepsLine}
         style:width="{paneWidth('previewSide', most)}px"
       >
         {#if listing}
