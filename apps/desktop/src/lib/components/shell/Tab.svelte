@@ -141,6 +141,7 @@
 
 <Tip text={editing ? '' : (tabTip(tab) ?? '')} note={head ? said : undefined} names={head}>
   {#snippet children({ props })}
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex (a tab; renamed, no tab and no tab stop either) -->
     <div
       {...props}
       bind:this={el}
