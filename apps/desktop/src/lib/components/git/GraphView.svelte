@@ -597,8 +597,11 @@
     box?.focus({ preventScroll: true });
   }
 
+  /** Enter: the commit column's first control under its head (its sync tools are the head's). */
   function focusColumn() {
-    const column = box?.closest('[data-git-tab]')?.querySelector<HTMLElement>('[data-git-column]');
+    const column = box
+      ?.closest('[data-git-tab]')
+      ?.querySelector<HTMLElement>('[data-git-column] [data-git-scroll]');
     column?.querySelector<HTMLElement>('button:not(:disabled), textarea, [tabindex="0"]')?.focus();
   }
 

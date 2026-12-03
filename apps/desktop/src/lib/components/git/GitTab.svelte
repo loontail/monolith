@@ -125,7 +125,7 @@
     event.target instanceof Element &&
     event.target.closest('input, textarea, [contenteditable="true"]') !== null;
 
-  /** The three columns, for F6. */
+  /** The three columns, for F6: each one's content, not the tools of its head. */
   function columns(): HTMLElement[] {
     const of = (selector: string) => root?.querySelector<HTMLElement>(selector) ?? null;
     const first = (el: HTMLElement | null) =>
@@ -134,7 +134,7 @@
     return [
       refs && refs.offsetParent !== null ? refs.querySelector<HTMLElement>('[role="listbox"]') : null,
       of('[data-git-rows]') ?? first(of('[data-git-file]')),
-      first(of('[data-git-column]')),
+      first(of('[data-git-column] [data-git-scroll]')),
     ].filter((el): el is HTMLElement => el !== null);
   }
 
