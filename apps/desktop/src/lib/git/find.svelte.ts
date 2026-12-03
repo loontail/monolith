@@ -4,9 +4,12 @@
 // strip over the graph shows: once it was opened, and while anything filters, so what filters is
 // always in sight; it goes with all of that at once. Under Only matches, the runs of hidden commits
 // that were shown again. Only Only matches is kept, for every checkout (`GitStorage`); a time stays
-// for the run as it was chosen, a rolling one moving with today.
+// for the run as it was chosen, a rolling one moving with today. What the graph shows lit stays as
+// it was while the commits of other conditions are read: the rows never go off the band, or out of
+// Only matches, to come back a moment later.
 
 import { untrack } from 'svelte';
+import { Held } from '$lib/components/ui/hold.svelte';
 import {
   gitApi,
   gitChannel,
@@ -76,6 +79,8 @@ export class FindState {
   #asked = '';
   /** The conditions of the last answer that kept some commits; null: nothing filtered. */
   #answered: string | null = null;
+  /** The conditions `matched` is the answer of, as a key; null: of none. */
+  #matchedFor = $state<string | null>(null);
   #read = 0;
   #timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -139,11 +144,17 @@ export class FindState {
     return this.active || this.#focus !== null;
   }
 
-  /** The commits that are lit; null: no filter of Find (Solo aside). */
-  readonly lit: ReadonlySet<string> | null = $derived.by(() => {
-    if (!filters(this.#conditions)) return null;
-    return this.matched ?? EMPTY;
+  /** What is lit, once the conditions' commits are read; until then what was lit before. */
+  readonly #lit = new Held<{ lit: ReadonlySet<string> | null }>(() => {
+    if (!filters(this.#conditions)) return { lit: null };
+    if (this.#matchedFor !== JSON.stringify(this.#conditions)) return null;
+    return { lit: this.matched ?? EMPTY };
   });
+
+  /** The commits that are lit; null: no filter of Find (Solo aside). */
+  get lit(): ReadonlySet<string> | null {
+    return this.#lit.value?.lit ?? null;
+  }
 
   /** Each lit commit's place among them, from 1, newest first. */
   readonly #places: ReadonlyMap<string, number> = $derived.by(() => {
@@ -233,6 +244,7 @@ export class FindState {
         this.#read++;
         this.#asked = '';
         this.matched = null;
+        this.#matchedFor = null;
         this.order = [];
         this.busy = false;
         return;
@@ -273,6 +285,7 @@ export class FindState {
     const take = (data: FilterEnd) => {
       // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never changed
       this.matched = wanted ? new Set(ids) : null;
+      this.#matchedFor = search;
       this.order = wanted ? [...ids] : [];
       this.count = data.matched;
       this.total = data.total;

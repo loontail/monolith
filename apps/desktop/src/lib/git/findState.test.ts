@@ -24,6 +24,43 @@ afterEach(() => {
 });
 
 describe('Find of a checkout', () => {
+  it('keeps what is lit while the commits of other conditions are read', async () => {
+    const answers: (() => void)[] = [];
+    const gitFilter = vi.fn<GitApi['gitFilter']>(
+      (_repo, _tips, filter, _days, ch) =>
+        new Promise((done) =>
+          answers.push(() => {
+            ch.onmessage({ ids: filter.text === 'a' ? ['k1'] : ['k2', 'k3'] });
+            done(ok({ matched: filter.text === 'a' ? 1 : 2, total: 9, more: false, authors: [], days: [] }));
+          }),
+        ),
+    );
+    const { find } = findWith({ gitFilter });
+    const answer = async () => {
+      for (const give of answers.splice(0)) give();
+      await vi.waitFor(() => expect(find.busy).toBe(false));
+    };
+    // Nothing lit while the first answer is on its way: no row goes off the band, or out of Only matches.
+    find.set({ text: 'a' });
+    find.follow(['t1']);
+    expect([find.busy, find.lit]).toEqual([true, null]);
+    await answer();
+    expect([...(find.lit ?? [])]).toEqual(['k1']);
+    // Other conditions: what was lit stays until their answer.
+    find.set({ text: 'b' });
+    vi.useFakeTimers();
+    find.follow(['t1']);
+    await vi.advanceTimersByTimeAsync(WAIT_MS + 10);
+    vi.useRealTimers();
+    expect([find.busy, [...(find.lit ?? [])]]).toEqual([true, ['k1']]);
+    await answer();
+    expect([...(find.lit ?? [])]).toEqual(['k2', 'k3']);
+    // None at all: nothing is lit at once.
+    find.clear();
+    find.follow(['t1']);
+    expect(find.lit).toBeNull();
+  });
+
   it('reads nothing while nothing filters and the strip is closed', () => {
     const gitFilter = vi.fn();
     const { find } = findWith({ gitFilter });

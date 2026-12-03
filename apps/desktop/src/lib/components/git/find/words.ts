@@ -119,7 +119,7 @@ export function summaryOf(c: Conditions, focus: Focus | null): string {
  * matches"; "Reading…"; empty when Find filters nothing.
  */
 export function countWords(find: FindState, selected: string | null): string {
-  if (find.lit === null) return '';
+  if (!find.active) return '';
   if (find.matched === null) return t('git.find.reading');
   const n = find.count;
   if (n === 0) return t('git.find.none');
