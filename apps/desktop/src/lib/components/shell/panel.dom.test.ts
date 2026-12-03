@@ -18,8 +18,8 @@ import TitleBar from './TitleBar.svelte';
 /** It takes no props and uses no runes: its type is a legacy component's. */
 const Bar = TitleBar as unknown as Component<Record<string, never>, Record<string, unknown>, ''>;
 
-const inTab = () => all('#tab [data-panel-button]').map((el) => el.dataset.panelButton);
-const inPanel = () => all('[data-panel] [data-panel-button]').map((el) => el.dataset.panelButton);
+const inFrame = () => all('#frame [data-panel-button]').map((el) => el.dataset.panelButton);
+const elsewhere = () => all('#tab [data-panel-button], [data-panel] [data-panel-button]');
 const button = (id: string) => $(`[data-panel-button="${id}"]`);
 const pressed = () => all('[data-panel-button][aria-pressed="true"]').map((el) => el.dataset.panelButton);
 const panel = () => document.querySelector<HTMLElement>('[data-panel]')?.dataset.panel ?? null;
@@ -42,29 +42,49 @@ afterEach(async () => {
 });
 
 describe('the buttons', () => {
-  it('stand in the tab’s header, and in the panel’s while one is open', async () => {
+  it('stand in the frame row, in the one place whether a panel is open or not', async () => {
     show(Frame, {});
-    expect([inTab(), panel()]).toEqual([ALL, null]);
+    expect([inFrame(), panel()]).toEqual([ALL, null]);
     expect(button('files').getAttribute('aria-label')).toBe('Files');
+    const at = button('files');
     await click(button('files'));
-    expect([inTab(), inPanel(), panel(), pressed()]).toEqual([[], ALL, 'files', ['files']]);
-    expect(document.activeElement).toBe(button('files'));
+    expect([inFrame(), panel(), pressed()]).toEqual([ALL, 'files', ['files']]);
+    // The same button, not one drawn again elsewhere: the focus stays on it.
+    expect([button('files'), document.activeElement]).toEqual([at, at]);
     await click(button('changes'));
     expect([panel(), pressed()]).toEqual(['changes', ['changes']]);
     await click(button('changes'));
-    expect([inTab(), panel()]).toEqual([ALL, null]);
+    expect([inFrame(), panel()]).toEqual([ALL, null]);
     expect(document.activeElement).toBe(button('changes'));
+    // Neither the tab's head nor the panel's has them.
+    await click(button('agents'));
+    expect(elsewhere()).toEqual([]);
   });
 
-  it('are not there in a header without panels, nor beside a page', async () => {
-    show(Frame, { panels: false });
-    expect(inTab()).toEqual([]);
+  it('are not there beside a tab without panels, nor beside a page', async () => {
+    layout.openGit('p1');
+    show(Frame, {});
+    await settle();
+    expect([layout.active.kind, inFrame(), all('#frame [role="group"]')]).toEqual(['git', [], []]);
     await cleanup();
     layout.contentWidth = 1200;
     layout.setSplit(true);
     layout.open({ id: 'browser:x', kind: 'browser', title: '', projectId: null });
     show(Frame, {});
-    expect([layout.beside, inTab()]).toEqual([true, []]);
+    expect([layout.beside, inFrame()]).toEqual([true, []]);
+  });
+
+  it('leave the panel’s head its name, its page and its own action, at its end', async () => {
+    layout.openPanel('agents');
+    show(Frame, {});
+    await settle();
+    const head = $('[data-panel] [data-pane-head]');
+    expect(head.dataset.measure).toBe('panel-header');
+    expect(head.querySelector('[data-panel-title]')?.textContent?.trim()).toBe('Agents');
+    expect(head.querySelector('[data-panel-actions]')?.classList).toContain('ml-auto');
+    // The panel is a pane of the sheet, on its tone: what scrolls in it closes under its head.
+    expect($('[data-panel]').hasAttribute('data-pane')).toBe(true);
+    expect($('[data-panel]').classList).toContain('surface-ground');
   });
 
   it('carry the marks of their panels, in their names too', async () => {
@@ -117,7 +137,7 @@ describe('the panel', () => {
     layout.openPanel('files');
     show(Frame, {});
     await settle();
-    expect([panel(), inPanel()]).toEqual(['files', ['changes', 'files']]);
+    expect([panel(), inFrame()]).toEqual(['files', ['changes', 'files']]);
     // A chat's panel waits for a chat: what shows stays.
     layout.openPanel('agents');
     await settle();
@@ -128,7 +148,7 @@ describe('the panel', () => {
     button('changes').focus();
     runAction('rightSide');
     await settle();
-    expect([panel(), inTab(), document.activeElement]).toEqual([
+    expect([panel(), inFrame(), document.activeElement]).toEqual([
       null,
       ['changes', 'files'],
       button('changes'),
@@ -137,7 +157,9 @@ describe('the panel', () => {
     await settle();
     expect([panel(), document.activeElement]).toEqual(['changes', button('changes')]);
     // Esc in it goes back to its button.
-    button('files').focus();
+    const inside = document.createElement('input');
+    $('[data-panel]').append(inside);
+    inside.focus();
     await press('Escape');
     expect(document.activeElement).toBe(button('changes'));
   });
@@ -159,7 +181,9 @@ describe('the panel', () => {
     show(Frame, { floating: true });
     await settle();
     expect($('[data-panel]').dataset.panelFloating).toBe('true');
-    button('agents').focus();
+    const inside = document.createElement('input');
+    $('[data-panel]').append(inside);
+    inside.focus();
     await press('Escape');
     expect(panel()).toBeNull();
     expect(document.activeElement).toBe(button('agents'));

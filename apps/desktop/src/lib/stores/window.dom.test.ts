@@ -3,9 +3,10 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import SideBar from '$lib/components/shell/SideBar.svelte';
+import WindowControls from '$lib/components/shell/WindowControls.svelte';
 import { $, cleanup, settle, show } from '$lib/components/ui/dom';
 import { useOs } from '$lib/platform';
-import { browser, layout, win } from '$lib/stores';
+import { browser, win } from '$lib/stores';
 import { WindowStore } from './window.svelte';
 
 const blur = () => window.dispatchEvent(new Event('blur'));
@@ -51,13 +52,11 @@ describe('the focus of the window', () => {
     focus();
   });
 
-  it('keeps the brand as it is while a page has the keyboard', async () => {
+  it('keeps the caption buttons as they are while a page has the keyboard', async () => {
     stop = win.init();
-    // The brand stands over the side bar's column.
-    layout.setSideBar(true);
-    show(SideBar, {});
+    show(WindowControls, {});
     await settle();
-    const dim = () => $('[data-brand]').classList.contains('opacity-50');
+    const dim = () => $('[data-measure="window-control"]').classList.contains('text-muted');
     blur();
     await settle();
     expect(dim()).toBe(true);

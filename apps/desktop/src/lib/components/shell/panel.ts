@@ -38,13 +38,9 @@ export function draftChat(projectId: ProjectId): PanelChat {
   return { session: { id: NEW_TAB, projectId, worktreeId } };
 }
 
-/**
- * Focuses the button of a panel where it is now: the buttons stand in the panel's own header while
- * one is open, else in the tab's.
- */
+/** Focuses the button of a panel, in the frame row's layout group (TitleBar). */
 export async function focusPanelButton(id: PanelId): Promise<void> {
   await tick();
   const all = document.querySelectorAll<HTMLElement>(`[data-panel-button="${id}"]`);
-  // A chat behind another tab keeps its header.
   [...all].find((button) => !button.closest('[inert]'))?.focus({ preventScroll: true });
 }

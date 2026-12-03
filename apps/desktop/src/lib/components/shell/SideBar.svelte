@@ -137,7 +137,7 @@
     <div
       class={[
         'flex h-11 w-full shrink-0 items-center gap-1 pr-2',
-        win.buttonsAtLeft ? TRAFFIC_LIGHTS_ROOM : 'pl-2',
+        win.buttonsAtLeft ? TRAFFIC_LIGHTS_ROOM : 'pl-[11px]',
       ]}
       data-tauri-drag-region="deep"
       data-measure="title-left"

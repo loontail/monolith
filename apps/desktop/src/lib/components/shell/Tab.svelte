@@ -186,7 +186,7 @@
       <span
         class="flex min-w-0 items-center gap-2"
         data-tab-name
-        data-chat-title={tab.kind === 'chat' || undefined}
+        {...tab.kind === 'chat' ? { 'data-chat-title': '' } : {}}
       >
         {#if editing && chat}
           <ChatTitleField
