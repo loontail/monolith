@@ -7,7 +7,7 @@ import { mock, pause, ref, typeInComposer } from './lib.mjs';
 /** The panel's frame. */
 const PANEL_FRAME = {
   panel: { w: 392, h: 856 },
-  'panel-header': { h: 46 },
+  'panel-header': { h: 44 },
 };
 /** The page menu's button in the panel's header. */
 const PAGE_MENU = {
