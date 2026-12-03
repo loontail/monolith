@@ -268,12 +268,14 @@ describe('the lists of a pane (2.1)', () => {
   it('says No changes without files, and the commit stays off', async () => {
     await pane('panel', { files: [] });
     expect($('[data-git-pane="panel"]').textContent).toContain('No changes');
-    expect(($('[data-git-commit]') as HTMLButtonElement).disabled).toBe(true);
-    expect(commitText()).toBe('Nothing to commit');
+    expect([commitText(), commitOff(), commitWhy()]).toEqual(['Commit', true, 'Nothing to commit']);
   });
 });
 
 const commitText = () => $('[data-git-commit]').textContent?.trim();
+/** The commit button cannot run: it keeps the focus and says why in its tooltip and description. */
+const commitOff = () => $('[data-git-commit]').getAttribute('aria-disabled') === 'true';
+const commitWhy = () => $('[data-git-commit]').getAttribute('aria-description');
 const more = () => $('[data-split-more]') as HTMLButtonElement;
 /** A row of the commit button's menu, by its words. */
 const menuRow = (words: string) => {
@@ -370,8 +372,14 @@ describe('what is in progress and its conflicts', () => {
 
   it('finishes it with the commit button once no conflict is left: its commit, or Continue', async () => {
     await pane('tab', merging);
-    expect(commitText()).toBe('Resolve the conflicts first');
-    expect(($('[data-git-commit]') as HTMLButtonElement).disabled).toBe(true);
+    // It says what it will do; what it waits for is its tooltip.
+    expect([commitText(), commitOff(), commitWhy()]).toEqual([
+      'Commit and merge',
+      true,
+      'Resolve the conflicts first',
+    ]);
+    await click('[data-git-commit]');
+    expect(ops).toEqual([]);
     await cleanup();
     const resolved = { ...merging, files: [change('src/a.rs', { group: 'staged' })], marked: [] };
     const repo = await pane('tab', resolved);
@@ -436,19 +444,21 @@ describe('the commit (2.1)', () => {
     expect(more().getAttribute('aria-label')).toBe('Commit options, on: Amend last commit');
     await click(menuRow('Amend last commit'));
     expect(repo.draft).toBe('');
-    expect(commitText()).toBe('Write a message to commit');
+    expect([commitText(), commitWhy()]).toEqual(['Commit', 'Write a message to commit']);
     expect(ops).toEqual([]);
   });
 
-  it('says on the button what is missing, and its chevron stays on', async () => {
+  it('says what it does, what is missing in its tooltip, and its chevron stays on', async () => {
     await pane('panel');
-    expect(commitText()).toBe('Write a message to commit');
-    expect(($('[data-git-commit]') as HTMLButtonElement).disabled).toBe(true);
+    expect([commitText(), commitOff(), commitWhy()]).toEqual(['Commit', true, 'Write a message to commit']);
+    expect($('[data-git-commit]').getAttribute('data-tip')).toBe('Write a message to commit');
+    // Its icon is the one it has when it can run.
+    expect($('[data-git-commit] svg').outerHTML).toContain('git-commit-horizontal');
     expect(more().disabled).toBe(false);
     await cleanup();
     (await pane('panel', { files: FILES.filter((f) => f.group !== 'staged') })).draft = 'Update the README';
     await settle();
-    expect(commitText()).toBe('Stage changes to commit');
+    expect([commitText(), commitWhy()]).toEqual(['Commit', 'Stage changes to commit']);
   });
 
   it('only chooses in its menu what the button does: nothing runs, and the button says it', async () => {
@@ -458,7 +468,7 @@ describe('the commit (2.1)', () => {
     await click(menuRow('Commit and push'));
     expect(ops).toEqual([]);
     expect(repo.pushes).toBe(true);
-    expect(commitText()).toBe('Write a message to commit');
+    expect([commitText(), commitWhy()]).toEqual(['Commit and push', 'Write a message to commit']);
     repo.draft = 'Update the README';
     await settle();
     expect(commitText()).toBe('Commit and push');
@@ -526,7 +536,7 @@ describe('the commit (2.1)', () => {
     expect(menuRow('Commit and push').getAttribute('aria-description')).toBe('Not on a branch');
     repo.pushes = true;
     await settle();
-    expect(commitText()).toBe('Not on a branch');
+    expect([commitText(), commitWhy()]).toEqual(['Commit and push', 'Not on a branch']);
     await repo.send();
     expect(ops).toEqual([]);
   });

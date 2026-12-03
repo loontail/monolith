@@ -18,10 +18,11 @@
   import { refusalText } from '$lib/git-profiles/model';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { gitUi } from '$lib/git/ui.svelte';
-  import { doneText, finishText, runText } from '$lib/git/words';
+  import { doneText, runText } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
   import IdentityPicker from '../git-profiles/IdentityPicker.svelte';
   import { keepsClear } from '../shell/notices';
+  import { commitState } from './commitState';
 
   let { repo }: { repo: RepoState } = $props();
   const t = i18n.t;
@@ -31,33 +32,17 @@
   /** The card: the profile menu's right edge stands on its own. */
   let card = $derived(foot?.closest<HTMLElement>('[data-card]') ?? null);
   let given = $derived(repo.given);
-  /** Git has no identity here: nobody to commit as until a profile is picked. */
-  let nobody = $derived(gitProfiles.identityOf(repo)?.source === 'none');
   let pickFailed = $derived(gitProfiles.pickFailed.get(repo.id) ?? null);
   /** A detached HEAD has no branch to push: Commit and push is off. */
   let detached = $derived(repo.head?.kind === 'detached');
   /**
-   * What is in progress that the button finishes: a merge by its commit ("Commit and merge"), a
-   * rebase, a pick, a revert or patches by Continue.
+   * What is in progress that the button finishes, whether it goes on with it instead of committing,
+   * and why it cannot run (its tooltip: the button always says what it does).
    */
-  let finishes = $derived(repo.detail?.op ? (finishText(repo.detail.op) ?? null) : null);
-  /** The button goes on with what is in progress instead of committing. */
-  let proceeds = $derived(finishes !== null && repo.detail?.op?.kind !== 'merge');
-  /** Why the button cannot commit, said on it in its label's place. */
-  let off = $derived.by((): string | undefined => {
-    const { detail, groups } = repo;
-    const op = detail?.op;
-    if (groups.conflicts.length > 0) return t(finishes ? 'git.commit.resolveFirst' : 'git.commit.conflicts');
-    if (proceeds) return undefined;
-    if (op && given !== null) return t('git.commit.nothing');
-    if (nobody) return t('gitProfiles.picker.choose');
-    if (repo.pushes && detached) return t('git.why.noBranch');
-    if (!detail) return t('git.commit.nothing');
-    if (groups.staged.length === 0 && !repo.amend && op?.kind !== 'merge')
-      return groups.changes.length > 0 ? t('git.commit.stage') : t('git.commit.nothing');
-    if (repo.draft.trim() === '') return t('git.commit.write');
-    return repo.canCommit ? undefined : t('git.commit.nothing');
-  });
+  let facts = $derived(commitState(repo));
+  let finishes = $derived(facts.finishes);
+  let proceeds = $derived(facts.proceeds);
+  let off = $derived(facts.off);
 
   let remotes = $derived((repo.detail?.remotes.length ?? 0) > 0);
   let pushTo = $derived(repo.detail?.push?.name ?? null);
@@ -91,6 +76,12 @@
     ...(repo.skipHooks ? [t('git.commit.skipHooks')] : []),
     ...(repo.amend ? [t('git.commit.amendLast')] : []),
   ]);
+
+  /**
+   * Why it waits, passed on to the button's `why` (`Pressable`): `SplitButton` names only its `off`
+   * look, which says the reason in the label's place.
+   */
+  let waits = $derived<{ why?: string }>(busy || done || off === undefined ? {} : { why: off });
 
   function commit() {
     if (off !== undefined) return;
@@ -171,6 +162,9 @@
 {#if repo.amend && repo.detail?.pushedHead}
   <p class="text-label text-attention" role="status">{t('git.commit.pushed')}</p>
 {/if}
+<!-- It always says what it does, its icon as when it can run; while it cannot, the reason is its
+     tooltip (`why`: it keeps the focus, and says it to a screen reader too) and it shows as a button
+     that is off. -->
 <SplitButton
   icon={finishes
     ? GitMerge
@@ -181,8 +175,7 @@
         : GitCommitHorizontal}
   {label}
   note={repo.skipHooks && !busy && !done ? t('git.commit.noHooks') : undefined}
-  off={busy || done ? undefined : off}
-  offIcon={!busy && !done && off === t('git.commit.write') ? PenLine : undefined}
+  {...waits}
   {busy}
   {done}
   tip={{
