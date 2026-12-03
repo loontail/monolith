@@ -71,7 +71,7 @@
     display: none;
     color: var(--link);
     text-decoration: underline;
-    text-underline-offset: 3px;
+    text-underline-offset: 2px;
   }
   .run:hover {
     --row-veil: var(--hover);
