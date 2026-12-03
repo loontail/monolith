@@ -1922,7 +1922,8 @@ export const scenes = {
     await pause(page, 200);
     same('Filter under the pointer', Math.round((await room.boundingBox())?.width ?? 0) > 0, true);
     await tools.shot('git-details-merge-author');
-    await page.mouse.move(700, 790);
+    // Off every island, onto the frame at the window's left edge: no edge or row lit under it.
+    await page.mouse.move(0, 450);
     await pause(page, 300);
   }),
   // An agent's merge: "Merge branch 'x': what it brought". What it brought is the title, the name is
