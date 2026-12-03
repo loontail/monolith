@@ -648,6 +648,13 @@ describe('contrast', () => {
       expect(contrast(rgb(strong.edge as string), rgb(TOKENS[theme].card))).toBeGreaterThan(edge);
       const focused = contrast(rgb(TOKENS[theme]['edge-focus']), rgb(TOKENS[theme].card));
       expect(contrast(rgb(strong['edge-focus'] as string), rgb(TOKENS[theme].card))).toBeGreaterThan(focused);
+      // The sheets' edge rises with the lines: an outline of the line's tone round each sheet, in the
+      // sheet's own depth, clearer from the frame than the frame's tone alone.
+      expect(strong['sheet-ring'], theme).toBe('var(--line)');
+      expect(strong['depth-sheet'], theme).toMatch(/^0 0 0 1px var\(--sheet-ring\)/u);
+      expect(contrast(rgb(strong.line as string), rgb(TOKENS[theme].frame))).toBeGreaterThan(
+        contrast(rgb(TOKENS[theme].ground), rgb(TOKENS[theme].frame)) + 0.8,
+      );
     }
   });
 });

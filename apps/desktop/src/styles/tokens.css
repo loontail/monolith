@@ -458,6 +458,10 @@
     --fg-muted: #ddd8d0;
     --fg-faint: #c7c2ba;
     --syn-comment: #c7c2ba;
+    /* The sheets' edge rises with every other line: a closed outline of the line's tone round each
+       sheet and the tab on screen. */
+    --sheet-ring: var(--line);
+    --depth-sheet: 0 0 0 1px var(--sheet-ring);
   }
 
   [data-theme='light'] {
@@ -469,5 +473,7 @@
     --fg-muted: #3b342f;
     --fg-faint: #463f3a;
     --syn-comment: #463f3a;
+    --sheet-ring: var(--line);
+    --depth-sheet: 0 0 0 1px var(--sheet-ring), 0 1px 3px rgb(41 32 21 / 6%);
   }
 }
