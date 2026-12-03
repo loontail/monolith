@@ -189,7 +189,7 @@
           <PickList.Item
             value="file"
             icon={File}
-            iconSize={18}
+            iconSize={16}
             label={t('shell.plus.file')}
             more
             onselect={() => go('file')}
@@ -197,7 +197,7 @@
           <PickList.Item
             value="git"
             icon={Git}
-            iconSize={18}
+            iconSize={16}
             label={t('shell.key.git')}
             sub={none ? t('shell.plus.noRepository') : undefined}
             more={gitProject === null ? app.projects.length !== 1 : repos.length > 1}
@@ -206,7 +206,7 @@
           <PickList.Item
             value="browser"
             icon={Globe}
-            iconSize={18}
+            iconSize={16}
             label={t('shell.key.browser')}
             onselect={newPage}
           />
@@ -233,7 +233,7 @@
               label={git.nameOf(gitProject, view)}
               hint={label(view)}
               icon={Git}
-              iconSize={18}
+              iconSize={16}
               sub={wrong === null ? undefined : problem}
               onselect={() => openRepo(view)}
             >
