@@ -83,6 +83,14 @@ describe('the sync action that is due', () => {
     expect(dueOf(null, null)).toBeNull();
   });
 
+  it('is nothing while a merge or a rebase is in progress: finishing it is', () => {
+    const merging: InProgress = { kind: 'merge', from: 'task/x', squash: false };
+    expect(due({ push: push(2), op: merging })).toBeNull();
+    expect(due({ brief: repoBrief({ behind: 3 }), push: push(0), op: merging })).toBeNull();
+    const local = repoDetail({ op: merging });
+    expect(dueOf(local, toolsOf({ name: 'atlas', detail: local, refs: null, pull: null }))).toBeNull();
+  });
+
   it('is nothing for a tool that cannot run: Publish before the first commit', () => {
     const unborn = repoDetail({
       brief: repoBrief({ head: { kind: 'unborn', branch: 'main', oid: null, label: 'main' } }),

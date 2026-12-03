@@ -390,7 +390,10 @@ export const scenes = {
   'git-detached': tab('git-detached'),
   'git-behind': tab('git-behind'),
   'git-submodules': tab('git-submodules'),
-  'git-conflict': tab('git-conflict'),
+  // While the merge waits, finishing it is what is due: the sync tools are icons, none filled.
+  'git-conflict': tab('git-conflict', async (page) => {
+    same('a sync tool in words', await page.locator('[data-git-column-head] [data-git-due]').count(), 0);
+  }),
   'git-conflict-panel': panel('git-conflict'),
   'git-rebase': tab('git-rebase'),
   'git-rebase-panel': panel('git-rebase'),

@@ -133,9 +133,11 @@ export interface Due {
 /**
  * What is due: Pull while behind, also while ahead as well (git refuses the push first); else Push
  * while there is something to push; without a remote, Publish. Nothing due: null, every tool an icon.
+ * While a merge, a rebase, a pick, a revert or patches are in progress nothing is: what is due then is
+ * to finish it, and the commit block says how.
  */
 export function dueOf(d: RepoDetail | null, tools: Readonly<Record<Tool, ToolState>> | null): Due | null {
-  if (!d || !tools) return null;
+  if (!d || !tools || d.op !== null) return null;
   if (d.remotes.length === 0) return tools.publish.why === undefined ? { tool: 'publish', n: 0 } : null;
   if (tools.pull.hot) return { tool: 'pull', n: d.brief.behind };
   if (tools.push.hot) return { tool: 'push', n: d.push && !d.push.new ? d.push.ahead : 0 };
