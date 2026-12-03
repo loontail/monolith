@@ -1,15 +1,15 @@
 <script lang="ts">
   // The side bar, one column of the window's full height on the frame, beside the sheet with no line
   // between them and no ground of its own (the window's shows through, and with it in Fog the
-  // sheet's ring along the sheet's left edge): a band with the button that folds it and the switcher
-  // of the project whose chats it lists (how many chats of the other projects need the user stands
-  // on it), in the corner where the app's own mark was; New chat, Search and Inbox (which opens the
-  // Inbox's page in the centre); the project's chats, with the notices at their foot; Settings at
-  // the foot. The chosen row is a piece of the sheet (the frame's selected tone: the window is
-  // `surface-frame`). Folded, it is gone: its button stands at the head of the title bar, and New
-  // chat, Search, Inbox and Settings are the keys'. Picking a project brings its tabs as they were
-  // left, with the chat it showed last (else its New chat); a chat of another project coming in view
-  // brings its list. The arrows go down the column.
+  // sheet's ring along the sheet's left edge): a band with the button that folds it (where the app's
+  // own mark was, the brand is gone); under it the switcher of the project whose chats it lists (how
+  // many chats of the other projects need the user stands on it); New chat, Search and Inbox (which
+  // opens the Inbox's page in the centre); the project's chats, with the notices at their foot;
+  // Settings at the foot. The chosen row is a piece of the sheet (the frame's selected tone: the
+  // window is `surface-frame`). Folded, it is gone: its button stands at the head of the title bar,
+  // and New chat, Search, Inbox and Settings are the keys'. Picking a project brings its tabs as
+  // they were left, with the chat it showed last (else its New chat); a chat of another project
+  // coming in view brings its list. The arrows go down the column.
   import { untrack } from 'svelte';
   import { ErrorState, IconButton, LoadingState, NavRow } from '$lib/components/ui';
   import { Inbox, Plus, Search, SideBar as SideBarIcon, Sliders, SquarePen } from '$lib/components/ui/icons';
@@ -123,8 +123,7 @@
 
 <!--
   The band's button comes first, so a window whose system buttons stand at the left only gives the
-  band more room there; the project's switcher takes the rest of the band. Folded, the title bar
-  shows the same button at its head.
+  band more room there. Folded, the title bar shows the same button at its head.
 -->
 {#if layout.sideBar}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions (the keys of its rows) -->
@@ -138,7 +137,7 @@
   >
     <div
       class={[
-        'flex h-11 w-full shrink-0 items-center gap-1 pr-2',
+        'flex h-11 w-full shrink-0 items-center',
         win.buttonsAtLeft ? TRAFFIC_LIGHTS_ROOM : 'pl-[11px]',
       ]}
       data-tauri-drag-region="deep"
@@ -155,23 +154,15 @@
         data-side-toggle
         data-side-row="toggle"
       />
-      {#if !app.loaded}
-        <div class="flex h-[30px] items-center px-1.5"><LoadingState scale="row" /></div>
-      {:else if shown}
-        <ProjectSwitch
-          project={shown}
-          id="side-project"
-          others={othersOf(shown.id)}
-          onpick={pick}
-          class="flex-1"
-        />
-      {/if}
     </div>
 
-    {#if app.loaded && !noCore() && app.lists === null}
-      <!-- What the core did not say is not "none". A core that never answered: the centre says so,
-           with the one Try again. -->
-      <div class="shrink-0 px-4.5 pb-1" data-side-failed>
+    {#if !app.loaded}
+      <div class="flex h-10 shrink-0 items-center px-4.5"><LoadingState scale="row" /></div>
+    {:else if noCore()}
+      <!-- The core never answered: the centre says so, with the one Try again. -->
+    {:else if app.lists === null}
+      <!-- What the core did not say is not "none". -->
+      <div class="shrink-0 px-4.5 py-1" data-side-failed>
         <ErrorState
           scale="row"
           class="flex-wrap"
@@ -179,9 +170,21 @@
           actions={[{ label: t('ui.tryAgain'), busy: app.loading, onclick: () => void readAgain() }]}
         />
       </div>
+    {:else if app.projects.length === 0}
+      <!-- No project: Add project leads the rows under it, where New chat stands with one. -->
+    {:else if shown}
+      <!-- Its own row right under the band, level with the islands' top edge. -->
+      <ProjectSwitch
+        project={shown}
+        id="side-project"
+        others={othersOf(shown.id)}
+        onpick={pick}
+        class="mx-2"
+      />
     {/if}
 
-    <!-- 8 px under the band; with no project, Add project leads them where New chat stands. -->
+    <!-- 8 px under the switcher (with no project, under the band: Add project leads them where New chat
+         stands). -->
     <div class="mt-2 flex shrink-0 flex-col gap-0.5 px-2">
       {#if app.loaded && !noCore() && app.lists !== null && app.projects.length === 0}
         <NavRow

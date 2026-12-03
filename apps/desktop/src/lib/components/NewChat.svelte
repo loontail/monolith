@@ -1,5 +1,5 @@
 <script lang="ts">
-  // New chat: a chat before its first message. Its tab says "New chat", the frame's switcher the
+  // New chat: a chat before its first message. Its tab says "New chat", the side bar's switcher the
   // project, and its head, a chat's (chat/header/ChatHead), the account its chat starts under, where
   // the chat shows its own after Send. The page is one group in its optical centre over
   // the field of signs (home/GlyphField): the heading, what is missing before a chat can start and a
@@ -80,7 +80,7 @@
   let noRepository = $derived(projectId ? git.project(projectId).folder?.state === 'none' : false);
 
   // The branch of the project's folder, for the plate of where it starts, where the folder is one
-  // repository, as the frame's switcher says it: a folder of several is no one branch, and the chat
+  // repository, as the side bar's switcher says it: a folder of several is no one branch, and the chat
   // starts in the folder. Its repository is watched while New chat shows (reads only). What the reads
   // change is no reason to read again.
   let usable = $derived(project !== null && !project.missing);

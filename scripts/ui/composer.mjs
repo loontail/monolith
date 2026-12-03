@@ -29,7 +29,7 @@ const SEND = { send: { w: 32, h: 32, radius: 17 } };
  * New chat (24.2 A): one card as wide as a chat's composer in the page's optical centre, 146 high
  * while empty: the task, and at its foot the row of plates and Send (a hidden chat's composer is on
  * the page too). Its head is a chat's, with the account alone; where it starts is the first plate
- * ("Starts in: main"), the project the frame's switcher's.
+ * ("Starts in: main"), the project the side bar's switcher's.
  */
 const IN_NEW = "[data-new-chat]";
 const NEW = {
@@ -637,7 +637,7 @@ export const scenes = {
     await pickChip(page, "Model", /^Fable/);
     await pause(page, 500);
   }),
-  // The project is not picked here (the frame's switcher switches it): where in it the chat starts
+  // The project is not picked here (the side bar's switcher switches it): where in it the chat starts
   // is the first plate at the card's foot, "Starts in: main", and its list over it: its folder and
   // New worktree, no projects. The page's head is a chat's: the account alone, no project.
   "new-start-menu": checked("new-start-menu", NEW_CHAT, async (page) => {

@@ -1,7 +1,7 @@
 // The frame row on Windows and on macOS (the tests answer as Windows unless they say `useOs`): the
-// side band with its toggle and the project's switcher and no brand, the title bar with the tabs,
-// the free room that drags the window, the layout group in one place for every tab, and the window's
-// own controls only where the system draws none.
+// side band with its toggle alone and no brand (the project's switcher has its own row under it),
+// the title bar with the tabs, the free room that drags the window, the layout group in one place
+// for every tab, and the window's own controls only where the system draws none.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -39,15 +39,21 @@ afterEach(async () => {
 });
 
 describe('the frame row', () => {
-  it('on Windows: the switcher in the corner, no brand, the layout group, then the caption buttons', async () => {
+  it('on Windows: the toggle alone in the corner, the switcher under it, then the caption buttons', async () => {
     show(SideBar, {});
     show(Bar, {});
     await settle();
     const band = $('[data-measure="title-left"]');
     expect(band.className).toContain('pl-[11px]');
-    expect(band.querySelector('[data-side-toggle]')).not.toBeNull();
-    expect(band.querySelector('[data-side-row="project"]')?.textContent).toContain('atlas');
+    expect([...band.children].map((el) => (el as HTMLElement).dataset.sideRow)).toEqual(['toggle']);
     expect(document.querySelector('[data-brand]')).toBeNull();
+    // The switcher's own row, right under the band and over New chat.
+    const switcher = $('[data-side-bar] [data-side-row="project"]');
+    expect(switcher.textContent).toContain('atlas');
+    expect(band.compareDocumentPosition(switcher) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      switcher.compareDocumentPosition($('[data-side-row="new"]')) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     // On the frame, with no line beside the islands and no ground of their own: the window's shows
     // through, and in Fog each island's ring with it along its edges.
     const ground = /\b(?:surface-[a-z]+|bg-[a-z-]+)\b/u;
@@ -85,6 +91,9 @@ describe('the frame row', () => {
     await settle();
     expect($('[data-measure="title-left"]').className).toContain('pl-[96px]');
     expect(document.querySelector('[data-brand]')).toBeNull();
+    // The traffic lights leave the switcher its whole row under the band.
+    expect(document.querySelector('[data-measure="title-left"] [data-side-row="project"]')).toBeNull();
+    expect($('[data-side-bar] [data-side-row="project"]').textContent).toContain('atlas');
     expect(controls()).toHaveLength(0);
     expect(group().className).toContain('pr-[11px]');
     expect(group().querySelectorAll('[data-panel-button]').length).toBe(4);

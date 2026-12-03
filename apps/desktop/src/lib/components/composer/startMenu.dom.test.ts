@@ -1,6 +1,6 @@
 // New chat's plate of where in its project the chat starts ("Starts in: main", words only, as the
 // card's other plates): the project's folder on its branch, its worktrees, New worktree last; no
-// projects and no field to find one (the frame's switcher switches them). A
+// projects and no field to find one (the side bar's switcher switches them). A
 // worktree says where its folder is; New worktree is disabled with the reason where the folder has no
 // repository; the worktrees' read shows its loading and its failure with Try again.
 

@@ -1,4 +1,4 @@
-// New chat: its head a chat's, its account alone (the tab and the frame's switcher say the rest);
+// New chat: its head a chat's, its account alone (the tab and the side bar's switcher say the rest);
 // the card under the heading is the task, its empty field says what `@` and `/` do, and its foot starts
 // with where in the project the chat starts, then the model and the mode; a project whose folder is
 // missing says so, "Locate" moves the project to the folder the user picks, and a move that was
@@ -146,7 +146,7 @@ describe('New chat’s page and card', () => {
     layout.floating = true;
     show(NewChat, {});
     await settle();
-    // The tab says "New chat", the frame's switcher the project; the head is the one its chat has,
+    // The tab says "New chat", the side bar's switcher the project; the head is the one its chat has,
     // here with no account to show yet, and no menu: there is no chat.
     const head = $('[data-new-chat] > [data-chat-head]');
     expect(head.dataset.chatHead).toBe('new');
@@ -194,7 +194,7 @@ describe('New chat’s page and card', () => {
       expect(plates()).toEqual(['start', 'model', 'mode']);
       expect(plate('project')).toBeNull();
       // Its head has the account its chat starts under, where the chat will show its own; nothing
-      // names the project: the frame's switcher does.
+      // names the project: the side bar's switcher does.
       expect($('[data-new-chat] [data-chat-head] [data-draft-account]')).not.toBeNull();
       expect(document.querySelector('[data-new-chat] [data-new-chat-project]')).toBeNull();
       // The card holds the task over its foot; the foot ends with Send.
