@@ -61,7 +61,9 @@ describe('the strip', () => {
     // The documents' row keeps 8 px inside it at both ends: the head's space, and the joins' room.
     const docs = $('[data-tab-docs]');
     expect(tab('chat').nextElementSibling).toBe(docs);
-    expect(docs.classList).toContain('px-2');
+    expect(docs.classList).toContain('pl-2');
+    // Its end has room of its own only while a document is on screen, for that tab's join.
+    expect(docs.classList).not.toContain('pr-2');
     expect(docs.classList).toContain('overflow-hidden');
     expect(all('[data-tab-strip] .bg-line')).toHaveLength(0);
     expect(all('[data-tab-docs] [role="tab"]').map((el) => el.dataset.tabId)).toEqual(['git:p1', A]);

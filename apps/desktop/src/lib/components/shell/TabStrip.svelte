@@ -3,12 +3,15 @@
   // grown out of it (Tab). First its head, the chat on screen or the project's New chat, which never
   // scrolls, flush with the sheet's left edge while the side bar shows; 8 px of space; then the
   // project's documents (files, Git, pages, plans) and Inbox while it shows, which shrink, then
-  // scroll, an edge with tabs beyond it fading. Their row keeps 8 px inside its scroll box at both
-  // ends, so the joins of a tab at an end are never cut, and a fade starts beyond them. "+N" says how
-  // many are out of view and lists all documents; the + menu comes last. A drag moves a document, a
-  // middle click closes it, a right click opens its menu; one tab stop, the arrows move along the
-  // whole strip. The document on screen keeps its width and stays in view with its joins; where the
-  // room is narrower than it, it is as wide as the room. A tab under a fade shows no close mark.
+  // scroll, an edge with tabs beyond it fading. Their row keeps 8 px inside its scroll box at its
+  // start, and at its end while one of them is on screen, so the joins of a tab at an end are never
+  // cut, and a fade starts beyond them. Where the frame row is short of room the strip gives way
+  // first, down to its least width (the head's 120 px, the document on screen at 80, "+N", the +).
+  // "+N" says how many are out of view and lists all documents; the + menu comes last. A drag moves a
+  // document, a middle click closes it, a right click opens its menu; one tab stop, the arrows move
+  // along the whole strip. The document on screen keeps its width and stays in view with its joins;
+  // where the room is narrower than it, it is as wide as the room. A tab under a fade shows no close
+  // mark.
   import { tick, untrack } from 'svelte';
   import { ChipButton, ContextMenu, CutText, Menu } from '$lib/components/ui';
   import { ArrowRightToLine, ChevronDown, Copy, ListX, X } from '$lib/components/ui/icons';
@@ -50,6 +53,7 @@
 
   let head = $derived(layout.tabs[0] as TabRef);
   let docs = $derived(layout.tabs.slice(1));
+  let docOnScreen = $derived(docs.some((tab) => tab.id === layout.active.id));
 
   let hints = $derived.by(() => {
     const named = layout.tabs.flatMap((tab): NamedFile[] =>
@@ -78,6 +82,23 @@
   const MIN_TAB_PX = 80;
   /** A tab's join at each side of its foot (Tab), which the documents' row keeps inside it, px. */
   const JOIN_PX = 8;
+  /** The head's least width (Tab's `min-w-[120px]`), and the +'s (PlusMenu). */
+  const MIN_HEAD_PX = 120;
+  const PLUS_PX = 26;
+
+  /** "+N"'s width, while it shows (its 3 px after it aside). */
+  let moreWidth = $state(0);
+  /**
+   * The strip's least width: the head's, the documents' row's (a document on screen with its joins,
+   * else the row's two ends), "+N" and the +. The frame row gives up its strip first, down to this
+   * (`shrink-[1000]`), then the account's words and the branch's name (ChatEnd).
+   */
+  let least = $derived(
+    MIN_HEAD_PX +
+      (docs.length === 0 ? JOIN_PX : docOnScreen ? MIN_TAB_PX + 2 * JOIN_PX : JOIN_PX) +
+      (hidden > 0 ? moreWidth + 3 : 0) +
+      PLUS_PX,
+  );
 
   /**
    * What is beyond the edges now, how much is out of view, and which close marks are not in the clear;
@@ -172,7 +193,12 @@
    */
   function reveal(id: string): void {
     const tab = element(id);
-    if (!tab || !list || !list.contains(tab)) return;
+    if (!list) return;
+    // The head on screen: nothing to scroll to, but what is out of view still counts.
+    if (!tab || !list.contains(tab)) {
+      edges();
+      return;
+    }
     const active = untrack(() => layout.active.id);
     away = id !== active;
     // The fit is the document's on screen, also where the keys bring another one into view: that
@@ -329,7 +355,7 @@
 </script>
 
 <!-- At the strip's start the head, flush with the sheet's left edge while the side bar shows. -->
-<div bind:this={outer} class="flex min-w-0 items-stretch">
+<div bind:this={outer} class="flex min-w-0 shrink-[1000] items-stretch" style:min-width="{least}px">
   <ContextMenu.Root>
     <ContextMenu.Trigger>
       {#snippet child({ props })}
@@ -367,7 +393,12 @@
               role="none"
               class={cn(
                 // The width of the document on screen, unless `fit` narrows it.
-                '-mb-px flex min-w-0 items-stretch gap-0.5 overflow-hidden px-2 pb-px [--tab-fit:200px]',
+                '-mb-px flex shrink-[4] items-stretch gap-0.5 overflow-hidden pb-px pl-2 [--tab-fit:200px]',
+                // Four times as readily as the head (a factor under 1 would leave the head alone
+                // short of the room). A document on screen keeps the room of its least width and its
+                // joins, the one at its right in the row's 8 px end: the head gives way down to its own
+                // least width first. Behind the head they scroll away, the row's end no room of its own.
+                docOnScreen ? 'min-w-24 pr-2' : 'min-w-0',
                 beyond.left && 'mask-l-from-[calc(100%-24px)]',
                 beyond.right && 'mask-r-from-[calc(100%-24px)]',
               )}
@@ -413,7 +444,7 @@
 
   <!-- "+N" and the + menu stand in the middle of the tabs' box, 8 px under the strip's top. -->
   {#if hidden > 0}
-    <div class="mr-[3px] flex h-9 shrink-0 items-center self-end">
+    <div class="mr-[3px] flex h-9 shrink-0 items-center self-end" bind:offsetWidth={moreWidth}>
       <Menu.Root kind="action">
         <Menu.Trigger>
           {#snippet child({ props })}

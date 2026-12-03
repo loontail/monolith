@@ -114,7 +114,7 @@
         {...tip}
         {...props}
         size="sm"
-        chevron
+        chevron={!narrow}
         pill
         class={['max-w-[280px] shrink', !narrow && 'min-w-0']}
         aria-label={name}
@@ -167,11 +167,11 @@
 
 <!-- Its words give way before the branch beside it; its avatar stays whole. -->
 {#if value}
-  <span bind:this={place} class={['flex shrink', !narrow && 'min-w-0']}>
+  <span bind:this={place} class={['flex shrink-[1000]', !narrow && 'min-w-0']}>
     <AccountMenu current={value} mode="new" align="end" offset={16} alignOffset={-11} {onpick} {chip} />
   </span>
 {:else if chat}
-  <span bind:this={place} class={['flex shrink', !narrow && 'min-w-0']}>
+  <span bind:this={place} class={['flex shrink-[1000]', !narrow && 'min-w-0']}>
     {#if view}
       <AccountMenu current={view} mode="chat" {sessionId} align="end" offset={16} alignOffset={-11} {chip} />
     {:else}

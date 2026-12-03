@@ -78,7 +78,7 @@
 
 {#if chat}
   {@const id = chat.session.id}
-  <div class="flex min-w-0 shrink-[0.01] items-center gap-1.5" data-chat-end={id}>
+  <div class="flex min-w-0 shrink items-center gap-1" data-chat-end={id}>
     {#if worktree}
       <Tip
         text={removed
@@ -94,7 +94,7 @@
             class={cn(
               'flex max-w-40 items-center gap-1.5 text-label text-muted',
               // It gives way after the chip's words.
-              narrow ? 'shrink-0' : 'min-w-0 shrink-[0.0001]',
+              narrow ? 'shrink-0' : 'min-w-0 shrink',
               removed && 'line-through',
             )}
             data-worktree-badge={removed ? 'removed' : 'live'}
@@ -121,7 +121,7 @@
     <ChatMenu {chat} session={sessions.get(id)} rename={() => tabRename.ask(id)} />
   </div>
 {:else if draft && account}
-  <div class="flex min-w-0 shrink-[0.01] items-center" data-chat-end="new">
+  <div class="flex min-w-0 shrink items-center" data-chat-end="new">
     <AccountChip value={account} onpick={(id) => home.pickAccount(id, projectId)} />
   </div>
 {/if}

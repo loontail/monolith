@@ -150,9 +150,9 @@
       class={cn(
         'tab group/tab relative flex h-9 items-center gap-2 self-end rounded-t-md pl-4 font-medium whitespace-nowrap focus-inset select-none',
         active ? 'text-fg' : 'text-muted hover:text-fg',
-        // The head keeps 120 px, room for a good part of the chat's title; the documents give way
-        // first, the head a quarter as readily.
-        head ? 'min-w-[120px] shrink-[0.25]' : active ? 'min-w-[80px] shrink-0' : 'min-w-[80px] shrink',
+        // The head keeps 120 px, room for a good part of the chat's title; the documents' row gives
+        // way first, four times as readily (TabStrip), the head alone once that row is at its least.
+        head ? 'min-w-[120px] shrink' : active ? 'min-w-[80px] shrink-0' : 'min-w-[80px] shrink',
         // Where even it does not fit, it takes the room there is (TabStrip); a title renamed has more.
         editing ? 'max-w-[320px]' : active && !head ? 'max-w-(--tab-fit)' : 'max-w-[200px]',
         // The close mark's square ends 8 px before the tab's edge, its cross 12, where the name ends
