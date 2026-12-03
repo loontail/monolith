@@ -10,6 +10,8 @@
   // $lib/git/diff/syntax), the colours filling in as each side is read; any other text is plain, its
   // unchanged lines quiet. Only where lines can be staged are picked ones drawn:
   // their number cells filled, the buttons counting them; a diff that is only read marks nothing.
+  // Another file or side asked for: the diff that shows stays, as it was, until the other is read,
+  // which then shows from its top (`shows` says which shows).
   import { untrack } from 'svelte';
   import {
     Button,
@@ -57,6 +59,8 @@
     onsource?: (source: DiffSource) => void;
     /** What the diff that was read is (text, a picture, a submodule …); null while there is none. */
     what?: DiffWhat | null;
+    /** The source whose diff shows; null until one was read. */
+    shows?: DiffSource | null;
   }
 
   let {
@@ -69,6 +73,7 @@
     onopen,
     onsource,
     what = $bindable(null),
+    shows = $bindable(null),
   }: Props = $props();
   const t = i18n.t;
   const id = $props.id();
@@ -89,8 +94,14 @@
     visible: () => visible,
   });
   doc.follow();
-  /** What shows: the asked source as the checkout is now (a new file that was staged meanwhile …). */
-  let source = $derived(doc.source);
+  /**
+   * What shows: the asked source as the checkout is now (a new file that was staged meanwhile …),
+   * once its diff was read; the one before until then.
+   */
+  let source = $derived(doc.sourceShown ?? doc.source);
+  $effect(() => {
+    shows = doc.sourceShown;
+  });
 
   // The checkout is kept fresh while its diff shows.
   $effect(() => {
@@ -526,13 +537,15 @@
 
   let active = $derived(cursor >= from && cursor < to ? `${id}-r${cursor}` : undefined);
 
-  // A new file or side starts at the top.
+  // A new file or side starts at the top, in the frame it shows in.
   let before: DiffSource | null = null;
-  $effect(() => {
+  $effect.pre(() => {
     const next = source;
     untrack(() => {
-      if (before !== null && (before.kind !== next.kind || before.path !== next.path) && scroller)
-        scroller.scrollTop = 0;
+      if (before !== null && (before.kind !== next.kind || before.path !== next.path)) {
+        if (scroller) scroller.scrollTop = 0;
+        top = 0;
+      }
       before = next;
       cursor = -1;
     });

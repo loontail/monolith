@@ -1,6 +1,7 @@
-// Loaders: one spinner in the middle of what it stands for, without words, after a moment; and what
-// was shown before comes back at once. Over the mocks' `slow`, where the core answers every call
-// 600 ms late, so the waits can be seen.
+// Loaders: one spinner in the middle of what it stands for, without words, after a moment, only
+// where nothing showed yet; another thing asked for leaves what showed on screen, a line gliding
+// along its top past that moment, until it is read; and what was shown before comes back at once.
+// Over the mocks' `slow`, where the core answers every call 600 ms late, so the waits can be seen.
 //
 //   node scripts/ui-snapshot.mjs --launch=build --scenario=loaders:*
 
@@ -39,22 +40,38 @@ const loaders = (page) =>
       }),
   );
 
+/** What a place keeps while the next is read: its own parts, and the line along its top. */
+const kept = (page, place, part) =>
+  page.evaluate(
+    ([place, part]) => ({
+      part: document.querySelectorAll(`${place} ${part}`).length,
+      line: document.querySelectorAll(`${place} [data-steady-late]`).length > 0,
+    }),
+    [place, part],
+  );
+
 /** Waits until the Git tab lists its commits. */
 const listed = (page) =>
   page.locator('[data-git-commits]:not([data-git-commits="0"])').waitFor({ timeout: 20_000 });
 
 export const scenes = {
-  // A commit picked: one spinner over the whole column, in its middle, without words.
+  // A commit picked: the column keeps what it showed, a line along its top, until the commit is read.
   'loaders:commit': checked('loaders:commit', GIT, async (page, { shot }) => {
     await listed(page);
     await pause(page, 1500);
     await page.locator('[data-git-rows] [role="option"]').nth(3).click();
     await pause(page, 400);
-    same('the column while the commit is read', await loaders(page), [
-      { at: 'data-git-column-reading', words: '', off: 0 },
-    ]);
+    same('loaders while the commit is read', await loaders(page), []);
+    same('the column while the commit is read', await kept(page, '[data-git-column]', '[data-git-pane]'), {
+      part: 1,
+      line: true,
+    });
     await shot('loaders-commit-reading');
     await pause(page, 1000);
+    same('the column once the commit is read', await kept(page, '[data-git-column]', '[data-git-details]'), {
+      part: 1,
+      line: false,
+    });
     // Picked again: at once.
     await page.locator('[data-git-rows] [role="option"]').nth(5).click();
     await pause(page, 1000);
@@ -73,8 +90,16 @@ export const scenes = {
     await file.click();
     await pause(page, 450);
     const shown = await loaders(page);
-    same('the diff while it is read: words', shown.map((l) => l.words), ['']);
-    same('the diff while it is read: in the middle', shown.map((l) => (l.off ?? 99) <= 1), [true]);
+    same(
+      'the diff while it is read: words',
+      shown.map((l) => l.words),
+      [''],
+    );
+    same(
+      'the diff while it is read: in the middle',
+      shown.map((l) => (l.off ?? 99) <= 1),
+      [true],
+    );
     await shot('loaders-diff-reading');
     await pause(page, 1000);
     await page.keyboard.press('Escape');
@@ -82,6 +107,35 @@ export const scenes = {
     await file.click();
     await pause(page, 250);
     same('a diff read before', await loaders(page), []);
+  }),
+
+  // Another file while a diff shows: that diff stays, its header with it, a line along its top,
+  // until the other's is read; then the other at once.
+  'loaders:diff-switch': checked('loaders:diff-switch', GIT, async (page, { shot }) => {
+    await listed(page);
+    await pause(page, 1500);
+    const rows = page.locator('[data-git-column] [data-file-row]');
+    await rows.first().click();
+    await page.locator('[data-git-diff-rows]').waitFor({ timeout: 10_000 });
+    const first = await page.locator('[data-git-file]').getAttribute('data-git-file');
+    await rows.nth(1).click();
+    await pause(page, 400);
+    same('loaders while another diff is read', await loaders(page), []);
+    same(
+      'the file while another is read',
+      {
+        file: await page.locator('[data-git-file]').getAttribute('data-git-file'),
+        diff: await page.locator('[data-git-diff]').getAttribute('data-git-diff'),
+      },
+      { file: first, diff: first },
+    );
+    await shot('loaders-diff-switching');
+    await pause(page, 1000);
+    same(
+      'the other file once it is read',
+      (await page.locator('[data-git-file]').getAttribute('data-git-file')) !== first,
+      true,
+    );
   }),
 
   // The Files panel opened again, and after another panel: its tree at once.

@@ -8,7 +8,8 @@
   // that is no text, the file's tabs where there is no file, Blame and History of a submodule. Its
   // folders show themselves in the Files panel, as the file tab's do, and give way before the name as
   // far as the room asks, the first ones first (FileCrumbs). A narrower column shows the diff unified,
-  // without the choice, and keeps Edit beside a menu of the rest.
+  // without the choice, and keeps Edit beside a menu of the rest. Another file asked for: the file
+  // that shows, its header with it, stays until the other's diff is read, and then gives way whole.
   import { untrack } from 'svelte';
   import {
     Bar,
@@ -24,7 +25,7 @@
   import { Ellipsis, X } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { setSplit } from '$lib/git';
-  import type { DiffWhat } from '$lib/git/api';
+  import type { DiffSource, DiffWhat } from '$lib/git/api';
   import { AHEAD_MS, blameState, blames, whenIdle } from '$lib/git/blames.svelte';
   import { split } from '$lib/git/changes';
   import { fileTarget, notInWorkTree, openCommit } from '$lib/git/open';
@@ -53,14 +54,24 @@
   let { projectId, repo, centre, visible = true, onclose }: Props = $props();
   const t = i18n.t;
 
+  /** The source whose diff shows, until the asked one's is read (DiffView's). */
+  let shows = $state.raw<DiffSource | null>(null);
+
   /**
    * Px of the column under which two sides beside each other do not fit (the diff is unified), and
    * the pills but Edit go into a menu.
    */
   const NARROW = 480;
 
-  let source = $derived(centre.source);
   let mode = $derived(centre.mode);
+  /** The file the header and the pills are of: the one whose diff shows, else the one asked for. */
+  let source = $derived(
+    mode !== 'history' && shows !== null && centre.source.kind !== 'conflict' ? shows : centre.source,
+  );
+  $effect(() => {
+    // Without a diff on screen nothing of one shows.
+    if (mode === 'history' || centre.source.kind === 'conflict') shows = null;
+  });
   let place = $derived(split(source.path));
   let target = $derived(fileTarget(projectId, repo.view, source.path));
   /** History of a commit's file starts at that commit; of a run's, at its newest. */
@@ -137,20 +148,24 @@
     };
   });
 
-  /** The root of the file's tab: its folders are named as that tab's header names them. */
-  let root = $state.raw<RootInfo | null>(null);
+  /**
+   * The root of the file's tab: its folders are named as that tab's header names them. Asked once
+   * for the folder it is: another file of it keeps the names it has.
+   */
+  let rooted = $state.raw<{ base: string; root: RootInfo | null } | null>(null);
+  let base = $derived(target?.base ?? null);
   $effect(() => {
-    const at = target;
-    root = null;
-    if (!at) return;
+    const at = untrack(() => target);
+    if (base === null || !at || untrack(() => rooted?.base) === base) return;
     let live = true;
     void rootOf(at).then((found) => {
-      if (live) root = found;
+      if (live) rooted = { base: at.base, root: found };
     });
     return () => {
       live = false;
     };
   });
+  let root = $derived(rooted !== null && rooted.base === base ? rooted.root : null);
   /** The folders, each a step of the Files panel's tree; the repository's where the file has no tab. */
   let folder = $derived(target ? folderOf(target, root) : place.folder);
   let crumbs = $derived(target ? crumbsOf(target, root) : []);
@@ -336,7 +351,7 @@
         {#await diffView() then { default: DiffView }}
           <DiffView
             repoId={repo.id}
-            {source}
+            source={centre.source}
             {layout}
             tools="strip"
             {visible}
@@ -344,6 +359,7 @@
             onopen={edit}
             onsource={(next) => repo.open(next)}
             bind:what
+            bind:shows
           />
         {:catch}
           {@render viewFailed()}

@@ -2,7 +2,9 @@
   // A picture's change: the old picture and the new one side by side on a
   // checkerboard, each fitted, with its size. A side that is not there (a new or a deleted picture) is left
   // out. The repository's pictures come as bytes (16 MiB at most); the work tree's from its root's file
-  // address. An SVG is a picture: its scripts never run.
+  // address. An SVG is a picture: its scripts never run. Another picture's change keeps the pictures
+  // that show until its own are read, then shows them in their place.
+  import { onDestroy, tick } from 'svelte';
   import { EmptyState, ErrorState, LoadingState } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
   import { formatBytes } from '$lib/chat/composer';
@@ -88,6 +90,8 @@
   type Got = Shown | { kind: 'none' } | { kind: 'large' } | { kind: 'failed'; error: GitError };
 
   let pictures = $state.raw<[Got, Got] | null>(null);
+  /** The file the pictures that show are of. */
+  let pictured = $state('');
   let natural = $state<[string, string]>(['', '']);
   /** Try again reads both sides once more. */
   let attempt = $state(0);
@@ -111,28 +115,39 @@
     return { kind: 'shown', url, own: true, size: bytes.byteLength };
   }
 
+  /** Gives back the blob addresses of this view's own among `got`. */
+  const giveBack = (got: readonly Got[] | null) => {
+    for (const one of got ?? []) if (one.kind === 'shown' && one.own) URL.revokeObjectURL(one.url);
+  };
   $effect(() => {
     const { oldSize, newSize } = diff;
-    void [source, attempt];
+    const path = source.path;
+    void attempt;
     let gone = false;
-    let made: Got[] = [];
-    pictures = null;
     void (async () => {
+      let made: Got[];
       try {
         const [old, now] = await sides();
         made = await Promise.all([load(old, oldSize), load(now, newSize)]);
       } catch (e) {
         made = [{ kind: 'failed', error: errorOf(e) }];
       }
-      if (gone) return;
+      if (gone) {
+        giveBack(made);
+        return;
+      }
+      // The pictures that showed go once these are drawn in their place.
+      const before = pictures;
       pictures = [made[0] ?? { kind: 'none' }, made[1] ?? { kind: 'none' }];
+      pictured = path;
       natural = ['', ''];
+      void tick().then(() => giveBack(before));
     })();
     return () => {
       gone = true;
-      for (const got of made) if (got.kind === 'shown' && got.own) URL.revokeObjectURL(got.url);
     };
   });
+  onDestroy(() => giveBack(pictures));
 
   /** A side that could not be read: it says why, and is read again. */
   let failure = $derived(
@@ -172,7 +187,7 @@
             >
               <img
                 src={shown.url}
-                alt={visibleText(source.path)}
+                alt={visibleText(pictured)}
                 class="max-h-full max-w-full object-contain"
                 onload={(e) => onload(i === 0 ? 0 : 1, e.currentTarget as HTMLImageElement)}
               />

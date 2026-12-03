@@ -3,8 +3,18 @@
   // as the graph has it, newest first, a row showing that commit alone; their files together, as a
   // list or a tree; and what their menu offers. One run of a line (`runOf`) is one change: its files
   // and each file's diff are the newest against the parent of the oldest. Others are each file's diff
-  // in the newest of them that changed it, and the pane says so.
-  import { CardList, CutText, EmptyState, LoadingState, PanelBody, Pressable, Tip } from '$lib/components/ui';
+  // in the newest of them that changed it, and the pane says so. While the files of other commits are
+  // read (one more taken in, one let go), the files that showed stay.
+  import {
+    CardList,
+    CutText,
+    EmptyState,
+    Held,
+    LoadingState,
+    PanelBody,
+    Pressable,
+    Tip,
+  } from '$lib/components/ui';
   import { fullTime, longAge, shortAge } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
   import type { Author, ChangeEntry, CommitView, DiffSource } from '$lib/git/api';
@@ -75,22 +85,43 @@
   let files = $derived(range?.view?.files ?? touched.map((f) => f.entry));
   let truncated = $derived(range?.view?.filesTruncated ?? read?.some((v) => v.filesTruncated) ?? false);
   let shown = $derived(run ? Boolean(range?.view) : read !== null);
-  const source = (e: ChangeEntry): DiffSource => {
-    if (run) return { kind: 'range', oldest: run.oldest, id: run.newest, path: e.path, from: e.from };
-    const f = byKey.get(entryKey(e));
-    return {
-      kind: 'commit',
-      id: f?.commit ?? ids[0] ?? '',
-      path: f?.own.path ?? e.path,
-      from: f?.own.from ?? e.from,
+  /** Each file's diff, of these commits: files that still show keep their own while others are read. */
+  let source = $derived.by(() => {
+    const [at, byFile, first] = [run, byKey, ids[0] ?? ''];
+    return (e: ChangeEntry): DiffSource => {
+      if (at) return { kind: 'range', oldest: at.oldest, id: at.newest, path: e.path, from: e.from };
+      const f = byFile.get(entryKey(e));
+      return {
+        kind: 'commit',
+        id: f?.commit ?? first,
+        path: f?.own.path ?? e.path,
+        from: f?.own.from ?? e.from,
+      };
     };
-  };
+  });
   /** Which diff a file shows, in words. */
   let diffWords = $derived(
     run
       ? t('git.several.range', { oldest: run.oldest.slice(0, 7), newest: run.newest.slice(0, 7) })
       : t('git.several.apart'),
   );
+  /** What the files' place shows: their files once they are read, else the files that showed. */
+  const filesShown = new Held(() => {
+    if (shown)
+      return {
+        kind: 'files' as const,
+        files,
+        truncated,
+        source,
+        commit: run?.newest ?? null,
+        words: diffWords,
+        diff: run ? 'range' : 'apart',
+      };
+    if (run === null && views === null) return { kind: 'many' as const };
+    if (failed) return { kind: 'failed' as const };
+    return null;
+  });
+  let kept = $derived(filesShown.value);
 
   // ---- What their menu has (CommitsMenu) ----
 
@@ -154,14 +185,21 @@
       </Pressable>
     {/each}
   </CardList>
-  {#if shown}
-    <CommitFiles {projectId} {repo} {files} {truncated} {source} commit={run?.newest ?? null} />
-    <p class="text-label text-faint" data-git-several-diff={run ? 'range' : 'apart'}>{diffWords}</p>
-  {:else if run === null && views === null}
+  {#if kept?.kind === 'files'}
+    <CommitFiles
+      {projectId}
+      {repo}
+      files={kept.files}
+      truncated={kept.truncated}
+      source={kept.source}
+      commit={kept.commit}
+    />
+    <p class="text-label text-faint" data-git-several-diff={kept.diff}>{kept.words}</p>
+  {:else if kept?.kind === 'many'}
     <CardList label={t('git.details.files')}>
       <EmptyState scale="row" text={t('git.several.tooMany', { n: MOST })} />
     </CardList>
-  {:else if failed}
+  {:else if kept?.kind === 'failed'}
     <CardList label={t('git.details.files')}>
       <EmptyState scale="row" text={t('git.several.unread')} />
     </CardList>

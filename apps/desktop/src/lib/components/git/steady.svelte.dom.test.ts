@@ -1,0 +1,208 @@
+// The Git views keep what they show while the next is read: a commit, a stash or several commits
+// picked, another file's diff, another file's history, the commits Find keeps and another checkout
+// leave what showed on screen, as it was, until the next is here, and then show the next at once.
+
+import { flushSync, mount, unmount, type Component } from 'svelte';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { installDevMocks } from '$lib/dev/mocks';
+import { ATLAS } from '$lib/dev/mocks/reference';
+import { git, setFilesTree } from '$lib/git';
+import { gitApi, gitBindings, useGitApi, type DiffSource, type GitApi } from '$lib/git/api';
+import { forgetDiffs } from '$lib/git/diff/doc.svelte';
+import type { RepoState } from '$lib/git/repo.svelte';
+import { $ as one, all, cleanup, settle, show } from '../ui/dom';
+import HarnessOf from './CentreHarness.svelte';
+import ColumnOf from './CommitColumn.svelte';
+import HistoryOf from './FileHistory.svelte';
+
+type View = Component<Record<string, unknown>>;
+const CommitColumn = ColumnOf as unknown as View;
+const CentreHarness = HarnessOf as unknown as View;
+const FileHistory = HistoryOf as unknown as View;
+
+/**
+ * The answers of `name` wait until `open` lets them through, as a slow git's: what the views show
+ * between the ask and the answer can be seen.
+ */
+function gate<K extends keyof GitApi>(...names: K[]) {
+  const keys = Object.keys(gitBindings) as (keyof GitApi)[];
+  const now = Object.fromEntries(keys.map((k) => [k, gitApi[k]])) as unknown as GitApi;
+  const waiting: (() => void)[] = [];
+  let shut = true;
+  const held =
+    (call: (...args: never[]) => Promise<unknown>) =>
+    async (...args: never[]) => {
+      const answer = await call(...args);
+      if (shut) await new Promise<void>((done) => waiting.push(done));
+      return answer;
+    };
+  const over = Object.fromEntries(
+    names.map((name) => [name, held(now[name] as unknown as (...args: never[]) => Promise<unknown>)]),
+  );
+  useGitApi({ ...now, ...over });
+  return {
+    /** Answers that wait. */
+    get waiting() {
+      return waiting.length;
+    },
+    async open() {
+      shut = false;
+      for (const done of waiting.splice(0)) done();
+      await settle();
+    },
+  };
+}
+
+let repo: RepoState;
+let stop = () => {};
+/** A commit that was not read yet. */
+const unread = () => repo.graph.commits.find((c) => !c.stash && repo.commitOf(c.id) === null)?.id ?? '';
+const loaders = () => all('[data-state-view="loading"]').length;
+
+beforeEach(async () => {
+  await installDevMocks('ref');
+  await git.ensure(ATLAS);
+  const view = git.project(ATLAS).repos.find((r) => r.name === 'atlas');
+  const found = view ? git.repo(view.id) : undefined;
+  if (!found) throw new Error('no atlas');
+  repo = found;
+  stop = repo.look('tab');
+  await repo.refresh();
+  await repo.needRefs();
+  await vi.waitFor(() => expect(repo.graph.commits.length).toBeGreaterThan(10));
+  setFilesTree(false);
+});
+afterEach(async () => {
+  stop();
+  repo.centre = null;
+  forgetDiffs();
+  await cleanup();
+});
+
+/** Two text files a commit changed, as the centre shows them. */
+async function twoFiles(): Promise<[DiffSource, DiffSource]> {
+  for (const c of repo.graph.commits) {
+    if (c.stash) continue;
+    const view = await repo.needCommit(c.id);
+    const texts = (view?.files ?? []).filter((f) => /\.(rs|ts|md|toml)$/u.test(f.path) && f.letter === 'M');
+    const [a, b] = texts;
+    if (a && b)
+      return [
+        { kind: 'commit', id: c.id, path: a.path, from: null },
+        { kind: 'commit', id: c.id, path: b.path, from: null },
+      ];
+  }
+  throw new Error('no commit changed two texts');
+}
+
+describe('the commit column', () => {
+  it('keeps the commit that shows while another is read, then shows the other from its top', async () => {
+    const a = unread();
+    await repo.needCommit(a);
+    const b = unread();
+    show(CommitColumn, { projectId: ATLAS, repo });
+    repo.select({ kind: 'commit', id: a });
+    await repo.needCommit(a);
+    await settle();
+    expect(one('[data-git-details]').dataset.gitDetails).toBe(a);
+    const slow = gate('gitCommitView');
+    repo.select({ kind: 'commit', id: b });
+    await settle();
+    expect(slow.waiting).toBe(1);
+    expect([one('[data-git-details]').dataset.gitDetails, loaders()]).toEqual([a, 0]);
+    expect(one('[data-git-column] [data-steady]').dataset.steady).toBe('pending');
+    await slow.open();
+    expect(all('[data-git-details]').map((d) => d.dataset.gitDetails)).toEqual([b]);
+    expect(one('[data-git-column] [data-steady]').dataset.steady).toBe('ready');
+  });
+
+  it('keeps the uncommitted changes while the first commit picked is read', async () => {
+    repo.select({ kind: 'work' });
+    show(CommitColumn, { projectId: ATLAS, repo });
+    await settle();
+    expect(all('[data-git-pane="tab"]')).toHaveLength(1);
+    const slow = gate('gitCommitView');
+    const id = unread();
+    repo.select({ kind: 'commit', id });
+    await settle();
+    expect([all('[data-git-pane="tab"]').length, all('[data-git-details]').length, loaders()]).toEqual([
+      1, 0, 0,
+    ]);
+    await slow.open();
+    expect([all('[data-git-pane="tab"]').length, one('[data-git-details]').dataset.gitDetails]).toEqual([
+      0,
+      id,
+    ]);
+  });
+
+  it('keeps the files of several commits while those of one more are read', async () => {
+    const ids = repo.graph.commits.filter((c) => !c.stash && c.parents.length === 1).map((c) => c.id);
+    const [first, second, third] = [ids[0] ?? '', ids[1] ?? '', ids[2] ?? ''];
+    show(CommitColumn, { projectId: ATLAS, repo });
+    repo.select({ kind: 'commits', ids: [first, second], id: second, anchor: first });
+    await vi.waitFor(() => expect(all('[data-git-several-diff]')).toHaveLength(1));
+    const before = all('[data-git-column] [data-file-row]').map((r) => r.dataset.fileRow);
+    expect(before.length).toBeGreaterThan(0);
+    const slow = gate('gitCommitView', 'gitRangeView');
+    repo.select({ kind: 'commits', ids: [first, second, third], id: third, anchor: first });
+    await settle();
+    expect(slow.waiting).toBeGreaterThan(0);
+    expect(all('[data-git-several-row]')).toHaveLength(3);
+    expect(all('[data-git-column] [data-file-row]').map((r) => r.dataset.fileRow)).toEqual(before);
+    expect(all('[data-git-several-reading]')).toHaveLength(0);
+    await slow.open();
+    await vi.waitFor(() => expect(all('[data-git-several-diff]')).toHaveLength(1));
+    expect(all('[data-git-several-reading]')).toHaveLength(0);
+  });
+});
+
+describe('the file in place of the graph', () => {
+  it('keeps the file that shows, its header with it, while another is read, then shows the other', async () => {
+    const [a, b] = await twoFiles();
+    repo.open(a);
+    show(CentreHarness, { projectId: ATLAS });
+    await vi.waitFor(() => expect(all(`[data-git-diff="${a.path}"] [data-git-diff-rows]`)).toHaveLength(1));
+    const name = (path: string) => path.split('/').pop();
+    expect(one('[data-git-file-name]').textContent).toBe(name(a.path));
+    const slow = gate('gitDiff');
+    repo.open(b);
+    await settle();
+    expect(slow.waiting).toBeGreaterThan(0);
+    expect([
+      one('[data-git-diff]').dataset.gitDiff,
+      one('[data-git-file]').dataset.gitFile,
+      loaders(),
+    ]).toEqual([a.path, a.path, 0]);
+    expect(one('[data-git-file-name]').textContent).toBe(name(a.path));
+    await slow.open();
+    await vi.waitFor(() => expect(one('[data-git-diff]').dataset.gitDiff).toBe(b.path));
+    expect([one('[data-git-file]').dataset.gitFile, one('[data-git-file-name]').textContent]).toEqual([
+      b.path,
+      name(b.path),
+    ]);
+  });
+});
+
+describe('a file’s history', () => {
+  it('keeps the commits that show while another file’s are read', async () => {
+    const [a, b] = await twoFiles();
+    const props = $state({ repoId: repo.id, path: a.path, rev: null, onpick: () => {} });
+    const view = mount(FileHistory, { target: document.body, props });
+    try {
+      flushSync();
+      await vi.waitFor(() => expect(all('[data-git-history-row]').length).toBeGreaterThan(0));
+      const before = all('[data-git-history-row]').length;
+      const slow = gate('gitFileHistory');
+      props.path = b.path;
+      await settle();
+      expect(slow.waiting).toBe(1);
+      expect([all('[data-git-history-row]').length, loaders()]).toEqual([before, 0]);
+      expect(one('[data-git-history]').dataset.gitHistory).toBe(a.path);
+      await slow.open();
+      expect(one('[data-git-history]').dataset.gitHistory).toBe(b.path);
+      expect(all('[data-git-history-row]').length).toBeGreaterThan(0);
+    } finally {
+      await unmount(view);
+    }
+  });
+});
