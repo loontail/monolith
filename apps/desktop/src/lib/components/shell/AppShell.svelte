@@ -244,9 +244,4 @@
     container: content / inline-size;
     contain: layout;
   }
-  /* A problem's strip is the sheet's top band, on the card's tone (ProblemStrip): the tab on screen
-     grows out of it, in that tone (Tab). */
-  .column:has(> .content > .sheet > :global([data-problem])) {
-    --tab-ground: var(--card);
-  }
 </style>

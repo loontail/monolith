@@ -19,9 +19,13 @@
 </script>
 
 {#each shown as problem (problem.id)}
+  <!-- The sheet's top band: on the sheet's own tone, which the tab on screen has too (in Dusk the
+       card's is too near the frame's to tell the sheet's edge); its foot line parts it from the
+       panes. -->
   <Strip
     icon={TriangleAlert}
     tone="attention"
+    class="surface-ground"
     onclose={() => problems.close(problem.id)}
     data-problem={problem.id}
     data-measure="problem-strip"
