@@ -1,13 +1,15 @@
 <script lang="ts">
   // The side bar, one column of the window's full height on the frame, beside the sheet with no line
-  // between them: a band with the button that folds it and the switcher of the project whose chats
-  // it lists (how many chats of the other projects need the user stands on it), in the corner where
-  // the app's own mark was; New chat, Search and Inbox (which opens the Inbox's page in the centre);
-  // the project's chats, with the notices at their foot; Settings at the foot. The chosen row is a
-  // piece of the sheet (`surface-frame`'s selected tone). Folded, it is gone: its button stands at
-  // the head of the title bar, and New chat, Search, Inbox and Settings are the keys'. Picking a
-  // project brings its tabs as they were left, with the chat it showed last (else its New chat); a
-  // chat of another project coming in view brings its list. The arrows go down the column.
+  // between them and no ground of its own (the window's shows through, and with it in Fog the
+  // sheet's ring along the sheet's left edge): a band with the button that folds it and the switcher
+  // of the project whose chats it lists (how many chats of the other projects need the user stands
+  // on it), in the corner where the app's own mark was; New chat, Search and Inbox (which opens the
+  // Inbox's page in the centre); the project's chats, with the notices at their foot; Settings at
+  // the foot. The chosen row is a piece of the sheet (the frame's selected tone: the window is
+  // `surface-frame`). Folded, it is gone: its button stands at the head of the title bar, and New
+  // chat, Search, Inbox and Settings are the keys'. Picking a project brings its tabs as they were
+  // left, with the chat it showed last (else its New chat); a chat of another project coming in view
+  // brings its list. The arrows go down the column.
   import { untrack } from 'svelte';
   import { ErrorState, IconButton, LoadingState, NavRow } from '$lib/components/ui';
   import { Inbox, Plus, Search, SideBar as SideBarIcon, Sliders, SquarePen } from '$lib/components/ui/icons';
@@ -129,7 +131,7 @@
   <nav
     bind:this={nav}
     aria-label={t('shell.side.label')}
-    class="relative z-bar flex h-full w-[248px] shrink-0 flex-col surface-frame"
+    class="relative z-bar flex h-full w-[248px] shrink-0 flex-col"
     {onkeydown}
     data-side-bar
     data-measure="side-bar"

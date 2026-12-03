@@ -1,5 +1,7 @@
 <script lang="ts">
-  // The title bar of the frameless window, right of the side bar, on the frame with no line: while
+  // The title bar of the frameless window, right of the side bar, on the frame with no line and no
+  // ground of its own (the window's, AppShell's, shows through, and with it in Fog the sheet's ring
+  // along the sheet's top edge, which the tab on screen covers where it joins the sheet): while
   // the side bar is folded its toggle first (where the side bar's band has it, so a window whose
   // system buttons stand at the left only gives it more room), the one tab strip standing on the
   // sheet, a gap that always drags the window (at least 56 px), the head tab's end (ChatEnd: a chat's
@@ -31,7 +33,7 @@
 
 <header
   data-tauri-drag-region="deep"
-  class="relative z-bar flex h-11 shrink-0 items-stretch surface-frame"
+  class="relative z-bar flex h-11 shrink-0 items-stretch"
   data-measure="title-bar"
   data-header
 >

@@ -207,6 +207,7 @@
           data-tab-close
         />
       {/if}
+      {#if active}<span class="ring" aria-hidden="true" data-tab-ring></span>{/if}
     </div>
   {/snippet}
 </Tip>
@@ -233,10 +234,21 @@
     height: 37px;
     margin-bottom: -1px;
     background: var(--ground);
+  }
+  /* The ring, behind the tab's ground and down to where its joins take over: a ring drawn round the
+     tab's whole box would leave a faint line under its foot wherever the display's scale puts that
+     edge between two pixels (125 %, 150 %), across the very place where the tab and the sheet are
+     one. */
+  .tab > .ring {
+    position: absolute;
+    inset: 0 0 9px;
+    z-index: -1;
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
     box-shadow:
       0 -1px 0 var(--sheet-ring),
       -1px 0 0 var(--sheet-ring),
       1px 0 0 var(--sheet-ring);
+    pointer-events: none;
   }
   /* The concave joins at its foot: the sheet's top edge turns up into the tab's sides. */
   .tab[aria-selected='true']::before,

@@ -10,6 +10,7 @@ import {
   openPanel,
   pause,
   pickProject,
+  pixel,
   press,
   ref,
   same,
@@ -1133,6 +1134,31 @@ export const scenes = {
       if (end.x < gap.x + gap.width - 0.5) throw new Error('the chat’s end stands over the drag gap');
     },
   ),
+  // In Fog the sheet's ring runs round all four of its edges: the frame row and the side bar have no
+  // ground of their own over its top and left ones. The tab on screen covers it where it joins the
+  // sheet, so no seam shows there; its own ring stands behind it and stops where its joins take
+  // over, so none is left under its foot on a display scaled between pixels (125 %, 150 %).
+  'frame-ring': checked('frame-ring', 'ref,open:working,tabs:git=atlas+chat,theme:light', async (page) => {
+    await pause(page, 900);
+    const sheet = await box(page, '[data-sheet]');
+    const on = '[data-tab-strip] [role="tab"][aria-selected="true"]';
+    const tab = await box(page, on);
+    same('the tab’s own shadow', await page.locator(on).evaluate((el) => getComputedStyle(el).boxShadow), 'none');
+    const ring = await box(page, `${on} [data-tab-ring]`);
+    same('its ring ends over its joins', Math.round(tab.y + tab.height - (ring.y + ring.height)), 9);
+    const middle = sheet.x + sheet.width / 2;
+    const frame = await pixel(page, middle, 4);
+    const ground = await pixel(page, middle, sheet.y + 300);
+    const ringed = async (where, x, y) => {
+      const at = await pixel(page, x, y);
+      if (!at.every((c, i) => c < frame[i] - 8)) throw new Error(`${where}: ${at}, the frame's ${frame}`);
+    };
+    await ringed('over its top edge', middle, sheet.y - 1);
+    await ringed('left of its left edge', sheet.x - 1, sheet.y + 300);
+    await ringed('right of its right edge', sheet.x + sheet.width, sheet.y + 300);
+    await ringed('under its foot', middle, sheet.y + sheet.height);
+    same('under the tab on screen', await pixel(page, tab.x + tab.width / 2, sheet.y - 1), ground);
+  }),
   // A reload brings the tabs back, all but web pages.
   'layout-reload': checked(
     'layout-reload',

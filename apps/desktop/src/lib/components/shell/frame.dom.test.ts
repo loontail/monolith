@@ -48,11 +48,13 @@ describe('the frame row', () => {
     expect(band.querySelector('[data-side-toggle]')).not.toBeNull();
     expect(band.querySelector('[data-side-row="project"]')?.textContent).toContain('atlas');
     expect(document.querySelector('[data-brand]')).toBeNull();
-    // On the frame, with no line beside the sheet.
-    expect($('[data-side-bar]').classList).toContain('surface-frame');
+    // On the frame, with no line beside the sheet and no ground of their own: the window's shows
+    // through, and in Fog the sheet's ring with it along the sheet's top and left edges.
+    const ground = /\b(?:surface-[a-z]+|bg-[a-z-]+)\b/u;
     expect($('[data-side-bar]').className).not.toMatch(/\bborder-r\b/u);
+    expect($('[data-side-bar]').className).not.toMatch(ground);
     const header = $('header[data-header]');
-    expect(header.classList).toContain('surface-frame');
+    expect(header.className).not.toMatch(ground);
     // The free room drags the window and is what the row has to spare.
     const gap = $('[data-drag-gap]');
     expect(gap.hasAttribute('data-header-room')).toBe(true);
