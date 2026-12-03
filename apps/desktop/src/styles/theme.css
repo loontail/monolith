@@ -151,6 +151,13 @@
   background-color: var(--surface);
   --selected: var(--selected-frame);
 }
+/* A tab or a side bar's row under the pointer on the frame: a step of the way to the tone choosing
+   gives it, never away from it, so the chosen one stays the stronger in both themes (in Dusk the
+   window's own hover, a lighter veil, would stand out over a chosen piece of the darker sheet). */
+:root,
+[data-theme] {
+  --hover-frame: color-mix(in srgb, var(--frame), var(--selected-frame) 45%);
+}
 /* The one rounded sheet all work stands on, set into the frame: parted from it by tone, in Fog by a
    hairline ring and a soft shadow too. Under forced colours frame and sheet are both the system's
    ground, so the sheet draws its outline. */

@@ -219,21 +219,28 @@
   .tab > :global(*) {
     position: relative;
   }
-  /* Under the pointer, a tab that is not on screen: a plate of the hover's tone, as big as the tab. */
-  .tab:not([data-on])::before {
+  /* Under the pointer, a tab that is not on screen: a plate as big as the tab, a step of the way to
+     the tone of the one on screen, never away from it (`--hover-frame`). On screen, the same layer
+     draws its edge. */
+  .tab::before {
     content: '';
     position: absolute;
     inset: 0;
     border-radius: inherit;
+    pointer-events: none;
   }
   .tab:not([data-on]):hover::before {
-    background: var(--hover);
+    background: var(--hover-frame);
   }
-  /* On screen, a plate on the frame: the islands' tone, in Fog their ring and soft shadow (in Dusk
-     its tone alone tells it, a step under the frame's, as the islands are). */
+  /* On screen, a plate on the frame: the islands' tone with an edge of the line's, the one plate in
+     the row with one, in Fog with the islands' soft shadow too (`--depth-sheet`, which is none in
+     Dusk, so the edge is a layer of its own). */
   .tab[data-on] {
     background: var(--ground);
     box-shadow: var(--depth-sheet);
+  }
+  .tab[data-on]::before {
+    box-shadow: 0 0 0 1px var(--line);
   }
   /* Frame and islands are one ground under forced colours: the tab on screen is told by its outline,
      as each island is. */

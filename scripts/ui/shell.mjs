@@ -1165,6 +1165,30 @@ export const scenes = {
       );
       await ends(git, 'under the pointer');
       same('the whole name under the pointer', await whole(git), true);
+      // Its plate a step of the way from the frame to the tab on screen, and only that one with an
+      // edge: the one under the pointer never stands out over it.
+      const on = await box(page, '[data-tab-docs] [aria-selected="true"]');
+      const tone = (rgb) => rgb.reduce((sum, c) => sum + c, 0);
+      const [frame, hover, shown] = await Promise.all([
+        pixel(page, Math.round(after.x + after.width + 2), Math.round(after.y + after.height / 2)),
+        pixel(page, Math.round(after.x + 4), Math.round(after.y + after.height - 4)),
+        pixel(page, Math.round(on.x + 4), Math.round(on.y + on.height - 4)),
+      ]);
+      same(
+        'the plate under the pointer between the frame and the tab on screen',
+        Math.sign(tone(hover) - tone(frame)) === Math.sign(tone(shown) - tone(frame)) &&
+          Math.abs(tone(hover) - tone(frame)) < Math.abs(tone(shown) - tone(frame)),
+        true,
+      );
+      same(
+        'an edge round the tab on screen alone',
+        await page
+          .locator('[data-tab-strip] [role="tab"]')
+          .evaluateAll((all) => all.map((el) => / 0px 0px 0px 1px/.test(getComputedStyle(el, '::before').boxShadow))),
+        await page
+          .locator('[data-tab-strip] [role="tab"]')
+          .evaluateAll((all) => all.map((el) => el.getAttribute('aria-selected') === 'true')),
+      );
       await page.locator('[data-tab-strip]').screenshot({
         path: out('tabs-hover-docs.png'),
         animations: 'disabled',

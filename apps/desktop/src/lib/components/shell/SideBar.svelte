@@ -130,7 +130,7 @@
   <nav
     bind:this={nav}
     aria-label={t('shell.side.label')}
-    class="relative z-bar flex h-full w-[248px] shrink-0 flex-col"
+    class="side relative z-bar flex h-full w-[248px] shrink-0 flex-col"
     {onkeydown}
     data-side-bar
     data-measure="side-bar"
@@ -244,3 +244,10 @@
     </div>
   </nav>
 {/if}
+
+<style>
+  /* A row under the pointer takes a step of the way to the chosen row's tone, never away from it. */
+  .side {
+    --hover: var(--hover-frame);
+  }
+</style>
