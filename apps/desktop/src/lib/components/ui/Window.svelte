@@ -1,6 +1,7 @@
 <script lang="ts">
-  // A window over the app (Settings): its menu at the left, its pages at the right; the menu's edge
-  // may move (`navEdge`, `navWidth`). It appears
+  // A window over the app (Settings): its menu at the left, on the frame's tone as the app's side
+  // bar, its pages at the right on the sheet's; tone parts them, no line. The menu's edge may move
+  // (`navEdge`, `navWidth`). It appears
   // without motion; the close button, Esc and a click outside close it, and a dialog over it closes
   // first, alone. Menus and popovers close when it opens.
   import { Dialog, mergeProps } from 'bits-ui';
@@ -88,7 +89,7 @@
             <div
               bind:this={menu}
               tabindex="-1"
-              class="flex w-[216px] shrink-0 flex-col gap-px overflow-y-auto border-r border-line surface-side px-2.5 py-[18px] outline-none"
+              class="flex w-[216px] shrink-0 flex-col gap-px overflow-y-auto surface-frame px-2.5 py-[18px] outline-none"
               style:width={navWidth === undefined ? undefined : `${navWidth}px`}
             >
               <div class="shrink-0 px-2.5 pt-0.5 pb-4 text-title leading-normal">{title}</div>
@@ -97,8 +98,11 @@
             {@render navEdge?.()}
             <div class="flex min-w-0 flex-1 flex-col">
               <div class="flex min-h-0 flex-1 flex-col">{@render children()}</div>
-              <!-- The last stop of the Tab key, above the page. -->
-              <div class="order-first flex h-12 shrink-0 items-center justify-end px-3">
+              <!-- The last stop of the Tab key, above the page. A page's list may reach up beside it
+                   (MasterDetail): only its button takes the pointer. -->
+              <div
+                class="pointer-events-none order-first flex h-12 shrink-0 items-center justify-end px-3 *:pointer-events-auto"
+              >
                 <!-- A cross that closes says so itself: no tooltip. 10 px into the window's 14: 4 round. -->
                 <IconButton
                   label={closeLabel ?? t('ui.close')}
