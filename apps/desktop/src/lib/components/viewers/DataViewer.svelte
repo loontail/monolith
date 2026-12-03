@@ -226,7 +226,8 @@
       {:else if tables && tables.tables.length === 0}
         <EmptyState scale="page" text={t('preview.data.none')} />
       {:else}
-        <Steady of={{ value: sheet ?? undefined, pending: asking !== null }}>
+        <!-- Nothing read yet, the tables or the first sheet: its wait shows. -->
+        <Steady of={{ value: sheet ?? undefined, pending: asking !== null || tables === null }}>
           {#snippet children(on)}
             {#if on.total === 0 && columns.length === 0}
               <EmptyState scale="page" text={t('preview.data.empty')} />

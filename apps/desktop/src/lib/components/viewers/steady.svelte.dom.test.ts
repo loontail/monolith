@@ -106,6 +106,18 @@ describe('an archive', () => {
 });
 
 describe('a workbook', () => {
+  it('waits with its spinner until its sheets are read: a view switched to it holds what showed', async () => {
+    const slow = gate('previewTables');
+    slow.shut();
+    show(DataViewer, { ...viewerOf('docs/plan.xlsx'), viewer: 'data' });
+    await settle();
+    expect(slow.waiting).toBe(1);
+    expect(all('[data-data-viewer] [data-loading="page"]')).toHaveLength(1);
+    await slow.open();
+    await vi.waitFor(() => expect(all('[role="gridcell"]').length).toBeGreaterThan(0));
+    expect(all('[data-state-view="loading"]')).toHaveLength(0);
+  });
+
   it('keeps the sheet that shows while a new version is read, then shows the new one', async () => {
     const slow = gate('previewTablePage');
     const props = $state({ ...viewerOf('docs/budget.xlsx'), viewer: 'data' });
