@@ -172,6 +172,10 @@
       <div
         class={cn(
           'content mr-2 mb-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden surface-sheet',
+          // Under forced colours, where frame and sheet are one ground, its outline is all that
+          // parts them: drawn over the title bar and the side bar, which would hide it along its
+          // top and left.
+          'forced-colors:relative forced-colors:z-bar',
           !layout.sideBar && 'ml-2',
           flush && 'rounded-tl-none',
           native && 'rounded-b-none',
