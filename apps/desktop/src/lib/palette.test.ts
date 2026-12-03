@@ -88,10 +88,19 @@ function grounds(t: Tokens): Record<string, Rgb> {
   return out;
 }
 
-/** The rows of the Git tab's graph on its ground (side): at rest, hovered and chosen. */
-function graphRows(t: Tokens): Record<'side' | 'sideHover' | 'selected', Rgb> {
-  const side = rgb(t.side);
-  return { side, sideHover: over(t.hover, side), selected: mix(side, rgb(t.fg), 0.05) };
+/**
+ * What the window's frame shows things on: the title row and the side bar, at rest and under the
+ * pointer (a row chosen there is the sheet's tone, `--selected-frame`).
+ */
+function frames(t: Tokens): Record<'frame' | 'frameHover', Rgb> {
+  const frame = rgb(t.frame);
+  return { frame, frameHover: over(t.hover, frame) };
+}
+
+/** The rows of the Git tab's graph on its ground (the sheet): at rest, hovered and chosen. */
+function graphRows(t: Tokens): Record<'ground' | 'groundHover' | 'selected', Rgb> {
+  const ground = rgb(t.ground);
+  return { ground, groundHover: over(t.hover, ground), selected: mix(ground, rgb(t.fg), 0.05) };
 }
 
 /** A control's ground, at rest and under the pointer: its words are `fg`, `nav`, `muted` or a state's. */
@@ -109,6 +118,12 @@ function oklab(color: string): readonly [number, number, number] {
   const [l, c, h] = toOklch(rgb(color));
   const turn = (h * Math.PI) / 180;
   return [l, c * Math.cos(turn), c * Math.sin(turn)];
+}
+
+/** How far apart two colours are in OKLab, times 100. */
+function distance(a: string, b: string): number {
+  const [x, y] = [oklab(a), oklab(b)];
+  return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) * 100;
 }
 
 function expectReadable(color: string, on: Record<string, Rgb>, least: number, what: string): void {
@@ -200,8 +215,10 @@ describe('contrast', () => {
     for (const theme of DRAWN_THEMES) {
       const t = TOKENS[theme];
       const on = grounds(t);
-      for (const name of ['fg', 'fg-nav', 'fg-muted', 'fg-faint'] as const)
+      for (const name of ['fg', 'fg-nav', 'fg-muted', 'fg-faint'] as const) {
         expectReadable(t[name], on, 4.5, `${name} (${theme})`);
+        expectReadable(t[name], frames(t), 4.5, `${name} on the frame (${theme})`);
+      }
       for (const name of ['fg', 'fg-nav', 'fg-muted', 'attention-text', 'info-text'] as const)
         expectReadable(t[name], controls(t), 4.5, `${name} on a control (${theme})`);
       // The faintest words a control has stand on it at rest (a key's hint, a plate's dot).
@@ -271,6 +288,15 @@ describe('contrast', () => {
           8,
         );
       }
+      // Blue says info alone: a link is the accent's, told from it.
+      expect(distance(t['info-text'], link), `info beside --link (${theme})`).toBeGreaterThanOrEqual(6);
+    }
+  });
+
+  it('a modified file’s ochre is told from the amber that asks for the user', () => {
+    for (const theme of DRAWN_THEMES) {
+      const t = TOKENS[theme];
+      expect(distance(t['change-mod'], t['attention-text']), theme).toBeGreaterThanOrEqual(6);
     }
   });
 
@@ -316,12 +342,8 @@ describe('contrast', () => {
     const ink = rgb(REF_INK);
     for (const theme of DRAWN_THEMES) {
       const t = TOKENS[theme];
-      // A file's history stands on the ground, the Git tab's graph on side.
-      const rows = {
-        ground: rgb(t.ground),
-        hover: over(t.hover, rgb(t.ground)),
-        ...graphRows(t),
-      };
+      // A file's history and the Git tab's graph both stand on the sheet.
+      const rows = graphRows(t);
       // Lines and rings, no text: 3:1 on every row they cross.
       for (const lane of LANES[theme]) expectReadable(lane, rows, 3, `lane ${lane} (${theme})`);
       for (const color of Object.values(REFS[theme]))
@@ -332,13 +354,15 @@ describe('contrast', () => {
 
   it("the graph's rows: a chosen one keeps its pills, and its words read", () => {
     // The sheet mixes what the arithmetic here does.
-    expect(DERIVED['graph-selected']).toBe('color-mix(in srgb, var(--fg) 5%, var(--side))');
+    expect(DERIVED['graph-selected']).toBe('color-mix(in srgb, var(--fg) 5%, var(--ground))');
     for (const theme of DRAWN_THEMES) {
       const t = TOKENS[theme];
       const rows = graphRows(t);
-      // The names' pills on a chosen row stand out more than on a list's selection.
+      // The names' pills on a chosen row stand out more than on a list's selection on the sheet.
       const local = rgb(REFS[theme].local);
-      expect(contrast(local, rows.selected), theme).toBeGreaterThan(contrast(local, rgb(t['selected-side'])));
+      expect(contrast(local, rows.selected), theme).toBeGreaterThan(
+        contrast(local, rgb(t['selected-ground'])),
+      );
       expect(contrast(rgb(t.edge), rows.selected), theme).toBeGreaterThanOrEqual(1.4);
       // Every row's words: the message and the when.
       expectReadable(t.fg, rows, 7, `fg (${theme})`);
@@ -379,29 +403,36 @@ describe('contrast', () => {
     }
   });
 
-  it('lanes stand apart: one lightness per theme, neighbours far apart', () => {
+  it('lanes stand apart: neighbours far apart by hue and lightness, no two alike', () => {
     for (const theme of DRAWN_THEMES) {
-      const lab = LANES[theme].map((hex) => {
-        const [l, c, h] = toOklch(rgb(hex));
-        const turn = (h * Math.PI) / 180;
-        return [l, c * Math.cos(turn), c * Math.sin(turn)] as const;
-      });
-      // In Dusk the yellow and the lime stand 0.03 lighter, so they do not turn olive.
-      const lightness = lab.map(([l]) => l);
-      expect(Math.max(...lightness) - Math.min(...lightness), theme).toBeLessThan(0.035);
-      // Each neighbour, and the last with the first (lanes take the hues in turn), in OKLab: ten hues
-      // of one lightness, the closest neighbours (the green and the yellow) 13 apart.
-      lab.forEach(([l, a, b], i) => {
-        const [l2, a2, b2] = lab[(i + 1) % lab.length] as (typeof lab)[number];
-        expect(Math.hypot(l - l2, a - a2, b - b2) * 100, `${theme} ${i}`).toBeGreaterThanOrEqual(13);
-      });
+      const lanes = LANES[theme];
+      // Neighbours alternate a little in lightness, so eyes that confuse red and green still tell
+      // them apart; all ten keep within one band, so none stands out of the graph.
+      const lightness = lanes.map((hex) => toOklch(rgb(hex))[0]);
+      expect(Math.max(...lightness) - Math.min(...lightness), theme).toBeLessThanOrEqual(0.13);
+      // Each neighbour, and the last with the first (lanes take the hues in turn): 13 apart in OKLab.
+      lanes.forEach((lane, i) =>
+        expect(
+          distance(lane, lanes[(i + 1) % lanes.length] as string),
+          `${theme} ${i}`,
+        ).toBeGreaterThanOrEqual(13),
+      );
+      // And no two of the ten are taken for one another.
+      lanes.forEach((lane, i) =>
+        lanes
+          .slice(i + 1)
+          .forEach((other, k) =>
+            expect(distance(lane, other), `${theme} ${i}:${i + k + 1}`).toBeGreaterThanOrEqual(5.5),
+          ),
+      );
     }
   });
 
   it('a spinner’s head is seen on every ground and control it turns on, 3:1 and more', () => {
     for (const theme of DRAWN_THEMES) {
       const t = TOKENS[theme];
-      expectReadable(t.spinner, { ...grounds(t), ...controls(t) }, 3, `spinner (${theme})`);
+      // A working chat's row in the side bar and its tab: on the frame.
+      expectReadable(t.spinner, { ...grounds(t), ...controls(t), ...frames(t) }, 3, `spinner (${theme})`);
     }
   });
 
@@ -416,7 +447,8 @@ describe('contrast', () => {
       );
     for (const theme of DRAWN_THEMES) {
       const t = TOKENS[theme];
-      const on = { ground: rgb(t.ground), side: rgb(t.side), card: rgb(t.card) };
+      // The side bar's rows draw them on the frame, and a count badge there is the amber fill.
+      const on = { ground: rgb(t.ground), side: rgb(t.side), card: rgb(t.card), frame: rgb(t.frame) };
       for (const [fill, edge] of [
         [t['attention-fill'], t['edge-attention']],
         [t['ok-fill'], t['edge-ok']],
@@ -454,7 +486,8 @@ describe('contrast', () => {
       const t = TOKENS[theme];
       const focus = t.focus;
       expect([focus === t.fg, focus === t.primary], theme).toEqual([false, false]);
-      for (const [name, ground] of Object.entries(grounds(t))) {
+      // The side bar's rows and the tabs take the ring on the frame.
+      for (const [name, ground] of Object.entries({ ...grounds(t), ...frames(t) })) {
         expect(contrast(rgb(focus), ground), `focus on ${name} (${theme})`).toBeGreaterThanOrEqual(3);
         expect(contrast(rgb(focus), ground), `focus on ${name} (${theme})`).toBeGreaterThan(
           contrast(rgb(t.edge), ground) + 0.5,
@@ -485,6 +518,24 @@ describe('contrast', () => {
       expect(source, path).toMatch(/border-edge-focus/);
       expect(source, path).toMatch(/keys:[a-z-[\]:]*border-focus/);
       expect(source, path).not.toMatch(/(?<!keys:)(?:has-\[[^\]]+\]|focus|focus-within):border-focus/);
+    }
+  });
+
+  // The window's frame (the title row, the side bar) and the sheet set into it are told apart by
+  // their tone alone, with no line: a step, not a slab. A row chosen on the frame is a piece of the
+  // sheet, seen more than a hovered one; a field on the frame stands off it.
+  it('frame and sheet: a step apart, and a chosen row on the frame is the sheet', () => {
+    expect(DERIVED['selected-frame']).toBe('var(--ground)');
+    for (const theme of DRAWN_THEMES) {
+      const t = TOKENS[theme];
+      const { frame, frameHover } = frames(t);
+      const step = contrast(frame, rgb(t.ground));
+      expect(step, theme).toBeGreaterThanOrEqual(1.2);
+      expect(step, theme).toBeLessThanOrEqual(1.4);
+      expect(step, theme).toBeGreaterThan(contrast(frameHover, frame));
+      expect(contrast(rgb(t.card), frame), `a field on the frame (${theme})`).toBeGreaterThanOrEqual(1.05);
+      // In Dusk the frame is the lighter of the two, in Fog the darker.
+      expect(luminance(frame) > luminance(rgb(t.ground)), theme).toBe(theme === 'dark');
     }
   });
 

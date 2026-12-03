@@ -12,7 +12,7 @@ const FORBIDDEN = [
   ['motion', /^animate-(?:spin|pulse|bounce|ping)$/],
   ['type', /^(?:leading-\[|tracking-|-tracking-)/],
   ['type', new RegExp(`^font-(?:${WEIGHTS}|\\[)`)],
-  ['surface', /^bg-(?:ground|side|card)$/],
+  ['surface', /^bg-(?:frame|ground|side|card)$/],
   ['scroll', /^\[scrollbar-(?:width|color|gutter):/],
 ];
 

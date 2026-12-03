@@ -308,7 +308,7 @@ describe('names from before the redesign', () => {
     expect(
       hits(
         sources,
-        /var\(--(?:foreground|background|body|border|state-|muted|secondary|accent|popover|sidebar|composer|bubble|code[,)]|code-head|inline-code|input|ring|backdrop|shadow-color|scrollbar|destructive|faint|editor-line|editor-match|editor-review|titlebar-h|statusbar-h)/g,
+        /var\(--(?:foreground|background|body|border|state-|muted|secondary|accent(?!-text\))|popover|sidebar|composer|bubble|code[,)]|code-head|inline-code|input|ring|backdrop|shadow-color|scrollbar|destructive|faint|editor-line|editor-match|editor-review|titlebar-h|statusbar-h)/g,
       ),
     ).toEqual([]);
     expect(hits(components, /(?<![\w-])eyebrow(?![\w-])|shadow-popover|md-compact/g)).toEqual([]);

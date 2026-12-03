@@ -10,6 +10,7 @@
   --font-mono: var(--code-font);
 
   --color-*: initial;
+  --color-frame: var(--frame);
   --color-ground: var(--ground);
   --color-side: var(--side);
   --color-card: var(--card);
@@ -31,6 +32,7 @@
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
   --color-on-primary: var(--on-primary);
+  --color-accent-text: var(--accent-text);
   --color-attention: var(--attention-text);
   --color-attention-fill: var(--attention-fill);
   --color-attention-soft: var(--attention-soft);
@@ -143,6 +145,25 @@
 @custom-variant keys (:root[data-keys] &);
 
 /* A container that paints a surface: `--selected` depends on the ground it stands on. */
+/* The window's frame (the title row, the side bar): a row chosen on it is a piece of the sheet. */
+@utility surface-frame {
+  --surface: var(--frame);
+  background-color: var(--surface);
+  --selected: var(--selected-frame);
+}
+/* The one rounded sheet all work stands on, set into the frame: parted from it by tone, in Fog by a
+   hairline ring and a soft shadow too. Under forced colours frame and sheet are both the system's
+   ground, so the sheet draws its outline. */
+@utility surface-sheet {
+  --surface: var(--ground);
+  background-color: var(--surface);
+  --selected: var(--selected-ground);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--depth-sheet);
+  @media (forced-colors: active) {
+    outline: 1px solid CanvasText;
+  }
+}
 @utility surface-ground {
   --surface: var(--ground);
   background-color: var(--surface);
@@ -403,8 +424,9 @@
     margin: 0;
   }
 
+  /* What shows at the window's edges, around the sheet, is the frame. */
   body {
-    background: var(--ground);
+    background: var(--frame);
     color: var(--fg);
     font: 400 var(--fs-base) / 1.5 var(--font-sans);
     -webkit-font-smoothing: antialiased;
@@ -584,6 +606,7 @@ html[data-pane-live] [data-overlay='popover'] {
    theme (`data-picture`, Appearance) keeps the theme's own colours: it is what the choice is about. */
 @media (forced-colors: active) {
   [data-theme]:not([data-picture] [data-theme]) {
+    --frame: Canvas;
     --ground: Canvas;
     --side: Canvas;
     --card: Canvas;
@@ -603,6 +626,7 @@ html[data-pane-live] [data-overlay='popover'] {
     --primary: CanvasText;
     --primary-hover: Highlight;
     --on-primary: Canvas;
+    --accent-text: LinkText;
   }
   :root[data-keys] :focus-visible:not([data-row-ring][aria-activedescendant]) {
     outline: 2px solid CanvasText !important;
