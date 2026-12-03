@@ -88,7 +88,6 @@ export const composer = area(['composer.', 'model.', 'mode.', 'effort.'], {
   'mode.off.unknown': 'Known once the models are read',
 
   'effort.label': 'Effort',
-  'effort.about': 'how long it thinks',
   'effort.hintLine': '{level}: {hint}',
   'effort.default': 'Default',
   'effort.low': 'Low',

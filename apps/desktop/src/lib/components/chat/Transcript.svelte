@@ -314,12 +314,14 @@
 <!-- The column lines up with the dock's (748 px with 24 px sides, 16 px under 420); its scroll bar
      is drawn over its edge (lib/scrollbars.ts). Under the last row 40 px stay free, so the end of
      the conversation reads as its end; less than the list's `STICK_PX`, so a view that shows the
-     last row whole counts as at the end. -->
+     last row whole counts as at the end. The chat has no head: it runs to the sheet's top edge, and
+     while scrolled its rows fade in over the top 16 px. -->
 <VirtualList
   bind:this={list}
   {rows}
   estimate={estimateRow}
   label={t('chat.list')}
+  fade
   class="h-full pt-5 pb-10"
   innerClass="mx-auto w-full max-w-[748px] @max-[420px]/chat:max-w-none"
   rowClass="px-6 @max-[420px]/chat:px-4"

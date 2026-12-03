@@ -73,6 +73,23 @@ const said = ({ p95, max, frames }) => `rAF p95 ${p95.toFixed(1)} ms, longest ${
 /** What an element says, its parts apart by one space. */
 const words = (locator) => locator.evaluate((el) => el.innerText.replace(/\s+/gu, ' ').trim());
 
+/**
+ * How each step of the opened work shows what shows only under the pointer and the keys: its
+ * figures, its chevron, an agent's Open; [data-step, opacity of each] per step.
+ */
+const quietParts = (page) =>
+  page.locator(`${LOG} [data-step]`).evaluateAll((steps) =>
+    steps.map((s) => {
+      const row = s.querySelector('[data-step-row]');
+      const parts = [
+        row.querySelector('[data-step-facts]'),
+        row.querySelector('[data-step-agent]'),
+        row.querySelector(':scope > svg:last-child'),
+      ].filter(Boolean);
+      return [s.getAttribute('data-step'), parts.map((p) => getComputedStyle(p).opacity)];
+    }),
+  );
+
 /** A scene in Black and in Fog (`-light`). */
 const both = (name, flags, run) => ({
   [name]: mock(flags, run),
@@ -202,9 +219,10 @@ export const scenes = {
     same('the last turn’s line', await words(line), 'Worked 1m 34s · 6k tokens');
     same('the last turn’s line is folded', await line.getAttribute('aria-expanded'), 'false');
   }),
-  // Opened, the turn's work in order on its line: thoughts in words with their time and estimate,
-  // two reads, the agent with its Open, the edit with its change opened in place, the test run with
-  // the end of its output; the line from the first sign to the last.
+  // Opened, the turn's work in order on its line: thoughts in words, two reads, the agent, the edit
+  // with its change opened in place, the test run with the end of its output; the line from the
+  // first sign to the last. At rest every step shows its sign, verb and target only: its figures, an
+  // agent's Open, the chevrons and the thoughts' times wait for the pointer; no step says it went well.
   ...both('chat-worklog-open', 'ref,worklog,open:done', async (page) => {
     await pause(page, 900);
     await scrollChat(page, 1);
@@ -221,17 +239,38 @@ export const scenes = {
     await page.locator(`${LOG} [data-work-line]`).last().evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await page.mouse.move(0, 0);
     await pause(page, 400);
+    for (const [kind, opacities] of await quietParts(page))
+      if (opacities.some((o) => o !== '0')) throw new Error(`the ${kind} step shows its figures at rest (${opacities})`);
+    const times = await page
+      .locator(`${LOG} [data-thought] [data-message-meta]`)
+      .evaluateAll((els) => els.map((el) => getComputedStyle(el).opacity));
+    if (times.some((o) => o !== '0')) throw new Error(`a thought shows its time at rest (${times})`);
+    same('success marks', await page.locator(`${LOG} [data-step] .lucide-circle-check`).count(), 0);
   }),
   // A read under the pointer: its Open file arrow beside its path, what came of it ("212 lines") right
-  // before its chevron as on every row, no room kept between them.
+  // before its chevron as on every row, no room kept between them; the other rows keep theirs
+  // unseen. The keys bring a row's figures as the pointer does.
   'chat-step-hover': checked('chat-step-hover', 'ref,worklog,open:done', async (page) => {
     await pause(page, 900);
     await scrollChat(page, 1);
     await page.locator(`${LOG} [data-work-line]`).last().click();
     await pause(page, 300);
     const read = page.locator(`${LOG} [data-step="read"]`).first();
+    /** Where the row's parts stand in it: the pointer moves none of them. */
+    const layout = () =>
+      read.locator('[data-step-row]').evaluate((row) => {
+        const at = row.getBoundingClientRect();
+        return [...row.querySelectorAll('[data-step-sign], [data-step-target], [data-step-facts]')].map((el) => {
+          const r = el.getBoundingClientRect();
+          return [Math.round(r.left - at.left), Math.round(r.width), Math.round(at.height)];
+        });
+      });
+    const before = await layout();
     await read.locator('[data-step-row]').hover();
     await pause(page, 300);
+    const shown = (await quietParts(page)).map(([kind, o]) => `${kind} ${o.join(' ')}`);
+    same('what shows under the pointer', shown.slice(0, 2), ['read 1 1', 'read 0 0']);
+    same('the row under the pointer stays', await layout(), before);
     const box = async (css) => (await read.locator(css).first().boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
     const facts = await box('[data-step-facts]');
     const chevron = await box('[data-step-row] > svg:last-child');
@@ -256,6 +295,15 @@ export const scenes = {
     if (Math.abs(body.x - row.x) > 0.5 || Math.abs(body.x + body.width - (row.x + row.width)) > 0.5)
       throw new Error(`the box stands at ${body.x}–${body.x + body.width}, its row at ${row.x}–${row.x + row.width}`);
     if (body.y - (row.y + row.height) < 4) throw new Error(`the box is ${body.y - (row.y + row.height)} px under its row`);
+    // The keys: Tab to the second read's row shows its figures, the pointer far away.
+    await page.mouse.move(0, 0);
+    await read.locator('[data-step-toggle]').focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await pause(page, 200);
+    const keyed = (await quietParts(page)).map(([kind, o]) => `${kind} ${o.join(' ')}`);
+    same('what shows with the keys', keyed.slice(0, 2), ['read 1 1', 'read 0 0']);
+    await page.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
     await ran.locator('[data-step-row]').hover();
     await pause(page, 300);
   }),
@@ -390,6 +438,17 @@ export const scenes = {
     await pause(page, 1_500);
     const after = await clock.textContent();
     if (before === after) throw new Error(`the step's clock stood at ${after}`);
+    // Its clock is a figure: away from the pointer it waits for it; Run in background stays.
+    await page.mouse.move(0, 0);
+    await pause(page, 200);
+    same(
+      'the running step at rest',
+      await running.evaluate((el) => [
+        getComputedStyle(el.querySelector('[data-step-facts]')).opacity,
+        getComputedStyle(el.querySelector('[data-run-in-background]')).opacity,
+      ]),
+      ['0', '1'],
+    );
   }),
   // Copy stands under the chat's last answer, with nothing pointed at.
   'chat-foot': mock('ref,open:done', async (page) => {
@@ -590,8 +649,13 @@ export const scenes = {
     at = await moved('PageUp', at);
     await page.keyboard.press('Home');
     at = await moved('Home', at);
+    // The chat has no head: scrolled, its rows fade in under the sheet's top edge; at the top, not.
+    const fades = () =>
+      log.evaluate((el) => (el.scrollTop > 0 ? '' : 'top ') + getComputedStyle(el).maskImage.slice(0, 15));
+    same('the top of the conversation', await fades(), 'top none');
     await page.keyboard.press('End');
     at = await moved('End', at);
+    same('the conversation scrolled', await fades(), 'linear-gradient');
     // The answer, then the message of its turn over the line of its 2,000 steps.
     const focused = () =>
       page.evaluate(() => {

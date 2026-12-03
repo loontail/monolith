@@ -378,7 +378,7 @@ export const scenes = {
     await pause(page, 400);
     const name = page.locator('[data-file-name]');
     await name.click();
-    await page.locator('[data-file-popover="facts"]').waitFor();
+    await page.locator('[data-file-popover]').waitFor();
     await page.locator('[data-do="relative"]').hover();
     await pause(page, 300);
     const gaps = await page.locator('[data-do]').evaluateAll((all) =>
@@ -408,14 +408,15 @@ export const scenes = {
     await shootMenu(page, tools, 'menus-file-keys', name);
   }),
 
-  // The file's languages: eight rows and no part of a ninth, the list ending at a row's foot.
+  // The file's languages (its status row's language, Other language): eight rows and no part of a
+  // ninth, the list ending at a row's foot.
   'menus-language': checked('menus-language', FILE, async (page, tools) => {
     await page.locator('[data-file-tab] .cm-content').first().waitFor({ timeout: 15_000 });
     await pause(page, 400);
-    const name = page.locator('[data-file-name]');
+    const name = page.locator('[data-status="language"]');
     await name.click();
-    await page.locator('[data-fact="language"]').click();
-    const list = page.locator('[data-file-popover="language"] [role="listbox"]');
+    await page.getByRole('menuitem', { name: 'Other language' }).click();
+    const list = page.locator('[data-file-status-list="language"] [role="listbox"]');
     await list.locator('[data-pick-row]').nth(8).waitFor();
     await pause(page, 400);
     // It opens on the file's language, lit and checked at the right (no other is), under three rows:

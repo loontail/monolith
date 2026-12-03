@@ -1,5 +1,6 @@
-// New chat's plate of where in its project the chat starts: the project's folder on its branch, its
-// worktrees, New worktree last; no projects and no field to find one (the side bar switches them). A
+// New chat's plate of where in its project the chat starts ("Starts in: main", words only, as the
+// card's other plates): the project's folder on its branch, its worktrees, New worktree last; no
+// projects and no field to find one (the frame's switcher switches them). A
 // worktree says where its folder is; New worktree is disabled with the reason where the folder has no
 // repository; the worktrees' read shows its loading and its failure with Try again.
 
@@ -116,11 +117,16 @@ describe("New chat's branch plate", () => {
     expect(calls.worktree).toHaveBeenCalledWith(null);
   });
 
-  it('draws the project’s own folder as its square where it has no branch to name', async () => {
+  it('says "Starts in: The project folder" in words where it has no branch, its list the square', async () => {
     const look = { glyph: 'map' as const, letters: 'A', color: null, emoji: null };
     mount({ head: null, worktrees: [TREE], look });
     const marks = (at: string) => all(`${at} [data-project-mark]`).map((m) => m.dataset.projectMark);
-    expect(marks('[data-chip="start"]')).toEqual(['map']);
+    // A plate as the model's is: words only.
+    expect(marks('[data-chip="start"]')).toEqual([]);
+    expect($('[data-chip="start"]').querySelector('svg:not(.lucide-chevron-down)')).toBeNull();
+    expect($('[data-chip="start"]').textContent?.replace(/\s+/gu, ' ').trim()).toBe(
+      t('home.start.chip', { place: t('home.start.folder') }),
+    );
     await click('[data-chip="start"]');
     expect(marks('[data-overlay="popover"] [role="option"]')).toEqual(['map']);
     expect(marks('[data-overlay="popover"] [data-value="project.folder"]')).toEqual(['map']);

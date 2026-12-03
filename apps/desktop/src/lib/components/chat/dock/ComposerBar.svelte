@@ -65,7 +65,7 @@
   data-measure="composer-bar"
   data-bar={kind}
 >
-  <bar.icon size={18} class="shrink-0 text-muted" />
+  <bar.icon size={16} class="shrink-0 text-muted" />
   <CutText text={t(bar.text)} class="flex-1" />
   <Button variant="quiet" {busy} onclick={onaction}>{t(bar.action)}</Button>
 </div>
