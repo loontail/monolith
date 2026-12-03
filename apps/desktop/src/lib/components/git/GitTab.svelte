@@ -4,15 +4,17 @@
   // itself. The edges of the refs and of the commit column move; the toolbar's parts follow them.
   // The graph is the tab's darker ground (the side panels'), the toolbar and the columns the lighter.
   // Find stands on top of the graph (Ctrl+F; F3 to the next commit it keeps), and filters it whether
-  // it shows or a file stands in its place.
+  // it shows or a file stands in its place. Another checkout picked: the one that shows stays, a line
+  // along its top past a moment, until the other's state, names and first commits are read.
   import { tick, untrack } from 'svelte';
-  import { ResizeHandle } from '$lib/components/ui';
+  import { ResizeHandle, Steady } from '$lib/components/ui';
   import { git } from '$lib/git';
   import type { LocalRef } from '$lib/git/api';
   import { gitColumns } from '$lib/git/columns';
   import { dayOf } from '$lib/days';
   import { minute } from '$lib/git/minute.svelte';
   import { scopeOf } from '$lib/git/solo';
+  import { OnScreen } from '$lib/git/onScreen.svelte';
   import { checkOut } from '$lib/git/open';
   import { undoable } from '$lib/git/tools';
   import { gitUi } from '$lib/git/ui.svelte';
@@ -50,10 +52,13 @@
   });
 
   let view = $derived(git.view(projectId, 'tab'));
-  let repo = $derived(git.shown(projectId, 'tab'));
+  /** The checkout picked: it is read, and shows once its first reads are here. */
+  let asked = $derived(git.shown(projectId, 'tab'));
+  const onScreen = new OnScreen(() => asked, 'tab');
+  let repo = $derived(onScreen.repo);
   let several = $derived(git.repositories(projectId).length > 1);
   $effect(() => {
-    if (visible && repo) return repo.look('tab');
+    if (visible && asked) return asked.look('tab');
   });
   // While the tab shows, Find reads the commits it keeps from where the branches' focus says, and
   // again when the day turns: a rolling time ("the last 2 weeks") moves with today.
@@ -177,53 +182,58 @@
   {onkeydown}
 >
   {#if repo}
-    <GitToolbar {projectId} {repo} />
-    <div class="relative flex min-h-0 flex-1 @max-[560px]/content:flex-col">
-      <RefsColumn {projectId} {repo} />
-      <div class="relative w-0 shrink-0 @max-[860px]/content:hidden">
-        <ResizeHandle
-          axis="x"
-          class="absolute inset-y-0 -left-[3px]"
-          label={t('git.ref.width')}
-          value={widths.refs}
-          min={PANES.gitRefs.min}
-          max={widths.refsMax}
-          default={widths.refsAuto}
-          onchange={(width) => layout.setPaneWidth('gitRefs', width, false)}
-          onend={(width) => keep('gitRefs', width, widths.refsAuto)}
-          onreset={() => layout.setPaneWidth('gitRefs', null)}
-          data-git-edge="refs"
-        />
-      </div>
-      <!-- The graph or a file in its place, and in its corner the card of what runs or ran: the graph
+    {@const shown = repo}
+    <Steady of={{ value: shown, pending: onScreen.switching }}>
+      {#snippet children(repo)}
+        <GitToolbar {projectId} {repo} />
+        <div class="relative flex min-h-0 flex-1 @max-[560px]/content:flex-col">
+          <RefsColumn {projectId} {repo} />
+          <div class="relative w-0 shrink-0 @max-[860px]/content:hidden">
+            <ResizeHandle
+              axis="x"
+              class="absolute inset-y-0 -left-[3px]"
+              label={t('git.ref.width')}
+              value={widths.refs}
+              min={PANES.gitRefs.min}
+              max={widths.refsMax}
+              default={widths.refsAuto}
+              onchange={(width) => layout.setPaneWidth('gitRefs', width, false)}
+              onend={(width) => keep('gitRefs', width, widths.refsAuto)}
+              onreset={() => layout.setPaneWidth('gitRefs', null)}
+              data-git-edge="refs"
+            />
+          </div>
+          <!-- The graph or a file in its place, and in its corner the card of what runs or ran: the graph
            and Find on the darker ground, a file on the tab's, which its diff's colours are made for. -->
-      <div class={['relative flex min-h-0 min-w-0 flex-1 flex-col', !repo.centre && 'surface-side']}>
-        {#if repo.centre}
-          <CentreFile {projectId} {repo} centre={repo.centre} {visible} onclose={() => repo?.back()} />
-        {:else}
-          {#if repo.find.shown}<FindStrip {projectId} {repo} />{/if}
-          <GraphView {projectId} {repo} {visible} />
-        {/if}
-        <OpStatus {projectId} {repo} look="card" />
-      </div>
-      <div class="relative w-0 shrink-0 @max-[560px]/content:hidden">
-        <ResizeHandle
-          axis="x"
-          reverse
-          class="absolute inset-y-0 -left-[3px]"
-          label={t('git.column.width')}
-          value={widths.column}
-          min={PANES.gitColumn.min}
-          max={widths.columnMax}
-          default={widths.columnAuto}
-          onchange={(width) => layout.setPaneWidth('gitColumn', width, false)}
-          onend={(width) => keep('gitColumn', width, widths.columnAuto)}
-          onreset={() => layout.setPaneWidth('gitColumn', null)}
-          data-git-edge="column"
-        />
-      </div>
-      <CommitColumn {projectId} {repo} />
-    </div>
+          <div class={['relative flex min-h-0 min-w-0 flex-1 flex-col', !repo.centre && 'surface-side']}>
+            {#if repo.centre}
+              <CentreFile {projectId} {repo} centre={repo.centre} {visible} onclose={() => repo.back()} />
+            {:else}
+              {#if repo.find.shown}<FindStrip {projectId} {repo} />{/if}
+              <GraphView {projectId} {repo} {visible} />
+            {/if}
+            <OpStatus {projectId} {repo} look="card" />
+          </div>
+          <div class="relative w-0 shrink-0 @max-[560px]/content:hidden">
+            <ResizeHandle
+              axis="x"
+              reverse
+              class="absolute inset-y-0 -left-[3px]"
+              label={t('git.column.width')}
+              value={widths.column}
+              min={PANES.gitColumn.min}
+              max={widths.columnMax}
+              default={widths.columnAuto}
+              onchange={(width) => layout.setPaneWidth('gitColumn', width, false)}
+              onend={(width) => keep('gitColumn', width, widths.columnAuto)}
+              onreset={() => layout.setPaneWidth('gitColumn', null)}
+              data-git-edge="column"
+            />
+          </div>
+          <CommitColumn {projectId} {repo} />
+        </div>
+      {/snippet}
+    </Steady>
     {#if request}
       {@const asked = request}
       <NewBranchPopover

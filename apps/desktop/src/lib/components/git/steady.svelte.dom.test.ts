@@ -14,11 +14,15 @@ import { $ as one, all, cleanup, settle, show } from '../ui/dom';
 import HarnessOf from './CentreHarness.svelte';
 import ColumnOf from './CommitColumn.svelte';
 import HistoryOf from './FileHistory.svelte';
+import TabOf from './GitTab.svelte';
+import PanelOf from './panel/ChangesPanel.svelte';
 
 type View = Component<Record<string, unknown>>;
 const CommitColumn = ColumnOf as unknown as View;
 const CentreHarness = HarnessOf as unknown as View;
 const FileHistory = HistoryOf as unknown as View;
+const GitTab = TabOf as unknown as View;
+const ChangesPanel = PanelOf as unknown as View;
 
 /**
  * The answers of `name` wait until `open` lets them through, as a slow git's: what the views show
@@ -204,5 +208,62 @@ describe('a file’s history', () => {
     } finally {
       await unmount(view);
     }
+  });
+});
+
+describe('another checkout', () => {
+  /** The six repositories of the atlas' project, the atlas shown. */
+  async function several() {
+    stop();
+    await installDevMocks('ref,git-repos');
+    await git.rescan(ATLAS);
+    const views = git.project(ATLAS).repos;
+    const atlas = views.find((r) => r.name === 'atlas');
+    // One that was not read yet.
+    const other = views.find(
+      (r) => r.name !== 'atlas' && r.kind !== 'worktree' && r.problem === null && !git.repo(r.id)?.detail,
+    );
+    if (!atlas || !other) throw new Error('no second repository');
+    git.pick(ATLAS, atlas.id);
+    return { atlas, other };
+  }
+
+  it('in the Git tab keeps the one that shows until the other’s state, names and commits are read', async () => {
+    const { atlas, other } = await several();
+    const tab = { id: 'git-atlas', kind: 'git', title: '', projectId: ATLAS };
+    show(GitTab, { tab, visible: true });
+    await vi.waitFor(() => expect(Number(one('[data-git-graph]').dataset.gitCommits)).toBeGreaterThan(10));
+    const rows = all('[data-git-row]').length;
+    const slow = gate('gitRepo', 'gitRefs');
+    git.pick(ATLAS, other.id);
+    await settle();
+    expect(slow.waiting).toBeGreaterThan(0);
+    expect([all('[data-git-row]').length, loaders(), git.repo(atlas.id)?.graph.commits.length]).toEqual([
+      rows,
+      0,
+      Number(one('[data-git-graph]').dataset.gitCommits),
+    ]);
+    expect(one('[data-git-tab] [data-steady]').dataset.steady).toBe('pending');
+    await slow.open();
+    await vi.waitFor(() => expect(one('[data-git-tab] [data-steady]').dataset.steady).toBe('ready'));
+    expect(Number(one('[data-git-graph]').dataset.gitCommits)).toBe(git.repo(other.id)?.graph.commits.length);
+  });
+
+  it('in the Changes panel keeps the one that shows until the other’s state is read', async () => {
+    const { other } = await several();
+    show(ChangesPanel, { context: { projectId: ATLAS, chat: null, checkout: null } });
+    await vi.waitFor(() => expect(all('[data-git-pane="panel"] [data-file-row]').length).toBeGreaterThan(0));
+    const before = all('[data-git-pane="panel"] [data-file-row]').map((r) => r.dataset.fileRow);
+    const slow = gate('gitRepo');
+    git.pick(ATLAS, other.id);
+    await settle();
+    expect(slow.waiting).toBeGreaterThan(0);
+    expect([all('[data-git-pane="panel"] [data-file-row]').map((r) => r.dataset.fileRow), loaders()]).toEqual(
+      [before, 0],
+    );
+    await slow.open();
+    await vi.waitFor(() => expect(git.repo(other.id)?.detail).not.toBeNull());
+    await settle();
+    expect(all('[data-git-pane="panel"] [data-file-row]').map((r) => r.dataset.fileRow)).not.toEqual(before);
   });
 });

@@ -276,12 +276,13 @@
     if (Math.abs(place - box.scrollTop) >= 1) box.scrollTop = place;
   });
 
-  // Another checkout: from the top.
-  $effect(() => {
+  // Another checkout: from the top, its rows drawn there in the frame it shows in.
+  $effect.pre(() => {
     void repo.id;
     untrack(() => {
       anchor = null;
       if (box) box.scrollTop = 0;
+      scrollTop = 0;
       graphX = 0;
     });
   });

@@ -31,7 +31,8 @@
   let { projectId, repo }: { projectId: string; repo: RepoState | null } = $props();
   const t = i18n.t;
 
-  let view = $derived(git.view(projectId, 'tab'));
+  /** The checkout on screen, as it is listed: while another is read, the one that still shows. */
+  let view = $derived(repo?.view ?? git.view(projectId, 'tab'));
   let several = $derived(git.repositories(projectId).length > 1);
   let worktree = $derived(view?.kind === 'worktree');
   let name = $derived(view ? git.nameOf(projectId, view) : '');

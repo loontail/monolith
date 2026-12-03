@@ -138,6 +138,30 @@ export const scenes = {
     );
   }),
 
+  // Another repository: the one that shows stays, a line along its top, until the other's state, names
+  // and first commits are read; then the other whole.
+  'loaders:repository': checked('loaders:repository', `${GIT},git-repos`, async (page, { shot }) => {
+    await listed(page);
+    await pause(page, 1500);
+    const commits = await page.locator('[data-git-graph]').getAttribute('data-git-commits');
+    await page.locator('[data-git-repository]').click();
+    await pause(page, 300);
+    await page.locator('[role="menuitemradio"][aria-checked="false"]').first().click();
+    await pause(page, 400);
+    same('loaders while the repository is read', await loaders(page), []);
+    same(
+      'the repository while the other is read',
+      {
+        commits: await page.locator('[data-git-graph]').getAttribute('data-git-commits'),
+        line: await page.locator('[data-git-tab] > [data-steady] > [data-steady-late]').count(),
+      },
+      { commits, line: 1 },
+    );
+    await shot('loaders-repository-reading');
+    await page.locator('[data-git-tab] > [data-steady="ready"]').waitFor({ timeout: 10_000 });
+    same('loaders once the other is read', await loaders(page), []);
+  }),
+
   // The Files panel opened again, and after another panel: its tree at once.
   'loaders:files-again': checked('loaders:files-again', CHAT, async (page, { shot }) => {
     const button = (id) => page.locator(`[data-panel-button="${id}"]`);
