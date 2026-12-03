@@ -139,9 +139,13 @@ describe('the commit column', () => {
     ]);
   });
 
-  it('keeps the files of several commits while those of one more are read', async () => {
+  it('keeps several commits while one more is read, and a commit while several are', async () => {
     const ids = repo.graph.commits.filter((c) => !c.stash && c.parents.length === 1).map((c) => c.id);
-    const [first, second, third] = [ids[0] ?? '', ids[1] ?? '', ids[2] ?? ''];
+    const [first, second] = [ids[0] ?? '', ids[1] ?? ''];
+    const third =
+      repo.graph.commits.find(
+        (c) => !c.stash && ![first, second].includes(c.id) && repo.commitOf(c.id) === null,
+      )?.id ?? '';
     show(CommitColumn, { projectId: ATLAS, repo });
     repo.select({ kind: 'commits', ids: [first, second], id: second, anchor: first });
     await vi.waitFor(() => expect(all('[data-git-several-diff]')).toHaveLength(1));
@@ -151,12 +155,31 @@ describe('the commit column', () => {
     repo.select({ kind: 'commits', ids: [first, second, third], id: third, anchor: first });
     await settle();
     expect(slow.waiting).toBeGreaterThan(0);
-    expect(all('[data-git-several-row]')).toHaveLength(3);
+    // The two, as they were: their rows and their files.
+    expect(all('[data-git-several-row]')).toHaveLength(2);
     expect(all('[data-git-column] [data-file-row]').map((r) => r.dataset.fileRow)).toEqual(before);
-    expect(all('[data-git-several-reading]')).toHaveLength(0);
+    expect([all('[data-git-several-reading]').length, loaders()]).toEqual([0, 0]);
     await slow.open();
-    await vi.waitFor(() => expect(all('[data-git-several-diff]')).toHaveLength(1));
-    expect(all('[data-git-several-reading]')).toHaveLength(0);
+    await vi.waitFor(() => expect(all('[data-git-several-row]')).toHaveLength(3));
+    expect(all('[data-git-several-diff]')).toHaveLength(1);
+    // From a commit to several not read yet: the commit stays until their files are.
+    const [a, b] = [unread(), ''];
+    await repo.needCommit(a);
+    repo.select({ kind: 'commit', id: a });
+    await settle();
+    const more = gate('gitCommitView', 'gitRangeView');
+    const others = repo.graph.commits.filter((c) => !c.stash && repo.commitOf(c.id) === null).slice(0, 2);
+    repo.select({
+      kind: 'commits',
+      ids: others.map((c) => c.id),
+      id: others[1]?.id ?? b,
+      anchor: others[0]?.id ?? b,
+    });
+    await settle();
+    expect(more.waiting).toBeGreaterThan(0);
+    expect([one('[data-git-details]').dataset.gitDetails, all('[data-git-several]').length]).toEqual([a, 0]);
+    await more.open();
+    await vi.waitFor(() => expect(all('[data-git-several]')).toHaveLength(1));
   });
 });
 

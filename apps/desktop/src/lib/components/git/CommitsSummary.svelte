@@ -1,27 +1,44 @@
+<script lang="ts" module>
+  import { runOf } from '$lib/git/picks';
+  import type { RepoState } from '$lib/git/repo.svelte';
+
+  /** Their files together are read for this many at most. */
+  export const MOST = 30;
+
+  /** Reads what the files of several commits need, unless it is known. Call it in an effect. */
+  export function readSeveral(repo: RepoState, ids: readonly string[]): void {
+    const run = runOf(repo.graph.commits, ids);
+    if (run) repo.readRange(run.oldest, run.newest);
+    else if (ids.length <= MOST) for (const id of ids) repo.readCommit(id);
+  }
+
+  /** What shows of several commits' files was read, or says why it is not there. */
+  export function severalRead(repo: RepoState, ids: readonly string[]): boolean {
+    const run = runOf(repo.graph.commits, ids);
+    if (run) {
+      const range = repo.rangeOf(run.oldest, run.newest);
+      return range !== null && (range.view !== null || range.error !== null);
+    }
+    if (ids.length > MOST) return true;
+    const reads = ids.map((id) => repo.commitOf(id));
+    return reads.some((r) => r?.error) || reads.every((r) => r?.view);
+  }
+</script>
+
 <script lang="ts">
   // Several commits selected: how many, the branch they are on, who wrote them and when; each of them
   // as the graph has it, newest first, a row showing that commit alone; their files together, as a
   // list or a tree; and what their menu offers. One run of a line (`runOf`) is one change: its files
   // and each file's diff are the newest against the parent of the oldest. Others are each file's diff
-  // in the newest of them that changed it, and the pane says so. While the files of other commits are
-  // read (one more taken in, one let go), the files that showed stay.
-  import {
-    CardList,
-    CutText,
-    EmptyState,
-    Held,
-    LoadingState,
-    PanelBody,
-    Pressable,
-    Tip,
-  } from '$lib/components/ui';
+  // in the newest of them that changed it, and the pane says so. The column shows it once its files
+  // are read (`severalRead`): until then what it showed stays.
+  import { CardList, CutText, EmptyState, LoadingState, PanelBody, Pressable, Tip } from '$lib/components/ui';
   import { fullTime, longAge, shortAge } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
   import type { Author, ChangeEntry, CommitView, DiffSource } from '$lib/git/api';
   import { entryKey } from '$lib/git/changes';
   import { minute } from '$lib/git/minute.svelte';
-  import { branchOf, filesOf, runOf, severalOf } from '$lib/git/picks';
-  import type { RepoState } from '$lib/git/repo.svelte';
+  import { branchOf, filesOf, severalOf } from '$lib/git/picks';
   import { i18n } from '$lib/i18n/index.svelte';
   import AuthorMark from '../git-profiles/AuthorMark.svelte';
   import CommitFiles from './CommitFiles.svelte';
@@ -29,8 +46,6 @@
   /** `ids` in the graph's order, newest first. */
   let { projectId, repo, ids }: { projectId: string; repo: RepoState; ids: readonly string[] } = $props();
   const t = i18n.t;
-  /** Their files together are read for this many at most. */
-  const MOST = 30;
   /** Authors drawn as marks; the names say all of them. */
   const FACES = 3;
 
@@ -69,10 +84,7 @@
   /** One run of a line: its files are git's diff of it as a whole. */
   let run = $derived(runOf(repo.graph.commits, ids));
   let range = $derived(run ? repo.rangeOf(run.oldest, run.newest) : null);
-  $effect(() => {
-    if (run) repo.readRange(run.oldest, run.newest);
-    else if (ids.length <= MOST) for (const id of ids) repo.readCommit(id);
-  });
+  $effect(() => readSeveral(repo, ids));
   let views = $derived(
     run !== null || ids.length > MOST ? null : ids.map((id) => repo.commitOf(id)?.view ?? null),
   );
@@ -85,43 +97,22 @@
   let files = $derived(range?.view?.files ?? touched.map((f) => f.entry));
   let truncated = $derived(range?.view?.filesTruncated ?? read?.some((v) => v.filesTruncated) ?? false);
   let shown = $derived(run ? Boolean(range?.view) : read !== null);
-  /** Each file's diff, of these commits: files that still show keep their own while others are read. */
-  let source = $derived.by(() => {
-    const [at, byFile, first] = [run, byKey, ids[0] ?? ''];
-    return (e: ChangeEntry): DiffSource => {
-      if (at) return { kind: 'range', oldest: at.oldest, id: at.newest, path: e.path, from: e.from };
-      const f = byFile.get(entryKey(e));
-      return {
-        kind: 'commit',
-        id: f?.commit ?? first,
-        path: f?.own.path ?? e.path,
-        from: f?.own.from ?? e.from,
-      };
+  const source = (e: ChangeEntry): DiffSource => {
+    if (run) return { kind: 'range', oldest: run.oldest, id: run.newest, path: e.path, from: e.from };
+    const f = byKey.get(entryKey(e));
+    return {
+      kind: 'commit',
+      id: f?.commit ?? ids[0] ?? '',
+      path: f?.own.path ?? e.path,
+      from: f?.own.from ?? e.from,
     };
-  });
+  };
   /** Which diff a file shows, in words. */
   let diffWords = $derived(
     run
       ? t('git.several.range', { oldest: run.oldest.slice(0, 7), newest: run.newest.slice(0, 7) })
       : t('git.several.apart'),
   );
-  /** What the files' place shows: their files once they are read, else the files that showed. */
-  const filesShown = new Held(() => {
-    if (shown)
-      return {
-        kind: 'files' as const,
-        files,
-        truncated,
-        source,
-        commit: run?.newest ?? null,
-        words: diffWords,
-        diff: run ? 'range' : 'apart',
-      };
-    if (run === null && views === null) return { kind: 'many' as const };
-    if (failed) return { kind: 'failed' as const };
-    return null;
-  });
-  let kept = $derived(filesShown.value);
 
   // ---- What their menu has (CommitsMenu) ----
 
@@ -185,21 +176,14 @@
       </Pressable>
     {/each}
   </CardList>
-  {#if kept?.kind === 'files'}
-    <CommitFiles
-      {projectId}
-      {repo}
-      files={kept.files}
-      truncated={kept.truncated}
-      source={kept.source}
-      commit={kept.commit}
-    />
-    <p class="text-label text-faint" data-git-several-diff={kept.diff}>{kept.words}</p>
-  {:else if kept?.kind === 'many'}
+  {#if shown}
+    <CommitFiles {projectId} {repo} {files} {truncated} {source} commit={run?.newest ?? null} />
+    <p class="text-label text-faint" data-git-several-diff={run ? 'range' : 'apart'}>{diffWords}</p>
+  {:else if run === null && views === null}
     <CardList label={t('git.details.files')}>
       <EmptyState scale="row" text={t('git.several.tooMany', { n: MOST })} />
     </CardList>
-  {:else if kept?.kind === 'failed'}
+  {:else if failed}
     <CardList label={t('git.details.files')}>
       <EmptyState scale="row" text={t('git.several.unread')} />
     </CardList>

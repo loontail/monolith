@@ -1,11 +1,11 @@
 <script lang="ts">
   // The Git tab's right column: the uncommitted changes, a commit, several
-  // or a stash, as the graph and the refs select it. What it showed stays while a commit or a stash
-  // picked is read, and the commit takes its place at once, from its top (Steady).
+  // or a stash, as the graph and the refs select it. What it showed stays while a commit, a stash or
+  // the files of several picked are read, and they take its place at once, from the top (Steady).
   import { Held, Steady } from '$lib/components/ui';
   import type { RepoState, Selection } from '$lib/git/repo.svelte';
   import CommitDetails from './CommitDetails.svelte';
-  import CommitsSummary from './CommitsSummary.svelte';
+  import CommitsSummary, { readSeveral, severalRead } from './CommitsSummary.svelte';
   import StashDetails from './StashDetails.svelte';
   import WorkingPane from './WorkingPane.svelte';
 
@@ -14,6 +14,7 @@
   /** What the column shows: the selection, once what it shows of it was read. */
   const shown = new Held<{ repo: RepoState; selection: Selection }>(() => {
     const selection = repo.selection;
+    if (selection.kind === 'commits') return severalRead(repo, selection.ids) ? { repo, selection } : null;
     const id = selection.kind === 'commit' ? selection.id : selection.kind === 'stash' ? selection.oid : null;
     if (id === null) return { repo, selection };
     // A stash that is gone says so at once.
@@ -26,6 +27,7 @@
     const { selection } = repo;
     if (selection.kind === 'commit') repo.readCommit(selection.id);
     else if (selection.kind === 'stash') repo.readCommit(selection.oid);
+    else if (selection.kind === 'commits') readSeveral(repo, selection.ids);
   });
 </script>
 
