@@ -94,6 +94,20 @@ describe('a viewer frame in a view switched to', () => {
   });
 });
 
+describe('the frames’ host', () => {
+  it('is cut by the round corners of the island a file’s tab is, which its frames stand outside', async () => {
+    const owner = tab('corner.pdf');
+    show(FrameHandedOver, { at: { key: 'frame', owner, waiting: null } });
+    await settle();
+    const host = document.querySelector<HTMLElement>('[data-viewer-frames]');
+    expect(host?.closest('[data-island]')).toBeNull();
+    expect([host?.classList.contains('overflow-hidden'), host?.classList.contains('rounded-lg')]).toEqual([
+      true,
+      true,
+    ]);
+  });
+});
+
 describe('a viewer frame of a tab kept while another shows', () => {
   it('is out of the way while its tab is hidden, and over its slot again when it shows', async () => {
     const owner = tab('kept.pdf');

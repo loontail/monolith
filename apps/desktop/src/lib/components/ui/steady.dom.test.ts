@@ -53,4 +53,21 @@ describe('Steady', () => {
     await settle();
     expect([shown(), all('[data-steady-late]').length, box() === before]).toEqual([['B'], 0, true]);
   });
+
+  it('leaves the line to the view that draws its own, and is busy all the same', async () => {
+    const latest = new Latest<string>();
+    await latest.load('a', () => Promise.resolve('A'));
+    show(Steadied, { of: latest, late: false });
+    const b = later<string>();
+    const asking = latest.load('b', () => b.promise);
+    await settle();
+    const box = all('[data-steadied]')[0];
+    expect([shown(), all('[data-steady-late]').length, box?.getAttribute('aria-busy')]).toEqual([
+      ['A'],
+      0,
+      'true',
+    ]);
+    b.give('B');
+    await asking;
+  });
 });

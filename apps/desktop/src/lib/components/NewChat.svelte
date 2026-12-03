@@ -1,7 +1,7 @@
 <script lang="ts">
-  // New chat: a chat before its first message. It has no head of its own, as a chat has none: its
-  // tab says "New chat", the frame's switcher the project, and the frame row's end its account
-  // (chat/header/ChatEnd, where a chat's stands). The page is one group in its optical centre over
+  // New chat: a chat before its first message. Its tab says "New chat", the frame's switcher the
+  // project, and its head, a chat's (chat/header/ChatHead), the account its chat starts under, where
+  // the chat shows its own after Send. The page is one group in its optical centre over
   // the field of signs (home/GlyphField): the heading, what is missing before a chat can start and a
   // notice when the last Send did not start one, then the composer as one card as wide as a chat's:
   // the task (its empty field says what `@` and `/` do), and at its foot Attach, where in the project
@@ -54,6 +54,7 @@
   import { programPage } from './accounts/program';
   import RefusalNotice from './chat/dock/RefusalNotice.svelte';
   import { keyOf, Newest } from './chat/dock/newest.svelte';
+  import ChatHead from './chat/header/ChatHead.svelte';
   import ModelMenu from './composer/ModelMenu.svelte';
   import PermissionMenu from './composer/PermissionMenu.svelte';
   import PromptBox from './composer/PromptBox.svelte';
@@ -340,8 +341,10 @@
   aria-labelledby="new-chat-title"
   data-new-chat
 >
-  <!-- The page over the field of signs, which follows the pointer anywhere on it. It starts at the
-       sheet's top: the tab, the frame's switcher and the frame row's end say what a head would. -->
+  <!-- A chat's head as its chat will have it: its account alone, where the chat shows it after Send. -->
+  <ChatHead />
+  <!-- The page over the field of signs, which follows the pointer anywhere on it: the tab and the
+       frame's switcher say what a title would. -->
   <div bind:this={stage} class="relative isolate flex min-h-0 flex-1 flex-col" data-new-stage>
     <GlyphField {hole} />
     <div

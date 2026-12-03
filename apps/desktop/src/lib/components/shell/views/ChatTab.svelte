@@ -1,13 +1,15 @@
 <script lang="ts">
-  // The first tab's view: the open chat, with no header (its title is its tab's; its account, worktree
-  // and menu stand at the end of the frame row: ChatEnd), its transcript from the sheet's top edge.
-  // One view per chat: another one starts its scroll and composer fresh; while another tab shows it
-  // stays mounted. Another chat picked leaves the one that shows until its events are read
-  // (ShownChat), then shows it whole; meanwhile it is inert, so nothing typed or clicked goes to a chat
-  // the user has left. `data-chat-view` names the chat a column is for, so the keys never go into the
-  // one that is on its way out (focus.ts).
+  // The first tab's view: the open chat, its island with its own head at the top (no title, its tab's
+  // is the chat's one: its account, its worktree's branch and its menu, ChatHead), the transcript
+  // under it, closed by a line at the head's foot while it is scrolled (the view is a pane). One view
+  // per chat: another one starts its scroll and composer fresh; while another tab shows it stays
+  // mounted. Another chat picked leaves the one that shows until its events are read (ShownChat),
+  // then shows it whole; meanwhile it is inert, so nothing typed or clicked goes to a chat the user
+  // has left. `data-chat-view` names the chat a column is for, so the keys never go into the one that
+  // is on its way out (focus.ts).
   import { Steady } from '$lib/components/ui';
   import { app } from '$lib/stores';
+  import ChatHead from '../../chat/header/ChatHead.svelte';
   import { ShownChat } from '../../chat/shown.svelte';
   import ChatView from '../../ChatView.svelte';
   import type { TabViewProps } from '../registry';
@@ -23,8 +25,10 @@
         <div
           class="flex h-full min-h-0 flex-col"
           data-chat-view={chat.session.id}
+          data-pane
           inert={shown.pending || undefined}
         >
+          <ChatHead {chat} />
           <div class="min-h-0 flex-1">
             <ChatView {chat} {visible} />
           </div>

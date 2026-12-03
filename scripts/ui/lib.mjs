@@ -480,7 +480,7 @@ export const openLiveChat = async (page, worktree) => {
   for (let i = 0; i < (await rows.count()); i++) {
     await rows.nth(i).click();
     await pause(page, 2500);
-    // The frame row's end names the branch of a worktree.
+    // The chat's head names the branch of a worktree.
     const inWorktree = (await page.locator('[data-worktree-badge]').count()) > 0;
     if (worktree === undefined || worktree === inWorktree) return;
   }

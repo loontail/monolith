@@ -1,19 +1,18 @@
 <script lang="ts">
   // The window is a quiet frame (the side bar of its full height and the title bar with the one tab
-  // strip) round the rounded sheets all work stands on: the main sheet with the active tab and the
-  // terminal panel under it, and beside it, 8 px of the frame between them, the right island where a
-  // right column stands (the right panel; the Git tab's commit pane, `island`). Under 1100 px the
-  // right panel floats over the main sheet's right side instead, an island with its shadow. The
-  // sheets stand flush with the side bar and 8 px from the window's other edges (8 from its left too
-  // while the side bar is folded). The main sheet's top-left corner is square while the side bar
-  // shows and the first tab is the one on screen, so that tab grows out of the sheet's edge (Tab); its
-  // bottom corners are square while a page shows, a native view that no corner of the page's can
-  // round.
+  // strip, whose tab on screen is a plate on it) round a row of islands, the rounded sheets all work
+  // stands on (layout/island.svelte.ts): the active tab's view, one island or a row of its own
+  // (`TabEntry.islands`), and beside it the right panel's island; 8 px of the frame between two of
+  // them and no line. The terminal stands in the foot of the view's main island, under a line, and
+  // the island's content ends over it (`--terminal-room`). A problem's strip is an island of its own
+  // over the row. Under 1100 px the right panel floats over the view's right side instead, an island
+  // with its shadow. The islands stand flush with the side bar and 8 px from the window's other edges
+  // (8 from its left too while the side bar is folded).
   import { onMount, untrack } from 'svelte';
   import { anyWorking } from '$lib/attention/model';
   import { colorScheme, paneHasKeys, paneKey } from '$lib/browser/model';
   import { browserPort } from '$lib/browser/port';
-  import { ErrorState, Tooltip } from '$lib/components/ui';
+  import { ErrorState, Island, Tooltip } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { modalOpen } from '$lib/keys/modal';
   import { quitFlow } from '$lib/quit';
@@ -31,7 +30,8 @@
   } from '$lib/stores';
   import { applyLook } from '$lib/theme.svelte';
   import { cn } from '$lib/utils';
-  import { island, ISLAND_GAP } from '$lib/layout/island.svelte';
+  import { islands } from '$lib/layout/island.svelte';
+  import { clampTerminal } from '$lib/stores/layout.svelte';
   import { files } from '$lib/workspace/files';
   import { openLogs, runAction } from './actions';
   import CenterArea from './CenterArea.svelte';
@@ -52,13 +52,10 @@
   let narrow = $state(false);
   /** Of the content column: it decides what stands beside what. */
   let contentWidth = $state(0);
-  /** What the tab and the terminal share. */
+  /** What the view's islands and the terminal in the main one's foot share. */
   let mainHeight = $state(800);
-
-  /** The first tab is on screen with the side bar beside it: the sheet's top-left corner is square. */
-  let flush = $derived(layout.sideBar && ready() && layout.active.id === layout.tabs[0]?.id);
-  /** A page's native view shows, in a browser tab or beside the chat. */
-  let native = $derived(ready() && (layout.active.kind === 'browser' || layout.beside));
+  /** How much of the main island's foot the terminal takes, px: none while it is closed. */
+  let terminalRoom = $derived(layout.terminalOpen ? clampTerminal(layout.terminalHeight, mainHeight) : 0);
 
   onMount(() => {
     void start();
@@ -174,59 +171,42 @@
     <SideBar />
     <div class="column flex min-w-0 flex-1 flex-col">
       <TitleBar />
-      <!-- The sheets' place: the main sheet, and beside it the right island where one stands. -->
+      <!-- The islands' place: a problem's strip over the row, then the view's islands and the right
+           panel's. -->
       <div
-        class={cn(
-          'content relative mr-2 mb-2 flex min-h-0 min-w-0 flex-1',
-          // Under forced colours, where frame and sheets are one ground, their outlines are all that
-          // part them: drawn over the title bar, so the main sheet's runs on as one line under the
-          // tab on screen, whose own outline would double it there.
-          'forced-colors:z-bar',
-          !layout.sideBar && 'ml-2',
-        )}
+        class={cn('content flex min-h-0 min-w-0 flex-1 flex-col mr-2 mb-2', !layout.sideBar && 'ml-2')}
         bind:clientWidth={contentWidth}
         data-measure="content"
       >
-        <div
-          class={cn(
-            'sheet flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden surface-sheet',
-            flush && 'rounded-tl-none',
-            native && 'rounded-b-none',
-          )}
-          data-sheet
-          data-flush={flush || undefined}
-          data-native={native || undefined}
-        >
-          <ProblemStrip />
+        <ProblemStrip />
+        <div class="relative flex min-h-0 min-w-0 flex-1" data-islands>
+          <!-- The view's islands, and the terminal in the main one's foot. -->
           <div
-            class="flex min-h-0 min-w-0 flex-1 flex-col"
+            class="relative min-h-0 min-w-0 flex-1"
+            style:--terminal-room="{terminalRoom}px"
             bind:clientHeight={mainHeight}
             data-measure="main"
           >
             {#if noCore()}
-              <ErrorState
-                scale="page"
-                title={t('shell.problem.start')}
-                text={t('shell.problem.unreachable')}
-                actions={[
-                  { label: t('ui.tryAgain'), busy: app.loading, onclick: () => void readAgain() },
-                  { label: t('shell.command.openLogs'), onclick: () => void openLogs() },
-                ]}
-                data-no-core
-              />
+              <Island main class="absolute inset-0">
+                <ErrorState
+                  scale="page"
+                  title={t('shell.problem.start')}
+                  text={t('shell.problem.unreachable')}
+                  actions={[
+                    { label: t('ui.tryAgain'), busy: app.loading, onclick: () => void readAgain() },
+                    { label: t('shell.command.openLogs'), onclick: () => void openLogs() },
+                  ]}
+                  data-no-core
+                />
+              </Island>
             {:else}
               <CenterArea />
             {/if}
-            <TerminalPlace centre={mainHeight} />
+            <TerminalPlace centre={mainHeight} span={islands.main} />
           </div>
+          {#if layout.panelShown}<RightPanel floating={narrow} />{/if}
         </div>
-        <!-- The right island: the right panel (floating, over the main sheet's right side), else the
-             place a view's own right column is drawn over (`island`). -->
-        {#if layout.panelShown}
-          <RightPanel floating={narrow} />
-        {:else if island.reserved !== null}
-          <div class="shrink-0" style:width="{island.reserved + ISLAND_GAP}px" data-island-place></div>
-        {/if}
       </div>
     </div>
   </div>

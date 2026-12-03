@@ -12,6 +12,7 @@
     CutText,
     ErrorState,
     type IconComponent,
+    Island,
     LoadingState,
     Pressable,
     scrollEdge,
@@ -269,9 +270,9 @@
   }
 </script>
 
-<!-- A pane of its own: its filter is its head, over the tiles that scroll under it. -->
-<div
-  class="flex w-(--git-refs,228px) shrink-0 flex-col border-r border-line @max-[860px]/content:hidden"
+<!-- An island of its own, a pane: its filter is its head, over the tiles that scroll under it. -->
+<Island
+  class="w-(--git-refs,228px) shrink-0 @max-[860px]/content:hidden"
   data-measure="git-refs"
   data-git-refs
   data-pane
@@ -391,4 +392,4 @@
       {/if}
     {/if}
   </div>
-</div>
+</Island>

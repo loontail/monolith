@@ -28,8 +28,8 @@ const SEND = { send: { w: 32, h: 32, radius: 17 } };
 /**
  * New chat (24.2 A): one card as wide as a chat's composer in the page's optical centre, 146 high
  * while empty: the task, and at its foot the row of plates and Send (a hidden chat's composer is on
- * the page too). It has no head: where it starts is the first plate ("Starts in: main"), the
- * project the frame's switcher's, the account the frame row's end's.
+ * the page too). Its head is a chat's, with the account alone; where it starts is the first plate
+ * ("Starts in: main"), the project the frame's switcher's.
  */
 const IN_NEW = "[data-new-chat]";
 const NEW = {
@@ -639,7 +639,7 @@ export const scenes = {
   }),
   // The project is not picked here (the frame's switcher switches it): where in it the chat starts
   // is the first plate at the card's foot, "Starts in: main", and its list over it: its folder and
-  // New worktree, no projects. The page has no head.
+  // New worktree, no projects. The page's head is a chat's: the account alone, no project.
   "new-start-menu": checked("new-start-menu", NEW_CHAT, async (page) => {
     same(
       "a project plate",
@@ -647,13 +647,13 @@ export const scenes = {
       0,
     );
     same(
-      "a head",
-      await page
-        .locator(
-          `${IN_NEW} :is([data-header], [data-pane-head], [data-new-chat-project])`,
-        )
-        .count(),
-      0,
+      "its head: a chat's, the account alone",
+      [
+        await page.locator(`${IN_NEW} [data-pane-head]`).count(),
+        await page.locator(`${IN_NEW} [data-chat-head] [data-draft-account]`).count(),
+        await page.locator(`${IN_NEW} [data-new-chat-project]`).count(),
+      ],
+      [1, 1, 0],
     );
     same(
       "the plates at the card's foot",

@@ -1,13 +1,13 @@
 <script lang="ts">
-  // The right panel's frame, the right island: a rounded sheet of its own on the frame, beside the
-  // main sheet with its centre and terminal, 8 px of the frame between them and no line, the sheets'
-  // whole height: its head (44, no line at rest) with the panel's name, the page it shows and its own
-  // action at its end, and the panel's view under it. The panel buttons stand in the frame row. Its
-  // edge is that gap: dragged anywhere across it, or moved with the arrows. Under 1100 px it floats
-  // over the main sheet's right side, an island with its shadow, and a click outside closes it. It is
-  // a pane (`data-pane`): its views' scrollers attach `scrollEdge`, which closes what passes under
-  // its head with a hairline.
-  import { Bar, CutText, ResizeHandle, Tip } from '$lib/components/ui';
+  // The right panel's frame, the last island of the row (layout/island.svelte.ts): a rounded sheet of
+  // its own on the frame beside the view's islands, 8 px of the frame between them and no line, the
+  // row's whole height: its head (44, no line at rest) with the panel's name, the page it shows and
+  // its own action at its end, and the panel's view under it. The panel buttons stand in the frame
+  // row. Its edge is that gap (IslandGap): dragged anywhere across it, or moved with the arrows.
+  // Under 1100 px it floats over the view's right side, an island with its shadow, and a click
+  // outside closes it. It is a pane (`data-pane`): its views' scrollers attach `scrollEdge`, which
+  // closes what passes under its head with a hairline.
+  import { Bar, CutText, IslandGap, ResizeHandle, Tip } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
   import { ISLAND_GAP } from '$lib/layout/island.svelte';
@@ -80,11 +80,19 @@
   {@const Page = panel.page}
   {@const Actions = panel.actions}
   {#if !floating}
-    <!-- The frame between the sheets, the panel's edge across its width; Esc on it as in the panel. -->
-    <!-- svelte-ignore a11y_no_static_element_interactions (Esc of the edge inside) -->
-    <div class="relative shrink-0" style:width="{ISLAND_GAP}px" data-island-gap {onkeydown}>
-      {@render edge('absolute inset-y-0 left-0 w-full')}
-    </div>
+    <!-- The frame between the islands, the panel's edge across its width; Esc on it as in the panel. -->
+    <IslandGap
+      axis="x"
+      reverse
+      label={t('shell.panel.resize')}
+      value={width}
+      min={PANEL_WIDTH.min}
+      {max}
+      default={PANEL_WIDTH.default}
+      onchange={(width) => layout.setPanelWidth(width, false)}
+      onend={(width) => layout.setPanelWidth(width)}
+      {onkeydown}
+    />
   {/if}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Esc of whatever is inside) -->
   <aside

@@ -22,7 +22,7 @@ export interface GitColumns {
 
 /**
  * `content`: the width of the content column, 0 before it is known; `gap`: the frame between the
- * graph's sheet and the commit column where that column is an island of its own.
+ * graph's island and the columns beside it that are islands of their own.
  */
 export function gitColumns(
   content: number,

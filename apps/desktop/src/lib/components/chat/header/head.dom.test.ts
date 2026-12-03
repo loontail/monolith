@@ -1,19 +1,16 @@
-// The head tab's end of the frame row, over the dev mocks: a chat's worktree branch, account and
-// menu (whose Rename renames the chat in its tab), New chat's account, nothing for other tabs; and
-// how the row's room is given up: the account's words first, then the branch's name, both back once
-// the row's free room holds them.
+// A chat's own head, over the dev mocks: the chat's account first, its worktree branch after it, its
+// menu at the end (whose Rename renames the chat in its tab); New chat's account alone in the same
+// place; the menu at the edge of a panel that floats over the chat; and how the row's room is given
+// up: the account's words first, then the branch's name, both back once the row's free room holds
+// them.
 
-import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tabRename } from '$lib/chat/titleEdit.svelte';
 import { installDevMocks } from '$lib/dev/mocks';
 import { accounts, app, layout, limits, ui, worktrees } from '$lib/stores';
 import { $, cleanup, click, settle, show } from '../../ui/dom';
-import ChatEnd from './ChatEnd.svelte';
-import RowFixture from './fixtures/Row.svelte';
+import ChatHead from './ChatHead.svelte';
 
-/** It takes no props and uses no runes: its type is a legacy component's. */
-const Row = RowFixture as unknown as Component<Record<string, never>, Record<string, unknown>, ''>;
 const CHAT = 'mw1';
 const PROJECT = 'mockp1';
 
@@ -22,6 +19,11 @@ const until = async (what: () => boolean) => {
   expect(what()).toBe(true);
 };
 const has = (selector: string) => document.querySelector(selector) !== null;
+const chat = () => {
+  const found = app.chat(CHAT);
+  if (!found) throw new Error(`no chat ${CHAT}`);
+  return found;
+};
 
 /** Resizes come when the test says, to every observer. */
 const watching: ResizeObserverCallback[] = [];
@@ -45,39 +47,68 @@ afterEach(async () => {
   vi.unstubAllGlobals();
   watching.length = 0;
   tabRename.end(CHAT);
+  layout.floating = false;
+  layout.closePanel();
   layout.forceClose(layout.tabs.map((t) => t.id));
   if (layout.chatId) layout.dropChat(layout.chatId);
 });
 
-describe('the end of the frame row', () => {
-  it('has the chat’s worktree branch, its account and its menu, whose Rename renames it in its tab', async () => {
-    show(ChatEnd, {});
+describe('a chat’s head', () => {
+  it('is a pane’s head with the chat’s account, then its branch, and its menu at the end', async () => {
+    show(ChatHead, { chat: chat() });
     await until(() => has('[data-worktree-badge]'));
-    expect($('[data-chat-end]').dataset.chatEnd).toBe(CHAT);
+    const head = $('[data-chat-head]');
+    expect(head.dataset.chatHead).toBe(CHAT);
+    expect(head.hasAttribute('data-pane-head')).toBe(true);
+    expect(head.hasAttribute('data-header')).toBe(true);
+    // No title: the tab is the chat's one.
+    expect(head.querySelector('[data-chat-title]')).toBeNull();
+    const order = [
+      ...head.querySelectorAll<HTMLElement>(
+        '[data-account-chip], [data-worktree-badge], [data-chat-menu-button]',
+      ),
+    ];
+    const kinds = ['accountChip', 'worktreeBadge', 'chatMenuButton'];
+    expect(order.map((el) => kinds.find((kind) => kind in el.dataset))).toEqual(kinds);
     expect($('[data-worktree-badge]').dataset.worktreeBadge).toBe('live');
-    expect(has('[data-account-chip]')).toBe(true);
     expect(has('[data-draft-account]')).toBe(false);
+  });
+
+  it('has the chat menu, whose Rename renames the chat in its tab and whose F2 says so', async () => {
+    show(ChatHead, { chat: chat() });
     await click('[data-chat-menu-button]');
     await until(() => has('[role="menuitem"]'));
     const rename = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>
       item.textContent?.includes('Rename'),
     );
     if (!rename) throw new Error('no Rename');
+    expect(rename.textContent).toContain('F2');
     await click(rename);
     expect(tabRename.chatId).toBe(CHAT);
   });
 
-  it('has New chat’s account while New chat is the tab on screen, and nothing beside another tab', async () => {
-    layout.dropChat(CHAT);
-    await settle();
-    expect(layout.active.kind).toBe('new');
-    show(ChatEnd, {});
+  it('is New chat’s with its account alone, in the same place', async () => {
+    show(ChatHead, {});
     await until(() => has('[data-draft-account]'));
-    expect([has('[data-account-chip]'), has('[data-worktree-badge]')]).toEqual([false, false]);
-    expect($('[data-chat-end]').dataset.chatEnd).toBe('new');
-    layout.openGit(PROJECT);
+    expect($('[data-chat-head]').dataset.chatHead).toBe('new');
+    expect([
+      has('[data-account-chip]'),
+      has('[data-worktree-badge]'),
+      has('[data-chat-menu-button]'),
+    ]).toEqual([false, false, false]);
+  });
+
+  it('keeps its menu at the edge of a panel that floats over the chat', async () => {
+    layout.floating = true;
+    layout.contentWidth = 652;
+    show(ChatHead, { chat: chat() });
     await settle();
-    expect(has('[data-chat-end]')).toBe(false);
+    expect(has('[data-chat-head-under]')).toBe(false);
+    layout.openPanel('files');
+    await settle();
+    const under = $('[data-chat-head-under]');
+    expect(under.style.width).toBe(`${Math.min(layout.panelWidth, 652)}px`);
+    expect(under.previousElementSibling?.contains($('[data-chat-menu-button]'))).toBe(true);
   });
 
   it('gives up the account’s words first, then the branch’s name, and takes them back with room', async () => {
@@ -92,10 +123,10 @@ describe('the end of the frame row', () => {
         disconnect() {}
       },
     );
-    show(Row, {});
+    show(ChatHead, { chat: chat() });
     await until(() => has('[data-worktree-badge] [data-cut-text]') && has('[data-account-words]'));
     const room = $('[data-header-room]');
-    sized(room, 56);
+    sized(room, 8);
     // The account's name is cut: its words go, the branch keeps its name.
     sized($('[data-account-words] [data-cut-text]'), 40, 96);
     await resize();

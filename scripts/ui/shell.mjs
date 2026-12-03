@@ -47,22 +47,24 @@ const TITLE = {
   'title-toggle': { w: 30, h: 30, radius: 6 },
   'title-terminal': { w: 30, h: 30, radius: 6 },
   'window-control': { w: 46, h: 44 },
-  // A tab stands on the strip's foot, 36 px high, its top corners round; the one on screen is 1 px
-  // more, into the sheet it grows out of. The head keeps 120 px (`frame-narrow`).
-  tab: { at: '[data-measure="tab"][aria-selected="false"]', h: 36, radius: 8 },
+  // A tab is a plate of 32 in the middle of the row, its four corners round, the one on screen as
+  // the others, joined to no island. The head keeps 120 px (`frame-narrow`).
+  tab: { at: '[data-measure="tab"][aria-selected="false"]', h: 32, radius: 8 },
   'tab-head': { min: 120, radius: 8 },
-  'the tab on screen': { at: '[data-tab-strip] [role="tab"][aria-selected="true"]', h: 37, radius: 8 },
+  'the tab on screen': { at: '[data-tab-strip] [role="tab"][aria-selected="true"]', h: 32, radius: 8 },
   'tab-plus': { w: 26, h: 26, radius: 6 },
 };
-/** The sheet, set into the frame: flush with the side bar, 8 px from the window's other edges. */
+/** The row of islands, set into the frame: flush with the side bar, 8 px from the window's other edges. */
 const SHEET = { content: { w: 1184, h: 848 } };
+/** The main island on screen: the view's one, or the one the terminal stands in. */
+const MAIN = '[data-island-main]:visible';
 const WINDOW = { ...TITLE, ...SIDE_BAR, ...SHEET };
 /** Beside a file or a document: its head; the four buttons stand in the frame row. */
 const HEADER = {
   header: { h: 44 },
   'panel-button': { w: 30, h: 30, radius: 6 },
 };
-/** A chat has no head: the buttons alone. */
+/** A chat's head is its own (ChatHead): of the frame row, the buttons alone. */
 const BUTTONS = { 'panel-button': HEADER['panel-button'] };
 const PANEL = { panel: { w: 392, h: 848 }, 'panel-header': { h: 44 } };
 const PLUS_ROW = {
@@ -225,16 +227,33 @@ const newFolder = async (page, shot) => {
   );
 };
 
-/** The database could not be opened: its strip at the sheet's top, under the chat's tab. */
+/**
+ * The database could not be opened: its strip is an island of its own over the row, as wide as the
+ * row, 8 px of the frame between it and the islands under it; the tab on screen, a plate on the
+ * frame, has their tone and meets none of them.
+ */
 const problemTab = (name, look) =>
   checked(name, `ref,open:done,tabs:git=atlas+chat,storage-failed${look}`, async (page) => {
     await pause(page, 900);
-    const strip = await box(page, '[data-problem]');
+    const strip = await box(page, '[data-problems]');
+    const row = await box(page, '[data-islands]');
+    const main = await box(page, MAIN);
     const tab = await box(page, '[data-tab-strip] [role="tab"][aria-selected="true"]');
+    same(
+      'the strip over the row',
+      { top: Math.round(strip.y), width: Math.round(strip.width - row.width), gap: Math.round(main.y - strip.y - strip.height) },
+      { top: 44, width: 0, gap: 8 },
+    );
     const band = await pixel(page, strip.x + strip.width - 300, strip.y + 6);
     same('the tab on screen, in the strip’s tone', await pixel(page, tab.x + tab.width / 2, tab.y + 3), band);
-    same('where it meets the strip', await pixel(page, tab.x + tab.width / 2, strip.y), band);
+    const frame = await pixel(page, tab.x + tab.width / 2, 2);
+    near('between the tab and the strip, the frame', await pixel(page, tab.x + tab.width / 2, strip.y - 2), frame);
   });
+
+/** Two colours within a few steps of each other (a shadow's last tint, a rounding). */
+const near = (what, at, want, by = 6) => {
+  if (at.some((c, i) => Math.abs(c - want[i]) > by)) throw new Error(`${what}: ${at}, not ${want}`);
+};
 
 export const scenes = {
   ...ref('work', { sizes: { ...WINDOW, ...BUTTONS, ...PANEL } }),
@@ -281,41 +300,48 @@ export const scenes = {
     same('no side bar', await page.locator('[data-side-bar]').count(), 0);
     same('the toggle in the title bar', await page.locator('header [data-side-toggle]').count(), 1);
   }),
-  // Folded or not, wide or narrow: a head's first thing (a file's path) stands 16 px in from the
-  // sheet's edge; a chat has no head, its transcript starts at the sheet's top edge.
+  // Folded or not, wide or narrow: a head's first thing (a file's path, a chat's account) stands 16 px
+  // in from its island's edge, the head at the island's top; a chat's transcript starts under its
+  // head.
   'header-under-tabs': checked(
     'header-under-tabs',
     'ref,open:done,bare,tabs:file=atlas/crates/runtime/src/session.rs+chat',
     async (page, { resize }) => {
       await pause(page, 900);
-      const sheet = () => box(page, '[data-sheet]');
+      const sheet = () => box(page, MAIN);
       const inside = async (what) => {
         await pause(page, 400);
         const first = await page
           .locator('[data-measure="header"]:visible')
           .first()
           .evaluate((el) => el.firstElementChild.getBoundingClientRect().x);
-        same(`${what}: 16 px in from the sheet`, Math.round(first - (await sheet()).x), 16);
+        same(`${what}: 16 px in from the island`, Math.round(first - (await sheet()).x), 16);
       };
-      const headless = async (what) => {
+      const headed = async (what) => {
         await pause(page, 400);
         const chat = '[data-center-view="chat"]:not([inert])';
-        same(`${what}: no head`, await page.locator(`${chat} [data-pane-head]`).count(), 0);
+        const head = await box(page, `${chat} [data-chat-head]`);
+        const chip = await box(page, `${chat} [data-chat-head] [data-account-chip]`);
         const log = await box(page, `${chat} [role="log"]`);
-        same(`${what}: from the sheet's top`, Math.round(log.y - (await sheet()).y), 0);
+        const island = await sheet();
+        same(
+          `${what}: its head at the island's top, its account 16 px in, the transcript under it`,
+          [Math.round(head.y - island.y), Math.round(chip.x - island.x), Math.round(log.y - (head.y + head.height))],
+          [0, 16, 0],
+        );
       };
       same('no side bar', await page.locator('[data-side-bar]').count(), 0);
-      same('the sheet 8 px from the window’s left', Math.round((await sheet()).x), 8);
-      await headless('a chat');
+      same('the island 8 px from the window’s left', Math.round((await sheet()).x), 8);
+      await headed('a chat');
       await page.locator('[data-tab-kind="file"]').click();
       await inside('a file');
       await resize(900, 560);
       await inside('a file, narrow');
       await page.locator('header [data-side-toggle]').click();
       await inside('with the side bar');
-      same('the sheet flush with the side bar', Math.round((await sheet()).x), 248);
+      same('the island flush with the side bar', Math.round((await sheet()).x), 248);
       await page.locator('[data-tab-head]').click();
-      await headless('a chat, narrow, with the side bar');
+      await headed('a chat, narrow, with the side bar');
     },
   ),
   'side-marks': mock('sidebar-states,unseen:m3', (page) => pause(page, 500)),
@@ -342,7 +368,7 @@ export const scenes = {
       .locator(`${side} [data-side-list] [data-chat-row]`)
       .evaluateAll((all) => all.map((el) => el.getBoundingClientRect()).map((r) => ({ y: r.y, height: r.height })));
     const lastPinned = rows.filter((r) => r.y < chats.y).at(-1);
-    const sheet = await box(page, '[data-sheet]');
+    const sheet = await box(page, MAIN);
     same(
       'the room between the blocks',
       {
@@ -1065,8 +1091,9 @@ export const scenes = {
       same('the chat stays first', (await tabIds(page))[0], 'chat');
     },
   ),
-  // Every tab stands on the strip's foot, 8 px under its top. Each one that closes has its close mark
-  // at its end at rest, in a room of its own, 8 px before its edge; the chat at the head has none.
+  // Every tab is a plate of 32 in the middle of the row of 44, 6 px under its top. Each one that
+  // closes has its close mark at its end at rest, in a room of its own, 8 px before its edge; the chat
+  // at the head has none.
   // Under the pointer nothing moves, and the name never runs under the mark.
   'tabs-hover': checked(
     'tabs-hover',
@@ -1099,9 +1126,9 @@ export const scenes = {
         .locator('[data-tab-strip] [role="tab"]')
         .evaluateAll((all) => all.map((el) => el.getBoundingClientRect().y));
       same(
-        'on the strip’s foot',
+        'in the row’s middle',
         tops.map((y) => Math.round(y - bar.y)),
-        tops.map(() => 8),
+        tops.map(() => 6),
       );
       const strip = await page
         .locator('[data-tab-docs] [role="tab"]')
@@ -1186,21 +1213,35 @@ export const scenes = {
     },
   ),
   // At 900 x 560 with the side bar, a chat in a worktree and three documents: the documents' tabs
-  // give way first, then the chip's words, then the branch's name; the head tab keeps 120 px, the
-  // gap that drags the window 56, the layout group stays whole before the caption buttons.
+  // give way; the head tab keeps 120 px, the gap that drags the window 56, the layout group stays
+  // whole before the caption buttons. The chat's account and branch keep their words in its own head,
+  // its menu at the head's end, none of them in the frame row.
   'frame-narrow': checked(
     'frame-narrow',
     'worktree,open:mw1,tabs:git=mockp1+browser=localhost:5173+browser=localhost:3000+chat,narrow',
     async (page) => {
       await pause(page, 1500);
       same('the side bar', await page.locator('[data-side-bar]').count(), 1);
-      same('a worktree chat', await page.locator('[data-worktree-badge]').count(), 1);
+      same('a worktree chat', await page.locator('[data-chat-head] [data-worktree-badge]').count(), 1);
       same(
-        'the chip: its avatar only',
-        await page.locator('[data-account-chip] [data-account-words]').count(),
+        'the chip with its words',
+        await page.locator('[data-chat-head] [data-account-chip] [data-account-words]').count(),
+        1,
+      );
+      same('the branch with its name', await page.locator('[data-worktree-badge] [data-cut-text]').count(), 1);
+      same(
+        'nothing of the chat’s in the frame row',
+        await page.locator('header [data-account-chip], header [data-chat-menu-button]').count(),
         0,
       );
-      same('the branch: its sign only', await page.locator('[data-worktree-badge] [data-cut-text]').count(), 0);
+      const island = await box(page, MAIN);
+      const chatHead = await box(page, '[data-chat-head]');
+      const menu = await box(page, '[data-chat-head] [data-chat-menu-button]');
+      same(
+        'the head at the island’s top, its menu at its end',
+        [Math.round(chatHead.y - island.y), Math.round(chatHead.height), Math.round(island.x + island.width - menu.x - menu.width)],
+        [0, 44, 8],
+      );
       const head = await box(page, '[data-tab-head]');
       if (head.width < 119.5) throw new Error(`the head tab is ${head.width} px`);
       const gap = await box(page, '[data-drag-gap]');
@@ -1210,25 +1251,25 @@ export const scenes = {
       const caption = await box(page, '[data-measure="window-control"]');
       if (group.x + group.width > caption.x + 0.5)
         throw new Error(`the layout group ends at ${group.x + group.width}, the caption buttons start at ${caption.x}`);
-      const end = await box(page, '[data-chat-end]');
-      if (end.x < gap.x + gap.width - 0.5) throw new Error('the chat’s end stands over the drag gap');
     },
   ),
-  // In Fog the sheet's ring runs round all four of its edges: the frame row and the side bar have no
-  // ground of their own over its top and left ones. The tab on screen covers it where it joins the
-  // sheet, so no seam shows there; its own ring stands behind it and stops where its joins take
-  // over, so none is left under its foot on a display scaled between pixels (125 %, 150 %).
+  // In Fog the islands' ring runs round all four edges of each: the frame row and the side bar have no
+  // ground of their own over their top and left ones. The tab on screen is a plate with that ring of
+  // its own, all round, and joins no island: the island under it keeps its clean top edge, the frame
+  // between the two.
   'frame-ring': checked('frame-ring', 'ref,open:working,tabs:git=atlas+chat,theme:light', async (page) => {
     await pause(page, 900);
-    const sheet = await box(page, '[data-sheet]');
+    const sheet = await box(page, MAIN);
     const on = '[data-tab-strip] [role="tab"][aria-selected="true"]';
     const tab = await box(page, on);
-    same('the tab’s own shadow', await page.locator(on).evaluate((el) => getComputedStyle(el).boxShadow), 'none');
-    const ring = await box(page, `${on} [data-tab-ring]`);
-    same('its ring ends over its joins', Math.round(tab.y + tab.height - (ring.y + ring.height)), 9);
+    same(
+      'the plate’s ring and shadow',
+      await page.locator(on).evaluate((el) => / 0px 0px 0px 1px/.test(getComputedStyle(el).boxShadow)),
+      true,
+    );
+    same('the plate in the row’s middle', [Math.round(tab.y), Math.round(tab.height)], [6, 32]);
     const middle = sheet.x + sheet.width / 2;
     const frame = await pixel(page, middle, 4);
-    const ground = await pixel(page, middle, sheet.y + 300);
     const ringed = async (where, x, y) => {
       const at = await pixel(page, x, y);
       if (!at.every((c, i) => c < frame[i] - 8)) throw new Error(`${where}: ${at}, the frame's ${frame}`);
@@ -1237,10 +1278,11 @@ export const scenes = {
     await ringed('left of its left edge', sheet.x - 1, sheet.y + 300);
     await ringed('right of its right edge', sheet.x + sheet.width, sheet.y + 300);
     await ringed('under its foot', middle, sheet.y + sheet.height);
-    same('under the tab on screen', await pixel(page, tab.x + tab.width / 2, sheet.y - 1), ground);
+    await ringed('over the island under the tab', tab.x + tab.width / 2, sheet.y - 1);
+    await ringed('round the plate', tab.x - 1, tab.y + tab.height / 2);
+    near('between the plate and the island', await pixel(page, tab.x + tab.width / 2, sheet.y - 3), frame);
   }),
-  // A problem's strip is the sheet's top band, on the card's tone: the tab on screen grows out of it
-  // in that tone, with no seam between the two.
+  // A problem's strip is an island over the row, in the islands' tone, as the tab on screen is.
   'problem-tab': problemTab('problem-tab', ''),
   'problem-tab-light': problemTab('problem-tab-light', ',theme:light'),
   // A reload brings the tabs back, all but web pages.
@@ -1389,12 +1431,12 @@ export const scenes = {
       ['chat', 'files'],
     );
   }),
-  // The right panel is the right island: a rounded sheet of its own beside the main one, as high,
+  // The right panel is the row's last island: a rounded sheet of its own beside the view's, as high,
   // 8 px of the frame between them with nothing drawn in it, its right edge 8 px from the window's;
-  // the main sheet keeps its four corners. Its edge is that gap, the pointer's and the keys'.
+  // the view's island keeps its four corners. Its edge is that gap, the pointer's and the keys'.
   'panel-island': checked('panel-island', 'ref,open:done,panel:changes,theme:light', async (page) => {
     await pause(page, 900);
-    const sheet = await box(page, '[data-sheet]');
+    const sheet = await box(page, MAIN);
     const island = await box(page, '[data-panel]');
     same(
       'the island beside the sheet',
@@ -1413,7 +1455,7 @@ export const scenes = {
         return [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius];
       });
     same('the island’s corners', await corners('[data-panel]'), ['12px', '12px', '12px', '12px']);
-    same('the sheet’s right corners', (await corners('[data-sheet]')).slice(1, 3), ['12px', '12px']);
+    same('the main island’s right corners', (await corners(MAIN)).slice(1, 3), ['12px', '12px']);
     same('no line of its own', await page.locator('[data-panel]').evaluate((el) => getComputedStyle(el).borderLeftWidth), '0px');
     // Fog: the island has the sheet's ring.
     const frame = await pixel(page, island.x - 4, island.y + 300);
@@ -1437,10 +1479,10 @@ export const scenes = {
     await pause(page, 300);
     same('it floats', await page.locator('[data-panel-floating]').count(), 1);
     same('the tab keeps its width', await box(page, '[data-center]'), centre);
-    // Inside the sheet, its right edge on the sheet's.
-    const sheet = await box(page, '[data-sheet]');
+    // Over the view's island, its right edge on the island's.
+    const sheet = await box(page, MAIN);
     const panel = await box(page, '[data-panel]');
-    same('inside the sheet', Math.round(sheet.x + sheet.width - panel.x - panel.width), 0);
+    same('over the island', Math.round(sheet.x + sheet.width - panel.x - panel.width), 0);
     await page.mouse.click(400, 300);
     await pause(page, 300);
     same('a click outside', await page.locator('[data-panel]').count(), 0);
