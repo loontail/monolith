@@ -118,6 +118,37 @@ describe('Find of a checkout', () => {
     ]);
   });
 
+  it('says what it found for a text typed with a space after it, which is the same search', async () => {
+    vi.useFakeTimers();
+    const gitFilter = vi.fn<GitApi['gitFilter']>((_repo, _tips, _filter, _days, ch) => {
+      ch.onmessage({ ids: [] });
+      return ok({ matched: 0, total: 9, more: false, authors: [], days: [] });
+    });
+    const { find } = findWith({ gitFilter });
+    // The strip opened: nothing filters, nothing is lit.
+    find.open(false);
+    find.follow(['t1']);
+    await vi.runAllTimersAsync();
+    expect(find.lit).toBeNull();
+    // Typed on, its space within the moment Find waits: the space asks nothing new, and the answer of
+    // the text is the answer of the text with it: nothing kept, and that is said.
+    find.set({ text: 'author:kim' });
+    find.follow(['t1']);
+    find.set({ text: 'author:kim ' });
+    find.follow(['t1']);
+    await vi.runAllTimersAsync();
+    expect(gitFilter).toHaveBeenCalledTimes(2);
+    expect(find.lit?.size).toBe(0);
+    // An author named otherwise by the same key is the same search too.
+    find.set({ text: '', authors: [{ key: 'kim@x', name: 'Kim' }] });
+    find.follow(['t1']);
+    find.set({ authors: [{ key: 'kim@x', name: 'K. Kim' }] });
+    find.follow(['t1']);
+    await vi.runAllTimersAsync();
+    expect(gitFilter).toHaveBeenCalledTimes(3);
+    expect(find.lit?.size).toBe(0);
+  });
+
   it('keeps the commits whose ids come after the answer, as a large chunk does', async () => {
     vi.useFakeTimers();
     const ids = Array.from({ length: 226 }, (_, i) => i.toString(16).padStart(40, '0'));
