@@ -14,6 +14,7 @@
   // mark.
   import { tick, untrack } from 'svelte';
   import { ChipButton, ContextMenu, CutText, Menu } from '$lib/components/ui';
+  import { tabRename } from '$lib/chat/titleEdit.svelte';
   import { ArrowRightToLine, ChevronDown, Copy, ListX, X } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabRef } from '$lib/layout/strip';
@@ -54,6 +55,16 @@
   let head = $derived(layout.tabs[0] as TabRef);
   let docs = $derived(layout.tabs.slice(1));
   let docOnScreen = $derived(docs.some((tab) => tab.id === layout.active.id));
+  /**
+   * The head is renamed and no tab is left: its title is a field, no tab (Tab), and a list of tabs
+   * with none is none.
+   */
+  let noTabs = $derived(
+    docs.length === 0 &&
+      head.kind === 'chat' &&
+      tabRename.chatId !== null &&
+      tabRename.chatId === head.chatId,
+  );
 
   let hints = $derived.by(() => {
     const named = layout.tabs.flatMap((tab): NamedFile[] =>
@@ -362,9 +373,9 @@
         <div
           {...props}
           bind:this={strip}
-          role="tablist"
+          role={noTabs ? undefined : 'tablist'}
           tabindex="-1"
-          aria-label={t('shell.tab.list')}
+          aria-label={noTabs ? undefined : t('shell.tab.list')}
           class="flex min-w-0 items-stretch"
           oncontextmenucapture={oncontextmenu}
           {onclick}

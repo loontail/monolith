@@ -172,17 +172,34 @@ describe('a tab', () => {
 
   it('of the chat renames it in place: a double click or F2, Enter saves, Esc keeps, the keys go back', async () => {
     const renamed = vi.spyOn(sessions, 'rename').mockResolvedValue(true);
-    const field = () => tab('chat').querySelector<HTMLInputElement>('[data-chat-title] input');
-    tab('chat').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    // The head by its id: it is no tab while it is renamed.
+    const head = () => $('[data-tab-id="chat"]');
+    const field = () => head().querySelector<HTMLInputElement>('[data-chat-title] input');
+    head().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     await settle();
     // The title itself takes the caret, all of it selected, and the tab has room for it.
     expect(field()?.matches('[data-chat-title-field]')).toBe(true);
     expect(document.activeElement).toBe(field());
     expect([field()?.selectionStart, field()?.selectionEnd]).toEqual([0, 'Map the runtime'.length]);
-    expect(tab('chat').classList).toContain('max-w-[320px]');
-    expect(tab('chat').hasAttribute('data-tip')).toBe(false);
+    expect(head().classList).toContain('max-w-[320px]');
+    expect(head().hasAttribute('data-tip')).toBe(false);
+    // A tab's children are its name: the field stands in no tab, as a side bar's tile is no button
+    // while it is renamed. It does not drag the window either, and it keeps the tab's look.
+    expect([
+      head().getAttribute('role'),
+      head().hasAttribute('aria-selected'),
+      head().hasAttribute('tabindex'),
+    ]).toEqual([null, false, false]);
+    expect(head().dataset.tauriDragRegion).toBe('false');
+    expect(head().hasAttribute('data-on')).toBe(true);
+    expect($('[data-tab-strip]').getAttribute('role')).toBe('tablist');
     await press('Escape');
     expect([field(), renamed.mock.calls]).toEqual([null, []]);
+    expect([tab('chat').getAttribute('role'), tab('chat').getAttribute('aria-selected')]).toEqual([
+      'tab',
+      'true',
+    ]);
+    expect(tab('chat').hasAttribute('data-tauri-drag-region')).toBe(false);
     expect(tab('chat').querySelector('[data-chat-title]')?.textContent?.trim()).toBe('Map the runtime');
     // F2 on the tab: Enter saves, and the keys are on the tab again.
     tab('chat').focus();
@@ -201,6 +218,22 @@ describe('a tab', () => {
     tab(A).focus();
     expect((await press('F2')).defaultPrevented).toBe(false);
     expect(field()).toBeNull();
+  });
+
+  it('renamed alone, the head leaves no list of tabs with none in it', async () => {
+    layout.forceClose(layout.tabs.slice(1).map((t) => t.id));
+    await settle();
+    const strip = () => $('[data-tab-strip]');
+    expect([strip().getAttribute('role'), tabs().length]).toEqual(['tablist', 1]);
+    $('[data-tab-id="chat"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await settle();
+    expect([strip().getAttribute('role'), strip().hasAttribute('aria-label'), tabs().length]).toEqual([
+      null,
+      false,
+      0,
+    ]);
+    await press('Escape');
+    expect([strip().getAttribute('role'), tabs().length]).toEqual(['tablist', 1]);
   });
 
   it('closes by its mark, which every tab has at rest but the chat’s', async () => {

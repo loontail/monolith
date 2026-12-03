@@ -15,12 +15,14 @@
   // with unsaved edits has a dot in its place until the pointer is over the tab; not while it stands
   // under the strip's fade or past its edge (`cut`), where a close mark would be all of the tab that
   // shows. The head, the chat or New chat, never closes and has none. It is `role="tab"`, so it never
-  // drags the window; the strip hears its clicks and keys.
+  // drags the window (nor while it is renamed and no tab); the strip hears its clicks and keys.
   //
   // The chat's title is renamed in its head tab: F2 while the chat shows and no field has the keys, a
   // double click on the tab, or Rename of the chat menu (`tabRename`) make the title the field itself
-  // (ChatTitleField), and the tab widens to 320 px for it. Enter or leaving it saves, Esc keeps the
-  // old one; after Enter or Esc the keys go back where they were.
+  // (ChatTitleField), and the tab widens to 320 px for it; it is no tab while it does (a tab's
+  // children are its name, and a field there would be out of a screen reader's reach), as a tile of
+  // the side bar is no button then. Enter or leaving it saves, Esc keeps the old one; after Enter or
+  // Esc the keys go back where they were.
   import { tick, untrack } from 'svelte';
   import { CutText, inlinePlace, StateMark, TabClose, Tip } from '$lib/components/ui';
   import { Clock, FileTypeIcon } from '$lib/components/ui/icons';
@@ -142,11 +144,11 @@
     <div
       {...props}
       bind:this={el}
-      role="tab"
-      tabindex={stop ? 0 : -1}
-      aria-selected={active}
-      aria-label={name}
-      aria-keyshortcuts={closable ? 'Delete' : undefined}
+      role={editing ? undefined : 'tab'}
+      tabindex={editing ? undefined : stop ? 0 : -1}
+      aria-selected={editing ? undefined : active}
+      aria-label={editing ? undefined : name}
+      aria-keyshortcuts={closable && !editing ? 'Delete' : undefined}
       class={cn(
         'tab group/tab relative flex h-9 items-center gap-2 self-end rounded-t-md pl-4 font-medium whitespace-nowrap focus-inset select-none',
         active ? 'text-fg' : 'text-muted hover:text-fg',
@@ -168,6 +170,8 @@
       data-tab-mark={limited ? 'limit' : (mark ?? undefined)}
       data-tab-dirty={dirty || undefined}
       data-flush={flush || undefined}
+      data-on={active || undefined}
+      data-tauri-drag-region={editing ? 'false' : undefined}
     >
       {#if limited}
         <!-- A stop at a limit: quiet here, as its name says until when. -->
@@ -219,18 +223,18 @@
   }
   /* Under the pointer, a tab that is not on screen: a pill of 30 px in its 36, 3 px from its top
      and its foot. */
-  .tab[aria-selected='false']::before {
+  .tab:not([data-on])::before {
     content: '';
     position: absolute;
     inset: 3px 0;
     border-radius: var(--radius-md);
   }
-  .tab[aria-selected='false']:hover::before {
+  .tab:not([data-on]):hover::before {
     background: var(--hover);
   }
   /* On screen, a piece of the sheet: its tone, 1 px into the sheet under it (the title bar is drawn
      over the sheet), so no seam shows; in Fog the sheet's ring round it. */
-  .tab[aria-selected='true'] {
+  .tab[data-on] {
     height: 37px;
     margin-bottom: -1px;
     background: var(--ground);
@@ -251,8 +255,8 @@
     pointer-events: none;
   }
   /* The concave joins at its foot: the sheet's top edge turns up into the tab's sides. */
-  .tab[aria-selected='true']::before,
-  .tab[aria-selected='true']::after {
+  .tab[data-on]::before,
+  .tab[data-on]::after {
     content: '';
     position: absolute;
     bottom: 0;
@@ -260,11 +264,11 @@
     height: 9px;
     pointer-events: none;
   }
-  .tab[aria-selected='true']::before {
+  .tab[data-on]::before {
     left: -8px;
     background: radial-gradient(circle at 0 0, transparent 7px, var(--sheet-ring) 7px 8px, var(--ground) 8px);
   }
-  .tab[aria-selected='true']::after {
+  .tab[data-on]::after {
     right: -8px;
     background: radial-gradient(
       circle at 100% 0,
@@ -278,12 +282,12 @@
   }
   /* Frame and sheet are one ground under forced colours: the tab on screen is told by its outline. */
   @media (forced-colors: active) {
-    .tab[aria-selected='true'] {
+    .tab[data-on] {
       outline: 1px solid CanvasText;
       outline-offset: -1px;
     }
-    .tab[aria-selected='true']::before,
-    .tab[aria-selected='true']::after {
+    .tab[data-on]::before,
+    .tab[data-on]::after {
       display: none;
     }
   }
