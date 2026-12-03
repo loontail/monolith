@@ -23,7 +23,7 @@ export const PRIMITIVE_SIZES = {
   'icon-md': { w: 30, h: 30, radius: 6 },
   'icon-lg': { w: 32, h: 32, radius: 8 },
   'tab-close': { w: 20, h: 20, radius: 3 },
-  'panel-button': { w: 34, h: 30, radius: 6 },
+  'panel-button': { w: 30, h: 30, radius: 6 },
   'spinner-9': { w: 9, h: 9, inner: 'span' },
   'spinner-12': { w: 12, h: 12, inner: 'span' },
   'spinner-16': { w: 16, h: 16, inner: 'span' },
@@ -125,7 +125,7 @@ export const PRIMITIVE_SIZES = {
 export const DRAWN_SIZES = {
   'drawn-account-chip': { w: 205, h: 26, text: true },
   'drawn-chat-menu': { w: 30, h: 30 },
-  'drawn-panel-button': { w: 34, h: 30 },
+  'drawn-panel-button': { w: 30, h: 30 },
   'drawn-stop-all': { w: 62.5, h: 26, text: true },
   'drawn-project': { w: 84, h: 30, text: true },
   'drawn-new-account': { w: 159.6, h: 30, text: true },

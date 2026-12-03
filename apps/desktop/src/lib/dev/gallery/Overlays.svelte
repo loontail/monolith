@@ -328,7 +328,7 @@
     </Menu.Trigger>
     <Menu.Content>
       <Menu.Item icon={File} more onselect={nothing}>File</Menu.Item>
-      <Menu.Item icon={Git} iconSize={18} detail="Sign in to GitLab" tone="error" onselect={nothing}>
+      <Menu.Item icon={Git} iconSize={16} detail="Sign in to GitLab" tone="error" onselect={nothing}>
         infra <span class="text-muted">main</span>
       </Menu.Item>
       <Menu.Item icon={Globe} busy onselect={nothing}>Browser</Menu.Item>
@@ -355,12 +355,12 @@
               value="file"
               label="File"
               icon={File}
-              iconSize={18}
+              iconSize={16}
               more
               onselect={() => (step = 'file')}
             />
-            <PickList.Item value="git" label="Git" icon={Git} iconSize={18} more onselect={nothing} />
-            <PickList.Item value="web" label="Browser" icon={Globe} iconSize={18} onselect={nothing} />
+            <PickList.Item value="git" label="Git" icon={Git} iconSize={16} more onselect={nothing} />
+            <PickList.Item value="web" label="Browser" icon={Globe} iconSize={16} onselect={nothing} />
           </PickList.List>
         </PickList.Root>
       {:else}

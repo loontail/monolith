@@ -176,7 +176,7 @@
 
 <Row name="weba">
   <span class="flex items-center gap-3 surface-card px-3 py-2">
-    <Video size={18} class="text-attention" />
+    <Video size={16} class="text-attention" />
     <span class="flex text-muted">
       <Checkbox size="sm" bind:checked={remember} data-measure="drawn-remember">Remember</Checkbox>
     </span>

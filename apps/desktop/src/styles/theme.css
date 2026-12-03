@@ -557,11 +557,12 @@
 
   /*
    * One line for every icon at every size: the stroke is measured on the screen, not in the icon's
-   * 24-unit box, so a 14 px chevron and a 24 px mark draw the same 1.25 px line.
+   * 24-unit box, so a 14 px chevron and a 24 px mark draw the same 1.5 px line. Account, profile and
+   * project signs are marks with steps of their own (`glyphWeight`, components/ui/glyphs.ts).
    */
   .lucide-icon,
   .ui-icon {
-    stroke-width: 1.25px;
+    stroke-width: 1.5px;
   }
   .lucide-icon *,
   .ui-icon * {

@@ -61,7 +61,7 @@
   {#if add}
     <!-- The plus is muted, its words are the list's; in a menu the row is muted as a whole. -->
     <span class={cn('grid shrink-0 place-items-center', menu ? 'size-4' : 'size-[18px] text-muted')}>
-      {#if busy}<Spinner />{:else}<Plus size={menu ? 16 : 18} />{/if}
+      {#if busy}<Spinner />{:else}<Plus size={16} />{/if}
     </span>
   {:else if leading}
     <span class="flex shrink-0">{@render leading()}</span>

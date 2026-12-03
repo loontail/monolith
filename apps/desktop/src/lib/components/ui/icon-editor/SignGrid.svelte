@@ -170,7 +170,7 @@
               data-tile-kind={tile.kind}
             >
               {#if Icon}
-                <Icon size={18} />
+                <Icon size={20} />
               {:else}
                 <img
                   src={emojiUrl(tile.id)}

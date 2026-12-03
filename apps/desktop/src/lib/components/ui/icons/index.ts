@@ -1,6 +1,6 @@
 // Every icon of the app: lucide's under their lucide
 // names, and our own where lucide has no equal. Nothing else imports lucide; what is not imported
-// from here is not in the build. Every one is drawn at a size of ICON_SIZES with the same 1.25 px
+// from here is not in the build. Every one is drawn at a size of ICON_SIZES with the same 1.5 px
 // line, whatever its size (styles/theme.css), and one concept has one icon wherever it shows. The
 // window's caption glyphs and the toggles of its parts beside them (CaptionIcon) draw the system's
 // 1 px line instead, at the size of their box: 10 px, the toggles 16.

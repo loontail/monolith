@@ -264,13 +264,13 @@
     <Pressable
       class="grid min-w-[50px] justify-items-center gap-[3px] rounded-sm px-[9px] py-1.5 text-caption leading-[1.2] text-muted over:bg-hover over:text-fg"
     >
-      <ArrowLeft size={18} />Undo
+      <ArrowLeft size={16} />Undo
     </Pressable>
     <Pressable
       why="Nothing to redo"
       class="grid min-w-[50px] justify-items-center gap-[3px] rounded-sm px-[9px] py-1.5 text-caption leading-[1.2] text-muted over:bg-hover over:text-fg"
     >
-      <Ellipsis size={18} />Redo
+      <Ellipsis size={16} />Redo
     </Pressable>
     <Divider vertical data-measure="divider-vertical" />
     <Pressable

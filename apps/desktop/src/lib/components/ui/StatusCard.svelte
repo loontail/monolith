@@ -51,7 +51,7 @@
 >
   <div class="flex min-w-0 items-start gap-2.5">
     {#if Icon}
-      <Icon size={18} class={cn('mt-px shrink-0', toneText[tone])} />
+      <Icon size={16} class={cn('mt-px shrink-0', toneText[tone])} />
     {:else}
       <!-- What runs: the spinner in the place of the mark, on the line of the title. -->
       <span class="grid size-[18px] shrink-0 place-items-center pt-px"><Spinner size={16} /></span>
