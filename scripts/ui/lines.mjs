@@ -1,6 +1,8 @@
 // The line probe: no line begins or ends in empty space. On the screens where panes, heads and
 // splits meet (the chat with its panels, the Git tab, files and viewers, the terminal, a page beside
-// a chat, a folded side bar, the narrow window), every 1 px line in the sheet longer than 32 px (a
+// a chat, a folded side bar, the narrow window), in the main sheet and in the right island beside it
+// (each on its own; between them 8 px of the frame with nothing drawn in it, the two as high), every
+// 1 px line in a sheet longer than 32 px (a
 // border, a `w-px` or `h-px` line, a pane head's foot line drawn as a shadow) must end, at both ends,
 // (a) on the sheet's edge or on the edge of a scroll container that cuts it, (b) on the edge of a
 // closed shape it stands in (a card, a field, a menu: a box with four borders, a ring or an outline),
@@ -44,11 +46,35 @@ const CONTENT = [
 function probe(CONTENT) {
   const TOL = 1.5;
   const LEAST = 32;
-  const sheet = document.querySelector('[data-sheet]');
-  if (!sheet) return ['no sheet ([data-sheet]) on the page'];
-  const S = sheet.getBoundingClientRect();
   const seen = (el) =>
     el.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true });
+  const main = document.querySelector('[data-sheet]');
+  if (!main) return ['no sheet ([data-sheet]) on the page'];
+  // The main sheet and the right island beside it (a sheet of its own) are looked at one by one: a
+  // line in one never ends on the other's.
+  const sheets = [main, ...[...document.querySelectorAll('[data-island]')].filter(seen)];
+  const problems = sheets.flatMap((sheet) => lines(sheet));
+  // Between the main sheet and a docked island: 8 px of the frame, the two as high, nothing drawn.
+  const M = main.getBoundingClientRect();
+  for (const island of sheets.slice(1)) {
+    if (island.closest('[data-panel-floating]')) continue;
+    const I = island.getBoundingClientRect();
+    const tag = `${island.tagName.toLowerCase()}${island.hasAttribute('data-panel') ? '[data-panel]' : '[data-git-column]'}`;
+    if (Math.abs(I.left - M.right - 8) > 0.5)
+      problems.push(`${tag}: the frame between the sheet and the island is ${Math.round(I.left - M.right)} px, not 8`);
+    if (Math.abs(I.top - M.top) > 0.5 || Math.abs(I.bottom - M.bottom) > 0.5)
+      problems.push(`${tag}: the island is not as high as the sheet (${Math.round(I.top)}-${Math.round(I.bottom)})`);
+    for (let y = M.top + 4; y < M.bottom - 4; y += 40) {
+      const at = document.elementFromPoint(M.right + 4, y);
+      if (at && !at.closest('[data-island-gap], [data-island-place]') && !at.matches('.content'))
+        problems.push(`${tag}: something stands in the frame between the sheets at y ${Math.round(y)}`);
+    }
+  }
+  return [...new Set(problems)];
+
+  /** The lines of one sheet that end in empty space. */
+  function lines(sheet) {
+  const S = sheet.getBoundingClientRect();
   const clear = (colour) =>
     colour === 'transparent' || /rgba?\([^)]*,\s*0\)$/.test(colour) || /\/\s*0\)$/.test(colour);
   const side = (cs, s) => {
@@ -108,6 +134,8 @@ function probe(CONTENT) {
   const candidates = [];
   for (const el of sheet.querySelectorAll('*')) {
     if (el instanceof SVGElement || !seen(el)) continue;
+    // An island that stands in the sheet's tree (the Git tab's commit pane) is looked at as its own.
+    if (el.closest('[data-sheet], [data-island]') !== sheet) continue;
     const r = el.getBoundingClientRect();
     if (r.width === 0 || r.height === 0) continue;
     const cs = getComputedStyle(el);
@@ -202,7 +230,8 @@ function probe(CONTENT) {
       );
     }
   }
-  return [...new Set(problems)];
+  return problems;
+  }
 }
 
 /** The lines on the page that end in empty space. */

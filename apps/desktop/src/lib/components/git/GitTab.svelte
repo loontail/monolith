@@ -1,8 +1,8 @@
 <script lang="ts">
-  // "Git: <project>": three panes of one checkout on one ground, the refs, the graph and the commit
-  // column, each with its own head of one height (the refs' filter; the history tools; what the
-  // column shows and the sync tools), parted by two lines from the tab's top to its foot; or why
-  // there is none. It opens at once, whatever is known, and never hides itself. The edges of the
+  // "Git: <project>": three panes of one checkout, the refs and the graph on the sheet, parted by a
+  // line from the tab's top to its foot, and the commit column beside them as the right island, a
+  // sheet of its own (under the graph in a narrow window), each with its own head of one height (the
+  // refs' filter; the history tools; what the column shows and the sync tools); or why there is none. It opens at once, whatever is known, and never hides itself. The edges of the
   // refs and of the commit column move. Each pane is a `[data-pane]`: what scrolls under its head
   // ends on a line there (`scrollEdge`).
   // Find stands on top of the graph (Ctrl+F; F3 to the next commit it keeps), and filters it whether
@@ -33,6 +33,7 @@
   import OpStatus from './OpStatus.svelte';
   import RefsColumn from './RefsColumn.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { island, ISLAND_GAP } from '$lib/layout/island.svelte';
   import { layout } from '$lib/stores';
   import { PANES, type PaneId } from '$lib/stores/layout.svelte';
 
@@ -87,12 +88,22 @@
   });
 
   let root = $state<HTMLElement>();
+  /** The commit pane is the right island; under 560 px of content it stands under the graph. */
+  let docked = $derived(layout.contentWidth >= 560);
   let widths = $derived(
-    gitColumns(layout.contentWidth, {
-      refs: layout.paneWidth('gitRefs'),
-      column: layout.paneWidth('gitColumn'),
-    }),
+    gitColumns(
+      layout.contentWidth,
+      {
+        refs: layout.paneWidth('gitRefs'),
+        column: layout.paneWidth('gitColumn'),
+      },
+      docked ? ISLAND_GAP : 0,
+    ),
   );
+  // The island's place is the pane's while the tab shows it.
+  $effect(() => {
+    if (visible && docked && repo) return island.reserve(widths.column);
+  });
   /** An edge let go where the content would put it is not kept: the column follows the window again. */
   const keep = (id: PaneId, width: number, auto: number) =>
     layout.setPaneWidth(id, width === auto ? null : width);
@@ -187,6 +198,23 @@
   }
 </script>
 
+{#snippet columnEdge(className: string)}
+  <ResizeHandle
+    axis="x"
+    reverse
+    class={className}
+    label={t('git.column.width')}
+    value={widths.column}
+    min={PANES.gitColumn.min}
+    max={widths.columnMax}
+    default={widths.columnAuto}
+    onchange={(width) => layout.setPaneWidth('gitColumn', width, false)}
+    onend={(width) => keep('gitColumn', width, widths.columnAuto)}
+    onreset={() => layout.setPaneWidth('gitColumn', null)}
+    data-git-edge="column"
+  />
+{/snippet}
+
 <!-- svelte-ignore a11y_no_static_element_interactions (the keys of everything inside) -->
 <div
   bind:this={root}
@@ -249,23 +277,25 @@
             {/if}
             <OpStatus {projectId} {repo} look="card" />
           </div>
-          <div class="relative w-0 shrink-0 @max-[560px]/content:hidden">
-            <ResizeHandle
-              axis="x"
-              reverse
-              class="absolute inset-y-0 -left-[3px]"
-              label={t('git.column.width')}
-              value={widths.column}
-              min={PANES.gitColumn.min}
-              max={widths.columnMax}
-              default={widths.columnAuto}
-              onchange={(width) => layout.setPaneWidth('gitColumn', width, false)}
-              onend={(width) => keep('gitColumn', width, widths.columnAuto)}
-              onreset={() => layout.setPaneWidth('gitColumn', null)}
-              data-git-edge="column"
-            />
+          <!-- The commit pane: the right island beside the graph's sheet, drawn over the place the tab
+               reserves for it there (fixed in the sheets' place: `island`), its edge across the frame
+               between them; under the graph in a narrow window. -->
+          <div
+            class={docked ? 'fixed inset-y-0 right-0 flex' : 'contents'}
+            style:width={docked ? `${widths.column + ISLAND_GAP}px` : undefined}
+            data-git-island={docked || undefined}
+          >
+            {#if docked}
+              <div class="relative shrink-0" style:width="{ISLAND_GAP}px" data-island-gap>
+                {@render columnEdge('absolute inset-y-0 left-0 w-full')}
+              </div>
+            {:else}
+              <div class="relative w-0 shrink-0 @max-[560px]/content:hidden">
+                {@render columnEdge('absolute inset-y-0 -left-[3px]')}
+              </div>
+            {/if}
+            <CommitColumn {projectId} {repo} island={docked} />
           </div>
-          <CommitColumn {projectId} {repo} />
         </div>
       {/snippet}
     </Steady>

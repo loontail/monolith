@@ -5,10 +5,11 @@
 import { checked, mock, pause, press, ref, same } from './lib.mjs';
 
 const SIZES = {
-  // Under the chat, on the sheet (from the side bar's 248 to 8 px from the window's edge, 1184),
-  // beside the right panel (392). Its head is a pane's, 44.
-  terminal: { w: 792, h: 210 },
-  'terminal-head': { w: 792, h: 44 },
+  // Under the chat, on the main sheet (of the 1184 from the side bar's 248 to 8 px from the window's
+  // edge, what the right panel's island, 392, and the frame before it, 8, leave). Its head is a
+  // pane's, 44.
+  terminal: { w: 784, h: 210 },
+  'terminal-head': { w: 784, h: 44 },
   'terminal-tab': { w: 119, h: 26, radius: 8, text: true },
   'the + of the terminal': { at: '[data-measure="terminal-head"] > button', w: 30, h: 30, radius: 6 },
 };

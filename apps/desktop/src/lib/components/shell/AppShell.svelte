@@ -1,11 +1,14 @@
 <script lang="ts">
   // The window is a quiet frame (the side bar of its full height and the title bar with the one tab
-  // strip) round one rounded sheet all work stands on: the centre with the active tab, the terminal
-  // panel under it, and the right panel beside both, which floats over them under 1100 px. The sheet
-  // stands flush with the side bar and 8 px from the window's other edges (8 from its left too while
-  // the side bar is folded). Its top-left corner is square while the side bar shows and the first tab
-  // is the one on screen, so that tab grows out of the sheet's edge (Tab); its bottom corners are
-  // square while a page shows, a native view that no corner of the page's can round.
+  // strip) round the rounded sheets all work stands on: the main sheet with the active tab and the
+  // terminal panel under it, and beside it, 8 px of the frame between them, the right island where a
+  // right column stands (the right panel; the Git tab's commit pane, `island`). Under 1100 px the
+  // right panel floats over the main sheet's right side instead, an island with its shadow. The
+  // sheets stand flush with the side bar and 8 px from the window's other edges (8 from its left too
+  // while the side bar is folded). The main sheet's top-left corner is square while the side bar
+  // shows and the first tab is the one on screen, so that tab grows out of the sheet's edge (Tab); its
+  // bottom corners are square while a page shows, a native view that no corner of the page's can
+  // round.
   import { onMount, untrack } from 'svelte';
   import { anyWorking } from '$lib/attention/model';
   import { colorScheme, paneHasKeys, paneKey } from '$lib/browser/model';
@@ -28,6 +31,7 @@
   } from '$lib/stores';
   import { applyLook } from '$lib/theme.svelte';
   import { cn } from '$lib/utils';
+  import { island, ISLAND_GAP } from '$lib/layout/island.svelte';
   import { files } from '$lib/workspace/files';
   import { openLogs, runAction } from './actions';
   import CenterArea from './CenterArea.svelte';
@@ -50,6 +54,7 @@
   let contentWidth = $state(0);
   /** What the tab and the terminal share. */
   let mainHeight = $state(800);
+
   /** The first tab is on screen with the side bar beside it: the sheet's top-left corner is square. */
   let flush = $derived(layout.sideBar && ready() && layout.active.id === layout.tabs[0]?.id);
   /** A page's native view shows, in a browser tab or beside the chat. */
@@ -169,26 +174,35 @@
     <SideBar />
     <div class="column flex min-w-0 flex-1 flex-col">
       <TitleBar />
+      <!-- The sheets' place: the main sheet, and beside it the right island where one stands. -->
       <div
         class={cn(
-          'content mr-2 mb-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden surface-sheet',
-          // Under forced colours, where frame and sheet are one ground, its outline is all that
-          // parts them: drawn over the title bar, so it runs on as one line under the tab on
-          // screen, whose own outline would double it there.
-          'forced-colors:relative forced-colors:z-bar',
+          'content relative mr-2 mb-2 flex min-h-0 min-w-0 flex-1',
+          // Under forced colours, where frame and sheets are one ground, their outlines are all that
+          // part them: drawn over the title bar, so the main sheet's runs on as one line under the
+          // tab on screen, whose own outline would double it there.
+          'forced-colors:z-bar',
           !layout.sideBar && 'ml-2',
-          flush && 'rounded-tl-none',
-          native && 'rounded-b-none',
         )}
         bind:clientWidth={contentWidth}
         data-measure="content"
-        data-sheet
-        data-flush={flush || undefined}
-        data-native={native || undefined}
       >
-        <ProblemStrip />
-        <div class="relative flex min-h-0 flex-1">
-          <div class="flex min-w-0 flex-1 flex-col" bind:clientHeight={mainHeight} data-measure="main">
+        <div
+          class={cn(
+            'sheet flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden surface-sheet',
+            flush && 'rounded-tl-none',
+            native && 'rounded-b-none',
+          )}
+          data-sheet
+          data-flush={flush || undefined}
+          data-native={native || undefined}
+        >
+          <ProblemStrip />
+          <div
+            class="flex min-h-0 min-w-0 flex-1 flex-col"
+            bind:clientHeight={mainHeight}
+            data-measure="main"
+          >
             {#if noCore()}
               <ErrorState
                 scale="page"
@@ -205,12 +219,17 @@
             {/if}
             <TerminalPlace centre={mainHeight} />
           </div>
-          {#if layout.panelShown}<RightPanel floating={narrow} />{/if}
         </div>
+        <!-- The right island: the right panel (floating, over the main sheet's right side), else the
+             place a view's own right column is drawn over (`island`). -->
+        {#if layout.panelShown}
+          <RightPanel floating={narrow} />
+        {:else if island.reserved !== null}
+          <div class="shrink-0" style:width="{island.reserved + ISLAND_GAP}px" data-island-place></div>
+        {/if}
       </div>
     </div>
   </div>
-
   {#each APP_DIALOGS as dialog (dialog.id)}
     <dialog.component />
   {/each}
@@ -219,13 +238,15 @@
 </Tooltip.Provider>
 
 <style>
-  /* Areas ask how wide the content is with container queries. */
+  /* Areas ask how wide the content is with container queries. What is fixed in it stands in it (the
+     Git tab's commit pane over the island's place: `island`). */
   .content {
     container: content / inline-size;
+    contain: layout;
   }
   /* A problem's strip is the sheet's top band, on the card's tone (ProblemStrip): the tab on screen
      grows out of it, in that tone (Tab). */
-  .column:has(> .content > :global([data-problem])) {
+  .column:has(> .content > .sheet > :global([data-problem])) {
     --tab-ground: var(--card);
   }
 </style>

@@ -15,12 +15,16 @@ import ColumnOf from './CommitColumn.svelte';
 import GraphOf from './GraphView.svelte';
 import RefsOf from './RefsColumn.svelte';
 import ToolbarOf from './GitToolbar.svelte';
+import TabOf from './GitTab.svelte';
+import { island } from '$lib/layout/island.svelte';
+import { layout } from '$lib/stores';
 
 type View = Component<Record<string, unknown>>;
 const CommitColumn = ColumnOf as unknown as View;
 const GraphView = GraphOf as unknown as View;
 const RefsColumn = RefsOf as unknown as View;
 const GitToolbar = ToolbarOf as unknown as View;
+const GitTab = TabOf as unknown as View;
 
 let repo: RepoState;
 let stop: () => void = () => {};
@@ -199,5 +203,48 @@ describe('the panes', () => {
       'graph',
       'when',
     ]);
+  });
+});
+
+describe('the commit pane as the right island', () => {
+  const tab = { id: 'git-atlas', kind: 'git', title: '', projectId: ATLAS };
+  afterEach(() => {
+    layout.contentWidth = 0;
+  });
+
+  it('is a sheet of its own beside the graph’s, whose place the tab keeps while it shows', async () => {
+    layout.contentWidth = 1184;
+    show(GitTab, { tab, visible: true });
+    await vi.waitFor(() => expect(document.querySelector('[data-git-column]')).not.toBeNull());
+    const column = $('[data-git-column]');
+    expect(column.hasAttribute('data-island')).toBe(true);
+    expect(column.className).toContain('surface-sheet');
+    expect(column.className).not.toContain('border-l');
+    // Fixed in the sheets' place, its edge across the frame before it, still in the tab's tree.
+    const place = $('[data-git-island]');
+    expect(place.className).toContain('fixed');
+    expect(place.closest('[data-git-tab]')).not.toBeNull();
+    expect(place.querySelector('[data-island-gap] [data-git-edge="column"]')).not.toBeNull();
+    expect(island.reserved).toBe(364);
+    expect(place.style.width).toBe('372px');
+    // Gone, the tab gives the place back.
+    await cleanup();
+    expect(island.reserved).toBeNull();
+  });
+
+  it('keeps no place while its tab is hidden', async () => {
+    layout.contentWidth = 1184;
+    show(GitTab, { tab, visible: false });
+    await vi.waitFor(() => expect(document.querySelector('[data-git-column]')).not.toBeNull());
+    expect(island.reserved).toBeNull();
+  });
+
+  it('stands under the graph in a narrow window, a pane of its sheet', async () => {
+    layout.contentWidth = 520;
+    show(GitTab, { tab, visible: true });
+    await vi.waitFor(() => expect(document.querySelector('[data-git-column]')).not.toBeNull());
+    expect($('[data-git-column]').hasAttribute('data-island')).toBe(false);
+    expect(document.querySelector('[data-git-island]')).toBeNull();
+    expect(island.reserved).toBeNull();
   });
 });

@@ -20,10 +20,14 @@ export interface GitColumns {
   columnAuto: number;
 }
 
-/** `content`: the width of the content column, 0 before it is known. */
+/**
+ * `content`: the width of the content column, 0 before it is known; `gap`: the frame between the
+ * graph's sheet and the commit column where that column is an island of its own.
+ */
 export function gitColumns(
   content: number,
   wanted: { refs: number | null; column: number | null },
+  gap = 0,
 ): GitColumns {
   const known = content > 0;
   const refsAuto = known && content < 1100 ? 200 : PANES.gitRefs.default;
@@ -35,7 +39,7 @@ export function gitColumns(
     return { refs, column, refsMax: PANES.gitRefs.max, columnMax: PANES.gitColumn.max, refsAuto, columnAuto };
   }
   const shown = content >= REFS_SHOWN;
-  const room = content - GRAPH_MIN;
+  const room = content - GRAPH_MIN - gap;
   if (shown) refs = Math.min(refs, Math.max(PANES.gitRefs.min, room - column));
   const beside = shown ? refs : 0;
   column = Math.min(column, Math.max(PANES.gitColumn.min, room - beside));

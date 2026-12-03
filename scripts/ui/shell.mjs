@@ -1366,6 +1366,47 @@ export const scenes = {
       ['chat', 'files'],
     );
   }),
+  // The right panel is the right island: a rounded sheet of its own beside the main one, as high,
+  // 8 px of the frame between them with nothing drawn in it, its right edge 8 px from the window's;
+  // the main sheet keeps its four corners. Its edge is that gap, the pointer's and the keys'.
+  'panel-island': checked('panel-island', 'ref,open:done,panel:changes,theme:light', async (page) => {
+    await pause(page, 900);
+    const sheet = await box(page, '[data-sheet]');
+    const island = await box(page, '[data-panel]');
+    same(
+      'the island beside the sheet',
+      {
+        gap: Math.round(island.x - (sheet.x + sheet.width)),
+        top: Math.round(island.y - sheet.y),
+        foot: Math.round(island.y + island.height - (sheet.y + sheet.height)),
+        right: Math.round(page.viewportSize().width - (island.x + island.width)),
+        width: Math.round(island.width),
+      },
+      { gap: 8, top: 0, foot: 0, right: 8, width: 392 },
+    );
+    const corners = (selector) =>
+      page.locator(selector).evaluate((el) => {
+        const cs = getComputedStyle(el);
+        return [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius];
+      });
+    same('the island’s corners', await corners('[data-panel]'), ['12px', '12px', '12px', '12px']);
+    same('the sheet’s right corners', (await corners('[data-sheet]')).slice(1, 3), ['12px', '12px']);
+    same('no line of its own', await page.locator('[data-panel]').evaluate((el) => getComputedStyle(el).borderLeftWidth), '0px');
+    // Fog: the island has the sheet's ring.
+    const frame = await pixel(page, island.x - 4, island.y + 300);
+    const edge = await pixel(page, island.x - 1, island.y + 300);
+    if (!edge.every((c, i) => c < frame[i] - 4)) throw new Error(`no ring left of the island: ${edge}, the frame's ${frame}`);
+    // The edge: the whole gap is the pointer's, the arrows move it.
+    const gap = await box(page, '[data-island-gap] [role="separator"]');
+    same('the edge across the gap', [Math.round(gap.x - (sheet.x + sheet.width)), Math.round(gap.width)], [0, 8]);
+    same('its pointer', await page.locator('[data-island-gap] [role="separator"]').evaluate((el) => getComputedStyle(el).cursor), 'col-resize');
+    await page.locator('[data-island-gap] [role="separator"]').focus();
+    await press(page, 'ArrowLeft');
+    same('wider by the keys', Math.round((await box(page, '[data-panel]')).width), 408);
+    await page.locator('[data-island-gap] [role="separator"]').dblclick();
+    await pause(page, 200);
+    same('back', Math.round((await box(page, '[data-panel]')).width), 392);
+  }),
   'panel-floats': checked('panel-floats', 'ref,open:done,narrow', async (page) => {
     await pause(page, 900);
     const centre = await box(page, '[data-center]');

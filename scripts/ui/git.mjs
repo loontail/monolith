@@ -701,9 +701,10 @@ export const scenes = {
     same('the column’s head', await width('[data-measure="git-column-head"]'), 443);
     const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('monolith.layout') ?? 'null')?.panes);
     same('kept', kept, { gitRefs: 328, gitColumn: 444 });
-    // The graph keeps its room: the refs go no further than it and the column leave.
+    // The graph keeps its room: the refs go no further than it leaves (the column is the island
+    // beside the tab's sheet).
     await drag('refs', 400);
-    same('the refs at their end', await width('[data-measure="git-refs"]'), (await width('[data-git-tab]')) - 360 - 444);
+    same('the refs at their end', await width('[data-measure="git-refs"]'), (await width('[data-git-tab]')) - 360);
     // A double click puts an edge back where the window has it.
     await page.locator('[data-git-edge="column"]').dblclick();
     await pause(page, 400);
