@@ -160,7 +160,7 @@ async function heads(page, out, ids) {
     const head = page.locator('[data-tab-head]');
     same(`${id}: the head`, await head.getAttribute('data-tab-id'), 'chat');
     const width = Math.round((await box(page, '[data-tab-head]')).width);
-    same(`${id}: a tab of 120 to 200 px`, width >= 120 && width <= 200, true);
+    same(`${id}: a tab of 120 to 320 px`, width >= 120 && width <= 320, true);
     // Its title, which its tooltip says whole.
     same(
       `${id}: its title`,
@@ -949,7 +949,9 @@ export const scenes = {
       await pause(page, 500);
       same('the chat on screen', await activeTab(page), 'chat');
       const width = Math.round((await box(page, '[data-tab-head]')).width);
-      same('a tab of 120 to 200 px', width >= 120 && width <= 200, true);
+      same('a tab of 120 to 320 px', width >= 120 && width <= 320, true);
+      // The chat's one title, whole: "Map the session runtime" needs no cut at 1440 px.
+      same('its title whole', await page.locator('[data-tab-head] [data-cut]').count(), 0);
       same(
         'its status in the icon\u2019s place',
         await page.locator('[data-tab-head] [data-mark]').getAttribute('data-mark'),

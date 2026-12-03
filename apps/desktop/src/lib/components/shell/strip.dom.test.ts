@@ -67,12 +67,13 @@ describe('the strip', () => {
     expect(docs.classList).toContain('overflow-hidden');
     expect(all('[data-tab-strip] .bg-line')).toHaveLength(0);
     expect(all('[data-tab-docs] [role="tab"]').map((el) => el.dataset.tabId)).toEqual(['git:p1', A]);
-    // Every tab is of one weight up to 200 px, the head and the documents alike, 36 high on the
-    // strip's foot, its top corners round.
+    // Every tab is of one weight, 36 high on the strip's foot, its top corners round; a document up
+    // to 200 px, the head, the chat's one title, up to 320 (as while it is renamed).
     expect(['chat', 'git:p1', A].map((id) => tab(id).dataset.measure)).toEqual(['tab-head', 'tab', 'tab']);
+    expect(tab('chat').classList).toContain('max-w-[320px]');
+    for (const id of ['git:p1', A]) expect(tab(id).classList).toContain('max-w-[200px]');
     for (const id of ['chat', 'git:p1', A]) {
       expect(tab(id).classList).toContain('font-medium');
-      expect(tab(id).classList).toContain('max-w-[200px]');
       expect(tab(id).classList).toContain('h-9');
       expect(tab(id).classList).toContain('self-end');
       expect(tab(id).classList).toContain('rounded-t-md');
