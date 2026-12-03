@@ -40,16 +40,14 @@
 
 <!-- The pictures are drawn with the themes' own tokens, whatever the window's theme is: the app as it
      stands, a frame (its row at the top, the side bar at the left) and the rounded sheet set into it,
-     the active tab grown out of the sheet's top edge. The theme stands on a box of its own: a
-     theme's element takes the ground for its surface. -->
+     the active tab grown out of the sheet's top edge: a piece of the sheet standing over its edge,
+     so Fog's ring runs round them as one. The theme stands on a box of its own: a theme's element
+     takes the ground for its surface. -->
 {#snippet picture(theme: Theme)}
   <span class="block h-full" data-theme={theme}>
-    <span class="flex h-full flex-col surface-frame">
-      <span class="flex h-3 shrink-0 items-end pl-[26%]">
-        <span class="h-2 w-[24%] rounded-t-xs surface-ground"></span>
-      </span>
-      <span class="flex min-h-0 flex-1 pr-1 pb-1 pl-[26%]">
-        <span class="flex-1 rounded-sm rounded-tl-none surface-sheet"></span>
+    <span class="flex h-full flex-col surface-frame pt-3 pr-1 pb-1 pl-[26%]">
+      <span class="relative flex-1 rounded-sm rounded-tl-none surface-sheet" data-picture-sheet>
+        <span class="absolute bottom-full left-0 h-2 w-1/3 rounded-t-xs surface-ground"></span>
       </span>
     </span>
   </span>
