@@ -382,6 +382,9 @@
   --editor-flash: color-mix(in srgb, var(--attention-fill) 18%, transparent);
   /* The ring of a meter that is nearly full (`PieMeter`): amber, under its wedge. */
   --attention-ring: color-mix(in srgb, var(--attention-fill) 60%, transparent);
+  /* The track a spinner's head (and an avatar's ring of work) turns on: the strong line; a ground
+     of its own sets its own (`--on-primary-track` on the primary button). */
+  --spinner-track: var(--line-strong);
   /* A spinner's track on the primary button. */
   --on-primary-track: color-mix(in srgb, var(--on-primary) 30%, transparent);
   /* Blame's bars by age among a file's commits, from its newest change to its oldest

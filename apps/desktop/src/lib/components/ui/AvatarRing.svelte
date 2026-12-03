@@ -67,7 +67,7 @@
     will-change: transform;
   }
   .track {
-    stroke: var(--spinner-track, var(--line-strong));
+    stroke: var(--spinner-track);
   }
   .head {
     stroke: var(--spinner-head, var(--spinner));
