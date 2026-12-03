@@ -4,8 +4,8 @@
 
 import { describe, expect, it } from 'vitest';
 import type { InProgress, RepoDetail } from './api';
-import { repoDetail } from './fake';
-import { toolsOf, undoable } from './tools';
+import { repoBrief, repoDetail } from './fake';
+import { dueOf, toolsOf, undoable } from './tools';
 
 const STEP = { kind: 'commit', label: 'Clamp' };
 const tools = (over: Partial<RepoDetail>) =>
@@ -35,5 +35,58 @@ describe('Undo and Redo', () => {
     expect(tools({ undo: null, undoOff: 'nothing' })?.undo.why).toBe('Nothing to undo');
     expect(tools({ redo: null, redoOff: 'nothing' })?.redo.why).toBe('Nothing to redo');
     expect(undoable(null, 'undo')).toBe(false);
+  });
+});
+
+describe('the sync action that is due', () => {
+  const ORIGIN: Partial<RepoDetail> = {
+    remotes: [
+      { name: 'origin', address: 'x', pushAddress: null, host: null, kind: null, hostId: null, web: null },
+    ],
+    upstream: { remote: 'origin', branch: 'main', name: 'origin/main', gone: false },
+  } as Partial<RepoDetail>;
+  const push = (ahead: number, over: { new?: boolean; rewritten?: boolean } = {}) =>
+    ({
+      remote: 'origin',
+      branch: 'main',
+      name: 'origin/main',
+      ahead,
+      rewritten: over.rewritten ?? false,
+      new: over.new ?? false,
+    }) as RepoDetail['push'];
+  const due = (over: Partial<RepoDetail>) => {
+    const d = repoDetail({ ...ORIGIN, ...over });
+    return dueOf(d, toolsOf({ name: 'atlas', detail: d, refs: null, pull: 'rebase' }));
+  };
+
+  it('is Push with its count while ahead, Pull with its count while behind, Pull while both', () => {
+    expect(due({ push: push(2) })).toEqual({ tool: 'push', n: 2 });
+    expect(due({ brief: repoBrief({ behind: 3 }), push: push(0) })).toEqual({ tool: 'pull', n: 3 });
+    expect(due({ brief: repoBrief({ behind: 1 }), push: push(2) })).toEqual({ tool: 'pull', n: 1 });
+  });
+
+  it('is Push without a count for a branch the remote does not have, and Push where history was replaced', () => {
+    expect(due({ push: push(0, { new: true }) })).toEqual({ tool: 'push', n: 0 });
+    expect(due({ brief: repoBrief({ behind: 1 }), push: push(1, { rewritten: true }) })).toEqual({
+      tool: 'push',
+      n: 1,
+    });
+  });
+
+  it('is nothing when even, Publish without a remote, and nothing before the state is read', () => {
+    expect(due({ push: push(0) })).toBeNull();
+    const local = repoDetail();
+    expect(dueOf(local, toolsOf({ name: 'atlas', detail: local, refs: null, pull: null }))).toEqual({
+      tool: 'publish',
+      n: 0,
+    });
+    expect(dueOf(null, null)).toBeNull();
+  });
+
+  it('is nothing for a tool that cannot run: Publish before the first commit', () => {
+    const unborn = repoDetail({
+      brief: repoBrief({ head: { kind: 'unborn', branch: 'main', oid: null, label: 'main' } }),
+    });
+    expect(dueOf(unborn, toolsOf({ name: 'atlas', detail: unborn, refs: null, pull: null }))).toBeNull();
   });
 });

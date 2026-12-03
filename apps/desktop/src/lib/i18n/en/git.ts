@@ -135,6 +135,7 @@ export const git = area(['git.'], {
 
   // The toolbar.
   'git.tool.label': 'Git',
+  'git.tool.sync': 'Sync',
   'git.tool.undo': 'Undo',
   'git.tool.redo': 'Redo',
   'git.tool.fetch': 'Fetch',
@@ -376,6 +377,7 @@ export const git = area(['git.'], {
   'git.several.menu': 'Right-click a selected row: {items}.',
   'git.details.gone': 'This commit is no longer here',
   'git.details.failed': 'The commit could not be read: {reason}',
+  'git.stash.title': 'Stash',
   'git.stash.on': 'On {branch}, {age}',
   'git.stash.pop': 'Pop',
   'git.stash.apply': 'Apply',

@@ -68,7 +68,7 @@
         <Menu.Pick
           value={view.id}
           icon={view.kind === 'worktree' ? FolderGit2 : Git}
-          iconSize={18}
+          iconSize={16}
           detail={wrong ?? (label(view) || undefined)}
           tone={wrong ? 'error' : 'faint'}
         >

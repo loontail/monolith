@@ -3,10 +3,10 @@
 // block scroll with the files; a branch here and on a remote is one pill, which under the pointer
 // shows the names at its commit whole, each a pill that acts on its name; a worktree's pill has the
 // chats in it beside it; an author stands on the lane, as their picture from the connected host or
-// their letters; a chosen row is marked by its line's colour, and a node its column cuts out stands
-// pinned at the edge; Solo is Find's Branch chip; the toolbar's Find keeps its name while Find
-// filters; the rows Find does not keep lose their colour; under Only matches the uncommitted
-// changes stay and a run of hidden commits opens.
+// their letters; a chosen row is a step off its ground, no colour of its own, and a node its column
+// cuts out stands pinned at the edge; Solo is Find's Branch chip; the toolbar's Find keeps its name
+// while Find filters; the rows Find does not keep lose their colour; under Only matches the
+// uncommitted changes stay and a run of hidden commits opens.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -923,11 +923,12 @@ describe('a row of the graph', () => {
   const node = (id: string) => $(`[data-git-row="${id}"] [data-git-node]`);
   const bars = (id: string) => all(`[data-git-row="${id}"] [data-git-lanes-cell] .bar`);
 
-  it("chosen, is marked at its left edge by its line's colour", () => {
+  it('chosen, is a step off its ground and has no colour of its own', () => {
     row('chosen', 2, { selected: true });
     const chosen = $('[data-git-row="chosen"]');
     expect(chosen.getAttribute('aria-selected')).toBe('true');
-    expect(chosen.style.getPropertyValue('--row-lane')).toBe('var(--lane-3)');
+    expect(chosen.classList.contains('picked')).toBe(true);
+    expect(chosen.style.getPropertyValue('--row-lane')).toBe('');
   });
 
   it('pins a node the column cuts out at the edge it is past, with its line, and has it on its lane once there', () => {

@@ -1,21 +1,39 @@
 <script lang="ts">
-  // A tool of the Git toolbar: an icon over its name. While its
-  // operation runs a spinner stands in the icon's place and a click stops it. A count (Find's
-  // conditions) stands at the icon's corner.
-  import { Pressable, Spinner, Tip, type IconComponent } from '$lib/components/ui';
+  // A Git tool: an icon, its name and what it will do (and its keys) in its tooltip, the reason in
+  // it while it cannot run. 30 px in a head, 26 among the 26 px controls of the Changes panel's row.
+  // The one tool that is due (`word`) says it in words with its count beside the icon ("Push ↑2");
+  // an icon may have its count beside it too (`count`, the panel's Push). While its operation runs a
+  // spinner stands in the icon's place and a click stops it. A count of another kind (Find's
+  // conditions) stands at the icon's corner (`badge`). No colour says that something is due.
+  import type { HTMLButtonAttributes } from 'svelte/elements';
+  import { Button, Pressable, Spinner, Tip, type IconComponent } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
 
-  interface Props {
+  interface Count {
+    way: 'push' | 'pull';
+    n: number;
+  }
+
+  interface Props extends Omit<HTMLButtonAttributes, 'id' | 'onclick' | 'disabled' | 'children'> {
     ref?: HTMLButtonElement | null;
-    id: string;
+    /** The tool (`data-git-tool`); none where the caller names it its own way. */
+    id?: string;
     icon: IconComponent;
+    /** Its name. */
     label: string;
     /** What it will do. */
     tip: string;
     keys?: readonly string[];
-    /** There is something for it to do. */
-    hot?: boolean;
+    /**
+     * It is the action that is due: its name beside the icon, then its count, a filled button
+     * (`primary`) or, where another one is the view's main action, a `quiet` one.
+     */
+    word?: { look: 'primary' | 'quiet'; count?: Count };
+    /** Beside the icon of one without words: how many it sends or brings. */
+    count?: Count;
+    /** 26 px, among 26 px controls. */
+    small?: boolean;
     why?: string;
     disabled?: boolean;
     running?: boolean;
@@ -35,7 +53,9 @@
     label,
     tip,
     keys,
-    hot = false,
+    word,
+    count,
+    small = false,
     why,
     disabled = false,
     running = false,
@@ -43,10 +63,29 @@
     on,
     onclick,
     oncancel,
+    class: className,
+    ...rest
   }: Props = $props();
 
   const t = i18n.t;
   let cancels = $derived(running && oncancel !== undefined);
+  /**
+   * The tooltip: what it will do where that names it ("Fetch from origin"); else its name, and what
+   * it will do after it, quieter ("Push  2 commits to push to origin/main").
+   */
+  let says = $derived.by((): { text: string; note?: string } => {
+    if (cancels) return { text: t('git.cancel') };
+    if (tip === '' || tip.toLowerCase().startsWith(label.toLowerCase())) return { text: tip || label };
+    return { text: label, note: tip };
+  });
+  let shared = $derived({
+    disabled: disabled && !running,
+    why: running ? undefined : why,
+    busy: running && !cancels,
+    'aria-label': cancels ? `${label}: ${t('git.cancel')}` : label,
+    'data-git-tool': id,
+    'data-measure': 'git-tool',
+  });
 
   function press(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
     if (!cancels) onclick(event);
@@ -55,48 +94,67 @@
   }
 </script>
 
-<Tip
-  text={cancels ? t('git.cancel') : tip}
-  keys={cancels ? undefined : keys}
-  off={why !== undefined && !running}
->
+{#snippet glyph()}
+  <span class="relative grid size-4 shrink-0 place-items-center">
+    {#if running}<Spinner />{:else}<Icon size={16} />{/if}
+    {#if badge > 0}<span class="badge text-caption tabular-nums" aria-hidden="true" data-git-tool-badge>
+        {badge}
+      </span>{/if}
+  </span>
+{/snippet}
+
+<!-- In the colour of the words beside it: the count is what is due, not a state of its own. -->
+{#snippet counted(c: Count)}
+  <span class="inline-flex gap-0.5 tabular-nums" aria-hidden="true" data-git-tool-count={c.way}>
+    <span>{c.way === 'push' ? '↑' : '↓'}</span><span>{c.n}</span>
+  </span>
+{/snippet}
+
+<Tip text={says.text} note={says.note} keys={cancels ? undefined : keys} off={why !== undefined && !running}>
   {#snippet children({ props })}
-    <Pressable
-      bind:ref
-      {...props}
-      disabled={disabled && !running}
-      why={running ? undefined : why}
-      busy={running && !cancels}
-      pressed={on}
-      aria-label={cancels ? `${label}: ${t('git.cancel')}` : label}
-      class={cn(
-        'tool grid min-w-[50px] justify-items-center gap-[2px] rounded-sm px-[9px] py-1.5 text-caption over:bg-hover over:text-fg @max-[700px]/content:h-[30px] @max-[700px]/content:min-w-[34px] @max-[700px]/content:place-content-center @max-[700px]/content:px-2 @max-[700px]/content:py-0',
-        hot || on ? 'text-fg' : 'text-muted',
-        on && 'bg-selected over:bg-selected',
-      )}
-      onclick={press}
-      data-git-tool={id}
-      data-hot={hot ? '' : undefined}
-      data-measure="git-tool"
-    >
-      <span class="relative grid size-[18px] place-items-center">
-        {#if running}<Spinner />{:else}<Icon size={18} class={cn(hot && 'text-ok')} />{/if}
-        {#if badge > 0}<span class="badge text-caption tabular-nums" aria-hidden="true" data-git-tool-badge>
-            {badge}
-          </span>{/if}
-      </span>
-      <span class="@max-[700px]/content:hidden">{label}</span>
-    </Pressable>
+    {#if word}
+      <Button
+        bind:ref
+        {...rest}
+        {...props}
+        {...shared}
+        variant={word.look}
+        size="strip"
+        leading={glyph}
+        class={className}
+        onclick={press}
+        data-git-due
+      >
+        <span>{label}</span>
+        {#if word.count && word.count.n > 0}{@render counted(word.count)}{/if}
+      </Button>
+    {:else}
+      <Pressable
+        bind:ref
+        {...rest}
+        {...props}
+        {...shared}
+        pressed={on}
+        class={cn(
+          'inline-flex shrink-0 items-center justify-center gap-1 rounded-sm text-label over:bg-hover over:text-fg down:veil-pressed',
+          small ? 'h-[26px] min-w-[26px]' : 'h-[30px] min-w-[30px]',
+          count && count.n > 0 && 'pr-2 pl-1.5',
+          on ? 'bg-selected text-fg over:bg-selected' : 'text-muted',
+          className,
+        )}
+        onclick={press}
+      >
+        {@render glyph()}
+        {#if count && count.n > 0}{@render counted(count)}{/if}
+      </Pressable>
+    {/if}
   {/snippet}
 </Tip>
 
 <style>
-  :global(.tool) {
-    line-height: 1.2;
-  }
   .badge {
     position: absolute;
-    top: -6px;
+    top: -7px;
     right: -9px;
     min-width: 15px;
     height: 15px;

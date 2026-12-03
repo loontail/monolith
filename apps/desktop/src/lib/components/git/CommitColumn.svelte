@@ -1,15 +1,21 @@
 <script lang="ts">
-  // The Git tab's right column: the uncommitted changes, a commit, several
-  // or a stash, as the graph and the refs select it. What it showed stays while a commit, a stash or
+  // The Git tab's right pane: the uncommitted changes, a commit, several or a stash, as the graph and
+  // the refs select it, under a head that says which ("Changes", "Commit", "Stash", "3 commits") and
+  // holds the sync tools, over the Commit they follow. What it showed stays while a commit, a stash or
   // the files of several picked are read, and they take its place at once, from the top (Steady).
-  import { Held, Steady } from '$lib/components/ui';
+  // Its head shows a line at its foot while what is under it is scrolled (`scrollEdge`).
+  import { Bar, Held, Steady } from '$lib/components/ui';
   import type { RepoState, Selection } from '$lib/git/repo.svelte';
+  import { i18n } from '$lib/i18n/index.svelte';
   import CommitDetails from './CommitDetails.svelte';
   import CommitsSummary, { readSeveral, severalRead } from './CommitsSummary.svelte';
+  import { commitState } from './commitState';
   import StashDetails from './StashDetails.svelte';
+  import SyncTools from './SyncTools.svelte';
   import WorkingPane from './WorkingPane.svelte';
 
   let { projectId, repo }: { projectId: string; repo: RepoState } = $props();
+  const t = i18n.t;
 
   /** What the column shows: the selection, once what it shows of it was read. */
   const shown = new Held<{ repo: RepoState; selection: Selection }>(() => {
@@ -29,13 +35,38 @@
     else if (selection.kind === 'stash') repo.readCommit(selection.oid);
     else if (selection.kind === 'commits') readSeveral(repo, selection.ids);
   });
+
+  let selection = $derived(shown.value?.selection ?? null);
+  let title = $derived.by(() => {
+    switch (selection?.kind) {
+      case 'commit':
+        return t('git.details.title');
+      case 'stash':
+        return t('git.stash.title');
+      case 'commits':
+        return t('git.several.title', { n: selection.ids.length });
+      default:
+        return t('git.files.changes');
+    }
+  });
+  /** The pane shows a Commit that can run: Push is the quieter button then. */
+  let commits = $derived(
+    (selection === null || selection.kind === 'work') &&
+      repo.detail !== null &&
+      commitState(repo).off === undefined,
+  );
 </script>
 
 <div
   class="flex min-h-0 w-(--git-column,364px) shrink-0 flex-col border-l border-line surface-ground @max-[560px]/content:h-[45%] @max-[560px]/content:w-full @max-[560px]/content:border-t @max-[560px]/content:border-l-0"
   data-measure="git-commits"
   data-git-column
+  data-pane
 >
+  <Bar inset="panel" {title} data-measure="git-column-head" data-git-column-head>
+    <span class="min-w-0 flex-1"></span>
+    <SyncTools {projectId} {repo} {commits} />
+  </Bar>
   <Steady of={shown}>
     {#snippet children({ repo: at, selection })}
       {#if selection.kind === 'commit'}

@@ -204,7 +204,8 @@ describe('several commits', () => {
     show(CommitsSummary, { projectId: ATLAS, repo, ids });
     await Promise.all(ids.map((id) => repo.needCommit(id)));
     await settle();
-    expect(words('[data-git-several] h2')).toBe('2 commits');
+    // How many: the pane's head says it.
+    expect(all('[data-git-several] h2')).toHaveLength(0);
     expect(words('[data-git-several-facts]')).toMatch(/^on task\/git-hunks · Kim · /u);
     expect(all('[data-git-several] [data-file-row]').map((r) => r.dataset.fileRow)).toEqual([
       'staged src/lib.rs',

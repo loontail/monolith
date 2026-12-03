@@ -26,13 +26,23 @@
 </script>
 
 <script lang="ts">
-  // Several commits selected: how many, the branch they are on, who wrote them and when; each of them
+  // Several commits selected (how many, the pane's head says): the branch they are on, who wrote them
+  // and when; each of them
   // as the graph has it, newest first, a row showing that commit alone; their files together, as a
   // list or a tree; and what their menu offers. One run of a line (`runOf`) is one change: its files
   // and each file's diff are the newest against the parent of the oldest. Others are each file's diff
   // in the newest of them that changed it, and the pane says so. The column shows it once its files
   // are read (`severalRead`): until then what it showed stays.
-  import { CardList, CutText, EmptyState, LoadingState, PanelBody, Pressable, Tip } from '$lib/components/ui';
+  import {
+    CardList,
+    CutText,
+    EmptyState,
+    LoadingState,
+    PanelBody,
+    Pressable,
+    scrollEdge,
+    Tip,
+  } from '$lib/components/ui';
   import { fullTime, longAge, shortAge } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
   import type { Author, ChangeEntry, CommitView, DiffSource } from '$lib/git/api';
@@ -128,13 +138,10 @@
   });
 </script>
 
-<PanelBody data-git-scroll data-git-several={n}>
+<PanelBody data-git-scroll data-git-several={n} {@attach scrollEdge}>
+  <!-- How many they are is the pane's head's. -->
   <div>
-    <h2 class="text-title">{t('git.several.title', { n })}</h2>
-    <p
-      class="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-label text-muted"
-      data-git-several-facts
-    >
+    <p class="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-label text-muted" data-git-several-facts>
       {#if on}
         <CutText text={t('git.several.on', { branch: visibleText(on) })} tip />
         <span aria-hidden="true">·</span>
