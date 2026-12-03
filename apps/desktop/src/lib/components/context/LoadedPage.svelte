@@ -14,6 +14,7 @@
     LoadingState,
     Pressable,
     Spinner,
+    StateMark,
     Tip,
   } from '$lib/components/ui';
   import { Bot } from '$lib/components/ui/icons';
@@ -108,10 +109,11 @@
   }
 </script>
 
+<!-- Only a problem is marked: a failure by its red dot at the end, a sign-in by its amber word. A
+     state that differs has its word; the usual one shows nothing and is said, unseen. -->
 {#snippet row(item: Row, onclick?: () => void)}
   <ItemRow
     size="compact"
-    mark={item.mark}
     title={item.name}
     source={item.source ?? undefined}
     status={item.status ?? undefined}
@@ -119,7 +121,13 @@
     aria-expanded={onclick ? part.openItem === item.key : undefined}
     {onclick}
     data-item={item.key}
-  />
+    data-state={item.mark === 'none' ? undefined : item.mark}
+  >
+    {#snippet trailing()}
+      {#if item.mark === 'failed'}<StateMark state="failed" />{/if}
+      {#if item.unseen}<span class="sr-only">{item.unseen}</span>{/if}
+    {/snippet}
+  </ItemRow>
 {/snippet}
 
 <!-- A card's one state row: its read failed (also under rows it still shows), it is read, its
@@ -156,7 +164,7 @@
   fold
   open={opened.has('mcp')}
   onfold={(open) => fold('mcp', open)}
-  mark={groupMark(servers)}
+  mark={groupMark(servers, opened.has('mcp'))}
   data-group="mcp"
 >
   {#each servers as item (item.key)}
@@ -263,7 +271,7 @@
   fold
   open={opened.has('hooks')}
   onfold={(open) => fold('hooks', open)}
-  mark={groupMark(hooks)}
+  mark={groupMark(hooks, opened.has('hooks'))}
   busy={part.filesBusy && part.files !== null}
   data-group="hooks"
 >
@@ -327,7 +335,7 @@
   fold
   open={opened.has('plugins')}
   onfold={(open) => fold('plugins', open)}
-  mark={groupMark(plugins)}
+  mark={groupMark(plugins, opened.has('plugins'))}
   data-group="plugins"
 >
   {#each plugins as item (item.key)}

@@ -195,6 +195,47 @@ describe('a server’s sign-in in place (2.2)', () => {
   });
 });
 
+describe('signs only for problems', () => {
+  /** The row's words, its unseen ones too, and its marks. */
+  const row = (key: string) => {
+    const el = $(`[data-item="${key}"]`);
+    const words = (el.textContent ?? '').replace(/\s+/gu, ' ').trim();
+    return {
+      words,
+      marks: [...el.querySelectorAll<HTMLElement>('[data-mark]')].map((m) => m.dataset['mark']),
+    };
+  };
+
+  it('a connected server shows nothing and says so; a failed one its red dot; a sign-in its words', async () => {
+    const s = running(
+      [
+        server({ name: 'docs', status: 'connected', connectedAt: 1 }),
+        server({ name: 'bridge', status: 'failed' }),
+        server({ name: 'db', status: 'needs-auth' }),
+      ],
+      'none',
+    );
+    show(SlotHarness, { component: LoadedPage, props: { session: s, chat: chat('s1', 'p1'), reads } });
+    await settle();
+    expect(row('server:docs')).toEqual({ words: 'docs project Connected', marks: [] });
+    expect($('[data-item="server:docs"] .sr-only').textContent).toBe('Connected');
+    expect(row('server:bridge').marks).toEqual(['failed']);
+    expect($('[data-item="server:bridge"] [data-mark]').getAttribute('aria-label')).toBe('Failed');
+    expect(row('server:db')).toEqual({ words: 'db project Sign in again', marks: [] });
+    // The group is open: its rows say it, its head has no mark.
+    expect(all('[data-group="mcp"] [data-mark]')).toHaveLength(1);
+  });
+
+  it('a folded group with a problem marks its head', async () => {
+    const s = running([server({ name: 'bridge', status: 'failed' })], 'none');
+    layout.setContext({ open: [] });
+    show(SlotHarness, { component: LoadedPage, props: { session: s, chat: chat('s1', 'p1'), reads } });
+    await settle();
+    expect(all('[data-group="mcp"] [data-mark="failed"]')).toHaveLength(1);
+    expect(all('[data-item]')).toHaveLength(0);
+  });
+});
+
 describe('a detail that opens, and Show all (2.11)', () => {
   it('a detail comes into view under its row; one that closes moves nothing', async () => {
     const s = running([server({ name: 'docs', status: 'connected', connectedAt: 1 })], 'none');

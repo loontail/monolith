@@ -14,6 +14,7 @@ import {
   attribute,
   commandText,
   contextMark,
+  groupMark,
   hookDetail,
   hookItems,
   instructionItems,
@@ -112,7 +113,7 @@ describe('numbers (2.0)', () => {
 });
 
 describe('MCP servers (2.1, 2.2, 2.3)', () => {
-  it('reads each state as its mark and word, with the servers that are off last', () => {
+  it('marks only problems, words a state that differs, says the usual one unseen; off last', () => {
     const rows = serverItems(
       input({
         part: {
@@ -136,16 +137,19 @@ describe('MCP servers (2.1, 2.2, 2.3)', () => {
       }),
       t,
     );
-    expect(rows.map((r) => [r.name, r.source, r.mark, r.status?.text ?? null, r.state])).toEqual([
-      ['issue-tracker', 'project', 'done', null, 'connected'],
-      ['database', 'account', 'needsYou', 'Sign in again', 'needsAuth'],
+    expect(rows.map((r) => [r.name, r.source, r.mark, r.status?.text ?? null, r.unseen, r.state])).toEqual([
+      // Connected is the usual state: nothing shows, its name is said.
+      ['issue-tracker', 'project', 'none', null, 'Connected', 'connected'],
+      // Its amber words, no dot.
+      ['database', 'account', 'needsYou', 'Sign in again', null, 'needsAuth'],
       // A failed one says so by its red mark alone.
-      ['design-bridge', 'plugin ui-kit', 'failed', null, 'failed'],
-      ['slow', 'local', 'working', 'starting', 'pending'],
+      ['design-bridge', 'plugin ui-kit', 'failed', null, null, 'failed'],
+      // Its word, no spinner.
+      ['slow', 'local', 'none', 'starting', null, 'pending'],
       // Turned off here while the process still has it: from the next message.
-      ['off-here', null, 'off', 'off', 'offNext'],
-      ['archive', 'project', 'off', 'off', 'offProject'],
-      ['denied', 'account', 'off', 'off', 'offSettings'],
+      ['off-here', null, 'none', 'off', null, 'offNext'],
+      ['archive', 'project', 'none', 'off', null, 'offProject'],
+      ['denied', 'account', 'none', 'off', null, 'offSettings'],
     ]);
     expect(rows.find((r) => r.name === 'database')?.status?.tone).toBe('attention');
     expect(rows.find((r) => r.name === 'design-bridge')?.status).toBeNull();
@@ -407,14 +411,15 @@ describe('skills, instructions, agents and plugins (2.1)', () => {
       },
       t,
     );
-    expect(items.map((s) => [s.name, s.source, s.status?.text, s.mark])).toEqual([
-      ['release-notes', 'project', 'loaded', 'done'],
-      ['triage-plus', 'plugin issue-kit', 'loaded', 'done'],
-      ['docs', 'account', 'available', 'available'],
-      ['pdf', 'account', 'available', 'available'],
-      ['simplify', 'built in', 'available', 'available'],
-      ['deploy', 'project', 'off', 'off'],
-      ['zeta', 'project', 'off', 'off'],
+    // Available is usual: no word, said unseen; loaded and off have their words; none is marked.
+    expect(items.map((s) => [s.name, s.source, s.status?.text ?? null, s.unseen, s.mark])).toEqual([
+      ['release-notes', 'project', 'loaded', null, 'none'],
+      ['triage-plus', 'plugin issue-kit', 'loaded', null, 'none'],
+      ['docs', 'account', null, 'available', 'none'],
+      ['pdf', 'account', null, 'available', 'none'],
+      ['simplify', 'built in', null, 'available', 'none'],
+      ['deploy', 'project', 'off', null, 'none'],
+      ['zeta', 'project', 'off', null, 'none'],
     ]);
     const byName = (n: string) => must(items.find((s) => s.name === n));
     expect(byName('triage-plus').switchable).toBe(false);
@@ -507,11 +512,13 @@ describe('skills, instructions, agents and plugins (2.1)', () => {
       },
       t,
     );
-    expect(plugins.map((p) => [p.name, p.source, p.state, p.status?.text ?? null])).toEqual([
-      ['issue-kit', '1.2.0', 'loaded', null],
-      ['ui-kit', null, 'failed', null],
-      ['ship', null, 'offHere', 'off'],
-    ]);
+    expect(plugins.map((p) => [p.name, p.source, p.state, p.mark, p.status?.text ?? null, p.unseen])).toEqual(
+      [
+        ['issue-kit', '1.2.0', 'loaded', 'none', null, 'Loaded'],
+        ['ui-kit', null, 'failed', 'failed', null, null],
+        ['ship', null, 'offHere', 'none', 'off', null],
+      ],
+    );
     expect(pluginDetail(must(plugins[1]), t).map((x) => [x.key, x.value])).toEqual([
       ['State', 'Failed'],
       ['Why', 'design-bridge did not start'],
@@ -655,11 +662,12 @@ describe('hooks (2.1; 6.1 attribution)', () => {
       },
       t,
     );
-    expect(items.map((h) => [h.name, h.source, h.mark, h.status?.text ?? null])).toEqual([
-      ['check-path.ps1', 'PreToolUse', 'done', null],
-      ['format.ps1', 'PostToolUse', 'failed', null],
-      ['context.ps1', 'SessionStart', 'available', null],
-      ['PreToolUse Bash', null, 'needsYou', null],
+    // Worked and not run yet are usual; a block is the hook doing its work: a word, not amber.
+    expect(items.map((h) => [h.name, h.source, h.mark, h.status?.text ?? null, h.unseen])).toEqual([
+      ['check-path.ps1', 'PreToolUse', 'none', null, 'Worked'],
+      ['format.ps1', 'PostToolUse', 'failed', null, null],
+      ['context.ps1', 'SessionStart', 'none', null, 'Not run yet'],
+      ['PreToolUse Bash', null, 'none', 'blocked', null],
     ]);
     expect(namer({ id: 'r1', event: 'PreToolUse', name: 'PreToolUse:Write' })).toBe('check-path.ps1');
     expect(namer({ id: 'r3', event: 'PreToolUse', name: 'PreToolUse:Bash' })).toBe('Bash');
@@ -678,8 +686,23 @@ describe('hooks (2.1; 6.1 attribution)', () => {
       { files: { ...files, allHooksOff: { kind: 'user', projectId: null, label: '' } }, runs: [] },
       t,
     );
-    expect(off.items.map((h) => h.mark)).toEqual(['off', 'off', 'off']);
+    expect(off.items.map((h) => [h.mark, h.status?.text ?? null])).toEqual([
+      ['none', 'off'],
+      ['none', 'off'],
+      ['none', 'off'],
+    ]);
     expect(hookDetail(must(off.items[0]), null, t)[0]?.value).toBe('Off, all hooks are off');
+  });
+});
+
+describe('a group’s mark', () => {
+  it('shows only while the group is folded and holds a problem, amber over red', () => {
+    const rows = (...marks: ('failed' | 'needsYou' | 'none')[]) => marks.map((mark) => ({ mark }));
+    expect(groupMark(rows('none', 'failed', 'needsYou'), false)).toBe('needsYou');
+    expect(groupMark(rows('none', 'failed'), false)).toBe('failed');
+    expect(groupMark(rows('none', 'none'), false)).toBeUndefined();
+    // Open, its rows say it.
+    expect(groupMark(rows('failed', 'needsYou'), true)).toBeUndefined();
   });
 });
 
