@@ -25,9 +25,11 @@ body,
   background: var(--paper);
 }
 
-/* The next document, drawn where it will show and unseen until it gives the one that shows way. */
+/* The next document, drawn where it will show and unseen until it gives the one that shows way:
+   transparent, not hidden, so that it is drawn and ready the moment it shows. */
 #stage iframe.coming {
   position: absolute;
   inset: 0;
-  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
 }
