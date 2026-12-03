@@ -460,7 +460,7 @@ export const scenes = {
           document.documentElement.dataset.palette === undefined &&
           getComputedStyle(document.documentElement)
             .getPropertyValue("--ground")
-            .trim() === "#1d1f21") ||
+            .trim() === "#201e1b") ||
         JSON.stringify(document.documentElement.dataset),
     );
   }),
