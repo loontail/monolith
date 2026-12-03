@@ -1,19 +1,21 @@
 <script lang="ts">
-  // "Git: <project>": three panes of one checkout, the refs and the graph on the sheet, parted by a
-  // line from the tab's top to its foot, and the commit column beside them as the right island, a
-  // sheet of its own (under the graph in a narrow window), each with its own head of one height (the
-  // refs' filter; the history tools; what the column shows and the sync tools); or why there is none. It opens at once, whatever is known, and never hides itself. The edges of the
-  // refs and of the commit column move. Each pane is a `[data-pane]`: what scrolls under its head
-  // ends on a line there (`scrollEdge`).
+  // "Git: <project>": three panes of one checkout, each an island of the window's row
+  // (layout/island.svelte.ts): the refs, the graph and the commit column, 8 px of the frame between
+  // two and no line, each with its own head of one height (the refs' filter; the history tools; what
+  // the column shows and the sync tools); or why there is none, one island. The graph's is the main
+  // one: the terminal stands in its foot. Narrow, the refs are not shown, and in a very narrow one the
+  // commit column stands under the graph in its island. It opens at once, whatever is known, and
+  // never hides itself. The edges of the refs and of the commit column are the frame beside them and
+  // move. Each pane is a `[data-pane]`: what scrolls under its head ends on a line there (`scrollEdge`).
   // Find stands on top of the graph (Ctrl+F; F3 to the next commit it keeps), and filters it whether
   // it shows or a file stands in its place. Another checkout picked: the one that shows stays, a line
   // along its top past a moment, until the other's state, names and first commits are read. A file
   // opened in the graph's place leaves the graph so until the file is read.
   import { tick, untrack } from 'svelte';
-  import { ResizeHandle, Steady } from '$lib/components/ui';
+  import { Island, IslandGap, Steady } from '$lib/components/ui';
   import { git } from '$lib/git';
   import type { LocalRef } from '$lib/git/api';
-  import { gitColumns } from '$lib/git/columns';
+  import { gitColumns, REFS_SHOWN } from '$lib/git/columns';
   import { dayOf } from '$lib/days';
   import { minute } from '$lib/git/minute.svelte';
   import { scopeOf } from '$lib/git/solo';
@@ -33,7 +35,7 @@
   import OpStatus from './OpStatus.svelte';
   import RefsColumn from './RefsColumn.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { island, ISLAND_GAP } from '$lib/layout/island.svelte';
+  import { ISLAND_GAP, islands } from '$lib/layout/island.svelte';
   import { layout } from '$lib/stores';
   import { PANES, type PaneId } from '$lib/stores/layout.svelte';
 
@@ -88,8 +90,10 @@
   });
 
   let root = $state<HTMLElement>();
-  /** The commit pane is the right island; under 560 px of content it stands under the graph. */
+  /** The commit pane is an island of its own; under 560 px of content it stands under the graph. */
   let docked = $derived(layout.contentWidth >= 560);
+  /** The refs show where the content has room for them (as `@max-[860px]/content` hides them). */
+  let refsShown = $derived(layout.contentWidth >= REFS_SHOWN);
   let widths = $derived(
     gitColumns(
       layout.contentWidth,
@@ -97,12 +101,16 @@
         refs: layout.paneWidth('gitRefs'),
         column: layout.paneWidth('gitColumn'),
       },
-      docked ? ISLAND_GAP : 0,
+      (docked ? ISLAND_GAP : 0) + (refsShown ? ISLAND_GAP : 0),
     ),
   );
-  // The island's place is the pane's while the tab shows it.
+  // The graph's island is the main one, where the terminal stands, while the tab shows its panes.
   $effect(() => {
-    if (visible && docked && repo) return island.reserve(widths.column);
+    if (!visible || !repo) return;
+    return islands.claim({
+      left: refsShown ? widths.refs + ISLAND_GAP : 0,
+      right: docked ? widths.column + ISLAND_GAP : 0,
+    });
   });
   /** An edge let go where the content would put it is not kept: the column follows the window again. */
   const keep = (id: PaneId, width: number, auto: number) =>
@@ -198,27 +206,10 @@
   }
 </script>
 
-{#snippet columnEdge(className: string)}
-  <ResizeHandle
-    axis="x"
-    reverse
-    class={className}
-    label={t('git.column.width')}
-    value={widths.column}
-    min={PANES.gitColumn.min}
-    max={widths.columnMax}
-    default={widths.columnAuto}
-    onchange={(width) => layout.setPaneWidth('gitColumn', width, false)}
-    onend={(width) => keep('gitColumn', width, widths.columnAuto)}
-    onreset={() => layout.setPaneWidth('gitColumn', null)}
-    data-git-edge="column"
-  />
-{/snippet}
-
 <!-- svelte-ignore a11y_no_static_element_interactions (the keys of everything inside) -->
 <div
   bind:this={root}
-  class="flex h-full min-h-0 flex-col surface-ground"
+  class="flex h-full min-h-0 flex-col"
   style:--git-refs="{widths.refs}px"
   style:--git-column="{widths.column}px"
   data-git-tab={projectId}
@@ -229,74 +220,74 @@
     {@const shown = repo}
     <Steady of={{ value: shown, pending: onScreen.switching }}>
       {#snippet children(repo)}
-        <div class="relative flex min-h-0 flex-1 @max-[560px]/content:flex-col">
+        <div class="relative flex min-h-0 flex-1">
           <RefsColumn {projectId} {repo} />
-          <div class="relative w-0 shrink-0 @max-[860px]/content:hidden">
-            <ResizeHandle
+          <IslandGap
+            class="@max-[860px]/content:hidden"
+            axis="x"
+            label={t('git.ref.width')}
+            value={widths.refs}
+            min={PANES.gitRefs.min}
+            max={widths.refsMax}
+            default={widths.refsAuto}
+            onchange={(width) => layout.setPaneWidth('gitRefs', width, false)}
+            onend={(width) => keep('gitRefs', width, widths.refsAuto)}
+            onreset={() => layout.setPaneWidth('gitRefs', null)}
+            data-git-edge="refs"
+          />
+          <!-- The graph's island, the main one: the graph or a file in its place under the history
+               tools, and in its corner the card of what runs or ran; very narrow, the commit pane
+               under them. A file opened is laid out unseen under the graph until it is read, then
+               takes its place. -->
+          <Island main class="flex-1" data-git-graph-island>
+            <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" data-git-middle data-pane>
+              <GitToolbar {projectId} {repo} />
+              {#if repo.centre}
+                <div
+                  class={filed ? 'contents' : 'invisible absolute inset-x-0 top-11 bottom-0 flex flex-col'}
+                  inert={!filed || undefined}
+                  data-git-file-coming={filed ? undefined : ''}
+                >
+                  <CentreFile
+                    {projectId}
+                    {repo}
+                    centre={repo.centre}
+                    {visible}
+                    onclose={() => repo.back()}
+                    onshown={() => (fileShown = true)}
+                  />
+                </div>
+              {/if}
+              {#if !filed}
+                <Steady of={{ value: repo, pending: repo.centre !== null }}>
+                  {#snippet children(repo)}
+                    {#if repo.find.shown}<FindStrip {projectId} {repo} />{/if}
+                    <GraphView {projectId} {repo} {visible} />
+                  {/snippet}
+                </Steady>
+              {/if}
+              <OpStatus {projectId} {repo} look="card" />
+            </div>
+            {#if !docked}<CommitColumn {projectId} {repo} />{/if}
+          </Island>
+          <!-- The commit pane: an island of its own beside the graph's, its edge the frame between
+               them. -->
+          {#if docked}
+            <IslandGap
               axis="x"
-              class="absolute inset-y-0 -left-[3px]"
-              label={t('git.ref.width')}
-              value={widths.refs}
-              min={PANES.gitRefs.min}
-              max={widths.refsMax}
-              default={widths.refsAuto}
-              onchange={(width) => layout.setPaneWidth('gitRefs', width, false)}
-              onend={(width) => keep('gitRefs', width, widths.refsAuto)}
-              onreset={() => layout.setPaneWidth('gitRefs', null)}
-              data-git-edge="refs"
+              reverse
+              label={t('git.column.width')}
+              value={widths.column}
+              min={PANES.gitColumn.min}
+              max={widths.columnMax}
+              default={widths.columnAuto}
+              onchange={(width) => layout.setPaneWidth('gitColumn', width, false)}
+              onend={(width) => keep('gitColumn', width, widths.columnAuto)}
+              onreset={() => layout.setPaneWidth('gitColumn', null)}
+              data-git-edge="column"
             />
-          </div>
-          <!-- The graph or a file in its place under the history tools, and in its corner the card of
-           what runs or ran. A file opened is laid out unseen under the graph until it is read, then
-           takes its place. -->
-          <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" data-git-middle data-pane>
-            <GitToolbar {projectId} {repo} />
-            {#if repo.centre}
-              <div
-                class={filed ? 'contents' : 'invisible absolute inset-x-0 top-11 bottom-0 flex flex-col'}
-                inert={!filed || undefined}
-                data-git-file-coming={filed ? undefined : ''}
-              >
-                <CentreFile
-                  {projectId}
-                  {repo}
-                  centre={repo.centre}
-                  {visible}
-                  onclose={() => repo.back()}
-                  onshown={() => (fileShown = true)}
-                />
-              </div>
-            {/if}
-            {#if !filed}
-              <Steady of={{ value: repo, pending: repo.centre !== null }}>
-                {#snippet children(repo)}
-                  {#if repo.find.shown}<FindStrip {projectId} {repo} />{/if}
-                  <GraphView {projectId} {repo} {visible} />
-                {/snippet}
-              </Steady>
-            {/if}
-            <OpStatus {projectId} {repo} look="card" />
-          </div>
-          <!-- The commit pane: the right island beside the graph's sheet, drawn over the place the tab
-               reserves for it there (`island`), its edge across the frame between them; under the
-               graph in a narrow window. Fixed where the frame puts the sheets: under its row of 44,
-               8 px from the window's right and bottom edges. -->
-          <div
-            class={docked ? 'fixed top-11 right-2 bottom-2 flex' : 'contents'}
-            style:width={docked ? `${widths.column + ISLAND_GAP}px` : undefined}
-            data-git-island={docked || undefined}
-          >
-            {#if docked}
-              <div class="relative shrink-0" style:width="{ISLAND_GAP}px" data-island-gap>
-                {@render columnEdge('absolute inset-y-0 left-0 w-full')}
-              </div>
-            {:else}
-              <div class="relative w-0 shrink-0 @max-[560px]/content:hidden">
-                {@render columnEdge('absolute inset-y-0 -left-[3px]')}
-              </div>
-            {/if}
-            <CommitColumn {projectId} {repo} island={docked} />
-          </div>
+            <CommitColumn {projectId} {repo} island />
+          {/if}
         </div>
       {/snippet}
     </Steady>
@@ -352,8 +343,10 @@
       />
     {/if}
   {:else}
-    <!-- The head alone over what is wrong, where another repository can be chosen in it. -->
-    {#if several}<GitToolbar {projectId} repo={null} />{/if}
-    <GitState {projectId} where="tab" view={view?.problem ? view : null} />
+    <!-- One island: the head alone over what is wrong, where another repository can be chosen in it. -->
+    <Island main class="flex-1">
+      {#if several}<GitToolbar {projectId} repo={null} />{/if}
+      <GitState {projectId} where="tab" view={view?.problem ? view : null} />
+    </Island>
   {/if}
 </div>

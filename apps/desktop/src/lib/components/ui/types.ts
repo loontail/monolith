@@ -1590,6 +1590,20 @@ export interface ResizeHandleProps extends Omit<Plain, 'onchange'> {
   onreset?: () => void;
 }
 
+export interface IslandProps extends Plain {
+  /** The view's main island: the terminal, open, stands in its foot and its content ends over it. */
+  main?: boolean;
+  /** Its foot is a page's native view with nothing of its own under it: square corners there. */
+  native?: boolean;
+  children: Snippet;
+}
+
+export interface IslandGapProps extends Omit<ResizeHandleProps, 'class' | 'onkeydown'> {
+  class?: string;
+  /** The keys that reach the frame from its edge (Esc of what it sizes). */
+  onkeydown?: (event: KeyboardEvent) => void;
+}
+
 // ---- States and messages ----
 
 export interface LoadingStateProps extends Plain {

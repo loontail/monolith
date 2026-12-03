@@ -1,15 +1,15 @@
 <script lang="ts">
-  // The tab strip: the project's set on screen, standing on the sheet's top edge, the tab on screen
-  // grown out of it (Tab). First its head, the chat on screen or the project's New chat, which never
-  // scrolls, flush with the sheet's left edge while the side bar shows; 8 px of space; then the
-  // project's documents (files, Git, pages, plans) and Inbox while it shows, which shrink, then
-  // scroll, an edge with tabs beyond it fading. Their row keeps 8 px inside its scroll box at its
-  // start, and at its end while one of them is on screen, so the joins of a tab at an end are never
-  // cut, and a fade starts beyond them. Where the frame row is short of room the strip gives way
+  // The tab strip: the project's set on screen, in the frame row, the tab on screen a plate on the
+  // frame (Tab). First its head, the chat on screen or the project's New chat, which never scrolls,
+  // where the islands under it start while the side bar shows; 8 px of space; then the project's
+  // documents (files, Git, pages, plans) and Inbox while it shows, which shrink, then scroll, an edge
+  // with tabs beyond it fading. Their row keeps 8 px inside its scroll box at its start, and at its
+  // end while one of them is on screen, so the ring and shadow of a plate at an end are never cut, and
+  // a fade starts beyond them. Where the frame row is short of room the strip gives way
   // first, down to its least width (the head's 120 px, the document on screen at 80, "+N", the +).
   // "+N" says how many are out of view and lists all documents; the + menu comes last. A drag moves a
   // document, a middle click closes it, a right click opens its menu; one tab stop, the arrows move
-  // along the whole strip. The document on screen keeps its width and stays in view with its joins;
+  // along the whole strip. The document on screen keeps its width and stays in view with its room;
   // where the room is narrower than it, it is as wide as the room. A tab under a fade shows no close
   // mark.
   import { tick, untrack } from 'svelte';
@@ -91,8 +91,8 @@
   const FADE_PX = 24;
   /** The narrowest a tab gets (Tab's `min-w-[80px]`). */
   const MIN_TAB_PX = 80;
-  /** A tab's join at each side of its foot (Tab), which the documents' row keeps inside it, px. */
-  const JOIN_PX = 8;
+  /** The room at each side of a plate (Tab) for its ring and shadow, which the documents' row keeps inside it, px. */
+  const PLATE_ROOM_PX = 8;
   /** The head's least width (Tab's `min-w-[120px]`), and the +'s (PlusMenu). */
   const MIN_HEAD_PX = 120;
   const PLUS_PX = 26;
@@ -100,13 +100,13 @@
   /** "+N"'s width, while it shows (its 3 px after it aside). */
   let moreWidth = $state(0);
   /**
-   * The strip's least width: the head's, the documents' row's (a document on screen with its joins,
+   * The strip's least width: the head's, the documents' row's (a document on screen with its room,
    * else the row's two ends), "+N" and the +. The frame row gives up its strip first, down to this
    * (`shrink-[1000]`), then the account's words and the branch's name (ChatEnd).
    */
   let least = $derived(
     MIN_HEAD_PX +
-      (docs.length === 0 ? JOIN_PX : docOnScreen ? MIN_TAB_PX + 2 * JOIN_PX : JOIN_PX) +
+      (docs.length === 0 ? PLATE_ROOM_PX : docOnScreen ? MIN_TAB_PX + 2 * PLATE_ROOM_PX : PLATE_ROOM_PX) +
       (hidden > 0 ? moreWidth + 3 : 0) +
       PLUS_PX,
   );
@@ -147,7 +147,7 @@
 
   /**
    * The document on screen is as wide as the room leaves it beside the fades of its sides that have
-   * documents and its joins, where that is less than its own width: its name ends in "…" and its
+   * documents and its room, where that is less than its own width: its name ends in "…" and its
    * close mark shows, rather than being cut by the edge (80 px at least). The narrower it is, the less
    * the head gives way and the less room the row has: it is fitted again until it holds, before
    * anything is painted.
@@ -157,7 +157,7 @@
     const sides = (tab.previousElementSibling ? 1 : 0) + (tab.nextElementSibling ? 1 : 0);
     list.style.removeProperty('--tab-fit');
     for (let i = 0; i < 12 && list.scrollWidth > list.clientWidth; i++) {
-      const most = Math.max(MIN_TAB_PX, Math.floor(list.clientWidth - 2 * JOIN_PX - FADE_PX * sides));
+      const most = Math.max(MIN_TAB_PX, Math.floor(list.clientWidth - 2 * PLATE_ROOM_PX - FADE_PX * sides));
       if (tab.offsetWidth <= most) return;
       list.style.setProperty('--tab-fit', `${most}px`);
       if (most === MIN_TAB_PX) return;
@@ -216,9 +216,9 @@
     // one's width would give it back its own, and its growing would scroll the strip to it again.
     const shown = element(active);
     if (shown && list.contains(shown)) fit(shown);
-    // The tab with its joins, which the row's ends keep room for.
-    const left = tab.offsetLeft - list.offsetLeft - JOIN_PX;
-    const right = left + tab.offsetWidth + 2 * JOIN_PX;
+    // The tab with its room, which the row's ends keep.
+    const left = tab.offsetLeft - list.offsetLeft - PLATE_ROOM_PX;
+    const right = left + tab.offsetWidth + 2 * PLATE_ROOM_PX;
     const room = list.clientWidth;
     const sides = (left > 0 ? 1 : 0) + (right < list.scrollWidth ? 1 : 0);
     const fade = sides === 0 ? 0 : Math.max(0, Math.min(FADE_PX, (room - (right - left)) / sides));
@@ -365,7 +365,7 @@
   }
 </script>
 
-<!-- At the strip's start the head, flush with the sheet's left edge while the side bar shows. -->
+<!-- At the strip's start the head, where the islands start while the side bar shows. -->
 <div bind:this={outer} class="flex min-w-0 shrink-[1000] items-stretch" style:min-width="{least}px">
   <ContextMenu.Root>
     <ContextMenu.Trigger>
@@ -390,24 +390,19 @@
           onpointercancelcapture={onpointerup}
           data-tab-strip
         >
-          <Tab
-            tab={head}
-            active={head.id === layout.active.id}
-            stop={head.id === stop}
-            flush={layout.sideBar}
-          />
+          <Tab tab={head} active={head.id === layout.active.id} stop={head.id === stop} />
           {#if docs.length > 0}
-            <!-- The head, 8 px of space (the row's own, which holds a join), then what the project
-                 has open; the row reaches 1 px into the sheet with the tab on screen. -->
+            <!-- The head, 8 px of space (the row's own, which holds a plate's ring), then what the
+                 project has open. -->
             <div
               bind:this={list}
               role="none"
               class={cn(
                 // The width of the document on screen, unless `fit` narrows it.
-                '-mb-px flex shrink-[4] items-stretch gap-0.5 overflow-hidden pb-px pl-2 [--tab-fit:200px]',
+                'flex shrink-[4] items-stretch gap-0.5 overflow-hidden pl-2 [--tab-fit:200px]',
                 // Four times as readily as the head (a factor under 1 would leave the head alone
                 // short of the room). A document on screen keeps the room of its least width and its
-                // joins, the one at its right in the row's 8 px end: the head gives way down to its own
+                // room, the one at its right in the row's 8 px end: the head gives way down to its own
                 // least width first. Behind the head they scroll away, the row's end no room of its own.
                 docOnScreen ? 'min-w-24 pr-2' : 'min-w-0',
                 beyond.left && 'mask-l-from-[calc(100%-24px)]',
@@ -453,9 +448,9 @@
     </ContextMenu.Content>
   </ContextMenu.Root>
 
-  <!-- "+N" and the + menu stand in the middle of the tabs' box, 8 px under the strip's top. -->
+  <!-- "+N" and the + menu stand in the middle of the row, as the tabs do. -->
   {#if hidden > 0}
-    <div class="mr-[3px] flex h-9 shrink-0 items-center self-end" bind:offsetWidth={moreWidth}>
+    <div class="mr-[3px] flex h-8 shrink-0 items-center self-center" bind:offsetWidth={moreWidth}>
       <Menu.Root kind="action">
         <Menu.Trigger>
           {#snippet child({ props })}
@@ -499,6 +494,6 @@
       </Menu.Root>
     </div>
   {/if}
-  <!-- Clear of the head's join where no documents follow it. -->
-  <div class={['flex h-9 shrink-0 items-center self-end', docs.length === 0 && 'ml-2']}><PlusMenu /></div>
+  <!-- Clear of the head's plate where no documents follow it. -->
+  <div class={['flex h-8 shrink-0 items-center self-center', docs.length === 0 && 'ml-2']}><PlusMenu /></div>
 </div>

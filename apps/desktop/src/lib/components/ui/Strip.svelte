@@ -30,7 +30,8 @@
   aria-labelledby={role === 'alertdialog' ? `${id}-text` : undefined}
   class={cn(
     'relative flex min-h-12 min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line py-2 pr-3 pl-[18px]',
-    band ? 'surface-ground' : 'surface-card',
+    // A band is an island's (the window's problems): a line only between two of them.
+    band ? 'surface-ground last:border-b-0' : 'surface-card',
     className,
   )}
   {...rest}

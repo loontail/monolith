@@ -1,6 +1,7 @@
 <script lang="ts">
-  // The terminal panel's place under the centre: sized at its top edge, hidden at every
-  // start. It is mounted when it is first shown and keeps its state while it is hidden. Opening it
+  // The terminal panel's place: the foot of the view's main island (`span`, layout/island.svelte.ts),
+  // under a line across the island, its own corners round with the island's, the island's content
+  // ending over it. Sized at its top edge, hidden at every start. It is mounted when it is first shown and keeps its state while it is hidden. Opening it
   // focuses its shell; hiding it gives the focus back. The panel and its terminal emulator are a chunk
   // of their own, loaded at that first showing: the start loads neither. A chunk that could not be
   // loaded says so, and is asked for again.
@@ -9,6 +10,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
   import { clampTerminal, TERMINAL_HEIGHT, TERMINAL_SHARE } from '$lib/stores/layout.svelte';
+  import type { IslandSpan } from '$lib/layout/island.svelte';
   import { cn } from '$lib/utils';
   import { focusInto } from './focus';
   import { keepsClear } from './notices';
@@ -16,8 +18,8 @@
   const terminalPanel = () => import('../terminal/TerminalPanel.svelte');
   let attempt = $state(0);
 
-  /** `centre`: the height the panel shares with the tab, px. */
-  let { centre }: { centre: number } = $props();
+  /** `centre`: the height the panel shares with the tab's islands, px; `span`: the main island's place. */
+  let { centre, span = { left: 0, right: 0 } }: { centre: number; span?: IslandSpan } = $props();
   const t = i18n.t;
 
   let section: HTMLElement | undefined = $state();
@@ -59,9 +61,11 @@
     bind:this={section}
     aria-label={t('shell.window.terminal')}
     class={cn(
-      'relative flex shrink-0 flex-col border-t border-line surface-side',
+      'absolute bottom-0 flex flex-col rounded-b-lg border-t border-line surface-side',
       !layout.terminalOpen && 'hidden',
     )}
+    style:left="{span.left}px"
+    style:right="{span.right}px"
     style:height="{shown}px"
     data-measure="terminal"
     data-terminal-place
@@ -80,7 +84,8 @@
       onchange={(height) => layout.setTerminalHeight(height, false)}
       onend={(height) => layout.setTerminalHeight(height)}
     />
-    <div class="min-h-0 flex-1">
+    <!-- Its content is cut by the island's corners; the edge over its top is not. -->
+    <div class="min-h-0 flex-1 overflow-hidden rounded-b-lg">
       {#key attempt}
         {#await terminalPanel() then { default: TerminalPanel }}
           <TerminalPanel visible={layout.terminalOpen} />

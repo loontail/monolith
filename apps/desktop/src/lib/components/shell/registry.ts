@@ -62,6 +62,11 @@ export interface TabEntry {
   file?(tab: TabRef): string | null;
   /** The right panel can show beside it. */
   readonly panels: boolean;
+  /**
+   * Its view draws its own row of islands and says where its main one stands (`islands.claim`,
+   * layout/island.svelte.ts); else the view is one island, the main one.
+   */
+  readonly islands?: boolean;
   /** What happens to its view while another tab shows: kept, kept for the last three, or gone. */
   readonly keep: 'always' | 'recent' | 'never';
   /** What it shows in place of its icon. */
@@ -138,6 +143,8 @@ export const TABS: Readonly<Record<TabKind, TabEntry>> = {
     view: GitTab,
     icon: () => Git,
     panels: hasPanels('git'),
+    // The refs, the graph (the main one) and the commit column.
+    islands: true,
     keep: 'recent',
     // The project's name: the icon says it is Git, and its name to the keys does.
     title: (tab) => app.project(tab.projectId ?? '')?.name || i18n.t('shell.tab.gitAlone'),

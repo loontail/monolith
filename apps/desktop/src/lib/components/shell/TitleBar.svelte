@@ -1,10 +1,10 @@
 <script lang="ts">
   // The title bar of the frameless window, right of the side bar, on the frame with no line and no
-  // ground of its own (the window's, AppShell's, shows through, and with it in Fog the sheet's ring
-  // along the sheet's top edge, which the tab on screen covers where it joins the sheet): while
-  // the side bar is folded its toggle first (where the side bar's band has it, so a window whose
-  // system buttons stand at the left only gives it more room), the one tab strip standing on the
-  // sheet, a gap that always drags the window (at least 56 px), the head tab's end (ChatEnd: a chat's
+  // ground of its own (the window's, AppShell's, shows through, and with it in Fog the islands' ring
+  // along their top edges, under the row): while the side bar is folded its toggle first (where the
+  // side bar's band has it, so a window whose system buttons stand at the left only gives it more
+  // room), the one tab strip in the row's middle, the tab on screen a plate on the frame, a gap that
+  // always drags the window (at least 56 px), the head tab's end (ChatEnd: a chat's
   // worktree branch, account and menu, or New chat's account), the layout group (the right panel's
   // buttons and the terminal's toggle, always in this one place, for every tab) and the window's own
   // controls. Where the row is short of room the documents' tabs give way first, then the account's
