@@ -345,6 +345,11 @@
   }
 </script>
 
+<!-- How many files a group has, beside its name; "40+" where not all are listed. -->
+{#snippet count(n: number, cut: boolean)}
+  <span class="tabular-nums" data-git-files-count>{cut ? t('git.files.countMore', { n }) : n}</span>
+{/snippet}
+
 <PanelBody bind:ref={body} data-git-scroll data-git-pane={where} data-measure="git-pane" {@attach scrollEdge}>
   {#if where === 'panel'}<OpStatus {projectId} {repo} look="notice" />{/if}
   <OpBanner {repo} />
@@ -407,6 +412,7 @@
                 first={groups.conflicts.length === 0}
                 fill={LEAST}
               >
+                {#snippet beside()}{@render count(groups.changes.length, more !== undefined)}{/snippet}
                 {#snippet head()}
                   <Button
                     variant="ghost"
@@ -433,6 +439,9 @@
                 first={groups.conflicts.length === 0 && groups.changes.length === 0}
                 fill={LEAST}
               >
+                {#snippet beside()}
+                  {@render count(groups.staged.length, more !== undefined && groups.changes.length === 0)}
+                {/snippet}
                 {#snippet head()}
                   <Button
                     variant="ghost"
