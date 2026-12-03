@@ -175,8 +175,9 @@
 <!-- One line of 30 px in the side bar's band, beside its toggle: the square, the name, then the branch
      or the folder, which gives way first (where less than 56 px are left for it, the line wraps it out
      of sight), then the name, cut down to about four letters; the count and the sign that it opens a
-     list stay at its end. While it is renamed the name's place is the field's, and what is wrong with
-     the new name stands where the branch was. -->
+     list stay at its end, the sign giving way before the name would go under its four letters (beside
+     macOS's traffic lights, with a count). While it is renamed the name's place is the field's, and
+     what is wrong with the new name stands where the branch was. -->
 {#snippet mark()}
   <ProjectMark glyph={look.glyph} letters={look.letters} color={look.color} emoji={look.emoji} size={20} />
 {/snippet}
@@ -205,10 +206,12 @@
     label={others === 1 ? t('shell.side.othersOne') : t('shell.side.others', { count: others })}
     data-switch-others
   />
-  <ChevronsUpDown size={14} class="shrink-0 text-muted" />
+  <span class={['sign flex shrink-0 text-muted', others > 0 && 'counted']} data-switch-sign>
+    <ChevronsUpDown size={14} />
+  </span>
 {/snippet}
 
-<div bind:this={box} class={cn('flex min-w-0', className)}>
+<div bind:this={box} class={cn('switch flex min-w-0', className)}>
   <ContextMenu.Root>
     <ContextMenu.Trigger disabled={renaming !== null}>
       {#snippet child({ props: menu })}
@@ -225,7 +228,7 @@
                     data-measure="side-switch"
                   >
                     {@render mark()}
-                    <span class="line">
+                    <span class="line text-base">
                       <span
                         {id}
                         class="switch-name flex h-[30px] min-w-[4ch] flex-[1_1_auto] items-center text-base font-semibold"
@@ -265,11 +268,11 @@
                         data-measure="side-switch"
                       >
                         {@render mark()}
-                        <span class="line">
+                        <span class="line text-base">
                           <span
                             {id}
                             class={cn(
-                              'switch-name flex h-[30px] min-w-[4ch] items-center text-base font-semibold',
+                              'switch-name flex h-[30px] min-w-0 items-center text-base font-semibold',
                               project.missing && 'text-faint',
                             )}
                             data-project-name
@@ -302,17 +305,30 @@
   .switch-name {
     letter-spacing: -0.01em;
   }
+  /* Its room decides what gives way (below). */
+  .switch {
+    container-type: inline-size;
+  }
   /* The name and what follows it, on one line of the switcher's height: what has no room on it wraps
-     to a second line, which is out of sight. */
+     to a second line, which is out of sight. The name keeps four letters' room at least (in its own
+     size), its ellipsis within it. */
   .line {
     display: flex;
     flex: 1 1 0%;
     flex-wrap: wrap;
     align-content: flex-start;
     column-gap: 8px;
-    min-width: 0;
+    min-width: 4ch;
     height: 30px;
     overflow: hidden;
+  }
+  /* Short of the room for the mark, four letters of the name, the widest count and the sign that it
+     opens a list (beside macOS's traffic lights the switcher has 110 px), that sign gives way first:
+     the count says something, the sign only what a click shows. */
+  @container (width < 144px) {
+    .sign.counted {
+      display: none;
+    }
   }
   .where {
     display: flex;

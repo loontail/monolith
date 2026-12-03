@@ -418,6 +418,35 @@ export const scenes = {
     await page.locator('[data-side-bar] [data-side-row="project"]').click();
     await pause(page, 400);
   }),
+  // The switcher beside macOS's traffic lights (the window as WKWebView names it): 110 px for the
+  // mark, the name, the count of the other projects' waiting chats and the sign that it opens a list.
+  // The branch goes first, then the sign: the name stays whole, never cut by the line it stands in.
+  // On Windows (before) all of it shows.
+  'side-switch-mac': checked('side-switch-mac', 'ref,open:working,tabs:git=atlas+chat', async (page) => {
+    await pause(page, 900);
+    const sign = '[data-side-row="project"] [data-switch-sign]';
+    same('Windows: the sign', await page.locator(sign).isVisible(), true);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setUserAgentOverride', {
+      userAgent:
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15',
+    });
+    await page.reload({ waitUntil: 'load' });
+    await page.locator('[data-side-row="project"]').waitFor();
+    await pause(page, 900);
+    same('no caption buttons', await page.locator('[data-measure="window-control"]').count(), 0);
+    const switcher = await box(page, '[data-side-row="project"]');
+    same('the switcher', [Math.round(switcher.x), Math.round(switcher.width)], [130, 110]);
+    same('the count', await page.locator('[data-side-row="project"] [data-switch-others]').isVisible(), true);
+    same('the sign', await page.locator(sign).isVisible(), false);
+    const branch = await box(page, '[data-side-row="project"] [data-project-branch]');
+    same('the branch: wrapped out of sight', branch.y >= switcher.y + switcher.height - 0.5, true);
+    const name = await page.locator('[data-side-row="project"] [data-project-name]').evaluate((el) => ({
+      cut: el.querySelector('[data-cut]') !== null,
+      clipped: el.getBoundingClientRect().right > (el.parentElement?.getBoundingClientRect().right ?? 0) + 0.5,
+    }));
+    same('the name', name, { cut: false, clipped: false });
+  }),
   // A project added: Open a folder… takes the system's picker (the mocks answer at once), then the
   // new project's card over its New chat; the pencil on its square opens the icon editor over it.
   'side-project-added': checked('side-project-added', 'ref,open:done', async (page, { shot }) => {
