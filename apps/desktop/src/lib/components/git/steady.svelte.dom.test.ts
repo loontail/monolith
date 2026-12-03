@@ -201,6 +201,7 @@ describe('the file in place of the graph', () => {
       loaders(),
     ]).toEqual([a.path, a.path, 0]);
     expect(one('[data-git-file-name]').textContent).toBe(name(a.path));
+    expect(one('[data-git-diff] [data-steady]').dataset.steady).toBe('pending');
     await slow.open();
     await vi.waitFor(() => expect(one('[data-git-diff]').dataset.gitDiff).toBe(b.path));
     expect([one('[data-git-file]').dataset.gitFile, one('[data-git-file-name]').textContent]).toEqual([

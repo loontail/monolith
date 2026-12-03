@@ -76,6 +76,11 @@ export class DiffDoc {
   sourceShown = $state.raw<DiffSource | null>(null);
 
   readonly lines: Line[] = $derived(this.diff ? linesOf(this.diff) : []);
+  /** Another source is read while the diff of the one before shows. */
+  readonly switching: boolean = $derived.by(() => {
+    const shown = this.sourceShown;
+    return this.diff !== null && shown !== null && !sameSource(shown, this.source);
+  });
   readonly blocks: Block[] = $derived(blocksOf(this.lines));
   /**
    * The diff that shows: the source as the checkout's state has it now (`liveSource`). The same diff is
