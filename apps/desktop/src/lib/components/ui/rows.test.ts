@@ -501,11 +501,15 @@ describe('a card', () => {
 });
 
 describe('a bar', () => {
-  it('is 46 px high with its lines, and has no line above under another bar', () => {
-    expect(classes(show(Bar, { inset: 'chat', title: 'One' }))).toEqual(
-      expect.arrayContaining(['h-[46px]', 'border-t', 'border-b']),
-    );
-    expect(classes(show(Bar, { inset: 'chat', title: 'One', top: false }))).not.toContain('border-t');
+  it('is a pane’s head, 44 px high with no line of its own; `line` asks for its foot line', () => {
+    const bar = show(Bar, { inset: 'chat', title: 'One' });
+    expect(classes(bar)).toContain('h-[44px]');
+    expect(classes(bar)).not.toEqual(expect.arrayContaining([expect.stringMatching(/^border/)]));
+    expect(tag(bar)).toHaveProperty('data-pane-head');
+    expect(tag(bar)).not.toHaveProperty('data-line');
+    expect(tag(show(Bar, { inset: 'file', line: true }))).toHaveProperty('data-line');
+    // Still taken while a caller passes it, and drawn as nothing.
+    expect(show(Bar, { inset: 'chat', title: 'One', top: false })).toBe(bar);
   });
 
   it('cuts its title and its folder with their ellipses against their words', () => {

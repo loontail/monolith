@@ -1529,7 +1529,15 @@ export interface BarProps extends Plain {
    * its glyph is.
    */
   ends?: boolean;
-  /** Under another bar it has no line above. */
+  /**
+   * A 1 px line at its foot at rest, for a bar that always has a view split into columns under it
+   * (the merge tool's, a file's in Git's centre): its splits meet the line. Other heads show it only
+   * while their pane is scrolled or split (`scrollEdge`, `data-split`).
+   */
+  line?: boolean;
+  /**
+   * @deprecated A head has no line above it: accepted and drawn as nothing, until nothing passes it.
+   */
   top?: boolean;
   gap?: number;
   title?: string;
