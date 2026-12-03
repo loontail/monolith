@@ -23,7 +23,10 @@ export const PRIMITIVE_SIZES = {
   'icon-md': { w: 30, h: 30, radius: 6 },
   'icon-lg': { w: 32, h: 32, radius: 8 },
   'tab-close': { w: 20, h: 20, radius: 3 },
-  'panel-button': { w: 34, h: 30, radius: 6 },
+  'panel-button': { w: 30, h: 30, radius: 6 },
+  // The frame's row, and the sheet set into the frame.
+  'frame-row': { h: 44 },
+  sheet: { radius: 12 },
   'spinner-9': { w: 9, h: 9, inner: 'span' },
   'spinner-12': { w: 12, h: 12, inner: 'span' },
   'spinner-16': { w: 16, h: 16, inner: 'span' },
@@ -111,7 +114,8 @@ export const PRIMITIVE_SIZES = {
   // On a selected ground, thinner, the width of its column.
   'bar-selected': { w: 216, h: 5, radius: 3 },
   divider: { h: 1 },
-  'divider-vertical': { w: 1, h: 20 },
+  // Between the groups of a bar: 12 px of space, no line.
+  'divider-vertical': { w: 12 },
   // A row of a box that scrolls is as wide as one of a box that does not: the bar is drawn over it.
   // Each box is 240 px with its 1 px edges.
   'scroll-row': { w: 238 },
@@ -125,7 +129,7 @@ export const PRIMITIVE_SIZES = {
 export const DRAWN_SIZES = {
   'drawn-account-chip': { w: 205, h: 26, text: true },
   'drawn-chat-menu': { w: 30, h: 30 },
-  'drawn-panel-button': { w: 34, h: 30 },
+  'drawn-panel-button': { w: 30, h: 30 },
   'drawn-stop-all': { w: 62.5, h: 26, text: true },
   'drawn-project': { w: 84, h: 30, text: true },
   'drawn-new-account': { w: 159.6, h: 30, text: true },
@@ -223,7 +227,7 @@ export const ROW_SIZES = {
   'master-menu': { w: 246, h: 32, radius: 6, pad: '6px 8px' },
   'master-menu-add': { w: 246, h: 32, radius: 6, pad: '6px 8px' },
   tree: { h: 28, pad: '0px 8px' },
-  header: { h: 46, pad: '0px 12px 0px 22px' },
+  header: { h: 44, pad: '0px 12px 0px 22px' },
   tabs: { h: 41, pad: '0px 6px' },
   resize: { w: 6 },
   strip: { h: 48, pad: '8px 12px 8px 18px' },

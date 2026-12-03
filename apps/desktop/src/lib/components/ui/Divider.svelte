@@ -1,6 +1,7 @@
 <script lang="ts">
-  // A line between things: across, upright between the groups of a bar, or
-  // with words in it ("Continued in Claude Personal, 19:42").
+  // A line between things: across, or with words in it ("Continued in Claude Personal, 19:42").
+  // Upright, between the groups of a bar, it is 12 px of space and no line: a short line there would
+  // begin and end in empty space. It is still a separator to a screen reader.
   import { cn } from '$lib/utils';
   import type { DividerProps } from './types';
 
@@ -22,7 +23,7 @@
     {...rest}
     role="separator"
     aria-orientation="vertical"
-    class={cn('mx-1.5 block h-5 w-px shrink-0 bg-line', className)}
+    class={cn('block w-3 shrink-0 self-stretch', className)}
   ></span>
 {:else}
   <div {...rest} role="separator" class={cn('h-px w-full shrink-0 bg-line', className)}></div>

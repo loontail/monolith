@@ -2,7 +2,7 @@
   import { tv } from './tv';
 
   const look = tv({
-    base: 'flex h-[46px] shrink-0 items-center border-b border-line',
+    base: 'flex h-[44px] shrink-0 items-center',
     variants: {
       inset: {
         chat: 'gap-2 pr-3 pl-[22px]',
@@ -10,7 +10,6 @@
         panel: 'gap-2 pr-2 pl-4',
         browser: 'gap-0.5 px-2.5',
       },
-      top: { true: 'border-t' },
       ends: {
         true: 'pr-4 has-[>[data-icon-button=ghost]:last-child]:pr-2 has-[>[data-bar-icons]:last-child]:pr-2',
       },
@@ -19,8 +18,11 @@
 </script>
 
 <script lang="ts">
-  // A header in a row of headers: 46 px with its lines. Under another
-  // bar it has no line above.
+  // A pane's head: 44 px on the pane's own ground, with no line at rest. A line at its foot closes
+  // what passes under it (styles/theme.css, `[data-pane-head]`): while its pane (`[data-pane]`) is
+  // scrolled (`scrollEdge`, ./scrollEdge.ts) or split into columns under it (`data-split`), and
+  // always with `line`, for a bar that always has a split view under it. So no line begins or ends
+  // in empty space.
   import { cn } from '$lib/utils';
   import CutText from './CutText.svelte';
   import type { BarProps } from './types';
@@ -28,7 +30,10 @@
   let {
     inset,
     ends = false,
-    top = true,
+    line = false,
+    // Accepted and drawn as nothing: a head has no line above it.
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- deprecated, still passed
+    top,
     gap,
     title,
     subtitle,
@@ -39,8 +44,10 @@
 </script>
 
 <div
-  class={cn(look({ inset, ends, top }), className)}
+  class={cn(look({ inset, ends }), className)}
   style={gap === undefined ? undefined : `gap: ${gap}px`}
+  data-pane-head
+  data-line={line ? '' : undefined}
   {...rest}
 >
   {#if title !== undefined}

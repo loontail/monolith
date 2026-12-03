@@ -30,7 +30,9 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex (a list box without a field has the keys itself) -->
-<!-- Its rows' places are its own (`relative`): it scrolls to them. -->
+<!-- Its rows' places are its own (`relative`): it scrolls to them. With a row that adds, it takes the
+     panel's padding into its box (as a menu's own scroller does, `data-menu-scroll`), so the line over
+     that row meets the panel's edges and does not widen what scrolls. -->
 <div
   {...rest}
   id={control.listId}
@@ -41,7 +43,7 @@
   tabindex={control.hasField ? undefined : 0}
   class={cn(
     'relative min-h-0 flex-1 overflow-y-auto outline-none has-data-pick-add:scroll-pb-12',
-    inset && 'px-1.5 pb-1.5',
+    inset ? 'px-1.5 pb-1.5' : 'has-data-pick-add:-mx-1.5 has-data-pick-add:px-1.5',
     className,
   )}
   style={max === null ? undefined : `max-height: ${max}px`}

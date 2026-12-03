@@ -61,7 +61,7 @@
   <div class="flex flex-wrap gap-3 text-muted">
     {#each ordered as [name, Icon] (name)}
       <span class="grid size-5 place-items-center" class:text-fg={ours.has(name)} data-icon={name}>
-        <Icon size={18} />
+        <Icon size={16} />
       </span>
     {/each}
   </div>

@@ -17,8 +17,8 @@ import {
 } from './theme.svelte';
 import SCRIPT from '../../src-tauri/src/look.js?raw';
 
-/** The ground of each theme, as look.rs gives them. */
-const GROUNDS = { dark: TOKENS.dark.ground, light: TOKENS.light.ground };
+/** The ground of each theme, as look.rs gives them: its frame. */
+const GROUNDS = { dark: TOKENS.dark.frame, light: TOKENS.light.frame };
 
 /** Runs the script as look.rs calls it (the arguments' shape is pinned there). */
 function start(chosen: LookSettings): void {
@@ -58,7 +58,7 @@ describe('the window’s start script', () => {
       theme: 'light',
       textSize: 'large',
       codeFont: codeFamily('consolas'),
-      ground: expect.stringMatching(/^(#f7f9fd|rgb\(247, 249, 253\))$/u),
+      ground: expect.stringMatching(/^(#e6e1dc|rgb\(230, 225, 220\))$/u),
     });
   });
 
@@ -66,7 +66,7 @@ describe('the window’s start script', () => {
     start(DUSK);
     expect(put()).toMatchObject({
       theme: 'dark',
-      ground: expect.stringMatching(/^(#1d1f21|rgb\(29, 31, 33\))$/u),
+      ground: expect.stringMatching(/^(#312e2b|rgb\(49, 46, 43\))$/u),
     });
     expect(root().dataset.palette).toBeUndefined();
   });

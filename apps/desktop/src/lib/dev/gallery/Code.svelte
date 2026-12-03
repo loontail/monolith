@@ -48,28 +48,43 @@
   const CODE = 'fn size_for(cols: u16, rows: u16) -> (u16, u16) {\n    (cols.min(1000), rows.min(500))\n}';
 </script>
 
-<div class="border-x border-line">
-  <Bar inset="chat" title="Clamp terminal resize" data-measure="header">
-    <span class="flex-1"></span>
-    <IconButton label="More" icon={Ellipsis} />
-  </Bar>
-  <Bar inset="file" top={false} title="session.rs" subtitle="crates/runtime/src">
-    <span class="flex-1"></span>
-    <Chips
-      bind:value={mode}
-      role="tabs"
-      label="View"
-      items={[
-        { value: 'edit', label: 'Edit' },
-        { value: 'diff', label: 'Diff' },
-        { value: 'blame', label: 'Blame' },
-      ]}
-    />
-  </Bar>
-  <Bar inset="panel" top={false} title="Context" />
-  <Bar inset="browser" top={false}><IconButton label="Close" icon={X} /></Bar>
+<!-- Pane heads, each in a box of its own as on its pane: no line at rest; `line` for a head over a view
+     that is always split, whose line meets the box's edges. -->
+<div class="grid gap-2">
+  <div class="overflow-hidden rounded-md border border-line">
+    <Bar inset="chat" title="Clamp terminal resize" data-measure="header">
+      <span class="flex-1"></span>
+      <IconButton label="More" icon={Ellipsis} />
+    </Bar>
+  </div>
+  <div class="overflow-hidden rounded-md border border-line">
+    <Bar inset="file" line title="session.rs" subtitle="crates/runtime/src">
+      <span class="flex-1"></span>
+      <Chips
+        bind:value={mode}
+        role="tabs"
+        label="View"
+        items={[
+          { value: 'edit', label: 'Edit' },
+          { value: 'diff', label: 'Diff' },
+          { value: 'blame', label: 'Blame' },
+        ]}
+      />
+    </Bar>
+    <div class="flex h-8">
+      <div class="w-1/3 border-r border-line surface-side"></div>
+      <div class="flex-1"></div>
+    </div>
+  </div>
+  <div class="overflow-hidden rounded-md border border-line">
+    <Bar inset="panel" title="Context" />
+  </div>
+  <div class="overflow-hidden rounded-md border border-line">
+    <Bar inset="browser"><IconButton label="Close" icon={X} /></Bar>
+  </div>
 </div>
-<div class="max-w-[391px] surface-side">
+<!-- The tabs' foot line closes the box: its sides end on it. -->
+<div class="max-w-[391px] overflow-hidden rounded-t-md border-x border-t border-line">
   <Tabs
     bind:value={tab}
     label="Context"

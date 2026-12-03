@@ -155,7 +155,7 @@
 </Row>
 
 <Row name="changes">
-  <span class="grid w-[363px] gap-2.5 surface-side p-3.5">
+  <span class="grid w-[363px] gap-2.5 surface-ground p-3.5">
     <span class="flex items-center gap-0.5">
       <Button variant="ghost" size="sm" icon={Branch} chevron data-measure="drawn-branch">main</Button>
       <span class="flex-1"></span>
@@ -176,7 +176,7 @@
 
 <Row name="weba">
   <span class="flex items-center gap-3 surface-card px-3 py-2">
-    <Video size={18} class="text-attention" />
+    <Video size={16} class="text-attention" />
     <span class="flex text-muted">
       <Checkbox size="sm" bind:checked={remember} data-measure="drawn-remember">Remember</Checkbox>
     </span>

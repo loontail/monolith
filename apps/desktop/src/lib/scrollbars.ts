@@ -15,7 +15,8 @@
 // dialog, a panel that floats) that part of its bar is cut away: the page is asked what it shows
 // along the bar when the bar comes or its box moves (`elementFromPoint`). So a list in a dialog has
 // its bar over the dialog, and the list under the dialog none. A bar never lies over the native
-// browser window: no box of the app is under it, and a menu over it has its hole.
+// browser window: no box of the app is under it, and a menu over it has its hole. Where a rounded
+// corner clips its box (the sheet's in the frame, a menu's), its track starts past the corner.
 //
 // What it costs: listeners on the window in the capture phase, passive but the press, that note the
 // event and ask for a frame; the frame reads the boxes that scrolled or are under the pointer, and
@@ -189,6 +190,8 @@ interface Bar {
   carried: boolean;
   /** Where it was drawn: its strip, the track's length and the thumb on it, the strip it was cut for. */
   strip: Rect | null;
+  /** How far its track starts in from the inset, past a rounded corner that clips its box. */
+  lead: number;
   track: number;
   run: Run;
   cut: string;
@@ -286,6 +289,64 @@ export function followScrollbars(win: Window & typeof globalThis = window): () =
     };
   };
 
+  // ---- Rounded corners ----
+
+  let rounders = new WeakMap<HTMLElement, Element[]>();
+  let roundersSince = 0;
+  const rounded = (style: CSSStyleDeclaration): boolean =>
+    [
+      style.borderTopLeftRadius,
+      style.borderTopRightRadius,
+      style.borderBottomLeftRadius,
+      style.borderBottomRightRadius,
+    ].some((r) => parseFloat(r) > 0);
+  /** The box and the boxes around it that clip what it shows with a rounded corner (the sheet). */
+  const roundersOf = (box: HTMLElement): Element[] => {
+    if (now() - roundersSince > KEEP_MS) {
+      rounders = new WeakMap();
+      roundersSince = now();
+    }
+    const known = rounders.get(box);
+    if (known) return known;
+    const found: Element[] = [];
+    for (
+      let at: Element | null = box;
+      at && at !== doc.body && at !== doc.documentElement;
+      at = at.parentElement
+    ) {
+      const style = win.getComputedStyle(at);
+      if ((style.overflowX !== 'visible' || style.overflowY !== 'visible') && rounded(style)) found.push(at);
+    }
+    rounders.set(box, found);
+    return found;
+  };
+  /**
+   * How far a bar's two ends keep in from the rounded corners that clip its box, px: the layer is over
+   * everything, so a thumb in such a corner would stand over what is round it (the frame round the
+   * sheet). The track starts where the corner's curve ends.
+   */
+  const roundedEnds = (box: HTMLElement, s: Rect, vertical: boolean): [number, number] => {
+    let [lead, tail] = [0, 0];
+    for (const el of roundersOf(box)) {
+      const c = el.getBoundingClientRect();
+      const style = win.getComputedStyle(el);
+      const r = (v: string) => (parseFloat(v) || 0) - INSET_PX;
+      // The strip's outer side stands within a corner's reach of the clip's side.
+      if (vertical) {
+        const inset = c.right - (s.x + s.w);
+        const [top, bottom] = [r(style.borderTopRightRadius), r(style.borderBottomRightRadius)];
+        if (inset < top) lead = Math.max(lead, top - (s.y - c.top));
+        if (inset < bottom) tail = Math.max(tail, bottom - (c.bottom - (s.y + s.h)));
+      } else {
+        const inset = c.bottom - (s.y + s.h);
+        const [left, right] = [r(style.borderBottomLeftRadius), r(style.borderBottomRightRadius)];
+        if (inset < left) lead = Math.max(lead, left - (s.x - c.left));
+        if (inset < right) tail = Math.max(tail, right - (c.right - (s.x + s.w)));
+      }
+    }
+    return [lead, tail];
+  };
+
   /** The innermost box around `target` whose strip the point is in. */
   const stripAt = (target: Element | null, x: number, y: number): { box: HTMLElement; axis: Axis } | null => {
     for (let box = scrollerOf(target); box; box = scrollerOf(box.parentElement)) {
@@ -366,6 +427,7 @@ export function followScrollbars(win: Window & typeof globalThis = window): () =
       dirty: true,
       carried: false,
       strip: null,
+      lead: 0,
       track: 0,
       run: { start: 0, length: 0 },
       cut: '',
@@ -441,9 +503,11 @@ export function followScrollbars(win: Window & typeof globalThis = window): () =
       drop(bar);
       return false;
     }
-    // Where the other bar would be, this one ends.
+    // Where the other bar would be, this one ends; and it keeps out of a rounded corner that clips its
+    // box.
     const corner = overflows(box, vertical ? 'x' : 'y') ? BAND_PX : 0;
-    const track = (vertical ? strip.h : strip.w) - 2 * INSET_PX - corner;
+    const [lead, tail] = roundedEnds(box, strip, vertical);
+    const track = (vertical ? strip.h : strip.w) - 2 * INSET_PX - corner - lead - tail;
     if (track < MIN_THUMB_PX) {
       drop(bar);
       return false;
@@ -452,13 +516,14 @@ export function followScrollbars(win: Window & typeof globalThis = window): () =
       ? thumbOf(track, box.clientHeight, box.scrollHeight, box.scrollTop)
       : thumbOf(track, box.clientWidth, box.scrollWidth, Math.abs(box.scrollLeft));
     bar.strip = strip;
+    bar.lead = lead;
     bar.track = track;
     bar.run = run;
 
     write(bar, bar.el, 'transform', `translate(${strip.x}px, ${strip.y}px)`);
     write(bar, bar.el, 'width', `${strip.w}px`);
     write(bar, bar.el, 'height', `${strip.h}px`);
-    const along = INSET_PX + run.start;
+    const along = INSET_PX + lead + run.start;
     write(bar, bar.thumb, 'transform', vertical ? `translateY(${along}px)` : `translateX(${along}px)`);
     write(bar, bar.thumb, vertical ? 'height' : 'width', `${run.length}px`);
 
@@ -486,7 +551,7 @@ export function followScrollbars(win: Window & typeof globalThis = window): () =
   const along = (bar: Bar, x: number, y: number): number => {
     const s = bar.strip;
     if (!s) return -1;
-    return (bar.axis === 'y' ? y - s.y : x - s.x) - INSET_PX;
+    return (bar.axis === 'y' ? y - s.y : x - s.x) - INSET_PX - bar.lead;
   };
   const within = (s: Rect | null, x: number, y: number): boolean =>
     s !== null && x >= s.x && x < s.x + s.w && y >= s.y && y < s.y + s.h;

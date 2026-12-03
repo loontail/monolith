@@ -43,11 +43,12 @@ const FORBIDDEN = [
 const COLOURED = new RegExp(`^${COLOUR}-[a-z]`);
 /**
  * Words of a colour class's form that are no class: tailwind-merge's groups of grounds and of text
- * colours (utils.ts) and a row of Settings. Every other one is a class wherever it stands: in a class
- * attribute, a constant, a map of tones, a key of `class={{…}}` or `cn({…})`. So each must build, and
- * a word that is none is named here.
+ * colours (utils.ts), a row of Settings, and the name of the token of the accent as words
+ * (`accent-text`, lib/palette.ts; its class is `text-accent-text`). Every other one is a class
+ * wherever it stands: in a class attribute, a constant, a map of tones, a key of `class={{…}}` or
+ * `cn({…})`. So each must build, and a word that is none is named here.
  */
-const NOT_CLASSES = new Set(['bg-color', 'text-color', 'text-size']);
+const NOT_CLASSES = new Set(['bg-color', 'text-color', 'text-size', 'accent-text']);
 
 /** The bare forms mean nothing in the closed scales; only in a list of classes, they are words too. */
 const FORBIDDEN_IN_LISTS = [['radius', /^rounded$/]];

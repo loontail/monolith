@@ -1,6 +1,8 @@
 <script lang="ts">
   // DEV ONLY: `ctxm`, `changes` and `work` as drawn, 392 px wide, and the page of `inbox`, for a
-  // comparison with the pictures.
+  // comparison with the pictures. A panel is a pane of the sheet: on its ground, its head without the
+  // panel buttons (they stand on the frame). Here each is a piece of the sheet, closed by its outline,
+  // so the lines in it (the tabs' foot) end on an edge as they do on the split and the sheet's side.
   import {
     AccountAvatar,
     Bar,
@@ -14,22 +16,12 @@
     KidRow,
     PageBody,
     PanelBody,
-    PanelButton,
     ProfileRing,
     StickyFoot,
     Tabs,
     Textarea,
   } from '$lib/components/ui';
-  import {
-    Branch,
-    Clock,
-    Minus,
-    PanelAgents,
-    PanelChanges,
-    PanelContext,
-    PanelFiles,
-    Plus,
-  } from '$lib/components/ui/icons';
+  import { Branch, Clock, Minus, Plus } from '$lib/components/ui/icons';
   import { ACCOUNTS, RINGS } from './colors';
 
   let tab = $state('loaded');
@@ -48,30 +40,11 @@
   const stage = { label: 'Stage', icon: Plus, onclick: nothing };
 </script>
 
-{#snippet buttons(on: string)}
-  <span class="flex gap-0.5">
-    <PanelButton
-      label="Agents"
-      icon={PanelAgents}
-      on={on === 'agents'}
-      mark={on === 'agents' ? 'working' : null}
-      onclick={nothing}
-    />
-    <PanelButton label="Changes" icon={PanelChanges} on={on === 'changes'} onclick={nothing} />
-    <PanelButton label="Files" icon={PanelFiles} on={on === 'files'} onclick={nothing} />
-    <PanelButton
-      label="Context"
-      icon={PanelContext}
-      on={on === 'context'}
-      mark="needsYou"
-      onclick={nothing}
-    />
-  </span>
-{/snippet}
-
 <div class="flex flex-wrap gap-6">
-  <aside class="flex h-[856px] w-[392px] flex-col border-l border-line surface-side">
-    <Bar inset="panel" title="Context"><span class="flex-1"></span>{@render buttons('context')}</Bar>
+  <aside
+    class="flex h-[856px] w-[392px] flex-col overflow-hidden rounded-lg border border-line surface-ground"
+  >
+    <Bar inset="panel" title="Context" />
     <Tabs
       bind:value={tab}
       label="Context"
@@ -191,8 +164,10 @@
     </PanelBody>
   </aside>
 
-  <aside class="flex h-[856px] w-[392px] flex-col border-l border-line surface-side">
-    <Bar inset="panel" title="Changes"><span class="flex-1"></span>{@render buttons('changes')}</Bar>
+  <aside
+    class="flex h-[856px] w-[392px] flex-col overflow-hidden rounded-lg border border-line surface-ground"
+  >
+    <Bar inset="panel" title="Changes" />
     <div class="flex shrink-0 items-center gap-0.5 pt-2 pr-3.5 pl-[5px]">
       <Button variant="ghost" size="sm" icon={Branch} chevron>main</Button>
       <span class="flex-1"></span>
@@ -259,10 +234,12 @@
     </PanelBody>
   </aside>
 
-  <aside class="flex h-[560px] w-[392px] flex-col border-l border-line surface-side" data-panel="work">
+  <aside
+    class="flex h-[560px] w-[392px] flex-col overflow-hidden rounded-lg border border-line surface-ground"
+    data-panel="work"
+  >
     <Bar inset="panel" title="Agents">
       <Button variant="ghost" size="sm">Stop all</Button>
-      <span class="flex-1"></span>{@render buttons('agents')}
     </Bar>
     <PanelBody>
       <CardList label="Working" hint="tokens">

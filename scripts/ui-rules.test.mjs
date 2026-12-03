@@ -130,10 +130,11 @@ test("a colour class has to build: the colours are the tokens and nothing else",
     ),
     ["unknown"],
   );
-  // The words of that form that are no class: a row of Settings, tailwind-merge's group of grounds.
+  // The words of that form that are no class: a row of Settings, tailwind-merge's group of grounds,
+  // the name of the accent's token for words (lib/palette.ts).
   assert.deepEqual(
     found(
-      `export const row = 'text-size'; export const groups = { 'bg-color': ['surface-card'] };`,
+      `export const row = 'text-size'; export const groups = { 'bg-color': ['surface-card'] }; export const t = { 'accent-text': '#5dc2be' };`,
       "x.ts",
     ),
     [],
@@ -492,6 +493,9 @@ test("what primitives draw is theirs", () => {
   assert.deepEqual(classes("tracking-tight"), ["type"]);
   assert.deepEqual(classes("font-bold"), ["type"]);
   assert.deepEqual(classes("bg-card"), ["surface"]);
+  // The frame is painted with surface-frame too, which sets what is chosen on it.
+  assert.deepEqual(classes("bg-frame"), ["surface"]);
+  assert.deepEqual(classes("surface-frame surface-sheet text-accent-text"), []);
   assert.deepEqual(classes("bg-card/60 bg-hover"), []);
   assert.deepEqual(classes("outline-none"), ["outline"]);
   assert.deepEqual(classes("[scrollbar-width:thin]"), ["scroll"]);

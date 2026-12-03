@@ -177,7 +177,7 @@ describe('identity marks', () => {
       sign: '#552b8d',
       edge: '#7344b5',
       ring: ['#bd62c6', '#704ec0'],
-      inside: { dark: { ground: '#3c344f', ink: '#e6ddf4' }, light: { ground: '#eee7f7', ink: '#5c3d8d' } },
+      inside: { dark: { ground: '#3f3249', ink: '#e6ddf4' }, light: { ground: '#eee7f7', ink: '#5c3d8d' } },
     });
     // The rings' teal, which white does not read on: it is a tile as any other.
     expect(identityMark('#12877d')).toEqual({
@@ -185,7 +185,7 @@ describe('identity marks', () => {
       sign: '#02544d',
       edge: '#03736a',
       ring: ['#359cad', '#087b6b'],
-      inside: { dark: { ground: '#233e3e', ink: '#d0e7e5' }, light: { ground: '#deeeed', ink: '#0d5f58' } },
+      inside: { dark: { ground: '#263d38', ink: '#d0e7e5' }, light: { ground: '#deeeed', ink: '#0d5f58' } },
     });
     expect(identityMark('#2f6fd0')).toBe(identityMark('#2f6fd0'));
   });

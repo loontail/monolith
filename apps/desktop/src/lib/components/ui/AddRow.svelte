@@ -20,7 +20,7 @@
   {...rest}
 >
   <span class="grid size-[18px] shrink-0 place-items-center">
-    {#if busy}<Spinner />{:else}<Plus size={18} />{/if}
+    {#if busy}<Spinner />{:else}<Plus size={16} />{/if}
   </span>
   <CutText text={label} tip />
 </Pressable>
