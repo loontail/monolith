@@ -2,8 +2,9 @@
   // A chat's tile in the side bar, one line like every other: its title, where the name of its group
   // starts, so every title stands in one column; after it its status, when it has one (a spinner
   // while it works, an amber dot for news for the user, a red one when it failed or a limit stopped
-  // it, which says until when), and at its end the letter of its account, which shows under the
-  // pointer, with the keys in the tile and while its menu is open (its room stays, so nothing moves).
+  // it, which says until when), at the line's end; the letter of its account comes after it under the
+  // pointer, with the keys in the tile and while its menu is open, and takes no room at rest (a
+  // screen reader still reads it).
   // A chat that needs the user, or stopped, says why in its tooltip, after its title; answering is
   // the chat's own. A fork stands right under the chat it continues, the fork's sign before its
   // title. Under the pointer ⋯, its menu (Pin is there), stands before the account, over the status,
@@ -197,16 +198,16 @@
             {#if status}<StateMark state={status} label={name} />{/if}
           </span>
         {/if}
-        <!-- Its room stays at rest: the title never moves when the pointer passes. -->
+        <!-- At rest it takes no room (the status ends the line) and is only read out; it comes, and
+             takes its room, with the menu's button: under the pointer, with the keys in the tile,
+             while its menu is open. -->
         <AccountAvatar
           letter={accountLetter(item.profileLabel)}
           color={item.profileColor}
           {...signOf(accounts.view(item.session.profileId))}
           size={16}
           label={item.profileLabel}
-          class={cn(
-            !(held || menuOpen) && 'invisible group-hover/tile:visible keys:group-focus-within/tile:visible',
-          )}
+          class={cn(!acting && 'tucked')}
           data-account-avatar={item.session.profileId}
         />
       </span>

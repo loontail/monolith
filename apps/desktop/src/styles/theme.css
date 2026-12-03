@@ -377,6 +377,26 @@
   }
 }
 
+/* What a row shows only under the pointer or the keys (its figures, a letter, an action): at rest
+   `tucked` takes no room in the line and is not seen, while a screen reader still reads it and the
+   keys still reach it; `untucked` (behind a hover or focus variant) puts it back in the line, where
+   it takes its room. Unlike `sr-only` it leaves the element's own sizes, padding and margins to
+   come back as they were. */
+@utility tucked {
+  position: absolute;
+  max-width: 1px;
+  max-height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@utility untucked {
+  position: relative;
+  max-width: none;
+  max-height: none;
+  overflow: visible;
+  clip-path: none;
+}
+
 /* A path, command or hash inside text. */
 @utility mono {
   font-family: var(--font-mono);

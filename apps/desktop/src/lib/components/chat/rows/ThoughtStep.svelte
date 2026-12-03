@@ -1,8 +1,9 @@
 <script lang="ts">
   // A thought on the line of opened work: its text set as an answer's is, quieter, with the sign of a
   // thought beside its first line; under it how long it took and the CLI's estimate of its tokens
-  // ("6s · ≈41 tokens"), both growing while it streams, then Copy: they show under the pointer and
-  // while the keys are in it, their room kept (the turn's line says what the turn took). Its sign
+  // ("6s · ≈41 tokens"), both growing while it streams, then Copy: they show, and take their line,
+  // under the pointer and while the keys are in it; at rest they take no room (the turn's line says
+  // what the turn took). Its sign
   // stays while it streams (the turn's line has the spinner, the text its pulse at its end). Without
   // words (summaries off, or redacted) it is one quiet row that says so, with the same facts at its
   // right, likewise under the pointer. An agent's
@@ -87,7 +88,7 @@
       <span class="min-w-1.5 flex-1"></span>
       {#if meta}
         <span
-          class="shrink-0 text-label text-faint tabular-nums opacity-0 group-hover/step:opacity-100 pointer-coarse:opacity-100"
+          class="shrink-0 text-label text-faint tabular-nums tucked group-hover/step:untucked pointer-coarse:untucked"
           data-message-meta
         >
           {meta}

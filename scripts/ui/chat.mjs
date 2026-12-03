@@ -75,7 +75,8 @@ const words = (locator) => locator.evaluate((el) => el.innerText.replace(/\s+/gu
 
 /**
  * How each step of the opened work shows what shows only under the pointer and the keys: its
- * figures, its chevron, an agent's Open; [data-step, opacity of each] per step.
+ * figures, its chevron, an agent's Open; [data-step, '1' or '0' for each] per step: '1' where it
+ * stands in the line and is seen, '0' where it is tucked out of the line (it takes no room).
  */
 const quietParts = (page) =>
   page.locator(`${LOG} [data-step]`).evaluateAll((steps) =>
@@ -84,9 +85,11 @@ const quietParts = (page) =>
       const parts = [
         row.querySelector('[data-step-facts]'),
         row.querySelector('[data-step-agent]'),
-        row.querySelector(':scope > svg:last-child'),
+        row.querySelector('[data-step-chevron]'),
       ].filter(Boolean);
-      return [s.getAttribute('data-step'), parts.map((p) => getComputedStyle(p).opacity)];
+      const shown = (el) =>
+        getComputedStyle(el).position !== 'absolute' && getComputedStyle(el).clipPath === 'none' ? '1' : '0';
+      return [s.getAttribute('data-step'), parts.map(shown)];
     }),
   );
 
@@ -239,17 +242,26 @@ export const scenes = {
     await page.locator(`${LOG} [data-work-line]`).last().evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await page.mouse.move(0, 0);
     await pause(page, 400);
-    for (const [kind, opacities] of await quietParts(page))
-      if (opacities.some((o) => o !== '0')) throw new Error(`the ${kind} step shows its figures at rest (${opacities})`);
-    const times = await page
-      .locator(`${LOG} [data-thought] [data-message-meta]`)
-      .evaluateAll((els) => els.map((el) => getComputedStyle(el).opacity));
+    for (const [kind, shown] of await quietParts(page))
+      if (shown.some((o) => o !== '0')) throw new Error(`the ${kind} step shows its figures at rest (${shown})`);
+    // A thought's time and Copy take no line at rest: no empty band under its text.
+    const times = await page.locator(`${LOG} [data-thought] [data-message-meta]`).evaluateAll((els) =>
+      els.map((el) => {
+        for (let at = el; at && !at.matches('[data-thought]'); at = at.parentElement)
+          if (getComputedStyle(at).clipPath !== 'none') return '0';
+        return '1';
+      }),
+    );
     if (times.some((o) => o !== '0')) throw new Error(`a thought shows its time at rest (${times})`);
+    const bands = await page
+      .locator(`${LOG} [data-thought="done"] [data-message-foot]`)
+      .evaluateAll((els) => els.map((el) => getComputedStyle(el).position));
+    if (bands.some((p) => p !== 'absolute')) throw new Error(`a thought keeps a line under it at rest (${bands})`);
     same('success marks', await page.locator(`${LOG} [data-step] .lucide-circle-check`).count(), 0);
   }),
   // A read under the pointer: its Open file arrow beside its path, what came of it ("212 lines") right
-  // before its chevron as on every row, no room kept between them; the other rows keep theirs
-  // unseen. The keys bring a row's figures as the pointer does.
+  // before its chevron as on every row; at rest none of them takes room in the row, the other rows'
+  // stay tucked. The keys bring a row's figures as the pointer does.
   'chat-step-hover': checked('chat-step-hover', 'ref,worklog,open:done', async (page) => {
     await pause(page, 900);
     await scrollChat(page, 1);
@@ -266,14 +278,18 @@ export const scenes = {
         });
       });
     const before = await layout();
+    // At rest its figures take no room; the sign and the path stand where they stand under the pointer.
+    same('the figures at rest', before[2]?.[1] ?? 0, 1);
     await read.locator('[data-step-row]').hover();
     await pause(page, 300);
     const shown = (await quietParts(page)).map(([kind, o]) => `${kind} ${o.join(' ')}`);
     same('what shows under the pointer', shown.slice(0, 2), ['read 1 1', 'read 0 0']);
-    same('the row under the pointer stays', await layout(), before);
+    const after = await layout();
+    same('the sign and the path stay', after.slice(0, 2).map(([x]) => x), before.slice(0, 2).map(([x]) => x));
+    same('the row’s height stays', after.map(([, , h]) => h), before.map(([, , h]) => h));
     const box = async (css) => (await read.locator(css).first().boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
     const facts = await box('[data-step-facts]');
-    const chevron = await box('[data-step-row] > svg:last-child');
+    const chevron = await box('[data-step-chevron]');
     const gap = chevron.x - (facts.x + facts.width);
     if (gap > 12) throw new Error(`${gap} px between the read's facts and its chevron`);
     const file = await box('[data-step-file]');
@@ -444,10 +460,10 @@ export const scenes = {
     same(
       'the running step at rest',
       await running.evaluate((el) => [
-        getComputedStyle(el.querySelector('[data-step-facts]')).opacity,
+        getComputedStyle(el.querySelector('[data-step-facts]')).position,
         getComputedStyle(el.querySelector('[data-run-in-background]')).opacity,
       ]),
-      ['0', '1'],
+      ['absolute', '1'],
     );
   }),
   // Copy stands under the chat's last answer, with nothing pointed at.

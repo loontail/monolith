@@ -331,13 +331,10 @@
   </PageBody>
 </div>
 
-<!-- A chat's account at its row's end: its letter shows under the pointer and while the keys' focus
-     is on the row, its room kept at rest; the row's name says it all the while. -->
+<!-- A chat's account at its row's end: its letter shows, and takes its room, under the pointer and
+     while the keys' focus is on the row; at rest it takes none and is only read out. -->
 {#snippet account(chat: SessionListItem)}
-  <span
-    class="flex opacity-0 group-hover/inbox:opacity-100 group-focus-visible/inbox:opacity-100"
-    data-inbox-account
-  >
+  <span class="flex tucked group-hover/inbox:untucked group-focus-visible/inbox:untucked" data-inbox-account>
     <AccountAvatar
       letter={accountLetter(chat.profileLabel)}
       color={chat.profileColor}

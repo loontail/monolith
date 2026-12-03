@@ -363,9 +363,9 @@ describe('a step on the line of work', () => {
     expect(textOf(row(t.get('r1'), true))).toContain('84 code 0');
   });
 
-  const REVEAL = ['opacity-0', 'group-hover/step:opacity-100', 'keys:group-focus-within/step:opacity-100'];
+  const REVEAL = ['tucked', 'group-hover/step:untucked', 'keys:group-focus-within/step:untucked'];
 
-  it('a step’s figures and chevron show under the pointer and the keys, their room kept, and name its toggle', () => {
+  it('a step’s figures and chevron show under the pointer and the keys, taking no room at rest, and name its toggle', () => {
     const t = timeline(
       bash('b1', 'cargo test -p runtime', 39_000),
       ev(
@@ -376,10 +376,10 @@ describe('a step on the line of work', () => {
     );
     const html = row(t.get('b1'));
     for (const cls of REVEAL) expect(classOf(html, 'data-step-facts').split(' ')).toContain(cls);
-    // Hidden by its opacity, not taken out: the row keeps its room and a screen reader its words.
-    expect(classOf(html, 'data-step-facts')).not.toMatch(/\b(hidden|invisible|sr-only)\b/u);
-    const chevron = /<svg[^>]*lucide-chevron-right[^>]*>/u.exec(html)?.[0] ?? '';
-    for (const cls of REVEAL) expect(chevron).toContain(cls);
+    // Tucked out of the line, not taken out: a screen reader still has its words, the keys reach it.
+    expect(classOf(html, 'data-step-facts')).not.toMatch(/\b(hidden|invisible|opacity-0)\b/u);
+    for (const cls of REVEAL) expect(classOf(html, 'data-step-chevron').split(' ')).toContain(cls);
+    expect(html).toMatch(/data-step-chevron[^>]*>(?:\s|<!--[^>]*-->)*<svg[^>]*lucide-chevron-right/u);
     // The toggle is named by the step's words and its figures.
     const id = /id="([^"]+)-facts"/u.exec(html)?.[1] ?? '';
     expect(html).toContain(`aria-labelledby="${id}-words ${id}-facts ${id}-says"`);
@@ -392,13 +392,13 @@ describe('a step on the line of work', () => {
       ev('permissionDenied', { toolUseId: 'x', toolName: 'Read', reasonType: 'rule', reason: 'no' }),
     );
     const html = row(denied.items.find((i) => i.kind === 'denial'));
-    expect(classOf(html, 'data-step-says')).not.toContain('opacity-0');
+    expect(classOf(html, 'data-step-says')).not.toContain('tucked');
     expect(textOf(html)).toContain('Denied by a rule');
     const waits = timeline(
       bash('t1', 'cargo test', 1_000),
       ev('interactionOpened', { request: request('t1') }),
     );
-    expect(classOf(row(waits.get('t1')), 'data-step-says')).not.toContain('opacity-0');
+    expect(classOf(row(waits.get('t1')), 'data-step-says')).not.toContain('tucked');
     // An agent's Open shows with its figures; done, it has no check.
     const agent = timeline(
       ev('toolCallStarted', {
@@ -452,13 +452,16 @@ describe('a thought, a text and an answer', () => {
     // Without words it is one row that says so, and still what it took.
     const bare = render(ThoughtStep, { props: { item: thought('', 410), ...on } }).body;
     expect(textOf(bare)).toBe('Thought text not shown 9s · ≈410 tokens');
-    // What it took shows under the pointer and the keys, its room kept; the turn's line says the sum.
-    const meta = (html: string) => classOf(html, 'data-message-meta');
-    expect(meta(html)).toContain('opacity-0');
-    expect(meta(html)).toContain('group-hover/message:opacity-100');
-    expect(meta(html)).toContain('keys:group-focus-within/message:opacity-100');
-    expect(meta(bare)).toContain('opacity-0');
-    expect(meta(bare)).toContain('group-hover/step:opacity-100');
+    // What it took and Copy show under the pointer and the keys, and take no room until then: no
+    // empty line under the thought at rest. The turn's line says the sum.
+    const foot = classOf(html, 'data-message-foot').split(' ');
+    for (const cls of ['tucked', 'group-hover/message:untucked', 'keys:group-focus-within/message:untucked'])
+      expect(foot).toContain(cls);
+    // Inside the tucked line nothing hides again.
+    expect(classOf(html, 'data-message-meta')).not.toMatch(/\b(tucked|opacity-0)\b/u);
+    expect(classOf(html, 'data-message-actions')).not.toMatch(/\b(tucked|opacity-0)\b/u);
+    const meta = classOf(bare, 'data-message-meta').split(' ');
+    for (const cls of ['tucked', 'group-hover/step:untucked']) expect(meta).toContain(cls);
   });
 
   it('a thought that streams keeps its own sign: the turn’s line has the spinner', () => {

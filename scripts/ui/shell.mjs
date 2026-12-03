@@ -402,18 +402,33 @@ export const scenes = {
     const marked = await page.locator(`${side} [data-chat-row][data-chat-mark]`).count();
     const plain = await page.locator(`${side} [data-chat-row]:not([data-chat-mark])`).count();
     if (marked === 0 || plain === 0) throw new Error(`${marked} titles with a status, ${plain} without`);
-    // A status stands after its title, in one column before the accounts.
-    const after = await page.locator(`${side} [data-chat-row][data-chat-mark]`).evaluateAll((all) =>
+    // A status stands after its title, in one column at the row's end: at rest the account takes no
+    // room (it is only read out); under the pointer it comes after the status, which moves for it.
+    const ends = await page.locator(`${side} [data-chat-row][data-chat-mark]`).evaluateAll((all) =>
       all.map((row) => {
         const title = row.querySelector('[data-tile-title]')?.getBoundingClientRect();
         const mark = row.querySelector('[data-mark]')?.getBoundingClientRect();
-        const account = row.querySelector('[data-account-avatar]')?.getBoundingClientRect();
-        return title && mark && account && title.right <= mark.left && mark.right <= account.left
-          ? Math.round(account.left - mark.left)
+        const account = row.querySelector('[data-account-avatar]');
+        return title && mark && account && title.right <= mark.left && getComputedStyle(account).position === 'absolute'
+          ? Math.round(row.getBoundingClientRect().right - mark.right)
           : null;
       }),
     );
-    same('each status between its title and its account', after, after.map(() => 22));
+    same('each status at its row’s end, no account at rest', ends, ends.map(() => ends[0] ?? 0));
+    if ((ends[0] ?? 99) > 12) throw new Error(`the status stands ${ends[0]} px from its row's end`);
+    const withMark = page.locator(`${side} [data-chat-row][data-chat-mark]`).first();
+    await withMark.hover();
+    await pause(page, 200);
+    same(
+      'under the pointer, the account after the status',
+      await withMark.evaluate((row) => {
+        const mark = row.querySelector('[data-mark]')?.getBoundingClientRect();
+        const account = row.querySelector('[data-account-avatar]')?.getBoundingClientRect();
+        return mark && account ? Math.round(account.left - mark.left) : null;
+      }),
+      22,
+    );
+    await page.mouse.move(0, 0);
   }),
   // The switcher's list: the pinned projects, then the others by use, each once.
   'side-switch': mock('ref,open:done', async (page) => {

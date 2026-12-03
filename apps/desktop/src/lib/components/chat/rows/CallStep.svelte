@@ -2,8 +2,9 @@
   // A step of a turn's work on its line (chat/steps.ts says what it says): the sign of its kind on the
   // line, its verb and what it acted on, the server or the kind of agent it went to, and at the right
   // what came of it ("212 lines", "+4 −1", "42s", an agent's time and its Open). Those figures, an
-  // agent's Open and the chevron show under the pointer and while the keys are in the row; their
-  // room stays, so nothing moves, and the toggle's name says the figures. What needs the eye stands
+  // agent's Open and the chevron show under the pointer and while the keys are in the row, and take
+  // no room until then (what the step acted on has the line); the toggle's name says the figures, a
+  // screen reader reads them, the keys reach Open. What needs the eye stands
   // at rest: who denied it, that it waits, stopped or was interrupted, the commits and pushes it
   // made, and Run in background while a command or an agent runs. A step that went well has no mark
   // of its own; one that failed has a red sign that says so (opened, its body says why: a command's
@@ -191,11 +192,12 @@
   );
   /**
    * What shows under the pointer and while the keys brought the focus into the row (a touch screen
-   * shows it): its room stays at rest, so the row never moves, and a click that opens the row does
-   * not leave it standing.
+   * shows it): at rest it takes no room (what stands before it has the line) and is not seen, but a
+   * screen reader reads it and the keys reach it; shown, it takes its room. A click that opens the
+   * row does not leave it standing. Shown, it stands over the row's press (`untucked` is relative).
    */
   const REVEAL =
-    'opacity-0 group-hover/step:opacity-100 keys:group-focus-within/step:opacity-100 pointer-coarse:opacity-100';
+    'tucked group-hover/step:untucked keys:group-focus-within/step:untucked pointer-coarse:untucked';
 
   // ---- What it opens ----
 
@@ -285,7 +287,7 @@
     </Tip>
     <!-- Beside the file it opens, not before the facts: they stand right before the chevron. -->
     {#if linked}
-      <span class={cn('relative -ml-1.5 shrink-0', REVEAL)}>
+      <span class={cn('-ml-1.5 shrink-0', REVEAL)}>
         <IconButton
           icon={ArrowUpRight}
           label={t('work.openFile')}
@@ -339,7 +341,7 @@
     {#if agent}
       <Pressable
         class={cn(
-          'relative -mr-1 inline-flex h-[26px] shrink-0 items-center gap-1 rounded-sm px-2 text-label text-muted over:bg-hover over:text-fg',
+          '-mr-1 inline-flex h-[26px] shrink-0 items-center gap-1 rounded-sm px-2 text-label text-muted over:bg-hover over:text-fg',
           REVEAL,
         )}
         onclick={openAgent}
@@ -349,10 +351,9 @@
       </Pressable>
     {/if}
     {#if opens && onToggle}
-      {#if open}<ChevronDown size={14} class={cn('shrink-0 text-faint', REVEAL)} />{:else}<ChevronRight
-          size={14}
-          class={cn('shrink-0 text-faint', REVEAL)}
-        />{/if}
+      <span class={cn('flex shrink-0 text-faint', REVEAL)} data-step-chevron>
+        {#if open}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}
+      </span>
     {/if}
   </div>
   {#if open && opens}

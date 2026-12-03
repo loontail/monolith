@@ -613,20 +613,31 @@ describe('the Inbox', () => {
     expect($('[data-chat-row="f"]').dataset.tip).toBe('Chat f — Failed\nWork');
   });
 
-  it('shows a tile’s account letter under the pointer, with the keys in it and while its menu is open', async () => {
+  it('shows a tile’s account letter, and gives it room, under the pointer, with the keys in it and while its menu is open', async () => {
     app.sessions = [chat('a', 'p1', {}, Date.now() - 5 * 60_000)];
     show(SideBar, {});
     await settle();
     const letter = () => $('[data-chat-tile="a"] [data-account-avatar]');
-    // At rest its room stays, unseen: the title never moves.
-    expect(letter().classList).toContain('invisible');
-    expect(letter().className).toMatch(/group-hover\/tile:visible/u);
-    expect(letter().className).toMatch(/keys:group-focus-within\/tile:visible/u);
-    $('[data-chat-tile="a"]').dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+    const tile = $('[data-chat-tile="a"]');
+    // At rest it takes no room, only read out: the status ends the line.
+    expect(letter().classList).toContain('tucked');
+    expect(letter().getAttribute('aria-label')).toBeTruthy();
+    tile.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
     await settle();
+    expect(letter().classList).not.toContain('tucked');
     await click('[data-chat-tile="a"] [data-chat-menu]');
-    expect(letter().classList).not.toContain('invisible');
+    tile.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
+    await settle();
+    // While its menu is open it stays.
+    expect(letter().classList).not.toContain('tucked');
     await press('Escape');
+    // The keys in the tile show it too.
+    $('[data-side-row="new"]').focus();
+    await settle();
+    expect(letter().classList).toContain('tucked');
+    $('[data-chat-row="a"]').focus();
+    await settle();
+    expect(letter().classList).not.toContain('tucked');
   });
 });
 
