@@ -267,12 +267,16 @@
 {#snippet facts(chat: SessionListItem)}
   {#if chat.session.archived}<span>{t('shell.search.archived')}</span>{/if}
   <CutText text={projectName(chat)} tip class="max-w-[160px]" />
+  <!-- Its account's letter on the row under the pointer or the keys, as in the side bar; its room
+       stays, so nothing moves. -->
   <AccountAvatar
     letter={accountLetter(chat.profileLabel)}
     color={chat.profileColor}
     {...signOf(accounts.view(chat.session.profileId))}
     size={16}
     label={chat.profileLabel}
+    class="invisible [[data-pick-row]:hover_&]:visible [[data-pick-row][aria-selected=true]_&]:visible"
+    data-account-avatar={chat.session.profileId}
   />
 {/snippet}
 

@@ -79,7 +79,16 @@ export function limitStopText(stop: LimitStop, t: Translate, now: number): strin
  */
 export function markText(mark: ChatMark, item: MarkItem, t: Translate, now: number): string {
   if (mark !== 'failed') return t(MARK_NAME[mark]);
+  if (rowState(item) === 'interrupted') return t('mark.interrupted');
+  return limitOnly(mark, item) && item.limitStop ? limitStopText(item.limitStop, t, now) : t('mark.failed');
+}
+
+/**
+ * The chat's red mark says a limit's stop and nothing worse: no cut turn, no process that failed
+ * since. The tab says it quietly (a clock); the chat's own card is where it is loud.
+ */
+export function limitOnly(mark: ChatMark | null, item: MarkItem): boolean {
+  if (mark !== 'failed' || !item.limitStop) return false;
   const state = rowState(item);
-  if (state === 'interrupted') return t('mark.interrupted');
-  return state !== 'error' && item.limitStop ? limitStopText(item.limitStop, t, now) : t('mark.failed');
+  return state !== 'error' && state !== 'interrupted';
 }

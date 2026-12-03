@@ -1,0 +1,99 @@
+// The frame row on Windows and on macOS (the tests answer as Windows unless they say `useOs`): the
+// side band with its toggle and the project's switcher and no brand, the title bar with the tabs,
+// the free room that drags the window, the head tab's end, the layout group in one place for every
+// tab, and the window's own controls only where the system draws none.
+
+import type { Component } from 'svelte';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { $, all, cleanup, settle, show } from '$lib/components/ui/dom';
+import { useOs } from '$lib/platform';
+import { app, layout, ui, win } from '$lib/stores';
+import { chat, project } from '$lib/testing';
+import SideBar from './SideBar.svelte';
+import TitleBar from './TitleBar.svelte';
+
+/** It takes no props: its type is a legacy component's. */
+const Bar = TitleBar as unknown as Component<Record<string, never>, Record<string, unknown>, ''>;
+
+const group = () => $('[data-layout-group]');
+const controls = () => all('[data-measure="window-control"]');
+
+beforeEach(() => {
+  app.projects = [project('p1', 'atlas')];
+  app.sessions = [chat('c1', 'p1', { title: 'Map the runtime' })];
+  app.loaded = app.chatsRead = app.projectsRead = true;
+  layout.restore({ sessions: app.sessions, projects: app.projects });
+  ui.openChat('c1', 'p1');
+});
+afterEach(async () => {
+  useOs(null);
+  win.fullscreen = false;
+  await cleanup();
+  layout.setSideBar(true);
+  layout.forceClose(layout.tabs.map((t) => t.id));
+  if (layout.chatId) layout.dropChat(layout.chatId);
+  layout.forget();
+  app.projects = [];
+  app.sessions = [];
+  app.loaded = app.chatsRead = app.projectsRead = false;
+});
+
+describe('the frame row', () => {
+  it('on Windows: the switcher in the corner, no brand, the layout group, then the caption buttons', async () => {
+    show(SideBar, {});
+    show(Bar, {});
+    await settle();
+    const band = $('[data-measure="title-left"]');
+    expect(band.className).toContain('pl-[11px]');
+    expect(band.querySelector('[data-side-toggle]')).not.toBeNull();
+    expect(band.querySelector('[data-side-row="project"]')?.textContent).toContain('atlas');
+    expect(document.querySelector('[data-brand]')).toBeNull();
+    // On the frame, with no line beside the sheet and no ground of their own: the window's shows
+    // through, and in Fog the sheet's ring with it along the sheet's top and left edges.
+    const ground = /\b(?:surface-[a-z]+|bg-[a-z-]+)\b/u;
+    expect($('[data-side-bar]').className).not.toMatch(/\bborder-r\b/u);
+    expect($('[data-side-bar]').className).not.toMatch(ground);
+    const header = $('header[data-header]');
+    expect(header.className).not.toMatch(ground);
+    // The free room drags the window and is what the row has to spare.
+    const gap = $('[data-drag-gap]');
+    expect(gap.hasAttribute('data-header-room')).toBe(true);
+    expect(gap.classList).toContain('min-w-14');
+    // The panel buttons and the terminal's toggle, then the three caption buttons at the edge.
+    expect(group().querySelectorAll('[data-panel-button]').length).toBe(4);
+    expect(group().querySelector('[data-measure="title-terminal"]')).not.toBeNull();
+    expect(group().className).not.toContain('pr-[11px]');
+    expect(controls()).toHaveLength(3);
+    expect(group().nextElementSibling?.contains(controls()[0] ?? null)).toBe(true);
+  });
+
+  it('on macOS: the traffic lights’ room before the toggle, no caption buttons, the group 11 px from the edge', async () => {
+    useOs('macos');
+    show(SideBar, {});
+    show(Bar, {});
+    await settle();
+    expect($('[data-measure="title-left"]').className).toContain('pl-[96px]');
+    expect(document.querySelector('[data-brand]')).toBeNull();
+    expect(controls()).toHaveLength(0);
+    expect(group().className).toContain('pr-[11px]');
+    expect(group().querySelectorAll('[data-panel-button]').length).toBe(4);
+    // Folded, the title bar's toggle keeps the traffic lights' room; in full screen they are gone.
+    layout.setSideBar(false);
+    await settle();
+    const toggle = $('header [data-side-toggle]').parentElement;
+    expect(toggle?.className).toContain('pl-[96px]');
+    win.fullscreen = true;
+    await settle();
+    expect(toggle?.className).toContain('pl-[11px]');
+  });
+
+  it('keeps the layout group for every tab, its panel buttons only where the tab has panels', async () => {
+    show(Bar, {});
+    await settle();
+    expect(group().querySelectorAll('[data-panel-button]').length).toBe(4);
+    layout.openGit('p1');
+    await settle();
+    expect(group().querySelectorAll('[data-panel-button]').length).toBe(0);
+    expect(group().querySelector('[data-measure="title-terminal"]')).not.toBeNull();
+  });
+});

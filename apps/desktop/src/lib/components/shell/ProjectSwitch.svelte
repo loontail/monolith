@@ -1,9 +1,10 @@
 <script lang="ts">
-  // The project the side bar lists, as the switcher to another one: its square, its name, the branch
-  // of its folder's checkout where the folder is one repository, else the folder it stands in (its
-  // whole path in the tooltip; the line stays blank until its repositories are first read, so it
-  // never shows the folder first and the branch a moment later), how many chats of the other
-  // projects need the user, and the sign that it opens a list. A click, Enter or Space opens the list
+  // The project the side bar lists, as the switcher to another one, in the corner of the window's
+  // frame where the app's own mark was: its square, its name, the branch of its folder's checkout
+  // where the folder is one repository, else the folder it stands in (its whole path in the tooltip;
+  // the place stays blank until its repositories are first read, so it never shows the folder first
+  // and the branch a moment later), how many chats of the other projects need the user, and the sign
+  // that it opens a list. A click, Enter or Space opens the list
   // of projects under it (SwitchList). The right click, Shift+F10 and the menu key open the
   // project's menu. The checkout is the Changes panel's: watched while it shows, read as that panel
   // reads it.
@@ -11,7 +12,7 @@
   // The name is renamed in place: a double click on it, F2 or Rename of the project's menu make the
   // name itself take the caret, all of it selected (InlineInput), and the switcher is no button while it
   // does. Enter or leaving it saves, Esc keeps the old one; what is wrong with the new one, or why it
-  // was not saved, stands in the place of the line under it, and the field stays. After Enter or Esc
+  // was not saved, stands where the branch was, and the field stays. After Enter or Esc
   // the switcher has the keys again. Another project coming in its place ends the edit unsaved.
   import { tick, untrack } from 'svelte';
   import {
@@ -171,26 +172,32 @@
   }
 </script>
 
-<!-- The square and the lines under the name, as the switcher draws them and while it is renamed. It is
-     as high as the header of a tab (Bar, 46 px), whose row it stands in. -->
+<!-- One line of 30 px in the side bar's band, beside its toggle: the square, the name, then the branch
+     or the folder, which gives way first (where less than 56 px are left for it, the line wraps it out
+     of sight), then the name, cut down to about four letters; the count and the sign that it opens a
+     list stay at its end, the sign giving way before the name would go under its four letters (beside
+     macOS's traffic lights, with a count). While it is renamed the name's place is the field's, and
+     what is wrong with the new name stands where the branch was. -->
 {#snippet mark()}
-  <ProjectMark glyph={look.glyph} letters={look.letters} color={look.color} emoji={look.emoji} size={28} />
+  <ProjectMark glyph={look.glyph} letters={look.letters} color={look.color} emoji={look.emoji} size={20} />
 {/snippet}
-{#snippet under()}
+{#snippet after()}
   {#if problem !== null}
-    <span id="{id}-problem" class="grid min-w-0" role="alert">
-      <CutText text={problem} tip class="text-caption text-error" />
+    <span id="{id}-problem" class="where" role="alert">
+      <CutText text={problem} tip class="min-w-0 text-label text-error" />
     </span>
   {:else if branch}
-    <span class="flex min-w-0 items-center gap-[5px] text-caption text-faint" data-project-branch>
+    <span class="where gap-[5px] text-label text-faint" data-project-branch>
       <Branch size={12} class="shrink-0" />
-      <CutText text={branch} />
+      <CutText text={branch} class="min-w-0" />
     </span>
   {:else if listed}
-    <CutText text={folder} at="start" class="text-caption text-faint" data-project-folder />
+    <span class="where">
+      <CutText text={folder} at="start" class="min-w-0 text-label text-faint" data-project-folder />
+    </span>
   {:else}
-    <!-- Not read yet: a line as high, so the name does not move. -->
-    <span class="block h-[1lh] text-caption" aria-hidden="true" data-project-unread></span>
+    <!-- Not read yet: nothing in its place, so nothing moves the name when it comes. -->
+    <span class="where" aria-hidden="true" data-project-unread></span>
   {/if}
 {/snippet}
 {#snippet end()}
@@ -199,10 +206,12 @@
     label={others === 1 ? t('shell.side.othersOne') : t('shell.side.others', { count: others })}
     data-switch-others
   />
-  <ChevronsUpDown size={16} class="shrink-0 text-muted" />
+  <span class={['sign flex shrink-0 text-muted', others > 0 && 'counted']} data-switch-sign>
+    <ChevronsUpDown size={14} />
+  </span>
 {/snippet}
 
-<div bind:this={box} class={cn('flex shrink-0', className)}>
+<div bind:this={box} class={cn('switch flex min-w-0', className)}>
   <ContextMenu.Root>
     <ContextMenu.Trigger disabled={renaming !== null}>
       {#snippet child({ props: menu })}
@@ -211,19 +220,18 @@
             <Popover.Trigger disabled={renaming !== null}>
               {#snippet child({ props })}
                 {#if renaming !== null}
-                  <!-- The switcher's own room and lines: nothing moves. The name's line is the
-                       field's place. -->
+                  <!-- The switcher's own room: nothing moves. The name's place is the field's. -->
                   <div
-                    class="flex h-[46px] w-full min-w-0 items-center gap-2.5 rounded-md pr-2 pl-2.5"
+                    class="flex h-[30px] w-full min-w-0 items-center gap-2 rounded-sm pr-2 pl-1.5"
                     data-project-head={project.id}
                     data-project-renaming
                     data-measure="side-switch"
                   >
                     {@render mark()}
-                    <span class="grid min-w-0 flex-1">
+                    <span class="line text-base">
                       <span
                         {id}
-                        class="switch-name flex min-w-0 text-base font-semibold"
+                        class="switch-name flex h-[30px] min-w-[4ch] flex-[1_1_auto] items-center text-base font-semibold"
                         {@attach inlinePlace}
                       >
                         <InlineInput
@@ -239,19 +247,19 @@
                           data-project-name-field
                         />
                       </span>
-                      {@render under()}
+                      {#if problem !== null}{@render after()}{/if}
                     </span>
                     {@render end()}
                   </div>
                 {:else}
                   <!-- The whole path of the folder. -->
-                  <Tip text={project.path} side="right">
+                  <Tip text={project.path} side="bottom">
                     {#snippet children({ props: tipped })}
                       <Pressable
                         {...tipped}
                         {...props}
                         aria-label={name}
-                        class="flex h-[46px] w-full min-w-0 items-center gap-2.5 rounded-md pr-2 pl-2.5 text-left over:bg-hover aria-expanded:bg-selected"
+                        class="flex h-[30px] w-full min-w-0 items-center gap-2 rounded-sm pr-2 pl-1.5 text-left over:bg-hover aria-expanded:bg-selected"
                         onclick={(event) => onclick(event, props.onclick as Handler<MouseEvent>)}
                         onkeydown={(event) => onkeydown(event, props.onkeydown as Handler<KeyboardEvent>)}
                         {ondblclick}
@@ -260,18 +268,18 @@
                         data-measure="side-switch"
                       >
                         {@render mark()}
-                        <span class="grid min-w-0 flex-1">
+                        <span class="line text-base">
                           <span
                             {id}
                             class={cn(
-                              'switch-name grid min-w-0 text-base font-semibold',
+                              'switch-name flex h-[30px] min-w-0 items-center text-base font-semibold',
                               project.missing && 'text-faint',
                             )}
                             data-project-name
                           >
-                            <CutText text={name} tip />
+                            <CutText text={name} tip class="min-w-0" />
                           </span>
-                          {@render under()}
+                          {@render after()}
                         </span>
                         {@render end()}
                       </Pressable>
@@ -296,6 +304,37 @@
 <style>
   .switch-name {
     letter-spacing: -0.01em;
-    line-height: 1.3;
+  }
+  /* Its room decides what gives way (below). */
+  .switch {
+    container-type: inline-size;
+  }
+  /* The name and what follows it, on one line of the switcher's height: what has no room on it wraps
+     to a second line, which is out of sight. The name keeps four letters' room at least (in its own
+     size), its ellipsis within it. */
+  .line {
+    display: flex;
+    flex: 1 1 0%;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    column-gap: 8px;
+    min-width: 4ch;
+    height: 30px;
+    overflow: hidden;
+  }
+  /* Short of the room for the mark, four letters of the name, the widest count and the sign that it
+     opens a list (beside macOS's traffic lights the switcher has 110 px), that sign gives way first:
+     the count says something, the sign only what a click shows. */
+  @container (width < 144px) {
+    .sign.counted {
+      display: none;
+    }
+  }
+  .where {
+    display: flex;
+    flex: 1 1 0%;
+    align-items: center;
+    min-width: 56px;
+    height: 30px;
   }
 </style>

@@ -330,7 +330,7 @@ export const scenes = {
   ...both('problem-storage', 'ref,open:done,storage-failed', (page) => pause(page, 900)),
   // A theme that is not the one shown, so that something is saved, and refused.
   ...bothChecked('problem-setting', 'ref,open:done,settings-refused', async (page, light) => {
-    await search(page, light ? 'theme black' : 'theme fog');
+    await search(page, light ? 'theme dusk' : 'theme fog');
     await press(page, 'Enter');
     await pause(page, 700);
     same('the strip', await page.locator('[data-problem]').count(), 1);

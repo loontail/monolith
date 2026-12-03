@@ -1,12 +1,13 @@
 <script lang="ts">
-  // A chat's tile in the side bar: its title, where the name of its group starts, so every title
-  // stands in one column; after it its status, when it has one (a spinner while it works, an amber
-  // dot for news for the user, a red one when it failed or a limit stopped it, which says until
-  // when), and at its end its account, on every tile. Only a chat that needs the user, or stopped,
-  // says why on a second line; answering is the chat's own, the line is words only. A fork stands
-  // right under the chat it continues, the fork's sign before its title. Under the pointer ⋯, its
-  // menu (Pin is there), stands before the account, over the status, which comes back once the
-  // pointer leaves; the list's right click opens the same menu. A double click on the tile, F2 or
+  // A chat's tile in the side bar, one line like every other: its title, where the name of its group
+  // starts, so every title stands in one column; after it its status, when it has one (a spinner
+  // while it works, an amber dot for news for the user, a red one when it failed or a limit stopped
+  // it, which says until when), and at its end the letter of its account, which shows under the
+  // pointer, with the keys in the tile and while its menu is open (its room stays, so nothing moves).
+  // A chat that needs the user, or stopped, says why in its tooltip, after its title; answering is
+  // the chat's own. A fork stands right under the chat it continues, the fork's sign before its
+  // title. Under the pointer ⋯, its menu (Pin is there), stands before the account, over the status,
+  // which comes back once the pointer leaves; the list's right click opens the same menu. A double click on the tile, F2 or
   // Rename of its menu rename the chat in place: the title itself takes the caret (ChatTitleField),
   // and the tile is no button while it does. A click opens the chat to write in, as Search does: its
   // composer, or the card in its place, takes the keys. An archived chat's tile is quieter.
@@ -90,22 +91,18 @@
       : (name ?? '');
   });
 
-  /** The title and the second line show less than they say. */
+  /** The title shows less than it says. */
   let titleCut = $state(false);
-  let reasonCut = $state(false);
-  /** What the tile does not show: its title and second line whole where they are cut, its account by name. */
+  /**
+   * What the tile does not show: its title whole where it is cut, or with why it needs the user or
+   * stopped after it, then its account by name.
+   */
   let tip = $derived(
-    [titleCut ? title : '', reasonCut ? reason : '', item.profileLabel].filter(Boolean).join('\n'),
+    [reason ? `${title} — ${reason}` : titleCut ? title : '', item.profileLabel].filter(Boolean).join('\n'),
   );
 
-  /** The tile's room and lines, as a button and while it is renamed. */
-  let box = $derived(
-    cn(
-      // The title where the name of its group starts (18 px into the side bar).
-      'flex w-full min-w-0 rounded-sm pr-2 pl-2.5 text-left',
-      row.reason ? 'h-[46px] items-start pt-[3px]' : 'h-[30px] items-center',
-    ),
-  );
+  /** The tile's room, as a button and while it is renamed: the title where the name of its group starts (18 px into the side bar). */
+  const box = 'flex h-[30px] w-full min-w-0 items-center rounded-sm pr-2 pl-2.5 text-left';
 
   let menuOpen = $state(false);
   let hover = $state(false);
@@ -170,7 +167,7 @@
     style:margin-left={lineage > 0 ? `${lineage}px` : undefined}
     data-chat-status={status ?? 'none'}
   >
-    <span class={cn('flex min-w-0 items-center gap-2', row.reason && 'h-6')}>
+    <span class="flex min-w-0 items-center gap-2">
       {#if fork}
         <span class="-mr-0.5 grid shrink-0 place-items-center text-faint" aria-hidden="true">
           <GitFork size={12} />
@@ -188,6 +185,8 @@
           class={cn('flex-1', strong && 'font-medium text-fg', archived && 'text-faint')}
           data-tile-title
         />
+        <!-- Why, unseen on the line (its tooltip shows it): a screen reader reads it with the title. -->
+        {#if reason}<span class="sr-only" data-chat-reason>{reason}</span>{/if}
       {/if}
       <span class="flex shrink-0 items-center gap-1.5">
         {#if status || acting}
@@ -198,27 +197,20 @@
             {#if status}<StateMark state={status} label={name} />{/if}
           </span>
         {/if}
+        <!-- Its room stays at rest: the title never moves when the pointer passes. -->
         <AccountAvatar
           letter={accountLetter(item.profileLabel)}
           color={item.profileColor}
           {...signOf(accounts.view(item.session.profileId))}
           size={16}
           label={item.profileLabel}
+          class={cn(
+            !(held || menuOpen) && 'invisible group-hover/tile:visible keys:group-focus-within/tile:visible',
+          )}
           data-account-avatar={item.session.profileId}
         />
       </span>
     </span>
-    {#if row.reason}
-      <CutText
-        text={reason}
-        bind:cut={reasonCut}
-        class={cn(
-          '-mt-px text-label',
-          row.mark === 'needsYou' ? 'text-attention' : row.mark === 'failed' ? 'text-error' : 'text-faint',
-        )}
-        data-chat-reason
-      />
-    {/if}
   </span>
 {/snippet}
 

@@ -588,14 +588,19 @@ describe('the Inbox', () => {
     await press('Escape');
   });
 
-  it('names a tile’s account in its tooltip, its title only while that is cut, never when', async () => {
+  it('names a tile’s account in its tooltip, its title while that is cut or with why it stopped', async () => {
     app.projects = [project('p1', 'atlas'), project('p2', 'billing')];
-    app.sessions = [chat('f', 'p2', { status: { state: 'failed' } }, Date.now() - 5 * 60_000)];
+    app.sessions = [
+      chat('f', 'p2', { status: { state: 'failed' } }, Date.now() - 5 * 60_000),
+      chat('p', 'p2', {}, Date.now() - 6 * 60_000),
+    ];
     show(SideBar, {});
     await settle();
     side.picked = 'p2';
     await settle();
-    expect($('[data-chat-row="f"]').dataset.tip).toBe('Work');
+    expect($('[data-chat-row="p"]').dataset.tip).toBe('Work');
+    // Why it stopped follows its title, which it says whole.
+    expect($('[data-chat-row="f"]').dataset.tip).toBe('Chat f — Failed\nWork');
     await cleanup();
     // The title has the room of three letters.
     measureCuts((el) => (el.matches('[data-tile-title]') ? 28 : 1000));
@@ -603,8 +608,25 @@ describe('the Inbox', () => {
     await settle();
     side.picked = 'p2';
     await settle();
-    expect($('[data-chat-row="f"] [data-tile-title]').dataset.cut).toBe('end');
-    expect($('[data-chat-row="f"]').dataset.tip).toBe('Chat f\nWork');
+    expect($('[data-chat-row="p"] [data-tile-title]').dataset.cut).toBe('end');
+    expect($('[data-chat-row="p"]').dataset.tip).toBe('Chat p\nWork');
+    expect($('[data-chat-row="f"]').dataset.tip).toBe('Chat f — Failed\nWork');
+  });
+
+  it('shows a tile’s account letter under the pointer, with the keys in it and while its menu is open', async () => {
+    app.sessions = [chat('a', 'p1', {}, Date.now() - 5 * 60_000)];
+    show(SideBar, {});
+    await settle();
+    const letter = () => $('[data-chat-tile="a"] [data-account-avatar]');
+    // At rest its room stays, unseen: the title never moves.
+    expect(letter().classList).toContain('invisible');
+    expect(letter().className).toMatch(/group-hover\/tile:visible/u);
+    expect(letter().className).toMatch(/keys:group-focus-within\/tile:visible/u);
+    $('[data-chat-tile="a"]').dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+    await settle();
+    await click('[data-chat-tile="a"] [data-chat-menu]');
+    expect(letter().classList).not.toContain('invisible');
+    await press('Escape');
   });
 });
 

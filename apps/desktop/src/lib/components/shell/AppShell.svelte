@@ -1,7 +1,11 @@
 <script lang="ts">
-  // The window: the side bar's rail of its full height and, unfolded, the list of a project beside
-  // it; then the title bar with the one tab strip over the content: the centre with the active tab,
-  // the terminal panel under it, and the right panel beside both, which floats over them under 1100 px.
+  // The window is a quiet frame (the side bar of its full height and the title bar with the one tab
+  // strip) round one rounded sheet all work stands on: the centre with the active tab, the terminal
+  // panel under it, and the right panel beside both, which floats over them under 1100 px. The sheet
+  // stands flush with the side bar and 8 px from the window's other edges (8 from its left too while
+  // the side bar is folded). Its top-left corner is square while the side bar shows and the first tab
+  // is the one on screen, so that tab grows out of the sheet's edge (Tab); its bottom corners are
+  // square while a page shows, a native view that no corner of the page's can round.
   import { onMount, untrack } from 'svelte';
   import { anyWorking } from '$lib/attention/model';
   import { colorScheme, paneHasKeys, paneKey } from '$lib/browser/model';
@@ -23,6 +27,7 @@
     win,
   } from '$lib/stores';
   import { applyLook } from '$lib/theme.svelte';
+  import { cn } from '$lib/utils';
   import { files } from '$lib/workspace/files';
   import { openLogs, runAction } from './actions';
   import CenterArea from './CenterArea.svelte';
@@ -45,8 +50,10 @@
   let contentWidth = $state(0);
   /** What the tab and the terminal share. */
   let mainHeight = $state(800);
-  /** Px from the column's left edge to the tab strip (TitleBar): the headers under it start there too. */
-  let stripStart = $state(0);
+  /** The first tab is on screen with the side bar beside it: the sheet's top-left corner is square. */
+  let flush = $derived(layout.sideBar && ready() && layout.active.id === layout.tabs[0]?.id);
+  /** A page's native view shows, in a browser tab or beside the chat. */
+  let native = $derived(ready() && (layout.active.kind === 'browser' || layout.beside));
 
   onMount(() => {
     void start();
@@ -158,14 +165,26 @@
 <svelte:window {onkeydown} />
 
 <Tooltip.Provider>
-  <div class="flex h-screen overflow-hidden surface-ground">
+  <div class="flex h-screen overflow-hidden surface-frame">
     <SideBar />
-    <div class="flex min-w-0 flex-1 flex-col" style:--strip-start="{stripStart}px">
-      <TitleBar bind:start={stripStart} />
+    <div class="column flex min-w-0 flex-1 flex-col">
+      <TitleBar />
       <div
-        class="content flex min-h-0 min-w-0 flex-1 flex-col"
+        class={cn(
+          'content mr-2 mb-2 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden surface-sheet',
+          // Under forced colours, where frame and sheet are one ground, its outline is all that
+          // parts them: drawn over the title bar, so it runs on as one line under the tab on
+          // screen, whose own outline would double it there.
+          'forced-colors:relative forced-colors:z-bar',
+          !layout.sideBar && 'ml-2',
+          flush && 'rounded-tl-none',
+          native && 'rounded-b-none',
+        )}
         bind:clientWidth={contentWidth}
         data-measure="content"
+        data-sheet
+        data-flush={flush || undefined}
+        data-native={native || undefined}
       >
         <ProblemStrip />
         <div class="relative flex min-h-0 flex-1">
@@ -203,5 +222,10 @@
   /* Areas ask how wide the content is with container queries. */
   .content {
     container: content / inline-size;
+  }
+  /* A problem's strip is the sheet's top band, on the card's tone (ProblemStrip): the tab on screen
+     grows out of it, in that tone (Tab). */
+  .column:has(> .content > :global([data-problem])) {
+    --tab-ground: var(--card);
   }
 </style>

@@ -351,12 +351,15 @@ describe('a log line', () => {
 });
 
 describe('a place', () => {
-  it('says its keys to a screen reader, not as part of its name, and shows them as caps', () => {
+  it('says its keys to a screen reader and in its tooltip, not as part of the row', () => {
     const html = show(NavRow, { label: 'Search', keys: 'Ctrl K', onclick: nothing });
     expect(tag(html)['aria-keyshortcuts']).toBe('Control+K');
-    expect(html).toMatch(
-      /aria-hidden="true"[^>]*data-keys="sm"[^>]*><kbd[^>]*>Ctrl<\/kbd> <kbd[^>]*>K<\/kbd>/,
-    );
+    expect(tag(html)['data-tip']).toBe('Search');
+    expect(tag(html)['data-tip-keys']).toBeDefined();
+    expect(html).not.toContain('<kbd');
+    expect(text(html)).toBe('Search');
+    // Without keys it has no tooltip of its own: its words say it, and whole where they are cut.
+    expect(tag(show(NavRow, { label: 'Search', onclick: nothing }))['data-tip']).toBeUndefined();
   });
 
   it('counts only where there is something to count', () => {

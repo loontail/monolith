@@ -1,12 +1,13 @@
 <script lang="ts">
-  // The first tab's view: the open chat under its header. One view per chat: another one starts its
-  // scroll and composer fresh; while another tab shows it stays mounted. Another chat picked leaves
-  // the one that shows until its events are read (ShownChat), then shows it whole; meanwhile it is
-  // inert, so nothing typed or clicked goes to a chat the user has left. `data-chat-view` names the
-  // chat a column is for, so the keys never go into the one that is on its way out (focus.ts).
+  // The first tab's view: the open chat, with no header (its title is its tab's; its account, worktree
+  // and menu stand at the end of the frame row: ChatEnd), its transcript from the sheet's top edge.
+  // One view per chat: another one starts its scroll and composer fresh; while another tab shows it
+  // stays mounted. Another chat picked leaves the one that shows until its events are read
+  // (ShownChat), then shows it whole; meanwhile it is inert, so nothing typed or clicked goes to a chat
+  // the user has left. `data-chat-view` names the chat a column is for, so the keys never go into the
+  // one that is on its way out (focus.ts).
   import { Steady } from '$lib/components/ui';
-  import { app, sessions } from '$lib/stores';
-  import ChatHeader from '../../chat/header/ChatHeader.svelte';
+  import { app } from '$lib/stores';
   import { ShownChat } from '../../chat/shown.svelte';
   import ChatView from '../../ChatView.svelte';
   import type { TabViewProps } from '../registry';
@@ -24,7 +25,6 @@
           data-chat-view={chat.session.id}
           inert={shown.pending || undefined}
         >
-          <ChatHeader {chat} session={sessions.get(chat.session.id)} {visible} />
           <div class="min-h-0 flex-1">
             <ChatView {chat} {visible} />
           </div>

@@ -1,14 +1,16 @@
 <script lang="ts">
-  // The right panel's frame: a header with the panel's name, the page it shows, its own action and
-  // the panel buttons, and the panel's view under it. It stands beside the centre and its terminal;
-  // under 1100 px it floats over them, and a click outside closes it.
+  // The right panel's frame, a pane of the sheet split from the centre by its one line, the sheet's
+  // whole height: its head (44, no line at rest) with the panel's name, the page it shows and its own
+  // action at its end, and the panel's view under it. The panel buttons stand in the frame row. It
+  // stands beside the centre and its terminal; under 1100 px it floats over them, inside the sheet,
+  // and a click outside closes it. It is a pane (`data-pane`): its views' scrollers attach
+  // `scrollEdge`, which closes what passes under its head with a hairline.
   import { Bar, CutText, ResizeHandle, Tip } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
   import { PANEL_WIDTH } from '$lib/stores/layout.svelte';
   import { cn } from '$lib/utils';
   import { focusPanelButton, panelContext } from './panel';
-  import PanelButtons from './PanelButtons.svelte';
   import { PANELS } from './registry';
 
   let { floating = false }: { floating?: boolean } = $props();
@@ -38,11 +40,16 @@
     void focusPanelButton(id);
   }
 
-  // Outside a floating panel: anything but its own menus and dialogs.
+  // Outside a floating panel: anything but its own menus and dialogs, and the panel buttons in the
+  // frame row, which open and close it themselves.
   function onpointerdown(event: PointerEvent): void {
     const target = event.target;
     if (!floating || !(target instanceof Element) || root?.contains(target)) return;
-    if (target.closest('[data-overlay], [role="dialog"], [role="menu"], [role="listbox"], [data-notices]'))
+    if (
+      target.closest(
+        '[data-overlay], [role="dialog"], [role="menu"], [role="listbox"], [data-notices], [data-panel-button]',
+      )
+    )
       return;
     layout.closePanel();
   }
@@ -59,13 +66,14 @@
     bind:this={root}
     aria-label={t(panel.label)}
     class={cn(
-      'flex shrink-0 flex-col border-l surface-side',
+      'flex shrink-0 flex-col border-l surface-ground',
       floating ? 'absolute inset-y-0 right-0 z-float border-line-strong shadow-pop' : 'relative border-line',
     )}
     style:width="{width}px"
     data-measure="panel"
     data-panel={panel.id}
     data-panel-floating={floating || undefined}
+    data-pane
     data-own-esc
     {onkeydown}
   >
@@ -89,10 +97,9 @@
       </Tip>
       {#if Page}<Page {context} />{/if}
       {#if Actions}
-        <span class="ml-1 flex shrink-0"><Actions {context} /></span>
+        <!-- At the head's end, a gap from what stands before it: the name gives way first. -->
+        <span class="ml-auto flex shrink-0" data-panel-actions><Actions {context} /></span>
       {/if}
-      <!-- At the header's end, a gap from what stands before them: the name gives way first. -->
-      <span class="ml-auto flex shrink-0"><PanelButtons /></span>
     </Bar>
     <div class="flex min-h-0 flex-1 flex-col">
       {#key panel.id}

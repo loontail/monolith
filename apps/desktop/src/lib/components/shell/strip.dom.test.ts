@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import { targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
-import { app, layout, ui } from '$lib/stores';
+import { app, layout, sessions, ui } from '$lib/stores';
 import { chat, project } from '$lib/testing';
 import { files } from '$lib/workspace/files';
 import TabStrip from './TabStrip.svelte';
@@ -57,21 +57,49 @@ afterEach(async () => {
 });
 
 describe('the strip', () => {
-  it('has the head first, a line, then the project’s documents, which scroll', async () => {
-    expect(tab('chat').nextElementSibling?.hasAttribute('data-tab-divider')).toBe(true);
+  it('has the head first, space with no line, then the project’s documents, which scroll', async () => {
+    // The documents' row keeps 8 px inside it at both ends: the head's space, and the joins' room.
+    const docs = $('[data-tab-docs]');
+    expect(tab('chat').nextElementSibling).toBe(docs);
+    expect(docs.classList).toContain('pl-2');
+    // Its end has room of its own only while a document is on screen, for that tab's join.
+    expect(docs.classList).not.toContain('pr-2');
+    expect(docs.classList).toContain('overflow-hidden');
+    expect(all('[data-tab-strip] .bg-line')).toHaveLength(0);
     expect(all('[data-tab-docs] [role="tab"]').map((el) => el.dataset.tabId)).toEqual(['git:p1', A]);
-    // Every tab is a pill of one weight up to 200 px, the head and the documents alike.
+    // Every tab is of one weight up to 200 px, the head and the documents alike, 36 high on the
+    // strip's foot, its top corners round.
     expect(['chat', 'git:p1', A].map((id) => tab(id).dataset.measure)).toEqual(['tab-head', 'tab', 'tab']);
     for (const id of ['chat', 'git:p1', A]) {
       expect(tab(id).classList).toContain('font-medium');
       expect(tab(id).classList).toContain('max-w-[200px]');
+      expect(tab(id).classList).toContain('h-9');
+      expect(tab(id).classList).toContain('self-end');
+      expect(tab(id).classList).toContain('rounded-t-md');
     }
-    expect(tab('chat').classList).toContain('bg-selected');
-    expect(tab(A).classList).toContain('hover:bg-hover');
+    // The head keeps 120 px, a document 80.
+    expect(tab('chat').classList).toContain('min-w-[120px]');
+    expect(tab(A).classList).toContain('min-w-[80px]');
     layout.forceClose(['git:p1', A]);
     await settle();
-    expect(all('[data-tab-divider]')).toHaveLength(0);
+    expect(all('[data-tab-docs]')).toHaveLength(0);
     expect(ids()).toEqual(['chat']);
+  });
+
+  it('draws the tab on screen as a piece of the sheet, flush with its edge beside the side bar', async () => {
+    // The look is the tab's own (Tab.svelte): the one on screen is the sheet's tone and joins it.
+    expect(tab('chat').getAttribute('aria-selected')).toBe('true');
+    expect(tab(A).getAttribute('aria-selected')).toBe('false');
+    expect(tab('chat').classList).toContain('tab');
+    // The head stands flush with the sheet's left edge while the side bar shows: no join at its left.
+    expect(layout.sideBar).toBe(true);
+    expect(tab('chat').hasAttribute('data-flush')).toBe(true);
+    expect(tab(A).hasAttribute('data-flush')).toBe(false);
+    layout.setSideBar(false);
+    await settle();
+    expect(tab('chat').hasAttribute('data-flush')).toBe(false);
+    layout.setSideBar(true);
+    await settle();
   });
 });
 
@@ -113,6 +141,24 @@ describe('a tab', () => {
     expect(tab('chat').dataset.tipNote).toBe('New result');
   });
 
+  it('of a chat a limit stopped is a quiet clock, not red, its name saying until when', async () => {
+    const limitStop = { resetsAt: Date.now() + 2 * 60 * 60_000, window: 'five_hour' as const };
+    app.sessions = [chat('c1', 'p1', { title: 'Map the runtime' }, 0, { limitStop })];
+    await settle();
+    expect(tab('chat').dataset.tabMark).toBe('limit');
+    expect(tab('chat').querySelector('svg.lucide-clock')).not.toBeNull();
+    expect(tab('chat').querySelector('[data-mark="limit"]')?.classList).toContain('text-faint');
+    expect(tab('chat').querySelector('[data-mark="failed"]')).toBeNull();
+    expect(tab('chat').getAttribute('aria-label')).toMatch(/^Map the runtime, Stopped at its limit until /u);
+    // A failure since is a failure: red again.
+    app.sessions = [
+      chat('c1', 'p1', { title: 'Map the runtime', status: { state: 'failed' } }, 0, { limitStop }),
+    ];
+    await settle();
+    expect(tab('chat').dataset.tabMark).toBe('failed');
+    expect(tab('chat').querySelector('[data-mark="failed"]')).not.toBeNull();
+  });
+
   it('is activated by a click; a file is a tab like any other, its name never slanted', async () => {
     openFile('b.rs');
     layout.activate('chat');
@@ -124,13 +170,70 @@ describe('a tab', () => {
     expect(ids()).toEqual(['chat', 'git:p1', A, b]);
   });
 
-  it('of the chat has no title to rename: F2 is left to the chat’s header', async () => {
-    tab('chat').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+  it('of the chat renames it in place: a double click or F2, Enter saves, Esc keeps, the keys go back', async () => {
+    const renamed = vi.spyOn(sessions, 'rename').mockResolvedValue(true);
+    // The head by its id: it is no tab while it is renamed.
+    const head = () => $('[data-tab-id="chat"]');
+    const field = () => head().querySelector<HTMLInputElement>('[data-chat-title] input');
+    head().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     await settle();
-    expect(document.querySelector('[data-chat-title-field]')).toBeNull();
+    // The title itself takes the caret, all of it selected, and the tab has room for it.
+    expect(field()?.matches('[data-chat-title-field]')).toBe(true);
+    expect(document.activeElement).toBe(field());
+    expect([field()?.selectionStart, field()?.selectionEnd]).toEqual([0, 'Map the runtime'.length]);
+    expect(head().classList).toContain('max-w-[320px]');
+    expect(head().hasAttribute('data-tip')).toBe(false);
+    // A tab's children are its name: the field stands in no tab, as a side bar's tile is no button
+    // while it is renamed. It does not drag the window either, and it keeps the tab's look.
+    expect([
+      head().getAttribute('role'),
+      head().hasAttribute('aria-selected'),
+      head().hasAttribute('tabindex'),
+    ]).toEqual([null, false, false]);
+    expect(head().dataset.tauriDragRegion).toBe('false');
+    expect(head().hasAttribute('data-on')).toBe(true);
+    expect($('[data-tab-strip]').getAttribute('role')).toBe('tablist');
+    await press('Escape');
+    expect([field(), renamed.mock.calls]).toEqual([null, []]);
+    expect([tab('chat').getAttribute('role'), tab('chat').getAttribute('aria-selected')]).toEqual([
+      'tab',
+      'true',
+    ]);
+    expect(tab('chat').hasAttribute('data-tauri-drag-region')).toBe(false);
+    expect(tab('chat').querySelector('[data-chat-title]')?.textContent?.trim()).toBe('Map the runtime');
+    // F2 on the tab: Enter saves, and the keys are on the tab again.
     tab('chat').focus();
     const f2 = await press('F2');
-    expect([f2.defaultPrevented, focused()]).toEqual([false, 'chat']);
+    expect(f2.defaultPrevented).toBe(true);
+    const input = field();
+    if (!input) throw new Error('no field');
+    input.value = 'Map the session runtime';
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    await press('Enter');
+    expect(renamed.mock.calls).toEqual([['c1', 'Map the session runtime']]);
+    expect([field(), focused()]).toEqual([null, 'chat']);
+    // Not while another tab shows.
+    layout.activate(A);
+    await settle();
+    tab(A).focus();
+    expect((await press('F2')).defaultPrevented).toBe(false);
+    expect(field()).toBeNull();
+  });
+
+  it('renamed alone, the head leaves no list of tabs with none in it', async () => {
+    layout.forceClose(layout.tabs.slice(1).map((t) => t.id));
+    await settle();
+    const strip = () => $('[data-tab-strip]');
+    expect([strip().getAttribute('role'), tabs().length]).toEqual(['tablist', 1]);
+    $('[data-tab-id="chat"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await settle();
+    expect([strip().getAttribute('role'), strip().hasAttribute('aria-label'), tabs().length]).toEqual([
+      null,
+      false,
+      0,
+    ]);
+    await press('Escape');
+    expect([strip().getAttribute('role'), tabs().length]).toEqual(['tablist', 1]);
   });
 
   it('closes by its mark, which every tab has at rest but the chat’s', async () => {
@@ -148,9 +251,9 @@ describe('a tab', () => {
       const mark = tab(id).querySelector('[data-tab-close]') as HTMLElement;
       expect([...mark.classList].filter((name) => name.includes('hidden'))).toEqual([]);
       expect(mark.previousElementSibling?.hasAttribute('data-tab-name')).toBe(true);
-      expect(tab(id).classList).toContain('pr-[5px]');
+      expect(tab(id).classList).toContain('pr-2');
     }
-    expect(tab('chat').classList).toContain('pr-[11px]');
+    expect(tab('chat').classList).toContain('pr-3');
     expect(close?.classList).toContain('text-faint');
     expect(close?.classList).toContain('group-hover/tab:text-muted');
     expect(close?.classList).toContain('group-aria-selected/tab:text-muted');
@@ -324,35 +427,38 @@ describe('too many tabs', () => {
     let room = 132;
     const width = () => (fitted() ? Number.parseFloat(fitted()) : 200);
     let scrolled = 0;
+    // The row keeps 8 px at each end for the joins of a tab there.
+    const whole = () => 8 + 86 + width() + 8;
     Object.defineProperties(list, {
       offsetLeft: { get: () => 0, configurable: true },
       clientWidth: { get: () => room, configurable: true },
-      scrollWidth: { get: () => 86 + width(), configurable: true },
+      scrollWidth: { get: whole, configurable: true },
       scrollLeft: {
         get: () => scrolled,
-        set: (value: number) => (scrolled = Math.max(0, Math.min(value, 86 + width() - room))),
+        set: (value: number) => (scrolled = Math.max(0, Math.min(value, whole() - room))),
         configurable: true,
       },
     });
     for (const [id, left, size] of [
-      ['git:p1', 0, () => 84],
-      [A, 86, width],
+      ['git:p1', 8, () => 84],
+      [A, 94, width],
     ] as const) {
       const el = tab(id);
       Object.defineProperty(el, 'offsetLeft', { get: () => left, configurable: true });
       Object.defineProperty(el, 'offsetWidth', { get: size, configurable: true });
-      // The close mark: 5 px before the tab's end, 20 px wide.
+      // The close mark: 8 px before the tab's end, 20 px wide.
       const close = el.querySelector('[data-tab-close]') as HTMLElement;
-      Object.defineProperty(close, 'offsetLeft', { get: () => size() - 25, configurable: true });
+      Object.defineProperty(close, 'offsetLeft', { get: () => size() - 28, configurable: true });
       Object.defineProperty(close, 'offsetWidth', { get: () => 20, configurable: true });
     }
     const hidden = (id: string) => tab(id).querySelector('[data-tab-close]')?.classList.contains('invisible');
     const chip = () => document.querySelector('[data-tab-overflow]')?.textContent?.trim() ?? '';
     layout.activate(A);
     await settle();
-    // The room less the fade on its left, where the Git tab is: whole, its end at the room's end.
-    expect(fitted()).toBe('108px');
-    expect(scrolled).toBe(86 + 108 - 132);
+    // The room less its joins and the fade on its left, where the Git tab is: whole, its right join
+    // at the room's end.
+    expect(fitted()).toBe('92px');
+    expect(scrolled).toBe(94 + 92 + 8 - 132);
     expect(tab(A).className).toContain('max-w-(--tab-fit)');
     // The Git tab's mark is all of it that would show: it is not there to be pressed.
     expect([hidden('git:p1'), hidden(A)]).toEqual([true, false]);
@@ -362,7 +468,7 @@ describe('too many tabs', () => {
     tab(A).focus();
     await press('ArrowLeft');
     expect(focused()).toBe('git:p1');
-    expect([fitted(), scrolled]).toEqual(['108px', 0]);
+    expect([fitted(), scrolled]).toEqual(['92px', 0]);
     // Room enough again: its own width.
     room = 400;
     layout.activate('git:p1');
@@ -517,7 +623,7 @@ describe('the temporary tab', () => {
     layout.activate(A);
     await settle();
     expect(tab('new').querySelector('[data-tab-close]')).toBeNull();
-    expect(tab('new').classList).toContain('pr-[11px]');
+    expect(tab('new').classList).toContain('pr-3');
     expect(layout.closable('new')).toBe(false);
     // Neither Delete nor the middle button closes it.
     tab('new').focus();
@@ -532,7 +638,7 @@ describe('the temporary tab', () => {
     await settle();
     expect(ids()[0]).toBe('new');
     expect(tab('new').querySelector('[data-tab-close]')).toBeNull();
-    expect(tab('new').classList).toContain('pr-[11px]');
+    expect(tab('new').classList).toContain('pr-3');
   });
 });
 
