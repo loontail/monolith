@@ -237,6 +237,46 @@ describe('find in files, one folder', () => {
     expect([session.status, session.files.length, session.ran]).toEqual(['idle', 0, null]);
   });
 
+  it('keeps the results that show while the next search runs, until its first ones come', async () => {
+    const { core, session } = setup();
+    core.texts.set('a.rs', 'needle\nhay');
+    core.texts.set('b.rs', 'hay\nhay');
+    session.query = 'needle';
+    await session.run();
+    await settle();
+    session.collapsed.add('a.rs');
+    session.scrollTop = 40;
+    const ran = session.ran;
+    core.hold = true;
+    session.query = 'hay';
+    void session.run();
+    await settle();
+    // The search before, as it was: its results, its folds, its options.
+    expect([session.status, session.files.map((f) => f.path), session.ran, session.collapsed.size]).toEqual([
+      'running',
+      ['a.rs'],
+      ran,
+      1,
+    ]);
+    expect(session.upToDate).toBe(false);
+    core.finish();
+    await settle();
+    expect([session.files.map((f) => f.path), session.ran?.options.pattern, session.collapsed.size]).toEqual([
+      ['a.rs', 'b.rs'],
+      'hay',
+      0,
+    ]);
+    expect(session.scrollTop).toBe(0);
+    // A search that finds nothing ends with nothing, the one before gone.
+    session.query = 'none';
+    void session.run();
+    await settle();
+    expect(session.files).toHaveLength(2);
+    core.finish();
+    await settle();
+    expect([session.status, session.files.length, session.ran?.options.pattern]).toEqual(['done', 0, 'none']);
+  });
+
   it('searches editors’ unsaved text, and names only without regex or filters', async () => {
     const { core, dirty, session } = setup();
     core.texts.set('a.rs', 'hay');

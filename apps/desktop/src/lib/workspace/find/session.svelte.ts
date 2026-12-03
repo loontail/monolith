@@ -3,8 +3,9 @@
 // path, kept for the run, so the results, folds, dismissals and scroll outlive the panel.
 //
 // - **Running.** Typing searches after 250 ms, Enter at once; a new search cancels the old one. The
-//   unsaved text of open editors is searched in place of their files. The first batch shows at
-//   once, later ones at most every 100 ms.
+//   unsaved text of open editors is searched in place of their files. The results of the search
+//   before stay until the new one's first batch, which takes their place at once (or its end, with
+//   none); later ones at most every 100 ms.
 // - **Fresh.** While results show, the files the watcher reports are searched again by themselves
 //   (64 at most per 300 ms) and keep their place and folds; more, or a lost batch, says the results
 //   are out of date instead.
@@ -200,6 +201,8 @@ export class FindSession {
   #typing: ReturnType<typeof setTimeout> | undefined;
   #keeping: ReturnType<typeof setTimeout> | undefined;
   #pending: FoundFile[] = [];
+  /** The search that runs while the results of the one before still show; null once it shows. */
+  #next: { root: RootInfo; options: SearchOptions; keepFolds: boolean } | null = null;
   #showing: ReturnType<typeof setTimeout> | undefined;
   #shown = false;
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, not state
@@ -335,6 +338,8 @@ export class FindSession {
     const running = this.status === 'running' || this.status === 'waiting';
     this.#cancel();
     this.#show();
+    // What the stopped search found, nothing as yet too, is what shows.
+    this.#take();
     if (running) this.status = this.ran ? 'stopped' : 'idle';
   }
 
@@ -351,6 +356,7 @@ export class FindSession {
     clearTimeout(this.#freshTimer);
     this.#cancel();
     this.#pending = [];
+    this.#next = null;
     this.#changed.clear();
     this.files = [];
     this.names = [];
@@ -387,17 +393,9 @@ export class FindSession {
     this.#pending = [];
     this.#shown = false;
     this.#changed.clear();
-    this.files = [];
-    this.summary = null;
     this.error = null;
-    this.stale = false;
-    if (!keepFolds) {
-      this.dismissed.clear();
-      this.collapsed.clear();
-      this.current = null;
-      this.scrollTop = 0;
-    }
-    this.ran = { root, options };
+    // What shows stays until this search has its first results, or ends without any.
+    this.#next = { root, options, keepFolds };
     this.status = 'running';
     if (this.namesShow) void this.#readNames(root, run);
     else {
@@ -417,6 +415,7 @@ export class FindSession {
       return;
     }
     if ('error' in r) {
+      this.#take();
       this.status = 'failed';
       this.error = errorOf(r.error, r.reason);
       this.ran = null;
@@ -444,6 +443,7 @@ export class FindSession {
       return;
     }
     this.#show();
+    this.#take();
     this.#id = null;
     this.summary = e.summary;
     if (e.summary.error) {
@@ -455,11 +455,32 @@ export class FindSession {
     if (this.#changed.size > 0) this.#fresh();
   }
 
+  /**
+   * The search asked for takes the place of the results that showed, in one step: its own so far,
+   * from its top unless it is the same search shown further ("Show more").
+   */
+  #take(): void {
+    const next = this.#next;
+    if (!next) return;
+    this.#next = null;
+    this.files = [];
+    this.summary = null;
+    this.stale = false;
+    if (!next.keepFolds) {
+      this.dismissed.clear();
+      this.collapsed.clear();
+      this.current = null;
+      this.scrollTop = 0;
+    }
+    this.ran = { root: next.root, options: next.options };
+  }
+
   /** What arrived goes on screen. */
   #show(): void {
     clearTimeout(this.#showing);
     this.#showing = undefined;
     if (this.#pending.length === 0) return;
+    this.#take();
     this.files = merge(this.files, this.#pending);
     this.#pending = [];
     this.#shown = true;
