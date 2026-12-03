@@ -5,16 +5,21 @@
 //
 //   node scripts/ui-snapshot.mjs --launch=build --scenario=loaders:*
 
-import { checked, pause, same } from './lib.mjs';
+import { checked, findInChat, pause, same } from './lib.mjs';
 
 const GIT = 'ref,open:working,tabs:git=atlas,slow';
 const CHAT = 'ref,open:working,slow';
+/** A file of atlas in its tab, over the slow core. */
+const FILE = (path) => `ref,open:working,tabs:git=atlas+file=atlas/${path},slow`;
+/** The Files panel, whose searches answer after 2.5 s. */
+const FILES = 'ref,open:done,tabs:git=atlas+chat,panel:files,find-slow';
 
 /** The loaders on screen: where each stands (its first data- name) and whether it says anything. */
 const loaders = (page) =>
   page.evaluate(() =>
     [...document.querySelectorAll('[data-state-view="loading"]')]
-      .filter((el) => !el.closest('[inert]') && el.getClientRects().length > 0)
+      // A view that comes under the one that shows (Handover) is not seen until it has something.
+      .filter((el) => !el.closest('[inert], [data-handover-view="coming"]') && el.getClientRects().length > 0)
       .map((el) => {
         const own = [...el.attributes].find(
           (a) => a.name.startsWith('data-') && !['data-state-view', 'data-loading'].includes(a.name),
@@ -183,5 +188,88 @@ export const scenes = {
     );
     same('rows in the first frame of the Files panel again', rows > 0, true);
     await shot('loaders-files-again');
+  }),
+
+  // Another pill of a file: the body that shows stays, a line along its top, until the next has read.
+  'loaders:file-mode': checked('loaders:file-mode', FILE('README.md'), async (page, { shot }) => {
+    await page.locator('[data-file-preview="markdown"] article').waitFor({ timeout: 20_000 });
+    await page.getByRole('tab', { name: 'Edit' }).click();
+    await page.locator('[data-file-edit] .cm-content').waitFor({ timeout: 10_000 });
+    await pause(page, 800);
+    await page.getByRole('tab', { name: 'Preview' }).click();
+    await pause(page, 400);
+    same('loaders while Preview reads', await loaders(page), []);
+    same('the tab while Preview reads', await kept(page, '[data-handover-view="going"]', '.cm-content'), {
+      part: 1,
+      line: true,
+    });
+    await shot('loaders-file-mode-reading');
+    await page.locator('[data-file-bodies][data-handover="ready"]').waitFor({ timeout: 10_000 });
+    same(
+      'the tab once Preview read',
+      await kept(page, '[data-file-bodies]', '[data-markdown-viewer] article'),
+      {
+        part: 1,
+        line: false,
+      },
+    );
+  }),
+
+  // Another entry of an archive: the entry that shows, its row too, stays until the next is read.
+  'loaders:archive-entry': checked(
+    'loaders:archive-entry',
+    'demo,previews,open:m1,slow',
+    async (page, { shot }) => {
+      await pause(page, 900);
+      const link = page.locator('[data-path-link]').filter({ hasText: 'docs/previews/source.zip' });
+      await (await findInChat(page, link)).click();
+      await page.locator('[data-archive-entry="README.md"]').waitFor({ timeout: 20_000 });
+      await page.locator('[data-archive-entry="README.md"]').click();
+      await page.locator('[data-archive-entry-view="markdown"]').waitFor({ timeout: 10_000 });
+      await pause(page, 600);
+      await page.locator('[data-archive-entry="Cargo.toml"]').click();
+      await pause(page, 400);
+      same('loaders while the entry is read', await loaders(page), []);
+      same(
+        'the entry while the next is read',
+        await kept(page, '[data-handover-view="going"]', '[data-archive-entry-view="markdown"]'),
+        { part: 1, line: true },
+      );
+      await shot('loaders-archive-entry-reading');
+      await page.locator('[data-archive-pane][data-handover="ready"]').waitFor({ timeout: 10_000 });
+      same(
+        'the entry once read',
+        await kept(page, '[data-archive-pane]', '[data-archive-entry-view="text"]'),
+        {
+          part: 1,
+          line: false,
+        },
+      );
+    },
+  ),
+
+  // Find in files: the tree stays until the first results come, and the results until the next.
+  'loaders:find-again': checked('loaders:find-again', FILES, async (page, { shot }) => {
+    const query = page.locator('[data-files-panel] [data-find-query]');
+    const found = page.locator('[data-files-panel] [data-find-results] [data-find-file]');
+    await page.locator('[data-files-panel] [data-tree-settled]').waitFor({ timeout: 20_000 });
+    await query.click();
+    // Words no file's name has: the results are the lines found alone, which take their time.
+    await page.keyboard.type('unpack');
+    await page.keyboard.press('Enter');
+    await pause(page, 300);
+    same('loaders while the first results come', await loaders(page), []);
+    const tree = await kept(page, '[data-handover-view="going"]', '[data-file-row]');
+    same('the tree while the first results come', tree.part > 0 && tree.line, true);
+    await shot('loaders-find-first');
+    await found.first().waitFor({ timeout: 10_000 });
+    await pause(page, 600);
+    const before = await found.count();
+    await query.fill('archive');
+    await page.keyboard.press('Enter');
+    await pause(page, 300);
+    same('loaders while the next results come', await loaders(page), []);
+    same('the results while the next come', (await found.count()) === before, true);
+    await shot('loaders-find-again');
   }),
 };
