@@ -2,7 +2,8 @@
   // A Git tool: an icon, its name and what it will do (and its keys) in its tooltip, the reason in
   // it while it cannot run. 30 px in a head, 26 among the 26 px controls of the Changes panel's row.
   // The one tool that is due (`word`) says it in words with its count beside the icon ("Push ↑2");
-  // an icon may have its count beside it too (`count`, the panel's Push). While its operation runs a
+  // an icon may have its number beside it too (`count`, the panel's Push: "⤒ 2", its arrow the icon's,
+  // the words in its tooltip). While its operation runs a
   // spinner stands in the icon's place and a click stops it. A count of another kind (Find's
   // conditions) stands at the icon's corner (`badge`). No colour says that something is due.
   import type { HTMLButtonAttributes } from 'svelte/elements';
@@ -103,10 +104,11 @@
   </span>
 {/snippet}
 
-<!-- In the colour of the words beside it: the count is what is due, not a state of its own. -->
-{#snippet counted(c: Count)}
+<!-- In the colour of the words beside it: the count is what is due, not a state of its own. After a
+     word its arrow says which way ("Push ↑2"); after an icon, whose arrow says it, the number alone. -->
+{#snippet counted(c: Count, arrow: boolean)}
   <span class="inline-flex gap-0.5 tabular-nums" aria-hidden="true" data-git-tool-count={c.way}>
-    <span>{c.way === 'push' ? '↑' : '↓'}</span><span>{c.n}</span>
+    {#if arrow}<span>{c.way === 'push' ? '↑' : '↓'}</span>{/if}<span>{c.n}</span>
   </span>
 {/snippet}
 
@@ -127,7 +129,7 @@
         data-measure="git-due"
       >
         <span>{label}</span>
-        {#if word.count && word.count.n > 0}{@render counted(word.count)}{/if}
+        {#if word.count && word.count.n > 0}{@render counted(word.count, true)}{/if}
       </Button>
     {:else}
       <Pressable
@@ -146,7 +148,7 @@
         onclick={press}
       >
         {@render glyph()}
-        {#if count && count.n > 0}{@render counted(count)}{/if}
+        {#if count && count.n > 0}{@render counted(count, false)}{/if}
       </Pressable>
     {/if}
   {/snippet}
