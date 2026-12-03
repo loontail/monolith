@@ -20,31 +20,17 @@
   import { TRAFFIC_LIGHTS_ROOM } from './trafficLights';
   import WindowControls from './WindowControls.svelte';
 
-  let {
-    start = $bindable(0),
-  }: {
-    /** Px from its left edge to the tab strip: the folded side bar's toggle and its room, else 0. */
-    start?: number;
-  } = $props();
-
   const t = i18n.t;
-
-  /** The toggle's block, while the side bar is folded. */
-  let toggle = $state(0);
-  $effect(() => {
-    start = layout.sideBar ? 0 : toggle;
-  });
 </script>
 
 <header
   data-tauri-drag-region="deep"
-  class="relative z-bar flex h-11 shrink-0 items-stretch surface-ground"
+  class="relative z-bar flex h-11 shrink-0 items-stretch surface-frame"
   data-measure="title-bar"
 >
   {#if !layout.sideBar}
     <div
       class={['flex shrink-0 items-center pr-1.5', win.buttonsAtLeft ? TRAFFIC_LIGHTS_ROOM : 'pl-[11px]']}
-      bind:offsetWidth={toggle}
     >
       <IconButton
         label={t('shell.window.side')}
