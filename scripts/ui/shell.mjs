@@ -32,31 +32,38 @@ const pickRepo = async (page, key) => {
 
 // ---- What the shell measures, as the reference does ----
 
-// One column of the window's height: its band with the toggle and the brand, the project's switcher
-// and the rows under it. Folded, a rail.
+// One column of the window's height on the frame: its band with the toggle and the project's
+// switcher on one line, and the rows under it. Folded, it is gone.
 const SIDE_BAR = {
-  'title-left': { w: 259, h: 44 },
-  'side-bar': { w: 260, h: 900 },
-  'side-switch': { w: 243, h: 46, radius: 8 },
-  'side-row': { w: 243, h: 30, radius: 6 },
+  'title-left': { w: 248, h: 44 },
+  'side-bar': { w: 248, h: 900 },
+  // From after the toggle (11 + 30 + 4) to 8 px before the sheet.
+  'side-switch': { w: 195, h: 30, radius: 6 },
+  'side-row': { w: 232, h: 30, radius: 6 },
 };
 const TITLE = {
-  'title-bar': { w: 1180, h: 44 },
+  'title-bar': { w: 1192, h: 44 },
   'title-toggle': { w: 30, h: 30, radius: 6 },
   'title-terminal': { w: 30, h: 30, radius: 6 },
   'window-control': { w: 46, h: 44 },
-  // Every tab, the head and the documents alike: a pill of 84 to 200 px (`tabs-heads`).
-  tab: { h: 30, radius: 8 },
-  'tab-head': { h: 30, radius: 8 },
-  'tab-plus': { w: 37, h: 30, radius: 6 },
+  // A tab stands on the strip's foot, 36 px high, its top corners round; the one on screen is 1 px
+  // more, into the sheet it grows out of. The head keeps 120 px (`frame-narrow`).
+  tab: { at: '[data-measure="tab"][aria-selected="false"]', h: 36, radius: 8 },
+  'tab-head': { min: 120, radius: 8 },
+  'the tab on screen': { at: '[data-tab-strip] [role="tab"][aria-selected="true"]', h: 37, radius: 8 },
+  'tab-plus': { w: 26, h: 26, radius: 6 },
 };
-const WINDOW = { ...TITLE, ...SIDE_BAR };
-/** Beside a chat, a file or a document: their header, and the four buttons. */
+/** The sheet, set into the frame: flush with the side bar, 8 px from the window's other edges. */
+const SHEET = { content: { w: 1184, h: 848 } };
+const WINDOW = { ...TITLE, ...SIDE_BAR, ...SHEET };
+/** Beside a file or a document: its head; the four buttons stand in the frame row. */
 const HEADER = {
-  header: { h: 46 },
-  'panel-button': { w: 34, h: 30, radius: 6 },
+  header: { h: 44 },
+  'panel-button': { w: 30, h: 30, radius: 6 },
 };
-const PANEL = { panel: { w: 392, h: 856 }, 'panel-header': { h: 46 } };
+/** A chat has no head: the buttons alone. */
+const BUTTONS = { 'panel-button': HEADER['panel-button'] };
+const PANEL = { panel: { w: 392, h: 848 }, 'panel-header': { h: 44 } };
 const PLUS_ROW = {
   at: '[data-measure="plus-menu"] [data-pick-row]:not([data-pick-add])',
   h: 32,
@@ -152,7 +159,7 @@ async function heads(page, out, ids) {
     const head = page.locator('[data-tab-head]');
     same(`${id}: the head`, await head.getAttribute('data-tab-id'), 'chat');
     const width = Math.round((await box(page, '[data-tab-head]')).width);
-    same(`${id}: a pill of 84 to 200 px`, width >= 84 && width <= 200, true);
+    same(`${id}: a tab of 120 to 200 px`, width >= 120 && width <= 200, true);
     // Its title, which its tooltip says whole.
     same(
       `${id}: its title`,
@@ -218,19 +225,19 @@ const newFolder = async (page, shot) => {
 };
 
 export const scenes = {
-  ...ref('work', { sizes: { ...WINDOW, ...HEADER, ...PANEL } }),
-  ...ref('plus', { sizes: { ...WINDOW, ...HEADER, ...PLUS } }),
-  ...ref('plusf', { sizes: { ...WINDOW, ...HEADER, ...PLUS_FILE } }),
-  ...ref('plusg', { sizes: { ...WINDOW, ...HEADER, ...PLUS_GIT } }),
+  ...ref('work', { sizes: { ...WINDOW, ...BUTTONS, ...PANEL } }),
+  ...ref('plus', { sizes: { ...WINDOW, ...BUTTONS, ...PLUS } }),
+  ...ref('plusf', { sizes: { ...WINDOW, ...BUTTONS, ...PLUS_FILE } }),
+  ...ref('plusg', { sizes: { ...WINDOW, ...BUTTONS, ...PLUS_GIT } }),
   ...ref('tabs', { sizes: WINDOW }),
-  // Folded: no side bar, its toggle at the head of the title bar.
+  // Folded: no side bar, its toggle at the head of the title bar; the sheet 8 px from all three edges.
   ...ref('bare', {
-    sizes: { ...TITLE, 'title-bar': { w: 1440, h: 44 }, ...HEADER },
+    sizes: { ...TITLE, 'title-bar': { w: 1440, h: 44 }, content: { w: 1424, h: 848 }, ...BUTTONS },
   }),
   ...ref('inbox', { sizes: WINDOW }),
   ...ref('new', { sizes: WINDOW }),
-  ...ref('files', { sizes: { ...WINDOW, ...HEADER, ...PANEL } }),
-  ...ref('term', { sizes: { ...WINDOW, ...HEADER, ...PANEL } }),
+  ...ref('files', { sizes: { ...WINDOW, ...BUTTONS, ...PANEL } }),
+  ...ref('term', { sizes: { ...WINDOW, ...BUTTONS, ...PANEL } }),
 
   // The running app.
   home: async () => {},
@@ -262,41 +269,50 @@ export const scenes = {
     same('no side bar', await page.locator('[data-side-bar]').count(), 0);
     same('the toggle in the title bar', await page.locator('header [data-side-toggle]').count(), 1);
   }),
-  // Folded or not, wide or narrow: the first thing of the header under the strip (a chat's title, a
-  // file's path, New chat's words) stands where the first tab's icon does.
+  // Folded or not, wide or narrow: a head's first thing (a file's path) stands 16 px in from the
+  // sheet's edge; a chat has no head, its transcript starts at the sheet's top edge.
   'header-under-tabs': checked(
     'header-under-tabs',
     'ref,open:done,bare,tabs:file=atlas/crates/runtime/src/session.rs+chat',
     async (page, { resize }) => {
       await pause(page, 900);
-      const under = async (what) => {
+      const sheet = () => box(page, '[data-sheet]');
+      const inside = async (what) => {
         await pause(page, 400);
         const first = await page
           .locator('[data-measure="header"]:visible')
           .first()
           .evaluate((el) => el.firstElementChild.getBoundingClientRect().x);
-        const icon = await box(page, '[data-tab-head] > :first-child');
-        same(`${what}: the header under the first tab`, Math.round(first), Math.round(icon.x));
+        same(`${what}: 16 px in from the sheet`, Math.round(first - (await sheet()).x), 16);
+      };
+      const headless = async (what) => {
+        await pause(page, 400);
+        const chat = '[data-center-view="chat"]:not([inert])';
+        same(`${what}: no head`, await page.locator(`${chat} [data-pane-head]`).count(), 0);
+        const log = await box(page, `${chat} [role="log"]`);
+        same(`${what}: from the sheet's top`, Math.round(log.y - (await sheet()).y), 0);
       };
       same('no side bar', await page.locator('[data-side-bar]').count(), 0);
-      await under('a chat');
+      same('the sheet 8 px from the window’s left', Math.round((await sheet()).x), 8);
+      await headless('a chat');
       await page.locator('[data-tab-kind="file"]').click();
-      await under('a file');
-      await press(page, 'Control+KeyN');
-      await under('New chat');
+      await inside('a file');
       await resize(900, 560);
-      await under('New chat, narrow');
-      await page.locator('[data-tab-kind="file"]').click();
-      await under('a file, narrow');
+      await inside('a file, narrow');
       await page.locator('header [data-side-toggle]').click();
-      await under('with the side bar');
+      await inside('with the side bar');
+      same('the sheet flush with the side bar', Math.round((await sheet()).x), 248);
+      await page.locator('[data-tab-head]').click();
+      await headless('a chat, narrow, with the side bar');
     },
   ),
   'side-marks': mock('sidebar-states,unseen:m3', (page) => pause(page, 500)),
-  // The rhythm of the side bar: more room between its blocks and its groups than inside them (4 over
-  // the switcher, 10 under it, 14 over the list, 12 over a group's name after another group, 6 over
-  // Settings), a group's name nearer its rows than what is over it, and every chat's title where its
-  // group's name starts, with a status or without (a status follows the title, before the account).
+  // The rhythm of the side bar: the switcher on one line in the middle of the band, beside its
+  // toggle; more room between its blocks and its groups than inside them (8 under the band, 14 over
+  // the list, 12 over a group's name after another group, Settings 8 over the window's foot, level
+  // with the sheet's), a group's name nearer its rows than what is over it, and every chat's title
+  // where its group's name starts, with a status or without (a status follows the title, before the
+  // account).
   'side-rhythm': checked('side-rhythm', 'ref,open:done', async (page) => {
     await pause(page, 900);
     const side = '[data-side-bar]';
@@ -314,28 +330,30 @@ export const scenes = {
       .locator(`${side} [data-side-list] [data-chat-row]`)
       .evaluateAll((all) => all.map((el) => el.getBoundingClientRect()).map((r) => ({ y: r.y, height: r.height })));
     const lastPinned = rows.filter((r) => r.y < chats.y).at(-1);
+    const sheet = await box(page, '[data-sheet]');
     same(
       'the room between the blocks',
       {
-        band: gap(band, head),
-        actions: gap(head, first),
+        band: gap(band, first),
         list: gap(inbox, pinned),
         group: lastPinned ? gap(lastPinned, chats) : null,
         settings: Math.round(bar.y + bar.height - (settings.y + settings.height)),
+        level: Math.round(sheet.y + sheet.height - (settings.y + settings.height)),
       },
-      { band: 0, actions: 10, list: 14, group: 12, settings: 8 },
+      { band: 8, list: 14, group: 12, settings: 8, level: 0 },
     );
-    // The switcher stands in the row of the header beside it: as high, on the same line.
-    const header = await page.locator('[data-measure="header"]:visible').first().boundingBox();
+    // The switcher in the band, one line in its middle, from after the toggle to 8 px before the sheet.
+    const toggle = await at('[data-side-toggle]');
     same(
-      'the switcher level with the header',
-      [Math.round(head.y), Math.round(head.height)],
-      [Math.round(header.y), Math.round(header.height)],
+      'the switcher in the band',
+      {
+        middle: Math.round(head.y + head.height / 2 - band.y),
+        height: Math.round(head.height),
+        after: Math.round(head.x - (toggle.x + toggle.width)),
+        before: Math.round(sheet.x - (head.x + head.width)),
+      },
+      { middle: 22, height: 30, after: 4, before: 8 },
     );
-    // The header's title starts where the first tab's icon does.
-    const title = await page.locator('[data-chat-title]:visible').first().boundingBox();
-    const icon = await page.locator('[data-tab-head] > :first-child').boundingBox();
-    same('the title under the first tab', Math.round(title.x), Math.round(icon.x));
     // A group's words: 6 px over its first row (4 under them, the gap 2).
     const under = await page
       .locator(`${side} [data-side-label="chats"]`)
@@ -599,16 +617,17 @@ export const scenes = {
     same('a long title opens at its start', await atStart(), true);
     await shot('side-rename-long');
     await press(page, 'Escape');
-    // The chat's head has no title: a double click leaves it, F2 on it renames the chat in its header.
+    // The chat's head tab is its title: a double click on it and F2 on it rename the chat there.
     const head = page.locator('[data-tab-strip] [data-tab-id="chat"]');
     const named = (await head.getAttribute('aria-label')).split(',')[0];
     await head.dblclick();
     await pause(page, 300);
-    same('no field on the head', await page.locator('[data-chat-title-field]').count(), 0);
-    await head.focus();
+    same('a double click on the head', await caret('[data-tab-head] [data-chat-title] input'), end(named));
+    await press(page, 'Escape');
+    same('Esc gives the keys back', await focus(page), 'tab chat');
     await press(page, 'F2');
     await pause(page, 300);
-    same('F2 on the head', await caret('[data-chat-title] input'), end(named));
+    same('F2 on the head', await caret('[data-tab-head] [data-chat-title] input'), end(named));
     await shot('side-rename-header');
     await press(page, 'Escape');
   }),
@@ -837,7 +856,7 @@ export const scenes = {
     const head = await box(page, '[data-tab-head]');
     same('New chat at the head', await page.locator('[data-tab-head]').getAttribute('data-tab-id'), 'new');
     const icon = await box(page, '[data-tab-head] svg.lucide-message-square-plus');
-    same('its icon where a document has its own', Math.round(icon.x - head.x), 8);
+    same('its icon where a document has its own', Math.round(icon.x - head.x), 16);
     same('its name', (await page.locator('[data-tab-head] [data-tab-name]').innerText()).trim(), 'New chat');
     same('no close mark', await page.locator('[data-tab-head] [data-tab-close]').count(), 0);
     await page.locator('[data-tab-head]').screenshot({
@@ -857,7 +876,7 @@ export const scenes = {
       await pause(page, 500);
       same('the chat on screen', await activeTab(page), 'chat');
       const width = Math.round((await box(page, '[data-tab-head]')).width);
-      same('a pill of 84 to 200 px', width >= 84 && width <= 200, true);
+      same('a tab of 120 to 200 px', width >= 120 && width <= 200, true);
       same(
         'its status in the icon\u2019s place',
         await page.locator('[data-tab-head] [data-mark]').getAttribute('data-mark'),
@@ -875,7 +894,7 @@ export const scenes = {
       same('folded', await page.locator('[data-side-bar]').count(), 0);
       const toggle = await box(page, 'header [data-side-toggle]');
       const head = await box(page, '[data-tab-head]');
-      same('right after the toggle', Math.round(head.x - (toggle.x + toggle.width)), 14);
+      same('right after the toggle', Math.round(head.x - (toggle.x + toggle.width)), 6);
       await page.locator('[data-tab-head]').hover();
       await pause(page, 700);
       same(
@@ -965,9 +984,9 @@ export const scenes = {
       same('the chat stays first', (await tabIds(page))[0], 'chat');
     },
   ),
-  // Every tab is a pill in the middle of the title bar. Each one that closes has its close mark at
-  // its end at rest, in a room of its own, 5 px before its edge; the chat at the head has none. Under
-  // the pointer nothing moves, and the name never runs under the mark.
+  // Every tab stands on the strip's foot, 8 px under its top. Each one that closes has its close mark
+  // at its end at rest, in a room of its own, 8 px before its edge; the chat at the head has none.
+  // Under the pointer nothing moves, and the name never runs under the mark.
   'tabs-hover': checked(
     'tabs-hover',
     'ref,open:done,tabs:git=atlas+file=atlas/README.md+file=atlas/Cargo.toml',
@@ -975,16 +994,16 @@ export const scenes = {
       await pause(page, 900);
       const room = (selector) => page.locator(selector).evaluate((el) => getComputedStyle(el).paddingRight);
       const git = '[data-tab-kind="git"]';
-      same('the room of the tab on screen', await room('[data-tab-docs] [aria-selected="true"]'), '5px');
-      same('the room of one behind it', await room(git), '5px');
-      same('the room of the chat, which never closes', await room('[data-tab-head]'), '11px');
+      same('the room of the tab on screen', await room('[data-tab-docs] [aria-selected="true"]'), '8px');
+      same('the room of one behind it', await room(git), '8px');
+      same('the room of the chat, which never closes', await room('[data-tab-head]'), '12px');
       same('the chat has no mark', await page.locator('[data-tab-head] [data-tab-close]').count(), 0);
       /** The mark is at the tab's end, the name 6 px before it. */
       const ends = async (selector, when) => {
         const tab = await box(page, selector);
         const mark = await box(page, `${selector} [data-tab-close]`);
         const name = await box(page, `${selector} [data-tab-name]`);
-        if (Math.round(tab.x + tab.width - mark.x - mark.width) !== 5)
+        if (Math.round(tab.x + tab.width - mark.x - mark.width) !== 8)
           throw new Error(`${when}: the mark ends at ${mark.x + mark.width}, the tab at ${tab.x + tab.width}`);
         if (name.x + name.width > mark.x - 6 + 0.5)
           throw new Error(`${when}: the name ends at ${name.x + name.width}, the mark starts at ${mark.x}`);
@@ -999,9 +1018,9 @@ export const scenes = {
         .locator('[data-tab-strip] [role="tab"]')
         .evaluateAll((all) => all.map((el) => el.getBoundingClientRect().y));
       same(
-        'in the middle of the title bar',
+        'on the strip’s foot',
         tops.map((y) => Math.round(y - bar.y)),
-        tops.map(() => 7),
+        tops.map(() => 8),
       );
       const strip = await page
         .locator('[data-tab-docs] [role="tab"]')
@@ -1044,9 +1063,10 @@ export const scenes = {
     if (plus.x + plus.width > gap.x + 1)
       throw new Error(`the + ends at ${plus.x + plus.width}, the gap starts at ${gap.x}`);
   }),
-  // At the narrowest window a long file on screen is as wide as the room: whole in view, its name cut
-  // with "…", its close mark there to press; the Git tab under the fade shows none, and "+1" counts it
-  // alone. Wider, the file has its own width again.
+  // At the narrowest window a long file on screen is as wide as the room: whole in view with its
+  // joins, at least 80 px, its name cut, its close mark there to press; the head gave way to its own
+  // least first; the Git tab under the fade shows none, and "+1" counts it alone. Wider, the file has
+  // its own width again.
   'tabs-fit': checked(
     'tabs-fit',
     'ref,open:working,file-deep,narrow,tabs:git=atlas+file=atlas/docs/ai/modules/packages/hermes-booking-calendar-integration.md',
@@ -1063,7 +1083,10 @@ export const scenes = {
           return {
             inView: box.left >= list.left - 0.5 && box.right <= list.right + 0.5,
             close: hit?.closest('[data-tab-close]') !== null && tab.contains(hit),
-            cut: tab.querySelector('[data-cut-text]')?.hasAttribute('data-cut') ?? false,
+            // Cut, or with room for no more than its first letters.
+            cut:
+              (tab.querySelector('[data-cut-text]')?.hasAttribute('data-cut') ?? false) ||
+              tab.querySelector('[data-tab-name]').getBoundingClientRect().width < 24,
             git: getComputedStyle(git).visibility,
             more: document.querySelector('[data-tab-overflow]')?.textContent?.trim() ?? null,
             width: Math.round(box.width),
@@ -1072,12 +1095,42 @@ export const scenes = {
       const narrow = await look();
       same(
         'at 900 px',
-        { ...narrow, width: narrow.width < 200 },
+        { ...narrow, width: narrow.width >= 80 && narrow.width < 200 },
         { inView: true, close: true, cut: true, git: 'hidden', more: '+1', width: true },
       );
+      same('the head at its least', Math.round((await box(page, '[data-tab-head]')).width) <= 124, true);
       await resize(1440, 900);
       await pause(page, 500);
       same('at 1440 px', (await look()).width, 200);
+    },
+  ),
+  // At 900 x 560 with the side bar, a chat in a worktree and three documents: the documents' tabs
+  // give way first, then the chip's words, then the branch's name; the head tab keeps 120 px, the
+  // gap that drags the window 56, the layout group stays whole before the caption buttons.
+  'frame-narrow': checked(
+    'frame-narrow',
+    'worktree,open:mw1,tabs:git=mockp1+browser=localhost:5173+browser=localhost:3000+chat,narrow',
+    async (page) => {
+      await pause(page, 1500);
+      same('the side bar', await page.locator('[data-side-bar]').count(), 1);
+      same('a worktree chat', await page.locator('[data-worktree-badge]').count(), 1);
+      same(
+        'the chip: its avatar only',
+        await page.locator('[data-account-chip] [data-account-words]').count(),
+        0,
+      );
+      same('the branch: its sign only', await page.locator('[data-worktree-badge] [data-cut-text]').count(), 0);
+      const head = await box(page, '[data-tab-head]');
+      if (head.width < 119.5) throw new Error(`the head tab is ${head.width} px`);
+      const gap = await box(page, '[data-drag-gap]');
+      if (gap.width < 55.5) throw new Error(`the gap that drags the window is ${gap.width} px`);
+      same('the panel buttons and the terminal’s toggle', await page.locator('[data-layout-group] button').count(), 5);
+      const group = await box(page, '[data-layout-group]');
+      const caption = await box(page, '[data-measure="window-control"]');
+      if (group.x + group.width > caption.x + 0.5)
+        throw new Error(`the layout group ends at ${group.x + group.width}, the caption buttons start at ${caption.x}`);
+      const end = await box(page, '[data-chat-end]');
+      if (end.x < gap.x + gap.width - 0.5) throw new Error('the chat’s end stands over the drag gap');
     },
   ),
   // A reload brings the tabs back, all but web pages.
@@ -1197,10 +1250,9 @@ export const scenes = {
     await pause(page, 900);
     const button = '[data-panel-button="context"]';
     const before = await box(page, button);
-    const { width } = page.viewportSize() ?? {
-      width: await page.evaluate(() => innerWidth),
-    };
-    same('from the edge', Math.round(width - before.x - before.width), 8);
+    // In the frame row's layout group, right before the terminal's toggle.
+    const terminal = await box(page, '[data-layout-group] [data-measure="title-terminal"]');
+    same('before the terminal’s toggle', Math.round(terminal.x - before.x - before.width), 2);
     await page.locator('[data-panel-button="files"]').click();
     await pause(page, 300);
     same('with a panel', await box(page, button), before);
@@ -1229,11 +1281,15 @@ export const scenes = {
   }),
   'panel-floats': checked('panel-floats', 'ref,open:done,narrow', async (page) => {
     await pause(page, 900);
-    const header = await box(page, '[data-header]');
+    const centre = await box(page, '[data-center]');
     await page.locator('[data-panel-button="files"]').click();
     await pause(page, 300);
     same('it floats', await page.locator('[data-panel-floating]').count(), 1);
-    same('the tab keeps its width', await box(page, '[data-header]'), header);
+    same('the tab keeps its width', await box(page, '[data-center]'), centre);
+    // Inside the sheet, its right edge on the sheet's.
+    const sheet = await box(page, '[data-sheet]');
+    const panel = await box(page, '[data-panel]');
+    same('inside the sheet', Math.round(sheet.x + sheet.width - panel.x - panel.width), 0);
     await page.mouse.click(400, 300);
     await pause(page, 300);
     same('a click outside', await page.locator('[data-panel]').count(), 0);
