@@ -102,7 +102,7 @@
   /**
    * The strip's least width: the head's, the documents' row's (a document on screen with its room,
    * else the row's two ends), "+N" and the +. The frame row gives up its strip first, down to this
-   * (`shrink-[1000]`), then the account's words and the branch's name (ChatEnd).
+   * (`shrink-[1000]`).
    */
   let least = $derived(
     MIN_HEAD_PX +

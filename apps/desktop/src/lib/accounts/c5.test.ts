@@ -245,9 +245,10 @@ describe('R1-R5: where an account can change (source scan)', () => {
       'components/accounts/AccountChip.svelte',
       'components/projects/AddedProjectDialog.svelte',
     ]);
-    // The frame row's chat end has the one chip, a chat's and New chat's; New chat's picks the
-    // account of the chat to be.
-    expect(uses(/import AccountChip\b/u)).toEqual(['components/chat/header/ChatEnd.svelte']);
+    // A chat's own head has the one chip, a chat's and New chat's, at the top of the chat's island,
+    // far from the limit's line and the notices at its foot (it left the frame row's end for it);
+    // New chat's picks the account of the chat to be.
+    expect(uses(/import AccountChip\b/u)).toEqual(['components/chat/header/ChatHead.svelte']);
     // The chat's menu names no account and continues nowhere else.
     expect(SOURCES['chat/menu.ts']).not.toMatch(/account|continue/iu);
     expect(SOURCES['components/chat/header/ChatMenu.svelte']).not.toMatch(/account/iu);

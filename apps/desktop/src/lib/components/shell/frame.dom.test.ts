@@ -1,7 +1,7 @@
 // The frame row on Windows and on macOS (the tests answer as Windows unless they say `useOs`): the
 // side band with its toggle and the project's switcher and no brand, the title bar with the tabs,
-// the free room that drags the window, the head tab's end, the layout group in one place for every
-// tab, and the window's own controls only where the system draws none.
+// the free room that drags the window, the layout group in one place for every tab, and the window's
+// own controls only where the system draws none.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -55,10 +55,12 @@ describe('the frame row', () => {
     expect($('[data-side-bar]').className).not.toMatch(ground);
     const header = $('header[data-header]');
     expect(header.className).not.toMatch(ground);
-    // The free room drags the window and is what the row has to spare.
+    // The free room drags the window; nothing of a chat's own stands in the row (its head has it).
     const gap = $('[data-drag-gap]');
-    expect(gap.hasAttribute('data-header-room')).toBe(true);
     expect(gap.classList).toContain('min-w-14');
+    expect(
+      header.querySelector('[data-account-chip], [data-chat-menu-button], [data-worktree-badge]'),
+    ).toBeNull();
     // The panel buttons and the terminal's toggle, then the three caption buttons at the edge.
     expect(group().querySelectorAll('[data-panel-button]').length).toBe(4);
     expect(group().querySelector('[data-measure="title-terminal"]')).not.toBeNull();

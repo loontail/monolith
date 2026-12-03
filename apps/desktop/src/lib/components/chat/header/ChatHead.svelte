@@ -1,37 +1,50 @@
 <script lang="ts">
-  // The head tab's end of the frame row (TitleBar), the one place of a chat's own controls now that a
-  // chat has no header: while the chat shows (its tab, or its column beside a page), the branch of
-  // its worktree, its account chip and the chat menu; while New chat is the tab on screen, the account
-  // its chat will start under, picked for this draft in this project (what New chat's header had).
-  // Nothing for other tabs. Where the row is short of room the documents' tabs give way first, then
-  // the chip's words (AccountChip), then the branch's name: only its sign is left, the name and the
-  // path in its tooltip; both come back once the row's free room holds them. Its account actions are
-  // the chip's menu's alone (hard constraint 5), which is why it is not a shell file.
-  import { CutText, Tip } from '$lib/components/ui';
+  // A chat's own head, a slim row of 44 at the top of its island with no title (its tab has it):
+  // at its start the chat's account chip, after it the branch of its worktree, at its end the chat
+  // menu. New chat's (`chat` none) has its account chip alone in the same place, the account its
+  // chat will start under, picked for this draft in this project, so nothing moves on Send. It is the
+  // chat's pane head: what scrolls under it ends on a line there while it is scrolled (`scrollEdge`),
+  // none at rest. Where the island is short of room the chip's words give way first, then the
+  // branch's name: only its sign is left, the name and the path in its tooltip; both come back once
+  // the row's free room holds them (`data-header`, `data-header-room`). While the right panel floats
+  // over the chat's right side, the menu stands at the panel's edge. Its account actions are the
+  // chip's menu's alone, far from the limit's line at the transcript's foot (hard constraint 5),
+  // which is why it is not a shell file.
+  import { Bar, CutText, Tip } from '$lib/components/ui';
   import { Branch } from '$lib/components/ui/icons';
   import { tabRename } from '$lib/chat/titleEdit.svelte';
   import { composerProject } from '$lib/chats';
   import { i18n } from '$lib/i18n/index.svelte';
+  import type { SessionListItem } from '$lib/ipc/client';
   import { accounts, app, layout, sessions, ui, worktrees } from '$lib/stores';
   import { cn } from '$lib/utils';
   import AccountChip from '../../accounts/AccountChip.svelte';
   import ChatMenu from './ChatMenu.svelte';
 
+  /** `chat`: the chat whose head this is; none: New chat's. */
+  let { chat = null }: { chat?: SessionListItem | null } = $props();
   const t = i18n.t;
   const home = sessions.home;
   /** What the branch's name needs beside it, and what the row keeps to spare before it comes back, px. */
   const GAP = 6;
   const SPARE = 4;
 
-  let chat = $derived(layout.chatOnScreen ? (app.chat(layout.chatOnScreen) ?? null) : null);
-  let draft = $derived(chat === null && layout.active.kind === 'new');
-
   // New chat's account: the draft's pick in its project, else what the project was used with, else
   // the latest chats' (`accounts.resolve`), as New chat starts it.
   let projectId = $derived(
-    draft ? (composerProject(app.projects, app.sessions, ui.composerProjectId)?.id ?? null) : null,
+    chat === null ? (composerProject(app.projects, app.sessions, ui.composerProjectId)?.id ?? null) : null,
   );
-  let account = $derived(draft ? accounts.resolve(home.pickFor(projectId), projectId, app.sessions) : null);
+  let account = $derived(
+    chat === null ? accounts.resolve(home.pickFor(projectId), projectId, app.sessions) : null,
+  );
+
+  /**
+   * The room the right panel takes over the island's right side while it floats there (RightPanel:
+   * as wide as it is, at most the content's width), px: the menu stands at its edge.
+   */
+  let under = $derived(
+    layout.floating && layout.panelShown ? Math.min(layout.panelWidth, layout.contentWidth) : 0,
+  );
 
   let worktreeId = $derived(chat?.session.worktreeId ?? null);
   $effect(() => {
@@ -76,9 +89,11 @@
   });
 </script>
 
-{#if chat}
-  {@const id = chat.session.id}
-  <div class="flex min-w-0 shrink items-center gap-1" data-chat-end={id}>
+<!-- Its start and its end as the right panel's head has them, 16 and 8 px in. -->
+<Bar inset="panel" data-header data-chat-head={chat?.session.id ?? 'new'} data-measure="chat-head">
+  {#if chat}
+    {@const id = chat.session.id}
+    <AccountChip sessionId={id} />
     {#if worktree}
       <Tip
         text={removed
@@ -117,11 +132,18 @@
         {/snippet}
       </Tip>
     {/if}
-    <AccountChip sessionId={id} />
+    <!-- The room the row has to spare, which the chip's words and the branch's name measure to come
+         back. -->
+    <span class="min-w-2 flex-1" aria-hidden="true" data-header-room></span>
     <ChatMenu {chat} session={sessions.get(id)} rename={() => tabRename.ask(id)} />
-  </div>
-{:else if draft && account}
-  <div class="flex min-w-0 shrink items-center" data-chat-end="new">
-    <AccountChip value={account} onpick={(id) => home.pickAccount(id, projectId)} />
-  </div>
-{/if}
+    {#if under > 0}
+      <!-- Under the floating panel: the menu stands at its edge. -->
+      <span class="shrink-0" style:width="{under}px" aria-hidden="true" data-chat-head-under></span>
+    {/if}
+  {:else}
+    {#if account}
+      <AccountChip value={account} onpick={(id) => home.pickAccount(id, projectId)} />
+    {/if}
+    <span class="min-w-2 flex-1" aria-hidden="true" data-header-room></span>
+  {/if}
+</Bar>

@@ -737,33 +737,37 @@ export const scenes = {
     await page.locator('[data-account-chip]').waitFor();
     await pause(page, 400);
   }),
-  // The smallest window, with three documents beside the chat: the frame row has no room for the
-  // chip's words once the documents' tabs are at their least; the chip is the avatar, and its words
-  // are its tooltip.
+  // The smallest window, with three documents beside the chat: the chip stands in the chat's own
+  // head, which has room for its words there too, the account's name and what is left of it; its
+  // menu opens under it, at the head's start, far from the limit's line at the transcript's foot.
   'chip-narrow': mock(
     'ref,open:working,tabs:git=atlas+browser=localhost:5173+browser=localhost:3000+chat,narrow',
     async (page) => {
       const chip = page.locator('[data-account-chip]');
       await chip.waitFor();
       await pause(page, 600);
-      await expectThat(page, 'the frame row is short of room and the chip in view', () => {
+      await expectThat(page, 'the chip in the chat’s head, with its words', () => {
         const el = document.querySelector('[data-account-chip]');
-        const row = el?.closest('[data-header]');
-        if (!el || !row) return 'no chip in the frame row';
-        if (el.querySelector('[data-account-words]')) return 'its words show';
+        const head = el?.closest('[data-chat-head]');
+        if (!el || !head) return 'no chip in the chat’s head';
+        if (el.closest('header')) return 'it is in the frame row';
+        if (!el.querySelector('[data-account-words]')) return 'its words do not show';
         const box = el.getBoundingClientRect();
         const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
         if (!hit || !el.contains(hit)) return 'something covers the chip';
-        return !el.textContent?.includes('Claude Personal') || 'the name is in it';
+        return el.textContent?.includes('Claude Personal') || 'the name is not in it';
       });
-      await chip.hover();
-      await page.getByRole('tooltip').waitFor();
+      await chip.click();
+      await page.locator('[data-overlay="menu"]').waitFor();
       await pause(page, 300);
-      // Its words, the account's name and what is left of it, are the tooltip's.
-      await expectThat(page, 'the tooltip names the account', () =>
-        document.querySelector('[role="tooltip"]')?.textContent?.trim() === 'Claude Personal, 9% left' ||
-        `it says ${document.querySelector('[role="tooltip"]')?.textContent}`,
-      );
+      await expectThat(page, 'the menu under the chip, from its start', () => {
+        const at = document.querySelector('[data-account-chip]')?.getBoundingClientRect();
+        const menu = document.querySelector('[data-overlay="menu"]')?.getBoundingClientRect();
+        if (!at || !menu) return 'no menu';
+        if (menu.top < at.bottom) return `it starts at ${menu.top}, over the chip's foot ${at.bottom}`;
+        return Math.abs(menu.left - at.left) <= 1 || `it starts at x ${menu.left}, the chip at ${at.left}`;
+      });
+      await page.keyboard.press('Escape');
     },
   ),
   // A chat of an account that was removed: said in textMuted at full strength, and the menu opens.

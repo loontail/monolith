@@ -1,14 +1,14 @@
 <script lang="ts">
-  // The account chip at the end of the frame row (ChatEnd), one look wherever it stands: a pill with
-  // the account's avatar, its name and its plan, or in place of the plan what is left of it when that
-  // is little, and the account menu. A chat's (`sessionId`) is the chat's own account: at the limit it
-  // says nothing (the line in the transcript does), an account that was removed says so and its menu
-  // still links another. New chat's (`value` and `onpick`) is the account the chat to be starts under:
-  // its menu picks it, for this draft in this project; it also says when the limit is reached (there
-  // is no transcript to). Both give way alike where the row (`[data-header]`) has no room for their
-  // words, after the documents' tabs did: the words go once they are cut, and come back once the row's
-  // free room (`[data-header-room]`) holds them; only the avatar is left, the words stay in its name
-  // and tooltip.
+  // The account chip at the start of a chat's own head (chat/header/ChatHead), one look wherever it
+  // stands: a pill with the account's avatar, its name and its plan, or in place of the plan what is
+  // left of it when that is little, and the account menu under it. A chat's (`sessionId`) is the
+  // chat's own account: at the limit it says nothing (the line in the transcript does), an account
+  // that was removed says so and its menu still links another. New chat's (`value` and `onpick`) is
+  // the account the chat to be starts under: its menu picks it, for this draft in this project; it
+  // also says when the limit is reached (there is no transcript to). Both give way alike where the
+  // row (`[data-header]`) has no room for their words: the words go once they are cut, and come back
+  // once the row's free room (`[data-header-room]`) holds them; only the avatar is left, the words
+  // stay in its name and tooltip.
   import { signOf } from '$lib/identity';
   import { untrack } from 'svelte';
   import { accountLetter } from '$lib/accounts/names';
@@ -168,12 +168,12 @@
 <!-- Its words give way before the branch beside it; its avatar stays whole. -->
 {#if value}
   <span bind:this={place} class={['flex shrink-[1000]', !narrow && 'min-w-0']}>
-    <AccountMenu current={value} mode="new" align="end" offset={16} alignOffset={-11} {onpick} {chip} />
+    <AccountMenu current={value} mode="new" align="start" offset={8} {onpick} {chip} />
   </span>
 {:else if chat}
   <span bind:this={place} class={['flex shrink-[1000]', !narrow && 'min-w-0']}>
     {#if view}
-      <AccountMenu current={view} mode="chat" {sessionId} align="end" offset={16} alignOffset={-11} {chip} />
+      <AccountMenu current={view} mode="chat" {sessionId} align="start" offset={8} {chip} />
     {:else}
       <!-- The accounts are not read yet. -->
       {@render chip({ disabled: true })}

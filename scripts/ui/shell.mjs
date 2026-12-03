@@ -64,7 +64,7 @@ const HEADER = {
   header: { h: 44 },
   'panel-button': { w: 30, h: 30, radius: 6 },
 };
-/** A chat has no head: the buttons alone. */
+/** A chat's head is its own (ChatHead): of the frame row, the buttons alone. */
 const BUTTONS = { 'panel-button': HEADER['panel-button'] };
 const PANEL = { panel: { w: 392, h: 848 }, 'panel-header': { h: 44 } };
 const PLUS_ROW = {
@@ -300,8 +300,9 @@ export const scenes = {
     same('no side bar', await page.locator('[data-side-bar]').count(), 0);
     same('the toggle in the title bar', await page.locator('header [data-side-toggle]').count(), 1);
   }),
-  // Folded or not, wide or narrow: a head's first thing (a file's path) stands 16 px in from the
-  // sheet's edge; a chat has no head, its transcript starts at the sheet's top edge.
+  // Folded or not, wide or narrow: a head's first thing (a file's path, a chat's account) stands 16 px
+  // in from its island's edge, the head at the island's top; a chat's transcript starts under its
+  // head.
   'header-under-tabs': checked(
     'header-under-tabs',
     'ref,open:done,bare,tabs:file=atlas/crates/runtime/src/session.rs+chat',
@@ -314,27 +315,33 @@ export const scenes = {
           .locator('[data-measure="header"]:visible')
           .first()
           .evaluate((el) => el.firstElementChild.getBoundingClientRect().x);
-        same(`${what}: 16 px in from the sheet`, Math.round(first - (await sheet()).x), 16);
+        same(`${what}: 16 px in from the island`, Math.round(first - (await sheet()).x), 16);
       };
-      const headless = async (what) => {
+      const headed = async (what) => {
         await pause(page, 400);
         const chat = '[data-center-view="chat"]:not([inert])';
-        same(`${what}: no head`, await page.locator(`${chat} [data-pane-head]`).count(), 0);
+        const head = await box(page, `${chat} [data-chat-head]`);
+        const chip = await box(page, `${chat} [data-chat-head] [data-account-chip]`);
         const log = await box(page, `${chat} [role="log"]`);
-        same(`${what}: from the sheet's top`, Math.round(log.y - (await sheet()).y), 0);
+        const island = await sheet();
+        same(
+          `${what}: its head at the island's top, its account 16 px in, the transcript under it`,
+          [Math.round(head.y - island.y), Math.round(chip.x - island.x), Math.round(log.y - (head.y + head.height))],
+          [0, 16, 0],
+        );
       };
       same('no side bar', await page.locator('[data-side-bar]').count(), 0);
-      same('the sheet 8 px from the window’s left', Math.round((await sheet()).x), 8);
-      await headless('a chat');
+      same('the island 8 px from the window’s left', Math.round((await sheet()).x), 8);
+      await headed('a chat');
       await page.locator('[data-tab-kind="file"]').click();
       await inside('a file');
       await resize(900, 560);
       await inside('a file, narrow');
       await page.locator('header [data-side-toggle]').click();
       await inside('with the side bar');
-      same('the sheet flush with the side bar', Math.round((await sheet()).x), 248);
+      same('the island flush with the side bar', Math.round((await sheet()).x), 248);
       await page.locator('[data-tab-head]').click();
-      await headless('a chat, narrow, with the side bar');
+      await headed('a chat, narrow, with the side bar');
     },
   ),
   'side-marks': mock('sidebar-states,unseen:m3', (page) => pause(page, 500)),
@@ -1205,21 +1212,35 @@ export const scenes = {
     },
   ),
   // At 900 x 560 with the side bar, a chat in a worktree and three documents: the documents' tabs
-  // give way first, then the chip's words, then the branch's name; the head tab keeps 120 px, the
-  // gap that drags the window 56, the layout group stays whole before the caption buttons.
+  // give way; the head tab keeps 120 px, the gap that drags the window 56, the layout group stays
+  // whole before the caption buttons. The chat's account and branch keep their words in its own head,
+  // its menu at the head's end, none of them in the frame row.
   'frame-narrow': checked(
     'frame-narrow',
     'worktree,open:mw1,tabs:git=mockp1+browser=localhost:5173+browser=localhost:3000+chat,narrow',
     async (page) => {
       await pause(page, 1500);
       same('the side bar', await page.locator('[data-side-bar]').count(), 1);
-      same('a worktree chat', await page.locator('[data-worktree-badge]').count(), 1);
+      same('a worktree chat', await page.locator('[data-chat-head] [data-worktree-badge]').count(), 1);
       same(
-        'the chip: its avatar only',
-        await page.locator('[data-account-chip] [data-account-words]').count(),
+        'the chip with its words',
+        await page.locator('[data-chat-head] [data-account-chip] [data-account-words]').count(),
+        1,
+      );
+      same('the branch with its name', await page.locator('[data-worktree-badge] [data-cut-text]').count(), 1);
+      same(
+        'nothing of the chat’s in the frame row',
+        await page.locator('header [data-account-chip], header [data-chat-menu-button]').count(),
         0,
       );
-      same('the branch: its sign only', await page.locator('[data-worktree-badge] [data-cut-text]').count(), 0);
+      const island = await box(page, MAIN);
+      const chatHead = await box(page, '[data-chat-head]');
+      const menu = await box(page, '[data-chat-head] [data-chat-menu-button]');
+      same(
+        'the head at the island’s top, its menu at its end',
+        [Math.round(chatHead.y - island.y), Math.round(chatHead.height), Math.round(island.x + island.width - menu.x - menu.width)],
+        [0, 44, 8],
+      );
       const head = await box(page, '[data-tab-head]');
       if (head.width < 119.5) throw new Error(`the head tab is ${head.width} px`);
       const gap = await box(page, '[data-drag-gap]');
@@ -1229,8 +1250,6 @@ export const scenes = {
       const caption = await box(page, '[data-measure="window-control"]');
       if (group.x + group.width > caption.x + 0.5)
         throw new Error(`the layout group ends at ${group.x + group.width}, the caption buttons start at ${caption.x}`);
-      const end = await box(page, '[data-chat-end]');
-      if (end.x < gap.x + gap.width - 0.5) throw new Error('the chat’s end stands over the drag gap');
     },
   ),
   // In Fog the islands' ring runs round all four edges of each: the frame row and the side bar have no

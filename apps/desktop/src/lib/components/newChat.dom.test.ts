@@ -140,16 +140,18 @@ describe('New chat’s page and card', () => {
     expect(what()).toBe(true);
   };
 
-  it('has no head: no account, no panels, nothing over its heading', async () => {
+  it('has a chat’s head, with no title and no panels, then its heading', async () => {
     app.projects = [];
     ui.composerProjectId = null;
     layout.floating = true;
     show(NewChat, {});
     await settle();
-    // The tab says "New chat", the frame's switcher the project, the frame row's end the account.
-    expect(
-      document.querySelector('[data-new-chat] [data-header], [data-new-chat] [data-pane-head]'),
-    ).toBeNull();
+    // The tab says "New chat", the frame's switcher the project; the head is the one its chat has,
+    // here with no account to show yet, and no menu: there is no chat.
+    const head = $('[data-new-chat] > [data-chat-head]');
+    expect(head.dataset.chatHead).toBe('new');
+    expect(head.hasAttribute('data-pane-head')).toBe(true);
+    expect(head.querySelector('[data-chat-menu-button], [data-chat-title]')).toBeNull();
     expect(document.querySelector('[data-new-chat] [data-draft-account]')).toBeNull();
     expect(all('[data-new-chat] [data-panel-button]')).toEqual([]);
     expect(plate('start')).toBeNull();
@@ -191,10 +193,10 @@ describe('New chat’s page and card', () => {
       expect(plate('start')?.getAttribute('aria-label')).toBe(t('home.start.chip', { place: 'main' }));
       expect(plates()).toEqual(['start', 'model', 'mode']);
       expect(plate('project')).toBeNull();
-      // No head names the project or the account: the frame does.
-      expect(
-        document.querySelector('[data-new-chat] [data-draft-account], [data-new-chat] [data-header]'),
-      ).toBeNull();
+      // Its head has the account its chat starts under, where the chat will show its own; nothing
+      // names the project: the frame's switcher does.
+      expect($('[data-new-chat] [data-chat-head] [data-draft-account]')).not.toBeNull();
+      expect(document.querySelector('[data-new-chat] [data-new-chat-project]')).toBeNull();
       // The card holds the task over its foot; the foot ends with Send.
       expect(card().firstElementChild?.querySelector('textarea')).not.toBeNull();
       const foot = $('[data-new-chat] [data-composer-card] [data-composer-row]');
