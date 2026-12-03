@@ -1,11 +1,20 @@
 <script lang="ts">
-  // DEV ONLY: the window's frame and the sheet set into it, as the app draws them. The frame's row
-  // and side column stand on one tone with no line; a row chosen on it is a piece of the sheet. The
-  // sheet holds two panes parted by one split from its top edge to its bottom: each owns its head,
-  // the left one closed by its line as it is while its list is scrolled (`data-scrolled`, which
-  // `scrollEdge` sets), the right one plain at rest. Cards on the sheet, a link: the text's tone,
-  // underlined.
-  import { Bar, Button, CardList, IconButton, ItemRow, NavRow, PanelButton } from '$lib/components/ui';
+  // DEV ONLY: the window's frame and the row of islands set into it, as the app draws them. The
+  // frame's row and side column stand on one tone with no line; a row chosen on it is a piece of an
+  // island. Two islands, 8 px of the frame between them and no line: each owns its head, the left one
+  // closed by its line as it is while its list is scrolled (`data-scrolled`, which `scrollEdge` sets),
+  // the right one plain at rest. Cards on an island, a link: the text's tone, underlined.
+  import { ISLAND_GAP } from '$lib/layout/island.svelte';
+  import {
+    Bar,
+    Button,
+    CardList,
+    IconButton,
+    Island,
+    ItemRow,
+    NavRow,
+    PanelButton,
+  } from '$lib/components/ui';
   import {
     Inbox,
     PanelAgents,
@@ -46,18 +55,18 @@
         <NavRow label={chat} selected={i === 2} onclick={nothing} />
       {/each}
     </nav>
-    <div class="mr-2 mb-2 flex min-w-0 flex-1 overflow-hidden surface-sheet" data-measure="sheet">
-      <section class="flex min-w-0 flex-1 flex-col" data-pane data-scrolled>
+    <div class="mr-2 mb-2 flex min-w-0 flex-1" style:gap="{ISLAND_GAP}px">
+      <Island class="flex-1" data-pane data-scrolled data-measure="island">
         <Bar inset="panel" title="Scrolled under its head" />
         <div class="min-h-0 flex-1 px-4 pt-1">
           <p class="text-muted">
-            What scrolled up under the head ends on its line, from the sheet's edge to the split; at the top
-            of the list the line goes.
+            What scrolled up under the head ends on its line, from one edge of the island to the other; at the
+            top of the list the line goes.
           </p>
           <Button variant="link">A link, underlined</Button>
         </div>
-      </section>
-      <section class="flex w-[300px] shrink-0 flex-col border-l border-line" data-pane>
+      </Island>
+      <Island class="w-[240px] shrink-0" data-pane>
         <Bar inset="panel" title="Changes" ends>
           <span class="flex-1"></span>
           <Button size="sm">Push</Button>
@@ -74,7 +83,7 @@
             />
           </CardList>
         </div>
-      </section>
+      </Island>
     </div>
   </div>
 </div>

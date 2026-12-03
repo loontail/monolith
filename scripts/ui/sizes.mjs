@@ -24,9 +24,9 @@ export const PRIMITIVE_SIZES = {
   'icon-lg': { w: 32, h: 32, radius: 8 },
   'tab-close': { w: 20, h: 20, radius: 3 },
   'panel-button': { w: 30, h: 30, radius: 6 },
-  // The frame's row, and the sheet set into the frame.
+  // The frame's row, and an island set into the frame.
   'frame-row': { h: 44 },
-  sheet: { radius: 12 },
+  island: { radius: 12 },
   'spinner-9': { w: 9, h: 9, inner: 'span' },
   'spinner-12': { w: 12, h: 12, inner: 'span' },
   'spinner-16': { w: 16, h: 16, inner: 'span' },
