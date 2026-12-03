@@ -1,19 +1,30 @@
 <script lang="ts">
   // A Markdown image: a local image file inside the roots loads through `monolith-fs` once
   // the view's resolver answers, and a click shows it large where the view can; anything else, and anything that fails
-  // to load, is its alt text and address as text. Nothing remote is ever requested.
+  // to load, is its alt text and address as text. Nothing remote is ever requested. One the resolver
+  // answered before (a row of a chat drawn again) is the image from its first frame.
+  import { untrack } from 'svelte';
   import { Pressable } from '$lib/components/ui';
   import { localImage, markdownImages, type MarkdownImage } from './images';
 
   let { href, alt }: { href: string; alt: string } = $props();
   const images = markdownImages();
 
-  let image = $state.raw<MarkdownImage | null>(null);
+  /** What the resolver knows of `address` already. */
+  const known = (address: string): MarkdownImage | null | undefined =>
+    images && localImage(address) ? images.peek?.(address) : null;
+
+  let image = $state.raw<MarkdownImage | null>(untrack(() => known(href) ?? null));
   let failed = $state(false);
   $effect(() => {
     const address = href;
-    image = null;
     failed = false;
+    const now = known(address);
+    if (now !== undefined) {
+      image = now;
+      return;
+    }
+    image = null;
     if (!images || !localImage(address)) return;
     let alive = true;
     void images

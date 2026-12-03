@@ -11,7 +11,7 @@ import { sessions } from '$lib/stores';
 import { workspace } from '$lib/workspace';
 import { createResolver, touchedPaths, type Resolved } from '$lib/workspace/links';
 import { openResolved, type OpenOptions } from '$lib/workspace/open';
-import { setMarkdownImages } from '../markdown/images';
+import { setMarkdownImages, type MarkdownImage } from '../markdown/images';
 import { mediaViewer } from './mediaViewer.svelte';
 import { PathMenuState } from './pathMenuState.svelte';
 import { imageAddress } from './pictures';
@@ -73,10 +73,15 @@ export function provideChatPaths(chatId: string): PathMenuState {
     open: (resolved, line, options) => openResolved(resolved, line, options),
     menu: (event, item) => menu.show(event, item),
   });
+  const image = (href: string, resolved: Resolved | null): MarkdownImage | null => {
+    const src = imageAddress(resolved);
+    return src === null ? null : { src, show: () => mediaViewer.show(chatId, markdownKey(href)) };
+  };
   setMarkdownImages({
-    resolve: async (href) => {
-      const src = imageAddress(await resolver.resolve(href));
-      return src === null ? null : { src, show: () => mediaViewer.show(chatId, markdownKey(href)) };
+    resolve: async (href) => image(href, await resolver.resolve(href)),
+    peek: (href) => {
+      const known = resolver.peek(href);
+      return known === undefined ? undefined : image(href, known);
     },
   });
   return menu;

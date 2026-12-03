@@ -17,6 +17,8 @@ export interface MarkdownImage {
 export interface MarkdownImages {
   /** The image `href` names, or null (it stays text). */
   resolve(href: string): Promise<MarkdownImage | null>;
+  /** What `resolve` answered for `href` already, without asking; undefined: not known yet. */
+  peek?(href: string): MarkdownImage | null | undefined;
 }
 
 const KEY = Symbol('markdown-images');
