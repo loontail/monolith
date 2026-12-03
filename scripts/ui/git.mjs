@@ -1377,6 +1377,35 @@ export const scenes = {
     await press(page, 'Escape');
     await pause(page, 300);
   }),
+  // Narrow, with a repository to choose as well: the repository first by its icon (its name in its
+  // tooltip), the branch keeps the words, its counts left to Push and Pull, and nothing runs past the
+  // head's end. At a window of 1000 the branch's whole name shows.
+  ...Object.fromEntries(
+    [
+      ['git-narrow-repos', 'narrow'],
+      ['git-narrow-repos-1000', ''],
+    ].map(([name, flags]) => [
+      name,
+      mock([TABS, 'git-repos', flags].filter(Boolean).join(','), async (page) => {
+        if (!flags) await page.setViewportSize({ width: 1000, height: 700 });
+        await page.locator('[data-git-tab]').waitFor({ timeout: 10_000 });
+        await pause(page, 1200);
+        const head = page.locator('[data-git-toolbar]');
+        const picker = head.locator('[data-git-repository]');
+        const branch = head.locator('[data-git-branch]');
+        same('the repository by its icon', await picker.locator('[data-cut-text]').isVisible(), false);
+        same('its name in its name', await picker.getAttribute('aria-label'), 'Repository: atlas');
+        same('the repository first', (await picker.boundingBox()).x < (await branch.boundingBox()).x, true);
+        same('counts at the branch', await branch.locator('[data-sync]').count(), 0);
+        if (!flags) same('the branch cut', await branch.locator('[data-cut-text]').getAttribute('data-cut'), null);
+        const room = await head.evaluate((bar) => {
+          const tools = bar.querySelector('[role="toolbar"]')?.getBoundingClientRect();
+          return tools ? Math.round(bar.getBoundingClientRect().right - tools.right) : null;
+        });
+        same('the tools inside the head', room !== null && room >= 10, true);
+      }),
+    ]),
+  ),
   // Without changes the graph starts at HEAD: no row of them, no line from it.
   'git-clean-graph': tab('git-clean', async (page) => {
     await ready(page);

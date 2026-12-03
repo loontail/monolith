@@ -1,9 +1,11 @@
 <script lang="ts">
-  // The graph pane's head: where the window leaves no room for the refs, the branch that is checked
-  // out (its switcher); the repository or worktree it shows, where there is a choice; then the
+  // The graph pane's head: the repository or worktree it shows, where there is a choice; where the
+  // window leaves no room for the refs, the branch that is checked out (its switcher); then the
   // history tools, icons in three groups ([Undo Redo] [Branch Stash Pop] [Find]: Find pressed while
   // its strip shows, with how many kinds of condition filter at its icon); and at its end the spinner
-  // while the graph is read again. The sync tools are the commit pane's (`SyncTools`).
+  // while the graph is read again. The sync tools are the commit pane's (`SyncTools`). Where both the
+  // repository and the branch stand there, the branch keeps the words: the repository is its icon,
+  // its name in its tooltip, and the branch's counts are Push's and Pull's, over the commit pane.
   import { Bar, CutText, Pressable, Spinner, Tip } from '$lib/components/ui';
   import { Branch, ChevronDown, FolderGit2, Git, Search } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
@@ -58,28 +60,11 @@
 </script>
 
 <Bar inset="browser" gap={12} data-measure="git-toolbar" data-git-toolbar>
-  {#if repo}
-    <!-- Only while the refs are hidden: then nothing else in the tab switches the branch. -->
-    <Pressable
-      class="hidden h-[30px] max-w-[45%] min-w-0 shrink items-center gap-1.5 rounded-sm px-2 over:bg-hover aria-expanded:bg-hover @max-[860px]/content:flex"
-      aria-haspopup="dialog"
-      aria-expanded={gitUi.branches === repo.id}
-      aria-label="{t('git.branch')}: {visibleText(repo.head?.label ?? '')}"
-      onclick={branches}
-      data-git-branch
-    >
-      <Branch size={16} class="shrink-0 text-muted" />
-      <CutText text={visibleText(repo.head?.label ?? '')} tip class="font-semibold" />
-      {#if brief?.ahead}<SyncCount way="push" n={brief.ahead} class="text-label" />{/if}
-      {#if brief?.behind}<SyncCount way="pull" n={brief.behind} class="text-label" />{/if}
-      <ChevronDown size={12} class="shrink-0 text-muted" />
-    </Pressable>
-  {/if}
   {#if several || worktree}
     {@const kind = worktree ? t('git.worktree') : t('git.repository')}
     <RepoMenu {projectId} where="tab" offset={7} alignOffset={0}>
       {#snippet trigger({ props })}
-        <Tip text={kind}>
+        <Tip text="{kind}: {visibleText(name)}">
           {#snippet children({ props: tip })}
             <Pressable
               {...props}
@@ -92,13 +77,37 @@
                   size={16}
                   class="shrink-0"
                 />{/if}
-              <CutText text={visibleText(name)} tip class="text-fg" />
+              <!-- Beside the branch's switcher, only while the refs are hidden, the icon says it. -->
+              <CutText
+                text={visibleText(name)}
+                tip
+                class={repo ? 'text-fg @max-[860px]/content:hidden' : 'text-fg'}
+              />
               <ChevronDown size={12} class="shrink-0" />
             </Pressable>
           {/snippet}
         </Tip>
       {/snippet}
     </RepoMenu>
+  {/if}
+  {#if repo}
+    <!-- Only while the refs are hidden: then nothing else in the tab switches the branch. -->
+    <Pressable
+      class="hidden h-[30px] max-w-[45%] min-w-0 shrink items-center gap-1.5 rounded-sm px-2 over:bg-hover aria-expanded:bg-hover @max-[860px]/content:flex"
+      aria-haspopup="dialog"
+      aria-expanded={gitUi.branches === repo.id}
+      aria-label="{t('git.branch')}: {visibleText(repo.head?.label ?? '')}"
+      onclick={branches}
+      data-git-branch
+    >
+      <Branch size={16} class="shrink-0 text-muted" />
+      <CutText text={visibleText(repo.head?.label ?? '')} tip class="font-semibold" />
+      {#if !(several || worktree)}
+        {#if brief?.ahead}<SyncCount way="push" n={brief.ahead} class="text-label" />{/if}
+        {#if brief?.behind}<SyncCount way="pull" n={brief.behind} class="text-label" />{/if}
+      {/if}
+      <ChevronDown size={12} class="shrink-0 text-muted" />
+    </Pressable>
   {/if}
   {#if repo}
     <!-- One Tab stop: the arrows go from tool to tool. -->
