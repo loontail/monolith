@@ -16,9 +16,9 @@ export interface SteadyOf<T> {
 }
 
 /**
- * What `read` gives while it is ready, else what it gave last. `read` says "not yet" with null or
- * undefined; where null is a value of its own, it gives it wrapped (`{ repo: null }`). Make it where
- * a component's `$derived` would stand.
+ * What `read` gives while it is ready, else what it gave last when it was read (as a view draws it).
+ * `read` says "not yet" with null or undefined; where null is a value of its own, it gives it
+ * wrapped (`{ repo: null }`). Make it where a component's `$derived` would stand.
  */
 export class Held<T> implements SteadyOf<T> {
   readonly #read: () => T | null | undefined;
@@ -32,7 +32,11 @@ export class Held<T> implements SteadyOf<T> {
     return this.#last;
   });
 
-  readonly pending: boolean = $derived(this.#now === undefined);
+  readonly pending: boolean = $derived.by(() => {
+    // What is read of it keeps the last ready value, whichever of the two is read.
+    void this.value;
+    return this.#now === undefined;
+  });
 
   constructor(read: () => T | null | undefined) {
     this.#read = read;

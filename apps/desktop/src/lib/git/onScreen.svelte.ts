@@ -32,8 +32,10 @@ export class OnScreen {
 
   /** The checkout on screen. */
   get repo(): RepoState | null {
-    const held = this.#held.value;
-    return held ? held.repo : this.#asked();
+    const asked = this.#asked();
+    if (asked === null || !this.#held.pending) return asked;
+    // Where none showed before, the one asked for shows its own waits.
+    return this.#held.value?.repo ?? asked;
   }
 
   /** Another checkout was picked and is read: the one before is on screen meanwhile. */
