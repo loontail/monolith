@@ -1,5 +1,6 @@
-// `Handover` in a DOM: a view switched to is made under the one that shows, which stays as it was
-// (busy, the quiet line on it) until the new one has something to show, and then goes in one step.
+// `Handover` in a DOM: a view switched to is made unseen behind the one that shows, which stays as it
+// was (busy, the quiet line over it) until the new one has something to show, and then goes in one
+// step.
 
 import { flushSync, type Component } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -58,7 +59,7 @@ describe('Handover', () => {
       'pending',
       'true',
     ]);
-    expect(all('[data-handover-view="going"] [data-steady-late]')).toHaveLength(1);
+    expect(all('[data-handed] > [data-steady-late]')).toHaveLength(1);
     await r.give('b');
     expect([shown(), views(), box()?.dataset.handover, all('[data-steady-late]').length]).toEqual([
       ['B 2'],
@@ -66,6 +67,33 @@ describe('Handover', () => {
       'ready',
       0,
     ]);
+  });
+
+  it('leaves the view that goes as it was, and lays the next out over its box unseen', async () => {
+    const r = reads();
+    const at = $state({ key: 'a', value: '1' });
+    show(HandedOver, { at, read: r.read });
+    await r.give('a');
+    const layer = () => all('[data-handover-view]');
+    const was = layer()[0]?.className;
+    // No layer of its own: what it holds lies over the viewer frames' host as it would without it
+    // (a viewer's bar, its covers).
+    expect(
+      [...(layer()[0]?.classList ?? [])].filter(
+        (c) => c === 'isolate' || /^z-|^absolute$|^relative$/u.test(c),
+      ),
+    ).toEqual([]);
+    at.key = 'b';
+    flushSync();
+    await settle();
+    const [going, coming] = layer();
+    expect([going?.className === was, coming?.classList.contains('invisible')]).toEqual([true, true]);
+    expect(coming?.classList.contains('absolute')).toBe(true);
+    // What each holds knows where it stands: the next one acts on the page once it shows.
+    const places = () => all('[data-place]').map((p) => p.dataset.place);
+    expect(places()).toEqual(['going', 'coming']);
+    await r.give('b');
+    expect([places(), layer()[0]?.className === was]).toEqual([['shown'], true]);
   });
 
   it('gives the view of the same key what changes, at once', async () => {

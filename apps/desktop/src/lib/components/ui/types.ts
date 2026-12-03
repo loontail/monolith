@@ -1597,7 +1597,7 @@ export interface SteadyProps<T> extends Plain {
 
 /** What shows until a view switched to has something to show (`Handover`). */
 export interface HandoverProps<T> extends Plain {
-  /** Which view shows: another key is another view, made under the one that shows. */
+  /** Which view shows: another key is another view, made unseen behind the one that shows. */
   key: string;
   /** What the view is made of: given to the view of the same key as it changes, kept by one that goes. */
   value: T;

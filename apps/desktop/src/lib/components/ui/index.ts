@@ -123,6 +123,7 @@ export { default as StatusCard } from './StatusCard.svelte';
 export { default as Steady } from './Steady.svelte';
 export { Held, Latest, type SteadyOf } from './hold.svelte';
 export { default as Handover, GIVE_MS } from './Handover.svelte';
+export { handoverPlace, type HandoverPlace, type HandoverState } from './handover';
 export { default as LateLine } from './LateLine.svelte';
 export { default as Strip } from './Strip.svelte';
 
