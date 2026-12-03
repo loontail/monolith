@@ -1647,6 +1647,8 @@ export interface NoticeProps extends Plain {
 
 export interface NoticeCardProps extends Omit<NoticeProps, 'actions' | 'role'> {
   onclose: () => void;
+  /** On the frame (the side bar's foot): a piece of the sheet, in its tone, not a darker card. */
+  ground?: boolean;
 }
 
 export interface StripProps extends Plain {
@@ -1697,6 +1699,8 @@ export interface StatusCardProps extends Plain {
    * the column would cut at its edge.
    */
   flat?: boolean;
+  /** On the frame (the side bar's foot): a piece of the sheet, in its tone, not a darker card. */
+  ground?: boolean;
 }
 
 export interface DecisionFrameProps extends Plain {

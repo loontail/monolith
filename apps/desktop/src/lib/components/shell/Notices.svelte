@@ -48,7 +48,7 @@
   let here = $derived(host === place);
   let floating = $derived(place === 'floating');
   /** In the side bar, on the frame, a card is a piece of the sheet, not a darker card. */
-  let card = $derived(place === 'side' ? 'surface-ground border-line' : undefined);
+  let ground = $derived(place === 'side');
   /** The update's card is in the stack. */
   let update = $derived(updates.notice !== null);
 
@@ -198,7 +198,7 @@
             ? { label: notice.action.label, onclick: () => notices.act(notice.id) }
             : undefined}
           onclose={() => notices.dismiss(notice.id)}
-          class={card}
+          {ground}
           data-notice={notice.id}
         >
           {notice.text}
@@ -213,7 +213,7 @@
         )}
         data-update-card
       >
-        <UpdateNotice class={card} />
+        <UpdateNotice {ground} />
       </div>
     {/if}
   {/if}

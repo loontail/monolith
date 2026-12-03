@@ -15,7 +15,7 @@
   const t = i18n.t;
 
   /** In the side bar: a piece of the sheet (Notices). */
-  let { class: className }: { class?: string } = $props();
+  let { ground = false }: { ground?: boolean } = $props();
 
   let notice = $derived(updates.notice);
 </script>
@@ -38,7 +38,7 @@
 
 {#if notice?.kind === 'available' || notice?.kind === 'ready'}
   <StatusCard
-    class={className}
+    {ground}
     flat
     icon={CircleArrowUp}
     title={t(notice.kind === 'available' ? 'update.available' : 'update.ready', { version: notice.version })}
@@ -48,7 +48,7 @@
   />
 {:else if notice?.kind === 'downloading'}
   <StatusCard
-    class={className}
+    {ground}
     flat
     title={t('update.downloading', { version: notice.version })}
     figure={notice.percent === null ? undefined : `${Math.floor(notice.percent)} %`}
@@ -60,14 +60,14 @@
   />
 {:else if notice?.kind === 'restarting'}
   <StatusCard
-    class={className}
+    {ground}
     flat
     title={t('update.restarting', { version: notice.version })}
     data-update-notice="restarting"
   />
 {:else if notice?.kind === 'failed'}
   <StatusCard
-    class={className}
+    {ground}
     flat
     icon={CircleAlert}
     tone="error"
