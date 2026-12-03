@@ -22,7 +22,7 @@ const PANEL = {
 const DETAIL = {
   'a detail': {
     at: '[data-panel="context"] [data-detail]',
-    pad: '11px 13px 12px 13px',
+    pad: '11px 13px 12px',
   },
   'a button of a detail': {
     at: '[data-panel="context"] [data-detail] [data-server-action]',

@@ -200,7 +200,7 @@ export const ROW_SIZES = {
   'a kid’s name': { at: '[data-measure="kid"] .truncate.flex-1', of: '[data-measure="kid"]', x: 73 },
   'a mark of the second level': { at: '[data-measure="kid-2"] [data-mark]', w: 16, of: '[data-measure="kid-2"]', x: 79 },
   'a line of the second level': { at: '[data-measure="kid-2"] .corner', of: '[data-measure="kid-2"]', w: 17, x: 53 },
-  detail: { pad: '11px 13px 12px 13px' },
+  detail: { pad: '11px 13px 12px' },
   'file-row': { h: 38, pad: '0px 4px 0px 0px' },
   'a file’s letter': { at: '[data-measure="file-row"] [role="img"]', of: '[data-measure="file-row"]', x: 13 },
   'a file’s action': { at: '[data-measure="file-row"] > :last-child', of: '[data-measure="file-row"]', w: 30, right: 4 },
