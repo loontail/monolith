@@ -202,10 +202,14 @@ describe('a read of the graph', () => {
       gitGraph: () => {
         const to = channel;
         const rows = line(1, total, total);
-        to.onmessage({ authors: [{ name: 'Sam', email: 's@x.invalid' }], rows: rows.slice(0, 10) });
+        to.onmessage({
+          authors: [{ name: 'Sam', email: 's@x.invalid' }],
+          rows: rows.slice(0, 10),
+          ordered: true,
+        });
         return new Promise((done) => {
           rest = () => {
-            to.onmessage({ authors: [], rows: rows.slice(10) });
+            to.onmessage({ authors: [], rows: rows.slice(10), ordered: true });
             done({ status: 'ok' as const, data: { total, more: false, ordered: true } });
           };
         });
