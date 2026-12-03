@@ -25,6 +25,7 @@
   import { app, keymap, layout, policy, sessions } from '$lib/stores';
   import Markdown from '../markdown/Markdown.svelte';
   import type { CardProps } from './frame';
+  import KeyedButton from './KeyedButton.svelte';
   import ReasonInput from './ReasonInput.svelte';
 
   let { entry, gate, context, before, after }: CardProps = $props();
@@ -42,7 +43,7 @@
   $effect(() => {
     if (!sending) pressed = null;
   });
-  let hint = $derived(keymap.caps('card.allow').join(' ') || undefined);
+  let caps = $derived(keymap.caps('card.allow'));
 
   let chat = $derived(app.chat(request.sessionId)?.session);
   let live = $derived(sessions.get(request.sessionId));
@@ -161,18 +162,17 @@
   </div>
 
   {#snippet actions()}
-    <Button
+    <KeyedButton
+      label={t('card.plan.approve')}
       variant={guard.denyFirst ? 'quiet' : 'primary'}
-      hint={guard.denyFirst ? undefined : hint}
+      keys={guard.denyFirst ? undefined : caps}
       disabled={!gate.armed || (sending && pressed !== 'approve')}
       busy={pressed === 'approve'}
       onclick={(e: MouseEvent) => {
         if (gate.takes(e)) void approve();
       }}
       data-card-allow
-    >
-      {t('card.plan.approve')}
-    </Button>
+    />
     <Menu.Root kind="pick">
       <Menu.Trigger disabled={sending}>
         {#snippet child({ props })}

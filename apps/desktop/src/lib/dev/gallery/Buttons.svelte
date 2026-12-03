@@ -217,7 +217,7 @@
 </Row>
 
 <Row name="panel buttons">
-  <span class="flex items-center gap-0.5 px-3 py-2 surface-side">
+  <span class="flex items-center gap-0.5 px-3 py-2 surface-frame">
     <PanelButton
       label="Agents"
       icon={PanelAgents}
@@ -240,7 +240,7 @@
   </span>
 </Row>
 <Row name="their states">
-  <span class="flex items-center gap-0.5 px-3 py-2 surface-side">
+  <span class="flex items-center gap-0.5 px-3 py-2 surface-frame">
     {#each [false, true] as on (on)}
       <PanelButton label="Files" icon={PanelFiles} {on} onclick={() => undefined} />
       {#each ['hover', PRESSED, 'focus-visible'] as force (force)}
@@ -259,18 +259,18 @@
 </Row>
 
 <Row name="pressable">
-  <!-- A shape of an area's own: a Git tool. -->
-  <span class="flex items-center p-1 surface-side">
+  <!-- A shape of an area's own: a Git tool, on the sheet. -->
+  <span class="flex items-center p-1 surface-ground">
     <Pressable
       class="grid min-w-[50px] justify-items-center gap-[3px] rounded-sm px-[9px] py-1.5 text-caption leading-[1.2] text-muted over:bg-hover over:text-fg"
     >
-      <ArrowLeft size={18} />Undo
+      <ArrowLeft size={16} />Undo
     </Pressable>
     <Pressable
       why="Nothing to redo"
       class="grid min-w-[50px] justify-items-center gap-[3px] rounded-sm px-[9px] py-1.5 text-caption leading-[1.2] text-muted over:bg-hover over:text-fg"
     >
-      <Ellipsis size={18} />Redo
+      <Ellipsis size={16} />Redo
     </Pressable>
     <Divider vertical data-measure="divider-vertical" />
     <Pressable
@@ -297,7 +297,7 @@
 
 <Row name="tab close">
   <!-- A tab's close mark: for the pointer only, the tab is the control (Delete closes it). -->
-  <span class="flex items-center gap-1 p-1 surface-side" role="tablist" aria-label="Tabs">
+  <span class="flex items-center gap-1 p-1 surface-frame" role="tablist" aria-label="Tabs">
     {#each [{ name: 'session.rs' }, { name: 'Hover', force: 'hover' }, { name: 'Pressed', force: PRESSED }] as tab (tab.name)}
       <span
         role="tab"

@@ -351,12 +351,15 @@ describe('a log line', () => {
 });
 
 describe('a place', () => {
-  it('says its keys to a screen reader, not as part of its name, and shows them as caps', () => {
+  it('says its keys to a screen reader and in its tooltip, not as part of the row', () => {
     const html = show(NavRow, { label: 'Search', keys: 'Ctrl K', onclick: nothing });
     expect(tag(html)['aria-keyshortcuts']).toBe('Control+K');
-    expect(html).toMatch(
-      /aria-hidden="true"[^>]*data-keys="sm"[^>]*><kbd[^>]*>Ctrl<\/kbd> <kbd[^>]*>K<\/kbd>/,
-    );
+    expect(tag(html)['data-tip']).toBe('Search');
+    expect(tag(html)['data-tip-keys']).toBeDefined();
+    expect(html).not.toContain('<kbd');
+    expect(text(html)).toBe('Search');
+    // Without keys it has no tooltip of its own: its words say it, and whole where they are cut.
+    expect(tag(show(NavRow, { label: 'Search', onclick: nothing }))['data-tip']).toBeUndefined();
   });
 
   it('counts only where there is something to count', () => {
@@ -501,16 +504,36 @@ describe('a card', () => {
 });
 
 describe('a bar', () => {
-  it('is 46 px high with its lines, and has no line above under another bar', () => {
-    expect(classes(show(Bar, { inset: 'chat', title: 'One' }))).toEqual(
-      expect.arrayContaining(['h-[46px]', 'border-t', 'border-b']),
-    );
-    expect(classes(show(Bar, { inset: 'chat', title: 'One', top: false }))).not.toContain('border-t');
+  it('is a pane’s head, 44 px high with no line of its own; `line` asks for its foot line', () => {
+    const bar = show(Bar, { inset: 'chat', title: 'One' });
+    expect(classes(bar)).toContain('h-[44px]');
+    expect(classes(bar)).not.toEqual(expect.arrayContaining([expect.stringMatching(/^border/)]));
+    expect(tag(bar)).toHaveProperty('data-pane-head');
+    expect(tag(bar)).not.toHaveProperty('data-line');
+    expect(tag(show(Bar, { inset: 'file', line: true }))).toHaveProperty('data-line');
   });
 
   it('cuts its title and its folder with their ellipses against their words', () => {
     const html = show(Bar, { inset: 'file', title: 'session.rs', subtitle: 'crates/runtime/src' });
     expect(html.match(/data-cut-text/gu)).toHaveLength(2);
+  });
+});
+
+describe('a menu’s line', () => {
+  it('over the master list’s row that adds spans the box it scrolls in, and the panel’s padding where that box takes it in', () => {
+    const html = show(MasterRow, {
+      menu: true,
+      add: true,
+      line: true,
+      label: 'Add project',
+      onclick: nothing,
+    });
+    const line = classes(html.replaceAll('&amp;', '&'));
+    // A negative margin in a box that scrolls without the padding would widen it: it scrolls sideways.
+    expect(line).toEqual(
+      expect.arrayContaining(['h-px', 'bg-line', 'mx-0', '[[data-menu-scroll]_&]:-mx-1.5']),
+    );
+    expect(line).not.toContain('-mx-1.5');
   });
 });
 

@@ -5,14 +5,11 @@ import { area } from './area';
 // The key prefixes this area owns.
 export const home = area(['home.'], {
   'home.title': 'What should we build?',
-  'home.placeholder': 'Describe a task, or ask anything…',
+  // The empty field says what `@` and `/` do: it goes with the first letter.
+  'home.placeholder': 'Describe a task, or ask anything. @ adds a file, / runs a command',
   'home.composer': 'Task',
   'home.send': 'Send',
-  // At the foot of the card, before Send: "@ file  / command", the keys as code.
-  'home.keys.file': 'file',
-  'home.keys.command': 'command',
-  // The header: "New chat in" the project and where in it.
-  'home.in': 'in',
+  // The plate of where in the project the chat starts, first at the card's foot, and its list.
   'home.start': 'Start {project} in',
   'home.start.chip': 'Starts in: {place}',
   'home.start.folder': 'The project folder',

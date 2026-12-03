@@ -1,6 +1,6 @@
 // The keys in the window's own parts: a chat picked in the side
 // bar while another chat shows takes them in its new column, never in the one on its way out; a chat
-// switched while its composer or its title field has them reads nothing of that view as it goes, and
+// switched while its composer or its tab's title field has them reads nothing of that view as it goes, and
 // a title edit saved then is that chat's; and the terminal hidden hands them into the tab on screen
 // when the composer cannot take them.
 
@@ -17,6 +17,7 @@ import { chat, project } from '$lib/testing';
 import Centre from './fixtures/Centre.svelte';
 import { trackKeys } from './focus';
 import SideBar from './SideBar.svelte';
+import TabStrip from './TabStrip.svelte';
 import TerminalPlace from './TerminalPlace.svelte';
 
 const ok = <T>(data: T): Result<T> => ({ status: 'ok', data });
@@ -156,13 +157,15 @@ describe('a chat switched by a key while its composer has the keys', { timeout: 
     }
   });
 
-  it('a double click makes the title the field itself, all of it selected', async () => {
+  it('a double click makes the title in its tab the field itself, all of it selected', async () => {
     const renamed = vi.spyOn(sessions, 'rename').mockResolvedValue(true);
     ui.openChat('a', 'p1');
     show(Centre, {});
+    show(TabStrip, {});
     await settle();
-    const title = own('a').querySelector<HTMLElement>('[data-chat-title]');
-    if (!title) throw new Error('no title');
+    // The chat has no header: its title is its tab's.
+    expect(own('a').querySelector('[data-chat-title]')).toBeNull();
+    const title = $('[data-tab-head] [data-chat-title]');
     const text = title.textContent?.trim() ?? '';
     title.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     await settle();
@@ -192,16 +195,18 @@ describe('a chat switched by a key while its composer has the keys', { timeout: 
     try {
       ui.openChat('a', 'p1');
       show(Centre, {});
+      show(TabStrip, {});
       await settle();
+      // F2 in the chat's column: its tab's title becomes the field.
       own('a').dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true, cancelable: true }));
       await settle();
-      const field = own('a').querySelector<HTMLInputElement>('input[aria-label="Chat title"]');
+      const field = $('[data-tab-head]').querySelector<HTMLInputElement>('input[aria-label="Chat title"]');
       if (!field) throw new Error('no title field');
       expect(document.activeElement).toBe(field);
       field.value = 'Tray menu, ported';
       field.dispatchEvent(new InputEvent('input', { bubbles: true }));
       await settle();
-      // The edit's field is blurred as its view comes down: a blur saves, this chat's title.
+      // The edit's field is blurred as the tab takes the next chat: a blur saves, this chat's title.
       ui.openChat('b', 'p1');
       await looked();
       expect(renamed.mock.calls).toEqual([['a', 'Tray menu, ported']]);

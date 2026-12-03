@@ -10,6 +10,7 @@ import {
   agentsWorking,
   CHAT_MARKS,
   chatMark,
+  limitOnly,
   MARK_NAME,
   markText,
   type ChatMark,
@@ -107,5 +108,17 @@ describe('a turn refused at a limit', () => {
     expect(name({ resetsAt: null, window: 'credits' })).toBe('Stopped: the plan’s included usage is used up');
     // A process that failed since is a failure like any other.
     expect(markText('failed', stopped(fiveHours, { state: 'failed' }), i18n.t, now)).toBe('Failed');
+  });
+
+  it('is a limit and nothing worse only while no failure came since: the tab says it quietly', () => {
+    expect(limitOnly('failed', stopped(fiveHours))).toBe(true);
+    expect(limitOnly('failed', stopped({ resetsAt: null, window: 'credits' }))).toBe(true);
+    // A failure since, a cut turn, another mark or no limit at all is not.
+    expect(limitOnly('failed', stopped(fiveHours, { state: 'failed' }))).toBe(false);
+    expect(limitOnly('failed', chat('c', 'p', exited, 0, { limitStop: fiveHours, interrupted: true }))).toBe(
+      false,
+    );
+    expect(limitOnly('working', stopped(fiveHours, { state: 'working' }))).toBe(false);
+    expect(limitOnly('failed', chat('c', 'p', { status: { state: 'failed' } }))).toBe(false);
   });
 });

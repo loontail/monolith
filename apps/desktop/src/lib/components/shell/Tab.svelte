@@ -1,27 +1,41 @@
 <script lang="ts">
-  // One tab of the strip, a pill like every other, up to 200 px (the document on screen less where the
-  // strip's room is narrower: `--tab-fit`, TabStrip). Each has its type's icon, or a mark in the
-  // icon's place, and its name: the head (the chat on screen, or the project's New chat) the
-  // chat's icon and title, its status as its tile in the side bar has it (`TILE_STATUS`: a spinner,
-  // amber or red) where the icon is; New chat its icon and its name. A document (a file, Git, a
-  // page, a chat's plan, Inbox) has its file type's icon or its kind's. Its tooltip names it, with
-  // what its status says after it on the head. Filled while it shows and under the pointer. Every
-  // tab that can be closed has its close mark at its end, at rest too, in a room of its own that the
-  // name never runs into, so nothing moves under the pointer; one with unsaved edits has a dot in
-  // its place until the pointer is over the tab; not while it stands under the strip's fade or past
-  // its edge (`cut`), where a close mark would be all of the tab that shows. The head, the chat or New
-  // chat, never closes and has none. It is `role="tab"`, so it never drags the window; the strip hears
-  // its clicks and keys. The chat is renamed in its header (F2 on the head while the chat shows, which
-  // the header hears) and on its tile.
-  import { CutText, StateMark, TabClose, Tip } from '$lib/components/ui';
-  import { FileTypeIcon } from '$lib/components/ui/icons';
-  import { markText, MARK_NAME } from '$lib/attention/marks';
+  // One tab of the strip, up to 200 px (the document on screen less where the strip's room is
+  // narrower: `--tab-fit`, TabStrip), standing on the strip's foot. The one on screen is a piece of
+  // the sheet: the sheet's tone, its top corners round, and it grows out of the sheet's top edge
+  // with a concave join at each side of its foot (in Fog the sheet's ring runs round it as one
+  // outline); the first tab flush with the sheet's left edge has no left join (`flush`). The others
+  // have no ground; under the pointer a pill of 30 px. Each has its type's icon, or a mark in the
+  // icon's place, and its name: the head (the chat on screen, or the project's New chat) the chat's
+  // icon and title, its status as its tile in the side bar has it (`TILE_STATUS`: a spinner, amber or
+  // red) where the icon is, but a stop at a limit and nothing worse a quiet clock (the chat's card is
+  // where it is loud); New chat its icon and its name. A document (a file, Git, a page, a chat's
+  // plan, Inbox) has its file type's icon or its kind's. Its tooltip names it, with what its status
+  // says after it on the head. Every tab that can be closed has its close mark at its end, at rest
+  // too, in a room of its own that the name never runs into, so nothing moves under the pointer; one
+  // with unsaved edits has a dot in its place until the pointer is over the tab; not while it stands
+  // under the strip's fade or past its edge (`cut`), where a close mark would be all of the tab that
+  // shows. The head, the chat or New chat, never closes and has none. It is `role="tab"`, so it never
+  // drags the window (nor while it is renamed and no tab); the strip hears its clicks and keys.
+  //
+  // The chat's title is renamed in its head tab: F2 while the chat shows and no field has the keys, a
+  // double click on the tab, or Rename of the chat menu (`tabRename`) make the title the field itself
+  // (ChatTitleField), and the tab widens to 320 px for it; it is no tab while it does (a tab's
+  // children are its name, and a field there would be out of a screen reader's reach), as a tile of
+  // the side bar is no button then. Enter or leaving it saves, Esc keeps the old one; after Enter or
+  // Esc the keys go back where they were.
+  import { tick, untrack } from 'svelte';
+  import { CutText, inlinePlace, StateMark, TabClose, Tip } from '$lib/components/ui';
+  import { Clock, FileTypeIcon } from '$lib/components/ui/icons';
+  import { limitOnly, markText, MARK_NAME } from '$lib/attention/marks';
+  import { tabRename } from '$lib/chat/titleEdit.svelte';
   import { minute } from '$lib/git/minute.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { modalOpen } from '$lib/keys/modal';
   import type { TabRef } from '$lib/layout/strip';
-  import { app, layout } from '$lib/stores';
+  import { app, layout, sessions } from '$lib/stores';
   import { cn } from '$lib/utils';
   import { files } from '$lib/workspace/files';
+  import ChatTitleField from '../chat/ChatTitleField.svelte';
   import { TABS, tabLabel, tabTip, tabTitle } from './registry';
   import { TILE_STATUS } from './side';
 
@@ -34,9 +48,11 @@
     hint?: string;
     /** Its close mark is under the strip's fade or beyond its edge. */
     cut?: boolean;
+    /** It stands flush with the sheet's left edge: no join at its left. */
+    flush?: boolean;
   }
 
-  let { tab, active, stop, hint, cut = false }: Props = $props();
+  let { tab, active, stop, hint, cut = false, flush = false }: Props = $props();
   const t = i18n.t;
 
   let entry = $derived(TABS[tab.kind]);
@@ -48,6 +64,8 @@
   let closable = $derived(layout.closable(tab.id));
   let dirty = $derived(files.isDirty(tab.id));
   let chat = $derived(tab.kind === 'chat' && tab.chatId ? app.chat(tab.chatId) : undefined);
+  /** A limit stopped the chat and nothing worse came since: a quiet clock, not the red dot. */
+  let limited = $derived(chat !== undefined && limitOnly(mark, chat));
   /** What its mark says (a limit's until when, by the clock). */
   let said = $derived(mark ? (chat ? markText(mark, chat, t, minute.now) : t(MARK_NAME[mark])) : '');
   $effect(() => {
@@ -59,7 +77,61 @@
       .filter(Boolean)
       .join(', '),
   );
+
+  // ---- Renaming the chat in its tab ----
+
+  let el = $state<HTMLElement | null>(null);
+  let editing = $derived(chat !== undefined && tabRename.chatId === chat.session.id);
+  /** What had the keys when the edit began: they go back there after Enter or Esc. */
+  let before: HTMLElement | null = null;
+
+  $effect.pre(() => {
+    if (!editing) return;
+    untrack(() => {
+      const now = document.activeElement;
+      before = now instanceof HTMLElement && now !== document.body ? now : null;
+    });
+  });
+
+  // A chat that goes from the tab ends its edit; the blur of the field that goes saves it, the chat's
+  // it was (ChatTitleField).
+  let shownId = $derived(chat?.session.id ?? null);
+  $effect(() => {
+    const id = shownId;
+    return () => {
+      if (id !== null) untrack(() => tabRename.end(id));
+    };
+  });
+
+  function rename(): void {
+    if (!chat || !sessions.available || editing) return;
+    tabRename.ask(chat.session.id);
+  }
+
+  async function renamed(by: 'keys' | 'leaving'): Promise<void> {
+    if (!chat) return;
+    tabRename.end(chat.session.id);
+    if (by !== 'keys') return;
+    await tick();
+    const back = before?.isConnected && !before.closest('[inert]') ? before : el;
+    back?.focus({ preventScroll: true });
+  }
+
+  // F2, while the chat is on screen and no field has the focus.
+  function onwindowkeydown(event: KeyboardEvent): void {
+    if (tab.kind !== 'chat' || !chat || event.key !== 'F2' || event.defaultPrevented || modalOpen()) return;
+    if (event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+    if (layout.chatOnScreen !== chat.session.id) return;
+    const at = event.target instanceof Element ? event.target : null;
+    if (at?.closest('input, textarea, [contenteditable="true"], [data-own-esc]')) return;
+    // Beside a page the keys are the column's that has the focus.
+    if (layout.active.kind !== 'chat' && !at?.closest('[data-center-view="chat"]')) return;
+    event.preventDefault();
+    rename();
+  }
 </script>
+
+<svelte:window onkeydown={onwindowkeydown} />
 
 <!-- Its name, the hint after it giving way first; each cut with its ellipsis against its words. -->
 {#snippet named()}
@@ -67,35 +139,48 @@
   {#if hint}<CutText text={hint} class="shrink-[999] text-faint" />{/if}
 {/snippet}
 
-<Tip text={tabTip(tab) ?? ''} note={head ? said : undefined} names={head}>
+<Tip text={editing ? '' : (tabTip(tab) ?? '')} note={head ? said : undefined} names={head}>
   {#snippet children({ props })}
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex (a tab; renamed, no tab and no tab stop either) -->
     <div
       {...props}
-      role="tab"
-      tabindex={stop ? 0 : -1}
-      aria-selected={active}
-      aria-label={name}
-      aria-keyshortcuts={closable ? 'Delete' : undefined}
+      bind:this={el}
+      role={editing ? undefined : 'tab'}
+      tabindex={editing ? undefined : stop ? 0 : -1}
+      aria-selected={editing ? undefined : active}
+      aria-label={editing ? undefined : name}
+      aria-keyshortcuts={closable && !editing ? 'Delete' : undefined}
       class={cn(
-        'group/tab relative flex h-[30px] min-w-[84px] items-center gap-2 self-center rounded-md pl-2 font-medium whitespace-nowrap focus-inset select-none',
-        active ? 'bg-selected text-fg' : 'text-muted hover:bg-hover hover:text-fg',
-        // The document on screen keeps its width. The head gives way too, a quarter as readily as the
-        // row of documents, so a narrow window still shows a good part of the chat's title.
-        head ? 'shrink-[0.25]' : active ? 'shrink-0' : 'shrink',
-        // Where even it does not fit, it takes the room there is (TabStrip).
-        active && !head ? 'max-w-(--tab-fit)' : 'max-w-[200px]',
-        // The close mark ends 5 px before the tab's edge; without one the name ends 11 px before it.
-        // Its square stands 5 px into the tab's 8: 3 round (TabClose).
-        closable ? 'pr-[5px]' : 'pr-[11px]',
+        'tab group/tab relative flex h-9 items-center gap-2 self-end rounded-t-md pl-4 font-medium whitespace-nowrap focus-inset select-none',
+        active ? 'text-fg' : 'text-muted hover:text-fg',
+        // The head keeps 120 px, room for a good part of the chat's title; the documents' row gives
+        // way first, four times as readily (TabStrip), the head alone once that row is at its least.
+        head ? 'min-w-[120px] shrink' : active ? 'min-w-[80px] shrink-0' : 'min-w-[80px] shrink',
+        // Where even it does not fit, it takes the room there is (TabStrip). The head is the chat's
+        // only title (it has no header), so it has the room a title renamed in it has.
+        editing || head ? 'max-w-[320px]' : active ? 'max-w-(--tab-fit)' : 'max-w-[200px]',
+        // The close mark's square ends 8 px before the tab's edge, its cross 12, where the name ends
+        // without one.
+        closable ? 'pr-2' : 'pr-3',
       )}
+      ondblclick={tab.kind === 'chat' ? rename : undefined}
+      {@attach inlinePlace}
       data-measure={head ? 'tab-head' : 'tab'}
       data-tab-id={tab.id}
       data-tab-kind={tab.kind}
       data-tab-head={head || undefined}
-      data-tab-mark={mark ?? undefined}
+      data-tab-mark={limited ? 'limit' : (mark ?? undefined)}
       data-tab-dirty={dirty || undefined}
+      data-flush={flush || undefined}
+      data-on={active || undefined}
+      data-tauri-drag-region={editing ? 'false' : undefined}
     >
-      {#if mark}
+      {#if limited}
+        <!-- A stop at a limit: quiet here, as its name says until when. -->
+        <span class="grid w-4 shrink-0 place-items-center text-faint" aria-hidden="true" data-mark="limit">
+          <Clock size={16} />
+        </span>
+      {:else if mark}
         <!-- A mark stands in the icon's place and takes its room, so the name stays where it is; a
              chat's as its tile has it. -->
         <StateMark state={tab.kind === 'chat' ? TILE_STATUS[mark] : mark} class="w-4" />
@@ -104,7 +189,21 @@
       {:else}
         <Icon size={16} class="shrink-0" />
       {/if}
-      <span class="flex min-w-0 items-center gap-2" data-tab-name>{@render named()}</span>
+      <span
+        class="flex min-w-0 items-center gap-2"
+        data-tab-name
+        {...tab.kind === 'chat' ? { 'data-chat-title': '' } : {}}
+      >
+        {#if editing && chat}
+          <ChatTitleField
+            chatId={chat.session.id}
+            title={sessions.get(chat.session.id)?.title ?? chat.session.title}
+            onend={renamed}
+          />
+        {:else}
+          {@render named()}
+        {/if}
+      </span>
       {#if closable}
         <!-- 6 px after the name. -->
         <TabClose
@@ -114,6 +213,85 @@
           data-tab-close
         />
       {/if}
+      {#if active}<span class="ring" aria-hidden="true" data-tab-ring></span>{/if}
     </div>
   {/snippet}
 </Tip>
+
+<style>
+  /* What it draws stands over the pill and the joins its own box draws behind it. */
+  .tab > :global(*) {
+    position: relative;
+  }
+  /* Under the pointer, a tab that is not on screen: a pill of 30 px in its 36, 3 px from its top
+     and its foot. */
+  .tab:not([data-on])::before {
+    content: '';
+    position: absolute;
+    inset: 3px 0;
+    border-radius: var(--radius-md);
+  }
+  .tab:not([data-on]):hover::before {
+    background: var(--hover);
+  }
+  /* On screen, a piece of the sheet: its tone, 1 px into the sheet under it (the title bar is drawn
+     over the sheet), so no seam shows; in Fog the sheet's ring round it. A problem's strip, the
+     sheet's top band when one shows, is on the sheet's tone too (ProblemStrip). */
+  .tab[data-on] {
+    height: 37px;
+    margin-bottom: -1px;
+    background: var(--ground);
+  }
+  /* The ring, behind the tab's ground and down to where its joins take over: a ring drawn round the
+     tab's whole box would leave a faint line under its foot wherever the display's scale puts that
+     edge between two pixels (125 %, 150 %), across the very place where the tab and the sheet are
+     one. */
+  .tab > .ring {
+    position: absolute;
+    inset: 0 0 9px;
+    z-index: -1;
+    border-radius: var(--radius-md) var(--radius-md) 0 0;
+    box-shadow:
+      0 -1px 0 var(--sheet-ring),
+      -1px 0 0 var(--sheet-ring),
+      1px 0 0 var(--sheet-ring);
+    pointer-events: none;
+  }
+  /* The concave joins at its foot: the sheet's top edge turns up into the tab's sides. */
+  .tab[data-on]::before,
+  .tab[data-on]::after {
+    content: '';
+    position: absolute;
+    bottom: 0;
+    width: 8px;
+    height: 9px;
+    pointer-events: none;
+  }
+  .tab[data-on]::before {
+    left: -8px;
+    background: radial-gradient(circle at 0 0, transparent 7px, var(--sheet-ring) 7px 8px, var(--ground) 8px);
+  }
+  .tab[data-on]::after {
+    right: -8px;
+    background: radial-gradient(
+      circle at 100% 0,
+      transparent 7px,
+      var(--sheet-ring) 7px 8px,
+      var(--ground) 8px
+    );
+  }
+  .tab[data-flush]::before {
+    display: none;
+  }
+  /* Frame and sheet are one ground under forced colours: the tab on screen is told by its outline. */
+  @media (forced-colors: active) {
+    .tab[data-on] {
+      outline: 1px solid CanvasText;
+      outline-offset: -1px;
+    }
+    .tab[data-on]::before,
+    .tab[data-on]::after {
+      display: none;
+    }
+  }
+</style>

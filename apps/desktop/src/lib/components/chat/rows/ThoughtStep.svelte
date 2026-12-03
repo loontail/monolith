@@ -1,9 +1,12 @@
 <script lang="ts">
   // A thought on the line of opened work: its text set as an answer's is, quieter, with the sign of a
   // thought beside its first line; under it how long it took and the CLI's estimate of its tokens
-  // ("6s · ≈41 tokens"), both growing while it streams, then Copy. Its sign stays while it streams
-  // (the turn's line has the spinner, the text its pulse at its end). Without words (summaries off,
-  // or redacted) it is one quiet row that says so, with the same facts at its right. An agent's
+  // ("6s · ≈41 tokens"), both growing while it streams, then Copy: they show, and take their line,
+  // under the pointer and while the keys are in it; at rest they take no room (the turn's line says
+  // what the turn took). Its sign
+  // stays while it streams (the turn's line has the spinner, the text its pulse at its end). Without
+  // words (summaries off, or redacted) it is one quiet row that says so, with the same facts at its
+  // right, likewise under the pointer. An agent's
   // thought (its page in the Agents panel) comes whole and untimed: it says when it came, from the
   // agent's start, and an estimate of its words instead.
   import { CutText } from '$lib/components/ui';
@@ -68,12 +71,13 @@
           copy={() => item.text}
           copyLabel={t('work.copyThought')}
           compact
+          quiet
         />
       </div>
     </div>
   {:else}
     <div
-      class="flex min-h-[30px] min-w-0 items-center gap-2.5 text-row whitespace-nowrap"
+      class="group/step flex min-h-[30px] min-w-0 items-center gap-2.5 text-row whitespace-nowrap"
       data-thought={streaming ? 'live' : 'done'}
     >
       <span class="grid size-4 shrink-0 place-items-center text-faint" data-step-sign>
@@ -83,7 +87,12 @@
       {#if !streaming}<CutText text={t('work.thoughtHidden')} class="text-faint" />{/if}
       <span class="min-w-1.5 flex-1"></span>
       {#if meta}
-        <span class="shrink-0 text-label text-faint tabular-nums" data-message-meta>{meta}</span>
+        <span
+          class="shrink-0 text-label text-faint tabular-nums tucked group-hover/step:untucked pointer-coarse:untucked"
+          data-message-meta
+        >
+          {meta}
+        </span>
       {/if}
     </div>
   {/if}

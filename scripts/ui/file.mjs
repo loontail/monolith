@@ -5,8 +5,8 @@
 import { mock, pause, ref, same } from './lib.mjs';
 
 /** What the screen `file` measures (the reference's markup). */
-// Its name stands under the icon of the first tab over it, its chips end as far from the right edge.
-const HEADER = { 'the header of a file': { at: '[data-file-tab] [data-measure="header"]', h: 46, pad: '0px 16px' } };
+// Its name stands 16 px in from the sheet's edge, its chips end as far from the right edge.
+const HEADER = { 'the header of a file': { at: '[data-file-tab] [data-measure="header"]', h: 44, pad: '0px 16px' } };
 const FILE = {
   ...HEADER,
   'the chips': { at: '[data-file-tab] [data-measure="chips"] > *', h: 22 },
@@ -201,9 +201,10 @@ export const scenes = {
     await shot('file-status-narrow-panel');
     const edge = await page.locator('[data-measure="panel"]').boundingBox();
     if (!edge) throw new Error('no panel');
-    await page.mouse.move(edge.x + 1, edge.y + 300);
+    // The panel's edge: the frame before its island.
+    await page.mouse.move(edge.x - 4, edge.y + 300);
     await page.mouse.down();
-    await page.mouse.move(edge.x - 100, edge.y + 300, { steps: 6 });
+    await page.mouse.move(edge.x - 4 - 100, edge.y + 300, { steps: 6 });
     await page.mouse.up();
     await pause(page, 300);
     same('the items of a narrow text', await items(page), ['position', 'indent', 'language', 'server', 'wrap', 'spaces']);
@@ -398,9 +399,10 @@ export const scenes = {
     // A wider panel leaves less.
     const edge = await page.locator('[data-measure="panel"]').boundingBox();
     if (!edge) throw new Error('no panel');
-    await page.mouse.move(edge.x + 1, edge.y + 300);
+    // The panel's edge: the frame before its island.
+    await page.mouse.move(edge.x - 4, edge.y + 300);
     await page.mouse.down();
-    await page.mouse.move(edge.x - 240, edge.y + 300, { steps: 6 });
+    await page.mouse.move(edge.x - 4 - 240, edge.y + 300, { steps: 6 });
     await page.mouse.up();
     await pause(page, 300);
     same('the folders beside one chip', await folders(), ['crates', 'runtime', 'src']);

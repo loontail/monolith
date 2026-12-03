@@ -28,6 +28,7 @@
   import CannotShow from './CannotShow.svelte';
   import type { ViewerProps } from './types';
   import ViewerBar from './ViewerBar.svelte';
+  import { keepsLine } from '../file/pane';
   import ViewerFrame from './ViewerFrame.svelte';
   import ViewerNote from './ViewerNote.svelte';
 
@@ -217,7 +218,8 @@
       data-viewer-unavailable={available.reason}
     />
   {:else}
-    <div class="relative min-h-0 flex-1 surface-card">
+    <!-- The pages scroll in their frame, where the app cannot see: the head keeps its line. -->
+    <div class="relative min-h-0 flex-1 surface-card" {@attach available ? keepsLine : null}>
       {#if available}
         <ViewerFrame page="pdf" {owner} onmessage={(m) => frame.message(m)} {onlease} />
       {/if}

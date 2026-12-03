@@ -16,6 +16,7 @@
     tone = 'fg',
     action,
     onclose,
+    ground = false,
     class: className,
     children,
     ...rest
@@ -32,7 +33,8 @@
   role={failed ? 'alert' : 'status'}
   data-overlay="notice"
   class={cn(
-    'flex min-w-0 items-center gap-2.5 rounded-pop border surface-card py-[9px] pr-1.5 pl-3 text-row',
+    'flex min-w-0 items-center gap-2.5 rounded-pop border py-[9px] pr-1.5 pl-3 text-row',
+    ground ? 'surface-ground' : 'surface-card',
     failed ? 'border-line-strong' : 'border-line',
     className,
   )}

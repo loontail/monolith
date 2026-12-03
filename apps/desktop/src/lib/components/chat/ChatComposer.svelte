@@ -1,7 +1,8 @@
 <script lang="ts">
-  // A chat's composer: the field with Attach, Stop and Send, and under it the row of plates (how the
-  // model answers: the model, its effort and Ultracode; the permission mode) and the context figure. While a turn runs Send
-  // queues and Stop stands beside it; Stop also stops the chat's agents when no turn runs. A Stop that
+  // A chat's composer, one card as New chat's is: the text, and inside the card at its foot Attach,
+  // the plates (how the model answers: the model, its effort and Ultracode; the permission mode), the
+  // context figure, Stop and Send. While a turn runs Send queues and Stop stands before it; Stop also
+  // stops the chat's agents when no turn runs. A Stop that
   // nothing ends after 8 s becomes "Stop now", which ends the process. Picks apply live where the CLI
   // takes them, else with the next message (a dot on the plate, and its tooltip, say so). Every send
   // and stop is the user's click or key.

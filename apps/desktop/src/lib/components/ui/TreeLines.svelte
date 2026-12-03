@@ -1,8 +1,9 @@
 <script lang="ts">
   // The lines of one row of a tree: for every level above it that goes on
-  // below, a bar; for its own the corner that leads to its mark and, unless it is the last, the bar.
-  // Row under row they are one unbroken line from the parent's mark to the last child. Their colour
-  // is `--tree-line` where a row sets it.
+  // below, a bar; for its own the corner that leads to its mark, ending 3 px before what the mark
+  // draws (a spinner's ring), and, unless it is the last, the bar. Row under row they are one
+  // unbroken line from the parent's mark to the last child. Their colour is `--tree-line` where a row
+  // sets it.
   import type { TreeLinesProps } from './types';
 
   let { level, bars, last }: TreeLinesProps = $props();
@@ -29,10 +30,11 @@
     background: var(--tree-line, var(--line-strong));
     pointer-events: none;
   }
+  /* To the child's mark (26 px on, a 16 px box whose ring starts 2 px in), less 3. */
   .corner {
     position: absolute;
     top: 0;
-    width: 17px;
+    width: 25px;
     height: 17px;
     border: solid var(--tree-line, var(--line-strong));
     border-width: 0 0 2px 2px;

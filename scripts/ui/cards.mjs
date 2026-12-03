@@ -58,8 +58,25 @@ const kinds = (flag) => ({
   [`card-${flag}-light`]: mock(`ref,chat-${flag},open:decide,theme:light`, (page) => settled(page)),
 });
 
+/**
+ * The permission card as the user picked it (62): Allow once in words alone, its keys in its tooltip;
+ * no project in its corner, where the chat's own project is on screen.
+ */
+const plainAllow = async (page) => {
+  await settled(page);
+  await expectThat(page, 'Allow once', () => {
+    const allow = document.querySelector('[data-dock] [data-card-allow]');
+    if (!allow) return 'no Allow once';
+    const words = allow.textContent?.replace(/\s+/gu, ' ').trim();
+    if (words !== 'Allow once') return `it says "${words}"`;
+    if (!/Ctrl[\s\S]*Enter/u.test(allow.getAttribute('data-tip-keys') ?? '')) return 'its tooltip has no keys';
+    const head = document.querySelector('[data-dock] [data-decision]')?.firstElementChild?.textContent ?? '';
+    return /atlas/u.test(head) ? `its head names the project: "${head.trim()}"` : true;
+  });
+};
+
 export const scenes = {
-  ...ref('dec', { sizes: DECISION, run: (page) => settled(page) }),
+  ...ref('dec', { sizes: DECISION, run: plainAllow }),
   ...kinds('question'),
   ...kinds('plan'),
   ...kinds('elicitation'),

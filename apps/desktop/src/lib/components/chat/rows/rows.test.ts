@@ -61,6 +61,11 @@ const textOf = (html: string): string =>
     .replace(/\s+/gu, ' ')
     .trim();
 const noop = () => {};
+/** The classes of the first element that carries `attr`. */
+const classOf = (html: string, attr: string): string => {
+  const tag = new RegExp(`<[a-z][^>]*\\s${attr}(?:[\\s>=/])[^>]*>?`, 'u').exec(html)?.[0] ?? '';
+  return /\sclass="([^"]*)"/u.exec(tag)?.[1] ?? '';
+};
 const timeline = (...list: SessionEvent[]) => {
   const t = new ChatTimeline((run) => run());
   t.apply(events(...list));
@@ -358,6 +363,60 @@ describe('a step on the line of work', () => {
     expect(textOf(row(t.get('r1'), true))).toContain('84 code 0');
   });
 
+  const REVEAL = ['tucked', 'group-hover/step:untucked', 'keys:group-focus-within/step:untucked'];
+
+  it('a step’s figures and chevron show under the pointer and the keys, taking no room at rest, and name its toggle', () => {
+    const t = timeline(
+      bash('b1', 'cargo test -p runtime', 39_000),
+      ev(
+        'toolCallFinished',
+        { toolUseId: 'b1', result: { text: 'ok', truncated: false, bytes: 2 } },
+        { ts: 81_000 },
+      ),
+    );
+    const html = row(t.get('b1'));
+    for (const cls of REVEAL) expect(classOf(html, 'data-step-facts').split(' ')).toContain(cls);
+    // Tucked out of the line, not taken out: a screen reader still has its words, the keys reach it.
+    expect(classOf(html, 'data-step-facts')).not.toMatch(/\b(hidden|invisible|opacity-0)\b/u);
+    for (const cls of REVEAL) expect(classOf(html, 'data-step-chevron').split(' ')).toContain(cls);
+    expect(html).toMatch(/data-step-chevron[^>]*>(?:\s|<!--[^>]*-->)*<svg[^>]*lucide-chevron-right/u);
+    // The toggle is named by the step's words and its figures.
+    const id = /id="([^"]+)-facts"/u.exec(html)?.[1] ?? '';
+    expect(html).toContain(`aria-labelledby="${id}-words ${id}-facts ${id}-says"`);
+    // A step that went well has nothing to say at rest.
+    expect(html).not.toContain('data-step-says');
+  });
+
+  it('what needs the eye stays at rest: a denial, a wait, a stop; an agent that went well has no check', () => {
+    const denied = timeline(
+      ev('permissionDenied', { toolUseId: 'x', toolName: 'Read', reasonType: 'rule', reason: 'no' }),
+    );
+    const html = row(denied.items.find((i) => i.kind === 'denial'));
+    expect(classOf(html, 'data-step-says')).not.toContain('tucked');
+    expect(textOf(html)).toContain('Denied by a rule');
+    const waits = timeline(
+      bash('t1', 'cargo test', 1_000),
+      ev('interactionOpened', { request: request('t1') }),
+    );
+    expect(classOf(row(waits.get('t1')), 'data-step-says')).not.toContain('tucked');
+    // An agent's Open shows with its figures; done, it has no check.
+    const agent = timeline(
+      ev('toolCallStarted', {
+        toolUseId: 'a1',
+        name: 'Agent',
+        kind: 'task',
+        input: { subagent_type: 'Explore', description: 'Map the crates' },
+      }),
+      ev('subagentStarted', { toolUseId: 'a1', agentType: 'Explore', description: 'Map the crates' }),
+      ev('toolCallFinished', { toolUseId: 'a1', result: { text: 'Done.' } }),
+      ev('subagentStopped', { toolUseId: 'a1', agentType: 'Explore', description: '' }),
+    );
+    const done = row(agent.get('a1'));
+    for (const cls of REVEAL) expect(classOf(done, 'data-step-agent')).toContain(cls);
+    expect(done).not.toContain('lucide-circle-check');
+    expect(done).not.toContain('text-ok');
+  });
+
   it('stands on the line: a part of it above its sign unless it is the first, below unless the last', () => {
     const t = timeline(bash('b1', 'ls', 1_000));
     const step = asStep(t.get('b1'));
@@ -391,9 +450,18 @@ describe('a thought, a text and an answer', () => {
     expect(html).toContain('data-message-actions="hover"');
     expect(html).not.toContain('data-message-copy');
     // Without words it is one row that says so, and still what it took.
-    expect(textOf(render(ThoughtStep, { props: { item: thought('', 410), ...on } }).body)).toBe(
-      'Thought text not shown 9s · ≈410 tokens',
-    );
+    const bare = render(ThoughtStep, { props: { item: thought('', 410), ...on } }).body;
+    expect(textOf(bare)).toBe('Thought text not shown 9s · ≈410 tokens');
+    // What it took and Copy show under the pointer and the keys, and take no room until then: no
+    // empty line under the thought at rest. The turn's line says the sum.
+    const foot = classOf(html, 'data-message-foot').split(' ');
+    for (const cls of ['tucked', 'group-hover/message:untucked', 'keys:group-focus-within/message:untucked'])
+      expect(foot).toContain(cls);
+    // Inside the tucked line nothing hides again.
+    expect(classOf(html, 'data-message-meta')).not.toMatch(/\b(tucked|opacity-0)\b/u);
+    expect(classOf(html, 'data-message-actions')).not.toMatch(/\b(tucked|opacity-0)\b/u);
+    const meta = classOf(bare, 'data-message-meta').split(' ');
+    for (const cls of ['tucked', 'group-hover/step:untucked']) expect(meta).toContain(cls);
   });
 
   it('a thought that streams keeps its own sign: the turn’s line has the spinner', () => {
@@ -514,8 +582,6 @@ describe('a chat switch (CU-11)', () => {
     const view = source['../../shell/views/ChatTab.svelte'] ?? '';
     const own = /\{#key chat\.session\.id\}([\s\S]*?)\{\/key\}/u.exec(view)?.[1] ?? '';
     expect(own).toContain('<ChatView {chat} {visible} />');
-    // Its header too: a title that is being renamed is this chat's.
-    expect(own).toContain('<ChatHeader {chat}');
     // A drag over the box and a pending paste are the prompt box's own state: a remount clears
     // them. A refused file is the chat's own notice (its view), not the box's.
     expect(source['../../composer/PromptBox.svelte']).toMatch(/let dragging = \$state/u);

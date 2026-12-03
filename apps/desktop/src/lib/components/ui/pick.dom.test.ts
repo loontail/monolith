@@ -42,6 +42,18 @@ describe('a pick list with its own field', () => {
     );
   });
 
+  it('draws the line over the row that adds from the panel’s one edge to the other', () => {
+    // The list takes the panel's padding into its box, and the line runs through it: it meets the
+    // panel's border as a menu's line does, and widens nothing that scrolls.
+    const list = $('[role="listbox"]');
+    expect([...list.classList]).toEqual(
+      expect.arrayContaining(['has-data-pick-add:-mx-1.5', 'has-data-pick-add:px-1.5']),
+    );
+    expect([...$('[data-pick-add]').classList]).toEqual(
+      expect.arrayContaining(['before:-inset-x-1.5', 'before:h-px', 'before:bg-line']),
+    );
+  });
+
   it('moves with the arrows over what can be picked, around the ends, and picks with Enter', async () => {
     await press('ArrowDown');
     expect(on()).toBe('resize.rs');

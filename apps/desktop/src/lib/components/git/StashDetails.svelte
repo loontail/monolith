@@ -2,7 +2,7 @@
   // A stash: its message and where it was made, what can be done with it right under them (Pop the
   // main action, Apply, and Drop away at the end, asked first), then its files. The actions stand in
   // one place however many files there are.
-  import { Button, EmptyState, ErrorState, IconButton, PanelBody, Tip } from '$lib/components/ui';
+  import { Button, EmptyState, ErrorState, IconButton, PanelBody, scrollEdge, Tip } from '$lib/components/ui';
   import { ArchiveRestore, Pop, Trash2 } from '$lib/components/ui/icons';
   import { fullTime, longAge } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
@@ -21,7 +21,7 @@
   let off = $derived(repo.detail?.op !== null || repo.busy('index'));
 </script>
 
-<PanelBody data-git-scroll data-git-stash={oid}>
+<PanelBody data-git-scroll data-git-stash={oid} {@attach scrollEdge}>
   {#if !stash}
     <EmptyState scale="row" text={t('git.stash.gone')} />
   {:else}

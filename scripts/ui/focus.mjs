@@ -340,10 +340,14 @@ export const scenes = {
     await field.press('Escape');
   }),
 
-  // A double click makes the title the field itself, in its look, all of it selected.
+  // A double click on the chat's tab makes its title the field itself, in its look, all of it
+  // selected.
   'look-rename': checked('look-rename', CHAT, async (page) => {
     const title = page.locator('[data-header] [data-chat-title]').first();
     await title.waitFor();
+    // The chat on screen: its tab's look, which the field keeps.
+    await page.locator('[data-tab-head]').click();
+    await pause(page, 300);
     /** How the text of `el` is drawn, and where the title's place is. */
     const look = (el) => {
       const s = getComputedStyle(el);
@@ -369,11 +373,10 @@ export const scenes = {
     same('the field’s box', box, ['rgba(0, 0, 0, 0)', '0px', 'none', '0px']);
     const caret = await field.evaluate((el) => [el.selectionStart, el.selectionEnd, el.value.length]);
     same('what is selected', [caret[0], caret[1]], [0, caret[2]]);
-    // A press in the bar beside the title keeps the edit, the caret back at the end.
+    // A press in the tab beside the title keeps the edit, the caret back at the end.
     await field.press('Home');
-    const end = await field.evaluate((el) => el.getBoundingClientRect().right);
-    const bar = await page.locator('[data-header]').first().boundingBox();
-    await page.mouse.click(end + 60, bar.y + bar.height / 2);
+    const tab = await page.locator('[data-tab-head]').boundingBox();
+    await page.mouse.click(tab.x + tab.width - 4, tab.y + tab.height / 2);
     await pause(page, 200);
     const kept = await field.evaluate((el) => [
       document.activeElement === el,

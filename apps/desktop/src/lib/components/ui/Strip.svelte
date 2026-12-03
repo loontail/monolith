@@ -15,6 +15,7 @@
     actions,
     onclose,
     closeLabel,
+    band = false,
     class: className,
     children,
     ...rest
@@ -28,13 +29,14 @@
   {role}
   aria-labelledby={role === 'alertdialog' ? `${id}-text` : undefined}
   class={cn(
-    'relative flex min-h-12 min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line surface-card py-2 pr-3 pl-[18px]',
+    'relative flex min-h-12 min-w-0 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line py-2 pr-3 pl-[18px]',
+    band ? 'surface-ground' : 'surface-card',
     className,
   )}
   {...rest}
 >
   <div class="flex min-w-0 flex-1 basis-[230px] items-center gap-3">
-    <Icon size={18} class={cn('shrink-0', toneText[tone])} />
+    <Icon size={16} class={cn('shrink-0', toneText[tone])} />
     <div id="{id}-text" class="flex min-w-0 flex-1 flex-wrap gap-x-2.5 gap-y-px leading-[1.45] wrap-anywhere">
       {@render children()}
     </div>

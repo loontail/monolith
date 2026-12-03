@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The uncommitted changes of a checkout: what is in progress over them (OpBanner), conflicts,
-  // changes and what is staged as cards, and the commit at the foot. A conflict's row has its ways out
+  // The uncommitted changes of a checkout: what is in progress over them (OpBanner), conflicts, what
+  // is not staged and what is as cards, and the commit at the foot. A conflict's row has its ways out
   // where it is pointed at: the merge tool, either side whole, and Mark resolved once its text has no
   // conflict markers left. The Changes panel and the Git tab's column are the
   // same pane. The cards share the room over the commit block, each down to its head and two rows,
@@ -14,6 +14,7 @@
     ErrorState,
     LoadingState,
     PanelBody,
+    scrollEdge,
     StickyFoot,
   } from '$lib/components/ui';
   import {
@@ -344,7 +345,12 @@
   }
 </script>
 
-<PanelBody bind:ref={body} data-git-scroll data-git-pane={where} data-measure="git-pane">
+<!-- How many files a group has, beside its name; "40+" where not all are listed. -->
+{#snippet count(n: number, cut: boolean)}
+  <span class="tabular-nums" data-git-files-count>{cut ? t('git.files.countMore', { n }) : n}</span>
+{/snippet}
+
+<PanelBody bind:ref={body} data-git-scroll data-git-pane={where} data-measure="git-pane" {@attach scrollEdge}>
   {#if where === 'panel'}<OpStatus {projectId} {repo} look="notice" />{/if}
   <OpBanner {repo} />
   {#if repo.detail === null && repo.error}
@@ -391,8 +397,10 @@
               </FileList>
             {/if}
             {#if groups.changes.length > 0}
+              <!-- Scripts and tests know it by its old name, Changes. -->
               <FileList
-                label={t('git.files.changes')}
+                label={t('git.files.notStaged')}
+                group={t('git.files.changes')}
                 entries={groups.changes}
                 {selected}
                 action={stage}
@@ -404,6 +412,7 @@
                 first={groups.conflicts.length === 0}
                 fill={LEAST}
               >
+                {#snippet beside()}{@render count(groups.changes.length, more !== undefined)}{/snippet}
                 {#snippet head()}
                   <Button
                     variant="ghost"
@@ -430,6 +439,9 @@
                 first={groups.conflicts.length === 0 && groups.changes.length === 0}
                 fill={LEAST}
               >
+                {#snippet beside()}
+                  {@render count(groups.staged.length, more !== undefined && groups.changes.length === 0)}
+                {/snippet}
                 {#snippet head()}
                   <Button
                     variant="ghost"

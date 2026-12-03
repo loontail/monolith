@@ -11,6 +11,7 @@
   import { cn } from '$lib/utils';
   import { workspace } from '$lib/workspace';
   import { asciiOf, hex, inspect, keepPage, offsetWidth, PAGE_BYTES, ROW_BYTES } from '$lib/workspace/hex';
+  import { keepsLine } from '../file/pane';
   import PaneEdge, { paneWidth } from '../shell/PaneEdge.svelte';
   import BarGap from './BarGap.svelte';
   import CannotShow from './CannotShow.svelte';
@@ -255,6 +256,7 @@
         class="flex shrink-0 flex-col surface-side border-l border-line text-label"
         style:width="{paneWidth('hexSide', most)}px"
         data-hex-inspector
+        {@attach keepsLine}
       >
         <p class="flex h-8 shrink-0 items-center px-3 text-muted">
           {selected === null

@@ -1,10 +1,11 @@
 <script lang="ts">
-  // The project the side bar lists, as the switcher to another one: its square, its name, the branch
-  // of its folder's checkout where the folder is one repository, else the folder it stands in (its
-  // whole path in the tooltip; the line stays blank until its repositories are first read, so it
-  // never shows the folder first and the branch a moment later), how many chats of the other
-  // projects need the user, and the sign that it opens a list. A click, Enter or Space opens the list
-  // of projects under it (SwitchList). The right click, Shift+F10 and the menu key open the
+  // The project the side bar lists, as the switcher to another one, in the corner of the window's
+  // frame where the app's own mark was: its square, its name, under it the branch of its folder's
+  // checkout where the folder is one repository, else the folder it stands in (its whole path in the
+  // tooltip; the line stays blank until its repositories are first read, so it never shows the
+  // folder first and the branch a moment later), how many chats of the other projects need the user,
+  // and the sign that it opens a list. A click, Enter or Space opens the list of projects under it
+  // (SwitchList). The right click, Shift+F10 and the menu key open the
   // project's menu. The checkout is the Changes panel's: watched while it shows, read as that panel
   // reads it.
   //
@@ -171,8 +172,11 @@
   }
 </script>
 
-<!-- The square and the lines under the name, as the switcher draws them and while it is renamed. It is
-     as high as the header of a tab (Bar, 46 px), whose row it stands in. -->
+<!-- The square and the two lines beside it, the name over the branch (or the folder), as the switcher
+     draws them and while it is renamed: 40 px in the middle of the frame row's 44, after the side
+     bar's toggle. The count and the sign that it opens a list stand at its end; where the band is
+     short (beside macOS's traffic lights) the sign gives way first, then the name and the branch are
+     cut, each whole in its tooltip. -->
 {#snippet mark()}
   <ProjectMark glyph={look.glyph} letters={look.letters} color={look.color} emoji={look.emoji} size={28} />
 {/snippet}
@@ -184,7 +188,7 @@
   {:else if branch}
     <span class="flex min-w-0 items-center gap-[5px] text-caption text-faint" data-project-branch>
       <Branch size={12} class="shrink-0" />
-      <CutText text={branch} />
+      <CutText text={branch} tip />
     </span>
   {:else if listed}
     <CutText text={folder} at="start" class="text-caption text-faint" data-project-folder />
@@ -199,10 +203,12 @@
     label={others === 1 ? t('shell.side.othersOne') : t('shell.side.others', { count: others })}
     data-switch-others
   />
-  <ChevronsUpDown size={16} class="shrink-0 text-muted" />
+  <span class="sign flex shrink-0 text-muted" data-switch-sign>
+    <ChevronsUpDown size={16} />
+  </span>
 {/snippet}
 
-<div bind:this={box} class={cn('flex shrink-0', className)}>
+<div bind:this={box} class={cn('switch flex min-w-0', className)}>
   <ContextMenu.Root>
     <ContextMenu.Trigger disabled={renaming !== null}>
       {#snippet child({ props: menu })}
@@ -214,7 +220,7 @@
                   <!-- The switcher's own room and lines: nothing moves. The name's line is the
                        field's place. -->
                   <div
-                    class="flex h-[46px] w-full min-w-0 items-center gap-2.5 rounded-md pr-2 pl-2.5"
+                    class="press flex h-10 w-full min-w-0 items-center gap-2.5 rounded-md pr-2 pl-2"
                     data-project-head={project.id}
                     data-project-renaming
                     data-measure="side-switch"
@@ -245,13 +251,13 @@
                   </div>
                 {:else}
                   <!-- The whole path of the folder. -->
-                  <Tip text={project.path} side="right">
+                  <Tip text={project.path} side="bottom">
                     {#snippet children({ props: tipped })}
                       <Pressable
                         {...tipped}
                         {...props}
                         aria-label={name}
-                        class="flex h-[46px] w-full min-w-0 items-center gap-2.5 rounded-md pr-2 pl-2.5 text-left over:bg-hover aria-expanded:bg-selected"
+                        class="press flex h-10 w-full min-w-0 items-center gap-2.5 rounded-md pr-2 pl-2 text-left over:bg-hover aria-expanded:bg-selected"
                         onclick={(event) => onclick(event, props.onclick as Handler<MouseEvent>)}
                         onkeydown={(event) => onkeydown(event, props.onkeydown as Handler<KeyboardEvent>)}
                         {ondblclick}
@@ -297,5 +303,23 @@
   .switch-name {
     letter-spacing: -0.01em;
     line-height: 1.3;
+  }
+  /* Its room decides what gives way (below). */
+  .switch {
+    container-type: inline-size;
+  }
+  /* Short of the room for the square, the name, the count and the sign that it opens a list (beside
+     macOS's traffic lights the switcher has 110 px), that sign gives way first (the count says
+     something, the sign only what a click shows), and the room round and between them narrows, so
+     the name keeps its letters. */
+  @container (width < 150px) {
+    .sign {
+      display: none;
+    }
+    /* The Pressable's class: scoped through the box. */
+    .switch :global(.press) {
+      gap: 6px;
+      padding-inline: 4px;
+    }
   }
 </style>

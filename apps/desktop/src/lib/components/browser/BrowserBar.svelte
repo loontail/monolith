@@ -1,7 +1,8 @@
 <script lang="ts">
-  // The pane's bar: back, forward, reload or stop, the address,
-  // the page beside the chat, whose sign-ins (not for a file), and More. 46 px, one line. Its tooltips
-  // open upwards: the page covers what is below.
+  // The pane's head: back, forward, reload or stop, the address, the page beside the chat, whose
+  // sign-ins (not for a file), and More. 44 px, one line, with its foot line always: the page under
+  // it is foreign content that scrolls where the app cannot see it. Its tooltips open upwards: the
+  // page covers what is below.
   import type { Attachment } from 'svelte/attachments';
   import { besideState } from '$lib/browser/split';
   import type { Page } from '$lib/browser/store.svelte';
@@ -42,7 +43,7 @@
   };
 </script>
 
-<Bar inset="browser" data-browser-bar data-measure="browser-bar" {@attach measure}>
+<Bar inset="browser" line data-browser-bar data-measure="browser-bar" {@attach measure}>
   <IconButton
     label={t('browser.bar.back')}
     keys={['Alt', 'Left']}

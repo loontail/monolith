@@ -31,6 +31,7 @@
     EmptyState,
     ErrorState,
     LoadingState,
+    scrollEdge,
     Tip,
     TreeRow,
     type TreeRowProps,
@@ -1302,6 +1303,7 @@
             {...props}
             bind:this={scroller}
             bind:clientHeight={viewHeight}
+            {@attach scrollEdge}
             class={[
               'relative min-h-0 flex-1 overflow-y-auto pb-2.5 focus-region',
               !settled && 'pointer-events-none opacity-0',

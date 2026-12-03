@@ -1,13 +1,17 @@
 // The window's focus: a page of the browser pane
 // that has the keyboard is the user in this window, though the document lost the focus to it.
 
+import type { Component } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import SideBar from '$lib/components/shell/SideBar.svelte';
+import Controls from '$lib/components/shell/WindowControls.svelte';
 import { $, cleanup, settle, show } from '$lib/components/ui/dom';
 import { useOs } from '$lib/platform';
-import { browser, layout, win } from '$lib/stores';
+import { browser, win } from '$lib/stores';
 import { WindowStore } from './window.svelte';
 
+/** It takes no props and uses no runes: its type is a legacy component's. */
+const WindowControls = Controls as unknown as Component<Record<string, never>, Record<string, unknown>, ''>;
 const blur = () => window.dispatchEvent(new Event('blur'));
 const focus = () => window.dispatchEvent(new Event('focus'));
 
@@ -51,13 +55,11 @@ describe('the focus of the window', () => {
     focus();
   });
 
-  it('keeps the brand as it is while a page has the keyboard', async () => {
+  it('keeps the caption buttons as they are while a page has the keyboard', async () => {
     stop = win.init();
-    // The brand stands over the side bar's column.
-    layout.setSideBar(true);
-    show(SideBar, {});
+    show(WindowControls, {});
     await settle();
-    const dim = () => $('[data-brand]').classList.contains('opacity-50');
+    const dim = () => $('[data-measure="window-control"]').classList.contains('text-muted');
     blur();
     await settle();
     expect(dim()).toBe(true);

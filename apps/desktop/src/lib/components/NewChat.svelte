@@ -1,16 +1,17 @@
 <script lang="ts">
-  // New chat: a chat before its first message. Its header says where it starts and under which
-  // account ("New chat in" the project, named: the side bar's switcher changes it, and the branch or
-  // worktree, picked here; the account at the right, where a chat has its own) and has the panels'
-  // buttons; the page one group in its optical centre over the field of signs (home/GlyphField): the
-  // heading, what is missing before a chat can start and a notice when the last Send did not start
-  // one, then the composer as one card as wide as a chat's: the task, and at its foot Attach, the
-  // model with its effort, permission and Ultracode, the `@` and `/` keys and Send. The project's
-  // Files stands beside it from the start (Changes on its button), so a file opens before anything
-  // is written, in a tab of the project's set; nothing starts a chat but Send, which starts it and
-  // sends its first message, text, files or both, as the result of that one click (hard constraint
-  // 4); the chat's composer then comes down from the card's place (home/arrival.ts). The draft lives
-  // in its store and is there again when the tab comes back.
+  // New chat: a chat before its first message. It has no head of its own, as a chat has none: its
+  // tab says "New chat", the frame's switcher the project, and the frame row's end its account
+  // (chat/header/ChatEnd, where a chat's stands). The page is one group in its optical centre over
+  // the field of signs (home/GlyphField): the heading, what is missing before a chat can start and a
+  // notice when the last Send did not start one, then the composer as one card as wide as a chat's:
+  // the task (its empty field says what `@` and `/` do), and at its foot Attach, where in the project
+  // it starts (the branch or a worktree, where there is a choice), the model with its effort,
+  // permission and Ultracode, and Send. The project's Files stands beside it from the start (Changes
+  // on its button), so a file opens before anything is written, in a tab of the project's set;
+  // nothing starts a chat but Send, which starts it and sends its first message, text, files or both,
+  // as the result of that one click (hard constraint 4); the chat's composer then comes down from the
+  // card's place (home/arrival.ts). The draft lives in its store and is there again when the tab
+  // comes back.
   //
   // The account: the draft's pick in this project, else what the
   // project was used with, else the latest chats'. A pick ends with its project, so another project
@@ -30,16 +31,7 @@
   import { findModel, modelLabel, modelName, modelOffered } from '$lib/chat/models';
   import { startMode, startModeOff } from '$lib/chat/startMode';
   import { git } from '$lib/git';
-  import {
-    Button,
-    CodeText,
-    ConfirmDialog,
-    CutText,
-    IconButton,
-    Notice,
-    ProjectMark,
-    Tip,
-  } from '$lib/components/ui';
+  import { Button, ConfirmDialog, IconButton, Notice } from '$lib/components/ui';
   import { ArrowUp, CircleAlert, Folder, Info } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectId } from '$lib/ipc/client';
@@ -58,12 +50,10 @@
     worktrees,
   } from '$lib/stores';
   import { chatCommands, type ChatCommands } from '$lib/stores/sessions.svelte';
-  import AccountChip from './accounts/AccountChip.svelte';
   import BypassConfirm from './bypass/BypassConfirm.svelte';
   import { programPage } from './accounts/program';
   import RefusalNotice from './chat/dock/RefusalNotice.svelte';
   import { keyOf, Newest } from './chat/dock/newest.svelte';
-  import { keepFirst } from './composer/cut.svelte';
   import ModelMenu from './composer/ModelMenu.svelte';
   import PermissionMenu from './composer/PermissionMenu.svelte';
   import PromptBox from './composer/PromptBox.svelte';
@@ -72,7 +62,6 @@
   import GlyphField from './home/GlyphField.svelte';
   import { holeAround, type Hole } from './home/glyphs';
   import FirstSteps from './shell/FirstSteps.svelte';
-  import HeaderBar from './shell/HeaderBar.svelte';
 
   const t = i18n.t;
   const home = sessions.home;
@@ -89,10 +78,10 @@
   /** Git found no repository in the project's folder: no worktree can be made. */
   let noRepository = $derived(projectId ? git.project(projectId).folder?.state === 'none' : false);
 
-  // The branch of the project's folder, for the header, where the folder is one repository, as the
-  // side bar's switcher says it: a folder of several is no one branch, and the chat starts in the
-  // folder. Its repository is watched while New chat shows (reads only). What the reads change is no
-  // reason to read again.
+  // The branch of the project's folder, for the plate of where it starts, where the folder is one
+  // repository, as the frame's switcher says it: a folder of several is no one branch, and the chat
+  // starts in the folder. Its repository is watched while New chat shows (reads only). What the reads
+  // change is no reason to read again.
   let usable = $derived(project !== null && !project.missing);
   $effect(() => {
     const id = projectId;
@@ -114,8 +103,6 @@
   let places = $derived(
     usable && (head !== null || several > 0 || projectWorktrees.length > 0 || worktree !== null),
   );
-  /** The project's name is longer than its room: it is in the tooltip. */
-  let nameCut = $state(false);
 
   let account = $derived(accounts.resolve(home.pickFor(projectId), projectId, app.sessions));
   let profile = $derived(account?.profile ?? null);
@@ -320,28 +307,6 @@
   }
 </script>
 
-<!-- The project, by its name and square: no menu, the side bar's switcher changes it. Its name gives
-     way down to its first characters, as the plate's does. -->
-{#snippet named(shown: NonNullable<typeof project>)}
-  {@const look = projectMeta.look(shown)}
-  <Tip text={nameCut ? shown.name : ''}>
-    {#snippet children({ props })}
-      <span {...props} class="flex min-w-0 items-center gap-[7px] font-medium text-fg" data-new-chat-project>
-        <ProjectMark
-          glyph={look.glyph}
-          letters={look.letters}
-          color={look.color}
-          emoji={look.emoji}
-          size={16}
-        />
-        <span class="grid max-w-[200px] grid-cols-[minmax(var(--keep),max-content)]" style="--keep: 0px">
-          <CutText text={shown.name} bind:cut={nameCut} {@attach keepFirst(shown.name)} />
-        </span>
-      </span>
-    {/snippet}
-  </Tip>
-{/snippet}
-
 <!-- Where in the project it starts: its folder, a worktree, or a new one. -->
 {#snippet place(shown: NonNullable<typeof project>)}
   <StartMenu
@@ -375,33 +340,8 @@
   aria-labelledby="new-chat-title"
   data-new-chat
 >
-  <!-- "New chat in" the project and where in it, the account at the right, where a chat has its own.
-       The project's panels have nothing to show before there is a project. -->
-  <HeaderBar panels={project !== null}>
-    <!-- Its parts 10 px apart; a slash stands between the project and where in it, as in a path, as
-         far from the plate's sign as from the name (the plate's own 8 px are in that room). -->
-    <span class="flex min-w-0 items-center gap-2.5">
-      <span class="shrink-0 font-semibold">{t('shell.tab.new')}</span>
-      {#if project}
-        <span class="shrink-0 text-faint">{t('home.in')}</span>
-        <!-- The name and the plate give way down to their first characters. -->
-        <span class="flex min-w-0 items-center gap-2.5">
-          {@render named(project)}
-          {#if places}
-            <span class="-mr-2 shrink-0 text-faint" aria-hidden="true" data-new-chat-slash>/</span>
-            {@render place(project)}
-          {/if}
-        </span>
-      {/if}
-    </span>
-    {#snippet end()}
-      {#if account}
-        <AccountChip value={account} onpick={(id) => home.pickAccount(id, projectId)} />
-      {/if}
-    {/snippet}
-  </HeaderBar>
-
-  <!-- The page over the field of signs, which follows the pointer anywhere on it. -->
+  <!-- The page over the field of signs, which follows the pointer anywhere on it. It starts at the
+       sheet's top: the tab, the frame's switcher and the frame row's end say what a head would. -->
   <div bind:this={stage} class="relative isolate flex min-h-0 flex-1 flex-col" data-new-stage>
     <GlyphField {hole} />
     <div
@@ -471,9 +411,10 @@
               onRemoveFile={(id) => home.removeAttachment(id)}
               onProblem={(text) => (problem = { text })}
               onSend={start}
-              card
+              tall
             >
               {#snippet chips()}
+                {#if project && places}{@render place(project)}{/if}
                 <ModelMenu
                   {catalog}
                   model={options.model}
@@ -508,16 +449,6 @@
                     if (project && account) sessions.bypass.askDraft(() => home.pickBypass(project, account));
                   }}
                 />
-              {/snippet}
-              {#snippet aside()}
-                <!-- What `@` and `/` do; a narrow card leaves its plates the room. -->
-                <span
-                  class="mr-2.5 flex shrink-0 items-center gap-[5px] text-caption whitespace-nowrap text-faint @max-[560px]/composer:hidden"
-                  data-new-chat-keys
-                >
-                  <CodeText>@</CodeText><span class="mr-1.5">{t('home.keys.file')}</span>
-                  <CodeText>/</CodeText><span>{t('home.keys.command')}</span>
-                </span>
               {/snippet}
               {#snippet end()}
                 {#if account && !signedIn && sessions.available}

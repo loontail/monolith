@@ -6,7 +6,7 @@
   // focus here; a double click or Ctrl Enter goes to its text. Replace and Dismiss
   // are on the current row, its menu and the keys; nothing is on hover only.
   import { tick, untrack } from 'svelte';
-  import { ContextMenu, ErrorState, LoadingState } from '$lib/components/ui';
+  import { ContextMenu, ErrorState, LoadingState, scrollEdge } from '$lib/components/ui';
   import {
     ArrowUpRight,
     Copy,
@@ -438,6 +438,7 @@
             {...props}
             bind:this={scroller}
             bind:clientHeight={viewHeight}
+            {@attach scrollEdge}
             class="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-2.5 focus-region"
             role="tree"
             tabindex={s.current && stops.some((r) => r.key === s.current) ? -1 : 0}

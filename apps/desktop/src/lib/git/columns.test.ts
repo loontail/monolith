@@ -56,4 +56,13 @@ describe('the Git tab’s columns', () => {
     // What a double click puts back.
     expect([c.refsAuto, c.columnAuto]).toEqual([228, 364]);
   });
+
+  it('the frame between the graph and the column as an island of its own leaves the graph its room', () => {
+    const c = gitColumns(1168, AS_IT_COMES, 8);
+    expect([c.refs, c.column]).toEqual([228, 364]);
+    expect(c.columnMax).toBe(1168 - GRAPH_MIN - 228 - 8);
+    expect(c.refsMax).toBe(1168 - GRAPH_MIN - 364 - 8);
+    // Short of room, the column gives the gap back first.
+    expect(gitColumns(700, { refs: null, column: 600 }, 8).column).toBe(700 - GRAPH_MIN - 8);
+  });
 });

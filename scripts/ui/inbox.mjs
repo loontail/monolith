@@ -44,7 +44,8 @@ const SIZES = {
   'the line to its agents': {
     at: `${PAGE} [data-inbox-agent="ref_trace"] .corner`,
     of: `${PAGE} [data-inbox-agent="ref_trace"]`,
-    w: 17,
+    // To 3 px before its mark's ring.
+    w: 25,
     x: 20,
   },
   'Stop all': { at: `${PAGE} [data-inbox-stop-all]`, h: 26, radius: 8 },

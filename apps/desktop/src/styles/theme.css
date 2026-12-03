@@ -10,6 +10,7 @@
   --font-mono: var(--code-font);
 
   --color-*: initial;
+  --color-frame: var(--frame);
   --color-ground: var(--ground);
   --color-side: var(--side);
   --color-card: var(--card);
@@ -31,6 +32,7 @@
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
   --color-on-primary: var(--on-primary);
+  --color-accent-text: var(--accent-text);
   --color-attention: var(--attention-text);
   --color-attention-fill: var(--attention-fill);
   --color-attention-soft: var(--attention-soft);
@@ -143,6 +145,25 @@
 @custom-variant keys (:root[data-keys] &);
 
 /* A container that paints a surface: `--selected` depends on the ground it stands on. */
+/* The window's frame (the title row, the side bar): a row chosen on it is a piece of the sheet. */
+@utility surface-frame {
+  --surface: var(--frame);
+  background-color: var(--surface);
+  --selected: var(--selected-frame);
+}
+/* The one rounded sheet all work stands on, set into the frame: parted from it by tone, in Fog by a
+   hairline ring and a soft shadow too. Under forced colours frame and sheet are both the system's
+   ground, so the sheet draws its outline. */
+@utility surface-sheet {
+  --surface: var(--ground);
+  background-color: var(--surface);
+  --selected: var(--selected-ground);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--depth-sheet);
+  @media (forced-colors: active) {
+    outline: 1px solid CanvasText;
+  }
+}
 @utility surface-ground {
   --surface: var(--ground);
   background-color: var(--surface);
@@ -356,6 +377,26 @@
   }
 }
 
+/* What a row shows only under the pointer or the keys (its figures, a letter, an action): at rest
+   `tucked` takes no room in the line and is not seen, while a screen reader still reads it and the
+   keys still reach it; `untucked` (behind a hover or focus variant) puts it back in the line, where
+   it takes its room. Unlike `sr-only` it leaves the element's own sizes, padding and margins to
+   come back as they were. */
+@utility tucked {
+  position: absolute;
+  max-width: 1px;
+  max-height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@utility untucked {
+  position: relative;
+  max-width: none;
+  max-height: none;
+  overflow: visible;
+  clip-path: none;
+}
+
 /* A path, command or hash inside text. */
 @utility mono {
   font-family: var(--font-mono);
@@ -403,8 +444,9 @@
     margin: 0;
   }
 
+  /* What shows at the window's edges, around the sheet, is the frame. */
   body {
-    background: var(--ground);
+    background: var(--frame);
     color: var(--fg);
     font: 400 var(--fs-base) / 1.5 var(--font-sans);
     -webkit-font-smoothing: antialiased;
@@ -513,6 +555,20 @@
     scroll-margin: 4px;
   }
 
+  /* A pane's head (`Bar`) has no line at rest. What passes under it ends on a 1 px line at its foot,
+     from split to split: while its pane is scrolled (`scrollEdge`) or split into columns under it
+     (`data-split`), and always for a bar over a view that is always split (`line`). The line stands
+     over the pane's content; under forced colours, where shadows go, it is a border. */
+  [data-pane-head][data-line],
+  [data-pane]:is([data-scrolled], [data-split]) [data-pane-head] {
+    position: relative;
+    z-index: 1;
+    box-shadow: 0 1px 0 var(--line);
+    @media (forced-colors: active) {
+      border-bottom: 1px solid var(--line);
+    }
+  }
+
   ::selection {
     background: var(--selection);
     color: var(--fg);
@@ -535,11 +591,12 @@
 
   /*
    * One line for every icon at every size: the stroke is measured on the screen, not in the icon's
-   * 24-unit box, so a 14 px chevron and a 24 px mark draw the same 1.25 px line.
+   * 24-unit box, so a 14 px chevron and a 24 px mark draw the same 1.5 px line. Account, profile and
+   * project signs are marks with steps of their own (`glyphWeight`, components/ui/glyphs.ts).
    */
   .lucide-icon,
   .ui-icon {
-    stroke-width: 1.25px;
+    stroke-width: 1.5px;
   }
   .lucide-icon *,
   .ui-icon * {
@@ -584,6 +641,7 @@ html[data-pane-live] [data-overlay='popover'] {
    theme (`data-picture`, Appearance) keeps the theme's own colours: it is what the choice is about. */
 @media (forced-colors: active) {
   [data-theme]:not([data-picture] [data-theme]) {
+    --frame: Canvas;
     --ground: Canvas;
     --side: Canvas;
     --card: Canvas;
@@ -603,6 +661,7 @@ html[data-pane-live] [data-overlay='popover'] {
     --primary: CanvasText;
     --primary-hover: Highlight;
     --on-primary: Canvas;
+    --accent-text: LinkText;
   }
   :root[data-keys] :focus-visible:not([data-row-ring][aria-activedescendant]) {
     outline: 2px solid CanvasText !important;

@@ -7,12 +7,14 @@
   import { tick } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import {
+    Bar,
     ContextMenu,
     CutText,
     ErrorState,
     type IconComponent,
     LoadingState,
     Pressable,
+    scrollEdge,
     SearchField,
   } from '$lib/components/ui';
   import { Branch, Cloud, FolderGit2, GitPullRequest, Search, Stash, Tag } from '$lib/components/ui/icons';
@@ -267,12 +269,14 @@
   }
 </script>
 
+<!-- A pane of its own: its filter is its head, over the tiles that scroll under it. -->
 <div
-  class="flex w-(--git-refs,228px) shrink-0 flex-col overflow-y-auto border-r border-line p-2.5 @max-[860px]/content:hidden"
+  class="flex w-(--git-refs,228px) shrink-0 flex-col border-r border-line @max-[860px]/content:hidden"
   data-measure="git-refs"
   data-git-refs
+  data-pane
 >
-  <div class="flex shrink-0 gap-2">
+  <Bar inset="browser" gap={8} data-measure="git-refs-head">
     <SearchField
       bind:ref={field}
       bind:value={filter}
@@ -281,104 +285,110 @@
       onkeydown={onfilterkey}
     />
     <RefsCreate {projectId} {repo} />
-  </div>
-  {#if repo.refs === null && !repo.refsError}
-    <LoadingState />
-  {:else if repo.refs === null}
-    <div class="pt-3">
-      <ErrorState
-        scale="row"
-        text={repo.refsError?.message}
-        actions={[{ label: t('git.tryAgain'), onclick: () => void repo.refresh() }]}
-      />
-    </div>
-  {:else}
-    <ContextMenu.Root>
-      <ContextMenu.Trigger>
-        {#snippet child({ props })}
-          <div
-            {...props}
-            bind:this={list}
-            role="listbox"
-            tabindex="0"
-            aria-label={t('git.ref.list')}
-            aria-activedescendant={idOf(rows[at])}
-            data-row-ring
-            class="refs shrink-0 rounded-sm focus-inset"
-            {onkeydown}
-            {oncontextmenucapture}
-          >
-            {#each drawn as { group, count, rows: shown, all } (group.id)}
-              {@const Icon = ICONS[group.id]}
-              <div role="group" aria-labelledby="{uid}-{group.id}" data-ref-group={group.id}>
-                <div
-                  id="{uid}-{group.id}"
-                  class="flex items-center gap-2 px-1 pt-3 pb-1.5 text-row font-semibold"
-                >
-                  <Icon size={14} class="shrink-0" />
-                  <CutText text={t(labels[group.id])} />
+  </Bar>
+  <div
+    class="flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pb-2.5"
+    data-git-refs-scroll
+    {@attach scrollEdge}
+  >
+    {#if repo.refs === null && !repo.refsError}
+      <LoadingState />
+    {:else if repo.refs === null}
+      <div class="pt-3">
+        <ErrorState
+          scale="row"
+          text={repo.refsError?.message}
+          actions={[{ label: t('git.tryAgain'), onclick: () => void repo.refresh() }]}
+        />
+      </div>
+    {:else}
+      <ContextMenu.Root>
+        <ContextMenu.Trigger>
+          {#snippet child({ props })}
+            <div
+              {...props}
+              bind:this={list}
+              role="listbox"
+              tabindex="0"
+              aria-label={t('git.ref.list')}
+              aria-activedescendant={idOf(rows[at])}
+              data-row-ring
+              class="refs shrink-0 rounded-sm focus-inset"
+              {onkeydown}
+              {oncontextmenucapture}
+            >
+              {#each drawn as { group, count, rows: shown, all } (group.id)}
+                {@const Icon = ICONS[group.id]}
+                <div role="group" aria-labelledby="{uid}-{group.id}" data-ref-group={group.id}>
+                  <div
+                    id="{uid}-{group.id}"
+                    class="flex items-center gap-2 px-1 pt-3 pb-1.5 text-row font-semibold"
+                  >
+                    <Icon size={14} class="shrink-0" />
+                    <CutText text={t(labels[group.id])} />
+                  </div>
+                  <div
+                    class="grid max-h-[252px] grid-cols-[minmax(0,1fr)] gap-px overflow-y-auto rounded-md border border-line surface-card p-1"
+                    data-ref-tile={group.id}
+                  >
+                    {#each shown as row (row.key)}
+                      <RefRow
+                        id={idOf(row)}
+                        {row}
+                        chats={chatsOf(row)}
+                        elsewhere={elsewhereOf(row)}
+                        focused={focusedOf(row)}
+                        selected={repo.ref === row.key}
+                        cursor={rows[at]?.key === row.key}
+                        merges={repo.prs?.label === 'mergeRequests'}
+                        onclick={() => press(row)}
+                        ondblclick={() => {
+                          if (!acts(row)) act(row);
+                        }}
+                      />
+                    {/each}
+                    {#if !all}
+                      <div class="h-px" aria-hidden="true" {@attach nearEnd(group.id, count)}></div>
+                    {:else if group.id === 'tags' && repo.refs?.tagsMore}
+                      <div class="px-2.5 py-1 text-label text-faint">{t('git.ref.onlyTags')}</div>
+                    {/if}
+                  </div>
                 </div>
-                <div
-                  class="grid max-h-[252px] grid-cols-[minmax(0,1fr)] gap-px overflow-y-auto rounded-md border border-line surface-card p-1"
-                  data-ref-tile={group.id}
-                >
-                  {#each shown as row (row.key)}
-                    <RefRow
-                      id={idOf(row)}
-                      {row}
-                      chats={chatsOf(row)}
-                      elsewhere={elsewhereOf(row)}
-                      focused={focusedOf(row)}
-                      selected={repo.ref === row.key}
-                      cursor={rows[at]?.key === row.key}
-                      merges={repo.prs?.label === 'mergeRequests'}
-                      onclick={() => press(row)}
-                      ondblclick={() => {
-                        if (!acts(row)) act(row);
-                      }}
-                    />
-                  {/each}
-                  {#if !all}
-                    <div class="h-px" aria-hidden="true" {@attach nearEnd(group.id, count)}></div>
-                  {:else if group.id === 'tags' && repo.refs?.tagsMore}
-                    <div class="px-2.5 py-1 text-label text-faint">{t('git.ref.onlyTags')}</div>
-                  {/if}
-                </div>
-              </div>
-            {/each}
+              {/each}
+            </div>
+          {/snippet}
+        </ContextMenu.Trigger>
+        <ContextMenu.Content label={menu === null || menu === 'remotes' ? undefined : menu.label}>
+          {#if menu === 'remotes'}
+            <RemoteMenu {repo} />
+          {:else if menu}
+            <RefMenu {projectId} {repo} row={menu} />
+          {/if}
+        </ContextMenu.Content>
+      </ContextMenu.Root>
+      <!-- Under the list box, which holds options only. -->
+      {#if groups.length === 0}
+        <p class="px-1 pt-3 text-row text-faint" role="status">{t('git.ref.nothing')}</p>
+        {#if filter.trim() !== ''}
+          <div class="mt-2 rounded-md border border-line surface-card p-1">
+            <Pressable
+              class="flex w-full items-center gap-2 rounded-2xs px-2 py-1 text-left text-row over:bg-hover"
+              onclick={searchCommits}
+              data-find-search-commits
+            >
+              <Search size={14} class="shrink-0 text-muted" />
+              <span class="grid min-w-0 flex-1">
+                <CutText text={t('git.find.searchCommits')} />
+                <CutText
+                  text={t('git.find.searchCommitsFor', { text: visibleText(filter.trim()) })}
+                  tip
+                  class="text-label text-faint"
+                />
+              </span>
+            </Pressable>
           </div>
-        {/snippet}
-      </ContextMenu.Trigger>
-      <ContextMenu.Content label={menu === null || menu === 'remotes' ? undefined : menu.label}>
-        {#if menu === 'remotes'}
-          <RemoteMenu {repo} />
-        {:else if menu}
-          <RefMenu {projectId} {repo} row={menu} />
         {/if}
-      </ContextMenu.Content>
-    </ContextMenu.Root>
-    <!-- Under the list box, which holds options only. -->
-    {#if groups.length === 0}
-      <p class="px-1 pt-3 text-row text-faint" role="status">{t('git.ref.nothing')}</p>
-      {#if filter.trim() !== ''}
-        <div class="mt-2 rounded-md border border-line surface-card p-1">
-          <Pressable
-            class="flex w-full items-center gap-2 rounded-2xs px-2 py-1 text-left text-row over:bg-hover"
-            onclick={searchCommits}
-            data-find-search-commits
-          >
-            <Search size={14} class="shrink-0 text-muted" />
-            <span class="grid min-w-0 flex-1">
-              <CutText text={t('git.find.searchCommits')} />
-              <CutText
-                text={t('git.find.searchCommitsFor', { text: visibleText(filter.trim()) })}
-                tip
-                class="text-label text-faint"
-              />
-            </span>
-          </Pressable>
-        </div>
       {/if}
     {/if}
-  {/if}
+  </div>
 </div>

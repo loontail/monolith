@@ -19,15 +19,43 @@ import type { MarkState, Tone } from '$lib/components/ui';
 import type { PanelContext, PanelMark } from '$lib/components/shell/registry';
 import { baseName, clock, hookTime, logClock, seconds, share, type Translate } from './format';
 
-/** One row of a group: what `ItemRow` draws. */
+/** A row's sign: a problem's, or none. */
+export type RowMark = Extract<MarkState, 'failed' | 'needsYou' | 'none'>;
+
+/**
+ * One row of a group: what `ItemRow` draws. Only a problem is marked; a state that differs from
+ * the usual one has its word; the usual one has neither, and its name is said to a screen reader.
+ */
 export interface Row {
   /** `server:<name>`, `skill:<name>`, `hook:<id>`, `plugin:<id>`, `file:<path>`, `agent:<name>`. */
   key: string;
   name: string;
   source: string | null;
-  mark: MarkState;
+  /**
+   * A problem, which also marks its group's head while the group is folded: `failed` has its red
+   * dot at the row's end, `needsYou` its word in amber. Every other state is `none`.
+   */
+  mark: RowMark;
+  /** The word of a state that differs from the usual one. */
   status: { text: string; tone: Tone } | null;
+  /** The name of a state no word or sign shows: unseen, in the row's accessible name. */
+  unseen: string | null;
 }
+
+/** A state shown by its word alone. */
+const word = (text: string): Pick<Row, 'mark' | 'status' | 'unseen'> => ({
+  mark: 'none',
+  status: { text, tone: 'muted' },
+  unseen: null,
+});
+/** The usual state: nothing shows, its name is said. */
+const usual = (name: string): Pick<Row, 'mark' | 'status' | 'unseen'> => ({
+  mark: 'none',
+  status: null,
+  unseen: name,
+});
+/** A failure: its red dot, which names it. */
+const FAILED: Pick<Row, 'mark' | 'status' | 'unseen'> = { mark: 'failed', status: null, unseen: null };
 
 /** A key/value line of a detail (`KeyValues`). */
 export interface KeyValue {
@@ -146,21 +174,30 @@ export interface ServerInput {
 const OFF: ReadonlySet<ServerState> = new Set(['offHere', 'offNext', 'onNext', 'offSettings', 'offProject']);
 export const serverIsOff = (state: ServerState): boolean => OFF.has(state);
 
-function serverLook(state: ServerState, status: string, t: Translate): Pick<Row, 'mark' | 'status'> {
+function serverLook(
+  state: ServerState,
+  status: string,
+  t: Translate,
+): Pick<Row, 'mark' | 'status' | 'unseen'> {
   switch (state) {
     case 'connected':
-      return { mark: 'done', status: null };
+      return usual(t('ctx.server.connected'));
+    // Its words in amber, no dot: they say what to do.
     case 'needsAuth':
-      return { mark: 'needsYou', status: { text: t('ctx.word.signInAgain'), tone: 'attention' } };
+      return {
+        mark: 'needsYou',
+        status: { text: t('ctx.word.signInAgain'), tone: 'attention' },
+        unseen: null,
+      };
     case 'pending':
-      return { mark: 'working', status: { text: t('ctx.word.starting'), tone: 'muted' } };
+      return word(t('ctx.word.starting'));
     // Its red mark says it failed; its detail says why.
     case 'failed':
-      return { mark: 'failed', status: null };
+      return FAILED;
     case 'other':
-      return { mark: 'none', status: { text: status, tone: 'muted' } };
+      return word(status);
     default:
-      return { mark: 'off', status: { text: t('ctx.word.off'), tone: 'muted' } };
+      return word(t('ctx.word.off'));
   }
 }
 
@@ -432,7 +469,7 @@ export function skillItems(input: SkillInput, t: Translate): SkillItem[] {
     else source = entry?.source ?? '';
     const plugin = entry?.pluginName ?? (prefix && prefix !== SYNCED ? prefix : null);
     const off = settingsScope.get(skill);
-    const word =
+    const from =
       !entry && !prefix && off
         ? scopeWord(off, t)
         : source === 'synced'
@@ -449,16 +486,17 @@ export function skillItems(input: SkillInput, t: Translate): SkillItem[] {
         : input.used.has(skill) || input.used.has(short)
           ? 'loaded'
           : 'available';
-    const mark: MarkState = state === 'loaded' ? 'done' : state === 'available' ? 'available' : 'off';
-    const text =
-      state === 'loaded' ? 'ctx.word.loaded' : state === 'available' ? 'ctx.word.available' : 'ctx.word.off';
+    // Available is the usual state: loaded and off have their words.
+    const look =
+      state === 'available'
+        ? usual(t('ctx.word.available'))
+        : word(t(state === 'loaded' ? 'ctx.word.loaded' : 'ctx.word.off'));
     out.push({
       key: `skill:${skill}`,
       skill,
       name: short,
-      source: word,
-      mark,
-      status: { text: t(text), tone: 'muted' },
+      source: from,
+      ...look,
       state,
       path: entry?.path ?? null,
       tokens: entry ? entry.tokens : null,
@@ -544,6 +582,7 @@ export function instructionItems(report: ContextReport | null, t: Translate): Fi
       source,
       mark: 'none',
       status: null,
+      unseen: null,
       title: t('ctx.file.title', { path: f.path, tokens: share(f.tokens) }),
     };
   });
@@ -642,15 +681,26 @@ export function attribute(
   return out;
 }
 
-const hookMark = (state: HookState): MarkState =>
-  ({
-    success: 'done',
-    failed: 'failed',
-    blocked: 'needsYou',
-    cancelled: 'stopped',
-    never: 'available',
-    off: 'off',
-  })[state] as MarkState;
+/**
+ * A hook's row: worked and not run yet are usual; blocked, cancelled and off have their words (a
+ * block is the hook doing its work, not a fault); a failed one its red dot.
+ */
+function hookLook(state: HookState, t: Translate): Pick<Row, 'mark' | 'status' | 'unseen'> {
+  switch (state) {
+    case 'success':
+      return usual(t('ctx.hook.worked'));
+    case 'never':
+      return usual(t('ctx.hook.never'));
+    case 'failed':
+      return FAILED;
+    case 'blocked':
+      return word(t('ctx.word.blocked'));
+    case 'cancelled':
+      return word(t('ctx.word.cancelled'));
+    case 'off':
+      return word(t('ctx.word.off'));
+  }
+}
 
 /** A hook's name: its script or program, else what it is. */
 export function hookLabel(hook: Pick<ContextHook, 'label' | 'kind' | 'event'>, t: Translate): string {
@@ -682,8 +732,7 @@ export function hookItems(input: HookInput, t: Translate): { items: HookItem[]; 
     const was = last.get(key);
     if (!was || was.startedAt <= run.startedAt) last.set(key, run);
   }
-  // A failed one's red mark says so.
-  const look = (state: HookState): Pick<Row, 'mark' | 'status'> => ({ mark: hookMark(state), status: null });
+  const look = (state: HookState) => hookLook(state, t);
   const items: HookItem[] = hooks.map((hook) => {
     const run = last.get(`hook:${hook.id}`) ?? null;
     const state: HookState = off ? 'off' : (run?.outcome ?? 'never');
@@ -824,7 +873,7 @@ export function agentItems(
         : prefix
           ? t('ctx.source.plugin', { name: prefix })
           : null;
-      return { key: `agent:${agent}`, agent, name: short, source, mark: 'none', status: null };
+      return { key: `agent:${agent}`, agent, name: short, source, mark: 'none', status: null, unseen: null };
     });
 }
 
@@ -902,9 +951,13 @@ export function pluginItems(input: PluginInput, t: Translate): PluginItem[] {
       state,
       from: marketplace ?? own?.from ?? null,
       why: error === null ? null : (errors.get(error) ?? null),
-      mark: state === 'failed' ? 'failed' : state === 'loaded' ? 'done' : 'off',
-      // A failed one's red mark says so.
-      status: state === 'failed' || state === 'loaded' ? null : { text: t('ctx.word.off'), tone: 'muted' },
+      // Loaded is usual; a failed one's red mark says so; one off, now or from the next message,
+      // has its word.
+      ...(state === 'loaded'
+        ? usual(t('ctx.plugin.loaded'))
+        : state === 'failed'
+          ? FAILED
+          : word(t('ctx.word.off'))),
     });
   };
   for (const p of input.init?.plugins ?? []) {
@@ -944,8 +997,12 @@ export function pluginDetail(item: PluginItem, t: Translate): KeyValue[] {
 
 // ---- Marks ----
 
-/** A group's mark: amber wins over red. */
-export function groupMark(rows: readonly Pick<Row, 'mark'>[]): MarkState | undefined {
+/**
+ * A group's mark, while it is folded and holds a problem (an open one shows its rows): amber wins
+ * over red.
+ */
+export function groupMark(rows: readonly Pick<Row, 'mark'>[], open: boolean): MarkState | undefined {
+  if (open) return undefined;
   if (rows.some((r) => r.mark === 'needsYou')) return 'needsYou';
   return rows.some((r) => r.mark === 'failed') ? 'failed' : undefined;
 }

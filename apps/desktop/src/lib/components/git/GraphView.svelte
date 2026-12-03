@@ -14,9 +14,11 @@
 <script lang="ts">
   // The history of a checkout: the uncommitted changes when there are some, then every commit the
   // names reach, with its lanes, and each stash at the commit it was made on. Rows are drawn as they
-  // are seen; older commits are read on the way down, and new ones leave the view where it is. The
-  // head's lines resize the columns; lanes wider than their column scroll in it, the table does not,
-  // and a row's node cut out of it stands pinned at its edge.
+  // are seen; older commits are read on the way down, and new ones leave the view where it is. It has
+  // no head row: the edges between its columns run its whole height and show under the pointer
+  // (`ColumnEdges`), and resize them; lanes wider than their column scroll in it, the table does not,
+  // and a row's node cut out of it stands pinned at its edge. Scrolled, its pane's head closes it
+  // with a line (`scrollEdge`).
   // Find leaves every row where it is: the rows it keeps (its conditions, the branches in Solo or
   // not hidden, its strip says which) look as ever, the found words of a message marked, and the
   // rest lose their colour (`tonesOf`: their lines grey, a line between kept commits whole). A branch
@@ -29,12 +31,12 @@
   import { tick, untrack } from 'svelte';
   import {
     Button,
-    ColumnHeads,
+    ColumnEdges,
     ColumnWidths,
     ContextMenu,
     ErrorState,
     LoadingState,
-    Spinner,
+    scrollEdge,
   } from '$lib/components/ui';
   import type { StashRef, Tip } from '$lib/git/api';
   import { marksOf } from '$lib/git/find';
@@ -258,7 +260,7 @@
   /** The rows wholly in view, above the card. */
   function inView(): { first: number; last: number } {
     const top = box?.scrollTop ?? 0;
-    const room = Math.max(ROW, (box?.clientHeight ?? 0) - foot);
+    const room = Math.max(ROW, (box?.clientHeight ?? 0) - under);
     return { first: Math.ceil(top / ROW), last: Math.floor((top + room) / ROW) - 1 };
   }
   /** The first commit Find keeps that is in view; null: none is. */
@@ -401,12 +403,20 @@
 
   /** Between the last row and the card, px. */
   const CLEAR = 8;
+  /** The lanes' scroll bar's height, px. */
+  const LANES_BAR = 10;
   /**
    * While the card of what runs or ran stands over the rows' corner (OpStatus, beside the graph in
    * the tab), the rows end this much lower, so that the last of them can be scrolled above it; the
    * keys bring a row to above it too.
    */
   let foot = $state(0);
+  /**
+   * What stands over the rows' foot: the card, and the lanes' scroll bar where they are wider than
+   * their column (GraphScroll lies over the rows' last 10 px, so the rows reach the sheet's edge):
+   * the last row scrolls above both.
+   */
+  let under = $derived(foot + (lanes > columns.width('graph') ? LANES_BAR : 0));
   $effect(() => {
     // Its words and bar change as it runs; its size is watched for that.
     void repo.card?.kind;
@@ -442,7 +452,7 @@
     if (!box) return;
     seeLane(row);
     const top = row * ROW;
-    const room = Math.max(ROW, box.clientHeight - foot);
+    const room = Math.max(ROW, box.clientHeight - under);
     const edge = Math.min(clear, Math.max(0, (room - ROW) / 2));
     if (top >= box.scrollTop + edge && top + ROW <= box.scrollTop + room - edge) return;
     if (clear > 0) middle = true;
@@ -595,8 +605,11 @@
     box?.focus({ preventScroll: true });
   }
 
+  /** Enter: the commit column's first control under its head (its sync tools are the head's). */
   function focusColumn() {
-    const column = box?.closest('[data-git-tab]')?.querySelector<HTMLElement>('[data-git-column]');
+    const column = box
+      ?.closest('[data-git-tab]')
+      ?.querySelector<HTMLElement>('[data-git-column] [data-git-scroll]');
     column?.querySelector<HTMLElement>('button:not(:disabled), textarea, [tabindex="0"]')?.focus();
   }
 
@@ -645,118 +658,125 @@
   data-git-graph
   data-git-commits={graph.commits.length}
 >
-  <ColumnHeads
-    {columns}
-    heads={[
-      { id: 'refs', label: t('git.graph.refs'), class: 'justify-end pr-2 pl-1.5' },
-      { id: 'graph', label: t('git.graph.graph'), class: 'gap-2 pl-2' },
-      { id: 'message', label: t('git.graph.message'), class: 'px-2' },
-      { id: 'when', label: t('git.graph.when'), class: 'px-2' },
-    ]}
-    data-measure="git-graph-head"
+  <!-- The edges stand over the list's box, not in it: they do not scroll with the rows. -->
+  <div
+    class={['relative flex min-h-0 flex-col', graph.commits.length > 0 ? 'flex-1' : 'shrink-0']}
+    data-git-rows-box
   >
-    {#snippet cell(id)}
-      {#if id === 'graph' && graph.busy && graph.state === 'ready'}<Spinner />{/if}
-    {/snippet}
-  </ColumnHeads>
-  <ContextMenu.Root>
-    <ContextMenu.Trigger>
-      {#snippet child({ props })}
-        <!-- Until the first commits are read the list is as high as its rows, and what it says of
+    <ContextMenu.Root>
+      <ContextMenu.Trigger>
+        {#snippet child({ props })}
+          <!-- Until the first commits are read the list is as high as its rows, and what it says of
              them stands under it: a list box holds options only. -->
-        <div
-          {...props}
-          bind:this={box}
-          bind:clientHeight={height}
-          bind:clientWidth={columns.room}
-          class={['min-h-0 overflow-y-auto focus-inset', graph.commits.length > 0 ? 'flex-1' : 'shrink-0']}
-          role="listbox"
-          tabindex="0"
-          aria-label={t('git.graph.list')}
-          aria-multiselectable="true"
-          aria-activedescendant={onRow && at >= from && at < to ? idOf(at) : undefined}
-          {onscroll}
-          {onkeydown}
-          {onmousedown}
-          {oncontextmenucapture}
-          data-git-rows
-          data-git-several={several.size || undefined}
-        >
-          <div class="relative" style:height="{Math.max(total, keptHeight) * ROW + foot}px">
-            <div class="absolute inset-x-0" style:top="{from * ROW}px">
-              {#each shown as row (row < lead ? 'work' : (commitAt(row)?.id ?? `gap ${row}`))}
-                {@const commit = commitAt(row) ?? null}
-                {@const cell = cellAt(row)}
-                {@const gap = gapAt(row)}
-                {#if cell && gap !== null}
-                  <GraphGap
-                    id={idOf(row)}
-                    cells={cell}
-                    top={row * ROW}
-                    lanes={laneCount}
-                    count={gap}
-                    onshow={() => showGap(row)}
-                    shift={graphX}
-                    room={columns.width('graph')}
-                    tones={tones?.at(row)}
-                  />
-                {:else if cell && (row < lead || commit)}
-                  <GraphRow
-                    id={idOf(row)}
-                    repo={repo.id}
-                    {commit}
-                    cells={cell}
-                    top={row * ROW}
-                    lanes={laneCount}
-                    tips={commit && !commit.stash ? tips.get(commit.id) : undefined}
-                    {remotes}
-                    selected={(onRow && row === at) || (commit !== null && several.has(commit.id))}
-                    marks={commit && !commit.stash && keptAt(row) ? marksAt(commit.subject) : undefined}
-                    off={!keptAt(row)}
-                    tones={tones?.at(row)}
-                    shift={graphX}
-                    graphWidth={columns.width('graph')}
-                    dirty={dirty && (!hidden || hidden.work)}
-                    conflicts={commit ? 0 : repo.groups.conflicts.length}
-                    onclick={(event) => select(row, event)}
-                    onpill={pill}
-                    onopen={open}
-                    worktrees={repo.refs?.worktrees}
-                    locals={repo.refs?.locals}
-                    refsWidth={columns.width('refs')}
-                  />
-                {/if}
-              {/each}
+          <div
+            {...props}
+            bind:this={box}
+            bind:clientHeight={height}
+            bind:clientWidth={columns.room}
+            class={['min-h-0 overflow-y-auto focus-inset', graph.commits.length > 0 ? 'flex-1' : 'shrink-0']}
+            {@attach scrollEdge}
+            role="listbox"
+            tabindex="0"
+            aria-label={t('git.graph.list')}
+            aria-multiselectable="true"
+            aria-activedescendant={onRow && at >= from && at < to ? idOf(at) : undefined}
+            {onscroll}
+            {onkeydown}
+            {onmousedown}
+            {oncontextmenucapture}
+            data-git-rows
+            data-git-several={several.size || undefined}
+          >
+            <div class="relative" style:height="{Math.max(total, keptHeight) * ROW + under}px">
+              <div class="absolute inset-x-0" style:top="{from * ROW}px">
+                {#each shown as row (row < lead ? 'work' : (commitAt(row)?.id ?? `gap ${row}`))}
+                  {@const commit = commitAt(row) ?? null}
+                  {@const cell = cellAt(row)}
+                  {@const gap = gapAt(row)}
+                  {#if cell && gap !== null}
+                    <GraphGap
+                      id={idOf(row)}
+                      cells={cell}
+                      top={row * ROW}
+                      lanes={laneCount}
+                      count={gap}
+                      onshow={() => showGap(row)}
+                      shift={graphX}
+                      room={columns.width('graph')}
+                      tones={tones?.at(row)}
+                    />
+                  {:else if cell && (row < lead || commit)}
+                    <GraphRow
+                      id={idOf(row)}
+                      repo={repo.id}
+                      {commit}
+                      cells={cell}
+                      top={row * ROW}
+                      lanes={laneCount}
+                      tips={commit && !commit.stash ? tips.get(commit.id) : undefined}
+                      {remotes}
+                      selected={(onRow && row === at) || (commit !== null && several.has(commit.id))}
+                      marks={commit && !commit.stash && keptAt(row) ? marksAt(commit.subject) : undefined}
+                      off={!keptAt(row)}
+                      tones={tones?.at(row)}
+                      shift={graphX}
+                      graphWidth={columns.width('graph')}
+                      dirty={dirty && (!hidden || hidden.work)}
+                      conflicts={commit ? 0 : repo.groups.conflicts.length}
+                      onclick={(event) => select(row, event)}
+                      onpill={pill}
+                      onopen={open}
+                      worktrees={repo.refs?.worktrees}
+                      locals={repo.refs?.locals}
+                      refsWidth={columns.width('refs')}
+                    />
+                  {/if}
+                {/each}
+              </div>
             </div>
           </div>
-        </div>
-      {/snippet}
-    </ContextMenu.Trigger>
-    <ContextMenu.Content label={t('git.graph.list')}>
-      {#if menu === 'work'}
-        <WorkMenu {repo} />
-      {:else if menu && 'stash' in menu}
-        <RefMenu
-          {projectId}
-          {repo}
-          row={{ kind: 'stash', key: stashKey(menu.stash.oid), label: menu.stash.message, stash: menu.stash }}
-        />
-      {:else if menu && 'tip' in menu}
-        <TipMenu {projectId} {repo} tip={menu.tip} at={menu.at} />
-      {:else if menu && 'ids' in menu}
-        <CommitsMenu {repo} ids={menu.ids} />
-      {:else if menu}
-        <CommitMenu {projectId} {repo} id={menu.id} />
-      {/if}
-    </ContextMenu.Content>
-  </ContextMenu.Root>
-  <GraphScroll
-    left={columns.width('refs')}
-    width={columns.width('graph')}
-    {lanes}
-    rows={box}
-    bind:x={graphX}
-  />
+        {/snippet}
+      </ContextMenu.Trigger>
+      <ContextMenu.Content label={t('git.graph.list')}>
+        {#if menu === 'work'}
+          <WorkMenu {repo} />
+        {:else if menu && 'stash' in menu}
+          <RefMenu
+            {projectId}
+            {repo}
+            row={{
+              kind: 'stash',
+              key: stashKey(menu.stash.oid),
+              label: menu.stash.message,
+              stash: menu.stash,
+            }}
+          />
+        {:else if menu && 'tip' in menu}
+          <TipMenu {projectId} {repo} tip={menu.tip} at={menu.at} />
+        {:else if menu && 'ids' in menu}
+          <CommitsMenu {repo} ids={menu.ids} />
+        {:else if menu}
+          <CommitMenu {projectId} {repo} id={menu.id} />
+        {/if}
+      </ContextMenu.Content>
+    </ContextMenu.Root>
+    <ColumnEdges
+      {columns}
+      heads={[
+        { id: 'refs', label: t('git.graph.refs') },
+        { id: 'graph', label: t('git.graph.graph') },
+        { id: 'message', label: t('git.graph.message') },
+        { id: 'when', label: t('git.graph.when') },
+      ]}
+    />
+    <GraphScroll
+      left={columns.width('refs')}
+      width={columns.width('graph')}
+      {lanes}
+      rows={box}
+      bind:x={graphX}
+    />
+  </div>
   {#if hidden && older > 0}
     <div
       class="flex h-8 shrink-0 items-center gap-1 border-t border-line px-3.5 text-label text-faint"

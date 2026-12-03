@@ -1,5 +1,6 @@
 <script lang="ts">
-  // DEV ONLY: cards and every row, at the width of a panel.
+  // DEV ONLY: cards and every row, at the width of a panel: on the sheet, where the panels stand; the
+  // side bar's rows on the frame.
   import {
     AccountAvatar,
     AddRow,
@@ -54,7 +55,7 @@
   const nothing = () => undefined;
 </script>
 
-<div class="grid max-w-[363px] gap-[18px] surface-side p-3.5">
+<div class="grid max-w-[363px] gap-[18px] surface-ground p-3.5">
   <CardList label="Working" hint="tokens" data-measure="card">
     <ItemRow
       mark="working"
@@ -310,7 +311,7 @@
 </div>
 
 <div class="grid max-w-[560px] grid-cols-[252px_224px] gap-6">
-  <div class="grid content-start gap-px surface-side p-2">
+  <div class="grid content-start gap-px surface-frame p-2">
     <NavRow icon={Plus} label="New chat" data-measure="nav" onclick={nothing} />
     <NavRow icon={Search} label="Search" keys="Ctrl K" onclick={nothing} />
     <NavRow icon={Inbox} label="Inbox" count={2} onclick={nothing} />
@@ -363,7 +364,7 @@
   <MasterRow menu add line label="Add project" data-measure="master-menu-add" onclick={nothing} />
 </div>
 
-<div class="grid max-w-[391px] surface-side p-2" role="tree" aria-label="Files">
+<div class="grid max-w-[391px] surface-ground p-2" role="tree" aria-label="Files">
   <TreeRow depth={0} kind="folder" name="apps" onclick={nothing} data-measure="tree" />
   <TreeRow depth={0} kind="folder" name="crates" open status="M" onclick={nothing} />
   <TreeRow depth={1} kind="folder" name="pty" open status="A" onclick={nothing} />
@@ -381,7 +382,7 @@
 </div>
 
 <!-- Words without a place to break: they are cut, or they wrap. -->
-<div class="grid max-w-[363px] gap-[18px] surface-side p-3.5">
+<div class="grid max-w-[363px] gap-[18px] surface-ground p-3.5">
   <CardList label={LONG} hint="tokens" data-narrow>
     <ItemRow mark="done" title={LONG} detail={LONG} value={LONG} onclick={nothing} />
     <ItemRow

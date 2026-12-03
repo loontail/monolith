@@ -1,13 +1,20 @@
 <script lang="ts">
-  // The tab strip: the project's set on screen, every tab a pill. First its head, the chat on screen
-  // or the project's New chat, which never scrolls; a thin line; then the project's documents (files,
-  // Git, pages, plans) and Inbox while it shows, which shrink, then scroll, an edge with tabs beyond
-  // it fading. "+N" says how many are out of view and lists all documents; the + menu comes last. A
-  // drag moves a document, a middle click closes it, a right click opens its menu; one tab stop, the
-  // arrows move along the whole strip. The document on screen keeps its width and stays in view; where
-  // the room is narrower than it, it is as wide as the room. A tab under a fade shows no close mark.
+  // The tab strip: the project's set on screen, standing on the sheet's top edge, the tab on screen
+  // grown out of it (Tab). First its head, the chat on screen or the project's New chat, which never
+  // scrolls, flush with the sheet's left edge while the side bar shows; 8 px of space; then the
+  // project's documents (files, Git, pages, plans) and Inbox while it shows, which shrink, then
+  // scroll, an edge with tabs beyond it fading. Their row keeps 8 px inside its scroll box at its
+  // start, and at its end while one of them is on screen, so the joins of a tab at an end are never
+  // cut, and a fade starts beyond them. Where the frame row is short of room the strip gives way
+  // first, down to its least width (the head's 120 px, the document on screen at 80, "+N", the +).
+  // "+N" says how many are out of view and lists all documents; the + menu comes last. A drag moves a
+  // document, a middle click closes it, a right click opens its menu; one tab stop, the arrows move
+  // along the whole strip. The document on screen keeps its width and stays in view with its joins;
+  // where the room is narrower than it, it is as wide as the room. A tab under a fade shows no close
+  // mark.
   import { tick, untrack } from 'svelte';
   import { ChipButton, ContextMenu, CutText, Menu } from '$lib/components/ui';
+  import { tabRename } from '$lib/chat/titleEdit.svelte';
   import { ArrowRightToLine, ChevronDown, Copy, ListX, X } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { TabRef } from '$lib/layout/strip';
@@ -47,6 +54,17 @@
 
   let head = $derived(layout.tabs[0] as TabRef);
   let docs = $derived(layout.tabs.slice(1));
+  let docOnScreen = $derived(docs.some((tab) => tab.id === layout.active.id));
+  /**
+   * The head is renamed and no tab is left: its title is a field, no tab (Tab), and a list of tabs
+   * with none is none.
+   */
+  let noTabs = $derived(
+    docs.length === 0 &&
+      head.kind === 'chat' &&
+      tabRename.chatId !== null &&
+      tabRename.chatId === head.chatId,
+  );
 
   let hints = $derived.by(() => {
     const named = layout.tabs.flatMap((tab): NamedFile[] =>
@@ -71,8 +89,27 @@
 
   /** How wide an edge fades that has tabs beyond it, px. */
   const FADE_PX = 24;
-  /** The narrowest a tab gets (Tab's `min-w-[84px]`). */
-  const MIN_TAB_PX = 84;
+  /** The narrowest a tab gets (Tab's `min-w-[80px]`). */
+  const MIN_TAB_PX = 80;
+  /** A tab's join at each side of its foot (Tab), which the documents' row keeps inside it, px. */
+  const JOIN_PX = 8;
+  /** The head's least width (Tab's `min-w-[120px]`), and the +'s (PlusMenu). */
+  const MIN_HEAD_PX = 120;
+  const PLUS_PX = 26;
+
+  /** "+N"'s width, while it shows (its 3 px after it aside). */
+  let moreWidth = $state(0);
+  /**
+   * The strip's least width: the head's, the documents' row's (a document on screen with its joins,
+   * else the row's two ends), "+N" and the +. The frame row gives up its strip first, down to this
+   * (`shrink-[1000]`), then the account's words and the branch's name (ChatEnd).
+   */
+  let least = $derived(
+    MIN_HEAD_PX +
+      (docs.length === 0 ? JOIN_PX : docOnScreen ? MIN_TAB_PX + 2 * JOIN_PX : JOIN_PX) +
+      (hidden > 0 ? moreWidth + 3 : 0) +
+      PLUS_PX,
+  );
 
   /**
    * What is beyond the edges now, how much is out of view, and which close marks are not in the clear;
@@ -110,16 +147,17 @@
 
   /**
    * The document on screen is as wide as the room leaves it beside the fades of its sides that have
-   * documents, where that is less than its own width: its name ends in "…" and its close mark shows,
-   * rather than being cut by the edge (84 px at least). The narrower it is, the less the head gives
-   * way and the less room the row has: it is fitted again until it holds, before anything is painted.
+   * documents and its joins, where that is less than its own width: its name ends in "…" and its
+   * close mark shows, rather than being cut by the edge (80 px at least). The narrower it is, the less
+   * the head gives way and the less room the row has: it is fitted again until it holds, before
+   * anything is painted.
    */
   function fit(tab: HTMLElement): void {
     if (!list) return;
     const sides = (tab.previousElementSibling ? 1 : 0) + (tab.nextElementSibling ? 1 : 0);
     list.style.removeProperty('--tab-fit');
     for (let i = 0; i < 12 && list.scrollWidth > list.clientWidth; i++) {
-      const most = Math.max(MIN_TAB_PX, Math.floor(list.clientWidth - FADE_PX * sides));
+      const most = Math.max(MIN_TAB_PX, Math.floor(list.clientWidth - 2 * JOIN_PX - FADE_PX * sides));
       if (tab.offsetWidth <= most) return;
       list.style.setProperty('--tab-fit', `${most}px`);
       if (most === MIN_TAB_PX) return;
@@ -166,18 +204,24 @@
    */
   function reveal(id: string): void {
     const tab = element(id);
-    if (!tab || !list || !list.contains(tab)) return;
+    if (!list) return;
+    // The head on screen: nothing to scroll to, but what is out of view still counts.
+    if (!tab || !list.contains(tab)) {
+      edges();
+      return;
+    }
     const active = untrack(() => layout.active.id);
     away = id !== active;
     // The fit is the document's on screen, also where the keys bring another one into view: that
     // one's width would give it back its own, and its growing would scroll the strip to it again.
     const shown = element(active);
     if (shown && list.contains(shown)) fit(shown);
-    const left = tab.offsetLeft - list.offsetLeft;
-    const right = left + tab.offsetWidth;
+    // The tab with its joins, which the row's ends keep room for.
+    const left = tab.offsetLeft - list.offsetLeft - JOIN_PX;
+    const right = left + tab.offsetWidth + 2 * JOIN_PX;
     const room = list.clientWidth;
     const sides = (left > 0 ? 1 : 0) + (right < list.scrollWidth ? 1 : 0);
-    const fade = sides === 0 ? 0 : Math.max(0, Math.min(FADE_PX, (room - tab.offsetWidth) / sides));
+    const fade = sides === 0 ? 0 : Math.max(0, Math.min(FADE_PX, (room - (right - left)) / sides));
     const before = left > 0 ? fade : 0;
     const after = right < list.scrollWidth ? fade : 0;
     // The least scroll that shows its end, the most that shows its start; its start where both cannot.
@@ -321,17 +365,17 @@
   }
 </script>
 
-<!-- 8 px in, and the first tab's icon 8 px into it: where the header under the strip starts (HeaderBar). -->
-<div bind:this={outer} class="flex min-w-0 items-stretch gap-[3px] pl-2">
+<!-- At the strip's start the head, flush with the sheet's left edge while the side bar shows. -->
+<div bind:this={outer} class="flex min-w-0 shrink-[1000] items-stretch" style:min-width="{least}px">
   <ContextMenu.Root>
     <ContextMenu.Trigger>
       {#snippet child({ props })}
         <div
           {...props}
           bind:this={strip}
-          role="tablist"
+          role={noTabs ? undefined : 'tablist'}
           tabindex="-1"
-          aria-label={t('shell.tab.list')}
+          aria-label={noTabs ? undefined : t('shell.tab.list')}
           class="flex min-w-0 items-stretch"
           oncontextmenucapture={oncontextmenu}
           {onclick}
@@ -346,17 +390,26 @@
           onpointercancelcapture={onpointerup}
           data-tab-strip
         >
-          <Tab tab={head} active={head.id === layout.active.id} stop={head.id === stop} />
+          <Tab
+            tab={head}
+            active={head.id === layout.active.id}
+            stop={head.id === stop}
+            flush={layout.sideBar}
+          />
           {#if docs.length > 0}
-            <!-- The head, then what the project has open. -->
-            <span class="mx-1.5 h-5 w-px shrink-0 self-center bg-line" aria-hidden="true" data-tab-divider
-            ></span>
+            <!-- The head, 8 px of space (the row's own, which holds a join), then what the project
+                 has open; the row reaches 1 px into the sheet with the tab on screen. -->
             <div
               bind:this={list}
               role="none"
               class={cn(
                 // The width of the document on screen, unless `fit` narrows it.
-                'flex min-w-0 items-stretch gap-0.5 overflow-hidden [--tab-fit:200px]',
+                '-mb-px flex shrink-[4] items-stretch gap-0.5 overflow-hidden pb-px pl-2 [--tab-fit:200px]',
+                // Four times as readily as the head (a factor under 1 would leave the head alone
+                // short of the room). A document on screen keeps the room of its least width and its
+                // joins, the one at its right in the row's 8 px end: the head gives way down to its own
+                // least width first. Behind the head they scroll away, the row's end no room of its own.
+                docOnScreen ? 'min-w-24 pr-2' : 'min-w-0',
                 beyond.left && 'mask-l-from-[calc(100%-24px)]',
                 beyond.right && 'mask-r-from-[calc(100%-24px)]',
               )}
@@ -400,49 +453,52 @@
     </ContextMenu.Content>
   </ContextMenu.Root>
 
+  <!-- "+N" and the + menu stand in the middle of the tabs' box, 8 px under the strip's top. -->
   {#if hidden > 0}
-    <Menu.Root kind="action">
-      <Menu.Trigger>
-        {#snippet child({ props })}
-          <ChipButton
-            {...props}
-            label={t('shell.tab.more', { count: hidden })}
-            aria-label={t('shell.tab.allMore', { count: hidden })}
-            trailing={ChevronDown}
-            class="self-center"
-            data-tab-overflow
-          />
-        {/snippet}
-      </Menu.Trigger>
-      <Menu.Content align="end" width={300} label={t('shell.tab.all')}>
-        {#each groups as group (group.label)}
-          <Menu.Label>{group.label}</Menu.Label>
-          <Menu.Picks value={layout.active.id} onchange={(id) => layout.activate(id)}>
-            {#each group.tabs as tab (tab.id)}
-              {@const file = TABS[tab.kind].file?.(tab) ?? null}
-              {@const where = folder(tab)}
-              <Menu.Pick
-                value={tab.id}
-                icon={TABS[tab.kind].icon(tab)}
-                iconSize={16}
-                file={file !== null ? { name: file } : undefined}
-                unsaved={files.isDirty(tab.id)}
-              >
-                <!-- The name stays whole; its folder takes the room left, cut at its start. -->
-                <span class="flex min-w-0 gap-1">
-                  <CutText text={tabTitle(tab)} tip />
-                  {#if where}<span class="flex min-w-0 flex-1">
-                      <CutText text={where} at="start" tip class="text-faint" />
-                    </span>{/if}
-                </span>
-              </Menu.Pick>
-            {/each}
-          </Menu.Picks>
-        {/each}
-        <Menu.Divider />
-        <Menu.Item icon={ListX} onselect={() => layout.closeSaved()}>{t('shell.tab.closeSaved')}</Menu.Item>
-      </Menu.Content>
-    </Menu.Root>
+    <div class="mr-[3px] flex h-9 shrink-0 items-center self-end" bind:offsetWidth={moreWidth}>
+      <Menu.Root kind="action">
+        <Menu.Trigger>
+          {#snippet child({ props })}
+            <ChipButton
+              {...props}
+              label={t('shell.tab.more', { count: hidden })}
+              aria-label={t('shell.tab.allMore', { count: hidden })}
+              trailing={ChevronDown}
+              data-tab-overflow
+            />
+          {/snippet}
+        </Menu.Trigger>
+        <Menu.Content align="end" width={300} label={t('shell.tab.all')}>
+          {#each groups as group (group.label)}
+            <Menu.Label>{group.label}</Menu.Label>
+            <Menu.Picks value={layout.active.id} onchange={(id) => layout.activate(id)}>
+              {#each group.tabs as tab (tab.id)}
+                {@const file = TABS[tab.kind].file?.(tab) ?? null}
+                {@const where = folder(tab)}
+                <Menu.Pick
+                  value={tab.id}
+                  icon={TABS[tab.kind].icon(tab)}
+                  iconSize={16}
+                  file={file !== null ? { name: file } : undefined}
+                  unsaved={files.isDirty(tab.id)}
+                >
+                  <!-- The name stays whole; its folder takes the room left, cut at its start. -->
+                  <span class="flex min-w-0 gap-1">
+                    <CutText text={tabTitle(tab)} tip />
+                    {#if where}<span class="flex min-w-0 flex-1">
+                        <CutText text={where} at="start" tip class="text-faint" />
+                      </span>{/if}
+                  </span>
+                </Menu.Pick>
+              {/each}
+            </Menu.Picks>
+          {/each}
+          <Menu.Divider />
+          <Menu.Item icon={ListX} onselect={() => layout.closeSaved()}>{t('shell.tab.closeSaved')}</Menu.Item>
+        </Menu.Content>
+      </Menu.Root>
+    </div>
   {/if}
-  <div class="flex shrink-0 items-center"><PlusMenu /></div>
+  <!-- Clear of the head's join where no documents follow it. -->
+  <div class={['flex h-9 shrink-0 items-center self-end', docs.length === 0 && 'ml-2']}><PlusMenu /></div>
 </div>

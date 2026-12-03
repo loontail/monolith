@@ -14,6 +14,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { keymap, links, sessions } from '$lib/stores';
   import type { CardProps } from './frame';
+  import KeyedButton from './KeyedButton.svelte';
   import SchemaForm from './SchemaForm.svelte';
   import VisibleText from './VisibleText.svelte';
 
@@ -43,7 +44,7 @@
   $effect(() => {
     if (!sending) pressed = null;
   });
-  let hint = $derived(keymap.caps('card.allow').join(' ') || undefined);
+  let caps = $derived(keymap.caps('card.allow'));
   let title = $derived(
     visibleText(e.displayTitle ?? t('card.title.elicitation', { server: serverName(request) })),
   );
@@ -123,18 +124,17 @@
 
   {#snippet actions()}
     {#if submit && !partial}
-      <Button
+      <KeyedButton
+        label={t(url ? 'card.elicitation.open' : 'card.elicitation.submit')}
         variant="primary"
-        {hint}
+        keys={caps}
         disabled={!gate.armed || (sending && pressed !== 'submit')}
         busy={pressed === 'submit'}
         onclick={(ev: MouseEvent) => {
           if (gate.takes(ev)) void send();
         }}
         data-card-allow
-      >
-        {t(url ? 'card.elicitation.open' : 'card.elicitation.submit')}
-      </Button>
+      />
     {/if}
     <span class="flex-1"></span>
     {#if decline}

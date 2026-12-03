@@ -310,7 +310,8 @@
       onpreview={(day) => (preview = day)}
     />
   </div>
-  <div class="w-[198px] shrink-0 border-l border-line pl-1.5" data-find-rolling>
+  <!-- Its line runs the popover's whole height, from edge to edge: through the panel's padding. -->
+  <div class="-my-1.5 w-[198px] shrink-0 border-l border-line py-1.5 pl-1.5" data-find-rolling>
     <PickList.Root label={t('git.find.rolling')} current={preset} highlight="none">
       <PickList.List max={null}>
         <PickList.Group label={t('git.find.rolling')}>

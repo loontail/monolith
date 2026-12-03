@@ -26,7 +26,8 @@
   // its name), a local one, one checked out in another worktree, a remote's alone, a tag (its mark
   // before the name). After the name where the branch is: a computer here, a cloud on its remote (a
   // local branch and its remote's at one commit are one pill), and the folder with a branch of
-  // another worktree, small. Its tooltip (`tip`) says only what the pill does not show.
+  // another worktree, all three marks of one size. Its tooltip (`tip`) says only what the pill does
+  // not show.
   // On the graph it takes its commit's line's colour (`lane`) instead of its kind's: edged by the
   // line, a local branch on the line's soft ground, a remote's or a tag outlined, HEAD's branch on
   // the line itself; its marks in the line's colour. Where Find does not keep the row, a grey outline.
@@ -116,7 +117,7 @@
       data-ref-places={marks.join(' ')}
     >
       {#if places?.local}<Laptop size={12} />{/if}
-      {#if places?.worktree}<FolderGit2 size={10} />{/if}
+      {#if places?.worktree}<FolderGit2 size={12} />{/if}
       {#if places?.remote}<Cloud size={12} />{/if}
     </span>
   {/if}

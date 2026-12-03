@@ -246,7 +246,10 @@ describe('no bare key answers a card', () => {
   it('only Allow once names its keys; the card listens to no key of its own', async () => {
     const out = html(entry(permissionCard('s1', NOW)));
     expect(out.match(/aria-keyshortcuts="[^"]*"/g)).toEqual(['aria-keyshortcuts="Control+Enter"']);
-    expect(text(out)).toContain('Allow once Ctrl Enter');
+    // Its keys are in its tooltip, not on it.
+    expect(text(out)).toContain('Allow once');
+    expect(text(out)).not.toContain('Ctrl Enter');
+    expect(out).toMatch(/data-tip-keys="Ctrl[^"]*Enter"/u);
     const source = (await import('$lib/components/cards/PermissionCard.svelte?raw')).default as string;
     expect(source).not.toContain('{onkeydown}');
     expect(source).not.toMatch(/<svelte:(window|document|body)/);

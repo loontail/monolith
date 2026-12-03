@@ -1,6 +1,7 @@
 <script lang="ts">
   // A tab's close mark: a 20 px square with a 12 px cross, pressed within 24 px, for the pointer only;
-  // 3 round, as it stands 5 px into a tab's 8 (3 px into a terminal's).
+  // 3 round. It ends 8 px before a strip tab's end, so its cross ends 12 px in, where a name without
+  // one ends (3 px before a terminal tab's).
   // Quiet at rest (the faint colour at 60 %), muted on the tab under the pointer or on screen
   // (`group/tab` and its `aria-selected`), on its own fill under the pointer. With unsaved edits a
   // 7 px dot stands in the cross's place until the pointer is over the tab. A tab is one control to

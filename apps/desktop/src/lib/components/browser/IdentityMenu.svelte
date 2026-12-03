@@ -97,7 +97,7 @@
       <Menu.Item onselect={() => ui.openSettings('browserProfiles')}>
         {#snippet leading()}
           <!-- In the profiles' column of 24: its words start where their names do. -->
-          <span class="grid size-6 shrink-0 place-items-center text-muted"><Sliders size={18} /></span>
+          <span class="grid size-6 shrink-0 place-items-center text-muted"><Sliders size={16} /></span>
         {/snippet}
         {t('browser.identity.manage')}
       </Menu.Item>

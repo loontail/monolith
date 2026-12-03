@@ -1,6 +1,8 @@
 <script lang="ts">
-  // The scroll bar of a graph's lanes, under their column, when they are wider than it: a strip as
-  // high as a bar's (lib/scrollbars.ts draws it there, also while the wheel moves the lanes). The
+  // The scroll bar of a graph's lanes, at their column's foot, when they are wider than it: a strip
+  // as high as a bar's, over the rows' last 10 px as the app's scroll bars stand over what they
+  // scroll (lib/scrollbars.ts draws it there, also while the wheel moves the lanes), so the rows and
+  // their lanes reach the sheet's edge; the rows' list ends that much lower (GraphView). The
   // rows read where the lanes are from `--graph-x` (GraphCell). A gesture of the wheel over the rows
   // keeps to the way it started (`gestureOf`): one that starts clearly sideways, or with Shift,
   // moves the lanes and not the rows; any other is the rows' own, so a trackpad's swipe down never
@@ -54,8 +56,8 @@
 {#if over > 0}
   <div
     bind:this={strip}
-    class="h-2.5 shrink-0 overflow-x-auto overflow-y-hidden"
-    style:margin-left="{left}px"
+    class="absolute bottom-0 z-sticky h-2.5 overflow-x-auto overflow-y-hidden"
+    style:left="{left}px"
     style:width="{width}px"
     onscroll={() => {
       if (strip) x = strip.scrollLeft;

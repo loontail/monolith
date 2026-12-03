@@ -26,6 +26,7 @@
     closeLabel,
     closeOff = false,
     flat = false,
+    ground = false,
     class: className,
     ...rest
   }: StatusCardProps = $props();
@@ -43,7 +44,8 @@
   aria-labelledby="{id}-title"
   aria-describedby={children ? `${id}-words` : undefined}
   class={cn(
-    'flex min-w-0 flex-col gap-2.5 rounded-lg border border-line-strong surface-card py-3 pr-2.5 pl-3.5 text-base',
+    'flex min-w-0 flex-col gap-2.5 rounded-lg border py-3 pr-2.5 pl-3.5 text-base',
+    ground ? 'border-line surface-ground' : 'border-line-strong surface-card',
     !flat && 'shadow-pop',
     className,
   )}
@@ -51,7 +53,7 @@
 >
   <div class="flex min-w-0 items-start gap-2.5">
     {#if Icon}
-      <Icon size={18} class={cn('mt-px shrink-0', toneText[tone])} />
+      <Icon size={16} class={cn('mt-px shrink-0', toneText[tone])} />
     {:else}
       <!-- What runs: the spinner in the place of the mark, on the line of the title. -->
       <span class="grid size-[18px] shrink-0 place-items-center pt-px"><Spinner size={16} /></span>

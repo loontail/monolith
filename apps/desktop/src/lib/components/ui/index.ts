@@ -104,6 +104,7 @@ export { default as TreeLines } from './TreeLines.svelte';
 export { default as TreeRow } from './TreeRow.svelte';
 
 export { default as Bar } from './Bar.svelte';
+export { default as ColumnEdges } from './ColumnEdges.svelte';
 export { default as ColumnHeads } from './ColumnHeads.svelte';
 export { default as PageBody } from './PageBody.svelte';
 export { default as PanelBody } from './PanelBody.svelte';
@@ -133,6 +134,7 @@ export { default as DiffRows } from './DiffRows.svelte';
 
 export { ColumnStore, ColumnWidths, type ColumnSpec } from './columns.svelte';
 export { scrollStop } from './scroll';
+export { scrollEdge } from './scrollEdge';
 export { focusInstead } from './focus';
 export { fullText } from './text';
 export { inlinePlace } from './inline';

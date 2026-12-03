@@ -73,7 +73,7 @@
     data-file-popover
   >
     <div class={['flex gap-3', viewed ? 'pb-3.5' : 'pb-1']}>
-      <FileTypeIcon {name} size={18} class="mt-px" />
+      <FileTypeIcon {name} size={16} class="mt-0.5" />
       <div class="min-w-0 flex-1">
         <div class="font-semibold wrap-anywhere">{name}</div>
         {#if !unsaved}

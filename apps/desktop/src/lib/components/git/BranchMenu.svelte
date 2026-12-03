@@ -164,7 +164,7 @@
               >
                 {#snippet right()}
                   <Laptop size={14} />
-                  {#if b.worktree}<FolderGit2 size={12} />{/if}
+                  {#if b.worktree}<FolderGit2 size={14} />{/if}
                   {#if even(b)}<Cloud size={14} />{/if}
                   {#if b.ahead}<SyncCount way="push" n={b.ahead} />{/if}
                   {#if b.behind}<SyncCount way="pull" n={b.behind} />{/if}

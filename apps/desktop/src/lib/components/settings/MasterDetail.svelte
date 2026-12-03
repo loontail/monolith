@@ -222,19 +222,25 @@
           {/snippet}
         </Popover.Trigger>
         <Popover.Content width="anchor" {label}>
-          <div class="min-h-0 overflow-y-auto">{@render rows(true)}</div>
+          <!-- In the panel's padding too, so the add row's line meets the panel's edges. -->
+          <div class="-mx-1.5 min-h-0 overflow-y-auto px-1.5" data-menu-scroll>{@render rows(true)}</div>
         </Popover.Content>
       </Popover.Root>
     </div>
   {:else}
+    <!-- Its line runs the window's whole height, from edge to edge: the list reaches up beside the
+         window's close row (Window), its rows where they stood. -->
     <div
-      class="shrink-0 overflow-y-auto border-r border-line px-2.5"
+      class="-mt-12 shrink-0 overflow-y-auto border-r border-line px-2.5 pt-12"
       style:width="{paneWidth('settingsList', most)}px"
       data-measure="master-list"
     >
       {@render rows(false)}
     </div>
-    <PaneEdge id="settingsList" label={t('settings.listWidth')} max={most} />
+    <!-- Its edge as high as its line: what the pointer or the keys light on it runs edge to edge too. -->
+    <div class="-mt-12 flex shrink-0" data-master-edge>
+      <PaneEdge id="settingsList" label={t('settings.listWidth')} max={most} />
+    </div>
   {/if}
   <div
     bind:this={page}

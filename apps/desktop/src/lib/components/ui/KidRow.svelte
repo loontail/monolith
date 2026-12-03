@@ -39,7 +39,7 @@
   {/if}
   {#if hasKids}
     <span
-      class="absolute top-[calc(50%+11px)] bottom-0 w-0.5 bg-line-strong"
+      class="absolute top-[calc(50%+9px)] bottom-0 w-0.5 bg-line-strong"
       style:left="{20 + 33 * level}px"
       aria-hidden="true"
     ></span>

@@ -15,6 +15,7 @@ import {
   Notice,
   NoticeCard,
   QuestionStrip,
+  StatusCard,
   Strip,
   type DiffLine,
 } from '.';
@@ -163,6 +164,16 @@ describe('a notice', () => {
     const failed = show(NoticeCard, { ...props, tone: 'error', onclose: nothing });
     expect(tag(failed).role).toBe('alert');
     expect(classes(failed)).toContain('border-line-strong');
+  });
+
+  it('on the frame is a piece of the sheet, in its tone, not a darker card', () => {
+    expect(classes(show(NoticeCard, { ...props, onclose: nothing }))).toContain('surface-card');
+    const ground = classes(show(NoticeCard, { ...props, ground: true, onclose: nothing }));
+    expect(ground).toContain('surface-ground');
+    expect(ground).not.toContain('surface-card');
+    const status = classes(show(StatusCard, { title: 'Version 2.1 is ready', ground: true, flat: true }));
+    expect(status).toEqual(expect.arrayContaining(['surface-ground', 'border-line']));
+    expect(status).not.toContain('surface-card');
   });
 });
 

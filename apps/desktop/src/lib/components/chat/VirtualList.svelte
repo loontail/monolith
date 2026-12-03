@@ -3,7 +3,8 @@
   // viewport are in the page. Rows are measured as they render (ResizeObserver). Whatever changes,
   // rows that fold or open, rows that come, measured heights: what is read keeps its place. While
   // the view is at the end, new content keeps it there; scrolling up (wheel, keys, the scrollbar)
-  // lets go until the end is reached again.
+  // lets go until the end is reached again. With `fade`, while it is scrolled its rows fade in over
+  // its top 16 px: a list under no head is cut by no edge it does not show.
   import { onDestroy, untrack, type Snippet } from 'svelte';
   import { anchorsAt, anchorTop, atBottom, rowTops, visibleRange, type Anchor } from '$lib/chat/virtual';
   import { cn } from '$lib/utils';
@@ -18,6 +19,7 @@
     innerClass,
     rowClass,
     start = null,
+    fade = false,
     onBottomChange,
     onleave,
     onkeydown,
@@ -33,6 +35,8 @@
     rowClass?: string;
     /** Where the view starts; null: at the end. */
     start?: Anchor | null;
+    /** While scrolled, its rows fade in over its top 16 px (it stands under no head). */
+    fade?: boolean;
     onBottomChange?: (atBottom: boolean) => void;
     /** The list goes: where the view was (null: at the end). */
     onleave?: (anchor: Anchor | null) => void;
@@ -258,6 +262,7 @@
   aria-label={label}
   aria-live="off"
   tabindex="0"
+  data-faded={fade && scrollTop > 0 ? '' : undefined}
   {onscroll}
   {onwheel}
   onkeydown={keys}
@@ -275,3 +280,10 @@
     {/each}
   </div>
 </div>
+
+<style>
+  /* Scrolled, the rows fade in under the top edge: what passes it is not cut by a line no one sees. */
+  [data-faded] {
+    mask-image: linear-gradient(to bottom, transparent, black 16px);
+  }
+</style>

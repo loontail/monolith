@@ -460,7 +460,7 @@ export const scenes = {
           document.documentElement.dataset.palette === undefined &&
           getComputedStyle(document.documentElement)
             .getPropertyValue("--ground")
-            .trim() === "#1d1f21") ||
+            .trim() === "#201e1b") ||
         JSON.stringify(document.documentElement.dataset),
     );
   }),
@@ -586,7 +586,11 @@ export const scenes = {
     "about",
     ",about-old,cli-old,update-available",
     async (page) => {
-      await page.getByRole("button", { name: "Restart to update" }).waitFor();
+      // About's own button (the side bar's update notice has one too).
+      await page
+        .locator(page_)
+        .getByRole("button", { name: "Restart to update" })
+        .waitFor();
       await pause(page, 200);
     },
   ),
@@ -907,6 +911,21 @@ export const scenes = {
     await expectThat(page, "the list scrolls on its own", () => {
       const list = document.querySelector('[data-measure="master-list"]');
       return list.scrollHeight > list.clientHeight && list.scrollTop > 0;
+    });
+    // Its line, and the edge that moves it, from the window's top edge to its bottom one.
+    await expectThat(page, "the list's line runs the window's height", () => {
+      const box = (s) => document.querySelector(s).getBoundingClientRect();
+      const win = box("[data-settings]");
+      const list = box('[data-measure="master-list"]');
+      const edge = box('[data-pane-edge="settingsList"]');
+      const near = (a, b) => Math.abs(a - b) < 1;
+      return (
+        (near(list.top, win.top + 1) &&
+          near(list.bottom, win.bottom - 1) &&
+          near(edge.top, list.top) &&
+          near(edge.bottom, list.bottom)) ||
+        JSON.stringify({ win, list, edge })
+      );
     });
   }),
   "settings-project-many-narrow": mock(

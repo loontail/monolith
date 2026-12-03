@@ -17,6 +17,7 @@
   import DocBlocks from './DocBlocks.svelte';
   import { OfficePages } from './officePages.svelte';
   import PdfViewer from './PdfViewer.svelte';
+  import { keepsLine } from '../file/pane';
   import PaneEdge, { paneWidth } from '../shell/PaneEdge.svelte';
   import PreviewProblem from './PreviewProblem.svelte';
   import type { ViewerProps } from './types';
@@ -197,6 +198,7 @@
           style:width="{paneWidth('previewSide', most)}px"
           aria-label={t('viewer.bar.contents')}
           data-document-contents
+          {@attach keepsLine}
         >
           {#each headings as heading (heading.id)}
             <Pressable

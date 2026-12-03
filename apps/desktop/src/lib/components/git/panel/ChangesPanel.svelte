@@ -1,11 +1,12 @@
 <script lang="ts">
   // The Changes panel: the real state of the project's repository, whatever
   // chat is open; of a chat in a worktree that worktree, as beside New chat the worktree its draft
-  // picked. The repository and the branch are chosen over it, and Pull and Push stand beside them.
-  // Another checkout (picked, or of another chat): the one that shows stays until the other's state
-  // is read.
+  // picked. The repository and the branch are chosen over it, and Pull and Push stand beside them as
+  // icons, Push with how many commits it sends; Publish, without a remote, in words. Commit is the
+  // panel's main button. Another checkout (picked, or of another chat): the one that shows stays
+  // until the other's state is read.
   import { Button, CutText, EmptyState, Spinner, Tip } from '$lib/components/ui';
-  import { Branch, FolderGit2, Git } from '$lib/components/ui/icons';
+  import { ArrowDownToLine, ArrowUpFromLine, Branch, FolderGit2, Git } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitOps } from '$lib/git';
   import type { LocalRef } from '$lib/git/api';
@@ -20,6 +21,8 @@
   import GitState from '../GitState.svelte';
   import NewBranchPopover from '../NewBranchPopover.svelte';
   import RepoMenu from '../RepoMenu.svelte';
+  import ToolButton from '../ToolButton.svelte';
+  import { cancelOf } from '../toolbar';
   import WorkingPane from '../WorkingPane.svelte';
 
   let { context }: { context: PanelContext } = $props();
@@ -62,7 +65,26 @@
   }
 </script>
 
-{#snippet tool(id: 'pull' | 'push' | 'publish', label: string, run: RunningOp | null, act: () => void)}
+<!-- Pull and Push: icons, Push with the commits it sends. -->
+{#snippet icon(id: 'pull' | 'push', label: string, run: RunningOp | null, act: () => void)}
+  {@const state = tools?.[id]}
+  {@const ahead = id === 'push' && repo?.detail?.push && !repo.detail.push.new ? repo.detail.push.ahead : 0}
+  <ToolButton
+    icon={id === 'pull' ? ArrowDownToLine : ArrowUpFromLine}
+    {label}
+    tip={state?.tip ?? ''}
+    small
+    count={ahead > 0 ? { way: 'push', n: ahead } : undefined}
+    why={state?.why}
+    running={run !== null}
+    disabled={state === undefined || (run === null && repo?.busy(id === 'pull' ? 'both' : 'net'))}
+    onclick={act}
+    oncancel={cancelOf(run)}
+    data-git-panel-tool={id}
+  />
+{/snippet}
+
+{#snippet tool(id: 'publish', label: string, run: RunningOp | null, act: () => void)}
   {@const state = tools?.[id]}
   <Tip text={run ? t('git.cancel') : (state?.tip ?? '')} off={!run && state?.why !== undefined}>
     {#snippet children({ props })}
@@ -72,7 +94,7 @@
         variant={state?.hot ? 'quiet' : 'ghost'}
         size="sm"
         why={run ? undefined : state?.why}
-        disabled={state === undefined || (run === null && repo?.busy(id === 'pull' ? 'both' : 'net'))}
+        disabled={state === undefined || (run === null && repo?.busy('net'))}
         aria-busy={run !== null}
         onclick={(e: MouseEvent) => {
           if (!run) act();
@@ -146,8 +168,10 @@
         {#if repo.detail && !remotes}
           {@render tool('publish', t('git.panel.publish'), repo.runs('remoteCreate'), () => repo.publish())}
         {:else if repo.detail}
-          {@render tool('pull', t('git.panel.pull'), repo.runs('pull'), () => repo.pull())}
-          {@render tool('push', t('git.panel.push'), repo.runs('push', 'forcePush'), () => repo.push())}
+          <span class="flex shrink-0 items-center gap-0.5">
+            {@render icon('pull', t('git.panel.pull'), repo.runs('pull'), () => repo.pull())}
+            {@render icon('push', t('git.panel.push'), repo.runs('push', 'forcePush'), () => repo.push())}
+          </span>
         {/if}
       {/if}
     </div>

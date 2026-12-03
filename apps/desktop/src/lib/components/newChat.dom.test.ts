@@ -1,7 +1,8 @@
-// New chat: its header says where and who ("New chat in" the project, named, and where it starts,
-// the account at its end) and has the panels; the card under the heading is the task and its foot;
-// a project whose folder is missing says so, "Locate" moves the project to the folder the user
-// picks, and a move that was refused says why; `@` lists the folder the chat will run in.
+// New chat: no head (the tab, the frame's switcher and the frame row's end say what it would); the
+// card under the heading is the task, its empty field says what `@` and `/` do, and its foot starts
+// with where in the project the chat starts, then the model and the mode; a project whose folder is
+// missing says so, "Locate" moves the project to the folder the user picks, and a move that was
+// refused says why; `@` lists the folder the chat will run in.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, settle, show } from '$lib/components/ui/dom';
@@ -128,32 +129,47 @@ describe('New chat’s `@` list', () => {
   });
 });
 
-describe('New chat’s header', () => {
-  const header = () => $('[data-new-chat] [data-header]');
-  const plate = (part: 'project' | 'start') =>
+describe('New chat’s page and card', () => {
+  const plate = (part: 'project' | 'start' | 'model') =>
     document.querySelector<HTMLElement>(`[data-new-chat] [data-chip="${part}"]`);
-  /** The project, by its name: no plate, nothing to press. */
-  const named = () => document.querySelector<HTMLElement>('[data-new-chat] [data-new-chat-project]');
-  const buttons = () => all('[data-new-chat] [data-panel-button]').map((b) => b.dataset.panelButton);
+  const card = () => $('[data-new-chat] [data-composer-card]');
+  /** The plates at the card's foot, in their order. */
+  const plates = () => all('[data-new-chat] [data-composer-row] [data-chip]').map((el) => el.dataset.chip);
   const until = async (what: () => boolean) => {
     for (let i = 0; i < 100 && !what(); i++) await settle();
     expect(what()).toBe(true);
   };
 
-  it('has neither where it starts nor the panels without a project', async () => {
+  it('has no head: no account, no panels, nothing over its heading', async () => {
     app.projects = [];
     ui.composerProjectId = null;
     layout.floating = true;
     show(NewChat, {});
     await settle();
-    expect(header().textContent?.trim()).toBe(t('shell.tab.new'));
-    expect([named(), plate('start'), buttons()]).toEqual([null, null, []]);
+    // The tab says "New chat", the frame's switcher the project, the frame row's end the account.
+    expect(
+      document.querySelector('[data-new-chat] [data-header], [data-new-chat] [data-pane-head]'),
+    ).toBeNull();
+    expect(document.querySelector('[data-new-chat] [data-draft-account]')).toBeNull();
+    expect(all('[data-new-chat] [data-panel-button]')).toEqual([]);
+    expect(plate('start')).toBeNull();
+    // The page starts with its heading.
+    expect($('[data-new-chat] h1').textContent?.trim()).toBe(t('home.title'));
   });
 
-  it('names the project of a missing folder, and no place in it to start', async () => {
+  it('says in its empty field what `@` and `/` do; no keys by Send', async () => {
     show(NewChat, {});
     await settle();
-    expect(named()?.textContent?.trim()).toBe('atlas');
+    const box = $('[data-new-chat] textarea') as HTMLTextAreaElement;
+    expect(box.placeholder).toBe(t('home.placeholder'));
+    expect(box.placeholder).toContain('@ adds a file');
+    expect(box.placeholder).toContain('/ runs a command');
+    expect(card().querySelector('code')).toBeNull();
+  });
+
+  it('has no place to start in a project whose folder is missing', async () => {
+    show(NewChat, {});
+    await settle();
     expect(plate('start')).toBeNull();
   });
 
@@ -164,35 +180,23 @@ describe('New chat’s header', () => {
       ui.composerProjectId = ATLAS;
     });
 
-    it('says New chat in the project, where it starts, and the account at its end; the card is the task', async () => {
-      // A narrow window: Files does not open by itself, its buttons are in the header.
+    it('says where it starts first among the plates at the card’s foot; the card is the task', async () => {
       layout.floating = true;
       show(NewChat, {});
       await until(() => plate('start') !== null);
-      const words = header().textContent?.replace(/\s+/gu, ' ').trim() ?? '';
-      expect(words.startsWith(`${t('shell.tab.new')} ${t('home.in')} atlas / main`)).toBe(true);
-      // A slash stands between the project and where in it, as in a path, out of the reading.
-      expect($('[data-new-chat-slash]').getAttribute('aria-hidden')).toBe('true');
-      // The project is named, with no menu to switch it: the side bar's switcher does that.
-      expect(named()?.closest('button, [role="button"]')).toBeNull();
-      expect(named()?.querySelector('button, [aria-haspopup]')).toBeNull();
-      expect(plate('project')).toBeNull();
+      // "Starts in: main", a plate as the model's and the mode's are, before them.
+      expect(plate('start')?.textContent?.replace(/\s+/gu, ' ').trim()).toBe(
+        t('home.start.chip', { place: 'main' }),
+      );
       expect(plate('start')?.getAttribute('aria-label')).toBe(t('home.start.chip', { place: 'main' }));
-      // The account stands after the header's room, where a chat has its own; the panels after it.
-      const parts = [...header().children];
-      const room = parts.findIndex((el) => el.matches('[data-header-room]'));
-      const account = parts.findIndex((el) => el.querySelector('[data-draft-account]') !== null);
-      expect(room).toBeGreaterThan(0);
-      expect(account).toBe(room + 1);
-      expect(buttons()).toEqual(['changes', 'files']);
-      // The card holds the task and its foot, nothing over the text.
-      const card = $('[data-new-chat] [data-composer-card]');
+      expect(plates()).toEqual(['start', 'model', 'mode']);
+      expect(plate('project')).toBeNull();
+      // No head names the project or the account: the frame does.
       expect(
-        card.querySelector('[data-chip="start"], [data-draft-account], [data-new-chat-project]'),
+        document.querySelector('[data-new-chat] [data-draft-account], [data-new-chat] [data-header]'),
       ).toBeNull();
-      expect(card.firstElementChild?.querySelector('textarea')).not.toBeNull();
-      // At the card's foot, before Send: `@` and `/` as code.
-      expect(all('[data-new-chat-keys] code').map((c) => c.textContent)).toEqual(['@', '/']);
+      // The card holds the task over its foot; the foot ends with Send.
+      expect(card().firstElementChild?.querySelector('textarea')).not.toBeNull();
       const foot = $('[data-new-chat] [data-composer-card] [data-composer-row]');
       expect(foot.querySelector('[data-send]')).not.toBeNull();
     });
@@ -243,11 +247,7 @@ describe('New chat’s header', () => {
       show(NewChat, {});
       // Once its repositories are read.
       await until(() => plate('start')?.textContent?.includes(t('home.start.folder')) === true);
-      const words = header().textContent?.replace(/\s+/gu, ' ').trim() ?? '';
-      expect(
-        words.startsWith(`${t('shell.tab.new')} ${t('home.in')} atlas / ${t('home.start.folder')}`),
-      ).toBe(true);
-      expect(words).not.toContain('main');
+      expect(plate('start')?.textContent).not.toContain('main');
       expect(plate('start')?.getAttribute('aria-label')).toBe(
         t('home.start.chip', { place: t('home.start.folder') }),
       );
@@ -263,10 +263,10 @@ describe('New chat’s header', () => {
     it('has no place to start in a folder without a repository or worktrees', async () => {
       ui.composerProjectId = LOONTAIL;
       show(NewChat, {});
-      await until(() => named() !== null);
+      await until(() => plate('model') !== null);
       for (let i = 0; i < 10; i++) await settle();
-      expect(named()?.textContent?.trim()).toBe(LOONTAIL);
       expect(plate('start')).toBeNull();
+      expect(plates()).toEqual(['model', 'mode']);
     });
   });
 });

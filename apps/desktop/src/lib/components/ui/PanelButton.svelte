@@ -20,12 +20,12 @@
   {...tipProps({ text: label })}
   {...rest}
   class={cn(
-    'relative inline-grid h-[30px] w-[34px] shrink-0 place-items-center rounded-sm border border-transparent select-none transition-colors',
+    'relative inline-grid size-[30px] shrink-0 place-items-center rounded-sm border border-transparent select-none transition-colors',
     on ? 'bg-selected text-fg' : 'text-muted over:bg-hover over:text-fg down:veil-pressed',
     className,
   )}
 >
-  <Icon size={18} />
+  <Icon size={16} />
   {#if mark}
     <!-- The button's name says it; the pointer gets the button's tooltip. -->
     <span class="pointer-events-none absolute top-0.5 right-0.5 flex" aria-hidden="true">

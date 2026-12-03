@@ -5,7 +5,7 @@
 
 <script lang="ts">
   // Outcomes without a place of their own. They stand at the foot of the side bar,
-  // over its line; without a side bar, or while a dialog is open, at the window's foot on the left,
+  // over its list, in the sheet's tone; without a side bar, or while a dialog is open, at the window's foot on the left,
   // where they cover neither the composer nor a commit button nor the terminal nor the dialog, and
   // the browser's page makes room (where not even a card has room beside a dialog, they wait unseen
   // until it closes); while the Settings window is open, at the foot of its page. The stack never
@@ -47,6 +47,8 @@
   });
   let here = $derived(host === place);
   let floating = $derived(place === 'floating');
+  /** In the side bar, on the frame, a card is a piece of the sheet, not a darker card. */
+  let ground = $derived(place === 'side');
   /** The update's card is in the stack. */
   let update = $derived(updates.notice !== null);
 
@@ -196,6 +198,7 @@
             ? { label: notice.action.label, onclick: () => notices.act(notice.id) }
             : undefined}
           onclose={() => notices.dismiss(notice.id)}
+          {ground}
           data-notice={notice.id}
         >
           {notice.text}
@@ -210,7 +213,7 @@
         )}
         data-update-card
       >
-        <UpdateNotice />
+        <UpdateNotice {ground} />
       </div>
     {/if}
   {/if}

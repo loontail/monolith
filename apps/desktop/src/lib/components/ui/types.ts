@@ -909,11 +909,11 @@ export interface MenuSegmentsProps<V extends string> {
   value: V;
   /** Its name, where no `Menu.Label` stands before it. */
   label?: string;
-  /** Short words, one row of them; one with `why` stays in the row, faded, and says why. */
+  /** Short words, one row of them; one with `why` stays in the row, faded, its tooltip says why. */
   items: readonly Pick<Choice<V>, 'value' | 'label' | 'why'>[];
-  /** The line under the row: what the one under the pointer or the keys does, else the current one. */
+  /** What each one does: its tooltip and its description. No line under the row repeats it. */
   hint?: (value: V) => string;
-  /** Why none of them can be had now: the row stays, faded, and its line says this. */
+  /** Why none of them can be had now: the row stays, faded, and each one's tooltip says this. */
   why?: string;
   onchange: (value: V) => void;
 }
@@ -1529,8 +1529,12 @@ export interface BarProps extends Plain {
    * its glyph is.
    */
   ends?: boolean;
-  /** Under another bar it has no line above. */
-  top?: boolean;
+  /**
+   * A 1 px line at its foot at rest, for a bar that always has a view split into columns under it
+   * (the merge tool's, a file's in Git's centre): its splits meet the line. Other heads show it only
+   * while their pane is scrolled or split (`scrollEdge`, `data-split`).
+   */
+  line?: boolean;
   gap?: number;
   title?: string;
   subtitle?: string;
@@ -1558,6 +1562,13 @@ export interface ColumnHeadsProps extends Root {
   heads: readonly { id: string; label: string; class?: string }[];
   /** More in a column's head, after its name. */
   cell?: Snippet<[id: string]>;
+}
+
+export interface ColumnEdgesProps extends Root {
+  /** The table's columns (`ColumnWidths`). */
+  columns: ColumnWidths;
+  /** Each column's name, in the order they stand, as ColumnHeads takes them: it names an edge. */
+  heads: readonly { id: string; label: string; class?: string }[];
 }
 
 export interface ResizeHandleProps extends Omit<Plain, 'onchange'> {
@@ -1636,6 +1647,8 @@ export interface NoticeProps extends Plain {
 
 export interface NoticeCardProps extends Omit<NoticeProps, 'actions' | 'role'> {
   onclose: () => void;
+  /** On the frame (the side bar's foot): a piece of the sheet, in its tone, not a darker card. */
+  ground?: boolean;
 }
 
 export interface StripProps extends Plain {
@@ -1646,6 +1659,11 @@ export interface StripProps extends Plain {
   onclose?: () => void;
   /** The close button's name where strips of a kind stand together (its tooltip stays "Close"). */
   closeLabel?: string;
+  /**
+   * It is the sheet's top band (the app's problems, over every pane): on the sheet's own tone, so the
+   * tab on screen, which grows out of it, keeps the sheet's. Else a card's tone over a view.
+   */
+  band?: boolean;
   children: Snippet;
 }
 
@@ -1686,6 +1704,8 @@ export interface StatusCardProps extends Plain {
    * the column would cut at its edge.
    */
   flat?: boolean;
+  /** On the frame (the side bar's foot): a piece of the sheet, in its tone, not a darker card. */
+  ground?: boolean;
 }
 
 export interface DecisionFrameProps extends Plain {
