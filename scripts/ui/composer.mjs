@@ -28,8 +28,8 @@ const SEND = { send: { w: 32, h: 32, radius: 17 } };
 /**
  * New chat (24.2 A): one card as wide as a chat's composer in the page's optical centre, 146 high
  * while empty: the task, and at its foot the row of plates and Send (a hidden chat's composer is on
- * the page too). The header says where it starts, "New chat in" the project and the branch's plate,
- * and the account at its right.
+ * the page too). It has no head: where it starts is the first plate ("Starts in: main"), the
+ * project the frame's switcher's, the account the frame row's end's.
  */
 const IN_NEW = "[data-new-chat]";
 const NEW = {
@@ -50,7 +50,7 @@ const NEW = {
     h: 32,
     radius: 17,
   },
-  "start-plate": { h: 26, text: true },
+  "start-plate": { h: 28, radius: 8, text: true },
   "the model plate": {
     at: `${IN_NEW} [data-chip="model"]`,
     w: 146.8,
@@ -620,8 +620,9 @@ export const scenes = {
     await pickChip(page, "Model", /^Fable/);
     await pause(page, 500);
   }),
-  // The project is named, not picked here (the side bar switches it): where in it the chat starts is
-  // the branch plate's list, its folder and New worktree, no projects.
+  // The project is not picked here (the frame's switcher switches it): where in it the chat starts
+  // is the first plate at the card's foot, "Starts in: main", and its list over it: its folder and
+  // New worktree, no projects. The page has no head.
   "new-start-menu": checked("new-start-menu", NEW_CHAT, async (page) => {
     same(
       "a project plate",
@@ -629,13 +630,39 @@ export const scenes = {
       0,
     );
     same(
-      "the project",
-      (
-        await page.locator(`${IN_NEW} [data-new-chat-project]`).textContent()
-      )?.trim(),
-      "atlas",
+      "a head",
+      await page
+        .locator(
+          `${IN_NEW} :is([data-header], [data-pane-head], [data-new-chat-project])`,
+        )
+        .count(),
+      0,
+    );
+    same(
+      "the plates at the card's foot",
+      await page
+        .locator(`${IN_NEW} [data-composer-row] [data-chip]`)
+        .evaluateAll((all) => all.map((el) => el.dataset.chip)),
+      ["start", "model", "mode"],
+    );
+    same(
+      "the start plate",
+      (await page.locator(`${IN_NEW} [data-chip="start"]`).innerText()).trim(),
+      "Starts in: main",
     );
     await openChip(page, "Starts in");
+    const box = async (at) => {
+      const r = await page.locator(at).first().boundingBox();
+      return { top: r.y, bottom: r.y + r.height, left: r.x };
+    };
+    same(
+      "the list",
+      besidePlate({
+        menu: await box('[data-overlay="popover"]'),
+        plate: await box(`${IN_NEW} [data-chip="start"]`),
+      }),
+      "over",
+    );
     same(
       "the places",
       await page
@@ -1107,9 +1134,9 @@ export const scenes = {
       await pause(page, 900);
     },
   ),
-  // The project's Files beside New chat from the start (its header has the project's two panel
-  // buttons): a file opens in a tab of the project's set before anything is written, and no chat
-  // starts.
+  // The project's Files beside New chat from the start (the project's two panel buttons, wherever the
+  // window keeps them): a file opens in a tab of the project's set before anything is written, and no
+  // chat starts.
   "new-files": checked("new-files", NEW_CHAT, async (page) => {
     await page
       .locator('[data-files-panel] [data-file-row="README.md"]')
@@ -1117,7 +1144,7 @@ export const scenes = {
     same(
       "the panel buttons",
       await page
-        .locator("[data-panel] [data-panel-button]")
+        .locator("[data-panel-button]")
         .evaluateAll((all) => all.map((b) => b.dataset.panelButton)),
       ["changes", "files"],
     );
@@ -1155,7 +1182,7 @@ export const scenes = {
         page.locator("[data-panel]").getAttribute("data-panel");
       const buttons = () =>
         page
-          .locator("[data-panel] [data-panel-button]")
+          .locator("[data-panel-button]")
           .evaluateAll((all) => all.map((b) => b.dataset.panelButton));
       await page.locator('[data-panel="agents"]').waitFor();
       await page.keyboard.press("Control+KeyN");
@@ -1182,18 +1209,15 @@ export const scenes = {
       same("beside the chat", await shown(), "agents");
     },
   ),
-  // A common window with Files beside: the header keeps the project's and the plate's names, the
-  // account gives way to its mark first; the card's foot leaves the keys out and the model plate its
-  // level. Wider, they come back.
+  // A common window with Files beside: the card's foot keeps where it starts whole and the model
+  // plate leaves its level out. Wider, it comes back.
   "new-1120": checked("new-1120", NEW_CHAT, async (page, { resize, shot }) => {
     await resize(1120, 760);
     await page.locator("[data-files-panel]").waitFor();
     await pause(page, 900);
     const names = () =>
       page
-        .locator(
-          '[data-new-chat] :is([data-new-chat-project], [data-chip="start"]) .truncate',
-        )
+        .locator('[data-new-chat] [data-chip="start"] .truncate')
         .evaluateAll((all) =>
           all.map((el) =>
             el.scrollWidth <= el.clientWidth + 1
@@ -1201,22 +1225,14 @@ export const scenes = {
               : "cut",
           ),
         );
-    const words = () =>
-      page.locator("[data-new-chat] [data-account-words]").count();
-    const keys = () =>
-      page.locator("[data-new-chat] [data-new-chat-keys]").isVisible();
     const model = () =>
       page.locator('[data-new-chat] [data-chip="model"]').textContent();
-    same("the names", await names(), ["atlas", "main"]);
-    same("the account", await words(), 0);
-    same("the keys", await keys(), false);
+    same("the start plate", await names(), ["Starts in: main"]);
     same("the model plate", plateWords(await model()), "Opus 5.5");
     await shot("new-1120-narrow");
     await resize(1440, 900);
     await pause(page, 600);
-    same("wide, the names", await names(), ["atlas", "main"]);
-    same("wide, the account", await words(), 1);
-    same("wide, the keys", await keys(), true);
+    same("wide, the start plate", await names(), ["Starts in: main"]);
     same(
       "wide, the model plate",
       plateWords(await model()),
@@ -1224,8 +1240,8 @@ export const scenes = {
     );
   }),
   // The least room Files leaves New chat (the panel at its widest beside the narrowest window that has
-  // it beside): the account gives way to its mark first, the project and the plate keep the first
-  // characters of their names, and nothing goes past the header's end.
+  // it beside): the start plate keeps the first characters of its words, and nothing goes past the
+  // card's foot.
   "new-tight": checked("new-tight", NEW_CHAT, async (page, { resize }) => {
     await resize(1100, 700);
     await page.locator("[data-files-panel]").waitFor();
@@ -1239,22 +1255,15 @@ export const scenes = {
     await page.mouse.up();
     await pause(page, 600);
     const kept = await page
-      .locator(
-        '[data-new-chat] :is([data-new-chat-project], [data-chip="start"]) .truncate',
-      )
+      .locator('[data-new-chat] [data-chip="start"] .truncate')
       .evaluateAll((all) =>
         all.map((el) => el.clientWidth >= Math.min(el.scrollWidth, 30)),
       );
-    same("the names keep their first characters", kept, [true, true]);
+    same("the start plate keeps its first characters", kept, [true]);
     same(
-      "the account",
-      await page.locator("[data-new-chat] [data-account-words]").count(),
-      0,
-    );
-    same(
-      "within the header",
+      "within the card's foot",
       await page
-        .locator("[data-new-chat] [data-header]")
+        .locator("[data-new-chat] [data-composer-row]")
         .evaluate((el) => el.scrollWidth <= el.clientWidth),
       true,
     );
@@ -1272,7 +1281,7 @@ export const scenes = {
       same(
         "its buttons",
         await page
-          .locator("[data-new-chat] [data-panel-button]")
+          .locator("[data-panel-button]")
           .evaluateAll((all) => all.map((b) => b.dataset.panelButton)),
         ["changes", "files"],
       );
@@ -1288,7 +1297,7 @@ export const scenes = {
         ),
         true,
       );
-      await page.locator('[data-new-chat] [data-panel-button="files"]').click();
+      await page.locator('[data-panel-button="files"]').click();
       await page.locator('[data-panel="files"][data-panel-floating]').waitFor();
       await shot("new-narrow-opened");
       // At its left end: the panel floats over the rest of it.
