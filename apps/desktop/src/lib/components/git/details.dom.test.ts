@@ -119,6 +119,9 @@ describe('a commit', () => {
     expect(all('[data-git-no-branch]')).toHaveLength(0);
     expect(words('[data-git-brought-in]')).toBe('Brought in 1 commit');
     expect(words('[data-git-files-against]')).toBe('Against main before the merge');
+    // The names alone: no mark of their lines' colours before any of them.
+    expect(all('[data-git-details] [style*="--lane-"]')).toHaveLength(0);
+    expect($('[data-git-merge-branch="main"]').children).toHaveLength(1);
   });
 
   it('holds its author’s picture from the connected host, as the graph does', async () => {
