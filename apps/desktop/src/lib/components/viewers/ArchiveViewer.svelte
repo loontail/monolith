@@ -270,7 +270,10 @@
    */
   let entryParts = $state.raw<Readonly<Record<string, Snippet>>>({});
   function setEntryPart(key: string, part: Snippet | null): void {
-    const rest = Object.fromEntries(Object.entries(entryParts).filter(([k]) => k !== key));
+    // Called from the entry viewer's own effect: what it reads here must not make that effect
+    // depend on the parts it writes, or the two would run each other for good.
+    const now = untrack(() => entryParts);
+    const rest = Object.fromEntries(Object.entries(now).filter(([k]) => k !== key));
     entryParts = part ? { ...rest, [key]: part } : rest;
   }
 
