@@ -1,5 +1,6 @@
 // The viewers keep what they show while the next is read: another entry of an archive picked leaves
-// the entry that shows, its row with it, until the next one is read.
+// the entry that shows, its row with it, until the next one is read; a workbook's new version leaves
+// its sheet until the next one's rows are read.
 
 import type { Component } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -8,8 +9,10 @@ import type { RootInfo } from '$lib/ipc/bindings';
 import { useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
 import { $ as one, all, cleanup, click, settle, show } from '../ui/dom';
 import ArchiveViewerOf from './ArchiveViewer.svelte';
+import DataViewerOf from './DataViewer.svelte';
 
 const ArchiveViewer = ArchiveViewerOf as unknown as Component<Record<string, unknown>>;
+const DataViewer = DataViewerOf as unknown as Component<Record<string, unknown>>;
 
 const ROOT = {
   id: 'r1',
@@ -91,5 +94,31 @@ describe('an archive', () => {
       'ready',
     ]);
     expect(heads()[0]).toContain('Cargo.toml');
+  });
+});
+
+describe('a workbook', () => {
+  it('keeps the sheet that shows while a new version is read, then shows the new one', async () => {
+    const slow = gate('previewTablePage');
+    const props = $state({ ...viewerOf('docs/budget.xlsx'), viewer: 'data' });
+    show(DataViewer, props);
+    await settle();
+    const grid = one('[data-data-viewer] [role="grid"]');
+    expect(all('[role="gridcell"]').length).toBeGreaterThan(0);
+    slow.shut();
+    props.stat = { ...props.stat, version: { tag: 't2', size: 4096 } };
+    await settle();
+    expect(slow.waiting).toBe(1);
+    // The same grid, as it was; no spinner, a busy line over it.
+    expect([
+      one('[data-data-viewer] [role="grid"]') === grid,
+      all('[data-state-view="loading"]').length,
+      one('[data-data-viewer] [data-steady]').dataset.steady,
+    ]).toEqual([true, 0, 'pending']);
+    await slow.open();
+    expect([
+      one('[data-data-viewer] [role="grid"]') === grid,
+      one('[data-data-viewer] [data-steady]').dataset.steady,
+    ]).toEqual([false, 'ready']);
   });
 });
