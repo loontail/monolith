@@ -84,7 +84,7 @@
     busy: running && !cancels,
     'aria-label': cancels ? `${label}: ${t('git.cancel')}` : label,
     'data-git-tool': id,
-    'data-measure': 'git-tool',
+    'data-measure': small ? 'git-panel-tool' : 'git-tool',
   });
 
   function press(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
@@ -124,6 +124,7 @@
         class={className}
         onclick={press}
         data-git-due
+        data-measure="git-due"
       >
         <span>{label}</span>
         {#if word.count && word.count.n > 0}{@render counted(word.count)}{/if}
