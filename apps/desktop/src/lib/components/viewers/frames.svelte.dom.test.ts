@@ -11,10 +11,10 @@ import FrameHandedOverOf from './fixtures/FrameHandedOver.svelte';
 
 const FrameHandedOver = FrameHandedOverOf as unknown as Component<Record<string, unknown>>;
 
-type At = { key: 'text' | 'frame'; owner: string; waiting: 'text' | 'frame' | null };
+type At = { key: 'text' | 'frame'; owner: string; waiting: 'text' | 'frame' | null; hidden?: boolean };
 
 const lease = (owner: string) => frames.leases.find((l) => l.owner === owner);
-const frame = (owner: string) => all(`[data-viewer-owner="${owner}"]`)[0];
+const frame = (owner: string) => all('[data-viewer-owner]').find((f) => f.dataset.viewerOwner === owner);
 
 /** A file's tab, whose frame the host keeps while it is open. */
 function tab(path: string): string {
@@ -91,5 +91,28 @@ describe('a viewer frame in a view switched to', () => {
       lease(owner)?.rect,
       frame(owner)?.classList.contains('invisible'),
     ]).toEqual([1, null, true]);
+  });
+});
+
+describe('a viewer frame of a tab kept while another shows', () => {
+  it('is out of the way while its tab is hidden, and over its slot again when it shows', async () => {
+    const owner = tab('kept.pdf');
+    const at = $state<At>({ key: 'frame', owner, waiting: null, hidden: false });
+    show(FrameHandedOver, { at });
+    await settle();
+    expect([lease(owner)?.rect !== null, frame(owner)?.classList.contains('visible')]).toEqual([true, true]);
+    at.hidden = true;
+    flushSync();
+    await settle();
+    // Over another tab it would cover what that tab shows.
+    expect([
+      lease(owner)?.rect,
+      frame(owner)?.classList.contains('invisible'),
+      frame(owner)?.hasAttribute('inert'),
+    ]).toEqual([null, true, true]);
+    at.hidden = false;
+    flushSync();
+    await settle();
+    expect([lease(owner)?.rect !== null, frame(owner)?.classList.contains('visible')]).toEqual([true, true]);
   });
 });
