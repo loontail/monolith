@@ -234,11 +234,12 @@
     background: var(--hover);
   }
   /* On screen, a piece of the sheet: its tone, 1 px into the sheet under it (the title bar is drawn
-     over the sheet), so no seam shows; in Fog the sheet's ring round it. */
+     over the sheet), so no seam shows; in Fog the sheet's ring round it. Where a band of another tone
+     is the sheet's top (a problem's strip), the tone of that band (`--tab-ground`, AppShell). */
   .tab[data-on] {
     height: 37px;
     margin-bottom: -1px;
-    background: var(--ground);
+    background: var(--tab-ground, var(--ground));
   }
   /* The ring, behind the tab's ground and down to where its joins take over: a ring drawn round the
      tab's whole box would leave a faint line under its foot wherever the display's scale puts that
@@ -267,7 +268,12 @@
   }
   .tab[data-on]::before {
     left: -8px;
-    background: radial-gradient(circle at 0 0, transparent 7px, var(--sheet-ring) 7px 8px, var(--ground) 8px);
+    background: radial-gradient(
+      circle at 0 0,
+      transparent 7px,
+      var(--sheet-ring) 7px 8px,
+      var(--tab-ground, var(--ground)) 8px
+    );
   }
   .tab[data-on]::after {
     right: -8px;
@@ -275,7 +281,7 @@
       circle at 100% 0,
       transparent 7px,
       var(--sheet-ring) 7px 8px,
-      var(--ground) 8px
+      var(--tab-ground, var(--ground)) 8px
     );
   }
   .tab[data-flush]::before {

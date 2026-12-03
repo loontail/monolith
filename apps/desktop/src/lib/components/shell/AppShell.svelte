@@ -167,7 +167,7 @@
 <Tooltip.Provider>
   <div class="flex h-screen overflow-hidden surface-frame">
     <SideBar />
-    <div class="flex min-w-0 flex-1 flex-col">
+    <div class="column flex min-w-0 flex-1 flex-col">
       <TitleBar />
       <div
         class={cn(
@@ -222,5 +222,10 @@
   /* Areas ask how wide the content is with container queries. */
   .content {
     container: content / inline-size;
+  }
+  /* A problem's strip is the sheet's top band, on the card's tone (ProblemStrip): the tab on screen
+     grows out of it, in that tone (Tab). */
+  .column:has(> .content > :global([data-problem])) {
+    --tab-ground: var(--card);
   }
 </style>

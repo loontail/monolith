@@ -225,6 +225,17 @@ const newFolder = async (page, shot) => {
   );
 };
 
+/** The database could not be opened: its strip at the sheet's top, under the chat's tab. */
+const problemTab = (name, look) =>
+  checked(name, `ref,open:done,tabs:git=atlas+chat,storage-failed${look}`, async (page) => {
+    await pause(page, 900);
+    const strip = await box(page, '[data-problem]');
+    const tab = await box(page, '[data-tab-strip] [role="tab"][aria-selected="true"]');
+    const band = await pixel(page, strip.x + strip.width - 300, strip.y + 6);
+    same('the tab on screen, in the strip’s tone', await pixel(page, tab.x + tab.width / 2, tab.y + 3), band);
+    same('where it meets the strip', await pixel(page, tab.x + tab.width / 2, strip.y), band);
+  });
+
 export const scenes = {
   ...ref('work', { sizes: { ...WINDOW, ...BUTTONS, ...PANEL } }),
   ...ref('plus', { sizes: { ...WINDOW, ...BUTTONS, ...PLUS } }),
@@ -1196,6 +1207,10 @@ export const scenes = {
     await ringed('under its foot', middle, sheet.y + sheet.height);
     same('under the tab on screen', await pixel(page, tab.x + tab.width / 2, sheet.y - 1), ground);
   }),
+  // A problem's strip is the sheet's top band, on the card's tone: the tab on screen grows out of it
+  // in that tone, with no seam between the two.
+  'problem-tab': problemTab('problem-tab', ''),
+  'problem-tab-light': problemTab('problem-tab-light', ',theme:light'),
   // A reload brings the tabs back, all but web pages.
   'layout-reload': checked(
     'layout-reload',
