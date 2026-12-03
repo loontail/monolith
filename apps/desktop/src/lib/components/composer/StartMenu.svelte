@@ -4,7 +4,8 @@
   // start in: the project's folder on its branch, its worktrees with their folders (or that they are
   // being read, or why they could not be), and "New worktree", disabled with the reason where the
   // folder has no repository. A pick is the draft's: it chooses where this one chat starts. The plate
-  // is words only, as the others are, and gives way before them; cut, its tooltip says it whole. In
+  // is words only, as the others are, and gives way before them: in a narrow card it says where alone
+  // ("main", `NARROW.start`), then it is cut; its tooltip then says it whole. In
   // the list the project's own folder, where it has no branch to name (no repository, or several in
   // it, the count said under it), is the project's square, as on the rail.
   import { untrack } from 'svelte';
@@ -17,6 +18,7 @@
   import { madeLook, type ProjectLook } from '$lib/projects/look';
   import type { Worktree, WorktreeId } from '$lib/runtime/types';
   import { shortBranch } from '$lib/worktrees/model';
+  import { composerWidth, NARROW } from './width';
 
   let {
     project,
@@ -69,6 +71,9 @@
   /** Where the chat starts: its worktree's branch, else the folder's. */
   let place = $derived(worktree ? shortBranch(worktree.branch) : (head ?? t('home.start.folder')));
   let says = $derived(t('home.start.chip', { place }));
+  const width = composerWidth();
+  /** A narrow card's plate says where alone; its tooltip and its name say the whole. */
+  let short = $derived(width() < NARROW.start);
   /** Rows in sight; the others scroll. */
   const ROWS = 9;
   /** How high the list stands; null: as high as its rows, while no more than `ROWS` are. */
@@ -159,20 +164,21 @@
 <Popover.Root bind:open>
   <Popover.Trigger {disabled}>
     {#snippet child({ props })}
-      <Tip text={cut ? says : ''}>
+      <Tip text={cut || short ? says : ''}>
         {#snippet children({ props: tip })}
-          <!-- It gives way before the model's and the mode's plates: theirs say what runs. -->
+          <!-- It gives way before the model's and the mode's plates, which say what runs: in a narrow
+               card it says where alone, then it is cut, down to its first characters. -->
           <Plate
             {...props}
             {...tip}
             bind:cut
             chevron
-            class="max-w-[240px] shrink-[2]"
+            class="max-w-[240px] min-w-[68px] shrink-[4]"
             aria-label={says}
             data-chip="start"
             data-measure="start-plate"
           >
-            {says}
+            {short ? place : says}
           </Plate>
         {/snippet}
       </Tip>

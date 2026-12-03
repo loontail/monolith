@@ -422,8 +422,8 @@ export const scenes = {
       });
     },
   ),
-  // The window at its smallest: the models scroll, the switch and its line stay in the menu, which
-  // stays at its plate.
+  // The window at its smallest: the models scroll, the effort switch and Ultracode stay in the
+  // menu, which stays at its plate.
   "composer-model-menu-min": checked(
     "composer-model-menu-min",
     done(),
@@ -433,12 +433,7 @@ export const scenes = {
       await openChip(page, "Model");
       await pause(page, 300);
       const boxes = await menuBoxes(page, "");
-      const { menu, hint, ultracode } = boxes;
-      same(
-        "the line under the switch is in the menu",
-        hint.bottom <= menu.bottom + 0.5,
-        true,
-      );
+      const { menu, ultracode } = boxes;
       same(
         "Ultracode is in the menu",
         ultracode.bottom <= menu.bottom + 0.5,
@@ -1212,8 +1207,8 @@ export const scenes = {
       same("beside the chat", await shown(), "agents");
     },
   ),
-  // A common window with Files beside: the card's foot keeps where it starts whole and the model
-  // plate leaves its level out. Wider, it comes back.
+  // A common window with Files beside: the card's foot says where it starts alone ("main", the
+  // whole in its tooltip) and the model plate leaves its level out. Wider, they come back.
   "new-1120": checked("new-1120", NEW_CHAT, async (page, { resize, shot }) => {
     await resize(1120, 760);
     await page.locator("[data-files-panel]").waitFor();
@@ -1230,7 +1225,14 @@ export const scenes = {
         );
     const model = () =>
       page.locator('[data-new-chat] [data-chip="model"]').textContent();
-    same("the start plate", await names(), ["Starts in: main"]);
+    same("the start plate", await names(), ["main"]);
+    same(
+      "its tooltip",
+      await page
+        .locator('[data-new-chat] [data-chip="start"]')
+        .getAttribute("data-tip"),
+      "Starts in: main",
+    );
     same("the model plate", plateWords(await model()), "Opus 5.5");
     await shot("new-1120-narrow");
     await resize(1440, 900);
