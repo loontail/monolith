@@ -2219,6 +2219,12 @@ export const scenes = {
         await pane.locator('[data-git-files] [data-file-row]').first().waitFor();
         const words = async (at) => (await pane.locator(at).textContent())?.replace(/\s+/gu, ' ').trim();
         same('who with', await words('[data-git-co-authors]'), 'Lee Park and Sam Reed');
+        // Short of room the co-authors' names give way first: the author's stays whole.
+        same(
+          'the author cut',
+          await pane.locator('[data-git-author] [data-cut-text]').first().getAttribute('data-cut'),
+          null,
+        );
         same('no names at it', await pane.locator('[data-ref]').count(), 0);
         await pane.getByRole('radio', { name: shape === 'tree' ? 'Tree' : 'List' }).click();
         await pause(page, 300);

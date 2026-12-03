@@ -92,6 +92,11 @@
     return lines.filter(Boolean).join('\n');
   });
   const person = (p: Author) => [p.name, p.email].filter(Boolean).map(visibleText).join(', ');
+  /**
+   * The least the co-authors take where the line is short: their faces (20 px, each over the one
+   * before by 4) and an ellipsis after them. Their names give way first, then the author's.
+   */
+  let coAuthorsLeast = $derived(16 * Math.min(coAuthors.length, FACES) + 4 + 6 + 12);
   /** "Kim", "Kim and Lee", "Kim, Lee and Ann", "Kim, Lee and 2 more". */
   let withWhom = $derived.by(() => {
     const all = coAuthors.map((p) => visibleText(p.name || p.email));
@@ -205,10 +210,16 @@
             </span>
             {#if coAuthors.length > 0}
               <span class="shrink-0">{t('git.details.with')}</span>
-              <!-- Whom the message's Co-authored-by lines name, drawn as the author is. -->
+              <!-- Whom the message's Co-authored-by lines name, drawn as the author is. Short of room
+                   their names give way before the author's does, down to their faces. -->
               <Tip text={coAuthors.map(person).join('\n')} lines>
                 {#snippet children({ props })}
-                  <span {...props} class="flex min-w-0 shrink items-center gap-1.5" data-git-co-authors>
+                  <span
+                    {...props}
+                    class="flex shrink-[999] items-center gap-1.5"
+                    style:min-width="{coAuthorsLeast}px"
+                    data-git-co-authors
+                  >
                     <span class="flex shrink-0 -space-x-1">
                       {#each coAuthors.slice(0, FACES) as p, i (i)}
                         <AuthorMark name={p.name} email={p.email} repo={repo.id} bare />
