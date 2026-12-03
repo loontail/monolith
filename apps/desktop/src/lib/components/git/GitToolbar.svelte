@@ -4,10 +4,11 @@
   // history tools, icons in three groups ([Undo Redo] [Branch Stash Pop] [Find]: Find pressed while
   // its strip shows, with how many kinds of condition filter at its icon); and at its end the spinner
   // while the graph is read again. The sync tools are the commit pane's (`SyncTools`). Where both the
-  // repository and the branch stand there, the branch keeps the words: the repository is its icon,
-  // its name in its tooltip, and the branch's counts are Push's and Pull's, over the commit pane.
+  // repository and the branch stand there, the branch keeps the words (five letters at least): the
+  // repository is a folder's icon alone, its name in its tooltip, and the branch's counts are Push's
+  // and Pull's, over the commit pane.
   import { Bar, CutText, Pressable, Spinner, Tip } from '$lib/components/ui';
-  import { Branch, ChevronDown, FolderGit2, Git, Search } from '$lib/components/ui/icons';
+  import { Branch, ChevronDown, Folder, FolderGit2, Git, Search } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { git } from '$lib/git';
   import type { RepoState } from '$lib/git/repo.svelte';
@@ -60,55 +61,65 @@
 </script>
 
 <Bar inset="browser" gap={12} data-measure="git-toolbar" data-git-toolbar>
-  {#if several || worktree}
-    {@const kind = worktree ? t('git.worktree') : t('git.repository')}
-    <RepoMenu {projectId} where="tab" offset={7} alignOffset={0}>
-      {#snippet trigger({ props })}
-        <Tip text="{kind}: {visibleText(name)}">
-          {#snippet children({ props: tip })}
-            <Pressable
-              {...props}
-              {...tip}
-              class="flex h-[30px] max-w-[45%] min-w-0 shrink items-center gap-1.5 rounded-sm px-2 text-muted over:bg-hover over:text-fg aria-expanded:bg-hover aria-expanded:text-fg"
-              aria-label="{kind}: {name}"
-              data-git-repository
-            >
-              {#if worktree}<FolderGit2 size={16} class="shrink-0" />{:else}<Git
-                  size={16}
-                  class="shrink-0"
-                />{/if}
-              <!-- Beside the branch's switcher, only while the refs are hidden, the icon says it. -->
-              <CutText
-                text={visibleText(name)}
-                tip
-                class={repo ? 'text-fg @max-[860px]/content:hidden' : 'text-fg'}
-              />
-              <ChevronDown size={12} class="shrink-0" />
-            </Pressable>
-          {/snippet}
-        </Tip>
-      {/snippet}
-    </RepoMenu>
-  {/if}
-  {#if repo}
-    <!-- Only while the refs are hidden: then nothing else in the tab switches the branch. -->
-    <Pressable
-      class="hidden h-[30px] max-w-[45%] min-w-0 shrink items-center gap-1.5 rounded-sm px-2 over:bg-hover aria-expanded:bg-hover @max-[860px]/content:flex"
-      aria-haspopup="dialog"
-      aria-expanded={gitUi.branches === repo.id}
-      aria-label="{t('git.branch')}: {visibleText(repo.head?.label ?? '')}"
-      onclick={branches}
-      data-git-branch
-    >
-      <Branch size={16} class="shrink-0 text-muted" />
-      <CutText text={visibleText(repo.head?.label ?? '')} tip class="font-semibold" />
-      {#if !(several || worktree)}
-        {#if brief?.ahead}<SyncCount way="push" n={brief.ahead} class="text-label" />{/if}
-        {#if brief?.behind}<SyncCount way="pull" n={brief.behind} class="text-label" />{/if}
-      {/if}
-      <ChevronDown size={12} class="shrink-0 text-muted" />
-    </Pressable>
-  {/if}
+  <!-- Where the head stands: the repository and, narrow, the branch, side by side as one group (wide,
+       the repository alone, straight in the head's row). -->
+  <span
+    class="contents @max-[860px]/content:flex @max-[860px]/content:min-w-0 @max-[860px]/content:shrink @max-[860px]/content:items-center @max-[860px]/content:gap-0.5"
+    data-git-where
+  >
+    {#if several || worktree}
+      {@const kind = worktree ? t('git.worktree') : t('git.repository')}
+      <RepoMenu {projectId} where="tab" offset={7} alignOffset={0}>
+        {#snippet trigger({ props })}
+          <Tip text="{kind}: {visibleText(name)}">
+            {#snippet children({ props: tip })}
+              <Pressable
+                {...props}
+                {...tip}
+                class="flex h-[30px] min-w-0 shrink items-center gap-1.5 rounded-sm px-2 text-muted over:bg-hover over:text-fg aria-expanded:bg-hover aria-expanded:text-fg @max-[860px]/content:px-[7px]"
+                aria-label="{kind}: {name}"
+                data-git-repository
+              >
+                {#if worktree}<FolderGit2 size={16} class="shrink-0" />{:else if repo}
+                  <!-- Beside the branch's switcher a folder: Git's sign would read as a second branch. -->
+                  <Git size={16} class="shrink-0 @max-[860px]/content:hidden" />
+                  <Folder size={16} class="hidden shrink-0 @max-[860px]/content:block" />
+                {:else}<Git size={16} class="shrink-0" />{/if}
+                <!-- Beside the branch's switcher, only while the refs are hidden, the icon says it, and
+                   gives the branch its room: no name, no chevron. -->
+                <CutText
+                  text={visibleText(name)}
+                  tip
+                  class={repo ? 'text-fg @max-[860px]/content:hidden' : 'text-fg'}
+                />
+                <ChevronDown size={12} class={repo ? 'shrink-0 @max-[860px]/content:hidden' : 'shrink-0'} />
+              </Pressable>
+            {/snippet}
+          </Tip>
+        {/snippet}
+      </RepoMenu>
+    {/if}
+    {#if repo}
+      <!-- Only while the refs are hidden: then nothing else in the tab switches the branch. -->
+      <Pressable
+        class="hidden h-[30px] min-w-[80px] shrink items-center gap-1 rounded-sm px-1.5 over:bg-hover aria-expanded:bg-hover @max-[860px]/content:flex"
+        aria-haspopup="dialog"
+        aria-expanded={gitUi.branches === repo.id}
+        aria-label="{t('git.branch')}: {visibleText(repo.head?.label ?? '')}"
+        onclick={branches}
+        data-git-branch
+      >
+        <Branch size={16} class="shrink-0 text-muted" />
+        <!-- The button keeps room for about five letters of it before anything else gives way. -->
+        <CutText text={visibleText(repo.head?.label ?? '')} tip class="font-semibold" />
+        {#if !(several || worktree)}
+          {#if brief?.ahead}<SyncCount way="push" n={brief.ahead} class="text-label" />{/if}
+          {#if brief?.behind}<SyncCount way="pull" n={brief.behind} class="text-label" />{/if}
+        {/if}
+        <ChevronDown size={12} class="shrink-0 text-muted" />
+      </Pressable>
+    {/if}
+  </span>
   {#if repo}
     <!-- One Tab stop: the arrows go from tool to tool. -->
     <div

@@ -1395,6 +1395,10 @@ export const scenes = {
         const picker = head.locator('[data-git-repository]');
         const branch = head.locator('[data-git-branch]');
         same('the repository by its icon', await picker.locator('[data-cut-text]').isVisible(), false);
+        // A folder's, not Git's sign: two branch-like signs side by side read as two branch buttons.
+        same('a folder for it', await picker.locator('.lucide-folder').isVisible(), true);
+        same('no chevron beside it', await picker.locator('.lucide-chevron-down').isVisible(), false);
+        same('the branch names itself', (await branch.locator('[data-cut-text]').innerText()).trim().length >= 4, true);
         same('its name in its name', await picker.getAttribute('aria-label'), 'Repository: atlas');
         same('the repository first', (await picker.boundingBox()).x < (await branch.boundingBox()).x, true);
         same('counts at the branch', await branch.locator('[data-sync]').count(), 0);
