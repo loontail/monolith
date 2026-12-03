@@ -22,6 +22,7 @@ import type { CutPart } from './cutParts';
 import type { HostMark } from './icons/hosts';
 import type { PickControl } from './pick.svelte';
 import type { SteadyOf } from './hold.svelte';
+import type { SideEdge } from './sideRoom.svelte';
 
 export type IconComponent = Component<{ size?: number; class?: string }>;
 /** What a colour of words says: plain, second, asks for the user, done, failed, or tells without asking. */
@@ -1590,6 +1591,38 @@ export interface ResizeHandleProps extends Omit<Plain, 'onchange'> {
   onreset?: () => void;
 }
 
+export interface IslandProps extends Plain {
+  /** The view's main island: the terminal, open, stands in its foot and its content ends over it. */
+  main?: boolean;
+  /** Its foot is a page's native view with nothing of its own under it: square corners there. */
+  native?: boolean;
+  /**
+   * A part of its view may stand beside it as an island of its own (IslandSide); fixed from the
+   * start.
+   */
+  split?: boolean;
+  /** Its view is on screen: a main island split says where its own sheet stands (`islands`). */
+  shown?: boolean;
+  children: Snippet;
+}
+
+export interface IslandSideProps extends Plain {
+  /** The side of the view's island it stands on. */
+  at?: 'start' | 'end';
+  /** The least room the view's island keeps beside it, px. */
+  rest: number;
+  /** Its width, given the most the room leaves it (`paneSide` in shell/PaneEdge). */
+  width: (max: number) => number;
+  edge: SideEdge;
+  children: Snippet;
+}
+
+export interface IslandGapProps extends Omit<ResizeHandleProps, 'class' | 'onkeydown'> {
+  class?: string;
+  /** The keys that reach the frame from its edge (Esc of what it sizes). */
+  onkeydown?: (event: KeyboardEvent) => void;
+}
+
 // ---- States and messages ----
 
 export interface LoadingStateProps extends Plain {
@@ -1607,6 +1640,12 @@ export interface SteadyProps<T> extends Plain {
   of: SteadyOf<T>;
   /** Of the first wait's spinner, LoadingState's; `row` also keeps what shows a line of its own. */
   scale?: 'page' | 'panel' | 'row';
+  /**
+   * It draws the late line along its own top (default). False where what it shows is several islands
+   * with the frame between them: the view draws `LateLine` in its main island, so the line never
+   * crosses the frame.
+   */
+  late?: boolean;
   /** What shows, given the value that shows. */
   children: Snippet<[T]>;
 }
@@ -1660,8 +1699,8 @@ export interface StripProps extends Plain {
   /** The close button's name where strips of a kind stand together (its tooltip stays "Close"). */
   closeLabel?: string;
   /**
-   * It is the sheet's top band (the app's problems, over every pane): on the sheet's own tone, so the
-   * tab on screen, which grows out of it, keeps the sheet's. Else a card's tone over a view.
+   * It is a band of an island of its own (the app's problems, over the row of islands): on the
+   * islands' tone, a line only between two of them. Else a card's tone over a view.
    */
   band?: boolean;
   children: Snippet;

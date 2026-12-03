@@ -95,7 +95,7 @@ const SETTINGS = {
   'setting-switch': { w: 34, h: 20 },
   'a settings card': {
     at: '[data-settings-page] [data-card]',
-    w: 754,
+    w: 746,
     radius: 8,
   },
 };

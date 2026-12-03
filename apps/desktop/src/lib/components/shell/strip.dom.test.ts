@@ -58,47 +58,57 @@ afterEach(async () => {
 
 describe('the strip', () => {
   it('has the head first, space with no line, then the project’s documents, which scroll', async () => {
-    // The documents' row keeps 8 px inside it at both ends: the head's space, and the joins' room.
+    // The documents' row keeps 8 px inside it at both ends: the head's space, and a plate's room.
     const docs = $('[data-tab-docs]');
     expect(tab('chat').nextElementSibling).toBe(docs);
     expect(docs.classList).toContain('pl-2');
-    // Its end has room of its own only while a document is on screen, for that tab's join.
+    // Its end has room of its own only while a document is on screen, for that tab's ring.
     expect(docs.classList).not.toContain('pr-2');
     expect(docs.classList).toContain('overflow-hidden');
     expect(all('[data-tab-strip] .bg-line')).toHaveLength(0);
     expect(all('[data-tab-docs] [role="tab"]').map((el) => el.dataset.tabId)).toEqual(['git:p1', A]);
-    // Every tab is of one weight, 36 high on the strip's foot, its top corners round; a document up
-    // to 200 px, the head, the chat's one title, up to 320 (as while it is renamed).
+    // Every tab is of one weight, a plate 32 high in the middle of the row, its four corners round; a
+    // document up to 200 px, the head, the chat's one title, up to 320 (as while it is renamed).
     expect(['chat', 'git:p1', A].map((id) => tab(id).dataset.measure)).toEqual(['tab-head', 'tab', 'tab']);
     expect(tab('chat').classList).toContain('max-w-[320px]');
     for (const id of ['git:p1', A]) expect(tab(id).classList).toContain('max-w-[200px]');
     for (const id of ['chat', 'git:p1', A]) {
       expect(tab(id).classList).toContain('font-medium');
-      expect(tab(id).classList).toContain('h-9');
-      expect(tab(id).classList).toContain('self-end');
-      expect(tab(id).classList).toContain('rounded-t-md');
+      expect(tab(id).classList).toContain('h-8');
+      expect(tab(id).classList).toContain('self-center');
+      expect(tab(id).classList).toContain('rounded-md');
     }
-    // The head keeps 120 px, a document 80.
+    // The head on screen keeps 120 px; another document 96, three letters and the ellipsis.
     expect(tab('chat').classList).toContain('min-w-[120px]');
-    expect(tab(A).classList).toContain('min-w-[80px]');
+    expect(tab(A).classList).toContain('min-w-[96px]');
+    // Behind a document on screen the head gives way first, down to 88; that document keeps 112.
+    layout.activate(A);
+    await settle();
+    expect(tab('chat').classList).toContain('min-w-[88px]');
+    expect(tab(A).classList).toContain('min-w-[112px]');
+    expect(tab('git:p1').classList).toContain('min-w-[96px]');
+    expect($('[data-tab-docs]').classList).toContain('min-w-32');
     layout.forceClose(['git:p1', A]);
     await settle();
     expect(all('[data-tab-docs]')).toHaveLength(0);
     expect(ids()).toEqual(['chat']);
   });
 
-  it('draws the tab on screen as a piece of the sheet, flush with its edge beside the side bar', async () => {
-    // The look is the tab's own (Tab.svelte): the one on screen is the sheet's tone and joins it.
+  it('draws the tab on screen as a plate on the frame, joined to no island, beside the side bar or not', async () => {
+    // The look is the tab's own (Tab.svelte): the one on screen is a plate of the islands' tone.
     expect(tab('chat').getAttribute('aria-selected')).toBe('true');
     expect(tab(A).getAttribute('aria-selected')).toBe('false');
     expect(tab('chat').classList).toContain('tab');
-    // The head stands flush with the sheet's left edge while the side bar shows: no join at its left.
-    expect(layout.sideBar).toBe(true);
-    expect(tab('chat').hasAttribute('data-flush')).toBe(true);
-    expect(tab(A).hasAttribute('data-flush')).toBe(false);
-    layout.setSideBar(false);
-    await settle();
-    expect(tab('chat').hasAttribute('data-flush')).toBe(false);
+    expect(tab('chat').hasAttribute('data-on')).toBe(true);
+    expect(tab(A).hasAttribute('data-on')).toBe(false);
+    // Nothing of it reaches under the row, nor does its row: no join, no ring of its own to draw.
+    expect(tab('chat').querySelector('[data-tab-ring]')).toBeNull();
+    expect($('[data-tab-docs]').classList).not.toContain('-mb-px');
+    for (const side of [true, false]) {
+      layout.setSideBar(side);
+      await settle();
+      expect(tab('chat').hasAttribute('data-flush')).toBe(false);
+    }
     layout.setSideBar(true);
     await settle();
   });
@@ -422,10 +432,10 @@ describe('too many tabs', () => {
   });
 
   it('narrow the one on screen to a room narrower than it, a mark under the fade hidden', async () => {
-    // A window at its narrowest: the room of the documents is 132 px, the long file is 200 px.
+    // A window at its narrowest: the room of the documents is 152 px, the long file is 200 px.
     const list = $('[data-tab-docs]');
     const fitted = () => list.style.getPropertyValue('--tab-fit');
-    let room = 132;
+    let room = 152;
     const width = () => (fitted() ? Number.parseFloat(fitted()) : 200);
     let scrolled = 0;
     // The row keeps 8 px at each end for the joins of a tab there.
@@ -458,8 +468,8 @@ describe('too many tabs', () => {
     await settle();
     // The room less its joins and the fade on its left, where the Git tab is: whole, its right join
     // at the room's end.
-    expect(fitted()).toBe('92px');
-    expect(scrolled).toBe(94 + 92 + 8 - 132);
+    expect(fitted()).toBe('112px');
+    expect(scrolled).toBe(94 + 112 + 8 - 152);
     expect(tab(A).className).toContain('max-w-(--tab-fit)');
     // The Git tab's mark is all of it that would show: it is not there to be pressed.
     expect([hidden('git:p1'), hidden(A)]).toEqual([true, false]);
@@ -469,7 +479,7 @@ describe('too many tabs', () => {
     tab(A).focus();
     await press('ArrowLeft');
     expect(focused()).toBe('git:p1');
-    expect([fitted(), scrolled]).toEqual(['92px', 0]);
+    expect([fitted(), scrolled]).toEqual(['112px', 0]);
     // Room enough again: its own width.
     room = 400;
     layout.activate('git:p1');

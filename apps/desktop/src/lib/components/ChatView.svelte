@@ -1,8 +1,8 @@
 <script lang="ts">
-  // A chat: the conversation in a centred column and its dock, with no head of its own: its title is
-  // its tab's, its account and menu are the frame row's end (chat/header/). The conversation runs to
-  // the sheet's top edge and fades in under it while scrolled (Transcript). Every action here is a
-  // click or a key of the user; nothing is sent, resumed or answered on its own.
+  // A chat: the conversation in a centred column and its dock, under the chat's head (its account
+  // and menu, chat/header/ChatHead; its title is its tab's), which closes the conversation with a
+  // line while it is scrolled (Transcript). Every action here is a click or a key of the user;
+  // nothing is sent, resumed or answered on its own.
   import { untrack } from 'svelte';
   import { ErrorState, IconButton, LoadingState } from '$lib/components/ui';
   import { cardTitle } from '$lib/cards/decision';

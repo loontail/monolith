@@ -1,14 +1,15 @@
 <script lang="ts">
-  // The account chip at the end of the frame row (ChatEnd), one look wherever it stands: a pill with
-  // the account's avatar, its name and its plan, or in place of the plan what is left of it when that
-  // is little, and the account menu. A chat's (`sessionId`) is the chat's own account: at the limit it
-  // says nothing (the line in the transcript does), an account that was removed says so and its menu
-  // still links another. New chat's (`value` and `onpick`) is the account the chat to be starts under:
-  // its menu picks it, for this draft in this project; it also says when the limit is reached (there
-  // is no transcript to). Both give way alike where the row (`[data-header]`) has no room for their
-  // words, after the documents' tabs did: the words go once they are cut, and come back once the row's
-  // free room (`[data-header-room]`) holds them; only the avatar is left, the words stay in its name
-  // and tooltip.
+  // The account chip at the start of a chat's own head (chat/header/ChatHead), one look wherever it
+  // stands: a pill with the account's avatar, its name and its plan, or in place of the plan what is
+  // left of it when that is little, and the account menu under it. A chat's (`sessionId`) is the
+  // chat's own account: at the limit it says nothing (the line in the transcript does), an account
+  // that was removed says so and its menu still links another. New chat's (`value` and `onpick`) is
+  // the account the chat to be starts under: its menu picks it, for this draft in this project; it
+  // also says when the limit is reached (there is no transcript to). Both give way alike where the
+  // row (`[data-header]`) has no room for their words: first the account's name is cut, down to
+  // about five letters (what is left of the plan stays whole), then the words go, and come back once
+  // the row's free room (`[data-header-room]`) holds them with the name at least that long; only the
+  // avatar is left, the words stay in its name and tooltip.
   import { signOf } from '$lib/identity';
   import { untrack } from 'svelte';
   import { accountLetter } from '$lib/accounts/names';
@@ -33,8 +34,8 @@
   } = $props();
 
   const t = i18n.t;
-  /** What the words take beside the avatar, the small button's gap, px. */
-  const GAP = 7;
+  /** How far the account's name is cut before the words go, px: about five letters. */
+  const NAME_FLOOR = 56;
   /** What the row keeps to spare before the words come back, px: they never come and go. */
   const SPARE = 4;
 
@@ -69,12 +70,12 @@
   /** Only the avatar shows. */
   let narrow = $state(false);
 
-  // By the row's free room, its spacer. The words go once they are cut, and come back once that room
-  // holds them.
+  // By the row's free room, its spacer. The words go once the name would be cut under its floor, and
+  // come back once that room holds them with the name at its floor.
   /** The account's name and what is left of it, while they show, and the name in them. */
   let words = $state<HTMLElement | null>(null);
   let named = $state<HTMLElement | null>(null);
-  /** The words' own width, when they last showed. */
+  /** The chip's width with its words and the name at its floor, when they last showed. */
   let wide = 0;
   // Other words are tried again.
   $effect(() => {
@@ -88,15 +89,21 @@
     const [shown, name] = [words, named];
     if (!header || !room || typeof ResizeObserver === 'undefined') return;
     const fit = () => {
+      const chip = place?.offsetWidth ?? 0;
       if (shown && name) {
-        // What of them is cut: of the name, which gives way first, and of the whole.
-        const hidden =
-          Math.max(0, name.scrollWidth - name.clientWidth) +
-          Math.max(0, shown.scrollWidth - shown.clientWidth);
-        if (hidden <= 1) return;
-        wide = shown.clientWidth + hidden;
+        // What they are short of: the name below its floor (its whole width, where that is less),
+        // and the whole past it.
+        const floor = Math.min(NAME_FLOOR, name.scrollWidth);
+        const short =
+          Math.max(0, floor - name.clientWidth) + Math.max(0, shown.scrollWidth - shown.clientWidth);
+        if (short <= 1) return;
+        wide = chip + short;
         narrow = true;
-      } else if (room.clientWidth >= wide + GAP + SPARE) narrow = false;
+      } else {
+        // The spacer's own least width stays the row's.
+        const least = parseFloat(getComputedStyle(room).minWidth) || 0;
+        if (room.clientWidth - least >= wide - chip + SPARE) narrow = false;
+      }
     };
     const watch = new ResizeObserver(fit);
     watch.observe(header);
@@ -168,12 +175,12 @@
 <!-- Its words give way before the branch beside it; its avatar stays whole. -->
 {#if value}
   <span bind:this={place} class={['flex shrink-[1000]', !narrow && 'min-w-0']}>
-    <AccountMenu current={value} mode="new" align="end" offset={16} alignOffset={-11} {onpick} {chip} />
+    <AccountMenu current={value} mode="new" align="start" offset={8} {onpick} {chip} />
   </span>
 {:else if chat}
   <span bind:this={place} class={['flex shrink-[1000]', !narrow && 'min-w-0']}>
     {#if view}
-      <AccountMenu current={view} mode="chat" {sessionId} align="end" offset={16} alignOffset={-11} {chip} />
+      <AccountMenu current={view} mode="chat" {sessionId} align="start" offset={8} {chip} />
     {:else}
       <!-- The accounts are not read yet. -->
       {@render chip({ disabled: true })}

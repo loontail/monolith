@@ -1,14 +1,14 @@
 <script lang="ts">
-  // The Git tab's right pane, the right island beside the graph's sheet (a sheet of its own:
-  // `island`), under the graph in a narrow window: the uncommitted changes, a commit, several or a
-  // stash, as the graph and the refs select it, under a head that says which ("Changes", "Commit",
-  // "Stash", "3 commits") and holds the sync tools, over the Commit they follow. What it showed stays while a commit, a stash or
-  // the files of several picked are read, and they take its place at once, from the top (Steady).
-  // Its head shows a line at its foot while what is under it is scrolled (`scrollEdge`).
-  import { Bar, Held, Steady } from '$lib/components/ui';
+  // The Git tab's right pane, an island of its own beside the graph's (`island`), else, very
+  // narrow, under the graph in its island: the uncommitted changes, a commit, several or a stash, as
+  // the graph and the refs select it, under a head that says which ("Changes", "Commit", "Stash", "3
+  // commits") and holds the sync tools, over the Commit they follow. What it showed stays while a
+  // commit, a stash or the files of several picked are read, and they take its place at once, from
+  // the top (Steady). Its head shows a line at its foot while what is under it is scrolled
+  // (`scrollEdge`).
+  import { Bar, Held, Island, Steady } from '$lib/components/ui';
   import type { RepoState, Selection } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { cn } from '$lib/utils';
   import CommitDetails from './CommitDetails.svelte';
   import CommitsSummary, { readSeveral, severalRead } from './CommitsSummary.svelte';
   import { commitState } from './commitState';
@@ -23,7 +23,7 @@
   }: {
     projectId: string;
     repo: RepoState;
-    /** It is the right island, a sheet of its own beside the graph's (else a pane of that sheet). */
+    /** It is an island of its own beside the graph's (else a pane under the graph in its island). */
     island?: boolean;
   } = $props();
   const t = i18n.t;
@@ -74,18 +74,7 @@
   });
 </script>
 
-<div
-  class={cn(
-    'flex min-h-0 w-(--git-column,364px) shrink-0 flex-col',
-    island
-      ? 'overflow-hidden surface-sheet'
-      : 'border-l border-line surface-ground @max-[560px]/content:h-[45%] @max-[560px]/content:w-full @max-[560px]/content:border-t @max-[560px]/content:border-l-0',
-  )}
-  data-measure="git-commits"
-  data-git-column
-  data-island={island || undefined}
-  data-pane
->
+{#snippet pane()}
   <!-- A filled word button at its end ends where the pane's content does, 16 px in; icons keep 8,
        their own room makes up the rest (`ends`, SyncTools). -->
   <Bar inset="panel" ends {title} data-measure="git-column-head" data-git-column-head>
@@ -105,4 +94,20 @@
       {/if}
     {/snippet}
   </Steady>
-</div>
+{/snippet}
+
+{#if island}
+  <Island class="w-(--git-column,364px) shrink-0" data-measure="git-commits" data-git-column data-pane>
+    {@render pane()}
+  </Island>
+{:else}
+  <!-- Under the graph in its island, a line between them. -->
+  <div
+    class="flex h-[45%] min-h-0 w-full shrink-0 flex-col border-t border-line"
+    data-measure="git-commits"
+    data-git-column
+    data-pane
+  >
+    {@render pane()}
+  </div>
+{/if}

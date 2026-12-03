@@ -83,8 +83,8 @@ describe('the buttons', () => {
     expect(head.dataset.measure).toBe('panel-header');
     expect(head.querySelector('[data-panel-title]')?.textContent?.trim()).toBe('Agents');
     expect(head.querySelector('[data-panel-actions]')?.classList).toContain('ml-auto');
-    // The panel is a pane, the right island: a sheet of its own, after the frame's gap between it and
-    // the main sheet. What scrolls in it closes under its head.
+    // The panel is a pane, the row's last island: a sheet of its own, after the frame's gap between it
+    // and the view's islands. What scrolls in it closes under its head.
     expect($('[data-panel]').hasAttribute('data-pane')).toBe(true);
     expect($('[data-panel]').hasAttribute('data-island')).toBe(true);
     expect($('[data-panel]').classList).toContain('surface-sheet');
@@ -228,7 +228,7 @@ describe('the panel', () => {
     show(Frame, {});
     await settle();
     expect(width()).toBe('640px');
-    // The centre's 360 and the frame's 8 between the sheets.
+    // The centre's 360 and the frame's 8 between the islands.
     layout.contentWidth = 828;
     await settle();
     expect(width()).toBe('460px');
@@ -242,7 +242,7 @@ describe('the panel', () => {
     layout.openPanel('files');
     show(Frame, {});
     await settle();
-    // Across the frame between the sheets.
+    // Across the frame between the islands.
     const edge = $('[data-island-gap] [role="separator"]');
     expect(edge.getAttribute('aria-label')).toBe('Width of the panel');
     edge.focus();

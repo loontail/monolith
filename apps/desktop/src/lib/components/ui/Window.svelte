@@ -1,8 +1,9 @@
 <script lang="ts">
-  // A window over the app (Settings): its menu at the left, on the frame's tone as the app's side
-  // bar, its pages at the right on the sheet's; tone parts them, no line (under forced colours,
-  // where both are the system's ground, a line does). The menu's edge may move
-  // (`navEdge`, `navWidth`). It appears
+  // A window over the app (Settings): its menu at the left, on the frame as the app's side bar, its
+  // pages at the right on an island set into the frame as the app's are, flush with the menu and
+  // 8 px from the window's other edges; tone parts them, no line (under forced colours the island
+  // draws its outline). A list beside a page may stand as an island of its own (IslandSide). The
+  // menu's edge may move (`navEdge`, `navWidth`). It appears
   // without motion; the close button, Esc and a click outside close it, and a dialog over it closes
   // first, alone. Menus and popovers close when it opens.
   import { Dialog, mergeProps } from 'bits-ui';
@@ -13,6 +14,7 @@
   import { focusables, giveBack, openers } from './focus';
   import IconButton from './IconButton.svelte';
   import { X } from './icons';
+  import Island from './Island.svelte';
   import type { CloseReason, WindowProps } from './types';
 
   let {
@@ -83,36 +85,35 @@
             {...mergeProps(props, rest)}
             aria-label={label}
             class={cn(
-              'flex h-[min(720px,calc(100vh-48px))] w-[min(1040px,calc(100vw-48px))] overflow-hidden rounded-xl border border-line surface-ground text-base text-fg shadow-window outline-none',
+              'flex h-[min(720px,calc(100vh-48px))] w-[min(1040px,calc(100vw-48px))] overflow-hidden rounded-xl border border-line surface-frame text-base text-fg shadow-window outline-none',
               className,
             )}
           >
             <div
               bind:this={menu}
               tabindex="-1"
-              class="flex w-[216px] shrink-0 flex-col gap-px overflow-y-auto border-line surface-frame px-2.5 py-[18px] outline-none forced-colors:border-r"
+              class="flex w-[216px] shrink-0 flex-col gap-px overflow-y-auto px-2.5 py-[18px] outline-none"
               style:width={navWidth === undefined ? undefined : `${navWidth}px`}
             >
               <div class="shrink-0 px-2.5 pt-0.5 pb-4 text-title leading-normal">{title}</div>
               {@render nav()}
             </div>
             {@render navEdge?.()}
-            <div class="flex min-w-0 flex-1 flex-col">
-              <div class="flex min-h-0 flex-1 flex-col">{@render children()}</div>
-              <!-- The last stop of the Tab key, above the page. A page's list may reach up beside it
-                   (MasterDetail): only its button takes the pointer. -->
-              <div
-                class="pointer-events-none order-first flex h-12 shrink-0 items-center justify-end px-3 *:pointer-events-auto"
-              >
-                <!-- A cross that closes says so itself: no tooltip. 10 px into the window's 14: 4 round. -->
-                <IconButton
-                  label={closeLabel ?? t('ui.close')}
-                  icon={X}
-                  tip={false}
-                  corner="xs"
-                  onclick={() => onclose('button')}
-                />
-              </div>
+            <div class="flex min-w-0 flex-1 py-2 pr-2" data-window-pages>
+              <Island split class="flex-1">
+                <div class="flex min-h-0 flex-1 flex-col">{@render children()}</div>
+                <!-- The last stop of the Tab key, above the page. -->
+                <div class="order-first flex h-12 shrink-0 items-center justify-end px-3">
+                  <!-- A cross that closes says so itself: no tooltip. 9 px into the island's 12: 3 round. -->
+                  <IconButton
+                    label={closeLabel ?? t('ui.close')}
+                    icon={X}
+                    tip={false}
+                    corner="2xs"
+                    onclick={() => onclose('button')}
+                  />
+                </div>
+              </Island>
             </div>
           </div>
         {/snippet}

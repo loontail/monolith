@@ -36,8 +36,11 @@
   });
 </script>
 
-<!-- A frame shows over its slot; veiled, it draws there unseen; hidden, it is out of the way as well. -->
-<div class="pointer-events-none absolute inset-0 overflow-hidden" data-viewer-frames>
+<!-- A frame shows over its slot; veiled, it draws there unseen; hidden, it is out of the way as well.
+     The host is as big as the centre, which a file's tab fills as one island: it cuts a frame that
+     reaches the island's foot by the island's round corners, which the frame, outside the island,
+     does not stand in. -->
+<div class="pointer-events-none absolute inset-0 overflow-hidden rounded-lg" data-viewer-frames>
   {#each frames.leases as lease (lease.id)}
     {@const box = lease.rect ?? lease.last ?? { x: 0, y: 0, w: 0, h: 0 }}
     {@const seen = lease.rect !== null && !lease.veiled}

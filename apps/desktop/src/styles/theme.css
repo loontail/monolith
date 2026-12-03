@@ -151,6 +151,13 @@
   background-color: var(--surface);
   --selected: var(--selected-frame);
 }
+/* A tab or a side bar's row under the pointer on the frame: a step of the way to the tone choosing
+   gives it, never away from it, so the chosen one stays the stronger in both themes (in Dusk the
+   window's own hover, a lighter veil, would stand out over a chosen piece of the darker sheet). */
+:root,
+[data-theme] {
+  --hover-frame: color-mix(in srgb, var(--frame), var(--selected-frame) 45%);
+}
 /* The one rounded sheet all work stands on, set into the frame: parted from it by tone, in Fog by a
    hairline ring and a soft shadow too. Under forced colours frame and sheet are both the system's
    ground, so the sheet draws its outline. */
@@ -313,28 +320,38 @@
 @utility veil-pressed {
   background-image: linear-gradient(var(--pressed), var(--pressed));
 }
+/* The press of the main button, over its fill: a veil of its own, dark where the fill is light. */
+@utility veil-pressed-primary {
+  background-image: linear-gradient(var(--primary-pressed), var(--primary-pressed));
+}
 
-/* A link: words that open something (a page, a setting, more of what is shown), in the
-   link's colour and the weight of the words around them. Nothing under them at rest; under the
-   pointer, and where the keys moved the focus to them (beside the ring), a line in their own
-   colour. One that cannot be used has the disabled words and no line. Under forced colours it is
-   in the system's colour of links, not of buttons: a system colour is kept as it is, so the
-   system still colours what is inside (a code span's ground would stay the theme's if it did
-   not, under the system's words). */
+/* A link: words that open something (a page, a setting, more of what is shown), in the link's
+   colour (the text's own: the accent has no hue) and the weight of the words around them. The line
+   under them is what tells them from the words around: a softer one at rest, in their own colour
+   under the pointer and where the keys moved the focus to them (beside the ring). One that cannot be
+   used has the disabled words and no line. Under forced colours it is in the system's colour of
+   links, not of buttons, its line too: a system colour is kept as it is, so the system still colours
+   what is inside (a code span's ground would stay the theme's if it did not, under the system's
+   words). */
 @utility link {
   color: var(--link);
-  text-decoration-line: none;
-  text-decoration-color: currentColor;
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 55%, transparent);
   text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
+  text-underline-offset: 2px;
   &:hover:not(:disabled, [aria-disabled='true']) {
-    text-decoration-line: underline;
+    text-decoration-color: currentColor;
   }
   :root[data-keys] &:focus-visible {
-    text-decoration-line: underline;
+    text-decoration-color: currentColor;
+  }
+  &:disabled,
+  &[aria-disabled='true'] {
+    text-decoration-line: none;
   }
   @media (forced-colors: active) {
     color: LinkText;
+    text-decoration-color: LinkText;
   }
 }
 

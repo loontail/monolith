@@ -16,7 +16,7 @@ import Surfaces from './Surfaces.svelte';
 import Words from './Words.svelte';
 
 export const SECTIONS: readonly { name: string; component: Component }[] = [
-  { name: 'Frame and sheet', component: Surfaces },
+  { name: 'Frame and islands', component: Surfaces },
   { name: 'As drawn', component: Drawn },
   { name: 'Buttons', component: Buttons },
   { name: 'Choices', component: Choices },

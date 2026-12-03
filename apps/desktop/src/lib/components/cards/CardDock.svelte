@@ -62,7 +62,7 @@
   }
 
   let kind = $derived(decisionKind(entry.request));
-  // The card names its chat's project only where another project is on screen: the frame's switcher
+  // The card names its chat's project only where another project is on screen: the side bar's switcher
   // says the one that is.
   let projectId = $derived(app.chat(session.id)?.session.projectId ?? null);
   let project = $derived(

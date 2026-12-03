@@ -24,10 +24,10 @@
   // leaves the page that shows, out of reach and a line along its top past a moment, until the
   // chosen one's page has what it shows (`read` asks for it); the first page shows at once.
   import { untrack } from 'svelte';
-  import { Held, LoadingState, MasterRow, Popover, Steady } from '$lib/components/ui';
+  import { Held, islandRoom, IslandSide, LoadingState, MasterRow, Popover, Steady } from '$lib/components/ui';
   import { ChevronDown } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
-  import PaneEdge, { paneWidth } from '../shell/PaneEdge.svelte';
+  import { paneSide } from '../shell/PaneEdge.svelte';
   import RowState from './RowState.svelte';
   import SettingsPage from './SettingsPage.svelte';
 
@@ -77,10 +77,12 @@
   const id = $props.id();
 
   let width = $state(0);
+  // Beside the page the list is an island of its own in the window's (Window): the room is that
+  // island's whole, not what the list leaves the page.
+  const room = islandRoom();
+  let across = $derived(room ? room.width : width);
   // Before it is measured the list stands beside the page.
-  let narrow = $derived(width > 0 && width < WIDE);
-  /** How wide the list may be beside the page. */
-  let most = $derived(width > 0 ? width - DETAIL : Infinity);
+  let narrow = $derived(across > 0 && across < WIDE);
   let open = $state(false);
   let list = $state<HTMLElement>();
   let page = $state<HTMLElement>();
@@ -228,19 +230,13 @@
       </Popover.Root>
     </div>
   {:else}
-    <!-- Its line runs the window's whole height, from edge to edge: the list reaches up beside the
-         window's close row (Window), its rows where they stood. -->
-    <div
-      class="-mt-12 shrink-0 overflow-y-auto border-r border-line px-2.5 pt-12"
-      style:width="{paneWidth('settingsList', most)}px"
-      data-measure="master-list"
-    >
-      {@render rows(false)}
-    </div>
-    <!-- Its edge as high as its line: what the pointer or the keys light on it runs edge to edge too. -->
-    <div class="-mt-12 flex shrink-0" data-master-edge>
-      <PaneEdge id="settingsList" label={t('settings.listWidth')} max={most} />
-    </div>
+    <!-- An island of its own beside the page's, as high, the frame between them its edge; its rows
+         level with the page's first line, under the page's close row. -->
+    <IslandSide rest={DETAIL} {...paneSide('settingsList', t('settings.listWidth'))}>
+      <div class="min-h-0 flex-1 overflow-y-auto px-2.5 pt-10" data-master="list" data-measure="master-list">
+        {@render rows(false)}
+      </div>
+    </IslandSide>
   {/if}
   <div
     bind:this={page}

@@ -95,17 +95,20 @@ const projectMenu = async (item: string) => {
 };
 
 describe('Projects', () => {
-  it('stands its list beside the close row: its line and its edge run the window’s whole height', async () => {
+  it('stands its list as an island of its own beside the page’s, the frame between them its edge', async () => {
     await openProjects();
-    // Both reach up by the close row's 48 px; the rows stay where they stood.
+    // The window's pages are an island that splits: the list one sheet, the page another.
     const list = $('[data-measure="master-list"]');
-    const edge = $('[data-master-edge]');
+    const side = list.closest('[data-island-side]') as HTMLElement;
+    expect(side).toBeTruthy();
+    expect(side.className).toContain('surface-sheet');
+    const split = side.parentElement as HTMLElement;
+    expect(split.dataset.islandSplit).toBe('start');
+    expect(split.querySelector(':scope > [data-island-gap] [data-pane-edge="settingsList"]')).toBeTruthy();
+    // No line beside it; its rows where they stood, under the page's close row.
     const has = (el: HTMLElement, name: string) => el.className.split(/\s+/u).includes(name);
-    expect([has(list, '-mt-12'), has(list, 'pt-12'), has(edge, '-mt-12')]).toEqual([true, true, true]);
-    expect(edge.querySelector('[data-pane-edge="settingsList"]')).toBeTruthy();
-    // Beside its list, only the close button takes the pointer.
-    const close = $('[data-settings] button[aria-label^="Close"]').parentElement as HTMLElement;
-    expect([has(close, 'pointer-events-none'), has(close, '*:pointer-events-auto')]).toEqual([true, true]);
+    expect([has(list, 'border-r'), has(list, 'pt-10')]).toEqual([false, true]);
+    expect(split.querySelector(':scope > [data-island-view] [data-master="wide"]')).toBeTruthy();
   });
 
   it('stops trusting only by the dialog’s button, and the row follows', async () => {

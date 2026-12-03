@@ -280,16 +280,51 @@ describe('contrast', () => {
         info: rgb(t['info-soft']),
       };
       expectReadable(link, notes, 4.5, `--link in a note (${theme})`);
-      // Told from the words around it by its colour alone: no line under it at rest.
-      const [l, a, b] = oklab(link);
-      for (const words of ['fg', 'fg-muted'] as const) {
-        const [l2, a2, b2] = oklab(t[words]);
-        expect(Math.hypot(l - l2, a - a2, b - b2) * 100, `--link beside ${words} (${theme})`).toBeGreaterThan(
-          8,
-        );
-      }
+      // The accent is ink: a link has the text's own tone and is told by the line under it (below),
+      // never by a hue of its own beside the words.
+      expect(link, `--link is the text's tone (${theme})`).toBe(t.fg);
       // Blue says info alone: a link is the accent's, told from it.
       expect(distance(t['info-text'], link), `info beside --link (${theme})`).toBeGreaterThanOrEqual(6);
+    }
+  });
+
+  it('a link is underlined at rest, under the pointer, under the keys and under forced colours', () => {
+    const sheet = readFileSync(new URL('../styles/theme.css', import.meta.url), 'utf8');
+    const link = /@utility link \{([\s\S]*?)\n\}/.exec(sheet)?.[1] ?? '';
+    // At rest, before any state of it: the line is drawn, in the link's colour, softer.
+    const rest = link.slice(0, link.indexOf('&'));
+    expect(rest).toMatch(/text-decoration-line: underline;/);
+    expect(rest).toMatch(/text-decoration-color: color-mix\(in srgb, currentColor \d+%, transparent\);/);
+    // A state may firm the line up; only one that cannot be used drops it.
+    const states = [...link.matchAll(/([^{};]+)\{([^{}]*)\}/g)].map(([, selector, body]) => ({
+      selector: (selector as string).trim(),
+      body: body as string,
+    }));
+    for (const { selector, body } of states)
+      if (/text-decoration-line: none/.test(body)) expect(selector, 'drops the line').toMatch(/disabled/);
+    // Under forced colours, the system's colour of links for the words and the line alike.
+    const forced = states.find(({ selector }) => selector.includes('forced-colors'));
+    expect(forced?.body).toMatch(/color: LinkText;/);
+    expect(forced?.body).toMatch(/text-decoration-color: LinkText;/);
+  });
+
+  // The main button is ink on paper (Fog) or paper on ink (Dusk): it stands out as the one filled
+  // thing of the window, it is never taken for a quiet button or one that cannot be used, and a
+  // press goes deeper than the pointer's hover, never lighter.
+  it('the main button reads as the main action at rest, under the pointer and pressed', () => {
+    for (const theme of DRAWN_THEMES) {
+      const t = TOKENS[theme];
+      const fill = rgb(t.primary);
+      const hover = rgb(t['primary-hover']);
+      const pressed = over(t['primary-pressed'], hover);
+      for (const [name, ground] of Object.entries({ ...grounds(t), ...frames(t) }))
+        expect(contrast(fill, ground), `the main button on ${name} (${theme})`).toBeGreaterThanOrEqual(3);
+      for (const other of [t.control, t['fill-disabled']])
+        expect(contrast(fill, rgb(other)), `beside ${other} (${theme})`).toBeGreaterThanOrEqual(3);
+      expect(contrast(rgb(t['on-primary']), pressed), `words pressed (${theme})`).toBeGreaterThanOrEqual(4.5);
+      expect(luminance(pressed), `a press is deeper (${theme})`).toBeLessThan(luminance(hover));
+      // Its words are ink on paper too, far over what words need.
+      expect(contrast(rgb(t['on-primary']), fill), theme).toBeGreaterThanOrEqual(7);
     }
   });
 
@@ -654,6 +689,25 @@ describe('contrast', () => {
       expect(strong['depth-sheet'], theme).toMatch(/^0 0 0 1px var\(--sheet-ring\)/u);
       expect(contrast(rgb(strong.line as string), rgb(TOKENS[theme].frame))).toBeGreaterThan(
         contrast(rgb(TOKENS[theme].ground), rgb(TOKENS[theme].frame)) + 0.8,
+      );
+    }
+  });
+
+  it('a spinner’s head still stands out of its track with more contrast asked for', () => {
+    const more = css.slice(css.indexOf('@media (prefers-contrast: more)'));
+    const inner = more.slice(more.indexOf('{') + 1);
+    for (const theme of DRAWN_THEMES) {
+      const strong = { ...SHEETS[theme], ...block(SELECTOR[theme], inner) };
+      // The head is ink with no hue, so only lightness parts it from the track it turns on.
+      const named = /^var\(--([a-z0-9-]+)\)$/u.exec(strong['spinner-track'] ?? 'var(--line-strong)')?.[1];
+      const track = rgb(strong[named ?? ''] as string);
+      expect(
+        contrast(rgb(TOKENS[theme].spinner), track),
+        `head on its track (${theme}, more)`,
+      ).toBeGreaterThanOrEqual(3);
+      // And the track, a line, is clearer on the ground than it is without more contrast.
+      expect(contrast(track, rgb(TOKENS[theme].ground)), theme).toBeGreaterThan(
+        contrast(rgb(TOKENS[theme]['line-strong']), rgb(TOKENS[theme].ground)),
       );
     }
   });

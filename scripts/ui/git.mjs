@@ -705,15 +705,15 @@ export const scenes = {
     await drag('column', -80);
     same('the refs', await width('[data-measure="git-refs"]'), 328);
     same('the column', await width('[data-measure="git-commits"]'), 444);
-    same('the refs’ head', await width('[data-measure="git-refs-head"]'), 327);
-    // The island has no line of its own: its head is as wide as it.
+    same('the refs’ head', await width('[data-measure="git-refs-head"]'), 328);
+    // An island has no line of its own: its head is as wide as it.
     same('the column’s head', await width('[data-measure="git-column-head"]'), 444);
     const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('monolith.layout') ?? 'null')?.panes);
     same('kept', kept, { gitRefs: 328, gitColumn: 444 });
-    // The graph keeps its room: the refs go no further than it leaves (the column is the island
-    // beside the tab's sheet).
+    // The graph keeps its room: the refs go no further than it leaves (each column an island of
+    // its own, 8 px of the frame between).
     await drag('refs', 400);
-    same('the refs at their end', await width('[data-measure="git-refs"]'), (await width('[data-git-tab]')) - 360);
+    same('the graph at its least', await width('[data-git-graph-island]'), 360);
     // A double click puts an edge back where the window has it.
     await page.locator('[data-git-edge="column"]').dblclick();
     await pause(page, 400);
@@ -1604,7 +1604,8 @@ export const scenes = {
     const headName = () =>
       head.locator('[data-cut-text]').evaluate((el) => Math.round(el.getBoundingClientRect().width));
     same('the names at 1280', (await columnWidth('refs')) >= 112, true);
-    same('the lanes at 1280', (await columnWidth('graph')) >= 190, true);
+    // (The frame before the refs' island takes 8 px of the graph's.)
+    same('the lanes at 1280', (await columnWidth('graph')) >= 182, true);
     same('When gone, not cut', await columnWidth('when'), 0);
     same('HEAD’s name shown', (await headName()) >= 24, true);
     await shot('narrower');
@@ -1921,7 +1922,8 @@ export const scenes = {
     await pause(page, 200);
     same('Filter under the pointer', Math.round((await room.boundingBox())?.width ?? 0) > 0, true);
     await tools.shot('git-details-merge-author');
-    await page.mouse.move(700, 790);
+    // Off every island, onto the frame at the window's left edge: no edge or row lit under it.
+    await page.mouse.move(0, 450);
     await pause(page, 300);
   }),
   // An agent's merge: "Merge branch 'x': what it brought". What it brought is the title, the name is

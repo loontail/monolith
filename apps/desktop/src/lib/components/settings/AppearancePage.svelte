@@ -39,16 +39,16 @@
 </script>
 
 <!-- The pictures are drawn with the themes' own tokens, whatever the window's theme is: the app as it
-     stands, a frame (its row at the top, the side bar at the left) and the rounded sheet set into it,
-     the active tab grown out of the sheet's top edge: a piece of the sheet standing over its edge,
-     so Fog's ring runs round them as one. The theme stands on a box of its own: a theme's element
-     takes the ground for its surface. -->
+     stands, a frame (its row at the top, the side bar at the left) and the row of rounded islands set
+     into it, a view's and the right panel's with the frame between them, and in the row over them the
+     tab on screen, a plate of the islands' tone joined to none. The theme stands on a box of its
+     own: a theme's element takes the ground for its surface. -->
 {#snippet picture(theme: Theme)}
   <span class="block h-full" data-theme={theme}>
-    <span class="flex h-full flex-col surface-frame pt-3 pr-1 pb-1 pl-[26%]">
-      <span class="relative flex-1 rounded-sm rounded-tl-none surface-sheet" data-picture-sheet>
-        <span class="absolute bottom-full left-0 h-2 w-1/3 rounded-t-xs surface-ground"></span>
-      </span>
+    <span class="relative flex h-full gap-0.5 surface-frame pt-3 pr-1 pb-1 pl-[26%]">
+      <span class="absolute top-[3px] left-[26%] h-1.5 w-[18%] rounded-2xs surface-sheet"></span>
+      <span class="flex-1 rounded-sm surface-sheet" data-picture-sheet></span>
+      <span class="w-[24%] rounded-sm surface-sheet" data-picture-sheet></span>
     </span>
   </span>
 {/snippet}

@@ -5,14 +5,14 @@
   // byte. View only; executables and unknown binaries open here, never with their app. A new version
   // on disk is read again at the same place.
   import { untrack } from 'svelte';
-  import { Button, IconButton, Input } from '$lib/components/ui';
+  import { Bar, Button, IconButton, Input, IslandSide } from '$lib/components/ui';
   import { PanelRight } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import { workspace } from '$lib/workspace';
   import { asciiOf, hex, inspect, keepPage, offsetWidth, PAGE_BYTES, ROW_BYTES } from '$lib/workspace/hex';
   import { keepsLine } from '../file/pane';
-  import PaneEdge, { paneWidth } from '../shell/PaneEdge.svelte';
+  import { paneSide } from '../shell/PaneEdge.svelte';
   import BarGap from './BarGap.svelte';
   import CannotShow from './CannotShow.svelte';
   import type { ViewerProps } from './types';
@@ -20,10 +20,8 @@
 
   let { root, target, stat }: ViewerProps = $props();
   const t = i18n.t;
-  /** The row the facts stand in, and what it leaves the view at least. */
-  let across = $state(0);
+  /** What the inspector leaves the bytes at least. */
   const VIEW = 320;
-  let most = $derived(across > 0 ? across - VIEW : Infinity);
 
   const ROW = 20;
   /** Pages kept at once (64 KiB each). */
@@ -158,7 +156,7 @@
   }
 </script>
 
-<div class="flex h-full min-h-0" bind:clientWidth={across} data-hex-viewer>
+<div class="flex h-full min-h-0" data-hex-viewer>
   {#if failed}
     <CannotShow {root} path={target.path} {stat} text={t('layout.viewer.failed')} failed />
   {:else}
@@ -250,30 +248,32 @@
       </ViewerBar>
     </div>
     {#if inspector}
-      <PaneEdge id="hexSide" label={t('viewer.sideWidth')} pane="after" max={most} />
-      <!-- Wide enough for a 64-bit number, 20 digits and their label, in the large text too. -->
-      <aside
-        class="flex shrink-0 flex-col surface-side border-l border-line text-label"
-        style:width="{paneWidth('hexSide', most)}px"
+      <!-- An island of its own beside the file's, after it. Wide enough for a 64-bit number, 20
+           digits and their label, in the large text too. -->
+      <IslandSide
+        at="end"
+        rest={VIEW}
+        {...paneSide('hexSide', t('viewer.sideWidth'))}
         data-hex-inspector
         {@attach keepsLine}
       >
-        <p class="flex h-8 shrink-0 items-center px-3 text-muted">
-          {selected === null
+        <Bar
+          inset="panel"
+          title={selected === null
             ? t('preview.hex.inspector')
             : t('preview.hex.offset', { offset: hex(selected, width) })}
-        </p>
+        />
         {#if selected === null}
-          <p class="px-3 text-faint">{t('preview.hex.pick')}</p>
+          <p class="px-4 text-label text-faint">{t('preview.hex.pick')}</p>
         {:else}
-          <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 px-3 font-mono text-code">
+          <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 px-4 font-mono text-code">
             {#each readings as r (r.label)}
               <dt class="text-faint">{r.label}</dt>
               <dd class="wrap-anywhere text-nav select-text">{r.value}</dd>
             {/each}
           </dl>
         {/if}
-      </aside>
+      </IslandSide>
     {/if}
   {/if}
 </div>

@@ -5,7 +5,7 @@
 import { checked, mock, pause, press, ref, same } from './lib.mjs';
 
 const SIZES = {
-  // Under the chat, on the main sheet (of the 1184 from the side bar's 248 to 8 px from the window's
+  // In the foot of the chat's island (of the 1184 from the side bar's 248 to 8 px from the window's
   // edge, what the right panel's island, 392, and the frame before it, 8, leave). Its head is a
   // pane's, 44.
   terminal: { w: 784, h: 210 },

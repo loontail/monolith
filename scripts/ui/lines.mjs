@@ -1,10 +1,10 @@
 // The line probe: no line begins or ends in empty space. On the screens where panes, heads and
 // splits meet (the chat with its panels, the Git tab, files and viewers, the terminal, a page beside
-// a chat, a folded side bar, the narrow window), in the main sheet and in the right island beside it
-// (each on its own; between them 8 px of the frame with nothing drawn in it, the two as high), every
-// 1 px line in a sheet longer than 32 px (a
+// a chat, a folded side bar, the narrow window), in each island of the window's row and in the
+// terminal in the main one's foot (each on its own; between two islands of the row 8 px of the frame
+// with nothing drawn in it, the two as high), every 1 px line in an island longer than 32 px (a
 // border, a `w-px` or `h-px` line, a pane head's foot line drawn as a shadow) must end, at both ends,
-// (a) on the sheet's edge or on the edge of a scroll container that cuts it, (b) on the edge of a
+// (a) on the island's edge or on the edge of a scroll container that cuts it, (b) on the edge of a
 // closed shape it stands in (a card, a field, a menu: a box with four borders, a ring or an outline),
 // or (c) on another line that crosses its end. Content keeps its own rules and is left out: the
 // transcript, code and diff rows, blame, tables, markdown's rules, the graph's own drawing (SVG),
@@ -48,26 +48,37 @@ function probe(CONTENT) {
   const LEAST = 32;
   const seen = (el) =>
     el.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true });
-  const main = document.querySelector('[data-sheet]');
-  if (!main) return ['no sheet ([data-sheet]) on the page'];
-  // The main sheet and the right island beside it (a sheet of its own) are looked at one by one: a
-  // line in one never ends on the other's.
-  const sheets = [main, ...[...document.querySelectorAll('[data-island]')].filter(seen)];
-  const problems = sheets.flatMap((sheet) => lines(sheet));
-  // Between the main sheet and a docked island: 8 px of the frame, the two as high, nothing drawn.
-  const M = main.getBoundingClientRect();
-  for (const island of sheets.slice(1)) {
-    if (island.closest('[data-panel-floating]')) continue;
-    const I = island.getBoundingClientRect();
-    const tag = `${island.tagName.toLowerCase()}${island.hasAttribute('data-panel') ? '[data-panel]' : '[data-git-column]'}`;
-    if (Math.abs(I.left - M.right - 8) > 0.5)
-      problems.push(`${tag}: the frame between the sheet and the island is ${Math.round(I.left - M.right)} px, not 8`);
-    if (Math.abs(I.top - M.top) > 0.5 || Math.abs(I.bottom - M.bottom) > 0.5)
-      problems.push(`${tag}: the island is not as high as the sheet (${Math.round(I.top)}-${Math.round(I.bottom)})`);
-    for (let y = M.top + 4; y < M.bottom - 4; y += 40) {
-      const at = document.elementFromPoint(M.right + 4, y);
-      if (at && !at.closest('[data-island-gap], [data-island-place]') && !at.matches('.content'))
-        problems.push(`${tag}: something stands in the frame between the sheets at y ${Math.round(y)}`);
+  const row = document.querySelector('[data-islands]');
+  if (!row) return ['no row of islands ([data-islands]) on the page'];
+  // Every island on screen and the terminal in the main one's foot are looked at one by one: a line
+  // in one never ends on another's.
+  const islands = [...document.querySelectorAll('[data-island]')].filter(seen);
+  const terminal = [...document.querySelectorAll('[data-terminal-place]')].filter(seen);
+  const problems = [...islands, ...terminal].flatMap((sheet) => lines(sheet));
+  const tag = (el) =>
+    `${el.tagName.toLowerCase()}${[...el.attributes]
+      .filter((a) => a.name.startsWith('data-') && a.name !== 'data-island')
+      .slice(0, 1)
+      .map((a) => `[${a.name}]`)
+      .join('')}`;
+  // The row: side by side, 8 px of the frame between two with nothing drawn in it, all as high.
+  const docked = islands
+    .filter((el) => row.contains(el) && !el.closest('[data-panel-floating]'))
+    .map((el) => ({ el, r: el.getBoundingClientRect() }))
+    .filter(({ el, r }, _, all) => !all.some((o) => o.el !== el && o.el.contains(el) && o.r.width > 0))
+    .sort((a, b) => a.r.left - b.r.left);
+  const bare = (colour) =>
+    colour === 'transparent' || /rgba?\([^)]*,\s*0\)$/.test(colour) || /\/\s*0\)$/.test(colour);
+  for (let i = 1; i < docked.length; i++) {
+    const [{ r: L }, { el, r: I }] = [docked[i - 1], docked[i]];
+    if (Math.abs(I.left - L.right - 8) > 0.5)
+      problems.push(`${tag(el)}: the frame before the island is ${Math.round(I.left - L.right)} px, not 8`);
+    if (Math.abs(I.top - L.top) > 0.5 || Math.abs(I.bottom - L.bottom) > 0.5)
+      problems.push(`${tag(el)}: the island is not as high as the one before it (${Math.round(I.top)}-${Math.round(I.bottom)})`);
+    for (let y = I.top + 4; y < I.bottom - 4; y += 40) {
+      const at = document.elementFromPoint(I.left - 4, y);
+      if (at && (at.closest('[data-island]') || !bare(getComputedStyle(at).backgroundColor)))
+        problems.push(`${tag(el)}: something stands in the frame before the island at y ${Math.round(y)}`);
     }
   }
   return [...new Set(problems)];
@@ -95,7 +106,7 @@ function probe(CONTENT) {
       .slice(0, 4)
       .map((c) => `.${c.replace(/[[\]/:%.()#,]/g, '\\$&')}`);
     const parent = el.parentElement?.closest(
-      '[data-pane], [data-git-tab], [data-file-tab], [data-panel], [data-sheet]',
+      '[data-pane], [data-git-tab], [data-file-tab], [data-panel], [data-island]',
     );
     const where =
       parent && parent !== sheet
@@ -134,8 +145,8 @@ function probe(CONTENT) {
   const candidates = [];
   for (const el of sheet.querySelectorAll('*')) {
     if (el instanceof SVGElement || !seen(el)) continue;
-    // An island that stands in the sheet's tree (the Git tab's commit pane) is looked at as its own.
-    if (el.closest('[data-sheet], [data-island]') !== sheet) continue;
+    // What stands in another island's tree is that island's, looked at on its own.
+    if (el.closest('[data-island], [data-terminal-place]') !== sheet) continue;
     const r = el.getBoundingClientRect();
     if (r.width === 0 || r.height === 0) continue;
     const cs = getComputedStyle(el);
@@ -326,7 +337,7 @@ export const scenes = {
     await scrollIn(page, '[data-git-middle]', 220);
     const ends = await page.evaluate(() => {
       const rows = document.querySelector('[data-git-rows]')?.getBoundingClientRect();
-      const sheet = document.querySelector('[data-sheet]')?.getBoundingClientRect();
+      const sheet = document.querySelector('[data-git-graph-island]')?.getBoundingClientRect();
       if (!rows || !sheet) return { rows: null, lanes: null };
       const lanes = [...document.querySelectorAll('[data-git-rows] svg')]
         .map((svg) => svg.getBoundingClientRect())

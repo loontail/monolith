@@ -16,7 +16,7 @@ const PAGE = {
   },
   "a card of the profile": {
     at: "[data-settings-page] [data-card]",
-    w: 530,
+    w: 514,
     radius: 8,
   },
   "the ring of the head": {
@@ -31,7 +31,7 @@ const PAGE = {
   },
   "a host row": {
     at: '[data-card] > [data-measure="host-row"]:first-child',
-    w: 528,
+    w: 512,
     h: 59,
   },
   "a host's logo": {

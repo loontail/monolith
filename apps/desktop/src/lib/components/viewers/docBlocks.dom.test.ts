@@ -44,7 +44,7 @@ describe('the lists of a document', () => {
 });
 
 describe('the links of a document', () => {
-  it('have the app’s look: nothing under them at rest, though their style underlines them', () => {
+  it('have the app’s look: the link’s own line under them, not the one their style asks for', () => {
     const link = { ...run('the notes'), underline: true, href: 'https://example.com/notes' };
     const plain = { ...run('underlined'), underline: true };
     const blocks = [{ t: 'paragraph', align: 'start', runs: [link, plain] }];

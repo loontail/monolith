@@ -1,10 +1,10 @@
 <script lang="ts">
   // One tab of the strip, up to 200 px (the document on screen less where the strip's room is
-  // narrower: `--tab-fit`, TabStrip), standing on the strip's foot. The one on screen is a piece of
-  // the sheet: the sheet's tone, its top corners round, and it grows out of the sheet's top edge
-  // with a concave join at each side of its foot (in Fog the sheet's ring runs round it as one
-  // outline); the first tab flush with the sheet's left edge has no left join (`flush`). The others
-  // have no ground; under the pointer a pill of 30 px. Each has its type's icon, or a mark in the
+  // narrower: `--tab-fit`, TabStrip), 32 px high in the middle of the frame row. The one on screen is
+  // a plate on the frame: the islands' tone, its four corners round, joined to no island (they stand
+  // on the frame under the row, each with its own clean top edge); in Fog the islands' ring and soft
+  // shadow, under forced colours an outline. The others have no ground; under the pointer a plate of
+  // the hover's tone. Each has its type's icon, or a mark in the
   // icon's place, and its name: the head (the chat on screen, or the project's New chat) the chat's
   // icon and title, its status as its tile in the side bar has it (`TILE_STATUS`: a spinner, amber or
   // red) where the icon is, but a stop at a limit and nothing worse a quiet clock (the chat's card is
@@ -48,11 +48,9 @@
     hint?: string;
     /** Its close mark is under the strip's fade or beyond its edge. */
     cut?: boolean;
-    /** It stands flush with the sheet's left edge: no join at its left. */
-    flush?: boolean;
   }
 
-  let { tab, active, stop, hint, cut = false, flush = false }: Props = $props();
+  let { tab, active, stop, hint, cut = false }: Props = $props();
   const t = i18n.t;
 
   let entry = $derived(TABS[tab.kind]);
@@ -151,11 +149,20 @@
       aria-label={editing ? undefined : name}
       aria-keyshortcuts={closable && !editing ? 'Delete' : undefined}
       class={cn(
-        'tab group/tab relative flex h-9 items-center gap-2 self-end rounded-t-md pl-4 font-medium whitespace-nowrap focus-inset select-none',
+        'tab group/tab relative flex h-8 items-center gap-2 self-center rounded-md pl-4 font-medium whitespace-nowrap focus-inset select-none',
         active ? 'text-fg' : 'text-muted hover:text-fg',
-        // The head keeps 120 px, room for a good part of the chat's title; the documents' row gives
-        // way first, four times as readily (TabStrip), the head alone once that row is at its least.
-        head ? 'min-w-[120px] shrink' : active ? 'min-w-[80px] shrink-0' : 'min-w-[80px] shrink',
+        // The head on screen keeps 120 px, room for a good part of the chat's title; the documents'
+        // row gives way first, four times as readily (TabStrip), the head alone once that row is at
+        // its least. Behind a document on screen the head gives way first, down to 88 px, so that
+        // one keeps 112 (a few letters of its name). Any other document keeps 96, three letters and
+        // the ellipsis at least: with less room it goes beyond the row's edge, into "+N".
+        head
+          ? active
+            ? 'min-w-[120px] shrink'
+            : 'min-w-[88px] shrink-[8]'
+          : active
+            ? 'min-w-[112px] shrink-0'
+            : 'min-w-[96px] shrink',
         // Where even it does not fit, it takes the room there is (TabStrip). The head is the chat's
         // only title (it has no header), so it has the room a title renamed in it has.
         editing || head ? 'max-w-[320px]' : active ? 'max-w-(--tab-fit)' : 'max-w-[200px]',
@@ -171,7 +178,6 @@
       data-tab-head={head || undefined}
       data-tab-mark={limited ? 'limit' : (mark ?? undefined)}
       data-tab-dirty={dirty || undefined}
-      data-flush={flush || undefined}
       data-on={active || undefined}
       data-tauri-drag-region={editing ? 'false' : undefined}
     >
@@ -213,85 +219,44 @@
           data-tab-close
         />
       {/if}
-      {#if active}<span class="ring" aria-hidden="true" data-tab-ring></span>{/if}
     </div>
   {/snippet}
 </Tip>
 
 <style>
-  /* What it draws stands over the pill and the joins its own box draws behind it. */
+  /* What it draws stands over the plate its own box draws behind it under the pointer. */
   .tab > :global(*) {
     position: relative;
   }
-  /* Under the pointer, a tab that is not on screen: a pill of 30 px in its 36, 3 px from its top
-     and its foot. */
-  .tab:not([data-on])::before {
+  /* Under the pointer, a tab that is not on screen: a plate as big as the tab, a step of the way to
+     the tone of the one on screen, never away from it (`--hover-frame`). On screen, the same layer
+     draws its edge. */
+  .tab::before {
     content: '';
     position: absolute;
-    inset: 3px 0;
-    border-radius: var(--radius-md);
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
   }
   .tab:not([data-on]):hover::before {
-    background: var(--hover);
+    background: var(--hover-frame);
   }
-  /* On screen, a piece of the sheet: its tone, 1 px into the sheet under it (the title bar is drawn
-     over the sheet), so no seam shows; in Fog the sheet's ring round it. A problem's strip, the
-     sheet's top band when one shows, is on the sheet's tone too (ProblemStrip). */
+  /* On screen, a plate on the frame: the islands' tone with an edge of the line's, the one plate in
+     the row with one, in Fog with the islands' soft shadow too (`--depth-sheet`, which is none in
+     Dusk, so the edge is a layer of its own). */
   .tab[data-on] {
-    height: 37px;
-    margin-bottom: -1px;
     background: var(--ground);
-  }
-  /* The ring, behind the tab's ground and down to where its joins take over: a ring drawn round the
-     tab's whole box would leave a faint line under its foot wherever the display's scale puts that
-     edge between two pixels (125 %, 150 %), across the very place where the tab and the sheet are
-     one. */
-  .tab > .ring {
-    position: absolute;
-    inset: 0 0 9px;
-    z-index: -1;
-    border-radius: var(--radius-md) var(--radius-md) 0 0;
-    box-shadow:
-      0 -1px 0 var(--sheet-ring),
-      -1px 0 0 var(--sheet-ring),
-      1px 0 0 var(--sheet-ring);
-    pointer-events: none;
-  }
-  /* The concave joins at its foot: the sheet's top edge turns up into the tab's sides. */
-  .tab[data-on]::before,
-  .tab[data-on]::after {
-    content: '';
-    position: absolute;
-    bottom: 0;
-    width: 8px;
-    height: 9px;
-    pointer-events: none;
+    box-shadow: var(--depth-sheet);
   }
   .tab[data-on]::before {
-    left: -8px;
-    background: radial-gradient(circle at 0 0, transparent 7px, var(--sheet-ring) 7px 8px, var(--ground) 8px);
+    box-shadow: 0 0 0 1px var(--line);
   }
-  .tab[data-on]::after {
-    right: -8px;
-    background: radial-gradient(
-      circle at 100% 0,
-      transparent 7px,
-      var(--sheet-ring) 7px 8px,
-      var(--ground) 8px
-    );
-  }
-  .tab[data-flush]::before {
-    display: none;
-  }
-  /* Frame and sheet are one ground under forced colours: the tab on screen is told by its outline. */
+  /* Frame and islands are one ground under forced colours: the tab on screen is told by its outline,
+     as each island is. */
   @media (forced-colors: active) {
     .tab[data-on] {
       outline: 1px solid CanvasText;
       outline-offset: -1px;
-    }
-    .tab[data-on]::before,
-    .tab[data-on]::after {
-      display: none;
     }
   }
 </style>

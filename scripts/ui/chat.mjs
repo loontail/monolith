@@ -368,6 +368,8 @@ export const scenes = {
     await page.locator(`${LOG} [data-work-line]`).last().click();
     await pause(page, 300);
     await page.locator(`${LOG} [data-work-line]`).last().evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    // The rows at rest: the pointer left where the click was, over whichever row scrolled there.
+    await page.mouse.move(0, 0);
     await pause(page, 300);
     const heights = () =>
       page.locator(`${LOG} [data-key]`).evaluateAll((els) => els.map((el) => [el.dataset.key, el.getBoundingClientRect().height]));
@@ -681,13 +683,17 @@ export const scenes = {
     at = await moved('PageUp', at);
     await page.keyboard.press('Home');
     at = await moved('Home', at);
-    // The chat has no head: scrolled, its rows fade in under the sheet's top edge; at the top, not.
-    const fades = () =>
-      log.evaluate((el) => (el.scrollTop > 0 ? '' : 'top ') + getComputedStyle(el).maskImage.slice(0, 15));
-    same('the top of the conversation', await fades(), 'top none');
+    // Scrolled, the conversation ends on a line at the foot of the chat's head; at the top, none.
+    const closed = () =>
+      log.evaluate((el) => {
+        const head = el.closest('[data-pane]')?.querySelector('[data-chat-head]');
+        const line = head ? getComputedStyle(head).boxShadow !== 'none' : 'no head';
+        return `${el.scrollTop > 0 ? 'scrolled' : 'top'} ${line}`;
+      });
+    same('the top of the conversation', await closed(), 'top false');
     await page.keyboard.press('End');
     at = await moved('End', at);
-    same('the conversation scrolled', await fades(), 'linear-gradient');
+    same('the conversation scrolled', await closed(), 'scrolled true');
     // The answer, then the message of its turn over the line of its 2,000 steps.
     const focused = () =>
       page.evaluate(() => {

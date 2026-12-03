@@ -48,7 +48,7 @@
 </script>
 
 {#snippet runs(list: readonly DocRun[])}
-  <!-- A link has the app's look: the line its style puts under it is the pointer's. -->
+  <!-- A link has the app's look: the line under it is the link's own, not the one its style asks for. -->
   {#each list as run, i (i)}
     {@const look = [
       'whitespace-pre-wrap',
