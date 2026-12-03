@@ -10,38 +10,34 @@
   // fade out under it and a node cut out of the column, or under the edge, stands pinned there with a
   // short line of its lane's colour on the side it is, moving with its lane until it gets there. A
   // commit with names has a thin line of its colour from the column's left edge to its node, under
-  // the lanes and over a left edge's fade: the names' cell draws it on from their pill (GraphRefs).
+  // the lanes and over a left edge's fade, going on from the names' cell (`RefLink`, GraphRefs).
+  // A row Find does not keep (`off`) loses its colour: its node, ring and line from the names grey,
+  // the author's picture in greys; each line as its tone says (`tonesOf`): in its colour, grey, or
+  // turning from one to the other along its stroke. Every grey is solid: crossing lines make no blots.
   import { IdentityPicture, Tip } from '$lib/components/ui';
   import { Archive } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { gitProfiles } from '$lib/git-profiles';
   import type { Piece } from '$lib/git/graph/layout';
-  import {
-    EDGE,
-    LINK_Y,
-    laneColor,
-    lanesWidth,
-    nodeAt,
-    pastEdges,
-    ROW,
-    rowStrokes,
-    type GraphNode,
-  } from '$lib/git/graph/paths';
+  import { EDGE, laneColor, lanesWidth, nodeAt, pastEdges, ROW, type GraphNode } from '$lib/git/graph/paths';
+  import type { Tone } from '$lib/git/graph/tones';
   import { identityColor } from '$lib/identity';
   import LaneEdges from './LaneEdges.svelte';
+  import LaneLines from './LaneLines.svelte';
+  import RefLink from './RefLink.svelte';
 
   /** An author's mark with its 2 px ring of its line's colour, px. */
   const AUTHOR = 20;
   /** A stash's box, px. */
   const STASH = 18;
-  /** A dashed line's dash and gap, px. */
-  const DASH = 3;
   /** A merge's ring (its middle, 11 px across, drawn 2 px wide), the changes' dashed one, px. */
   const MERGE = 5.5;
   const WORK = 5;
   /** The selected mark's ring, 2 px off its mark, px wide. */
   const RING = 1.5;
   const GAP = 2;
+  /** What Find does not keep is drawn in. */
+  const OFF = 'var(--lane-off)';
 
   interface Props {
     pieces: readonly Piece[];
@@ -63,6 +59,10 @@
     room?: number;
     /** Names stand at the commit: a line comes to its node from the names' column, under the lanes. */
     named?: boolean;
+    /** Find does not keep the row: its node is grey. */
+    off?: boolean;
+    /** The tones of `pieces`, in their order; without, each in its colour. */
+    tones?: readonly Tone[];
   }
 
   let {
@@ -77,19 +77,18 @@
     shift = 0,
     room = Infinity,
     named = false,
+    off = false,
+    tones,
   }: Props = $props();
 
   void gitProfiles.ensure();
 
   let width = $derived(lanesWidth(lanes));
-  let strokes = $derived(rowStrokes(work ? pieces : pieces.filter((p) => !p.work)));
   let past = $derived(pastEdges(shift, width, room));
   /** Where the node's middle stands in the column, and the edge it is pinned at. */
   let place = $derived(nodeAt(lane, shift, room, past));
   let x = $derived(place.at);
-  let color = $derived(laneColor(hue));
-  /** Where a dashed line's dashes are at a point `y` down the row, so that they go on from the row above. */
-  const phase = (y: number) => (((top + y) % (2 * DASH)) + 2 * DASH) % (2 * DASH);
+  let color = $derived(off ? OFF : laneColor(hue));
 
   /** A host's picture that could not be shown: the made one stands instead. */
   let broken = $state<string | null>(null);
@@ -107,38 +106,19 @@
 </script>
 
 <span class="cell absolute inset-0 overflow-hidden" data-git-lanes-cell>
+  {#if named}
+    <!-- From the column's left edge (or the end of its part over the left edge's fade) to the node,
+         under the lanes: the parts abut, so none is drawn over another. -->
+    {@const from = past.left ? Math.min(EDGE, x) : 0}
+    {#if x > from}<RefLink {color} left={from} width={x - from} />{/if}
+  {/if}
   <span class="lanes absolute inset-y-0 left-0" style:width="{width}px">
-    <svg
-      class="absolute inset-0"
-      {width}
-      height={ROW}
-      viewBox="0 0 {width} {ROW}"
-      aria-hidden="true"
-      data-git-lanes
-    >
-      {#if named}
-        <!-- On the pixel row the names' part of it is on (GraphRefs), to the node where it stands. -->
-        <path class="link" d="M0 {LINK_Y}H{x + shift}" style:stroke={color} data-git-ref-link />
-      {/if}
-      {#each strokes as stroke, i (i)}
-        <path
-          d={stroke.d}
-          style:stroke={laneColor(stroke.hue)}
-          stroke-dasharray={stroke.dashed ? `${DASH} ${DASH}` : undefined}
-          stroke-dashoffset={stroke.dashed ? phase(stroke.y) : undefined}
-        />
-      {/each}
-    </svg>
+    <LaneLines {pieces} {tones} {top} {width} {work} />
   </span>
   <LaneEdges {...past} />
   {#if named && past.left}
     <!-- The line from the names goes on over the left edge's fade, under the node and its line. -->
-    <span
-      class="link-over"
-      style:width="{Math.min(EDGE, x)}px"
-      style:background-color={color}
-      aria-hidden="true"
-    ></span>
+    <RefLink {color} left={0} width={Math.min(EDGE, x)} />
   {/if}
   {#if node.kind === 'merge' || node.kind === 'work'}
     {@const r = node.kind === 'merge' ? MERGE : WORK}
@@ -155,7 +135,7 @@
         <circle class="ring" cx={ROW / 2} cy={ROW / 2} r={r + 1 + GAP + RING / 2} data-git-ring />
       {/if}
       <circle
-        class={node.kind}
+        class={[node.kind, off && 'off']}
         cx={ROW / 2}
         cy={ROW / 2}
         {r}
@@ -171,7 +151,7 @@
           {...props}
           role="img"
           aria-label={author.who}
-          class={['mark avatar', selected && 'chosen']}
+          class={['mark avatar', selected && 'chosen', off && 'off']}
           style:left="{x - AUTHOR / 2}px"
           style:border-color={color}
           data-git-node="commit"
@@ -188,7 +168,7 @@
     </Tip>
   {:else if node.kind === 'stash'}
     <span
-      class={['mark stash text-muted', selected && 'chosen']}
+      class={['mark stash', off ? 'off text-disabled' : 'text-muted', selected && 'chosen']}
       style:left="{x - STASH / 2}px"
       style:border-color={color}
       data-git-node="stash"
@@ -198,29 +178,22 @@
     </span>
   {/if}
   {#if place.pinned}
-    <span class={['bar', place.pinned]} style:background-color={color} aria-hidden="true"></span>
+    <span class={['bar', place.pinned, off && 'off']} style:background-color={color} aria-hidden="true"
+    ></span>
   {/if}
 </span>
 
 <style>
-  /* The gap round a mark is of the row's own ground: the selected row's, or Find's band. */
+  /* The gap round a mark is of the row's own ground: the selected row's, or the graph's. */
   .cell {
     --gap: var(--row-ground, var(--surface));
   }
   .lanes {
     transform: translateX(var(--graph-x, 0px));
   }
-  path {
-    fill: none;
-    stroke-width: 2px;
-  }
   .node {
     position: absolute;
     top: 0;
-  }
-  /* The line from the names: thinner than a lane's, so it is not taken for one. */
-  path.link {
-    stroke-width: 1px;
   }
   .merge,
   .work {
@@ -260,6 +233,11 @@
     border-radius: 9999px;
     object-fit: cover;
   }
+  /* An author Find does not keep: their picture in greys, quieter, on the ring's own ground. */
+  .avatar.off > :global(*) {
+    filter: grayscale(1);
+    opacity: 0.5;
+  }
   .stash {
     top: 7px;
     width: 18px;
@@ -272,14 +250,6 @@
     box-shadow:
       0 0 0 2px var(--gap),
       0 0 0 3.5px var(--fg);
-  }
-  /* On the pixel row the lanes' part of it is on (LINK_Y). */
-  .link-over {
-    position: absolute;
-    top: 15px;
-    left: 0;
-    height: 1px;
-    pointer-events: none;
   }
   /* A pinned node's line, at the edge on the side its lane is. */
   .bar {
@@ -296,7 +266,6 @@
     left: 3px;
   }
   @media (forced-colors: active) {
-    path,
     .merge,
     .work,
     .ring,
@@ -304,14 +273,23 @@
       stroke: CanvasText !important;
       border-color: CanvasText !important;
     }
+    /* What Find does not keep: the system's colour of what cannot be used. */
+    .merge.off,
+    .work.off,
+    .mark.off {
+      stroke: GrayText !important;
+      border-color: GrayText !important;
+    }
     .merge,
     .work {
       fill: Canvas !important;
     }
-    .bar,
-    .link-over {
+    .bar {
       forced-color-adjust: none;
       background-color: CanvasText !important;
+    }
+    .bar.off {
+      background-color: GrayText !important;
     }
   }
 </style>

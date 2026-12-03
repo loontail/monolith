@@ -88,28 +88,10 @@ function grounds(t: Tokens): Record<string, Rgb> {
   return out;
 }
 
-/** A translucent token, `rgb(r g b / n%)`, with `share` of its alpha (`color-mix` with transparent). */
-const veil = (token: string, share: number): string =>
-  token.replace(/\/ ([0-9.]+)%\)$/, (_, alpha: string) => `/ ${Number(alpha) * share}%)`);
-
-/**
- * The rows of the Git tab's graph on its ground (side): at rest, hovered and chosen, and the same on
- * Find's band (hovered under half the veil).
- */
-function graphRows(
-  t: Tokens,
-): Record<'side' | 'sideHover' | 'selected' | 'band' | 'bandHover' | 'bandSelected', Rgb> {
+/** The rows of the Git tab's graph on its ground (side): at rest, hovered and chosen. */
+function graphRows(t: Tokens): Record<'side' | 'sideHover' | 'selected', Rgb> {
   const side = rgb(t.side);
-  const band = rgb(t['find-band']);
-  const fg = rgb(t.fg);
-  return {
-    side,
-    sideHover: over(t.hover, side),
-    selected: mix(side, fg, 0.05),
-    band,
-    bandHover: over(veil(t.hover, 0.5), band),
-    bandSelected: mix(band, fg, 0.06),
-  };
+  return { side, sideHover: over(t.hover, side), selected: mix(side, rgb(t.fg), 0.05) };
 }
 
 /** A control's ground, at rest and under the pointer: its words are `fg`, `nav`, `muted` or a state's. */
@@ -348,12 +330,9 @@ describe('contrast', () => {
     for (const color of AVATAR_COLORS) expect(contrast(ink, rgb(color)), color).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("the graph's rows: a chosen one keeps its pills, Find's band is seen and its words read", () => {
+  it("the graph's rows: a chosen one keeps its pills, and its words read", () => {
     // The sheet mixes what the arithmetic here does.
     expect(DERIVED['graph-selected']).toBe('color-mix(in srgb, var(--fg) 5%, var(--side))');
-    expect(DERIVED['find-band-selected']).toBe('color-mix(in srgb, var(--fg) 6%, var(--find-band))');
-    expect(DERIVED['find-band-hover']).toBe('color-mix(in srgb, var(--hover) 50%, transparent)');
-    expect(DERIVED['find-band-edge']).toBe('color-mix(in srgb, var(--info-fill) 60%, var(--find-band))');
     for (const theme of DRAWN_THEMES) {
       const t = TOKENS[theme];
       const rows = graphRows(t);
@@ -361,26 +340,42 @@ describe('contrast', () => {
       const local = rgb(REFS[theme].local);
       expect(contrast(local, rows.selected), theme).toBeGreaterThan(contrast(local, rgb(t['selected-side'])));
       expect(contrast(rgb(t.edge), rows.selected), theme).toBeGreaterThanOrEqual(1.4);
-      // The band is a colour of its own on the graph's ground, and chosen rows on it a step off.
-      const [a, b] = [oklab(t.side), oklab(t['find-band'])];
-      expect(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * 100, theme).toBeGreaterThanOrEqual(3);
-      expect(contrast(rows.bandSelected, rows.band), theme).toBeGreaterThanOrEqual(1.12);
-      // A row under the pointer on the band is seen, and is never taken for the chosen one: the
-      // chosen row is further off the band, and a step off the hovered one.
-      expect(contrast(rows.bandHover, rows.band), theme).toBeGreaterThanOrEqual(1.05);
-      expect(contrast(rows.bandSelected, rows.band), theme).toBeGreaterThan(
-        contrast(rows.bandHover, rows.band),
-      );
-      expect(contrast(rows.bandSelected, rows.bandHover), theme).toBeGreaterThanOrEqual(1.06);
-      // The band's edge is seen on it, and the bar of a chosen row, of whatever line, stands apart
-      // from it: the bar does not run on in the edge of the rows around it.
-      const edge = mix(rows.band, rgb(t['info-fill']), 0.6);
-      expect(contrast(edge, rows.band), theme).toBeGreaterThanOrEqual(1.8);
-      for (const lane of LANES[theme])
-        expect(contrast(rgb(lane), edge), `${lane} (${theme})`).toBeGreaterThanOrEqual(1.75);
       // Every row's words: the message and the when.
       expectReadable(t.fg, rows, 7, `fg (${theme})`);
       expectReadable(t['fg-faint'], rows, 4.5, `faint (${theme})`);
+    }
+  });
+
+  it('what Find does not keep is grey: seen on every row, far under any line, a grey of no hue', () => {
+    for (const theme of DRAWN_THEMES) {
+      const t = TOKENS[theme];
+      const rows = graphRows(t);
+      const off = rgb(t['lane-off']);
+      expectReadable(t['lane-off'], rows, 2, `lane-off (${theme})`);
+      for (const lane of LANES[theme])
+        for (const [name, ground] of Object.entries(rows))
+          expect(contrast(rgb(lane), ground), `${lane} over lane-off on ${name} (${theme})`).toBeGreaterThan(
+            contrast(off, ground) * 1.3,
+          );
+      expect(toOklch(off)[1], theme).toBeLessThan(0.01);
+      // Its rows' words are the disabled ones, still seen.
+      expectReadable(t['fg-disabled'], rows, 2, `fg-disabled (${theme})`);
+    }
+  });
+
+  it("a branch's pill in its line's colour reads: on its soft ground, and the checked-out one on the line itself", () => {
+    for (const theme of DRAWN_THEMES) {
+      const t = TOKENS[theme];
+      LANES[theme].forEach((lane, n) => {
+        const soft = rgb(SHEETS[theme][`lane-${n}-soft`] as string);
+        expect(contrast(rgb(t.fg), soft), `fg on lane ${n} soft (${theme})`).toBeGreaterThanOrEqual(4.5);
+        expect(
+          contrast(rgb(t['on-lane']), rgb(lane)),
+          `on-lane on lane ${n} (${theme})`,
+        ).toBeGreaterThanOrEqual(4.5);
+        // Its marks (a computer, a cloud) in the line's colour on the soft ground.
+        expect(contrast(rgb(lane), soft), `lane ${n} on its soft (${theme})`).toBeGreaterThanOrEqual(3);
+      });
     }
   });
 

@@ -27,6 +27,9 @@
   // before the name). After the name where the branch is: a computer here, a cloud on its remote (a
   // local branch and its remote's at one commit are one pill), and the folder with a branch of
   // another worktree, small. Its tooltip (`tip`) says only what the pill does not show.
+  // On the graph it takes its commit's line's colour (`lane`) instead of its kind's: edged by the
+  // line, a local branch on the line's soft ground, a remote's or a tag outlined, HEAD's branch on
+  // the line itself; its marks in the line's colour. Where Find does not keep the row, a grey outline.
   // With `onclick` it answers the pointer: a veil over it, deeper while pressed. It takes no focus
   // of its own: the graph's rows are a list's options, and the refs column has its keys. A double
   // click selects none of its text.
@@ -44,12 +47,20 @@
     detached = false,
     places,
     tip,
+    lane,
     class: className,
     ...rest
   }: RefPillProps = $props();
   const t = i18n.t;
 
-  let filled = $derived(kind === 'head' || kind === 'local' || kind === 'worktree');
+  /** By its kind's colours, its line's, or grey. */
+  let tone = $derived(lane === undefined ? 'kind' : lane === 'off' ? 'off' : 'lane');
+  /** On a ground of its own that its words are white (or `--on-lane`) on: its places at a darker end. */
+  let filled = $derived(
+    tone === 'kind'
+      ? kind === 'head' || kind === 'local' || kind === 'worktree'
+      : tone === 'lane' && kind === 'head',
+  );
   let marks = $derived(
     (['local', 'worktree', 'remote'] as const).filter((place) => places?.[place] === true),
   );
@@ -57,13 +68,22 @@
   let where = $derived(marks.map((place) => t(WORDS[place])).join(', '));
   /** A mark before the name: the commit's, HEAD's check or the tag's. */
   let lead = $derived(detached || current || kind === 'tag');
+  /** What a mark is in where it is not on the pill's own ground: its kind's muted, its line's colour. */
+  let quiet = $derived(tone === 'kind' ? 'text-muted' : tone === 'lane' ? 'mark' : undefined);
 </script>
 
 <span
   {...rest}
   {...tip ? tipProps({ text: tip, lines: true }) : {}}
-  class={cn(look({ kind, live: rest.onclick != null }), className)}
+  class={cn(
+    look({ kind: tone === 'kind' ? kind : undefined, live: rest.onclick != null }),
+    tone !== 'kind' && tone,
+    className,
+  )}
+  style:--pill-line={lane && lane !== 'off' ? lane.line : undefined}
+  style:--pill-soft={lane && lane !== 'off' ? lane.soft : undefined}
   data-ref={kind}
+  data-tone={tone === 'kind' ? undefined : tone}
 >
   <!-- However narrow the pill, the name gives way before the mark before it: the mark keeps its
        room, and what does not fit is cut at the pill's right edge, never drawn over the places. -->
@@ -80,7 +100,7 @@
     {:else if current}
       <span class="shrink-0" role="img" aria-label={t('ui.ref.current')}><Check size={12} /></span>
     {:else if kind === 'tag'}
-      <Tag size={12} class="shrink-0 text-muted" />
+      <Tag size={12} class={cn('shrink-0', quiet)} />
     {/if}
     <!-- Its whole name is its tooltip while it is cut, where the pill has none of its own. -->
     <CutText text={name} tip={!tip} class="leading-[18px]" />
@@ -89,7 +109,7 @@
     <span
       class={cn(
         'flex shrink-0 items-center gap-[3px] pr-[5px]',
-        filled ? 'bg-ref-tail pl-[5px]' : '-ml-0.5 text-muted',
+        filled ? 'bg-ref-tail pl-[5px]' : cn('-ml-0.5', quiet),
       )}
       role="img"
       aria-label={where}
@@ -108,5 +128,30 @@
   }
   .pill[data-ref='tag'] {
     border-radius: 10px;
+  }
+  /* In its line's colour: edged by it, a local branch's (one of another worktree too) on its soft
+     ground, a remote's and a tag outlined on the row's, HEAD's branch on the line itself. */
+  .lane {
+    border-color: var(--pill-line);
+    background-color: var(--pill-soft);
+    color: var(--fg);
+  }
+  .lane:is([data-ref='remote'], [data-ref='tag']) {
+    background-color: transparent;
+  }
+  .lane[data-ref='head'] {
+    background-color: var(--pill-line);
+    color: var(--on-lane);
+  }
+  .lane :global(.mark) {
+    color: var(--pill-line);
+  }
+  /* Off what Find keeps: a grey outline, the words and marks of what cannot be used. */
+  .off {
+    border-color: var(--line-strong);
+    color: var(--fg-disabled);
+  }
+  .pill[data-ref='head'][data-tone] {
+    font-weight: 600;
   }
 </style>

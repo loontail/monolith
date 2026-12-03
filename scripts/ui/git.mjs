@@ -738,7 +738,7 @@ export const scenes = {
     await chipPick(page, 'date', '7');
     await page.locator('[data-find-only]').click();
     await pause(page, 600);
-    same('kept', await page.locator('[data-git-rows] [data-git-row][data-git-band]').count(), 5);
+    same('kept', await page.locator('[data-git-rows] [data-git-row]:not([data-git-off])').count(), 5);
     same('the changes stay', await row(page, 0).textContent().then((t) => t.includes('Uncommitted')), true);
     same('the chips', await page.locator('[data-find-chip][data-find-set]').count(), 2);
     same('at the first', (await page.locator('[data-find-count]').textContent()).trim(), '1 of 5');
@@ -768,41 +768,65 @@ export const scenes = {
     await page.keyboard.type('resize');
     await pause(page, 700);
     same('marked', await page.locator('[data-git-subject] mark').count(), 2);
-    same('on the band', await page.locator('[data-git-row][data-git-band]:not([data-git-stash-row])').count(), 2);
-    // The stash between them, which git's filter never judges, keeps the band whole.
-    same('the stash between them', await page.locator('[data-git-row][data-git-band][data-git-stash-row]').count(), 1);
+    same('kept', await page.locator('[data-git-row]:not([data-git-off]):not([data-git-stash-row])').count(), 2);
+    // The stash between them, which git's filter never judges, is kept with them.
+    same('the stash between them', await page.locator('[data-git-row][data-git-stash-row]:not([data-git-off])').count(), 1);
     same('how many', (await page.locator('[data-find-count]').textContent()).trim(), '1 of 2');
     await press(page, 'Enter');
     same('where', (await page.locator('[data-find-count]').textContent()).trim(), '2 of 2');
   }),
-  // The rows Find keeps lie on its band, its left edge marked; the rest look as ever, nothing faint,
-  // every line whole. Kim's commits, the others' rows between them (one chosen, on the band); then
-  // today's, the older ones at the foot off it.
-  'git-find-band': tab('', async (page, tools) => {
+  // The rows Find does not keep lose their colour, not their density: their lines and nodes one solid
+  // grey, nothing see-through, their words the disabled ones; the kept ones as ever. Kim's commits,
+  // the others' rows between them (one chosen, kept, then one grey); then today's, the older ones at
+  // the foot grey.
+  'git-find-grey': tab('', async (page, tools) => {
     await findOpen(page);
-    // What a faint row dimmed: its columns, its lines and its node.
+    // What would be see-through: a row's columns, its lines and its node.
     const faint = () =>
       page.locator('[data-git-rows] [data-git-row]').evaluateAll((rows) =>
         rows
           .flatMap((r) => [...r.children, ...r.querySelectorAll('[data-git-lanes] path, [data-git-node]')])
           .filter((el) => getComputedStyle(el).opacity !== '1').length,
       );
-    const off = () => page.locator('[data-git-rows] [data-git-row]:not([data-git-band])').count();
+    /** The grey rows' nodes and grey lines that are drawn in something else than the grey. */
+    const notGrey = () =>
+      page.locator('[data-git-rows] [data-git-row][data-git-off]').evaluateAll((rows) => {
+        // Under forced colours the system's grey stands for it.
+        if (matchMedia('(forced-colors: active)').matches) return 0;
+        const grey = getComputedStyle(document.documentElement).getPropertyValue('--lane-off').trim();
+        const probe = document.createElement('i');
+        probe.style.color = grey;
+        document.body.append(probe);
+        const want = getComputedStyle(probe).color;
+        probe.remove();
+        return rows
+          .flatMap((r) => [...r.querySelectorAll('[data-git-node], [data-git-lanes] path[data-git-tone="off"]')])
+          .filter((el) => {
+            const style = getComputedStyle(el);
+            return (el.tagName === 'path' || el.tagName === 'circle' ? style.stroke : style.borderTopColor) !== want;
+          }).length;
+      });
+    const off = () => page.locator('[data-git-rows] [data-git-row][data-git-off]').count();
     await chipPick(page, 'author', 'k.kim@work.example');
     await pause(page, 400);
-    const band = page.locator('[data-git-rows] [data-git-row][data-git-band]');
-    same('on the band', (await band.count()) > 0, true);
-    same('off it', (await off()) > 0, true);
-    same('nothing faint', await faint(), 0);
-    await band.nth(1).click();
+    const kept = page.locator('[data-git-rows] [data-git-row]:not([data-git-off])');
+    same('kept', (await kept.count()) > 0, true);
+    same('grey', (await off()) > 0, true);
+    same('nothing see-through', await faint(), 0);
+    same('one grey', await notGrey(), 0);
+    await kept.nth(1).click();
     await pause(page, 300);
-    await tools.shot('git-find-band-1-author');
+    await tools.shot('git-find-grey-1-author');
+    await page.locator('[data-git-rows] [data-git-row][data-git-off]').nth(2).click();
+    await page.mouse.move(5, 5);
+    await pause(page, 300);
+    await tools.shot('git-find-grey-2-chosen-grey');
     await page.locator('[data-find-chip="author"] [data-find-chip-clear]').click();
     await chipPick(page, 'date', 'today');
     await page.locator('[data-git-rows]').evaluate((el) => (el.scrollTop = el.scrollHeight));
     await pause(page, 400);
-    same('the older ones off the band', (await off()) > 0, true);
-    same('nothing faint at the foot', await faint(), 0);
+    same('the older ones grey', (await off()) > 0, true);
+    same('nothing see-through at the foot', await faint(), 0);
   }),
   // The menus of the chips: Author with its counts, Date with the whole history, Branch found by
   // typing (Solo).
@@ -873,8 +897,8 @@ export const scenes = {
     same('the ends', await menu.locator('.num.edge').count(), 2);
     same('still open', await menu.isVisible(), true);
     same(
-      'the recent ones off the band',
-      (await page.locator('[data-git-rows] [data-git-row]:not([data-git-band])').count()) > 5,
+      'the recent ones grey',
+      (await page.locator('[data-git-rows] [data-git-row][data-git-off]').count()) > 5,
       true,
     );
     // A third day starts another range.
@@ -911,20 +935,36 @@ export const scenes = {
     ]);
     same('the band', (await banded(menu)).length, 7);
   }),
-  // A period of the long history on Find's band: the rows inside it one band with its edge, the
-  // rows above and below it as ever, nothing faint; a commit chosen inside it, then one outside.
+  // A period of the long history: the rows inside it as ever, those above and below it grey, solid,
+  // nothing see-through; a line that leaves it turns grey over one row. A commit chosen inside it,
+  // one hovered, then one chosen outside it.
   'git-find-period': tab('git-history', async (page, tools) => {
     await findOpen(page);
     await chipPick(page, 'date', '7');
     await pause(page, 400);
     const rows = page.locator('[data-git-rows] [data-git-row]');
-    const on = await rows.evaluateAll((all) => all.map((r) => r.hasAttribute('data-git-band')));
-    const first = on.indexOf(true);
-    const last = on.lastIndexOf(true);
-    same('a period on the band', first > 0 && last > first, true);
-    same('one band, no gaps in it', on.slice(first, last + 1).every(Boolean), true);
+    same('the changes grey above it', await row(page, 0).getAttribute('data-git-off'), '');
+    // Down to its end: its last rows and the grey ones under it in view.
+    await page.locator('[data-git-rows]').evaluate(async (el) => {
+      for (let i = 0; i < 60; i++) {
+        const all = [...el.querySelectorAll('[data-git-row]')];
+        const end = all.findLastIndex((r) => !r.hasAttribute('data-git-off'));
+        if (end >= 0 && end < all.length - 3) {
+          el.scrollTop = all[end].offsetTop + all[end].parentElement.offsetTop - el.clientHeight / 2;
+          return;
+        }
+        el.scrollTop += 160;
+        await new Promise((done) => setTimeout(done, 60));
+      }
+    });
+    await pause(page, 400);
+    const kept = await rows.evaluateAll((all) => all.map((r) => !r.hasAttribute('data-git-off')));
+    const first = kept.indexOf(true);
+    const last = kept.lastIndexOf(true);
+    same('a period kept', first >= 0 && last > first + 4, true);
+    same('one run, no gaps in it', kept.slice(first, last + 1).every(Boolean), true);
     same(
-      'nothing faint',
+      'nothing see-through',
       await rows.evaluateAll(
         (all) =>
           all
@@ -933,18 +973,19 @@ export const scenes = {
       ),
       0,
     );
-    // Its edge: 2 px at the left of each row on it (the first, chosen by the search, has its bar).
-    const edge = await rows.nth(first + 1).evaluate((r) => getComputedStyle(r, '::before').width);
-    same('the band’s edge', edge, '2px');
-    await rows.nth(first + 2).click();
+    // Its lines out of it turn grey in the row under it, along their stroke.
+    const below = await rows.nth(last + 1).evaluate((r) =>
+      [...r.querySelectorAll('[data-git-lanes] path')].map((p) => p.getAttribute('data-git-tone') ?? 'on'),
+    );
+    same('a line leaving it turns grey', below.includes('fade'), true);
+    await rows.nth(last - 2).click();
     await page.mouse.move(5, 5);
     await pause(page, 300);
-    same('chosen on the band', await page.locator('[data-git-row][data-git-band][aria-selected="true"]').count(), 1);
+    same('chosen, kept', await page.locator('[data-git-row]:not([data-git-off])[aria-selected="true"]').count(), 1);
     await tools.shot('git-find-period-1-chosen');
-    // Another row on the band under the pointer: the chosen one is not taken for it. Its ground is
-    // further off the band's, and its bar stands apart from the band's edge. Sampled above the pills
-    // and the words, in the names' column, and on the edge.
-    await rows.nth(first + 4).hover();
+    // Another row under the pointer: the chosen one is not taken for it. Sampled above the pills
+    // and the words, in the names' column.
+    await rows.nth(last - 4).hover();
     await pause(page, 300);
     const at = async (n, x) => {
       const box = await rows.nth(n).boundingBox();
@@ -952,17 +993,15 @@ export const scenes = {
       return pixel(page, box.x + x, box.y + 3);
     };
     const apart = (a, b) => a.reduce((sum, v, i) => sum + Math.abs(v - b[i]), 0);
-    const [band, chosen, hovered] = [await at(first + 1, 24), await at(first + 2, 24), await at(first + 4, 24)];
-    same('a hovered row on the band', apart(hovered, band) > 0, true);
-    same('the chosen one further off the band', apart(chosen, band) > apart(hovered, band), true);
-    same('and a step off the hovered one', apart(chosen, hovered) >= 8, true);
-    const [rim, bar] = [await at(first + 1, 1), await at(first + 2, 1)];
-    same('the bar apart from the band’s edge', apart(bar, rim) >= 60, true);
+    const [rest, chosen, hovered] = [await at(last - 3, 24), await at(last - 2, 24), await at(last - 4, 24)];
+    same('a hovered row', apart(hovered, rest) > 0, true);
+    same('the chosen one apart from it', apart(chosen, hovered) > 0 && apart(chosen, rest) > 0, true);
     await tools.shot('git-find-period-2-hovered');
-    await rows.nth(first - 1).click();
+    await rows.nth(last + 1).click();
     await page.mouse.move(5, 5);
     await pause(page, 300);
-    same('chosen above it', await page.locator('[data-git-row]:not([data-git-band])[aria-selected="true"]').count(), 1);
+    same('chosen under it', await page.locator('[data-git-row][data-git-off][aria-selected="true"]').count(), 1);
+    await tools.shot('git-find-period-3-chosen-grey');
   }),
   // Its own Last [n] [unit]: 2 weeks, then ↑ in the number; the chip names it.
   'git-find-date-rolling': tab('git-history', async (page, tools) => {
@@ -1097,6 +1136,11 @@ export const scenes = {
     same('remote ones too', (await menu.locator('[data-pick-row][data-value^="remote "]').count()) > 0, true);
     same('the chip', await chipLabel(page, 'branch'), 'Branch: task/git-hunks');
     same('the marks of Solo among the refs', await page.locator('[data-ref-focus="solo"]').count(), 2);
+    same(
+      'the graph at its tip',
+      await page.locator('[data-git-row][aria-selected="true"] [data-git-subject]').textContent(),
+      'Stage by hunk in the Git panel',
+    );
   }),
   // The field takes its row whole; where the selected commit is among those kept, the steps, Only
   // matches and × stand at the right end of the chips' row, and go under the chips together where
@@ -1201,7 +1245,7 @@ export const scenes = {
     await pause(page, 400);
     same('no chip set', await page.locator('[data-find-chip][data-find-set]').count(), 0);
     same('still open', await page.locator('[data-find-strip]').count(), 1);
-    same('no band', await page.locator('[data-git-band]').count(), 0);
+    same('nothing grey', await page.locator('[data-git-off]').count(), 0);
   }),
   'git-find-closed': tab('', async (page) => {
     await findOpen(page);
@@ -1209,16 +1253,16 @@ export const scenes = {
     await page.locator('[data-find-close]').click();
     await pause(page, 400);
     same('closed', await page.locator('[data-find-strip]').count(), 0);
-    same('no band', await page.locator('[data-git-band]').count(), 0);
+    same('nothing grey', await page.locator('[data-git-off]').count(), 0);
     same('the tool', await tool(page, 'find').getAttribute('aria-label'), 'Find');
   }),
-  // Only matches: only Kim's commits and the uncommitted changes; a run's click shows it, off the band.
+  // Only matches: only Kim's commits and the uncommitted changes; a run's click shows it, grey.
   'git-filter-hide': tab('', async (page) => {
     await findOpen(page);
     await chipPick(page, 'author', 'k.kim@work.example');
     await page.locator('[data-find-only]').click();
     await pause(page, 500);
-    same('kept', await page.locator('[data-git-rows] [data-git-row][data-git-band]').count(), 5);
+    same('kept', await page.locator('[data-git-rows] [data-git-row]:not([data-git-off])').count(), 5);
     same('runs', await page.locator('[data-git-gap]').count(), 4);
     same('older', await page.locator('[data-git-hidden-older]').count(), 1);
     await page.locator('[data-git-gap]').first().click();
@@ -1455,8 +1499,8 @@ export const scenes = {
     same('the names back', (await columnWidth('refs')) >= 112, true);
   }),
   // Chosen rows are a light step off the graph's ground with a bar of their line's colour at their
-  // left edge: a local branch's grey pill and a remote's outlined one keep their contrast; one of
-  // them on Find's band too.
+  // left edge: a local branch's pill and a remote's, in their line's colour, keep their contrast; one
+  // of them kept by Find too.
   'git-chosen': tab('', async (page, { shot }) => {
     await settled(page);
     const at = (name) =>
@@ -1478,7 +1522,7 @@ export const scenes = {
     await chipPick(page, 'author', 'k.kim@work.example');
     await at('refs/heads/task/usage-ring').click();
     await pause(page, 400);
-    same('chosen on the band', await page.locator('[data-git-row][data-git-band][aria-selected="true"]').count(), 1);
+    same('chosen, kept', await page.locator('[data-git-row]:not([data-git-off])[aria-selected="true"]').count(), 1);
   }),
   // The message keeps its room at every width of the window (2.15 #12); the picture is the last one.
   'git-widths': tab('', async (page) => {
@@ -1713,6 +1757,7 @@ export const scenes = {
       ['task/portability', 'main'],
     );
     same('no pills', await page.locator('[data-git-details] [data-ref]').count(), 0);
+    same('no marks of the lines', await page.locator('[data-git-details] [style*="--lane-"]').count(), 0);
     same('brought in', await words(page, '[data-git-brought-in]'), 'Brought in 1 commit');
     same('against', await words(page, '[data-git-files-against]'), 'Against main before the merge');
     const files = await page.locator('[data-git-details] [data-git-files]').boundingBox();
@@ -1798,24 +1843,24 @@ export const scenes = {
     // A tag's name alone: no tooltip repeats it.
     same('the hand, a veil, no tooltip', look, ['pointer', true, false]);
   }),
-  // In Solo nothing moves: what the branch reaches lies on Find's band, Find's Branch chip says which.
+  // In Solo nothing moves: what the branch does not reach is grey, Find's Branch chip says which.
   'git-solo': tab('', async (page) => {
     await ready(page);
     await menuOf(page, page.locator('[data-ref-row="local task/git-hunks"]'));
     await choose(page, 'Solo');
     await page.locator('[data-find-chip="branch"][data-find-set]').waitFor();
-    same('on the band', (await page.locator('[data-git-band]').count()) > 0, true);
-    same('off it', (await page.locator('[data-git-row]:not([data-git-band])').count()) > 0, true);
+    same('kept', (await page.locator('[data-git-row]:not([data-git-off])').count()) > 0, true);
+    same('grey', (await page.locator('[data-git-row][data-git-off]').count()) > 0, true);
     same('the marks of the branch and its worktree', await page.locator('[data-ref-focus="solo"]').count(), 2);
     await pause(page, 300);
   }),
-  // In Hide what only the hidden branch reaches is left off Find's band, the rest lies on it.
+  // In Hide what only the hidden branch reaches is grey, the rest as ever.
   'git-hide': tab('', async (page) => {
     await ready(page);
     await menuOf(page, page.locator('[data-ref-row="local task/git-hunks"]'));
     await choose(page, 'Hide');
     await page.locator('[data-find-chip="branch"][data-find-set]').waitFor();
-    same('off the band', (await page.locator('[data-git-row]:not([data-git-band])').count()) > 0, true);
+    same('grey', (await page.locator('[data-git-row][data-git-off]').count()) > 0, true);
     await pause(page, 300);
   }),
   'git-menu-remote': tab('', (page) => menuOf(page, page.locator('[data-ref-row="remote origin/main"]'))),
