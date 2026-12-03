@@ -2067,7 +2067,7 @@ class MockGit {
         await wait(15);
         return at(id, (repo) => this.refs(repo));
       },
-      gitGraph: async (id, tips, skip, limit, channel) => {
+      gitGraph: async (id, tips, skip, limit, _ordered, channel) => {
         const repo = this.find(id);
         if (!repo) return refused('repoUnknown');
         if (this.#world.flags.has('git-graph-load')) await wait(60_000);
@@ -2087,7 +2087,7 @@ class MockGit {
             if (author < 0) author = authors.push(x.author) - 1;
             return { id: x.id, parents: x.parents, author, at: x.at, subject: x.subject };
           });
-          channel.onmessage({ authors: authors.slice(known), rows });
+          channel.onmessage({ authors: authors.slice(known), rows, ordered: true });
           i += size;
           if (i < page.length) await wait(0);
         }

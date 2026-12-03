@@ -18,8 +18,20 @@ impl Fixture {
     }
 
     fn graph(&self, id: &str, tips: &[String], skip: u32, limit: u32) -> (Vec<GraphChunk>, GraphEnd) {
+        self.page(id, tips, skip, limit, None)
+    }
+
+    /// A read in the order `ordered` asks for, the core's choice without it.
+    fn page(
+        &self,
+        id: &str,
+        tips: &[String],
+        skip: u32,
+        limit: u32,
+        ordered: Option<bool>,
+    ) -> (Vec<GraphChunk>, GraphEnd) {
         let mut chunks = Vec::new();
-        let end = read::graph(&self.rt, &self.open(id).unwrap(), tips, skip, limit, &mut |c| {
+        let end = read::graph(&self.rt, &self.open(id).unwrap(), tips, skip, limit, ordered, &mut |c| {
             chunks.push(c);
             true
         })
@@ -453,7 +465,7 @@ fn the_graph_is_streamed_in_pages() {
     }
     let tips = vec![f.head()];
     let (chunks, end) = f.graph(&id, &tips, 0, 10);
-    assert_eq!((end.total, end.more, end.ordered, chunks.len()), (10, true, true, 1));
+    assert_eq!((end.total, end.more, end.ordered, chunks.len(), chunks[0].ordered), (10, true, true, 1, true));
     assert_eq!(chunks[0].rows[0].subject, "commit 24");
     let who = |at: u32| chunks[0].authors[at as usize].name.as_str();
     assert_eq!(who(chunks[0].rows[0].author), "P0");
@@ -466,18 +478,23 @@ fn the_graph_is_streamed_in_pages() {
     let gone = vec!["1".repeat(40), f.head()];
     assert_eq!(f.graph(&id, &gone, 0, 100).1.total, 26);
     assert_eq!(f.graph(&id, &[], 0, 100).1.total, 0);
-    // Ordering took too long: for a while every page comes as git finds the commits.
+    // Ordering took too long: for a while a read from the top comes as git finds the commits, and
+    // each of its chunks says so.
     let o = f.open(&id).unwrap();
     crate::git::lock(&o.entry.kept).plain.tried(Instant::now(), true);
-    assert!(!f.graph(&id, &tips, 0, 10).1.ordered && !f.graph(&id, &tips, 10, 10).1.ordered);
+    let (chunks, end) = f.graph(&id, &tips, 0, 10);
+    assert!(!end.ordered && chunks.iter().all(|c| !c.ordered));
     assert_eq!(options_of(&f, &id).order, None, "a small history was slow this once");
-    // It may be ordered again, from the top: a page goes on as the one before it.
+    // It may be ordered again from the top, while a page goes on in the order of its rows.
     crate::git::lock(&o.entry.kept).plain.tried(Instant::now(), false);
-    assert!(!f.graph(&id, &tips, 10, 10).1.ordered);
-    assert!(f.graph(&id, &tips, 0, 10).1.ordered && f.graph(&id, &tips, 10, 10).1.ordered);
-    // A huge one is remembered as such.
+    let (chunks, end) = f.page(&id, &tips, 10, 10, Some(false));
+    assert!(!end.ordered && chunks.iter().all(|c| !c.ordered));
+    assert!(f.graph(&id, &tips, 0, 10).1.ordered && f.page(&id, &tips, 10, 10, Some(true)).1.ordered);
+    // A huge one is remembered as such; the ordered rows read before go on ordered.
     set_options(&f.rt, &o.checkout.roots, |o| o.order = Some(CommitOrder::Plain));
     assert!(!f.graph(&id, &tips, 0, 100).1.ordered);
+    let (chunks, end) = f.page(&id, &tips, 10, 10, Some(true));
+    assert!(end.ordered && chunks.iter().all(|c| c.ordered));
     assert_eq!(options_of(&f, &id).order, Some(CommitOrder::Plain));
 }
 
@@ -490,10 +507,10 @@ fn a_new_stream_ends_the_older_one_and_a_gone_view_its_own() {
     let tips = vec![f.git(&big, &["rev-parse", "main"])];
     let o = f.open(&id).unwrap();
     let mut rows = 0usize;
-    let err = read::graph(&f.rt, &o, &tips, 0, 20_000, &mut |c| {
+    let err = read::graph(&f.rt, &o, &tips, 0, 20_000, None, &mut |c| {
         rows += c.rows.len();
         // Another one starts from the top while this one runs.
-        read::graph(&f.rt, &o, &tips, 0, 5, &mut |_| true).unwrap();
+        read::graph(&f.rt, &o, &tips, 0, 5, None, &mut |_| true).unwrap();
         true
     })
     .unwrap_err();
@@ -501,7 +518,7 @@ fn a_new_stream_ends_the_older_one_and_a_gone_view_its_own() {
     assert!(rows < 6_000, "{rows}");
     // The view is gone: nothing more is read.
     let mut chunks = 0;
-    let gone = read::graph(&f.rt, &o, &tips, 0, 20_000, &mut |_| {
+    let gone = read::graph(&f.rt, &o, &tips, 0, 20_000, None, &mut |_| {
         chunks += 1;
         false
     });
@@ -980,7 +997,7 @@ fn twenty_thousand_commits_stream_quickly() {
     let o = f.open(&id).unwrap();
     let started = Instant::now();
     let (mut first, mut rows, mut bytes) = (None, 0usize, 0usize);
-    let end = read::graph(&f.rt, &o, &tips, 0, 20_000, &mut |c| {
+    let end = read::graph(&f.rt, &o, &tips, 0, 20_000, None, &mut |c| {
         first.get_or_insert_with(|| started.elapsed());
         rows += c.rows.len();
         bytes += serde_json::to_vec(&c).unwrap().len();

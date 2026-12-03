@@ -660,6 +660,8 @@ struct Chunks<'a> {
     chunk: GraphChunk,
     authors: HashMap<(String, String), u32>,
     sent: bool,
+    /// The order git gives the commits in, which every chunk says.
+    ordered: bool,
 }
 
 impl Chunks<'_> {
@@ -692,18 +694,23 @@ impl Chunks<'_> {
             return ControlFlow::Continue(());
         }
         self.sent = true;
+        self.chunk.ordered = self.ordered;
         if (self.send)(std::mem::take(&mut self.chunk)) { ControlFlow::Continue(()) } else { ControlFlow::Break(()) }
     }
 }
 
 /// Streams the commits from `tips`, newest first. A stream that starts at the top ends an older
-/// one of the same checkout, and its later pages.
+/// one of the same checkout, and its later pages. `ordered`: the order a page's rows came in (as
+/// their chunks say), which it goes on in, whatever was found out since; none for a read from the
+/// top, ordered unless ordering this history takes too long, as git finds the commits when the first
+/// ones do not come in time.
 pub fn graph(
     rt: &Runtime,
     o: &Opened,
     tips: &[Oid],
     skip: u32,
     limit: u32,
+    ordered: Option<bool>,
     send: &mut dyn FnMut(GraphChunk) -> bool,
 ) -> Result<GraphEnd, CommandError> {
     if tips.len() > MAX_TIPS {
@@ -724,25 +731,18 @@ pub fn graph(
         }
     };
     let roots = &o.checkout.roots;
-    let ordered = options(rt, roots).order != Some(CommitOrder::Plain) && {
-        let mut kept = lock(&o.entry.kept);
-        if skip == 0 {
-            kept.unordered = kept.plain.holds(Instant::now());
-        }
-        // Every page in the order of the first one.
-        !kept.unordered
-    };
+    let picked = ordered.is_none();
+    let ordered = ordered.unwrap_or_else(|| {
+        options(rt, roots).order != Some(CommitOrder::Plain) && !lock(&o.entry.kept).plain.holds(Instant::now())
+    });
     let query = |date_order: bool| GraphQuery { tips, skip, limit: limit.min(MAX_GRAPH), date_order };
-    let mut chunks = Chunks { send, chunk: GraphChunk::default(), authors: HashMap::new(), sent: false };
-    let first = (ordered && skip == 0).then_some(ORDER_LIMIT);
+    let mut chunks = Chunks { send, chunk: GraphChunk::default(), authors: HashMap::new(), sent: false, ordered };
+    let first = (picked && ordered && skip == 0).then_some(ORDER_LIMIT);
     let read = match o.git.graph(o.dir(), query(ordered), &token, first, &mut |c| chunks.take(c)) {
         Err(GitError::Timeout(_)) if first.is_some() && !chunks.sent && chunks.chunk.rows.is_empty() => {
             // A huge history without a commit-graph file: ordering it takes too long.
-            let again = {
-                let mut kept = lock(&o.entry.kept);
-                kept.unordered = true;
-                kept.plain.tried(Instant::now(), true)
-            };
+            let again = lock(&o.entry.kept).plain.tried(Instant::now(), true);
+            chunks.ordered = false;
             let read = o.git.graph(o.dir(), query(false), &token, None, &mut |c| chunks.take(c));
             if again && read.as_ref().is_ok_and(|r| !r.stopped && r.total >= HUGE) {
                 set_options(rt, roots, |options| options.order = Some(CommitOrder::Plain));
@@ -1311,9 +1311,11 @@ pub async fn git_refs(
     opened(rt, view, repo, refs).await
 }
 
-/// The commits from `tips`, newest first, streamed while git prints.
+/// The commits from `tips`, newest first, streamed while git prints. A page says the order of the
+/// rows it goes on from (`ordered`); a read from the top leaves it to the core.
 #[tauri::command]
 #[specta::specta]
+#[allow(clippy::too_many_arguments)]
 pub async fn git_graph(
     rt: State<'_, Arc<Runtime>>,
     view: State<'_, Arc<GitView>>,
@@ -1321,13 +1323,14 @@ pub async fn git_graph(
     tips: Vec<Oid>,
     skip: u32,
     limit: u32,
+    ordered: Option<bool>,
     on_chunk: Channel<GraphChunk>,
 ) -> Result<GraphEnd, CommandError> {
     let (rt, view) = (Arc::clone(&rt), Arc::clone(&view));
     blocking(move || {
         // What was sent cannot be taken back: it does not start over.
         let o = view.open(&rt, &repo)?.for_views(&view);
-        graph(&rt, &o, &tips, skip, limit, &mut |chunk| on_chunk.send(chunk).is_ok())
+        graph(&rt, &o, &tips, skip, limit, ordered, &mut |chunk| on_chunk.send(chunk).is_ok())
     })
     .await
 }

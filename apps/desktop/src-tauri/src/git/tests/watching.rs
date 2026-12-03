@@ -318,7 +318,7 @@ fn every_read_ends_with_the_last_view() {
         ("log", Box::new(|| code(super::find::texts(&o.for_views(&f.view), &tips, "x")))),
         ("log", Box::new(|| code(read_for_views(&f.view, &o, |o| read::commit_view(o, &head))))),
         ("log", Box::new(|| code(read::history(&f.rt, &f.view, &id, path, None, 0)))),
-        ("log", Box::new(|| code(read::graph(&f.rt, &o.for_views(&f.view), &tips, 1, 9, &mut |_| true)))),
+        ("log", Box::new(|| code(read::graph(&f.rt, &o.for_views(&f.view), &tips, 1, 9, None, &mut |_| true)))),
         ("blame", Box::new(|| code(read::blame(&f.rt, &f.view, &id, path, None)))),
         ("diff", Box::new(|| code(read::file_diff(&f.rt, &f.view, &id, &diff, None)))),
         ("cat-file", Box::new(|| code(read::blob_bytes(&f.rt, &f.view, &id, &BlobSide::Head { path: path.into() })))),
@@ -345,7 +345,7 @@ fn a_newer_search_ends_the_older_one_and_a_newer_graph_its_pages() {
     let o = f.open(&id).unwrap();
     let tips = vec![f.head()];
     let find = || code(super::find::texts(&o, &tips, "words"));
-    let page = |skip: u32| code(read::graph(&f.rt, &o, &tips, skip, 9, &mut |_| true));
+    let page = |skip: u32| code(read::graph(&f.rt, &o, &tips, skip, 9, None, &mut |_| true));
     for (older, newer) in
         [(&find as &(dyn Fn() -> Option<String> + Sync), &find as &(dyn Fn() -> _ + Sync)), (&|| page(1), &|| page(0))]
     {

@@ -549,6 +549,9 @@ pub struct GraphChunk {
     /// Authors this chunk adds.
     pub authors: Vec<Author>,
     pub rows: Vec<GraphRow>,
+    /// The read's order: every parent after all its children, else as git found them. The pages
+    /// that go on from its rows ask for the same.
+    pub ordered: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, specta::Type)]

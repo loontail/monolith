@@ -37,6 +37,7 @@ function fake(total: number) {
         channel.onmessage({
           authors: i === 0 ? [{ name: 'Sam', email: 's@x.invalid' }] : [],
           rows: rows.slice(i, i + 3),
+          ordered: true,
         });
       return { status: 'ok' as const, data: { total: rows.length, more: end < total, ordered: true } };
     },
@@ -157,11 +158,16 @@ describe('a read of the graph', () => {
         const end = Math.min(total, skip + limit);
         const rows = line(1 + skip, end - skip, total);
         const last = rows.length - 5;
-        to.onmessage({ authors: [{ name: 'Sam', email: 's@x.invalid' }], rows: rows.slice(0, last) });
+        to.onmessage({
+          authors: [{ name: 'Sam', email: 's@x.invalid' }],
+          rows: rows.slice(0, last),
+          ordered: true,
+        });
         setTimeout(() =>
           to.onmessage({
             authors: [{ name: 'Kim', email: 'k@x.invalid' }],
             rows: rows.slice(last).map((r) => ({ ...r, author: 1 })),
+            ordered: true,
           }),
         );
         return { status: 'ok' as const, data: { total: rows.length, more: end < total, ordered: true } };
