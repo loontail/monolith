@@ -220,20 +220,24 @@
   }
 </script>
 
+<!-- The list's head in the Files panel's pane (FilesPanel): what scrolls under it ends on its line,
+     which runs from the panel's edge to the window's. -->
 {#snippet head(title: string, detail?: string)}
-  <Pressable
-    class="flex h-[30px] w-full shrink-0 items-center gap-[9px] rounded-sm pl-2 text-row text-muted over:bg-hover"
-    onclick={onback}
-    data-list-back
-  >
-    <ChevronLeft size={14} />{t('list.all')}
-  </Pressable>
-  <h2 class="flex min-w-0 shrink-0 items-baseline gap-2 px-2 pt-1.5 pb-2 text-title">
-    <span class="shrink-0">{title}</span>
-    {#if detail}
-      <CutText text={visibleText(detail)} tip class="font-mono text-code font-normal text-faint" />
-    {/if}
-  </h2>
+  <div class="-mx-2 flex shrink-0 flex-col px-2" data-pane-head>
+    <Pressable
+      class="flex h-[30px] w-full shrink-0 items-center gap-[9px] rounded-sm pl-2 text-row text-muted over:bg-hover"
+      onclick={onback}
+      data-list-back
+    >
+      <ChevronLeft size={14} />{t('list.all')}
+    </Pressable>
+    <h2 class="flex min-w-0 shrink-0 items-baseline gap-2 px-2 pt-1.5 pb-2 text-title">
+      <span class="shrink-0">{title}</span>
+      {#if detail}
+        <CutText text={visibleText(detail)} tip class="font-mono text-code font-normal text-faint" />
+      {/if}
+    </h2>
+  </div>
 {/snippet}
 
 {#snippet fileRow(key: string, path: string, open: boolean, absolute: string | null)}
