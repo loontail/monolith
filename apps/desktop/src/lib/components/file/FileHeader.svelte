@@ -102,7 +102,9 @@
       {#snippet title()}<FilePopover {tab} {doc} {mode} {name} />{/snippet}
     </FileCrumbs>
     {#if doc.header && mode === 'preview'}
-      <span class="mx-1 h-4 w-px shrink-0 bg-line" aria-hidden="true"></span>
+      <!-- Space, not a line, between the file's name and the preview's own control: a short line
+           there would begin and end in empty space. -->
+      <span class="w-2 shrink-0" aria-hidden="true"></span>
       {@render doc.header()}
     {/if}
     {#if waiting}

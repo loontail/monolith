@@ -515,7 +515,8 @@
     </Popover.Root>
   {/if}
 
-  <span class="mx-1 h-3.5 w-px shrink-0 bg-line" aria-hidden="true"></span>
+  <!-- 12 px of space before the two switches, not a short line in the row. -->
+  <span class="w-2 shrink-0" aria-hidden="true"></span>
   <Tip text={t('file.status.wrap')} side="top" names>
     {#snippet children({ props })}
       <Pressable
