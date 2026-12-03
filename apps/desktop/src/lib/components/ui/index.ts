@@ -122,6 +122,7 @@ export { default as QuestionStrip } from './QuestionStrip.svelte';
 export { default as StatusCard } from './StatusCard.svelte';
 export { default as Steady } from './Steady.svelte';
 export { Held, Latest, type SteadyOf } from './hold.svelte';
+export { default as Handover, GIVE_MS } from './Handover.svelte';
 export { default as Strip } from './Strip.svelte';
 
 export { default as CodeBlock } from './CodeBlock.svelte';
