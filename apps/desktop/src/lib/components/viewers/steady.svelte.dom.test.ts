@@ -12,10 +12,12 @@ import { $ as one, all, cleanup, click, settle, show } from '../ui/dom';
 import ArchiveViewerOf from './ArchiveViewer.svelte';
 import DataViewerOf from './DataViewer.svelte';
 import FontViewerOf from './FontViewer.svelte';
+import JsonViewerOf from './JsonViewer.svelte';
 
 const ArchiveViewer = ArchiveViewerOf as unknown as Component<Record<string, unknown>>;
 const DataViewer = DataViewerOf as unknown as Component<Record<string, unknown>>;
 const FontViewer = FontViewerOf as unknown as Component<Record<string, unknown>>;
+const JsonViewer = JsonViewerOf as unknown as Component<Record<string, unknown>>;
 
 const ROOT = {
   id: 'r1',
@@ -35,8 +37,11 @@ const viewerOf = (path: string) => ({
 });
 
 /** The workspace of the mocks, whose answers of `name` wait until `open`. */
-function gate(...names: (keyof WorkspaceApi)[]) {
-  const now = { ...workspaceBindings, ...PREVIEW_DOCS } as WorkspaceApi;
+const gate = (...names: (keyof WorkspaceApi)[]) => gateOver({}, ...names);
+
+/** `gate` over the mocks with some commands of the test's own. */
+function gateOver(own: Partial<WorkspaceApi>, ...names: (keyof WorkspaceApi)[]) {
+  const now = { ...workspaceBindings, ...PREVIEW_DOCS, ...own } as WorkspaceApi;
   const waiting: (() => void)[] = [];
   let shut = false;
   const held =
@@ -169,5 +174,43 @@ describe('a font', () => {
     await cleanup();
     expect(held.size).toBe(0);
     vi.unstubAllGlobals();
+  });
+});
+
+describe('a JSON tree', () => {
+  it('keeps its open nodes on screen while a new version is read, then shows them from it', async () => {
+    let text = '{"a": {"b": 1, "c": 2}, "d": [1, 2]}';
+    const reads = gateOver(
+      { fsReadText: async () => ({ status: 'ok', data: { text, encoding: 'UTF-8' } }) as never },
+      'fsReadText',
+    );
+    const props = $state({ ...viewerOf('conf/app.json'), viewer: 'json' });
+    show(JsonViewer, props);
+    await vi.waitFor(() => expect(all('[role="treeitem"]').length).toBe(2));
+    await click('[role="treeitem"] button');
+    const keys = () => all('[role="treeitem"] .text-syn-property').map((k) => k.textContent);
+    expect(keys()).toEqual(['a', 'b', 'c', 'd']);
+    reads.shut();
+    text = '{"a": {"b": 1, "c": 2, "e": 3}, "d": [1, 2]}';
+    props.stat = { ...props.stat, version: { tag: 't2', size: 4096 } };
+    await settle();
+    expect(reads.waiting).toBe(1);
+    // The tree as it was, its node open; no spinner.
+    expect([keys(), all('[data-state-view="loading"]').length]).toEqual([['a', 'b', 'c', 'd'], 0]);
+    // Not a row of it goes on the way to the new one: the open node is read before the tree shows.
+    let gone = 0;
+    const watch = new MutationObserver((changes) => {
+      for (const c of changes)
+        gone += [...c.removedNodes].filter(
+          (n) =>
+            n instanceof Element &&
+            (n.matches('[role="treeitem"]') || !!n.querySelector('[role="treeitem"]')),
+        ).length;
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+    await reads.open();
+    await vi.waitFor(() => expect(keys()).toEqual(['a', 'b', 'c', 'e', 'd']));
+    watch.disconnect();
+    expect(gone).toBe(0);
   });
 });
