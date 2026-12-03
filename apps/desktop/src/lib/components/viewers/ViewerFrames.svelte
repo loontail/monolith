@@ -36,9 +36,11 @@
   });
 </script>
 
+<!-- A frame shows over its slot; veiled, it draws there unseen; hidden, it is out of the way as well. -->
 <div class="pointer-events-none absolute inset-0 overflow-hidden" data-viewer-frames>
   {#each frames.leases as lease (lease.id)}
     {@const box = lease.rect ?? lease.last ?? { x: 0, y: 0, w: 0, h: 0 }}
+    {@const seen = lease.rect !== null && !lease.veiled}
     <iframe
       bind:this={lease.iframe}
       src={PAGE_URL[lease.page]}
@@ -46,15 +48,19 @@
       sandbox="allow-scripts allow-same-origin"
       referrerpolicy="no-referrer"
       allow=""
-      class={lease.rect ? 'pointer-events-auto visible' : 'invisible'}
+      class={seen
+        ? 'pointer-events-auto visible'
+        : lease.rect
+          ? 'pointer-events-none opacity-0'
+          : 'invisible'}
       style:position="absolute"
       style:left="{box.x}px"
       style:top="{box.y}px"
       style:width="{box.w}px"
       style:height="{box.h}px"
       style:border="0"
-      inert={!lease.rect}
-      aria-hidden={!lease.rect}
+      inert={!seen}
+      aria-hidden={!seen}
       data-viewer-frame={lease.page}
       data-viewer-owner={lease.owner ?? ''}
     ></iframe>

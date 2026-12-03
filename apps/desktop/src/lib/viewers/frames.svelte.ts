@@ -59,6 +59,12 @@ export class Lease {
   rect = $state<Rect | null>(null);
   /** The last place it showed (a hidden frame keeps its size, so its document keeps its layout). */
   last = $state<Rect | null>(null);
+  /**
+   * Its slot is in a view that is made unseen behind the one on screen (a Handover's that comes): it
+   * stands in its place and draws its document there, out of sight and out of reach, until the
+   * view shows.
+   */
+  veiled = $state(false);
   /** The page said `ready` (its listener is up). */
   ready = $state(false);
   /** The frame element (bound by the host). */
@@ -171,6 +177,7 @@ export class FramePool {
   hide(lease: Lease): void {
     if (lease.rect) lease.last = lease.rect;
     lease.rect = null;
+    lease.veiled = false;
     lease.handler = null;
     lease.used = ++this.#clock;
   }

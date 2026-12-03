@@ -2,8 +2,10 @@
   // A tab's place for its viewer frame: it takes the tab's frame from the pool and
   // tells the host where to show it. The frame itself lives in ViewerFrames.svelte, so it
   // survives the tab being hidden. `onlease` hands the lease to the viewer, which talks to
-  // the frame through it.
+  // the frame through it. In a view a Handover makes unseen behind the one on screen, the frame is
+  // veiled: in its place, drawing, out of sight until the view shows.
   import { onDestroy, onMount } from 'svelte';
+  import { handoverPlace } from '$lib/components/ui';
   import { frames, type FrameHandler, type Lease } from '$lib/viewers/frames.svelte';
   import type { ViewerPage } from '$lib/viewers/protocol';
 
@@ -21,8 +23,9 @@
   } = $props();
 
   let slot: HTMLDivElement;
-  let lease: Lease | null = null;
+  let lease = $state.raw<Lease | null>(null);
   let mine: FrameHandler | null = null;
+  const here = handoverPlace();
 
   function place(): void {
     if (!lease) return;
@@ -44,6 +47,11 @@
     if (host) observer.observe(host);
     place();
     return () => observer.disconnect();
+  });
+
+  $effect(() => {
+    const veiled = here.state === 'coming';
+    if (lease) lease.veiled = veiled;
   });
 
   onDestroy(() => {
