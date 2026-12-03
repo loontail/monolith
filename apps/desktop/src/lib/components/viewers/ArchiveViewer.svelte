@@ -4,7 +4,8 @@
   // filter on top, the keys of the Files tree), each entry's marks at its end: a lock (a password),
   // a link's target, "!" for a path that leads out of the folder. On the right the picked entry in
   // the app's own viewer for its type (ArchiveEntryView), with its path, sizes and date above it;
-  // with nothing picked, the archive's figures, what to look at first and its README.
+  // with nothing picked, the archive's figures, what to look at first and its README. Another entry
+  // picked, the one that shows stays, its row with it, until the next one is read (Handover).
   //
   // The header says the format, the files and the sizes, Read-only for an archive that takes no
   // files, and Extract all (into a new folder beside the archive) with Extract to… in its menu, and
@@ -34,6 +35,7 @@
     CopyButton,
     CutText,
     EmptyState,
+    Handover,
     IconButton,
     LoadingState,
     Menu,
@@ -261,8 +263,15 @@
     return () => onheader?.(null);
   });
 
-  /** A control of the picked entry's viewer (a workbook's sheets), in the entry's own header row. */
-  let entryPart = $state.raw<Snippet | null>(null);
+  /**
+   * The controls of the entries' viewers (a workbook's sheets), each in its entry's own header row,
+   * by the pane's key: the one that goes takes its own away, not the one that comes.
+   */
+  let entryParts = $state.raw<Readonly<Record<string, Snippet>>>({});
+  function setEntryPart(key: string, part: Snippet | null): void {
+    const rest = Object.fromEntries(Object.entries(entryParts).filter(([k]) => k !== key));
+    entryParts = part ? { ...rest, [key]: part } : rest;
+  }
 
   /** Asks for the archive's password; the core takes a right one and the archive is listed again. */
   async function unlock(): Promise<void> {
@@ -832,7 +841,21 @@
       ? archiveOps.question
       : null,
   );
-  let crumbs = $derived(picked ? picked.path.split('/').filter(Boolean) : []);
+  /**
+   * What the right side shows: the picked entry of this version (what it was read from goes with it,
+   * so one that stays while the next is read stays as it was), else the archive's overview.
+   */
+  let pane = $derived.by(() => {
+    const entry = picked;
+    const format = listing?.format;
+    const shown = {
+      stat,
+      listing: listing as ArchiveListing,
+      asksPassword: format === 'sevenZ' || format === 'zip',
+    };
+    if (!entry) return { key: 'overview', entry: null, ...shown };
+    return { key: `entry:${entry.index}:${entry.path}:${stat.version.tag}`, entry, ...shown };
+  });
 </script>
 
 {#snippet head()}
@@ -1030,71 +1053,81 @@
       </div>
       <PaneEdge id="previewSide" label={t('viewer.sideWidth')} max={most} />
       <div class="relative flex min-w-0 flex-1 flex-col">
-        {#if picked && listing}
-          {@const entry = picked}
-          {@const note = mark(entry)}
-          <div
-            class="flex h-9 shrink-0 items-center gap-2 border-b border-line pr-2 pl-4 text-label"
-            data-archive-entry-head
-          >
-            <FileTypeIcon name={entry.path} />
-            <span class="flex min-w-0 flex-1 items-center truncate text-muted">
-              {#each crumbs as crumb, i (i)}
-                {#if i > 0}<ChevronRight
-                    size={12}
-                    class="mx-0.5 shrink-0 text-faint"
-                    aria-hidden="true"
-                  />{/if}
-                <CutText text={crumb} class={i === crumbs.length - 1 ? 'text-fg' : undefined} />
-              {/each}
-            </span>
-            {#if note}<span class={entry.unsafePath ? 'shrink-0 text-error' : 'shrink-0 text-muted'}>
-                {note}
-              </span>{/if}
-            <span class="shrink-0 text-muted tabular-nums">
-              {formatBytes(Number(entry.size))}{#if Number(entry.packed) > 0}&nbsp;· {t(
-                  'preview.archive.packed',
-                  {
-                    size: formatBytes(Number(entry.packed)),
-                  },
-                )}{/if}{#if entry.mtimeMs !== null && entry.mtimeMs !== undefined}&nbsp;· {formatDateTime(
-                  entry.mtimeMs,
-                )}{/if}
-            </span>
-            {#if entryPart}
-              {@render entryPart()}
-            {/if}
-            <IconButton
-              size="sm"
-              icon={Download}
-              label={t('preview.archive.extractEntry')}
-              disabled={(!entry.previewable && !locked(entry)) || entry.unsafePath}
-              onclick={() => void extractEntry(entry)}
-              data-archive-extract-entry
-            />
-            <CopyButton size="sm" text={entry.path} label={t('preview.archive.copyPath')} />
-          </div>
-          <div class="min-h-0 flex-1">
-            <ArchiveEntryView
-              {root}
-              {target}
-              {stat}
-              {entry}
-              {visible}
-              onextract={() => void extractEntry(entry)}
-              onunlock={listing.format === 'sevenZ' || listing.format === 'zip' ? () => void unlock() : null}
-              onheader={(part) => (entryPart = part)}
-            />
-          </div>
-        {:else if listing}
-          <ArchiveOverview
-            {root}
-            path={target.path}
-            {name}
-            size={stat.size}
-            tag={stat.version.tag}
-            {listing}
-          />
+        {#if listing}
+          <!-- Another entry picked, or a new version of the one picked: the entry that shows, its row
+               with it, stays until the next one is read. -->
+          <Handover key={pane.key} value={pane} data-archive-pane>
+            {#snippet children(shown)}
+              {#if shown.entry}
+                {@const entry = shown.entry}
+                {@const note = mark(entry)}
+                {@const crumbs = entry.path.split('/').filter(Boolean)}
+                {@const part = entryParts[shown.key]}
+                <div
+                  class="flex h-9 shrink-0 items-center gap-2 border-b border-line pr-2 pl-4 text-label"
+                  data-archive-entry-head
+                >
+                  <FileTypeIcon name={entry.path} />
+                  <span class="flex min-w-0 flex-1 items-center truncate text-muted">
+                    {#each crumbs as crumb, i (i)}
+                      {#if i > 0}<ChevronRight
+                          size={12}
+                          class="mx-0.5 shrink-0 text-faint"
+                          aria-hidden="true"
+                        />{/if}
+                      <CutText text={crumb} class={i === crumbs.length - 1 ? 'text-fg' : undefined} />
+                    {/each}
+                  </span>
+                  {#if note}<span class={entry.unsafePath ? 'shrink-0 text-error' : 'shrink-0 text-muted'}>
+                      {note}
+                    </span>{/if}
+                  <span class="shrink-0 text-muted tabular-nums">
+                    {formatBytes(Number(entry.size))}{#if Number(entry.packed) > 0}&nbsp;· {t(
+                        'preview.archive.packed',
+                        {
+                          size: formatBytes(Number(entry.packed)),
+                        },
+                      )}{/if}{#if entry.mtimeMs !== null && entry.mtimeMs !== undefined}&nbsp;· {formatDateTime(
+                        entry.mtimeMs,
+                      )}{/if}
+                  </span>
+                  {#if part}
+                    {@render part()}
+                  {/if}
+                  <IconButton
+                    size="sm"
+                    icon={Download}
+                    label={t('preview.archive.extractEntry')}
+                    disabled={(!entry.previewable && !locked(entry)) || entry.unsafePath}
+                    onclick={() => void extractEntry(entry)}
+                    data-archive-extract-entry
+                  />
+                  <CopyButton size="sm" text={entry.path} label={t('preview.archive.copyPath')} />
+                </div>
+                <div class="min-h-0 flex-1">
+                  <ArchiveEntryView
+                    {root}
+                    {target}
+                    stat={shown.stat}
+                    {entry}
+                    {visible}
+                    onextract={() => void extractEntry(entry)}
+                    onunlock={shown.asksPassword ? () => void unlock() : null}
+                    onheader={(next) => setEntryPart(shown.key, next)}
+                  />
+                </div>
+              {:else}
+                <ArchiveOverview
+                  {root}
+                  path={target.path}
+                  {name}
+                  size={shown.stat.size}
+                  tag={shown.stat.version.tag}
+                  listing={shown.listing}
+                />
+              {/if}
+            {/snippet}
+          </Handover>
         {:else}
           <LoadingState scale="page" />
         {/if}

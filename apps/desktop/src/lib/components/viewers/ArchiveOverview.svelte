@@ -2,15 +2,16 @@
   // An archive with nothing picked in its tree: what it is (its format, its newest entry), its
   // figures (files, folders, packed and unpacked), what to look at first (paths that lead out of
   // the folder, entries that unpack to far more than they take up, entries with a password, links)
-  // and the README it carries, rendered.
-  import { CutText } from '$lib/components/ui';
+  // and the README it carries, rendered; a new version's README stays until the next one is read.
+  import { untrack } from 'svelte';
+  import { CutText, Latest } from '$lib/components/ui';
   import { formatBytes } from '$lib/chat/composer';
   import { formatDateTime } from '$lib/chat/format';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import { setMarkdownImages } from '$lib/components/markdown/images';
   import { FileTypeIcon, Link2, Lock, TriangleAlert } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
-  import type { ArchiveListing, RootInfo } from '$lib/ipc/bindings';
+  import type { ArchiveEntry, ArchiveListing, RootInfo } from '$lib/ipc/bindings';
   import { parseMarkdown, type Block } from '$lib/markdown';
   import { workspace } from '$lib/workspace';
   import { archiveCounts, formatLabel, lookFirst, newest, readmeOf } from '$lib/workspace/archives';
@@ -37,36 +38,34 @@
   let latest = $derived(newest(listing.entries));
   let readme = $derived(readmeOf(listing.entries));
   let kind = $derived(t('preview.archive.kind', { format: formatLabel(listing.format) }));
-  let blocks = $state.raw<Block[] | null>(null);
+  /** The README as it shows: a new version's stays as it was until the next one is read. */
+  const shownReadme = new Latest<{ path: string; blocks: Block[] }>();
 
   setMarkdownImages({ resolve: async () => null });
 
+  async function readReadme(entry: ArchiveEntry): Promise<{ path: string; blocks: Block[] }> {
+    const r = await workspace.previewArchiveEntry(root.id, path, entry.index);
+    const got = r.status === 'ok' ? unframeEntry(r.data) : null;
+    if (!got || got.header.view !== 'text') throw new Error('no text');
+    let text: string;
+    try {
+      text = new TextDecoder(got.header.encoding ?? 'utf-8').decode(got.body);
+    } catch {
+      text = new TextDecoder().decode(got.body);
+    }
+    const blocks = /\.(md|markdown)$/iu.test(entry.path)
+      ? parseMarkdown(text)
+      : parseMarkdown(`\`\`\`\n${text}\n\`\`\``);
+    return { path: entry.path, blocks };
+  }
+
   $effect(() => {
     const entry = readme;
-    void tag;
-    blocks = null;
-    if (!entry || entry.size > README_MAX) return;
-    let alive = true;
-    void workspace
-      .previewArchiveEntry(root.id, path, entry.index)
-      .then((r) => {
-        if (!alive || r.status !== 'ok') return;
-        const got = unframeEntry(r.data);
-        if (!got || got.header.view !== 'text') return;
-        let text: string;
-        try {
-          text = new TextDecoder(got.header.encoding ?? 'utf-8').decode(got.body);
-        } catch {
-          text = new TextDecoder().decode(got.body);
-        }
-        blocks = /\.(md|markdown)$/iu.test(entry.path)
-          ? parseMarkdown(text)
-          : parseMarkdown(`\`\`\`\n${text}\n\`\`\``);
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
+    const version = tag;
+    untrack(() => {
+      if (!entry || entry.size > README_MAX) shownReadme.clear();
+      else void shownReadme.load(`${version}:${entry.index}:${entry.path}`, () => readReadme(entry));
+    });
   });
 
   let figures = $derived([
@@ -136,14 +135,15 @@
         </div>
       </div>
     {/if}
-    {#if readme && blocks}
+    {#if shownReadme.value}
+      {@const shown = shownReadme.value}
       <div class="overflow-hidden rounded-lg border border-line" data-archive-readme>
         <div class="flex items-center gap-2 border-b border-line px-4 py-2 text-label text-muted">
-          <FileTypeIcon name={readme.path} />
-          <CutText text={readme.path} at="start" tip />
+          <FileTypeIcon name={shown.path} />
+          <CutText text={shown.path} at="start" tip />
         </div>
         <article class="px-4 py-3 text-base leading-relaxed">
-          <Markdown {blocks} />
+          <Markdown blocks={shown.blocks} />
         </article>
       </div>
     {/if}
