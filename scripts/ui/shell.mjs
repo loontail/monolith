@@ -1268,6 +1268,24 @@ export const scenes = {
         throw new Error(`the layout group ends at ${group.x + group.width}, the caption buttons start at ${caption.x}`);
     },
   ),
+  // At 900 x 560 with the side bar and a panel floating over the chat: the chat's head keeps its
+  // account in words with the app's own default name ("Claude Personal"), the name cut down to about
+  // five letters before the words would go, what is left of the plan whole, and its menu 8 px before
+  // the panel's edge.
+  'frame-narrow-panel': checked('frame-narrow-panel', 'ref,open:working,narrow', async (page) => {
+    await pause(page, 900);
+    await openPanel(page, 'agents');
+    same('the panel floats', await page.locator('[data-panel][data-panel-floating]').count(), 1);
+    const chip = '[data-chat-head] [data-account-chip]';
+    same('the chip with its words', await page.locator(`${chip} [data-account-words]`).count(), 1);
+    same('its name', await page.locator(chip).getAttribute('aria-label'), 'Account: Claude Personal, 9% left');
+    same('what is left, whole', await page.locator(`${chip} [data-account-note]`).innerText(), '9% left');
+    const name = await box(page, `${chip} [data-account-words] [data-cut-text]`);
+    if (name.width < 55.5) throw new Error(`the account's name has ${name.width} px`);
+    const menu = await box(page, '[data-chat-head] [data-chat-menu-button]');
+    const panel = await box(page, '[data-panel]');
+    same('the menu before the panel', Math.round(panel.x - (menu.x + menu.width)), 8);
+  }),
   // In Fog the islands' ring runs round all four edges of each: the frame row and the side bar have no
   // ground of their own over their top and left ones. The tab on screen is a plate with that ring of
   // its own, all round, and joins no island: the island under it keeps its clean top edge, the frame

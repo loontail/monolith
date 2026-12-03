@@ -1,8 +1,8 @@
 // A chat's own head, over the dev mocks: the chat's account first, its worktree branch after it, its
 // menu at the end (whose Rename renames the chat in its tab); New chat's account alone in the same
 // place; the menu at the edge of a panel that floats over the chat; and how the row's room is given
-// up: the account's words first, then the branch's name, both back once the row's free room holds
-// them.
+// up: the account's name is cut down to about five letters, then its words go, then the branch's
+// name, both back once the row's free room holds them.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tabRename } from '$lib/chat/titleEdit.svelte';
@@ -107,11 +107,12 @@ describe('a chat’s head', () => {
     layout.openPanel('files');
     await settle();
     const under = $('[data-chat-head-under]');
-    expect(under.style.width).toBe(`${Math.min(layout.panelWidth, 652)}px`);
+    // The head's gap before it: the menu 8 px from the panel's edge.
+    expect(under.style.width).toBe(`${Math.min(layout.panelWidth, 652) - 8}px`);
     expect(under.previousElementSibling?.contains($('[data-chat-menu-button]'))).toBe(true);
   });
 
-  it('gives up the account’s words first, then the branch’s name, and takes them back with room', async () => {
+  it('cuts the account’s name, then gives up its words, then the branch’s name, and takes them back', async () => {
     vi.stubGlobal(
       'ResizeObserver',
       class {
@@ -127,7 +128,15 @@ describe('a chat’s head', () => {
     await until(() => has('[data-worktree-badge] [data-cut-text]') && has('[data-account-words]'));
     const room = $('[data-header-room]');
     sized(room, 8);
-    // The account's name is cut: its words go, the branch keeps its name.
+    // The account's name is cut, but keeps more than its floor (56 px): the words stay.
+    sized($('[data-account-words] [data-cut-text]'), 60, 96);
+    await resize();
+    expect(has('[data-account-words]')).toBe(true);
+    // A short name is never cut to go: it is whole at its width.
+    sized($('[data-account-words] [data-cut-text]'), 30, 30);
+    await resize();
+    expect(has('[data-account-words]')).toBe(true);
+    // Cut under its floor: its words go, the branch keeps its name.
     sized($('[data-account-words] [data-cut-text]'), 40, 96);
     await resize();
     expect([has('[data-account-words]'), has('[data-worktree-badge] [data-cut-text]')]).toEqual([

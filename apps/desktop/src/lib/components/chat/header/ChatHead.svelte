@@ -4,10 +4,11 @@
   // menu. New chat's (`chat` none) has its account chip alone in the same place, the account its
   // chat will start under, picked for this draft in this project, so nothing moves on Send. It is the
   // chat's pane head: what scrolls under it ends on a line there while it is scrolled (`scrollEdge`),
-  // none at rest. Where the island is short of room the chip's words give way first, then the
-  // branch's name: only its sign is left, the name and the path in its tooltip; both come back once
-  // the row's free room holds them (`data-header`, `data-header-room`). While the right panel floats
-  // over the chat's right side, the menu stands at the panel's edge. Its account actions are the
+  // none at rest. Where the island is short of room the account's name is cut first, down to about
+  // five letters, then the chip's words give way, then the branch's name: only its sign is left, the
+  // name and the path in its tooltip; both come back once the row's free room holds them
+  // (`data-header`, `data-header-room`). While the right panel floats over the chat's right side, the
+  // menu stands 8 px before the panel's edge. Its account actions are the
   // chip's menu's alone, far from the limit's line at the transcript's foot (hard constraint 5),
   // which is why it is not a shell file.
   import { Bar, CutText, Tip } from '$lib/components/ui';
@@ -38,12 +39,17 @@
     chat === null ? accounts.resolve(home.pickFor(projectId), projectId, app.sessions) : null,
   );
 
+  /** The head's gap, which stands before the room under the panel as before each of its parts, px. */
+  const BAR_GAP = 8;
   /**
    * The room the right panel takes over the island's right side while it floats there (RightPanel:
-   * as wide as it is, at most the content's width), px: the menu stands at its edge.
+   * as wide as it is, at most the content's width), less the gap before it, px: the menu stands 8 px
+   * before the panel's edge, as far as it stands from the island's edge without one.
    */
   let under = $derived(
-    layout.floating && layout.panelShown ? Math.min(layout.panelWidth, layout.contentWidth) : 0,
+    layout.floating && layout.panelShown
+      ? Math.max(0, Math.min(layout.panelWidth, layout.contentWidth) - BAR_GAP)
+      : 0,
   );
 
   let worktreeId = $derived(chat?.session.worktreeId ?? null);
