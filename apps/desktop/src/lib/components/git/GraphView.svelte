@@ -260,7 +260,7 @@
   /** The rows wholly in view, above the card. */
   function inView(): { first: number; last: number } {
     const top = box?.scrollTop ?? 0;
-    const room = Math.max(ROW, (box?.clientHeight ?? 0) - foot);
+    const room = Math.max(ROW, (box?.clientHeight ?? 0) - under);
     return { first: Math.ceil(top / ROW), last: Math.floor((top + room) / ROW) - 1 };
   }
   /** The first commit Find keeps that is in view; null: none is. */
@@ -403,12 +403,20 @@
 
   /** Between the last row and the card, px. */
   const CLEAR = 8;
+  /** The lanes' scroll bar's height, px. */
+  const LANES_BAR = 10;
   /**
    * While the card of what runs or ran stands over the rows' corner (OpStatus, beside the graph in
    * the tab), the rows end this much lower, so that the last of them can be scrolled above it; the
    * keys bring a row to above it too.
    */
   let foot = $state(0);
+  /**
+   * What stands over the rows' foot: the card, and the lanes' scroll bar where they are wider than
+   * their column (GraphScroll lies over the rows' last 10 px, so the rows reach the sheet's edge):
+   * the last row scrolls above both.
+   */
+  let under = $derived(foot + (lanes > columns.width('graph') ? LANES_BAR : 0));
   $effect(() => {
     // Its words and bar change as it runs; its size is watched for that.
     void repo.card?.kind;
@@ -444,7 +452,7 @@
     if (!box) return;
     seeLane(row);
     const top = row * ROW;
-    const room = Math.max(ROW, box.clientHeight - foot);
+    const room = Math.max(ROW, box.clientHeight - under);
     const edge = Math.min(clear, Math.max(0, (room - ROW) / 2));
     if (top >= box.scrollTop + edge && top + ROW <= box.scrollTop + room - edge) return;
     if (clear > 0) middle = true;
@@ -679,7 +687,7 @@
             data-git-rows
             data-git-several={several.size || undefined}
           >
-            <div class="relative" style:height="{Math.max(total, keptHeight) * ROW + foot}px">
+            <div class="relative" style:height="{Math.max(total, keptHeight) * ROW + under}px">
               <div class="absolute inset-x-0" style:top="{from * ROW}px">
                 {#each shown as row (row < lead ? 'work' : (commitAt(row)?.id ?? `gap ${row}`))}
                   {@const commit = commitAt(row) ?? null}
@@ -761,14 +769,14 @@
         { id: 'when', label: t('git.graph.when') },
       ]}
     />
+    <GraphScroll
+      left={columns.width('refs')}
+      width={columns.width('graph')}
+      {lanes}
+      rows={box}
+      bind:x={graphX}
+    />
   </div>
-  <GraphScroll
-    left={columns.width('refs')}
-    width={columns.width('graph')}
-    {lanes}
-    rows={box}
-    bind:x={graphX}
-  />
   {#if hidden && older > 0}
     <div
       class="flex h-8 shrink-0 items-center gap-1 border-t border-line px-3.5 text-label text-faint"

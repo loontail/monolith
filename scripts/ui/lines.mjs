@@ -320,7 +320,27 @@ export const scenes = {
   ...after('gitc', 'ref:gitc'),
   ...after('git-details-merge', 'git-details-merge'),
   ...after('git-find', 'git-find'),
-  ...after('git-lanes-scrolled', 'git-lanes', (page) => scrollIn(page, '[data-git-middle]', 220)),
+  // The graph's lanes are exempt as drawing, but not where they end: wider than their column, they
+  // still run down to the sheet's edge (their scroll bar lies over them), never above an empty band.
+  ...after('git-lanes-scrolled', 'git-lanes', async (page) => {
+    await scrollIn(page, '[data-git-middle]', 220);
+    const ends = await page.evaluate(() => {
+      const rows = document.querySelector('[data-git-rows]')?.getBoundingClientRect();
+      const sheet = document.querySelector('[data-sheet]')?.getBoundingClientRect();
+      if (!rows || !sheet) return { rows: null, lanes: null };
+      const lanes = [...document.querySelectorAll('[data-git-rows] svg')]
+        .map((svg) => svg.getBoundingClientRect())
+        .filter((r) => r.width > 0 && r.top < rows.bottom - 1)
+        .reduce((low, r) => Math.max(low, Math.min(r.bottom, rows.bottom)), 0);
+      return { rows: Math.round(sheet.bottom - rows.bottom), lanes: Math.round(rows.bottom - lanes) };
+    });
+    if (ends.rows !== 0 || ends.lanes !== 0) {
+      process.exitCode = 1;
+      console.log(
+        `ui-snapshot: FAIL lines:git-lanes-scrolled: the rows end ${ends.rows} px above the sheet's edge, the lanes ${ends.lanes} px above the rows' foot`,
+      );
+    }
+  }),
   ...after('gitd', 'ref:gitd'),
   ...after('git-merge-tool', 'git-merge-tool'),
   // A file and its viewers: the status row, blame, Compare, a document's outline, an archive's tree.
