@@ -162,6 +162,33 @@ export const scenes = {
     same('loaders once the other is read', await loaders(page), []);
   }),
 
+  // Another chat: the chat that shows stays, its Agents panel too, a line along its top, until the
+  // other's stored events are read; then the other whole. A chat read before shows at once.
+  'loaders:chat': checked('loaders:chat', `${CHAT},panel:agents`, async (page, { shot }) => {
+    const view = () => page.locator('[data-chat-view]').getAttribute('data-chat-view');
+    await page.locator('[data-chat-view="working"] [data-composer]').waitFor({ timeout: 20_000 });
+    await pause(page, 1500);
+    await page.locator('[data-chat-row="sketch"]').click();
+    await pause(page, 300);
+    same('loaders while the chat is read', await loaders(page), []);
+    same(
+      'the chat and its panel while the other is read',
+      {
+        chat: await view(),
+        agents: await page.locator('[data-agents]').getAttribute('data-agents'),
+        line: await page.locator('[data-chat-tab][data-steady="pending"]').count(),
+      },
+      { chat: 'working', agents: 'working', line: 1 },
+    );
+    await shot('loaders-chat-reading');
+    await page.locator('[data-chat-view="sketch"]').waitFor({ timeout: 10_000 });
+    same('the agents of the other', await page.locator('[data-agents]').getAttribute('data-agents'), 'sketch');
+    // Back: at once.
+    await page.locator('[data-chat-row="working"]').click();
+    await pause(page, 50);
+    same('a chat read before', await view(), 'working');
+  }),
+
   // The Files panel opened again, and after another panel: its tree at once.
   'loaders:files-again': checked('loaders:files-again', CHAT, async (page, { shot }) => {
     const button = (id) => page.locator(`[data-panel-button="${id}"]`);
