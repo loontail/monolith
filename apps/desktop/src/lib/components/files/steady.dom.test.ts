@@ -1,5 +1,6 @@
 // The Files panel keeps what it shows while the next is read: text typed in the field leaves the tree
-// on screen until the first results come, and the next search leaves the results before it.
+// on screen until the first results come, the next search leaves the results before it, and another
+// symbol's references leave the list that shows.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,10 +9,13 @@ import { ATLAS } from '$lib/dev/mocks/reference';
 import type { SearchEvent_Serialize } from '$lib/ipc/bindings';
 import { useWorkspace, workspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
 import { filesPanel } from '$lib/workspace/filesPanel.svelte';
+import { NO_MARKS } from '$lib/workspace/treeMarks';
 import { $ as one, all, cleanup, settle, show } from '../ui/dom';
 import FilesPanelOf from './FilesPanel.svelte';
+import ResultListOf from './ResultList.svelte';
 
 const FilesPanel = FilesPanelOf as unknown as Component<Record<string, unknown>>;
+const ResultList = ResultListOf as unknown as Component<Record<string, unknown>>;
 
 /** The searches' results wait until `open` lets them through, as a slow disk's. */
 function slowSearch() {
@@ -92,5 +96,30 @@ describe('the Files panel', () => {
     ]).toEqual([before, 0]);
     await slow.open();
     expect(all('[data-find-file]').map((f) => f.dataset.findFile)).not.toEqual(before);
+  });
+
+  it('keeps the references that show, their symbol too, while another symbol’s are looked for', async () => {
+    const at = (path: string) => ({ scope: { kind: 'project' as const, id: ATLAS }, base: 'C:\\src', path });
+    const first = filesPanel.looking('size', () => {});
+    show(ResultList, { list: 'references', projectId: ATLAS, marks: NO_MARKS, onback: () => {} });
+    await settle();
+    expect([all('[data-references]').length, all('[data-state-view="loading"]').length]).toEqual([0, 1]);
+    first.found([{ target: at('src/a.rs'), line: 3, columns: [4, 8], text: 'let size = 1;' }]);
+    await settle();
+    const lines = () => all('[data-reference]').map((r) => r.dataset.reference);
+    expect(lines()).toEqual(['3']);
+    const next = filesPanel.looking('width', () => {});
+    await settle();
+    expect([lines(), all('[data-state-view="loading"]').length, one('h2').textContent]).toEqual([
+      ['3'],
+      0,
+      expect.stringContaining('size'),
+    ]);
+    expect(one('[data-references-steady]').dataset.steady).toBe('pending');
+    next.found([{ target: at('src/b.rs'), line: 9, columns: [0, 5], text: 'width' }]);
+    await settle();
+    expect([lines(), one('[data-references-steady]').dataset.steady]).toEqual([['9'], 'ready']);
+    filesPanel.refs = null;
+    filesPanel.list = 'tree';
   });
 });
