@@ -7,8 +7,8 @@
   // always drags the window (at least 56 px), the layout group (the right panel's buttons and the
   // terminal's toggle, always in this one place, for every tab) and the window's own controls.
   // Nothing of a chat's own stands here: its account and menu are its head's (chat/header/ChatHead).
-  // Where the row is short of room the documents' tabs give way; the head tab keeps 120 px, the
-  // layout group never gives way. The whole bar drags the window (Tauri's `deep`): buttons and tabs
+  // Where the row is short of room the documents' tabs give way; the head tab keeps 120 px (88 behind
+  // a document on screen, which keeps 112), the layout group never gives way. The whole bar drags the window (Tauri's `deep`): buttons and tabs
   // opt out by themselves, a double click on free space maximizes. On macOS the system draws its own
   // buttons at the window's left (the traffic lights), so there are no controls at the right and the
   // layout group ends 11 px from the edge, and a folded side bar leaves their room before the toggle

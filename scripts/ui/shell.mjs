@@ -49,7 +49,7 @@ const TITLE = {
   'title-terminal': { w: 30, h: 30, radius: 6 },
   'window-control': { w: 46, h: 44 },
   // A tab is a plate of 32 in the middle of the row, its four corners round, the one on screen as
-  // the others, joined to no island. The head keeps 120 px (`frame-narrow`).
+  // the others, joined to no island. The head keeps 120 px on screen (`frame-narrow`).
   tab: { at: '[data-measure="tab"][aria-selected="false"]', h: 32, radius: 8 },
   'tab-head': { min: 120, radius: 8 },
   'the tab on screen': { at: '[data-tab-strip] [role="tab"][aria-selected="true"]', h: 32, radius: 8 },

@@ -151,9 +151,18 @@
       class={cn(
         'tab group/tab relative flex h-8 items-center gap-2 self-center rounded-md pl-4 font-medium whitespace-nowrap focus-inset select-none',
         active ? 'text-fg' : 'text-muted hover:text-fg',
-        // The head keeps 120 px, room for a good part of the chat's title; the documents' row gives
-        // way first, four times as readily (TabStrip), the head alone once that row is at its least.
-        head ? 'min-w-[120px] shrink' : active ? 'min-w-[80px] shrink-0' : 'min-w-[80px] shrink',
+        // The head on screen keeps 120 px, room for a good part of the chat's title; the documents'
+        // row gives way first, four times as readily (TabStrip), the head alone once that row is at
+        // its least. Behind a document on screen the head gives way first, down to 88 px, so that
+        // one keeps 112 (a few letters of its name). Any other document keeps 96, three letters and
+        // the ellipsis at least: with less room it goes beyond the row's edge, into "+N".
+        head
+          ? active
+            ? 'min-w-[120px] shrink'
+            : 'min-w-[88px] shrink-[8]'
+          : active
+            ? 'min-w-[112px] shrink-0'
+            : 'min-w-[96px] shrink',
         // Where even it does not fit, it takes the room there is (TabStrip). The head is the chat's
         // only title (it has no header), so it has the room a title renamed in it has.
         editing || head ? 'max-w-[320px]' : active ? 'max-w-(--tab-fit)' : 'max-w-[200px]',

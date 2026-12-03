@@ -78,9 +78,16 @@ describe('the strip', () => {
       expect(tab(id).classList).toContain('self-center');
       expect(tab(id).classList).toContain('rounded-md');
     }
-    // The head keeps 120 px, a document 80.
+    // The head on screen keeps 120 px; another document 96, three letters and the ellipsis.
     expect(tab('chat').classList).toContain('min-w-[120px]');
-    expect(tab(A).classList).toContain('min-w-[80px]');
+    expect(tab(A).classList).toContain('min-w-[96px]');
+    // Behind a document on screen the head gives way first, down to 88; that document keeps 112.
+    layout.activate(A);
+    await settle();
+    expect(tab('chat').classList).toContain('min-w-[88px]');
+    expect(tab(A).classList).toContain('min-w-[112px]');
+    expect(tab('git:p1').classList).toContain('min-w-[96px]');
+    expect($('[data-tab-docs]').classList).toContain('min-w-32');
     layout.forceClose(['git:p1', A]);
     await settle();
     expect(all('[data-tab-docs]')).toHaveLength(0);
@@ -425,10 +432,10 @@ describe('too many tabs', () => {
   });
 
   it('narrow the one on screen to a room narrower than it, a mark under the fade hidden', async () => {
-    // A window at its narrowest: the room of the documents is 132 px, the long file is 200 px.
+    // A window at its narrowest: the room of the documents is 152 px, the long file is 200 px.
     const list = $('[data-tab-docs]');
     const fitted = () => list.style.getPropertyValue('--tab-fit');
-    let room = 132;
+    let room = 152;
     const width = () => (fitted() ? Number.parseFloat(fitted()) : 200);
     let scrolled = 0;
     // The row keeps 8 px at each end for the joins of a tab there.
@@ -461,8 +468,8 @@ describe('too many tabs', () => {
     await settle();
     // The room less its joins and the fade on its left, where the Git tab is: whole, its right join
     // at the room's end.
-    expect(fitted()).toBe('92px');
-    expect(scrolled).toBe(94 + 92 + 8 - 132);
+    expect(fitted()).toBe('112px');
+    expect(scrolled).toBe(94 + 112 + 8 - 152);
     expect(tab(A).className).toContain('max-w-(--tab-fit)');
     // The Git tab's mark is all of it that would show: it is not there to be pressed.
     expect([hidden('git:p1'), hidden(A)]).toEqual([true, false]);
@@ -472,7 +479,7 @@ describe('too many tabs', () => {
     tab(A).focus();
     await press('ArrowLeft');
     expect(focused()).toBe('git:p1');
-    expect([fitted(), scrolled]).toEqual(['92px', 0]);
+    expect([fitted(), scrolled]).toEqual(['112px', 0]);
     // Room enough again: its own width.
     room = 400;
     layout.activate('git:p1');

@@ -6,7 +6,8 @@
   // with tabs beyond it fading. Their row keeps 8 px inside its scroll box at its start, and at its
   // end while one of them is on screen, so the ring and shadow of a plate at an end are never cut, and
   // a fade starts beyond them. Where the frame row is short of room the strip gives way
-  // first, down to its least width (the head's 120 px, the document on screen at 80, "+N", the +).
+  // first, down to its least width (the head's 120 px on screen, else 88 and the document on screen
+  // at 112, "+N", the +): no tab on screen is left with a letter or two of its name.
   // "+N" says how many are out of view and lists all documents; the + menu comes last. A drag moves a
   // document, a middle click closes it, a right click opens its menu; one tab stop, the arrows move
   // along the whole strip. The document on screen keeps its width and stays in view with its room;
@@ -89,12 +90,16 @@
 
   /** How wide an edge fades that has tabs beyond it, px. */
   const FADE_PX = 24;
-  /** The narrowest a tab gets (Tab's `min-w-[80px]`). */
-  const MIN_TAB_PX = 80;
+  /** The narrowest the document on screen gets (Tab's `min-w-[112px]`). */
+  const MIN_SHOWN_PX = 112;
   /** The room at each side of a plate (Tab) for its ring and shadow, which the documents' row keeps inside it, px. */
   const PLATE_ROOM_PX = 8;
-  /** The head's least width (Tab's `min-w-[120px]`), and the +'s (PlusMenu). */
+  /**
+   * The head's least width on screen and behind a document on screen (Tab's `min-w-[120px]` and
+   * `min-w-[88px]`), and the +'s (PlusMenu).
+   */
   const MIN_HEAD_PX = 120;
+  const MIN_HEAD_BEHIND_PX = 88;
   const PLUS_PX = 26;
 
   /** "+N"'s width, while it shows (its 3 px after it aside). */
@@ -105,8 +110,8 @@
    * (`shrink-[1000]`).
    */
   let least = $derived(
-    MIN_HEAD_PX +
-      (docs.length === 0 ? PLATE_ROOM_PX : docOnScreen ? MIN_TAB_PX + 2 * PLATE_ROOM_PX : PLATE_ROOM_PX) +
+    (docOnScreen ? MIN_HEAD_BEHIND_PX : MIN_HEAD_PX) +
+      (docs.length === 0 ? PLATE_ROOM_PX : docOnScreen ? MIN_SHOWN_PX + 2 * PLATE_ROOM_PX : PLATE_ROOM_PX) +
       (hidden > 0 ? moreWidth + 3 : 0) +
       PLUS_PX,
   );
@@ -148,7 +153,7 @@
   /**
    * The document on screen is as wide as the room leaves it beside the fades of its sides that have
    * documents and its room, where that is less than its own width: its name ends in "…" and its
-   * close mark shows, rather than being cut by the edge (80 px at least). The narrower it is, the less
+   * close mark shows, rather than being cut by the edge (112 px at least). The narrower it is, the less
    * the head gives way and the less room the row has: it is fitted again until it holds, before
    * anything is painted.
    */
@@ -157,10 +162,10 @@
     const sides = (tab.previousElementSibling ? 1 : 0) + (tab.nextElementSibling ? 1 : 0);
     list.style.removeProperty('--tab-fit');
     for (let i = 0; i < 12 && list.scrollWidth > list.clientWidth; i++) {
-      const most = Math.max(MIN_TAB_PX, Math.floor(list.clientWidth - 2 * PLATE_ROOM_PX - FADE_PX * sides));
+      const most = Math.max(MIN_SHOWN_PX, Math.floor(list.clientWidth - 2 * PLATE_ROOM_PX - FADE_PX * sides));
       if (tab.offsetWidth <= most) return;
       list.style.setProperty('--tab-fit', `${most}px`);
-      if (most === MIN_TAB_PX) return;
+      if (most === MIN_SHOWN_PX) return;
     }
   }
 
@@ -400,11 +405,12 @@
               class={cn(
                 // The width of the document on screen, unless `fit` narrows it.
                 'flex shrink-[4] items-stretch gap-0.5 overflow-hidden pl-2 [--tab-fit:200px]',
-                // Four times as readily as the head (a factor under 1 would leave the head alone
-                // short of the room). A document on screen keeps the room of its least width and its
-                // room, the one at its right in the row's 8 px end: the head gives way down to its own
-                // least width first. Behind the head they scroll away, the row's end no room of its own.
-                docOnScreen ? 'min-w-24 pr-2' : 'min-w-0',
+                // Four times as readily as the head on screen (a factor under 1 would leave the head
+                // alone short of the room); a head behind a document on screen gives way twice as
+                // readily as they do. A document on screen keeps the room of its least width and its
+                // room, the one at its right in the row's 8 px end. Behind the head they scroll away,
+                // the row's end no room of its own.
+                docOnScreen ? 'min-w-32 pr-2' : 'min-w-0',
                 beyond.left && 'mask-l-from-[calc(100%-24px)]',
                 beyond.right && 'mask-r-from-[calc(100%-24px)]',
               )}
