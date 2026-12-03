@@ -133,6 +133,31 @@ describe('the graph pane’s head', () => {
     await settle();
     expect(branch.getAttribute('aria-expanded')).toBe('true');
   });
+
+  it('has the repository first where there is one to choose, by its icon beside the branch', async () => {
+    await cleanup();
+    stop();
+    await installDevMocks('ref,git-repos');
+    await git.rescan(ATLAS);
+    const view = git.project(ATLAS).repos.find((r) => r.name === 'atlas');
+    if (!view) throw new Error('no atlas');
+    git.pick(ATLAS, view.id);
+    const several = git.repo(view.id);
+    if (!several) throw new Error('no atlas');
+    stop = several.look('tab');
+    await several.refresh();
+    show(GitToolbar, { projectId: ATLAS, repo: several });
+    await settle();
+    const picker = $('[data-git-toolbar] [data-git-repository]');
+    const branch = $('[data-git-toolbar] [data-git-branch]');
+    expect(picker.compareDocumentPosition(branch) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(picker.getAttribute('aria-label')).toBe('Repository: atlas');
+    // Where the refs are hidden its name gives the branch the room; its tooltip says it.
+    expect(picker.querySelector('[data-cut-text]')?.className).toContain('@max-[860px]/content:hidden');
+    // The branch's counts are Push's and Pull's there.
+    expect(words(branch)).toBe('main');
+    expect(branch.querySelector('[data-sync]')).toBeNull();
+  });
 });
 
 describe('the panes', () => {
