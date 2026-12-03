@@ -186,4 +186,43 @@ describe('a read of the graph', () => {
       [PAGE - 6, PAGE - 1, PAGE, total - 6, total - 1].map((at) => store.commits[at]?.author.name),
     ).toEqual(['Sam', 'Kim', 'Sam', 'Sam', 'Kim']);
   });
+
+  it('from the top again keeps the height of the rows before it while it streams in their place', async () => {
+    // Each read gives 10 rows at once, then the rest when it is told to, then its answer.
+    const total = 30;
+    let rest: () => void = () => {};
+    let channel: { onmessage: (chunk: GraphChunk) => void } = { onmessage: () => {} };
+    const api = {
+      gitGraph: () => {
+        const to = channel;
+        const rows = line(1, total, total);
+        to.onmessage({ authors: [{ name: 'Sam', email: 's@x.invalid' }], rows: rows.slice(0, 10) });
+        return new Promise((done) => {
+          rest = () => {
+            to.onmessage({ authors: [], rows: rows.slice(10) });
+            done({ status: 'ok' as const, data: { total, more: false, ordered: true } });
+          };
+        });
+      },
+    } as unknown as GitApi;
+    const store = new GraphStore('repo', {
+      api,
+      channel: () => {
+        channel = { onmessage: () => {} };
+        return channel as never;
+      },
+    });
+    const first = store.follow([id(1)], id(1));
+    // The first read keeps nothing: there was nothing.
+    expect([store.commits.length, store.kept]).toEqual([10, 0]);
+    rest();
+    await first;
+    store.lastShown = 4;
+    const again = store.follow([id(1), id(2)], id(1));
+    // The new rows show once they reach past those on screen; the list stays as high as it was.
+    expect([store.commits.length, store.kept, store.busy]).toEqual([10, 30, true]);
+    rest();
+    await again;
+    expect([store.commits.length, store.kept, store.busy]).toEqual([30, 0, false]);
+  });
 });

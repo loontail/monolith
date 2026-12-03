@@ -118,6 +118,8 @@
   let lead = $derived(dirty ? 1 : 0);
   // The store's rows grow in place as they stream: they are read through it, which tells who reads them.
   let total = $derived((hidden ? hidden.rows.length : graph.commits.length) + lead);
+  /** While the rows are read again from the top, the list keeps the height it had. */
+  let kept = $derived(hidden ? 0 : graph.kept + lead);
   let from = $derived(Math.max(0, Math.floor(scrollTop / ROW) - OVER));
   let to = $derived(Math.min(total, Math.ceil((scrollTop + height) / ROW) + OVER));
   let shown = $derived(Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i));
@@ -562,7 +564,7 @@
           data-git-rows
           data-git-several={several.size || undefined}
         >
-          <div class="relative" style:height="{total * ROW + foot}px">
+          <div class="relative" style:height="{Math.max(total, kept) * ROW + foot}px">
             <div class="absolute inset-x-0" style:top="{from * ROW}px">
               {#each shown as row (row < lead ? 'work' : (commitAt(row)?.id ?? `gap ${row}`))}
                 {@const commit = commitAt(row) ?? null}
