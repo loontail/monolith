@@ -229,12 +229,14 @@ describe('Clone a repository', () => {
     const now = Object.fromEntries(keys.map((k) => [k, gitApi[k]])) as unknown as GitApi;
     const waiting: (() => void)[] = [];
     let shut = true;
-    const held = <K extends 'gitProfileHosts' | 'gitProfileRepos'>(name: K): GitApi[K] =>
-      (async (...args: Parameters<GitApi[K]>) => {
-        const answer = await (now[name] as (...a: Parameters<GitApi[K]>) => ReturnType<GitApi[K]>)(...args);
+    const held = (name: 'gitProfileHosts' | 'gitProfileRepos') => {
+      const call = now[name] as unknown as (...args: never[]) => Promise<unknown>;
+      return (async (...args: never[]) => {
+        const answer = await call(...args);
         if (shut) await new Promise<void>((done) => waiting.push(done));
         return answer;
-      }) as GitApi[K];
+      }) as never;
+    };
     useGitApi({ ...now, gitProfileHosts: held('gitProfileHosts'), gitProfileRepos: held('gitProfileRepos') });
     try {
       await click('[data-clone-profile] [data-identity-picker]');
