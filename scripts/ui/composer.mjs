@@ -170,7 +170,14 @@ const narrowRow = (page) =>
     };
   });
 
-/** Where the open menu, the line under its switch, Ultracode and the plate (`model`, `mode`) stand. */
+/** What the tooltip on screen says, once it shows. */
+const tooltip = async (page) => {
+  const tip = page.locator('[role="tooltip"][data-state="open"]');
+  await tip.waitFor({ timeout: 3_000 });
+  return (await tip.textContent())?.replace(/\s+/gu, " ").trim() ?? "";
+};
+
+/** Where the open menu, Ultracode and the plate (`model`, `mode`) stand. */
 const menuBoxes = (page, within, chip = "model") =>
   page.evaluate(
     ([scope, name]) => {
@@ -186,11 +193,6 @@ const menuBoxes = (page, within, chip = "model") =>
       ].find((el) => el.offsetParent);
       return {
         menu: box(document.querySelector('[role="menu"][data-state="open"]')),
-        hint: box(
-          document.querySelector(
-            '[role="menu"][data-state="open"] [data-segments-hint]',
-          ),
-        ),
         ultracode: box(
           document.querySelector(
             '[role="menu"][data-state="open"] [role="menuitemcheckbox"]',
@@ -221,8 +223,10 @@ export const scenes = {
   ...ref("limit", { sizes: CHAT }),
 
   // The pickers, each at its plate: over it, its left at the plate's, in a chat and in New chat. The
-  // model plate has the effort and Ultracode under the models, one line each: the line under the
-  // switch says what the level under the pointer does. The modes have their signs.
+  // model plate has the effort and Ultracode under the models, one line each. A model says beside
+  // its name only what limits it ("Uses credits", "up to High"); what it is for is its tooltip. The
+  // effort is named alone, and no line under its switch: each level's tooltip says what it does.
+  // The modes have their signs.
   "composer-model-menu": checked(
     "composer-model-menu",
     done(),
@@ -235,12 +239,37 @@ export const scenes = {
         Math.round((await menu.boundingBox())?.width ?? 0),
         390,
       );
-      const heights = await menu
-        .locator('[data-menu-scroll] [role="menuitemradio"]')
-        .evaluateAll((rows) =>
-          rows.map((r) => Math.round(r.getBoundingClientRect().height)),
-        );
+      const rows = menu.locator('[data-menu-scroll] [role="menuitemradio"]');
+      const heights = await rows.evaluateAll((all) =>
+        all.map((r) => Math.round(r.getBoundingClientRect().height)),
+      );
       same("the model rows are one line", [...new Set(heights)], [32]);
+      const said = await rows.evaluateAll((all) =>
+        all.map((r) => ({
+          words: r.textContent?.replace(/\s+/gu, " ").trim() ?? "",
+          tip: r.getAttribute("data-tip") ?? "",
+        })),
+      );
+      for (const { words, tip } of said)
+        if (tip && words.includes(tip))
+          throw new Error(`"${words}" says its description beside its name`);
+      if (!said.some(({ tip }) => tip !== ""))
+        throw new Error("no model has its description in its tooltip");
+      same(
+        "the effort's label",
+        (
+          await menu
+            .getByText(/^Effort/u)
+            .first()
+            .textContent()
+        )?.trim(),
+        "Effort",
+      );
+      same(
+        "a line under the switch",
+        await menu.locator("[data-segments-hint]").count(),
+        0,
+      );
       same(
         "Ultracode",
         await menu
@@ -248,6 +277,13 @@ export const scenes = {
           .count(),
         1,
       );
+      // A model under the pointer says what it is for.
+      await rows.first().hover();
+      await pause(page, 900);
+      const tip = await tooltip(page);
+      same("the first model's tooltip", tip, said[0]?.tip || tip);
+      if (tip === "")
+        throw new Error("the model under the pointer says nothing");
     },
   ),
   "composer-mode-menu": checked("composer-mode-menu", done(), async (page) => {
@@ -270,11 +306,9 @@ export const scenes = {
       await page
         .getByRole("menuitemradio", { name: "High", exact: true })
         .hover();
-      await pause(page, 300);
-      const hint =
-        (await page.locator("[data-segments-hint]").textContent())?.trim() ??
-        "";
-      same("the line under the switch", hint.startsWith("High:"), true);
+      await pause(page, 900);
+      const hint = await tooltip(page);
+      same("the level's tooltip", hint.startsWith("High:"), true);
     },
   ),
   // Haiku stops at High: picked in the menu, the menu stays and Extra high and Max stay in the
@@ -558,7 +592,12 @@ export const scenes = {
       same("the pick", await haiku.getAttribute("aria-checked"), "true");
       same(
         "the switch says",
-        (await page.locator("[data-segments-hint]").textContent())?.trim(),
+        await page
+          .locator(
+            '[role="menu"][data-state="open"] [data-menu-segments] [role="menuitemradio"]',
+          )
+          .first()
+          .getAttribute("aria-description"),
         "One moment: the last change is being applied",
       );
       await sonnet.hover();
@@ -607,16 +646,26 @@ export const scenes = {
   }),
   // A project folder of several repositories is on no one branch: the chat starts in the folder, which
   // its list says holds them, as the side bar's switcher names the folder and not a branch.
-  'new-start-repos': checked('new-start-repos', `${NEW_CHAT},git-repos`, async (page) => {
-    const plate = page.locator(`${IN_NEW} [data-chip="start"]`);
-    await plate.filter({ hasText: 'The project folder' }).waitFor({ timeout: 5000 });
-    await openChip(page, 'Starts in');
-    same(
-      'the folder',
-      (await page.locator('[data-overlay="popover"] [data-value="project.folder"]').innerText()).split('\n'),
-      ['The project folder', '6 repositories in it'],
-    );
-  }),
+  "new-start-repos": checked(
+    "new-start-repos",
+    `${NEW_CHAT},git-repos`,
+    async (page) => {
+      const plate = page.locator(`${IN_NEW} [data-chip="start"]`);
+      await plate
+        .filter({ hasText: "The project folder" })
+        .waitFor({ timeout: 5000 });
+      await openChip(page, "Starts in");
+      same(
+        "the folder",
+        (
+          await page
+            .locator('[data-overlay="popover"] [data-value="project.folder"]')
+            .innerText()
+        ).split("\n"),
+        ["The project folder", "6 repositories in it"],
+      );
+    },
+  ),
   // In the card mid-page the menus open at their plates too, never at the top of the card.
   "new-model-menu": checked("new-model-menu", NEW_CHAT, async (page) => {
     await openChip(page, "Model");
@@ -750,7 +799,11 @@ export const scenes = {
       await page.keyboard.press("Enter");
       await pause(page, 600);
       same("the focus while it goes", await focusedChip(page), "mode");
-      same("the plate waits", await plate.getAttribute("aria-disabled"), "true");
+      same(
+        "the plate waits",
+        await plate.getAttribute("aria-disabled"),
+        "true",
+      );
       same(
         "the plate says",
         await plate.getAttribute("aria-description"),

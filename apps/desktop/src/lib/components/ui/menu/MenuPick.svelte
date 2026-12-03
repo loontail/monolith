@@ -17,6 +17,7 @@
     iconAttention = false,
     detail,
     leading,
+    tip,
     onselect,
     ...content
   }: MenuPickProps = $props();
@@ -36,7 +37,7 @@
   onSelect={select}
 >
   {#snippet child({ props, checked })}
-    <MenuRowFrame {props} tall={Boolean(detail) && !beside} {why} {dim} {busy}>
+    <MenuRowFrame {props} tall={Boolean(detail) && !beside} {why} {tip} {dim} {busy}>
       <MenuRow {...content} {detail} {beside} {iconAttention} {leading} {busy} {checked} />
     </MenuRowFrame>
   {/snippet}

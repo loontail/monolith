@@ -1,10 +1,11 @@
 <script lang="ts">
   // The plate of how the model answers, and its one menu: "Opus 5.5 · Extra high · Ultracode", the
   // model with its effort level and Ultracode, since the levels are the model's and Ultracode needs
-  // one of them. The menu lists the account's catalog, one row per model with the catalog's own
-  // description beside its name, the account's default marked "Default"; under it, with
-  // `onpickEffort`, the effort switch: Default and the levels, those the model does not have faded,
-  // and a line on what the one under the pointer does; under that, with `onpickUltracode`,
+  // one of them. The menu lists the account's catalog, one row per model, the account's default
+  // marked "Default"; beside a name only what limits it ("Uses credits", "up to High"), the catalog's
+  // own description in its tooltip. Under it, with `onpickEffort`, the effort switch: Default and the
+  // levels, those the model does not have faded, each saying what it does in its tooltip; under
+  // that, with `onpickUltracode`,
   // Ultracode's switch and what it does. A model with levels picked there leaves the menu open, the
   // switch now with that model's levels; one without them closes it. While a pick of the chat is on
   // its way the plate, the other models, the effort and Ultracode wait, faded, and say so; the plate
@@ -168,10 +169,10 @@
     })),
   ]);
 
+  /** A level's tooltip: "High: thinks longer on each step; …" (one it lacks says why instead). */
   function hint(value: Level): string {
     const name = value === DEFAULT ? t('effort.default') : t(EFFORT_LABEL[value]);
-    const off = segments.find((s) => s.value === value)?.why;
-    const what = off ?? t(value === DEFAULT ? 'effort.default.hint' : EFFORT_HINT[value]);
+    const what = t(value === DEFAULT ? 'effort.default.hint' : EFFORT_HINT[value]);
     return t('effort.hintLine', { level: name, hint: what });
   }
 
@@ -180,12 +181,10 @@
     return withEffort && effortLevels(row).length > 0;
   }
 
-  /** "Quick, simple tasks · up to High": a model that stops short of the top level. */
+  /** "up to High": a model that stops short of the top level. What it is for is its tooltip. */
   function detailOf(row: ModelInfo): string | undefined {
     const top = onpickEffort ? effortLevels(row).at(-1) : undefined;
-    const upTo =
-      top && top !== EFFORTS.at(-1) ? t('model.effortUpTo', { level: t(EFFORT_LABEL[top]) }) : null;
-    return [row.description, upTo].filter(Boolean).join(' · ') || undefined;
+    return top && top !== EFFORTS.at(-1) ? t('model.effortUpTo', { level: t(EFFORT_LABEL[top]) }) : undefined;
   }
 
   // ---- Ultracode ----
@@ -253,6 +252,7 @@
         value={row.value}
         beside
         detail={credits ? t('model.credits') : detailOf(row)}
+        tip={row.description || undefined}
         tone={credits ? 'attention' : 'muted'}
         stay={stays(row)}
         why={value === row.value ? undefined : wait}
@@ -323,11 +323,7 @@
     {#if under && withEffort && onpickEffort}
       {@const pickEffort = onpickEffort}
       <Menu.Divider />
-      <Menu.Label>
-        <span class="flex items-baseline justify-between gap-2">
-          <span>{t('effort.label')}</span><span>{t('effort.about')}</span>
-        </span>
-      </Menu.Label>
+      <Menu.Label>{t('effort.label')}</Menu.Label>
       <Menu.Segments
         value={(effort ?? DEFAULT) as Level}
         items={segments}

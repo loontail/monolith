@@ -1,9 +1,10 @@
 // The row under the composer's field: the model plate opens one menu, the models (each on one line,
-// its description beside its name) and under them the effort switch, whose levels a model does not
+// its description in its tooltip) and under them the effort switch, whose levels a model does not
 // have stay in it, faded, and say why; a model picked there leaves the menu open with that model's
 // levels, and the switch waits while a pick is on its way; Left and Right move along the switch, Up
 // leaves it, Up and Down come into it on the current level, the pointer and End where they point,
-// and the level under either is lit; the line under it says what a level does. Under the effort,
+// and the level under either is lit; each level's tooltip says what it does, no line under the
+// switch repeats it. Under the effort,
 // Ultracode's switch leaves the level as it is and the plate names it while it is on; picked on where
 // it cannot be on, it says so and a click takes the pick back.
 
@@ -26,7 +27,10 @@ const row = (value: string, displayName: string, levels: ModelInfo['supportedEff
   supportsFastMode: false,
   supportsAutoMode: true,
 });
-const OPUS = row('opus', 'Opus 5.5', ['low', 'medium', 'high', 'xhigh', 'max']);
+const OPUS = {
+  ...row('opus', 'Opus 5.5', ['low', 'medium', 'high', 'xhigh', 'max']),
+  description: 'Most capable for complex work',
+};
 const HAIKU = row('haiku', 'Haiku 5.5', ['low', 'medium', 'high']);
 
 function mount(over: Record<string, unknown> = {}) {
@@ -80,7 +84,9 @@ const segment = (name: string) => {
   if (!el) throw new Error(`no level ${name}`);
   return el;
 };
-const hint = () => one('[data-segments-hint]').textContent?.trim();
+/** What a level says of itself: its tooltip. */
+const hint = (name?: string) =>
+  (name === undefined ? (document.activeElement as HTMLElement) : segment(name)).getAttribute('data-tip');
 const ultracodeRow = () => one('[role="menuitemcheckbox"]');
 const switchMark = () => ultracodeRow().querySelector('[data-switch-mark]')?.getAttribute('data-switch-mark');
 /** The plate's words; its dots stand apart by the plate's gap. */
@@ -118,9 +124,13 @@ describe('the model plate', () => {
     mount();
     expect(one('[data-chip="model"]').getAttribute('aria-label')).toBe('Model: Opus 5.5 · Medium');
     await click('[data-chip="model"]');
-    // A model is one row of one line: its description beside its name.
+    // A model is one row of one line, its name alone: what it is for is its tooltip.
     expect(modelRow('Opus 5.5').querySelector('.grid')).toBeNull();
     expect(modelRow('Opus 5.5').textContent?.replace(/\s+/gu, ' ').trim()).toBe('Opus 5.5');
+    expect(modelRow('Opus 5.5').getAttribute('data-tip')).toBe('Most capable for complex work');
+    expect(document.body.textContent).not.toContain('Most capable');
+    // The effort's label says no more than its name.
+    expect(document.body.textContent).not.toContain('how long it thinks');
     expect(segments().map((s) => s.textContent?.trim())).toEqual([
       'Default',
       'Low',
@@ -130,11 +140,11 @@ describe('the model plate', () => {
       'Max',
     ]);
     expect(segment('Medium').getAttribute('aria-checked')).toBe('true');
-    // The line under the switch: the current level, until the pointer is at another.
-    expect(hint()).toBe(t('effort.hintLine', { level: 'Medium', hint: t('effort.medium.hint') }));
-    segment('High').dispatchEvent(new PointerEvent('pointerenter'));
-    await settle();
-    expect(hint()).toBe(t('effort.hintLine', { level: 'High', hint: t('effort.high.hint') }));
+    // Each level says what it does in its tooltip; no line under the switch.
+    expect(hint('Medium')).toBe(t('effort.hintLine', { level: 'Medium', hint: t('effort.medium.hint') }));
+    expect(hint('High')).toBe(t('effort.hintLine', { level: 'High', hint: t('effort.high.hint') }));
+    expect(segment('High').getAttribute('aria-description')).toBe(hint('High'));
+    expect(all('[data-segments-hint]')).toEqual([]);
   });
 
   it('picks a level, and Default as none', async () => {
@@ -181,6 +191,9 @@ describe('the model plate', () => {
     await press('ArrowRight');
     expect(focused()).toBe('High');
     expect(hint()).toBe(t('effort.hintLine', { level: 'High', hint: t('effort.high.hint') }));
+    expect(hint('Extra high')).toBe(
+      t('effort.hintLine', { level: 'Extra high', hint: t('effort.xhigh.hint') }),
+    );
     await press('ArrowLeft');
     await press('ArrowLeft');
     expect(focused()).toBe('Low');
@@ -230,7 +243,8 @@ describe('the model plate', () => {
     // Until the CLI answered, no level and no other model is taken, and the rows say so.
     props.waiting = true;
     await settle();
-    expect(hint()).toBe(t('composer.why.wait'));
+    expect(hint('High')).toBe(t('composer.why.wait'));
+    expect(segment('High').getAttribute('aria-description')).toBe(t('composer.why.wait'));
     await click(segment('High'));
     expect(calls.effort).not.toHaveBeenCalled();
     const opus = modelRow('Opus 5.5');
