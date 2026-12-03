@@ -60,10 +60,12 @@
   <!-- No window controls on macOS: the last button keeps the band's own margin from the edge. -->
   <div class={['flex shrink-0 items-center gap-0.5 pl-2', isMac() && 'pr-[11px]']} data-layout-group>
     {#if ready()}<PanelButtons />{/if}
+    <!-- Pressed as the panel buttons beside it are: a ground while the terminal is open. -->
     <IconButton
       label={t('shell.window.terminal')}
       keys={keymap.caps('terminal')}
       icon={BottomPanel}
+      variant="toggle"
       active={layout.terminalOpen}
       onclick={() => layout.toggleTerminal()}
       data-measure="title-terminal"

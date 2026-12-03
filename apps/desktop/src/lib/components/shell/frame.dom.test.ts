@@ -62,6 +62,15 @@ describe('the frame row', () => {
     // The panel buttons and the terminal's toggle, then the three caption buttons at the edge.
     expect(group().querySelectorAll('[data-panel-button]').length).toBe(4);
     expect(group().querySelector('[data-measure="title-terminal"]')).not.toBeNull();
+    // The terminal's toggle is pressed as the panel buttons are: a ground while it is on.
+    const terminal = $('[data-measure="title-terminal"]');
+    expect(terminal.className).toContain('aria-pressed:bg-selected');
+    expect(terminal.getAttribute('aria-pressed')).toBe(String(layout.terminalOpen));
+    layout.toggleTerminal();
+    await settle();
+    expect(terminal.getAttribute('aria-pressed')).toBe(String(layout.terminalOpen));
+    layout.toggleTerminal();
+    await settle();
     expect(group().className).not.toContain('pr-[11px]');
     expect(controls()).toHaveLength(3);
     expect(group().nextElementSibling?.contains(controls()[0] ?? null)).toBe(true);
