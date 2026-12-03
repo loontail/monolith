@@ -31,9 +31,11 @@
     rev?: string | null;
     /** A commit of the history was picked. */
     onpick: (row: HistoryRow) => void;
+    /** Its first answer is here: commits, or why there are none. */
+    onshown?: () => void;
   }
 
-  let { repoId, path, rev = null, onpick }: Props = $props();
+  let { repoId, path, rev = null, onpick, onshown }: Props = $props();
   const t = i18n.t;
   const uid = $props.id();
   /** The graph's columns, without the names at the commits. */
@@ -92,6 +94,10 @@
       if (mine === turn) reading = false;
     }
   }
+
+  $effect(() => {
+    if (shownKey !== '' || error) onshown?.();
+  });
 
   $effect(() => {
     void key;

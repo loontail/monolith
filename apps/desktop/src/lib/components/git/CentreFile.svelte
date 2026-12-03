@@ -50,9 +50,11 @@
     centre: Centre;
     visible?: boolean;
     onclose: () => void;
+    /** What it shows of the file was read: its diff, history or merge tool, or why there is none. */
+    onshown?: () => void;
   }
 
-  let { projectId, repo, centre, visible = true, onclose }: Props = $props();
+  let { projectId, repo, centre, visible = true, onclose, onshown }: Props = $props();
   const t = i18n.t;
 
   /** The source whose diff shows, until the asked one's is read (DiffView's). */
@@ -198,9 +200,18 @@
   // Each view is a chunk of its own, loaded when a file first shows in it (the start loads none). Like
   // the views themselves, a moment without a picture shows nothing. One that could not be loaded says
   // so, and Try again asks for it again.
-  const conflictView = () => import('./merge/MergeTool.svelte');
-  const diffView = () => import('./DiffView.svelte');
+  const conflictView = () => import('./merge/MergeTool.svelte').catch(broke);
+  const diffView = () => import('./DiffView.svelte').catch(broke);
   let attempt = $state(0);
+  /** A view could not be loaded: that is what shows. */
+  let viewBroke = $state(false);
+  function broke(e: unknown): never {
+    viewBroke = true;
+    throw e;
+  }
+  $effect(() => {
+    if (viewBroke || (diffShows && centre.source.kind !== 'conflict' && shows !== null)) onshown?.();
+  });
 </script>
 
 {#snippet viewFailed()}
@@ -224,7 +235,15 @@
       {#await conflictView()}
         <LoadingState scale="page" />
       {:then { default: MergeTool }}
-        <MergeTool repoId={repo.id} path={source.path} header {visible} {onclose} onresolved={resolved} />
+        <MergeTool
+          repoId={repo.id}
+          path={source.path}
+          header
+          {visible}
+          {onclose}
+          onresolved={resolved}
+          {onshown}
+        />
       {:catch}
         {@render viewFailed()}
       {/await}
@@ -339,6 +358,7 @@
         path={source.path}
         {rev}
         onpick={(row) => openCommit(projectId, repo.id, row.id)}
+        {onshown}
       />
     {:else}
       {#key attempt}

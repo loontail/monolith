@@ -80,33 +80,51 @@ export const scenes = {
     same('the column of a commit read before', await loaders(page), []);
   }),
 
-  // A file of a commit: its diff's spinner in the middle of the graph's place; again, at once.
+  // A file of a commit: the graph stays as it was, a line along its top past a moment, until the
+  // diff is read, which then takes its place; back, the graph is where it was; again, at once.
   'loaders:diff': checked('loaders:diff', GIT, async (page, { shot }) => {
     await listed(page);
+    // Short enough for the rows to scroll.
+    await page.setViewportSize({ width: 1280, height: 600 });
     await pause(page, 1500);
-    await page.locator('[data-git-rows] [role="option"]').nth(3).click();
+    const rows = page.locator('[data-git-rows]');
+    await rows.evaluate((el) => (el.scrollTop = 160));
+    await pause(page, 300);
+    const top = await rows.evaluate((el) => el.scrollTop);
+    same('the rows scrolled', top > 0, true);
+    await page.locator('[data-git-rows] [role="option"]').nth(9).click();
     await pause(page, 1200);
     const file = page.locator('[data-git-column] [data-file-row]').first();
     await file.click();
     await pause(page, 450);
-    const shown = await loaders(page);
+    same('loaders while the diff is read', await loaders(page), []);
     same(
-      'the diff while it is read: words',
-      shown.map((l) => l.words),
-      [''],
-    );
-    same(
-      'the diff while it is read: in the middle',
-      shown.map((l) => (l.off ?? 99) <= 1),
-      [true],
+      'the graph while the diff is read',
+      {
+        top: await rows.evaluate((el) => el.scrollTop),
+        coming: await page.locator('[data-git-file-coming][inert]').count(),
+        line: await page.locator('[data-git-middle] > [data-steady="pending"] > [data-steady-late]').count(),
+      },
+      { top, coming: 1, line: 1 },
     );
     await shot('loaders-diff-reading');
     await pause(page, 1000);
+    same(
+      'the diff once it is read',
+      {
+        graph: await rows.count(),
+        coming: await page.locator('[data-git-file-coming]').count(),
+        diff: await page.locator('[data-git-diff-rows]').count(),
+      },
+      { graph: 0, coming: 0, diff: 1 },
+    );
     await page.keyboard.press('Escape');
     await pause(page, 300);
+    same('the graph back where it was', await rows.evaluate((el) => el.scrollTop), top);
     await file.click();
     await pause(page, 250);
     same('a diff read before', await loaders(page), []);
+    same('a diff read before: in the graph’s place', await rows.count(), 0);
   }),
 
   // Another file while a diff shows: that diff stays, its header with it, a line along its top,

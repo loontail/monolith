@@ -66,9 +66,20 @@
     onclose?: () => void;
     /** The file was resolved and staged. */
     onresolved?: () => void;
+    /** Its file was read: the tool, or why there is none. */
+    onshown?: () => void;
   }
 
-  let { repoId, path, project = null, header = false, visible = true, onclose, onresolved }: Props = $props();
+  let {
+    repoId,
+    path,
+    project = null,
+    header = false,
+    visible = true,
+    onclose,
+    onresolved,
+    onshown,
+  }: Props = $props();
   const t = i18n.t;
   /** What a block holds, by the sides picked in their order. */
   const HOLDS: Readonly<Record<string, MessageKey>> = {
@@ -218,6 +229,10 @@
       void load();
     });
     return () => void turn++;
+  });
+
+  $effect(() => {
+    if (read || error) onshown?.();
   });
 
   // The checkout was read again (a watch, a row's Take, an outside edit): the conflict may be another

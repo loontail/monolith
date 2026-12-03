@@ -1,6 +1,7 @@
 // The Git views keep what they show while the next is read: a commit, a stash or several commits
-// picked, another file's diff, another file's history, the commits Find keeps and another checkout
-// leave what showed on screen, as it was, until the next is here, and then show the next at once.
+// picked, a file opened in the graph's place, another file's diff, another file's history, the
+// commits Find keeps and another checkout leave what showed on screen, as it was, until the next is
+// here, and then show the next at once.
 
 import { flushSync, mount, unmount, type Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,6 +10,7 @@ import { ATLAS } from '$lib/dev/mocks/reference';
 import { git, setFilesTree } from '$lib/git';
 import { gitApi, gitBindings, useGitApi, type DiffSource, type GitApi } from '$lib/git/api';
 import { forgetDiffs } from '$lib/git/diff/doc.svelte';
+import { ROW } from '$lib/git/graph/paths';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { $ as one, all, cleanup, settle, show } from '../ui/dom';
 import HarnessOf from './CentreHarness.svelte';
@@ -208,6 +210,60 @@ describe('the file in place of the graph', () => {
       b.path,
       name(b.path),
     ]);
+  });
+});
+
+describe('a file opened in the graph’s place', () => {
+  /** The Git tab, its rows scrolled down to `place` px (0: as they come). */
+  async function scrolled(place: number) {
+    const tab = { id: 'git-atlas', kind: 'git', title: '', projectId: ATLAS };
+    show(GitTab, { tab, visible: true });
+    await vi.waitFor(() => expect(Number(one('[data-git-graph]').dataset.gitCommits)).toBeGreaterThan(10));
+    if (place === 0) return;
+    const box = one('[data-git-rows]');
+    box.scrollTop = place;
+    box.dispatchEvent(new Event('scroll'));
+    await settle();
+  }
+
+  it('leaves the graph as it was until the file is read, then the file takes its place', async () => {
+    const [a] = await twoFiles();
+    const place = 5 * ROW + 7;
+    await scrolled(place);
+    const seen = () => all('[data-state-view="loading"]').filter((el) => !el.closest('[inert]')).length;
+    const slow = gate('gitDiff');
+    repo.open(a);
+    await settle();
+    expect(slow.waiting).toBeGreaterThan(0);
+    // The graph, scrolled as it was; the file laid out unseen under it.
+    expect([all('[data-git-rows]').length, one('[data-git-rows]').scrollTop, seen()]).toEqual([1, place, 0]);
+    expect(one('[data-git-file-coming]').hasAttribute('inert')).toBe(true);
+    expect(one('[data-git-middle] > [data-steady]').dataset.steady).toBe('pending');
+    await slow.open();
+    await vi.waitFor(() => expect(all('[data-git-rows]')).toHaveLength(0));
+    expect([all('[data-git-file-coming]').length, all(`[data-git-diff="${a.path}"]`).length]).toEqual([0, 1]);
+    // Read before: in its place at once.
+    repo.back();
+    await settle();
+    repo.open(a);
+    await settle();
+    expect([all('[data-git-rows]').length, all(`[data-git-diff="${a.path}"]`).length]).toEqual([0, 1]);
+  });
+
+  it('gives the graph back where it was', async () => {
+    const [a] = await twoFiles();
+    const place = 7 * ROW + 5;
+    await scrolled(place);
+    repo.open(a);
+    await vi.waitFor(() => expect(all('[data-git-rows]')).toHaveLength(0));
+    repo.back();
+    await settle();
+    expect(one('[data-git-rows]').scrollTop).toBe(place);
+    // Shown anew, it starts at its top.
+    await cleanup();
+    await scrolled(0);
+    await settle();
+    expect(one('[data-git-rows]').scrollTop).toBe(0);
   });
 });
 

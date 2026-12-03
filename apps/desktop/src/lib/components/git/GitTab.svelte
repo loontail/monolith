@@ -5,7 +5,8 @@
   // The graph is the tab's darker ground (the side panels'), the toolbar and the columns the lighter.
   // Find stands on top of the graph (Ctrl+F; F3 to the next commit it keeps), and filters it whether
   // it shows or a file stands in its place. Another checkout picked: the one that shows stays, a line
-  // along its top past a moment, until the other's state, names and first commits are read.
+  // along its top past a moment, until the other's state, names and first commits are read. A file
+  // opened in the graph's place leaves the graph so until the file is read.
   import { tick, untrack } from 'svelte';
   import { ResizeHandle, Steady } from '$lib/components/ui';
   import { git } from '$lib/git';
@@ -60,6 +61,16 @@
   $effect(() => {
     if (visible && asked) return asked.look('tab');
   });
+  /**
+   * The file in the graph's place was read since it was opened: until then the graph stays, as it
+   * was, and the file is laid out unseen under it.
+   */
+  let fileShown = $state(false);
+  $effect.pre(() => {
+    if (!repo?.centre) fileShown = false;
+  });
+  /** A file stands in the graph's place. */
+  let filed = $derived(Boolean(repo?.centre) && fileShown);
   // While the tab shows, Find reads the commits it keeps from where the branches' focus says, and
   // again when the day turns: a rolling time ("the last 2 weeks") moves with today.
   let today = $derived(dayOf(minute.now));
@@ -204,13 +215,35 @@
             />
           </div>
           <!-- The graph or a file in its place, and in its corner the card of what runs or ran: the graph
-           and Find on the darker ground, a file on the tab's, which its diff's colours are made for. -->
-          <div class={['relative flex min-h-0 min-w-0 flex-1 flex-col', !repo.centre && 'surface-side']}>
+           and Find on the darker ground, a file on the tab's, which its diff's colours are made for.
+           A file opened is laid out unseen under the graph until it is read, then takes its place. -->
+          <div
+            class={['relative flex min-h-0 min-w-0 flex-1 flex-col', !filed && 'surface-side']}
+            data-git-middle
+          >
             {#if repo.centre}
-              <CentreFile {projectId} {repo} centre={repo.centre} {visible} onclose={() => repo.back()} />
-            {:else}
-              {#if repo.find.shown}<FindStrip {projectId} {repo} />{/if}
-              <GraphView {projectId} {repo} {visible} />
+              <div
+                class={filed ? 'contents' : 'invisible absolute inset-0 flex flex-col'}
+                inert={!filed || undefined}
+                data-git-file-coming={filed ? undefined : ''}
+              >
+                <CentreFile
+                  {projectId}
+                  {repo}
+                  centre={repo.centre}
+                  {visible}
+                  onclose={() => repo.back()}
+                  onshown={() => (fileShown = true)}
+                />
+              </div>
+            {/if}
+            {#if !filed}
+              <Steady of={{ value: repo, pending: repo.centre !== null }}>
+                {#snippet children(repo)}
+                  {#if repo.find.shown}<FindStrip {projectId} {repo} />{/if}
+                  <GraphView {projectId} {repo} {visible} />
+                {/snippet}
+              </Steady>
             {/if}
             <OpStatus {projectId} {repo} look="card" />
           </div>

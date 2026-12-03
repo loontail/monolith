@@ -1,3 +1,16 @@
+<script lang="ts" module>
+  import type { RepoState } from '$lib/git/repo.svelte';
+
+  /** Where the rows of a checkout were: the commit at the top, how far into it, the lanes' scroll. */
+  interface Place {
+    readonly id: string;
+    readonly offset: number;
+    readonly x: number;
+  }
+  /** Each checkout's place, kept while a file stands in the graph's place. */
+  const places = new WeakMap<RepoState, Place>();
+</script>
+
 <script lang="ts">
   // The history of a checkout: the uncommitted changes when there are some, then every commit the
   // names reach, with its lanes, and each stash at the commit it was made on. Rows are drawn as they
@@ -9,7 +22,8 @@
   // message marked; a new search goes to the first commit it keeps, F3 and the arrows of Find from
   // one to the next, each selected and brought into view. Under Find's Only matches only the kept
   // commits and the uncommitted changes stand, each run of the rest one row that says how many and
-  // shows them again, off the band, on a click.
+  // shows them again, off the band, on a click. Back from a file that stood in its place, the rows
+  // are where they were; another checkout starts at its top.
   import { tick, untrack } from 'svelte';
   import {
     Button,
@@ -30,7 +44,6 @@
   import { openRef } from '$lib/git/open';
   import { extend, pickedOf, toggle } from '$lib/git/picks';
   import { keyOfTip, rowOfTip, stashKey, tipsByCommit } from '$lib/git/refs';
-  import type { RepoState } from '$lib/git/repo.svelte';
   import { bandOf, leftOutOf } from '$lib/git/solo';
   import { i18n } from '$lib/i18n/index.svelte';
   import CommitMenu from './CommitMenu.svelte';
@@ -278,14 +291,27 @@
     if (Math.abs(place - box.scrollTop) >= 1) box.scrollTop = place;
   });
 
-  // Another checkout: from the top, its rows drawn there in the frame it shows in.
+  // A file takes the graph's place: where the rows are is kept for when it gives the place back.
+  $effect(() => {
+    const at = repo;
+    return () => {
+      if (at === repo && at.centre)
+        places.set(at, { id: anchor?.id ?? '', offset: anchor?.offset ?? 0, x: graphX });
+    };
+  });
+
+  // Back from a file: where it was. Another checkout, or the first time: from the top. Either way
+  // its rows are drawn there in the frame it shows in.
   $effect.pre(() => {
     void repo.id;
     untrack(() => {
-      anchor = null;
-      if (box) box.scrollTop = 0;
-      scrollTop = 0;
-      graphX = 0;
+      const kept = places.get(repo);
+      places.delete(repo);
+      const row = kept ? rowOf(kept.id) : -1;
+      anchor = kept && row >= 0 ? { id: kept.id, offset: kept.offset } : null;
+      scrollTop = anchor ? row * ROW + anchor.offset : 0;
+      if (box) box.scrollTop = scrollTop;
+      graphX = kept?.x ?? 0;
     });
   });
 
@@ -314,7 +340,9 @@
     sizes.observe(rows);
     // The card comes in after what it says.
     void tick().then(() => {
-      card = root?.parentElement?.querySelector<HTMLElement>(':scope > [data-git-card]') ?? null;
+      // The tab's middle has it beside the graph; a graph on its own, its parent.
+      const middle = root?.closest<HTMLElement>('[data-git-middle]') ?? root?.parentElement;
+      card = middle?.querySelector<HTMLElement>(':scope > [data-git-card]') ?? null;
       if (card) sizes.observe(card);
       measure();
     });
