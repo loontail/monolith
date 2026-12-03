@@ -424,28 +424,36 @@ export const scenes = {
   // On Windows (before) all of it shows.
   'side-switch-mac': checked('side-switch-mac', 'ref,open:working,tabs:git=atlas+chat', async (page) => {
     await pause(page, 900);
-    const sign = '[data-side-row="project"] [data-switch-sign]';
+    const switcher = '[data-side-row="project"]';
+    const sign = `${switcher} [data-switch-sign]`;
     same('Windows: the sign', await page.locator(sign).isVisible(), true);
+    // The scenes after it are Windows' again: the page's own name comes back before their reload.
+    const own = await page.evaluate(() => navigator.userAgent);
     const cdp = await page.context().newCDPSession(page);
-    await cdp.send('Emulation.setUserAgentOverride', {
-      userAgent:
-        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15',
-    });
-    await page.reload({ waitUntil: 'load' });
-    await page.locator('[data-side-row="project"]').waitFor();
-    await pause(page, 900);
-    same('no caption buttons', await page.locator('[data-measure="window-control"]').count(), 0);
-    const switcher = await box(page, '[data-side-row="project"]');
-    same('the switcher', [Math.round(switcher.x), Math.round(switcher.width)], [130, 110]);
-    same('the count', await page.locator('[data-side-row="project"] [data-switch-others]').isVisible(), true);
-    same('the sign', await page.locator(sign).isVisible(), false);
-    const branch = await box(page, '[data-side-row="project"] [data-project-branch]');
-    same('the branch: wrapped out of sight', branch.y >= switcher.y + switcher.height - 0.5, true);
-    const name = await page.locator('[data-side-row="project"] [data-project-name]').evaluate((el) => ({
-      cut: el.querySelector('[data-cut]') !== null,
-      clipped: el.getBoundingClientRect().right > (el.parentElement?.getBoundingClientRect().right ?? 0) + 0.5,
-    }));
-    same('the name', name, { cut: false, clipped: false });
+    try {
+      await cdp.send('Emulation.setUserAgentOverride', {
+        userAgent:
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15',
+      });
+      await page.reload({ waitUntil: 'load' });
+      await page.locator(switcher).waitFor();
+      await pause(page, 900);
+      same('no caption buttons', await page.locator('[data-measure="window-control"]').count(), 0);
+      const at = await box(page, switcher);
+      same('the switcher', [Math.round(at.x), Math.round(at.width)], [130, 110]);
+      same('the count', await page.locator(`${switcher} [data-switch-others]`).isVisible(), true);
+      same('the sign', await page.locator(sign).isVisible(), false);
+      const branch = await box(page, `${switcher} [data-project-branch]`);
+      same('the branch: wrapped out of sight', branch.y >= at.y + at.height - 0.5, true);
+      const name = await page.locator(`${switcher} [data-project-name]`).evaluate((el) => ({
+        cut: el.querySelector('[data-cut]') !== null,
+        clipped: el.getBoundingClientRect().right > (el.parentElement?.getBoundingClientRect().right ?? 0) + 0.5,
+      }));
+      same('the name', name, { cut: false, clipped: false });
+    } finally {
+      await cdp.send('Emulation.setUserAgentOverride', { userAgent: own });
+      await cdp.detach();
+    }
   }),
   // A project added: Open a folder… takes the system's picker (the mocks answer at once), then the
   // new project's card over its New chat; the pencil on its square opens the icon editor over it.
