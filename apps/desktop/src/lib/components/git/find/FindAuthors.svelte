@@ -1,7 +1,8 @@
 <script lang="ts">
   // The menu of Find's Author chip: the authors, the chosen ones first, then those with the most
   // commits under the other conditions, each with that count; a field finds one by name or address.
-  // Any of the chosen. Under them Me: who commits in this checkout, by the Git profile.
+  // Any of the chosen. Under them Me: who commits in this checkout, by the Git profile, past a line that
+  // runs from the panel's one edge to the other, as a menu's does.
   import { PickList } from '$lib/components/ui';
   import { User } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
@@ -60,7 +61,7 @@
 
 <PickList.Root label={t('git.find.author')} bind:value={typed} data-find-authors>
   <PickList.Field placeholder={t('git.find.findAuthor')} />
-  <PickList.List>
+  <PickList.List data-find-authors-list>
     {#each shown as row (row.key)}
       <PickList.Item
         value={row.key}
@@ -78,7 +79,7 @@
     {/if}
     {#if me && query === ''}
       {@const self = me}
-      <div class="mx-1 my-[5px] h-px bg-line" aria-hidden="true"></div>
+      <div class="-mx-1.5 my-[5px] h-px bg-line" aria-hidden="true" data-find-me-line></div>
       <PickList.Item
         value={ME}
         label={self.label}
@@ -90,3 +91,12 @@
     {/if}
   </PickList.List>
 </PickList.Root>
+
+<style>
+  /* The list takes the panel's padding (6 px) into its box, as a menu's own scroller does: the line
+     over Me goes through it to the panel's border, and widens nothing that scrolls. */
+  :global([data-find-authors-list]) {
+    margin-inline: -6px;
+    padding-inline: 6px;
+  }
+</style>

@@ -96,7 +96,7 @@ export const scenes = {
       },
       'the header of the file': {
         at: '[data-git-tab] [data-measure="git-diff-head"]',
-        h: 46,
+        h: 44,
         pad: '0px 18px',
       },
     },
@@ -404,7 +404,10 @@ export const scenes = {
       words(await banner.innerText()),
       'Rebasing task/git-hunks onto main · 2 of 3 “Commit box keeps the draft” 5 files in conflict Skip Abort',
     );
-    same('the button', words(await page.locator('[data-git-pane="tab"] [data-git-commit]').innerText()), 'Resolve the conflicts first');
+    // It says what it will do; why it waits is its tooltip.
+    const button = page.locator('[data-git-pane="tab"] [data-git-commit]');
+    same('the button', words(await button.innerText()), 'Continue rebase');
+    same('why it waits', await button.getAttribute('aria-description'), 'Resolve the conflicts first');
   }),
   // The merge tool with nothing picked: A and B over the output, whose three conflicts are holes. In
   // the Git tab of this window it is narrow: its bar says "1 of 3", and the file's name is whole.

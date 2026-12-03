@@ -4,9 +4,9 @@
   // counted. Its columns are as wide as the table's head says (`--col-<id>`). A row Find does not
   // keep (`off`: its conditions, the branches in Solo or not hidden) loses its colour: its words are
   // the disabled ones, its pills grey outlines, its node and lines grey (GraphCell); a kept one looks
-  // as ever, the words Find found in its message marked. A chosen row is a step off its ground with
-  // a bar of its line's colour at its left edge; the count of the other names and a grey pill take a
-  // firmer edge there. Its ground is `--row-ground` for the marks in its lanes.
+  // as ever, the words Find found in its message marked. A chosen row is a step off its ground, and
+  // nothing more: no colour of its own; the count of the other names and a grey pill take a firmer
+  // edge there. Its ground is `--row-ground` for the marks in its lanes.
   import type { HTMLAttributes } from 'svelte/elements';
   import { CutParts, CutText, Tip } from '$lib/components/ui';
   import { TriangleAlert } from '$lib/components/ui/icons';
@@ -129,7 +129,6 @@
     'row flex h-8 min-w-0 items-center text-row select-none',
     selected && 'picked',
   )}
-  style:--row-lane={laneColor(cells.hue)}
   {onclick}
   data-git-row={commit?.id ?? 'work'}
   data-git-off={off ? '' : undefined}
@@ -214,8 +213,7 @@
 </div>
 
 <style>
-  /* Its ground: the surface, chosen a step off it; under the pointer a veil. At its left edge a
-     chosen row's bar of its line's colour. */
+  /* Its ground: the surface, chosen a step off it; under the pointer a veil. */
   .row {
     --row-ground: var(--surface);
     --row-veil: transparent;
@@ -224,15 +222,6 @@
   .picked {
     --row-ground: var(--graph-selected);
     background-color: var(--row-ground);
-  }
-  .row.picked::before {
-    content: '';
-    position: absolute;
-    inset-block: 0;
-    left: 0;
-    width: 3px;
-    background-color: var(--row-lane);
-    pointer-events: none;
   }
   .row:not(.picked):hover {
     --row-veil: var(--hover);
@@ -253,10 +242,16 @@
       background: Mark;
       color: MarkText;
     }
-    /* The bar is what is left of it: the system's colour. */
+    /* Grounds are the system's there: a chosen row keeps a bar at its left edge in its colour. */
     .row.picked::before {
+      content: '';
+      position: absolute;
+      inset-block: 0;
+      left: 0;
+      width: 3px;
       forced-color-adjust: none;
       background-color: Highlight;
+      pointer-events: none;
     }
   }
 </style>

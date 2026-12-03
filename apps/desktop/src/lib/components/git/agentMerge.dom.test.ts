@@ -1,6 +1,6 @@
 // An agent's merge in the commit pane: "Merge branch 'x': what it brought". Its title is what it
-// brought, the name goes over it with where it went, and From says no branch has the name now. A
-// file of its own: the world of the mocks has the merge so written only with its flag.
+// brought, the line under it says which branch it took in and where, faint where no branch has that
+// name now. A file of its own: the world of the mocks has the merge so written only with its flag.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -48,8 +48,15 @@ describe('an agent’s merge', () => {
     expect($('[data-git-merge] [data-git-merge-branch]').dataset.gitMergeBranch).toBe(
       'worktree-agent-5f3c9e21b7d04a86',
     );
-    expect(words('[data-git-side="from"] [data-git-no-branch]')).toBe('no branch');
-    expect(all('[data-git-side="into"] [data-git-no-branch]')).toHaveLength(0);
+    // Faint, its tooltip says why; where it went has its branch.
+    const from = $('[data-git-no-branch]');
+    expect(from.dataset.gitMergeBranch).toBe('worktree-agent-5f3c9e21b7d04a86');
+    expect(from.className).toContain('text-faint');
+    expect(from.getAttribute('data-tip')).toBe(
+      'worktree-agent-5f3c9e21b7d04a86\nNo branch has this name here now: it was deleted, or never fetched',
+    );
+    expect(all('[data-git-no-branch]')).toHaveLength(1);
+    expect(words('[data-git-merge]')).toMatch(/^Merged worktree-agent-5f3c9e21b7d04a86 into \S+/u);
     expect(words('[data-git-files] > div:first-child')).toContain('Files 14 · +400 −256');
   });
 });

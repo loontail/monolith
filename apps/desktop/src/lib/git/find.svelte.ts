@@ -46,6 +46,13 @@ export interface FindDeps {
 
 const EMPTY: ReadonlySet<string> = new Set();
 
+/**
+ * The conditions as a key of what the core is asked (`filterOf`): a space after the text, or an
+ * author by another name, is the same search, and what was found for it stands.
+ */
+const keyOf = (c: Conditions): string =>
+  JSON.stringify({ ...c, text: c.text.trim(), authors: c.authors.map((a) => a.key) });
+
 export class FindState {
   #conditions = $state.raw<Conditions>(NO_CONDITIONS);
   #focus = $state.raw<Focus | null>(null);
@@ -147,7 +154,7 @@ export class FindState {
   /** What is lit, once the conditions' commits are read; until then what was lit before. */
   readonly #lit = new Held<{ lit: ReadonlySet<string> | null }>(() => {
     if (!filters(this.#conditions)) return { lit: null };
-    if (this.#matchedFor !== JSON.stringify(this.#conditions)) return null;
+    if (this.#matchedFor !== keyOf(this.#conditions)) return null;
     return { lit: this.matched ?? EMPTY };
   });
 
@@ -260,7 +267,7 @@ export class FindState {
       if (this.#timer !== null) clearTimeout(this.#timer);
       const run = () => {
         this.#timer = null;
-        void this.#run(tips, filter, end, wanted ? JSON.stringify(conditions) : null);
+        void this.#run(tips, filter, end, wanted ? keyOf(conditions) : null);
       };
       if (quick) run();
       else this.#timer = setTimeout(run, WAIT_MS);

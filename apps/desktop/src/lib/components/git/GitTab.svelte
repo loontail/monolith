@@ -1,8 +1,10 @@
 <script lang="ts">
-  // "Git: <project>": the toolbar, the refs, the graph and the commit
-  // column of one checkout, or why there is none. It opens at once, whatever is known, and never hides
-  // itself. The edges of the refs and of the commit column move; the toolbar's parts follow them.
-  // The graph is the tab's darker ground (the side panels'), the toolbar and the columns the lighter.
+  // "Git: <project>": three panes of one checkout on one ground, the refs, the graph and the commit
+  // column, each with its own head of one height (the refs' filter; the history tools; what the
+  // column shows and the sync tools), parted by two lines from the tab's top to its foot; or why
+  // there is none. It opens at once, whatever is known, and never hides itself. The edges of the
+  // refs and of the commit column move. Each pane is a `[data-pane]`: what scrolls under its head
+  // ends on a line there (`scrollEdge`).
   // Find stands on top of the graph (Ctrl+F; F3 to the next commit it keeps), and filters it whether
   // it shows or a file stands in its place. Another checkout picked: the one that shows stays, a line
   // along its top past a moment, until the other's state, names and first commits are read. A file
@@ -98,18 +100,21 @@
   let request = $derived(gitUi.newBranch && gitUi.newBranch.repo === repo ? gitUi.newBranch : null);
   let onto = $derived(gitUi.onto && gitUi.onto.repo === repo ? gitUi.onto : null);
 
-  /** "Check out a branch": the branches' list at the refs' filter, or at Branch where they are not shown. */
+  /**
+   * "Check out a branch": the branches' list at the refs' filter, or where they are not shown at the
+   * branch's switcher in the graph's head, else at Branch.
+   */
   let switchAt = $state<HTMLElement | null>(null);
   $effect(() => {
     if (!visible || !root || !repo || gitUi.branches !== repo.id) {
       switchAt = null;
       return;
     }
-    const field = root.querySelector<HTMLElement>('[data-git-refs] input');
+    const seen = (el: HTMLElement | null) => (el && el.offsetParent !== null ? el : null);
     switchAt =
-      field && field.offsetParent !== null
-        ? field
-        : root.querySelector<HTMLElement>('[data-git-tool="branch"]');
+      seen(root.querySelector<HTMLElement>('[data-git-refs] input')) ??
+      seen(root.querySelector<HTMLElement>('[data-git-toolbar] [data-git-branch]')) ??
+      root.querySelector<HTMLElement>('[data-git-tool="branch"]');
   });
 
   function pickBranch(branch: LocalRef) {
@@ -120,7 +125,7 @@
     event.target instanceof Element &&
     event.target.closest('input, textarea, [contenteditable="true"]') !== null;
 
-  /** The three columns, for F6. */
+  /** The three columns, for F6: each one's content, not the tools of its head. */
   function columns(): HTMLElement[] {
     const of = (selector: string) => root?.querySelector<HTMLElement>(selector) ?? null;
     const first = (el: HTMLElement | null) =>
@@ -129,7 +134,7 @@
     return [
       refs && refs.offsetParent !== null ? refs.querySelector<HTMLElement>('[role="listbox"]') : null,
       of('[data-git-rows]') ?? first(of('[data-git-file]')),
-      first(of('[data-git-column]')),
+      first(of('[data-git-column] [data-git-scroll]')),
     ].filter((el): el is HTMLElement => el !== null);
   }
 
@@ -196,7 +201,6 @@
     {@const shown = repo}
     <Steady of={{ value: shown, pending: onScreen.switching }}>
       {#snippet children(repo)}
-        <GitToolbar {projectId} {repo} />
         <div class="relative flex min-h-0 flex-1 @max-[560px]/content:flex-col">
           <RefsColumn {projectId} {repo} />
           <div class="relative w-0 shrink-0 @max-[860px]/content:hidden">
@@ -214,16 +218,14 @@
               data-git-edge="refs"
             />
           </div>
-          <!-- The graph or a file in its place, and in its corner the card of what runs or ran: the graph
-           and Find on the darker ground, a file on the tab's, which its diff's colours are made for.
-           A file opened is laid out unseen under the graph until it is read, then takes its place. -->
-          <div
-            class={['relative flex min-h-0 min-w-0 flex-1 flex-col', !filed && 'surface-side']}
-            data-git-middle
-          >
+          <!-- The graph or a file in its place under the history tools, and in its corner the card of
+           what runs or ran. A file opened is laid out unseen under the graph until it is read, then
+           takes its place. -->
+          <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" data-git-middle data-pane>
+            <GitToolbar {projectId} {repo} />
             {#if repo.centre}
               <div
-                class={filed ? 'contents' : 'invisible absolute inset-0 flex flex-col'}
+                class={filed ? 'contents' : 'invisible absolute inset-x-0 top-11 bottom-0 flex flex-col'}
                 inert={!filed || undefined}
                 data-git-file-coming={filed ? undefined : ''}
               >
@@ -319,7 +321,8 @@
       />
     {/if}
   {:else}
-    {#if several}<GitToolbar {projectId} repo={null} />{:else}<div class="h-px shrink-0 bg-line"></div>{/if}
+    <!-- The head alone over what is wrong, where another repository can be chosen in it. -->
+    {#if several}<GitToolbar {projectId} repo={null} />{/if}
     <GitState {projectId} where="tab" view={view?.problem ? view : null} />
   {/if}
 </div>
