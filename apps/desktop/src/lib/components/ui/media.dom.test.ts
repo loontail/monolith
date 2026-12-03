@@ -109,6 +109,23 @@ describe('the media viewer', () => {
     expect(zoom()).toBe('100%');
   });
 
+  it('another picture leaves the one drawn where it was until it is drawn; a spinner only before', async () => {
+    const spinners = () => all('[data-media-stage] .spinner').length;
+    expect([spinners(), all('[data-media-previous]').length]).toEqual([1, 0]);
+    await loaded();
+    const box = (el: HTMLElement) => [el.style.left, el.style.top, el.style.width, el.style.height];
+    const drawn = box($('[data-media-image]'));
+    await press('ArrowRight');
+    expect([spinners(), all('[data-media-previous]').length]).toEqual([0, 1]);
+    expect(box($('[data-media-previous]'))).toEqual(drawn);
+    await loaded(800, 600);
+    expect([spinners(), all('[data-media-previous]').length]).toEqual([0, 0]);
+    // Closed and opened again: the one it shows, alone.
+    await press('Escape');
+    await click('#opener');
+    expect([spinners(), all('[data-media-previous]').length]).toEqual([0, 0]);
+  });
+
   it('the caller’s actions stand beside the close mark', async () => {
     await click($('[aria-label="Copy image"]'));
     expect(seen).toEqual(['copy']);
