@@ -163,7 +163,7 @@ describe('Add a remote', () => {
     await click(link);
     expect(link.getAttribute('aria-expanded')).toBe('false');
     expect(all('[data-remote-more]')).toEqual([]);
-    // Manage, in the line under the title, is a link too: nothing under it until the pointer is.
+    // Manage, in the line under the title, is a link too: its line is the link look's own.
     const manage = $('[data-remote-manage]');
     expect(manage.classList.contains('link')).toBe(true);
     expect(manage.className).not.toMatch(/(?:^|\s)(?:underline|decoration-\S+)(?:\s|$)/);

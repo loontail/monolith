@@ -1,7 +1,9 @@
 /*
  * The colours, sizes and depths of the app: Dusk (`data-theme='dark'`, the default) and Fog
  * (`data-theme='light'`), both of warm stone (Песчаник): greys of hue about 70 and a chroma of
- * 0.006 to 0.009, one petrol teal accent, colour only where it means something.
+ * 0.006 to 0.009, and an accent of ink (Чернила): the main action is ink on paper in Fog and paper
+ * on ink in Dusk, a link is the text underlined, the ring of the keys a grey. Colour is left to
+ * what it means: a state, a change, a line of the graph, an identity.
  * `lib/theme.svelte.ts` sets the attribute on <html>; a subtree drawn in the other theme (a picture
  * of it in Settings) carries its own.
  * Every colour of the front end is here: only styles/theme.css turns these into utilities, and only
@@ -46,9 +48,10 @@
   --edge: #56524e;
   /* A focused field's border: a step brighter than at rest. */
   --edge-focus: #6b6762;
-  /* The ring the keys show, and the border of a field they moved the focus to: the accent's teal,
-     clearly seen on every ground and on the frame, nowhere near the text colour. */
-  --focus: #20aba8;
+  /* The ring the keys show, and the border of a field they moved the focus to: a grey of the
+     stone, clearly seen on every ground and on the frame (over a field's edge by far), half the
+     text's contrast or less, so the ring is seen and the words are read. */
+  --focus: #a19c94;
   --fg: #e7e2da;
   --fg-nav: #cfcbc3;
   --fg-muted: #c2bdb5;
@@ -59,15 +62,21 @@
      one and not taken for one that acts. */
   --fg-disabled: #726e6a;
   --fill-disabled: #34312e;
-  /* The accent, the one colour of the chrome: the main action, a box or a switch that is on. */
-  --primary: #008380;
-  --primary-hover: #007471;
-  --on-primary: #ffffff;
+  /* The accent, ink with no hue: the main action, a box or a switch that is on. In Dusk it is the
+     paper on the ink, the lightest fill of the window, its words the well's dark; lighter still
+     under the pointer. */
+  --primary: #dcd6cd;
+  --primary-hover: #ebe6de;
+  --on-primary: #1a1815;
+  /* The veil of a pressed main button, over its fill under the pointer: dark, since the light veil
+     of other controls is not seen on a fill this light. Its words keep 11:1. */
+  --primary-pressed: rgb(26 24 21 / 12%);
   /* The turning head of a spinner and of an avatar's ring of work: the accent as a line, seen on
-     every ground, control and the frame (3:1 and more), where the main button's teal is too dark. */
-  --spinner: #5dc2be;
-  /* The accent as words: a link (`--link`), a name that opens something. */
-  --accent-text: #5dc2be;
+     every ground, control and the frame (3:1 and more). */
+  --spinner: #d2ccc3;
+  /* The accent as words: a link (`--link`), a name that opens something. The text's own colour: a
+     link is told by the line under it (the `link` utility), not by a hue. */
+  --accent-text: #e7e2da;
 
   /* States: text, the fill of a dot or a bar, the inner edge a dot needs where the fill alone is
      under 3:1, and a soft ground that the text reads on. */
@@ -126,9 +135,11 @@
   --syn-escape: #e0a6e6;
   --syn-heading: #f0a972;
   --syn-link: #5dc2be;
-  --editor-selection: rgb(93 194 190 / 20%);
+  /* The editor's selection: a share of the text's own tone, as the accent has no hue; every role of
+     code reads on it. */
+  --editor-selection: rgb(231 226 218 / 16%);
 
-  /* The lines of the commit graph: teal (the accent's hue, HEAD's first line), ochre, blue, rose,
+  /* The lines of the commit graph: teal (HEAD's first line), ochre, blue, rose,
      sky, green, pink, mint, violet and apricot. Neighbours stand apart by hue and, in turn, by
      lightness, so eyes that confuse red and green still tell them (3:1 on every row of the sheet).
      Each has a soft ground of its own (text reads on it) for what belongs to its line. */
@@ -158,8 +169,8 @@
   /* Words on a line's own colour: the pill of the branch that is checked out. */
   --on-lane: #1a1815;
 
-  /* The grounds of ref pills under --on-ref: HEAD's branch (the accent), a local one, one of another
-     worktree. */
+  /* The grounds of ref pills under --on-ref: HEAD's branch (the teal of its line, lane 0), a local
+     one, one of another worktree. */
   --ref-head: #007471;
   --ref-local: #57524d;
   --ref-worktree: #1f6a49;
@@ -218,18 +229,21 @@
   --line-strong: #c9c4bf;
   --edge: #b2ada8;
   --edge-focus: #9b9691;
-  --focus: #006e6f;
+  --focus: #5d5650;
   --fg: #221b16;
   --fg-nav: #3a332e;
   --fg-muted: #4e4641;
   --fg-faint: #645c56;
   --fg-disabled: #95908c;
   --fill-disabled: #ebe6e1;
-  --primary: #007272;
-  --primary-hover: #006464;
+  /* Ink on the paper: the darkest fill of the window, white words; a step lighter under the pointer,
+     the common veil when pressed. */
+  --primary: #2c2520;
+  --primary-hover: #3d3631;
   --on-primary: #ffffff;
-  --spinner: #007272;
-  --accent-text: #005a5e;
+  --primary-pressed: rgb(34 27 22 / 9%);
+  --spinner: #2c2520;
+  --accent-text: #221b16;
 
   --attention-text: #7f4f00;
   --attention-fill: #b97500;
@@ -280,7 +294,7 @@
   --syn-escape: #8a3c8f;
   --syn-heading: #9a4703;
   --syn-link: #005a5e;
-  --editor-selection: rgb(0 114 114 / 14%);
+  --editor-selection: rgb(34 27 22 / 12%);
 
   --lane-0: #006c6a;
   --lane-1: #594500;
@@ -351,8 +365,8 @@
   --selected-frame: var(--ground);
   /* The ground of a field: `card`, in a popover `ground`. */
   --field: var(--card);
-  /* The words of a link (the `link` utility): the accent's teal, so that a link is known as one
-     without a line under it, in the text of a dialog, a card or a chat alike; blue says info alone. */
+  /* The words of a link (the `link` utility): the accent's, the text's own tone; a link is known as
+     one by the line under it, in the text of a dialog, a card or a chat alike; blue says info alone. */
   --link: var(--accent-text);
   --on-attention: #22190a;
   --scrim: rgb(0 0 0 / 55%);
@@ -454,7 +468,7 @@
     --line-strong: #a39e97;
     --edge: #a39e97;
     --edge-focus: #d6d1ca;
-    --focus: #8be0dc;
+    --focus: #ddd8d0;
     --fg-muted: #ddd8d0;
     --fg-faint: #c7c2ba;
     --syn-comment: #c7c2ba;
@@ -469,7 +483,7 @@
     --line-strong: #645d58;
     --edge: #645d58;
     --edge-focus: #433d38;
-    --focus: #004a4b;
+    --focus: #3b342f;
     --fg-muted: #3b342f;
     --fg-faint: #463f3a;
     --syn-comment: #463f3a;

@@ -3,7 +3,8 @@
   // and side column stand on one tone with no line; a row chosen on it is a piece of the sheet. The
   // sheet holds two panes parted by one split from its top edge to its bottom: each owns its head,
   // the left one closed by its line as it is while its list is scrolled (`data-scrolled`, which
-  // `scrollEdge` sets), the right one plain at rest. Cards on the sheet, a link in the accent's teal.
+  // `scrollEdge` sets), the right one plain at rest. Cards on the sheet, a link: the text's tone,
+  // underlined.
   import { Bar, Button, CardList, IconButton, ItemRow, NavRow, PanelButton } from '$lib/components/ui';
   import {
     Inbox,
@@ -53,7 +54,7 @@
             What scrolled up under the head ends on its line, from the sheet's edge to the split; at the top
             of the list the line goes.
           </p>
-          <Button variant="link">A link in the accent's teal</Button>
+          <Button variant="link">A link, underlined</Button>
         </div>
       </section>
       <section class="flex w-[300px] shrink-0 flex-col border-l border-line" data-pane>
