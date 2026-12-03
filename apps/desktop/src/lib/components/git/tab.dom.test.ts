@@ -1237,6 +1237,29 @@ describe('where Find takes the graph', () => {
     expect(repo.selection).toEqual({ kind: 'commit', id: idOf('Stage by hunk') });
   });
 
+  it('goes to the first row Find keeps where Only matches hides the tip of a branch put in Solo', async () => {
+    const box = await graphOf(4);
+    await search('Sam', 'sam@home.example');
+    repo.find.hide = true;
+    onTestFinished(() => void (repo.find.hide = false));
+    await settle();
+    // Below the rows that stand: none of them in view.
+    box.scrollTop = 40 * 32;
+    box.dispatchEvent(new Event('scroll'));
+    await settle();
+    // The branch's tip is Kim's: hidden.
+    repo.focus = soloOf(null, 'local task/portability', false);
+    for (let i = 0; i < 10 && box.scrollTop === 40 * 32; i++) await settle();
+    expect(repo.selection).toEqual({ kind: 'commit', id: idOf('One hash function') });
+    box.dispatchEvent(new Event('scroll'));
+    await settle();
+    expect(box.scrollTop).toBeLessThan(40 * 32);
+    expect($('[data-git-row][aria-selected="true"]').hasAttribute('data-git-off')).toBe(false);
+    // Closed as the tab closes it: the next search is read anew.
+    repo.find.close();
+    repo.find.follow([]);
+  });
+
   it('stays where it is when a row Find keeps is in view, and else goes to the first one', async () => {
     const box = await graphOf(4);
     // Sam's commit at the top is in view: the view stays, that commit is selected.

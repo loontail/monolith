@@ -254,14 +254,19 @@
     }
     return null;
   }
-  /** To a branch's tip, read on until it is there; not once the branches are others again. */
+  /**
+   * To a branch's tip, read on until it is there; not once the branches are others again. A tip
+   * Only matches hides: where no row Find keeps is in view, to the first one.
+   */
   async function toTip(name: string, of: Focus) {
     const oid = (repo.refs?.tips ?? []).find((t) => keyOfTip(t) === name)?.oid;
     if (!oid) return;
     const index = await graph.ensure(oid);
     await tick();
+    if (repo.focus !== of) return;
     const row = index >= 0 ? rowOf(oid) : -1;
-    if (row >= 0 && repo.focus === of) go(row, true, ROW);
+    if (row >= 0) go(row, true, ROW);
+    else void toKept(of);
   }
   /** Where no row Find keeps is in view: to the first one (of the branches in Solo, their newest tip). */
   async function toKept(of: Focus | null) {
