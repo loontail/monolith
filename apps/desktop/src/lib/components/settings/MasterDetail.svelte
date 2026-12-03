@@ -237,7 +237,10 @@
     >
       {@render rows(false)}
     </div>
-    <PaneEdge id="settingsList" label={t('settings.listWidth')} max={most} />
+    <!-- Its edge as high as its line: what the pointer or the keys light on it runs edge to edge too. -->
+    <div class="-mt-12 flex shrink-0" data-master-edge>
+      <PaneEdge id="settingsList" label={t('settings.listWidth')} max={most} />
+    </div>
   {/if}
   <div
     bind:this={page}

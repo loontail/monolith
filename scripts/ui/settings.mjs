@@ -912,6 +912,21 @@ export const scenes = {
       const list = document.querySelector('[data-measure="master-list"]');
       return list.scrollHeight > list.clientHeight && list.scrollTop > 0;
     });
+    // Its line, and the edge that moves it, from the window's top edge to its bottom one.
+    await expectThat(page, "the list's line runs the window's height", () => {
+      const box = (s) => document.querySelector(s).getBoundingClientRect();
+      const win = box("[data-settings]");
+      const list = box('[data-measure="master-list"]');
+      const edge = box('[data-pane-edge="settingsList"]');
+      const near = (a, b) => Math.abs(a - b) < 1;
+      return (
+        (near(list.top, win.top + 1) &&
+          near(list.bottom, win.bottom - 1) &&
+          near(edge.top, list.top) &&
+          near(edge.bottom, list.bottom)) ||
+        JSON.stringify({ win, list, edge })
+      );
+    });
   }),
   "settings-project-many-narrow": mock(
     "ref,open:working,settings:projects,narrow,proj-many",
