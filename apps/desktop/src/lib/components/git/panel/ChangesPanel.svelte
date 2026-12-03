@@ -2,11 +2,14 @@
   // The Changes panel: the real state of the project's repository, whatever
   // chat is open; of a chat in a worktree that worktree, as beside New chat the worktree its draft
   // picked. The repository and the branch are chosen over it, and Pull and Push stand beside them.
+  // Another checkout (picked, or of another chat): the one that shows stays until the other's state
+  // is read.
   import { Button, CutText, EmptyState, Spinner, Tip } from '$lib/components/ui';
   import { Branch, FolderGit2, Git } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitOps } from '$lib/git';
   import type { LocalRef } from '$lib/git/api';
+  import { OnScreen } from '$lib/git/onScreen.svelte';
   import { checkOut } from '$lib/git/open';
   import type { RunningOp } from '$lib/git/ops.svelte';
   import { toolsOf } from '$lib/git/tools';
@@ -29,12 +32,17 @@
 
   let chat = $derived(context.checkout ?? context.chat);
   let view = $derived(projectId ? git.view(projectId, 'panel', chat) : null);
-  let repo = $derived(projectId ? git.shown(projectId, 'panel', chat) : null);
-  $effect(() => repo?.look('panel'));
+  /** The checkout asked for: it is read, and shows once its state is here. */
+  let asked = $derived(projectId ? git.shown(projectId, 'panel', chat) : null);
+  const onScreen = new OnScreen(() => asked, 'panel');
+  let repo = $derived(onScreen.repo);
+  $effect(() => asked?.look('panel'));
 
   let worktree = $derived(projectId ? git.worktreeOf(projectId, chat) : null);
   let several = $derived(projectId ? git.repositories(projectId).length > 1 || worktree !== null : false);
-  let name = $derived(projectId && view ? visibleText(git.nameOf(projectId, view)) : '');
+  /** The checkout on screen as it is listed: its name and kind are over it. */
+  let listed = $derived(repo?.view ?? view);
+  let name = $derived(projectId && listed ? visibleText(git.nameOf(projectId, listed)) : '');
 
   let branchButton = $state<HTMLButtonElement | null>(null);
   let branches = $state(false);
@@ -97,7 +105,7 @@
               {...props}
               variant="ghost"
               size="sm"
-              icon={view?.kind === 'worktree' ? FolderGit2 : Git}
+              icon={listed?.kind === 'worktree' ? FolderGit2 : Git}
               chevron
               steady
               class="max-w-[150px] min-w-0 shrink"

@@ -21,6 +21,7 @@ import type { ColumnWidths } from './columns.svelte';
 import type { CutPart } from './cutParts';
 import type { HostMark } from './icons/hosts';
 import type { PickControl } from './pick.svelte';
+import type { SteadyOf } from './hold.svelte';
 
 export type IconComponent = Component<{ size?: number; class?: string }>;
 /** What a colour of words says: plain, second, asks for the user, done, failed, or tells without asking. */
@@ -1582,6 +1583,16 @@ export interface LoadingStateProps extends Plain {
   text?: string | Snippet;
   /** False: it repeats a state beside it that is told already, so it is no live region. */
   live?: boolean;
+}
+
+/** What stays while the next is on its way (`Steady`). */
+export interface SteadyProps<T> extends Plain {
+  /** A `Held` or a `Latest` (hold.svelte.ts). */
+  of: SteadyOf<T>;
+  /** Of the first wait's spinner, LoadingState's; `row` also keeps what shows a line of its own. */
+  scale?: 'page' | 'panel' | 'row';
+  /** What shows, given the value that shows. */
+  children: Snippet<[T]>;
 }
 
 export interface StateViewProps extends Plain {

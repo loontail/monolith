@@ -8,7 +8,8 @@
   // that is no text, the file's tabs where there is no file, Blame and History of a submodule. Its
   // folders show themselves in the Files panel, as the file tab's do, and give way before the name as
   // far as the room asks, the first ones first (FileCrumbs). A narrower column shows the diff unified,
-  // without the choice, and keeps Edit beside a menu of the rest.
+  // without the choice, and keeps Edit beside a menu of the rest. Another file asked for: the file
+  // that shows, its header with it, stays until the other's diff is read, and then gives way whole.
   import { untrack } from 'svelte';
   import {
     Bar,
@@ -17,6 +18,7 @@
     CutText,
     ErrorState,
     IconButton,
+    Latest,
     LoadingState,
     Menu,
     Segmented,
@@ -24,7 +26,7 @@
   import { Ellipsis, X } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { setSplit } from '$lib/git';
-  import type { DiffWhat } from '$lib/git/api';
+  import type { DiffSource, DiffWhat } from '$lib/git/api';
   import { AHEAD_MS, blameState, blames, whenIdle } from '$lib/git/blames.svelte';
   import { split } from '$lib/git/changes';
   import { fileTarget, notInWorkTree, openCommit } from '$lib/git/open';
@@ -48,10 +50,15 @@
     centre: Centre;
     visible?: boolean;
     onclose: () => void;
+    /** What it shows of the file was read: its diff, history or merge tool, or why there is none. */
+    onshown?: () => void;
   }
 
-  let { projectId, repo, centre, visible = true, onclose }: Props = $props();
+  let { projectId, repo, centre, visible = true, onclose, onshown }: Props = $props();
   const t = i18n.t;
+
+  /** The source whose diff shows, until the asked one's is read (DiffView's). */
+  let shows = $state.raw<DiffSource | null>(null);
 
   /**
    * Px of the column under which two sides beside each other do not fit (the diff is unified), and
@@ -59,8 +66,15 @@
    */
   const NARROW = 480;
 
-  let source = $derived(centre.source);
   let mode = $derived(centre.mode);
+  /** The file the header and the pills are of: the one whose diff shows, else the one asked for. */
+  let source = $derived(
+    mode !== 'history' && shows !== null && centre.source.kind !== 'conflict' ? shows : centre.source,
+  );
+  $effect(() => {
+    // Without a diff on screen nothing of one shows.
+    if (mode === 'history' || centre.source.kind === 'conflict') shows = null;
+  });
   let place = $derived(split(source.path));
   let target = $derived(fileTarget(projectId, repo.view, source.path));
   /** History of a commit's file starts at that commit; of a run's, at its newest. */
@@ -137,20 +151,17 @@
     };
   });
 
-  /** The root of the file's tab: its folders are named as that tab's header names them. */
-  let root = $state.raw<RootInfo | null>(null);
+  /**
+   * The root of the file's tab: its folders are named as that tab's header names them. Asked once
+   * for the folder it is: another file of it keeps the names it has.
+   */
+  const rooted = new Latest<RootInfo | null>();
+  let base = $derived(target?.base ?? null);
   $effect(() => {
-    const at = target;
-    root = null;
-    if (!at) return;
-    let live = true;
-    void rootOf(at).then((found) => {
-      if (live) root = found;
-    });
-    return () => {
-      live = false;
-    };
+    const at = untrack(() => target);
+    if (base !== null && at && untrack(() => rooted.asked) !== base) void rooted.load(base, () => rootOf(at));
   });
+  let root = $derived(rooted.key === base ? (rooted.value ?? null) : null);
   /** The folders, each a step of the Files panel's tree; the repository's where the file has no tab. */
   let folder = $derived(target ? folderOf(target, root) : place.folder);
   let crumbs = $derived(target ? crumbsOf(target, root) : []);
@@ -189,9 +200,18 @@
   // Each view is a chunk of its own, loaded when a file first shows in it (the start loads none). Like
   // the views themselves, a moment without a picture shows nothing. One that could not be loaded says
   // so, and Try again asks for it again.
-  const conflictView = () => import('./merge/MergeTool.svelte');
-  const diffView = () => import('./DiffView.svelte');
+  const conflictView = () => import('./merge/MergeTool.svelte').catch(broke);
+  const diffView = () => import('./DiffView.svelte').catch(broke);
   let attempt = $state(0);
+  /** A view could not be loaded: that is what shows. */
+  let viewBroke = $state(false);
+  function broke(e: unknown): never {
+    viewBroke = true;
+    throw e;
+  }
+  $effect(() => {
+    if (viewBroke || (diffShows && centre.source.kind !== 'conflict' && shows !== null)) onshown?.();
+  });
 </script>
 
 {#snippet viewFailed()}
@@ -215,7 +235,15 @@
       {#await conflictView()}
         <LoadingState scale="page" />
       {:then { default: MergeTool }}
-        <MergeTool repoId={repo.id} path={source.path} header {visible} {onclose} onresolved={resolved} />
+        <MergeTool
+          repoId={repo.id}
+          path={source.path}
+          header
+          {visible}
+          {onclose}
+          onresolved={resolved}
+          {onshown}
+        />
       {:catch}
         {@render viewFailed()}
       {/await}
@@ -330,13 +358,14 @@
         path={source.path}
         {rev}
         onpick={(row) => openCommit(projectId, repo.id, row.id)}
+        {onshown}
       />
     {:else}
       {#key attempt}
         {#await diffView() then { default: DiffView }}
           <DiffView
             repoId={repo.id}
-            {source}
+            source={centre.source}
             {layout}
             tools="strip"
             {visible}
@@ -344,6 +373,7 @@
             onopen={edit}
             onsource={(next) => repo.open(next)}
             bind:what
+            bind:shows
           />
         {:catch}
           {@render viewFailed()}

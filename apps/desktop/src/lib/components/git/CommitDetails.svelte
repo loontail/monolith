@@ -6,7 +6,7 @@
   // says more. Its parents are Into and From, each with its branch where that is known, faint and
   // marked where no branch has that name now; Brought in counts the commits it took in, and its files
   // say what they are against. The names at the commit are not here: the graph's row has them. What
-  // can be done with it is in its menu; until it is read the column has its spinner. The author's
+  // can be done with it is in its menu; until it is read the column keeps what it showed. The author's
   // row has, under the pointer or the keys, Filter by them (Find).
   import {
     CardList,

@@ -6,6 +6,8 @@
 // once it is told of it, which may be after the answer. One that ended without them (the core cut
 // it off) is not heard after its answer: the next page reads its late rows again, once. A page goes
 // on from the tips its rows were read from and in their order, whatever was asked or found since.
+// While a read from the top streams, the list keeps the height the rows before it had (`kept`):
+// its scroll bar never shrinks to grow back.
 
 import {
   gitApi,
@@ -156,6 +158,8 @@ export class GraphStore {
   lanes = $state(1);
   /** Changes with the rows. */
   version = $state(0);
+  /** Rows the list keeps its height for while a read from the top streams in place of them. */
+  kept = $state(0);
 
   /** The last row that is on screen: a new read replaces the rows when it has that one. */
   lastShown = 0;
@@ -261,6 +265,7 @@ export class GraphStore {
     if (first) this.state = 'loading';
     this.busy = true;
     const next = new Rows(head, tips, this.#stashes, this.#changes);
+    const before = this.#rows.commits.length;
     // As many as were there: a page that was scrolled to stays.
     const limit = Math.max(this.#deps.page, Math.min(this.#rows.read, this.lastShown + AHEAD));
     const channel = this.#deps.channel();
@@ -271,7 +276,10 @@ export class GraphStore {
       if (!open || read !== this.#read) return;
       next.take(chunk);
       if (next === this.#rows) this.#changed();
-      else if (first || next.commits.length > this.lastShown) this.#show(next, head);
+      else if (first || next.commits.length > this.lastShown) {
+        this.kept = first ? 0 : before;
+        this.#show(next, head);
+      }
     };
     try {
       const r = await this.#deps.api.gitGraph(this.#repo, [...tips], 0, limit, null, channel);
@@ -281,6 +289,7 @@ export class GraphStore {
       if (r.status === 'ok') {
         next.more = r.data.more;
         // Also when there is less than was there.
+        this.kept = 0;
         this.#show(next, head);
         this.state = 'ready';
       } else this.#fail(r.error);
@@ -288,7 +297,10 @@ export class GraphStore {
       if (read === this.#read) this.#fail(errorOf(e));
     } finally {
       open = false;
-      if (read === this.#read) this.busy = false;
+      if (read === this.#read) {
+        this.busy = false;
+        this.kept = 0;
+      }
     }
   }
 
@@ -360,6 +372,7 @@ export class GraphStore {
     this.#read++;
     this.#asked = '';
     this.busy = false;
+    this.kept = 0;
   }
 
   #show(rows: Rows, head: string | null): void {

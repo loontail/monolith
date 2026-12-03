@@ -1,32 +1,33 @@
 <script lang="ts">
   // The Git tab's right column: the uncommitted changes, a commit, several
-  // or a stash, as the graph and the refs select it. A commit or a stash that is not read yet is one
-  // spinner in the middle of the column, in place of all of it.
-  import { LoadingState } from '$lib/components/ui';
-  import type { RepoState } from '$lib/git/repo.svelte';
+  // or a stash, as the graph and the refs select it. What it showed stays while a commit, a stash or
+  // the files of several picked are read, and they take its place at once, from the top (Steady).
+  import { Held, Steady } from '$lib/components/ui';
+  import type { RepoState, Selection } from '$lib/git/repo.svelte';
   import CommitDetails from './CommitDetails.svelte';
-  import CommitsSummary from './CommitsSummary.svelte';
+  import CommitsSummary, { readSeveral, severalRead } from './CommitsSummary.svelte';
   import StashDetails from './StashDetails.svelte';
   import WorkingPane from './WorkingPane.svelte';
 
   let { projectId, repo }: { projectId: string; repo: RepoState } = $props();
 
-  let selection = $derived(repo.selection);
-  /** The commit or the stash that is selected, as it was read so far. */
-  let one = $derived.by(() => {
-    if (selection.kind === 'commit') return { id: selection.id, stash: false };
-    if (selection.kind === 'stash') return { id: selection.oid, stash: true };
-    return null;
+  /** What the column shows: the selection, once what it shows of it was read. */
+  const shown = new Held<{ repo: RepoState; selection: Selection }>(() => {
+    const selection = repo.selection;
+    if (selection.kind === 'commits') return severalRead(repo, selection.ids) ? { repo, selection } : null;
+    const id = selection.kind === 'commit' ? selection.id : selection.kind === 'stash' ? selection.oid : null;
+    if (id === null) return { repo, selection };
+    // A stash that is gone says so at once.
+    if (selection.kind === 'stash' && !repo.refs?.stashes.some((s) => s.oid === id))
+      return { repo, selection };
+    const read = repo.commitOf(id);
+    return read?.view || read?.error ? { repo, selection } : null;
   });
   $effect(() => {
-    if (one) repo.readCommit(one.id);
-  });
-  let unread = $derived.by(() => {
-    if (!one) return false;
-    const read = repo.commitOf(one.id);
-    // A stash that is gone says so at once.
-    if (one.stash && !repo.refs?.stashes.some((s) => s.oid === one.id)) return false;
-    return !read?.view && !read?.error;
+    const { selection } = repo;
+    if (selection.kind === 'commit') repo.readCommit(selection.id);
+    else if (selection.kind === 'stash') repo.readCommit(selection.oid);
+    else if (selection.kind === 'commits') readSeveral(repo, selection.ids);
   });
 </script>
 
@@ -35,15 +36,17 @@
   data-measure="git-commits"
   data-git-column
 >
-  {#if unread}
-    <LoadingState data-git-column-reading={one?.id} />
-  {:else if selection.kind === 'commit'}
-    {#key selection.id}<CommitDetails {projectId} {repo} id={selection.id} />{/key}
-  {:else if selection.kind === 'commits'}
-    <CommitsSummary {projectId} {repo} ids={selection.ids} />
-  {:else if selection.kind === 'stash'}
-    {#key selection.oid}<StashDetails {projectId} {repo} oid={selection.oid} />{/key}
-  {:else}
-    <WorkingPane {projectId} {repo} where="tab" />
-  {/if}
+  <Steady of={shown}>
+    {#snippet children({ repo: at, selection })}
+      {#if selection.kind === 'commit'}
+        {#key selection.id}<CommitDetails {projectId} repo={at} id={selection.id} />{/key}
+      {:else if selection.kind === 'commits'}
+        <CommitsSummary {projectId} repo={at} ids={selection.ids} />
+      {:else if selection.kind === 'stash'}
+        {#key selection.oid}<StashDetails {projectId} repo={at} oid={selection.oid} />{/key}
+      {:else}
+        <WorkingPane {projectId} repo={at} where="tab" />
+      {/if}
+    {/snippet}
+  </Steady>
 </div>

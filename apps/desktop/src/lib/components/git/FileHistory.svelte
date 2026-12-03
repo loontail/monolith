@@ -2,7 +2,10 @@
   // The commits that changed a file, newest first and through its renames, as git lists them for it:
   // its lanes (a commit's line goes to the file's commit before it), its subject and when; 200 at a
   // time. A click, or Enter on the row the arrows went to, picks that commit (its caller opens it in
-  // the Git tab, where the names of branches and tags are).
+  // the Git tab, where the names of branches and tags are). Another file's (or the same file's from
+  // another commit) keeps the commits that show until its first page is read, which then shows from
+  // its top.
+  import { untrack } from 'svelte';
   import {
     Button,
     ColumnHeads,
@@ -28,9 +31,11 @@
     rev?: string | null;
     /** A commit of the history was picked. */
     onpick: (row: HistoryRow) => void;
+    /** Its first answer is here: commits, or why there are none. */
+    onshown?: () => void;
   }
 
-  let { repoId, path, rev = null, onpick }: Props = $props();
+  let { repoId, path, rev = null, onpick, onshown }: Props = $props();
   const t = i18n.t;
   const uid = $props.id();
   /** The graph's columns, without the names at the commits. */
@@ -44,6 +49,10 @@
   let reading = $state(false);
   let error = $state.raw<GitError | null>(null);
   let turn = 0;
+  /** Whose commits show: `key` of the file and commit they were read for. */
+  let shownKey = $state('');
+  let shownPath = $state('');
+  let key = $derived(JSON.stringify([repoId, path, rev]));
   let pane = $state<HTMLElement>();
   /** The row the arrows went to. */
   let active = $state(-1);
@@ -51,11 +60,25 @@
   let graphX = $state(0);
 
   async function read(skip: number): Promise<void> {
+    const asked = { key, path };
+    // More of another file's than the one that shows is not asked for.
+    if (skip > 0 && asked.key !== shownKey) return;
     const mine = ++turn;
     reading = true;
     try {
       const r = await gitApi.gitFileHistory(repoId, path, rev, skip);
       if (mine !== turn) return;
+      // The next file's first answer takes the place of what showed, from its top.
+      if (asked.key !== shownKey) {
+        rows = [];
+        cells = [];
+        more = false;
+        active = -1;
+        graphX = 0;
+        if (pane) pane.scrollTop = 0;
+        shownKey = asked.key;
+        shownPath = asked.path;
+      }
       if (r.status === 'ok') {
         if (skip === 0) layout = createLayout(null);
         const laid = layout.push(r.data.rows);
@@ -73,14 +96,14 @@
   }
 
   $effect(() => {
-    void [repoId, path, rev];
-    rows = [];
-    cells = [];
-    more = false;
+    if (shownKey !== '' || error) onshown?.();
+  });
+
+  $effect(() => {
+    void key;
+    // What shows stays until the next is read.
     error = null;
-    active = -1;
-    graphX = 0;
-    void read(0);
+    untrack(() => void read(0));
     return () => void turn++;
   });
   $effect(() => minute.follow());
@@ -143,7 +166,7 @@
   class="flex min-h-0 flex-1 flex-col"
   bind:clientWidth={outer}
   style="{columns.style}; --graph-x: {-graphX}px"
-  data-git-history={path}
+  data-git-history={shownPath || path}
 >
   {#if rows.length > 0}
     <ColumnHeads
@@ -175,7 +198,7 @@
         role="listbox"
         tabindex="0"
         class="focus-inset"
-        aria-label={t('git.history.label', { file: visibleText(path) })}
+        aria-label={t('git.history.label', { file: visibleText(shownPath || path) })}
         aria-activedescendant={active >= 0 ? idOf(active) : undefined}
         {onkeydown}
       >

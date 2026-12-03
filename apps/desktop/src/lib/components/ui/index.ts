@@ -120,6 +120,8 @@ export { default as Notice } from './Notice.svelte';
 export { default as NoticeCard } from './NoticeCard.svelte';
 export { default as QuestionStrip } from './QuestionStrip.svelte';
 export { default as StatusCard } from './StatusCard.svelte';
+export { default as Steady } from './Steady.svelte';
+export { Held, Latest, type SteadyOf } from './hold.svelte';
 export { default as Strip } from './Strip.svelte';
 
 export { default as CodeBlock } from './CodeBlock.svelte';

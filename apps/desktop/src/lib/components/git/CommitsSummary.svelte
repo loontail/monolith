@@ -1,17 +1,44 @@
+<script lang="ts" module>
+  import { runOf } from '$lib/git/picks';
+  import type { RepoState } from '$lib/git/repo.svelte';
+
+  /** Their files together are read for this many at most. */
+  export const MOST = 30;
+
+  /** Reads what the files of several commits need, unless it is known. Call it in an effect. */
+  export function readSeveral(repo: RepoState, ids: readonly string[]): void {
+    const run = runOf(repo.graph.commits, ids);
+    if (run) repo.readRange(run.oldest, run.newest);
+    else if (ids.length <= MOST) for (const id of ids) repo.readCommit(id);
+  }
+
+  /** What shows of several commits' files was read, or says why it is not there. */
+  export function severalRead(repo: RepoState, ids: readonly string[]): boolean {
+    const run = runOf(repo.graph.commits, ids);
+    if (run) {
+      const range = repo.rangeOf(run.oldest, run.newest);
+      return range !== null && (range.view !== null || range.error !== null);
+    }
+    if (ids.length > MOST) return true;
+    const reads = ids.map((id) => repo.commitOf(id));
+    return reads.some((r) => r?.error) || reads.every((r) => r?.view);
+  }
+</script>
+
 <script lang="ts">
   // Several commits selected: how many, the branch they are on, who wrote them and when; each of them
   // as the graph has it, newest first, a row showing that commit alone; their files together, as a
   // list or a tree; and what their menu offers. One run of a line (`runOf`) is one change: its files
   // and each file's diff are the newest against the parent of the oldest. Others are each file's diff
-  // in the newest of them that changed it, and the pane says so.
+  // in the newest of them that changed it, and the pane says so. The column shows it once its files
+  // are read (`severalRead`): until then what it showed stays.
   import { CardList, CutText, EmptyState, LoadingState, PanelBody, Pressable, Tip } from '$lib/components/ui';
   import { fullTime, longAge, shortAge } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
   import type { Author, ChangeEntry, CommitView, DiffSource } from '$lib/git/api';
   import { entryKey } from '$lib/git/changes';
   import { minute } from '$lib/git/minute.svelte';
-  import { branchOf, filesOf, runOf, severalOf } from '$lib/git/picks';
-  import type { RepoState } from '$lib/git/repo.svelte';
+  import { branchOf, filesOf, severalOf } from '$lib/git/picks';
   import { i18n } from '$lib/i18n/index.svelte';
   import AuthorMark from '../git-profiles/AuthorMark.svelte';
   import CommitFiles from './CommitFiles.svelte';
@@ -19,8 +46,6 @@
   /** `ids` in the graph's order, newest first. */
   let { projectId, repo, ids }: { projectId: string; repo: RepoState; ids: readonly string[] } = $props();
   const t = i18n.t;
-  /** Their files together are read for this many at most. */
-  const MOST = 30;
   /** Authors drawn as marks; the names say all of them. */
   const FACES = 3;
 
@@ -59,10 +84,7 @@
   /** One run of a line: its files are git's diff of it as a whole. */
   let run = $derived(runOf(repo.graph.commits, ids));
   let range = $derived(run ? repo.rangeOf(run.oldest, run.newest) : null);
-  $effect(() => {
-    if (run) repo.readRange(run.oldest, run.newest);
-    else if (ids.length <= MOST) for (const id of ids) repo.readCommit(id);
-  });
+  $effect(() => readSeveral(repo, ids));
   let views = $derived(
     run !== null || ids.length > MOST ? null : ids.map((id) => repo.commitOf(id)?.view ?? null),
   );

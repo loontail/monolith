@@ -4,6 +4,8 @@
 // view acts on carry the `rev` they were read with: a diff that changed meanwhile is refused, read
 // again, and the picked lines stay picked where they still are. The diffs read lately are kept
 // (`KEPT_DIFFS`): a view that shows one of them again shows it at once and reads it again quietly.
+// Another file or side asked for leaves the diff that shows on screen until its own is read, and
+// then takes its place whole (`sourceShown` says whose it is); what the lines are acted on is that one.
 
 import { untrack } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
@@ -70,8 +72,15 @@ export class DiffDoc {
   current = $state<number | null>(null);
   /** The line action that runs. */
   busy = $state<LineOp | null>(null);
+  /** The source whose diff (or failure) shows; null until one was read. */
+  sourceShown = $state.raw<DiffSource | null>(null);
 
   readonly lines: Line[] = $derived(this.diff ? linesOf(this.diff) : []);
+  /** Another source is read while the diff of the one before shows. */
+  readonly switching: boolean = $derived.by(() => {
+    const shown = this.sourceShown;
+    return this.diff !== null && shown !== null && !sameSource(shown, this.source);
+  });
   readonly blocks: Block[] = $derived(blocksOf(this.lines));
   /**
    * The diff that shows: the source as the checkout's state has it now (`liveSource`). The same diff is
@@ -89,6 +98,8 @@ export class DiffDoc {
   readonly #deps: DiffDocDeps;
   /** The source that showed last; never rendered. */
   #live: DiffSource | null = null;
+  /** The source asked for last. */
+  #asked: DiffSource | null = null;
   /** This source is too large to be read whole. */
   #three = false;
   #turn = 0;
@@ -96,7 +107,6 @@ export class DiffDoc {
   #again = false;
   /** Something changed while the view was hidden. */
   #missed = false;
-  #shown: DiffSource | null = null;
   /** The checkout's reads the diff followed. */
   #version = -1;
 
@@ -127,20 +137,16 @@ export class DiffDoc {
     $effect(() => () => void this.#turn++);
   }
 
-  /** Another file or side: nothing of the last one is kept. */
+  /**
+   * Another file or side: what shows stays until its diff is read (or was read lately), and nothing
+   * of it is kept then.
+   */
   #switch(source: DiffSource): void {
-    if (this.#shown !== null && sameSource(this.#shown, source)) return;
-    this.#shown = source;
+    if (this.#asked !== null && sameSource(this.#asked, source)) return;
+    this.#asked = source;
     this.#turn++;
     this.#three = false;
-    this.diff = null;
-    this.error = null;
     this.waiting = false;
-    this.whole = false;
-    this.open.clear();
-    this.picked.clear();
-    this.anchor = null;
-    this.current = null;
     this.#version = this.#deps.repo()?.version ?? -1;
     this.#fromKept();
     if (this.#deps.visible()) void this.read();
@@ -150,15 +156,16 @@ export class DiffDoc {
   /** What was read of the source lately shows until it is read again. */
   #fromKept(): void {
     const repo = this.#deps.repo();
-    const known = repo ? kept.get(keptKey(repo.id, this.source)) : undefined;
-    if (!known || this.diff !== null) return;
+    const source = this.source;
+    const known = repo ? kept.get(keptKey(repo.id, source)) : undefined;
+    if (!known || this.#showing(source)) return;
     this.#three = known.three;
-    this.#take(known.diff, known.whole);
+    this.#take(known.diff, known.whole, source);
   }
 
   /** Reads the diff again: one read runs, one more waits. */
   read(): Promise<void> {
-    if (this.diff === null) this.#fromKept();
+    this.#fromKept();
     if (this.#reading) {
       this.#again = true;
       return this.#reading;
@@ -199,10 +206,16 @@ export class DiffDoc {
       }
       if (turn !== this.#turn) return;
       if (r.status === 'error') {
-        if (r.error.code !== 'cancelled') this.error = r.error;
+        if (r.error.code === 'cancelled') return;
+        // Of another file the failure stands in its place; a diff read again stays through it.
+        if (!this.#showing(source)) {
+          this.diff = null;
+          this.sourceShown = source;
+        }
+        this.error = r.error;
         return;
       }
-      this.#take(r.data, whole);
+      this.#take(r.data, whole, source);
       const key = keptKey(repo.id, source);
       kept.delete(key);
       if (textBytes(r.data) <= KEPT_BYTES) kept.set(key, { diff: r.data, whole, three: this.#three });
@@ -223,9 +236,29 @@ export class DiffDoc {
     }
   }
 
-  /** A new reading: the same lines changed keep everything as it is. */
-  #take(diff: FileDiff, whole: boolean): void {
+  /** The diff that shows is of this source. */
+  #showing(source: DiffSource): boolean {
+    const shown = this.sourceShown;
+    return (
+      this.diff !== null && shown !== null && sameSource(shown, source) && fromOf(shown) === fromOf(source)
+    );
+  }
+
+  /**
+   * A new reading. Of another source it takes the place of what showed, nothing of that kept; of
+   * the same source the same lines changed keep everything as it is.
+   */
+  #take(diff: FileDiff, whole: boolean, source: DiffSource): void {
     this.error = null;
+    if (!this.#showing(source)) {
+      this.diff = null;
+      this.whole = false;
+      this.open.clear();
+      this.picked.clear();
+      this.anchor = null;
+      this.current = null;
+    }
+    this.sourceShown = source;
     const before = this.diff;
     if (before && before.rev === diff.rev && before.what === diff.what && this.whole === whole) return;
     const was = { lines: this.lines, blocks: this.blocks };
@@ -259,7 +292,8 @@ export class DiffDoc {
 
   /** What the view may do with lines of its source. */
   actions(): LineActions {
-    const { diff, source } = this;
+    const { diff } = this;
+    const source = this.sourceShown ?? this.source;
     const repo = this.#deps.repo();
     if (!diff || diff.what !== 'text') return 'none';
     switch (source.kind) {
@@ -286,7 +320,7 @@ export class DiffDoc {
     if (!repo || !diff || this.busy !== null) return null;
     const picks = this.picks(lines);
     if (nothingPicked(picks)) return null;
-    const { source } = this;
+    const source = this.sourceShown ?? this.source;
     this.busy = op;
     let result: OpResult | null;
     try {

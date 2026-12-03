@@ -1,0 +1,123 @@
+// What a view shows while the next thing it is to show is on its way: the last one that was ready
+// stays as it was until the next one is, which then takes its place at once. A view never goes
+// blank between two things; only where nothing was shown yet is there a wait to show (`Steady`,
+// whose spinner is LoadingState's). An answer to an older ask never replaces a newer one.
+//
+// - `Held`: of what a store has, or not yet (a commit read by id, a repository's first reads): its
+//   value while it is ready, else the one it had last.
+// - `Latest`: of what a view asks for itself, by a key: the newest ask wins, whenever each answers.
+
+/** What `Steady` reads of a `Held` or a `Latest`. */
+export interface SteadyOf<T> {
+  /** What shows: undefined while nothing was ready yet. */
+  readonly value: T | undefined;
+  /** The one asked for is not ready: `value` is an older one, or none. */
+  readonly pending: boolean;
+}
+
+/**
+ * What `read` gives while it is ready, else what it gave last when it was read (as a view draws it).
+ * `read` says "not yet" with null or undefined; where null is a value of its own, it gives it
+ * wrapped (`{ repo: null }`). Make it where a component's `$derived` would stand.
+ */
+export class Held<T> implements SteadyOf<T> {
+  readonly #read: () => T | null | undefined;
+  /** The last ready value: bookkeeping of the derivation, never rendered by itself. */
+  #last: T | undefined = undefined;
+  readonly #now: T | undefined = $derived.by(() => this.#read() ?? undefined);
+
+  readonly value: T | undefined = $derived.by(() => {
+    const now = this.#now;
+    if (now !== undefined) this.#last = now;
+    return this.#last;
+  });
+
+  readonly pending: boolean = $derived.by(() => {
+    // What is read of it keeps the last ready value, whichever of the two is read.
+    void this.value;
+    return this.#now === undefined;
+  });
+
+  constructor(read: () => T | null | undefined) {
+    this.#read = read;
+  }
+}
+
+/** An IPC command's answer. */
+export type Result<T, E> =
+  { readonly status: 'ok'; readonly data: T } | { readonly status: 'error'; readonly error: E };
+
+/**
+ * What a view reads itself, by a key: `load` asks (a throw is its failure), `read` asks a command
+ * that answers a `Result`. The newest ask wins over every older one, whichever answers last. What
+ * showed stays while the next is on its way; a refresh of the same key keeps it through a failure
+ * too, a failure of another key stands in its place (`error`, `value` gone).
+ */
+export class Latest<T, E = unknown> implements SteadyOf<T> {
+  /** What shows: the answer of the newest ask that answered. */
+  value = $state.raw<T | undefined>(undefined);
+  /** The key of what shows, or of the failure. */
+  key = $state.raw<string | undefined>(undefined);
+  /** The key of the newest ask. */
+  asked = $state.raw<string | undefined>(undefined);
+  /** An ask is on its way. */
+  pending = $state(false);
+  /** The newest ask failed; null when it did not. */
+  error = $state.raw<E | null>(null);
+
+  /** Counts the asks: an answer of another than the newest is not heard. */
+  #turn = 0;
+
+  /** Asks for `key`'s value; it shows once it comes, unless a newer ask was made meanwhile. */
+  load(key: string, read: () => Promise<T>): Promise<void> {
+    return this.#ask(key, async () => ({ status: 'ok', data: await read() }));
+  }
+
+  /** Asks a command for `key`'s value: its `{ status: 'error' }` is the failure. */
+  read(key: string, read: () => Promise<Result<T, E>>): Promise<void> {
+    return this.#ask(key, read);
+  }
+
+  async #ask(key: string, read: () => Promise<Result<T, E>>): Promise<void> {
+    const turn = ++this.#turn;
+    this.asked = key;
+    this.pending = true;
+    let answer: Result<T, E>;
+    try {
+      answer = await read();
+    } catch (e) {
+      answer = { status: 'error', error: e as E };
+    }
+    if (turn !== this.#turn) return;
+    this.pending = false;
+    if (answer.status === 'ok') {
+      this.value = answer.data;
+      this.error = null;
+    } else {
+      // A thing of its own failed: its failure stands where the last thing stood.
+      if (key !== this.key) this.value = undefined;
+      this.error = answer.error;
+    }
+    this.key = key;
+  }
+
+  /** A value at hand (kept from before): it shows at once, and an ask on its way is not heard. */
+  set(key: string, value: T): void {
+    this.#turn++;
+    this.asked = key;
+    this.key = key;
+    this.value = value;
+    this.error = null;
+    this.pending = false;
+  }
+
+  /** Nothing shows, and no ask on its way is heard: the view starts over, or went. */
+  clear(): void {
+    this.#turn++;
+    this.asked = undefined;
+    this.key = undefined;
+    this.value = undefined;
+    this.error = null;
+    this.pending = false;
+  }
+}

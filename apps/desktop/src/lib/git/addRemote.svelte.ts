@@ -4,9 +4,9 @@
 // the dialog opens and kept by the core for two minutes; a host whose list was cut is searched for
 // what the user types once typing rests (`typed`), or again on a click. These are queries of the
 // hosts' interfaces: nothing here adds, makes, pushes or runs Git; the dialog's buttons run the
-// operations.
+// operations. A list read again (Refresh) stays as it was until its new answer.
 
-import { SvelteMap } from 'svelte/reactivity';
+import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { gitApi, type ForkParent, type GitApi, type RemoteHosts, type RemoteHostView } from './api';
 import { fullName, keyOf, matches, type HostList, type Listed, type Source } from './addRemote';
 import { errorOf } from './errors';
@@ -88,9 +88,13 @@ export class AddRemote {
     }
   }
 
+  /** The hosts whose list is read again: the one they had shows meanwhile. */
+  readonly #again = new SvelteSet<string>();
+
   /** Reads a host's list: on opening, or the user's Refresh (`refresh`). */
   async load(hostId: string, refresh = false): Promise<void> {
-    this.lists.set(hostId, { state: 'loading' });
+    if (this.lists.get(hostId)?.state === 'ok') this.#again.add(hostId);
+    else this.lists.set(hostId, { state: 'loading' });
     let list: HostList;
     try {
       const of = this.#whose;
@@ -101,6 +105,7 @@ export class AddRemote {
     } catch (e) {
       list = failed(errorOf(e));
     }
+    this.#again.delete(hostId);
     if (this.#ended) return;
     this.lists.set(hostId, list);
     // A cut list that came after the typing is searched for it too.
@@ -240,7 +245,9 @@ export class AddRemote {
 
   /** The hosts of `source` that are still reading. */
   reading(source: Source): RemoteHostView[] {
-    return this.#readyOf(source).filter((h) => this.lists.get(h.hostId)?.state === 'loading');
+    return this.#readyOf(source).filter(
+      (h) => this.lists.get(h.hostId)?.state === 'loading' || this.#again.has(h.hostId),
+    );
   }
 
   /** The hosts of `source` whose list was cut: a search there finds the rest. */

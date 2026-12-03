@@ -10,6 +10,8 @@
   // $lib/git/diff/syntax), the colours filling in as each side is read; any other text is plain, its
   // unchanged lines quiet. Only where lines can be staged are picked ones drawn:
   // their number cells filled, the buttons counting them; a diff that is only read marks nothing.
+  // Another file or side asked for: the diff that shows stays, as it was, until the other is read,
+  // which then shows from its top (`shows` says which shows).
   import { untrack } from 'svelte';
   import {
     Button,
@@ -20,6 +22,7 @@
     LoadingState,
     Notice,
     ResizeHandle,
+    Steady,
   } from '$lib/components/ui';
   import type { DiffRun, DiffLine as RowLine } from '$lib/components/ui';
   import { Ban, Copy, Maximize2, Minus, Plus, Trash2 } from '$lib/components/ui/icons';
@@ -57,6 +60,8 @@
     onsource?: (source: DiffSource) => void;
     /** What the diff that was read is (text, a picture, a submodule …); null while there is none. */
     what?: DiffWhat | null;
+    /** The source whose diff shows; null until one was read. */
+    shows?: DiffSource | null;
   }
 
   let {
@@ -69,6 +74,7 @@
     onopen,
     onsource,
     what = $bindable(null),
+    shows = $bindable(null),
   }: Props = $props();
   const t = i18n.t;
   const id = $props.id();
@@ -89,8 +95,14 @@
     visible: () => visible,
   });
   doc.follow();
-  /** What shows: the asked source as the checkout is now (a new file that was staged meanwhile …). */
-  let source = $derived(doc.source);
+  /**
+   * What shows: the asked source as the checkout is now (a new file that was staged meanwhile …),
+   * once its diff was read; the one before until then.
+   */
+  let source = $derived(doc.sourceShown ?? doc.source);
+  $effect(() => {
+    shows = doc.sourceShown;
+  });
 
   // The checkout is kept fresh while its diff shows.
   $effect(() => {
@@ -526,13 +538,15 @@
 
   let active = $derived(cursor >= from && cursor < to ? `${id}-r${cursor}` : undefined);
 
-  // A new file or side starts at the top.
+  // A new file or side starts at the top, in the frame it shows in.
   let before: DiffSource | null = null;
-  $effect(() => {
+  $effect.pre(() => {
     const next = source;
     untrack(() => {
-      if (before !== null && (before.kind !== next.kind || before.path !== next.path) && scroller)
-        scroller.scrollTop = 0;
+      if (before !== null && (before.kind !== next.kind || before.path !== next.path)) {
+        if (scroller) scroller.scrollTop = 0;
+        top = 0;
+      }
       before = next;
       cursor = -1;
     });
@@ -625,237 +639,241 @@
   data-git-diff={source.path}
   data-measure="git-diff"
 >
-  {#if tools === 'strip' && actions !== 'none' && (actions !== 'showUnstaged' || onsource)}
-    <LineStrip>{@render lineButtons(true)}</LineStrip>
-  {/if}
-  {#if failed}
-    <div class="shrink-0 px-[18px] pt-2.5">
-      <Notice icon={Ban} tone="error" role="alert" onclose={() => repo?.dismiss()} data-git-lines-failed>
-        {visibleText(failureText(failed.failure, failed.op, repo))}
-      </Notice>
-    </div>
-  {/if}
-  {#if diff === null && doc.error}
-    <div class="px-[18px] py-2.5">
-      <ErrorState
-        scale="row"
-        text={t('git.diff.failed', { reason: doc.error.message })}
-        actions={[{ label: t('git.tryAgain'), onclick: () => void doc.read() }]}
-      />
-    </div>
-  {:else if diff === null}
-    {#if doc.waiting}<LoadingState scale="page" />{/if}
-  {:else if diff.what === 'binary' && diff.image}
-    <ImageDiff {repoId} {source} {diff} {target} />
-  {:else if diff.what === 'submodule'}
-    <SubmoduleDiff {repoId} {diff} />
-  {:else if diff.what !== 'text' || rows.length === 0}
-    <div class="px-[18px] py-2.5">
-      {#if diff.what === 'binary'}
-        <EmptyState scale="row" text={t('git.diff.binary')} />
-      {:else if diff.what === 'protected'}
-        <EmptyState scale="row" text={t('git.diff.protected')} />
-      {:else if diff.what === 'notDownloaded'}
-        <EmptyState
-          scale="row"
-          text={t('git.diff.notDownloaded')}
-          actions={[
-            { label: t('git.diff.download'), onclick: () => void repo?.act({ op: 'download', source }) },
-          ]}
-        />
-      {:else if diff.from !== null && diff.from !== diff.path}
-        <EmptyState scale="row" text={t('git.diff.renamed', { path: visibleText(diff.from) })} />
-      {:else if diff.oldMode !== null && diff.newMode !== null && diff.oldMode !== diff.newMode}
-        <EmptyState scale="row" text={t('git.diff.mode', { from: diff.oldMode, to: diff.newMode })} />
-      {:else}
-        <EmptyState scale="row" text={t('git.diff.empty')} />
+  <Steady of={{ value: source, pending: doc.switching }}>
+    {#snippet children(drawn)}
+      {#if tools === 'strip' && actions !== 'none' && (actions !== 'showUnstaged' || onsource)}
+        <LineStrip>{@render lineButtons(true)}</LineStrip>
       {/if}
-    </div>
-  {:else}
-    <ContextMenu.Root>
-      <ContextMenu.Trigger>
-        {#snippet child({ props })}
-          <div
-            {...props}
-            bind:this={scroller}
-            bind:clientHeight={height}
-            bind:clientWidth={seen}
-            class="group/diff min-h-0 flex-1 overflow-auto font-mono text-code focus-inset"
-            style="--diff-gutter: {gutter(digits)}; --diff-x: {left}px"
-            tabindex="0"
-            role="listbox"
-            aria-multiselectable="true"
-            aria-label={label}
-            aria-activedescendant={active}
-            data-row-ring
-            onscroll={(e) => {
-              top = e.currentTarget.scrollTop;
-              left = e.currentTarget.scrollLeft;
-            }}
-            {onkeydown}
-            {onfocus}
-            {oncontextmenucapture}
-            data-git-diff-rows={rows.length}
-          >
-            {#each notes.filter((n) => n !== 'truncated') as note (note)}
+      {#if failed}
+        <div class="shrink-0 px-[18px] pt-2.5">
+          <Notice icon={Ban} tone="error" role="alert" onclose={() => repo?.dismiss()} data-git-lines-failed>
+            {visibleText(failureText(failed.failure, failed.op, repo))}
+          </Notice>
+        </div>
+      {/if}
+      {#if diff === null && doc.error}
+        <div class="px-[18px] py-2.5">
+          <ErrorState
+            scale="row"
+            text={t('git.diff.failed', { reason: doc.error.message })}
+            actions={[{ label: t('git.tryAgain'), onclick: () => void doc.read() }]}
+          />
+        </div>
+      {:else if diff === null}
+        {#if doc.waiting}<LoadingState scale="page" />{/if}
+      {:else if diff.what === 'binary' && diff.image}
+        <ImageDiff {repoId} source={drawn} {diff} {target} />
+      {:else if diff.what === 'submodule'}
+        <SubmoduleDiff {repoId} {diff} />
+      {:else if diff.what !== 'text' || rows.length === 0}
+        <div class="px-[18px] py-2.5">
+          {#if diff.what === 'binary'}
+            <EmptyState scale="row" text={t('git.diff.binary')} />
+          {:else if diff.what === 'protected'}
+            <EmptyState scale="row" text={t('git.diff.protected')} />
+          {:else if diff.what === 'notDownloaded'}
+            <EmptyState
+              scale="row"
+              text={t('git.diff.notDownloaded')}
+              actions={[
+                { label: t('git.diff.download'), onclick: () => void repo?.act({ op: 'download', source }) },
+              ]}
+            />
+          {:else if diff.from !== null && diff.from !== diff.path}
+            <EmptyState scale="row" text={t('git.diff.renamed', { path: visibleText(diff.from) })} />
+          {:else if diff.oldMode !== null && diff.newMode !== null && diff.oldMode !== diff.newMode}
+            <EmptyState scale="row" text={t('git.diff.mode', { from: diff.oldMode, to: diff.newMode })} />
+          {:else}
+            <EmptyState scale="row" text={t('git.diff.empty')} />
+          {/if}
+        </div>
+      {:else}
+        <ContextMenu.Root>
+          <ContextMenu.Trigger>
+            {#snippet child({ props })}
               <div
-                class="flex h-7 items-center px-[18px] font-sans text-label text-muted"
-                data-git-note={note}
+                {...props}
+                bind:this={scroller}
+                bind:clientHeight={height}
+                bind:clientWidth={seen}
+                class="group/diff min-h-0 flex-1 overflow-auto font-mono text-code focus-inset"
+                style="--diff-gutter: {gutter(digits)}; --diff-x: {left}px"
+                tabindex="0"
+                role="listbox"
+                aria-multiselectable="true"
+                aria-label={label}
+                aria-activedescendant={active}
+                data-row-ring
+                onscroll={(e) => {
+                  top = e.currentTarget.scrollTop;
+                  left = e.currentTarget.scrollLeft;
+                }}
+                {onkeydown}
+                {onfocus}
+                {oncontextmenucapture}
+                data-git-diff-rows={rows.length}
               >
-                {note === 'renamed'
-                  ? t('git.diff.renamed', { path: visibleText(diff.from ?? '') })
-                  : t('git.diff.mode', { from: diff.oldMode ?? '', to: diff.newMode ?? '' })}
-              </div>
-            {/each}
-            <!-- svelte-ignore a11y_no_static_element_interactions (the pointer picks lines on their numbers) -->
-            <div
-              class="relative"
-              style="height: {total + 2 * PAD}px; width: {width}"
-              {onpointerdown}
-              {onpointermove}
-              {onpointerup}
-              onpointercancel={onpointerup}
-              {ondblclick}
-            >
-              {#each shown as { row, i } (row.kind === 'line' ? `l${row.line.at}` : row.kind === 'pair' ? `p${row.left?.at ?? ''}:${row.right?.at ?? ''}` : `f${row.id}`)}
+                {#each notes.filter((n) => n !== 'truncated') as note (note)}
+                  <div
+                    class="flex h-7 items-center px-[18px] font-sans text-label text-muted"
+                    data-git-note={note}
+                  >
+                    {note === 'renamed'
+                      ? t('git.diff.renamed', { path: visibleText(diff.from ?? '') })
+                      : t('git.diff.mode', { from: diff.oldMode ?? '', to: diff.newMode ?? '' })}
+                  </div>
+                {/each}
+                <!-- svelte-ignore a11y_no_static_element_interactions (the pointer picks lines on their numbers) -->
                 <div
-                  id="{id}-r{i}"
-                  role="option"
-                  aria-selected={picked(row)}
-                  class={['absolute inset-x-0', i === cursor && 'group-focus-visible/diff:focus-cursor']}
-                  style="top: {PAD + (offsets[i] ?? 0)}px"
-                  data-row={i}
+                  class="relative"
+                  style="height: {total + 2 * PAD}px; width: {width}"
+                  {onpointerdown}
+                  {onpointermove}
+                  {onpointerup}
+                  onpointercancel={onpointerup}
+                  {ondblclick}
                 >
-                  {#if blank(row)}<span class="sr-only">{t('git.diff.blank')}</span>{/if}
-                  {#if row.kind === 'line'}
-                    <DiffRow
-                      row={rowLine(row.line)}
-                      selected={stages && doc.picked.has(row.line.at)}
-                      current={marked(row.line)}
-                      runs={runsOf(row.line)}
-                      changed={changes.of(row.line.at)}
-                      code={grammar !== null}
-                      {text}
-                    />
-                  {:else if row.kind === 'pair'}
-                    <!-- In what is seen of the list; each half's lines move by what it was scrolled. -->
+                  {#each shown as { row, i } (row.kind === 'line' ? `l${row.line.at}` : row.kind === 'pair' ? `p${row.left?.at ?? ''}:${row.right?.at ?? ''}` : `f${row.id}`)}
                     <div
-                      class="sticky left-0 grid"
-                      style="width: {seen > 0 ? `${seen}px` : '100%'}"
-                      style:grid-template-columns="{share / 10}% minmax(0, 1fr)"
+                      id="{id}-r{i}"
+                      role="option"
+                      aria-selected={picked(row)}
+                      class={['absolute inset-x-0', i === cursor && 'group-focus-visible/diff:focus-cursor']}
+                      style="top: {PAD + (offsets[i] ?? 0)}px"
+                      data-row={i}
                     >
-                      {#each [row.left, row.right] as line, side (side)}
-                        {@const name = side === 0 ? 'old' : 'new'}
-                        <div class="min-w-0 overflow-hidden" data-diff-half={name}>
-                          {#if line}
-                            <div
-                              style="width: max(calc(100% + var(--diff-x)), {halves[
-                                name
-                              ]}); transform: translateX(calc(-1 * var(--diff-x)))"
-                            >
-                              <DiffRow
-                                row={rowLine(line)}
-                                gutter={name}
-                                selected={stages && doc.picked.has(line.at)}
-                                current={marked(line)}
-                                runs={runsOf(line, name)}
-                                changed={changes.of(line.at)}
-                                code={grammar !== null}
-                                {text}
-                              />
+                      {#if blank(row)}<span class="sr-only">{t('git.diff.blank')}</span>{/if}
+                      {#if row.kind === 'line'}
+                        <DiffRow
+                          row={rowLine(row.line)}
+                          selected={stages && doc.picked.has(row.line.at)}
+                          current={marked(row.line)}
+                          runs={runsOf(row.line)}
+                          changed={changes.of(row.line.at)}
+                          code={grammar !== null}
+                          {text}
+                        />
+                      {:else if row.kind === 'pair'}
+                        <!-- In what is seen of the list; each half's lines move by what it was scrolled. -->
+                        <div
+                          class="sticky left-0 grid"
+                          style="width: {seen > 0 ? `${seen}px` : '100%'}"
+                          style:grid-template-columns="{share / 10}% minmax(0, 1fr)"
+                        >
+                          {#each [row.left, row.right] as line, side (side)}
+                            {@const name = side === 0 ? 'old' : 'new'}
+                            <div class="min-w-0 overflow-hidden" data-diff-half={name}>
+                              {#if line}
+                                <div
+                                  style="width: max(calc(100% + var(--diff-x)), {halves[
+                                    name
+                                  ]}); transform: translateX(calc(-1 * var(--diff-x)))"
+                                >
+                                  <DiffRow
+                                    row={rowLine(line)}
+                                    gutter={name}
+                                    selected={stages && doc.picked.has(line.at)}
+                                    current={marked(line)}
+                                    runs={runsOf(line, name)}
+                                    changed={changes.of(line.at)}
+                                    code={grammar !== null}
+                                    {text}
+                                  />
+                                </div>
+                              {:else}
+                                <div class="h-(--lh-code) bg-hover" aria-hidden="true"></div>
+                              {/if}
                             </div>
-                          {:else}
-                            <div class="h-(--lh-code) bg-hover" aria-hidden="true"></div>
-                          {/if}
+                          {/each}
                         </div>
-                      {/each}
-                    </div>
-                  {:else if row.openable}
-                    <!-- The row is the option the list's keys open; a button inside an option would be
+                      {:else if row.openable}
+                        <!-- The row is the option the list's keys open; a button inside an option would be
                          a control in a control (axe nested-interactive). The pointer opens it here. -->
-                    <div class="border-y border-line">
-                      <!-- svelte-ignore a11y_click_events_have_key_events (its list has the keys) -->
-                      <!-- svelte-ignore a11y_no_static_element_interactions (the option is the control) -->
-                      <div
-                        class="sticky left-0 flex h-[26px] w-full max-w-[min(100%,100cqw)] items-center gap-2 px-[18px] text-left font-sans text-label text-faint select-none over:bg-hover over:text-fg"
-                        onclick={() => unfold(row)}
-                        data-git-fold={row.count}
-                      >
-                        <Maximize2 size={14} />
-                        {row.open ? t('git.diff.hideUnchanged') : t('git.diff.showUnchanged')}
-                      </div>
+                        <div class="border-y border-line">
+                          <!-- svelte-ignore a11y_click_events_have_key_events (its list has the keys) -->
+                          <!-- svelte-ignore a11y_no_static_element_interactions (the option is the control) -->
+                          <div
+                            class="sticky left-0 flex h-[26px] w-full max-w-[min(100%,100cqw)] items-center gap-2 px-[18px] text-left font-sans text-label text-faint select-none over:bg-hover over:text-fg"
+                            onclick={() => unfold(row)}
+                            data-git-fold={row.count}
+                          >
+                            <Maximize2 size={14} />
+                            {row.open ? t('git.diff.hideUnchanged') : t('git.diff.showUnchanged')}
+                          </div>
+                        </div>
+                      {:else}
+                        <DiffRow row={{ kind: 'fold', from: row.id, count: row.count, text: '' }} />
+                      {/if}
                     </div>
-                  {:else}
-                    <DiffRow row={{ kind: 'fold', from: row.id, count: row.count, text: '' }} />
-                  {/if}
+                  {/each}
                 </div>
-              {/each}
-            </div>
-            {#if notes.includes('truncated')}
-              <div
-                class="sticky left-0 flex h-7 items-center gap-3 px-[18px] font-sans text-label text-muted"
-              >
-                {t('git.diff.truncated')}
-                {#if onopen}
-                  <Button variant="link" size="sm" onclick={() => onopen?.(1)}>
-                    {t('git.diff.openFile')}
-                  </Button>
+                {#if notes.includes('truncated')}
+                  <div
+                    class="sticky left-0 flex h-7 items-center gap-3 px-[18px] font-sans text-label text-muted"
+                  >
+                    {t('git.diff.truncated')}
+                    {#if onopen}
+                      <Button variant="link" size="sm" onclick={() => onopen?.(1)}>
+                        {t('git.diff.openFile')}
+                      </Button>
+                    {/if}
+                  </div>
                 {/if}
               </div>
+            {/snippet}
+          </ContextMenu.Trigger>
+          <ContextMenu.Content label={t('git.lines.menu')}>
+            {#if menuActs === 'work'}
+              <ContextMenu.Item icon={Plus} onselect={() => act('stage')}>
+                {@render lineWords('stage')}
+              </ContextMenu.Item>
+            {:else if menuActs === 'staged'}
+              <ContextMenu.Item icon={Minus} onselect={() => act('unstage')}>
+                {@render lineWords('unstage')}
+              </ContextMenu.Item>
             {/if}
+            <ContextMenu.Item
+              icon={Copy}
+              keys="Ctrl C"
+              onselect={() => void copyText(textOf(unchanged === null ? doc.these() : [unchanged]))}
+            >
+              {t('git.lines.copy')}
+            </ContextMenu.Item>
+            {#if menuActs === 'work'}
+              <ContextMenu.Divider />
+              <ContextMenu.Item icon={Trash2} danger keys="Del" onselect={() => act('discard')}>
+                {t('git.lines.discard')}
+              </ContextMenu.Item>
+            {/if}
+          </ContextMenu.Content>
+        </ContextMenu.Root>
+        {#if layout === 'split' && seen > 0}
+          <!-- Over the list, beside its rows: a separator is no option of the list. -->
+          <ResizeHandle
+            axis="x"
+            class="absolute bottom-0 -ml-[3px]"
+            style="left: {px(share)}px; height: {height}px"
+            label={t('git.diff.splitWidth')}
+            value={px(share)}
+            min={px(SPLIT.min)}
+            max={px(SPLIT.max)}
+            default={px(SPLIT.default)}
+            onchange={(at) => windowLayout.setPaneWidth('diffSplit', mille(at), false)}
+            onend={keep}
+            onreset={() => windowLayout.setPaneWidth('diffSplit', null)}
+            data-git-diff-edge
+          />
+        {/if}
+        {#if firstPicked >= 0 && actions !== 'none'}
+          <div
+            class="absolute right-[18px] z-sticky flex gap-1 rounded-md border border-line surface-card p-1 shadow-pop"
+            style="top: {barTop}px"
+            data-git-linebar-float
+          >
+            {@render lineButtons(false)}
           </div>
-        {/snippet}
-      </ContextMenu.Trigger>
-      <ContextMenu.Content label={t('git.lines.menu')}>
-        {#if menuActs === 'work'}
-          <ContextMenu.Item icon={Plus} onselect={() => act('stage')}>
-            {@render lineWords('stage')}
-          </ContextMenu.Item>
-        {:else if menuActs === 'staged'}
-          <ContextMenu.Item icon={Minus} onselect={() => act('unstage')}>
-            {@render lineWords('unstage')}
-          </ContextMenu.Item>
         {/if}
-        <ContextMenu.Item
-          icon={Copy}
-          keys="Ctrl C"
-          onselect={() => void copyText(textOf(unchanged === null ? doc.these() : [unchanged]))}
-        >
-          {t('git.lines.copy')}
-        </ContextMenu.Item>
-        {#if menuActs === 'work'}
-          <ContextMenu.Divider />
-          <ContextMenu.Item icon={Trash2} danger keys="Del" onselect={() => act('discard')}>
-            {t('git.lines.discard')}
-          </ContextMenu.Item>
-        {/if}
-      </ContextMenu.Content>
-    </ContextMenu.Root>
-    {#if layout === 'split' && seen > 0}
-      <!-- Over the list, beside its rows: a separator is no option of the list. -->
-      <ResizeHandle
-        axis="x"
-        class="absolute bottom-0 -ml-[3px]"
-        style="left: {px(share)}px; height: {height}px"
-        label={t('git.diff.splitWidth')}
-        value={px(share)}
-        min={px(SPLIT.min)}
-        max={px(SPLIT.max)}
-        default={px(SPLIT.default)}
-        onchange={(at) => windowLayout.setPaneWidth('diffSplit', mille(at), false)}
-        onend={keep}
-        onreset={() => windowLayout.setPaneWidth('diffSplit', null)}
-        data-git-diff-edge
-      />
-    {/if}
-    {#if firstPicked >= 0 && actions !== 'none'}
-      <div
-        class="absolute right-[18px] z-sticky flex gap-1 rounded-md border border-line surface-card p-1 shadow-pop"
-        style="top: {barTop}px"
-        data-git-linebar-float
-      >
-        {@render lineButtons(false)}
-      </div>
-    {/if}
-  {/if}
+      {/if}
+    {/snippet}
+  </Steady>
 </div>
