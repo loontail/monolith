@@ -17,7 +17,7 @@ import type {
   OutgoingMessage,
   Result,
 } from '$lib/runtime/types';
-import { app, links, sessions } from '$lib/stores';
+import { app, layout, links, sessions } from '$lib/stores';
 import { LiveSession } from '$lib/stores/sessions.svelte';
 import { chat, project } from '$lib/testing';
 import Dock, { screen } from './fixtures/Dock.svelte';
@@ -159,13 +159,18 @@ describe('the keys of a card', { timeout: 20_000 }, () => {
     open(permissionCard('s1', NOW));
     show(Dock, { id: 's1' });
     await settled();
-    expect($('[data-card-allow]').textContent).toContain('Ctrl');
+    // Its keys are in its tooltip and its name, not on it.
+    const allow = () => $('[data-card-allow]');
+    expect(allow().textContent?.trim()).toBe('Allow once');
+    expect(allow().getAttribute('data-tip-keys')).toContain('Ctrl');
+    expect(allow().getAttribute('aria-keyshortcuts')).toBe('Control+Enter');
     const reason = $('[data-card-reason]') as HTMLInputElement;
     reason.focus();
     reason.value = 'No, use the staging database';
     reason.dispatchEvent(new Event('input', { bubbles: true }));
     await settle();
-    expect($('[data-card-allow]').textContent).not.toContain('Ctrl');
+    expect(allow().hasAttribute('data-tip-keys')).toBe(false);
+    expect(allow().hasAttribute('aria-keyshortcuts')).toBe(false);
     await ctrl('Enter');
     expect(answer).not.toHaveBeenCalled();
     await ctrl('Backspace');
@@ -319,6 +324,28 @@ describe('several cards', { timeout: 20_000 }, () => {
     await settled();
     await ctrl('Enter');
     expect(answers().map((a) => [a.optionId, a.formValues])).toEqual([['approve', null]]);
+  });
+});
+
+describe('the project of a card', { timeout: 20_000 }, () => {
+  afterEach(() => {
+    layout.dropChat('s2');
+    layout.dropChat('s1');
+  });
+
+  it('is named only while another project is on screen: the frame names the one that is', async () => {
+    app.projects = [project('p1', 'atlas'), project('p2', 'harbor')];
+    app.sessions = [chat('s1', 'p1'), chat('s2', 'p2')];
+    open(permissionCard('s1', NOW));
+    layout.showChat('s1', 'p1');
+    show(Dock, { id: 's1' });
+    await settle();
+    expect(layout.projectId).toBe('p1');
+    expect($('[data-decision]').textContent).not.toContain('atlas');
+    layout.showChat('s2', 'p2');
+    await settle();
+    expect(layout.projectId).toBe('p2');
+    expect($('[data-decision]').textContent).toContain('atlas');
   });
 });
 

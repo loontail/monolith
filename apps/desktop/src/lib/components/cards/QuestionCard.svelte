@@ -33,6 +33,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { keymap, sessions } from '$lib/stores';
   import type { CardProps } from './frame';
+  import KeyedButton from './KeyedButton.svelte';
   import VisibleText from './VisibleText.svelte';
 
   let { entry, gate, context, before, after }: CardProps = $props();
@@ -55,7 +56,7 @@
   $effect(() => {
     if (!sending) pressed = null;
   });
-  let hint = $derived(keymap.caps('card.allow').join(' ') || undefined);
+  let caps = $derived(keymap.caps('card.allow'));
   let answered = $derived(q ? isAnswered(q, d) : false);
   let done = $derived(questions.map((x) => isAnswered(x, draft.own[x.key])));
   const id = $props.id();
@@ -233,9 +234,10 @@
   {/if}
 
   {#snippet actions()}
-    <Button
+    <KeyedButton
+      label={t(last ? 'card.question.answer' : 'card.question.next')}
       variant="primary"
-      {hint}
+      keys={caps}
       disabled={!gate.armed || (sending && pressed !== 'answer')}
       why={answered ? undefined : t('card.question.choose')}
       busy={pressed === 'answer'}
@@ -243,9 +245,7 @@
         if (gate.takes(e) && answered) next('answer');
       }}
       data-card-allow
-    >
-      {t(last ? 'card.question.answer' : 'card.question.next')}
-    </Button>
+    />
     {#if step > 0}
       <Button variant="ghost" disabled={sending} onclick={() => (draft.step = step - 1)} data-question-back>
         {t('card.question.back')}

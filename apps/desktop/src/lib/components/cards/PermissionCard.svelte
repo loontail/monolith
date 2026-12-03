@@ -1,9 +1,9 @@
 <script lang="ts">
   // A permission card: what the agent wants to do, in full, and one
-  // row of buttons: Allow once, "Always allow…" with the scopes the request offered, a reason to send
-  // with Deny, and Deny. A card the user must answer himself, one with hidden characters or one the
-  // CLI suggests denying opens on Deny, and no key approves it. Every answer is the click's or the
-  // key's of the user, after the gate; nothing here answers on its own.
+  // row of buttons: Allow once (its keys in its tooltip), "Always allow…" with the scopes the request
+  // offered, a reason to send with Deny, and Deny. A card the user must answer himself, one with
+  // hidden characters or one the CLI suggests denying opens on Deny, and no key approves it. Every
+  // answer is the click's or the key's of the user, after the gate; nothing here answers on its own.
   import { untrack } from 'svelte';
   import { Button, CodeBlock, DecisionBox, DecisionFrame, MonoText } from '$lib/components/ui';
   import { workflowPlan } from '$lib/activity/workflow';
@@ -33,6 +33,7 @@
   import DiffBlock from '../chat/DiffBlock.svelte';
   import AlwaysMenu from './AlwaysMenu.svelte';
   import type { CardProps } from './frame';
+  import KeyedButton from './KeyedButton.svelte';
   import ReasonInput from './ReasonInput.svelte';
   import VisibleText from './VisibleText.svelte';
   import WorkflowBody from './WorkflowBody.svelte';
@@ -81,7 +82,7 @@
   let lines = $derived(cardLines(request, { cwd, agent: asker }));
   /** A reason typed to go with Deny: no key allows the card past it. */
   let objecting = $derived(draft.reason.trim() !== '');
-  let hint = $derived(keymap.caps('card.allow').join(' ') || undefined);
+  let caps = $derived(keymap.caps('card.allow'));
 
   async function answer(view: OptionView, how: 'allow' | 'always' | 'deny', scope: string | null = null) {
     if (entry.status !== 'open') return;
@@ -226,18 +227,17 @@
 
   {#snippet actions()}
     {#if once}
-      <Button
+      <KeyedButton
+        label={t('card.button.allow')}
         variant={guard.denyFirst ? 'quiet' : 'primary'}
-        hint={guard.denyFirst || objecting ? undefined : hint}
+        keys={guard.denyFirst || objecting ? undefined : caps}
         disabled={!gate.armed || (sending && pressed !== 'allow')}
         busy={pressed === 'allow'}
         onclick={(e: MouseEvent) => {
           if (gate.takes(e) && once && !sending) void answer(once, 'allow');
         }}
         data-card-allow
-      >
-        {t('card.button.allow')}
-      </Button>
+      />
     {/if}
     {#if groups.length > 0}
       <AlwaysMenu

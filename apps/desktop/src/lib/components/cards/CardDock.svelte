@@ -15,7 +15,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { modalOpen } from '$lib/keys/modal';
   import { overlays } from '$lib/overlays.svelte';
-  import { app, keymap, sessions } from '$lib/stores';
+  import { app, keymap, layout, sessions } from '$lib/stores';
   import type { CardEntry } from '$lib/stores/cards.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
   import ElicitationCard from './ElicitationCard.svelte';
@@ -62,7 +62,12 @@
   }
 
   let kind = $derived(decisionKind(entry.request));
-  let project = $derived(app.project(app.chat(session.id)?.session.projectId ?? '')?.name);
+  // The card names its chat's project only where another project is on screen: the frame's switcher
+  // says the one that is.
+  let projectId = $derived(app.chat(session.id)?.session.projectId ?? null);
+  let project = $derived(
+    projectId !== null && projectId !== layout.projectId ? app.project(projectId)?.name : undefined,
+  );
 
   let open = $derived(session.parts.cards.open);
   let at = $derived(open.findIndex((c) => c.request.id === entry.request.id));
