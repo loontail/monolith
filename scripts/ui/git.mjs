@@ -699,7 +699,8 @@ export const scenes = {
     same('the refs', await width('[data-measure="git-refs"]'), 328);
     same('the column', await width('[data-measure="git-commits"]'), 444);
     same('the refs’ head', await width('[data-measure="git-refs-head"]'), 327);
-    same('the column’s head', await width('[data-measure="git-column-head"]'), 443);
+    // The island has no line of its own: its head is as wide as it.
+    same('the column’s head', await width('[data-measure="git-column-head"]'), 444);
     const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('monolith.layout') ?? 'null')?.panes);
     same('kept', kept, { gitRefs: 328, gitColumn: 444 });
     // The graph keeps its room: the refs go no further than it leaves (the column is the island
