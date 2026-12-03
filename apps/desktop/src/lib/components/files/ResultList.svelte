@@ -14,6 +14,7 @@
     ErrorState,
     Held,
     Pressable,
+    scrollEdge,
     Steady,
     StatusLetter,
     Tip,
@@ -277,6 +278,7 @@
               {...props}
               class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-2.5"
               role="list"
+              {@attach scrollEdge}
               data-problems
             >
               {#each groups as file (file.id)}
@@ -358,7 +360,12 @@
   {:else if refGroups.length === 0}
     <EmptyState text={t('list.noReferences')} />
   {:else}
-    <div class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-2.5" role="list" data-references>
+    <div
+      class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-2.5"
+      role="list"
+      {@attach scrollEdge}
+      data-references
+    >
       {#each refGroups as group (group.key)}
         {@const open = !folded[group.key]}
         <div role="listitem" use:lazily={() => void readLines(group.key, group.target)}>

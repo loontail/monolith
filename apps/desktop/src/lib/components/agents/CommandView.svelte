@@ -9,7 +9,7 @@
   import { commandTime, commandTitle, firstLine, type CommandNode } from '$lib/agents/model';
   import { agentTitle, commandFacts } from '$lib/agents/words';
   import { formatMoment } from '$lib/chat/format';
-  import { Button, CutText, PanelBody } from '$lib/components/ui';
+  import { Button, CutText, PanelBody, scrollEdge } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
@@ -62,7 +62,7 @@
   }
 </script>
 
-<PanelBody bind:ref={body} {onkeydown} data-agent-view={node.key}>
+<PanelBody bind:ref={body} {onkeydown} {@attach scrollEdge} data-agent-view={node.key}>
   <div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3.5">
     <ViewHead {title} mono={command !== ''} {tip} {onback}>
       {#snippet facts()}

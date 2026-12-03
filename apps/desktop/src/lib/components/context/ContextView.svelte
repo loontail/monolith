@@ -9,7 +9,7 @@
   // chat's CLI for anything. Another chat leaves the panel of the one that shows until its events
   // are read, as the chat's column does.
   import { tick, untrack } from 'svelte';
-  import { EmptyState, LoadingState, PanelBody, Steady } from '$lib/components/ui';
+  import { EmptyState, LoadingState, PanelBody, scrollEdge, Steady } from '$lib/components/ui';
   import { trackContextReads } from '$lib/context/reads.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout, sessions } from '$lib/stores';
@@ -120,7 +120,7 @@
     {#if !chat}
       <EmptyState text={t('shell.panel.noChat')} />
     {:else}
-      <PanelBody bind:ref={body} {onkeydown} data-context-page={page}>
+      <PanelBody bind:ref={body} {onkeydown} {@attach scrollEdge} data-context-page={page}>
         {#if !session}
           <LoadingState />
         {:else if page === 'loaded'}
