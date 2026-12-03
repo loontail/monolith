@@ -1,8 +1,8 @@
 <script lang="ts">
-  // The + after the last tab: it opens a file, a project's Git or an empty browser
-  // tab. Its steps are in `ui.plus`, so Ctrl+P and Ctrl+Shift+G open it where they lead. Git is the
-  // project's in view, never another's: its repository at once, or a step with its repositories
-  // where it has several; the projects are listed only while none is in view.
+  // The + after the last tab, 26 px in the middle of the tabs' box: it opens a file, a project's Git
+  // or an empty browser tab. Its steps are in `ui.plus`, so Ctrl+P and Ctrl+Shift+G open it where
+  // they lead. Git is the project's in view, never another's: its repository at once, or a step with
+  // its repositories where it has several; the projects are listed only while none is in view.
   import { Button, CutText, PickList, Popover, Pressable, ProjectMark, Tip } from '$lib/components/ui';
   import { Check, File, Git, Globe, Plus } from '$lib/components/ui/icons';
   import { git } from '$lib/git';
@@ -167,7 +167,7 @@
             {...props}
             {...{ 'aria-description': undefined }}
             aria-label={t('shell.plus.open')}
-            class="grid h-[30px] w-[37px] shrink-0 place-items-center rounded-sm text-muted over:text-fg aria-expanded:bg-selected aria-expanded:text-fg"
+            class="grid size-[26px] shrink-0 place-items-center rounded-sm text-muted over:bg-hover over:text-fg aria-expanded:bg-selected aria-expanded:text-fg"
             data-measure="tab-plus"
           >
             <Plus size={16} />

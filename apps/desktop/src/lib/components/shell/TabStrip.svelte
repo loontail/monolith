@@ -74,8 +74,8 @@
 
   /** How wide an edge fades that has tabs beyond it, px. */
   const FADE_PX = 24;
-  /** The narrowest a tab gets (Tab's `min-w-[84px]`). */
-  const MIN_TAB_PX = 84;
+  /** The narrowest a tab gets (Tab's `min-w-[80px]`). */
+  const MIN_TAB_PX = 80;
   /** A tab's join at each side of its foot (Tab), which the documents' row keeps inside it, px. */
   const JOIN_PX = 8;
 
@@ -116,7 +116,7 @@
   /**
    * The document on screen is as wide as the room leaves it beside the fades of its sides that have
    * documents and its joins, where that is less than its own width: its name ends in "…" and its
-   * close mark shows, rather than being cut by the edge (84 px at least). The narrower it is, the less
+   * close mark shows, rather than being cut by the edge (80 px at least). The narrower it is, the less
    * the head gives way and the less room the row has: it is fitted again until it holds, before
    * anything is painted.
    */
@@ -329,7 +329,7 @@
 </script>
 
 <!-- At the strip's start the head, flush with the sheet's left edge while the side bar shows. -->
-<div bind:this={outer} class="flex min-w-0 items-stretch gap-[3px]">
+<div bind:this={outer} class="flex min-w-0 items-stretch">
   <ContextMenu.Root>
     <ContextMenu.Trigger>
       {#snippet child({ props })}
@@ -413,7 +413,7 @@
 
   <!-- "+N" and the + menu stand in the middle of the tabs' box, 8 px under the strip's top. -->
   {#if hidden > 0}
-    <div class="flex h-9 shrink-0 items-center self-end">
+    <div class="mr-[3px] flex h-9 shrink-0 items-center self-end">
       <Menu.Root kind="action">
         <Menu.Trigger>
           {#snippet child({ props })}
@@ -457,5 +457,6 @@
       </Menu.Root>
     </div>
   {/if}
-  <div class="flex h-9 shrink-0 items-center self-end"><PlusMenu /></div>
+  <!-- Clear of the head's join where no documents follow it. -->
+  <div class={['flex h-9 shrink-0 items-center self-end', docs.length === 0 && 'ml-2']}><PlusMenu /></div>
 </div>

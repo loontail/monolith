@@ -75,9 +75,9 @@ describe('the strip', () => {
       expect(tab(id).classList).toContain('self-end');
       expect(tab(id).classList).toContain('rounded-t-md');
     }
-    // The head keeps 120 px, a document 84.
+    // The head keeps 120 px, a document 80.
     expect(tab('chat').classList).toContain('min-w-[120px]');
-    expect(tab(A).classList).toContain('min-w-[84px]');
+    expect(tab(A).classList).toContain('min-w-[80px]');
     layout.forceClose(['git:p1', A]);
     await settle();
     expect(all('[data-tab-docs]')).toHaveLength(0);
