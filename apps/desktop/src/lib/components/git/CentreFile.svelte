@@ -18,6 +18,7 @@
     CutText,
     ErrorState,
     IconButton,
+    Latest,
     LoadingState,
     Menu,
     Segmented,
@@ -152,20 +153,13 @@
    * The root of the file's tab: its folders are named as that tab's header names them. Asked once
    * for the folder it is: another file of it keeps the names it has.
    */
-  let rooted = $state.raw<{ base: string; root: RootInfo | null } | null>(null);
+  const rooted = new Latest<RootInfo | null>();
   let base = $derived(target?.base ?? null);
   $effect(() => {
     const at = untrack(() => target);
-    if (base === null || !at || untrack(() => rooted?.base) === base) return;
-    let live = true;
-    void rootOf(at).then((found) => {
-      if (live) rooted = { base: at.base, root: found };
-    });
-    return () => {
-      live = false;
-    };
+    if (base !== null && at && untrack(() => rooted.asked) !== base) void rooted.load(base, () => rootOf(at));
   });
-  let root = $derived(rooted !== null && rooted.base === base ? rooted.root : null);
+  let root = $derived(rooted.key === base ? (rooted.value ?? null) : null);
   /** The folders, each a step of the Files panel's tree; the repository's where the file has no tab. */
   let folder = $derived(target ? folderOf(target, root) : place.folder);
   let crumbs = $derived(target ? crumbsOf(target, root) : []);
