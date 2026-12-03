@@ -10,18 +10,12 @@
   interface Props {
     /** A file's header: its parts further apart. */
     file?: boolean;
-    /**
-     * @deprecated The panel buttons stand in the frame row: accepted and unused, until nothing
-     * passes it.
-     */
-    panels?: boolean;
     children: Snippet;
     /** At the right. */
     end?: Snippet;
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- deprecated, still passed
-  let { file = false, panels, children, end }: Props = $props();
+  let { file = false, children, end }: Props = $props();
 </script>
 
 <!-- 16 px in from the sheet's edge, whatever the inset gives its right end. -->

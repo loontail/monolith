@@ -511,8 +511,6 @@ describe('a bar', () => {
     expect(tag(bar)).toHaveProperty('data-pane-head');
     expect(tag(bar)).not.toHaveProperty('data-line');
     expect(tag(show(Bar, { inset: 'file', line: true }))).toHaveProperty('data-line');
-    // Still taken while a caller passes it, and drawn as nothing.
-    expect(show(Bar, { inset: 'chat', title: 'One', top: false })).toBe(bar);
   });
 
   it('cuts its title and its folder with their ellipses against their words', () => {

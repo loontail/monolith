@@ -1535,10 +1535,6 @@ export interface BarProps extends Plain {
    * while their pane is scrolled or split (`scrollEdge`, `data-split`).
    */
   line?: boolean;
-  /**
-   * @deprecated A head has no line above it: accepted and drawn as nothing, until nothing passes it.
-   */
-  top?: boolean;
   gap?: number;
   title?: string;
   subtitle?: string;

@@ -4,12 +4,11 @@
   import Bar from '../Bar.svelte';
   import { scrollEdge } from '../scrollEdge';
 
-  let { top }: { top?: boolean } = $props();
   let second = $state(true);
 </script>
 
 <section data-pane data-testid="pane">
-  <Bar inset="panel" title="Changes" {top} data-testid="head" />
+  <Bar inset="panel" title="Changes" data-testid="head" />
   <div data-testid="first" {@attach scrollEdge}></div>
   {#if second}
     <div data-testid="second" {@attach scrollEdge}></div>

@@ -23,12 +23,10 @@ const scrolled = () => id('pane').hasAttribute('data-scrolled');
 
 describe('a pane’s head', () => {
   it('is a head with no line of its own at rest, and a `line` bar says it always has one', () => {
-    show(Paned, { top: false });
+    show(Paned, {});
     const head = id('head');
     expect(head.hasAttribute('data-pane-head')).toBe(true);
     expect(head.hasAttribute('data-line')).toBe(false);
-    // `top` is still taken and draws nothing: no attribute, no border.
-    expect(head.hasAttribute('top')).toBe(false);
     expect(head.className).not.toMatch(/(?:^|\s)border-[tb](?:\s|$)/);
     expect(head.className).toMatch(/(?:^|\s)h-\[44px\](?:\s|$)/);
     expect(id('always').hasAttribute('data-line')).toBe(true);

@@ -31,9 +31,6 @@
     inset,
     ends = false,
     line = false,
-    // Accepted and drawn as nothing: a head has no line above it.
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- deprecated, still passed
-    top,
     gap,
     title,
     subtitle,
