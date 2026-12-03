@@ -638,8 +638,13 @@ export const scenes = {
     at = await moved('PageUp', at);
     await page.keyboard.press('Home');
     at = await moved('Home', at);
+    // The chat has no head: scrolled, its rows fade in under the sheet's top edge; at the top, not.
+    const fades = () =>
+      log.evaluate((el) => (el.scrollTop > 0 ? '' : 'top ') + getComputedStyle(el).maskImage.slice(0, 15));
+    same('the top of the conversation', await fades(), 'top none');
     await page.keyboard.press('End');
     at = await moved('End', at);
+    same('the conversation scrolled', await fades(), 'linear-gradient');
     // The answer, then the message of its turn over the line of its 2,000 steps.
     const focused = () =>
       page.evaluate(() => {
