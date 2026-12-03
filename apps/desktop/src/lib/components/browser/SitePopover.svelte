@@ -156,7 +156,7 @@
     data-measure="browser-site"
   >
     <div class="flex items-center gap-3">
-      <Icon size={18} class={cn('shrink-0', warns && 'text-attention')} />
+      <Icon size={16} class={cn('shrink-0', warns && 'text-attention')} />
       <div class="grid min-w-0 leading-snug">
         <CutText text={title} tip class="font-semibold" data-browser-site-title />
         {#if stateText}<span class="text-muted" data-browser-site-state>{stateText}</span>{/if}

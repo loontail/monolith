@@ -33,7 +33,7 @@ async function manage(page) {
 // ---- What the pictures measure ----
 
 const BAR = {
-  'browser-bar': { h: 46 },
+  'browser-bar': { h: 44 },
   'browser-field': { h: 32, radius: 8 },
   'a button of the bar': {
     at: '[data-browser-bar] > button:not([data-browser-identity])',
