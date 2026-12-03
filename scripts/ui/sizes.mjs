@@ -199,7 +199,8 @@ export const ROW_SIZES = {
   'a kid’s mark': { at: '[data-measure="kid"] [data-mark]', w: 16, of: '[data-measure="kid"]', x: 46 },
   'a kid’s name': { at: '[data-measure="kid"] .truncate.flex-1', of: '[data-measure="kid"]', x: 73 },
   'a mark of the second level': { at: '[data-measure="kid-2"] [data-mark]', w: 16, of: '[data-measure="kid-2"]', x: 79 },
-  'a line of the second level': { at: '[data-measure="kid-2"] .corner', of: '[data-measure="kid-2"]', w: 17, x: 53 },
+  // Its corner runs to 3 px before the child's mark (TreeLines).
+  'a line of the second level': { at: '[data-measure="kid-2"] .corner', of: '[data-measure="kid-2"]', w: 25, x: 53 },
   detail: { pad: '11px 13px 12px' },
   'file-row': { h: 38, pad: '0px 4px 0px 0px' },
   'a file’s letter': { at: '[data-measure="file-row"] [role="img"]', of: '[data-measure="file-row"]', x: 13 },

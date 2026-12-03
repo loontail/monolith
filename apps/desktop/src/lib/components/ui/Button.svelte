@@ -20,7 +20,7 @@
         // Off, a filled look is a ground a step off the card's, its words dim: seen as a button, not
         // taken for one that acts.
         primary:
-          'bg-primary text-on-primary over:bg-primary-hover down:veil-pressed disabled:disabled-fill data-why:disabled-fill forced-colors:over:text-[HighlightText] forced-colors:forced-color-adjust-none [--spinner-forced:Canvas] [--spinner-head:var(--on-primary)] [--spinner-track:var(--on-primary-track)]',
+          'bg-primary text-on-primary over:bg-primary-hover down:veil-pressed-primary disabled:disabled-fill data-why:disabled-fill forced-colors:over:text-[HighlightText] forced-colors:forced-color-adjust-none [--spinner-forced:Canvas] [--spinner-head:var(--on-primary)] [--spinner-track:var(--on-primary-track)]',
         quiet:
           'bg-control text-fg over:veil-hover down:[background-image:linear-gradient(var(--pressed),var(--pressed)),linear-gradient(var(--hover),var(--hover))] aria-expanded:veil-hover disabled:disabled-fill data-why:disabled-fill',
         ghost:
