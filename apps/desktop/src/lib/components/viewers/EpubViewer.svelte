@@ -4,9 +4,11 @@
   // nested `sandbox=""` frame and its CSP). The book's own pictures, style sheets and fonts come from
   // the book, through the core, by the chapter's relative names. The bar: Contents (a 220 px column
   // of the chapters), previous and next. Author and chapter go to the file popover. A new version on
-  // disk opens again at the same chapter.
+  // disk opens again at the same chapter. Another chapter: the one that shows stays until the next
+  // is drawn (the frame keeps it meanwhile), the quiet line along its top past the moment; only the
+  // first one waits with a spinner.
   import { onDestroy } from 'svelte';
-  import { CutText, IconButton, LoadingState, Pressable } from '$lib/components/ui';
+  import { CutText, IconButton, LateLine, LoadingState, Pressable } from '$lib/components/ui';
   import { ChevronLeft, ChevronRight, ListTree } from '$lib/components/ui/icons';
   import type { EpubPreview, ViewerStatus } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -102,6 +104,12 @@
     },
   });
   let status = $derived(frame.status);
+  /** A chapter showed in the frame: the next one is drawn there while this one stays. */
+  let drawn = $state(false);
+  $effect(() => {
+    if (status === 'shown') drawn = true;
+    else if (status === 'failed') drawn = false;
+  });
 
   $effect(() => {
     if (!book) return onfacts?.([]);
@@ -210,10 +218,12 @@
             }}
           />
         {/if}
-        {#if !book || status === 'loading'}
+        {#if !book || (status === 'loading' && !drawn)}
           <div class="absolute inset-0 z-sticky flex surface-card">
             <LoadingState scale="page" />
           </div>
+        {:else if status === 'loading'}
+          <LateLine />
         {:else if status === 'failed'}
           <div class="absolute inset-0 z-sticky flex surface-card">
             <CannotShow
