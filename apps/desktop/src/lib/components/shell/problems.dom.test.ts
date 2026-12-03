@@ -72,6 +72,13 @@ describe('the problems of the app', () => {
     about();
     await settle();
     expect(inStrip()).toEqual(['runtime:databaseUnavailable', `setting:${settings.failures}`]);
+    // A band of the sheet, on its tone: the tab on screen grows out of the sheet into it.
+    const band = $('[data-problem="runtime:databaseUnavailable"]').classList;
+    expect([
+      band.contains('surface-ground'),
+      band.contains('surface-card'),
+      band.contains('border-b'),
+    ]).toEqual([true, false, true]);
     expect(words('runtime:databaseUnavailable')).toBe(
       'The database is not available, so chats cannot be stored. Open logs',
     );
