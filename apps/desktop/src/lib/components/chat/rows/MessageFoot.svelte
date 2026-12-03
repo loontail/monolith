@@ -81,7 +81,7 @@
           'flex items-center',
           !always &&
             !hollow &&
-            'tucked group-hover/message:untucked focus-within:untucked pointer-coarse:untucked',
+            'tucked group-hover/message:untucked pointer-coarse:untucked focus-within:untucked',
         )}
         data-message-actions={always ? 'always' : 'hover'}
       >

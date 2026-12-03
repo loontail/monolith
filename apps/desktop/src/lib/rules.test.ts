@@ -100,7 +100,11 @@ describe('the base rules', () => {
       /prefers-reduced-motion: reduce\) {[^}]*animation-duration: 1ms !important;[^}]*transition-duration: 0s !important;/,
     );
     expect(
-      hits(components, /(?:transition|in|out|animate):\w+(?:=\{\{[^}]*duration: ?\d[^}]*\}\}|[\s>])/g),
+      // A directive stands apart (not the end of a class's variant such as `focus-within:`).
+      hits(
+        components,
+        /(?<![\w-])(?:transition|in|out|animate):\w+(?:=\{\{[^}]*duration: ?\d[^}]*\}\}|[\s>])/g,
+      ),
     ).toEqual([]);
     expect(hits(sources, /behavior: ?'smooth'/g)).toEqual([]);
     // A spinner turns once in 1.1 s, everywhere.
