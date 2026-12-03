@@ -9,10 +9,10 @@
   // move. Each pane is a `[data-pane]`: what scrolls under its head ends on a line there (`scrollEdge`).
   // Find stands on top of the graph (Ctrl+F; F3 to the next commit it keeps), and filters it whether
   // it shows or a file stands in its place. Another checkout picked: the one that shows stays, a line
-  // along its top past a moment, until the other's state, names and first commits are read. A file
-  // opened in the graph's place leaves the graph so until the file is read.
+  // along the top of the graph's island past a moment, until the other's state, names and first
+  // commits are read. A file opened in the graph's place leaves the graph so until the file is read.
   import { tick, untrack } from 'svelte';
-  import { Island, IslandGap, Steady } from '$lib/components/ui';
+  import { Island, IslandGap, LateLine, Steady } from '$lib/components/ui';
   import { git } from '$lib/git';
   import type { LocalRef } from '$lib/git/api';
   import { gitColumns, REFS_SHOWN } from '$lib/git/columns';
@@ -218,7 +218,8 @@
 >
   {#if repo}
     {@const shown = repo}
-    <Steady of={{ value: shown, pending: onScreen.switching }}>
+    <!-- Another checkout on its way: its late line along the graph's island, not across the frame. -->
+    <Steady of={{ value: shown, pending: onScreen.switching }} late={false}>
       {#snippet children(repo)}
         <div class="relative flex min-h-0 flex-1">
           <RefsColumn {projectId} {repo} />
@@ -240,6 +241,7 @@
                under them. A file opened is laid out unseen under the graph until it is read, then
                takes its place. -->
           <Island main class="flex-1" data-git-graph-island>
+            {#if onScreen.switching}<LateLine />{/if}
             <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" data-git-middle data-pane>
               <GitToolbar {projectId} {repo} />
               {#if repo.centre}

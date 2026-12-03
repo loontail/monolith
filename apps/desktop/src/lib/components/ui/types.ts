@@ -1621,6 +1621,12 @@ export interface SteadyProps<T> extends Plain {
   of: SteadyOf<T>;
   /** Of the first wait's spinner, LoadingState's; `row` also keeps what shows a line of its own. */
   scale?: 'page' | 'panel' | 'row';
+  /**
+   * It draws the late line along its own top (default). False where what it shows is several islands
+   * with the frame between them: the view draws `LateLine` in its main island, so the line never
+   * crosses the frame.
+   */
+  late?: boolean;
   /** What shows, given the value that shows. */
   children: Snippet<[T]>;
 }

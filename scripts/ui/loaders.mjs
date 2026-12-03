@@ -161,8 +161,9 @@ export const scenes = {
     );
   }),
 
-  // Another repository: the one that shows stays, a line along its top, until the other's state, names
-  // and first commits are read; then the other whole.
+  // Another repository: the one that shows stays, busy, a line along the top of the graph's island
+  // (never across the frame between the islands), until the other's state, names and first commits
+  // are read; then the other whole.
   'loaders:repository': checked('loaders:repository', `${GIT},git-repos`, async (page, { shot }) => {
     await listed(page);
     await pause(page, 1500);
@@ -176,9 +177,11 @@ export const scenes = {
       'the repository while the other is read',
       {
         commits: await page.locator('[data-git-graph]').getAttribute('data-git-commits'),
-        line: await page.locator('[data-git-tab] > [data-steady] > [data-steady-late]').count(),
+        busy: await page.locator('[data-git-tab] > [data-steady="pending"]').count(),
+        line: await page.locator('[data-git-graph-island] [data-steady-late]').count(),
+        lines: await page.locator('[data-git-tab] [data-steady-late]').count(),
       },
-      { commits, line: 1 },
+      { commits, busy: 1, line: 1, lines: 1 },
     );
     await shot('loaders-repository-reading');
     await page.locator('[data-git-tab] > [data-steady="ready"]').waitFor({ timeout: 10_000 });
