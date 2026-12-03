@@ -25,7 +25,7 @@
   <Strip
     icon={TriangleAlert}
     tone="attention"
-    class="surface-ground"
+    band
     onclose={() => problems.close(problem.id)}
     data-problem={problem.id}
     data-measure="problem-strip"

@@ -3,7 +3,9 @@
   // the Changes panel has them too: Fetch, Pull and Push, or Publish without a remote. Icons; the one
   // that is due (`dueOf`) says it with its count ("Push ↑2", "Pull ↓1"), filled, or quieter while the
   // pane shows a main button of its own that can run (`main`: a Commit, a stash's Pop): one main
-  // button on screen.
+  // button on screen. Ending in an icon they are the head's icons (`data-bar-icons`: the head keeps 8
+  // px at its end); ending in the worded one, the head keeps 16, so its fill ends where the pane's
+  // content does.
   import { git } from '$lib/git';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { dueOf, toolsOf, type Tool } from '$lib/git/tools';
@@ -47,6 +49,7 @@
     class="flex shrink-0 items-center gap-0.5"
     {@attach roving}
     data-git-sync
+    data-bar-icons={wordOf(shown.at(-1) ?? 'fetch') ? undefined : ''}
   >
     {#each shown as tool (tool)}
       {@const state = tools?.[tool]}
