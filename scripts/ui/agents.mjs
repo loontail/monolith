@@ -419,15 +419,25 @@ export const scenes = {
   "chat-live-line": mock("demo,act,act-turn,open:m1", (page) =>
     pause(page, 5600),
   ),
-  // The same at the window's smallest: the command gives way with its ellipsis against its words,
-  // and what is cut off stays unseen under the shimmer.
+  // The same at the window's smallest: the command shows whole in the column the sheet gives it;
+  // where it does not fit it gives way with its ellipsis against its words, and what is cut off
+  // stays unseen under the shimmer.
   "chat-live-line-narrow": checked(
     "chat-live-line-narrow",
     "demo,act,act-turn,open:m1,narrow",
     async (page) => {
       await pause(page, 5600);
       const line = page.locator("[data-work-word]").last();
-      same("the live line", await line.getAttribute("data-cut"), "end");
+      const cut = await line.getAttribute("data-cut");
+      if (cut === null) {
+        same(
+          "the live line, whole",
+          await line.evaluate((el) => el.scrollWidth <= el.clientWidth + 0.5),
+          true,
+        );
+        return;
+      }
+      same("the live line", cut, "end");
       same(
         "what is cut off",
         await line.locator(".hidden-part").evaluate((el) => getComputedStyle(el).visibility),

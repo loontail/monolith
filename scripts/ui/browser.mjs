@@ -103,11 +103,11 @@ const LINK = {
   'the link dialog': { at: '[data-link-dialog]', w: 420, radius: 12 },
   'its address': { at: '[data-link-address]', h: 36, radius: 8 },
 };
-/** Beside the chat: 42 % of the content column, 1180 px wide in the pictures. */
+/** Beside the chat: 42 % of the content column, the sheet's 1184 px in the pictures. */
 const BESIDE = {
   'the chat beside the page': {
     at: '[data-center-view="chat"]:not([inert])',
-    w: 496,
+    w: 497,
   },
 };
 
@@ -391,12 +391,12 @@ export const scenes = {
     'browser-beside-edge',
     'ref,open:done,tabs:git=atlas+browser=localhost:5173,split',
     async (page, { shot }) => {
-      // The reference's window: the content column is 1180 px wide.
+      // The reference's window: the sheet's content is 1184 px wide.
       await page.setViewportSize({ width: 1440, height: 900 });
       await arrived(page);
       const chat = page.locator('[data-center-view="chat"]:not([inert])');
       const wide = async () => Math.round((await chat.boundingBox()).width);
-      same('the chat at first', await wide(), 496);
+      same('the chat at first', await wide(), 497);
       const edge = await page.locator('[data-beside-edge]').boundingBox();
       // On the chat's side of the edge: the page is a window of its own over its slot.
       const [x, y] = [edge.x + 1, edge.y + edge.height / 2];
@@ -405,12 +405,12 @@ export const scenes = {
       await page.mouse.move(x + 100, y, { steps: 8 });
       await page.mouse.up();
       await pause(page, 400);
-      same('the chat moved', await wide(), 596);
+      same('the chat moved', await wide(), 597);
       await shot('browser-beside-edge-1-moved');
       const moved = await page.locator('[data-beside-edge]').boundingBox();
       await page.mouse.dblclick(moved.x + 1, y);
       await pause(page, 400);
-      same('the chat put back', await wide(), 496);
+      same('the chat put back', await wide(), 497);
     },
   ),
   // An address longer than the field beside the chat: the rest of it gives way
@@ -453,10 +453,14 @@ export const scenes = {
       const widths = await page.locator('[data-browser-list] [data-pick-row]').evaluateAll((rows) =>
         rows.flatMap((row) =>
           [...row.querySelectorAll('span')]
+            // A label cut with its own ellipsis (CutText) holds the cut-off words in a part of its own.
             .filter(
-              (s) => s.children.length === 0 && /^(localhost:\d+|atlas|billing-api)$/u.test(s.textContent),
+              (s) =>
+                (s.children.length === 0 || s.hasAttribute('data-cut-text')) &&
+                /^(localhost:\d+|atlas|billing-api)$/u.test(s.textContent),
             )
             .map((s) => {
+              if (s.hasAttribute('data-cut')) return [s.textContent, false];
               const copy = s.cloneNode(true);
               copy.style.cssText = 'position:absolute;visibility:hidden;width:max-content';
               document.body.append(copy);

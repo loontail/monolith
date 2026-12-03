@@ -64,7 +64,7 @@ const filesRead = async (page) => {
   await pause(page, 200);
 };
 
-/** A chat of a project with a repository: four panel buttons in the header. */
+/** A chat of a project with a repository: four panel buttons in the frame row. */
 const REPO = 'ref,open:done,tabs:git=atlas+chat';
 
 /** The page the Context panel shows. */
@@ -85,23 +85,20 @@ async function pickPage(page, name, id) {
 }
 
 /**
- * Every word of the header shows whole: the panel's name and the page's, uncut, the page menu
- * clear of the panel buttons, and those inside the header.
+ * Every word of the header shows whole: the panel's name and the page's, uncut, and the page menu
+ * inside the header. The panel buttons are the frame row's, none in the header.
  */
 async function headerWhole(page) {
   const wrong = await page.evaluate(() => {
     const bar = document.querySelector('[data-panel="context"] [data-measure="panel-header"]');
     const pages = bar?.querySelector('[data-context-pages]');
-    const first = bar?.querySelector('[data-panel-button]');
-    if (!bar || !pages || !first) return ['a part of it is missing'];
+    if (!bar || !pages) return ['a part of it is missing'];
     const out = [];
     for (const el of bar.querySelectorAll('[data-panel-title], [data-context-pages]'))
       if (el.scrollWidth > el.clientWidth + 0.5) out.push(`${el.textContent.trim()} is cut`);
-    if (pages.getBoundingClientRect().right > first.getBoundingClientRect().left)
-      out.push('the page menu runs into the panel buttons');
-    const end = bar.getBoundingClientRect().right;
-    for (const el of bar.querySelectorAll('[data-panel-button]'))
-      if (el.getBoundingClientRect().right > end) out.push(`${el.getAttribute('data-panel-button')} is outside`);
+    if (pages.getBoundingClientRect().right > bar.getBoundingClientRect().right)
+      out.push('the page menu is outside');
+    if (bar.querySelector('[data-panel-button]')) out.push('a panel button stands in it');
     return out;
   });
   if (wrong.length > 0) throw new Error(`the header: ${wrong.join('; ')}`);
@@ -435,14 +432,14 @@ export const scenes = {
     await pause(page, 900);
     await pickPage(page, 'Overview', 'home');
   }),
-  // The panel at its least width with the longest page's name and four panel buttons: every word of
-  // the header whole. In both themes; and Log at 520.
+  // The panel at its least width with the longest page's name, four panel buttons in the frame
+  // row: every word of the header whole. In both themes; and Log at 520.
   'ctx-header-340': {
     ...mock(`${REPO},panel:context`, async (page) => {
       await pause(page, 1200);
       await narrowest(page);
-      if ((await page.locator('[data-panel="context"] [data-panel-button]').count()) !== 4)
-        throw new Error('the header has not four panel buttons');
+      if ((await page.locator('[data-layout-group] [data-panel-button]').count()) !== 4)
+        throw new Error('the frame row has not four panel buttons');
       await headerWhole(page);
     }),
     sizes: PAGE_MENU,
