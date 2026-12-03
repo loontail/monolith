@@ -203,6 +203,43 @@ describe('the lists', () => {
     expect(names('')).toEqual(['atlas']);
   });
 
+  it('keep a list that is read again on Refresh until its new answer comes', async () => {
+    let names = ['sreed/atlas'];
+    let answer: () => void = () => {};
+    const { model } = await opened({
+      gitRemoteRepos: (_repo, hostId, refresh) =>
+        refresh
+          ? new Promise(
+              (done) =>
+                (answer = () =>
+                  done(
+                    ok(
+                      list(
+                        hostId,
+                        names.map((n) => repo(n)),
+                      ),
+                    ),
+                  )),
+            )
+          : ok(
+              list(
+                hostId,
+                names.map((n) => repo(n)),
+              ),
+            ),
+    });
+    const gh = { kind: 'host', hostId: 'gh', owner: null } as const;
+    const shown = () => model.shown(gh, '').map((l) => l.repo.name);
+    expect(shown()).toEqual(['atlas']);
+    names = ['sreed/atlas', 'sreed/brand'];
+    const again = model.load('gh', true);
+    // The list as it was, and the host said to be read.
+    expect([shown(), model.reading(gh).map((h) => h.hostId)]).toEqual([['atlas'], ['gh']]);
+    answer();
+    await again;
+    expect([shown(), model.reading(gh)]).toEqual([['atlas', 'brand'], []]);
+  });
+
   it('search a cut list on its host for what is typed, once typing rests', async () => {
     const { model, api } = await opened({
       gitRemoteRepos: (_repo, hostId) =>
