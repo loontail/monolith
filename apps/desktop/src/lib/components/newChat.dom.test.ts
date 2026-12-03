@@ -1,5 +1,5 @@
-// New chat: no head (the tab, the frame's switcher and the frame row's end say what it would); the
-// card under the heading is the task, its empty field says what `@` and `/` do, and its foot starts
+// New chat: its head a chat's, its account alone (the tab and the frame's switcher say the rest);
+// the card under the heading is the task, its empty field says what `@` and `/` do, and its foot starts
 // with where in the project the chat starts, then the model and the mode; a project whose folder is
 // missing says so, "Locate" moves the project to the folder the user picks, and a move that was
 // refused says why; `@` lists the folder the chat will run in.

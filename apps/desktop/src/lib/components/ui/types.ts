@@ -1674,8 +1674,8 @@ export interface StripProps extends Plain {
   /** The close button's name where strips of a kind stand together (its tooltip stays "Close"). */
   closeLabel?: string;
   /**
-   * It is the sheet's top band (the app's problems, over every pane): on the sheet's own tone, so the
-   * tab on screen, which grows out of it, keeps the sheet's. Else a card's tone over a view.
+   * It is a band of an island of its own (the app's problems, over the row of islands): on the
+   * islands' tone, a line only between two of them. Else a card's tone over a view.
    */
   band?: boolean;
   children: Snippet;
