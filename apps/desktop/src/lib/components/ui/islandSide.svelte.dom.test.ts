@@ -90,10 +90,16 @@ describe('a side island', () => {
     expect(island().querySelector('[data-island-side]')).toBeNull();
   });
 
-  it('leaves a second part in the view’s row: the island has one side', async () => {
-    show(Islanded, { second: true });
+  it('leaves a second part in the view’s row until the first gives the side back', async () => {
+    const view = $state({ side: true, second: true });
+    show(Islanded, view);
     await settle();
     expect(one('[data-island-side] [data-test-side]')).not.toBeNull();
     expect(one('[data-island-side-inline] [data-test-second]')).not.toBeNull();
+    view.side = false;
+    flushSync();
+    await settle();
+    expect(one('[data-island-side] [data-test-second]')).not.toBeNull();
+    expect(document.querySelector('[data-island-side-inline]')).toBeNull();
   });
 });

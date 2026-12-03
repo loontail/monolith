@@ -29,16 +29,20 @@
     body,
   };
 
-  /** It stands as an island of its own: the room was free when it came. */
+  /** The island's side is free, or this part's: it stands there (another part may have it first). */
+  let free = $derived(room !== undefined && (room.side === null || room.side === request));
   let apart = $state(false);
   $effect(() => {
-    if (!room || untrack(() => room.side) !== null) return;
-    room.side = request;
+    if (!room || !free) return;
+    untrack(() => {
+      if (room.side === null) room.side = request;
+    });
     apart = true;
-    return () => {
-      apart = false;
-      if (room.side === request) room.side = null;
-    };
+    return () => (apart = false);
+  });
+  // Gone, it gives the side back.
+  $effect(() => () => {
+    if (room?.side === request) room.side = null;
   });
 
   // In its view's row: the room of that row, measured.
