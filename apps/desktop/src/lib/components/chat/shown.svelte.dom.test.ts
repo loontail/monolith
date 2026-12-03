@@ -81,9 +81,12 @@ describe('another chat', () => {
     expect([all('[data-chat-view]').map((v) => v.dataset.chatView), loaders()]).toEqual([[CHAT.done], 0]);
     expect(one('[data-chat-view]')).toBe(view);
     expect(one('[data-chat-tab]').dataset.steady).toBe('pending');
+    // Nothing typed or clicked goes to the chat the user has left.
+    expect(view.inert).toBe(true);
     await slow.open();
     expect(all('[data-chat-view]').map((v) => v.dataset.chatView)).toEqual([CHAT.sketch]);
     expect(one('[data-chat-tab]').dataset.steady).toBe('ready');
+    expect(one('[data-chat-view]').inert).toBe(false);
     // A chat read before shows at once.
     props.tab = tab(CHAT.done);
     await settle();
