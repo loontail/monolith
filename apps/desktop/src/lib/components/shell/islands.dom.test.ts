@@ -39,9 +39,7 @@ describe('a view of one island', () => {
     expect(view.hasAttribute('data-island-main')).toBe(true);
     expect(view.className).toContain('surface-sheet');
     // What it holds ends over the room the shell gives the terminal.
-    expect($('[data-center-view="chat"] > [data-island-body]').className).toContain(
-      'mb-(--terminal-room,0px)',
-    );
+    expect($('[data-center-view="chat"] [data-island-body]').className).toContain('mb-(--terminal-room,0px)');
     // Nobody claimed a place of their own: the main island is the whole row.
     expect(islands.main).toEqual({ left: 0, right: 0 });
   });

@@ -6,7 +6,16 @@
   // the real pages. Author and pages or slides go to the file popover. A new version on disk is read
   // again in place.
   import { onDestroy, tick, untrack } from 'svelte';
-  import { Button, CutText, EmptyState, IconButton, LoadingState, Pressable } from '$lib/components/ui';
+  import {
+    Bar,
+    Button,
+    CutText,
+    EmptyState,
+    IconButton,
+    IslandSide,
+    LoadingState,
+    Pressable,
+  } from '$lib/components/ui';
   import { FileType, ListTree } from '$lib/components/ui/icons';
   import type { DocBlock, DocumentPreview } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -18,7 +27,7 @@
   import { OfficePages } from './officePages.svelte';
   import PdfViewer from './PdfViewer.svelte';
   import { keepsLine } from '../file/pane';
-  import PaneEdge, { paneWidth } from '../shell/PaneEdge.svelte';
+  import { paneSide } from '../shell/PaneEdge.svelte';
   import PreviewProblem from './PreviewProblem.svelte';
   import type { ViewerProps } from './types';
   import ViewerBar from './ViewerBar.svelte';
@@ -27,10 +36,8 @@
   let props: ViewerProps = $props();
   let { root, target, stat, onfacts } = $derived(props);
   const t = i18n.t;
-  /** The row the side stands in, and what it leaves the view at least. */
-  let across = $state(0);
+  /** What the contents leave the page at least. */
   const VIEW = 320;
-  let most = $derived(across > 0 ? across - VIEW : Infinity);
   /** Blocks in the page at first, and per "Show more" (also when the end comes near). */
   const STEP = 400;
 
@@ -191,28 +198,30 @@
   </div>
 {:else}
   <div class="flex h-full min-h-0 flex-col" data-document-viewer={doc ? 'ok' : 'loading'}>
-    <div class="relative flex min-h-0 flex-1" bind:clientWidth={across}>
+    <div class="relative flex min-h-0 flex-1">
       {#if contents && doc}
-        <nav
-          class="shrink-0 overflow-auto surface-side border-r border-line px-1.5 pt-1.5 pb-[72px]"
-          style:width="{paneWidth('previewSide', most)}px"
-          aria-label={t('viewer.bar.contents')}
-          data-document-contents
-          {@attach keepsLine}
-        >
-          {#each headings as heading (heading.id)}
-            <Pressable
-              class="flex h-7 w-full min-w-0 items-center rounded-sm pr-2 text-left text-row text-nav over:bg-hover focus-inset"
-              style="padding-left: {8 + 15 * heading.depth}px"
-              onclick={() => void go(heading)}
-            >
-              <CutText text={heading.text} tip />
-            </Pressable>
-          {:else}
-            <EmptyState scale="row" text={t('viewer.noContents')} />
-          {/each}
-        </nav>
-        <PaneEdge id="previewSide" label={t('viewer.sideWidth')} max={most} />
+        <!-- An island of its own beside the file's, with its own head. -->
+        <IslandSide rest={VIEW} {...paneSide('previewSide', t('viewer.sideWidth'))}>
+          <Bar inset="panel" title={t('viewer.bar.contents')} />
+          <nav
+            class="min-h-0 flex-1 overflow-auto px-2 pb-[72px]"
+            aria-label={t('viewer.bar.contents')}
+            data-document-contents
+            {@attach keepsLine}
+          >
+            {#each headings as heading (heading.id)}
+              <Pressable
+                class="flex h-7 w-full min-w-0 items-center rounded-sm pr-2 text-left text-row text-nav over:bg-hover focus-inset"
+                style="padding-left: {8 + 15 * heading.depth}px"
+                onclick={() => void go(heading)}
+              >
+                <CutText text={heading.text} tip />
+              </Pressable>
+            {:else}
+              <EmptyState scale="row" text={t('viewer.noContents')} />
+            {/each}
+          </nav>
+        </IslandSide>
       {/if}
       {#if !doc}
         <LoadingState scale="page" />

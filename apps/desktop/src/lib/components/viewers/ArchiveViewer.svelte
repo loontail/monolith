@@ -29,6 +29,7 @@
   import { formatBytes } from '$lib/chat/composer';
   import { formatDateTime } from '$lib/chat/format';
   import {
+    Bar,
     Button,
     ConfirmDialog,
     ContextMenu,
@@ -37,6 +38,7 @@
     EmptyState,
     Handover,
     IconButton,
+    IslandSide,
     LoadingState,
     Menu,
     SearchField,
@@ -80,7 +82,7 @@
   import DragLabel from '../files/DragLabel.svelte';
   import NameBox from '../files/NameBox.svelte';
   import NewPasswordDialog from '../files/NewPasswordDialog.svelte';
-  import PaneEdge, { paneWidth } from '../shell/PaneEdge.svelte';
+  import { paneSide } from '../shell/PaneEdge.svelte';
   import ArchiveEntryView from './ArchiveEntryView.svelte';
   import ArchiveOverview from './ArchiveOverview.svelte';
   import CannotShow from './CannotShow.svelte';
@@ -91,10 +93,8 @@
   let props: ViewerProps = $props();
   let { root, target, stat, visible, onfacts, onheader } = $derived(props);
   const t = i18n.t;
-  /** The row the side stands in, and what it leaves the view at least. */
-  let across = $state(0);
+  /** What the tree leaves the entry at least. */
   const VIEW = 320;
-  let most = $derived(across > 0 ? across - VIEW : Infinity);
   const ROW = 28;
   /** A drag starts this far from its press. */
   const DRAG_PX = 6;
@@ -863,7 +863,8 @@
 </script>
 
 {#snippet head()}
-  <CutText text={summary} tip class="shrink-[998] text-label text-faint" data-file-head />
+  <!-- What the archive holds gives way before the name and the folders it is in. -->
+  <CutText text={summary} tip class="shrink-[99999] text-label text-faint" data-file-head />
   {#if listing && !writable(listing.write)}
     <Tag text={t('preview.archive.readOnly')} data-file-head-badge />
   {/if}
@@ -981,24 +982,26 @@
   <PreviewProblem {...props} code={problem} />
 {:else}
   <div class="flex h-full min-h-0 flex-col" data-archive-viewer={listing ? 'ok' : 'loading'}>
-    <div class="relative flex min-h-0 flex-1" bind:clientWidth={across}>
-      <div
-        class="flex shrink-0 flex-col surface-side border-r border-line"
+    <div class="relative flex min-h-0 flex-1">
+      <!-- The tree: an island of its own beside the file's, its filter in its head. -->
+      <IslandSide
+        rest={VIEW}
+        {...paneSide('previewSide', t('viewer.sideWidth'))}
         data-archive-side
         {@attach keepsLine}
-        style:width="{paneWidth('previewSide', most)}px"
       >
-        {#if listing}
-          <div class="px-2 pt-2 pb-1.5">
+        <Bar inset="browser" gap={8}>
+          {#if listing}
             <SearchField
               bind:value={filter}
               placeholder={t('preview.archive.filter', { name })}
               aria-label={t('preview.archive.filter', { name })}
               onclear={() => (filter = '')}
+              class="min-w-0 flex-1"
               data-archive-filter
             />
-          </div>
-        {/if}
+          {/if}
+        </Bar>
         <div class="relative flex min-h-0 flex-1 flex-col">
           <ContextMenu.Root>
             <ContextMenu.Trigger>
@@ -1055,8 +1058,7 @@
             ></div>
           {/if}
         </div>
-      </div>
-      <PaneEdge id="previewSide" label={t('viewer.sideWidth')} max={most} />
+      </IslandSide>
       <div class="relative flex min-w-0 flex-1 flex-col">
         {#if listing}
           <!-- Another entry picked, or a new version of the one picked: the entry that shows, its row

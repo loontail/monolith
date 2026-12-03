@@ -11,19 +11,19 @@ const WINDOW = {
   "settings-window": { w: 1040, h: 720, radius: 14 },
   "settings-nav-row": { w: 195, h: 30, radius: 6, pad: "0px 10px" },
   "the settings menu": { at: "[data-settings] > div:first-child", w: 216 },
-  // 10 px into the window's 14: 4 round.
+  // 9 px into the page island's 12: 3 round.
   "the close button": {
     at: '[data-settings] button[aria-label^="Close"]',
     w: 30,
     h: 30,
-    radius: 4,
+    radius: 3,
   },
 };
 const ROWS = {
   "setting-switch": { w: 34, h: 20 },
   "a settings card": {
     at: "[data-settings-page] [data-card]",
-    w: 754,
+    w: 746,
     radius: 8,
   },
   "a settings label": {
@@ -47,13 +47,13 @@ const LIST = {
   "the row that adds": { at: "[data-master-add]", w: 203, h: 40, radius: 6 },
   "a card beside the list": {
     at: "[data-settings-page] [data-card]",
-    w: 530,
+    w: 514,
     radius: 8,
   },
 };
 const LANGUAGES = {
   ...ROWS,
-  "language-row": { w: 752 },
+  "language-row": { w: 744 },
   "a row with a switch": {
     at: '[data-language-row="rust"]',
     h: 42,
@@ -912,19 +912,24 @@ export const scenes = {
       const list = document.querySelector('[data-measure="master-list"]');
       return list.scrollHeight > list.clientHeight && list.scrollTop > 0;
     });
-    // Its line, and the edge that moves it, from the window's top edge to its bottom one.
-    await expectThat(page, "the list's line runs the window's height", () => {
+    // An island of its own beside the page's, as high, 8 px from the window's top and bottom
+    // edges, the frame between them (8 px, no line) the edge that moves it.
+    await expectThat(page, "the list is an island beside the page's", () => {
       const box = (s) => document.querySelector(s).getBoundingClientRect();
       const win = box("[data-settings]");
-      const list = box('[data-measure="master-list"]');
+      const list = box("[data-island-side]");
+      const page = box("[data-settings] [data-island-view]");
       const edge = box('[data-pane-edge="settingsList"]');
       const near = (a, b) => Math.abs(a - b) < 1;
       return (
-        (near(list.top, win.top + 1) &&
-          near(list.bottom, win.bottom - 1) &&
-          near(edge.top, list.top) &&
-          near(edge.bottom, list.bottom)) ||
-        JSON.stringify({ win, list, edge })
+        (near(list.top, win.top + 9) &&
+          near(list.bottom, win.bottom - 9) &&
+          near(page.top, list.top) &&
+          near(page.bottom, list.bottom) &&
+          near(page.left - list.right, 8) &&
+          near(edge.left, list.right) &&
+          near(edge.right, page.left)) ||
+        JSON.stringify({ win, list, page, edge })
       );
     });
   }),

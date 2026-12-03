@@ -9,7 +9,7 @@
 // that cannot be shown, and its last action is Show in Explorer (Show in Finder where the core was
 // built for macOS).
 
-import { findInChat, mock, pause, same } from './lib.mjs';
+import { checked, findInChat, mock, pause, same } from './lib.mjs';
 
 /** The floating bar of a viewer (radius 13 as a popover's, 40 high, padding 0 6). */
 const BAR = {
@@ -576,6 +576,63 @@ export const scenes = {
       await page.locator('[data-document-contents]').waitFor({ timeout: 5000 });
     }),
     BAR,
+  ),
+  // The contents stand as an island of their own beside the file's, its head of 44 its own, 8 px of
+  // the frame between with no line, both as high: the file's head over the file's island alone, no
+  // line at its foot for a split. Dragging the frame between sets the contents' width. The terminal
+  // stands in the foot of the file's island alone, the contents' island as high as the row.
+  'viewer-document-islands': checked(
+    'viewer-document-islands',
+    'demo,previews,open:m1',
+    open('plan.docx', '[data-document-viewer="ok"]', async (page) => {
+      await page.locator('[data-document-contents-switch]').click();
+      await page.locator('[data-document-contents]').waitFor({ timeout: 5000 });
+      await pause(page, 300);
+      const rect = (css) =>
+        page
+          .locator(css)
+          .first()
+          .evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            return { x: r.x, y: r.y, w: r.width, h: r.height, r: r.right, b: r.bottom };
+          });
+      const side = '[data-island-side]';
+      const main = '[data-center-view="file"]:visible [data-island-main]';
+      const [s1, m1] = [await rect(side), await rect(main)];
+      same(
+        'two islands, 8 px apart, as high',
+        { gap: Math.round(m1.x - s1.r), top: Math.round(m1.y - s1.y), foot: Math.round(m1.b - s1.b) },
+        { gap: 8, top: 0, foot: 0 },
+      );
+      same('the contents’ own head', Math.round((await rect(`${side} [data-pane-head]`)).h), 44);
+      const head = await rect('[data-file-tab] [data-pane-head]');
+      same('the file’s head over its island alone', Math.round(head.x - m1.x), 0);
+      same(
+        'no line under the file’s head for a split',
+        await page.locator('[data-file-tab]').first().evaluate((el) => el.closest('[data-pane]')?.hasAttribute('data-split') ?? false),
+        false,
+      );
+      // The frame between them sizes the contents.
+      const edge = await rect('[data-island-gap]');
+      await page.mouse.move(edge.x + 4, edge.y + edge.h / 2);
+      await page.mouse.down();
+      await page.mouse.move(edge.x + 44, edge.y + edge.h / 2, { steps: 6 });
+      await page.mouse.up();
+      await pause(page, 300);
+      same('dragged 40 px wider', Math.round((await rect(side)).w - s1.w), 40);
+      // The terminal in the file's island's foot alone.
+      await page.locator('[data-measure="title-terminal"]').click();
+      await page.locator('[data-terminal-place]').waitFor({ timeout: 5000 });
+      await pause(page, 500);
+      const [s2, m2, term] = [await rect(side), await rect(main), await rect('[data-terminal-place]')];
+      same(
+        'the terminal under the file alone',
+        { left: Math.round(term.x - m2.x), right: Math.round(term.r - m2.r), side: Math.round(s2.b - m2.b) },
+        { left: 0, right: 0, side: 0 },
+      );
+      await page.locator('[data-measure="title-terminal"]').click();
+      await pause(page, 300);
+    }),
   ),
   // The player: Info says what is known of the file; a click on the line goes there, and the
   // time under the pointer shows over it.

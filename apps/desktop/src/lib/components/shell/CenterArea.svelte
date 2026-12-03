@@ -86,9 +86,12 @@
         <View {tab} visible={on} />
       </div>
     {:else}
+      <!-- A file's outline, tree or inspector may stand beside it as an island of its own. -->
       <Island
         main={!besidePage(tab)}
         native={tab.kind === 'browser' && !layout.terminalOpen}
+        split={tab.kind === 'file'}
+        shown={on}
         role="tabpanel"
         class={cn('absolute inset-0', !on && 'pointer-events-none invisible')}
         style={on ? place(tab) : undefined}

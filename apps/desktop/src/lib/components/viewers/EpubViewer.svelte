@@ -8,7 +8,15 @@
   // is drawn (the frame keeps it meanwhile), the quiet line along its top past the moment; only the
   // first one waits with a spinner.
   import { onDestroy } from 'svelte';
-  import { CutText, IconButton, LateLine, LoadingState, Pressable } from '$lib/components/ui';
+  import {
+    Bar,
+    CutText,
+    IconButton,
+    IslandSide,
+    LateLine,
+    LoadingState,
+    Pressable,
+  } from '$lib/components/ui';
   import { ChevronLeft, ChevronRight, ListTree } from '$lib/components/ui/icons';
   import type { EpubPreview, ViewerStatus } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -23,7 +31,7 @@
   import { previewTabs } from '$lib/workspace/previewTabs';
   import BarGap from './BarGap.svelte';
   import { keepsLine } from '../file/pane';
-  import PaneEdge, { paneWidth } from '../shell/PaneEdge.svelte';
+  import { paneSide } from '../shell/PaneEdge.svelte';
   import CannotShow from './CannotShow.svelte';
   import PreviewProblem from './PreviewProblem.svelte';
   import type { ViewerProps } from './types';
@@ -34,10 +42,8 @@
   let props: ViewerProps = $props();
   let { root, target, stat, onfacts } = $derived(props);
   const t = i18n.t;
-  /** The row the side stands in, and what it leaves the view at least. */
-  let across = $state(0);
+  /** What the contents leave the page at least. */
   const VIEW = 320;
-  let most = $derived(across > 0 ? across - VIEW : Infinity);
 
   let owner = $derived(targetId('file', target));
   let book = $state.raw<EpubPreview | null>(null);
@@ -183,30 +189,32 @@
   </div>
 {:else}
   <div class="flex h-full min-h-0 flex-col" data-epub-viewer={book ? status : 'loading'}>
-    <div class="relative flex min-h-0 flex-1" bind:clientWidth={across}>
+    <div class="relative flex min-h-0 flex-1">
       {#if contents && book}
-        <nav
-          class="shrink-0 overflow-auto surface-side border-r border-line px-1.5 pt-1.5 pb-[72px]"
-          style:width="{paneWidth('previewSide', most)}px"
-          aria-label={t('preview.epub.contents')}
-          {@attach keepsLine}
-        >
-          {#each book.chapters as item, i (i)}
-            <Pressable
-              class={cn(
-                'flex h-7 w-full min-w-0 items-center rounded-sm pr-2 text-left text-row focus-inset',
-                i === chapter ? 'bg-selected text-fg' : 'text-nav over:bg-hover',
-              )}
-              style="padding-left: {8 + item.depth * 15}px"
-              aria-current={i === chapter ? 'page' : undefined}
-              data-epub-chapter={i}
-              onclick={() => go(i)}
-            >
-              <CutText text={item.title ?? t('preview.epub.chapter', { n: i + 1 })} tip />
-            </Pressable>
-          {/each}
-        </nav>
-        <PaneEdge id="previewSide" label={t('viewer.sideWidth')} max={most} />
+        <!-- An island of its own beside the file's, with its own head. -->
+        <IslandSide rest={VIEW} {...paneSide('previewSide', t('viewer.sideWidth'))}>
+          <Bar inset="panel" title={t('preview.epub.contents')} />
+          <nav
+            class="min-h-0 flex-1 overflow-auto px-2 pb-[72px]"
+            aria-label={t('preview.epub.contents')}
+            {@attach keepsLine}
+          >
+            {#each book.chapters as item, i (i)}
+              <Pressable
+                class={cn(
+                  'flex h-7 w-full min-w-0 items-center rounded-sm pr-2 text-left text-row focus-inset',
+                  i === chapter ? 'bg-selected text-fg' : 'text-nav over:bg-hover',
+                )}
+                style="padding-left: {8 + item.depth * 15}px"
+                aria-current={i === chapter ? 'page' : undefined}
+                data-epub-chapter={i}
+                onclick={() => go(i)}
+              >
+                <CutText text={item.title ?? t('preview.epub.chapter', { n: i + 1 })} tip />
+              </Pressable>
+            {/each}
+          </nav>
+        </IslandSide>
       {/if}
       <!-- The book's page scrolls in its frame, where the app cannot see: the head keeps its line. -->
       <div class="relative min-w-0 flex-1 bg-paper" {@attach available?.available ? keepsLine : null}>

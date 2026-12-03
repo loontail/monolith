@@ -342,8 +342,11 @@ describe('the index of Search', () => {
     const { views } = await world();
     const live = vi.spyOn(accounts, 'live', 'get').mockReturnValue(views);
     const head = () => $('[data-settings-section] [data-detail-head] h3').textContent;
-    const item = (section: SettingsSection, id: string) =>
-      there(`[data-settings-section="${section}"] [data-item="${id}"]`);
+    // The list stands as an island of its own beside the section's page.
+    const item = async (section: SettingsSection, id: string) => {
+      await there(`[data-settings-section="${section}"]`);
+      return there(`[data-master="list"] [data-item="${id}"]`);
+    };
     /** Another project's page comes once it is read; the one before stays until then. */
     const shows = async (name: string) => {
       for (let i = 0; i < 200 && head() !== name; i++) await settle();
@@ -430,7 +433,9 @@ describe('the index of Search', () => {
 describe('AI accounts', () => {
   const open = async (id: string) => {
     ui.openSettings('aiAccounts', { account: id });
-    await there(`[data-settings-section="aiAccounts"] [data-item="${id}"][aria-selected="true"]`);
+    await there('[data-settings-section="aiAccounts"]');
+    // The list stands as an island of its own beside the section's page.
+    await there(`[data-master="list"] [data-item="${id}"][aria-selected="true"]`);
     await settle();
   };
   const more = () => click($('[data-detail-head] button[aria-haspopup="menu"]'));

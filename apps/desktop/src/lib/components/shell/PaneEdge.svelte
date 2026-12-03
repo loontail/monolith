@@ -8,6 +8,27 @@
    */
   export const paneWidth = (id: PaneId, max = Infinity): number =>
     Math.max(PANES[id].min, Math.min(layout.paneWidth(id) ?? PANES[id].default, max));
+
+  /**
+   * The width and the edge of a part of a view whose width the window keeps, where it stands as an
+   * island of its own beside the view's (IslandSide): as PaneEdge keeps it.
+   */
+  export const paneSide = (id: PaneId, label: string) => {
+    const bounds = PANES[id];
+    return {
+      width: (max: number) => paneWidth(id, max),
+      edge: {
+        label,
+        min: bounds.min,
+        most: bounds.max,
+        default: bounds.default,
+        onchange: (width: number) => layout.setPaneWidth(id, width, false),
+        onend: (width: number) => layout.setPaneWidth(id, width === bounds.default ? null : width),
+        onreset: () => layout.setPaneWidth(id, null),
+        data: { 'data-pane-edge': id },
+      },
+    };
+  };
 </script>
 
 <script lang="ts">

@@ -22,6 +22,7 @@ import type { CutPart } from './cutParts';
 import type { HostMark } from './icons/hosts';
 import type { PickControl } from './pick.svelte';
 import type { SteadyOf } from './hold.svelte';
+import type { SideEdge } from './sideRoom.svelte';
 
 export type IconComponent = Component<{ size?: number; class?: string }>;
 /** What a colour of words says: plain, second, asks for the user, done, failed, or tells without asking. */
@@ -1595,6 +1596,24 @@ export interface IslandProps extends Plain {
   main?: boolean;
   /** Its foot is a page's native view with nothing of its own under it: square corners there. */
   native?: boolean;
+  /**
+   * A part of its view may stand beside it as an island of its own (IslandSide); fixed from the
+   * start.
+   */
+  split?: boolean;
+  /** Its view is on screen: a main island split says where its own sheet stands (`islands`). */
+  shown?: boolean;
+  children: Snippet;
+}
+
+export interface IslandSideProps extends Plain {
+  /** The side of the view's island it stands on. */
+  at?: 'start' | 'end';
+  /** The least room the view's island keeps beside it, px. */
+  rest: number;
+  /** Its width, given the most the room leaves it (`paneSide` in shell/PaneEdge). */
+  width: (max: number) => number;
+  edge: SideEdge;
   children: Snippet;
 }
 
