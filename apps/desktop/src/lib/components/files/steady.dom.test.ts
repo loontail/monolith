@@ -121,6 +121,25 @@ describe('the Files panel', () => {
     expect([list().scrollTop, find.scrollTop]).toEqual([0, 0]);
   });
 
+  it('keeps saying the last search found nothing while the next one runs', async () => {
+    show(FilesPanel, { context: { projectId: ATLAS, chat: null, session: null } });
+    await vi.waitFor(() => expect(filesPanel.find).toBeTruthy());
+    const find = filesPanel.find;
+    if (!find) throw new Error('no search');
+    find.query = 'nothing like this';
+    void find.run();
+    await vi.waitFor(() => expect(all('[data-find-none]')).toHaveLength(1), { timeout: 3000 });
+    const slow = slowSearch();
+    find.query = 'nothing like that';
+    find.edited();
+    await vi.waitFor(() => expect(slow.waiting).toBeGreaterThan(0), { timeout: 3000 });
+    await settle();
+    expect([all('[data-find-none]').length, all('[data-find-searching]').length]).toEqual([1, 0]);
+    await slow.open();
+    await vi.waitFor(() => expect(find.status).toBe('done'));
+    expect([all('[data-find-none]').length, find.ran?.options.pattern]).toEqual([1, 'nothing like that']);
+  });
+
   it('keeps the references that show, their symbol too, while another symbol’s are looked for', async () => {
     const at = (path: string) => ({ scope: { kind: 'project' as const, id: ATLAS }, base: 'C:\\src', path });
     const first = filesPanel.looking('size', () => {});

@@ -420,11 +420,12 @@
       text={t('find.failed')}
       actions={[{ label: t('ui.tryAgain'), onclick: () => void s.run() }]}
     />
-  {:else if !found && (s.status === 'running' || s.status === 'waiting')}
+  {:else if !found && s.ran === null && (s.status === 'running' || s.status === 'waiting')}
     <!-- The first results are on their way (the pause after typing is part of it): what the panel
          showed before them stays meanwhile (FilesPanel's Handover). -->
     <LoadingState data-find-searching />
-  {:else if !found && (s.status === 'done' || s.status === 'stopped')}
+  {:else if !found && (s.status === 'done' || s.status === 'stopped' || s.ran !== null)}
+    <!-- Of the search that ran: it stays while the next one runs, as results do. -->
     <p class="flex h-7 items-center pl-2 text-row text-muted" role="status" data-find-none>
       {t('find.none')}
     </p>
