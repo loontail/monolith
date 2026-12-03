@@ -37,6 +37,7 @@ afterEach(async () => {
   if (layout.chatId) layout.dropChat(layout.chatId);
   layout.setSplit(false);
   layout.contentWidth = 0;
+  layout.floating = false;
   app.projects = [];
   app.sessions = [];
 });
@@ -177,6 +178,7 @@ describe('the panel', () => {
   });
 
   it('that floats closes with Esc, a click outside, and its button', async () => {
+    layout.floating = true;
     layout.openPanel('agents');
     show(Frame, { floating: true });
     await settle();
@@ -187,6 +189,11 @@ describe('the panel', () => {
     await press('Escape');
     expect(panel()).toBeNull();
     expect(document.activeElement).toBe(button('agents'));
+    // Esc on its button in the frame row, too.
+    await click(button('agents'));
+    expect(panel()).toBe('agents');
+    button('agents').focus();
+    expect([(await press('Escape')).defaultPrevented, panel()]).toEqual([true, null]);
     await click(button('agents'));
     expect(panel()).toBe('agents');
     await click('#outside');
