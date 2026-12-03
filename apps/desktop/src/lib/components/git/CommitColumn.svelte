@@ -86,7 +86,15 @@
   data-island={island || undefined}
   data-pane
 >
-  <Bar inset="panel" {title} data-measure="git-column-head" data-git-column-head>
+  <!-- A filled word button at its end ends where the pane's content does, 16 px in; icons keep 8,
+       their own room makes up the rest. -->
+  <Bar
+    inset="panel"
+    {title}
+    class="has-[[data-git-sync]>[data-git-due]:last-child]:pr-4"
+    data-measure="git-column-head"
+    data-git-column-head
+  >
     <span class="min-w-0 flex-1"></span>
     <SyncTools {projectId} {repo} {main} />
   </Bar>

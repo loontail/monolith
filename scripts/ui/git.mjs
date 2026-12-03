@@ -41,7 +41,8 @@ const PANEL = {
 // How wide the graph's pane is is the sheet's: not measured here.
 const TOOLBAR = {
   'git-toolbar': { h: 44, pad: '0px 10px' },
-  'git-column-head': { w: 363, h: 44, pad: '0px 8px 0px 16px' },
+  // Push's filled word button at its end ends where the column's content does, 16 px in.
+  'git-column-head': { w: 364, h: 44, pad: '0px 16px' },
   'git-tool': { w: 30, h: 30, radius: 6 },
 };
 const COLUMNS = {
