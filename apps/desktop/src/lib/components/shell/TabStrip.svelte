@@ -1,11 +1,14 @@
 <script lang="ts">
-  // The tab strip: the project's set on screen, every tab a pill. First its head, the chat on screen
-  // or the project's New chat, which never scrolls; a thin line; then the project's documents (files,
-  // Git, pages, plans) and Inbox while it shows, which shrink, then scroll, an edge with tabs beyond
-  // it fading. "+N" says how many are out of view and lists all documents; the + menu comes last. A
-  // drag moves a document, a middle click closes it, a right click opens its menu; one tab stop, the
-  // arrows move along the whole strip. The document on screen keeps its width and stays in view; where
-  // the room is narrower than it, it is as wide as the room. A tab under a fade shows no close mark.
+  // The tab strip: the project's set on screen, standing on the sheet's top edge, the tab on screen
+  // grown out of it (Tab). First its head, the chat on screen or the project's New chat, which never
+  // scrolls, flush with the sheet's left edge while the side bar shows; 8 px of space; then the
+  // project's documents (files, Git, pages, plans) and Inbox while it shows, which shrink, then
+  // scroll, an edge with tabs beyond it fading. Their row keeps 8 px inside its scroll box at both
+  // ends, so the joins of a tab at an end are never cut, and a fade starts beyond them. "+N" says how
+  // many are out of view and lists all documents; the + menu comes last. A drag moves a document, a
+  // middle click closes it, a right click opens its menu; one tab stop, the arrows move along the
+  // whole strip. The document on screen keeps its width and stays in view with its joins; where the
+  // room is narrower than it, it is as wide as the room. A tab under a fade shows no close mark.
   import { tick, untrack } from 'svelte';
   import { ChipButton, ContextMenu, CutText, Menu } from '$lib/components/ui';
   import { ArrowRightToLine, ChevronDown, Copy, ListX, X } from '$lib/components/ui/icons';
@@ -73,6 +76,8 @@
   const FADE_PX = 24;
   /** The narrowest a tab gets (Tab's `min-w-[84px]`). */
   const MIN_TAB_PX = 84;
+  /** A tab's join at each side of its foot (Tab), which the documents' row keeps inside it, px. */
+  const JOIN_PX = 8;
 
   /**
    * What is beyond the edges now, how much is out of view, and which close marks are not in the clear;
@@ -110,16 +115,17 @@
 
   /**
    * The document on screen is as wide as the room leaves it beside the fades of its sides that have
-   * documents, where that is less than its own width: its name ends in "…" and its close mark shows,
-   * rather than being cut by the edge (84 px at least). The narrower it is, the less the head gives
-   * way and the less room the row has: it is fitted again until it holds, before anything is painted.
+   * documents and its joins, where that is less than its own width: its name ends in "…" and its
+   * close mark shows, rather than being cut by the edge (84 px at least). The narrower it is, the less
+   * the head gives way and the less room the row has: it is fitted again until it holds, before
+   * anything is painted.
    */
   function fit(tab: HTMLElement): void {
     if (!list) return;
     const sides = (tab.previousElementSibling ? 1 : 0) + (tab.nextElementSibling ? 1 : 0);
     list.style.removeProperty('--tab-fit');
     for (let i = 0; i < 12 && list.scrollWidth > list.clientWidth; i++) {
-      const most = Math.max(MIN_TAB_PX, Math.floor(list.clientWidth - FADE_PX * sides));
+      const most = Math.max(MIN_TAB_PX, Math.floor(list.clientWidth - 2 * JOIN_PX - FADE_PX * sides));
       if (tab.offsetWidth <= most) return;
       list.style.setProperty('--tab-fit', `${most}px`);
       if (most === MIN_TAB_PX) return;
@@ -173,11 +179,12 @@
     // one's width would give it back its own, and its growing would scroll the strip to it again.
     const shown = element(active);
     if (shown && list.contains(shown)) fit(shown);
-    const left = tab.offsetLeft - list.offsetLeft;
-    const right = left + tab.offsetWidth;
+    // The tab with its joins, which the row's ends keep room for.
+    const left = tab.offsetLeft - list.offsetLeft - JOIN_PX;
+    const right = left + tab.offsetWidth + 2 * JOIN_PX;
     const room = list.clientWidth;
     const sides = (left > 0 ? 1 : 0) + (right < list.scrollWidth ? 1 : 0);
-    const fade = sides === 0 ? 0 : Math.max(0, Math.min(FADE_PX, (room - tab.offsetWidth) / sides));
+    const fade = sides === 0 ? 0 : Math.max(0, Math.min(FADE_PX, (room - (right - left)) / sides));
     const before = left > 0 ? fade : 0;
     const after = right < list.scrollWidth ? fade : 0;
     // The least scroll that shows its end, the most that shows its start; its start where both cannot.
@@ -321,8 +328,8 @@
   }
 </script>
 
-<!-- 8 px in, and the first tab's icon 8 px into it: where the header under the strip starts (HeaderBar). -->
-<div bind:this={outer} class="flex min-w-0 items-stretch gap-[3px] pl-2">
+<!-- At the strip's start the head, flush with the sheet's left edge while the side bar shows. -->
+<div bind:this={outer} class="flex min-w-0 items-stretch gap-[3px]">
   <ContextMenu.Root>
     <ContextMenu.Trigger>
       {#snippet child({ props })}
@@ -346,17 +353,21 @@
           onpointercancelcapture={onpointerup}
           data-tab-strip
         >
-          <Tab tab={head} active={head.id === layout.active.id} stop={head.id === stop} />
+          <Tab
+            tab={head}
+            active={head.id === layout.active.id}
+            stop={head.id === stop}
+            flush={layout.sideBar}
+          />
           {#if docs.length > 0}
-            <!-- The head, then what the project has open. -->
-            <span class="mx-1.5 h-5 w-px shrink-0 self-center bg-line" aria-hidden="true" data-tab-divider
-            ></span>
+            <!-- The head, 8 px of space (the row's own, which holds a join), then what the project
+                 has open; the row reaches 1 px into the sheet with the tab on screen. -->
             <div
               bind:this={list}
               role="none"
               class={cn(
                 // The width of the document on screen, unless `fit` narrows it.
-                'flex min-w-0 items-stretch gap-0.5 overflow-hidden [--tab-fit:200px]',
+                '-mb-px flex min-w-0 items-stretch gap-0.5 overflow-hidden px-2 pb-px [--tab-fit:200px]',
                 beyond.left && 'mask-l-from-[calc(100%-24px)]',
                 beyond.right && 'mask-r-from-[calc(100%-24px)]',
               )}
@@ -400,49 +411,51 @@
     </ContextMenu.Content>
   </ContextMenu.Root>
 
+  <!-- "+N" and the + menu stand in the middle of the tabs' box, 8 px under the strip's top. -->
   {#if hidden > 0}
-    <Menu.Root kind="action">
-      <Menu.Trigger>
-        {#snippet child({ props })}
-          <ChipButton
-            {...props}
-            label={t('shell.tab.more', { count: hidden })}
-            aria-label={t('shell.tab.allMore', { count: hidden })}
-            trailing={ChevronDown}
-            class="self-center"
-            data-tab-overflow
-          />
-        {/snippet}
-      </Menu.Trigger>
-      <Menu.Content align="end" width={300} label={t('shell.tab.all')}>
-        {#each groups as group (group.label)}
-          <Menu.Label>{group.label}</Menu.Label>
-          <Menu.Picks value={layout.active.id} onchange={(id) => layout.activate(id)}>
-            {#each group.tabs as tab (tab.id)}
-              {@const file = TABS[tab.kind].file?.(tab) ?? null}
-              {@const where = folder(tab)}
-              <Menu.Pick
-                value={tab.id}
-                icon={TABS[tab.kind].icon(tab)}
-                iconSize={16}
-                file={file !== null ? { name: file } : undefined}
-                unsaved={files.isDirty(tab.id)}
-              >
-                <!-- The name stays whole; its folder takes the room left, cut at its start. -->
-                <span class="flex min-w-0 gap-1">
-                  <CutText text={tabTitle(tab)} tip />
-                  {#if where}<span class="flex min-w-0 flex-1">
-                      <CutText text={where} at="start" tip class="text-faint" />
-                    </span>{/if}
-                </span>
-              </Menu.Pick>
-            {/each}
-          </Menu.Picks>
-        {/each}
-        <Menu.Divider />
-        <Menu.Item icon={ListX} onselect={() => layout.closeSaved()}>{t('shell.tab.closeSaved')}</Menu.Item>
-      </Menu.Content>
-    </Menu.Root>
+    <div class="flex h-9 shrink-0 items-center self-end">
+      <Menu.Root kind="action">
+        <Menu.Trigger>
+          {#snippet child({ props })}
+            <ChipButton
+              {...props}
+              label={t('shell.tab.more', { count: hidden })}
+              aria-label={t('shell.tab.allMore', { count: hidden })}
+              trailing={ChevronDown}
+              data-tab-overflow
+            />
+          {/snippet}
+        </Menu.Trigger>
+        <Menu.Content align="end" width={300} label={t('shell.tab.all')}>
+          {#each groups as group (group.label)}
+            <Menu.Label>{group.label}</Menu.Label>
+            <Menu.Picks value={layout.active.id} onchange={(id) => layout.activate(id)}>
+              {#each group.tabs as tab (tab.id)}
+                {@const file = TABS[tab.kind].file?.(tab) ?? null}
+                {@const where = folder(tab)}
+                <Menu.Pick
+                  value={tab.id}
+                  icon={TABS[tab.kind].icon(tab)}
+                  iconSize={16}
+                  file={file !== null ? { name: file } : undefined}
+                  unsaved={files.isDirty(tab.id)}
+                >
+                  <!-- The name stays whole; its folder takes the room left, cut at its start. -->
+                  <span class="flex min-w-0 gap-1">
+                    <CutText text={tabTitle(tab)} tip />
+                    {#if where}<span class="flex min-w-0 flex-1">
+                        <CutText text={where} at="start" tip class="text-faint" />
+                      </span>{/if}
+                  </span>
+                </Menu.Pick>
+              {/each}
+            </Menu.Picks>
+          {/each}
+          <Menu.Divider />
+          <Menu.Item icon={ListX} onselect={() => layout.closeSaved()}>{t('shell.tab.closeSaved')}</Menu.Item>
+        </Menu.Content>
+      </Menu.Root>
+    </div>
   {/if}
-  <div class="flex shrink-0 items-center"><PlusMenu /></div>
+  <div class="flex h-9 shrink-0 items-center self-end"><PlusMenu /></div>
 </div>
