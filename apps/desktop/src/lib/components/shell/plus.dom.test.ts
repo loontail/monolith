@@ -253,6 +253,26 @@ describe('File', () => {
     expect(rows()).toEqual(['old.rs src', 'New file']);
   });
 
+  it('keeps the folder’s own files while it reads them again for a text taken away', async () => {
+    ui.openPlus('file');
+    await settle();
+    expect(rows()).toEqual(['Cargo.toml', 'New file']);
+    await type('zz');
+    const asked = fake.fsList.mock.calls.length;
+    let answer: () => void = () => {};
+    const list = fake.fsList.getMockImplementation();
+    fake.fsList.mockImplementationOnce(async () => {
+      await new Promise<void>((done) => (answer = done));
+      return (list as NonNullable<typeof list>)();
+    });
+    await type('');
+    expect(fake.fsList).toHaveBeenCalledTimes(asked + 1);
+    expect(rows()).toEqual(['Cargo.toml', 'New file']);
+    answer();
+    await settle();
+    expect(rows()).toEqual(['Cargo.toml', 'New file']);
+  });
+
   it('finds by what is typed and opens a kept tab, at a line when one is typed', async () => {
     index = [
       { path: 'src/session.rs', isDir: false, positions: [4, 5, 6] },

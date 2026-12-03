@@ -40,7 +40,8 @@ export interface FinderInput {
 export class FileFinder {
   readonly #input: () => FinderInput;
   #roots = $state.raw<{ projectId: ProjectId; list: readonly RootInfo[] } | null>(null);
-  #top = $state.raw<readonly string[]>([]);
+  /** The files at the top of a folder, by the folder's id: they stay while it is read again. */
+  #top = $state.raw<{ root: string; names: readonly string[] } | null>(null);
   #result = $state.raw<{ text: string; answer: QuickOpenResult } | null>(null);
   /** The folder or the index could not be read. */
   #failed = $state(false);
@@ -63,7 +64,6 @@ export class FileFinder {
       const query = this.query;
       const empty = query.kind === 'files' && query.text === '';
       untrack(() => {
-        this.#top = [];
         if (root && empty) void this.#readTop(root);
       });
     });
@@ -113,7 +113,8 @@ export class FileFinder {
   async #readTop(root: RootInfo): Promise<void> {
     const listing = await workspace.fsList(root.id, '').catch(() => null);
     if (this.root?.id !== root.id || listing?.status !== 'ok') return;
-    this.#top = listing.data.entries.filter((e) => !e.isDir && !e.ignored).map((e) => e.name);
+    const names = listing.data.entries.filter((e) => !e.isDir && !e.ignored).map((e) => e.name);
+    this.#top = { root: root.id, names };
   }
 
   /** The folder's roots are known. */
@@ -159,7 +160,9 @@ export class FileFinder {
       projectId,
       open: open.filter((tab) => tab.id !== layout.active.id),
       picked: recentFiles(projectId),
-      top: this.root ? { base: this.root.path, names: this.#top } : null,
+      top: this.root
+        ? { base: this.root.path, names: this.#top?.root === this.root.id ? this.#top.names : [] }
+        : null,
     });
   });
 
