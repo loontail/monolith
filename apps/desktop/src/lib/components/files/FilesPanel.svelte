@@ -4,9 +4,11 @@
   // place of the tree while the field has text, and the Problems and References lists. Each folder
   // keeps its tree and its search for the run; an open panel watches its folder and looks at the
   // checkouts in it (its marks stay fresh). An archive operation that writes here has its card in
-  // the panel's corner, and a drag between an archive and the tree its label at the pointer.
+  // the panel's corner, and a drag between an archive and the tree its label at the pointer. Another
+  // folder's tree, the results for the tree or the tree for the results: what shows stays until the
+  // next has its rows (Handover).
   import { tick, untrack } from 'svelte';
-  import { EmptyState, SearchField } from '$lib/components/ui';
+  import { EmptyState, Handover, SearchField } from '$lib/components/ui';
   import { git } from '$lib/git';
   import { i18n } from '$lib/i18n/index.svelte';
   import { api } from '$lib/ipc/client';
@@ -257,24 +259,32 @@
       onleave={focusTree}
       onreplaceall={askReplaceAll}
     />
-    {#if find.active}
-      <FindResults
-        bind:this={results}
-        session={find}
-        root={place.root}
-        {marks}
-        onquery={backToQuery}
-        onreplaceall={askReplaceAll}
-      />
-    {:else}
-      <FileTree
-        {tree}
-        root={place.root}
-        scope={place.scope}
-        {marks}
-        onfind={(folder) => filesPanel.findIn({ include: folderGlob(folder) })}
-      />
-    {/if}
+    <Handover
+      key={`${place.root.path}\u0000${find.active ? 'find' : 'tree'}`}
+      value={{ place, find, tree, active: find.active }}
+      data-files-view
+    >
+      {#snippet children(view)}
+        {#if view.active}
+          <FindResults
+            bind:this={results}
+            session={view.find}
+            root={view.place.root}
+            {marks}
+            onquery={backToQuery}
+            onreplaceall={askReplaceAll}
+          />
+        {:else}
+          <FileTree
+            tree={view.tree}
+            root={view.place.root}
+            scope={view.place.scope}
+            {marks}
+            onfind={(folder) => filesPanel.findIn({ include: folderGlob(folder) })}
+          />
+        {/if}
+      {/snippet}
+    </Handover>
   {:else if missing}
     {#if refusals.of(project)}
       <RefusedFolder reason={refusals.of(project)} onreveal={reveal} onretry={retry} />

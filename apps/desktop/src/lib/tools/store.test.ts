@@ -126,6 +126,26 @@ describe('the page', () => {
     await other;
     expect(port.open.mock.calls.map(([id]) => id)).toEqual(['p1', 'p1', 'p2']);
   });
+
+  it('keeps the rows of the account that shows while another is read, then shows the other whole', async () => {
+    await store.open('p1');
+    let answer: (v: Result<ToolsView>) => void = () => {};
+    port.open.mockReturnValueOnce(new Promise((r) => (answer = r)));
+    const other = store.open('p2');
+    // The rows as they were, and what is done to them is done to their own account.
+    expect([store.profileId, store.view?.rows.map((r) => r.name), store.reading]).toEqual([
+      'p1',
+      ['pdf', 'issue-kit'],
+      true,
+    ]);
+    answer(ok(view([PDF])));
+    await other;
+    expect([store.profileId, store.view?.rows.map((r) => r.name)]).toEqual(['p2', ['pdf']]);
+    // A failure of the other account says so in their place.
+    port.open.mockResolvedValueOnce({ status: 'error', error: { kind: 'io', message: 'gone' } } as never);
+    await store.open('p3');
+    expect([store.profileId, store.view, store.error?.message]).toEqual(['p3', null, 'gone']);
+  });
 });
 
 describe('a switch', () => {

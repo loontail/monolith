@@ -154,12 +154,21 @@
     remember();
   }
 
+  /** The search the rows on screen are of: the anchor of another one says nothing of a new one's. */
+  let anchored: unknown = null;
+
   $effect(() => {
     const now = tops;
     const list = rows;
     untrack(() => {
       const el = scroller;
       if (!el) return;
+      // A new search's first rows (they took the place of the last one's in one step): where it
+      // starts is the next effect's.
+      if (s.ran !== anchored) {
+        anchored = s.ran;
+        return;
+      }
       const at = anchor ? list.findIndex((r) => r.key === anchor?.key) : -1;
       const want = (now[at] ?? 0) + (anchor?.delta ?? 0);
       if (at >= 0 && Math.abs(el.scrollTop - want) >= 1) {
@@ -411,9 +420,12 @@
       text={t('find.failed')}
       actions={[{ label: t('ui.tryAgain'), onclick: () => void s.run() }]}
     />
-  {:else if !found && s.status === 'running'}
+  {:else if !found && s.ran === null && (s.status === 'running' || s.status === 'waiting')}
+    <!-- The first results are on their way (the pause after typing is part of it): what the panel
+         showed before them stays meanwhile (FilesPanel's Handover). -->
     <LoadingState data-find-searching />
-  {:else if !found && (s.status === 'done' || s.status === 'stopped')}
+  {:else if !found && (s.status === 'done' || s.status === 'stopped' || s.ran !== null)}
+    <!-- Of the search that ran: it stays while the next one runs, as results do. -->
     <p class="flex h-7 items-center pl-2 text-row text-muted" role="status" data-find-none>
       {t('find.none')}
     </p>

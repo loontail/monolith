@@ -45,8 +45,9 @@
   // One file of a root, in one tab: the header with its name, the folders it is in and the
   // pills of what it can show, at most one strip, and under them Preview, Edit (with Blame), a Diff
   // or History. An unsaved new file is text only: no folder and no pills until Ctrl+S gives it a place.
+  // Another pill picked: what shows stays until the next body has something to show (Handover).
   import { untrack } from 'svelte';
-  import { LoadingState } from '$lib/components/ui';
+  import { Handover, LoadingState } from '$lib/components/ui';
   import { git } from '$lib/git';
   import { AHEAD_MS, blameState, blames, whenIdle } from '$lib/git/blames.svelte';
   import { seemsInHead } from '$lib/git/marks';
@@ -261,23 +262,26 @@
       aria-label={modes.length > 1 ? labels[mode] : undefined}
       data-file-body
     >
-      {#key `${kind}:${attempt}`}
-        {#await body(kind)}
-          <LoadingState scale="page" />
-        {:then { default: Shown }}
-          <Shown {tab} {doc} {visible} {mode} />
-        {:catch}
-          <!-- The view's own code did not load: Try again is what helps. -->
-          <CannotShow
-            root={doc.root}
-            path={doc.target.path}
-            stat={doc.stat}
-            text={t('file.state.viewFailed')}
-            failed
-            action={{ label: t('file.do.retry'), onclick: () => (attempt += 1) }}
-          />
-        {/await}
-      {/key}
+      <!-- Another mode: the body that shows stays until the next one has read what it shows. -->
+      <Handover key="{kind}:{attempt}" value={{ kind, mode }} data-file-bodies>
+        {#snippet children(shown)}
+          {#await body(shown.kind)}
+            <LoadingState scale="page" />
+          {:then { default: Shown }}
+            <Shown {tab} {doc} {visible} mode={shown.mode} />
+          {:catch}
+            <!-- The view's own code did not load: Try again is what helps. -->
+            <CannotShow
+              root={doc.root}
+              path={doc.target.path}
+              stat={doc.stat}
+              text={t('file.state.viewFailed')}
+              failed
+              action={{ label: t('file.do.retry'), onclick: () => (attempt += 1) }}
+            />
+          {/await}
+        {/snippet}
+      </Handover>
     </div>
   </div>
 {/if}

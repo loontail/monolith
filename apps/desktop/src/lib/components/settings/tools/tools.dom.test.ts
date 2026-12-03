@@ -287,6 +287,35 @@ describe('Add', () => {
     expect(tools.add?.server.form.command).toBe('npx');
   });
 
+  it('of an MCP server: another search leaves the servers that show until its own come', async () => {
+    const answers: (() => void)[] = [];
+    const search = port.search;
+    port.search = async (...args) => {
+      const answer = await search(...args);
+      if (args[1] !== '') await new Promise<void>((done) => answers.push(done));
+      return answer;
+    };
+    await open();
+    await trusted($('[data-tools-add]'));
+    await vi.waitFor(() => expect(all('[data-tools-entry]').length).toBeGreaterThan(0));
+    const before = all('[data-tools-entry]').map((e) => e.dataset.toolsEntry);
+    const field = $('[data-tools-find] input') as HTMLInputElement;
+    field.value = 'python';
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+    await trusted($('[data-tools-search]'));
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+    // The list as it was, busy; no spinner in its place.
+    expect([
+      all('[data-tools-entry]').map((e) => e.dataset.toolsEntry),
+      $('[data-tools-results]').dataset.toolsResults,
+      all('[data-tools-results] [data-state-view="loading"]').length,
+    ]).toEqual([before, 'searching', 0]);
+    for (const done of answers.splice(0)) done();
+    await settle();
+    expect($('[data-tools-results]').dataset.toolsResults).toBe('ready');
+  });
+
   it('opens on MCP server; Skill makes one and the editor opens it', async () => {
     await open();
     await trusted($('[data-tools-add]'));

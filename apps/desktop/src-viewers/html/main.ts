@@ -2,12 +2,14 @@
 // page parses them into an inert document (DOMParser runs and loads nothing), prepares it
 // (sanitize.ts: scripts and remote addresses out, the root's own images, style sheets and
 // fonts in as data: addresses, which the parent reads through the guard), and shows the
-// result in a nested frame with `sandbox=""`: no scripts, forms, popups, top navigation or
-// same-origin access. The nested document inherits this page's CSP (no connections) and
-// adds its own. Nothing here runs the document's code.
+// result in a nested frame with `sandbox=""` (stage.ts): no scripts, forms, popups, top navigation
+// or same-origin access. The nested document inherits this page's CSP (no connections) and
+// adds its own. Nothing here runs the document's code. A next document (a book's next chapter) is
+// drawn unseen under the one that shows, which gives way to it once it is.
 
 import { forwardShortcuts, listen, send, type ToFrame } from '../shared/frame';
 import { decodeHtml, prepare, type Resource } from './sanitize';
+import { drawInto } from './stage';
 
 const stage = document.getElementById('stage') as HTMLElement;
 /** A resource that does not arrive in this time counts as missing. */
@@ -34,32 +36,31 @@ function request(forDoc: number, path: string): Promise<Resource | null> {
   });
 }
 
-function clear(): void {
+/** The resource asks of the document before end with nothing. */
+function forget(): void {
   for (const done of [...waiting.values()]) done(null);
+}
+
+function clear(): void {
+  forget();
   stage.replaceChildren();
 }
 
 async function open(m: Extract<ToFrame, { type: 'open' }>): Promise<void> {
-  clear();
+  forget();
   doc = m.doc;
   const mine = doc;
   send({ v: 1, type: 'received', doc, bytes: m.data?.byteLength ?? 0 });
   send({ v: 1, type: 'status', doc, status: 'loading', error: null });
   if (!m.data) {
+    stage.replaceChildren();
     send({ v: 1, type: 'status', doc, status: 'failed', error: 'unreadable' });
     return;
   }
   try {
     const parsed = new DOMParser().parseFromString(decodeHtml(m.data), 'text/html');
     const prepared = await prepare(parsed, (path) => request(mine, path));
-    if (doc !== mine) return;
-    const frame = document.createElement('iframe');
-    frame.setAttribute('sandbox', '');
-    frame.setAttribute('referrerpolicy', 'no-referrer');
-    frame.setAttribute('allow', '');
-    frame.setAttribute('title', m.name);
-    frame.srcdoc = prepared.html;
-    stage.replaceChildren(frame);
+    if (doc !== mine || !(await drawInto(stage, prepared.html, m.name, () => doc === mine))) return;
     send({ v: 1, type: 'status', doc, status: 'shown', error: null });
     send({
       v: 1,
@@ -70,7 +71,9 @@ async function open(m: Extract<ToFrame, { type: 'open' }>): Promise<void> {
       removed: Math.min(prepared.removed, 100_000),
     });
   } catch {
-    if (doc === mine) send({ v: 1, type: 'status', doc, status: 'failed', error: 'render' });
+    if (doc !== mine) return;
+    stage.replaceChildren();
+    send({ v: 1, type: 'status', doc, status: 'failed', error: 'render' });
   }
 }
 

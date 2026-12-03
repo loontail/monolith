@@ -102,20 +102,22 @@
     cut = false;
   }
 
-  async function jsonText(id: string, path: string): Promise<string | null> {
+  /** What could not be read: why, and whether its text can be opened instead. */
+  type Unread = { message: string; asText: boolean };
+
+  async function jsonText(id: string, path: string): Promise<string | Unread> {
     const r = await workspace.fsReadText(id, path, null);
-    return r.status === 'ok' ? r.data.text : null;
+    return r.status === 'ok' ? r.data.text : { message: t('layout.viewer.failed'), asText: false };
   }
 
-  async function treeText(id: string, path: string): Promise<string | null> {
+  async function treeText(id: string, path: string): Promise<string | Unread> {
     const r = await workspace.previewTree(id, path);
     if (r.status === 'ok') return r.data;
-    message = t(problemKey(r.error.code), { size: formatBytes(stat.size) });
     // The core could not make a tree of it; it is text all the same.
-    asText = true;
-    return null;
+    return { message: t(problemKey(r.error.code), { size: formatBytes(stat.size) }), asText: true };
   }
 
+  // What shows, the tree or why there is none, stays until the next reading came to something.
   $effect(() => {
     const id = root.id;
     const path = target.path;
@@ -123,9 +125,6 @@
     const jsonc =
       ['jsonc', 'json5'].includes(extensionOf(path)) ||
       /(^|\/)(tsconfig|jsconfig|\.vscode\/[^/]+)\.json$/u.test(path);
-    // What the last reading came to says nothing of this one.
-    asText = false;
-    message = '';
     if (stat.size > MAX_JSON_BYTES) {
       status = 'failed';
       asText = true;
@@ -137,9 +136,9 @@
     void (async () => {
       const text = viewer === 'tree' ? await treeText(id, path) : await jsonText(id, path);
       if (!alive) return;
-      if (text === null) {
+      if (typeof text !== 'string') {
         status = 'failed';
-        message ||= t('layout.viewer.failed');
+        ({ message, asText } = text);
         return;
       }
       const parsed = await c.parse(text, jsonc);
@@ -153,18 +152,28 @@
             : t('preview.json.error');
         return;
       }
+      // The nodes that were open stay open, read from the new value before it shows: the tree that
+      // shows stays as it was until then, and gives way to the new one whole.
+      const ids = Object.keys(open).filter((key) => open[key]);
+      const next: Record<string, ChildPage> = {};
+      for (const key of ids) {
+        const page = await c.children(JSON.parse(key) as JsonPath, 0, CHILD_PAGE);
+        if (!alive) return;
+        next[key] = { items: page.items, total: page.total };
+      }
+      const q = query.trim();
+      const filtered = q ? await c.filter(q) : null;
+      if (!alive) return;
       client?.close();
       client = c;
       rootNode = parsed.root;
+      kids = next;
+      if (filtered) found = filtered;
       status = 'ok';
-      // The nodes that were open stay open, read from the new value.
-      const ids = Object.keys(open).filter((key) => open[key]);
-      kids = {};
-      for (const key of ids) await expand(JSON.parse(key) as JsonPath);
-      if (query.trim()) found = await c.filter(query);
     })().catch(() => {
       if (alive) {
         status = 'failed';
+        asText = false;
         message = t('layout.viewer.failed');
       }
     });

@@ -2,7 +2,7 @@
   // Add, MCP server: one field for a search of the registries or a paste of a
   // command, an address or JSON; the form; then exactly what it runs. Values are masked until their eye
   // is pressed, and are gone once they were handed over. An Edit keeps the name and marks what Monolith
-  // never read as "Type it again".
+  // never read as "Type it again". Another search leaves the results that show until its own come.
   import {
     Button,
     CardList,
@@ -11,6 +11,7 @@
     IconButton,
     Input,
     ItemRow,
+    LateLine,
     LoadingState,
     Segmented,
     Select,
@@ -125,8 +126,14 @@
       </SettingRow>
     </CardList>
   {:else if flow.searching || flow.searchError || flow.page}
-    <CardList density="settings" data-tools-results>
-      {#if flow.searching}
+    <CardList
+      density="settings"
+      class="relative"
+      aria-busy={flow.searching || undefined}
+      data-tools-results={flow.searching ? 'searching' : 'ready'}
+    >
+      {#if flow.searching && flow.page}<LateLine />{/if}
+      {#if flow.searching && !flow.page}
         <LoadingState scale="row" />
       {:else if flow.searchError}
         <ErrorState scale="row" text={failureText(t, null, flow.searchError)} />

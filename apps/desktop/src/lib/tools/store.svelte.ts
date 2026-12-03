@@ -143,6 +143,8 @@ export class ToolsStore {
   #read = 0;
   /** The rows of the account the page showed when it closed. */
   #last: { profileId: ProfileId; view: ToolsView } | null = null;
+  /** Another account asked for, whose rows are read while the ones on screen stay. */
+  #next: ProfileId | null = null;
   #listening = false;
   /** The last switch of each file that runs or waits, by the file. */
   readonly #files = new SvelteMap<string, Promise<void>>();
@@ -171,12 +173,20 @@ export class ToolsStore {
         if (id === this.profileId) void this.read();
       });
     }
-    if (this.profileId !== profileId) {
+    if (this.profileId === profileId) this.#next = null;
+    else {
       const last = this.#last?.profileId === profileId ? this.#last.view : null;
-      this.#reset();
-      this.profileId = profileId;
-      // The rows it showed last for this account, at once; the read below brings them up to date.
-      this.view = last;
+      if (last !== null || this.view === null) {
+        this.#next = null;
+        this.#reset();
+        this.profileId = profileId;
+        // The rows it showed last for this account, at once; the read below brings them up to date.
+        this.view = last;
+      } else {
+        // The rows that show stay, and what is done to them is done to their account, until the
+        // other account's are read: they take the page then, in one step.
+        this.#next = profileId;
+      }
     }
     await this.read();
   }
@@ -186,6 +196,7 @@ export class ToolsStore {
     this.#read += 1;
     if (this.profileId && this.view) this.#last = { profileId: this.profileId, view: this.view };
     this.profileId = null;
+    this.#next = null;
     this.#reset();
   }
 
@@ -215,13 +226,20 @@ export class ToolsStore {
 
   /** Reads the rows again (also "Try again" of a failed read). */
   async read(): Promise<void> {
-    const profileId = this.profileId;
+    const next = this.#next;
+    const profileId = next ?? this.profileId;
     if (!profileId) return;
     const token = ++this.#read;
     this.reading = true;
     const result = await this.#port.open(profileId);
     if (token !== this.#read) return;
     this.reading = false;
+    if (next !== null) {
+      // The account asked for takes the page: its rows, or why there are none.
+      this.#next = null;
+      this.#reset();
+      this.profileId = next;
+    }
     if (result.status === 'ok') {
       this.view = result.data;
       this.error = null;
@@ -234,6 +252,8 @@ export class ToolsStore {
     this.reading = false;
     this.view = view;
     this.error = null;
+    // The account asked for meanwhile is read all the same.
+    if (this.#next !== null) void this.read();
   }
 
   /** Runs a change on the account's own setup only once that was confirmed. */

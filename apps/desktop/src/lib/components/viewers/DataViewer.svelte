@@ -4,9 +4,10 @@
   // screen is picked in the file's header (TablePicker), so the grid has all of the room. Formulas
   // are not evaluated; a database is read with one fixed query per table and from a copy in memory,
   // so nothing here can change it. Sheets, rows, columns and who wrote it go to the file popover. A
-  // new version on disk is read again on the same sheet.
+  // new version on disk is read again on the same sheet. Another sheet, or a new version, leaves the
+  // one that shows on screen until the next one's first rows are read.
   import { untrack } from 'svelte';
-  import { EmptyState, LoadingState } from '$lib/components/ui';
+  import { EmptyState, Steady } from '$lib/components/ui';
   import type { DataColumn, DataPage, DataTables } from '$lib/ipc/bindings';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { targetId } from '$lib/layout/strip';
@@ -28,21 +29,34 @@
 
   let tab = $derived(targetId('file', target));
   let tables = $state.raw<DataTables | null>(null);
+  /** The version `tables` was read from. */
+  let version = '';
   let problem = $state<string | null>(null);
+  /** The table picked; the one on screen is `sheet`'s until the picked one's first page is read. */
   let current = $state(0);
-  /** The table on screen: its first page (columns, length, notes) and its pages so far. */
-  let first = $state.raw<DataPage | null>(null);
+
+  /** A table on screen: its first page (columns, length, notes), its pages so far, its length. */
+  interface Sheet {
+    /** The version and the table it was read for. */
+    key: string;
+    index: number;
+    first: DataPage;
+    pages: Readonly<Record<number, (string | null)[][]>>;
+    total: number;
+  }
+  let sheet = $state.raw<Sheet | null>(null);
+  /** The sheet asked for, while its first page is on its way. */
+  let asking = $state<string | null>(null);
+  /** The sheet asked for last could not be read. */
   let failed = $state(false);
-  let pages = $state.raw<Record<number, (string | null)[][]>>({});
-  let total = $state(0);
-  // eslint-disable-next-line svelte/prefer-svelte-reactivity -- which pages were asked for, not state
-  let asked = new Set<number>();
+  /** Which pages of the sheet on screen were asked for: bookkeeping, not state. */
+  let asked: { key: string; pages: Set<number> } = { key: '', pages: new Set() };
   let run = 0;
 
   $effect(() => {
     const { id } = root;
     const { path } = target;
-    void stat.version.tag;
+    const tag = stat.version.tag;
     let alive = true;
     void workspace
       .previewTables(id, path)
@@ -55,6 +69,7 @@
         problem = null;
         const read = r.data as DataTables;
         tables = read;
+        version = tag;
         // The table the tab was on, else the first sheet that is not hidden.
         const kept = untrack(() => previewTabs.get<number>(tab, 'table'));
         const at = read.tables.findIndex((x) => !x.hidden);
@@ -72,36 +87,58 @@
     };
   });
 
-  function select(index: number): void {
+  /**
+   * Another table, or the same of a new version: the one on screen stays until the picked one's
+   * first page is read, and then gives way to it whole.
+   */
+  async function select(index: number): Promise<void> {
     current = index;
     previewTabs.set(tab, 'table', index);
-    run += 1;
-    first = null;
-    failed = false;
-    pages = {};
-    total = 0;
-    asked = new Set();
-    if (tables && tables.tables.length > 0) void page(0);
-  }
-
-  async function page(n: number): Promise<void> {
-    if (asked.has(n)) return;
-    asked.add(n);
-    const mine = run;
+    const mine = ++run;
+    if (!tables || tables.tables.length === 0) {
+      asking = null;
+      return;
+    }
+    const key = `${version}\u0000${index}`;
+    asking = key;
     try {
-      const r = await workspace.previewTablePage(root.id, target.path, current, n * PAGE, PAGE);
+      const r = await workspace.previewTablePage(root.id, target.path, index, 0, PAGE);
       if (mine !== run) return;
+      asking = null;
       if (r.status !== 'ok') {
-        if (n === 0) failed = true;
+        failed = true;
         return;
       }
-      const data = r.data as DataPage;
-      if (n === 0) first = data;
-      pages = { ...pages, [n]: data.rows };
-      // A view's length shows as far as it was read.
-      total = Math.max(total, Number(data.totalRows));
+      const first = r.data as DataPage;
+      failed = false;
+      asked = { key, pages: new Set([0]) };
+      sheet = { key, index, first, pages: { 0: first.rows }, total: Number(first.totalRows) };
     } catch {
-      asked.delete(n);
+      if (mine !== run) return;
+      asking = null;
+      failed = true;
+    }
+  }
+
+  /** A page of the sheet on screen. */
+  async function page(n: number): Promise<void> {
+    const on = sheet;
+    if (!on || asked.key !== on.key || asked.pages.has(n)) return;
+    asked.pages.add(n);
+    const mark = asked;
+    try {
+      const r = await workspace.previewTablePage(root.id, target.path, on.index, n * PAGE, PAGE);
+      const now = sheet;
+      if (now?.key !== on.key || r.status !== 'ok') return;
+      const data = r.data as DataPage;
+      // A view's length shows as far as it was read.
+      sheet = {
+        ...now,
+        pages: { ...now.pages, [n]: data.rows },
+        total: Math.max(now.total, Number(data.totalRows)),
+      };
+    } catch {
+      mark.pages.delete(n);
     }
   }
 
@@ -109,7 +146,9 @@
     for (let p = Math.floor(from / PAGE); p <= Math.floor(Math.max(from, to - 1) / PAGE); p++) void page(p);
   }
 
-  const row = (i: number) => pages[Math.floor(i / PAGE)]?.[i % PAGE] ?? null;
+  let first = $derived(sheet?.first ?? null);
+  let total = $derived(sheet?.total ?? 0);
+  const row = (i: number) => sheet?.pages[Math.floor(i / PAGE)]?.[i % PAGE] ?? null;
 
   /** A database's and a Parquet file's columns carry their types; a sheet's are letters. */
   let typed = $derived(tables?.format === 'sqlite' || tables?.format === 'parquet');
@@ -128,7 +167,7 @@
         )
       : [],
   );
-  let table = $derived(tables?.tables[current] ?? null);
+  let table = $derived(sheet ? (tables?.tables[sheet.index] ?? null) : null);
   let several = $derived((tables?.tables.length ?? 0) > 1);
   let notes = $derived(
     mergeNotes(tables?.notes ?? [], first?.notes ?? []).map((n) => ({
@@ -172,7 +211,7 @@
       tables={tables.tables}
       {current}
       label={t(typed ? 'viewer.bar.tables' : 'viewer.bar.sheets')}
-      onpick={select}
+      onpick={(index) => void select(index)}
     />
   {/if}
 {/snippet}
@@ -180,27 +219,32 @@
 {#if problem}
   <PreviewProblem {...props} code={problem} />
 {:else}
-  <div class="flex h-full min-h-0 flex-col" data-data-viewer={first || failed ? 'ok' : 'loading'}>
+  <div class="flex h-full min-h-0 flex-col" data-data-viewer={sheet || failed ? 'ok' : 'loading'}>
     <div class="relative flex min-h-0 flex-1 flex-col">
       {#if failed}
         <CannotShow {root} path={target.path} {stat} text={t('preview.data.pageFailed')} failed />
       {:else if tables && tables.tables.length === 0}
         <EmptyState scale="page" text={t('preview.data.none')} />
-      {:else if !first}
-        <LoadingState scale="page" />
-      {:else if total === 0 && columns.length === 0}
-        <EmptyState scale="page" text={t('preview.data.empty')} />
       {:else}
-        {#key current}
-          <DataGrid
-            {columns}
-            {widths}
-            {total}
-            {row}
-            {want}
-            table={JSON.stringify([root.id, target.path, table?.name ?? current])}
-          />
-        {/key}
+        <!-- Nothing read yet, the tables or the first sheet: its wait shows. -->
+        <Steady of={{ value: sheet ?? undefined, pending: asking !== null || tables === null }}>
+          {#snippet children(on)}
+            {#if on.total === 0 && columns.length === 0}
+              <EmptyState scale="page" text={t('preview.data.empty')} />
+            {:else}
+              {#key on.key}
+                <DataGrid
+                  {columns}
+                  {widths}
+                  total={on.total}
+                  {row}
+                  {want}
+                  table={JSON.stringify([root.id, target.path, table?.name ?? on.index])}
+                />
+              {/key}
+            {/if}
+          {/snippet}
+        </Steady>
       {/if}
     </div>
     <ViewerNote {notes} />

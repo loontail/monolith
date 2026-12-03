@@ -1600,6 +1600,18 @@ export interface SteadyProps<T> extends Plain {
   children: Snippet<[T]>;
 }
 
+/** What shows until a view switched to has something to show (`Handover`). */
+export interface HandoverProps<T> extends Plain {
+  /** Which view shows: another key is another view, made unseen behind the one that shows. */
+  key: string;
+  /** What the view is made of: given to the view of the same key as it changes, kept by one that goes. */
+  value: T;
+  /** The view of a value. */
+  children: Snippet<[T]>;
+  /** The classes of each view's box (`flex min-h-0 min-w-0 flex-1 flex-col`). */
+  layer?: string;
+}
+
 export interface StateViewProps extends Plain {
   scale?: 'page' | 'panel' | 'row';
   title?: string;

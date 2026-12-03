@@ -5,7 +5,8 @@
   // (lib/workspace/editor/setup.ts): other areas add a line there, never here.
   //
   // It takes the focus only when the user went to the text (editorFocus): a result or a row of the
-  // tree that opens a file keeps its own.
+  // tree that opens a file keeps its own. Of a view switched to (Handover), it takes it once the view
+  // is on screen; of the one that gives way, never.
   //
   // CSP: CodeMirror's styles must apply under Tauri's CSP. The setup passes the
   // page's style nonce when Tauri set one; this view also checks that its scroller computes
@@ -13,6 +14,7 @@
   // ui-snapshot reports).
   import { EditorView } from '@codemirror/view';
   import { onMount } from 'svelte';
+  import { handoverPlace } from '$lib/components/ui';
   import type { Buffer } from '$lib/workspace/editor/buffer';
   import { editorFocus } from '$lib/workspace/editorFocus.svelte';
 
@@ -28,6 +30,7 @@
   let host: HTMLDivElement | undefined = $state();
   let view: EditorView | undefined = $state.raw();
   let styles = $state<'ok' | 'broken' | 'unknown'>('unknown');
+  const here = handoverPlace();
 
   onMount(() => {
     if (!host) return;
@@ -56,7 +59,7 @@
   });
 
   $effect(() => {
-    if (view && visible && editorFocus.take(tabId)) view.focus();
+    if (view && visible && here.state === 'shown' && editorFocus.take(tabId)) view.focus();
   });
 </script>
 

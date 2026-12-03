@@ -12,8 +12,9 @@
     CutText,
     EmptyState,
     ErrorState,
-    LoadingState,
+    Held,
     Pressable,
+    Steady,
     StatusLetter,
     Tip,
   } from '$lib/components/ui';
@@ -38,7 +39,7 @@
   import { joinPath } from '$lib/workspace/agents';
   import { copyText } from '$lib/workspace/external';
   import { files } from '$lib/workspace/files';
-  import { filesPanel, type ReferenceItem } from '$lib/workspace/filesPanel.svelte';
+  import { filesPanel, type ReferenceItem, type References } from '$lib/workspace/filesPanel.svelte';
   import { numberWidth } from '$lib/workspace/find/rows';
   import { activeLsp } from '$lib/workspace/lsp/active.svelte';
   import { servedLanguage } from '$lib/workspace/lsp/languages';
@@ -152,7 +153,12 @@
 
   // ---- References ----
 
-  let refs = $derived(filesPanel.refs);
+  /** The references that show: the last answer, while the next symbol's are looked for. */
+  const answered = new Held<References>(() => {
+    const now = filesPanel.refs;
+    return now && now.status !== 'looking' ? now : null;
+  });
+  let refs = $derived(answered.value ?? null);
   /** The references by file, in their order. */
   let refGroups = $derived.by(() => {
     const out: { key: string; target: TabTarget; items: ReferenceItem[] }[] = [];
@@ -333,63 +339,70 @@
       </ContextMenu.Root>
     {/if}
   {:else}
-    {@render head(t('list.references'), refs?.symbol)}
-    {#if !refs || refs.status === 'looking'}
-      <LoadingState />
-    {:else if refs.status === 'failed'}
-      <ErrorState
-        text={t('list.failed')}
-        actions={refs.retry ? [{ label: t('ui.tryAgain'), onclick: () => refs?.retry?.() }] : []}
-      />
-    {:else if refGroups.length === 0}
-      <EmptyState text={t('list.noReferences')} />
-    {:else}
-      <div class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-2.5" role="list" data-references>
-        {#each refGroups as group (group.key)}
-          {@const open = !folded[group.key]}
-          <div role="listitem" use:lazily={() => void readLines(group.key, group.target)}>
-            {@render fileRow(
-              group.key,
-              group.target.path,
-              open,
-              joinPath(group.target.base, group.target.path),
-            )}
-            {#if open}
-              {#each group.items as item, i (i)}
-                {@const text = lineText(group.key, item)}
-                <Pressable
-                  inset
-                  class="flex h-6 w-full items-center gap-2.5 rounded-sm pr-2 pl-2 text-left font-mono text-code whitespace-pre text-nav over:bg-hover"
-                  onclick={() => openReference(item, false)}
-                  ondblclick={() => openReference(item, true)}
-                  data-reference={item.line}
-                >
-                  <span class="shrink-0 text-right text-faint tabular-nums" style:width={numbers}>
-                    {item.line}
-                  </span>
-                  {#if text === null}
-                    <CutText text={t('list.line', { n: item.line })} class="flex-1 text-faint" />
-                  {:else}
-                    {@const from = Math.min(item.columns[0], text.length)}
-                    {@const to = Math.min(Math.max(item.columns[1], from), text.length)}
-                    {@const lead = text.length - text.trimStart().length}
-                    <!-- The line as it is, its spaces kept, from its first word. -->
-                    <CutParts
-                      parts={[
-                        { text: visibleText(text.slice(Math.min(lead, from), from)) },
-                        { text: visibleText(text.slice(from, to)), class: 'rounded-xs bg-find text-fg' },
-                        { text: visibleText(text.slice(to)) },
-                      ]}
-                      pre
-                      class="flex-1"
-                    />
-                  {/if}
-                </Pressable>
-              {/each}
-            {/if}
-          </div>
-        {/each}
-      </div>
-    {/if}
+    {@render head(t('list.references'), (refs ?? filesPanel.refs)?.symbol)}
+    <!-- Another symbol's references: the list that shows, its symbol with it, stays until they come. -->
+    <Steady of={answered} scale="panel" data-references-steady>
+      {#snippet children(shown)}
+        {@render references(shown)}
+      {/snippet}
+    </Steady>
   {/if}
 </div>
+
+{#snippet references(shown: References)}
+  {#if shown.status === 'failed'}
+    <ErrorState
+      text={t('list.failed')}
+      actions={shown.retry ? [{ label: t('ui.tryAgain'), onclick: () => shown.retry?.() }] : []}
+    />
+  {:else if refGroups.length === 0}
+    <EmptyState text={t('list.noReferences')} />
+  {:else}
+    <div class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-2.5" role="list" data-references>
+      {#each refGroups as group (group.key)}
+        {@const open = !folded[group.key]}
+        <div role="listitem" use:lazily={() => void readLines(group.key, group.target)}>
+          {@render fileRow(
+            group.key,
+            group.target.path,
+            open,
+            joinPath(group.target.base, group.target.path),
+          )}
+          {#if open}
+            {#each group.items as item, i (i)}
+              {@const text = lineText(group.key, item)}
+              <Pressable
+                inset
+                class="flex h-6 w-full items-center gap-2.5 rounded-sm pr-2 pl-2 text-left font-mono text-code whitespace-pre text-nav over:bg-hover"
+                onclick={() => openReference(item, false)}
+                ondblclick={() => openReference(item, true)}
+                data-reference={item.line}
+              >
+                <span class="shrink-0 text-right text-faint tabular-nums" style:width={numbers}>
+                  {item.line}
+                </span>
+                {#if text === null}
+                  <CutText text={t('list.line', { n: item.line })} class="flex-1 text-faint" />
+                {:else}
+                  {@const from = Math.min(item.columns[0], text.length)}
+                  {@const to = Math.min(Math.max(item.columns[1], from), text.length)}
+                  {@const lead = text.length - text.trimStart().length}
+                  <!-- The line as it is, its spaces kept, from its first word. -->
+                  <CutParts
+                    parts={[
+                      { text: visibleText(text.slice(Math.min(lead, from), from)) },
+                      { text: visibleText(text.slice(from, to)), class: 'rounded-xs bg-find text-fg' },
+                      { text: visibleText(text.slice(to)) },
+                    ]}
+                    pre
+                    class="flex-1"
+                  />
+                {/if}
+              </Pressable>
+            {/each}
+          {/if}
+        </div>
+      {/each}
+    </div>
+  {/if}
+{/snippet}
