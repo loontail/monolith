@@ -15,6 +15,7 @@
     LoadingState,
     SettingRow,
     Steady,
+    type SteadyOf,
   } from '$lib/components/ui';
   import { visibleLine } from '$lib/cards/visibleText';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -59,6 +60,15 @@
     if (tools.view) return { view: tools.view };
     return tools.error ? { view: null } : null;
   });
+  /** The list as it shows: out of reach while another account's rows are read (the store keeps the rows before). */
+  const list: SteadyOf<{ view: ToolsView | null }> = {
+    get value() {
+      return listed.value;
+    },
+    get pending() {
+      return listed.pending || tools.switching;
+    },
+  };
   const LIST = 'grid grid-cols-[minmax(0,1fr)] gap-[22px]';
   const fileProblems = (view: ToolsView | null) =>
     (view?.problems ?? []).filter((p) => p.file.kind !== 'mcpJson');
@@ -125,7 +135,7 @@
       {@render waiting()}
     {:else}
       <!-- The rows of the account before: out of reach until the account's own come. -->
-      <Steady of={listed} scale="row" class={LIST} inert={listed.pending || undefined} data-tools-list>
+      <Steady of={list} scale="row" class={LIST} inert={list.pending || undefined} data-tools-list>
         {#snippet children({ view })}
           {@const groups = grouped(view)}
           {#if fileProblems(view).length > 0}

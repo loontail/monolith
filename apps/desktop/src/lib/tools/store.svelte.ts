@@ -144,8 +144,13 @@ export class ToolsStore {
   /** The rows of the account the page showed when it closed. */
   #last: { profileId: ProfileId; view: ToolsView } | null = null;
   /** Another account asked for, whose rows are read while the ones on screen stay. */
-  #next: ProfileId | null = null;
+  #next = $state<ProfileId | null>(null);
   #listening = false;
+
+  /** Another account's rows are read while those of the account before still show. */
+  get switching(): boolean {
+    return this.#next !== null;
+  }
   /** The last switch of each file that runs or waits, by the file. */
   readonly #files = new SvelteMap<string, Promise<void>>();
 
