@@ -4,7 +4,7 @@
   // asks; a click opens the chat at its card (nothing is answered here). "Running": one
   // row per chat whose mark is working, in the side bar's order, with its tokens and the agents that
   // work for it; a click opens the chat, or the chat with that agent in the Agents panel. Every chat's
-  // row ends with its account. "Stop all"
+  // row ends with its account, whose letter shows on the row under the pointer or the keys. "Stop all"
   // asks first and ends every listed turn and agent; background commands and schedules run on. Both
   // groups always show. Then, while they have chats, "Stopped" (failed, cut, stopped at a limit: what
   // stopped it, and the project) and "Finished, not read" (an answer the user has not opened yet),
@@ -248,6 +248,7 @@
             mark="needsYou"
             detail={chatTitle(row.chat)}
             onclick={() => openWaiting(row)}
+            class="group/inbox"
             data-inbox-row={row.chat.session.id}
           >
             {#snippet title()}<Tip text={line.full === line.text ? '' : visibleText(line.full)} lines>
@@ -255,15 +256,7 @@
                     <VisibleText text={line.text} />
                   </span>{/snippet}
               </Tip>{/snippet}
-            {#snippet trailing()}
-              <AccountAvatar
-                letter={accountLetter(row.chat.profileLabel)}
-                color={row.chat.profileColor}
-                {...signOf(accounts.view(row.chat.session.profileId))}
-                size={20}
-                label={row.chat.profileLabel}
-              />
-            {/snippet}
+            {#snippet trailing()}{@render account(row.chat)}{/snippet}
           </ItemRow>
         {:else}
           <EmptyState
@@ -295,17 +288,10 @@
             value={kTokens(row.tokens)}
             hasKids={row.agents.length > 0}
             onclick={() => ui.openChat(chatId, row.chat.session.projectId)}
+            class="group/inbox"
             data-inbox-run={chatId}
           >
-            {#snippet trailing()}
-              <AccountAvatar
-                letter={accountLetter(row.chat.profileLabel)}
-                color={row.chat.profileColor}
-                {...signOf(accounts.view(row.chat.session.profileId))}
-                size={20}
-                label={row.chat.profileLabel}
-              />
-            {/snippet}
+            {#snippet trailing()}{@render account(row.chat)}{/snippet}
           </ItemRow>
           {#if row.agents.length > 0}
             <KidList>
@@ -345,6 +331,23 @@
   </PageBody>
 </div>
 
+<!-- A chat's account at its row's end: its letter shows under the pointer and while the keys' focus
+     is on the row, its room kept at rest; the row's name says it all the while. -->
+{#snippet account(chat: SessionListItem)}
+  <span
+    class="flex opacity-0 group-hover/inbox:opacity-100 group-focus-visible/inbox:opacity-100"
+    data-inbox-account
+  >
+    <AccountAvatar
+      letter={accountLetter(chat.profileLabel)}
+      color={chat.profileColor}
+      {...signOf(accounts.view(chat.session.profileId))}
+      size={20}
+      label={chat.profileLabel}
+    />
+  </span>
+{/snippet}
+
 <!-- A chat that stopped or finished: its title, why it stopped and where it is; its account. -->
 {#snippet endedRow(chat: SessionListItem, mark: 'failed' | 'done', lines: readonly string[])}
   <ItemRow
@@ -352,17 +355,10 @@
     title={chatTitle(chat)}
     detail={lines.filter(Boolean).join(' · ')}
     onclick={() => ui.openChat(chat.session.id, chat.session.projectId)}
+    class="group/inbox"
     data-inbox-chat={chat.session.id}
   >
-    {#snippet trailing()}
-      <AccountAvatar
-        letter={accountLetter(chat.profileLabel)}
-        color={chat.profileColor}
-        {...signOf(accounts.view(chat.session.profileId))}
-        size={20}
-        label={chat.profileLabel}
-      />
-    {/snippet}
+    {#snippet trailing()}{@render account(chat)}{/snippet}
   </ItemRow>
 {/snippet}
 
