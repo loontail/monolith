@@ -205,8 +205,7 @@
           size={16}
           label={item.profileLabel}
           class={cn(
-            !(held || menuOpen) &&
-              'invisible group-hover/tile:visible keys:group-focus-within/tile:visible',
+            !(held || menuOpen) && 'invisible group-hover/tile:visible keys:group-focus-within/tile:visible',
           )}
           data-account-avatar={item.session.profileId}
         />

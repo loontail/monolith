@@ -3,14 +3,17 @@
 // how the row's room is given up: the account's words first, then the branch's name, both back once
 // the row's free room holds them.
 
+import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tabRename } from '$lib/chat/titleEdit.svelte';
 import { installDevMocks } from '$lib/dev/mocks';
 import { accounts, app, layout, limits, ui, worktrees } from '$lib/stores';
 import { $, cleanup, click, settle, show } from '../../ui/dom';
 import ChatEnd from './ChatEnd.svelte';
-import Row from './fixtures/Row.svelte';
+import RowFixture from './fixtures/Row.svelte';
 
+/** It takes no props and uses no runes: its type is a legacy component's. */
+const Row = RowFixture as unknown as Component<Record<string, never>, Record<string, unknown>, ''>;
 const CHAT = 'mw1';
 const PROJECT = 'mockp1';
 

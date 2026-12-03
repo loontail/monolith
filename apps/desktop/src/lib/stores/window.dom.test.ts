@@ -1,14 +1,17 @@
 // The window's focus: a page of the browser pane
 // that has the keyboard is the user in this window, though the document lost the focus to it.
 
+import type { Component } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
 import SideBar from '$lib/components/shell/SideBar.svelte';
-import WindowControls from '$lib/components/shell/WindowControls.svelte';
+import Controls from '$lib/components/shell/WindowControls.svelte';
 import { $, cleanup, settle, show } from '$lib/components/ui/dom';
 import { useOs } from '$lib/platform';
 import { browser, win } from '$lib/stores';
 import { WindowStore } from './window.svelte';
 
+/** It takes no props and uses no runes: its type is a legacy component's. */
+const WindowControls = Controls as unknown as Component<Record<string, never>, Record<string, unknown>, ''>;
 const blur = () => window.dispatchEvent(new Event('blur'));
 const focus = () => window.dispatchEvent(new Event('focus'));
 
