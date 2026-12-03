@@ -4,8 +4,10 @@
   // CSP besides). Fit, zoom with the bar or the wheel around the pointer, pan by dragging, a
   // checkerboard behind transparency; EXIF orientation is the browser's default. Pictures Chromium
   // does not draw (`picture`: TIFF, TGA, DDS, QOI, PNM, HDR, EXR, PSD) come as PNG from the
-  // core, at most 4096 pixels a side. A new version on disk shows at the same zoom.
-  import { IconButton } from '$lib/components/ui';
+  // core, at most 4096 pixels a side. A new version on disk shows at the same zoom, the one before
+  // staying until it is drawn (Chromium's own way with a new address); the first one waits with
+  // LoadingState until it is, so a view switched to it keeps what showed until then (Handover).
+  import { IconButton, LoadingState } from '$lib/components/ui';
   import { Grid2x2, Maximize2, Minus, Plus } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
@@ -156,6 +158,9 @@
         onerror={() => (failed = true)}
       />
     </div>
+    {#if !natural}
+      <LoadingState scale="page" class="absolute inset-0" />
+    {/if}
     <ViewerBar label={t('viewer.bar.image')}>
       <IconButton
         size="sm"
