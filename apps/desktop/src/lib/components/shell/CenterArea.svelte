@@ -38,10 +38,10 @@
     });
   });
 
-  // The edge between the chat and the page moves: the window keeps the chat's share of the room the
-  // two islands have beside the frame between them, per mille.
+  // The edge between the chat and the page moves: the window keeps the chat's share of the content's
+  // width, per mille; the frame between the two islands is the page's.
   const SHARE = PANES.chatBeside;
-  let room = $derived(Math.max(0, layout.contentWidth - ISLAND_GAP));
+  let room = $derived(layout.contentWidth);
   let share = $derived(layout.paneWidth('chatBeside') ?? SHARE.default);
   let column = $derived(chatWidth(room, share / 1000));
   const mille = (at: number) => (room > 0 ? Math.round((at / room) * 1000) : SHARE.default);
