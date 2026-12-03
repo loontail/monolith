@@ -1091,8 +1091,9 @@ export const scenes = {
       same('the chat stays first', (await tabIds(page))[0], 'chat');
     },
   ),
-  // Every tab stands on the strip's foot, 8 px under its top. Each one that closes has its close mark
-  // at its end at rest, in a room of its own, 8 px before its edge; the chat at the head has none.
+  // Every tab is a plate of 32 in the middle of the row of 44, 6 px under its top. Each one that
+  // closes has its close mark at its end at rest, in a room of its own, 8 px before its edge; the chat
+  // at the head has none.
   // Under the pointer nothing moves, and the name never runs under the mark.
   'tabs-hover': checked(
     'tabs-hover',
@@ -1125,9 +1126,9 @@ export const scenes = {
         .locator('[data-tab-strip] [role="tab"]')
         .evaluateAll((all) => all.map((el) => el.getBoundingClientRect().y));
       same(
-        'on the strip’s foot',
+        'in the row’s middle',
         tops.map((y) => Math.round(y - bar.y)),
-        tops.map(() => 8),
+        tops.map(() => 6),
       );
       const strip = await page
         .locator('[data-tab-docs] [role="tab"]')

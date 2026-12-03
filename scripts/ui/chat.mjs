@@ -368,6 +368,8 @@ export const scenes = {
     await page.locator(`${LOG} [data-work-line]`).last().click();
     await pause(page, 300);
     await page.locator(`${LOG} [data-work-line]`).last().evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    // The rows at rest: the pointer left where the click was, over whichever row scrolled there.
+    await page.mouse.move(0, 0);
     await pause(page, 300);
     const heights = () =>
       page.locator(`${LOG} [data-key]`).evaluateAll((els) => els.map((el) => [el.dataset.key, el.getBoundingClientRect().height]));
