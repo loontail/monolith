@@ -46,7 +46,7 @@
 {#snippet picture(theme: Theme)}
   <span class="block h-full" data-theme={theme}>
     <span class="relative flex h-full gap-0.5 surface-frame pt-3 pr-1 pb-1 pl-[26%]">
-      <span class="absolute top-[3px] left-[26%] h-1.5 w-[18%] rounded-2xs surface-sheet" data-picture-tab></span>
+      <span class="absolute top-[3px] left-[26%] h-1.5 w-[18%] rounded-2xs surface-sheet"></span>
       <span class="flex-1 rounded-sm surface-sheet" data-picture-sheet></span>
       <span class="w-[24%] rounded-sm surface-sheet" data-picture-sheet></span>
     </span>
