@@ -269,12 +269,7 @@
   }
   .tab[data-on]::before {
     left: -8px;
-    background: radial-gradient(
-      circle at 0 0,
-      transparent 7px,
-      var(--sheet-ring) 7px 8px,
-      var(--ground) 8px
-    );
+    background: radial-gradient(circle at 0 0, transparent 7px, var(--sheet-ring) 7px 8px, var(--ground) 8px);
   }
   .tab[data-on]::after {
     right: -8px;
