@@ -2,7 +2,8 @@
   // The sync tools at the end of the Git tab's commit pane head, over the Commit they follow, where
   // the Changes panel has them too: Fetch, Pull and Push, or Publish without a remote. Icons; the one
   // that is due (`dueOf`) says it with its count ("Push ↑2", "Pull ↓1"), filled, or quieter while the
-  // pane shows a Commit that can run (`commits`): one main button on screen.
+  // pane shows a main button of its own that can run (`main`: a Commit, a stash's Pop): one main
+  // button on screen.
   import { git } from '$lib/git';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { dueOf, toolsOf, type Tool } from '$lib/git/tools';
@@ -14,11 +15,11 @@
   interface Props {
     projectId: string;
     repo: RepoState;
-    /** The pane shows a Commit that can run: it is the main button. */
-    commits?: boolean;
+    /** The pane shows a main button of its own that can run (a Commit, a stash's Pop). */
+    main?: boolean;
   }
 
-  let { projectId, repo, commits = false }: Props = $props();
+  let { projectId, repo, main = false }: Props = $props();
   const t = i18n.t;
 
   let view = $derived(repo.view ?? git.view(projectId, 'tab'));
@@ -32,7 +33,7 @@
     if (due?.tool !== tool) return undefined;
     const way = tool === 'pull' ? ('pull' as const) : tool === 'push' ? ('push' as const) : null;
     return {
-      look: commits ? ('quiet' as const) : ('primary' as const),
+      look: main ? ('quiet' as const) : ('primary' as const),
       count: way ? { way, n: due.n } : undefined,
     };
   }

@@ -49,12 +49,18 @@
         return t('git.files.changes');
     }
   });
-  /** The pane shows a Commit that can run: Push is the quieter button then. */
-  let commits = $derived(
-    (selection === null || selection.kind === 'work') &&
-      repo.detail !== null &&
-      commitState(repo).off === undefined,
-  );
+  /**
+   * The pane shows a main button of its own that can run, a Commit or a stash's Pop: the sync action
+   * that is due is the quieter one then, so one main button shows.
+   */
+  let main = $derived.by(() => {
+    if (repo.detail === null) return false;
+    if (selection === null || selection.kind === 'work') return commitState(repo).off === undefined;
+    if (selection.kind !== 'stash') return false;
+    const oid = selection.oid;
+    const kept = repo.refs?.stashes.some((s) => s.oid === oid) ?? false;
+    return kept && repo.detail.op === null && !repo.busy('index');
+  });
 </script>
 
 <div
@@ -65,7 +71,7 @@
 >
   <Bar inset="panel" {title} data-measure="git-column-head" data-git-column-head>
     <span class="min-w-0 flex-1"></span>
-    <SyncTools {projectId} {repo} {commits} />
+    <SyncTools {projectId} {repo} {main} />
   </Bar>
   <Steady of={shown}>
     {#snippet children({ repo: at, selection })}

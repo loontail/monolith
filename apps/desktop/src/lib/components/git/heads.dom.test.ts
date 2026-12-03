@@ -77,6 +77,19 @@ describe('the commit pane’s head', () => {
     expect($('[data-git-due]').className).toContain('bg-control');
   });
 
+  it('has the due one quieter beside a stash’s Pop, the stash’s main button', async () => {
+    const stash = repo.refs?.stashes[0];
+    if (!stash) throw new Error('no stash');
+    show(CommitColumn, { projectId: ATLAS, repo });
+    repo.select({ kind: 'stash', oid: stash.oid });
+    await repo.needCommit(stash.oid);
+    await vi.waitFor(() => expect(words($('[data-git-column-head] [data-cut-text]'))).toBe('Stash'));
+    await vi.waitFor(() => expect(document.querySelector('[data-git-stash-act="pop"]')).not.toBeNull());
+    expect($('[data-git-stash-act="pop"]').className).toContain('bg-primary');
+    expect($('[data-git-due]').className).not.toContain('bg-primary');
+    expect($('[data-git-due]').className).toContain('bg-control');
+  });
+
   it('says Commit while a commit shows, and the pane is one whose head closes what scrolls', async () => {
     const commit = repo.graph.commits.find((c) => !c.stash && c.parents.length === 1);
     if (!commit) throw new Error('no commit');
