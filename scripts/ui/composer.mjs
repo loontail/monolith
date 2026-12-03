@@ -152,7 +152,12 @@ const plateWords = (text) =>
     .replace(/\s+/gu, " ")
     .trim() ?? null;
 
-/** The composer on screen: its width, and what its plates show and their tooltips say. */
+/**
+ * The composer on screen: its width, the room its row leaves Attach, the plates and the context
+ * figure (the row's content less its end, Stop and Send, and the gap before it: what the plates'
+ * steps are measured against), what its plates show and their tooltips say, and the plates whose
+ * words are cut.
+ */
 const narrowRow = (page) =>
   page.evaluate(() => {
     const seen = (at) =>
@@ -163,13 +168,27 @@ const narrowRow = (page) =>
         .replace(/\s+/gu, " ")
         .trim() ?? null;
     const model = seen('[data-chip="model"]');
+    const row = seen("[data-composer-row]");
+    const look = getComputedStyle(row);
+    const end = row.querySelector(":scope > :last-child:has([data-send])");
+    const room =
+      row.clientWidth -
+      parseFloat(look.paddingLeft) -
+      parseFloat(look.paddingRight) -
+      (end
+        ? end.getBoundingClientRect().width + parseFloat(look.columnGap)
+        : 0);
     return {
       width: Math.round(
         seen('[data-measure="composer"]')?.getBoundingClientRect().width ?? 0,
       ),
+      room: Math.round(room),
       model: words(model),
       modelTip: model?.getAttribute("data-tip") ?? null,
       context: words(seen("[data-context-meter]")),
+      cut: [...row.querySelectorAll("[data-chip] .truncate")]
+        .filter((el) => el.scrollWidth > el.clientWidth + 1)
+        .map((el) => el.closest("[data-chip]").dataset.chip),
     };
   });
 
@@ -1499,7 +1518,7 @@ export const scenes = {
   }),
 
   // The smallest window, the Agents panel floating over the chat: a composer of about 580 keeps
-  // every plate whole; Send and Stop stay.
+  // every plate whole beside Stop and Send.
   "composer-narrow": checked(
     "composer-narrow",
     working("narrow,panel:agents"),
@@ -1507,23 +1526,25 @@ export const scenes = {
       await pause(page, 900);
       same("what leaves the composer", await checkComposer(page), []);
       const row = await narrowRow(page);
-      same("the composer is wider than the first step", row.width >= 480, true);
+      same("the plates' room is over the first step", row.room >= 480, true);
       same("the model plate", row.model, "Opus 5.5 · Medium");
+      same("cut plates", [...new Set(row.cut)], []);
     },
   ),
-  // The row gives way in steps as the composer narrows: under 480 the model plate drops "· Medium",
-  // under 420 it says Ultracode short ("Ultra"; its tooltip has the whole), under 380 the context
-  // figure its share. Beside a page, in windows of 1440 and 1360, with Ultracode on.
+  // The row gives way in steps as the room it leaves its plates narrows (the row less Stop and
+  // Send): under 480 the model plate drops "· Medium", under 420 it says Ultracode short ("Ultra";
+  // its tooltip has the whole), under 380 the context figure its share. Beside a page, in windows of
+  // 1600 and 1440, with Ultracode on; no plate is cut.
   "composer-narrow-level": checked(
     "composer-narrow-level",
     SPLIT,
     async (page, tools) => {
-      await tools.resize(1440, 900);
+      await tools.resize(1600, 900);
       await pause(page, 1200);
       let row = await narrowRow(page);
       same(
-        "the composer is between the steps",
-        row.width > 420 && row.width < 480,
+        "the plates' room is between the steps",
+        row.room > 420 && row.room < 480,
         true,
       );
       same(
@@ -1540,21 +1561,22 @@ export const scenes = {
         [row.model, row.modelTip],
         ["Opus 5.5 · Ultracode", "Opus 5.5 · Medium · Ultracode"],
       );
+      same("cut plates", [...new Set(row.cut)], []);
     },
   ),
   "composer-narrow-ultra": checked(
     "composer-narrow-ultra",
     SPLIT,
     async (page, tools) => {
-      await tools.resize(1360, 900);
+      await tools.resize(1440, 900);
       await pause(page, 1200);
       await toggleUltracode(page);
       await page.mouse.move(0, 0);
       await pause(page, 500);
       const row = await narrowRow(page);
       same(
-        "the composer is between the steps",
-        row.width > 380 && row.width < 420,
+        "the plates' room is between the steps",
+        row.room > 380 && row.room < 420,
         true,
       );
       same(
@@ -1563,6 +1585,7 @@ export const scenes = {
         ["Opus 5.5 · Ultra", "Opus 5.5 · Medium · Ultracode"],
       );
       same("the context figure", row.context, "42k / 200k");
+      same("cut plates", [...new Set(row.cut)], []);
       same("what leaves the composer", await checkComposer(page), []);
     },
   ),

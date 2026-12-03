@@ -114,7 +114,11 @@
   let field = $state<HTMLElement | null>(null);
   /** The composer's content box: the row's plates give way in a narrow one. */
   let rect = $state.raw<DOMRectReadOnly | undefined>();
-  provideWidth(() => rect?.width ?? Number.POSITIVE_INFINITY);
+  /** The row's end (Stop, Send, "Stop now"): what it takes is not the plates'. */
+  let endWidth = $state(0);
+  // The plates have the row less the card's edges (1 + 1), the row's insets (9 + 8) and its end with
+  // the gap before it: as Stop comes and goes, they give way in steps instead of being cut.
+  provideWidth(() => (rect?.width ?? Number.POSITIVE_INFINITY) - 19 - (end ? endWidth + 4 : 0));
   let caret = $state(0);
   let dragging = $state(false);
   /** The lists stay inside the tab's view: they never cover the tab strip. */
@@ -480,7 +484,9 @@
     </div>
     <div class="flex min-w-0 items-center gap-1 pr-2 pb-2 pl-[9px]" data-composer-row>
       {@render row()}
-      {#if end}<div class="flex shrink-0 items-center gap-1.5">{@render end()}</div>{/if}
+      {#if end}<div bind:offsetWidth={endWidth} class="flex shrink-0 items-center gap-1.5">
+          {@render end()}
+        </div>{/if}
     </div>
   </div>
 </div>

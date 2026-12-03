@@ -6,14 +6,15 @@ import { getContext, setContext } from 'svelte';
 const KEY = Symbol('composer-width');
 
 /**
- * Under these widths of the composer's content New chat's start plate says where alone ("main",
+ * Under these widths of the room the composer's row leaves Attach, its plates and the context
+ * figure (the row less its end, Stop and Send) New chat's start plate says where alone ("main",
  * not "Starts in: main"), then the model plate drops its effort level, then says Ultracode's short
  * name ("Ultra"), and the context figure says its percentage only. Whatever is still too long is cut
  * at its end.
  */
-export const NARROW = { start: 520, level: 480, ultracode: 420, context: 380 } as const;
+export const NARROW = { start: 500, level: 480, ultracode: 420, context: 380 } as const;
 
-/** The composer gives its plates its width, px. */
+/** The composer gives its plates their room, px. */
 export function provideWidth(width: () => number): void {
   setContext(KEY, width);
 }
