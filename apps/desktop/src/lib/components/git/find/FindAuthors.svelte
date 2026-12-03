@@ -93,10 +93,10 @@
 </PickList.Root>
 
 <style>
-  /* The list takes the panel's padding into its box, as a menu's own scroller does: the line over Me
-     goes through it to the panel's border, and widens nothing that scrolls. */
+  /* The list takes the panel's padding (6 px) into its box, as a menu's own scroller does: the line
+     over Me goes through it to the panel's border, and widens nothing that scrolls. */
   :global([data-find-authors-list]) {
-    margin-inline: calc(var(--spacing) * -1.5);
-    padding-inline: calc(var(--spacing) * 1.5);
+    margin-inline: -6px;
+    padding-inline: 6px;
   }
 </style>
