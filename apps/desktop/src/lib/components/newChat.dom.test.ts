@@ -130,7 +130,7 @@ describe('New chat’s `@` list', () => {
 });
 
 describe('New chat’s page and card', () => {
-  const plate = (part: 'project' | 'start') =>
+  const plate = (part: 'project' | 'start' | 'model') =>
     document.querySelector<HTMLElement>(`[data-new-chat] [data-chip="${part}"]`);
   const card = () => $('[data-new-chat] [data-composer-card]');
   /** The plates at the card's foot, in their order. */
