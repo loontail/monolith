@@ -73,7 +73,9 @@ export const menuLabel = 'px-2 pt-1.5 pb-1 text-caption leading-[18px] wrap-anyw
 
 /**
  * The line between groups, and over the row that adds: through the panel's padding, from its one edge
- * to the other, so it ends on the panel's border and not short of it.
+ * to the other, so it ends on the panel's border and not short of it. It stands in that padding: in
+ * the panel, or in a scroller of the panel that takes the padding into its box (`-mx-1.5 px-1.5`,
+ * `data-menu-scroll`); in a box that scrolls without it, the line would widen what scrolls.
  */
 export const menuLine = '-mx-1.5 my-[5px] h-px bg-line';
 

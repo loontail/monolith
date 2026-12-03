@@ -35,7 +35,12 @@
   const MENU_TONE = { nav: 'text-fg', error: 'text-error', faint: 'text-faint', muted: 'text-muted' };
 </script>
 
-{#if menu && add && line}<div class={menuLine} aria-hidden="true"></div>{/if}
+<!-- The list scrolls in a box of its own in the panel: the line spans that box, and the panel's padding
+     too where the box takes it in (`data-menu-scroll`), so it never widens what scrolls. -->
+{#if menu && add && line}<div
+    class={cn(menuLine, 'mx-0 [[data-menu-scroll]_&]:-mx-1.5')}
+    aria-hidden="true"
+  ></div>{/if}
 <Pressable
   inset={!menu}
   {busy}

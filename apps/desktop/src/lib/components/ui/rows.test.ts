@@ -518,6 +518,24 @@ describe('a bar', () => {
   });
 });
 
+describe('a menu’s line', () => {
+  it('over the master list’s row that adds spans the box it scrolls in, and the panel’s padding where that box takes it in', () => {
+    const html = show(MasterRow, {
+      menu: true,
+      add: true,
+      line: true,
+      label: 'Add project',
+      onclick: nothing,
+    });
+    const line = classes(html.replaceAll('&amp;', '&'));
+    // A negative margin in a box that scrolls without the padding would widen it: it scrolls sideways.
+    expect(line).toEqual(
+      expect.arrayContaining(['h-px', 'bg-line', 'mx-0', '[[data-menu-scroll]_&]:-mx-1.5']),
+    );
+    expect(line).not.toContain('-mx-1.5');
+  });
+});
+
 describe('the words of a row that may not fit', () => {
   /** The texts cut with their ellipsis against their words, in order (CutText, CutParts). */
   const cuts = (html: string) =>
