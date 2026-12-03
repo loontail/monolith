@@ -438,6 +438,17 @@ export const scenes = {
     await pause(page, 1_500);
     const after = await clock.textContent();
     if (before === after) throw new Error(`the step's clock stood at ${after}`);
+    // Its clock is a figure: away from the pointer it waits for it; Run in background stays.
+    await page.mouse.move(0, 0);
+    await pause(page, 200);
+    same(
+      'the running step at rest',
+      await running.evaluate((el) => [
+        getComputedStyle(el.querySelector('[data-step-facts]')).opacity,
+        getComputedStyle(el.querySelector('[data-run-in-background]')).opacity,
+      ]),
+      ['0', '1'],
+    );
   }),
   // Copy stands under the chat's last answer, with nothing pointed at.
   'chat-foot': mock('ref,open:done', async (page) => {
