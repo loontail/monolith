@@ -34,12 +34,12 @@ const pickRepo = async (page, key) => {
 // ---- What the shell measures, as the reference does ----
 
 // One column of the window's height on the frame: its band with the toggle and the project's
-// switcher on one line, and the rows under it. Folded, it is gone.
+// switcher (its square, the name over the branch), and the rows under it. Folded, it is gone.
 const SIDE_BAR = {
   'title-left': { w: 248, h: 44 },
   'side-bar': { w: 248, h: 900 },
   // From after the toggle (11 + 30 + 4) to 8 px before the sheet.
-  'side-switch': { w: 195, h: 30, radius: 6 },
+  'side-switch': { w: 195, h: 40, radius: 8 },
   'side-row': { w: 232, h: 30, radius: 6 },
 };
 const TITLE = {
@@ -319,7 +319,7 @@ export const scenes = {
     },
   ),
   'side-marks': mock('sidebar-states,unseen:m3', (page) => pause(page, 500)),
-  // The rhythm of the side bar: the switcher on one line in the middle of the band, beside its
+  // The rhythm of the side bar: the switcher's two lines in the middle of the band, beside its
   // toggle; more room between its blocks and its groups than inside them (8 under the band, 14 over
   // the list, 12 over a group's name after another group, Settings 8 over the window's foot, level
   // with the sheet's), a group's name nearer its rows than what is over it, and every chat's title
@@ -354,7 +354,8 @@ export const scenes = {
       },
       { band: 8, list: 14, group: 12, settings: 8, level: 0 },
     );
-    // The switcher in the band, one line in its middle, from after the toggle to 8 px before the sheet.
+    // The switcher in the band, in its middle, from after the toggle to 8 px before the sheet; the name
+    // over the branch.
     const toggle = await at('[data-side-toggle]');
     same(
       'the switcher in the band',
@@ -364,8 +365,11 @@ export const scenes = {
         after: Math.round(head.x - (toggle.x + toggle.width)),
         before: Math.round(sheet.x - (head.x + head.width)),
       },
-      { middle: 22, height: 30, after: 4, before: 8 },
+      { middle: 22, height: 40, after: 4, before: 8 },
     );
+    const name = await at('[data-side-row="project"] [data-project-name]');
+    const branch = await at('[data-side-row="project"] [data-project-branch]');
+    same('the branch under the name', Math.round(branch.y - (name.y + name.height)) >= 0 && branch.x <= name.x + 1, true);
     // A group's words: 6 px over its first row (4 under them, the gap 2).
     const under = await page
       .locator(`${side} [data-side-label="chats"]`)
@@ -430,9 +434,10 @@ export const scenes = {
     await pause(page, 400);
   }),
   // The switcher beside macOS's traffic lights (the window as WKWebView names it): 110 px for the
-  // mark, the name, the count of the other projects' waiting chats and the sign that it opens a list.
-  // The branch goes first, then the sign: the name stays whole, never cut by the line it stands in.
-  // On Windows (before) all of it shows.
+  // square, the name over the branch, the count of the other projects' waiting chats and the sign
+  // that it opens a list. The sign gives way first; the name and the branch keep their two lines,
+  // cut where they must (each whole in its tooltip), never past the switcher's edge. On Windows
+  // (before) all of it shows.
   'side-switch-mac': checked('side-switch-mac', 'ref,open:working,tabs:git=atlas+chat', async (page) => {
     await pause(page, 900);
     const switcher = '[data-side-row="project"]';
@@ -454,13 +459,17 @@ export const scenes = {
       same('the switcher', [Math.round(at.x), Math.round(at.width)], [130, 110]);
       same('the count', await page.locator(`${switcher} [data-switch-others]`).isVisible(), true);
       same('the sign', await page.locator(sign).isVisible(), false);
+      const name = await box(page, `${switcher} [data-project-name]`);
       const branch = await box(page, `${switcher} [data-project-branch]`);
-      same('the branch: wrapped out of sight', branch.y >= at.y + at.height - 0.5, true);
-      const name = await page.locator(`${switcher} [data-project-name]`).evaluate((el) => ({
-        cut: el.querySelector('[data-cut]') !== null,
-        clipped: el.getBoundingClientRect().right > (el.parentElement?.getBoundingClientRect().right ?? 0) + 0.5,
-      }));
-      same('the name', name, { cut: false, clipped: false });
+      const count = await box(page, `${switcher} [data-switch-others]`);
+      same(
+        'the name over the branch, both before the count',
+        {
+          under: branch.y >= name.y + name.height - 0.5 && branch.y + branch.height <= at.y + at.height + 0.5,
+          before: Math.max(name.x + name.width, branch.x + branch.width) <= count.x + 0.5,
+        },
+        { under: true, before: true },
+      );
     } finally {
       await cdp.send('Emulation.setUserAgentOverride', { userAgent: own });
       await cdp.detach();
