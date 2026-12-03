@@ -909,11 +909,11 @@ export interface MenuSegmentsProps<V extends string> {
   value: V;
   /** Its name, where no `Menu.Label` stands before it. */
   label?: string;
-  /** Short words, one row of them; one with `why` stays in the row, faded, and says why. */
+  /** Short words, one row of them; one with `why` stays in the row, faded, its tooltip says why. */
   items: readonly Pick<Choice<V>, 'value' | 'label' | 'why'>[];
-  /** The line under the row: what the one under the pointer or the keys does, else the current one. */
+  /** What each one does: its tooltip and its description. No line under the row repeats it. */
   hint?: (value: V) => string;
-  /** Why none of them can be had now: the row stays, faded, and its line says this. */
+  /** Why none of them can be had now: the row stays, faded, and each one's tooltip says this. */
   why?: string;
   onchange: (value: V) => void;
 }
