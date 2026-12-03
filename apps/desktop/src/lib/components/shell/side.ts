@@ -1,6 +1,6 @@
 // What the side bar shows: the projects of its switcher (the pinned ones in their order, then the
 // others, the most recently used first), and the chats of the one project its list shows, as rows
-// of a few heights, so a list of any length draws only the rows in view. Pure.
+// of two heights (a group's name, a row), so a list of any length draws only the rows in view. Pure.
 
 import type { ChatMark } from '$lib/attention/marks';
 import { chatsByProject, lastActivity, nestForks } from '$lib/chats';
@@ -130,7 +130,7 @@ export type SideRow =
       readonly depth: number;
       readonly pinned: boolean;
       readonly mark: ChatMark | null;
-      /** It has a second line: why it needs the user or stopped. */
+      /** Its tooltip says why it needs the user or stopped, after its title. */
       readonly reason: boolean;
     };
 
@@ -147,7 +147,7 @@ export interface ListInput {
   archived?: boolean;
 }
 
-/** A mark that is said in words on the tile's second line. */
+/** A mark that is said in words in the tile's tooltip. */
 export const hasReason = (mark: ChatMark | null): boolean => mark === 'needsYou' || mark === 'failed';
 
 /** A chat's tile. */
@@ -231,17 +231,14 @@ export const ROW_GAP = 2;
 export const GROUP_GAP = 12;
 /** The room over "Archived N". */
 export const ARCHIVED_GAP = 8;
-/** A row of one line, px. */
+/** A row, of one line whatever it says, px. */
 export const ROW_PX = 30;
-/** What the second line of a tile adds, px. */
-export const REASON_PX = 16;
 /** A group's name, px: its words at its foot, 4 px over the gap to its first row. */
 export const LABEL_PX = 22;
 
 /** A row's height, without the gap after it. */
 export function rowHeight(row: SideRow): number {
   if (row.kind === 'label') return LABEL_PX;
-  if (row.kind === 'chat' && row.reason) return ROW_PX + REASON_PX;
   return ROW_PX;
 }
 

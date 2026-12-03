@@ -174,7 +174,7 @@ describe('the list', () => {
     expect(ids(rows(many(1), { missing: true }))).toEqual(['missing:p1', 'label:chats:p1', 'chat:c1']);
   });
 
-  it('has a second line only for a chat that needs the user or stopped', () => {
+  it('says why only of a chat that needs the user or stopped, every tile one line', () => {
     const marks = { c1: 'needsYou', c2: 'failed', c3: 'working', c4: 'result' } as const;
     const list = rows(many(5), { marks });
     const chats = list.filter((r) => r.kind === 'chat');
@@ -185,7 +185,7 @@ describe('the list', () => {
       ['chat:c4', false],
       ['chat:c5', false],
     ]);
-    expect(list.map(rowHeight)).toEqual([22, 46, 46, 30, 30, 30]);
+    expect(list.map(rowHeight)).toEqual([22, 30, 30, 30, 30, 30]);
   });
 
   it('sets its groups apart: more room over a group’s name and over Archived than between rows', () => {
@@ -204,9 +204,9 @@ describe('the list', () => {
     expect(rowsInView(tops, 399 * 32, 620)).toEqual([391, 400]);
     expect(rowsInView(tops.slice(0, 3), 0, 620)).toEqual([0, 3]);
     expect(rowsInView([], 0, 620)).toEqual([0, 0]);
-    // Rows of two heights: the second line moves what comes after it.
+    // A chat that says why is one line too: nothing after it moves.
     const two = rowTops(rows(many(3), { marks: { c1: 'needsYou' } }).filter((r) => r.kind === 'chat'));
-    expect(two.tops).toEqual([0, 48, 80]);
+    expect(two.tops).toEqual([0, 32, 64]);
   });
 });
 
@@ -287,7 +287,7 @@ describe('the side bar', () => {
     expect(html).not.toContain('data-ring');
   });
 
-  it('says why a chat needs the user or stopped, on a second line, and of the others nothing: no time', () => {
+  it('says why a chat needs the user or stopped in its tooltip, not on the line, and of the others nothing: no time', () => {
     app.sessions = [
       chat('n', 'p1', blocked, 4),
       chat('i', 'p1', exited, 3, { interrupted: true }),
@@ -300,6 +300,11 @@ describe('the side bar', () => {
     expect(reason('n')).toBe('Needs you');
     expect(reason('i')).toBe('Interrupted: Monolith closed during its turn');
     expect(row(html, 'chat:w')).not.toContain('data-chat-reason');
+    // Unseen on the line, which stays one line: a screen reader reads it with the title, and the
+    // tooltip shows it after the title.
+    expect(row(html, 'chat:n')).toMatch(/class="sr-only" data-chat-reason/u);
+    expect(row(html, 'chat:n')).toContain('data-tip="Chat n — Needs you');
+    for (const id of ['n', 'i', 'w']) expect(row(html, `chat:${id}`)).toContain('h-[30px]');
     // Its title alone: the tile says no time.
     expect(textOf(row(html, 'chat:w'))).toBe('Chat w');
     for (const id of ['n', 'i', 'w'])

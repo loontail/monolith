@@ -16,14 +16,15 @@
 </script>
 
 <script lang="ts">
-  // A place to go to: the rows of the side bar and of the settings menu.
+  // A place to go to: the rows of the side bar and of the settings menu. Its keys are no part of the
+  // row: its tooltip says its name and them, and a screen reader hears them (`aria-keyshortcuts`).
   import { cn } from '$lib/utils';
   import CountBadge from './CountBadge.svelte';
   import CutText from './CutText.svelte';
-  import Keys from './Keys.svelte';
   import { ariaKeys } from './press';
   import Pressable from './Pressable.svelte';
   import StateMark from './StateMark.svelte';
+  import { tipProps } from './tip';
   import type { NavRowProps } from './types';
 
   let {
@@ -41,14 +42,17 @@
     class: className,
     ...rest
   }: NavRowProps = $props();
+
+  let caps = $derived(keys?.split(' '));
 </script>
 
 <Pressable
   inset
   aria-current={selected ? 'page' : undefined}
-  aria-keyshortcuts={ariaKeys(keys?.split(' '))}
+  aria-keyshortcuts={ariaKeys(caps)}
   class={cn(look({ size: 'nav', tone, selected }), className)}
   style={indent === undefined ? undefined : `padding-left: ${indent}px`}
+  {...caps ? tipProps({ text: label, keys: caps }) : {}}
   {...rest}
 >
   {#if leading}
@@ -58,8 +62,8 @@
   {:else if Icon}
     <Icon size={iconSize} class="shrink-0 text-muted" />
   {/if}
-  <CutText text={label} tip class="flex-1" />
+  <!-- With keys the row's own tooltip says the whole name. -->
+  <CutText text={label} tip={!caps} class="flex-1" />
   {@render trailing?.()}
-  {#if keys}<Keys keys={keys.split(' ')} size="sm" tone="muted" aria-hidden="true" />{/if}
   {#if count}<CountBadge value={count} label={String(count)} />{/if}
 </Pressable>
