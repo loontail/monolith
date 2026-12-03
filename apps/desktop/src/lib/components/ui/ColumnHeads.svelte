@@ -1,7 +1,9 @@
 <script lang="ts">
-  // The head of a table whose columns are resized (`ColumnWidths`): the names, and a faint line between
-  // two columns that is dragged, or moved with the arrows; a double click forgets the drag. The line
-  // after the column that fills sizes the one after it. A column the table left out has no head.
+  // The head of a table whose columns are resized (`ColumnWidths`): the names, and between two
+  // columns an edge that is dragged, or moved with the arrows; a double click forgets the drag. The
+  // edge shows its line only under the pointer, while dragged and with the keys on it: no short line
+  // stands between the names at rest. The edge after the column that fills sizes the one after it. A
+  // column the table left out has no head. Without a head row: ColumnEdges.
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import CutText from './CutText.svelte';
@@ -38,8 +40,6 @@
         <CutText text={head.label} tip />
         {@render cell?.(head.id)}
         {#if line && columns.width(line.id) > 0}
-          <span class="pointer-events-none absolute top-2 right-0 bottom-2 w-px bg-line" aria-hidden="true"
-          ></span>
           <ResizeHandle
             axis="x"
             class="absolute inset-y-0 -right-[3px]"

@@ -111,7 +111,8 @@ export const PRIMITIVE_SIZES = {
   // On a selected ground, thinner, the width of its column.
   'bar-selected': { w: 216, h: 5, radius: 3 },
   divider: { h: 1 },
-  'divider-vertical': { w: 1, h: 20 },
+  // Between the groups of a bar: 12 px of space, no line.
+  'divider-vertical': { w: 12 },
   // A row of a box that scrolls is as wide as one of a box that does not: the bar is drawn over it.
   // Each box is 240 px with its 1 px edges.
   'scroll-row': { w: 238 },

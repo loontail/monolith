@@ -1568,6 +1568,13 @@ export interface ColumnHeadsProps extends Root {
   cell?: Snippet<[id: string]>;
 }
 
+export interface ColumnEdgesProps extends Root {
+  /** The table's columns (`ColumnWidths`). */
+  columns: ColumnWidths;
+  /** Each column's name, in the order they stand, as ColumnHeads takes them: it names an edge. */
+  heads: readonly { id: string; label: string; class?: string }[];
+}
+
 export interface ResizeHandleProps extends Omit<Plain, 'onchange'> {
   axis: 'x' | 'y';
   value: number;

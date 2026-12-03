@@ -104,6 +104,7 @@ export { default as TreeLines } from './TreeLines.svelte';
 export { default as TreeRow } from './TreeRow.svelte';
 
 export { default as Bar } from './Bar.svelte';
+export { default as ColumnEdges } from './ColumnEdges.svelte';
 export { default as ColumnHeads } from './ColumnHeads.svelte';
 export { default as PageBody } from './PageBody.svelte';
 export { default as PanelBody } from './PanelBody.svelte';

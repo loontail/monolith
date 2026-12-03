@@ -71,8 +71,11 @@ export const menuRow = tv({
  */
 export const menuLabel = 'px-2 pt-1.5 pb-1 text-caption leading-[18px] wrap-anywhere text-faint';
 
-/** The line between groups, and over the row that adds. */
-export const menuLine = 'mx-1 my-[5px] h-px bg-line';
+/**
+ * The line between groups, and over the row that adds: through the panel's padding, from its one edge
+ * to the other, so it ends on the panel's border and not short of it.
+ */
+export const menuLine = '-mx-1.5 my-[5px] h-px bg-line';
 
 /** The two lines of a row: the name, and under it what it says more. */
 export const menuLines = 'grid min-w-0 flex-1 gap-px';
