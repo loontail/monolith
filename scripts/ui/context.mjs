@@ -4,10 +4,10 @@
 
 import { mock, pause, ref, typeInComposer } from './lib.mjs';
 
-/** The panel's frame. */
+/** The panel's frame; its height is the sheet's, which shell.mjs measures. */
 const PANEL_FRAME = {
-  panel: { w: 392, h: 856 },
-  'panel-header': { h: 46 },
+  panel: { w: 392 },
+  'panel-header': { h: 44 },
 };
 /** The page menu's button in the panel's header. */
 const PAGE_MENU = {

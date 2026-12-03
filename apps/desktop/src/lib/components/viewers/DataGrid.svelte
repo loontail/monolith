@@ -18,6 +18,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { scrollRows } from '$lib/workspace/previewData';
   import { ROW_HEIGHT } from '$lib/workspace/table';
+  import { keepsLine } from '../file/pane';
 
   export interface GridColumn {
     name: string;
@@ -80,10 +81,12 @@
   });
 </script>
 
+<!-- A table stands in columns under the pane's head: their lines meet the head's. -->
 <div
   class="relative min-h-0 flex-1 overflow-auto font-mono text-caption focus-inset"
   bind:clientHeight={height}
   {@attach scrollStop}
+  {@attach keepsLine}
   onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
   role="grid"
   aria-rowcount={total + 1}

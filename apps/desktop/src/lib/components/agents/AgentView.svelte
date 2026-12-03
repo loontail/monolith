@@ -21,7 +21,7 @@
   import { agentFactsLine, agentTitle, endedText, nowText, workflowFacts } from '$lib/agents/words';
   import { workflowPlan } from '$lib/activity/workflow';
   import { modelName } from '$lib/chat/models';
-  import { Button, CutText, Notice, PanelBody, Spinner, StateMark } from '$lib/components/ui';
+  import { Button, CutText, Notice, PanelBody, scrollEdge, Spinner, StateMark } from '$lib/components/ui';
   import { ChevronDown, CircleAlert, CircleCheck } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { sessions } from '$lib/stores';
@@ -137,7 +137,7 @@
 </script>
 
 <!-- New messages come on top: what is read below them stays where it is (the scroll anchors to it). -->
-<PanelBody bind:ref={body} {onkeydown} data-agent-view={node.key}>
+<PanelBody bind:ref={body} {onkeydown} {@attach scrollEdge} data-agent-view={node.key}>
   <div class="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3.5">
     <ViewHead
       title={agentTitle(node, t)}

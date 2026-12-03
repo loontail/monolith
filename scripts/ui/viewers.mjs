@@ -114,6 +114,17 @@ const fallsBack =
     if (!title.startsWith('Can’t open ')) throw new Error(`the title is "${title}"`);
   };
 
+/** The file's name and the preview's own control in the file's head: 12 px of space, no line. */
+const headGap = async (page) => {
+  const gap = await page.evaluate(() => {
+    const at = document.querySelector('[data-file-head-gap]');
+    const before = at?.previousElementSibling?.getBoundingClientRect();
+    const after = at?.nextElementSibling?.getBoundingClientRect();
+    return before && after ? Math.round(after.left - before.right) : null;
+  });
+  if (gap !== 12) throw new Error(`the file's name and the preview's control are ${gap} px apart, not 12`);
+};
+
 /** A text file shows its tree, rendering or grid behind the Preview chip. */
 const preview = async (page) => {
   const chip = page.getByRole('tab', { name: 'Preview' });
@@ -149,11 +160,11 @@ const VIEWERS = [
   ['log', 'server.log', '[data-lines-viewer] [data-line]', BAR],
   ['bytes', 'tool.bin', '[data-hex-viewer] [data-byte]', BAR],
   ['pdf', 'spec.pdf', '[data-pdf-viewer] [data-viewer-unavailable]'],
-  ['sheet', 'budget.xlsx', '[data-data-viewer="ok"] [role="gridcell"]'],
+  ['sheet', 'budget.xlsx', '[data-data-viewer="ok"] [role="gridcell"]', undefined, headGap],
   ['sqlite', 'people.sqlite', '[data-data-viewer="ok"] [role="gridcell"]'],
   ['billing', 'billing.sqlite', '[data-data-viewer="ok"] [role="gridcell"]'],
   ['parquet', 'events.parquet', '[data-data-viewer="ok"] [role="gridcell"]'],
-  ['archive', 'source.zip', '[data-archive-overview]'],
+  ['archive', 'source.zip', '[data-archive-overview]', undefined, headGap],
   ['document', 'plan.docx', '[data-document-viewer="ok"]', BAR],
   ['slides', 'review.pptx', '[data-slide]', BAR],
   ['old-office', 'old.doc', '[data-office-viewer] [data-state-view]'],

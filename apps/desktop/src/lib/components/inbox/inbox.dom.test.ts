@@ -239,6 +239,22 @@ describe('the Inbox', () => {
     expect(calls).toEqual([]);
   });
 
+  it('shows a row’s account letter only under the pointer or the keys, its room and its name kept', async () => {
+    await inbox();
+    const row = $('[data-inbox-row]');
+    const account = $('[data-inbox-row] [data-inbox-account]');
+    // Hidden by its opacity alone: it keeps its room, and the row's name still says the account.
+    expect(account.className).toMatch(/(?:^|\s)opacity-0(?:\s|$)/);
+    expect(account.className).toContain('group-hover/inbox:opacity-100');
+    expect(account.className).toContain('group-focus-visible/inbox:opacity-100');
+    expect(account.className).not.toMatch(/(?:^|\s)(?:invisible|hidden)(?:\s|$)/);
+    expect(row.className).toContain('group/inbox');
+    expect(account.querySelector('[role="img"]')?.getAttribute('aria-label')).toBeTruthy();
+    expect(all('[data-inbox-account]')).toHaveLength(
+      all('[data-inbox-row], [data-inbox-run], [data-inbox-chat]').length,
+    );
+  });
+
   it('lists what stopped and what finished unread, the most recent first; a row opens its chat', async () => {
     app.projects = [project('p1', 'atlas'), project('p2', 'billing-api')];
     const resetsAt = Date.now() + 2 * 60 * 60_000;

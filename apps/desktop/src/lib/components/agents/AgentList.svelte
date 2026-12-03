@@ -29,7 +29,7 @@
   import { phaseBranch } from '$lib/agents/phases';
   import { agentTitle, agentValue, nowWords, scheduleTitle, workflowEnded } from '$lib/agents/words';
   import { formatMoment, formatSpan } from '$lib/chat/format';
-  import { CardList, ItemRow, KidList, KidRow, PanelBody, Pressable } from '$lib/components/ui';
+  import { CardList, ItemRow, KidList, KidRow, PanelBody, Pressable, scrollEdge } from '$lib/components/ui';
   import { ChevronDown, ChevronRight, Clock } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { focusShown } from './focus.svelte';
@@ -113,7 +113,7 @@
     <p class="px-2.5 py-2 text-muted">{t('agents.empty')}</p>
   </div>
 {:else}
-  <PanelBody {onkeydown} data-agents-list>
+  <PanelBody {onkeydown} {@attach scrollEdge} data-agents-list>
     {#if view.working.length > 0}
       <CardList label={t('agents.working')} data-agents-group="working">
         {#each view.working as root (root.key)}

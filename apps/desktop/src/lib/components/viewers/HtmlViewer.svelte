@@ -26,6 +26,7 @@
   import { openFile } from '$lib/workspace/open';
   import CannotShow from './CannotShow.svelte';
   import type { ViewerProps } from './types';
+  import { keepsLine } from '../file/pane';
   import ViewerFrame from './ViewerFrame.svelte';
   import ViewerNote from './ViewerNote.svelte';
 
@@ -118,7 +119,8 @@
       data-viewer-unavailable={available.reason}
     />
   {:else}
-    <div class="relative min-h-0 flex-1 bg-paper">
+    <!-- The page scrolls in its frame, where the app cannot see: the head keeps its line. -->
+    <div class="relative min-h-0 flex-1 bg-paper" {@attach available ? keepsLine : null}>
       {#if available}
         <ViewerFrame
           page="html"

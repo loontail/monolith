@@ -38,23 +38,28 @@
   let reason = $derived(settings.failed.get('ui.theme'));
 </script>
 
-<!-- The pictures are drawn with the themes' own tokens, whatever the window's theme is. Only Dusk's
-     side bar has an edge, as drawn: Fog's and System's strips meet without one. -->
-{#snippet picture(theme: Theme, edge: boolean)}
-  <span class="flex h-full" data-theme={theme}>
-    <span class={['w-[30%] surface-side', edge && 'border-r border-line']}></span>
-    <span class="flex-1 surface-ground"></span>
+<!-- The pictures are drawn with the themes' own tokens, whatever the window's theme is: the app as it
+     stands, a frame (its row at the top, the side bar at the left) and the rounded sheet set into it,
+     the active tab grown out of the sheet's top edge: a piece of the sheet standing over its edge,
+     so Fog's ring runs round them as one. The theme stands on a box of its own: a theme's element
+     takes the ground for its surface. -->
+{#snippet picture(theme: Theme)}
+  <span class="block h-full" data-theme={theme}>
+    <span class="flex h-full flex-col surface-frame pt-3 pr-1 pb-1 pl-[26%]">
+      <span class="relative flex-1 rounded-sm rounded-tl-none surface-sheet" data-picture-sheet>
+        <span class="absolute bottom-full left-0 h-2 w-1/3 rounded-t-xs surface-ground"></span>
+      </span>
+    </span>
   </span>
 {/snippet}
-{#snippet dark()}{@render picture('dark', true)}{/snippet}
-{#snippet light()}{@render picture('light', false)}{/snippet}
+{#snippet dark()}{@render picture('dark')}{/snippet}
+{#snippet light()}{@render picture('light')}{/snippet}
 {#snippet system()}
   <span class="relative block h-full">
-    {@render picture('dark', false)}
-    <span
-      class="absolute inset-0 surface-ground [clip-path:polygon(74%_0,100%_0,100%_100%,55.1%_100%)]"
-      data-theme="light"
-    ></span>
+    {@render picture('dark')}
+    <span class="absolute inset-0 [clip-path:polygon(74%_0,100%_0,100%_100%,55.1%_100%)]" data-theme="light">
+      {@render picture('light')}
+    </span>
   </span>
 {/snippet}
 

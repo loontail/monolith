@@ -93,12 +93,15 @@ export const context = area(['ctx.'], {
   'ctx.source.agent': 'agent {name}',
   'ctx.source.builtin': 'built in',
 
-  // The word at the right of a row.
+  // The word at the right of a row, where its state differs from the usual one ("available" is
+  // only said, unseen, as a usual state).
   'ctx.word.signInAgain': 'Sign in again',
   'ctx.word.starting': 'starting',
   'ctx.word.off': 'off',
   'ctx.word.loaded': 'loaded',
   'ctx.word.available': 'available',
+  'ctx.word.blocked': 'blocked',
+  'ctx.word.cancelled': 'cancelled',
 
   // The keys of a detail.
   'ctx.key.state': 'State',

@@ -242,7 +242,10 @@
   }
 </script>
 
-<div class="relative flex min-h-0 flex-1 flex-col px-2 pt-2.5" data-files-panel>
+<!-- A pane of its own under the panel's head (../ui/scrollEdge.ts): what scrolls here passes under
+     the field, or under a list's head, and ends on that head's line, from the panel's edge to the
+     window's, rather than under the panel's head above them. -->
+<div class="relative flex min-h-0 flex-1 flex-col px-2 pt-2.5" data-pane data-files-panel>
   {#if !project}
     <EmptyState
       text={t('files.noProject')}
@@ -251,14 +254,16 @@
   {:else if filesPanel.list !== 'tree'}
     <ResultList list={filesPanel.list} projectId={project} {marks} onback={() => void leaveList()} />
   {:else if place && find && tree}
-    <FindField
-      session={find}
-      projectId={project}
-      bind:ref={query}
-      onfirst={() => results?.enter()}
-      onleave={focusTree}
-      onreplaceall={askReplaceAll}
-    />
+    <div class="-mx-2 flex shrink-0 flex-col px-2" data-pane-head>
+      <FindField
+        session={find}
+        projectId={project}
+        bind:ref={query}
+        onfirst={() => results?.enter()}
+        onleave={focusTree}
+        onreplaceall={askReplaceAll}
+      />
+    </div>
     <Handover
       key={`${place.root.path}\u0000${find.active ? 'find' : 'tree'}`}
       value={{ place, find, tree, active: find.active }}

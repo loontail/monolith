@@ -73,8 +73,9 @@ export const scenes = {
     await page
       .locator('[data-file-edit][data-lsp="running"]')
       .waitFor({ timeout: 15_000 });
-    await page.locator("[data-file-name]").first().click();
-    await page.locator('[data-fact="server"]').click();
+    // The server's actions open from its item in the status line (no longer the name's popover).
+    await page.locator('[data-file-status] [data-status="server"]').first().click();
+    await page.locator('[data-file-status-list="server"]').waitFor();
     await pause(page, 400);
   }),
   ...both("lsp-problems", "lang-problems", async (page) => {

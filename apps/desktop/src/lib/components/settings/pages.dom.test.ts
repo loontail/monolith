@@ -95,6 +95,19 @@ const projectMenu = async (item: string) => {
 };
 
 describe('Projects', () => {
+  it('stands its list beside the close row: its line and its edge run the window’s whole height', async () => {
+    await openProjects();
+    // Both reach up by the close row's 48 px; the rows stay where they stood.
+    const list = $('[data-measure="master-list"]');
+    const edge = $('[data-master-edge]');
+    const has = (el: HTMLElement, name: string) => el.className.split(/\s+/u).includes(name);
+    expect([has(list, '-mt-12'), has(list, 'pt-12'), has(edge, '-mt-12')]).toEqual([true, true, true]);
+    expect(edge.querySelector('[data-pane-edge="settingsList"]')).toBeTruthy();
+    // Beside its list, only the close button takes the pointer.
+    const close = $('[data-settings] button[aria-label^="Close"]').parentElement as HTMLElement;
+    expect([has(close, 'pointer-events-none'), has(close, '*:pointer-events-auto')]).toEqual([true, true]);
+  });
+
   it('stops trusting only by the dialog’s button, and the row follows', async () => {
     await openProjects();
     await there('[data-project-trust="trusted"]');
