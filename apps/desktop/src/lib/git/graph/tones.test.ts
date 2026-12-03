@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createLayout, type CellRow } from './layout';
 import { tonesOf, type Tone } from './tones';
 
@@ -105,6 +105,14 @@ describe("the tones of the graph's lines under Find", () => {
     expect(toned(cells, ['b'], ids, true)[1]).toEqual(['through 0-0 on']);
     // Find's conditions: z may be any commit; the line turns grey once out of the kept rows.
     expect(toned(cells, ['b'], ids, false)[1]).toEqual(['through 0-0 fade']);
+  });
+
+  it('reads each row once, however long the history: it runs again for every chunk that comes', () => {
+    const cells = laid(BRANCH);
+    const [cell, kept] = [vi.fn((r: number) => cells[r]), vi.fn((r: number) => r % 2 === 0)];
+    const tones = tonesOf(cells.length, cell, kept);
+    for (let r = 0; r < cells.length; r++) tones.at(r);
+    expect([cell.mock.calls.length, kept.mock.calls.length]).toEqual([cells.length, cells.length]);
   });
 
   it('turns the line a commit it does not keep joins into a kept one into its colour where it joins', () => {
