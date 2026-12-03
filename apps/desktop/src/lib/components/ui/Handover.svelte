@@ -73,14 +73,24 @@
     views = [last];
   }
 
-  /** The view that comes: handed over once nothing in it waits, or past `GIVE_MS`. */
+  /**
+   * The view that comes: handed over once nothing in it waits, or past `GIVE_MS`. It is looked at
+   * as a frame is about to be drawn, after it came and after each change in it: never between two
+   * handlers of one event, where it may not know yet that it is to wait (a search typed, whose
+   * pause starts in the field's next handler).
+   */
   const watch =
     (id: number): Attachment<HTMLElement> =>
     (el) => {
+      let frame = 0;
       const look = () => {
+        frame = 0;
         if (!el.querySelector(WAITING)) handOver(id);
       };
-      const observer = new MutationObserver(look);
+      const soon = () => {
+        if (frame === 0) frame = requestAnimationFrame(look);
+      };
+      const observer = new MutationObserver(soon);
       observer.observe(el, {
         childList: true,
         subtree: true,
@@ -88,10 +98,10 @@
         attributeFilter: ['data-loading'],
       });
       const timer = setTimeout(() => handOver(id), GIVE_MS);
-      // Once it is drawn the first time: what it reads starts with its effects.
-      queueMicrotask(look);
+      soon();
       return () => {
         observer.disconnect();
+        cancelAnimationFrame(frame);
         clearTimeout(timer);
       };
     };

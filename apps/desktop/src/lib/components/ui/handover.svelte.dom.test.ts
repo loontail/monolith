@@ -121,6 +121,25 @@ describe('Handover', () => {
     expect([shown(), views(), loading()]).toEqual([[], ['shown'], 1]);
   });
 
+  it('looks at what comes as a frame is drawn, not between two handlers of one event', async () => {
+    const r = reads();
+    const at = $state<{ key: string; value: string; row?: boolean }>({ key: 'a', value: '1' });
+    show(HandedOver, { at, read: r.read });
+    await r.give('a');
+    // The first handler makes the next view, which does not wait yet; microtasks run; the next
+    // handler makes it wait (a search typed: its field's value, then its pause).
+    at.key = 'b';
+    at.row = true;
+    flushSync();
+    await Promise.resolve();
+    at.row = false;
+    flushSync();
+    await settle();
+    expect([shown(), views()]).toEqual([['A 1'], ['going', 'coming']]);
+    await r.give('b');
+    expect([shown(), views()]).toEqual([['B 1'], ['shown']]);
+  });
+
   it('shows what comes past its moment, whatever it shows yet', async () => {
     vi.useFakeTimers();
     const r = reads();
