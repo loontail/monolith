@@ -1,6 +1,7 @@
 <script lang="ts">
   // A window over the app (Settings): its menu at the left, on the frame's tone as the app's side
-  // bar, its pages at the right on the sheet's; tone parts them, no line. The menu's edge may move
+  // bar, its pages at the right on the sheet's; tone parts them, no line (under forced colours,
+  // where both are the system's ground, a line does). The menu's edge may move
   // (`navEdge`, `navWidth`). It appears
   // without motion; the close button, Esc and a click outside close it, and a dialog over it closes
   // first, alone. Menus and popovers close when it opens.
@@ -89,7 +90,7 @@
             <div
               bind:this={menu}
               tabindex="-1"
-              class="flex w-[216px] shrink-0 flex-col gap-px overflow-y-auto surface-frame px-2.5 py-[18px] outline-none"
+              class="flex w-[216px] shrink-0 flex-col gap-px overflow-y-auto border-line surface-frame px-2.5 py-[18px] outline-none forced-colors:border-r"
               style:width={navWidth === undefined ? undefined : `${navWidth}px`}
             >
               <div class="shrink-0 px-2.5 pt-0.5 pb-4 text-title leading-normal">{title}</div>
