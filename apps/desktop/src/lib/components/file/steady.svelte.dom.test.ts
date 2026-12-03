@@ -1,7 +1,7 @@
 // A file's tab keeps what it shows while the next shows: another pill picked leaves the body that
 // shows on screen, as it was, until the next body has read what it shows, and then shows the next.
 
-import type { Component } from 'svelte';
+import { flushSync, type Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { all, cleanup, settle, show } from '$lib/components/ui/dom';
 import { gitBindings, useGitApi } from '$lib/git/api';
@@ -11,6 +11,7 @@ import { app, layout } from '$lib/stores';
 import { project } from '$lib/testing';
 import { openedTextBody, useWorkspace, workspaceBindings, type WorkspaceApi } from '$lib/workspace';
 import { loadDoc } from '$lib/workspace/editor/buffer';
+import { editorFocus } from '$lib/workspace/editorFocus.svelte';
 import { files } from '$lib/workspace/files';
 import type { FileDoc } from '$lib/workspace/store.svelte';
 import FileTabOf from './FileTab.svelte';
@@ -74,6 +75,8 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  vi.unstubAllGlobals();
+  editorFocus.drop();
   await cleanup();
   layout.forceClose(layout.tabs.map((t) => t.id));
   app.projects = [];
@@ -109,5 +112,45 @@ describe('a file’s pills', () => {
       all('[data-handover-view]').length,
       bodies(),
     ]).toEqual([0, 1, 1, 'ready']);
+  });
+
+  it('give the focus asked for to the editor once it shows, never to the one that goes', async () => {
+    await disk().open();
+    const id = targetId('file', target('docs/steps.md'));
+    layout.open({ id, kind: 'file', title: 'steps.md', target: target('docs/steps.md'), mode: 'preview' });
+    await loadDoc(files.open(current(id)) as FileDoc, files);
+    const props = $state({ tab: current(id), visible: true });
+    show(FileTab, props);
+    await settle();
+    await vi.waitFor(() => expect(all('[data-markdown-viewer] article')).toHaveLength(1), { timeout: 5000 });
+    // The frames the Handover looks at come when the test says.
+    const drawn: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (done: FrameRequestCallback) => drawn.push(done));
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    const draw = async () => {
+      for (let i = 0; i < 10 && drawn.length > 0; i++) for (const done of drawn.splice(0)) done(0);
+      await settle();
+    };
+    const inEditor = () => document.activeElement?.closest('.cm-content') ?? null;
+    // Edit asked for from the keys: its editor is made unseen and takes no focus there.
+    layout.patch(id, { mode: 'edit' });
+    props.tab = current(id);
+    editorFocus.request(id);
+    flushSync();
+    await vi.waitFor(() => expect(all('[data-handover-view="coming"] .cm-content')).toHaveLength(1), {
+      timeout: 5000,
+    });
+    expect(inEditor()).toBeNull();
+    await draw();
+    expect([all('[data-handover-view]').length, inEditor() !== null]).toEqual([1, true]);
+    // Back to Preview, which reads: the editor that goes keeps no focus asked for; the tab's body has it.
+    disk();
+    layout.patch(id, { mode: 'preview' });
+    props.tab = current(id);
+    editorFocus.request(id);
+    flushSync();
+    await settle();
+    expect(all('[data-handover-view="going"] .cm-content')).toHaveLength(1);
+    expect([inEditor(), document.activeElement === all('[data-file-body]')[0]]).toEqual([null, true]);
   });
 });
