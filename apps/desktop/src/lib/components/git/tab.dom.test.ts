@@ -653,12 +653,14 @@ describe('a pill of several names', () => {
     const parts = all('[data-git-ref-link]');
     expect(parts).toHaveLength(3);
     expect(new Set(parts.map(look)).size).toBe(1);
-    // Off what Find keeps, grey all the way.
+    // Off what Find keeps, grey all the way; under forced colours the system's grey, as its node.
     await cleanup();
     show(GraphRow, props([side], { off: true }));
-    expect(all('[data-git-ref-link]').map((l) => l.style.backgroundColor)).toEqual([
-      'var(--lane-off)',
-      'var(--lane-off)',
+    expect(
+      all('[data-git-ref-link]').map((l) => [l.style.backgroundColor, l.classList.contains('off')]),
+    ).toEqual([
+      ['var(--lane-off)', true],
+      ['var(--lane-off)', true],
     ]);
     // A commit without names has none.
     await cleanup();

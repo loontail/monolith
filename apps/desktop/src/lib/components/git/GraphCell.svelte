@@ -110,7 +110,7 @@
     <!-- From the column's left edge (or the end of its part over the left edge's fade) to the node,
          under the lanes: the parts abut, so none is drawn over another. -->
     {@const from = past.left ? Math.min(EDGE, x) : 0}
-    {#if x > from}<RefLink {color} left={from} width={x - from} />{/if}
+    {#if x > from}<RefLink {color} {off} left={from} width={x - from} />{/if}
   {/if}
   <span class="lanes absolute inset-y-0 left-0" style:width="{width}px">
     <LaneLines {pieces} {tones} {top} {width} {work} />
@@ -118,7 +118,7 @@
   <LaneEdges {...past} />
   {#if named && past.left}
     <!-- The line from the names goes on over the left edge's fade, under the node and its line. -->
-    <RefLink {color} left={0} width={Math.min(EDGE, x)} />
+    <RefLink {color} {off} left={0} width={Math.min(EDGE, x)} />
   {/if}
   {#if node.kind === 'merge' || node.kind === 'work'}
     {@const r = node.kind === 'merge' ? MERGE : WORK}

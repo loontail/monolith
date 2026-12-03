@@ -169,7 +169,7 @@
   </span>
   {#if first && color}
     <!-- From the pill (the cell's 8 px padding) to the Graph column. -->
-    <RefLink color={off ? 'var(--lane-off)' : color} right={0} width={8} />
+    <RefLink {color} {off} right={0} width={8} />
   {/if}
   {#if whole && !many}
     <!-- One name: its pill whole where it stands, in no panel; an outlined one on the row's ground,
