@@ -142,9 +142,11 @@
   --lane-7-soft: #463141;
   --lane-8-soft: #193e46;
   --lane-9-soft: #3a3e23;
-  /* Under the graph's rows Find keeps: a soft blue over the graph's ground (--side), on which every
-     line keeps 3:1, the rows chosen and hovered too. */
-  --find-band: #1b2938;
+  /* What the graph's rows Find does not keep draw of their lines and nodes: one calm grey, solid,
+     seen on the graph's ground (2:1 and more, chosen too) and far under any line. */
+  --lane-off: #56585c;
+  /* Words on a line's own colour: the pill of the branch that is checked out. */
+  --on-lane: #121316;
 
   /* The grounds of ref pills under --on-ref: HEAD's branch (the accent), a local one, one of another
      worktree. */
@@ -280,7 +282,8 @@
   --lane-7-soft: #ecdbea;
   --lane-8-soft: #d0e5ec;
   --lane-9-soft: #e1e5d5;
-  --find-band: #cde4fb;
+  --lane-off: #96989c;
+  --on-lane: #ffffff;
 
   --ref-head: #025dc9;
   --ref-local: #4a4d53;
@@ -344,16 +347,10 @@
   --blame-heat-2: color-mix(in srgb, var(--blame-heat) 50%, var(--line));
   --blame-heat-3: color-mix(in srgb, var(--blame-heat) 32%, var(--line));
   --blame-heat-4: color-mix(in srgb, var(--blame-heat) 16%, var(--line));
-  /* A row chosen in the graph, on its ground (--side) or on Find's band: a share of the text's
-     colour over it, lighter than a list's selection, so the pills on it keep their contrast; the
-     bar of its line's colour at its left edge says it is chosen. On the band it is a step further
-     off, and a row under the pointer there takes half the veil: a chosen row is never taken for a
-     hovered one. The band's own edge is a softer blue than any line, so that the bar of a chosen
-     row does not run on in it. */
+  /* A row chosen in the graph, on its ground (--side): a share of the text's colour over it, lighter
+     than a list's selection, so the pills on it keep their contrast; the bar of its line's colour at
+     its left edge says it is chosen. */
   --graph-selected: color-mix(in srgb, var(--fg) 5%, var(--side));
-  --find-band-selected: color-mix(in srgb, var(--fg) 6%, var(--find-band));
-  --find-band-hover: color-mix(in srgb, var(--hover) 50%, transparent);
-  --find-band-edge: color-mix(in srgb, var(--info-fill) 60%, var(--find-band));
   --on-ref: #ffffff;
   /* The end of a branch's pill that says how it stands with its upstream: the pill's colour, darker. */
   --ref-tail: rgb(0 0 0 / 24%);

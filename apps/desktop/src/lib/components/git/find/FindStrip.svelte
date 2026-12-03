@@ -3,7 +3,7 @@
   // whole strip (the messages, hashes and authors, as typed; Aa and .*). Below, a chip for each
   // filter (Author, Date, Branch, which is Solo), each with the menu that sets it, and Clear; at the
   // row's right end where the selected commit is among those kept with the previous and the next,
-  // Only matches (the rest hidden, a row for each run of it, instead of standing off Find's band
+  // Only matches (the rest hidden, a row for each run of it, instead of standing grey
   // beside what it keeps), and × that closes it with everything it filters by; where the row is too
   // narrow they go under the chips together, and
   // a narrow strip has Only matches as its eye alone. The graph follows at once. It holds no keys of

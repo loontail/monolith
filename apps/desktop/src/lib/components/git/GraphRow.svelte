@@ -1,11 +1,12 @@
 <script lang="ts">
   // One row of the graph: the names at the commit, its lanes, its message (a merge's and a stash's
   // muted) and when. Without `commit` it is the uncommitted changes, with the files in conflict
-  // counted. Its columns are as wide as the table's head says (`--col-<id>`). A row Find keeps (its
-  // conditions, the branches in Solo or not hidden) lies on Find's band, its left edge marked; the
-  // rest look as ever. The words Find found in its message are marked. A chosen row is a step off its
-  // ground with a bar of its line's colour at its left edge; outlined pills there and on the band
-  // take a firmer edge. Its ground is `--row-ground` for the marks in its lanes.
+  // counted. Its columns are as wide as the table's head says (`--col-<id>`). A row Find does not
+  // keep (`off`: its conditions, the branches in Solo or not hidden) loses its colour: its words are
+  // the disabled ones, its pills grey outlines, its node and lines grey (GraphCell); a kept one looks
+  // as ever, the words Find found in its message marked. A chosen row is a step off its ground with
+  // a bar of its line's colour at its left edge; the count of the other names and a grey pill take a
+  // firmer edge there. Its ground is `--row-ground` for the marks in its lanes.
   import type { HTMLAttributes } from 'svelte/elements';
   import { CutParts, CutText, Tip } from '$lib/components/ui';
   import { TriangleAlert } from '$lib/components/ui/icons';
@@ -15,8 +16,9 @@
   import type { LocalRef, Tip as RefTip, WorktreeRef } from '$lib/git/api';
   import { avatars } from '$lib/git/avatars.svelte';
   import type { CellRow } from '$lib/git/graph/layout';
-  import { laneColor, type GraphNode } from '$lib/git/graph/paths';
+  import { laneColor, laneSoft, type GraphNode } from '$lib/git/graph/paths';
   import type { GraphCommit } from '$lib/git/graph/store.svelte';
+  import type { Tone } from '$lib/git/graph/tones';
   import { minute } from '$lib/git/minute.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
@@ -39,8 +41,10 @@
     selected: boolean;
     /** Where the words Find looks for are in the subject. */
     marks?: readonly (readonly [number, number])[];
-    /** Find keeps it: it lies on Find's band. */
-    band?: boolean;
+    /** Find does not keep it: it loses its colour. */
+    off?: boolean;
+    /** How its lines are drawn while Find keeps some rows (`tonesOf`); without, each in its colour. */
+    tones?: readonly Tone[];
     /** How far the lanes are scrolled in their column, and its width, px. */
     shift?: number;
     graphWidth?: number;
@@ -73,7 +77,8 @@
     remotes = [],
     selected,
     marks,
-    band = false,
+    off = false,
+    tones,
     shift = 0,
     graphWidth,
     dirty = false,
@@ -109,6 +114,8 @@
               face: repo ? avatars.of(repo, author.email) : null,
             },
   );
+  /** Its message's words: the disabled ones off what Find keeps, else a merge's and a stash's muted. */
+  let words = $derived(off ? 'text-disabled' : commit && (commit.stash || merge) ? 'text-muted' : undefined);
 </script>
 
 <div
@@ -120,13 +127,12 @@
   class={cn(
     // A click selects it, a double click on a pill checks out: neither selects its words.
     'row flex h-8 min-w-0 items-center text-row select-none',
-    band && 'band',
     selected && 'picked',
   )}
   style:--row-lane={laneColor(cells.hue)}
   {onclick}
   data-git-row={commit?.id ?? 'work'}
-  data-git-band={band ? '' : undefined}
+  data-git-off={off ? '' : undefined}
   data-git-stash-row={commit?.stash ? '' : undefined}
   data-measure="git-row"
 >
@@ -140,6 +146,8 @@
     {onpill}
     {onopen}
     color={laneColor(cells.hue)}
+    soft={laneSoft(cells.hue)}
+    {off}
   />
   <span class="relative h-full shrink-0" style:width="var(--col-graph)" data-git-graph-cell>
     <GraphCell
@@ -154,6 +162,8 @@
       {shift}
       room={graphWidth}
       named={tips.length > 0}
+      {off}
+      {tones}
     />
   </span>
   {#if commit}
@@ -166,28 +176,27 @@
           class: piece.hit ? 'hit' : undefined,
         }))}
         tip
-        class={cn('flex-1 px-2', (commit.stash || merge) && 'text-muted')}
+        class={cn('flex-1 px-2', words)}
         data-git-subject
       />
     {:else}
-      <CutText
-        text={visibleText(commit.subject)}
-        tip
-        class={cn('flex-1 px-2', (commit.stash || merge) && 'text-muted')}
-        data-git-subject
-      />
+      <CutText text={visibleText(commit.subject)} tip class={cn('flex-1 px-2', words)} data-git-subject />
     {/if}
     <!-- Left out (0 px) where the table is too narrow. -->
     <span class="shrink-0 overflow-hidden" style:width="var(--col-when)">
       <Tip text={fullTime(commit.at)}>
         {#snippet children({ props })}
-          <CutText {...props} text={shortAge(commit.at, minute.now)} class="px-2 text-faint tabular-nums" />
+          <CutText
+            {...props}
+            text={shortAge(commit.at, minute.now)}
+            class={cn('px-2 tabular-nums', off ? 'text-disabled' : 'text-faint')}
+          />
         {/snippet}
       </Tip>
     </span>
   {:else}
     <span class="flex min-w-0 flex-1 items-center gap-2.5 px-2">
-      <CutText text={t('git.graph.uncommitted')} class="font-semibold" />
+      <CutText text={t('git.graph.uncommitted')} class={cn('font-semibold', words)} />
       {#if conflicts > 0}
         <span
           class="flex shrink-0 items-center gap-1 text-label text-error"
@@ -199,56 +208,38 @@
       {/if}
     </span>
     <span class="shrink-0 overflow-hidden" style:width="var(--col-when)">
-      <CutText text={t('git.age.now')} class="px-2 text-faint" />
+      <CutText text={t('git.age.now')} class={cn('px-2', off ? 'text-disabled' : 'text-faint')} />
     </span>
   {/if}
 </div>
 
 <style>
-  /* Its ground: the surface, Find's band, chosen a step off either; under the pointer a veil, on
-     the band a lighter one, so that a hovered row there is not taken for the chosen one. At its
-     left edge the band's soft edge, or a chosen row's bar of its line's colour. */
+  /* Its ground: the surface, chosen a step off it; under the pointer a veil. At its left edge a
+     chosen row's bar of its line's colour. */
   .row {
     --row-ground: var(--surface);
     --row-veil: transparent;
     position: relative;
   }
-  .band {
-    --row-ground: var(--find-band);
-    background-color: var(--row-ground);
-  }
   .picked {
     --row-ground: var(--graph-selected);
     background-color: var(--row-ground);
   }
-  .band.picked {
-    --row-ground: var(--find-band-selected);
-  }
-  .row:is(.band, .picked)::before {
+  .row.picked::before {
     content: '';
     position: absolute;
     inset-block: 0;
     left: 0;
-    width: 2px;
-    background-color: var(--find-band-edge);
-    pointer-events: none;
-  }
-  .row.picked::before {
     width: 3px;
     background-color: var(--row-lane);
+    pointer-events: none;
   }
   .row:not(.picked):hover {
     --row-veil: var(--hover);
     background-image: linear-gradient(var(--row-veil), var(--row-veil));
   }
-  .row.band:not(.picked):hover {
-    --row-veil: var(--find-band-hover);
-  }
-  /* An outlined pill and the count of the others keep their edge on a ground off the surface. */
-  :is(.band, .picked)
-    :global(
-      [data-git-refs-cell] > span:first-child :is([data-ref='remote'], [data-ref='tag'], [data-ref-more])
-    ) {
+  /* The count of the other names, and a grey pill, keep their edge on a ground off the surface. */
+  .picked :global([data-git-refs-cell] > span:first-child :is([data-ref-more], [data-ref][data-tone='off'])) {
     border-color: var(--edge);
   }
   /* A word Find found: the find colour of the editor under it. */
@@ -262,12 +253,9 @@
       background: Mark;
       color: MarkText;
     }
-    /* The band's edge and the bar are what is left of them: the system's colours. */
-    .row:is(.band, .picked)::before {
-      forced-color-adjust: none;
-      background-color: CanvasText;
-    }
+    /* The bar is what is left of it: the system's colour. */
     .row.picked::before {
+      forced-color-adjust: none;
       background-color: Highlight;
     }
   }

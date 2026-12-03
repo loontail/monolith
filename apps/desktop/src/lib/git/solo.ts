@@ -1,7 +1,7 @@
 // Solo and Hide of branches in the graph, Find's Branch chip. Nothing moves and nothing is read
-// again: in Solo what the picked branches do not reach is left out of Find's band, in Hide what only
-// the hidden branches reach; the rest lies on it (`bandOf`, with Find's own conditions). A branch is
-// named as its row of the refs is (`local main`, `remote origin/main`); a local branch brings its
+// again: in Solo what the picked branches do not reach is left out of what Find keeps, in Hide what
+// only the hidden branches reach; the rest is kept (`keptOf`, with Find's own conditions). A branch
+// is named as its row of the refs is (`local main`, `remote origin/main`); a local branch brings its
 // upstream along where that stands at another commit (one pill, two tips). Find's filter starts where
 // the focus says (`scopeOf`). Pure.
 
@@ -98,7 +98,7 @@ function reach(rows: FocusRows, from: Iterable<string>): Set<string> {
   return seen;
 }
 
-/** What a focus leaves out of Find's band. */
+/** What a focus leaves out of what Find keeps. */
 export interface LeftOut {
   /** The names that are in it: those whose branch is there. */
   readonly names: readonly string[];
@@ -147,20 +147,20 @@ export function leftOutOf(
   return { names: [...picked.keys()], rows: left, work };
 }
 
-/** Which rows lie on Find's band: its commits', and the uncommitted changes'. */
-export interface Band {
+/** Which rows Find keeps: of its commits and stashes, and the uncommitted changes'. */
+export interface Kept {
   has(commit: { readonly id: string; readonly stash?: unknown }): boolean;
   readonly work: boolean;
 }
 
 /**
- * Find's band, the rows it keeps; null while nothing filters. Under its conditions (`lit`, the
- * commits they keep) a commit they keep that the focus does not leave out, and a stash it does not
- * leave out inside the band (the nearest commits above and below it in `rows` on it: git's filter
- * never judges a stash, and a period keeps no hole for one), never the uncommitted changes; under a
- * focus alone every row it does not leave out.
+ * The rows Find keeps; null while nothing filters. Under its conditions (`lit`, the commits they
+ * keep) a commit they keep that the focus does not leave out, and a stash it does not leave out
+ * between kept rows (the nearest commits above and below it in `rows` kept: git's filter never
+ * judges a stash, and a period keeps no hole for one), never the uncommitted changes; under a focus
+ * alone every row it does not leave out.
  */
-export function bandOf(lit: ReadonlySet<string> | null, out: LeftOut | null, rows?: FocusRows): Band | null {
+export function keptOf(lit: ReadonlySet<string> | null, out: LeftOut | null, rows?: FocusRows): Kept | null {
   if (lit) {
     const kept = (c: { readonly id: string; readonly stash?: unknown }) =>
       !c.stash && lit.has(c.id) && !(out?.rows.has(c.id) ?? false);

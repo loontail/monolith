@@ -109,7 +109,8 @@ export interface Tokens {
   readonly 'syn-link': string;
   readonly 'editor-selection': string;
   readonly 'blame-heat': string;
-  readonly 'find-band': string;
+  readonly 'lane-off': string;
+  readonly 'on-lane': string;
 }
 
 export const TOKENS: Readonly<Record<Theme, Tokens>> = {
@@ -186,7 +187,8 @@ export const TOKENS: Readonly<Record<Theme, Tokens>> = {
     'syn-link': '#51c7f1',
     'editor-selection': 'rgb(120 160 255 / 22%)',
     'blame-heat': '#67aaff',
-    'find-band': '#1b2938',
+    'lane-off': '#56585c',
+    'on-lane': '#121316',
   },
   light: {
     ground: '#f7f9fd',
@@ -261,7 +263,8 @@ export const TOKENS: Readonly<Record<Theme, Tokens>> = {
     'syn-link': '#026283',
     'editor-selection': 'rgb(40 90 220 / 16%)',
     'blame-heat': '#1570d1',
-    'find-band': '#cde4fb',
+    'lane-off': '#96989c',
+    'on-lane': '#ffffff',
   },
 };
 

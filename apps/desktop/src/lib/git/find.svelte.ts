@@ -123,7 +123,7 @@ export class FindState {
     return this.#open || this.filtering;
   }
 
-  /** Only matches: what is not kept is hidden, a row for each run of it, instead of off the band (kept). */
+  /** Only matches: what is not kept is hidden, a row for each run of it, instead of grey beside what is kept. */
   get hide(): boolean {
     return this.#hide;
   }
@@ -179,10 +179,11 @@ export class FindState {
     else this.open();
   }
 
-  /** Every condition and the branches' focus go; the strip stays. */
+  /** Every condition and the branches' focus go; the strip stays. The same ones set again are a new search. */
   clear(): void {
     this.conditions = NO_CONDITIONS;
     this.focus = null;
+    this.#answered = null;
   }
 
   /** Its × and Esc: everything it filters by goes with it. */
@@ -191,7 +192,7 @@ export class FindState {
     this.#open = false;
   }
 
-  /** Under Only matches: a run of hidden commits shows again, off the band. */
+  /** Under Only matches: a run of hidden commits shows again, grey. */
   showRun(ids: readonly string[]): void {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole, never changed
     this.opened = new Set([...this.opened, ...ids]);

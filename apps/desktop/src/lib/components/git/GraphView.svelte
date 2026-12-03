@@ -17,13 +17,15 @@
   // are seen; older commits are read on the way down, and new ones leave the view where it is. The
   // head's lines resize the columns; lanes wider than their column scroll in it, the table does not,
   // and a row's node cut out of it stands pinned at its edge.
-  // Find leaves every row where it is and as it looks: the rows it keeps (its conditions, the
-  // branches in Solo or not hidden, its strip says which) lie on its band, the found words of a
-  // message marked; a new search goes to the first commit it keeps, F3 and the arrows of Find from
-  // one to the next, each selected and brought into view. Under Find's Only matches only the kept
-  // commits and the uncommitted changes stand, each run of the rest one row that says how many and
-  // shows them again, off the band, on a click. Back from a file that stood in its place, the rows
-  // are where they were; another checkout starts at its top.
+  // Find leaves every row where it is: the rows it keeps (its conditions, the branches in Solo or
+  // not hidden, its strip says which) look as ever, the found words of a message marked, and the
+  // rest lose their colour (`tonesOf`: their lines grey, a line between kept commits whole). A branch
+  // picked in Solo brings its tip into view; any other change of Find, where no kept row is in view,
+  // goes to the first one; F3 and the arrows of Find go from one to the next, each selected and
+  // brought into view. Under Find's Only matches only the kept commits and the uncommitted changes
+  // stand, each run of the rest one row that says how many and shows them again, grey, on a click.
+  // Back from a file that stood in its place, the rows are where they were; another checkout starts
+  // at its top.
   import { tick, untrack } from 'svelte';
   import {
     Button,
@@ -40,11 +42,12 @@
   import type { CellRow } from '$lib/git/graph/layout';
   import { GRAPH_COLUMNS, graphFit, laneInView, lanesOf, lanesWidth, ROW } from '$lib/git/graph/paths';
   import { AHEAD } from '$lib/git/graph/store.svelte';
+  import { tonesOf } from '$lib/git/graph/tones';
   import { minute } from '$lib/git/minute.svelte';
   import { openRef } from '$lib/git/open';
   import { extend, pickedOf, toggle } from '$lib/git/picks';
   import { keyOfTip, rowOfTip, stashKey, tipsByCommit } from '$lib/git/refs';
-  import { bandOf, leftOutOf } from '$lib/git/solo';
+  import { keptOf, leftOutOf, type Focus } from '$lib/git/solo';
   import { i18n } from '$lib/i18n/index.svelte';
   import CommitMenu from './CommitMenu.svelte';
   import CommitsMenu from './CommitsMenu.svelte';
@@ -132,7 +135,7 @@
   // The store's rows grow in place as they stream: they are read through it, which tells who reads them.
   let total = $derived((hidden ? hidden.rows.length : graph.commits.length) + lead);
   /** While the rows are read again from the top, the list keeps the height it had. */
-  let kept = $derived(hidden ? 0 : graph.kept + lead);
+  let keptHeight = $derived(hidden ? 0 : graph.kept + lead);
   let from = $derived(Math.max(0, Math.floor(scrollTop / ROW) - OVER));
   let to = $derived(Math.min(total, Math.ceil((scrollTop + height) / ROW) + OVER));
   let shown = $derived(Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i));
@@ -171,7 +174,7 @@
     const shown = hidden && row >= lead ? hidden.rows[row - lead] : undefined;
     return shown?.kind === 'gap' ? shown.count : null;
   }
-  /** A run of hidden commits shows again, off Find's band. */
+  /** A run of hidden commits shows again, grey: Find does not keep them. */
   function showGap(row: number) {
     const shown = hidden && row >= lead ? hidden.rows[row - lead] : undefined;
     if (shown?.kind === 'gap') find.showRun(graph.commits.slice(shown.from, shown.to).map((c) => c.id));
@@ -179,8 +182,20 @@
 
   // ---- Solo, Hide and Find ----
 
-  /** The rows on Find's band: what its conditions keep of what Solo or Hide does; null: no filter. */
-  let band = $derived(bandOf(lit, focused, rows));
+  /** The rows Find keeps: what its conditions keep of what Solo or Hide does; null: no filter. */
+  let kept = $derived(keptOf(lit, focused, rows));
+  /** Find keeps the row (every row while nothing filters); a run of hidden commits it does not. */
+  function keptAt(row: number): boolean {
+    if (!kept) return true;
+    if (row < lead) return kept.work;
+    const commit = commitAt(row);
+    return commit !== undefined && kept.has(commit);
+  }
+  /**
+   * How each row's lines are drawn while Find keeps some rows and not others; under a focus alone
+   * what a kept commit reaches is kept, read or not.
+   */
+  let tones = $derived(kept ? tonesOf(total, cellAt, keptAt, lit === null) : null);
   /**
    * The previous or the next commit Find keeps, from the selected row (or from `start`); past what
    * was read, read on.
@@ -189,7 +204,7 @@
     if (!lit) return;
     for (let row = start + by; row >= lead && row < total; row += by) {
       const commit = commitAt(row);
-      if (commit && !commit.stash && band?.has(commit)) {
+      if (commit && !commit.stash && kept?.has(commit)) {
         go(row, true);
         return;
       }
@@ -210,16 +225,82 @@
       if (find.stepper === own) find.stepper = null;
     };
   });
-  // A new search goes to the first commit it keeps, once the tab shows; not again when it is seen
-  // again, nor when the same one is read again.
+  // A new search, once the tab shows, goes to the first commit it keeps where none it keeps is in
+  // view; else the view stays, and the selected commit too where the search keeps it, or the first
+  // kept one in view is selected. Not again when the tab is seen again, nor when the same search is
+  // read again.
   let searched = untrack(() => ({ of: find, n: find.searched }));
   $effect(() => {
     const n = find.searched;
     if (searched.of !== find) searched = { of: find, n };
     if (n === searched.n || !visible || !lit) return;
     searched = { of: find, n };
-    untrack(() => void stepFind(1, lead - 1));
+    untrack(() => {
+      const here = keptInView();
+      if (here === null) void stepFind(1, lead - 1);
+      else if (!(onRow && repo.selection.kind === 'commit' && keptAt(at))) select(here);
+    });
   });
+  // A branch put in Solo brings its tip into view; any other change of the branches, where no row
+  // Find keeps is in view, goes to the first one.
+  let branches = untrack(() => ({ of: find, focus: repo.focus }));
+  $effect(() => {
+    const now = repo.focus;
+    const was = branches.of === find ? branches.focus : now;
+    branches = { of: find, focus: now };
+    if (now === was || !visible) return;
+    const added =
+      now?.mode === 'solo'
+        ? now.names.find((n) => was?.mode !== 'solo' || !was.names.includes(n))
+        : undefined;
+    untrack(() => void (added && now ? toTip(added, now) : toKept(now)));
+  });
+  /** The rows wholly in view, above the card. */
+  function inView(): { first: number; last: number } {
+    const top = box?.scrollTop ?? 0;
+    const room = Math.max(ROW, (box?.clientHeight ?? 0) - foot);
+    return { first: Math.ceil(top / ROW), last: Math.floor((top + room) / ROW) - 1 };
+  }
+  /** The first commit Find keeps that is in view; null: none is. */
+  function keptInView(): number | null {
+    const { first, last } = inView();
+    for (let row = Math.max(lead, first); row <= Math.min(last, total - 1); row++) {
+      const commit = commitAt(row);
+      if (commit && !commit.stash && keptAt(row)) return row;
+    }
+    return null;
+  }
+  /**
+   * To a branch's tip, read on until it is there; not once the branches are others again. A tip
+   * Only matches hides: where no row Find keeps is in view, to the first one.
+   */
+  async function toTip(name: string, of: Focus) {
+    const oid = (repo.refs?.tips ?? []).find((t) => keyOfTip(t) === name)?.oid;
+    if (!oid) return;
+    const index = await graph.ensure(oid);
+    await tick();
+    if (repo.focus !== of) return;
+    const row = index >= 0 ? rowOf(oid) : -1;
+    if (row >= 0) go(row, true, ROW);
+    else void toKept(of);
+  }
+  /** Where no row Find keeps is in view: to the first one (of the branches in Solo, their newest tip). */
+  async function toKept(of: Focus | null) {
+    if (!kept || keptInView() !== null) return;
+    if (lit) return void stepFind(1, lead - 1);
+    if (of?.mode === 'solo') {
+      const tips = (repo.refs?.tips ?? []).filter((t) => of.names.includes(keyOfTip(t) ?? ''));
+      for (const tip of tips) await graph.ensure(tip.oid);
+      await tick();
+      const newest = Math.min(...tips.map((t) => rowOf(t.oid)).filter((r) => r >= 0));
+      if (Number.isFinite(newest) && repo.focus === of) go(newest, true, ROW);
+      return;
+    }
+    for (let row = lead; row < total; row++) {
+      const commit = commitAt(row);
+      if (commit && !commit.stash && keptAt(row)) return void go(row, true, ROW);
+    }
+  }
   /** The places of the found words in a row's subject. */
   const marksAt = (subject: string) => marksOf(subject, find.conditions);
   /** The previous or the next commit the branches in Solo reach, from the selected row. */
@@ -242,8 +323,9 @@
   /** Several commits that are selected; the keys are at one of them (`at`). */
   let several = $derived(new Set(repo.selection.kind === 'commits' ? repo.selection.ids : []));
   const idOf = (row: number) => `${uid}-${row}`;
-  const cellAt = (row: number) =>
-    row < lead ? first : hidden ? hidden.cells[row - lead] : graph.cells[row - lead];
+  function cellAt(row: number): CellRow | undefined {
+    return row < lead ? first : hidden ? hidden.cells[row - lead] : graph.cells[row - lead];
+  }
 
   // Until it is dragged, the Graph column is as wide as the lanes of the checkout's first rows (as
   // many as a tall window shows) once its first commits came, and stays so: scrolling never moves the
@@ -352,13 +434,18 @@
     };
   });
 
-  /** A row comes into view, above the card where there is one, and its node into the Graph column. */
-  function see(row: number, middle = false) {
+  /**
+   * A row comes into view, above the card where there is one, and its node into the Graph column;
+   * `clear`: px it keeps off the edges, or it comes to the middle.
+   */
+  function see(row: number, middle = false, clear = 0) {
     if (!box) return;
     seeLane(row);
     const top = row * ROW;
     const room = Math.max(ROW, box.clientHeight - foot);
-    if (top >= box.scrollTop && top + ROW <= box.scrollTop + room) return;
+    const edge = Math.min(clear, Math.max(0, (room - ROW) / 2));
+    if (top >= box.scrollTop + edge && top + ROW <= box.scrollTop + room - edge) return;
+    if (clear > 0) middle = true;
     if (middle) box.scrollTop = Math.max(0, top - room / 2 + ROW / 2);
     else box.scrollTop = top < box.scrollTop ? top : top + ROW - room;
   }
@@ -451,8 +538,11 @@
     if (row) openRef(projectId, repo, row);
   }
 
-  /** To a row and selects it; `middle`: one out of view comes to the middle (Find's steps). */
-  function go(row: number, middle = false) {
+  /**
+   * To a row and selects it; `middle`: one out of view comes to the middle (Find's steps), `clear`:
+   * as one within that many px of an edge.
+   */
+  function go(row: number, middle = false, clear = 0) {
     if (total === 0) return;
     const asked = Math.max(0, Math.min(total - 1, row));
     // A run of hidden commits is no row to stand on: the keys go past it, the way they went.
@@ -465,7 +555,7 @@
     const next = past(asked, by) ?? past(asked, -by);
     if (next === null) return;
     select(next);
-    see(next, middle);
+    see(next, middle, clear);
   }
 
   /** Shift+arrow: the commits from where the selection began to the next one that way. */
@@ -592,7 +682,7 @@
           data-git-rows
           data-git-several={several.size || undefined}
         >
-          <div class="relative" style:height="{Math.max(total, kept) * ROW + foot}px">
+          <div class="relative" style:height="{Math.max(total, keptHeight) * ROW + foot}px">
             <div class="absolute inset-x-0" style:top="{from * ROW}px">
               {#each shown as row (row < lead ? 'work' : (commitAt(row)?.id ?? `gap ${row}`))}
                 {@const commit = commitAt(row) ?? null}
@@ -608,6 +698,7 @@
                     onshow={() => showGap(row)}
                     shift={graphX}
                     room={columns.width('graph')}
+                    tones={tones?.at(row)}
                   />
                 {:else if cell && (row < lead || commit)}
                   <GraphRow
@@ -620,8 +711,9 @@
                     tips={commit && !commit.stash ? tips.get(commit.id) : undefined}
                     {remotes}
                     selected={(onRow && row === at) || (commit !== null && several.has(commit.id))}
-                    marks={commit && !commit.stash ? marksAt(commit.subject) : undefined}
-                    band={band !== null && (commit ? band.has(commit) : band.work)}
+                    marks={commit && !commit.stash && keptAt(row) ? marksAt(commit.subject) : undefined}
+                    off={!keptAt(row)}
+                    tones={tones?.at(row)}
                     shift={graphX}
                     graphWidth={columns.width('graph')}
                     dirty={dirty && (!hidden || hidden.work)}

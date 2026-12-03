@@ -1,7 +1,7 @@
 <script lang="ts">
   // A commit: its message, who (with whom) and when, its hash and parents, its files as a list or a
-  // tree. A merge says so over its title, with what it took in and where ("task/x → main", in their
-  // lines' colours, a remote's branch by a cloud, a commit's hash where the subject names no branch);
+  // tree. A merge says so over its title, with what it took in and where ("task/x → main", a remote's
+  // branch by a cloud, a commit's hash where the subject names no branch);
   // its title is what its subject says past the names ("Merge branch 'x': what it brought"), where it
   // says more. Its parents are Into and From, each with its branch where that is known, faint and
   // marked where no branch has that name now; Brought in counts the commits it took in, and its files
@@ -25,7 +25,6 @@
   import { fullTime, longAge } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
   import type { Author } from '$lib/git/api';
-  import { laneColor } from '$lib/git/graph/paths';
   import { branchHere, branchName, mergeNames, type MergeNames } from '$lib/git/merge';
   import { minute } from '$lib/git/minute.svelte';
   import type { RepoState } from '$lib/git/repo.svelte';
@@ -61,13 +60,6 @@
   let remotes = $derived(repo.refs?.remotes.map((r) => r.name) ?? []);
   /** A branch has the name now; until the refs are read, it is taken to. */
   const here = (name: string) => repo.refs === null || branchHere(name, repo.refs.locals, repo.refs.remotes);
-  /** The colour of a commit's line in the graph, where it was read. */
-  const hueOf = (commit: string | undefined) => {
-    const index = commit === undefined ? -1 : repo.graph.indexOf(commit);
-    return index < 0 ? null : (repo.graph.cells[index]?.hue ?? null);
-  };
-  /** Into: the merge's own line; From: the line of what it took in. */
-  let hues = $derived({ into: hueOf(id), from: hueOf(parents[1]) });
   let brought = $derived(
     view?.broughtIn == null
       ? null
@@ -95,9 +87,9 @@
   let against = $derived(t('git.files.against').split('{name}'));
 </script>
 
-<!-- A branch of a merge: its line's colour, or a cloud and its name without its remote's; faint where
-     no branch has the name now. -->
-{#snippet branch(full: string, hue: number | null)}
+<!-- A branch of a merge: its name, a remote's by a cloud and without its remote's; faint where no
+     branch has the name now. -->
+{#snippet branch(full: string)}
   {@const { name, remote } = branchName(full, remotes)}
   {@const tone = here(full) ? 'text-fg' : 'text-faint'}
   {#if remote !== null}
@@ -110,35 +102,25 @@
       {/snippet}
     </Tip>
   {:else}
-    <span class="flex min-w-0 items-center gap-1.5" data-git-merge-branch={full}>
-      {#if hue !== null}<span class="dot" style:background-color={laneColor(hue)} aria-hidden="true"
-        ></span>{/if}
+    <span class="flex min-w-0 items-center" data-git-merge-branch={full}>
       <CutText text={visibleText(name)} tip class={tone} />
     </span>
   {/if}
 {/snippet}
 
 <!-- A side of a merge over its title: its branch, else the commit. -->
-{#snippet side(full: string | null, commit: string | undefined, hue: number | null)}
+{#snippet side(full: string | null, commit: string | undefined)}
   {#if full !== null}
-    {@render branch(full, hue)}
+    {@render branch(full)}
   {:else if commit !== undefined}
-    <span class="flex shrink-0 items-center gap-1.5" data-git-merge-commit={commit}>
-      {#if hue !== null}<span class="dot" style:background-color={laneColor(hue)} aria-hidden="true"
-        ></span>{/if}
-      <span class="mono text-muted">{commit.slice(0, 7)}</span>
-    </span>
+    <span class="mono shrink-0 text-muted" data-git-merge-commit={commit}>{commit.slice(0, 7)}</span>
   {/if}
 {/snippet}
 
 <!-- Under the files' head: they are against the first parent, the branch it went into before. -->
 {#snippet base()}
   <p class="-mt-0.5 min-w-0 truncate pl-0.5 text-caption leading-4 text-faint" data-git-files-against>
-    {against[0]}{#if hues.into !== null}<span
-        class="dot small"
-        style:background-color={laneColor(hues.into)}
-        aria-hidden="true"
-      ></span>{/if}{#if names.into !== null}<b class="font-medium text-muted">
+    {against[0]}{#if names.into !== null}<b class="font-medium text-muted">
         {visibleText(branchName(names.into, remotes).name)}
       </b>{:else}<b class="mono font-medium text-muted">{parents[0]?.slice(0, 7)}</b>{/if}{against[1]}
   </p>
@@ -155,12 +137,12 @@
             <GitMerge size={12} class="shrink-0 text-muted" />{t('git.details.merge')}
           </span>
           <span class="flex min-w-0 items-center gap-1.5">
-            {@render side(names.from, parents[1], hues.from)}
+            {@render side(names.from, parents[1])}
             <span class="shrink-0 text-faint" aria-hidden="true">→</span><span class="sr-only">
               {t('git.details.mergeInto')}
             </span>
             <span class="flex max-w-[50%] min-w-0 shrink-0">
-              {@render side(names.into, parents[0], hues.into)}
+              {@render side(names.into, parents[0])}
             </span>
           </span>
         </div>
@@ -237,7 +219,7 @@
           >
             <span class="flex min-w-0 items-center gap-2">
               {#if name !== null}
-                {@render branch(name, i === 0 ? hues.into : hues.from)}
+                {@render branch(name)}
                 {#if !here(name)}
                   <Tip text={t('git.details.noBranchTip')}>
                     {#snippet children({ props })}
@@ -302,18 +284,5 @@
     border-radius: var(--radius-xs);
     color: var(--fg-muted);
     font-size: var(--fs-caption);
-  }
-  .dot {
-    width: 8px;
-    height: 8px;
-    flex-shrink: 0;
-    border-radius: 9999px;
-  }
-  .dot.small {
-    display: inline-block;
-    width: 7px;
-    height: 7px;
-    margin: 0 4px 1px 2px;
-    vertical-align: middle;
   }
 </style>
