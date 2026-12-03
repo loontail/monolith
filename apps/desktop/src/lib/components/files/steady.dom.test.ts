@@ -98,6 +98,29 @@ describe('the Files panel', () => {
     expect(all('[data-find-file]').map((f) => f.dataset.findFile)).not.toEqual(before);
   });
 
+  it('starts a new search’s results at the top, wherever the last one’s were scrolled', async () => {
+    show(FilesPanel, { context: { projectId: ATLAS, chat: null, session: null } });
+    await vi.waitFor(() => expect(filesPanel.find).toBeTruthy());
+    const find = filesPanel.find;
+    if (!find) throw new Error('no search');
+    find.query = 'fn';
+    void find.run();
+    await vi.waitFor(() => expect(find.files.length).toBeGreaterThan(1), { timeout: 3000 });
+    await settle();
+    const list = () => one('[data-find-results] [role="tree"]');
+    // Scrolled down, among rows the next search finds too.
+    list().scrollTop = 300;
+    list().dispatchEvent(new Event('scroll'));
+    await settle();
+    expect(list().scrollTop).toBeGreaterThan(0);
+    const slow = slowSearch();
+    find.query = 'f';
+    void find.run();
+    await vi.waitFor(() => expect(slow.waiting).toBeGreaterThan(0), { timeout: 3000 });
+    await slow.open();
+    expect([list().scrollTop, find.scrollTop]).toEqual([0, 0]);
+  });
+
   it('keeps the references that show, their symbol too, while another symbol’s are looked for', async () => {
     const at = (path: string) => ({ scope: { kind: 'project' as const, id: ATLAS }, base: 'C:\\src', path });
     const first = filesPanel.looking('size', () => {});

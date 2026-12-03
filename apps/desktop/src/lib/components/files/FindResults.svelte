@@ -154,12 +154,21 @@
     remember();
   }
 
+  /** The search the rows on screen are of: the anchor of another one says nothing of a new one's. */
+  let anchored: unknown = null;
+
   $effect(() => {
     const now = tops;
     const list = rows;
     untrack(() => {
       const el = scroller;
       if (!el) return;
+      // A new search's first rows (they took the place of the last one's in one step): where it
+      // starts is the next effect's.
+      if (s.ran !== anchored) {
+        anchored = s.ran;
+        return;
+      }
       const at = anchor ? list.findIndex((r) => r.key === anchor?.key) : -1;
       const want = (now[at] ?? 0) + (anchor?.delta ?? 0);
       if (at >= 0 && Math.abs(el.scrollTop - want) >= 1) {
