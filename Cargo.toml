@@ -107,7 +107,7 @@ minisign-verify = "0.3.0"
 # pages and .zst; lzma-rust2 .xz (the version sevenz-rust2 takes, so there is one copy);
 # brotli-decompressor (already in the tree through Tauri) WOFF2. quick-xml is the version
 # plist already brings.
-calamine = { version = "=0.38.0", default-features = false }
+calamine = { version = "=0.39.0", default-features = false }
 ruzstd = { version = "=0.9.1", default-features = false, features = ["std"] }
 snap = "=1.1.2"
 lzma-rust2 = { version = "=0.26.0", default-features = false, features = ["std", "xz"] }
