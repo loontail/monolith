@@ -364,7 +364,14 @@ export const scenes = {
       await settled(page);
       await pick(page, 'docs-site');
     },
-    sizes: { ...TOOLBAR, ...COLUMNS, ...GRAPH, ...COMMIT },
+    // Nothing to sync is due: the head ends in an icon, 8 px from its edge.
+    sizes: {
+      ...TOOLBAR,
+      'git-column-head': { ...TOOLBAR['git-column-head'], pad: '0px 8px 0px 16px' },
+      ...COLUMNS,
+      ...GRAPH,
+      ...COMMIT,
+    },
   }),
   // Its message and the open menu of profiles are git-profiles.mjs's part.
   ...ref('gitm', { sizes: TAB }),

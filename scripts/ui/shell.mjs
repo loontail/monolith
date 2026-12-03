@@ -937,6 +937,14 @@ export const scenes = {
       animations: 'disabled',
     });
   }),
+  // The head is the chat's one title: at 1440 px beside a document an ordinary title stands whole,
+  // with the frame row's room to spare.
+  'tabs-head-whole': checked('tabs-head-whole', 'ref,open:working,tabs:git=atlas+chat', async (page, { resize }) => {
+    await resize(1440, 900);
+    await pause(page, 900);
+    same('the title', (await page.locator('[data-tab-head] [data-tab-name]').innerText()).trim(), 'Map the session runtime');
+    same('whole', await page.locator('[data-tab-head] [data-cut]').count(), 0);
+  }),
   // The head names the chat: with the side bar open, a chat on screen and the project's documents
   // after it; folded, a document in front and the pointer on the head, its tooltip names the chat
   // and says what it does.
@@ -950,8 +958,6 @@ export const scenes = {
       same('the chat on screen', await activeTab(page), 'chat');
       const width = Math.round((await box(page, '[data-tab-head]')).width);
       same('a tab of 120 to 320 px', width >= 120 && width <= 320, true);
-      // The chat's one title, whole: "Map the session runtime" needs no cut at 1440 px.
-      same('its title whole', await page.locator('[data-tab-head] [data-cut]').count(), 0);
       same(
         'its status in the icon\u2019s place',
         await page.locator('[data-tab-head] [data-mark]').getAttribute('data-mark'),
