@@ -82,7 +82,7 @@
     />
   </div>
 </div>
-<div class="grid max-w-[392px] gap-3 surface-side">
+<div class="grid max-w-[392px] gap-3 surface-ground">
   <EmptyState
     title="No repository"
     text="This folder is not a Git repository."

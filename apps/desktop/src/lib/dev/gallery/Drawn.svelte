@@ -155,7 +155,7 @@
 </Row>
 
 <Row name="changes">
-  <span class="grid w-[363px] gap-2.5 surface-side p-3.5">
+  <span class="grid w-[363px] gap-2.5 surface-ground p-3.5">
     <span class="flex items-center gap-0.5">
       <Button variant="ghost" size="sm" icon={Branch} chevron data-measure="drawn-branch">main</Button>
       <span class="flex-1"></span>

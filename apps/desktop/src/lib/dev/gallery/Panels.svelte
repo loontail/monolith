@@ -1,7 +1,8 @@
 <script lang="ts">
   // DEV ONLY: `ctxm`, `changes` and `work` as drawn, 392 px wide, and the page of `inbox`, for a
   // comparison with the pictures. A panel is a pane of the sheet: on its ground, its head without the
-  // panel buttons (they stand on the frame).
+  // panel buttons (they stand on the frame). Here each is a piece of the sheet, closed by its outline,
+  // so the lines in it (the tabs' foot) end on an edge as they do on the split and the sheet's side.
   import {
     AccountAvatar,
     Bar,
@@ -40,7 +41,9 @@
 </script>
 
 <div class="flex flex-wrap gap-6">
-  <aside class="flex h-[856px] w-[392px] flex-col border-l border-line surface-ground">
+  <aside
+    class="flex h-[856px] w-[392px] flex-col overflow-hidden rounded-lg border border-line surface-ground"
+  >
     <Bar inset="panel" title="Context" />
     <Tabs
       bind:value={tab}
@@ -161,7 +164,9 @@
     </PanelBody>
   </aside>
 
-  <aside class="flex h-[856px] w-[392px] flex-col border-l border-line surface-ground">
+  <aside
+    class="flex h-[856px] w-[392px] flex-col overflow-hidden rounded-lg border border-line surface-ground"
+  >
     <Bar inset="panel" title="Changes" />
     <div class="flex shrink-0 items-center gap-0.5 pt-2 pr-3.5 pl-[5px]">
       <Button variant="ghost" size="sm" icon={Branch} chevron>main</Button>
@@ -229,7 +234,10 @@
     </PanelBody>
   </aside>
 
-  <aside class="flex h-[560px] w-[392px] flex-col border-l border-line surface-ground" data-panel="work">
+  <aside
+    class="flex h-[560px] w-[392px] flex-col overflow-hidden rounded-lg border border-line surface-ground"
+    data-panel="work"
+  >
     <Bar inset="panel" title="Agents">
       <Button variant="ghost" size="sm">Stop all</Button>
     </Bar>
