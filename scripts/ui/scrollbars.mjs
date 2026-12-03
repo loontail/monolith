@@ -178,8 +178,9 @@ export const scenes = {
       await behaves(page, 'the chat in Fog', '[role="log"]');
     },
   ),
+  // Its rows are one line each: a window this low leaves the list room to scroll.
   'scroll-bars:side': checked('scroll-bars:side', LONG_CHAT, async (page, { resize }) => {
-    await resize(1100, 420);
+    await resize(1100, 340);
     await pause(page, 900);
     await behaves(page, 'the side bar', '[data-side-list]');
   }),

@@ -47,8 +47,8 @@ const SITE_BUTTON = {
   'the site button': { at: '[data-browser-site]', w: 26, h: 24, radius: 4 },
 };
 const LIST = {
-  // As wide as the address field, in the bar beside the side bar of 260 (the reference's is 272).
-  'browser-list': { w: 867.1, radius: 13 },
+  // As wide as the address field, in the bar on the sheet beside the side bar of 248.
+  'browser-list': { w: 871.1, radius: 13 },
   'a row of the list': {
     at: '[data-browser-list] [data-pick-row]',
     h: 32,
