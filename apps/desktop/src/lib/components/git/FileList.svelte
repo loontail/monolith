@@ -13,6 +13,8 @@
 
   interface Props {
     label: string;
+    /** What `data-git-files` calls it, where that is not its label. */
+    group?: string;
     entries: readonly ChangeEntry[];
     selected: (entry: ChangeEntry) => boolean;
     /** The row's button. */
@@ -45,6 +47,7 @@
 
   let {
     label,
+    group = label,
     entries,
     selected,
     action,
@@ -113,7 +116,7 @@
   {note}
   action={head}
   fill={fill === undefined ? undefined : fill * HEIGHT}
-  data-git-files={label}
+  data-git-files={group}
 >
   {#if fill !== undefined}
     <div class="min-h-0 overflow-y-auto" data-git-scroll data-git-capped data-fill>{@render rows()}</div>

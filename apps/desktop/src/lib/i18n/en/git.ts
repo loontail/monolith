@@ -31,6 +31,7 @@ export const git = area(['git.'], {
   'git.panel.signIn': 'Sign in to {host}',
   'git.files.conflicts': 'Conflicts',
   'git.files.changes': 'Changes',
+  'git.files.notStaged': 'Not staged',
   'git.files.staged': 'Staged',
   'git.files.none': 'No changes',
   'git.files.more': 'More files are not listed',
