@@ -1350,7 +1350,8 @@
 /* The composer (И1): the app's main field floating over the transcript's foot, a field's ring that
    lights while its text has the focus, the denser frost, 16 round. A file dragged over it: the hover
    tint, its edge dashed in the focus colour in place of its ring (an outline: a shadow cannot dash;
-   over a ring of its own colour the dashes would not show). One that is off: a field that is off,
+   over a ring of its own colour the dashes would not show), and no light: lit, the top row would
+   fill the gaps there and read solid beside dashed sides. One that is off: a field that is off,
    the strong line with no light, still floating. */
 @utility glass-composer {
   :root[data-glass] & {
@@ -1373,7 +1374,7 @@
   }
   :root[data-glass] &[data-dragging] {
     background-image: linear-gradient(var(--hover), var(--hover));
-    box-shadow: var(--lit-over), var(--lit-under), var(--glass-float);
+    box-shadow: var(--glass-float);
     outline: 1px dashed var(--focus);
     outline-offset: -1px;
   }
