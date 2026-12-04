@@ -735,13 +735,18 @@
 :root[data-glass] [data-island]:not([data-panel-floating]) {
   box-shadow: var(--drop-island);
 }
+/* The rim is see-through, so it lies on a ring of the island's own tone: a line that runs from edge
+   to edge under it (a head's foot, a status strip, a split) ends in the rim's colour, not in a
+   brighter dot where the rim crosses it. */
 :root[data-glass] [data-island]::after {
   content: '';
   position: absolute;
   inset: 0;
   z-index: 25;
   border-radius: inherit;
-  box-shadow: var(--rim-island);
+  box-shadow:
+    var(--rim-island),
+    inset 0 0 0 1px var(--surface);
   pointer-events: none;
 }
 
