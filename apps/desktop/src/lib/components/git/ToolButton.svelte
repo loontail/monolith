@@ -183,7 +183,7 @@
     border-radius: 8px;
     background: var(--fg);
     color: var(--ground);
-    font-size: calc(var(--fs-caption) - 1px);
+    font-size: var(--fs-caption);
     font-weight: 600;
     line-height: 16px;
   }
