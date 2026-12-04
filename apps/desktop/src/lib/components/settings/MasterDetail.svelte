@@ -24,7 +24,16 @@
   // leaves the page that shows, out of reach and a line along its top past a moment, until the
   // chosen one's page has what it shows (`read` asks for it); the first page shows at once.
   import { untrack } from 'svelte';
-  import { Held, islandRoom, IslandSide, LoadingState, MasterRow, Menu, Popover, Steady } from '$lib/components/ui';
+  import {
+    Held,
+    islandRoom,
+    IslandSide,
+    LoadingState,
+    MasterRow,
+    Menu,
+    Popover,
+    Steady,
+  } from '$lib/components/ui';
   import { ChevronDown } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { paneSide } from '../shell/PaneEdge.svelte';
