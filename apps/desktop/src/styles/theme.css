@@ -756,9 +756,11 @@
   backdrop-filter: var(--frost-plate-filter);
 }
 
-/* A card of rows inside an island (`data-card`, CardList): opaque, its ring of the line's tone lit
-   along its top on an `::after` over its rows, so a lit or chosen row ends under it and the lines
-   between rows end on it. A card that is a field (it holds a bare text area: a commit message) has
+/* A card of rows inside an island (`data-card`, CardList): opaque, its ring of the line's tone on an
+   `::after` over its rows, so a lit or chosen row ends under it and the lines between rows end on
+   it. Its light only where it falls on the ring's own row (Dusk): in Fog the light lies on the row
+   under the ring, which over a lit first row would be a white band between the two, and on the
+   white card it shows nowhere else. A card that is a field (it holds a bare text area: a commit message) has
    a field's ring, which shows its focus. Inside the panels and the commit column there is no card. */
 :root[data-glass] [data-card] {
   position: relative;
@@ -770,7 +772,9 @@
     inset: 0;
     z-index: 1;
     border-radius: inherit;
-    box-shadow: var(--glass-card);
+    box-shadow:
+      var(--lit-over),
+      inset 0 0 0 1px var(--line);
     pointer-events: none;
   }
   &:has(textarea[data-bare])::after {
