@@ -23,6 +23,7 @@
   import {
     keepClear,
     NOTICE_EDGE,
+    NOTICE_FOOT,
     NOTICE_WIDTH,
     noticePlace,
     openDialog,
@@ -180,7 +181,7 @@
     place === 'window' && 'max-h-[40%] shrink-0 px-[34px] [&:has(>*)]:pt-1.5 [&:has(>*)]:pb-3',
   )}
   style:width={floating ? `${NOTICE_WIDTH}px` : undefined}
-  style:bottom={floating ? `${spot?.bottom ?? NOTICE_EDGE}px` : undefined}
+  style:bottom={floating ? `${spot?.bottom ?? NOTICE_FOOT}px` : undefined}
   style:max-height={floating && spot ? `${spot.max}px` : undefined}
   data-notices={place}
 >

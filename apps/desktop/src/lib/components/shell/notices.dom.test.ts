@@ -12,6 +12,7 @@ import {
   keepClear,
   keepsClear,
   NOTICE_EDGE,
+  NOTICE_FOOT,
   NOTICE_ROOM,
   noticePlace,
   whatMoves,
@@ -187,7 +188,7 @@ describe('the stack', () => {
     window.dispatchEvent(new Event('resize'));
     await settle();
     expect(stack.className).not.toMatch(/\binvisible\b/u);
-    expect(stack.style.bottom).toBe(`${NOTICE_EDGE}px`);
+    expect(stack.style.bottom).toBe(`${NOTICE_FOOT}px`);
   });
 
   it('sets no timer, empty or with an error that stays: the window stays idle', async () => {
@@ -269,7 +270,7 @@ describe('the stack', () => {
     vi.spyOn(stack, 'getBoundingClientRect').mockReturnValue(new DOMRect(12, 0, 320, 52));
     notices.push('error', 'Push failed');
     await settle();
-    expect(stack.style.bottom).toBe(`${NOTICE_EDGE}px`);
+    expect(stack.style.bottom).toBe(`${NOTICE_FOOT}px`);
     // The Git tab's commit button is drawn once its repository was read.
     mark($('#commit'));
     await settle();
@@ -326,11 +327,15 @@ describe('without a side bar or over a dialog', () => {
   const place = (height: number, viewport: number, keep: Box[]) =>
     noticePlace({ ...stack, height }, viewport, 56, keep);
 
-  it('they stand at the foot', () => {
-    expect(place(60, 900, [])).toEqual({ bottom: NOTICE_EDGE, max: 900 - 12 - 56 });
+  it('they stand at the foot, 8 px into the island over it', () => {
+    expect(NOTICE_FOOT).toBe(16);
+    expect(place(60, 900, [])).toEqual({ bottom: NOTICE_FOOT, max: 900 - NOTICE_FOOT - 56 });
     // Beside the composer of a wide window, and under one in the middle of a page.
-    expect(place(60, 900, [box(340, 780, 1100, 884)])?.bottom).toBe(NOTICE_EDGE);
-    expect(place(60, 900, [box(70, 400, 830, 520)])).toEqual({ bottom: NOTICE_EDGE, max: 888 - 532 });
+    expect(place(60, 900, [box(340, 780, 1100, 884)])?.bottom).toBe(NOTICE_FOOT);
+    expect(place(60, 900, [box(70, 400, 830, 520)])).toEqual({
+      bottom: NOTICE_FOOT,
+      max: 900 - NOTICE_FOOT - (520 + NOTICE_EDGE),
+    });
   });
 
   it('over the composer, and over it on the terminal', () => {
@@ -344,7 +349,10 @@ describe('without a side bar or over a dialog', () => {
   it('where all of them do not fit, in the largest room for a card, and it scrolls', () => {
     expect(place(500, 560, [box(0, 300, 800, 560)])).toEqual({ bottom: 560 - 288, max: 288 - 56 });
     // Under a dialog in the middle there is more room than over it.
-    expect(place(300, 900, [box(200, 200, 1240, 600)])).toEqual({ bottom: NOTICE_EDGE, max: 888 - 612 });
+    expect(place(300, 900, [box(200, 200, 1240, 600)])).toEqual({
+      bottom: NOTICE_FOOT,
+      max: 900 - NOTICE_FOOT - (600 + NOTICE_EDGE),
+    });
   });
 
   it('have no place where no card fits beside what must not be covered', () => {
@@ -352,7 +360,7 @@ describe('without a side bar or over a dialog', () => {
     expect(place(120, 560, [box(130, 96, 770, 496)])).toBeNull();
     expect(NOTICE_ROOM).toBeGreaterThan(40);
     // Beside the rest they stand at the foot then, under the title bar.
-    expect(wholeFoot(560, 56)).toEqual({ bottom: NOTICE_EDGE, max: 560 - 12 - 56 });
+    expect(wholeFoot(560, 56)).toEqual({ bottom: NOTICE_FOOT, max: 560 - NOTICE_FOOT - 56 });
   });
 
   it('only what shows is kept clear; over a dialog only the dialog', () => {
