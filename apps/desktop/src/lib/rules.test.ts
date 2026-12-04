@@ -525,8 +525,28 @@ describe('what floats over a scroller', () => {
   const file = (path: string) => components.find((f) => f.path.endsWith(path))?.text ?? '';
 
   it('keeps room for itself in the scroller it floats over, so nothing ends up under it', () => {
-    // A pane whose head stands over its scroller gives the scroller its height (`--head-room`).
-    expect(theme).toMatch(/\[data-pane\]:has\(\[data-pane-head\]\[data-over\]\) \{\s*--head-room: 44px;/u);
+    // A pane whose own head stands over its scroller gives the scroller its height (`--head-room`);
+    // a pane inside it (the Files panel's) measures its own.
+    expect(theme).toMatch(
+      /\[data-pane\]:has\(\[data-pane-head\]\[data-over\]\):not\(:has\(\[data-pane\] \[data-pane-head\]\[data-over\]\)\) \{\s*--head-room: 44px;/u,
+    );
+    // Each scroller under a glass head keeps the room at its top, and to scroll a row into view by:
+    // a panel's (Agents, Context, the commit pane's views), the Files tree under its field.
+    const body = file('ui/PanelBody.svelte');
+    expect(body).toMatch(/pt-\[calc\(var\(--head-room,0px\)\+14px\)\]/u);
+    expect(body).toMatch(/scroll-pt-\(--head-room\)/u);
+    const registry = readFileSync(join(src, 'lib', 'components', 'shell', 'registry.ts'), 'utf8');
+    for (const id of ['agents', 'context']) {
+      const entry = registry.slice(registry.indexOf(`id: '${id}'`));
+      expect(entry.slice(0, entry.indexOf('\n  },'))).toMatch(/over: true,/u);
+    }
+    expect(file('shell/RightPanel.svelte')).toMatch(/<Bar inset="panel" over=\{panel\.over\}/u);
+    expect(file('git/CommitColumn.svelte')).toMatch(/<Bar inset="panel" ends over /u);
+    expect(file('files/FilesPanel.svelte')).toMatch(/style:--head-room="\{band\}px"/u);
+    const tree = file('files/FileTree.svelte');
+    expect(tree).toMatch(/-mt-\(--head-room\)/u);
+    expect(tree).toMatch(/scroll-pt-\(--head-room\)/u);
+    expect(tree).toMatch(/ pt-\(--head-room\)/u);
     // The chat's dock floats over the transcript's foot: the transcript keeps its height and 16 px
     // free under its last row, and to scroll a row into view by it.
     expect(file('ChatView.svelte')).toMatch(/style:--dock-room="\{dockHeight\}px"/u);
@@ -537,8 +557,10 @@ describe('what floats over a scroller', () => {
     expect(transcript).toMatch(/scroll-pb-\[calc\(var\(--dock-room,0px\)\+16px\)\]/u);
     expect(transcript).toMatch(/pb-\[calc\(var\(--dock-room,0px\)\+16px\)\]/u);
     expect(transcript).toMatch(/scroll-pt-\(--head-room\)/u);
-    // Git's tools float over the graph, which keeps 46 px over its first row (8 + 34 + 4).
-    expect(file('git/GitTab.svelte')).toMatch(/const TOOLS_CLEAR = 46;/u);
+    // Git's tools float over the graph, which keeps their plate's height as drawn (Find in it or not)
+    // and 8 over and 4 under it free over its first row (46 without Find).
+    expect(file('git/GitTab.svelte')).toMatch(/bind:height=\{plate\}/u);
+    expect(file('git/GitTab.svelte')).toMatch(/headroom=\{8 \+ plate \+ 4\}/u);
     expect(file('git/GraphView.svelte')).toMatch(
       /style:scroll-padding-top=\{headroom \? `\$\{headroom\}px` : undefined\}/u,
     );
