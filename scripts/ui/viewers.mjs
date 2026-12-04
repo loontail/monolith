@@ -125,10 +125,16 @@ const headGap = async (page) => {
   if (gap !== 12) throw new Error(`the file's name and the preview's control are ${gap} px apart, not 12`);
 };
 
-/** A text file shows its tree, rendering or grid behind the Preview chip. */
+/**
+ * A text file shows its tree, rendering or grid behind the Preview chip. Until its kind is read a
+ * file's head has the chips for a moment: once they are gone when asked (an archive's head has
+ * none), there is nothing to take.
+ */
 const preview = async (page) => {
   const chip = page.getByRole('tab', { name: 'Preview' });
-  if ((await chip.count()) > 0 && (await chip.getAttribute('aria-selected')) !== 'true') await chip.click();
+  if ((await chip.count()) === 0) return;
+  const selected = await chip.getAttribute('aria-selected', { timeout: 1000 }).catch(() => 'gone');
+  if (selected !== 'true' && selected !== 'gone') await chip.click();
 };
 
 /** The scene in Dusk and in Fog; `more` adds flags of the mocks. */
