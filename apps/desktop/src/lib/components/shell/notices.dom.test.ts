@@ -272,7 +272,7 @@ describe('the stack', () => {
     await settle();
     expect(stack.style.bottom).toBe(`${NOTICE_FOOT}px`);
     // All of it has room: it does not scroll, so nothing cuts the card's shadow.
-    expect(stack.className).toMatch(/overflow-visible/u);
+    expect(stack.className).toMatch(/\boverflow-visible\b/u);
     // The Git tab's commit button is drawn once its repository was read.
     mark($('#commit'));
     await settle();
