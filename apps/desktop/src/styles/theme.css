@@ -1303,17 +1303,21 @@
   }
 }
 
-/* Under the dock that floats over the transcript's foot, the rows fade into the island's ground: no
-   row is cut by the island's edge under the composer. */
-[data-dock-float]::before {
-  content: '';
-  position: absolute;
-  inset-inline: 0;
-  bottom: 0;
-  z-index: -1;
-  height: 28px;
-  background-image: linear-gradient(to bottom, transparent, var(--surface));
-  pointer-events: none;
+/* Under the dock that floats over the transcript's foot, in its column: the island's ground under
+   the composer, and over it the rows fading into that ground behind the composer's foot, so no row
+   is cut by the island's edge under it. Beside the column the transcript is seen as it is. */
+[data-dock-float] > [data-dock] {
+  position: relative;
+  &::before {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: -1;
+    height: 36px;
+    background-image: linear-gradient(to top, var(--surface) 16px, transparent);
+    pointer-events: none;
+  }
 }
 
 /* The dock's own plates (`data-dock-plate`: its notices, its queue, its goal, the bar in the
