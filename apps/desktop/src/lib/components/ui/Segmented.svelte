@@ -41,7 +41,7 @@
       aria-label={label}
       {...mergeProps(props, rest)}
       class={cn(
-        'inline-flex shrink-0 bg-control glass-groove',
+        'inline-flex shrink-0 bg-control glass-groove forced-colors:outline-1 forced-colors:-outline-offset-1 forced-colors:outline-[ButtonBorder] forced-colors:outline-solid',
         icons
           ? 'h-[26px] gap-0.5 rounded-md p-0.5'
           : small

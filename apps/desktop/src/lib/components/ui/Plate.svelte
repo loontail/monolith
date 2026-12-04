@@ -54,7 +54,7 @@
   {busy}
   {...rest}
   class={cn(
-    'group/plate relative inline-flex h-7 min-w-0 shrink-0 items-center gap-1.5 rounded-md bg-control pr-[9px] pl-2.5 text-label leading-none whitespace-nowrap text-nav transition-colors select-none over:veil-hover over:text-fg down:veil-pressed aria-expanded:bg-selected aria-expanded:text-fg glass-plate',
+    'group/plate relative inline-flex h-7 min-w-0 shrink-0 items-center gap-1.5 rounded-md bg-control pr-[9px] pl-2.5 text-label leading-none whitespace-nowrap text-nav transition-colors select-none over:veil-hover over:text-fg down:veil-pressed aria-expanded:bg-selected aria-expanded:text-fg forced-colors:outline-1 forced-colors:-outline-offset-1 forced-colors:outline-[ButtonBorder] forced-colors:outline-solid glass-plate',
     tone === 'attention' && 'pl-2',
     className,
   )}
