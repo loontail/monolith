@@ -8,7 +8,8 @@
   let { open = $bindable(false), children }: { open?: boolean; children: Snippet } = $props();
 
   menuOf('Sub');
-  setSub($state<SubState>({ panel: null }));
+  const sub = $state<SubState>({ panel: null });
+  setSub(sub);
 </script>
 
 <DropdownMenu.Sub bind:open>
