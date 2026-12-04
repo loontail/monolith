@@ -194,6 +194,8 @@ describe('Git and Browser', () => {
     await settle();
     expect($('[data-plus-step]').textContent).toContain('No projects yet');
     expect([rows(), on()]).toEqual([['Add project'], 'Add project']);
+    // It stands under what scrolls, on the panel's ground, as every row that adds does.
+    expect($('[data-plus-step] [data-pick-add]').closest('[data-pick-scroll]')).toBeNull();
     await press('Enter');
     expect(picked).toHaveBeenCalledOnce();
     expect(layout.active.id).toBe('git:p9');

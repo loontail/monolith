@@ -403,7 +403,7 @@
               />
             {/each}
             <PickList.Empty text="No file matches" />
-            <PickList.Add label="New file" onselect={nothing} />
+            {#snippet adds()}<PickList.Add label="New file" onselect={nothing} />{/snippet}
           </PickList.List>
         </PickList.Root>
       {/if}

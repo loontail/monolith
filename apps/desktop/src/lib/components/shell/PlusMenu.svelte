@@ -130,12 +130,6 @@
         <PickList.Failed text={t('shell.side.failed')} onretry={() => void readAgain()} />
       {:else if app.projects.length === 0}
         <PickList.Empty text={t('shell.plus.noProjects')} />
-        <PickList.Add
-          value="add-project"
-          lead={20}
-          label={t('shell.side.addProject')}
-          onselect={() => void add()}
-        />
       {:else}
         {#each app.projects as project (project.id)}
           {@const look = projectMeta.look(project)}
@@ -152,6 +146,17 @@
           </PickList.Item>
         {/each}
       {/if}
+      <!-- None yet: the way to add one, under the words. -->
+      {#snippet adds()}
+        {#if app.loaded && app.lists !== null && app.projects.length === 0}
+          <PickList.Add
+            value="add-project"
+            lead={20}
+            label={t('shell.side.addProject')}
+            onselect={() => void add()}
+          />
+        {/if}
+      {/snippet}
     </PickList.List>
   </PickList.Root>
 {/snippet}

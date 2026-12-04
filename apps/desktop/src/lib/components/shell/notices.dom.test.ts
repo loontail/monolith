@@ -270,6 +270,8 @@ describe('the stack', () => {
     notices.push('error', 'Push failed');
     await settle();
     expect(stack.style.bottom).toBe(`${NOTICE_EDGE}px`);
+    // All of it has room: it does not scroll, so nothing cuts the card's shadow.
+    expect(stack.className).toMatch(/\boverflow-visible\b/u);
     // The Git tab's commit button is drawn once its repository was read.
     mark($('#commit'));
     await settle();
@@ -281,8 +283,12 @@ describe('the stack', () => {
     show(Notices, { place: 'side' });
     await settle();
     const stack = $('[data-notices="side"]');
+    // What its place holds does not scroll: a box that scrolls would cut the cards' shadows.
+    notices.push('error', 'Request 1 failed');
+    await settle();
+    expect(stack.className).toMatch(/\boverflow-visible\b/u);
     Object.defineProperty(stack, 'scrollHeight', { configurable: true, value: 520 });
-    for (let i = 1; i <= 10; i++) notices.push('error', `Request ${i} failed`);
+    for (let i = 2; i <= 10; i++) notices.push('error', `Request ${i} failed`);
     await settle();
     expect(cards()).toHaveLength(10);
     expect(stack.scrollTop).toBe(520);
