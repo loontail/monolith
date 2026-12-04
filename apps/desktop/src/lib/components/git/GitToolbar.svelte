@@ -82,12 +82,19 @@
   let menu = $derived(folded(tier, groups[0] ?? SYNC, due?.tool ?? null));
   let more = $state<HTMLButtonElement | null>(null);
   /**
-   * The head is measured again whenever what it holds changes its width: the tool that is due, the
-   * counts, the repository picker, Find's count (and whenever its own width changes).
+   * What makes the head wider or narrower but its own width: the tool that is due, the counts, the
+   * repository picker, the branch, Find's count. Words, so that a state read again as it was is no
+   * change.
    */
+  let holds = $derived(
+    JSON.stringify([
+      [due?.tool, due?.n, look, groups[0]?.[0], countOf('pull')?.n, countOf('push')?.n],
+      [several || worktree, name, repo?.head?.label, filtered, repo === null],
+    ]),
+  );
+  /** The head is measured again whenever what it holds changes (and whenever its own width does). */
   let fit = $derived.by(() => {
-    void [due?.tool, due?.n, look, groups[0], countOf('pull')?.n, countOf('push')?.n];
-    void [several || worktree, name, repo?.head?.label, filtered, repo === null];
+    void holds;
     return tiers((next) => (tier = next));
   });
 
