@@ -609,9 +609,10 @@
   /* A pane's head (`Bar`) has no line at rest. What passes under it ends on a 1 px line at its foot,
      from split to split: while its pane is scrolled (`scrollEdge`) or split into columns under it
      (`data-split`), and always for a bar over a view that is always split (`line`). The line stands
-     over the pane's content; under forced colours, where shadows go, it is a border. */
+     over the pane's content; under forced colours, where shadows go, it is a border. A plate of
+     tools that floats over the pane (`data-float`) has none: what scrolls runs on under it. */
   [data-pane-head][data-line],
-  [data-pane]:is([data-scrolled], [data-split]) [data-pane-head] {
+  [data-pane]:is([data-scrolled], [data-split]) [data-pane-head]:not([data-float]) {
     box-shadow: 0 1px 0 var(--line);
     @media (forced-colors: active) {
       border-bottom: 1px solid var(--line);
