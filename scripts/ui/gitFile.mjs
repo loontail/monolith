@@ -317,7 +317,9 @@ export const scenes = {
   }),
   // History of a file shown in the Git tab: the file's own tab in History, the Git tab as it was; a
   // commit there opens in the Git tab, selected, with its details. In a 1200 px window the file's
-  // column is narrow: History is in the menu beside Edit.
+  // column is narrow: History is in the menu beside Edit. Its list is a table as the graph is: a
+  // ruled head of Graph, Message and When, a rule at the right edge of each but the last running
+  // from the head's top line to the list's foot.
   'git-history': tab('', async (page, { shot }) => {
     await page.setViewportSize({ width: 1200, height: 820 });
     await open(page, 'tab', 'session.rs');
@@ -327,6 +329,25 @@ export const scenes = {
     const rows = file.locator('[data-file-history] [data-git-history-row]');
     await rows.first().waitFor({ timeout: 10_000 });
     await pause(page, 300);
+    const head = file.locator('[data-file-history] [data-git-history-head]');
+    same('a ruled head', await head.getAttribute('data-ruled'), '');
+    same(
+      'its columns',
+      await head.locator(':scope > [data-column]').evaluateAll((all) => all.map((el) => el.dataset.column)),
+      ['graph', 'message', 'when'],
+    );
+    same('rules on the head', await head.locator(':scope > .rule').count(), 2);
+    // The list draws the same two rules down to its foot, at the head's.
+    const [ruleXs, headXs] = await head.evaluate((el) => {
+      const list = el.parentElement.querySelector('.overflow-y-auto');
+      const left = list.getBoundingClientRect().left;
+      const at = getComputedStyle(list)
+        .backgroundPositionX.split(',')
+        .map((x) => Math.round(left + parseFloat(x)));
+      const cells = [...el.querySelectorAll(':scope > [data-column]')].slice(0, -1);
+      return [at, cells.map((c) => Math.round(c.getBoundingClientRect().right) - 1)];
+    });
+    same('the list’s rules under the head’s', ruleXs, headXs);
     await shot('list');
     const id = await rows.nth(1).getAttribute('data-git-history-row');
     await rows.nth(1).click();

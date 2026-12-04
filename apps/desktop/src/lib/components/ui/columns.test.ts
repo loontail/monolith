@@ -1,7 +1,7 @@
 // The columns a table's head resizes (ColumnWidths): their widths in the room the table has, what
-// gives way when it is too narrow, how far a column may be dragged, and that what was dragged is kept
-// per table, shared by two views of one, written once a moment after the last change, and forgotten
-// on a double click.
+// stands only in a table wide enough for it, what gives way when it is too narrow, how far a column
+// may be dragged, and that what was dragged is kept per table, shared by two views of one, written
+// once a moment after the last change, and forgotten on a double click.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { COLUMNS_KEY, ColumnStore, ColumnWidths, SAVE_MS, type ColumnSpec } from './columns.svelte';
@@ -85,27 +85,30 @@ describe('the columns of a table', () => {
     expect(columns.widths).toEqual({ refs: 80, graph: 200, when: 60, message: 256 });
   });
 
-  it('leave a column the room the others leave at their widths, or once they give what they keep', () => {
+  it('leave a column out under the width it stands from, dragged or not, before any gives way', () => {
     const specs: readonly ColumnSpec[] = [
       { id: 'refs', min: 50, max: 300, initial: 140, give: 2, keep: 110 },
-      { id: 'graph', min: 40, max: 600, initial: 200, give: 1 },
       { id: 'message', min: 200, max: 1e5, initial: 200, fill: true },
-      { id: 'when', min: 60, max: 120, initial: 60, give: 0, drop: true },
+      { id: 'author', min: 80, max: 200, initial: 120, give: 0, drop: true, from: 500 },
     ];
     const columns = new ColumnWidths('t', specs, new ColumnStore(() => memory().store));
-    expect([columns.spare('graph'), columns.spare('graph', true)]).toEqual([0, 0]);
-    columns.room = 748;
-    // The names at their width, or down to what they keep; when; the message's least.
-    expect(columns.spare('graph')).toBe(748 - 140 - 60 - 200);
-    expect(columns.spare('graph', true)).toBe(748 - 110 - 60 - 200);
-    // What it prefers itself does not count; a drag of another does.
-    columns.prefer('graph', 300);
-    expect(columns.spare('graph', true)).toBe(378);
-    columns.set('refs', 90);
-    expect([columns.spare('graph'), columns.spare('graph', true)]).toEqual([398, 398]);
-    expect(columns.spare('refs')).toBe(748 - 300 - 60 - 200);
+    // Not laid out yet: out.
+    expect(columns.width('author')).toBe(0);
+    columns.room = 499;
+    expect(columns.widths).toEqual({ refs: 140, author: 0, message: 359 });
+    // From its width on it stands; then it gives way in its turn as ever.
     columns.room = 500;
-    expect(columns.spare('refs')).toBe(0);
+    expect(columns.widths).toEqual({ refs: 140, author: 120, message: 240 });
+    columns.room = 600;
+    columns.set('author', 180);
+    expect(columns.widths).toEqual({ refs: 140, author: 180, message: 280 });
+    columns.room = 500;
+    expect(columns.widths).toEqual({ refs: 120, author: 180, message: 200 });
+    // Dragged, it is left out all the same, and has its drag back once there is the room.
+    columns.room = 480;
+    expect(columns.widths).toEqual({ refs: 140, author: 0, message: 340 });
+    columns.room = 900;
+    expect(columns.width('author')).toBe(180);
   });
 
   it('are dragged as far as the one that fills keeps its least, and the drag is kept', () => {

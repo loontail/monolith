@@ -397,18 +397,43 @@ describe('the panes', () => {
     expect(pane.hasAttribute('data-scrolled')).toBe(true);
   });
 
-  it('of the graph has no head row, its column edges over its whole list', async () => {
+  it('of the graph has a ruled head row over its list, its edges the keys’, the same edges over the rows the pointer’s', async () => {
+    // In a pane, as in the tab.
+    document.body.setAttribute('data-pane', '');
+    onTestFinished(() => document.body.removeAttribute('data-pane'));
     show(GraphView, { projectId: ATLAS, repo, visible: true });
     await vi.waitFor(() => expect(all('[data-git-row]').length).toBeGreaterThan(3));
-    expect(document.querySelector('[data-column-heads]')).toBeNull();
+    const head = $('[data-git-graph] [data-git-graph-head]');
+    expect(head.hasAttribute('data-ruled')).toBe(true);
+    // Out of what scrolls, over it.
+    const rows = $('[data-git-rows]');
+    expect(rows.contains(head)).toBe(false);
+    expect(head.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Who and the hash stand only in a wide table (none here: jsdom lays nothing out).
+    expect(all('[data-git-graph-head] [data-column]').map((c) => c.dataset.column)).toEqual([
+      'refs',
+      'graph',
+      'message',
+      'when',
+    ]);
+    expect(all('[data-git-graph-head] [data-column]').map((c) => c.textContent?.trim())).toEqual([
+      'Branch or tag',
+      'Graph',
+      'Message',
+      'When',
+    ]);
+    const keys = all('[data-git-graph-head] [data-column-resize]');
+    expect(keys.map((e) => e.dataset.columnResize)).toEqual(['refs', 'graph', 'when']);
+    expect(keys.every((e) => e.tabIndex === 0)).toBe(true);
     const edges = $('[data-git-graph] [data-column-edges]');
     expect(edges.className).toContain('absolute');
     expect(edges.className).toContain('pointer-events-none');
-    expect(all('[data-column-edges] [data-column-resize]').map((e) => e.dataset.columnResize)).toEqual([
-      'refs',
-      'graph',
-      'when',
-    ]);
+    const pointer = all('[data-column-edges] [data-column-resize]');
+    expect(pointer.map((e) => e.dataset.columnResize)).toEqual(['refs', 'graph', 'when']);
+    expect(pointer.every((e) => e.getAttribute('tabindex') === '-1')).toBe(true);
+    // The head's lines close the list at its top: scrolled, it marks no pane for a line of its own.
+    await scroll(rows, 40);
+    expect(document.body.hasAttribute('data-scrolled')).toBe(false);
   });
 });
 

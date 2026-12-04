@@ -445,11 +445,22 @@ describe('the graph', () => {
   }
 
   it('keeps the Graph column as wide as it came while its rows are scrolled', async () => {
+    // A table 1000 px wide.
+    const client = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.matches('[data-git-rows]') ? 1000 : (client?.get?.call(this) ?? 0);
+      },
+    });
+    onTestFinished(() => {
+      if (client) Object.defineProperty(HTMLElement.prototype, 'clientWidth', client);
+    });
     await wide();
     const width = () => /--col-graph:\s*(\d+)px/u.exec($('[data-git-graph]').style.cssText)?.[1];
     const came = width();
-    // The lanes of the merge of fourteen branches, as wide as the column may be.
-    expect(Number(came)).toBeGreaterThan(200);
+    // The lanes of the merge of fourteen branches, as wide as the column may be: nine of them.
+    expect(Number(came)).toBe(208);
     // Down to the rows of one lane: the message keeps its place.
     const box = $('[data-git-rows]');
     box.scrollTop = 100 * 32;

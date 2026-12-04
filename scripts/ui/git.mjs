@@ -59,9 +59,12 @@ const COLUMNS = {
   'git-ref': { w: 208, h: 28, radius: 3 },
   'git-commits': { w: 364 },
 };
-// Each column pads its own content: the rows have none of their own. No head row over them.
+// Each column pads its own content: the rows have none of their own. Over them the table's ruled
+// head, each column's name 8 px in.
 const GRAPH = {
   'git-row': { h: 32, pad: '0px' },
+  'git-graph-head': { h: 28 },
+  'a column’s name': { at: '[data-git-graph-head] [data-column="message"]', pad: '0px 8px' },
 };
 const PANE = {
   // It runs under the commit pane's glass head, keeping its 44 free over its 14.
@@ -1534,15 +1537,14 @@ export const scenes = {
     same('beside the line of the changes', [(await x(1)) - (await x(0)), (await x(2)) - (await x(0))], [22, 22]);
     same('HEAD on it', await x(3), await x(0));
   }),
-  // Fourteen lanes keep their pitch and scroll in their column, with the wheel and the bar under it;
-  // the column is dragged wider, every row with it, and a double click puts it back. Narrower, the
-  // names keep theirs while the lanes scroll anyway, then a few letters, and When goes whole, never
-  // cut.
+  // Sixteen lanes keep their pitch and scroll in their column, with the wheel and the bar under it;
+  // the column is dragged narrower, every row with it, and a double click puts it back to nine lanes
+  // at most. Narrower, the names keep a few letters, and When goes whole, never cut.
   'git-lanes': tab('git-lanes', async (page, { shot }) => {
     await ready(page);
     const scroll = page.locator('[data-git-lanes-scroll]');
     await scroll.waitFor();
-    const column = await page.locator('[data-column="graph"]').boundingBox();
+    const column = await page.locator('[data-git-graph-head] [data-column="graph"]').boundingBox();
     const pinned = (side) => page.locator(`[data-git-rows] [data-git-pinned="${side}"]`);
     // The nodes the column cuts out stand pinned at its right edge, one under the other, each in its
     // column; the lines fade out under that edge.
@@ -1580,15 +1582,21 @@ export const scenes = {
     same('the rows scrolled', down > 0, true);
     same('the lanes stayed', Math.round(await left()), Math.round(moved));
     // Scrolled, the rows pass under nothing: the head of tools stands over them in the island's flow,
-    // never frost; at the top the first row stands at the scroller's top.
+    // never frost, and the table's head under it, whose foot line closes them as at rest: the pane is
+    // not marked for a line of its own. At the top the first row stands at the table head's foot.
     const frost = () => page.locator('[data-git-toolbar]').evaluate((el) => getComputedStyle(el).backdropFilter);
     same('scrolled, the head is no frost', await frost(), 'none');
+    const head = page.locator('[data-git-graph-head]');
+    const marked = () => page.locator('[data-git-middle]').evaluate((el) => el.hasAttribute('data-scrolled'));
+    same('scrolled, no line of the pane', await marked(), false);
     await shot('scrolled-head');
     await page.locator('[data-git-rows]').evaluate((el) => (el.scrollTop = 0));
     await pause(page, 200);
     const first = await page.locator('[data-git-row]').first().boundingBox();
     const top = await page.locator('[data-git-rows]').boundingBox();
-    same('the first row at the top', Math.round(first.y - top.y), 0);
+    const foot = await head.boundingBox();
+    same('the list at the head’s foot', Math.round(top.y), Math.round(foot.y + foot.height));
+    same('the first row at the list’s top', Math.round(first.y - top.y), 0);
     await page.locator('[data-git-rows]').evaluate((el) => (el.scrollTop = 0));
     await pause(page, 200);
     // A row picked, or gone to with the keys, has its node in the column, on its lane: the lanes
@@ -1613,29 +1621,26 @@ export const scenes = {
     await stash.waitFor();
     await pause(page, 400);
     same('the stash’s node in the column', await inView(stash), true);
-    const middle = async (locator) => {
-      const box = await locator.locator('[data-git-node]').boundingBox();
-      return box ? box.x + box.width / 2 : 0;
-    };
     // Its commit, on the first lane, is cut out of the column: it stands pinned at the left edge.
     const base = page.locator('[data-git-stash-row][aria-selected="true"] + [data-git-row]');
     same('its commit pinned at the left', await base.locator('[data-git-node]').getAttribute('data-git-pinned'), 'left');
     await shot('stash');
-    // Room enough, the column is as wide as the lanes the first rows have; dragged narrower, every row
-    // with it.
+    // Room enough, the column is as wide as nine lanes (the first rows have sixteen); dragged
+    // narrower, every row with it.
     await page.setViewportSize({ width: 1600, height: 900 });
     await pause(page, 300);
-    // Every lane in the column: the stash stands lanes right of its commit, both on their lanes.
-    const apart = Math.round((await middle(stash)) - (await middle(base)));
-    same('the stash lanes right of its commit', apart > 0 && apart % 22 === 0, true);
-    same('nothing pinned', await page.locator('[data-git-rows] [data-git-pinned]').count(), 0);
-    const width = () => page.locator('[data-column="graph"]').evaluate((el) => el.getBoundingClientRect().width);
+    // Sixteen lanes in nine lanes' room: the nodes past it stand pinned.
+    same('pinned at 1600', (await page.locator('[data-git-rows] [data-git-pinned]').count()) > 0, true);
+    const width = () =>
+      page.locator('[data-git-graph-head] [data-column="graph"]').evaluate((el) => el.getBoundingClientRect().width);
+    // The lanes stop a pixel short of their column's edge, where its rule stands.
     const lanes = () =>
-      page.locator('[data-git-lanes-cell]').first().evaluate((el) => el.getBoundingClientRect().width);
+      page.locator('[data-git-lanes-cell]').first().evaluate((el) => el.getBoundingClientRect().width + 1);
     const fit = await width();
-    // Sixteen lanes: 16 px to the first and after the last, 22 between.
-    same('the column as wide as the lanes', Math.round(fit), 362);
-    const handle = page.locator('[data-column-resize="graph"]');
+    // Nine lanes: 16 px to the first and after the last, 22 between.
+    same('the column as wide as nine lanes', Math.round(fit), 208);
+    // Dragged by its edge in the head.
+    const handle = page.locator('[data-git-graph-head] [data-column-resize="graph"]');
     const box = await handle.boundingBox();
     if (!box) throw new Error('no line to drag');
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -1651,34 +1656,38 @@ export const scenes = {
     // Every age whole: When is as wide as its widest, or not there (a column left out has no head).
     const columnWidth = (id) =>
       page.evaluate(
-        (id) => Math.round(document.querySelector(`[data-column="${id}"]`)?.getBoundingClientRect().width ?? 0),
+        (id) =>
+          Math.round(
+            document.querySelector(`[data-git-graph-head] [data-column="${id}"]`)?.getBoundingClientRect().width ?? 0,
+          ),
         id,
       );
-    const agesCut = () => page.locator('[data-git-rows] [data-git-row] > span:last-child [data-cut]').count();
-    same('When at 1600', await columnWidth('when'), 60);
+    const agesCut = () => page.locator('[data-git-rows] [data-git-row] [data-git-when-cell] [data-cut]').count();
+    same('When at 1600', await columnWidth('when'), 64);
     same('no age cut', await agesCut(), 0);
-    // A little narrower, lanes that scroll anyway take none of the names' letters.
+    // A little narrower, the names whole, the lanes at 30 % of the table.
     await page.setViewportSize({ width: 1520, height: 900 });
     await pause(page, 400);
     same('the names whole at 1520', await columnWidth('refs'), 140);
-    same('the lanes past 260 px at 1520', (await columnWidth('graph')) > 260, true);
-    same('When at 1520', await columnWidth('when'), 60);
-    // Narrower, the names keep a few letters while the lanes have room to give: HEAD's pill shows
-    // its check, "main" and where it is; When goes whole.
+    const table = await page.locator('[data-git-rows]').evaluate((el) => el.clientWidth);
+    same('the lanes at 1520', await columnWidth('graph'), Math.min(208, Math.round(0.3 * table)));
+    same('When at 1520', await columnWidth('when'), 64);
+    // Narrower, the names keep a few letters: HEAD's pill shows its check, "main" and where it is;
+    // When goes whole.
     await page.setViewportSize({ width: 1280, height: 820 });
     await pause(page, 400);
-    const head = page.locator('[data-git-rows] [data-ref="head"]').first();
+    const pill = page.locator('[data-git-rows] [data-ref="head"]').first();
     const headName = () =>
-      head.locator('[data-cut-text]').evaluate((el) => Math.round(el.getBoundingClientRect().width));
+      pill.locator('[data-cut-text]').evaluate((el) => Math.round(el.getBoundingClientRect().width));
     same('the names at 1280', (await columnWidth('refs')) >= 112, true);
-    // (The frame before the refs' island takes 8 px of the graph's.)
-    same('the lanes at 1280', (await columnWidth('graph')) >= 182, true);
+    same('the lanes at 1280', (await columnWidth('graph')) >= 56, true);
     same('When gone, not cut', await columnWidth('when'), 0);
     same('HEAD’s name shown', (await headName()) >= 24, true);
     await shot('narrower');
     // Dragged to its least, the column cuts the pill at its right edge: the check stays clear of
     // where the branch is.
-    const refs = page.locator('[data-column-resize="refs"]');
+    // Dragged by its edge over the rows, the pointer's.
+    const refs = page.locator('[data-column-edges] [data-column-resize="refs"]');
     const at = await refs.boundingBox();
     if (!at) throw new Error('no line to drag');
     await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
@@ -1688,7 +1697,7 @@ export const scenes = {
     await pause(page, 300);
     same('the names at their least', await columnWidth('refs'), 56);
     const [check, places] = await Promise.all(
-      ['[role="img"]', '[data-ref-places]'].map((s) => head.locator(s).first().boundingBox()),
+      ['[role="img"]', '[data-ref-places]'].map((s) => pill.locator(s).first().boundingBox()),
     );
     const clear = check !== null && places !== null && check.x + check.width <= places.x;
     same('the check clear of the places', clear, true);
@@ -1723,6 +1732,15 @@ export const scenes = {
     same('two chosen', chosen.length, 2);
     same('no bar', chosen.map((c) => c.bar), [false, false]);
     same('their ground', chosen.every((c) => c.ground !== sheet && c.ground !== 'rgba(0, 0, 0, 0)'), true);
+    // Its ground covers the table's rules: the band reads whole, as the pixel beside each rule.
+    const band = await page.locator('[data-git-rows] [data-git-row][aria-selected="true"]').first().boundingBox();
+    const edges = await page
+      .locator('[data-git-graph-head] > [data-column]')
+      .evaluateAll((all) => all.slice(0, -1).map((el) => Math.round(el.getBoundingClientRect().right) - 1));
+    for (const x of edges) {
+      const [on, beside] = [await pixel(page, x, band.y + 6), await pixel(page, x - 3, band.y + 6)];
+      same(`the band whole at ${x}`, on, beside);
+    }
     await shot('git-chosen-1-pills');
     await findOpen(page);
     await chipPick(page, 'author', 'k.kim@work.example');
