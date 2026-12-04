@@ -1,6 +1,7 @@
 <script lang="ts">
   // A Git tool: its icon, and where its head has room its name beside it (`words`), a ghost that is a
-  // plate under the pointer and sinks while pressed or latched on (`on`). Its name and what it will do
+  // plate under the pointer and sinks while pressed or latched on (`on`); one button whether it says
+  // its name or not. Its name and what it will do
   // (and its keys) in its tooltip, the reason in it while it cannot run. 30 px in a head, 26 among the
   // 26 px controls of the Changes panel's row. The one tool that is due (`word`) is a filled button,
   // or a quieter one where another is the view's main action, its name and its count ("Push ↑2"), or,
@@ -95,8 +96,19 @@
     'aria-label': cancels ? `${label}: ${t('git.cancel')}` : label,
     'data-git-tool': id,
   });
-  /** Its words' box: the icon 8 px in, its name or count 10 px from the end, 6 between. */
-  const WORDED = 'gap-1.5 pr-[9px] pl-[7px] glass:pr-2.5 glass:pl-2';
+  /**
+   * Its box in a head, one button whatever it says, so that one the head names or not as its room
+   * changes keeps its place in the focus and under the pointer: with its name the icon 8 px in, the
+   * words 10 px from its end, 6 between; an icon alone 30 square; an icon and a number 6 and 8 in.
+   * Under glass it has no border and its padding takes the pixel.
+   */
+  let box = $derived(
+    named
+      ? 'gap-1.5 pr-[9px] pl-[7px] glass:pr-2.5 glass:pl-2'
+      : (counted && counted.n > 0) || badge > 0
+        ? 'gap-1 pr-[7px] pl-[5px] glass:pr-2 glass:pl-1.5'
+        : 'w-[30px] px-0 glass:px-0',
+  );
 
   function press(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
     if (!cancels) onclick(event);
@@ -129,7 +141,26 @@
 
 <Tip text={says.text} note={says.note} keys={cancels ? undefined : keys} off={why !== undefined && !running}>
   {#snippet children({ props })}
-    {#if word || named}
+    {#if small}
+      <!-- Among the 26 px controls of the Changes panel's row: an icon, and the number it sends. -->
+      <Pressable
+        bind:ref
+        {...rest}
+        {...props}
+        {...shared}
+        pressed={on}
+        class={cn(
+          'inline-flex h-[26px] min-w-[26px] shrink-0 items-center justify-center gap-1 rounded-md text-label text-muted over:bg-hover over:text-fg down:veil-pressed glass-ghost glass-open',
+          count && count.n > 0 && 'pr-2 pl-1.5',
+          className,
+        )}
+        onclick={press}
+        data-measure="git-panel-tool"
+      >
+        {@render glyph()}
+        {@render after()}
+      </Pressable>
+    {:else}
       <Button
         bind:ref
         {...rest}
@@ -139,35 +170,13 @@
         size="strip"
         pressed={word ? undefined : on}
         leading={glyph}
-        class={cn(WORDED, className)}
+        class={cn(box, className)}
         onclick={press}
         data-git-due={word ? '' : undefined}
-        data-measure={word ? 'git-due' : 'git-tool-word'}
+        data-measure={word ? 'git-due' : named ? 'git-tool-word' : 'git-tool'}
       >
         {@render after()}
       </Button>
-    {:else}
-      <Pressable
-        bind:ref
-        {...rest}
-        {...props}
-        {...shared}
-        pressed={on}
-        class={cn(
-          'inline-flex shrink-0 items-center justify-center gap-1 rounded-md text-label over:bg-hover over:text-fg down:veil-pressed glass-ghost glass-open',
-          small ? 'h-[26px] min-w-[26px]' : 'h-[30px] min-w-[30px]',
-          ((count && count.n > 0) || badge > 0) && 'pr-2 pl-1.5',
-          on
-            ? 'bg-selected text-fg over:bg-selected'
-            : 'text-muted aria-expanded:bg-hover aria-expanded:text-fg',
-          className,
-        )}
-        onclick={press}
-        data-measure={small ? 'git-panel-tool' : 'git-tool'}
-      >
-        {@render glyph()}
-        {@render after()}
-      </Pressable>
     {/if}
   {/snippet}
 </Tip>

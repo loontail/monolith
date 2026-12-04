@@ -249,7 +249,11 @@ describe('the graph pane’s head', () => {
       room = px;
       await resizeCuts(() => px);
     };
+    // A tool keeps its button as it gives up its name: the focus stays on it.
+    const branch = $('[data-git-toolbar] [data-git-tool="branch"]');
+    branch.focus();
     await at(600);
+    expect(document.activeElement).toBe(branch);
     expect([tier(), names()]).toEqual(['1', ['pull', 'push', 'branch', 'stash', 'pop']]);
     await at(480);
     expect([tier(), names()]).toEqual(['2', ['push', 'stash', 'pop']]);
