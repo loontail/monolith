@@ -161,13 +161,14 @@
     {#snippet child({ props: trigger })}
       <Tip text={t('shell.plus.open')} off={ui.plus.open}>
         {#snippet children({ props })}
-          <!-- The tooltip is the name, so it describes nothing more. -->
+          <!-- The tooltip is the name, so it describes nothing more. Under glass a ghost, as the
+               title row's other buttons: a plate under the pointer and while its menu is open. -->
           <Pressable
             {...trigger}
             {...props}
             {...{ 'aria-description': undefined }}
             aria-label={t('shell.plus.open')}
-            class="grid size-[26px] shrink-0 place-items-center rounded-sm text-muted over:bg-hover over:text-fg aria-expanded:bg-selected aria-expanded:text-fg"
+            class="grid size-[26px] shrink-0 place-items-center rounded-sm text-muted over:bg-hover over:text-fg aria-expanded:bg-selected aria-expanded:text-fg glass-ghost glass-open"
             data-measure="tab-plus"
           >
             <Plus size={16} />
