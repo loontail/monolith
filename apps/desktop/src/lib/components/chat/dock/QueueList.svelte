@@ -49,8 +49,12 @@
 </script>
 
 {#if queued.length > 0}
-  <CardList aria-label={t('queue.title')}>
-    <div bind:this={list} class="max-h-[147px] overflow-y-auto [&>*+*]:border-t" data-queue>
+  <CardList aria-label={t('queue.title')} data-dock-plate>
+    <div
+      bind:this={list}
+      class="max-h-[147px] overflow-y-auto [&>*+*]:border-t glass:[&>*+*]:border-rim"
+      data-queue
+    >
       {#each queued as item (item.key)}
         {@const off = !sessions.available || item.withdrawing !== null}
         <div class="flex h-9 items-center gap-3 pr-1 pl-[13px]" data-queue-row>

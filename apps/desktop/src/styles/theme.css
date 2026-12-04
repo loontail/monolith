@@ -699,12 +699,13 @@
    the same layer, and a scroller is a layer of its own: without a ground of its own its words are
    grey-smoothed, and under glass the page under it is not opaque either. Not in the panel that
    floats (the acrylic) nor in a menu, and not one that floats over the content (the graph's strip
-   of its sideways scroll bar). */
+   of its sideways scroll bar, the chat's dock: its queue scrolls on the frost of its plate). */
 [data-island]:not([data-panel-floating])
   :is(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .overflow-y-scroll, .cm-scroller):not(
     .z-sticky,
     [data-overlay],
-    [data-overlay] *
+    [data-overlay] *,
+    [data-dock-plate] *
   ) {
   background-color: var(--surface);
 }
@@ -1235,18 +1236,28 @@
   pointer-events: none;
 }
 
-/* The dock's notices, its queue and its goal float over the transcript as the composer does: plates
-   of the denser frost, 10 round, with the rim. */
-:root[data-glass] [data-dock] :is([data-card], [data-notice], [data-composer-bar]) {
+/* The dock's own plates (`data-dock-plate`: its notices, its queue, its goal, the bar in the
+   composer's place) float over the transcript as the composer does: the denser frost, 10 round,
+   with the rim. A notice or the bar carries it on itself; a card of rows (the queue, the goal) on
+   its `::after`, over its rows, so the lines between them and a row scrolled under its edge end on
+   it. What a card in the composer's place holds (a question's options) is not one of them. */
+:root[data-glass]
+  [data-dock]
+  :is([data-dock-plate]:is([data-notice], [data-composer-bar]), [data-dock-plate] > [data-card]) {
   --fg-faint: var(--fg-muted);
   border-width: 0;
   border-radius: var(--radius-pop);
   box-shadow: var(--rim-plate), var(--glass-float);
+}
+:root[data-glass] [data-dock] [data-dock-plate] > [data-card] {
+  box-shadow: var(--glass-float);
   &::after {
-    content: none;
+    box-shadow: var(--rim-plate);
   }
 }
-:root[data-glass]:not([data-pane-live]) [data-dock] :is([data-card], [data-notice], [data-composer-bar]) {
+:root[data-glass]:not([data-pane-live])
+  [data-dock]
+  :is([data-dock-plate]:is([data-notice], [data-composer-bar]), [data-dock-plate] > [data-card]) {
   background-color: var(--frost-plate);
   backdrop-filter: var(--frost-plate-filter);
 }

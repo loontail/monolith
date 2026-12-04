@@ -86,11 +86,17 @@
     tone="error"
     role="alert"
     onclose={() => sessions.dismissActionError(session.id)}
+    data-dock-plate
   >
     <span class="select-text">{actionText(top.error, top.action)}</span>
   </Notice>
 {:else if top?.kind === 'file'}
-  <Notice icon={CircleAlert} tone="attention" onclose={() => (session.parts.view.problem = null)}>
+  <Notice
+    icon={CircleAlert}
+    tone="attention"
+    onclose={() => (session.parts.view.problem = null)}
+    data-dock-plate
+  >
     {top.text}
   </Notice>
 {:else if top?.kind === 'banner'}
@@ -107,6 +113,7 @@
       : undefined}
     onclose={() => (session.parts.alerts.banner = null)}
     data-warning-banner={top.code}
+    data-dock-plate
   >
     {top.code === 'internalError'
       ? t('composer.banner.internalError')
