@@ -112,7 +112,10 @@ export function toolsOf({
     // unfinished. Nothing to send is no reason: it stays on, as Pull does with nothing to bring.
     push: state(
       pushTip(d),
-      noBranch ?? noCommits ?? unfinished ?? (work === 'none' && !d.push ? t('git.why.noUpstream') : undefined),
+      noBranch ??
+        noCommits ??
+        unfinished ??
+        (work === 'none' && !d.push ? t('git.why.noUpstream') : undefined),
       work !== 'none',
     ),
     publish: state(t('git.tool.publishOf', { repo: name }), noBranch ?? noCommits),

@@ -101,8 +101,10 @@ describe('the sync action that is due', () => {
   });
 
   it('has Push off only where git could not push: no branch, no commits, nowhere to, a merge waiting', () => {
-    const why = (over: Partial<RepoDetail>) =>
-      toolsOf({ name: 'atlas', detail: repoDetail({ ...ORIGIN, ...over }), refs: null, pull: null })?.push.why;
+    const why = (over: Partial<RepoDetail>) => {
+      const detail = repoDetail({ ...ORIGIN, ...over });
+      return toolsOf({ name: 'atlas', detail, refs: null, pull: null })?.push.why;
+    };
     const at = { kind: 'detached', branch: null, oid: 'a'.repeat(40), label: 'aaaaaaa' } as const;
     expect(why({ push: push(1), brief: repoBrief({ head: at }) })).toBe('Not on a branch');
     const unborn = { kind: 'unborn', branch: 'main', oid: null, label: 'main' } as const;
