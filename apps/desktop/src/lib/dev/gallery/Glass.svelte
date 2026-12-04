@@ -34,6 +34,7 @@
   import DialogFoot from '$lib/components/ui/DialogFoot.svelte';
   import SwitchMark from '$lib/components/ui/SwitchMark.svelte';
   import { menuLabel, menuLine, menuPanel, menuRow } from '$lib/components/ui/menu/look';
+  import { cn } from '$lib/utils';
   import {
     ArrowUp,
     Branch,
@@ -427,7 +428,8 @@
     </DialogFoot>
   </div>
 
-  <!-- The command bar: a field over a line from ring to ring, rows 10 round 6 px in. -->
+  <!-- The command bar: a field over a line from ring to ring, rows 10 round 6 px in, 36 high, their
+       words 12 px in as the group's label's (what Dialog's top placement gives its rows). -->
   <div
     class="flex w-[420px] flex-col overflow-hidden rounded-float border border-line surface-card text-fg shadow-window frost"
     role="dialog"
@@ -436,8 +438,10 @@
     data-search
   >
     <SearchField size="bar" placeholder="Search chats, files and commands" value="" />
-    <div class="grid px-1.5 pb-1.5">
-      <div class="flex h-7 items-center px-2 text-row font-semibold">Suggested</div>
+    <div
+      class="grid px-1.5 pb-1.5 [&_[role=option]]:min-h-9 [&_[role=option]]:rounded-pop [&_[role=option]]:px-3"
+    >
+      <div class={cn('flex items-center gap-2', menuLabel, 'px-3')}>Suggested</div>
       <div class={menuRow()} role="option" aria-selected="false" tabindex="-1">
         <Plus size={16} class="shrink-0 text-muted" /><span class="flex-1">New chat</span><span
           class="text-caption text-muted"
