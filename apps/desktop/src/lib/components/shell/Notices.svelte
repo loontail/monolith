@@ -167,6 +167,8 @@
 
 <svelte:window {onresize} />
 
+<!-- Its cards are frost in a box that scrolls, against the rule that what scrolls holds no blur: it
+     scrolls only once more cards came than its place holds, and then a few. -->
 <div
   bind:this={stack}
   {onscroll}
@@ -184,13 +186,8 @@
 >
   {#if here}
     {#each notices.items as notice (notice.id)}
-      <div
-        class={cn(
-          'animate-in fade-in-0 slide-in-from-bottom-2',
-          place === 'window' && 'w-[320px] max-w-full',
-        )}
-        {@attach goes(notice)}
-      >
+      <!-- The card comes in itself: a fade of what holds it would end what its frost sees there. -->
+      <div class={cn(place === 'window' && 'w-[320px] max-w-full')} {@attach goes(notice)}>
         <NoticeCard
           icon={notice.kind === 'error' ? Ban : Check}
           tone={notice.kind === 'error' ? 'error' : 'fg'}
@@ -199,6 +196,7 @@
             : undefined}
           onclose={() => notices.dismiss(notice.id)}
           {ground}
+          class="animate-in fade-in-0 slide-in-from-bottom-2"
           data-notice={notice.id}
         >
           {notice.text}
