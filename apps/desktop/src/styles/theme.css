@@ -651,8 +651,10 @@
 }
 
 /* No cards inside the panels and Git's commit column: a group of rows is held by its heading and the
-   air round it. A card that is a field (it holds a bare text area) keeps its edge. */
+   air round it, on the island's own tone (what paints `--surface` in it, a scroller, paints that). A
+   card that is a field (it holds a bare text area) keeps its edge. */
 :is([data-panel], [data-git-column]) [data-card]:not(:has(textarea[data-bare])) {
+  --surface: inherit;
   border-width: 0;
   border-radius: 0;
   background: transparent;
@@ -663,21 +665,38 @@
   }
 }
 
+/* A scroller in an island (the transcript, the graph, the code, a panel's list) paints the island's
+   tone itself. Windows' sharpest text (ClearType) is drawn only over a ground known to be opaque in
+   the same layer, and a scroller is a layer of its own: without a ground of its own its words are
+   grey-smoothed, and under glass the page under it is not opaque either. Not in the panel that
+   floats (the acrylic) nor in a menu, and not one that floats over the content (the graph's strip
+   of its sideways scroll bar). */
+[data-island]:not([data-panel-floating])
+  :is(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .overflow-y-scroll, .cm-scroller):not(
+    .z-sticky,
+    [data-overlay],
+    [data-overlay] *
+  ) {
+  background-color: var(--surface);
+}
+
 /* Glass (lib/glass.ts): the page is transparent where the frame is, so the system's material
-   shows through the frame's tone (`surface-window`); the islands stay opaque, so their words keep
-   the system's sharpest rendering. Each island has a rim over its content, a 1 px ring lit along its
-   top, in place of Fog's outer ring, and a soft shadow on the frame; the tab on screen the same,
-   smaller. The words on the frame are a step stronger (`data-on-frame`: the side bar, the title row,
-   the lists on the frame): the material under them may be lighter or darker than the frame. A menu, a
-   popover and the panel that floats over a narrow window are the in-app acrylic: their tone, not
-   quite covering the page blurred under them. Without glass (an inactive window, less
-   transparency, forced colours, Windows 10) none of this is drawn and the frame is solid. */
+   shows through the frame's tone (`surface-window`); the islands stay opaque, so their scrollers'
+   words keep the system's sharpest rendering (above). Each island has a rim over its content, a 1 px
+   ring lit along its top, in place of Fog's outer ring, and a soft shadow on the frame; the tab on
+   screen the same, smaller. The words on the frame are a step stronger (`data-on-frame`: the side
+   bar, the title row, the lists on the frame): the material under them may be lighter or darker than
+   the frame, and a field there is a piece of the sheet the material shows through. A menu, a popover
+   and the panel that floats over a narrow window are the in-app acrylic: their tone, not quite
+   covering the page blurred under them. Without glass (an inactive window, less transparency,
+   forced colours, Windows 10) none of this is drawn and the frame is solid. */
 :root[data-glass] body {
   background: transparent;
 }
 :root[data-glass] [data-on-frame] {
   --fg-nav: var(--fg);
   --fg-faint: var(--fg-muted);
+  --field: var(--field-glass);
 }
 :root[data-glass] [data-island]:not([data-panel-floating]) {
   box-shadow: var(--drop-island);
