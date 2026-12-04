@@ -262,7 +262,7 @@
       {#if available && shown}
         <ViewerBar label="PDF">
           <IconButton
-            size="sm"
+            size="md"
             icon={PanelLeft}
             label={t('frame.pdf.thumbs')}
             active={view.thumbs}
@@ -271,7 +271,7 @@
           />
           <BarGap />
           <Input
-            size="xs"
+            size="sm"
             class="w-12 text-center"
             aria-label={t('frame.pdf.pageNumber')}
             bind:value={pageInput}
@@ -282,7 +282,7 @@
           <BarValue>{t('frame.pdf.of', { pages: view.pages })}</BarValue>
           <BarGap />
           <IconButton
-            size="sm"
+            size="md"
             icon={Minus}
             label={t('frame.pdf.zoomOut')}
             onclick={() => send({ name: 'zoom', to: 'out' })}
@@ -290,7 +290,7 @@
           <Menu.Root kind="pick">
             <Menu.Trigger>
               {#snippet child({ props })}
-                <Button {...props} size="sm" variant="ghost" aria-label={t('frame.pdf.zoom')} data-pdf-zoom>
+                <Button {...props} size="strip" variant="ghost" aria-label={t('frame.pdf.zoom')} data-pdf-zoom>
                   {view.percent}%
                 </Button>
               {/snippet}
@@ -314,13 +314,13 @@
             </Menu.Content>
           </Menu.Root>
           <IconButton
-            size="sm"
+            size="md"
             icon={Plus}
             label={t('frame.pdf.zoomIn')}
             onclick={() => send({ name: 'zoom', to: 'in' })}
           />
           <IconButton
-            size="sm"
+            size="md"
             icon={RotateCw}
             label={t('frame.pdf.rotate')}
             onclick={() => send({ name: 'rotate' })}
@@ -328,7 +328,7 @@
           <BarGap />
           <Input
             bind:ref={findInput}
-            size="xs"
+            size="sm"
             class="w-44"
             placeholder={t('frame.pdf.find')}
             aria-label={t('frame.pdf.find')}
@@ -344,14 +344,14 @@
           </Input>
           {#if findText}<BarValue>{findText}</BarValue>{/if}
           <IconButton
-            size="sm"
+            size="md"
             icon={ChevronUp}
             label={t('frame.pdf.findPrevious')}
             disabled={!query}
             onclick={() => runFind(true, true)}
           />
           <IconButton
-            size="sm"
+            size="md"
             icon={ChevronDown}
             label={t('frame.pdf.findNext')}
             disabled={!query}

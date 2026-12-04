@@ -292,7 +292,7 @@
       {#if doc}
         <ViewerBar label={t('viewer.bar.document')}>
           <IconButton
-            size="sm"
+            size="md"
             icon={ListTree}
             label={t('viewer.bar.contents')}
             active={contents}
@@ -301,7 +301,7 @@
           />
           {#if office.installed}
             <Button
-              size="sm"
+              size="strip"
               variant="ghost"
               icon={FileType}
               busy={office.working}

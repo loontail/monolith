@@ -132,21 +132,22 @@
   let why = $derived(buffer.doc.writable ? undefined : t('file.readOnly'));
 </script>
 
-<!-- Over the text as a popover (13 round): its fields and buttons stand 7 px in and keep their 6. -->
+<!-- Over the text, the floating plate of tools (10 round): its fields and buttons of 30 stand 2 px
+     in and are 8 round. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (its keys are those of what stands in it) -->
 <div
-  class="absolute top-2 right-[18px] z-sticky grid w-[360px] max-w-[calc(100%-36px)] gap-1.5 rounded-pop border border-line-strong surface-card p-1.5 shadow-float frost-plate glass:p-[7px]"
+  class="absolute top-2 right-[18px] z-sticky grid w-[360px] max-w-[calc(100%-36px)] gap-0.5 rounded-pop border border-line-strong surface-card p-px shadow-float frost-plate glass:p-0.5"
   role="search"
   aria-label={t('file.find.label')}
   {onkeydown}
   data-measure="find-bar"
   data-find-bar
 >
-  <div class="flex min-w-0 items-center gap-1">
+  <div class="flex min-w-0 items-center gap-0.5">
     <Input
       bind:ref={text}
       bind:value={findWords.text}
-      size="xs"
+      size="sm"
       {invalid}
       placeholder={t('file.find.text')}
       aria-label={t('file.find.text')}
@@ -186,23 +187,23 @@
       label={t('file.find.previous')}
       keys={['Shift', 'Enter']}
       icon={ChevronUp}
-      size="xs"
+      size="md"
       onclick={() => go(-1)}
     />
     <IconButton
       label={t('file.find.next')}
       keys={['Enter']}
       icon={ChevronDown}
-      size="xs"
+      size="md"
       onclick={() => go(1)}
     />
-    <IconButton label={t('file.find.close')} keys={['Esc']} icon={X} size="xs" onclick={close} />
+    <IconButton label={t('file.find.close')} keys={['Esc']} icon={X} size="md" onclick={close} />
   </div>
   {#if find.replace}
-    <div class="flex min-w-0 items-center gap-1">
+    <div class="flex min-w-0 items-center gap-0.5">
       <Input
         bind:value={findWords.replace}
-        size="xs"
+        size="sm"
         placeholder={t('file.find.replace')}
         aria-label={t('file.find.replace')}
         class="min-w-0 flex-1"
@@ -218,9 +219,8 @@
         {/snippet}
       </Input>
       <Button
-        size="sm"
+        size="strip"
         variant="quiet"
-        corner="sm"
         {why}
         onclick={() => {
           if (buffer.view) replaceOne(buffer.view, findWords);
@@ -229,9 +229,8 @@
         {t('file.find.replace')}
       </Button>
       <Button
-        size="sm"
+        size="strip"
         variant="quiet"
-        corner="sm"
         {why}
         onclick={() => {
           if (buffer.view) replaceAll(buffer.view, findWords);

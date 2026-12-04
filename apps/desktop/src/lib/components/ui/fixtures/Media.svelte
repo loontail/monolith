@@ -37,7 +37,7 @@
   >
     {#snippet thumb(item)}<span data-thumb={item.key}></span>{/snippet}
     {#snippet actions()}<IconButton
-        size="sm"
+        size="md"
         label="Copy image"
         icon={Copy}
         onclick={() => log('copy')}

@@ -219,7 +219,7 @@
       </div>
       <ViewerBar label={t('viewer.bar.bytes')}>
         <Button
-          size="sm"
+          size="strip"
           variant="ghost"
           onclick={() => (little = !little)}
           data-hex-order={little ? 'little' : 'big'}
@@ -227,7 +227,7 @@
           {little ? t('preview.hex.little') : t('preview.hex.big')}
         </Button>
         <IconButton
-          size="sm"
+          size="md"
           icon={PanelRight}
           label={t('preview.hex.inspector')}
           active={inspector}
@@ -235,7 +235,7 @@
         />
         <BarGap />
         <Input
-          size="xs"
+          size="sm"
           class="w-32"
           bind:value={goTo}
           placeholder={t('viewer.bar.goToOffset')}

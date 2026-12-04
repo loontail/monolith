@@ -163,22 +163,22 @@
     {/if}
     <ViewerBar label={t('viewer.bar.image')}>
       <IconButton
-        size="sm"
+        size="md"
         icon={Minus}
         label={t('preview.image.zoomOut')}
         onclick={() => setZoom(scale / STEP)}
       />
       <BarValue label={t('viewer.bar.zoom')}>{Math.round(scale * 100)}%</BarValue>
       <IconButton
-        size="sm"
+        size="md"
         icon={Plus}
         label={t('preview.image.zoomIn')}
         onclick={() => setZoom(scale * STEP)}
       />
       <BarGap />
-      <IconButton size="sm" icon={Maximize2} label={t('preview.image.fit')} active={fit} onclick={fitView} />
+      <IconButton size="md" icon={Maximize2} label={t('preview.image.fit')} active={fit} onclick={fitView} />
       <IconButton
-        size="sm"
+        size="md"
         icon={Grid2x2}
         label={t('preview.image.checker')}
         active={checker}
