@@ -558,11 +558,11 @@ describe('what floats over a scroller', () => {
     expect(transcript).toMatch(/pb-\[calc\(var\(--dock-room,0px\)\+16px\)\]/u);
     expect(transcript).toMatch(/scroll-pt-\(--head-room\)/u);
     // Git's tools float over the graph, which keeps their plate's height as drawn (Find in it or not)
-    // and 8 over and 4 under it free over its first row (46 without Find).
+    // and 8 over and 4 under it free over its table's head (46 without Find).
     expect(file('git/GitTab.svelte')).toMatch(/bind:height=\{plate\}/u);
     expect(file('git/GitTab.svelte')).toMatch(/headroom=\{8 \+ plate \+ 4\}/u);
     expect(file('git/GraphView.svelte')).toMatch(
-      /style:scroll-padding-top=\{headroom \? `\$\{headroom\}px` : undefined\}/u,
+      /style:padding-top=\{headroom \? `\$\{headroom\}px` : undefined\}/u,
     );
   });
 

@@ -1,7 +1,8 @@
 <script lang="ts">
   // One row of the graph: the names at the commit, its lanes, its message (a merge's and a stash's
-  // muted) and when. Without `commit` it is the uncommitted changes, with the files in conflict
-  // counted. Its columns are as wide as the table's head says (`--col-<id>`). A row Find does not
+  // muted), who wrote it, when, and its short hash. Without `commit` it is the uncommitted changes,
+  // with the files in conflict counted, now and by no one yet. Its columns are as wide as the table's
+  // head says (`--col-<id>`); one the table leaves out is 0 px. A row Find does not
   // keep (`off`: its conditions, the branches in Solo or not hidden) loses its colour: its words are
   // the disabled ones, its pills grey outlines, its node and lines grey (GraphCell); a kept one looks
   // as ever, the words Find found in its message marked. A chosen row is a step off its ground, and
@@ -116,6 +117,15 @@
   );
   /** Its message's words: the disabled ones off what Find keeps, else a merge's and a stash's muted. */
   let words = $derived(off ? 'text-disabled' : commit && (commit.stash || merge) ? 'text-muted' : undefined);
+  /** Who wrote it, a merge too, as the tooltip of their name says them. */
+  let who = $derived(
+    commit?.author.name
+      ? [commit.author.name, commit.author.email && `<${commit.author.email}>`]
+          .filter(Boolean)
+          .map((part) => visibleText(part))
+          .join(' ')
+      : '',
+  );
 </script>
 
 <div
@@ -181,17 +191,37 @@
     {:else}
       <CutText text={visibleText(commit.subject)} tip class={cn('flex-1 px-2', words)} data-git-subject />
     {/if}
-    <!-- Left out (0 px) where the table is too narrow. -->
-    <span class="shrink-0 overflow-hidden" style:width="var(--col-when)">
+    <!-- Who, when and the hash: each left out (0 px) where the table is too narrow. -->
+    <span class="shrink-0 overflow-hidden" style:width="var(--col-author)" data-git-author-cell>
+      {#if who}
+        <Tip text={who}>
+          {#snippet children({ props })}
+            <CutText
+              {...props}
+              text={visibleText(commit.author.name)}
+              class={cn('px-2', off ? 'text-disabled' : 'text-muted')}
+            />
+          {/snippet}
+        </Tip>
+      {/if}
+    </span>
+    <span class="shrink-0 overflow-hidden" style:width="var(--col-when)" data-git-when-cell>
       <Tip text={fullTime(commit.at)}>
         {#snippet children({ props })}
           <CutText
             {...props}
             text={shortAge(commit.at, minute.now)}
-            class={cn('px-2 tabular-nums', off ? 'text-disabled' : 'text-faint')}
+            class={cn('px-2 text-right tabular-nums', off ? 'text-disabled' : 'text-faint')}
           />
         {/snippet}
       </Tip>
+    </span>
+    <!-- Its line as high as the row's words': their baselines meet. -->
+    <span class="shrink-0 overflow-hidden" style:width="var(--col-hash)" data-git-hash-cell>
+      <CutText
+        text={commit.id.slice(0, 7)}
+        class={cn('px-2 font-mono text-code leading-normal', off ? 'text-disabled' : 'text-faint')}
+      />
     </span>
   {:else}
     <span class="flex min-w-0 flex-1 items-center gap-2.5 px-2">
@@ -206,9 +236,11 @@
         </span>
       {/if}
     </span>
-    <span class="shrink-0 overflow-hidden" style:width="var(--col-when)">
-      <CutText text={t('git.age.now')} class={cn('px-2', off ? 'text-disabled' : 'text-faint')} />
+    <span class="shrink-0" style:width="var(--col-author)" data-git-author-cell></span>
+    <span class="shrink-0 overflow-hidden" style:width="var(--col-when)" data-git-when-cell>
+      <CutText text={t('git.age.now')} class={cn('px-2 text-right', off ? 'text-disabled' : 'text-faint')} />
     </span>
+    <span class="shrink-0" style:width="var(--col-hash)" data-git-hash-cell></span>
   {/if}
 </div>
 
@@ -253,5 +285,9 @@
       background-color: Highlight;
       pointer-events: none;
     }
+  }
+  /* The lanes and their fade end a pixel short of their column's edge: the table's rule stands there. */
+  [data-git-graph-cell] > :global([data-git-lanes-cell]) {
+    right: 1px;
   }
 </style>

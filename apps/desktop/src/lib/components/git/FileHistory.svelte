@@ -4,10 +4,12 @@
   // time. A click, or Enter on the row the arrows went to, picks that commit (its caller opens it in
   // the Git tab, where the names of branches and tags are). Another file's (or the same file's from
   // another commit) keeps the commits that show until its first page is read, which then shows from
-  // its top.
+  // its top. A table as the graph is: a ruled head that names and resizes its columns, and a rule at
+  // the right edge of every column but the last down to the list's foot, its own ground.
   import { untrack } from 'svelte';
   import {
     Button,
+    ColumnEdges,
     ColumnHeads,
     ColumnWidths,
     ErrorState,
@@ -38,8 +40,10 @@
   let { repoId, path, rev = null, onpick, onshown }: Props = $props();
   const t = i18n.t;
   const uid = $props.id();
-  /** The graph's columns, without the names at the commits. */
-  const COLUMNS = GRAPH_COLUMNS.filter((c) => c.id !== 'refs');
+  /** Of the graph's columns, the lanes, the message and when. */
+  const COLUMNS = GRAPH_COLUMNS.filter((c) => ['graph', 'message', 'when'].includes(c.id));
+  /** A rule of the table, drawn as the list's ground. */
+  const RULE = 'linear-gradient(var(--line), var(--line))';
 
   let rows = $state.raw<readonly HistoryRow[]>([]);
   let cells = $state.raw<readonly CellRow[]>([]);
@@ -111,11 +115,22 @@
   // ---- The columns ----
 
   const columns = new ColumnWidths('git.history', COLUMNS);
+  let heads = $derived([
+    { id: 'graph', label: t('git.graph.graph'), class: 'px-2' },
+    { id: 'message', label: t('git.graph.message'), class: 'px-2' },
+    { id: 'when', label: t('git.graph.when'), class: 'justify-end px-2' },
+  ]);
+  /** Where the rules stand: on the last pixel of every column it shows but the last. */
+  let rules = $derived.by(() => {
+    const shown = COLUMNS.filter((c) => c.fill || columns.width(c.id) > 0);
+    let x = 0;
+    return shown.slice(0, -1).map((c) => (x += columns.width(c.id)) - 1);
+  });
   let outer = $state(0);
   let width = $derived(lanesWidth(lanes));
+  // Not before the table is laid out: its share of no room is none.
   $effect(() => {
-    const [spare, kept] = [columns.spare('graph'), columns.spare('graph', true)];
-    columns.prefer('graph', graphFit(lanes, columns.room, spare, kept));
+    if (columns.room > 0) columns.prefer('graph', graphFit(lanes, columns.room));
   });
   let bar = $derived(pane && columns.room > 0 ? Math.max(0, outer - columns.room) : 0);
 
@@ -169,74 +184,78 @@
   data-git-history={shownPath || path}
 >
   {#if rows.length > 0}
-    <ColumnHeads
-      {columns}
-      heads={[
-        { id: 'graph', label: t('git.graph.graph'), class: 'pl-2' },
-        { id: 'message', label: t('git.graph.message'), class: 'px-2' },
-        { id: 'when', label: t('git.graph.when'), class: 'px-2' },
-      ]}
-      style="padding-right: {bar}px"
-    />
+    <ColumnHeads {columns} {heads} ruled style="padding-right: {bar}px" data-git-history-head />
   {/if}
-  <div bind:this={pane} bind:clientWidth={columns.room} class="min-h-0 flex-1 overflow-y-auto">
-    {#if error && rows.length === 0}
-      <div class="px-[18px] py-2.5">
-        <ErrorState
-          scale="row"
-          text={t('git.history.failed', { reason: error.message })}
-          actions={[{ label: t('git.tryAgain'), onclick: () => void read(0) }]}
-        />
-      </div>
-    {:else if rows.length === 0 && reading}
-      <LoadingState scale="page" />
-    {:else if rows.length === 0}
-      <div class="px-[18px] py-2.5"><EmptyState scale="row" text={t('git.history.none')} /></div>
-    {:else}
-      <div
-        bind:this={list}
-        role="listbox"
-        tabindex="0"
-        class="focus-inset"
-        aria-label={t('git.history.label', { file: visibleText(shownPath || path) })}
-        aria-activedescendant={active >= 0 ? idOf(active) : undefined}
-        {onkeydown}
-      >
-        {#each rows as row, i (row.id)}
-          {@const cell = cells[i]}
-          {#if cell}
-            <FileHistoryRow
-              id={idOf(i)}
-              repo={repoId}
-              {row}
-              cells={cell}
-              top={i * ROW}
-              {lanes}
-              active={i === active}
-              shift={graphX}
-              graphWidth={columns.width('graph')}
-              onclick={() => pick(i)}
-            />
-          {/if}
-        {/each}
-      </div>
-      {#if error}
-        <!-- The next page could not be read: what is listed stays. -->
-        <div class="px-[18px] py-1.5">
+  <!-- The edges stand over the list's box, not in it: they do not scroll with the rows. -->
+  <div class="relative flex min-h-0 flex-1 flex-col">
+    <div
+      bind:this={pane}
+      bind:clientWidth={columns.room}
+      class="min-h-0 flex-1 overflow-y-auto"
+      style:background-image={rows.length > 0 ? rules.map(() => RULE).join(', ') || undefined : undefined}
+      style:background-position={rules.map((x) => `${x}px 0`).join(', ') || undefined}
+      style:background-size="1px 100%"
+      style:background-repeat="no-repeat"
+    >
+      {#if error && rows.length === 0}
+        <div class="px-[18px] py-2.5">
           <ErrorState
             scale="row"
             text={t('git.history.failed', { reason: error.message })}
-            actions={[{ label: t('git.tryAgain'), busy: reading, onclick: () => void read(rows.length) }]}
+            actions={[{ label: t('git.tryAgain'), onclick: () => void read(0) }]}
           />
         </div>
-      {:else if more}
-        <div class="px-[18px] py-1.5">
-          <Button variant="ghost" size="sm" busy={reading} onclick={() => void read(rows.length)}>
-            {t('git.history.more')}
-          </Button>
+      {:else if rows.length === 0 && reading}
+        <LoadingState scale="page" />
+      {:else if rows.length === 0}
+        <div class="px-[18px] py-2.5"><EmptyState scale="row" text={t('git.history.none')} /></div>
+      {:else}
+        <div
+          bind:this={list}
+          role="listbox"
+          tabindex="0"
+          class="focus-inset"
+          aria-label={t('git.history.label', { file: visibleText(shownPath || path) })}
+          aria-activedescendant={active >= 0 ? idOf(active) : undefined}
+          {onkeydown}
+        >
+          {#each rows as row, i (row.id)}
+            {@const cell = cells[i]}
+            {#if cell}
+              <FileHistoryRow
+                id={idOf(i)}
+                repo={repoId}
+                {row}
+                cells={cell}
+                top={i * ROW}
+                {lanes}
+                active={i === active}
+                shift={graphX}
+                graphWidth={columns.width('graph')}
+                onclick={() => pick(i)}
+              />
+            {/if}
+          {/each}
         </div>
+        {#if error}
+          <!-- The next page could not be read: what is listed stays. -->
+          <div class="px-[18px] py-1.5">
+            <ErrorState
+              scale="row"
+              text={t('git.history.failed', { reason: error.message })}
+              actions={[{ label: t('git.tryAgain'), busy: reading, onclick: () => void read(rows.length) }]}
+            />
+          </div>
+        {:else if more}
+          <div class="px-[18px] py-1.5">
+            <Button variant="ghost" size="sm" busy={reading} onclick={() => void read(rows.length)}>
+              {t('git.history.more')}
+            </Button>
+          </div>
+        {/if}
       {/if}
-    {/if}
+    </div>
+    {#if rows.length > 0}<ColumnEdges {columns} {heads} keys={false} />{/if}
   </div>
   <GraphScroll left={0} width={columns.width('graph')} lanes={width} rows={pane} bind:x={graphX} />
 </div>
