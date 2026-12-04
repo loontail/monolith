@@ -1198,6 +1198,13 @@
         var(--rim-plate),
         0 1px 3px var(--rim-drop);
     }
+    /* The chosen one of a control that is off: no plate, the strong line round it, as round a box
+       that is on and off; its words those of what is off. */
+    &[aria-checked='true']:is(:disabled, [data-disabled], [aria-disabled='true'], [data-why]) {
+      background-color: transparent;
+      box-shadow: inset 0 0 0 1px var(--line-strong);
+      color: var(--fg-disabled);
+    }
   }
 }
 
