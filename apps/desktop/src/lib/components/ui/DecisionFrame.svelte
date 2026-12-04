@@ -3,8 +3,13 @@
 
   const look = tv({
     // It takes the focus to be read, as a dialog does: its border says where it is.
-    base: 'flex min-w-0 flex-col gap-3 rounded-xl border surface-card p-4 outline-none',
-    variants: { tone: { attention: 'border-attention-fill', plain: 'border-line-strong' } },
+    base: 'flex min-w-0 flex-col gap-3 rounded-xl border surface-card p-4 outline-none glass:border-0 glass:p-[17px] glass:inset-ring',
+    variants: {
+      tone: {
+        attention: 'border-attention-fill glass:inset-ring-attention-fill',
+        plain: 'border-line-strong glass:inset-ring-line-strong',
+      },
+    },
   });
 </script>
 

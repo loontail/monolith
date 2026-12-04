@@ -1,5 +1,6 @@
 <script lang="ts">
-  // A dialog over the dimmed app: a card with its title, a line under it that says what it is about,
+  // A dialog over the dimmed app (under glass the light frost with its rim over a light scrim, theme.css
+  // `frost`, `scrim-glass`): a card with its title, a line under it that says what it is about,
   // and a close mark in the corner; the content, labels over their fields; at the foot Cancel, then
   // the action. The parent decides when it closes: Esc, a click outside and the close mark ask for it
   // (`onclose`), and none of them does while it is `busy`. The buttons are the caller's; with
@@ -47,14 +48,16 @@
   }: DialogProps = $props();
 
   const t = i18n.t;
-  const RADIUS = 12;
+  /** Its corners, px: a dialog's 14; over the page (Search) the command bar's 16, its rows' 10 6 px in. */
+  const RADIUS = 14;
+  const RADIUS_TOP = 16;
   /** Px a dialog keeps from the window's edges (the scrim's padding). */
   const MARGIN = 24;
   setModal();
 
   const panel = tv({
     base: [
-      'flex max-w-full flex-col rounded-lg border border-line surface-card text-base wrap-anywhere text-fg shadow-window outline-none',
+      'flex max-w-full flex-col rounded-xl border border-line surface-card text-base wrap-anywhere text-fg shadow-window outline-none frost',
       'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98]',
       'data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98]',
     ],
@@ -76,8 +79,8 @@
       },
       placement: {
         centre: 'relative max-h-[calc(100vh-48px)] gap-[18px] px-5 pt-[18px] pb-5',
-        /** A list over the page (Search): round as a popover, its rows 7 px in keep their 6. */
-        top: 'max-h-[min(560px,calc(100vh-160px))] overflow-hidden rounded-pop',
+        /** A list over the page (Search, the command bar): its rows 6 px in keep their 10. */
+        top: 'max-h-[min(560px,calc(100vh-160px))] overflow-hidden rounded-float',
         /** One row: the sign, the words, the buttons. */
         band: 'w-[576px] flex-row items-center gap-3.5 py-3.5 pr-3.5 pl-4',
       },
@@ -195,12 +198,13 @@
     <Dialog.Overlay
       class={[
         'fixed inset-0 z-dialog grid justify-items-center bg-scrim p-6 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0',
-        placement === 'top' ? 'items-start pt-24' : top !== null ? 'items-start' : 'items-center',
+        placement === 'top' ? 'items-start pt-24 scrim-quick' : top !== null ? 'items-start' : 'items-center',
+        placement !== 'top' && 'scrim-glass',
       ]}
       style={top === null ? undefined : `padding-top: ${top}px`}
       data-overlay="dialog"
       data-own-esc
-      {@attach overlay('dialog', RADIUS)}
+      {@attach overlay('dialog', placement === 'top' ? RADIUS_TOP : RADIUS)}
     >
       <Dialog.Content
         bind:ref={content}

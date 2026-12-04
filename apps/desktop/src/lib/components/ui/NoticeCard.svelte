@@ -23,8 +23,8 @@
   }: NoticeCardProps = $props();
 
   const t = i18n.t;
-  // Over the page, as a menu: its cross stands 7 px into its 13.
-  const RADIUS = 13;
+  // Over the page, as a menu: its cross stands 4 px into its 10 (under glass, with no border).
+  const RADIUS = 10;
 
   let failed = $derived(tone === 'error');
 </script>
@@ -33,8 +33,8 @@
   role={failed ? 'alert' : 'status'}
   data-overlay="notice"
   class={cn(
-    'flex min-w-0 items-center gap-2.5 rounded-pop border py-[9px] pr-1.5 pl-3 text-row',
-    ground ? 'surface-ground' : 'surface-card',
+    'flex min-w-0 items-center gap-2.5 rounded-pop border py-[9px] pr-1.5 pl-3 text-row shadow-float frost glass:pr-1',
+    ground ? 'surface-ground glass:[--frost:var(--frost-ground)]' : 'surface-card',
     failed ? 'border-line-strong' : 'border-line',
     className,
   )}

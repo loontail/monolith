@@ -6,10 +6,11 @@ import { tv } from '../tv';
 
 /**
  * A panel over the page. Its place, motion and scrolling come from what opens it. `data-quiet`: opened
- * by the pointer, the focused pick is not lit yet.
+ * by the pointer, the focused pick is not lit yet. Under glass the light frost with its rim inside its
+ * own box (theme.css `frost`): no border, its rows 4 px in, 6 round in its 10.
  */
 export const menuPanel =
-  'z-pop min-w-[200px] overflow-x-hidden overflow-y-auto rounded-pop border border-line-strong surface-card p-1.5 text-base text-fg shadow-pop outline-hidden select-none [--field:var(--ground)] [&[data-quiet]_[data-highlighted]]:bg-transparent data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98]';
+  'z-pop min-w-[200px] overflow-x-hidden overflow-y-auto rounded-pop border border-line-strong surface-card p-1.5 text-base text-fg shadow-pop outline-hidden select-none [--field:var(--ground)] [&[data-quiet]_[data-highlighted]]:bg-transparent data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] frost glass:p-1';
 
 /**
  * 2 px between a row and the row before it: a lit row and the one beside it never touch. Every kind
@@ -73,11 +74,12 @@ export const menuLabel = 'px-2 pt-1.5 pb-1 text-caption leading-[18px] wrap-anyw
 
 /**
  * The line between groups, and over the row that adds: through the panel's padding, from its one edge
- * to the other, so it ends on the panel's border and not short of it. It stands in that padding: in
- * the panel, or in a scroller of the panel that takes the padding into its box (`-mx-1.5 px-1.5`,
+ * to the other, so it ends on the panel's border and not short of it (under glass on the inner side of
+ * its rim, in the rim's tone: drawn over the rim its ends would double it). It stands in that padding:
+ * in the panel, or in a scroller of the panel that takes the padding into its box (`-mx-1.5 px-1.5`,
  * `data-menu-scroll`); in a box that scrolls without it, the line would widen what scrolls.
  */
-export const menuLine = '-mx-1.5 my-[5px] h-px bg-line';
+export const menuLine = '-mx-1.5 my-[5px] h-px bg-line glass:-mx-[3px] glass:bg-rim';
 
 /** The two lines of a row: the name, and under it what it says more. */
 export const menuLines = 'grid min-w-0 flex-1 gap-px';
