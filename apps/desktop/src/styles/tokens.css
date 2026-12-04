@@ -238,6 +238,9 @@
      it, the chosen segment's plate on its well; a row lit on frost. */
   --well: rgb(0 0 0 / 22%);
   --well-shade: rgb(0 0 0 / 45%);
+  /* What lies over the well of what is pressed or latched in: nothing here, where the light veil of
+     what is pressed would lift it above the ground it sinks into. */
+  --sunk-veil: transparent;
   --plate: rgb(231 226 218 / 5%);
   --plate-chosen: rgb(231 226 218 / 10%);
   --hover-glass: rgb(231 226 218 / 8%);
@@ -422,6 +425,8 @@
   /* A plate in Fog is barely lighter than the paper: it stands by its ring, light and shadow. */
   --well: rgb(34 27 22 / 5%);
   --well-shade: rgb(60 40 20 / 12%);
+  /* Here the veil of what is pressed deepens the well. */
+  --sunk-veil: var(--pressed);
   --plate: rgb(255 255 255 / 72%);
   --plate-chosen: #ffffff;
   --hover-glass: rgb(34 27 22 / 8%);
