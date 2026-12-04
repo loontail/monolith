@@ -23,7 +23,9 @@
   const HOW = { image: 'attachDoc.image', pdf: 'attachDoc.pdf', text: 'attachDoc.text' } as const;
 </script>
 
-<ul class="flex flex-wrap gap-2" aria-label={t('composer.files')} data-draft-files={files.length}>
+<!-- 12 px apart: a file's ×, 8 px out of its corner, stands clear of the next one and of the row
+     above, and is pressed within 24 px. -->
+<ul class="flex flex-wrap gap-3" aria-label={t('composer.files')} data-draft-files={files.length}>
   {#each files as file (file.id)}
     {@const kind = kindOf(file)}
     <li class="relative" data-draft-kind={kind}>
