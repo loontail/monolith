@@ -1314,16 +1314,77 @@
   }
 }
 /* Under a dialog and the Settings window: the app dimmed a little and softened; under the command
-   bar, dimmer still not, and sharp (it is on screen for seconds, the window stays in sight). */
+   bar (`scrim-quick`), dimmed less and sharp (it is on screen for seconds, the window stays in
+   sight). The layer is the panel's parent, and what a frost sees ends at the nearest parent with a
+   backdrop filter or an opacity under 1: there the panel would show the page as the scrim has it,
+   not blurred by its own frost. So under glass the layer itself paints nothing; its `::before`
+   paints the scrim under the panel, and a fade (`scrim-fade`) fades that, never the layer. */
 @utility scrim-glass {
   :root[data-glass] & {
-    background-color: var(--scrim-glass);
-    backdrop-filter: var(--scrim-blur);
+    background-color: transparent;
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background-color: var(--scrim-tone, var(--scrim-glass));
+      backdrop-filter: var(--scrim-filter, var(--scrim-blur));
+      pointer-events: none;
+    }
   }
 }
 @utility scrim-quick {
   :root[data-glass] & {
-    background-color: var(--scrim-light);
+    --scrim-tone: var(--scrim-light);
+    --scrim-filter: none;
+  }
+}
+/* A scrim that comes and goes with its panel, as fast (`--animate-in`, `--animate-out`). Under
+   glass its `::before` fades, and the layer only holds as long (an animation of nothing it draws):
+   what removes it waits for the layer's own animations, and the panel in it fades on its own. */
+@utility scrim-fade {
+  &[data-state='open'] {
+    animation: scrim-in 120ms var(--ease);
+  }
+  &[data-state='closed'] {
+    animation: scrim-out 80ms var(--ease) forwards;
+  }
+  :root[data-glass] &[data-state='open'] {
+    animation-name: scrim-hold-in;
+    &::before {
+      animation: scrim-in 120ms var(--ease);
+    }
+  }
+  :root[data-glass] &[data-state='closed'] {
+    animation-name: scrim-hold-out;
+    &::before {
+      animation: scrim-out 80ms var(--ease) forwards;
+    }
+  }
+}
+@property --scrim-hold {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+@keyframes scrim-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes scrim-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes scrim-hold-in {
+  to {
+    --scrim-hold: 1;
+  }
+}
+@keyframes scrim-hold-out {
+  to {
+    --scrim-hold: 1;
   }
 }
 

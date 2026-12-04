@@ -1,6 +1,7 @@
 <script lang="ts">
   // A dialog over the dimmed app (under glass the light frost with its rim over a light scrim, theme.css
-  // `frost`, `scrim-glass`): a card with its title, a line under it that says what it is about,
+  // `frost`, `scrim-glass`; the scrim and the card each fade on their own, so the frost sees the page
+  // the whole time, `scrim-fade`): a card with its title, a line under it that says what it is about,
   // and a close mark in the corner; the content, labels over their fields; at the foot Cancel, then
   // the action. The parent decides when it closes: Esc, a click outside and the close mark ask for it
   // (`onclose`), and none of them does while it is `busy`. The buttons are the caller's; with
@@ -197,9 +198,8 @@
   <Dialog.Portal>
     <Dialog.Overlay
       class={[
-        'fixed inset-0 z-dialog grid justify-items-center bg-scrim p-6 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0',
+        'fixed inset-0 z-dialog grid justify-items-center bg-scrim p-6 scrim-glass scrim-fade',
         placement === 'top' ? 'items-start pt-24 scrim-quick' : top !== null ? 'items-start' : 'items-center',
-        placement !== 'top' && 'scrim-glass',
       ]}
       style={top === null ? undefined : `padding-top: ${top}px`}
       data-overlay="dialog"
