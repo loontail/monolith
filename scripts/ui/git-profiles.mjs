@@ -16,7 +16,7 @@ const PAGE = {
   },
   "a card of the profile": {
     at: "[data-settings-page] [data-card]",
-    w: 514,
+    w: 516,
     radius: 8,
   },
   "the ring of the head": {
@@ -31,7 +31,7 @@ const PAGE = {
   },
   "a host row": {
     at: '[data-card] > [data-measure="host-row"]:first-child',
-    w: 512,
+    w: 516,
     h: 59,
   },
   "a host's logo": {
@@ -48,8 +48,8 @@ const DIALOG = {
   "the dialog": {
     at: '[role="dialog"][data-connect-host]',
     w: 480,
-    h: 319.5,
-    radius: 12,
+    h: 317.5,
+    radius: 14,
   },
   "a tile": {
     at: '[data-measure="host-tiles"] [role="radio"]',
@@ -64,7 +64,7 @@ const PICKER = {
     w: 20,
     h: 20,
   },
-  "the menu": { at: '[data-overlay="menu"]', w: 322, radius: 13 },
+  "the menu": { at: '[data-overlay="menu"]', w: 322, radius: 10 },
   "a profile of the menu": {
     at: '[data-overlay="menu"] [role="menuitemradio"]',
     h: 50.1,

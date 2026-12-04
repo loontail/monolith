@@ -120,9 +120,9 @@ describe('the opt-in question', () => {
 
   it('is a panel at the plate that settles and starts on Cancel', () => {
     const src = confirmSource;
-    // At the plate where Bypass was picked, not a dialog over the page.
+    // At the plate where Bypass was picked, over the composer, not a dialog over the page.
     expect(src).toContain('<Popover.Content');
-    expect(src).toContain('{anchor}');
+    expect(src).toContain('over={() => pickerBox(anchor)}');
     expect(src).not.toMatch(/<Dialog|<ConfirmDialog/u);
     expect(src).toContain('<ShieldOff');
     expect(src).not.toMatch(/<ul|<li/u);

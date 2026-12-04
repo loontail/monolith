@@ -119,10 +119,11 @@ afterEach(async () => {
 });
 
 describe('with nothing typed', () => {
-  it('lists the recent chats and the places every window has', async () => {
+  it('lists the recent chats and the places every window has, as what to do next', async () => {
     await open();
     expect(document.activeElement).toBe(field());
-    expect(groups()).toEqual(['Chats', 'Commands']);
+    // The first commands, with their keys, are Suggested while nothing is typed.
+    expect(groups()).toEqual(['Chats', 'Suggested']);
     expect(rows()).toEqual([
       'chat:c1',
       'chat:c2',

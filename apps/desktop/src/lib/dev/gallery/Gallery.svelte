@@ -10,6 +10,7 @@
   // scripts/ui/design.mjs forces on an element (hover, active, focus-visible), or on what
   // `data-force-on` finds in it.
   import { Tooltip } from '$lib/components/ui';
+  import { followGlass } from '$lib/glass';
   import { KEYS_ATTRIBUTE } from '$lib/keys/modality';
   import { readSetting } from '$lib/stores/settings.svelte';
   import { applyLook, DEFAULT_CODE_FONT, DEFAULT_TEXT_SIZE, DEFAULT_THEME } from '$lib/theme.svelte';
@@ -30,6 +31,12 @@
       },
       true,
     );
+  });
+
+  // The glass as the window draws it (lib/glass.ts): always, but under forced colours.
+  $effect(() => {
+    const glass = followGlass(document.documentElement);
+    return () => glass.stop();
   });
 
   // The states it shows are the keys': a forced focus shows the ring the keys would, until a press.

@@ -12,6 +12,10 @@
   import Spinner from './Spinner.svelte';
   import StateMark from './StateMark.svelte';
   import type { MasterRowProps } from './types';
+  import { setFlat } from './around';
+
+  // An icon button in it is flat: a plate with a rim in a row would be an object on an object.
+  setFlat();
 
   let {
     icon: Icon,

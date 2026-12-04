@@ -119,13 +119,13 @@
   {#snippet actions()}
     {#if picture && src}
       {@const shown = picture}
-      <CopyButton size="sm" label={t('attachment.copy')} copy={() => copyPicture(shown)} data-media-copy />
+      <CopyButton size="md" label={t('attachment.copy')} copy={() => copyPicture(shown)} data-media-copy />
     {/if}
     {#if file}
       {@const found = file}
       <span class="contents @max-[480px]/media:hidden">
         <IconButton
-          size="sm"
+          size="md"
           label={t('work.openFile')}
           icon={FileIcon}
           onclick={() => away(() => openResolved(found, null))}
@@ -133,7 +133,7 @@
         />
         {#if inTree}
           <IconButton
-            size="sm"
+            size="md"
             label={t('attachment.showInFiles')}
             icon={Locate}
             onclick={() => away(() => filesPanel.reveal(found.target))}
@@ -141,7 +141,7 @@
           />
         {/if}
         <IconButton
-          size="sm"
+          size="md"
           label={t('paths.menu.explorer')}
           icon={FolderOpen}
           onclick={() => void reveal(found.root, found.target.path)}
@@ -154,7 +154,7 @@
             {#snippet child({ props })}
               <IconButton
                 {...props}
-                size="sm"
+                size="md"
                 label={t('ui.more')}
                 icon={Ellipsis}
                 active={more}
@@ -181,14 +181,14 @@
     {:else if kept}
       {@const original = kept}
       <IconButton
-        size="sm"
+        size="md"
         label={t('attachment.saveAs')}
         icon={Download}
         onclick={() => void savePicture(original)}
         data-media-save
       />
       <IconButton
-        size="sm"
+        size="md"
         label={t('paths.menu.explorer')}
         icon={FolderOpen}
         onclick={() => void reveal(original.root, original.path)}

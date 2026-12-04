@@ -226,7 +226,7 @@ describe('a question of a page', () => {
 describe('a notice of an outcome', () => {
   it('is in the registry while it is shown, and closes by its button', async () => {
     show(Parts, { part: 'notice', log });
-    expect(overlays.list.map((o) => [o.kind, o.radius])).toEqual([['notice', 13]]);
+    expect(overlays.list.map((o) => [o.kind, o.radius])).toEqual([['notice', 10]]);
     // Nothing that closes menus closes it.
     overlays.closeFloating();
     expect(seen).toEqual([]);

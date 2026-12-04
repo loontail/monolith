@@ -2,6 +2,7 @@
   // DEV ONLY: fields in every state.
   import {
     Button,
+    CardList,
     Field,
     FieldToggle,
     FilePick,
@@ -85,7 +86,7 @@
   <SearchField class="w-[160px]" placeholder="Off" value="resize" disabled />
   <SearchField class="w-[160px]" placeholder="Read" value="resize" readonly />
   <span
-    class="grid w-[300px] rounded-pop border border-line-strong p-1.5 surface-card [--field:var(--ground)]"
+    class="grid w-[300px] rounded-pop border border-line-strong p-1.5 surface-card shadow-pop frost glass:p-1 [--field:var(--ground)]"
   >
     <SearchField size="pop" placeholder="Find a file" value="" data-measure="search-pop" />
   </span>
@@ -127,11 +128,13 @@
       data-walk="textarea"
     />
   </span>
-  <!-- A bare field's edge and focus are its card's. -->
-  <span
-    class="grid w-[300px] rounded-md border border-edge px-3.5 py-[11px] surface-card transition-colors focus-within:border-edge-focus keys:focus-within:border-focus"
-  >
-    <Textarea bare bind:value={message} minHeight={70} maxHeight={120} aria-label="Message" />
+  <!-- A bare field's edge and focus are its card's, as a commit message's are. -->
+  <span class="grid w-[300px]">
+    <CardList>
+      <span class="block px-3.5 py-[11px]">
+        <Textarea bare bind:value={message} minHeight={70} maxHeight={120} aria-label="Message" />
+      </span>
+    </CardList>
   </span>
   <span class="grid w-[300px]">
     <Textarea rows={2} value="Wrong" invalid aria-label="Two rows" data-measure="textarea-rows" />

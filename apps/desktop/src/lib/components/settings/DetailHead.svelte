@@ -136,11 +136,19 @@
           onblur={leave}
         />
       </div>
-      <!-- The line under the name keeps its height; what is wrong takes its place. -->
+      <!-- The line under the name keeps its height; what is wrong takes its place. Under glass the
+           field's plate reaches 2 px into that line, its ring red as the words: they are drawn 3 px
+           lower there, clear of it, and nothing round them moves. -->
       {#if problem !== null || sub !== undefined}
         <div class={['grid min-h-[1lh] min-w-0 items-center', problem === null && 'h-[1lh]']}>
           {#if problem !== null}
-            <span id="{id}-problem" class="text-label wrap-anywhere text-error" role="alert">{problem}</span>
+            <span
+              id="{id}-problem"
+              class="text-label wrap-anywhere text-error glass:relative glass:top-[3px]"
+              role="alert"
+            >
+              {problem}
+            </span>
           {:else}
             <CutText
               text={sub ?? ''}

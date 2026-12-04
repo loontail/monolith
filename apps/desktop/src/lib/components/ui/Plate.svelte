@@ -1,6 +1,6 @@
 <script lang="ts">
-  // A soft plate of the row under the composer's field, on a control's ground: a setting that
-  // opens its menu ("Opus 5.5 · Extra high · Ultracode", "Ask first"). Words only: no icon, but for
+  // A soft plate of the row under the composer's field, on a control's ground (under glass a plate
+  // raised out of the composer's frost, theme.css `glass-plate`): a setting that opens its menu ("Opus 5.5 · Extra high · Ultracode", "Ask first"). Words only: no icon, but for
   // one. A setting that never asks (`attention`, Bypass) starts with the shield-off sign in amber,
   // its ground and words as calm as the others': the sign says it, and coloured words would fringe
   // where Windows draws text, a line does not. A running one has its spinner in the chevron's place.
@@ -54,7 +54,7 @@
   {busy}
   {...rest}
   class={cn(
-    'group/plate relative inline-flex h-7 min-w-0 shrink-0 items-center gap-1.5 rounded-md bg-control pr-[9px] pl-2.5 text-label leading-none whitespace-nowrap text-nav transition-colors select-none over:veil-hover over:text-fg down:veil-pressed aria-expanded:bg-selected aria-expanded:text-fg',
+    'group/plate relative inline-flex h-7 min-w-0 shrink-0 items-center gap-1.5 rounded-md bg-control pr-[9px] pl-2.5 text-label leading-none whitespace-nowrap text-nav transition-colors select-none over:veil-hover over:text-fg down:veil-pressed aria-expanded:bg-selected aria-expanded:text-fg forced-colors:outline-1 forced-colors:-outline-offset-1 forced-colors:outline-[ButtonBorder] forced-colors:outline-solid glass-plate',
     tone === 'attention' && 'pl-2',
     className,
   )}

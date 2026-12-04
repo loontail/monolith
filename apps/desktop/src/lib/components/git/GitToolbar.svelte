@@ -6,7 +6,10 @@
   // while the graph is read again. The sync tools are the commit pane's (`SyncTools`). Where both the
   // repository and the branch stand there, the branch keeps the words (five letters at least): the
   // repository is a folder's icon alone, its name in its tooltip, and the branch's counts are Push's
-  // and Pull's, over the commit pane.
+  // and Pull's, over the commit pane. Over the graph it is a plate at the graph's top right, and Find
+  // opens in it: the plate widens to the left and its strip stands under the tools, which keep their
+  // place, Find's button at the plate's end; its height is what the graph keeps free over its rows.
+  import type { Attachment } from 'svelte/attachments';
   import { Bar, CutText, Pressable, Spinner, Tip } from '$lib/components/ui';
   import { Branch, ChevronDown, Folder, FolderGit2, Git, Search } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
@@ -14,6 +17,7 @@
   import type { RepoState } from '$lib/git/repo.svelte';
   import { toolsOf, type Tool } from '$lib/git/tools';
   import { kindsOf } from '$lib/git/find';
+  import FindStrip from './find/FindStrip.svelte';
   import { summaryOf } from './find/words';
   import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -23,7 +27,19 @@
   import { cancelOf, HOLDS, ICONS, KEYS, LABELS, pressTool, roving, runningOf } from './toolbar';
 
   /** Without `repo` (the repository cannot be read) another one can be chosen. */
-  let { projectId, repo }: { projectId: string; repo: RepoState | null } = $props();
+  let {
+    projectId,
+    repo,
+    float = false,
+    height = $bindable(0),
+  }: {
+    projectId: string;
+    repo: RepoState | null;
+    /** A plate over the graph, at its top right, Find in it; in the pane's flow over a file. */
+    float?: boolean;
+    /** Px, the plate's height as drawn, Find's strip in it or not. */
+    height?: number;
+  } = $props();
   const t = i18n.t;
 
   /** The checkout on screen, as it is listed: while another is read, the one that still shows. */
@@ -58,9 +74,26 @@
     if (repo) gitUi.branches = gitUi.branches === repo.id ? null : repo.id;
   }
   let brief = $derived(repo?.detail?.brief ?? null);
+
+  /** Find's strip in the plate. */
+  let finding = $derived(float && repo !== null && repo.find.shown);
+
+  const measure: Attachment<HTMLElement> = (el) => {
+    const sizes = new ResizeObserver(() => (height = el.offsetHeight));
+    sizes.observe(el);
+    return () => sizes.disconnect();
+  };
 </script>
 
-<Bar inset="browser" gap={12} data-measure="git-toolbar" data-git-toolbar>
+<Bar
+  inset="browser"
+  gap={12}
+  {float}
+  class={finding ? 'h-auto w-[min(640px,calc(100%-16px))] flex-wrap justify-end' : undefined}
+  data-measure="git-toolbar"
+  data-git-toolbar
+  {@attach measure}
+>
   <!-- Where the head stands: the repository and, narrow, the branch, side by side as one group (wide,
        the repository alone, straight in the head's row). -->
   <span
@@ -164,9 +197,14 @@
       </span>
     </div>
     {#if repo.graph.busy && repo.graph.state === 'ready'}
-      <span class="ml-auto grid size-[30px] shrink-0 place-items-center" data-git-graph-busy>
+      <!-- In the head at its end; in the plate at its start, where it grows, so no tool moves. -->
+      <span
+        class={['grid size-[30px] shrink-0 place-items-center', float ? 'order-first' : 'ml-auto']}
+        data-git-graph-busy
+      >
         <Spinner />
       </span>
     {/if}
+    {#if finding}<FindStrip {projectId} {repo} />{/if}
   {/if}
 </Bar>

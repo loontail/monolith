@@ -39,15 +39,17 @@
   role="searchbox"
   {...rest}
   size="sm"
+  bare={bar}
   {invalid}
   {placeholder}
   aria-label={rest['aria-label'] ?? placeholder}
   class={cn(
     'pr-1',
-    // In a panel, 7 px into its 13: 6 round. As a bar its words start where the rows' under it do.
+    // In a panel, 4 px into its 10: 6 round. As a bar its words start where the rows' under it do,
+    // and a line from edge to edge closes it (under glass the rim's, from ring to ring).
     size === 'pop' && 'h-[34px] rounded-sm',
     bar &&
-      'h-12 gap-1.5 rounded-none border-x-0 border-t-0 border-line bg-transparent pr-3 pl-4 has-[input:focus]:border-line keys:has-[input:focus]:border-line',
+      'h-12 gap-1.5 rounded-none border-x-0 border-t-0 border-line pr-3 pl-4 has-[input:focus]:border-line keys:has-[input:focus]:border-line glass:mx-px glass:w-auto glass:border-b-rim glass:pr-3 glass:pl-[15px]',
     className,
   )}
 >

@@ -1,3 +1,8 @@
+<script lang="ts" module>
+  /** A row's height, px: the room of one that scrolls on its own is counted in them. */
+  export const FILE_ROW = 38;
+</script>
+
 <script lang="ts">
   // A card of changed files: the groups of a pane, the files of a
   // commit or a stash. A long one draws the rows that are seen; one that fills is as high as the panel
@@ -63,7 +68,6 @@
     fill,
   }: Props = $props();
 
-  const HEIGHT = 38;
   /** More rows than these are drawn as they are seen. */
   const WHOLE = 200;
   const OVER = 8;
@@ -81,8 +85,8 @@
     if (!scroller) return;
     const look = () => {
       const top = scroller.getBoundingClientRect().top - rows.getBoundingClientRect().top;
-      const seen = Math.ceil(scroller.clientHeight / HEIGHT);
-      const at = Math.max(0, Math.min(entries.length - seen, Math.floor(top / HEIGHT)));
+      const seen = Math.ceil(scroller.clientHeight / FILE_ROW);
+      const at = Math.max(0, Math.min(entries.length - seen, Math.floor(top / FILE_ROW)));
       from = Math.max(0, at - OVER);
       to = Math.min(entries.length, at + seen + OVER);
     };
@@ -115,7 +119,7 @@
   {beside}
   {note}
   action={head}
-  fill={fill === undefined ? undefined : fill * HEIGHT}
+  fill={fill === undefined ? undefined : fill * FILE_ROW}
   data-git-files={group}
 >
   {#if fill !== undefined}
@@ -133,9 +137,9 @@
     role="grid"
     aria-label={label}
     aria-multiselectable={multiple}
-    style:padding-top={windowed ? `${from * HEIGHT}px` : undefined}
+    style:padding-top={windowed ? `${from * FILE_ROW}px` : undefined}
     style:padding-bottom={windowed
-      ? `${(entries.length - Math.min(to, entries.length)) * HEIGHT}px`
+      ? `${(entries.length - Math.min(to, entries.length)) * FILE_ROW}px`
       : undefined}
   >
     {#each shown as entry, i (entryKey(entry))}

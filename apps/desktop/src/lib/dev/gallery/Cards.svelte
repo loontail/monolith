@@ -353,7 +353,7 @@
 </div>
 
 <!-- The same list where the page is too narrow for it beside: a menu of its rows. -->
-<div class="w-[260px] rounded-pop border border-line-strong surface-card p-1.5">
+<div class="w-[260px] rounded-pop border border-line-strong surface-card p-1.5 shadow-pop frost glass:p-1">
   <div class="grid gap-0.5">
     <MasterRow menu icon={Folder} label="atlas" selected data-measure="master-menu" onclick={nothing} />
     <MasterRow menu icon={Folder} label="billing-api" onclick={nothing} />

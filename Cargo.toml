@@ -42,11 +42,6 @@ specta-typescript = "=0.0.15"
 # installer or the app bundle swapped in place. Exact pin on the line that wants tauri 2.12; TLS
 # over the OS stack (SChannel, Security.framework) as the other clients; no Tauri v1 zip packages.
 tauri-plugin-updater = { version = "=2.14.1", default-features = false, features = ["native-tls", "system-proxy"] }
-# The system's material under the main window (Mica, the side bar's material): the version tauri
-# itself uses for its window effects, called directly for the answer tauri drops.
-window-vibrancy = "=0.8.1"
-# Whether Windows has Mica (build 22000 and later), asked before the window is built.
-windows-version = "=0.1.7"
 
 # Core libraries
 serde = { version = "1.0.229", features = ["derive"] }

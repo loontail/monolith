@@ -132,51 +132,53 @@
   let why = $derived(buffer.doc.writable ? undefined : t('file.readOnly'));
 </script>
 
-<!-- Over the text as a popover (13 round): its fields and buttons stand 7 px in and keep their 6. -->
+<!-- Over the text, the floating plate of tools (10 round): its fields and buttons of 30 stand 2 px
+     in and are 8 round. Its rows stand on one grid: the fields in one column, as wide, what acts
+     beside them in the other, so Replace's field and buttons end where Find's field and arrows do. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (its keys are those of what stands in it) -->
 <div
-  class="absolute top-2 right-[18px] z-sticky grid w-[360px] max-w-[calc(100%-36px)] gap-1.5 rounded-pop border border-line-strong surface-card p-1.5"
+  class="absolute top-2 right-[18px] z-sticky grid w-[360px] max-w-[calc(100%-36px)] grid-cols-[minmax(0,1fr)_auto] items-center gap-0.5 rounded-pop border border-line-strong surface-card p-px shadow-float frost-plate glass:p-0.5"
   role="search"
   aria-label={t('file.find.label')}
   {onkeydown}
   data-measure="find-bar"
   data-find-bar
 >
-  <div class="flex min-w-0 items-center gap-1">
-    <Input
-      bind:ref={text}
-      bind:value={findWords.text}
-      size="xs"
-      {invalid}
-      placeholder={t('file.find.text')}
-      aria-label={t('file.find.text')}
-      class="min-w-0 flex-1"
-      onkeydown={onfind}
-    >
-      {#snippet trailing()}
-        <FieldToggle
-          bind:pressed={findWords.caseSensitive}
-          text="Aa"
-          label={t('file.find.case')}
-          keys={['Alt', 'C']}
-        />
-        <FieldToggle
-          bind:pressed={findWords.wholeWord}
-          text="ab"
-          label={t('file.find.word')}
-          keys={['Alt', 'W']}
-          class="underline underline-offset-2"
-        />
-        <FieldToggle
-          bind:pressed={findWords.regexp}
-          text=".*"
-          label={t('file.find.regex')}
-          keys={['Alt', 'R']}
-        />
-      {/snippet}
-    </Input>
+  <Input
+    bind:ref={text}
+    bind:value={findWords.text}
+    size="sm"
+    {invalid}
+    placeholder={t('file.find.text')}
+    aria-label={t('file.find.text')}
+    class="min-w-0"
+    onkeydown={onfind}
+  >
+    {#snippet trailing()}
+      <FieldToggle
+        bind:pressed={findWords.caseSensitive}
+        text="Aa"
+        label={t('file.find.case')}
+        keys={['Alt', 'C']}
+      />
+      <FieldToggle
+        bind:pressed={findWords.wholeWord}
+        text="ab"
+        label={t('file.find.word')}
+        keys={['Alt', 'W']}
+        class="underline underline-offset-2"
+      />
+      <FieldToggle
+        bind:pressed={findWords.regexp}
+        text=".*"
+        label={t('file.find.regex')}
+        keys={['Alt', 'R']}
+      />
+    {/snippet}
+  </Input>
+  <div class="flex min-w-0 items-center gap-0.5">
     <span
-      class="min-w-[44px] shrink-0 text-center text-label whitespace-nowrap text-muted tabular-nums"
+      class="min-w-[44px] grow text-center text-label whitespace-nowrap text-muted tabular-nums"
       role="status"
       data-find-count
     >
@@ -186,42 +188,42 @@
       label={t('file.find.previous')}
       keys={['Shift', 'Enter']}
       icon={ChevronUp}
-      size="xs"
+      size="md"
       onclick={() => go(-1)}
     />
     <IconButton
       label={t('file.find.next')}
       keys={['Enter']}
       icon={ChevronDown}
-      size="xs"
+      size="md"
       onclick={() => go(1)}
     />
-    <IconButton label={t('file.find.close')} keys={['Esc']} icon={X} size="xs" onclick={close} />
+    <IconButton label={t('file.find.close')} keys={['Esc']} icon={X} size="md" onclick={close} />
   </div>
   {#if find.replace}
-    <div class="flex min-w-0 items-center gap-1">
-      <Input
-        bind:value={findWords.replace}
-        size="xs"
-        placeholder={t('file.find.replace')}
-        aria-label={t('file.find.replace')}
-        class="min-w-0 flex-1"
-        onkeydown={onreplace}
-      >
-        {#snippet trailing()}
-          <FieldToggle
-            bind:pressed={findWords.preserveCase}
-            text="AB"
-            label={t('file.find.preserve')}
-            keys={['Alt', 'P']}
-          />
-        {/snippet}
-      </Input>
+    <Input
+      bind:value={findWords.replace}
+      size="sm"
+      placeholder={t('file.find.replace')}
+      aria-label={t('file.find.replace')}
+      class="min-w-0"
+      onkeydown={onreplace}
+    >
+      {#snippet trailing()}
+        <FieldToggle
+          bind:pressed={findWords.preserveCase}
+          text="AB"
+          label={t('file.find.preserve')}
+          keys={['Alt', 'P']}
+        />
+      {/snippet}
+    </Input>
+    <div class="flex min-w-0 items-center gap-0.5">
       <Button
-        size="sm"
+        size="strip"
         variant="quiet"
-        corner="sm"
         {why}
+        class="grow"
         onclick={() => {
           if (buffer.view) replaceOne(buffer.view, findWords);
         }}
@@ -229,10 +231,10 @@
         {t('file.find.replace')}
       </Button>
       <Button
-        size="sm"
+        size="strip"
         variant="quiet"
-        corner="sm"
         {why}
+        class="grow"
         onclick={() => {
           if (buffer.view) replaceAll(buffer.view, findWords);
         }}

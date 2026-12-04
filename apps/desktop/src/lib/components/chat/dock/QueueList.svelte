@@ -49,11 +49,21 @@
 </script>
 
 {#if queued.length > 0}
-  <CardList aria-label={t('queue.title')}>
-    <div bind:this={list} class="max-h-[147px] overflow-y-auto [&>*+*]:border-t" data-queue>
+  <CardList aria-label={t('queue.title')} data-dock-plate>
+    <div
+      bind:this={list}
+      class="max-h-[147px] overflow-y-auto [&>*+*]:border-t glass:[&>*+*]:border-rim"
+      data-queue
+    >
       {#each queued as item (item.key)}
         {@const off = !sessions.available || item.withdrawing !== null}
-        <div class="flex h-9 items-center gap-3 pr-1 pl-[13px]" data-queue-row>
+        <!-- Under glass the card's ring is see-through and lies over its rows: a row stands a pixel
+             in from each side, so the line over it ends on the ring, and its padding gives the pixel
+             back, so nothing in it moves. -->
+        <div
+          class="flex h-9 items-center gap-3 pr-1 pl-[13px] glass:mx-px glass:pr-[3px] glass:pl-3"
+          data-queue-row
+        >
           <Clock size={16} class="shrink-0 text-faint" />
           <span class="-ml-0.5 shrink-0 text-caption text-faint">{t('queue.queued')}</span>
           <VisibleCut text={item.text} class="flex-1 select-text" />

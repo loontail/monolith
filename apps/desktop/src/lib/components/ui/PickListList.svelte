@@ -10,6 +10,7 @@
     inset = false,
     class: className,
     children,
+    adds,
     ...rest
   }: PickListBodyProps = $props();
 
@@ -30,25 +31,53 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex (a list box without a field has the keys itself) -->
-<!-- Its rows' places are its own (`relative`): it scrolls to them. With a row that adds, it takes the
-     panel's padding into its box (as a menu's own scroller does, `data-menu-scroll`), so the line over
-     that row meets the panel's edges and does not widen what scrolls. -->
-<div
-  {...rest}
-  id={control.listId}
-  role={control.hasRows ? 'listbox' : undefined}
-  aria-label={pick.label}
-  aria-activedescendant={control.hasField ? undefined : control.activeId}
-  data-row-ring
-  tabindex={control.hasField ? undefined : 0}
-  class={cn(
-    'relative min-h-0 flex-1 overflow-y-auto outline-none has-data-pick-add:scroll-pb-12',
-    inset ? 'px-1.5 pb-1.5' : 'has-data-pick-add:-mx-1.5 has-data-pick-add:px-1.5',
-    className,
-  )}
-  style={max === null ? undefined : `max-height: ${max}px`}
-  {@attach control.mount}
-  {@attach focus}
->
-  {@render children()}
-</div>
+<!-- Its rows' places are its own (`relative`): it scrolls to them. The rows that add stand under
+     what scrolls (`adds`), not in it: nothing passes under them, and they need no ground of their own
+     to hide it, so on frost they stand on the frost. -->
+{#if adds}
+  <div
+    {...rest}
+    id={control.listId}
+    role={control.hasRows ? 'listbox' : undefined}
+    aria-label={pick.label}
+    aria-activedescendant={control.hasField ? undefined : control.activeId}
+    data-row-ring
+    tabindex={control.hasField ? undefined : 0}
+    class={cn('flex min-h-0 flex-1 flex-col outline-none', inset && 'px-1.5 pb-1.5', className)}
+    style={max === null ? undefined : `max-height: ${max}px`}
+    {@attach control.mount}
+    {@attach focus}
+  >
+    <!-- Not a stop of the Tab key: the field or the list itself has the keys. -->
+    <div class="relative min-h-0 flex-1 overflow-y-auto" role="none" tabindex="-1" data-pick-scroll>
+      {@render children()}
+    </div>
+    {@render adds()}
+  </div>
+{:else}
+  <!-- A row that adds among the rows stays in view as they scroll (sticky, on the card's ground; under
+       glass it scrolls with them); the list takes the panel's padding into its box then, so the line
+       over that row meets the panel's edges and does not widen what scrolls. -->
+  <div
+    {...rest}
+    id={control.listId}
+    role={control.hasRows ? 'listbox' : undefined}
+    aria-label={pick.label}
+    aria-activedescendant={control.hasField ? undefined : control.activeId}
+    data-row-ring
+    data-pick-scroll
+    tabindex={control.hasField ? undefined : 0}
+    class={cn(
+      'relative min-h-0 flex-1 overflow-y-auto outline-none has-data-pick-add:scroll-pb-12',
+      inset
+        ? 'px-1.5 pb-1.5'
+        : 'has-data-pick-add:-mx-1.5 has-data-pick-add:px-1.5 glass:has-data-pick-add:-mx-1 glass:has-data-pick-add:px-1',
+      className,
+    )}
+    style={max === null ? undefined : `max-height: ${max}px`}
+    {@attach control.mount}
+    {@attach focus}
+  >
+    {@render children()}
+  </div>
+{/if}

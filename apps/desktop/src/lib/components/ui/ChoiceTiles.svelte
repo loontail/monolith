@@ -1,6 +1,7 @@
 <script lang="ts" generics="V extends string">
   // One of a few, as tiles side by side: a mark and a name, or a picture
-  // over its name (Settings, Appearance).
+  // over its name (Settings, Appearance). Under glass each is a card, its ring the line's lit along
+  // its top, the chosen one's two pixels of the text's colour (theme.css `glass-tile`).
   import { mergeProps, RadioGroup } from 'bits-ui';
   import { cn } from '$lib/utils';
   import { fromKey, toKey } from './choice';
@@ -43,10 +44,10 @@
           disabled={item.disabled}
           why={item.why}
           class={cn(
-            'min-w-0 rounded-md border border-line text-left transition-colors select-none over:border-line-strong aria-checked:border-fg aria-checked:over:border-fg forced-colors:aria-checked:ring-2 forced-colors:aria-checked:outline forced-colors:aria-checked:outline-[Highlight]',
+            'min-w-0 rounded-md border border-line text-left transition-colors select-none over:border-line-strong aria-checked:border-fg aria-checked:over:border-fg forced-colors:aria-checked:outline forced-colors:aria-checked:outline-2 forced-colors:aria-checked:outline-[Highlight] glass-tile',
             item.preview
-              ? 'grid gap-2 px-2 pt-2 pb-2.5 aria-checked:ring-1 aria-checked:ring-fg'
-              : 'flex items-center gap-3 px-3 py-2.5',
+              ? 'grid gap-2 px-2 pt-2 pb-2.5 glass:px-[9px] glass:pt-[9px] glass:pb-[11px]'
+              : 'flex items-center gap-3 px-3 py-2.5 glass:px-[13px] glass:py-[11px]',
           )}
         >
           {#if item.preview}

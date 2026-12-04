@@ -506,7 +506,14 @@ export function followScrollbars(win: Window & typeof globalThis = window): () =
     // Where the other bar would be, this one ends; and it keeps out of a rounded corner that clips its
     // box.
     const corner = overflows(box, vertical ? 'x' : 'y') ? BAND_PX : 0;
-    const [lead, tail] = roundedEnds(box, strip, vertical);
+    let [lead, tail] = roundedEnds(box, strip, vertical);
+    // What floats over its scroller (a pane's glass head, the chat's dock, Git's tools) keeps the
+    // track out of it: it runs from the scroll padding at its top to the one at its foot.
+    if (vertical) {
+      const style = win.getComputedStyle(box);
+      lead = Math.max(lead, parseFloat(style.scrollPaddingTop) || 0);
+      tail = Math.max(tail, parseFloat(style.scrollPaddingBottom) || 0);
+    }
     const track = (vertical ? strip.h : strip.w) - 2 * INSET_PX - corner - lead - tail;
     if (track < MIN_THUMB_PX) {
       drop(bar);

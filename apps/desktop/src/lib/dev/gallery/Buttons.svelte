@@ -1,15 +1,18 @@
 <script lang="ts">
-  // DEV ONLY: buttons in every look, size and state.
+  // DEV ONLY: buttons in every look, size and state; the split button and Find's chips too.
+  import FindChip from '$lib/components/git/find/FindChip.svelte';
   import {
     AccountAvatar,
     Button,
     CopyButton,
     Divider,
     IconButton,
+    Menu,
     PanelButton,
     Pressable,
     Select,
     Spinner,
+    SplitButton,
     Switch,
     TabClose,
     type ButtonProps,
@@ -20,6 +23,7 @@
     ArrowUp,
     Branch,
     Ellipsis,
+    GitCommitHorizontal,
     Grid3x3,
     PanelAgents,
     PanelChanges,
@@ -42,6 +46,8 @@
     'outline',
     'danger',
     'ghostDanger',
+    'crumb',
+    'words',
     'link',
   ];
   const SIZES: readonly NonNullable<ButtonProps['size']>[] = ['lg', 'md', 'sm', 'strip', 'chip'];
@@ -135,6 +141,33 @@
     <Button {variant} pressed data-force="hover">On, hover</Button>
     <Button {variant} pressed data-force="focus-visible">On, focus</Button>
     <Button {variant} pressed disabled>On, off</Button>
+  {/each}
+</Row>
+
+<Row name="split">
+  {#each [{ label: 'Commit' }, { label: 'Committed', done: true }, { label: 'Commit', off: 'Write a message', marked: true }] as split (split.label + (split.off ?? ''))}
+    <span class="flex w-[220px]">
+      <SplitButton
+        icon={GitCommitHorizontal}
+        label={split.label}
+        done={split.done}
+        off={split.off}
+        marked={split.marked}
+        more="Commit options"
+        menu={commitMenu}
+      />
+    </span>
+  {/each}
+</Row>
+
+<!-- Find's chips: empty, set, and each under the pointer. -->
+<Row name="find chips">
+  {#each [{ value: '' }, { value: 'Kim' }, { value: '', force: 'hover' }, { value: 'Kim', force: 'hover' }] as chip, i (i)}
+    <span class="flex" data-force={chip.force} data-force-on="[data-find-chip]">
+      <FindChip id="author-{i}" label="Author" value={chip.value} onclear={() => undefined}>
+        <span>Authors</span>
+      </FindChip>
+    </span>
   {/each}
 </Row>
 
@@ -316,3 +349,8 @@
 </Row>
 
 {#snippet work()}<AccountAvatar letter="W" color={ACCOUNTS[1]} size={18} />{/snippet}
+{#snippet commitMenu()}
+  <Menu.Content side="top" align="end" width={240} label="Commit options">
+    <Menu.Item onselect={() => undefined}>Amend the last commit</Menu.Item>
+  </Menu.Content>
+{/snippet}

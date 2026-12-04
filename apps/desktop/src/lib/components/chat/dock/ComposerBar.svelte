@@ -60,7 +60,9 @@
 </script>
 
 <div
-  class="flex h-[52px] min-w-0 items-center gap-[11px] rounded-md border border-line-strong surface-card pr-2.5 pl-3.5"
+  class="flex h-[52px] min-w-0 items-center gap-[11px] rounded-md border border-line-strong surface-card pr-2.5 pl-3.5 glass:pr-[11px] glass:pl-[15px]"
+  data-composer-bar
+  data-dock-plate
   role="status"
   data-measure="composer-bar"
   data-bar={kind}

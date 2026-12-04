@@ -5,7 +5,10 @@
   // draws its outline). A list beside a page may stand as an island of its own (IslandSide). The
   // menu's edge may move (`navEdge`, `navWidth`). It appears
   // without motion; the close button, Esc and a click outside close it, and a dialog over it closes
-  // first, alone. Menus and popovers close when it opens.
+  // first, alone. Menus and popovers close when it opens. Under glass it is the light frost with its
+  // rim (theme.css `frost`), 20 round, over a light scrim; its menu's words stand on the frost as the
+  // side bar's on the frame, a step stronger, and its pages on an opaque island 8 px in, 12 round, so
+  // the two corners are one curve apart and the pages keep the sharpest text.
   import { Dialog, mergeProps } from 'bits-ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { overlay, overlays } from '$lib/overlays.svelte';
@@ -32,7 +35,8 @@
   }: WindowProps = $props();
 
   const t = i18n.t;
-  const RADIUS = 14;
+  /** Its corners, px: its page's island's 12 and the 8 px it stands in. */
+  const RADIUS = 20;
   setModal();
 
   let content = $state<HTMLElement | null>(null);
@@ -67,7 +71,7 @@
 <Dialog.Root bind:open={() => open, () => undefined}>
   <Dialog.Portal>
     <Dialog.Overlay
-      class="fixed inset-0 z-window grid place-items-center bg-scrim"
+      class="fixed inset-0 z-window grid place-items-center bg-scrim scrim-glass"
       data-overlay="sheet"
       data-own-esc
       {@attach overlay('sheet', RADIUS)}
@@ -85,14 +89,18 @@
             {...mergeProps(props, rest)}
             aria-label={label}
             class={cn(
-              'flex h-[min(720px,calc(100vh-48px))] w-[min(1040px,calc(100vw-48px))] overflow-hidden rounded-xl border border-line surface-frame text-base text-fg shadow-window outline-none',
+              'flex h-[min(720px,calc(100vh-48px))] w-[min(1040px,calc(100vw-48px))] overflow-hidden rounded-window border border-line surface-frame text-base text-fg shadow-window outline-none frost',
               className,
             )}
           >
+            <!-- Its words a step stronger, as the frame's; under glass its rows are the frost's, lit
+                 by its veil and chosen by a stronger one: a piece of the sheet, as on the frame,
+                 would melt into the frost, which is about the sheet's tone. -->
             <div
               bind:this={menu}
               tabindex="-1"
-              class="flex w-[216px] shrink-0 flex-col gap-px overflow-y-auto px-2.5 py-[18px] outline-none"
+              class="flex w-[216px] shrink-0 flex-col gap-px overflow-y-auto px-2.5 py-[18px] outline-none glass:[--selected:var(--selected-glass)]"
+              data-on-frame
               style:width={navWidth === undefined ? undefined : `${navWidth}px`}
             >
               <div class="shrink-0 px-2.5 pt-0.5 pb-4 text-title leading-normal">{title}</div>

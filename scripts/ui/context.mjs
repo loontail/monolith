@@ -11,7 +11,8 @@ const PANEL_FRAME = {
 };
 /** The page menu's button in the panel's header. */
 const PAGE_MENU = {
-  'the page menu': { at: '[data-panel="context"] [data-context-pages]', h: 26, pad: '0px 6px 0px 8px' },
+  // Under glass the crumb's border is its padding's pixel.
+  'the page menu': { at: '[data-panel="context"] [data-context-pages]', h: 26, pad: '0px 7px 0px 9px' },
 };
 /** What a page of the reference must measure: the frame and the page menu. */
 const FRAME = { ...PANEL_FRAME, ...PAGE_MENU };
@@ -412,7 +413,7 @@ export const scenes = {
         }),
         sizes: {
           ...PAGE_MENU,
-          'the page menu, open': { at: '[data-overlay="menu"]', w: 200, radius: 12, pad: '6px' },
+          'the page menu, open': { at: '[data-overlay="menu"]', w: 200, radius: 10, pad: '4px' },
           'a row of it': { at: '[data-overlay="menu"] [role="menuitemradio"]', h: 32 },
         },
       },

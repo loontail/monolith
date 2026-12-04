@@ -45,8 +45,8 @@ const SIDE_BAR = {
 };
 const TITLE = {
   'title-bar': { w: 1192, h: 44 },
-  'title-toggle': { w: 30, h: 30, radius: 6 },
-  'title-terminal': { w: 30, h: 30, radius: 6 },
+  'title-toggle': { w: 30, h: 30, radius: 8 },
+  'title-terminal': { w: 30, h: 30, radius: 8 },
   'window-control': { w: 46, h: 44 },
   // A tab is a plate of 32 in the middle of the row, its four corners round, the one on screen as
   // the others, joined to no island. The head keeps 120 px on screen (`frame-narrow`).
@@ -63,7 +63,7 @@ const WINDOW = { ...TITLE, ...SIDE_BAR, ...SHEET };
 /** Beside a file or a document: its head; the four buttons stand in the frame row. */
 const HEADER = {
   header: { h: 44 },
-  'panel-button': { w: 30, h: 30, radius: 6 },
+  'panel-button': { w: 30, h: 30, radius: 8 },
 };
 /** A chat's head is its own (ChatHead): of the frame row, the buttons alone. */
 const BUTTONS = { 'panel-button': HEADER['panel-button'] };
@@ -73,19 +73,20 @@ const PLUS_ROW = {
   h: 32,
   radius: 6,
 };
+// Under glass a menu has no border, its rim inside it: 10 round, its rows and field 4 px in.
 const PLUS = {
-  'plus-menu': { w: 200, h: 114, radius: 13 },
-  'a row of the + menu': { ...PLUS_ROW, w: 186 },
+  'plus-menu': { w: 200, h: 108, radius: 10 },
+  'a row of the + menu': { ...PLUS_ROW, w: 192 },
 };
 const PLUS_FILE = {
-  'plus-menu': { w: 330, h: 335, radius: 13 },
-  'plus-field': { w: 312, h: 34, radius: 6 },
-  'a row of the + menu': { ...PLUS_ROW, w: 316 },
+  'plus-menu': { w: 330, h: 329, radius: 10 },
+  'plus-field': { w: 318, h: 34, radius: 6 },
+  'a row of the + menu': { ...PLUS_ROW, w: 322 },
 };
 // A repository's row has a second line where it says what is wrong with it.
 const PLUS_GIT = {
-  'plus-menu': { w: 300, radius: 13 },
-  'a row of the + menu': { at: PLUS_ROW.at, radius: PLUS_ROW.radius, w: 286 },
+  'plus-menu': { w: 300, radius: 10 },
+  'a row of the + menu': { at: PLUS_ROW.at, radius: PLUS_ROW.radius, w: 292 },
 };
 
 // ---- A strip with more tabs than fit ----
@@ -1514,10 +1515,11 @@ export const scenes = {
     same('the island’s corners', await corners('[data-panel]'), ['12px', '12px', '12px', '12px']);
     same('the main island’s right corners', (await corners(MAIN)).slice(1, 3), ['12px', '12px']);
     same('no line of its own', await page.locator('[data-panel]').evaluate((el) => getComputedStyle(el).borderLeftWidth), '0px');
-    // Fog: the island has the sheet's ring.
-    const frame = await pixel(page, island.x - 4, island.y + 300);
-    const edge = await pixel(page, island.x - 1, island.y + 300);
-    if (!edge.every((c, i) => c < frame[i] - 4)) throw new Error(`no ring left of the island: ${edge}, the frame's ${frame}`);
+    // Fog: the island has its ring, under glass its rim inside its own edge, a step darker than its
+    // ground (and lighter than the frame beside it).
+    const ground = await pixel(page, island.x + 6, island.y + 300);
+    const edge = await pixel(page, island.x, island.y + 300);
+    if (!edge.every((c, i) => c < ground[i] - 4)) throw new Error(`no ring at the island's left edge: ${edge}, its ground ${ground}`);
     // The edge: the whole gap is the pointer's, the arrows move it.
     const gap = await box(page, '[data-island-gap] [role="separator"]');
     same('the edge across the gap', [Math.round(gap.x - (sheet.x + sheet.width)), Math.round(gap.width)], [0, 8]);

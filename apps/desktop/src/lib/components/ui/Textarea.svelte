@@ -1,6 +1,7 @@
 <script lang="ts">
-  // Several lines of text to type: in a box on `ground`, or `bare` inside a
-  // card of its own (a commit message, the composer). It grows with what is in it.
+  // Several lines of text to type: in a box on `ground` (under glass a field's plate, theme.css
+  // `glass-field`), or `bare` inside a card of its own that is the field (a commit message, the
+  // composer). It grows with what is in it.
   import { cn } from '$lib/utils';
   import { notInButton } from './around';
   import type { TextareaProps } from './types';
@@ -43,11 +44,13 @@
   class={cn(
     'block w-full min-w-0 resize-none text-fg outline-none placeholder:text-faint disabled:text-disabled',
     mono ? 'font-mono text-code' : 'text-base',
-    bare ? 'bg-transparent' : 'rounded-md border surface-ground px-[13px] py-[11px] transition-colors',
+    bare
+      ? 'bg-transparent'
+      : 'rounded-md border surface-ground px-[13px] py-[11px] transition-colors glass-field glass:px-[14px] glass:py-3',
     // The border says what is wrong; the focus is a ring around it then.
     !bare &&
       (invalid
-        ? 'border-error focus:ring-1 focus:ring-edge-focus keys:focus:ring-focus'
+        ? 'border-error focus:outline focus:outline-offset-1 focus:outline-edge-focus keys:focus:outline-focus'
         : 'border-edge focus:border-edge-focus keys:focus:border-focus'),
     className,
   )}

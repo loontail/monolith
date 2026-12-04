@@ -26,6 +26,10 @@
   import { ChevronDown, ChevronRight, FileTypeIcon } from './icons';
   import Spinner from './Spinner.svelte';
   import StatusLetter from './StatusLetter.svelte';
+  import { setFlat } from './around';
+
+  // An icon button in it is flat: a plate with a rim in a row would be an object on an object.
+  setFlat();
 
   let {
     depth,

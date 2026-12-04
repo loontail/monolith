@@ -10,6 +10,7 @@ export { default as Loading } from './MenuLoading.svelte';
 export { default as Pick } from './MenuPick.svelte';
 export { default as Picks } from './MenuPicks.svelte';
 export { default as Root } from './MenuRoot.svelte';
+export { default as Scroll } from './MenuScroll.svelte';
 export { default as Segments } from './MenuSegments.svelte';
 export { default as Stepper } from './MenuStepper.svelte';
 export { default as Sub } from './MenuSub.svelte';

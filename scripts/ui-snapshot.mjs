@@ -318,8 +318,9 @@ try {
     // The app's own window keeps its size, on a display scaled by --scale.
     else if (displayScale > 0 && !launch)
       await emulateSize(page, ...(await page.evaluate(() => [window.innerWidth, window.innerHeight])));
-    // A scene that emulates media of its own (design:*) sets them again.
-    if (Object.keys(media).length > 0) await page.emulateMedia(media);
+    // Every scene starts under the media of --media alone: what a scene emulated of its own (forced
+    // colours, more contrast in design:*) ends with it. One that wants them sets them again.
+    await page.emulateMedia({ reducedMotion: null, forcedColors: null, contrast: null, colorScheme: null, ...media });
     const target = new URL(home);
     if (flags) target.searchParams.set('devMocks', flags);
     if (page.url() !== target.href)

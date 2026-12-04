@@ -378,11 +378,11 @@
                 onclose={() => sessions.dismissStartError()}
               />
             {:else if notice?.kind === 'dropped'}
-              <Notice icon={Info} onclose={() => (home.modelDropped = null)}>
+              <Notice icon={Info} onclose={() => (home.modelDropped = null)} data-dock-plate>
                 {t('home.modelDropped', { account: notice.account, model: notice.model })}
               </Notice>
             {:else if notice?.kind === 'file'}
-              <Notice icon={CircleAlert} tone="attention" onclose={() => (problem = null)}>
+              <Notice icon={CircleAlert} tone="attention" onclose={() => (problem = null)} data-dock-plate>
                 {notice.text}
               </Notice>
             {:else if notice?.kind === 'missing'}
@@ -391,11 +391,12 @@
                 icon={Folder}
                 tone="attention"
                 action={{ label: t('home.locate'), busy: locating, onclick: () => void locate(id) }}
+                data-dock-plate
               >
                 {t('home.missing', { project: notice.name })}
               </Notice>
             {:else if notice?.kind === 'notLocated'}
-              <Notice icon={CircleAlert} tone="attention" onclose={() => (notLocated = null)}>
+              <Notice icon={CircleAlert} tone="attention" onclose={() => (notLocated = null)} data-dock-plate>
                 {t('home.notLocated', { reason: notice.reason })}
               </Notice>
             {/if}

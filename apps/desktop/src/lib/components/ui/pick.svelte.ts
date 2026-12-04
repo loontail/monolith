@@ -258,7 +258,9 @@ export class PickControl {
    * list's top at the top of one of them, so that the list still ends at a row's foot.
    */
   #reveal(row: HTMLElement, rows: HTMLElement[], amid = false): void {
-    const list = untrack(() => this.#list);
+    // The list, or the part of it that scrolls where its rows that add stand under it.
+    const mounted = untrack(() => this.#list);
+    const list = mounted?.querySelector<HTMLElement>('[data-pick-scroll]') ?? mounted;
     const top = amid ? (rows[Math.max(0, rows.indexOf(row) - AMID)] ?? row) : row;
     // The label over the first row belongs to it.
     if (top === rows[0]) list?.scrollTo?.({ top: 0 });

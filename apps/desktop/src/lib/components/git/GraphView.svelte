@@ -60,7 +60,21 @@
   import TipMenu from './TipMenu.svelte';
   import WorkMenu from './WorkMenu.svelte';
 
-  let { projectId, repo, visible }: { projectId: string; repo: RepoState; visible: boolean } = $props();
+  let {
+    projectId,
+    repo,
+    visible,
+    headroom = 0,
+  }: {
+    projectId: string;
+    repo: RepoState;
+    visible: boolean;
+    /**
+     * Px kept free over the first row for what floats over the list's top (Git's tools): the rows
+     * scroll under it, and the keys never leave the chosen one there.
+     */
+    headroom?: number;
+  } = $props();
   const t = i18n.t;
   const uid = $props.id();
   const OVER = 8;
@@ -260,7 +274,7 @@
   /** The rows wholly in view, above the card. */
   function inView(): { first: number; last: number } {
     const top = box?.scrollTop ?? 0;
-    const room = Math.max(ROW, (box?.clientHeight ?? 0) - under);
+    const room = Math.max(ROW, (box?.clientHeight ?? 0) - under - headroom);
     return { first: Math.ceil(top / ROW), last: Math.floor((top + room) / ROW) - 1 };
   }
   /** The first commit Find keeps that is in view; null: none is. */
@@ -451,8 +465,10 @@
   function see(row: number, middle = false, clear = 0) {
     if (!box) return;
     seeLane(row);
+    // The list's padding is what floats over its top (`headroom`): a row at the scroll's top stands
+    // under it, so the room is what is left between it and the card.
     const top = row * ROW;
-    const room = Math.max(ROW, box.clientHeight - under);
+    const room = Math.max(ROW, box.clientHeight - under - headroom);
     const edge = Math.min(clear, Math.max(0, (room - ROW) / 2));
     if (top >= box.scrollTop + edge && top + ROW <= box.scrollTop + room - edge) return;
     if (clear > 0) middle = true;
@@ -674,6 +690,8 @@
             bind:clientHeight={height}
             bind:clientWidth={columns.room}
             class={['min-h-0 overflow-y-auto focus-inset', graph.commits.length > 0 ? 'flex-1' : 'shrink-0']}
+            style:padding-top={headroom ? `${headroom}px` : undefined}
+            style:scroll-padding-top={headroom ? `${headroom}px` : undefined}
             {@attach scrollEdge}
             role="listbox"
             tabindex="0"

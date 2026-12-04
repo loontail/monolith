@@ -55,6 +55,24 @@ export function setMenu(menu: MenuState): MenuState {
   return setContext(KEY, menu);
 }
 
+/** What a submenu's row and its menu share: the panel the row stands in, once it is drawn. */
+export interface SubState {
+  panel: HTMLElement | null;
+}
+
+const SUB = Symbol('submenu');
+
+export function setSub(sub: SubState): SubState {
+  return setContext(SUB, sub);
+}
+
+/** The submenu this part stands in. */
+export function subOf(): SubState {
+  const sub = getContext<SubState | undefined>(SUB);
+  if (!sub) throw new Error('Menu.SubTrigger and Menu.SubContent stand in Menu.Sub.');
+  return sub;
+}
+
 /** The menu this part stands in; throws when the part may not stand there. */
 export function menuOf(part: MenuPart): MenuState {
   const menu = getContext<MenuState | undefined>(KEY);

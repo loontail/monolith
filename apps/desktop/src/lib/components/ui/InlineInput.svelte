@@ -1,11 +1,12 @@
 <script lang="ts">
   // A name renamed in place: the text itself takes the caret. It stands where the name stood and is
-  // drawn as that text was, its font, size, weight, colour, line height and letter spacing inherited:
-  // no ground, edge, ring or padding, and nothing moves when it comes or goes. It is as wide as what
-  // is typed, up to its place. It exists only while the name is edited, so it takes the focus as it
-  // comes, the whole name selected and the caret at its start: a long name stays where its label
-  // stood, typing replaces it, End and the arrows move from there. Its owner says what Enter, Esc
-  // and leaving do.
+  // drawn as that text was, its font, size, weight, colour, line height and letter spacing
+  // inherited, and nothing moves when it comes or goes: without glass no ground, edge, ring or
+  // padding; under glass a small field's plate round the text, laid out of its place (its padding
+  // taken back by its margins), its ring its focus. It is as wide as what is typed, up to its place.
+  // It exists only while the name is edited, so it takes the focus as it comes, the whole name
+  // selected and the caret at its start: a long name stays where its label stood, typing replaces
+  // it, End and the arrows move from there. Its owner says what Enter, Esc and leaving do.
   import { tick } from 'svelte';
   import { cn } from '$lib/utils';
   import { notInButton } from './around';
@@ -88,6 +89,35 @@
   }
   .inline-input:disabled {
     color: var(--fg-disabled);
+  }
+  /* Under glass a small field (6 round) round the text, 2 px over and under it and 5 px beside it
+     (clear of an icon 8 px before it), out of the layout: the text stays where the name stood. Its
+     ring is its focus, a step brighter where the pointer put it, the ring's colour where the keys
+     did; red where the name is wrong; while it is saved half its plate, the strong line, no light. */
+  :global(:root[data-glass]) .inline-input {
+    max-width: calc(100% + 10px);
+    margin: -2px -5px;
+    padding: 2px 5px;
+    border-radius: var(--radius-sm);
+    background-color: var(--plate);
+    box-shadow: var(--glass-edge), var(--glass-seat);
+  }
+  :global(:root[data-glass]) .inline-input:focus {
+    box-shadow: var(--edge-focus-ring), var(--glass-seat);
+  }
+  :global(:root[data-glass][data-keys]) .inline-input:focus {
+    box-shadow: var(--focus-ring), var(--glass-seat);
+  }
+  :global(:root[data-glass]) .inline-input[aria-invalid='true'] {
+    box-shadow:
+      var(--lit-over),
+      inset 0 0 0 1px var(--error-text),
+      var(--lit-under),
+      var(--glass-seat);
+  }
+  :global(:root[data-glass]) .inline-input:disabled {
+    background-color: var(--plate-disabled);
+    box-shadow: inset 0 0 0 1px var(--line-strong);
   }
   /* WebKit may not size a field by its content yet: there it takes its place. */
   @supports not (field-sizing: content) {

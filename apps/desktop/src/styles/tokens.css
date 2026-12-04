@@ -18,11 +18,17 @@
  * list, a command's output) a step under it, cards and controls over it. Fog: the frame a step
  * darker than the paper of the sheet, cards white, the well and the controls under the paper.
  *
- * Glass (`data-glass` on the root, lib/glass.ts): the islands stay opaque, each with a rim (`--rim`,
- * lit along its top by `--rim-light`) and a soft shadow on the frame (`--rim-drop`). While the
- * system's material (Mica, the side bar's material) shows under the window (`data-see-through`),
- * the frame is its tone over it, not quite covering it (`--frame-cover`): the desktop shows through
- * it faintly; otherwise the frame is its tone, opaque.
+ * Glass (`data-glass` on the root, lib/glass.ts; the materials are theme.css's `glass-*`, `frost*`
+ * and `scrim-glass`): the frame is the app's own drawing over its tone (lib/frame.ts: a fine grain,
+ * a faint glow of the colour of the project in view, `--frame-*`). Every glass edge is a 1 px ring
+ * inside the element's box, lit along its top (`--rim-light`, where `--lit-*` says): `--rim` for what
+ * stands (islands, plates, overlays), `--edge` for what takes input, `--line` for a card in an
+ * island. Islands stay opaque with a soft shadow on the frame (`--rim-drop`, `--drop-far`). A control is a veil over whatever it stands on, so one recipe holds on the frame,
+ * an island and an overlay: a plate rises (`--plate`), a well sinks (`--well`, `--well-shade`), a
+ * fill of colour (the main action, a box that is on) is lit and glossed (`--ink-*`). What floats is
+ * frost: the card's tone not quite covering the page blurred under it, clamped so its words read
+ * over white and black alike (`--frost`, `--frost-filter`; over moving content `--frost-plate`);
+ * under a dialog a light scrim (`--scrim-glass`, `--scrim-light`).
  */
 
 :root,
@@ -212,17 +218,69 @@
   /* The sheet's edge on the frame: none in Dusk, where the tone parts them. */
   --sheet-ring: transparent;
   --depth-sheet: none;
-  /* Glass: how much of the frame's tone lies over the material (the wallpaper shows through the
-     rest), and of the sheet's in a row chosen there; an island's rim, a ring of the text's tone
-     lit along its top by the same again, and its shadow on the frame. */
-  --frame-cover: 87%;
+  /* Glass: how much of the sheet's tone a row chosen on the frame has (the frame's drawing shows
+     through the rest); an island's rim, a ring of the text's tone lit along its top by the same
+     again, and its shadow on the frame. */
   --chosen-cover: 70%;
   --rim: rgb(231 226 218 / 12%);
   --rim-light: rgb(231 226 218 / 12%);
+  /* Where the light of a ring falls: in Dusk on its own top row (and a well's lower lip on its
+     foot), over the ring, which it brightens; nothing under it. */
+  --lit-over: inset 0 1px 0 var(--rim-light);
+  --lit-under: 0 0 #0000;
+  --lip-over: inset 0 -1px 0 var(--rim-light);
+  --lip-under: 0 0 #0000;
   --rim-drop: rgb(0 0 0 / 28%);
-  /* What floats: a menu or a popover, a window over the app. */
-  --depth-pop: 0 18px 50px rgb(0 0 0 / 45%);
-  --depth-window: 0 24px 70px rgb(0 0 0 / 45%);
+  /* The far, soft shadow of what stands or floats. */
+  --drop-far: rgb(0 0 0 / 55%);
+  /* The narrow window's floating panel on the chat to its left. */
+  --drop-panel: -12px 0 28px -16px var(--drop-far);
+  /* A control as a veil over whatever it stands on (the frame, an island, a card, frost): a well
+     sunk into it, the shade under a well's top edge (and of what is pressed in), a plate raised out of
+     it, the chosen segment's plate on its well; a row lit on frost. */
+  --well: rgb(0 0 0 / 22%);
+  --well-shade: rgb(0 0 0 / 45%);
+  /* What lies over the well of what is pressed or latched in: nothing here, where the light veil of
+     what is pressed would lift it above the ground it sinks into. */
+  --sunk-veil: transparent;
+  /* The ring of a well inside the frost, which may stand over paper or a picture, and under the
+     pointer: a step stronger than elsewhere. */
+  --edge-frost: var(--edge-focus);
+  --edge-frost-focus: var(--focus);
+  --plate: rgb(231 226 218 / 5%);
+  --plate-chosen: rgb(231 226 218 / 10%);
+  --hover-glass: rgb(231 226 218 / 8%);
+  /* A row chosen on frost (Settings' list of pages): a step over one lit under the pointer. */
+  --selected-glass: rgb(231 226 218 / 13%);
+  /* A button that is off under glass: half a plate, never lighter than one that acts, as lighter is
+     raised here. */
+  --plate-off: rgb(231 226 218 / 2.5%);
+  /* Frost (menus, popovers, tooltips, dialogs): the card at 62 %, the page under it blurred and
+     clamped by contrast and brightness, so bright content (paper, a picture) folds into a band its
+     words read on (7:1 and 4.5:1 over white). */
+  --frost-cover: 62%;
+  --frost-filter: blur(20px) saturate(1.5) contrast(0.75) brightness(0.54);
+  /* A pane's head over what scrolled under it: less blurred than a floating plate, so what passes
+     under it shows, and folded a little darker, so its words keep 7:1 over a picture passing under. */
+  --frost-head-filter: blur(12px) saturate(1.4) brightness(0.8);
+  /* Under a dialog and the Settings window; under the command bar, lighter. */
+  --scrim-glass: rgb(0 0 0 / 32%);
+  --scrim-light: rgb(0 0 0 / 22%);
+  /* The frame's drawing (lib/frame.ts): a grain of fractal noise drawn under soft light; the glow of
+     the project in view (its colour's deep tone; without a project the stone's own, a light from the
+     top left) from the top left, at its peak there and a little over half of it a third of the way
+     out, and its wash from the top. */
+  --frame-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0 0 .08'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+  --frame-glow: var(--project-dark, var(--frame-glow-none));
+  --frame-glow-none: #67625d;
+  --frame-glow-peak: 34%;
+  --frame-glow-mid: 18.7%;
+  --frame-glow-wash: 8%;
+  /* A state's words on the frame under glass (`data-on-frame`): a step lighter, so they keep 4.5:1
+     where the glow is brightest; attention's do already. */
+  --ok-text-frame: #68cd90;
+  --error-text-frame: #fea090;
+  --info-text-frame: #74c2ec;
 }
 
 [data-theme='light'] {
@@ -366,14 +424,51 @@
   --sheet-ring: rgb(41 32 21 / 8%);
   --depth-sheet: 0 0 0 1px var(--sheet-ring), 0 1px 3px rgb(41 32 21 / 6%);
   /* Glass: the paper's rim lit white along its top. */
-  --frame-cover: 80%;
   --chosen-cover: 75%;
   --rim: rgb(34 27 22 / 9%);
   --rim-light: rgb(255 255 255 / 95%);
+  /* In Fog a white light over the ring's top row would erase the edge of what stands on paper (a
+     button, a field, a menu over a page): the ring is drawn over it, the light on the row under it. An
+     island keeps it on its top row (`--rim-island`): it stands on the darker frame. */
+  --lit-over: 0 0 #0000;
+  --lit-under: inset 0 2px 0 var(--rim-light);
+  --lip-over: 0 0 #0000;
+  --lip-under: inset 0 -2px 0 var(--rim-light);
   --rim-drop: rgb(34 27 22 / 9%);
-  /* Warm and lighter than Dusk's: black at 45 % would be heavy on paper. */
-  --depth-pop: 0 12px 32px -6px rgb(41 32 21 / 22%);
-  --depth-window: 0 20px 48px -8px rgb(41 32 21 / 26%);
+  --drop-far: rgb(60 40 20 / 16%);
+  /* On paper the panel's 9 % rim alone hardly parts it from the chat: a wider shade, and a near one
+     along its edge. */
+  --drop-panel: -12px 0 28px -14px var(--drop-far), -1px 0 2px var(--rim-drop);
+  /* A plate in Fog is barely lighter than the paper: it stands by its ring, light and shadow. */
+  --well: rgb(34 27 22 / 5%);
+  --well-shade: rgb(60 40 20 / 12%);
+  /* Here the veil of what is pressed deepens the well; the frost's wells keep the common ring. */
+  --sunk-veil: var(--pressed);
+  --edge-frost: var(--edge);
+  --edge-frost-focus: var(--edge-focus);
+  --plate: rgb(255 255 255 / 72%);
+  --plate-chosen: #ffffff;
+  --hover-glass: rgb(34 27 22 / 8%);
+  --selected-glass: rgb(34 27 22 / 13%);
+  /* Here a plate is white: the ground of what is off, a grey under it, is the step down already. */
+  --plate-off: var(--fill-disabled);
+  /* No clamp of brightness: in Fog it would clip light content to white and lose its hue. */
+  --frost-cover: 74%;
+  --frost-filter: blur(20px) saturate(1.5);
+  --frost-head-filter: blur(12px) saturate(1.4);
+  --scrim-glass: rgb(40 30 20 / 16%);
+  --scrim-light: rgb(40 30 20 / 8%);
+  /* The frame's drawing: the glow the light pastel of the project's tile, without one the stone's. */
+  --frame-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0 0 .07'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+  --frame-glow: var(--project-light, var(--frame-glow-none));
+  --frame-glow-none: #efebe6;
+  --frame-glow-peak: 55%;
+  --frame-glow-mid: 30.25%;
+  --frame-glow-wash: 20%;
+  /* A state's words on the frame: its glow only lightens it, so they are the same as anywhere. */
+  --ok-text-frame: #006a3b;
+  --error-text-frame: #8d0700;
+  --info-text-frame: #00638c;
 }
 
 /* Derived values stand on every element that carries a theme, so a themed subtree is right. */
@@ -383,20 +478,86 @@
   --surface: var(--ground);
   /* A row chosen on the frame (the side bar's chat): a piece of the sheet. */
   --selected-frame: var(--ground);
-  /* Glass: the frame's tone over the material; a row chosen on the frame, a piece of the sheet the
-     frame shows through a little; one under the pointer, a third of the way there. */
-  --frame-glass: color-mix(in srgb, var(--frame) var(--frame-cover), transparent);
+  /* The frame as the app draws it (`surface-window`): the grain over the glow from the top left
+     over the wash from the top, all on the frame's tone. */
+  --frame-drawing:
+    var(--frame-grain),
+    radial-gradient(
+      95% 120% at 0% 0%,
+      color-mix(in srgb, var(--frame-glow) var(--frame-glow-peak), transparent),
+      color-mix(in srgb, var(--frame-glow) var(--frame-glow-mid), transparent) 35%,
+      transparent
+    ),
+    linear-gradient(color-mix(in srgb, var(--frame-glow) var(--frame-glow-wash), transparent), transparent);
+  /* Glass: a row chosen on the frame, a piece of the sheet the frame's drawing shows through a
+     little; one under the pointer, a third of the way there. */
   --selected-frame-glass: color-mix(in srgb, var(--ground) var(--chosen-cover), transparent);
   --hover-frame-glass: color-mix(in srgb, var(--ground) 35%, transparent);
-  /* A field on the glass of the frame (a filter over a list there): the sheet's tone, the frame
-     showing through more than half. */
-  --field-glass: color-mix(in srgb, var(--ground) 40%, transparent);
-  /* Glass: an island's rim over its content and its shadow on the frame, longer below; the tab's,
-     smaller. A floating panel's and a menu's ground: the in-app acrylic, the page blurred under it. */
+  /* Glass: the plate of a field that is off (a select's button, a name while it is saved): half. */
+  --plate-disabled: color-mix(in srgb, var(--plate) 50%, transparent);
+  /* Glass: the rings, each a 1 px inset shadow inside the element's own box with its light along
+     its top (over its top row in Dusk, on the row under it in Fog: `--lit-*`), thinning out along the
+     top corners: an island and the tab on the frame (the light on the top row in both themes), what
+     stands or floats (a plate, a menu), what takes input, a card inside an island; a fill of colour
+     lit along its top and shaded along its foot. */
   --rim-island: inset 0 1px 0 var(--rim-light), inset 0 0 0 1px var(--rim);
+  --rim-plate: var(--lit-over), inset 0 0 0 1px var(--rim), var(--lit-under);
+  --glass-edge: var(--lit-over), inset 0 0 0 1px var(--edge), var(--lit-under);
+  --glass-card: var(--lit-over), inset 0 0 0 1px var(--line), var(--lit-under);
+  --ink-light: rgb(255 255 255 / 26%);
+  --ink-light-hover: rgb(255 255 255 / 30%);
+  --ink-gloss: rgb(255 255 255 / 16%);
+  --ink-gloss-hover: rgb(255 255 255 / 20%);
+  --ink-shade: rgb(0 0 0 / 14%);
+  --ink-rim: inset 0 1px 0 var(--ink-light), inset 0 -1px 0 var(--ink-shade);
+  /* The rings of a field focused by the pointer and by the keys; of a well that takes input, its top
+     in shade and its lower lip lit; of what loses something and what was done; of a chip that is on,
+     and its tint. */
+  --edge-focus-ring: var(--lit-over), inset 0 0 0 1px var(--edge-focus), var(--lit-under);
+  --focus-ring: var(--lit-over), inset 0 0 0 1px var(--focus), var(--lit-under);
+  --well-edge: var(--lip-over), var(--glass-sink), inset 0 0 0 1px var(--edge), var(--lip-under);
+  --well-edge-focus: var(--lip-over), var(--glass-sink), inset 0 0 0 1px var(--edge-focus), var(--lip-under);
+  --well-rim: var(--lip-over), var(--glass-sink), inset 0 0 0 1px var(--rim), var(--lip-under);
+  --line-strong-rim: var(--lit-over), inset 0 0 0 1px var(--line-strong), var(--lit-under);
+  --danger-ring: color-mix(in srgb, var(--error-text) 30%, transparent);
+  --danger-rim: var(--lit-over), inset 0 0 0 1px var(--danger-ring), var(--lit-under);
+  --ok-rim:
+    var(--lit-over), inset 0 0 0 1px color-mix(in srgb, var(--ok-text) 30%, transparent), var(--lit-under);
+  --chip-tint: color-mix(in srgb, var(--primary) 12%, transparent);
+  --chip-rim:
+    var(--lit-over), inset 0 0 0 1px color-mix(in srgb, var(--primary) 45%, transparent), var(--lit-under);
+  /* The top line of a ref pill on a ground of its own. */
+  --pill-light: rgb(255 255 255 / 14%);
+  /* An island's shadow on the frame, longer below; the tab's, smaller. */
   --drop-island: 0 14px 24px -16px var(--rim-drop);
   --drop-tab: 0 3px 8px -6px var(--rim-drop);
-  --acrylic-blur: blur(30px) saturate(1.25);
+  /* A plate at rest (a button, the chosen segment), the main action at rest, both under the pointer;
+     what lies on its surface (a field, a chip); what floats over moving content (the composer, a
+     floating bar, a toast, a tooltip); a menu or a popover; a window over the app. */
+  --glass-raise: 0 1px 2px var(--rim-drop), 0 3px 8px -4px var(--rim-drop);
+  --glass-raise-ink: 0 1px 2px var(--rim-drop), 0 4px 12px -5px var(--drop-far);
+  --glass-lift: 0 2px 4px var(--rim-drop), 0 6px 14px -6px var(--drop-far);
+  --glass-lift-ink: 0 2px 4px var(--rim-drop), 0 8px 18px -6px var(--drop-far);
+  --glass-seat: 0 1px 1px var(--rim-drop);
+  --glass-float: 0 2px 4px var(--rim-drop), 0 12px 30px -12px var(--drop-far);
+  /* A tooltip's: as small as it is, a near shade and a tight far one, so it parts from paper too. */
+  --glass-tip: 0 1px 3px var(--rim-drop), 0 6px 16px -6px var(--drop-far);
+  --depth-pop: 0 12px 30px -10px var(--drop-far), 0 2px 6px -2px var(--rim-drop);
+  --depth-window: 0 24px 56px -16px var(--drop-far), 0 3px 10px -3px var(--rim-drop);
+  /* Sunk: a well, what is pressed in; the main action pressed; a switch's track that is on. */
+  --glass-sink: inset 0 1px 2px var(--well-shade);
+  --ink-sink: inset 0 1px 3px rgb(0 0 0 / 30%);
+  --ink-well: inset 0 1px 2px rgb(0 0 0 / 22%);
+  /* Frost: what floats over the app (`--frost`), and what floats over moving content in it, denser
+     (`--frost-plate`); the scrim's own blur. */
+  --frost: color-mix(in srgb, var(--card) var(--frost-cover), transparent);
+  /* A notice that stands on the sheet's tone: its frost of that tone. */
+  --frost-ground: color-mix(in srgb, var(--ground) var(--frost-cover), transparent);
+  --frost-plate: color-mix(in srgb, var(--card) 86%, transparent);
+  --frost-plate-filter: blur(24px) saturate(1.4);
+  /* How much of its pane's tone a head over scrolled content keeps (`--frost-head-filter`). */
+  --frost-head-cover: 78%;
+  --scrim-blur: blur(2px);
   /* The ground of a field: `card`, in a popover `ground`. */
   --field: var(--card);
   /* The words of a link (the `link` utility): the accent's, the text's own tone; a link is known as
@@ -516,6 +677,21 @@
     /* A spinner's track (and an avatar's ring of work) on the line's tone, not the strong line's:
        that one comes up close to the ink of the head, which has no hue to stand apart by. */
     --spinner-track: var(--line);
+    /* Glass: every rim of the line's tone and unlit, what floats opaque on the card's tone, the
+       scrim of a dialog the plain one. Plates and wells keep their veils; edges are stronger. */
+    --rim: var(--line);
+    --rim-light: transparent;
+    --frost: var(--card);
+    --frost-plate: var(--card);
+    --frost-filter: none;
+    --frost-plate-filter: none;
+    --frost-head-cover: 100%;
+    --frost-head-filter: none;
+    --scrim-glass: var(--scrim);
+    --scrim-blur: none;
+    /* The frost is the card here, and the edges are strong already. */
+    --edge-frost: var(--edge);
+    --edge-frost-focus: var(--edge-focus);
   }
 
   [data-theme='light'] {
@@ -530,5 +706,15 @@
     --sheet-ring: var(--line);
     --depth-sheet: 0 0 0 1px var(--sheet-ring), 0 1px 3px rgb(41 32 21 / 6%);
     --spinner-track: var(--line);
+    --rim: var(--line);
+    --rim-light: transparent;
+    --frost: var(--card);
+    --frost-plate: var(--card);
+    --frost-filter: none;
+    --frost-plate-filter: none;
+    --frost-head-cover: 100%;
+    --frost-head-filter: none;
+    --scrim-glass: var(--scrim);
+    --scrim-blur: none;
   }
 }

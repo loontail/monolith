@@ -260,7 +260,7 @@
       </div>
       <ViewerBar label={t('viewer.bar.lines')}>
         <IconButton
-          size="sm"
+          size="md"
           icon={ArrowDownToLine}
           label={t('preview.lines.follow')}
           active={follow}
@@ -271,7 +271,7 @@
           data-follow={follow}
         />
         <IconButton
-          size="sm"
+          size="md"
           icon={TextWrap}
           label={t('viewer.bar.wrap')}
           active={wrap}
@@ -279,7 +279,7 @@
         />
         <BarGap />
         <Input
-          size="xs"
+          size="sm"
           class="w-28"
           inputmode="numeric"
           bind:value={goTo}

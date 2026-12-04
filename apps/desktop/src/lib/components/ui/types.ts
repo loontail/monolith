@@ -74,7 +74,7 @@ export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
    * `select`: the button of a select (`Select`, and the selects built on `Menu`); `softDanger`: the
    * answer of a dialog that loses something; `crumb`: the page of a view named in its header, which
    * opens the menu of its pages; `words`: a control that reads as words (a chat's account), its plate
-   * under the pointer only.
+   * under the pointer only; `ok`: what was just done, for a moment.
    */
   variant?:
     | 'primary'
@@ -85,6 +85,7 @@ export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
     | 'danger'
     | 'softDanger'
     | 'ghostDanger'
+    | 'ok'
     | 'crumb'
     | 'words'
     | 'link';
@@ -162,13 +163,23 @@ export interface IconButtonProps extends Omit<PressableProps, 'inset' | 'pressed
   active?: boolean;
   /** A ghost one has no ground while its menu is open; `active` says that it is (the browser's bar, webm). */
   steady?: boolean;
-  /** A circle (the composer's Send and Stop). */
+  /** A circle (the composer's Send and Stop, the chat's "to the end"). */
   round?: boolean;
   /**
-   * Where it stands in a corner of a rounded box: the box's radius less its inset there, so its
-   * corners follow the box's (`2xs` 3 px, `xs` 4, `sm` 6).
+   * An outlined one over what is not its ground (a picture, the transcript's words): its own opaque
+   * ground under its veils, so nothing shows through it.
    */
-  corner?: '2xs' | 'xs' | 'sm';
+  solid?: boolean;
+  /**
+   * Where it stands in a corner of a rounded box: the box's radius less its inset there, so its
+   * corners follow the box's (`2xs` 3 px, `xs` 4, `sm` 6, `md` 8).
+   */
+  corner?: '2xs' | 'xs' | 'sm' | 'md';
+  /**
+   * Inside a field or a row (a field's clear, a row's action): its veils only, never a plate under
+   * glass. The 20 px one always is.
+   */
+  flat?: boolean;
   tip?: Side | false;
 }
 
@@ -806,6 +817,8 @@ export interface MenuContentProps {
   width?: number;
   /** Where it opens when nothing opened it (a right click or Shift+F10 on a part of a list): px. */
   at?: { x: number; y: number };
+  /** The box it opens beside instead of its trigger's (a composer's picker: the composer). */
+  over?: () => DOMRect;
   /** More picks than these are scrolled to. No menu is higher than 60 % of the window. */
   maxPicks?: number;
   side?: Side;
@@ -1040,11 +1053,16 @@ export interface PickListBodyProps extends Omit<HTMLAttributes<HTMLDivElement>, 
   /** In a dialog, which has no padding of its own (Search). */
   inset?: boolean;
   children: Snippet;
+  /**
+   * The rows that add (`PickList.Add`), under the rows: they stay in view while the rows scroll, on
+   * the panel's own ground.
+   */
+  adds?: Snippet;
 }
 
 export interface PickGroupProps {
   label: string;
-  /** A heading (Search) instead of a faint label. */
+  /** The command bar's (Search): as far in as its rows' words. */
   strong?: boolean;
   right?: Snippet;
   children: Snippet;
@@ -1538,6 +1556,16 @@ export interface BarProps extends Plain {
    * while their pane is scrolled or split (`scrollEdge`, `data-split`).
    */
   line?: boolean;
+  /**
+   * It stands over its pane's scroller, which runs to the pane's top and keeps the head's height free
+   * there (`--head-room`): opaque at rest, frost while something scrolled under it.
+   */
+  over?: boolean;
+  /**
+   * A plate of tools that floats over its pane's scroller at its top right (Git's tools): the
+   * scroller keeps 46 px free at its top, so its first row stands under the plate's foot.
+   */
+  float?: boolean;
   gap?: number;
   title?: string;
   subtitle?: string;
@@ -1740,11 +1768,8 @@ export interface StatusCardProps extends Plain {
   closeLabel?: string;
   /** It cannot be pressed now (what runs cannot be stopped, or is stopping). */
   closeOff?: boolean;
-  /**
-   * It stands among cards in a column that scrolls (the notices), not over a view: no shadow, which
-   * the column would cut at its edge.
-   */
-  flat?: boolean;
+  /** It stands among the notices (the app's update), not over a view: a toast's look, as theirs. */
+  notice?: boolean;
   /** On the frame (the side bar's foot): a piece of the sheet, in its tone, not a darker card. */
   ground?: boolean;
 }

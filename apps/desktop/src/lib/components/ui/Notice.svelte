@@ -26,8 +26,9 @@
 
 <div
   {role}
+  data-notice
   class={cn(
-    'flex min-w-0 flex-wrap items-center gap-x-[11px] gap-y-2 rounded-md border border-line surface-card py-2.5 pr-2.5 pl-3.5',
+    'flex min-w-0 flex-wrap items-center gap-x-[11px] gap-y-2 rounded-md border border-line surface-card py-2.5 pr-2.5 pl-3.5 glass-card glass:py-[11px] glass:pr-[11px] glass:pl-[15px]',
     className,
   )}
   {...rest}

@@ -52,6 +52,8 @@
   let transcript: Transcript | undefined = $state();
   let dock: ChatDock | undefined = $state();
   let atEnd = $state(true);
+  /** How high the dock that floats over the transcript's foot stands, px: the room kept under it. */
+  let dockHeight = $state(0);
 
   // The chat's own account signs in again: from the line of a failed turn and a refused send.
   function signIn(): void {
@@ -81,9 +83,14 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<!-- The dock (the composer, its notices, the queue) floats over the transcript's foot: the
+     transcript has the chat's whole height and keeps the dock's height under its last row
+     (`--dock-room`), so at its end nothing stands under the dock; what passes under it is seen
+     through its frost, and beside the column as it is. -->
 <section
   class="@container/chat relative flex h-full min-h-0 min-w-0 flex-col"
   aria-label={session?.title ?? chat.session.title}
+  style:--dock-room="{dockHeight}px"
   {onkeydown}
   data-chat-column
 >
@@ -101,7 +108,7 @@
       />
     {/if}
     {#if failed && empty}
-      <div class="absolute inset-0 overflow-y-auto pt-5">
+      <div class="absolute inset-0 overflow-y-auto pt-[calc(var(--head-room,0px)+20px)]">
         <div class="mx-auto w-full max-w-[748px] px-6">
           <ErrorState
             scale="panel"
@@ -118,20 +125,28 @@
       </div>
     {/if}
     {#if !atEnd}
-      <span class="absolute bottom-3 left-1/2 z-sticky -translate-x-1/2 rounded-md surface-card">
-        <IconButton
-          variant="outline"
-          size="lg"
-          label={t('chat.toEnd')}
-          icon={ArrowDown}
-          onclick={() => transcript?.toEnd()}
-          data-to-end
-        />
-      </span>
+      <!-- 12 px over the dock's top: a round plate on the card's tone, so no word shows through. -->
+      <IconButton
+        variant="outline"
+        size="lg"
+        round
+        solid
+        label={t('chat.toEnd')}
+        icon={ArrowDown}
+        class="absolute bottom-[calc(var(--dock-room)+12px)] left-1/2 z-sticky -translate-x-1/2"
+        onclick={() => transcript?.toEnd()}
+        data-to-end
+      />
     {/if}
   </div>
   {#if session}
-    <ChatDock bind:this={dock} {chat} {session} {visible} onSignIn={signIn} />
+    <div
+      class="pointer-events-none absolute inset-x-0 bottom-0 z-sticky"
+      bind:offsetHeight={dockHeight}
+      data-dock-float
+    >
+      <ChatDock bind:this={dock} {chat} {session} {visible} onSignIn={signIn} />
+    </div>
     <StopDialog {session} />
   {/if}
   <div class="sr-only" role="status" aria-live="polite" aria-atomic="true" data-live-region>

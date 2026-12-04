@@ -1,6 +1,7 @@
 <script lang="ts">
   // One of the buttons that open the panels on the right. Its mark belongs
-  // to the panel's content: something works there, or wants the user.
+  // to the panel's content: something works there, or wants the user. Under glass a ghost: a plate
+  // under the pointer, sunk while its panel is open.
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import Pressable from './Pressable.svelte';
@@ -20,7 +21,7 @@
   {...tipProps({ text: label })}
   {...rest}
   class={cn(
-    'relative inline-grid size-[30px] shrink-0 place-items-center rounded-sm border border-transparent select-none transition-colors',
+    'relative inline-grid size-[30px] shrink-0 place-items-center rounded-md border border-transparent select-none transition-colors glass-ghost',
     on ? 'bg-selected text-fg' : 'text-muted over:bg-hover over:text-fg down:veil-pressed',
     className,
   )}

@@ -11,7 +11,7 @@ const SIZES = {
   terminal: { w: 784, h: 210 },
   'terminal-head': { w: 784, h: 44 },
   'terminal-tab': { w: 119, h: 26, radius: 8, text: true },
-  'the + of the terminal': { at: '[data-measure="terminal-head"] > button', w: 30, h: 30, radius: 6 },
+  'the + of the terminal': { at: '[data-measure="terminal-head"] > button', w: 30, h: 30, radius: 8 },
 };
 
 const OPEN = 'ref,open:done,terminal';

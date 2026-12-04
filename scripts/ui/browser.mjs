@@ -39,7 +39,7 @@ const BAR = {
     at: '[data-browser-bar] > button:not([data-browser-identity])',
     w: 30,
     h: 30,
-    radius: 6,
+    radius: 8,
   },
 };
 const IDENTITY = { 'browser-identity': { h: 30, radius: 8 } };
@@ -48,7 +48,7 @@ const SITE_BUTTON = {
 };
 const LIST = {
   // As wide as the address field, in the bar on the sheet beside the side bar of 248.
-  'browser-list': { w: 871.1, radius: 13 },
+  'browser-list': { w: 871.1, radius: 10 },
   'a row of the list': {
     at: '[data-browser-list] [data-pick-row]',
     h: 32,
@@ -57,14 +57,14 @@ const LIST = {
 };
 const STRIP = { 'browser-strip': { h: 48 } };
 const SITE = {
-  'browser-site': { w: 330, radius: 13 },
+  'browser-site': { w: 330, radius: 10 },
   'a row of the site': { at: '[data-browser-site-row]', h: 38 },
 };
 const MORE = {
   'the More menu': {
     at: '[data-overlay="menu"]:has([data-browser-more])',
     w: 250,
-    radius: 13,
+    radius: 10,
   },
   'a row of More': {
     at: '[data-browser-more] [role="menuitem"]:not([aria-label])',
@@ -81,7 +81,7 @@ const PROFILES = {
   'the identity menu': {
     at: '[data-overlay="menu"]:has([data-browser-identities])',
     w: 230,
-    radius: 13,
+    radius: 10,
   },
   'a profile': {
     at: '[data-browser-identities] [role="menuitemradio"]',
@@ -91,16 +91,16 @@ const PROFILES = {
 };
 
 const SETTINGS = {
-  'settings-window': { w: 1040, h: 720, radius: 14 },
+  'settings-window': { w: 1040, h: 720, radius: 20 },
   'setting-switch': { w: 34, h: 20 },
   'a settings card': {
     at: '[data-settings-page] [data-card]',
-    w: 746,
+    w: 748,
     radius: 8,
   },
 };
 const LINK = {
-  'the link dialog': { at: '[data-link-dialog]', w: 420, radius: 12 },
+  'the link dialog': { at: '[data-link-dialog]', w: 420, radius: 14 },
   'its address': { at: '[data-link-address]', h: 36, radius: 8 },
 };
 /** Beside the chat: 42 % of the content column, the sheet's 1184 px in the pictures. */

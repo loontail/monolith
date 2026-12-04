@@ -14,7 +14,7 @@
   import Keys from './Keys.svelte';
   import { FLASH, placeTip, readTip, repeats, type Flash, type TipText } from './tip';
 
-  const RADIUS = 6;
+  const RADIUS = 8;
   const REST_MS = 300;
   const CALM_MS = 300;
   /** What the pointer is on for less than this, on its way, changes no tooltip that is open. */
@@ -219,7 +219,7 @@
     bind:this={box}
     role="tooltip"
     class={[
-      'pointer-events-none fixed z-tip inline-flex w-max max-w-80 items-center gap-2 rounded-sm border border-line-strong surface-card fill-mode-forwards px-2 py-1 text-caption leading-4 break-words text-fg',
+      'pointer-events-none fixed z-tip inline-flex w-max max-w-80 items-center gap-2 rounded-md border border-line-strong surface-card fill-mode-forwards px-2 py-1 text-caption leading-4 break-words text-fg shadow-tip frost',
       shown ? !still && 'animate-in fade-in-0' : 'animate-out fade-out-0',
       !at && 'invisible',
     ]}

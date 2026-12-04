@@ -7,6 +7,7 @@ import Choices from './Choices.svelte';
 import Code from './Code.svelte';
 import Drawn from './Drawn.svelte';
 import Fields from './Fields.svelte';
+import Glass from './Glass.svelte';
 import Icons from './Icons.svelte';
 import Marks from './Marks.svelte';
 import Messages from './Messages.svelte';
@@ -17,6 +18,7 @@ import Words from './Words.svelte';
 
 export const SECTIONS: readonly { name: string; component: Component }[] = [
   { name: 'Frame and islands', component: Surfaces },
+  { name: 'Glass', component: Glass },
   { name: 'As drawn', component: Drawn },
   { name: 'Buttons', component: Buttons },
   { name: 'Choices', component: Choices },

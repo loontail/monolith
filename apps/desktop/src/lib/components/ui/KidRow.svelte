@@ -8,6 +8,10 @@
   import { fullText } from './text';
   import TreeLines from './TreeLines.svelte';
   import type { KidRowProps } from './types';
+  import { setFlat } from './around';
+
+  // An icon button in it is flat: a plate with a rim in a row would be an object on an object.
+  setFlat();
 
   let {
     mark = 'none',

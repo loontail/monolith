@@ -260,7 +260,7 @@
     </Menu.Trigger>
     <Menu.Content width={390} align="start" class="flex flex-col overflow-y-hidden">
       <Menu.Label>Model</Menu.Label>
-      <div class="-mx-1.5 min-h-0 overflow-y-auto px-1.5" data-menu-scroll>
+      <Menu.Scroll>
         <Menu.Picks value={model} onchange={(m) => (model = m)}>
           <Menu.Pick value="opus" beside detail="Complex reasoning and long tasks" stay>
             Opus 5.5<span class="ml-2 text-faint">Default</span>
@@ -276,7 +276,7 @@
           </Menu.Pick>
           <Menu.Pick value="fable" beside detail="Uses credits" tone="attention">Fable 5.2</Menu.Pick>
         </Menu.Picks>
-      </div>
+      </Menu.Scroll>
       <Menu.Divider />
       <Menu.Label>Effort</Menu.Label>
       <Menu.Segments value={level} items={LEVELS} hint={levelHint} onchange={(v) => (level = v)} />
@@ -403,7 +403,7 @@
               />
             {/each}
             <PickList.Empty text="No file matches" />
-            <PickList.Add label="New file" onselect={nothing} />
+            {#snippet adds()}<PickList.Add label="New file" onselect={nothing} />{/snippet}
           </PickList.List>
         </PickList.Root>
       {/if}

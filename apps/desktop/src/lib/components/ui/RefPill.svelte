@@ -127,6 +127,39 @@
   .pill {
     border-radius: var(--radius-xs);
   }
+  /* Under glass its border is a ring inside it of the same colour, the one edge it has (a filled
+     one's is its own ground, so the ring does not show): its padding takes the border's pixel, and
+     one filled is lit along its top. */
+  :global(:root[data-glass]) .pill {
+    --pill-ring: transparent;
+    padding: 1px;
+    border-width: 0;
+    box-shadow: inset 0 0 0 1px var(--pill-ring);
+  }
+  :global(:root[data-glass]) .pill:is([data-ref='remote'], [data-ref='tag']):not([data-tone]) {
+    --pill-ring: var(--line-strong);
+  }
+  :global(:root[data-glass])
+    .pill:is([data-ref='head'], [data-ref='local'], [data-ref='worktree']):not([data-tone]),
+  :global(:root[data-glass]) .lane[data-ref='head'] {
+    box-shadow:
+      inset 0 1px 0 var(--pill-light),
+      inset 0 0 0 1px var(--pill-ring);
+  }
+  /* Its places' darker end reaches the pill's edge, under the ring's pixel: no strip of the pill's
+     own ground round it. The pixel it takes on the right is its padding's, so nothing moves; along
+     its top it carries the pill's light on, which it covers. */
+  :global(:root[data-glass]) .pill [data-ref-places]:global(.bg-ref-tail) {
+    margin: -1px -1px -1px 0;
+    padding-right: 6px;
+    box-shadow: inset 0 1px 0 var(--pill-light);
+  }
+  :global(:root[data-glass]) .lane {
+    --pill-ring: var(--pill-line);
+  }
+  :global(:root[data-glass]) .off {
+    --pill-ring: var(--line-strong);
+  }
   .pill[data-ref='tag'] {
     border-radius: 10px;
   }

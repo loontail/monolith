@@ -129,6 +129,36 @@ describe('the buttons', () => {
 });
 
 describe('the panel', () => {
+  it('draws Files as an island as every panel, beside a chat and beside a file, floating too', async () => {
+    const isIsland = () => {
+      const el = $('[data-panel="files"]');
+      return [
+        el.hasAttribute('data-island'),
+        el.classList.contains('surface-sheet'),
+        el.hasAttribute('data-on-frame'),
+      ];
+    };
+    layout.openPanel('files');
+    show(Frame, {});
+    await settle();
+    expect(isIsland()).toEqual([true, true, false]);
+    await cleanup();
+    layout.open({
+      id: 'file:x',
+      kind: 'file',
+      title: 'x',
+      target: { scope: { kind: 'project', id: 'p1' }, base: 'C:\\src\\p1', path: 'x' },
+    });
+    show(Frame, {});
+    await settle();
+    expect(isIsland()).toEqual([true, true, false]);
+    await cleanup();
+    show(Frame, { floating: true });
+    await settle();
+    expect($('[data-panel="files"]').hasAttribute('data-island')).toBe(true);
+    expect($('[data-panel="files"]').hasAttribute('data-panel-floating')).toBe(true);
+  });
+
   it("has the project's panels only while New chat is the head, beside its file tabs too", async () => {
     layout.dropChat('c1');
     app.sessions = [];

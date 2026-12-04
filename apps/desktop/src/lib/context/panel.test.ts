@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { serverViewOf } from '$lib/chat/events/extensions';
 import { chatEvent } from '$lib/chat/events';
 import LoadedPage from '$lib/components/context/LoadedPage.svelte';
-import LogPage from '$lib/components/context/LogPage.svelte';
+import LogHarness from '$lib/components/context/LogHarness.svelte';
 import ContextView from '$lib/components/context/ContextView.svelte';
 import SessionPage from '$lib/components/context/SessionPage.svelte';
 import SlotHarness from '$lib/slots/SlotHarness.svelte';
@@ -454,7 +454,7 @@ describe('the home (review 4-1 item 1)', () => {
 
 describe('Log (2.6)', () => {
   it('draws the lines, the filter and Copy; an empty log says so', () => {
-    const empty = words(show(LogPage, { session: session(), scroller: null }));
+    const empty = words(render(LogHarness, { props: { session: session(), scroller: null } }).body);
     expect(empty).toContain('All Problems');
     expect(empty).toContain('Nothing yet');
     const s = session();
@@ -469,7 +469,7 @@ describe('Log (2.6)', () => {
       }),
     ])
       s.parts.context.project(must(chatEvent(e)));
-    const html = show(LogPage, { session: s, scroller: null });
+    const html = render(LogHarness, { props: { session: s, scroller: null } }).body;
     expect(html).toContain('role="log"');
     expect(words(html)).toContain('session Started, Claude Code 2.1.330');
     expect(words(html)).toContain('hook PostToolUse Write, exit 1');

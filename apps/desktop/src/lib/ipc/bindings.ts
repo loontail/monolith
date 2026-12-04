@@ -1446,7 +1446,6 @@ export const events = {
 	policyChanged: makeEvent<PolicyChanged_Serialize, PolicyChanged_Deserialize>("policy-changed"),
 	quitRequested: makeEvent<QuitRequested_Serialize, QuitRequested_Deserialize>("quit-requested"),
 	toolsChanged: makeEvent<ToolsChanged_Serialize, ToolsChanged_Deserialize>("tools-changed"),
-	transparencyChanged: makeEvent<TransparencyChanged, TransparencyChanged>("transparency-changed"),
 	updateChanged: makeEvent<UpdateChanged_Serialize, UpdateChanged_Deserialize>("update-changed"),
 };
 
@@ -10643,14 +10642,6 @@ export type ToolsView_Serialize = {
 	serversCheckedAt: Timestamp | null,
 	/**  There are more rows or projects than are read. */
 	truncated: boolean,
-};
-
-/**
- *  The system's "Reduce transparency" changed (macOS; event `transparency-changed`): the page's
- *  tints over the material follow.
- */
-export type TransparencyChanged = {
-	reduced: boolean,
 };
 
 /**  One thing the folder runs or loads (the trust dialog's rows). */

@@ -95,6 +95,18 @@ const edgeProblems = (page) =>
       const check = (el, color, what) => {
         if (color !== edge) found.push(`${where(el)}: ${what} ${color}, not the edge ${edge}`);
       };
+      // Under glass a control's edge is the ring inside its box (an inset shadow of 1 px), not its
+      // border, which it has no more.
+      const glass = document.documentElement.hasAttribute('data-glass');
+      const ring = (style) => {
+        for (const s of style.boxShadow.split(/,(?![^(]*\))/)) {
+          const colour = s.match(/(?:rgba?)\([^)]*\)/)?.[0];
+          const numbers = (s.replace(/(?:rgba?)\([^)]*\)/g, '').match(/-?[\d.]+px/g) ?? []).map(parseFloat);
+          if (/inset/.test(s) && numbers.join(' ') === '0 0 0 1' && colour) return colour;
+        }
+        return null;
+      };
+      const edgeOf = (style) => (glass ? (ring(style) ?? style.borderTopColor) : style.borderTopColor);
       // A field that is off draws the strong line instead (Input.svelte): it is not at rest.
       const resting = (el) =>
         el.getClientRects().length > 0 &&
@@ -108,20 +120,227 @@ const edgeProblems = (page) =>
       for (const frame of frames) {
         const style = getComputedStyle(frame);
         // A bare field has no box: its strip is the field.
-        if (!resting(frame) || parseFloat(style.borderTopWidth) === 0 || style.borderTopColor === 'rgba(0, 0, 0, 0)')
+        if (!resting(frame)) continue;
+        if (glass ? ring(style) === null : parseFloat(style.borderTopWidth) === 0 || style.borderTopColor === 'rgba(0, 0, 0, 0)')
           continue;
-        check(frame, style.borderTopColor, 'its border is');
+        check(frame, edgeOf(style), 'its edge is');
       }
       for (const button of half.querySelectorAll('[data-select]'))
-        if (resting(button)) check(button, getComputedStyle(button).borderTopColor, 'its border is');
+        if (resting(button)) check(button, edgeOf(getComputedStyle(button)), 'its edge is');
       for (const box of half.querySelectorAll('[data-box]')) {
         const style = getComputedStyle(box);
-        // Marked, it is filled.
-        if (style.backgroundColor === 'rgba(0, 0, 0, 0)' && parseFloat(style.borderTopWidth) < 5)
-          check(box, style.borderTopColor, 'its border is');
+        // Marked, it is filled (under glass a bead, no ring of the edge).
+        const off = glass ? !box.matches('.glass-bead') : style.backgroundColor === 'rgba(0, 0, 0, 0)' && parseFloat(style.borderTopWidth) < 5;
+        if (off && !box.closest(':disabled, [data-why]')) check(box, edgeOf(style), 'its edge is');
       }
-      for (const track of half.querySelectorAll('[role="switch"][aria-checked="false"]'))
-        check(track, getComputedStyle(track).borderTopColor, "its track's edge is");
+      for (const track of half.querySelectorAll('[role="switch"][aria-checked="false"]:not(:disabled, [data-why])'))
+        check(track, edgeOf(getComputedStyle(track)), "its track's edge is");
+    }
+    return found;
+  });
+
+/**
+ * The glass as the gallery draws it (styles/theme.css): no glass element has a border or an outer
+ * ring (a spread shadow outside its box), so its one ring is inside it; what stands inset in a
+ * rounded box takes its radius less the inset (a menu's row, a segment, the command bar's row); a
+ * switch that is off shows its knob, 3:1 on its well. Before any state is forced.
+ */
+const glassProblems = (page) =>
+  page.evaluate(() => {
+    const found = [];
+    if (!document.documentElement.hasAttribute('data-glass')) return ['the gallery draws no glass'];
+    /** The shadows of a computed box-shadow, each as `{ inset, numbers }`. */
+    const shadows = (value) =>
+      value === 'none'
+        ? []
+        : value
+            .split(/,(?![^(]*\))/)
+            .map((s) => ({
+              inset: /\binset\b/.test(s),
+              numbers: (s.replace(/(?:rgba?|color|oklch|lab)\([^)]*\)/g, '').match(/-?[\d.]+px/g) ?? []).map(parseFloat),
+            }));
+    const name = (el) =>
+      `${el.closest('[data-gallery] > [data-theme]')?.getAttribute('data-theme')}, ${el.closest('[aria-label]')?.getAttribute('aria-label') ?? ''}: ${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 24)}`;
+    const MATERIALS =
+      '.glass-plate, .glass-ghost, .glass-ink, .glass-danger, .glass-ghost-danger, .glass-soft-danger, .glass-ok, .glass-field, .glass-select, .glass-well, .glass-ink-well, .glass-bead, .glass-chip, .glass-tile, .glass-card, .glass-sunk, .glass-composer, .frost, .frost-plate, [data-card]';
+    for (const el of document.querySelectorAll(`[data-gallery] :is(${MATERIALS})`)) {
+      if (el.getClientRects().length === 0) continue;
+      const style = getComputedStyle(el);
+      const widths = [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth];
+      if (widths.some((w) => parseFloat(w) > 0)) found.push(`${name(el)}: a border of ${widths.join(' ')} under glass`);
+      for (const s of shadows(style.boxShadow)) {
+        const [x = 0, y = 0, blur = 0, spread = 0] = s.numbers;
+        if (!s.inset && x === 0 && y === 0 && blur === 0 && spread > 0) found.push(`${name(el)}: an outer ring`);
+      }
+    }
+    /** `inner` stands `inset` px into `outer`: its radius must be the outer's less that. */
+    const nested = (what, outer, inner) => {
+      const [o, i] = [outer.getBoundingClientRect(), inner.getBoundingClientRect()];
+      const inset = Math.round(Math.min(i.left - o.left, i.top - o.top));
+      const [ro, ri] = [outer, inner].map((el) => parseFloat(getComputedStyle(el).borderTopLeftRadius));
+      // A pill in a pill: each round to its full height.
+      const pill = (el, r) => r >= el.getBoundingClientRect().height / 2;
+      if (pill(outer, ro) && pill(inner, ri)) return;
+      if (inset < ro && Math.abs(ri - (ro - inset)) > 0.5)
+        found.push(`${name(inner)}: ${what} ${ri} round ${inset} px into ${ro}, not ${ro - inset}`);
+    };
+    for (const menu of document.querySelectorAll('[data-glass-part="menu"], [data-glass-part="popover"]')) {
+      const row = menu.querySelector('[data-glass-row]');
+      if (row) nested('a row', menu, row);
+    }
+    for (const bar of document.querySelectorAll('[data-glass-part="command"]')) {
+      const row = bar.querySelector('[data-glass-row]');
+      if (row) nested('a row', bar, row);
+    }
+    for (const track of document.querySelectorAll('[data-gallery] .glass-groove')) {
+      const first = track.querySelector('[role="radio"]');
+      if (first) nested('a segment', track, first);
+    }
+    for (const plate of document.querySelectorAll('[data-glass-part="tools"]')) {
+      const button = plate.querySelector('button');
+      if (button) nested('a tool', plate, button);
+    }
+    // What a colour comes to over what is under it, as rgb 0-255 (a mixed one is `color(srgb …)`, 0-1).
+    const rgba = (value) => {
+      const n = (value.match(/[\d.]+/g) ?? []).map(Number);
+      return value.startsWith('color(') ? [...n.slice(0, 3).map((v) => v * 255), n[3] ?? 1] : n;
+    };
+    const ground = (el) => {
+      const layers = [];
+      for (let at = el; at; at = at.parentElement) {
+        const [r = 0, g = 0, b = 0, a = 1] = rgba(getComputedStyle(at).backgroundColor);
+        if (getComputedStyle(at).backgroundColor === 'rgba(0, 0, 0, 0)') continue;
+        layers.push([r, g, b, a]);
+        if (a >= 1) break;
+      }
+      return layers.reduceRight((under, [r, g, b, a]) => [0, 1, 2].map((i) => [r, g, b][i] * a + under[i] * (1 - a)), [0, 0, 0]);
+    };
+    const lum = (c) =>
+      c
+        .map((v) => v / 255)
+        .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+        .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const contrast = (a, b) => {
+      const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+      return (x + 0.05) / (y + 0.05);
+    };
+    for (const track of document.querySelectorAll('[data-gallery] [role="switch"][aria-checked="false"]:not(:disabled, [aria-disabled="true"])')) {
+      const knob = track.querySelector('[data-knob]');
+      if (!knob || track.getClientRects().length === 0) continue;
+      const ratio = contrast(ground(knob), ground(track));
+      if (ratio < 3) found.push(`${name(track)}: the knob of a switch that is off ${ratio.toFixed(2)}:1 on its well`);
+    }
+    return found;
+  });
+
+/**
+ * The frost holds its words over a page of paper and over black: its samples in the gallery's
+ * frost (`data-frost-sample`) are read from the screen, and the text and muted words of their theme
+ * must keep 7:1 and 4.5:1 on each.
+ */
+async function frostProblems(page) {
+  const found = [];
+  for (const sample of await page.locator('[data-frost-sample]').all()) {
+    const box = await sample.boundingBox();
+    if (!box) continue;
+    const png = await page.screenshot({
+      clip: { x: box.x + box.width / 2 - 4, y: box.y + box.height / 2 - 4, width: 8, height: 8 },
+    });
+    const result = await sample.evaluate(async (el, data) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      [canvas.width, canvas.height] = [image.width, image.height];
+      const g = canvas.getContext('2d');
+      g.drawImage(image, 0, 0);
+      const px = g.getImageData(0, 0, image.width, image.height).data;
+      const avg = [0, 1, 2].map((i) => {
+        let sum = 0;
+        for (let p = i; p < px.length; p += 4) sum += px[p];
+        return sum / (px.length / 4);
+      });
+      const colour = (name) => {
+        const probe = el.appendChild(document.createElement('span'));
+        probe.style.color = `var(${name})`;
+        const value = (getComputedStyle(probe).color.match(/[\d.]+/g) ?? []).map(Number);
+        probe.remove();
+        return value;
+      };
+      const lum = (c) =>
+        c
+          .map((v) => v / 255)
+          .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+          .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+      const contrast = (a, b) => {
+        const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+        return (x + 0.05) / (y + 0.05);
+      };
+      return {
+        what: `${el.closest('[data-theme]')?.getAttribute('data-theme')} ${el.dataset.frostSample}`,
+        fg: contrast(colour('--fg'), avg),
+        muted: contrast(colour('--fg-muted'), avg),
+      };
+    }, png.toString('base64'));
+    if (result.fg < 7) found.push(`frost over ${result.what}: text ${result.fg.toFixed(2)}:1, under 7`);
+    if (result.muted < 4.5) found.push(`frost over ${result.what}: muted ${result.muted.toFixed(2)}:1, under 4.5`);
+  }
+  return found;
+}
+
+/**
+ * The states as forced, where a look went wrong once: a chip that is on keeps its tint and ring under
+ * the pointer, so it does not look like one that is off there ("On, hover" against "Hover"); a radio
+ * or a segment that is chosen and off does not look as one that is chosen and on; what is latched
+ * answers the pointer and looks off when it is off (the Buttons' "On" row); the composer shows its
+ * focus and a file held over it. In the Choices and the Buttons, and in each place of the Glass
+ * section (on the frame, on an island, inside the frost).
+ */
+const forcedProblems = (page) =>
+  page.evaluate(() => {
+    const found = [];
+    const look = (el, words = false) => {
+      const style = getComputedStyle(el);
+      return `${style.backgroundColor} ${style.backgroundImage} ${style.boxShadow} ${style.outlineStyle}${words ? ` ${style.color}` : ''}`;
+    };
+    const differ = (what, a, b, words = false) => {
+      if (!a || !b) found.push(`${what}: not on the page`);
+      else if (look(a, words) === look(b, words)) found.push(`${what}: looks the same`);
+    };
+    const chosen = (place, selector) => place?.querySelector(`${selector} [aria-checked="true"]`);
+    for (const half of document.querySelectorAll('[data-gallery] > [data-theme]')) {
+      const theme = half.getAttribute('data-theme');
+      const section = (name) => half.querySelector(`section[aria-label$=": ${name}"]`);
+      const glass = [...half.querySelectorAll('[data-glass-context]:not([data-glass-context="overlays"])')];
+      const places = [
+        { where: 'Choices', place: section('Choices'), radio: '[data-measure="radio"]', off: '[role="radiogroup"]:not(.glass-groove)[aria-label="Off"]', segment: '[data-measure="segmented"]' },
+        ...glass.map((place) => ({
+          where: place.dataset.glassContext,
+          place,
+          radio: '[role="radiogroup"][aria-label="Sign in with"]',
+          off: '[role="radiogroup"][aria-label="Chosen, off"]',
+          segment: '.glass-groove[aria-label="Pull"]',
+        })),
+      ];
+      for (const { where, place, radio, off, segment } of places) {
+        const at = `${theme}, ${where}`;
+        const chip = (words) => [...(place?.querySelectorAll('.glass-chip') ?? [])].find((el) => el.textContent.trim() === words);
+        differ(`${at}: a chip that is on and one that is off, under the pointer`, chip('On, hover'), chip('Hover'));
+        const box = (selector) => (selector.startsWith('[data-measure') ? place?.querySelector(`${selector}[aria-checked="true"]`) : chosen(place, selector))?.querySelector('[data-box]');
+        differ(`${at}: a chosen radio, on and off`, box(radio), box(off));
+        differ(`${at}: a chosen segment, on and off`, chosen(place, segment), chosen(place, '.glass-groove[aria-label="Off"]'), true);
+      }
+      for (const place of glass) {
+        const [rest, focus, drag] = place.querySelectorAll('[data-composer-card]');
+        differ(`${theme}, ${place.dataset.glassContext}: the composer at rest and focused`, rest, focus);
+        differ(`${theme}, ${place.dataset.glassContext}: the composer at rest and with a file over it`, rest, drag);
+      }
+      const buttons = section('Buttons');
+      for (const material of ['glass-ghost', 'glass-plate']) {
+        const latched = (words) => [...(buttons?.querySelectorAll(`button.${material}[aria-pressed="true"]`) ?? [])].find((el) => el.textContent.trim() === words);
+        differ(`${theme}: a latched ${material}, at rest and under the pointer`, latched('On'), latched('On, hover'));
+        differ(`${theme}: a latched ${material}, on and off`, latched('On'), latched('On, off'), true);
+      }
     }
     return found;
   });
@@ -132,8 +351,11 @@ const gallery = (flags, words) => async (page, tools) => {
     ...(await checkSizes(page, GALLERY_SIZES, { words, complete: true })),
     ...(await checkFit(page)),
     ...(await edgeProblems(page)),
+    ...(await glassProblems(page)),
+    ...(await frostProblems(page)),
   ]);
   await forceStates(page);
+  fail(`the gallery's states${flags ? `, ${flags}` : ''}`, await forcedProblems(page));
 };
 
 /** The gallery on a display scaled by `scale`: the same sizes, and no word cut that has room at 100 %. */
@@ -282,29 +504,49 @@ async function walk(page, tools) {
   const out = (name) => half(page).locator(`[data-out="${name}"]`).innerText();
   const names = await half(page).locator('[data-walk]').evaluateAll((all) => all.map((el) => el.dataset.walk));
 
-  // Tab reaches every one of them, in order, and shows where it is.
+  // Tab reaches every one of them, in order, and shows where it is: as it shows at the end of a
+  // transition (a ring that is a shadow fades in).
   await page.locator('[data-gallery]').evaluate((el) => {
     el.tabIndex = -1;
     el.focus();
+    const still = new CSSStyleSheet();
+    still.replaceSync('*, ::before, ::after { transition: none !important; }');
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, still];
+    window.__still = still;
   });
   const seen = new Set();
   const order = [];
-  for (let i = 0; i < 600 && seen.size < names.length; i++) {
+  // No more presses than the page has controls: past them Tab has been everywhere.
+  const most = await page
+    .locator('[data-gallery]')
+    .evaluate((el) => el.querySelectorAll('button, a[href], input, select, textarea, [tabindex]').length);
+  for (let i = 0; i < most && seen.size < names.length; i++) {
     await page.keyboard.press('Tab');
     const at = await page.evaluate(() => {
       const el = document.activeElement;
       const name = el?.closest('[data-walk]')?.getAttribute('data-walk') ?? null;
       const style = el ? getComputedStyle(el) : null;
       const ring = style ? style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 1 : false;
-      // A text field shows the focus as its border.
+      // A text field shows the focus as its border; under glass a select's button, a field among
+      // fields, as its ring in the focus colour, with no outline.
       const field = el?.matches('input:not([type="range"]), textarea') ?? false;
-      return { name, shown: ring || field };
+      let ringed = false;
+      if (style && el.matches('[data-select]')) {
+        const probe = el.parentElement.appendChild(document.createElement('span'));
+        probe.style.color = 'var(--focus)';
+        ringed = style.boxShadow.includes(getComputedStyle(probe).color);
+        probe.remove();
+      }
+      return { name, shown: ring || field || ringed };
     });
     if (!at.name) continue;
     if (!at.shown) throw new Error(`no focus is shown on ${at.name}`);
     if (!seen.has(at.name)) order.push(at.name);
     seen.add(at.name);
   }
+  await page.evaluate(() => {
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== window.__still);
+  });
   const missed = names.filter((name) => !seen.has(name));
   expect('controls Tab does not reach', missed, []);
   expect('the order of Tab', order, [...new Set(names)]);
@@ -580,7 +822,8 @@ async function targets(page, tools) {
   const problems = await half(page).evaluate((theme) => {
     const found = [];
     for (const el of theme.querySelectorAll('button, input[type="range"]')) {
-      if (getComputedStyle(el).textUnderlineOffset !== 'auto') continue;
+      // A picture of a layer (the Glass section's) is not pressed.
+      if (getComputedStyle(el).textUnderlineOffset !== 'auto' || el.closest('[inert]')) continue;
       // A row of a panel that scrolls.
       el.scrollIntoView({ block: 'nearest' });
       const box = el.getBoundingClientRect();
@@ -613,8 +856,9 @@ async function motionOff(page, tools) {
 }
 
 /**
- * Under forced colours what is on, chosen or a mark differs from what is not, and from its ground;
- * and words are read in every state, also where Windows is light and the app dark, or the other way.
+ * Under forced colours what is on, chosen or a mark differs from what is not, and from its ground; a
+ * switch or a segment that cannot be changed differs from one that can; and words are read in every
+ * state, also where Windows is light and the app dark, or the other way.
  */
 const forcedColours = (colorScheme) => async (page, tools) => {
   await openGallery(page, tools, '', { forcedColors: 'active', colorScheme });
@@ -641,6 +885,27 @@ const forcedColours = (colorScheme) => async (page, tools) => {
     differ('radio', one('[data-measure="radio"][aria-checked="true"] [data-box]'), one('[data-measure="radio"][aria-checked="false"] [data-box]'));
     differ('field toggle', one('[data-walk="toggle"]'), one('[aria-label="Whole words"]'));
     differ('panel button', one('[aria-label="Files"][aria-pressed="true"]'), one('[aria-label="Files"][aria-pressed="false"]'));
+    // What cannot be changed does not look as the same control that can. A switch has no words: its
+    // track and its knob are what is seen.
+    const choices = theme.querySelector('section[aria-label$=": Choices"]');
+    const shown = (el) => {
+      const knob = el.getAttribute('role') === 'switch' ? el.querySelector('[data-knob]') : null;
+      if (!knob) return look(el);
+      return `${look(el).split('|').slice(0, 3).join('|')}|${getComputedStyle(knob).backgroundColor}`;
+    };
+    const fixed = (what, can, cannot) => {
+      if (!can || !cannot) found.push(`${what}: not on the page`);
+      else if (shown(can) === shown(cannot)) found.push(`${what}: one that cannot be changed looks as one that can`);
+    };
+    const toggle = (label) => choices?.querySelector(`[role="switch"][aria-label="${label}"]`);
+    fixed('switch, on', toggle('Checklist'), toggle('Disabled'));
+    fixed('switch, off', toggle('Off'), toggle('Disabled, off'));
+    fixed('switch, a reason', toggle('Checklist'), toggle('Reason'));
+    fixed(
+      'chosen segment',
+      one('[data-walk="segmented"] [aria-checked="true"]'),
+      choices?.querySelector('.glass-groove[aria-label="Off"] [aria-checked="true"]'),
+    );
     const visible = (what, el) => {
       const s = getComputedStyle(el);
       const seen = (color) => color !== canvas && !color.startsWith('rgba(') && color !== 'transparent';
@@ -751,6 +1016,7 @@ const SCENES = {
   'design:gallery-small': gallery('text:small', false),
   'design:gallery-large': gallery('text:large', false),
   'design:gallery-125': scaled(1.25),
+  'design:gallery-150': scaled(1.5),
   'design:gallery-200': scaled(2),
   'design:gallery-motion-off': motionOff,
   'design:gallery-forced': forcedColours('dark'),

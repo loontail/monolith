@@ -44,7 +44,7 @@
     bind:ref
     {...rest}
     {...tooltip}
-    variant={resting ? 'primary' : 'outline'}
+    variant={resting ? 'primary' : done ? 'ok' : 'outline'}
     icon={done ? Check : off !== undefined ? (offIcon ?? icon) : icon}
     {busy}
     disabled={!resting}
@@ -52,7 +52,6 @@
       'min-w-0 flex-1',
       // What is missing is read, not dimmed as a disabled button's words are.
       off !== undefined && 'font-normal text-muted disabled:text-muted [&>svg]:text-faint',
-      done && 'border-transparent bg-ok-soft text-ok disabled:text-ok',
     )}
   >
     <!-- The button's own tooltip says what it does; cut, the words keep their ellipsis against them. -->
@@ -66,7 +65,7 @@
           {...props}
           {...tipProps({ text: more, side: 'top' })}
           aria-label={more}
-          class="relative inline-grid size-8 shrink-0 place-items-center rounded-md border border-line-strong text-fg transition-colors select-none over:bg-hover down:veil-pressed aria-expanded:border-edge aria-expanded:bg-selected disabled:text-faint"
+          class="relative inline-grid size-8 shrink-0 place-items-center rounded-md border border-line-strong text-fg transition-colors select-none over:bg-hover down:veil-pressed aria-expanded:border-edge aria-expanded:bg-selected disabled:text-faint glass-plate"
           data-split-more
         >
           <ChevronDown size={14} />

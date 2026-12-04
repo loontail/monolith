@@ -95,7 +95,7 @@ describe('the pane over a live page', () => {
     expect($(`[data-overlay="${kind}"]`)).toBeTruthy();
     expect(pane.covered).toBe(false);
     expect(captures).toBe(0);
-    expect(last()).toEqual({ rect: SLOT, active: 7, holes: [{ ...OVER, radius: 13 }] });
+    expect(last()).toEqual({ rect: SLOT, active: 7, holes: [{ ...OVER, radius: 10 }] });
     expect(document.documentElement.hasAttribute('data-pane-live')).toBe(true);
     await press('Escape');
     await settle();

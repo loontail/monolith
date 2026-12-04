@@ -3,25 +3,28 @@
 
   // A line of text to type. `--field` is the ground: `card`, in popovers
   // `ground`. Its edge is calm (`--edge`); the focus is the border, without an outline: a little
-  // brighter where the pointer put it (`--edge-focus`), the ring's colour where the keys did.
+  // brighter where the pointer put it (`--edge-focus`), the ring's colour where the keys did. Under
+  // glass it is a plate that lies on its surface, its edge a ring inside it that is its focus as
+  // well (theme.css `glass-field`); its border goes and the padding takes the pixel.
   // `bare`: without a box, in a strip that is the field; `bare="line"`: without a box among other
   // controls, the focus a line under the text. A name renamed in place is an `InlineInput`.
   const look = tv({
     base: 'flex w-full min-w-0 cursor-text items-center border border-edge bg-(--field) text-fg transition-colors has-[input:focus]:border-edge-focus keys:has-[input:focus]:border-focus has-[input:disabled]:border-line-strong has-[input:disabled]:disabled-ink',
     variants: {
       size: {
-        md: 'h-8 gap-[9px] rounded-md px-[11px] text-base',
-        sm: 'h-[30px] gap-[9px] rounded-md px-[11px] text-base',
-        xs: 'h-[26px] gap-1.5 rounded-sm px-2 text-row',
+        md: 'h-8 gap-[9px] rounded-md px-[11px] text-base glass:px-3',
+        sm: 'h-[30px] gap-[9px] rounded-md px-[11px] text-base glass:px-3',
+        xs: 'h-[26px] gap-1.5 rounded-sm px-2 text-row glass:px-[9px]',
       },
       // Forced colours draw a clear border too: one of the ground's colour stays unseen.
       bare: {
-        true: 'border-transparent bg-transparent px-0 has-[input:focus]:border-transparent keys:has-[input:focus]:border-transparent forced-colors:border-[Canvas]',
-        line: 'rounded-none border-transparent bg-transparent px-0 has-[input:focus]:border-transparent keys:has-[input:focus]:border-transparent has-[input:focus]:border-b-edge-focus keys:has-[input:focus]:border-b-focus forced-colors:border-[Canvas]',
+        false: 'glass-field',
+        true: 'border-transparent bg-transparent px-0 has-[input:focus]:border-transparent keys:has-[input:focus]:border-transparent forced-colors:border-[Canvas] glass:px-0',
+        line: 'rounded-none border-transparent bg-transparent px-0 has-[input:focus]:border-transparent keys:has-[input:focus]:border-transparent has-[input:focus]:border-b-edge-focus keys:has-[input:focus]:border-b-focus forced-colors:border-[Canvas] glass:px-0',
       },
       // The border says what is wrong; the focus is a ring around it then.
       invalid: {
-        true: 'border-error has-[input:focus]:border-error keys:has-[input:focus]:border-error has-[input:focus]:ring-1 has-[input:focus]:ring-edge-focus keys:has-[input:focus]:ring-focus',
+        true: 'border-error has-[input:focus]:border-error keys:has-[input:focus]:border-error has-[input:focus]:outline has-[input:focus]:outline-offset-1 has-[input:focus]:outline-edge-focus keys:has-[input:focus]:outline-focus',
       },
     },
   });
@@ -29,8 +32,12 @@
 
 <script lang="ts">
   import { cn } from '$lib/utils';
-  import { notInButton, rowLabel } from './around';
+  import { notInButton, rowLabel, setFlat } from './around';
   import type { InputProps } from './types';
+
+  // An icon button in it (its clear) is flat: a plate with a rim in a field would be an object on an
+  // object.
+  setFlat();
 
   let {
     ref = $bindable(null),
@@ -61,7 +68,12 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class={cn(look({ size, bare, invalid }), className)} data-measure={measure} onmousedown={focus}>
+<div
+  class={cn(look({ size, bare, invalid }), className)}
+  data-measure={measure}
+  data-field-box={bare ? undefined : ''}
+  onmousedown={focus}
+>
   {@render leading?.()}
   <input
     bind:this={ref}

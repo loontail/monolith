@@ -17,3 +17,7 @@
 </section>
 <div data-testid="outside" {@attach scrollEdge}></div>
 <Bar inset="file" line data-testid="always" />
+<section data-pane data-testid="over-pane">
+  <Bar inset="panel" title="Chat" over data-testid="over" />
+  <div data-testid="under" {@attach scrollEdge}></div>
+</section>

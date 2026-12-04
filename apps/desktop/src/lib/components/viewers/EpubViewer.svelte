@@ -250,7 +250,7 @@
       {#if book}
         <ViewerBar label={t('viewer.bar.book')}>
           <IconButton
-            size="sm"
+            size="md"
             icon={ListTree}
             label={t('preview.epub.contents')}
             active={contents}
@@ -258,14 +258,14 @@
           />
           <BarGap />
           <IconButton
-            size="sm"
+            size="md"
             icon={ChevronLeft}
             label={t('preview.epub.previous')}
             disabled={chapter === 0}
             onclick={() => go(chapter - 1)}
           />
           <IconButton
-            size="sm"
+            size="md"
             icon={ChevronRight}
             label={t('preview.epub.next')}
             disabled={chapter >= book.chapters.length - 1}

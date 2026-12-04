@@ -139,7 +139,7 @@
         {...shared}
         pressed={on}
         class={cn(
-          'inline-flex shrink-0 items-center justify-center gap-1 rounded-sm text-label over:bg-hover over:text-fg down:veil-pressed',
+          'inline-flex shrink-0 items-center justify-center gap-1 rounded-md text-label over:bg-hover over:text-fg down:veil-pressed glass-ghost',
           small ? 'h-[26px] min-w-[26px]' : 'h-[30px] min-w-[30px]',
           count && count.n > 0 && 'pr-2 pl-1.5',
           on ? 'bg-selected text-fg over:bg-selected' : 'text-muted',
@@ -155,10 +155,13 @@
 </Tip>
 
 <style>
+  /* At the icon's corner, inside the 30 px button's own rounded box: the button stands 2 px in a
+     plate of tools whose corner it shares (8 round in 10), so a count that ran out to the button's
+     edge would lie on the plate's rim. */
   .badge {
     position: absolute;
-    top: -7px;
-    right: -9px;
+    top: -5px;
+    right: -6px;
     min-width: 15px;
     height: 15px;
     padding: 0 3px;

@@ -425,13 +425,13 @@
 {#snippet row()}
   <FilePick accept={ACCEPT} multiple onpick={(picked) => void attach(picked)}>
     {#snippet children({ open })}
-      <!-- It stands 9 px into the card's 14: 4 round. -->
+      <!-- It stands 8 px into the card's 16, as the plates beside it: 8 round. -->
       <IconButton
         size="sm"
         label={t('composer.attach')}
         icon={Paperclip}
         {disabled}
-        corner="xs"
+        corner="md"
         tip="top"
         onclick={open}
         data-attach
@@ -457,24 +457,27 @@
 >
   <!-- One card, the app's main field: a field's edge, which lights while the text has the focus, not
        while a plate of it has. A drag: the edge dashed, the hover tint, and "Drop to attach" in place
-       of the text. -->
+       of the text. Under glass it floats over the transcript, the denser frost with a field's ring
+       (theme.css `glass-composer`), 16 round; its plates stand 8 px in, 8 round. -->
   <div
     bind:this={field}
     class={cn(
-      'relative min-w-0 rounded-xl border border-edge surface-card transition-colors',
+      'relative min-w-0 rounded-float border border-edge surface-card transition-colors glass-composer',
       dragging
         ? 'border-dashed veil-hover'
         : 'has-[textarea:focus]:border-edge-focus keys:has-[textarea:focus]:border-focus',
     )}
     data-composer
     data-composer-card
+    data-dragging={dragging || undefined}
+    data-disabled={disabled || undefined}
     data-measure="composer-field"
   >
     <div class="relative">
       <div
         class={[
-          'grid min-w-0 gap-2.5 px-[17px]',
-          tall ? 'pt-3.5 pb-2' : 'pt-3 pb-1.5',
+          'grid min-w-0 gap-2.5 px-[17px] glass:px-[18px]',
+          tall ? 'pt-3.5 pb-2 glass:pt-[15px]' : 'pt-3 pb-1.5 glass:pt-[13px]',
           dragging && 'opacity-0',
         ]}
       >
@@ -482,7 +485,7 @@
       </div>
       {#if dragging}{@render drop()}{/if}
     </div>
-    <div class="flex min-w-0 items-center gap-1 pr-2 pb-2 pl-[9px]" data-composer-row>
+    <div class="flex min-w-0 items-center gap-1 pr-2 pb-2 pl-[9px] glass:pl-2" data-composer-row>
       {@render row()}
       {#if end}<div bind:offsetWidth={endWidth} class="flex shrink-0 items-center gap-1.5">
           {@render end()}

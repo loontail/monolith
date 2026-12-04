@@ -9,37 +9,37 @@ import { mock, openSettings, pause, ref } from './lib.mjs';
 // ---- What they measure, as the reference does ----
 
 const WINDOW = {
-  'settings-window': { w: 1040, h: 720, radius: 14 },
+  'settings-window': { w: 1040, h: 720, radius: 20 },
   'master-list': { w: 224 },
   'master-row': { h: 48 },
   'the settings menu': { at: '[data-settings] > div:first-child', w: 216 },
 };
 const PAGE = {
-  'a row of a card': { at: '[data-settings-group="limits"] [data-measure="limit-row"]', w: 512 },
+  'a row of a card': { at: '[data-settings-group="limits"] [data-measure="limit-row"]', w: 516 },
   'a bar': { at: '[data-settings-group="limits"] [role="meter"]', w: 120, h: 5 },
   // A circle.
   'its avatar': { at: '[data-detail-head] > span:first-child > * > :first-child', w: 44, h: 44, radius: 22 },
 };
 const LINK = {
-  'link-dialog': { w: 480, radius: 12, pad: '18px 20px 20px' },
-  // The name over its field, the field as wide as the dialog's content: 480 less its 1 px border and
-  // 20 px padding on each side.
-  'link-name': { w: 438, h: 32 },
+  'link-dialog': { w: 480, radius: 14, pad: '18px 20px 20px' },
+  // The name over its field, the field as wide as the dialog's content: 480 less its 20 px padding on
+  // each side (under glass the dialog has no border, its rim is inside its box).
+  'link-name': { w: 440, h: 32 },
 };
 // A pill.
 const CHIP = { 'account-chip': { h: 26, radius: 13 } };
 const MENU = {
   // The chosen design (item 22, A): 20 px wider than before, for a label column of 76 px.
-  'the account menu': { at: '[data-overlay="menu"]', w: 340, radius: 13, pad: '6px' },
-  'the card of its own account': { at: '[data-account-card]', w: 326, radius: 6, pad: '12px 10px 12px 12px' },
+  'the account menu': { at: '[data-overlay="menu"]', w: 340, radius: 10, pad: '4px' },
+  'the card of its own account': { at: '[data-account-card]', w: 332, radius: 6, pad: '12px 10px 12px 12px' },
   'its avatar': { at: '[data-account-card] [data-identity]', w: 34, h: 34, radius: 17 },
   'a window’s name': { at: '[data-account-limits] > span:first-child', w: 76 },
   'a window’s bar': { at: '[data-account-limits] [role="meter"]', h: 5 },
   // The chosen design (item 32, B) draws it as a plain menu row: 6 px above and below its 22 px
   // avatar, on one line.
-  'a row of another account': { at: '[data-overlay="menu"] [role="menuitemradio"]', w: 326, h: 34, radius: 6 },
+  'a row of another account': { at: '[data-overlay="menu"] [role="menuitemradio"]', w: 332, h: 34, radius: 6 },
 };
-const QUESTION = { 'a question': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 420, radius: 12 } };
+const QUESTION = { 'a question': { at: '[data-overlay="dialog"] [role="alertdialog"]', w: 420, radius: 14 } };
 
 // ---- Getting there ----
 
@@ -109,7 +109,7 @@ const openDraftChip = async (page) => {
 // ---- Continue in another account (2.10-2.12) ----
 
 const DIALOG = {
-  'the dialog': { at: '[data-continue-dialog]', w: 560, radius: 12, pad: '18px 20px 20px' },
+  'the dialog': { at: '[data-continue-dialog]', w: 560, radius: 14, pad: '18px 20px 20px' },
   // Two cards beside each other, the one it continues in drawn stronger.
   'where it continues': { at: '[data-continue-side="to"]', w: 238, radius: 8, pad: '12px 12px 14px' },
   // The arrow between them, in its round frame.

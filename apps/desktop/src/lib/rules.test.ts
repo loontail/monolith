@@ -35,6 +35,33 @@ const components = walk(join(src, 'lib', 'components'), /\.svelte$/);
 const sources = walk(src, /\.(svelte|ts|css|html)$/).filter((f) => !f.path.endsWith('.test.ts'));
 const stylesheets = walk(src, /\.css$/);
 
+/**
+ * Every rule of a stylesheet with the selectors it nests in, from the outermost (`@utility …`, a
+ * media query) to its own, and its own declarations; comments out.
+ */
+function ruleChains(css: string): { chain: string[]; body: string }[] {
+  const out: { chain: string[]; body: string }[] = [];
+  const open: { selector: string; body: string }[] = [];
+  let text = '';
+  for (const ch of css.replace(/\/\*[\s\S]*?\*\//g, '')) {
+    if (ch === '{') {
+      const cut = text.lastIndexOf(';');
+      const outer = open.at(-1);
+      if (outer) outer.body += text.slice(0, cut + 1);
+      open.push({ selector: text.slice(cut + 1).trim(), body: '' });
+      text = '';
+    } else if (ch === '}') {
+      const rule = open.pop();
+      if (rule) {
+        rule.body += text;
+        out.push({ chain: [...open.map((r) => r.selector), rule.selector], body: rule.body });
+      }
+      text = '';
+    } else text += ch;
+  }
+  return out;
+}
+
 describe('colours', () => {
   it('have values in the tokens only, never in a component', () => {
     expect(hits(components, /#(?:[0-9a-f]{8}|[0-9a-f]{6})(?![0-9a-z])/gi)).toEqual([]);
@@ -129,26 +156,41 @@ describe('the base rules', () => {
     expect(source('git/GraphView.svelte')).toMatch(/'[^']*\boverflow-y-auto\b[^']*focus-inset'/u);
   });
 
-  it('draw the glass’s rims always and let the frame through only over the material (lib/glass.ts)', () => {
-    // Each innermost rule: its selector (after the declarations of the rule it nests in) and body.
-    const blocks = [...theme.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{};]*)\{([^{}]*)\}/g)].map(
-      (m) => ({ selector: (m[1] ?? '').trim(), body: m[2] ?? '' }),
-    );
-    const under = (pattern: RegExp) => blocks.filter((b) => pattern.test(b.body)).map((b) => b.selector);
-    // What lets the material through hangs on `data-see-through` alone.
-    expect(under(/var\(--frame-glass\)/u)).toEqual([':root[data-see-through] &']);
-    expect(
-      blocks.filter((b) => /\bbody$/u.test(b.selector) && /background: transparent/u.test(b.body)),
-    ).toEqual([{ selector: ':root[data-see-through] body', body: expect.any(String) }]);
-    // The rims and the shadows on the islands, the stronger words on the frame: the look, `data-glass`.
-    for (const token of [/--rim-island/u, /--drop-island/u, /--field-glass/u]) {
-      expect(under(token).length, String(token)).toBeGreaterThan(0);
-      for (const selector of under(token)) expect(selector).toMatch(/^:root\[data-glass\] /u);
+  it('draw the glass always but under forced colours, and nothing of it hangs on the window’s focus', () => {
+    // The frame's drawing, the rims and the shadows on the islands, the stronger words on the frame,
+    // the plates, wells and fields, the frost of what floats and its scrim: the look, `data-glass`.
+    // A rule of a material nests in `:root[data-glass] &`, or is one.
+    for (const token of [
+      /--frame-drawing/u,
+      /--rim-island/u,
+      /--rim-plate/u,
+      /--drop-island/u,
+      /--glass-edge/u,
+      /var\(--plate\)/u,
+      /var\(--well\)/u,
+      /--ink-rim/u,
+      /--frost-filter/u,
+      /--frost-plate-filter/u,
+      /--scrim-glass/u,
+      /backdrop-filter/u,
+    ]) {
+      const found = ruleChains(theme).filter((r) => token.test(r.body));
+      expect(found.length, String(token)).toBeGreaterThan(0);
+      for (const { chain } of found)
+        expect(chain.join(' { '), String(token)).toMatch(/(?:^|\{ ):root\[data-glass\]/u);
     }
     const tab = components.find((f) => f.path.endsWith('shell/Tab.svelte'))?.text ?? '';
     expect(tab).toMatch(
       /:global\(:root\[data-glass\]\) \.tab\[data-on\]::before \{\s*box-shadow: var\(--rim-island\);/u,
     );
+    // The window is opaque and the frame the app's own: nothing lets the desktop through, and nothing
+    // changes as the window loses the focus.
+    const tokens = readFileSync(join(src, 'styles', 'tokens.css'), 'utf8');
+    for (const text of [theme, tokens])
+      expect(text).not.toMatch(
+        /data-see-through|data-material|reduce-transparency|:window-inactive|backdrop-filter: none/u,
+      );
+    expect(theme).toMatch(/body \{\s*background: var\(--frame\);/u);
   });
 
   it('give a link the system’s colour of links under forced colours, and what is in it the system’s', () => {
@@ -360,10 +402,12 @@ describe('names from before the redesign', () => {
   it('every CSS variable the sources read is defined', () => {
     const defined = new Set(
       sources.flatMap((f) =>
-        // A declaration, or a component's `style:--name=` directive.
-        [...f.text.matchAll(/(?<![\w-])--([a-z][a-z0-9-]*)\s*:|style:--([a-z][a-z0-9-]*)=/g)].map(
-          (m) => (m[1] ?? m[2]) as string,
-        ),
+        // A declaration, a component's `style:--name=` directive, or one a script sets.
+        [
+          ...f.text.matchAll(
+            /(?<![\w-])--([a-z][a-z0-9-]*)\s*:|style:--([a-z][a-z0-9-]*)=|setProperty\('--([a-z][a-z0-9-]*)'/g,
+          ),
+        ].map((m) => (m[1] ?? m[2] ?? m[3]) as string),
       ),
     );
     const read = sources.flatMap((f) =>
@@ -473,5 +517,83 @@ describe('the focus', () => {
         .map((m) => `${path}: ${(m[1] as string).trim()}`),
     );
     expect(drawn).toEqual([]);
+  });
+});
+
+describe('what floats over a scroller', () => {
+  const theme = readFileSync(join(src, 'styles', 'theme.css'), 'utf8');
+  const file = (path: string) => components.find((f) => f.path.endsWith(path))?.text ?? '';
+
+  it('keeps room for itself in the scroller it floats over, so nothing ends up under it', () => {
+    // A pane whose own head stands over its scroller gives the scroller its height (`--head-room`);
+    // a pane inside it (the Files panel's) measures its own.
+    expect(theme).toMatch(
+      /\[data-pane\]:has\(\[data-pane-head\]\[data-over\]\):not\(:has\(\[data-pane\] \[data-pane-head\]\[data-over\]\)\) \{\s*--head-room: 44px;/u,
+    );
+    // Each scroller under a glass head keeps the room at its top, and to scroll a row into view by:
+    // a panel's (Agents, Context, the commit pane's views), the Files tree under its field.
+    const body = file('ui/PanelBody.svelte');
+    expect(body).toMatch(/pt-\[calc\(var\(--head-room,0px\)\+14px\)\]/u);
+    expect(body).toMatch(/scroll-pt-\(--head-room\)/u);
+    const registry = readFileSync(join(src, 'lib', 'components', 'shell', 'registry.ts'), 'utf8');
+    for (const id of ['agents', 'context']) {
+      const entry = registry.slice(registry.indexOf(`id: '${id}'`));
+      expect(entry.slice(0, entry.indexOf('\n  },'))).toMatch(/over: true,/u);
+    }
+    expect(file('shell/RightPanel.svelte')).toMatch(/<Bar inset="panel" over=\{panel\.over\}/u);
+    expect(file('git/CommitColumn.svelte')).toMatch(/<Bar inset="panel" ends over /u);
+    expect(file('files/FilesPanel.svelte')).toMatch(/style:--head-room="\{band\}px"/u);
+    const tree = file('files/FileTree.svelte');
+    expect(tree).toMatch(/-mt-\(--head-room\)/u);
+    expect(tree).toMatch(/scroll-pt-\(--head-room\)/u);
+    expect(tree).toMatch(/ pt-\(--head-room\)/u);
+    // The chat's dock floats over the transcript's foot: the transcript keeps its height and 16 px
+    // free under its last row, and to scroll a row into view by it.
+    expect(file('ChatView.svelte')).toMatch(/style:--dock-room="\{dockHeight\}px"/u);
+    expect(file('ChatView.svelte')).toMatch(
+      /absolute inset-x-0 bottom-0 z-sticky"\s+bind:offsetHeight=\{dockHeight\}/u,
+    );
+    const transcript = file('chat/Transcript.svelte');
+    expect(transcript).toMatch(/scroll-pb-\[calc\(var\(--dock-room,0px\)\+16px\)\]/u);
+    expect(transcript).toMatch(/pb-\[calc\(var\(--dock-room,0px\)\+16px\)\]/u);
+    expect(transcript).toMatch(/scroll-pt-\(--head-room\)/u);
+    // Git's tools float over the graph, which keeps their plate's height as drawn (Find in it or not)
+    // and 8 over and 4 under it free over its first row (46 without Find).
+    expect(file('git/GitTab.svelte')).toMatch(/bind:height=\{plate\}/u);
+    expect(file('git/GitTab.svelte')).toMatch(/headroom=\{8 \+ plate \+ 4\}/u);
+    expect(file('git/GraphView.svelte')).toMatch(
+      /style:scroll-padding-top=\{headroom \? `\$\{headroom\}px` : undefined\}/u,
+    );
+  });
+
+  it('has no backdrop filter but the frost’s, the denser frost’s, a scrim’s and a glass head’s', () => {
+    // Anywhere else a blur would cost the words under it ClearType for nothing.
+    expect(hits(components, /backdrop-(?:filter|blur)/g)).toEqual([]);
+    const outside = ruleChains(theme).filter(
+      (r) =>
+        /backdrop-filter/u.test(r.body) &&
+        !r.chain.some(
+          (s) =>
+            /^@utility (?:frost|frost-plate|scrim-glass|glass-composer)$/u.test(s) ||
+            /\[data-panel-floating\]|\[data-dock\]|\[data-pane-head\]\[data-over\]/u.test(s),
+        ),
+    );
+    expect(outside.map((r) => r.chain.join(' { '))).toEqual([]);
+  });
+
+  it('draws no outer ring on glass: a ring is inside its box', () => {
+    // Tailwind's `ring-*` is a spread shadow outside the box: an edge drawn so would lie on the
+    // ground and part from the fill. Only an inset one (`ring-inset`), or a ring of the ground's own
+    // tone that cuts a badge out of the mark it sits on, is one.
+    const outer = components.flatMap(({ path, text }) =>
+      text
+        .split(/['"`]/)
+        .filter((classes) => / (?:[a-z-]+:)*ring-[12[]|^(?:[a-z-]+:)*ring-[12[]/.test(classes))
+        .filter(
+          (classes) => !['ring-inset', 'ring-card', 'ring-(--surface)'].some((c) => classes.includes(c)),
+        )
+        .map((classes) => `${path}: ${classes.trim().slice(0, 60)}`),
+    );
+    expect(outer).toEqual([]);
   });
 });
