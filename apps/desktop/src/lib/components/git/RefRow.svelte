@@ -60,9 +60,10 @@
   tabindex="-1"
   aria-selected={selected || current}
   class={cn(
-    // 5 px into its tile's 8: 3 round. A double click checks out, and selects none of its words.
-    'row flex min-h-7 min-w-0 items-center gap-2 rounded-2xs pr-2 pl-2.5 text-row select-none',
-    selected || current ? 'bg-selected text-fg' : 'over:bg-hover',
+    // Round as the side bar's rows. A double click checks out, and selects none of its words. Chosen
+    // or current, the chosen plate; pressed, a well.
+    'row flex min-h-7 min-w-0 items-center gap-2 rounded-sm pr-2 pl-2.5 text-row select-none row-press',
+    selected || current ? 'row-chosen text-fg' : 'over:bg-hover',
     !(selected || current) && (warns ? 'text-error' : 'text-nav over:text-fg'),
     // Alone in its tile, as every spinner of a card stands: in the middle.
     row.kind === 'prsLoading' && 'justify-center text-faint',
@@ -173,9 +174,14 @@
 {/snippet}
 
 <style>
-  /* The list has the focus of the keys, the row the ring. */
+  /* The list has the focus of the keys, the row the ring; on the chosen plate it takes the rim's own
+     pixel, one line round it. */
   :global(:root[data-keys] [role='listbox']:focus-visible) .row[data-cursor] {
     outline: 1px solid var(--focus);
     outline-offset: -2px;
+  }
+  :global(:root[data-glass][data-keys] [role='listbox']:focus-visible)
+    .row[data-cursor][aria-selected='true'] {
+    outline-offset: -1px;
   }
 </style>
