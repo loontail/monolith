@@ -623,6 +623,7 @@
   --fs-label: 12.5px;
   --fs-row: 13px;
   --fs-base: 13.5px;
+  --fs-subject: 15px;
   --fs-title: 17px;
   --fs-dialog: 19px;
   --fs-page: 21px;
@@ -638,6 +639,7 @@
   --fs-label: 12px;
   --fs-row: 12.5px;
   --fs-base: 13px;
+  --fs-subject: 14.5px;
   --fs-title: 16px;
   --fs-dialog: 18px;
   --fs-page: 20px;
@@ -651,6 +653,7 @@
   --fs-label: 13.5px;
   --fs-row: 14px;
   --fs-base: 14.5px;
+  --fs-subject: 16px;
   --fs-title: 18px;
   --fs-dialog: 20px;
   --fs-page: 22px;
