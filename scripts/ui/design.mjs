@@ -469,29 +469,49 @@ async function walk(page, tools) {
   const out = (name) => half(page).locator(`[data-out="${name}"]`).innerText();
   const names = await half(page).locator('[data-walk]').evaluateAll((all) => all.map((el) => el.dataset.walk));
 
-  // Tab reaches every one of them, in order, and shows where it is.
+  // Tab reaches every one of them, in order, and shows where it is: as it shows at the end of a
+  // transition (a ring that is a shadow fades in).
   await page.locator('[data-gallery]').evaluate((el) => {
     el.tabIndex = -1;
     el.focus();
+    const still = new CSSStyleSheet();
+    still.replaceSync('*, ::before, ::after { transition: none !important; }');
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, still];
+    window.__still = still;
   });
   const seen = new Set();
   const order = [];
-  for (let i = 0; i < 600 && seen.size < names.length; i++) {
+  // No more presses than the page has controls: past them Tab has been everywhere.
+  const most = await page
+    .locator('[data-gallery]')
+    .evaluate((el) => el.querySelectorAll('button, a[href], input, select, textarea, [tabindex]').length);
+  for (let i = 0; i < most && seen.size < names.length; i++) {
     await page.keyboard.press('Tab');
     const at = await page.evaluate(() => {
       const el = document.activeElement;
       const name = el?.closest('[data-walk]')?.getAttribute('data-walk') ?? null;
       const style = el ? getComputedStyle(el) : null;
       const ring = style ? style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 1 : false;
-      // A text field shows the focus as its border.
+      // A text field shows the focus as its border; under glass a select's button, a field among
+      // fields, as its ring in the focus colour, with no outline.
       const field = el?.matches('input:not([type="range"]), textarea') ?? false;
-      return { name, shown: ring || field };
+      let ringed = false;
+      if (style && el.matches('[data-select]')) {
+        const probe = el.parentElement.appendChild(document.createElement('span'));
+        probe.style.color = 'var(--focus)';
+        ringed = style.boxShadow.includes(getComputedStyle(probe).color);
+        probe.remove();
+      }
+      return { name, shown: ring || field || ringed };
     });
     if (!at.name) continue;
     if (!at.shown) throw new Error(`no focus is shown on ${at.name}`);
     if (!seen.has(at.name)) order.push(at.name);
     seen.add(at.name);
   }
+  await page.evaluate(() => {
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== window.__still);
+  });
   const missed = names.filter((name) => !seen.has(name));
   expect('controls Tab does not reach', missed, []);
   expect('the order of Tab', order, [...new Set(names)]);
@@ -767,7 +787,8 @@ async function targets(page, tools) {
   const problems = await half(page).evaluate((theme) => {
     const found = [];
     for (const el of theme.querySelectorAll('button, input[type="range"]')) {
-      if (getComputedStyle(el).textUnderlineOffset !== 'auto') continue;
+      // A picture of a layer (the Glass section's) is not pressed.
+      if (getComputedStyle(el).textUnderlineOffset !== 'auto' || el.closest('[inert]')) continue;
       // A row of a panel that scrolls.
       el.scrollIntoView({ block: 'nearest' });
       const box = el.getBoundingClientRect();
