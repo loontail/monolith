@@ -1,7 +1,8 @@
 <script lang="ts">
   // A chip of Find's strip: one filter, and the small menu that sets it. Empty it is its name and a
   // chevron ("Author ⌄"); set, its name and value and a × that takes it out ("Author: Kim ×"); open,
-  // its edge in the colour of the focus.
+  // its edge in the colour of the focus. Under glass a chip of the app's (theme.css `glass-chip`), on
+  // while it is set; its border goes and the padding takes the pixel.
   import type { Snippet } from 'svelte';
   import { CutParts, IconButton, Popover, Pressable, Tip } from '$lib/components/ui';
   import { ChevronDown, X } from '$lib/components/ui/icons';
@@ -41,8 +42,10 @@
 <Popover.Root bind:open>
   <span
     class={[
-      'chip inline-flex h-[26px] shrink-0 items-center rounded-sm border text-label whitespace-nowrap transition-colors',
-      set ? 'is-set border-line-strong bg-selected pr-[3px] text-fg' : 'border-line text-muted',
+      'chip inline-flex h-[26px] shrink-0 items-center rounded-sm border text-label whitespace-nowrap transition-colors glass-chip glass:pl-px',
+      set
+        ? 'is-set border-line-strong bg-selected pr-[3px] text-fg glass-chip-on glass:pr-1'
+        : 'border-line text-muted glass:pr-px',
       open && 'is-open',
     ]}
     data-find-chip={id}
@@ -102,6 +105,9 @@
   .chip.is-open {
     border-color: var(--edge-focus);
     color: var(--fg);
+  }
+  :global(:root[data-glass]) .chip.is-open {
+    box-shadow: var(--edge-focus-ring), var(--glass-seat);
   }
   @media (forced-colors: active) {
     .chip.is-set {

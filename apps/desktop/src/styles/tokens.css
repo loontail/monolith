@@ -240,6 +240,13 @@
      it, the chosen segment's plate on its well; a row lit on frost. */
   --well: rgb(0 0 0 / 22%);
   --well-shade: rgb(0 0 0 / 45%);
+  /* What lies over the well of what is pressed or latched in: nothing here, where the light veil of
+     what is pressed would lift it above the ground it sinks into. */
+  --sunk-veil: transparent;
+  /* The ring of a well inside the frost, which may stand over paper or a picture, and under the
+     pointer: a step stronger than elsewhere. */
+  --edge-frost: var(--edge-focus);
+  --edge-frost-focus: var(--focus);
   --plate: rgb(231 226 218 / 5%);
   --plate-chosen: rgb(231 226 218 / 10%);
   --hover-glass: rgb(231 226 218 / 8%);
@@ -427,6 +434,10 @@
   /* A plate in Fog is barely lighter than the paper: it stands by its ring, light and shadow. */
   --well: rgb(34 27 22 / 5%);
   --well-shade: rgb(60 40 20 / 12%);
+  /* Here the veil of what is pressed deepens the well; the frost's wells keep the common ring. */
+  --sunk-veil: var(--pressed);
+  --edge-frost: var(--edge);
+  --edge-frost-focus: var(--edge-focus);
   --plate: rgb(255 255 255 / 72%);
   --plate-chosen: #ffffff;
   --hover-glass: rgb(34 27 22 / 8%);
@@ -660,6 +671,9 @@
     --frost-plate-filter: none;
     --scrim-glass: var(--scrim);
     --scrim-blur: none;
+    /* The frost is the card here, and the edges are strong already. */
+    --edge-frost: var(--edge);
+    --edge-frost-focus: var(--edge-focus);
   }
 
   [data-theme='light'] {

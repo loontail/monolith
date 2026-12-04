@@ -4,7 +4,8 @@
   // choice by its icon alone (List or Tree), its word in the tooltip. A segment's radius is the
   // track's less the padding it stands in. Under glass the track is a groove sunk into what it stands
   // on and the chosen segment a plate raised on it (theme.css `glass-groove`, `glass-segment`); the
-  // focus of the keys is inside the segment, which touches its neighbours.
+  // small one's plate fills the groove's height, its ring on the groove's, so the two make one line.
+  // The focus of the keys is inside the segment, which touches its neighbours.
   import { mergeProps, RadioGroup } from 'bits-ui';
   import { cn } from '$lib/utils';
   import { fromKey, toKey } from './choice';
@@ -40,11 +41,11 @@
       aria-label={label}
       {...mergeProps(props, rest)}
       class={cn(
-        'inline-flex shrink-0 bg-control glass-groove',
+        'inline-flex shrink-0 bg-control glass-groove forced-colors:outline-1 forced-colors:-outline-offset-1 forced-colors:outline-[ButtonBorder] forced-colors:outline-solid',
         icons
           ? 'h-[26px] gap-0.5 rounded-md p-0.5'
           : small
-            ? 'h-[22px] rounded-full p-px'
+            ? 'h-[22px] rounded-full p-px glass:p-0'
             : 'h-[30px] rounded-md p-0.5',
         className,
       )}
@@ -61,7 +62,7 @@
             icons
               ? 'w-6 justify-center rounded-sm'
               : small
-                ? 'relative hit-area rounded-full px-2 text-caption leading-[18px]'
+                ? 'relative hit-area rounded-full px-2 text-caption leading-[18px] glass:first:pl-[9px] glass:last:pr-[9px]'
                 : 'px-[11px] text-label leading-5 rounded-sm',
           )}
         >

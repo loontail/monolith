@@ -288,6 +288,28 @@ async function frostProblems(page) {
   return found;
 }
 
+/**
+ * The states as forced: a chip that is on keeps its tint and ring under the pointer, so it does not
+ * look like one that is off there (the Choices' chip toggles, "On, hover" against "Hover").
+ */
+const forcedProblems = (page) =>
+  page.evaluate(() => {
+    const found = [];
+    for (const half of document.querySelectorAll('[data-gallery] > [data-theme]')) {
+      const theme = half.getAttribute('data-theme');
+      const choices = half.querySelector('section[aria-label$=": Choices"]');
+      const chip = (words) => [...(choices?.querySelectorAll('.glass-chip') ?? [])].find((el) => el.textContent.trim() === words);
+      const look = (el) => {
+        const style = getComputedStyle(el);
+        return `${style.backgroundColor} ${style.backgroundImage} ${style.boxShadow}`;
+      };
+      const [on, off] = [chip('On, hover'), chip('Hover')];
+      if (!on || !off) found.push(`${theme}: the chip toggles under the pointer are not on the page`);
+      else if (look(on) === look(off)) found.push(`${theme}: a chip that is on looks off under the pointer`);
+    }
+    return found;
+  });
+
 const gallery = (flags, words) => async (page, tools) => {
   await openGallery(page, tools, flags);
   fail(`the gallery${flags ? `, ${flags}` : ''}`, [
@@ -298,6 +320,7 @@ const gallery = (flags, words) => async (page, tools) => {
     ...(await frostProblems(page)),
   ]);
   await forceStates(page);
+  fail(`the gallery's states${flags ? `, ${flags}` : ''}`, await forcedProblems(page));
 };
 
 /** The gallery on a display scaled by `scale`: the same sizes, and no word cut that has room at 100 %. */

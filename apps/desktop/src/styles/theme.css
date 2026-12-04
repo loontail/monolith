@@ -814,8 +814,11 @@
 
 /* What stands: a plate raised out of whatever it stands on (the frame, an island, a card, frost), lit
    along its top, with a soft shadow; under the pointer and while its menu is open it lifts, pressed or
-   latched on it sinks into a well. One that is off is the ground of what is off, with its ring only:
-   seen as a button, not taken for one that acts. A running one stays as it is. */
+   latched on it sinks into a well, darker than its ground (`--sunk-veil`). Latched on, the pointer
+   lights its well, and pressed again it goes deeper. One that is off is the ground of what is off,
+   with its ring only: seen as a button, not taken for one that acts; latched on as well, that ground
+   still sunk, its ring the strong line, as a box that is on and off has. A running one stays as it
+   is. */
 @utility glass-plate {
   :root[data-glass] & {
     border-width: 0;
@@ -829,10 +832,23 @@
       background-image: linear-gradient(var(--hover), var(--hover));
       box-shadow: var(--rim-plate), var(--glass-lift);
     }
-    &:is([aria-pressed='true'], :active:not(:disabled, [aria-disabled='true'])) {
+    &:is([aria-pressed='true']:not(:disabled, [data-why]), :active:not(:disabled, [aria-disabled='true'])) {
       background-color: var(--well);
-      background-image: linear-gradient(var(--pressed), var(--pressed));
+      background-image: linear-gradient(var(--sunk-veil), var(--sunk-veil));
       box-shadow:
+        var(--glass-sink),
+        inset 0 0 0 1px var(--rim);
+    }
+    &[aria-pressed='true']:hover:not(:disabled, [aria-disabled='true']) {
+      background-image:
+        linear-gradient(var(--sunk-veil), var(--sunk-veil)), linear-gradient(var(--hover), var(--hover));
+    }
+    &[aria-pressed='true']:active:not(:disabled, [aria-disabled='true']) {
+      background-image:
+        linear-gradient(var(--sunk-veil), var(--sunk-veil)),
+        linear-gradient(var(--sunk-veil), var(--sunk-veil));
+      box-shadow:
+        var(--glass-sink),
         var(--glass-sink),
         inset 0 0 0 1px var(--rim);
     }
@@ -841,11 +857,19 @@
       background-image: none;
       box-shadow: inset 0 0 0 1px var(--rim);
     }
+    &[aria-pressed='true']:is(:disabled, [data-why]) {
+      box-shadow:
+        var(--glass-sink),
+        inset 0 0 0 1px var(--line-strong);
+      color: var(--fg-disabled);
+    }
   }
 }
 
 /* A ghost: nothing at rest; under the pointer the plate, in the same box (it takes no room at rest
-   it does not have then); pressed, or latched on (a toggle that stays pushed in), sunk. */
+   it does not have then); pressed, or latched on (a toggle that stays pushed in), sunk, as a plate
+   is, with its answers to the pointer. Off it is nothing again, but latched on: then the ground of
+   what is off, sunk, in the strong line. */
 @utility glass-ghost {
   :root[data-glass] & {
     border-width: 0;
@@ -855,16 +879,33 @@
       background-image: none;
       box-shadow: var(--rim-plate), var(--glass-raise);
     }
-    &:is([aria-pressed='true'], :active:not(:disabled, [aria-disabled='true'])) {
+    &:is([aria-pressed='true']:not(:disabled, [data-why]), :active:not(:disabled, [aria-disabled='true'])) {
       background-color: var(--well);
-      background-image: linear-gradient(var(--pressed), var(--pressed));
+      background-image: linear-gradient(var(--sunk-veil), var(--sunk-veil));
       box-shadow:
         var(--glass-sink),
         inset 0 0 0 1px var(--rim);
     }
     &[aria-pressed='true']:hover:not(:disabled, [aria-disabled='true']) {
       background-image:
-        linear-gradient(var(--pressed), var(--pressed)), linear-gradient(var(--hover), var(--hover));
+        linear-gradient(var(--sunk-veil), var(--sunk-veil)), linear-gradient(var(--hover), var(--hover));
+    }
+    &[aria-pressed='true']:active:not(:disabled, [aria-disabled='true']) {
+      background-image:
+        linear-gradient(var(--sunk-veil), var(--sunk-veil)),
+        linear-gradient(var(--sunk-veil), var(--sunk-veil));
+      box-shadow:
+        var(--glass-sink),
+        var(--glass-sink),
+        inset 0 0 0 1px var(--rim);
+    }
+    &[aria-pressed='true']:is(:disabled, [data-why]) {
+      background-color: var(--fill-disabled);
+      background-image: none;
+      box-shadow:
+        var(--glass-sink),
+        inset 0 0 0 1px var(--line-strong);
+      color: var(--fg-disabled);
     }
   }
 }
@@ -936,7 +977,7 @@
     }
     &:active:not(:disabled, [aria-disabled='true']) {
       background-color: var(--well);
-      background-image: linear-gradient(var(--pressed), var(--pressed));
+      background-image: linear-gradient(var(--sunk-veil), var(--sunk-veil));
       box-shadow:
         var(--glass-sink),
         inset 0 0 0 1px var(--rim);
@@ -959,7 +1000,7 @@
     }
     &:active:not(:disabled, [aria-disabled='true']) {
       background-color: var(--well);
-      background-image: linear-gradient(var(--pressed), var(--pressed));
+      background-image: linear-gradient(var(--sunk-veil), var(--sunk-veil));
       box-shadow:
         var(--glass-sink),
         inset 0 0 0 1px var(--rim);
@@ -1090,6 +1131,12 @@
     background-color: var(--fill-disabled);
     box-shadow: inset 0 0 0 1px var(--line-strong);
   }
+  /* Inside the frost, which may stand over paper or a picture, its ring a step stronger. */
+  :root[data-glass] .frost & {
+    --well-edge: var(--lip-over), var(--glass-sink), inset 0 0 0 1px var(--edge-frost), var(--lip-under);
+    --well-edge-focus:
+      var(--lip-over), var(--glass-sink), inset 0 0 0 1px var(--edge-frost-focus), var(--lip-under);
+  }
 }
 @utility glass-ink-well {
   :root[data-glass] & {
@@ -1158,11 +1205,20 @@
         var(--rim-plate),
         0 1px 3px var(--rim-drop);
     }
+    /* The chosen one of a control that is off: no plate, the strong line round it, as round a box
+       that is on and off; its words those of what is off. */
+    &[aria-checked='true']:is(:disabled, [data-disabled], [aria-disabled='true'], [data-why]) {
+      background-color: transparent;
+      box-shadow: inset 0 0 0 1px var(--line-strong);
+      color: var(--fg-disabled);
+    }
   }
 }
 
 /* A chip: a plate that lies on its surface, calm in dense rows; under the pointer its ring firms up;
-   on, a tint of the ink and its ring (its words say it too); pressed, a well. */
+   on, a tint of the ink and its ring (its words say it too), which stay under the pointer with the
+   veil over them; pressed, a well. Off, its ring only; on and off, the ground of what is off in the
+   strong line, so that it is still seen to be on. */
 @utility glass-chip {
   :root[data-glass] & {
     border-width: 0;
@@ -1170,7 +1226,7 @@
     background-image: none;
     box-shadow: var(--rim-plate), var(--glass-seat);
     transition-property: color, background-color, box-shadow;
-    &:hover:not(:disabled, [aria-disabled='true']) {
+    &:hover:not(:disabled, [aria-disabled='true'], .glass-chip-on, [aria-expanded='true']) {
       background-color: var(--plate);
       background-image: linear-gradient(var(--hover), var(--hover));
       box-shadow: var(--line-strong-rim), var(--glass-seat);
@@ -1179,9 +1235,14 @@
       background-image: linear-gradient(var(--chip-tint), var(--chip-tint));
       box-shadow: var(--chip-rim), var(--glass-seat);
     }
+    /* As heavy as the rule before it, so that pressed and off still come after it. */
+    &:is(.glass-chip-on, [aria-expanded='true']):where(:hover) {
+      background-image:
+        linear-gradient(var(--hover), var(--hover)), linear-gradient(var(--chip-tint), var(--chip-tint));
+    }
     &:active:not(:disabled, [aria-disabled='true']) {
       background-color: var(--well);
-      background-image: none;
+      background-image: linear-gradient(var(--sunk-veil), var(--sunk-veil));
       box-shadow:
         var(--glass-sink),
         inset 0 0 0 1px var(--rim);
@@ -1190,6 +1251,10 @@
       background-color: transparent;
       background-image: none;
       box-shadow: inset 0 0 0 1px var(--rim);
+    }
+    &.glass-chip-on:is(:disabled, [data-why], [data-disabled]) {
+      background-color: var(--fill-disabled);
+      box-shadow: inset 0 0 0 1px var(--line-strong);
     }
   }
 }

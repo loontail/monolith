@@ -146,6 +146,14 @@
       inset 0 1px 0 var(--pill-light),
       inset 0 0 0 1px var(--pill-ring);
   }
+  /* Its places' darker end reaches the pill's edge, under the ring's pixel: no strip of the pill's
+     own ground round it. The pixel it takes on the right is its padding's, so nothing moves; along
+     its top it carries the pill's light on, which it covers. */
+  :global(:root[data-glass]) .pill [data-ref-places]:global(.bg-ref-tail) {
+    margin: -1px -1px -1px 0;
+    padding-right: 6px;
+    box-shadow: inset 0 1px 0 var(--pill-light);
+  }
   :global(:root[data-glass]) .lane {
     --pill-ring: var(--pill-line);
   }

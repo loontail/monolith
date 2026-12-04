@@ -107,6 +107,7 @@
       aria-labelledby={label ? undefined : labelledby}
       class="mx-1 mt-0.5 flex shrink-0 gap-px rounded-md bg-ground p-0.5 glass-groove"
       data-menu-segments
+      data-disabled={why ? '' : undefined}
       onkeydown={keydown}
       onfocusin={focusin}
     >
