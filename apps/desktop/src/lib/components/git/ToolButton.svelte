@@ -1,11 +1,14 @@
 <script lang="ts">
-  // A Git tool: an icon, its name and what it will do (and its keys) in its tooltip, the reason in
-  // it while it cannot run. 30 px in a head, 26 among the 26 px controls of the Changes panel's row.
-  // The one tool that is due (`word`) says it in words with its count beside the icon ("Push ↑2");
-  // an icon may have its number beside it too (`count`, the panel's Push: "⤒ 2", its arrow the icon's,
-  // the words in its tooltip). While its operation runs a
-  // spinner stands in the icon's place and a click stops it. A count of another kind (Find's
-  // conditions) stands at the icon's corner (`badge`). No colour says that something is due.
+  // A Git tool: its icon, and where its head has room its name beside it (`words`), a ghost that is a
+  // plate under the pointer and sinks while pressed or latched on (`on`). Its name and what it will do
+  // (and its keys) in its tooltip, the reason in it while it cannot run. 30 px in a head, 26 among the
+  // 26 px controls of the Changes panel's row. The one tool that is due (`word`) is a filled button,
+  // or a quieter one where another is the view's main action, its name and its count ("Push ↑2"), or,
+  // with no room for words, its icon and its count. Pull and Push keep their count when not due as
+  // well: after their name ("Pull ↓1"), or beside their icon, whose arrow says which way ("⤓ 1"). While
+  // its operation runs a spinner stands in the icon's place and a click stops it. A count of another
+  // kind (Find's conditions) is a pill after the icon or the name (`badge`). No colour says that
+  // something is due.
   import type { HTMLButtonAttributes } from 'svelte/elements';
   import { Button, Pressable, Spinner, Tip, type IconComponent } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -27,20 +30,22 @@
     tip: string;
     keys?: readonly string[];
     /**
-     * It is the action that is due: its name beside the icon, then its count, a filled button
-     * (`primary`) or, where another one is the view's main action, a `quiet` one.
+     * It is the action that is due: a filled button (`primary`) or, where another one is the view's
+     * main action, a `quiet` one, its count after its name.
      */
     word?: { look: 'primary' | 'quiet'; count?: Count };
-    /** Beside the icon of one without words: how many it sends or brings. */
+    /** Its name beside its icon; by default only the one that is due has it. */
+    words?: boolean;
+    /** How many it sends or brings, after its name or beside its icon. */
     count?: Count;
     /** 26 px, among 26 px controls. */
     small?: boolean;
     why?: string;
     disabled?: boolean;
     running?: boolean;
-    /** A count at the icon's corner; none at 0. */
+    /** A count after the icon or the name, in a pill; none at 0. */
     badge?: number;
-    /** What it opens is open: it is pressed. */
+    /** What it opens is open: it is latched on. */
     on?: boolean;
     onclick: (event: MouseEvent & { currentTarget: HTMLButtonElement }) => void;
     /** It can be stopped. */
@@ -55,6 +60,7 @@
     tip,
     keys,
     word,
+    words,
     count,
     small = false,
     why,
@@ -70,6 +76,9 @@
 
   const t = i18n.t;
   let cancels = $derived(running && oncancel !== undefined);
+  let named = $derived(words ?? word !== undefined);
+  /** What it sends or brings: the due one's, else its own. */
+  let counted = $derived(word ? word.count : count);
   /**
    * The tooltip: what it will do where that names it ("Fetch from origin"); else its name, and what
    * it will do after it, quieter ("Push  2 commits to push to origin/main").
@@ -85,8 +94,9 @@
     busy: running && !cancels,
     'aria-label': cancels ? `${label}: ${t('git.cancel')}` : label,
     'data-git-tool': id,
-    'data-measure': small ? 'git-panel-tool' : 'git-tool',
   });
+  /** Its words' box: the icon 8 px in, its name or count 10 px from the end, 6 between. */
+  const WORDED = 'gap-1.5 pr-[9px] pl-[7px] glass:pr-2.5 glass:pl-2';
 
   function press(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
     if (!cancels) onclick(event);
@@ -96,40 +106,45 @@
 </script>
 
 {#snippet glyph()}
-  <span class="relative grid size-4 shrink-0 place-items-center">
+  <span class="grid size-4 shrink-0 place-items-center">
     {#if running}<Spinner />{:else}<Icon size={16} />{/if}
-    {#if badge > 0}<span class="badge text-caption tabular-nums" aria-hidden="true" data-git-tool-badge>
-        {badge}
-      </span>{/if}
   </span>
 {/snippet}
 
 <!-- In the colour of the words beside it: the count is what is due, not a state of its own. After a
      word its arrow says which way ("Push ↑2"); after an icon, whose arrow says it, the number alone. -->
-{#snippet counted(c: Count, arrow: boolean)}
-  <span class="inline-flex gap-0.5 tabular-nums" aria-hidden="true" data-git-tool-count={c.way}>
-    {#if arrow}<span>{c.way === 'push' ? '↑' : '↓'}</span>{/if}<span>{c.n}</span>
-  </span>
+{#snippet number(c: Count | undefined)}
+  {#if c && c.n > 0}
+    <span class="inline-flex gap-0.5 tabular-nums" aria-hidden="true" data-git-tool-count={c.way}>
+      {#if named}<span>{c.way === 'push' ? '↑' : '↓'}</span>{/if}<span>{c.n}</span>
+    </span>
+  {/if}
+{/snippet}
+
+{#snippet after()}
+  {#if named}<span>{label}</span>{/if}
+  {@render number(counted)}
+  {#if badge > 0}<span class="badge tabular-nums" aria-hidden="true" data-git-tool-badge>{badge}</span>{/if}
 {/snippet}
 
 <Tip text={says.text} note={says.note} keys={cancels ? undefined : keys} off={why !== undefined && !running}>
   {#snippet children({ props })}
-    {#if word}
+    {#if word || named}
       <Button
         bind:ref
         {...rest}
         {...props}
         {...shared}
-        variant={word.look}
+        variant={word?.look ?? 'ghost'}
         size="strip"
+        pressed={word ? undefined : on}
         leading={glyph}
-        class={className}
+        class={cn(WORDED, className)}
         onclick={press}
-        data-git-due
-        data-measure="git-due"
+        data-git-due={word ? '' : undefined}
+        data-measure={word ? 'git-due' : 'git-tool-word'}
       >
-        <span>{label}</span>
-        {#if word.count && word.count.n > 0}{@render counted(word.count, true)}{/if}
+        {@render after()}
       </Button>
     {:else}
       <Pressable
@@ -139,38 +154,38 @@
         {...shared}
         pressed={on}
         class={cn(
-          'inline-flex shrink-0 items-center justify-center gap-1 rounded-md text-label over:bg-hover over:text-fg down:veil-pressed glass-ghost',
+          'inline-flex shrink-0 items-center justify-center gap-1 rounded-md text-label over:bg-hover over:text-fg down:veil-pressed glass-ghost glass-open',
           small ? 'h-[26px] min-w-[26px]' : 'h-[30px] min-w-[30px]',
-          count && count.n > 0 && 'pr-2 pl-1.5',
-          on ? 'bg-selected text-fg over:bg-selected' : 'text-muted',
+          ((count && count.n > 0) || badge > 0) && 'pr-2 pl-1.5',
+          on
+            ? 'bg-selected text-fg over:bg-selected'
+            : 'text-muted aria-expanded:bg-hover aria-expanded:text-fg',
           className,
         )}
         onclick={press}
+        data-measure={small ? 'git-panel-tool' : 'git-tool'}
       >
         {@render glyph()}
-        {#if count && count.n > 0}{@render counted(count, false)}{/if}
+        {@render after()}
       </Pressable>
     {/if}
   {/snippet}
 </Tip>
 
 <style>
-  /* At the icon's corner, inside the 30 px button's own rounded box: the button stands 2 px in a
-     plate of tools whose corner it shares (8 round in 10), so a count that ran out to the button's
-     edge would lie on the plate's rim. */
+  /* Find's count after its icon or its name: a pill of the words' ground on their colour. */
   .badge {
-    position: absolute;
-    top: -5px;
-    right: -6px;
-    min-width: 15px;
-    height: 15px;
-    padding: 0 3px;
+    display: inline-grid;
+    place-items: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 5px;
     border-radius: 8px;
     background: var(--fg);
     color: var(--ground);
+    font-size: calc(var(--fs-caption) - 1px);
     font-weight: 600;
-    line-height: 15px;
-    text-align: center;
+    line-height: 16px;
   }
   @media (forced-colors: active) {
     .badge {
