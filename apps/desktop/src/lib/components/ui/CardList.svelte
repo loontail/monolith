@@ -25,7 +25,9 @@
       fills: {
         true: {
           root: 'flex min-h-0 flex-col [&>:not([data-card])]:shrink-0',
-          card: 'flex min-h-0 flex-col [&>:not([data-fill])]:shrink-0',
+          // Its rows scrolled away from their top (`data-rows-scrolled`) end on a line at its top,
+          // from one side of the pane (PanelBody's 14 px) to the other, as under a pane's head.
+          card: "relative isolate flex min-h-0 flex-col [&>:not([data-fill])]:shrink-0 data-rows-scrolled:before:pointer-events-none data-rows-scrolled:before:absolute data-rows-scrolled:before:-inset-x-3.5 data-rows-scrolled:before:top-0 data-rows-scrolled:before:z-sticky data-rows-scrolled:before:border-t data-rows-scrolled:before:border-line data-rows-scrolled:before:content-['']",
         },
       },
     },
@@ -41,7 +43,8 @@
   //
   // One that fills is as high as it is given: its card shrinks to that and its rows scroll in their
   // scroller (the card's child `data-fill`). It does not shrink past its head and `fill` px of its
-  // rows, or all of them where they take less: there the panel it stands in scrolls instead.
+  // rows, or all of them where they take less: there the panel it stands in scrolls instead. What
+  // scrolled out of it at its top ends on a line there, as what passes under a pane's head does.
   import { cn } from '$lib/utils';
   import CutText from './CutText.svelte';
   import { ChevronDown, ChevronRight } from './icons';
@@ -90,17 +93,23 @@
   let root = $state<HTMLElement>();
   /** Of one that fills: the height it does not shrink past, px. */
   let least = $state<number | null>(null);
+  /** Of one that fills: its rows are scrolled away from their top. */
+  let scrolled = $state(false);
   $effect(() => {
     const box = root;
     const rows = fill;
     if (!box || rows === undefined) return;
     let scroller: HTMLElement | null = null;
     const sizes = new ResizeObserver(() => look());
+    const turned = () => (scrolled = (scroller?.scrollTop ?? 0) > 0);
     function look() {
       const found = box?.querySelector<HTMLElement>(':scope > [data-card] > [data-fill]') ?? null;
       if (found !== scroller) {
         sizes.disconnect();
+        scroller?.removeEventListener('scroll', turned);
         scroller = found;
+        scroller?.addEventListener('scroll', turned, { passive: true });
+        turned();
         // Its rows change their height (more of them, a folder folded): so does the least.
         for (const kid of found?.children ?? []) sizes.observe(kid);
       }
@@ -112,6 +121,7 @@
     return () => {
       sizes.disconnect();
       kids.disconnect();
+      scroller?.removeEventListener('scroll', turned);
     };
   });
 
@@ -165,7 +175,12 @@
   {/if}
   {@render note?.()}
   {#if !fold || open}
-    <div id="{id}-card" data-card class={s.card()}>
+    <div
+      id="{id}-card"
+      data-card
+      data-rows-scrolled={(fill !== undefined && scrolled) || undefined}
+      class={s.card()}
+    >
       {@render children()}
     </div>
   {/if}

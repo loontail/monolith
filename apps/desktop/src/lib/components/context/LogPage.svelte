@@ -1,15 +1,25 @@
+<script lang="ts" module>
+  /** What of the Log shows: every line, or the lines that need a look. */
+  export type LogFilter = 'all' | 'problems';
+</script>
+
 <script lang="ts">
   // Context, Log: what happened to what the chat loaded, newest at the
   // bottom. It opens at the bottom and follows while it is near it; "Problems" keeps the lines that
-  // need a look; Copy writes the shown lines. Long logs draw only the chunks on screen.
-  import { CardList, Chips, CopyButton, EmptyState, LogRow } from '$lib/components/ui';
+  // need a look (its filter stands in the band under the panel's head, ContextView); Copy writes the
+  // shown lines. Long logs draw only the chunks on screen.
+  import { CardList, CopyButton, EmptyState, LogRow } from '$lib/components/ui';
   import { day, logClock } from '$lib/context/format';
   import { asLine, isProblem, type LogItem } from '$lib/context/log';
   import { hookItems } from '$lib/context/model';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
 
-  let { session, scroller }: { session: LiveSession; scroller: HTMLElement | null } = $props();
+  let {
+    session,
+    scroller,
+    filter = 'all',
+  }: { session: LiveSession; scroller: HTMLElement | null; filter?: LogFilter } = $props();
   const t = i18n.t;
   /** From here on the rows are drawn in chunks the browser skips while they are off screen. */
   const VIRTUAL_FROM = 200;
@@ -17,8 +27,6 @@
   /** Within this of the bottom the log follows new lines. */
   const FOLLOW_PX = 24;
 
-  type Filter = 'all' | 'problems';
-  let filter = $state<Filter>('all');
   let part = $derived(session.parts.context);
   let namer = $derived(hookItems({ files: part.files, runs: part.hookRuns }, t).namer);
   // A new array for every added line (`SessionContext.log`), so the rows, Problems and Copy follow it.
@@ -77,24 +85,6 @@
   {#if l.day}<div class="px-[13px] py-[7px] text-label text-muted" data-log-day>{l.day}</div>{/if}
   <LogRow time={l.time} kind={l.kind} text={l.text} tone={l.item.tone} data-log-row={l.item.kind} />
 {/snippet}
-
-<!-- Sticky at the top of the panel: a band of the panel's colour over and 2 px under the chips covers
-     the rows that pass below, and takes no room, so the chips stand where the page starts and the
-     card 18 px under them. -->
-<div
-  class="sticky -top-3.5 z-sticky -mx-3.5 -mt-3.5 -mb-0.5 surface-own px-3.5 pt-3.5 pb-0.5"
-  data-log-filter
->
-  <Chips
-    label={t('ctx.log.label')}
-    items={[
-      { value: 'all', label: t('ctx.log.all') },
-      { value: 'problems', label: t('ctx.log.problems') },
-    ]}
-    value={filter}
-    onchange={(v: Filter) => (filter = v)}
-  />
-</div>
 
 <CardList role="log" aria-live="off" aria-label={t('ctx.log.label')} data-group="log">
   {#if part.logDropped && filter === 'all'}

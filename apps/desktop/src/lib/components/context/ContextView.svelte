@@ -19,7 +19,8 @@
   import ContextHome from './ContextHome.svelte';
   import LoadedPage from './LoadedPage.svelte';
   import { loadedView } from './loaded.svelte';
-  import LogPage from './LogPage.svelte';
+  import LogFilter from './LogFilter.svelte';
+  import LogPage, { type LogFilter as Shown } from './LogPage.svelte';
   import { attachContextBody, goHome, noteReveal, showContextPage } from './nav';
   import { showDetail } from './refocus';
   import SessionPage from './SessionPage.svelte';
@@ -36,6 +37,23 @@
   });
   let page = $derived(layout.context.page);
   let body: HTMLElement | null = $state(null);
+  // The Log has a head of its own under the panel's, its filter (LogFilter): there the body is a
+  // pane of its own (`data-pane`), and what scrolls passes under the filter's band, not under the
+  // panel's head, and ends on its line. Everywhere else it runs on under the panel's head.
+  let log = $derived(page === 'log' && session !== null);
+  /** Px, the Log's band as drawn. */
+  let band = $state(0);
+  /** The Log's filter: every line again each time the Log shows. */
+  let filter = $state<Shown>('all');
+  $effect.pre(() => {
+    if (!log) filter = 'all';
+  });
+  // The pane a scroll marks is the closest one when the body attaches (scrollEdge), so it attaches
+  // again when the Log's own comes or goes.
+  $effect(() => {
+    void log;
+    if (body) return scrollEdge(body);
+  });
 
   const reads = trackContextReads(() => ({ session, chat, open: true, page }));
   // One set of what the chat loaded for every page; read only while a session shows.
@@ -120,19 +138,28 @@
     {#if !chat}
       <EmptyState text={t('shell.panel.noChat')} />
     {:else}
-      <PanelBody bind:ref={body} {onkeydown} {@attach scrollEdge} data-context-page={page}>
-        {#if !session}
-          <LoadingState />
-        {:else if page === 'loaded'}
-          <LoadedPage {session} {chat} {reads} {loaded} />
-        {:else if page === 'log'}
-          <LogPage {session} scroller={body} />
-        {:else if page === 'session'}
-          <SessionPage {session} {chat} />
-        {:else}
-          <ContextHome {session} {loaded} {reads} onreveal={revealHere} />
-        {/if}
-      </PanelBody>
+      <!-- svelte-ignore a11y_no_static_element_interactions (Esc of whatever is inside) -->
+      <div
+        class={['flex min-h-0 flex-1 flex-col', log && 'pt-[44px]']}
+        style:--head-room={log ? `${band}px` : undefined}
+        data-pane={log || undefined}
+        {onkeydown}
+      >
+        {#if log}<LogFilter bind:value={filter} bind:height={band} />{/if}
+        <PanelBody bind:ref={body} class={log ? '-mt-(--head-room)' : undefined} data-context-page={page}>
+          {#if !session}
+            <LoadingState />
+          {:else if page === 'loaded'}
+            <LoadedPage {session} {chat} {reads} {loaded} />
+          {:else if page === 'log'}
+            <LogPage {session} scroller={body} {filter} />
+          {:else if page === 'session'}
+            <SessionPage {session} {chat} />
+          {:else}
+            <ContextHome {session} {loaded} {reads} onreveal={revealHere} />
+          {/if}
+        </PanelBody>
+      </div>
     {/if}
   {/snippet}
 </Steady>

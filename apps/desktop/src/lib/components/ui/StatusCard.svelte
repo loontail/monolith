@@ -2,8 +2,7 @@
   // A card that floats in a corner of a view and says what runs there or how it ended: its mark (a
   // spinner while it runs), a line, quieter words with a figure at their end, a bar, small buttons
   // under the words, and a mark at its corner that closes it or stops what runs. Who shows it places
-  // it and decides how long it stays; among the notices it lies flat, without the shadow of what
-  // floats.
+  // it and decides how long it stays; among the notices it has their look (`notice`).
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import IconButton from './IconButton.svelte';
@@ -25,7 +24,7 @@
     onclose,
     closeLabel,
     closeOff = false,
-    flat = false,
+    notice = false,
     ground = false,
     class: className,
     ...rest
@@ -44,11 +43,14 @@
   aria-labelledby="{id}-title"
   aria-describedby={children ? `${id}-words` : undefined}
   class={cn(
-    'flex min-w-0 flex-col gap-2.5 rounded-lg border py-3 pr-2.5 pl-3.5 text-base glass:py-[13px] glass:pr-[11px] glass:pl-[15px]',
+    'flex min-w-0 flex-col gap-2.5 border py-3 pr-2.5 pl-3.5 text-base shadow-float glass:py-[13px] glass:pr-[11px] glass:pl-[15px]',
     ground ? 'border-line surface-ground' : 'border-line-strong surface-card',
-    // Under glass one that floats (over the graph, over the tree) is a floating plate of the
-    // denser frost, so what moves under it never smudges its words; one that lies in a column a card.
-    flat ? 'glass-card' : 'shadow-float frost-plate',
+    // Under glass one that floats over a view (the graph, the tree) is a floating plate of the
+    // denser frost, so what moves under it never smudges its words; one among the notices is a
+    // toast as they are (NoticeCard): the light frost, 10 round, in the side bar's tone there.
+    notice
+      ? ['rounded-pop frost', ground && 'glass:[--frost:var(--frost-ground)]']
+      : 'rounded-lg frost-plate',
     className,
   )}
   {...rest}
@@ -74,14 +76,15 @@
     </div>
     {#if onclose}
       <!-- A cross that closes says so itself; one that does something else (Cancel) says what. It
-           stands 9 px into the card's 12: 3 round. -->
+           stands 9 px into the card's 12: 3 round; among the notices 4 px into its 10, as a toast's
+           cross does, over theirs. -->
       <IconButton
         label={closeLabel ?? t('ui.close')}
         icon={X}
         size="sm"
         tip={closeLabel ? 'top' : false}
-        corner="2xs"
-        class="-my-[5px] -mr-0.5"
+        corner={notice ? undefined : '2xs'}
+        class={notice ? '-my-[5px] -mr-[7px]' : '-my-[5px] -mr-0.5'}
         disabled={closeOff}
         onclick={onclose}
       />

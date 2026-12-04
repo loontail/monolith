@@ -6,6 +6,7 @@
 
 import type { Attachment } from 'svelte/attachments';
 import { SvelteSet } from 'svelte/reactivity';
+import { ISLAND_GAP } from '$lib/layout/island.svelte';
 
 /** What is marked, as it is on the page: the stack looks again when one comes or goes. */
 const marked = new SvelteSet<HTMLElement>();
@@ -25,8 +26,13 @@ export interface Box {
   readonly bottom: number;
 }
 
-/** From the window's left edge, from what they stand on and from what is over them. */
+/** From what they stand on and from what is over them. */
 export const NOTICE_EDGE = 12;
+/**
+ * From the window's foot: 8 px into the island they stand over, whose foot is the frame's gap over
+ * the window's, so their rim stands clear of the island's.
+ */
+export const NOTICE_FOOT = ISLAND_GAP + 8;
 export const NOTICE_WIDTH = 320;
 /** The least room a stack takes where all of it does not fit: one card of one line. */
 export const NOTICE_ROOM = 46;
@@ -53,7 +59,7 @@ export function noticePlace(
     top: number;
     bottom: number;
   }
-  const foot = viewport - NOTICE_EDGE;
+  const foot = viewport - NOTICE_FOOT;
   const size = (span: Span) => span.bottom - span.top;
   // What stands beside it, with the gap it keeps to that, from the top down.
   const taken: Span[] = keep
@@ -80,8 +86,8 @@ export function noticePlace(
 
 /** All the window has under `ceiling`: where nothing beside what must not be covered has room. */
 export const wholeFoot = (viewport: number, ceiling: number): NoticePlace => ({
-  bottom: NOTICE_EDGE,
-  max: Math.max(NOTICE_ROOM, viewport - NOTICE_EDGE - ceiling),
+  bottom: NOTICE_FOOT,
+  max: Math.max(NOTICE_ROOM, viewport - NOTICE_FOOT - ceiling),
 });
 
 /** The dialog that is open on top of the others, without one that is on its way out. */

@@ -35,7 +35,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { openFile as openTab } from '$lib/workspace/open';
   import CommitBlock from './CommitBlock.svelte';
-  import FileList from './FileList.svelte';
+  import FileList, { FILE_ROW } from './FileList.svelte';
   import FileMenu from './FileMenu.svelte';
   import OpBanner from './OpBanner.svelte';
   import OpStatus from './OpStatus.svelte';
@@ -67,6 +67,7 @@
     // Not even one card's head and two rows over it, or the cards could not shrink enough (sticky or
     // not, the block takes the same room). A head over the pane takes its height off the room.
     const look = () => {
+      whole(pane);
       const head = parseFloat(getComputedStyle(pane).getPropertyValue('--head-room')) || 0;
       short =
         pane.clientHeight < foot.offsetHeight + ROOM + head || pane.scrollHeight > pane.clientHeight + 1;
@@ -78,6 +79,18 @@
     look();
     return () => sizes.disconnect();
   });
+  /**
+   * A card that scrolls on its own shows its rows whole: as high as the room gives it, down to a
+   * whole row, the rest air under it rather than the top of the next row. All are measured as the
+   * room gives them before any is cut, so one cut first leaves the others no more than theirs.
+   */
+  function whole(pane: HTMLElement): void {
+    const capped = [...pane.querySelectorAll<HTMLElement>('[data-git-capped]')];
+    for (const el of capped) el.style.maxHeight = '';
+    const given = capped.map((el) => ({ el, height: el.clientHeight, all: el.scrollHeight }));
+    for (const { el, height, all } of given)
+      if (all > height) el.style.maxHeight = `${Math.floor(height / FILE_ROW) * FILE_ROW}px`;
+  }
   let order = $derived([...groups.conflicts, ...groups.changes, ...groups.staged]);
   let empty = $derived(order.length === 0);
   let more = $derived(repo.detail?.truncated ? t('git.files.more') : undefined);

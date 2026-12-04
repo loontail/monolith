@@ -171,7 +171,7 @@ describe('a notice', () => {
     const ground = classes(show(NoticeCard, { ...props, ground: true, onclose: nothing }));
     expect(ground).toContain('surface-ground');
     expect(ground).not.toContain('surface-card');
-    const status = classes(show(StatusCard, { title: 'Version 2.1 is ready', ground: true, flat: true }));
+    const status = classes(show(StatusCard, { title: 'Version 2.1 is ready', ground: true, notice: true }));
     expect(status).toEqual(expect.arrayContaining(['surface-ground', 'border-line']));
     expect(status).not.toContain('surface-card');
   });

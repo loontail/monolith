@@ -155,10 +155,13 @@
 </Tip>
 
 <style>
+  /* At the icon's corner, inside the 30 px button's own rounded box: the button stands 2 px in a
+     plate of tools whose corner it shares (8 round in 10), so a count that ran out to the button's
+     edge would lie on the plate's rim. */
   .badge {
     position: absolute;
-    top: -7px;
-    right: -9px;
+    top: -5px;
+    right: -6px;
     min-width: 15px;
     height: 15px;
     padding: 0 3px;

@@ -6,9 +6,8 @@ import { chatEvent } from '$lib/chat/events';
 import { $, all, cleanup, click, settle, show } from '$lib/components/ui/dom';
 import type { Value } from '$lib/ipc/client';
 import type { SessionEvent } from '$lib/runtime/types';
-import SlotHarness from '$lib/slots/SlotHarness.svelte';
 import { LiveSession } from '$lib/stores/sessions.svelte';
-import LogPage from './LogPage.svelte';
+import LogHarness from './LogHarness.svelte';
 
 afterEach(async () => {
   vi.unstubAllGlobals();
@@ -65,7 +64,7 @@ describe('Log while it shows', () => {
   it('draws the lines that arrive, also under Problems and in Copy', async () => {
     const s = chat();
     push(s, 'processStarted', { cliVersion: '2.1.330' });
-    show(SlotHarness, { component: LogPage, props: { session: s, scroller: null } });
+    show(LogHarness, { session: s, scroller: null });
     expect(all('[data-log-row]')).toHaveLength(1);
 
     push(s, 'hookRun', failedHook);
@@ -98,7 +97,7 @@ describe('Log while it shows', () => {
     const s = chat();
     for (let i = 0; i < 6; i++) push(s, 'processStarted', { cliVersion: '2.1.330' });
     const el = scroller();
-    show(SlotHarness, { component: LogPage, props: { session: s, scroller: el } });
+    show(LogHarness, { session: s, scroller: el });
     await settle();
     expect(el.scrollTop).toBe(6 * 30 - 120);
 
