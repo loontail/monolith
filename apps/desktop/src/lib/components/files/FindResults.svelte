@@ -36,6 +36,7 @@
   import { folderGlob, type FindSession } from '$lib/workspace/find/session.svelte';
   import { lineOf, type OpenHow, openResult } from '$lib/workspace/filesPanel.svelte';
   import { joinPath } from '$lib/workspace/agents';
+  import { cn } from '$lib/utils';
   import { openFile } from '$lib/workspace/open';
   import { type Marks, markOf } from '$lib/workspace/treeMarks';
   import { parentOf } from '$lib/workspace/tree';
@@ -461,11 +462,11 @@
                 {@const current = s.current === row.key}
                 <!-- svelte-ignore a11y_no_noninteractive_tabindex (a tree item; the tree has the keys) -->
                 <div
-                  class="absolute inset-x-0 rounded-sm focus-inset {current
-                    ? 'bg-selected'
-                    : stop
-                      ? 'hover:bg-hover'
-                      : ''}"
+                  class={cn(
+                    'absolute inset-x-0 rounded-sm focus-inset',
+                    stop && 'row-press',
+                    current ? 'row-chosen' : stop && 'hover:bg-hover',
+                  )}
                   style:top="{tops[at]}px"
                   role={stop ? 'treeitem' : 'presentation'}
                   aria-level={stop ? (row.kind === 'line' ? 2 : 1) : undefined}

@@ -39,8 +39,8 @@
   <Pressable
     inset
     class={cn(
-      'flex min-h-9 w-full min-w-0 items-center gap-3 px-[13px] text-left text-row',
-      expanded ? 'bg-selected' : 'over:bg-hover',
+      'flex min-h-9 w-full min-w-0 items-center gap-3 px-[13px] text-left text-row row-press',
+      expanded ? 'band-chosen' : 'over:bg-hover',
       className,
     )}
     aria-expanded={expanded}

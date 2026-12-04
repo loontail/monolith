@@ -58,9 +58,9 @@
           add ? 'text-muted over:text-fg keys:focus-visible:text-fg' : MENU_TONE[tone],
         ]
       : [
-          'flex w-full min-w-0 items-center gap-[11px] rounded-sm px-2.5 text-left',
+          'flex w-full min-w-0 items-center gap-[11px] rounded-sm px-2.5 text-left row-press',
           add ? 'h-10 text-nav' : ['h-12', LIST_TONE[tone]],
-          selected ? 'bg-selected text-fg' : 'over:bg-hover over:text-fg',
+          selected ? 'row-chosen text-fg' : 'over:bg-hover over:text-fg',
         ],
     className,
   )}

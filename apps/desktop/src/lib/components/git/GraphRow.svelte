@@ -223,6 +223,11 @@
     --row-ground: var(--graph-selected);
     background-color: var(--row-ground);
   }
+  /* Under glass the chosen row is a band across the graph: its light and the rim along its top and
+     foot, no line down its sides. Its ground stays opaque, so the lanes keep their cut-outs. */
+  :global(:root[data-glass]) .picked {
+    box-shadow: var(--band-edge);
+  }
   .row:not(.picked):hover {
     --row-veil: var(--hover);
     background-image: linear-gradient(var(--row-veil), var(--row-veil));

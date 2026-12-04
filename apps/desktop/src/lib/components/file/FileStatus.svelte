@@ -72,7 +72,7 @@
   const item = (on: boolean, more?: string) =>
     cn(
       'inline-flex h-[22px] shrink-0 items-center gap-1.5 rounded-xs px-1.5',
-      on ? 'bg-selected text-fg' : 'over:bg-hover over:text-fg',
+      on ? 'row-chosen text-fg' : 'over:bg-hover over:text-fg',
       more,
     );
   const fact = (name: string, value: string) => t('file.status.fact', { name, value });

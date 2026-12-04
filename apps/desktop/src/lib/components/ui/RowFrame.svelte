@@ -36,7 +36,7 @@
     {why}
     {busy}
     aria-current={current}
-    class={cn('w-full text-left', selected ? 'bg-selected' : 'over:bg-hover', className)}
+    class={cn('w-full text-left row-press', selected ? 'band-chosen' : 'over:bg-hover', className)}
     {onclick}
     {...rest}
   >

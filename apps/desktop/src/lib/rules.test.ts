@@ -237,11 +237,11 @@ describe('a selected row', () => {
         ),
     );
     expect(lists.length).toBeGreaterThan(5);
-    const tinted = lists.filter(
-      ({ list }) =>
-        !list.includes('over:bg-selected') &&
-        !/\?\s*'[^']*(?:bg-selected|row-chosen|band-chosen)[^']*'\s*:\s*'[^']*over:bg-hover/.test(list),
-    );
+    // The tint in the other branch: `chosen ? '<chosen>' : '…over:bg-hover'`, the chosen branch maybe
+    // a choice of its own (`(band ? 'band-chosen' : 'row-chosen')`), the other a condition.
+    const branch =
+      /\?\s*(?:'[^']*(?:bg-selected|row-chosen|band-chosen)[^']*'|\([^()]*(?:row|band)-chosen[^()]*\))\s*:\s*[^'?:]*'[^']*over:bg-hover/;
+    const tinted = lists.filter(({ list }) => !list.includes('over:bg-selected') && !branch.test(list));
     expect(tinted.map((t) => t.path)).toEqual([]);
   });
 });
