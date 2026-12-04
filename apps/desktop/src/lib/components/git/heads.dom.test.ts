@@ -1,7 +1,6 @@
-// The Git tab's pane heads in a DOM: the commit pane says what it shows and holds the sync tools,
-// icons but the one that is due, which has its word and count, filled until a Commit can run and then
-// quieter, in no colour of its own; the graph pane's history tools are one Tab stop with the arrows
-// along them; the refs, the graph and the commit pane are panes whose heads close what scrolls under
+// The Git tab's pane heads in a DOM: the commit pane says what it shows and ends in what can be
+// done with it (a commit's hash to copy, a stash's Apply and Pop, the menu its row has); the graph
+// pane's history tools are one Tab stop with the arrows along them; the refs, the graph and the commit pane are panes whose heads close what scrolls under
 // them; the graph has no head row, only the edges between its columns.
 
 import type { Component } from 'svelte';
@@ -10,7 +9,7 @@ import { installDevMocks } from '$lib/dev/mocks';
 import { ATLAS } from '$lib/dev/mocks/reference';
 import { git } from '$lib/git';
 import type { RepoState } from '$lib/git/repo.svelte';
-import { $, all, cleanup, press, settle, show } from '../ui/dom';
+import { $, all, cleanup, click, press, settle, show } from '../ui/dom';
 import ColumnOf from './CommitColumn.svelte';
 import GraphOf from './GraphView.svelte';
 import RefsOf from './RefsColumn.svelte';
@@ -56,56 +55,83 @@ async function scroll(el: HTMLElement, top: number): Promise<void> {
 }
 
 describe('the commit pane’s head', () => {
-  it('says what the pane shows, and the sync tools are icons but the one that is due: Push ↑2', async () => {
+  /** The names of the open menu's rows. */
+  const items = () => all('[data-overlay="menu"] [role^="menuitem"]').map((i) => words(i));
+
+  it('says Changes over the uncommitted changes and ends in their menu; the sync tools are the graph’s', async () => {
     show(CommitColumn, { projectId: ATLAS, repo });
     await settle();
     const head = $('[data-git-column-head]');
     expect(head.hasAttribute('data-pane-head')).toBe(true);
     expect(words(head.querySelector('[data-cut-text]'))).toBe('Changes');
-    const tools = all('[data-git-sync] [data-git-tool]');
-    expect(tools.map((b) => b.dataset.gitTool)).toEqual(['fetch', 'pull', 'push']);
-    expect(tools.map((b) => b.getAttribute('aria-label'))).toEqual(['Fetch', 'Pull', 'Push']);
-    // Only the due one has words, and its count in the words' colour.
-    expect(tools.map((b) => words(b))).toEqual(['', '', 'Push ↑2']);
-    expect($('[data-git-due]').dataset.gitTool).toBe('push');
-    expect($('[data-git-due] [data-git-tool-count="push"]').className).not.toMatch(/text-/u);
-    // No colour says that something is to be done.
-    expect(head.innerHTML).not.toMatch(/text-ok|text-attention/u);
+    expect(head.querySelector('[data-git-sync], [data-git-tool], [data-git-hash]')).toBeNull();
+    // More actions, an icon at its end, 8 px in.
+    const more = $('[data-git-column-head] [data-git-column-more]');
+    expect(more.getAttribute('aria-label')).toBe('More actions');
+    expect(head.lastElementChild).toBe(more);
+    expect(more.dataset.iconButton).toBe('ghost');
+    await click(more);
+    expect(items()).toEqual(['Stage all', 'Unstage all', 'Stash with a message', 'Discard all']);
   });
 
-  it('has the due one filled while no Commit can run, quieter once one can', async () => {
-    show(CommitColumn, { projectId: ATLAS, repo });
-    await settle();
-    expect($('[data-git-due]').className).toContain('bg-primary');
-    repo.draft = 'Update the README';
-    await settle();
-    expect($('[data-git-due]').className).not.toContain('bg-primary');
-    expect($('[data-git-due]').className).toContain('bg-control');
-  });
-
-  it('has the due one quieter beside a stash’s Pop, the stash’s main button', async () => {
-    const stash = repo.refs?.stashes[0];
-    if (!stash) throw new Error('no stash');
-    show(CommitColumn, { projectId: ATLAS, repo });
-    repo.select({ kind: 'stash', oid: stash.oid });
-    await repo.needCommit(stash.oid);
-    await vi.waitFor(() => expect(words($('[data-git-column-head] [data-cut-text]'))).toBe('Stash'));
-    await vi.waitFor(() => expect(document.querySelector('[data-git-stash-act="pop"]')).not.toBeNull());
-    expect($('[data-git-stash-act="pop"]').className).toContain('bg-primary');
-    expect($('[data-git-due]').className).not.toContain('bg-primary');
-    expect($('[data-git-due]').className).toContain('bg-control');
-  });
-
-  it('says Commit while a commit shows, and the pane is one whose head closes what scrolls', async () => {
+  it('says Commit while a commit shows, its hash to copy after it, its menu that of its row', async () => {
     const commit = repo.graph.commits.find((c) => !c.stash && c.parents.length === 1);
     if (!commit) throw new Error('no commit');
     show(CommitColumn, { projectId: ATLAS, repo });
     repo.show(commit.id);
     await repo.needCommit(commit.id);
     await settle();
-    expect(words($('[data-git-column-head] [data-cut-text]'))).toBe('Commit');
-    // The Commit it would make way for is not on screen: Push is the main button.
-    expect($('[data-git-due]').className).toContain('bg-primary');
+    const head = $('[data-git-column-head]');
+    expect(words(head.querySelector('[data-cut-text]'))).toBe('Commit');
+    const hash = $('[data-git-column-head] [data-git-hash]');
+    expect(words(hash)).toBe(commit.id.slice(0, 7));
+    expect(hash.getAttribute('aria-description')).toBe('Copy the hash');
+    expect(hash.previousElementSibling?.matches('[data-cut-text]')).toBe(true);
+    expect(hash.className).toContain('font-mono');
+    expect(head.querySelector('[data-git-sync], [data-git-tool]')).toBeNull();
+    await click('[data-git-column-more]');
+    expect(items()).toEqual(expect.arrayContaining(['Check out', 'New branch here', 'Copy hash']));
+  });
+
+  it('has a stash’s Apply and Pop, Pop the main button, and its menu with Drop', async () => {
+    const stash = repo.refs?.stashes[0];
+    if (!stash) throw new Error('no stash');
+    show(CommitColumn, { projectId: ATLAS, repo });
+    repo.select({ kind: 'stash', oid: stash.oid });
+    await repo.needCommit(stash.oid);
+    await vi.waitFor(() => expect(words($('[data-git-column-head] [data-cut-text]'))).toBe('Stash'));
+    const acts = all('[data-git-column-head] [data-git-stash-act], [data-git-column-head] [data-git-column-more]');
+    expect(acts.map((b) => b.dataset.gitStashAct ?? 'more')).toEqual(['apply', 'pop', 'more']);
+    expect(words($('[data-git-stash-act="apply"]'))).toBe('Apply');
+    expect(words($('[data-git-stash-act="pop"]'))).toBe('Pop');
+    expect($('[data-git-stash-act="pop"]').className).toContain('bg-primary');
+    expect($('[data-git-stash-act="apply"]').className).not.toContain('bg-primary');
+    await click('[data-git-column-more]');
+    expect(items()).toEqual(expect.arrayContaining(['Pop', 'Apply', 'Drop']));
+    await press('Escape');
+    const act = vi.spyOn(repo, 'act').mockResolvedValue(true);
+    await click('[data-git-stash-act="pop"]');
+    expect(act).toHaveBeenCalledWith({ op: 'stashPop', oid: stash.oid });
+  });
+
+  it('says how many commits are picked, with what applies to all of them in its menu', async () => {
+    const ids = repo.graph.commits.filter((c) => !c.stash).slice(1, 3).map((c) => c.id);
+    show(CommitColumn, { projectId: ATLAS, repo });
+    repo.select({ kind: 'commits', ids });
+    await Promise.all(ids.map((id) => repo.needCommit(id)));
+    await vi.waitFor(() => expect(words($('[data-git-column-head] [data-cut-text]'))).toBe('2 commits'));
+    expect(document.querySelector('[data-git-column-head] [data-git-hash]')).toBeNull();
+    await click('[data-git-column-more]');
+    expect(items()).toContain('Copy hashes');
+  });
+
+  it('is the head of a pane that closes what scrolls under it', async () => {
+    const commit = repo.graph.commits.find((c) => !c.stash && c.parents.length === 1);
+    if (!commit) throw new Error('no commit');
+    show(CommitColumn, { projectId: ATLAS, repo });
+    repo.show(commit.id);
+    await repo.needCommit(commit.id);
+    await settle();
     const pane = $('[data-git-column]');
     expect(pane.hasAttribute('data-pane')).toBe(true);
     await scroll($('[data-git-details]'), 30);

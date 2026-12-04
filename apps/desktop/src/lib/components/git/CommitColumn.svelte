@@ -2,19 +2,25 @@
   // The Git tab's right pane, an island of its own beside the graph's (`island`), else, very
   // narrow, under the graph in its island: the uncommitted changes, a commit, several or a stash, as
   // the graph and the refs select it, under a head that says which ("Changes", "Commit", "Stash", "3
-  // commits") and holds the sync tools, over the Commit they follow. What it showed stays while a
-  // commit, a stash or the files of several picked are read, and they take its place at once, from
-  // the top (Steady). Its head shows a line at its foot while what is under it is scrolled
-  // (`scrollEdge`).
-  import { Bar, Held, Island, Steady } from '$lib/components/ui';
+  // commits") and ends in what can be done with it: a commit's hash to copy after the title, a
+  // stash's Apply and Pop, and More actions (⋯), the menu the graph's row has on a right click. What
+  // it showed stays while a commit, a stash or the files of several picked are read, and they take
+  // its place at once, from the top (Steady). Its head shows a line at its foot while what is under
+  // it is scrolled (`scrollEdge`).
+  import { Bar, Button, CopyButton, Held, IconButton, Island, Menu, Steady } from '$lib/components/ui';
+  import { ArchiveRestore, Ellipsis, Pop } from '$lib/components/ui/icons';
+  import { stashKey } from '$lib/git/refs';
   import type { RepoState, Selection } from '$lib/git/repo.svelte';
+  import { unfinishedWhy } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
   import CommitDetails from './CommitDetails.svelte';
+  import CommitMenu from './CommitMenu.svelte';
+  import CommitsMenu from './CommitsMenu.svelte';
   import CommitsSummary, { readSeveral, severalRead } from './CommitsSummary.svelte';
-  import { commitState } from './commitState';
+  import RefMenu from './RefMenu.svelte';
   import StashDetails from './StashDetails.svelte';
-  import SyncTools from './SyncTools.svelte';
   import WorkingPane from './WorkingPane.svelte';
+  import WorkMenu from './WorkMenu.svelte';
 
   let {
     projectId,
@@ -60,27 +66,95 @@
         return t('git.files.changes');
     }
   });
-  /**
-   * The pane shows a main button of its own that can run, a Commit or a stash's Pop: the sync action
-   * that is due is the quieter one then, so one main button shows.
-   */
-  let main = $derived.by(() => {
-    if (repo.detail === null) return false;
-    if (selection === null || selection.kind === 'work') return commitState(repo).off === undefined;
-    if (selection.kind !== 'stash') return false;
+  /** The stash shown, while the checkout has it. */
+  let stash = $derived.by(() => {
+    if (selection?.kind !== 'stash') return null;
     const oid = selection.oid;
-    const kept = repo.refs?.stashes.some((s) => s.oid === oid) ?? false;
-    return kept && repo.detail.op === null && !repo.busy('index');
+    return repo.refs?.stashes.find((s) => s.oid === oid) ?? null;
   });
+  /** A stash is brought back with nothing unfinished; while Git writes the index it waits. */
+  let stashWhy = $derived(repo.detail?.op ? unfinishedWhy(repo.detail.op) : undefined);
+  let stashBusy = $derived(repo.busy('index'));
+  /** The changes' menu has something only while there are changes. */
+  let changed = $derived(repo.groups.changes.length + repo.groups.staged.length > 0);
+  let more = $state(false);
+  let menu = $derived(
+    selection === null || selection.kind === 'work'
+      ? changed
+      : selection.kind !== 'stash' || stash !== null,
+  );
 </script>
 
 {#snippet pane()}
-  <!-- A filled word button at its end ends where the pane's content does, 16 px in; icons keep 8,
-       their own room makes up the rest (`ends`, SyncTools). -->
-  <!-- Over what it shows, each a scroller that keeps its height free at its top (a glass head). -->
+  <!-- Over what it shows, each a scroller that keeps its height free at its top (a glass head). Its
+       content ends 16 px in; More actions, an icon, 8 (`ends`). -->
   <Bar inset="panel" ends over {title} data-measure="git-column-head" data-git-column-head>
+    {#if selection?.kind === 'commit'}
+      {@const id = selection.id}
+      <!-- The hash to copy: the value is the button's name, what a click does its tooltip. -->
+      <CopyButton
+        text={id}
+        label={t('git.details.copyHash')}
+        mark
+        class="h-6 shrink-0 gap-1 rounded-sm px-1.5 font-mono text-code text-muted over:bg-hover over:text-fg over:no-underline glass-ghost [&>svg]:text-faint"
+        data-git-hash
+      >
+        {id.slice(0, 7)}
+      </CopyButton>
+    {/if}
     <span class="min-w-0 flex-1"></span>
-    <SyncTools {projectId} {repo} {main} />
+    {#if stash}
+      {@const oid = stash.oid}
+      <Button
+        variant="outline"
+        size="strip"
+        icon={ArchiveRestore}
+        why={stashWhy}
+        disabled={stashBusy}
+        onclick={() => void repo.act({ op: 'stashApply', oid })}
+        data-git-stash-act="apply"
+      >
+        {t('git.stash.apply')}
+      </Button>
+      <Button
+        variant="primary"
+        size="strip"
+        icon={Pop}
+        why={stashWhy}
+        disabled={stashBusy}
+        onclick={() => void repo.act({ op: 'stashPop', oid })}
+        data-git-stash-act="pop"
+      >
+        {t('git.stash.pop')}
+      </Button>
+    {/if}
+    {#if menu}
+      <!-- The same menu as the graph's row has on a right click. -->
+      <Menu.Root kind="action" bind:open={more}>
+        <Menu.Trigger>
+          {#snippet child({ props })}
+            <IconButton {...props} label={t('git.column.more')} icon={Ellipsis} data-git-column-more />
+          {/snippet}
+        </Menu.Trigger>
+        <Menu.Content align="end" label={t('git.column.more')}>
+          {#if selection?.kind === 'commit'}
+            <CommitMenu {projectId} {repo} id={selection.id} />
+          {:else if selection?.kind === 'commits'}
+            <CommitsMenu {repo} ids={selection.ids} />
+          {:else if stash}
+            <!-- At the stash's row of the graph: the refs' keys are not said, they are not here. -->
+            <RefMenu
+              {projectId}
+              {repo}
+              row={{ kind: 'stash', key: stashKey(stash.oid), label: stash.message, stash }}
+              at={stash.oid}
+            />
+          {:else}
+            <WorkMenu {repo} />
+          {/if}
+        </Menu.Content>
+      </Menu.Root>
+    {/if}
   </Bar>
   <Steady of={shown}>
     {#snippet children({ repo: at, selection })}

@@ -219,6 +219,7 @@ export const git = area(['git.'], {
   'git.ref.list': 'Branches, worktrees, stashes and tags',
   'git.ref.width': 'Width of the refs',
   'git.column.width': 'Width of the commit column',
+  'git.column.more': 'More actions',
   'git.ref.gone': 'gone',
   'git.ref.ahead': 'Something to push',
   'git.ref.goneTip': 'Its upstream was deleted',
