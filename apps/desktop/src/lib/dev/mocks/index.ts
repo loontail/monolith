@@ -173,8 +173,9 @@ export async function installDevMocks(scenario: string): Promise<void> {
   useWorkspace(world.workspace());
   // Mock images as data addresses (the real app serves monolith-fs ones).
   useFileUrls(mockFileUrls);
-  // The glass over a stand-in for the system's material (`wall:<name>` picks it), unless solid.
-  if (!flags.has('solid')) {
+  // The glass over a stand-in for the system's material (`wall:<name>` picks it), unless solid, and
+  // only in a browser: the app's window has the material itself.
+  if (!flags.has('solid') && !('__TAURI_INTERNALS__' in window)) {
     const wall = [...flags].find((f) => f.startsWith('wall:'))?.slice(5) ?? 'dunes';
     standInMaterial(isWall(wall) ? wall : 'dunes');
   }
