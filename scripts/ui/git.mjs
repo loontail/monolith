@@ -862,13 +862,14 @@ export const scenes = {
     await pause(page, 500);
     same('checked', await menu.locator('[data-pick-row][aria-checked="true"]').count(), 1);
     same('the chip', await chipLabel(page, 'author'), 'Author: Kim');
-    // The line over Me meets the panel's border at both ends, as a menu's line does, and the list
-    // does not scroll sideways for it.
+    // The line over Me meets the panel's border at both ends, as a menu's line does (under glass the
+    // inner side of the rim, the panel's 1 px ring inside its box), and the list does not scroll
+    // sideways for it.
     const ends = await menu.evaluate((panel) => {
       const line = panel.querySelector('[data-find-me-line]')?.getBoundingClientRect();
       const box = panel.getBoundingClientRect();
       const list = panel.querySelector('[data-find-authors-list]');
-      const edge = parseFloat(getComputedStyle(panel).borderLeftWidth);
+      const edge = parseFloat(getComputedStyle(panel).borderLeftWidth) || 1;
       return line && list
         ? [line.left - box.left - edge, box.right - edge - line.right, list.scrollWidth - list.clientWidth]
         : null;
