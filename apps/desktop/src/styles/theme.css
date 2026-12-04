@@ -1258,11 +1258,6 @@
   backdrop-filter: var(--frost-plate-filter);
 }
 
-/* The command bar (Search, И4): its rows 10 round, 6 px into its 16. */
-:root[data-glass] [data-search] [role='option'] {
-  border-radius: var(--radius-pop);
-}
-
 /* What floats over the app (B, the light frost): a menu, a popover, a pick list, a tooltip, a toast, a
    dialog, the Settings window, the command bar. The card's tone not quite covering the page blurred
    under it, clamped, so its words read over white and black alike (their faintest step up to muted);

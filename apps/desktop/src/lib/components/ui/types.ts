@@ -1052,7 +1052,7 @@ export interface PickListBodyProps extends Omit<HTMLAttributes<HTMLDivElement>, 
 
 export interface PickGroupProps {
   label: string;
-  /** A heading (Search) instead of a faint label. */
+  /** The command bar's (Search): as far in as its rows' words. */
   strong?: boolean;
   right?: Snippet;
   children: Snippet;

@@ -80,8 +80,11 @@
       },
       placement: {
         centre: 'relative max-h-[calc(100vh-48px)] gap-[18px] px-5 pt-[18px] pb-5',
-        /** A list over the page (Search, the command bar): its rows 6 px in keep their 10. */
-        top: 'max-h-[min(560px,calc(100vh-160px))] overflow-hidden rounded-float',
+        /**
+         * A list over the page (Search, the command bar): its rows 6 px in, 10 round in its 16, 36 high
+         * with their words 12 from their edge.
+         */
+        top: 'max-h-[min(560px,calc(100vh-160px))] overflow-hidden rounded-float [&_[role=option]]:min-h-9 [&_[role=option]]:rounded-pop [&_[role=option]]:px-3',
         /** One row: the sign, the words, the buttons. */
         band: 'w-[576px] flex-row items-center gap-3.5 py-3.5 pr-3.5 pl-4',
       },
