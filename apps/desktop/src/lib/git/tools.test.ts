@@ -91,6 +91,31 @@ describe('the sync action that is due', () => {
     expect(dueOf(local, toolsOf({ name: 'atlas', detail: local, refs: null, pull: null }))).toBeNull();
   });
 
+  it('leaves Push on with nothing to push, its tooltip saying so, and nothing due', () => {
+    const d = repoDetail({ ...ORIGIN, push: push(0) });
+    const t = toolsOf({ name: 'atlas', detail: d, refs: null, pull: 'rebase' });
+    expect(t?.push).toEqual({ tip: 'Nothing to push: main is even with origin/main', hot: false });
+    expect(dueOf(d, t)).toBeNull();
+    // As Pull with nothing to bring.
+    expect(t?.pull.why).toBeUndefined();
+  });
+
+  it('has Push off only where git could not push: no branch, no commits, nowhere to, a merge waiting', () => {
+    const why = (over: Partial<RepoDetail>) =>
+      toolsOf({ name: 'atlas', detail: repoDetail({ ...ORIGIN, ...over }), refs: null, pull: null })?.push.why;
+    const at = { kind: 'detached', branch: null, oid: 'a'.repeat(40), label: 'aaaaaaa' } as const;
+    expect(why({ push: push(1), brief: repoBrief({ head: at }) })).toBe('Not on a branch');
+    const unborn = { kind: 'unborn', branch: 'main', oid: null, label: 'main' } as const;
+    expect(why({ push: push(0), brief: repoBrief({ head: unborn }) })).toBe('No commits yet');
+    expect(why({ push: null })).toBe('No upstream');
+    const merging: InProgress = { kind: 'merge', from: 'task/x', squash: false };
+    expect(why({ push: push(2), op: merging })).toBe('Finish the merge first');
+    // Several remotes and no target: Push asks which.
+    const two = repoDetail({ ...ORIGIN, push: null });
+    const remotes = [...two.remotes, { ...two.remotes[0], name: 'fork' }] as RepoDetail['remotes'];
+    expect(why({ push: null, remotes })).toBeUndefined();
+  });
+
   it('is nothing for a tool that cannot run: Publish before the first commit', () => {
     const unborn = repoDetail({
       brief: repoBrief({ head: { kind: 'unborn', branch: 'main', oid: null, label: 'main' } }),

@@ -158,6 +158,7 @@ export const git = area(['git.'], {
   'git.tool.pushNew': 'Create {to}',
   'git.tool.pushReplace': 'Replace {to}',
   'git.tool.pushChoose': 'Choose a remote',
+  'git.tool.pushEven': 'Nothing to push: {branch} is even with {to}',
   'git.tool.publishOf': 'Publish {repo}',
   'git.tool.branchOf': 'New branch from {from}',
   'git.tool.stashOf': 'Stash all changes',
