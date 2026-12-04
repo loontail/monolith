@@ -1069,8 +1069,9 @@
 
 /* What takes input: a plate that lies on its surface (no lift), ringed by the edge of a control and
    lit along its top; its ring is its focus, a step brighter where the pointer put it, the ring's
-   colour where the keys did. A field that says what is wrong keeps its red ring, the focus a ring
-   round it then. One that is off: half the plate, the strong line, no light. */
+   colour where the keys did. A field that says what is wrong keeps its red ring, lit as every
+   other, the focus a ring round it then. One that is off: half the plate, the strong line, no
+   light. */
 @utility glass-field {
   :root[data-glass] & {
     border-width: 0;
@@ -1087,13 +1088,17 @@
   }
   :root[data-glass] &:is([aria-invalid='true'], :has([aria-invalid='true'])) {
     box-shadow:
+      var(--lit-over),
       inset 0 0 0 1px var(--error-text),
+      var(--lit-under),
       var(--glass-seat);
   }
   :root[data-glass]
     &:is([aria-invalid='true'], :has([aria-invalid='true'])):is(:focus, :has(:is(input, textarea):focus)) {
     box-shadow:
+      var(--lit-over),
       inset 0 0 0 1px var(--error-text),
+      var(--lit-under),
       var(--glass-seat);
     outline: 1px solid var(--edge-focus);
     outline-offset: 1px;
