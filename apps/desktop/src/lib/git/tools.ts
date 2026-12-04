@@ -47,8 +47,11 @@ function pushTip(d: RepoDetail): string {
       const n = d.push?.ahead ?? 0;
       return n === 1 ? t('git.tool.pushOne', { to }) : t('git.tool.pushMany', { n, to });
     }
+    // Even with its target: a press asks git anyway, and the card says what it answered.
     case 'none':
-      return t('git.why.nothingToPush');
+      return d.push
+        ? t('git.tool.pushEven', { branch: d.brief.head.label, to: d.push.name })
+        : t('git.why.nothingToPush');
   }
 }
 
@@ -105,9 +108,14 @@ export function toolsOf({
       noBranch ?? noCommits ?? (d.upstream && !d.upstream.gone ? unfinished : t('git.why.noUpstream')),
       d.brief.behind > 0 && !d.push?.rewritten,
     ),
+    // Off only where git could not push: no branch, no commits, nowhere to push to, or something
+    // unfinished. Nothing to send is no reason: it stays on, as Pull does with nothing to bring.
     push: state(
       pushTip(d),
-      noBranch ?? noCommits ?? (work === 'none' ? t('git.why.nothingToPush') : undefined),
+      noBranch ??
+        noCommits ??
+        unfinished ??
+        (work === 'none' && !d.push ? t('git.why.noUpstream') : undefined),
       work !== 'none',
     ),
     publish: state(t('git.tool.publishOf', { repo: name }), noBranch ?? noCommits),

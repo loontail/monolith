@@ -38,16 +38,20 @@ const PANEL = {
   'git-message': { w: 364, h: 92 },
   'git-commit': { w: 327, h: 32, radius: 8 },
 };
-// Two pane heads of 44, each its pane's (the commit pane's title and its sync tools, the refs'
-// filter), and the graph's history tools a plate of 34 floating over it, its tools 30 px icons 2 px
-// in, 8 round in its 10; the one that is due a 30 px button with words. How wide the graph's pane is
-// is the sheet's: not measured here.
+// Three pane heads of 44, each its pane's: the refs' filter, the graph's tools, what the commit
+// column shows. The graph's is in its island's flow, 8 px in at its sides; its tools 30 high and 8
+// round, an icon alone 30 wide, one with its name 8 px in before the icon and 10 after the words, the
+// one that is due a 30 px button with words. The commit column's head ends in its ghost ⋯, 8 px in.
+// How wide the graph's pane is is the sheet's: not measured here.
 const TOOLBAR = {
-  'git-toolbar': { h: 34, pad: '2px' },
-  // Push's filled word button at its end ends where the column's content does, 16 px in.
-  'git-column-head': { w: 364, h: 44, pad: '0px 16px' },
+  'git-toolbar': { h: 44, pad: '0px 8px' },
+  'git-column-head': { w: 364, h: 44, pad: '0px 8px 0px 16px' },
   'git-tool': { w: 30, h: 30, radius: 8 },
+  'git-tool-word': { h: 30, radius: 8, pad: '0px 10px 0px 8px' },
+  'git-due': { h: 30, radius: 8 },
 };
+/** The head where nothing is due to sync: no button with words of that to measure. */
+const IDLE = Object.fromEntries(Object.entries(TOOLBAR).filter(([name]) => name !== 'git-due'));
 const COLUMNS = {
   'git-refs': { w: 228 },
   'git-refs-head': { w: 227, h: 44, pad: '0px 10px' },
@@ -91,7 +95,11 @@ const drafted =
     await pause(page, 200);
     await then(page);
   };
-const tool = (page, id) => page.locator(`[data-git-tool="${id}"]`);
+/** A tool of the graph's head. */
+const tool = (page, id) => page.locator(`[data-git-toolbar] [data-git-tool="${id}"]`);
+/** The number a tool of the graph's head says it brings or sends, without its arrow. */
+const count = async (page, id) =>
+  ((await tool(page, id).locator('[data-git-tool-count]').textContent()) ?? '').replace(/[↑↓\s]/gu, '');
 const press = async (page, ...keys) => {
   for (const key of keys) {
     await page.keyboard.press(key);
@@ -109,8 +117,7 @@ const words = async (page, selector) =>
 const pick = async (page, name) => {
   await page.locator('[data-git-tab] [data-git-repository]').click();
   await page.getByRole('menuitemradio', { name: new RegExp(`^${name} `, 'u') }).click();
-  // The picture has no pointer: it leaves the selector for the graph's empty foot (the tools are a
-  // plate that floats there, with no room of its own to rest on).
+  // The picture has no pointer: it leaves the selector for the graph's empty foot.
   await page.mouse.move(900, 760);
   await pause(page, 500);
 };
@@ -351,8 +358,8 @@ export const scenes = {
       await page.mouse.move(800, 600);
       await pause(page, 300);
     }),
-    // Over a file in the graph's place the tools are a head of 44 in the pane's flow, not a plate.
-    sizes: { ...TOOLBAR, 'git-toolbar': { h: 44, pad: '0px 10px' }, ...COLUMNS, ...PANE },
+    // Over a file in the graph's place the tools are the same head of 44 in the pane's flow.
+    sizes: { ...TOOLBAR, ...COLUMNS, ...PANE },
   }),
   ...ref('gitst', {
     run: async (page) => {
@@ -374,7 +381,7 @@ export const scenes = {
     },
     // Nothing to sync is due: the head ends in an icon, 8 px from its edge.
     sizes: {
-      ...TOOLBAR,
+      ...IDLE,
       'git-column-head': { ...TOOLBAR['git-column-head'], pad: '0px 8px 0px 16px' },
       ...COLUMNS,
       ...GRAPH,
@@ -404,11 +411,22 @@ export const scenes = {
   }),
   'git-unborn': tab('git-unborn'),
   'git-detached': tab('git-detached'),
-  'git-behind': tab('git-behind'),
+  // Behind and ahead: Pull is due, filled, with its count; Push keeps its count, a ghost.
+  'git-behind': tab('git-behind', async (page) => {
+    const due = page.locator('[data-git-toolbar] [data-git-due]');
+    same('Pull is due', [await due.getAttribute('data-git-tool'), await words(page, '[data-git-toolbar] [data-git-due]')], [
+      'pull',
+      'Pull ↓2',
+    ]);
+    same('filled', await due.evaluate((el) => el.classList.contains('glass-ink')), true);
+    same('Push with its count', await count(page, 'push'), '2');
+    same('a ghost', await tool(page, 'push').getAttribute('data-git-due'), null);
+  }),
   'git-submodules': tab('git-submodules'),
-  // While the merge waits, finishing it is what is due: the sync tools are icons, none filled.
+  // While the merge waits, finishing it is what is due: no sync tool is filled, and Push waits too.
   'git-conflict': tab('git-conflict', async (page) => {
-    same('a sync tool in words', await page.locator('[data-git-column-head] [data-git-due]').count(), 0);
+    same('a sync tool due', await page.locator('[data-git-tab] [data-git-due]').count(), 0);
+    same('Push waits', await tool(page, 'push').getAttribute('data-why'), '');
   }),
   'git-conflict-panel': panel('git-conflict'),
   'git-rebase': tab('git-rebase'),
@@ -462,6 +480,15 @@ export const scenes = {
     same('its bar', await card.getByRole('progressbar').getAttribute('aria-valuenow'), '87');
     same('its corner', await card.getByRole('button', { name: 'Cancel' }).count(), 1);
     same('the strip is gone', await page.locator('[data-git-tab] > [data-git-strip]').count(), 0);
+    // The card stands in the graph's bottom right corner, 14 px in, under the head's tools.
+    const [middle, placed] = await Promise.all(
+      ['[data-git-middle]', '[data-git-card]'].map((at) => page.locator(at).boundingBox()),
+    );
+    same(
+      'in the corner',
+      [middle.x + middle.width - placed.x - placed.width, middle.y + middle.height - placed.y - placed.height].map(Math.round),
+      [14, 14],
+    );
     // The rows end below it with room for it: scrolled to their end, the last one is above it.
     await page.setViewportSize({ width: 1440, height: 600 });
     await pause(page, 300);
@@ -1253,17 +1280,19 @@ export const scenes = {
     same('nothing has it', (await page.locator('[data-find-count]').textContent()).trim(), 'No matches');
     same('its count', await tool(page, 'find').locator('[data-git-tool-badge]').textContent(), '1');
   }),
-  // The toolbar's Find keeps its name and its width while filters apply, pressed, their count at its
-  // icon: no tool moves, wide or narrow.
+  // The toolbar's Find keeps its name while filters apply, latched on, their count in a pill after
+  // it; it keeps its place at the head's end, wide or narrow.
   'git-find-tool': tab('', async (page, tools) => {
-    const place = async () =>
-      Object.values(await tool(page, 'find').boundingBox()).map((n) => Math.round(n));
+    const place = async () => {
+      const b = await tool(page, 'find').boundingBox();
+      return [b.x + b.width, b.y, b.height].map((n) => Math.round(n));
+    };
     await settled(page);
     const before = await place();
     await findOpen(page);
     await chipPick(page, 'author', 'k.kim@work.example');
     await chipPick(page, 'date', '7');
-    same('its place and width', await place(), before);
+    same('its place', await place(), before);
     same('its name', await tool(page, 'find').getAttribute('aria-label'), 'Find');
     same('its count', await tool(page, 'find').locator('[data-git-tool-badge]').textContent(), '2');
     same('pressed', await tool(page, 'find').getAttribute('aria-pressed'), 'true');
@@ -1273,7 +1302,7 @@ export const scenes = {
     const narrow = await place();
     await page.locator('[data-find-clear]').click();
     await pause(page, 300);
-    same('narrow, its place and width', await place(), narrow);
+    same('narrow, its place', await place(), narrow);
     await chipPick(page, 'author', 'k.kim@work.example');
     await page.locator('[data-git-toolbar]').hover({ position: { x: 5, y: 5 } });
     await pause(page, 300);
@@ -1339,15 +1368,18 @@ export const scenes = {
     await pause(page, 600);
     same('the text', await page.locator('input[data-find-text]').inputValue(), 'resize');
   }),
-  // Each pane owns its head: the refs' and the commit pane's of 44 side by side, their tops on one line
-  // and their words and icons on one middle; the graph's tools a plate of 34 over the graph, 8 px into
-  // its island's top right corner, their icons on its middle. The two splits run from the top of the
-  // tab to its foot, no head across them.
+  // Each pane owns its head, 44 each side by side: the refs' filter, the graph's tools, what the
+  // commit pane shows; their tops on one line and their words and icons on one middle. The graph's
+  // stands in its island's flow at its top, across it: no plate, no rim, no frost, and no line at rest
+  // (none of them has one); what is under it starts at its foot. The two splits run from the top of
+  // the tab to its foot, no head across them.
   'git-heads': tab('', async (page) => {
     await settled(page);
     const box = (selector) => page.locator(selector).first().boundingBox();
-    const heads = await Promise.all(['[data-measure="git-refs-head"]', '[data-git-column-head]'].map(box));
-    same('one height', heads.map((h) => Math.round(h.height)), [44, 44]);
+    const heads = await Promise.all(
+      ['[data-measure="git-refs-head"]', '[data-git-toolbar]', '[data-git-column-head]'].map(box),
+    );
+    same('one height', heads.map((h) => Math.round(h.height)), [44, 44, 44]);
     same('one top', new Set(heads.map((h) => Math.round(h.y))).size, 1);
     const middle = Math.round(heads[0].y + 22);
     const mid = async (selector) => {
@@ -1358,19 +1390,26 @@ export const scenes = {
       'one middle',
       [
         await mid('[data-git-refs] [data-pane-head] input'),
+        await mid('[data-git-toolbar] [data-git-tool="fetch"]'),
+        await mid('[data-git-toolbar] [data-git-due]'),
         await mid('[data-git-column-head] [data-cut-text]'),
-        await mid('[data-git-column-head] [data-git-tool="fetch"]'),
       ],
-      [middle, middle, middle],
+      [middle, middle, middle, middle],
     );
-    const plate = await box('[data-git-toolbar]');
+    const tools = heads[1];
     const island = await box('[data-git-graph-island]');
     same(
-      'the plate, its height and place',
-      [Math.round(plate.height), Math.round(plate.y - island.y), Math.round(island.x + island.width - plate.x - plate.width)],
-      [34, 8, 8],
+      'the tools at the island’s top, across it',
+      [tools.y - island.y, tools.x - island.x, island.width - tools.width].map(Math.round),
+      [0, 0, 0],
     );
-    same('its icons on its middle', await mid('[data-git-toolbar] [data-git-tool="undo"]'), Math.round(plate.y + 17));
+    const look = await page.locator('[data-git-toolbar]').evaluate((el) => {
+      const style = getComputedStyle(el);
+      return [style.position === 'absolute', style.backdropFilter, style.borderRadius];
+    });
+    same('in the flow, no plate', look, [false, 'none', '0px']);
+    const under = await box('[data-git-graph]');
+    same('what is under it from its foot', Math.round(under.y), Math.round(tools.y + tools.height));
     const tab = await box('[data-git-tab]');
     for (const [name, selector] of [
       ['the refs', '[data-measure="git-refs"]'],
@@ -1380,24 +1419,23 @@ export const scenes = {
       same(`${name} from the top`, Math.round(pane.y), Math.round(tab.y));
       same(`${name} to the foot`, Math.round(pane.y + pane.height), Math.round(tab.y + tab.height));
     }
-    // At rest no head draws a line; the plate keeps its rim (glass) and stands apart by its shadow.
     const lines = await page
-      .locator('[data-git-tab] [data-pane-head]:not([data-git-toolbar])')
+      .locator('[data-git-tab] [data-pane-head]')
       .evaluateAll((all) => all.map((el) => getComputedStyle(el).boxShadow));
     same('no lines at rest', lines.every((l) => l === 'none'), true);
-    const rim = await page.locator('[data-git-toolbar]').evaluate((el) => getComputedStyle(el).boxShadow);
-    same('the plate keeps its rim', rim.includes('inset'), true);
   }),
-  // Under 860 px the refs hide: the branch's switcher leads the graph's tools, 2 px into their plate,
-  // with how far it is ahead, and opens the list of branches under it (shot `git-narrow-branches`).
+  // Under 860 px the refs hide: the branch's switcher leads the graph's head, 8 px in, its name alone
+  // (Pull and Push carry the counts), and opens the list of branches under it (shot
+  // `git-narrow-branches`).
   'git-narrow': mock(`${TABS},narrow`, async (page, tools) => {
     await pause(page, 1200);
     const branch = page.locator('[data-git-toolbar] [data-git-branch]');
     same('the refs are hidden', await page.locator('[data-git-refs]').isVisible(), false);
     same('the switcher shows', await branch.isVisible(), true);
-    same('it says', await words(page, '[data-git-toolbar] [data-git-branch]'), 'main ↑2');
+    same('it says', await words(page, '[data-git-toolbar] [data-git-branch]'), 'main');
+    same('Push carries the count', await count(page, 'push'), '2');
     const head = await page.locator('[data-git-toolbar]').boundingBox();
-    same('it leads the head', Math.round((await branch.boundingBox()).x - head.x), 2);
+    same('it leads the head', Math.round((await branch.boundingBox()).x - head.x), 8);
     await branch.click();
     await page.locator('[data-git-branches]').first().waitFor();
     await pause(page, 300);
@@ -1406,7 +1444,7 @@ export const scenes = {
     await pause(page, 300);
   }),
   // Narrow, with a repository to choose as well: the repository first by its icon (its name in its
-  // tooltip), the branch keeps the words, its counts left to Push and Pull, and nothing runs past the
+  // tooltip), the branch keeps the words, the counts are Push's and Pull's, and nothing runs past the
   // head's end. At a window of 1000 the branch's whole name shows.
   ...Object.fromEntries(
     [
@@ -1431,11 +1469,11 @@ export const scenes = {
         same('counts at the branch', await branch.locator('[data-sync]').count(), 0);
         if (!flags) same('the branch cut', await branch.locator('[data-cut-text]').getAttribute('data-cut'), null);
         const room = await head.evaluate((bar) => {
-          const tools = bar.querySelector('[role="toolbar"]')?.getBoundingClientRect();
-          return tools ? Math.round(bar.getBoundingClientRect().right - tools.right) : null;
+          const last = [...bar.querySelectorAll('[role="toolbar"] button')].at(-1)?.getBoundingClientRect();
+          return last ? Math.round(bar.getBoundingClientRect().right - last.right) : null;
         });
-        // In their plate, 2 px from its end.
-        same('the tools inside the plate', room !== null && room >= 2, true);
+        // In the head, 8 px from its end.
+        same('the tools inside the head', room, 8);
       }),
     ]),
   ),
@@ -1532,23 +1570,16 @@ export const scenes = {
     const down = await page.locator('[data-git-rows]').evaluate((el) => el.scrollTop);
     same('the rows scrolled', down > 0, true);
     same('the lanes stayed', Math.round(await left()), Math.round(moved));
-    // Scrolled, the rows run on under the tools' plate, which draws no line and keeps its rim and
-    // shadow as at rest; at the top the first row stands 46 px down, under the plate's foot.
-    const plate = () =>
-      page.locator('[data-git-toolbar]').evaluate((el) => ({
-        scrolled: el.closest('[data-pane]')?.hasAttribute('data-scrolled') ?? false,
-        shadow: getComputedStyle(el).boxShadow,
-      }));
-    const under = await plate();
-    same('scrolled under the plate, its rim', [under.scrolled, under.shadow.includes('inset')], [true, true]);
+    // Scrolled, the rows pass under nothing: the head of tools stands over them in the island's flow,
+    // never frost; at the top the first row stands at the scroller's top.
+    const frost = () => page.locator('[data-git-toolbar]').evaluate((el) => getComputedStyle(el).backdropFilter);
+    same('scrolled, the head is no frost', await frost(), 'none');
     await shot('scrolled-head');
     await page.locator('[data-git-rows]').evaluate((el) => (el.scrollTop = 0));
     await pause(page, 200);
-    const atTop = await plate();
-    same('at the top, the plate as it was', [atTop.scrolled, atTop.shadow], [false, under.shadow]);
     const first = await page.locator('[data-git-row]').first().boundingBox();
     const top = await page.locator('[data-git-rows]').boundingBox();
-    same('the first row under the plate', Math.round(first.y - top.y), 46);
+    same('the first row at the top', Math.round(first.y - top.y), 0);
     await page.locator('[data-git-rows]').evaluate((el) => (el.scrollTop = 0));
     await pause(page, 200);
     // A row picked, or gone to with the keys, has its node in the column, on its lane: the lanes
@@ -2685,10 +2716,11 @@ export const scenes = {
     await tool(page, 'stash').click();
     await pause(page, 500);
     same('stashed', await changes(), false);
-    // Push has nothing left to send.
+    // Push has nothing left to send: it stays a tool that acts, its tooltip says so.
     await tool(page, 'push').click();
     await pause(page, 500);
-    same('pushed', await tool(page, 'push').getAttribute('aria-disabled'), 'true');
+    same('pushed', await tool(page, 'push').getAttribute('data-tip-note'), 'Nothing to push: main is even with origin/main');
+    same('Push still acts', await tool(page, 'push').getAttribute('aria-disabled'), null);
   }),
   'git-keys': tab('', async (page) => {
     const focus = () =>
@@ -2743,18 +2775,48 @@ export const scenes = {
     await page.locator('[data-git-diff]').waitFor();
     await press(page, 'Escape');
     same('back to the graph', await page.locator('[data-git-rows]').count(), 1);
-    // Each head's tools are one Tab stop: the sync tools of the commit pane, the graph's history tools.
+    // The graph's head is one Tab stop, the arrows from tool to tool, Home and End to its ends: Fetch
+    // first, Find last. Before it the refs (where the head has no repository to pick); after it the
+    // edges of the columns, each once, then the rows, then the commit column.
     await tool(page, 'fetch').focus();
     await press(page, 'ArrowRight');
     same('the next tool', await focus(), 'pull');
     await press(page, 'End');
-    same('the last sync tool', await focus(), 'push');
-    await tool(page, 'branch').focus();
-    await press(page, 'End');
-    // Find is the last of them, after Pop.
     same('the last tool', await focus(), 'find');
     await press(page, 'Home');
-    same('the first tool', await focus(), 'undo');
+    same('the first tool', await focus(), 'fetch');
+    await press(page, 'Shift+Tab');
+    same(
+      'before it, the refs’ edge',
+      await page.evaluate(() => document.activeElement?.closest('[data-git-edge]')?.getAttribute('data-git-edge')),
+      'refs',
+    );
+    await press(page, 'Tab');
+    same('back on its tool', await focus(), 'fetch');
+    const stops = [];
+    for (let i = 0; i < 12 && stops.at(-1) !== 'gitColumn'; i++) {
+      await press(page, 'Tab');
+      stops.push(
+        await page.evaluate(() => {
+          const el = document.activeElement;
+          if (el?.hasAttribute('data-column-resize')) return `edge ${el.getAttribute('data-column-resize')}`;
+          const gap = el?.closest('[data-git-edge]')?.getAttribute('data-git-edge');
+          if (gap) return `gap ${gap}`;
+          if (el?.closest('[data-git-rows]')) return 'rows';
+          if (el?.closest('[data-git-column]')) return 'gitColumn';
+          return el?.outerHTML.slice(0, 80) ?? 'nowhere';
+        }),
+      );
+    }
+    // Each edge of the columns once: with the table's head row, its edges before the rows.
+    const edges = stops.filter((at) => at.startsWith('edge '));
+    same('each edge once', new Set(edges).size, edges.length);
+    const headed = (await page.locator('[data-git-graph-head]').count()) > 0;
+    same(
+      'then the rows, the commit column’s edge and the column',
+      stops,
+      headed ? [...edges, 'rows', 'gap column', 'gitColumn'] : ['rows', ...edges, 'gap column', 'gitColumn'],
+    );
   }),
 
   // The focus stays in the pane when its row or its group goes (2.13).

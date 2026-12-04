@@ -1,16 +1,16 @@
 <script lang="ts">
   // "Git: <project>": three panes of one checkout, each an island of the window's row
   // (layout/island.svelte.ts): the refs, the graph and the commit column, 8 px of the frame between
-  // two and no line, each with its own head of one height (the refs' filter; the history tools; what
-  // the column shows and the sync tools); or why there is none, one island. The graph's is the main
+  // two and no line, each with its own head of one height (the refs' filter; the tools, sync ones
+  // first; what the column shows); or why there is none, one island. The graph's is the main
   // one: the terminal stands in its foot. Narrow, the refs are not shown, and in a very narrow one the
   // commit column stands under the graph in its island. It opens at once, whatever is known, and
   // never hides itself. The edges of the refs and of the commit column are the frame beside them and
   // move. Each pane is a `[data-pane]`: what scrolls under its head ends on a line there (`scrollEdge`).
-  // Find opens in the graph's floating tools (Ctrl+F; F3 to the next commit it keeps), and filters
-  // it whether it shows or a file stands in its place. Another checkout picked: the one that shows
-  // stays, a line along the top of the graph's island past a moment, until the other's state, names
-  // and first commits are read. A file opened in the graph's place leaves the graph so until the file
+  // Find opens in a strip under the graph's head of tools (Ctrl+F; F3 to the next commit it keeps),
+  // and filters it whether it shows or a file stands in its place. Another checkout picked: the one
+  // that shows stays, a line along the top of the graph's island past a moment, until the other's
+  // state, names and first commits are read. A file opened in the graph's place leaves the graph so until the file
   // is read.
   import { tick, untrack } from 'svelte';
   import { Island, IslandGap, LateLine, Steady } from '$lib/components/ui';
@@ -28,6 +28,7 @@
   import BranchMenu from './BranchMenu.svelte';
   import CentreFile from './CentreFile.svelte';
   import CommitColumn from './CommitColumn.svelte';
+  import FindStrip from './find/FindStrip.svelte';
   import GitState from './GitState.svelte';
   import GitToolbar from './GitToolbar.svelte';
   import GraphView from './GraphView.svelte';
@@ -75,8 +76,6 @@
     if (!repo?.centre) fileShown = false;
   });
   /** A file stands in the graph's place. */
-  /** Px the floating tools' plate stands high, Find in it or not (34 without). */
-  let plate = $state(34);
   let filed = $derived(Boolean(repo?.centre) && fileShown);
   // While the tab shows, Find reads the commits it keeps from where the branches' focus says, and
   // again when the day turns: a rolling time ("the last 2 weeks") moves with today.
@@ -238,17 +237,15 @@
             onreset={() => layout.setPaneWidth('gitRefs', null)}
             data-git-edge="refs"
           />
-          <!-- The graph's island, the main one: the graph or a file in its place under the history
-               tools, and in its corner the card of what runs or ran; very narrow, the commit pane
-               under them. A file opened is laid out unseen under the graph until it is read, then
-               takes its place. -->
+          <!-- The graph's island, the main one: its head of tools at its top, Find's strip under it
+               while it is open, then the graph or a file in its place, and in its corner the card of
+               what runs or ran; very narrow, the commit pane under them. A file opened is laid out
+               unseen under the graph until it is read, then takes its place. -->
           <Island main class="flex-1" data-git-graph-island>
             {#if onScreen.switching}<LateLine />{/if}
             <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" data-git-middle data-pane>
-              <!-- Over the graph its tools are a plate at the top right, Find opening in it, the rows
-                   running under it from its foot and 4 px down (8 + 34 + 4 without Find); over a
-                   file they stand in the flow. -->
-              <GitToolbar {projectId} {repo} float={!filed} bind:height={plate} />
+              <GitToolbar {projectId} {repo} />
+              {#if !filed && repo.find.shown}<FindStrip {projectId} {repo} />{/if}
               {#if repo.centre}
                 <div
                   class={filed ? 'contents' : 'invisible absolute inset-x-0 top-11 bottom-0 flex flex-col'}
@@ -268,7 +265,7 @@
               {#if !filed}
                 <Steady of={{ value: repo, pending: repo.centre !== null }}>
                   {#snippet children(repo)}
-                    <GraphView {projectId} {repo} {visible} headroom={8 + plate + 4} />
+                    <GraphView {projectId} {repo} {visible} />
                   {/snippet}
                 </Steady>
               {/if}
