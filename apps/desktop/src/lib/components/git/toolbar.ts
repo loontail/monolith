@@ -98,12 +98,14 @@ export const keysOf = (tool: Tool): string | undefined => KEYS[tool]?.join(' ');
 /**
  * On the head: the first tier, from 0 up, at which what it holds fits its width, each at its natural
  * width (a name the head would cut counts whole), set through `set` and drawn at once before the
- * next is measured. Again whenever the head's width changes or a font comes; a change of what it
- * holds (the tool that is due, its counts, the repository picker, Find's count) makes the caller
- * attach it anew.
+ * next is measured. The repository picker says its name through tier 2 where that leaves room; where
+ * it does not, it is its icon alone (`bare`, as from tier 3 on) and the tiers are tried again, so
+ * that the tools keep their names before the picker does. Again whenever the head's width changes or
+ * a font comes; a change of what it holds (the tool that is due, its counts, the repository picker,
+ * Find's count) makes the caller attach it anew.
  */
 export const tiers =
-  (set: (tier: Tier) => void): Attachment<HTMLElement> =>
+  (set: (tier: Tier, bare: boolean) => void): Attachment<HTMLElement> =>
   (head) => {
     /** Px it would take as wide as what it holds wants: what passes its room does not fit. */
     const wants = () => {
@@ -112,16 +114,17 @@ export const tiers =
       head.style.width = '';
       return width;
     };
+    /** Draws `tier` and says whether it fits. */
+    const fits = (tier: Tier, bare: boolean, room: number) => {
+      set(tier, bare);
+      flushSync();
+      return wants() <= room;
+    };
     const fit = () => {
       const room = head.clientWidth;
-      let tier: Tier = 0;
-      set(tier);
-      flushSync();
-      while (tier < LAST_TIER && wants() > room) {
-        tier = (tier + 1) as Tier;
-        set(tier);
-        flushSync();
-      }
+      for (const bare of [false, true])
+        for (let tier: Tier = 0; tier <= (bare ? LAST_TIER : 2); tier = (tier + 1) as Tier)
+          if (fits(tier, bare, room) || (bare && tier === LAST_TIER)) return;
     };
     const sizes = new ResizeObserver(fit);
     sizes.observe(head);

@@ -78,6 +78,8 @@
   let filtered = $derived(repo ? kindsOf(repo.find.conditions) + (repo.focus ? 1 : 0) : 0);
 
   let tier = $state<Tier>(0);
+  /** The repository picker is its icon alone, its name in its tooltip. */
+  let bare = $state(false);
   /** The tools the head has no room for, in its menu at the toolbar's end. */
   let menu = $derived(folded(tier, groups[0] ?? SYNC, due?.tool ?? null));
   let more = $state<HTMLButtonElement | null>(null);
@@ -95,7 +97,10 @@
   /** The head is measured again whenever what it holds changes (and whenever its own width does). */
   let fit = $derived.by(() => {
     void holds;
-    return tiers((next) => (tier = next));
+    return tiers((next, alone) => {
+      tier = next;
+      bare = alone;
+    });
   });
 
   /** The tool Branch, whose popover opens at it. */
@@ -134,7 +139,7 @@
     {#if several || worktree}
       {@const kind = worktree ? t('git.worktree') : t('git.repository')}
       <!-- Short of room, its icon alone; its name in its tooltip. -->
-      {@const bare = repo !== null && tier >= 3}
+      {@const alone = repo !== null && bare}
       <RepoMenu {projectId} where="tab" offset={7} alignOffset={0}>
         {#snippet trigger({ props })}
           <Tip text="{kind}: {visibleText(name)}">
@@ -144,7 +149,7 @@
                 {...tip}
                 class={[
                   'flex h-[30px] min-w-0 shrink items-center gap-1.5 rounded-md px-2 text-muted over:bg-hover over:text-fg aria-expanded:bg-hover aria-expanded:text-fg @max-[860px]/content:px-[7px] glass-ghost glass-open',
-                  bare && 'px-[7px]',
+                  alone && 'px-[7px]',
                 ]}
                 aria-label="{kind}: {name}"
                 data-git-repository
@@ -159,11 +164,15 @@
                 <CutText
                   text={visibleText(name)}
                   tip
-                  class={cn('max-w-[200px] text-fg', repo && '@max-[860px]/content:hidden', bare && 'hidden')}
+                  class={cn(
+                    'max-w-[200px] text-fg',
+                    repo && '@max-[860px]/content:hidden',
+                    alone && 'hidden',
+                  )}
                 />
                 <ChevronDown
                   size={12}
-                  class={cn('shrink-0', repo && '@max-[860px]/content:hidden', bare && 'hidden')}
+                  class={cn('shrink-0', repo && '@max-[860px]/content:hidden', alone && 'hidden')}
                 />
               </Pressable>
             {/snippet}
