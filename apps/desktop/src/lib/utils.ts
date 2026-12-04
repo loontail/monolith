@@ -20,6 +20,7 @@ export const twMergeExtension = {
     classGroups: {
       'bg-color': [
         'surface-frame',
+        'surface-window',
         'surface-sheet',
         'surface-ground',
         'surface-side',

@@ -6,7 +6,7 @@
   // many chats of the other projects need the user stands on it); New chat, Search and Inbox (which
   // opens the Inbox's page in the centre); the project's chats, with the notices at their foot;
   // Settings at the foot. The chosen row is a piece of the sheet (the frame's selected tone: the
-  // window is `surface-frame`). Folded, it is gone: its button stands at the head of the title bar,
+  // window is `surface-window`). Folded, it is gone: its button stands at the head of the title bar,
   // and New chat, Search, Inbox and Settings are the keys'. Picking a project brings its tabs as
   // they were left, with the chat it showed last (else its New chat); a chat of another project
   // coming in view brings its list. The arrows go down the column.
