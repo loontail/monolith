@@ -4,14 +4,17 @@
   // the light frost over a strip that holds lines of text, a page of paper, black and the lines'
   // colours (what a menu may stand over). Every state where a look went wrong once is forced here:
   // a chip that is on under the pointer, a chosen radio or segment that is off, what is latched under
-  // the pointer or off, what is pressed. Then the overlays themselves as they are drawn, standing
-  // still: a menu, a popover, a tooltip, a toast, a dialog, the command bar, the floating plates.
+  // the pointer or off, what is pressed. The composer at rest, focused and with a file dragged over
+  // it, and the dock over it (a goal, a queue of two). Then the overlays themselves as they are
+  // drawn, standing still: a menu, a popover, a tooltip, a toast, a dialog over its scrim, the
+  // command bar, the floating plates.
   // `data-force` puts a control into the state of the pointer or the keys (scripts/ui/design.mjs);
   // the gallery's focus is always the keys', so a field focused here shows the keys' ring.
   import { frameGlow } from '$lib/frame';
   import { identityTone } from '$lib/identity';
   import {
     Button,
+    CardList,
     Checkbox,
     ChipButton,
     Chips,
@@ -33,6 +36,8 @@
     Tag,
     Textarea,
   } from '$lib/components/ui';
+  import type { DraftAttachment } from '$lib/chat/composer';
+  import PromptBox from '$lib/components/composer/PromptBox.svelte';
   import DialogFoot from '$lib/components/ui/DialogFoot.svelte';
   import SwitchMark from '$lib/components/ui/SwitchMark.svelte';
   import { menuLabel, menuLine, menuPanel, menuRow } from '$lib/components/ui/menu/look';
@@ -42,17 +47,21 @@
     Branch,
     ChevronDown,
     CircleAlert,
+    Clock,
     Copy,
     File,
     GitCommitHorizontal,
     List,
     ListTree,
     Paperclip,
+    Pen,
     Plus,
     Search,
     SplitView,
     Stop,
+    Target,
     Trash2,
+    X,
   } from '$lib/components/ui/icons';
   import Row from './Row.svelte';
 
@@ -75,6 +84,29 @@
     { force: PRESSED, label: 'Pressed' },
     { force: 'focus-visible', label: 'Focus' },
   ];
+  /** What the queue over the composer holds. */
+  const QUEUED = ['Then run the runtime tests again', 'And update the changelog'];
+  /** A picture and a document in the composer's draft. */
+  const FILES: DraftAttachment[] = [
+    {
+      id: 'picture',
+      name: 'resize.png',
+      mediaType: 'image/png',
+      size: 69,
+      dataBase64: '',
+      url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGOo6pkHAAMoAaUwUgl/AAAAAElFTkSuQmCC',
+    },
+    { id: 'notes', name: 'notes.md', mediaType: 'text/markdown', size: 1200, dataBase64: '', url: '' },
+  ];
+
+  /** A file held over the composer, standing still: what a drag of one from the desktop does. */
+  function dragged(node: HTMLElement): void {
+    const files = new DataTransfer();
+    files.items.add(new globalThis.File(['notes'], 'notes.md', { type: 'text/markdown' }));
+    node
+      .querySelector('textarea')
+      ?.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: files }));
+  }
 
   /** The frame glows with steel (each theme takes its own tone of it). */
   const glow = frameGlow(identityTone('steel'));
@@ -390,6 +422,65 @@
     <Slider value={40} min={0} max={100} label="Zoom" onchange={keep} />
     <Slider value={70} min={0} max={100} label="Zoom" disabled onchange={keep} />
   </Row>
+  <Row name="composer">
+    <span class="grid w-full gap-3">
+      {@render composer('A message of one line.')}
+      <span class="grid" data-force="focus" data-force-on="textarea">{@render composer('Focused')}</span>
+      <span class="grid" {@attach dragged}>{@render composer('A file over it')}</span>
+    </span>
+  </Row>
+  <Row name="dock">
+    <!-- The dock over a chat's transcript: its goal, its queue, the composer, each its own plate. -->
+    <div class="grid w-full grid-cols-[minmax(0,1fr)] gap-2" data-dock>
+      <CardList aria-label="Goal" data-dock-plate>
+        <div class="flex h-9 items-center gap-3 pr-1 pl-[13px]">
+          <Target size={16} class="shrink-0 text-muted" />
+          <span class="min-w-0 flex-1 truncate">Every test of the runtime passes</span>
+          <IconButton size="sm" label="Clear the goal" icon={X} />
+        </div>
+      </CardList>
+      <CardList aria-label="Queue" data-dock-plate>
+        <div class="max-h-[147px] overflow-y-auto [&>*+*]:border-t glass:[&>*+*]:border-rim" data-queue>
+          {#each QUEUED as text (text)}
+            <div class="flex h-9 items-center gap-3 pr-1 pl-[13px]" data-queue-row>
+              <Clock size={16} class="shrink-0 text-faint" />
+              <span class="-ml-0.5 shrink-0 text-caption text-faint">Queued</span>
+              <span class="min-w-0 flex-1 truncate">{text}</span>
+              <span class="flex shrink-0 items-center">
+                <IconButton label="Edit" icon={Pen} size="sm" />
+                <IconButton label="Send now" icon={ArrowUp} size="sm" />
+                <IconButton label="Remove" icon={X} size="sm" />
+              </span>
+            </div>
+          {/each}
+        </div>
+      </CardList>
+      {@render composer('', FILES)}
+    </div>
+  </Row>
+{/snippet}
+
+<!-- The composer as a chat has it: its plates, Send. -->
+{#snippet composer(text: string, files: DraftAttachment[] = [])}
+  <PromptBox
+    value={text}
+    {files}
+    placeholder="Reply…"
+    label="Message to the chat"
+    onInput={keep}
+    onAttach={keep}
+    onRemoveFile={keep}
+    onProblem={keep}
+    onSend={keep}
+  >
+    {#snippet chips()}
+      <Plate chevron detail="Medium">Opus 5.5</Plate>
+      <Plate chevron>Ask first</Plate>
+    {/snippet}
+    {#snippet end()}
+      <IconButton variant="primary" size="lg" round icon={ArrowUp} label="Send" />
+    {/snippet}
+  </PromptBox>
 {/snippet}
 
 <!-- The overlays as they open, standing still where the gallery puts them. -->
@@ -450,20 +541,23 @@
     </div>
   </div>
 
-  <!-- A dialog with its foot: Cancel, and the answer that loses something. -->
-  <div
-    class="relative flex w-[380px] flex-col gap-[18px] rounded-xl border border-line surface-card px-5 pt-[18px] pb-5 text-fg shadow-window frost"
-    data-glass-part="dialog"
-  >
-    <div class="grid gap-[3px] pr-6">
-      <span class="text-title">Delete task/resize?</span>
-      <span class="text-row text-muted">Its commits that are on no other branch are lost.</span>
+  <!-- A dialog with its foot over its scrim, which dims and softens what it stands over: Cancel, and
+       the answer that loses something. -->
+  <div class="relative isolate grid bg-scrim p-5 scrim-glass" data-glass-part="scrim">
+    <div
+      class="relative flex w-[380px] flex-col gap-[18px] rounded-xl border border-line surface-card px-5 pt-[18px] pb-5 text-fg shadow-window frost"
+      data-glass-part="dialog"
+    >
+      <div class="grid gap-[3px] pr-6">
+        <span class="text-title">Delete task/resize?</span>
+        <span class="text-row text-muted">Its commits that are on no other branch are lost.</span>
+      </div>
+      <Input value="task/resize" aria-label="Type its name" />
+      <DialogFoot>
+        <Button>Cancel</Button>
+        <Button variant="softDanger">Delete</Button>
+      </DialogFoot>
     </div>
-    <Input value="task/resize" aria-label="Type its name" />
-    <DialogFoot>
-      <Button>Cancel</Button>
-      <Button variant="softDanger">Delete</Button>
-    </DialogFoot>
   </div>
 
   <!-- The command bar: a field over a line from ring to ring, rows 10 round 6 px in, 36 high, their

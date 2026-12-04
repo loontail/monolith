@@ -52,6 +52,9 @@ export const PRIMITIVE_SIZES = {
   toggle: { w: 24, h: 22, radius: 4 },
   textarea: { h: 84, radius: 8 },
   'textarea-rows': { radius: 8 },
+  // The composer (the Glass section's, in every place and state): its card 16 round.
+  composer: { min: 300 },
+  'composer-field': { radius: 16 },
   'mark-working': { w: 12, h: 12, inner: 'span' },
   'mark-needsYou': { w: 8, h: 8, inner: 'span' },
   'mark-result': { w: 8, h: 8, inner: 'span' },

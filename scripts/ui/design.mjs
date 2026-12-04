@@ -292,8 +292,9 @@ async function frostProblems(page) {
  * The states as forced, where a look went wrong once: a chip that is on keeps its tint and ring under
  * the pointer, so it does not look like one that is off there ("On, hover" against "Hover"); a radio
  * or a segment that is chosen and off does not look as one that is chosen and on; what is latched
- * answers the pointer and looks off when it is off (the Buttons' "On" row). In the Choices and the
- * Buttons, and in each place of the Glass section (on the frame, on an island, inside the frost).
+ * answers the pointer and looks off when it is off (the Buttons' "On" row); the composer shows its
+ * focus and a file held over it. In the Choices and the Buttons, and in each place of the Glass
+ * section (on the frame, on an island, inside the frost).
  */
 const forcedProblems = (page) =>
   page.evaluate(() => {
@@ -328,6 +329,11 @@ const forcedProblems = (page) =>
         const box = (selector) => (selector.startsWith('[data-measure') ? place?.querySelector(`${selector}[aria-checked="true"]`) : chosen(place, selector))?.querySelector('[data-box]');
         differ(`${at}: a chosen radio, on and off`, box(radio), box(off));
         differ(`${at}: a chosen segment, on and off`, chosen(place, segment), chosen(place, '.glass-groove[aria-label="Off"]'), true);
+      }
+      for (const place of glass) {
+        const [rest, focus, drag] = place.querySelectorAll('[data-composer-card]');
+        differ(`${theme}, ${place.dataset.glassContext}: the composer at rest and focused`, rest, focus);
+        differ(`${theme}, ${place.dataset.glassContext}: the composer at rest and with a file over it`, rest, drag);
       }
       const buttons = section('Buttons');
       for (const material of ['glass-ghost', 'glass-plate']) {
