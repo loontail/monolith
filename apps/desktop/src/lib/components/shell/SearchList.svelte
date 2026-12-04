@@ -378,7 +378,11 @@
     {#if filesGroup && !filesLast}{@render filesRows()}{/if}
     {#if nothing}<PickList.Empty text={nothingText} shown />{/if}
     {#if shownCommandRows.length > 0}
-      <PickList.Group label={t('shell.search.commands')} strong>
+      <!-- With nothing typed, the first of them, with their keys: what to do next. -->
+      <PickList.Group
+        label={t(empty && scope === 'all' ? 'shell.search.suggested' : 'shell.search.commands')}
+        strong
+      >
         {#each shownCommandRows as { item, match } (item.id)}
           <PickList.Item
             value="command:{item.id}"

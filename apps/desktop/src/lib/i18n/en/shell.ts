@@ -184,6 +184,7 @@ export const shell = area(['shell.'], {
   'shell.search.chats': 'Chats',
   'shell.search.files': 'Files',
   'shell.search.commands': 'Commands',
+  'shell.search.suggested': 'Suggested',
   'shell.search.settings': 'Settings',
   'shell.search.archived': 'Archived',
   'shell.search.messagesFailed': 'Messages could not be searched',
