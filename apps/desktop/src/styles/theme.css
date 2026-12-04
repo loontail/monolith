@@ -151,10 +151,9 @@
   background-color: var(--surface);
   --selected: var(--selected-frame);
 }
-/* The main window's frame round its islands (AppShell). Under glass a row chosen on it or under the
-   pointer is a piece of the sheet the frame shows through a little; while the frame lets the
-   system's material through, the frame is its tone over the material (`--frame-glass`), opaque
-   otherwise. */
+/* The main window's frame round its islands (AppShell): its tone, opaque, the same in an active
+   window and an inactive one. Under glass a row chosen on it or under the pointer is a piece of the
+   sheet the frame shows through a little. */
 @utility surface-window {
   --surface: var(--frame);
   background-color: var(--surface);
@@ -162,9 +161,6 @@
   :root[data-glass] & {
     --selected-frame: var(--selected-frame-glass);
     --hover-frame: var(--hover-frame-glass);
-  }
-  :root[data-see-through] & {
-    --surface: var(--frame-glass);
   }
 }
 /* A list one walks through that stands on the window's frame beside the side bar, as the side bar
@@ -687,16 +683,9 @@
    scrollers' words keep the system's sharpest rendering (above). Each island has a rim over its
    content, a 1 px ring lit along its top, in place of Fog's outer ring, and a soft shadow on the
    frame; the tab on screen the same, smaller. The words on the frame are a step stronger
-   (`data-on-frame`: the side bar, the title row, the lists on the frame): the material under them
-   may be lighter or darker than the frame, and a field there is a piece of the sheet the frame shows
-   through. A menu, a popover and the panel that floats over a narrow window are the in-app acrylic:
-   their tone, not quite covering the page blurred under them. While the frame lets the system's
-   material through (`data-see-through`), the page is transparent where the frame is, so the material
-   shows through the frame's tone (`surface-window`); otherwise (an inactive window, less
-   transparency, Windows 10) the frame is opaque and the rest stays as it is. */
-:root[data-see-through] body {
-  background: transparent;
-}
+   (`data-on-frame`: the side bar, the title row, the lists on the frame), and a field there is a
+   piece of the sheet the frame shows through. A menu, a popover and the panel that floats over a
+   narrow window are the in-app acrylic: their tone, not quite covering the page blurred under them. */
 :root[data-glass] [data-on-frame] {
   --fg-nav: var(--fg);
   --fg-faint: var(--fg-muted);

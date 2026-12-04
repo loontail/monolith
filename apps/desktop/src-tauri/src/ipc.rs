@@ -553,7 +553,6 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             crate::browser::BrowserChanged,
             crate::browser::BrowserProfilesChanged,
             crate::limits::LimitReset,
-            crate::look::TransparencyChanged,
             crate::accounts::AccountChanged,
             crate::accounts::LimitsChanged,
             crate::tray::OpenInbox,

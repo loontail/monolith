@@ -8,8 +8,8 @@
   // over the row. Under 1100 px the right panel floats over the view's right side instead, an island
   // with its shadow. The islands stand flush with the side bar and 8 px from the window's other edges
   // (8 from its left too while the side bar is folded). Under glass the islands stand opaque on the
-  // frame with a rim and a shadow, and the frame is the system's material in the frame's tone where
-  // the system lets it through (lib/glass.ts: `data-glass`, `data-see-through` on the root).
+  // frame with a rim and a shadow (lib/glass.ts: `data-glass` on the root); the frame is its own
+  // tone, opaque.
   import { onMount, untrack } from 'svelte';
   import { anyWorking } from '$lib/attention/model';
   import { colorScheme, paneHasKeys, paneKey } from '$lib/browser/model';
@@ -63,7 +63,7 @@
   let glass: GlassFollow | null = null;
 
   onMount(() => {
-    glass = followGlass(document.documentElement, { engine: () => win.engineFocused });
+    glass = followGlass(document.documentElement);
     void start();
     settings.load().catch(() => {
       // Unreachable core: AppStore.load reports it; the defaults stay.
@@ -96,11 +96,6 @@
 
   $effect(() => {
     layout.contentWidth = contentWidth;
-  });
-  // A page of the browser pane took the keyboard, or gave it back: the window is active all the same.
-  $effect(() => {
-    void win.engineFocused;
-    glass?.update();
   });
   $effect(() => {
     layout.floating = narrow;

@@ -129,26 +129,30 @@ describe('the base rules', () => {
     expect(source('git/GraphView.svelte')).toMatch(/'[^']*\boverflow-y-auto\b[^']*focus-inset'/u);
   });
 
-  it('draw the glass’s rims always and let the frame through only over the material (lib/glass.ts)', () => {
+  it('draw the glass always but under forced colours, and nothing of it hangs on the window’s focus', () => {
     // Each innermost rule: its selector (after the declarations of the rule it nests in) and body.
     const blocks = [...theme.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{};]*)\{([^{}]*)\}/g)].map(
       (m) => ({ selector: (m[1] ?? '').trim(), body: m[2] ?? '' }),
     );
     const under = (pattern: RegExp) => blocks.filter((b) => pattern.test(b.body)).map((b) => b.selector);
-    // What lets the material through hangs on `data-see-through` alone.
-    expect(under(/var\(--frame-glass\)/u)).toEqual([':root[data-see-through] &']);
-    expect(
-      blocks.filter((b) => /\bbody$/u.test(b.selector) && /background: transparent/u.test(b.body)),
-    ).toEqual([{ selector: ':root[data-see-through] body', body: expect.any(String) }]);
-    // The rims and the shadows on the islands, the stronger words on the frame: the look, `data-glass`.
-    for (const token of [/--rim-island/u, /--drop-island/u, /--field-glass/u]) {
+    // The rims and the shadows on the islands, the stronger words on the frame, the acrylic of menus
+    // and the floating panel: the look, `data-glass`.
+    for (const token of [/--rim-island/u, /--drop-island/u, /--field-glass/u, /--acrylic-blur/u]) {
       expect(under(token).length, String(token)).toBeGreaterThan(0);
-      for (const selector of under(token)) expect(selector).toMatch(/^:root\[data-glass\] /u);
+      for (const selector of under(token)) expect(selector, String(token)).toMatch(/^:root\[data-glass\]/u);
     }
     const tab = components.find((f) => f.path.endsWith('shell/Tab.svelte'))?.text ?? '';
     expect(tab).toMatch(
       /:global\(:root\[data-glass\]\) \.tab\[data-on\]::before \{\s*box-shadow: var\(--rim-island\);/u,
     );
+    // The window is opaque and the frame the app's own: nothing lets the desktop through, and nothing
+    // changes as the window loses the focus.
+    const tokens = readFileSync(join(src, 'styles', 'tokens.css'), 'utf8');
+    for (const text of [theme, tokens])
+      expect(text).not.toMatch(
+        /data-see-through|data-material|reduce-transparency|:window-inactive|backdrop-filter: none/u,
+      );
+    expect(theme).toMatch(/body \{\s*background: var\(--frame\);/u);
   });
 
   it('give a link the system’s colour of links under forced colours, and what is in it the system’s', () => {

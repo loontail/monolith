@@ -1,36 +1,8 @@
-// @vitest-environment happy-dom
-// The glass's look is always drawn but under forced colours; the frame lets the system's material
-// through while the window is active and the system lets windows be transparent, and is opaque in
-// every other case.
+// The glass is always drawn but under forced colours, and nothing else takes it away: not an
+// inactive window, not the system's transparency.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { followGlass, glassLook, toldReduced, type GlassFacts, type GlassFollow } from './glass';
-
-const SHOWS: GlassFacts = { material: true, reduced: false, forced: false, active: true };
-
-describe('what of the glass is drawn', () => {
-  it('lets the material through in an active window that may be transparent', () => {
-    expect(glassLook(SHOWS)).toEqual({ glass: true, seeThrough: true });
-  });
-
-  it('keeps the look over an opaque frame without a material, inactive or with less transparency', () => {
-    for (const facts of [
-      { ...SHOWS, material: false },
-      { ...SHOWS, active: false },
-      { ...SHOWS, reduced: true },
-      { ...SHOWS, material: false, active: false, reduced: true },
-    ])
-      expect(glassLook(facts)).toEqual({ glass: true, seeThrough: false });
-  });
-
-  it('draws none of it under forced colours', () => {
-    expect(glassLook({ ...SHOWS, forced: true })).toEqual({ glass: false, seeThrough: false });
-    expect(glassLook({ ...SHOWS, material: false, forced: true })).toEqual({
-      glass: false,
-      seeThrough: false,
-    });
-  });
-});
+import { followGlass, glassLook, type GlassFollow } from './glass';
 
 /** A media feature that can change. */
 class Feature {
@@ -48,137 +20,62 @@ class Feature {
   }
 }
 
-describe('the glass on the root element', () => {
+describe('the glass', () => {
   const root = () => document.documentElement;
-  let reduced: Feature;
+  const glass = () => root().hasAttribute('data-glass');
   let forced: Feature;
-  let tell: ((reduced: boolean) => void) | null;
+  let reduced: Feature;
   let followed: GlassFollow | null;
-  let engine: boolean;
 
   const follow = () => {
-    followed = followGlass(root(), {
-      media: (query) =>
-        (query.includes('reduced-transparency') ? reduced : forced) as unknown as MediaQueryList,
-      engine: () => engine,
-      listen: (on) => {
-        tell = on;
-        return Promise.resolve(() => (tell = null));
-      },
-    });
+    followed = followGlass(
+      root(),
+      (query) => (query.includes('forced-colors') ? forced : reduced) as unknown as MediaQueryList,
+    );
     return followed;
   };
-  const glass = () => root().hasAttribute('data-glass');
-  const seeThrough = () => root().hasAttribute('data-see-through');
 
   beforeEach(() => {
-    reduced = new Feature();
     forced = new Feature();
-    tell = null;
+    reduced = new Feature();
     followed = null;
-    engine = false;
-    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
   });
-
   afterEach(() => {
     followed?.stop();
-    vi.restoreAllMocks();
     vi.useRealTimers();
-    delete root().dataset.material;
-    delete root().dataset.reduceTransparency;
   });
 
-  it('lets the material through where look.js said it is there, and never without it', () => {
-    follow();
-    expect([glass(), seeThrough()]).toEqual([true, false]);
-    followed?.stop();
-    root().dataset.material = '';
-    follow();
-    expect([glass(), seeThrough()]).toEqual([true, true]);
+  it('is drawn but under forced colours', () => {
+    expect(glassLook(false)).toBe(true);
+    expect(glassLook(true)).toBe(false);
   });
 
-  it('keeps the rims with Windows’ Transparency effects off, over an opaque frame', () => {
-    root().dataset.material = '';
-    reduced.set(true);
+  it('follows forced colours as they change', () => {
     follow();
     expect(glass()).toBe(true);
-    expect(seeThrough()).toBe(false);
-  });
-
-  it('follows Windows’ Transparency effects and forced colours as they change', () => {
-    root().dataset.material = '';
-    follow();
-    reduced.set(true);
-    expect([glass(), seeThrough()]).toEqual([true, false]);
-    reduced.set(false);
-    expect([glass(), seeThrough()]).toEqual([true, true]);
     forced.set(true);
-    expect([glass(), seeThrough()]).toEqual([false, false]);
+    expect(glass()).toBe(false);
     forced.set(false);
-    expect([glass(), seeThrough()]).toEqual([true, true]);
+    expect(glass()).toBe(true);
   });
 
-  it('takes macOS’s Reduce transparency from the core, over the media feature WebKit lacks', async () => {
-    root().dataset.material = '';
-    root().dataset.reduceTransparency = 'true';
-    follow();
-    expect([glass(), seeThrough()]).toEqual([true, false]);
-    await Promise.resolve();
-    tell?.(false);
-    expect(root().dataset.reduceTransparency).toBe('false');
-    expect(seeThrough()).toBe(true);
-    // The core's word wins: the media feature says nothing there.
-    reduced.set(true);
-    expect(seeThrough()).toBe(true);
-    tell?.(true);
-    expect([glass(), seeThrough()]).toEqual([true, false]);
-  });
-
-  it('reads what the core said as true, false or nothing', () => {
-    expect(toldReduced(root())).toBeNull();
-    root().dataset.reduceTransparency = 'true';
-    expect(toldReduced(root())).toBe(true);
-    root().dataset.reduceTransparency = 'false';
-    expect(toldReduced(root())).toBe(false);
-  });
-
-  it('makes the frame opaque while the window is inactive, not while the keys are in a frame or the browser pane', () => {
+  it('stays in an inactive window and with less transparency asked for', () => {
     vi.useFakeTimers();
-    root().dataset.material = '';
     follow();
-    // Another window has the user: the rims stay.
     vi.spyOn(document, 'hasFocus').mockReturnValue(false);
     window.dispatchEvent(new Event('blur'));
     vi.runAllTimers();
-    expect([glass(), seeThrough()]).toEqual([true, false]);
+    reduced.set(true);
+    expect(glass()).toBe(true);
     window.dispatchEvent(new Event('focus'));
-    expect(seeThrough()).toBe(true);
-    // The keys go into a viewer's frame: the document still has the focus.
-    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
-    window.dispatchEvent(new Event('blur'));
-    vi.runAllTimers();
-    expect(seeThrough()).toBe(true);
-    // A page of the browser pane takes them: the document has lost it, the window has not.
-    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
-    engine = true;
-    window.dispatchEvent(new Event('blur'));
-    vi.runAllTimers();
-    expect(seeThrough()).toBe(true);
-    engine = false;
-    followed?.update();
-    expect([glass(), seeThrough()]).toEqual([true, false]);
+    expect(glass()).toBe(true);
   });
 
-  it('takes the glass away and stops listening when it stops', async () => {
-    root().dataset.material = '';
-    follow();
-    await Promise.resolve();
-    expect([glass(), seeThrough()]).toEqual([true, true]);
-    followed?.stop();
+  it('goes when it stops, and stops listening', () => {
+    follow().stop();
     followed = null;
-    expect([glass(), seeThrough()]).toEqual([false, false]);
-    expect(tell).toBeNull();
-    reduced.set(false);
-    expect([glass(), seeThrough()]).toEqual([false, false]);
+    expect(glass()).toBe(false);
+    forced.set(false);
+    expect(glass()).toBe(false);
   });
 });
