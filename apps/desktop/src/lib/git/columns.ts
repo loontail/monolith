@@ -8,6 +8,12 @@ import { PANES } from '$lib/stores/layout.svelte';
 export const GRAPH_MIN = 360;
 /** Under this width of the content the refs are not shown (the toolbar's Branch stays). */
 export const REFS_SHOWN = 860;
+/**
+ * The commit column as wide content gives it: a fifth of the content, never under the width it has
+ * at 1440 nor over what a line of its text reads well at.
+ */
+const COLUMN_SHARE = 0.2;
+const COLUMN_WIDEST = 480;
 
 export interface GitColumns {
   refs: number;
@@ -31,7 +37,13 @@ export function gitColumns(
 ): GitColumns {
   const known = content > 0;
   const refsAuto = known && content < 1100 ? 200 : PANES.gitRefs.default;
-  const columnAuto = !known || content >= 1100 ? PANES.gitColumn.default : content < 700 ? 300 : 320;
+  const columnAuto = !known
+    ? PANES.gitColumn.default
+    : content >= 1100
+      ? Math.min(COLUMN_WIDEST, Math.max(PANES.gitColumn.default, Math.round(COLUMN_SHARE * content)))
+      : content < 700
+        ? 300
+        : 320;
   const within = (n: number, { min, max }: { min: number; max: number }) => Math.min(max, Math.max(min, n));
   let refs = within(wanted.refs ?? refsAuto, PANES.gitRefs);
   let column = within(wanted.column ?? columnAuto, PANES.gitColumn);
