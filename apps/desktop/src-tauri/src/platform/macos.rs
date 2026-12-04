@@ -3,7 +3,8 @@
 //! window brought to the front, Monolith's own entries in the login keychain (the tokens of its
 //! browser sign-in to Git hosts); the
 //! user's login shell and the list of shells for the terminal panel; the updated app started
-//! again. AppKit wants the main
+//! again; the side bar's material under the main window and the system's "Reduce transparency".
+//! AppKit wants the main
 //! thread: the panels and the alert are run there and waited for, so call them from a thread of
 //! their own (a blocking-pool thread), as on Windows.
 //!
@@ -458,6 +459,31 @@ pub fn keychain_delete(name: &str) -> io::Result<bool> {
         Err(e) if e.code() == NOT_FOUND => Ok(false),
         Err(e) => Err(io::Error::other(format!("the keychain refused: {e}"))),
     }
+}
+
+/// Whether macOS has a material for the main window: the side bar's, on every version Monolith runs on.
+pub fn has_material() -> bool {
+    true
+}
+
+/// Puts the system's material under the main window: the side bar's (`NSVisualEffectView`, blended
+/// with what lies behind the window), as every Mac app's side bar has it, active while the window is
+/// and dimmed while it is not, light or dark as the window's appearance. One view under the whole
+/// webview: the page tints it where it wants the frame and covers it with the islands. Not Liquid
+/// Glass: that is the floating glass of Apple's own controls, and an HTML page over it is not one.
+/// Call once: every call adds another view.
+pub fn put_material(window: &tauri::WebviewWindow) -> io::Result<()> {
+    use window_vibrancy::{NSVisualEffectMaterial, NSVisualEffectState, apply_vibrancy};
+    apply_vibrancy(window, NSVisualEffectMaterial::Sidebar, Some(NSVisualEffectState::FollowsWindowActiveState), None)
+        .map_err(|e| io::Error::new(io::ErrorKind::Unsupported, e.to_string()))
+}
+
+/// Whether the user asked for less transparency (System Settings, Accessibility, Display, "Reduce
+/// transparency"; Increase contrast turns it on too). WebKit gives the page no
+/// `prefers-reduced-transparency`, so it is read here; the material dims itself, the page's tints
+/// need the answer.
+pub fn reduces_transparency() -> io::Result<bool> {
+    Ok(on_main(|_mtm| NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceTransparency()))
 }
 
 #[cfg(test)]

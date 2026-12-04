@@ -302,6 +302,7 @@ fn start(cdp: &webview_env::Cdp) -> anyhow::Result<i32> {
                 window_state::changed(app);
             }
             tauri::WindowEvent::ThemeChanged(_) => look::follow(app),
+            tauri::WindowEvent::Focused(true) => look::activated(app),
             _ => {}
         },
         // macOS: a click on the Dock icon, or another start through Finder, while the window is in

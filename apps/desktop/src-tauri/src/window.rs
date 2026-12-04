@@ -10,8 +10,10 @@
 //! its overlay again (`taskbar_button`). A page whose process ended is loaded again (`page_process`):
 //! the app may be in the tray for days, and a page that is gone would say nothing any more.
 //!
-//! The window is built hidden, put where it was (window_state.rs), given the user's theme and its
-//! ground, with a page that starts in that theme (look.rs), and then shown: nothing of it flashes.
+//! The window is built hidden, put where it was (window_state.rs), given the system's material
+//! (where there is one), the user's theme and its ground, with a page that starts in that theme
+//! (look.rs), and then shown: nothing of it flashes. Once its page has loaded, the material shows
+//! where the page lets it (the glass); a load that starts covers it with the ground again.
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -21,7 +23,7 @@ use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{App, AppHandle, Manager, WebviewWindow, WebviewWindowBuilder};
 
 use crate::ipc::AppState;
-use crate::look::Look;
+use crate::look::{Look, Under};
 use crate::shells::ShellHost;
 use crate::{fsproto, navigation, notifications, viewproto, window_state};
 
@@ -46,12 +48,16 @@ pub fn create_main(app: &App, data_dir: PathBuf, viewers: &Arc<viewproto::Viewer
 
     let store = Arc::clone(&app.state::<AppState>().store);
     let look = Look::read(&store);
+    let mut under = Under::ask();
     let kept = window_state::load(&store, &window_state::screens(app.handle()));
 
     let builder = WebviewWindowBuilder::from_config(app.handle(), &config)?
         .visible(false)
+        // Transparent only where the system's material will be under it: elsewhere (Windows 10) it is
+        // the opaque window it always was.
+        .transparent(under.material())
         .theme(look.theme())
-        .initialization_script(look.script());
+        .initialization_script(look.script(&under));
     // macOS: the viewer origin's handler goes on the webview's configuration, which exists only
     // before the webview does.
     #[cfg(target_os = "macos")]
@@ -78,9 +84,11 @@ pub fn create_main(app: &App, data_dir: PathBuf, viewers: &Arc<viewproto::Viewer
             false
         })
         .on_page_load(|window, load| {
-            if load.event() == PageLoadEvent::Started {
+            let started = load.event() == PageLoadEvent::Started;
+            if started {
                 page_gone(window.app_handle());
             }
+            crate::look::page_drawn(window.app_handle(), !started);
         })
         .devtools(cfg!(debug_assertions))
         // WebView2 keeps what is typed into plain text fields in its own database on disk,
@@ -102,7 +110,9 @@ pub fn create_main(app: &App, data_dir: PathBuf, viewers: &Arc<viewproto::Viewer
     #[cfg(windows)]
     taskbar_button::follow(&window);
     let restored = window_state::restore(&window, kept).context("cannot place the main window")?;
-    look.paint(&window);
+    under.put(&window);
+    look.paint(&window, &under);
+    window.app_handle().manage(under);
     window.show().context("cannot show the main window")?;
     window_state::shown(&window, restored);
     Ok(())

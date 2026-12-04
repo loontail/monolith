@@ -52,6 +52,8 @@ sha2.workspace = true
 [target.'cfg(windows)'.dependencies]
 # The main webview's settings (browser accelerator keys off; window.rs).
 webview2-com.workspace = true
+# Whether Windows has Mica, asked before the main window is built (platform/windows.rs).
+windows-version.workspace = true
 # Features on top of the workspace list: ShellExecuteW/ShellExecuteExW (links, opening a
 # folder), IFileOpenDialog and IFileSaveDialog (the folder picker, the export's save
 # dialog) and the known-folder lookup for %LOCALAPPDATA% (UI_Shell), COM (Com),
@@ -98,8 +100,10 @@ objc2-web-kit = { workspace = true, features = [
     "WKWebView",
     "WKWebViewConfiguration",
 ] }
+# NSAccessibility: the system's "Reduce transparency" (NSWorkspace, platform/macos.rs).
 objc2-app-kit = { workspace = true, features = [
     "libc",
+    "NSAccessibility",
     "NSAlert",
     "NSApplication",
     "NSButton",
@@ -132,6 +136,10 @@ objc2-user-notifications = { workspace = true, features = [
     "UNUserNotificationCenter",
 ] }
 block2.workspace = true
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+# The system's material under the main window (platform/windows.rs, platform/macos.rs; look.rs).
+window-vibrancy.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 # The single-instance lock (flock) and its request FIFO (instance.rs); the user's home folder.

@@ -1,24 +1,41 @@
 //! How the window looks before its page runs: the theme, the text size and the code font the user
-//! chose, read before the window is built, so that it opens without a flash of the other theme.
+//! chose, read before the window is built, so that it opens without a flash of the other theme; and
+//! what stands under its page.
 //!
+//! - Under the page: the system's material where there is one (Mica on Windows 11, the side bar's
+//!   material on macOS; [`Under`]), put there when the window is built. The page tints it where the
+//!   frame is and covers it with its opaque islands (the glass, lib/glass.ts). Until the page
+//!   has drawn itself (and again while a page is loaded anew) the window's ground stands there
+//!   instead, so the window never shows the bare material; without a material it stays for good.
 //! - The window's ground is the theme's frame: what shows before the page draws, at an edge that is
 //!   being dragged, and while a page that ended is loaded again. Its theme is the user's, or the system's
-//!   with System; the page's colour scheme follows it (Tauri). Both follow the setting and the system
-//!   ([`follow`]).
+//!   with System; the page's colour scheme follows it (Tauri), and so does the material. Both follow
+//!   the setting and the system ([`follow`]).
 //! - A script that runs before the page's first line puts the choice on the root element, where the
-//!   stylesheet reads it ([`Look::script`]). It is a fixed template (look.js); only whitelisted values
-//!   get into it. It gives the root element the ground, too: until the stylesheet is there, a document
-//!   in a dark scheme is drawn in a grey of WebView2's own (#121212). From then on the page follows
-//!   the settings itself (lib/theme.svelte.ts `applyLook`, which takes that ground away again).
+//!   stylesheet reads it ([`Look::script`]), and whether the material is there and the system asks
+//!   for less transparency (macOS; the page reads Windows' own switch itself). It is a fixed
+//!   template (look.js); only whitelisted values get into it. It gives the root element the ground,
+//!   too: until the stylesheet is there, a document in a dark scheme is drawn in a grey of
+//!   WebView2's own (#121212). From then on the page follows the settings itself
+//!   (lib/theme.svelte.ts `applyLook`, which takes that ground away again).
 //! - The script is the window's for good, but the page is loaded again after its process ended, or
 //!   on a reload: then it starts in the look the page applied last, which the page keeps in the
 //!   window's session storage ([`LOOK_KEY`]; gone with the window), as far as the same whitelist
 //!   allows it. A choice made since the start does not flash back to the one of the start.
+//! - macOS: "Reduce transparency" is asked again whenever the window becomes active (the switch is
+//!   in System Settings, so the window was not), and a change is sent to the page
+//!   ([`TransparencyChanged`]).
 
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use serde::{Deserialize, Serialize};
 use tauri::utils::config::Color;
 use tauri::{AppHandle, Manager, Theme, WebviewWindow};
+use tauri_specta::Event;
 
 use crate::ipc::AppState;
+use crate::platform;
 use crate::settings::{SettingKey, TEXT_SIZES, THEMES, chosen};
 use crate::store::StoreHandle;
 use crate::window::MAIN_LABEL;
@@ -56,11 +73,89 @@ fn font_stack(id: &str) -> String {
     stack.join(", ")
 }
 
+/// Nothing: where the page draws nothing, the material shows.
+const CLEAR: Color = Color(0, 0, 0, 0);
+
 fn ground(theme: Theme) -> Color {
     match theme {
         Theme::Light => FOG,
         _ => DUSK,
     }
+}
+
+/// What stands under the main window's page: the system's material, or the window's ground.
+#[derive(Debug)]
+pub struct Under {
+    /// The system's material is under the window.
+    material: bool,
+    /// The page has drawn itself: until then (and from the start of another load until it has
+    /// again) the ground stands under it.
+    drawn: AtomicBool,
+    /// macOS: "Reduce transparency" as the page knows it; `None` where the page reads it itself.
+    reduced: Mutex<Option<bool>>,
+}
+
+impl Under {
+    /// What the window will have, asked before it is built: whether the system has a material for
+    /// it, and whether it asks for less transparency.
+    pub fn ask() -> Under {
+        Under::new(platform::has_material(), reduced_now())
+    }
+
+    fn new(material: bool, reduced: Option<bool>) -> Under {
+        Under { material, drawn: AtomicBool::new(false), reduced: Mutex::new(reduced) }
+    }
+
+    /// Whether the system's material is (to be) under the window: the window is built transparent.
+    pub fn material(&self) -> bool {
+        self.material
+    }
+
+    /// Puts the system's material under the built window. Where that fails the ground stays, and
+    /// the page's tinted frame stands over its own tone: the solid look.
+    pub fn put(&mut self, window: &WebviewWindow) {
+        if !self.material {
+            return;
+        }
+        if let Err(e) = platform::put_material(window) {
+            tracing::warn!(error = %e, "no material under the window; its ground stays");
+            self.material = false;
+        }
+    }
+
+    /// What stands under the page now, where the window's ground is `ground`.
+    fn under(&self, ground: Color) -> Color {
+        if self.material && self.drawn.load(Ordering::Acquire) { CLEAR } else { ground }
+    }
+
+    /// The page has drawn itself, or another load has started.
+    fn set_drawn(&self, drawn: bool) {
+        self.drawn.store(drawn, Ordering::Release);
+    }
+
+    /// "Reduce transparency" now, when it differs from what the page knows: the page is to be told.
+    fn reduced_changed(&self, now: Option<bool>) -> Option<bool> {
+        let mut known = self.reduced.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let now = now?;
+        (*known != Some(now)).then(|| {
+            *known = Some(now);
+            now
+        })
+    }
+}
+
+/// The system's "Reduce transparency" (macOS); `None` where the page reads it itself (Windows:
+/// `prefers-reduced-transparency`) or it cannot be read.
+fn reduced_now() -> Option<bool> {
+    platform::reduces_transparency().ok()
+}
+
+/// The system's "Reduce transparency" changed (macOS; event `transparency-changed`): the page's
+/// tints over the material follow.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type, tauri_specta::Event)]
+#[serde(rename_all = "camelCase")]
+pub struct TransparencyChanged {
+    pub reduced: bool,
 }
 
 /// What the user chose, or the defaults.
@@ -85,8 +180,9 @@ impl Look {
         }
     }
 
-    /// The start script: the template, called with JSON made of whitelisted values only.
-    pub fn script(&self) -> String {
+    /// The start script: the template, called with JSON made of whitelisted values only, and what
+    /// stands under the page.
+    pub fn script(&self, under: &Under) -> String {
         let hex = |c: Color| format!("#{:02x}{:02x}{:02x}", c.0, c.1, c.2);
         let fonts: serde_json::Map<String, serde_json::Value> =
             FAMILIES.iter().map(|(id, _)| ((*id).to_string(), font_stack(id).into())).collect();
@@ -101,6 +197,8 @@ impl Look {
             "fonts": fonts,
             "grounds": { "dark": hex(DUSK), "light": hex(FOG) },
             "key": LOOK_KEY,
+            "material": under.material,
+            "reduceTransparency": *under.reduced.lock().unwrap_or_else(std::sync::PoisonError::into_inner),
         });
         format!("({})({args});", SCRIPT.trim_end())
     }
@@ -119,10 +217,11 @@ impl Look {
         ground(self.theme().unwrap_or(system))
     }
 
-    /// Gives the window and its page their theme, and both the ground of that theme.
-    pub fn paint(&self, window: &WebviewWindow) {
+    /// Gives the window and its page their theme (the material's light or dark with it), and under
+    /// the page the ground of that theme, or nothing over the material once the page drew itself.
+    pub fn paint(&self, window: &WebviewWindow, under: &Under) {
         let system = window.set_theme(self.theme()).and_then(|()| window.theme());
-        let painted = system.and_then(|system| window.set_background_color(Some(self.ground(system))));
+        let painted = system.and_then(|system| window.set_background_color(Some(under.under(self.ground(system)))));
         if let Err(e) = painted {
             tracing::warn!(error = %e, "cannot give the window its theme");
         }
@@ -131,8 +230,30 @@ impl Look {
 
 /// The theme of the app or of the system changed: the window's theme and ground follow. From any thread.
 pub fn follow(app: &AppHandle) {
-    if let (Some(window), Some(state)) = (app.get_webview_window(MAIN_LABEL), app.try_state::<AppState>()) {
-        Look::read(&state.store).paint(&window);
+    if let (Some(window), Some(state), Some(under)) =
+        (app.get_webview_window(MAIN_LABEL), app.try_state::<AppState>(), app.try_state::<Under>())
+    {
+        Look::read(&state.store).paint(&window, &under);
+    }
+}
+
+/// The main page has drawn itself (it loaded), or another load started: the material shows under it
+/// from now on, or the ground stands there until it has drawn again.
+pub fn page_drawn(app: &AppHandle, drawn: bool) {
+    if let Some(under) = app.try_state::<Under>() {
+        under.set_drawn(drawn);
+    }
+    follow(app);
+}
+
+/// The window became active: macOS's "Reduce transparency" may have changed meanwhile (its switch is
+/// in System Settings), and the page is told when it did.
+pub fn activated(app: &AppHandle) {
+    let Some(under) = app.try_state::<Under>() else { return };
+    if let Some(reduced) = under.reduced_changed(reduced_now())
+        && let Err(e) = (TransparencyChanged { reduced }).emit(app)
+    {
+        tracing::warn!(error = %e, "cannot tell the page that the system reduces transparency");
     }
 }
 
@@ -161,7 +282,7 @@ mod tests {
     #[test]
     fn the_script_carries_the_choice_and_nothing_else() {
         let look = Look::read(&store(&[("ui.theme", "light"), ("ui.textSize", "large"), ("ui.codeFont", "consolas")]));
-        let script = look.script();
+        let script = look.script(&Under::new(true, Some(false)));
         // The template, called with one object of JSON.
         let call = script.strip_prefix(&format!("({})(", SCRIPT.trim_end())).unwrap();
         let args: Value = serde_json::from_str(call.strip_suffix(");").unwrap()).unwrap();
@@ -178,7 +299,14 @@ mod tests {
         // A ground for each theme.
         assert_eq!(args["grounds"], serde_json::json!({ "dark": "#312e2b", "light": "#e6e1dc" }));
         assert_eq!(args["key"], LOOK_KEY);
-        assert_eq!(args.as_object().unwrap().len(), 6);
+        // What stands under the page: the material, and whether the system asks for less transparency.
+        assert_eq!(args["material"], true);
+        assert_eq!(args["reduceTransparency"], false);
+        assert_eq!(args.as_object().unwrap().len(), 8);
+        let windows10 = look.script(&Under::new(false, None));
+        let call = windows10.strip_prefix(&format!("({})(", SCRIPT.trim_end())).unwrap();
+        let args: Value = serde_json::from_str(call.strip_suffix(");").unwrap()).unwrap();
+        assert_eq!((&args["material"], &args["reduceTransparency"]), (&Value::from(false), &Value::Null));
         // Every code font the script may take from the page is one a setting may hold.
         let fonts = args["fonts"].as_object().unwrap();
         assert_eq!(fonts.len(), FAMILIES.len());
@@ -222,8 +350,37 @@ mod tests {
         for palette in ["zinc", "graphite", "ember", "midnight", "contrast"] {
             let look = Look::read(&store(&[("ui.theme", "dark"), ("ui.darkPalette", palette)]));
             assert_eq!(look.ground(Theme::Light), DUSK, "{palette}");
-            assert!(!look.script().contains(palette), "{palette}");
+            assert!(!look.script(&Under::new(true, None)).contains(palette), "{palette}");
         }
+    }
+
+    /// The ground stands under the page until it drew itself, and again from the start of another
+    /// load; over a material nothing does after that, and without one the ground stays.
+    #[test]
+    fn the_material_shows_once_the_page_drew_itself() {
+        let glass = Under::new(true, None);
+        assert_eq!((glass.under(DUSK), glass.under(FOG)), (DUSK, FOG));
+        glass.set_drawn(true);
+        assert_eq!((glass.under(DUSK), glass.under(FOG)), (CLEAR, CLEAR));
+        glass.set_drawn(false);
+        assert_eq!(glass.under(DUSK), DUSK);
+        let solid = Under::new(false, None);
+        solid.set_drawn(true);
+        assert_eq!((solid.under(DUSK), solid.under(FOG)), (DUSK, FOG));
+    }
+
+    /// The page hears of "Reduce transparency" when it changed from what it was told, and never
+    /// where the system's answer is the page's own (Windows).
+    #[test]
+    fn the_page_is_told_when_the_system_reduces_transparency() {
+        let mac = Under::new(true, Some(false));
+        assert_eq!(mac.reduced_changed(Some(false)), None);
+        assert_eq!(mac.reduced_changed(Some(true)), Some(true));
+        assert_eq!(mac.reduced_changed(Some(true)), None);
+        assert_eq!(mac.reduced_changed(None), None);
+        assert_eq!(mac.reduced_changed(Some(false)), Some(false));
+        let windows = Under::new(true, None);
+        assert_eq!(windows.reduced_changed(None), None);
     }
 
     /// The page reads its look from what the script put on the root element, so both spell it alike.

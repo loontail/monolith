@@ -8,10 +8,11 @@ mod windows;
 
 #[cfg(target_os = "macos")]
 pub use self::macos::{
-    Hive, ask_yes_no, delete_credentials, delete_registry_value, explicit_app_user_model_id, in_front, is_plain_file,
-    is_protected, keychain_delete, keychain_read, keychain_write, local_app_data, open_folder, open_settings_page,
-    open_url, pick_folder, pick_save_file, protect_dir, registry_binary, registry_string, registry_value_exists,
-    set_registry_string, set_restored_place, to_front, wsl_distribution,
+    Hive, ask_yes_no, delete_credentials, delete_registry_value, explicit_app_user_model_id, has_material, in_front,
+    is_plain_file, is_protected, keychain_delete, keychain_read, keychain_write, local_app_data, open_folder,
+    open_settings_page, open_url, pick_folder, pick_save_file, protect_dir, put_material, reduces_transparency,
+    registry_binary, registry_string, registry_value_exists, set_registry_string, set_restored_place, to_front,
+    wsl_distribution,
 };
 #[cfg(target_os = "macos")]
 pub use self::macos::{
@@ -20,10 +21,11 @@ pub use self::macos::{
 
 #[cfg(windows)]
 pub use self::windows::{
-    Hive, ask_yes_no, delete_credentials, delete_registry_value, explicit_app_user_model_id, in_front, is_plain_file,
-    is_protected, keychain_delete, keychain_read, keychain_write, local_app_data, open_folder, open_settings_page,
-    open_url, pick_folder, pick_save_file, protect_dir, registry_binary, registry_string, registry_value_exists,
-    set_registry_string, set_restored_place, small_icon_size, to_front, wsl_distribution,
+    Hive, ask_yes_no, delete_credentials, delete_registry_value, explicit_app_user_model_id, has_material, in_front,
+    is_plain_file, is_protected, keychain_delete, keychain_read, keychain_write, local_app_data, open_folder,
+    open_settings_page, open_url, pick_folder, pick_save_file, protect_dir, put_material, reduces_transparency,
+    registry_binary, registry_string, registry_value_exists, set_registry_string, set_restored_place, small_icon_size,
+    to_front, wsl_distribution,
 };
 
 /// The pages of the system's own settings app that Monolith can open (fixed addresses).
@@ -181,13 +183,26 @@ mod fallback {
     pub fn keychain_delete(_name: &str) -> io::Result<bool> {
         unsupported("removing Monolith's own entries of the system's key store")
     }
+
+    /// No material is put under a window here.
+    pub fn has_material() -> bool {
+        false
+    }
+
+    pub fn put_material(_window: &tauri::WebviewWindow) -> io::Result<()> {
+        unsupported("the system's material under the window")
+    }
+
+    pub fn reduces_transparency() -> io::Result<bool> {
+        unsupported("asking whether the system reduces transparency")
+    }
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]
 pub use fallback::{
-    Hive, ask_yes_no, delete_credentials, delete_registry_value, etc_shells, explicit_app_user_model_id, in_front,
-    is_plain_file, is_protected, keychain_delete, keychain_read, keychain_write, local_app_data, login_shell,
-    open_folder, open_settings_page, open_url, pick_folder, pick_save_file, protect_dir, registry_binary,
-    registry_string, registry_value_exists, set_registry_string, set_restored_place, small_icon_size, to_front,
-    wsl_distribution,
+    Hive, ask_yes_no, delete_credentials, delete_registry_value, etc_shells, explicit_app_user_model_id, has_material,
+    in_front, is_plain_file, is_protected, keychain_delete, keychain_read, keychain_write, local_app_data, login_shell,
+    open_folder, open_settings_page, open_url, pick_folder, pick_save_file, protect_dir, put_material,
+    reduces_transparency, registry_binary, registry_string, registry_value_exists, set_registry_string,
+    set_restored_place, small_icon_size, to_front, wsl_distribution,
 };
