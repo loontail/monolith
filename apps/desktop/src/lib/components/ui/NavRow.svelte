@@ -2,12 +2,12 @@
   import { tv } from './tv';
 
   const look = tv({
-    base: 'flex w-full min-w-0 items-center rounded-sm px-2.5 text-left',
+    base: 'flex w-full min-w-0 items-center rounded-sm px-2.5 text-left row-press',
     variants: {
       size: { nav: 'h-[30px] gap-[9px]', master: 'h-12 gap-[11px]', add: 'h-10 gap-[11px]' },
       tone: { nav: 'text-nav', muted: 'text-muted', faint: 'text-faint', error: 'text-error' },
       selected: {
-        true: 'bg-selected text-fg',
+        true: 'row-chosen text-fg',
         false: 'over:bg-hover over:text-fg',
       },
     },

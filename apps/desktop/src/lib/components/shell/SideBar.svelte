@@ -247,7 +247,8 @@
 {/if}
 
 <style>
-  /* A row under the pointer takes a step of the way to the chosen row's tone, never away from it. */
+  /* A row under the pointer: the frame's own (`--hover-frame`), a faint veil, never the chosen plate's
+     tone. */
   .side {
     --hover: var(--hover-frame);
   }

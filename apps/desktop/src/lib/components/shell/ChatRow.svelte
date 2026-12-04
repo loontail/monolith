@@ -226,11 +226,7 @@
   data-chat-tile={id}
 >
   {#if renaming}
-    <div
-      class={cn(box, 'bg-selected text-fg')}
-      data-chat-renaming={id}
-      data-chat-mark={row.mark ?? undefined}
-    >
+    <div class={cn(box, 'row-chosen text-fg')} data-chat-renaming={id} data-chat-mark={row.mark ?? undefined}>
       {@render inside()}
     </div>
   {:else}
@@ -241,7 +237,11 @@
           inset
           aria-current={selected ? 'page' : undefined}
           tabindex={stop ? 0 : -1}
-          class={cn(box, selected ? 'bg-selected text-fg' : 'text-nav over:bg-hover over:text-fg')}
+          class={cn(
+            box,
+            'row-press',
+            selected ? 'row-chosen text-fg' : 'text-nav over:bg-hover over:text-fg',
+          )}
           onclick={open}
           ondblclick={rename}
           {onkeydown}
