@@ -2,12 +2,13 @@
   import { tv } from './tv';
 
   const look = tv({
-    // It takes the focus to be read, as a dialog does: its border says where it is.
-    base: 'flex min-w-0 flex-col gap-3 rounded-xl border surface-card p-4 outline-none glass:border-0 glass:p-[17px] glass:inset-ring',
+    // It takes the focus to be read, as a dialog does: its border says where it is. Under glass its
+    // ring (theme.css `glass-decision`), and in the chat's dock it floats as the composer does.
+    base: 'flex min-w-0 flex-col gap-3 rounded-xl border surface-card p-4 outline-none glass:p-[17px] glass-decision',
     variants: {
       tone: {
-        attention: 'border-attention-fill glass:inset-ring-attention-fill',
-        plain: 'border-line-strong glass:inset-ring-line-strong',
+        attention: 'border-attention-fill',
+        plain: 'border-line-strong',
       },
     },
   });
@@ -37,7 +38,7 @@
   const id = $props.id();
 </script>
 
-<section aria-labelledby={id} data-own-esc class={cn(look({ tone }), className)} {...rest}>
+<section aria-labelledby={id} data-own-esc data-tone={tone} class={cn(look({ tone }), className)} {...rest}>
   {#if label}<p class="-mb-2.5 shrink-0 text-label text-muted wrap-anywhere">{label}</p>{/if}
   <div class="flex shrink-0 items-baseline gap-2">
     <h2 {id} class="min-w-0 flex-1 font-semibold wrap-anywhere">{title}</h2>

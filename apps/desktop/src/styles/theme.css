@@ -812,6 +812,33 @@
   }
 }
 
+/* A decision that waits for the user (DecisionFrame): an opaque card ringed by the colour of what
+   waits (a plain one by the strong line), lit along its top. In the chat's dock it has the floating
+   composer's place over the transcript and floats as the composer does, its ground still opaque so
+   its words keep the sharpest rendering. */
+@utility glass-decision {
+  :root[data-glass] & {
+    border-width: 0;
+    box-shadow:
+      var(--lit-over),
+      inset 0 0 0 1px var(--attention-fill),
+      var(--lit-under);
+  }
+  :root[data-glass] &[data-tone='plain'] {
+    box-shadow: var(--line-strong-rim);
+  }
+  :root[data-glass] [data-dock-float] & {
+    box-shadow:
+      var(--lit-over),
+      inset 0 0 0 1px var(--attention-fill),
+      var(--lit-under),
+      var(--glass-float);
+  }
+  :root[data-glass] [data-dock-float] &[data-tone='plain'] {
+    box-shadow: var(--line-strong-rim), var(--glass-float);
+  }
+}
+
 /* What stands: a plate raised out of whatever it stands on (the frame, an island, a card, frost), lit
    along its top, with a soft shadow; under the pointer and while its menu is open it lifts, pressed or
    latched on it sinks into a well. One that is off is the ground of what is off, with its ring only:
