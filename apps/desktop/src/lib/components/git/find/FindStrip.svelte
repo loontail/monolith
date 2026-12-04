@@ -1,14 +1,14 @@
 <script lang="ts">
-  // Find in the Git tab: a strip on top of the graph, in two rows. Above, the text field across the
-  // whole strip (the messages, hashes and authors, as typed; Aa and .*). Below, a chip for each
-  // filter (Author, Date, Branch, which is Solo), each with the menu that sets it, and Clear; at the
-  // row's right end where the selected commit is among those kept with the previous and the next,
-  // Only matches (the rest hidden, a row for each run of it, instead of standing grey
-  // beside what it keeps), and × that closes it with everything it filters by; where the row is too
-  // narrow they go under the chips together, and
-  // a narrow strip has Only matches as its eye alone. The graph follows at once. It holds no keys of
-  // the graph's: Enter and Shift+Enter in the field go to the next and the previous, Esc empties the
-  // field, then closes the strip.
+  // Find in the Git tab: a strip in the tools' plate over the graph (GitToolbar), under the tools, in
+  // two rows. Above, the text field across the whole strip, 2 px into the plate's 10 and 8 round (the
+  // messages, hashes and authors, as typed; Aa and .*). Below, a chip for each filter (Author, Date,
+  // Branch, which is Solo), each with the menu that sets it, and Clear; at the row's right end where
+  // the selected commit is among those kept with the previous and the next, Only matches (the rest
+  // hidden, a row for each run of it, instead of standing grey beside what it keeps), and × that
+  // closes it with everything it filters by; where the row is too narrow they go under the chips
+  // together, and a narrow strip has Only matches as its eye alone. The graph follows at once. It
+  // holds no keys of the graph's: Enter and Shift+Enter in the field go to the next and the
+  // previous, Esc empties the field, then closes the strip.
   import { tick, untrack } from 'svelte';
   import {
     Button,
@@ -94,7 +94,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Esc of every control in it) -->
 <div
-  class="@container/find grid min-w-0 shrink-0 gap-[7px] border-b border-line p-2"
+  class="@container/find grid min-w-0 shrink-0 basis-full gap-0.5"
   role="search"
   aria-label={t('git.find.title', { repo: visibleText(name) })}
   {onkeydown}
@@ -123,7 +123,8 @@
       />
     {/snippet}
   </SearchField>
-  <div class="flex min-w-0 flex-wrap items-center gap-[5px]" data-find-row>
+  <!-- A row of 30 under the field, from its start to its end. -->
+  <div class="flex min-w-0 flex-wrap items-center gap-[5px] py-0.5" data-find-row>
     <div
       class="flex min-w-0 flex-wrap items-center gap-[5px]"
       role="group"

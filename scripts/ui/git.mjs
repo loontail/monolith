@@ -1203,7 +1203,7 @@ export const scenes = {
     const middle = (b) => (b.top + b.bottom) / 2;
     /** Whatever the width: the field across the strip, × at its right end, the steps on one line. */
     const holds = (b, where) => {
-      same(`${where}, the field across the strip`, near(b.field.width, b.strip.width - 16), true);
+      same(`${where}, the field across the strip`, near(b.field.width, b.strip.width), true);
       same(`${where}, × under the field's end`, near(b.close.right, b.field.right), true);
       same(`${where}, the steps on one line`, b.steps.bottom - b.steps.top <= 30, true);
     };
