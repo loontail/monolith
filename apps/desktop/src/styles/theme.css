@@ -1260,11 +1260,12 @@
   backdrop-filter: var(--frost-plate-filter);
 }
 
-/* A pane's head over what scrolled under it (И2): the island's tone not quite covering it, blurred. */
+/* A pane's head over what scrolled under it (И2): the island's tone not quite covering it, blurred
+   less than a floating plate, so what passes under it is seen through it. */
 :root[data-glass]:not([data-pane-live]) [data-pane][data-scrolled] [data-pane-head][data-over] {
   --fg-faint: var(--fg-muted);
-  background-color: color-mix(in srgb, var(--surface) 86%, transparent);
-  backdrop-filter: var(--frost-plate-filter);
+  background-color: color-mix(in srgb, var(--surface) var(--frost-head-cover), transparent);
+  backdrop-filter: var(--frost-head-filter);
 }
 
 /* The command bar (Search, И4): its rows 10 round, 6 px into its 16. */
