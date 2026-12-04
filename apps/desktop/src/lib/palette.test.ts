@@ -680,6 +680,27 @@ describe('contrast', () => {
     );
   });
 
+  // Under glass lighter is raised: a button that is off is never lighter than a plate that acts, on
+  // whatever it stands on, and its words stay as dim as elsewhere.
+  it('under glass a disabled button is no lighter than a plate, and its words are dim', () => {
+    for (const theme of DRAWN_THEMES) {
+      const t = TOKENS[theme];
+      const off = SHEETS[theme]['plate-off'] as string;
+      const named = /^var\(--([a-z0-9-]+)\)$/u.exec(off)?.[1];
+      const fill = named === undefined ? off : (SHEETS[theme][named] as string);
+      for (const surface of ['ground', 'card', 'side', 'frame'] as const) {
+        const ground = rgb(t[surface]);
+        const button = over(fill, ground);
+        const what = `${surface} (${theme})`;
+        expect(luminance(button), what).toBeLessThan(luminance(over(SHEETS[theme].plate as string, ground)));
+        expect(contrast(rgb(t['fg-disabled']), button), what).toBeGreaterThanOrEqual(2.2);
+        expect(contrast(rgb(t['fg-disabled']), button), what).toBeLessThan(
+          contrast(rgb(t['fg-faint']), button),
+        );
+      }
+    }
+  });
+
   it('text keeps it with more contrast asked for', () => {
     const more = css.slice(css.indexOf('@media (prefers-contrast: more)'));
     const inner = more.slice(more.indexOf('{') + 1);
