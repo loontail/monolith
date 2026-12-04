@@ -95,6 +95,18 @@ const edgeProblems = (page) =>
       const check = (el, color, what) => {
         if (color !== edge) found.push(`${where(el)}: ${what} ${color}, not the edge ${edge}`);
       };
+      // Under glass a control's edge is the ring inside its box (an inset shadow of 1 px), not its
+      // border, which it has no more.
+      const glass = document.documentElement.hasAttribute('data-glass');
+      const ring = (style) => {
+        for (const s of style.boxShadow.split(/,(?![^(]*\))/)) {
+          const colour = s.match(/(?:rgba?)\([^)]*\)/)?.[0];
+          const numbers = (s.replace(/(?:rgba?)\([^)]*\)/g, '').match(/-?[\d.]+px/g) ?? []).map(parseFloat);
+          if (/inset/.test(s) && numbers.join(' ') === '0 0 0 1' && colour) return colour;
+        }
+        return null;
+      };
+      const edgeOf = (style) => (glass ? (ring(style) ?? style.borderTopColor) : style.borderTopColor);
       // A field that is off draws the strong line instead (Input.svelte): it is not at rest.
       const resting = (el) =>
         el.getClientRects().length > 0 &&
@@ -108,23 +120,173 @@ const edgeProblems = (page) =>
       for (const frame of frames) {
         const style = getComputedStyle(frame);
         // A bare field has no box: its strip is the field.
-        if (!resting(frame) || parseFloat(style.borderTopWidth) === 0 || style.borderTopColor === 'rgba(0, 0, 0, 0)')
+        if (!resting(frame)) continue;
+        if (glass ? ring(style) === null : parseFloat(style.borderTopWidth) === 0 || style.borderTopColor === 'rgba(0, 0, 0, 0)')
           continue;
-        check(frame, style.borderTopColor, 'its border is');
+        check(frame, edgeOf(style), 'its edge is');
       }
       for (const button of half.querySelectorAll('[data-select]'))
-        if (resting(button)) check(button, getComputedStyle(button).borderTopColor, 'its border is');
+        if (resting(button)) check(button, edgeOf(getComputedStyle(button)), 'its edge is');
       for (const box of half.querySelectorAll('[data-box]')) {
         const style = getComputedStyle(box);
-        // Marked, it is filled.
-        if (style.backgroundColor === 'rgba(0, 0, 0, 0)' && parseFloat(style.borderTopWidth) < 5)
-          check(box, style.borderTopColor, 'its border is');
+        // Marked, it is filled (under glass a bead, no ring of the edge).
+        const off = glass ? !box.matches('.glass-bead') : style.backgroundColor === 'rgba(0, 0, 0, 0)' && parseFloat(style.borderTopWidth) < 5;
+        if (off && !box.closest(':disabled, [data-why]')) check(box, edgeOf(style), 'its edge is');
       }
-      for (const track of half.querySelectorAll('[role="switch"][aria-checked="false"]'))
-        check(track, getComputedStyle(track).borderTopColor, "its track's edge is");
+      for (const track of half.querySelectorAll('[role="switch"][aria-checked="false"]:not(:disabled, [data-why])'))
+        check(track, edgeOf(getComputedStyle(track)), "its track's edge is");
     }
     return found;
   });
+
+/**
+ * The glass as the gallery draws it (styles/theme.css): no glass element has a border or an outer
+ * ring (a spread shadow outside its box), so its one ring is inside it; what stands inset in a
+ * rounded box takes its radius less the inset (a menu's row, a segment, the command bar's row); a
+ * switch that is off shows its knob, 3:1 on its well. Before any state is forced.
+ */
+const glassProblems = (page) =>
+  page.evaluate(() => {
+    const found = [];
+    if (!document.documentElement.hasAttribute('data-glass')) return ['the gallery draws no glass'];
+    /** The shadows of a computed box-shadow, each as `{ inset, numbers }`. */
+    const shadows = (value) =>
+      value === 'none'
+        ? []
+        : value
+            .split(/,(?![^(]*\))/)
+            .map((s) => ({
+              inset: /\binset\b/.test(s),
+              numbers: (s.replace(/(?:rgba?|color|oklch|lab)\([^)]*\)/g, '').match(/-?[\d.]+px/g) ?? []).map(parseFloat),
+            }));
+    const name = (el) =>
+      `${el.closest('[data-gallery] > [data-theme]')?.getAttribute('data-theme')}, ${el.closest('[aria-label]')?.getAttribute('aria-label') ?? ''}: ${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 24)}`;
+    const MATERIALS =
+      '.glass-plate, .glass-ghost, .glass-ink, .glass-danger, .glass-ghost-danger, .glass-soft-danger, .glass-ok, .glass-field, .glass-select, .glass-well, .glass-ink-well, .glass-bead, .glass-chip, .glass-tile, .glass-card, .glass-sunk, .glass-composer, .frost, .frost-plate, [data-card]';
+    for (const el of document.querySelectorAll(`[data-gallery] :is(${MATERIALS})`)) {
+      if (el.getClientRects().length === 0) continue;
+      const style = getComputedStyle(el);
+      const widths = [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth];
+      if (widths.some((w) => parseFloat(w) > 0)) found.push(`${name(el)}: a border of ${widths.join(' ')} under glass`);
+      for (const s of shadows(style.boxShadow)) {
+        const [x = 0, y = 0, blur = 0, spread = 0] = s.numbers;
+        if (!s.inset && x === 0 && y === 0 && blur === 0 && spread > 0) found.push(`${name(el)}: an outer ring`);
+      }
+    }
+    /** `inner` stands `inset` px into `outer`: its radius must be the outer's less that. */
+    const nested = (what, outer, inner) => {
+      const [o, i] = [outer.getBoundingClientRect(), inner.getBoundingClientRect()];
+      const inset = Math.round(Math.min(i.left - o.left, i.top - o.top));
+      const [ro, ri] = [outer, inner].map((el) => parseFloat(getComputedStyle(el).borderTopLeftRadius));
+      // A pill in a pill: each round to its full height.
+      const pill = (el, r) => r >= el.getBoundingClientRect().height / 2;
+      if (pill(outer, ro) && pill(inner, ri)) return;
+      if (inset < ro && Math.abs(ri - (ro - inset)) > 0.5)
+        found.push(`${name(inner)}: ${what} ${ri} round ${inset} px into ${ro}, not ${ro - inset}`);
+    };
+    for (const menu of document.querySelectorAll('[data-glass-part="menu"], [data-glass-part="popover"]')) {
+      const row = menu.querySelector('[role^="menuitem"], [role="option"]');
+      if (row) nested('a row', menu, row);
+    }
+    for (const bar of document.querySelectorAll('[data-glass-part="command"]')) {
+      const row = bar.querySelector('[role="option"]');
+      if (row) nested('a row', bar, row);
+    }
+    for (const track of document.querySelectorAll('[data-gallery] .glass-groove')) {
+      const first = track.querySelector('[role="radio"]');
+      if (first) nested('a segment', track, first);
+    }
+    for (const plate of document.querySelectorAll('[data-glass-part="tools"]')) {
+      const button = plate.querySelector('button');
+      if (button) nested('a tool', plate, button);
+    }
+    // What a colour comes to over what is under it, as rgb 0-255 (a mixed one is `color(srgb …)`, 0-1).
+    const rgba = (value) => {
+      const n = (value.match(/[\d.]+/g) ?? []).map(Number);
+      return value.startsWith('color(') ? [...n.slice(0, 3).map((v) => v * 255), n[3] ?? 1] : n;
+    };
+    const ground = (el) => {
+      const layers = [];
+      for (let at = el; at; at = at.parentElement) {
+        const [r = 0, g = 0, b = 0, a = 1] = rgba(getComputedStyle(at).backgroundColor);
+        if (getComputedStyle(at).backgroundColor === 'rgba(0, 0, 0, 0)') continue;
+        layers.push([r, g, b, a]);
+        if (a >= 1) break;
+      }
+      return layers.reduceRight((under, [r, g, b, a]) => [0, 1, 2].map((i) => [r, g, b][i] * a + under[i] * (1 - a)), [0, 0, 0]);
+    };
+    const lum = (c) =>
+      c
+        .map((v) => v / 255)
+        .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+        .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+    const contrast = (a, b) => {
+      const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+      return (x + 0.05) / (y + 0.05);
+    };
+    for (const track of document.querySelectorAll('[data-gallery] [role="switch"][aria-checked="false"]:not(:disabled, [aria-disabled="true"])')) {
+      const knob = track.querySelector('[data-knob]');
+      if (!knob || track.getClientRects().length === 0) continue;
+      const ratio = contrast(ground(knob), ground(track));
+      if (ratio < 3) found.push(`${name(track)}: the knob of a switch that is off ${ratio.toFixed(2)}:1 on its well`);
+    }
+    return found;
+  });
+
+/**
+ * The frost holds its words over a page of paper and over black: its samples in the gallery's
+ * frost (`data-frost-sample`) are read from the screen, and the text and muted words of their theme
+ * must keep 7:1 and 4.5:1 on each.
+ */
+async function frostProblems(page) {
+  const found = [];
+  for (const sample of await page.locator('[data-frost-sample]').all()) {
+    const box = await sample.boundingBox();
+    if (!box) continue;
+    const png = await page.screenshot({
+      clip: { x: box.x + box.width / 2 - 4, y: box.y + box.height / 2 - 4, width: 8, height: 8 },
+    });
+    const result = await sample.evaluate(async (el, data) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      [canvas.width, canvas.height] = [image.width, image.height];
+      const g = canvas.getContext('2d');
+      g.drawImage(image, 0, 0);
+      const px = g.getImageData(0, 0, image.width, image.height).data;
+      const avg = [0, 1, 2].map((i) => {
+        let sum = 0;
+        for (let p = i; p < px.length; p += 4) sum += px[p];
+        return sum / (px.length / 4);
+      });
+      const colour = (name) => {
+        const probe = el.appendChild(document.createElement('span'));
+        probe.style.color = `var(${name})`;
+        const value = (getComputedStyle(probe).color.match(/[\d.]+/g) ?? []).map(Number);
+        probe.remove();
+        return value;
+      };
+      const lum = (c) =>
+        c
+          .map((v) => v / 255)
+          .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+          .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+      const contrast = (a, b) => {
+        const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p);
+        return (x + 0.05) / (y + 0.05);
+      };
+      return {
+        what: `${el.closest('[data-theme]')?.getAttribute('data-theme')} ${el.dataset.frostSample}`,
+        fg: contrast(colour('--fg'), avg),
+        muted: contrast(colour('--fg-muted'), avg),
+      };
+    }, png.toString('base64'));
+    if (result.fg < 7) found.push(`frost over ${result.what}: text ${result.fg.toFixed(2)}:1, under 7`);
+    if (result.muted < 4.5) found.push(`frost over ${result.what}: muted ${result.muted.toFixed(2)}:1, under 4.5`);
+  }
+  return found;
+}
 
 const gallery = (flags, words) => async (page, tools) => {
   await openGallery(page, tools, flags);
@@ -132,6 +294,8 @@ const gallery = (flags, words) => async (page, tools) => {
     ...(await checkSizes(page, GALLERY_SIZES, { words, complete: true })),
     ...(await checkFit(page)),
     ...(await edgeProblems(page)),
+    ...(await glassProblems(page)),
+    ...(await frostProblems(page)),
   ]);
   await forceStates(page);
 };
@@ -751,6 +915,7 @@ const SCENES = {
   'design:gallery-small': gallery('text:small', false),
   'design:gallery-large': gallery('text:large', false),
   'design:gallery-125': scaled(1.25),
+  'design:gallery-150': scaled(1.5),
   'design:gallery-200': scaled(2),
   'design:gallery-motion-off': motionOff,
   'design:gallery-forced': forcedColours('dark'),

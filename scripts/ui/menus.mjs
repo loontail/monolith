@@ -49,7 +49,8 @@ const measure = (page, panelAt, rowsAt = ROWS) =>
   );
 
 /** Throws where the panel is not drawn as every menu is. */
-async function expectLook(page, what, { lit, inset = 7, radius = '6px', panel = PANEL, rows = ROWS } = {}) {
+// Under glass a panel has no border: its rows stand 4 px in, 6 round in its 10.
+async function expectLook(page, what, { lit, inset = 4, radius = '6px', panel = PANEL, rows = ROWS } = {}) {
   const seen = await measure(page, panel, rows);
   if (!seen) throw new Error(`${what}: no menu is open`);
   const problems = [];

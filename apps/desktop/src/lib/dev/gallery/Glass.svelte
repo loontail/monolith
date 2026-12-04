@@ -91,9 +91,23 @@
       {:else}
         <div class="relative overflow-hidden rounded-md surface-ground" data-frost-stage>
           {@render backdrop()}
-          <div class="relative m-6 grid gap-3 rounded-xl p-4 shadow-pop frost" data-frost-probe>
+          <div class="relative m-6 mb-20 grid gap-3 rounded-xl p-4 shadow-pop frost" data-frost-probe>
             {@render sheet()}
           </div>
+          <!-- Samples of the frost over a page of paper and over black, far enough from all else that
+               its blur takes nothing else in: scripts/ui/design.mjs reads them from the screen. -->
+          <span class="absolute bottom-6 left-[40%] h-4 w-12 rounded-xs frost" data-frost-sample="paper"
+          ></span>
+          <span
+            class="absolute bottom-6 left-[52%] h-4 w-12 rounded-xs frost-plate"
+            data-frost-sample="paper, plate"
+          ></span>
+          <span class="absolute right-[18%] bottom-6 h-4 w-12 rounded-xs frost" data-frost-sample="black"
+          ></span>
+          <span
+            class="absolute right-[4%] bottom-6 h-4 w-12 rounded-xs frost-plate"
+            data-frost-sample="black, plate"
+          ></span>
         </div>
       {/if}
     </section>
@@ -121,11 +135,11 @@
     <div class="surface-paper p-3 text-caption" data-backdrop="paper">
       A page of paper under the frost: a PDF, an SVG, a picture of Fog.
     </div>
-    <div class="grid grid-rows-[1fr_auto]">
-      <div class="bg-paper-ink" data-backdrop="black"></div>
+    <div class="grid grid-rows-[auto_1fr]">
       <div class="flex h-16">
         {#each LANES as lane (lane)}<span class="flex-1" style:background-color={lane}></span>{/each}
       </div>
+      <div class="bg-paper-ink" data-backdrop="black"></div>
     </div>
   </div>
 {/snippet}
@@ -415,33 +429,36 @@
 
   <!-- The command bar: a field over a line from ring to ring, rows 10 round 6 px in. -->
   <div
-    class="flex w-[420px] flex-col overflow-hidden rounded-float border border-line surface-card p-1.5 text-fg shadow-window frost"
+    class="flex w-[420px] flex-col overflow-hidden rounded-float border border-line surface-card text-fg shadow-window frost"
     role="dialog"
     aria-label="The command bar as drawn"
     data-glass-part="command"
+    data-search
   >
-    <SearchField size="bar" placeholder="Search chats, files and commands" value="" class="-mx-1.5 -mt-1.5" />
-    <div class="px-3 pt-1.5 pb-1 text-caption text-muted">Suggested</div>
-    <div class={[menuRow(), 'h-9 rounded-pop px-3']} role="option" aria-selected="false" tabindex="-1">
-      <Plus size={16} class="shrink-0 text-muted" /><span class="flex-1">New chat</span><span
-        class="text-caption text-muted"
+    <SearchField size="bar" placeholder="Search chats, files and commands" value="" />
+    <div class="grid px-1.5 pb-1.5">
+      <div class="flex h-7 items-center px-2 text-row font-semibold">Suggested</div>
+      <div class={menuRow()} role="option" aria-selected="false" tabindex="-1">
+        <Plus size={16} class="shrink-0 text-muted" /><span class="flex-1">New chat</span><span
+          class="text-caption text-muted"
+        >
+          Ctrl N
+        </span>
+      </div>
+      <div
+        class={menuRow()}
+        role="option"
+        aria-selected="true"
+        tabindex="-1"
+        data-highlighted
+        data-force="hover"
       >
-        Ctrl N
-      </span>
-    </div>
-    <div
-      class={[menuRow(), 'h-9 rounded-pop px-3']}
-      role="option"
-      aria-selected="true"
-      tabindex="-1"
-      data-highlighted
-      data-force="hover"
-    >
-      <File size={16} class="shrink-0 text-muted" /><span class="flex-1">Go to file</span><span
-        class="text-caption text-muted"
-      >
-        Ctrl P
-      </span>
+        <File size={16} class="shrink-0 text-muted" /><span class="flex-1">Go to file</span><span
+          class="text-caption text-muted"
+        >
+          Ctrl P
+        </span>
+      </div>
     </div>
   </div>
 {/snippet}

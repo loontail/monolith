@@ -16,14 +16,15 @@ export const PRIMITIVE_SIZES = {
   'button-sm': { h: 26, radius: 8 },
   'button-strip': { h: 30, radius: 8 },
   'button-chip': { h: 30, radius: 8 },
-  // A pill that starts with a round mark, 3 px from its edge.
-  'button-pill': { h: 26, radius: 13, pad: '0px 10px 0px 3px' },
+  // A pill that starts with a round mark, 4 px from its edge (under glass it has no border: its
+  // padding takes the pixel).
+  'button-pill': { h: 26, radius: 13, pad: '0px 11px 0px 4px' },
   'icon-xs': { w: 20, h: 20, radius: 6 },
   'icon-sm': { w: 26, h: 26, radius: 6 },
-  'icon-md': { w: 30, h: 30, radius: 6 },
+  'icon-md': { w: 30, h: 30, radius: 8 },
   'icon-lg': { w: 32, h: 32, radius: 8 },
   'tab-close': { w: 20, h: 20, radius: 3 },
-  'panel-button': { w: 30, h: 30, radius: 6 },
+  'panel-button': { w: 30, h: 30, radius: 8 },
   // The frame's row, and an island set into the frame.
   'frame-row': { h: 44 },
   island: { radius: 12 },
@@ -35,7 +36,8 @@ export const PRIMITIVE_SIZES = {
   'checkbox-md': { w: 17, h: 17, inner: '[data-box]', radius: 4 },
   'checkbox-sm': { w: 15, h: 15, inner: '[data-box]', radius: 3 },
   radio: { w: 16, h: 16, inner: '[data-box]' },
-  segmented: { h: 30, radius: 6 },
+  // A groove of 8, its segments 6 round 2 px in.
+  segmented: { h: 30, radius: 8 },
   chips: { h: 22 },
   'chip-toggle': { h: 22 },
   'chip-button': { h: 22 },
@@ -225,8 +227,9 @@ export const ROW_SIZES = {
   master: { w: 224, h: 48, radius: 6 },
   'master-add': { w: 224, h: 40, radius: 6 },
   // In the menu it is where the page is narrow: a menu's rows.
-  'master-menu': { w: 246, h: 32, radius: 6, pad: '6px 8px' },
-  'master-menu-add': { w: 246, h: 32, radius: 6, pad: '6px 8px' },
+  // In a panel of 260 with no border under glass, 4 px in.
+  'master-menu': { w: 252, h: 32, radius: 6, pad: '6px 8px' },
+  'master-menu-add': { w: 252, h: 32, radius: 6, pad: '6px 8px' },
   tree: { h: 28, pad: '0px 8px' },
   header: { h: 44, pad: '0px 12px 0px 22px' },
   tabs: { h: 41, pad: '0px 6px' },
@@ -235,13 +238,15 @@ export const ROW_SIZES = {
   // Its words have room where it is narrow.
   'strip-narrow': { w: 358, pad: '8px 12px 8px 18px' },
   'the words of a narrow strip': { at: '[data-measure="strip-narrow"] [id$="-text"]', min: 200 },
-  notice: { radius: 8, pad: '10px 10px 10px 14px' },
-  'notice-narrow': { radius: 8, pad: '10px 10px 10px 14px' },
+  // Under glass a card has no border: its padding takes the pixel, so its words stay where they were.
+  notice: { radius: 8, pad: '11px 11px 11px 15px' },
+  'notice-narrow': { radius: 8, pad: '11px 11px 11px 15px' },
   'the words of a narrow notice': { at: '[data-measure="notice-narrow"] .wrap-anywhere', min: 150 },
-  'notice-card': { radius: 13, pad: '9px 6px 9px 12px' },
-  'status-card': { radius: 12, pad: '12px 10px 12px 14px' },
+  // A toast's cross 4 px into its 10.
+  'notice-card': { radius: 10, pad: '9px 4px 9px 12px' },
+  'status-card': { radius: 12, pad: '13px 11px 13px 15px' },
   'a status card’s bar': { at: '[data-measure="status-card"] [role="progressbar"]', h: 4 },
-  decision: { radius: 14, pad: '16px' },
+  decision: { radius: 14, pad: '17px' },
   'state-page': { pad: '0px 24px 60px' },
   'state-panel': { pad: '16px' },
   code: { radius: 8 },

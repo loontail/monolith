@@ -43,7 +43,7 @@ describe('an overlay', () => {
   });
 });
 
-describe('what stands inset in a rounded box', () => {
+describe('what stands inset in a box with round corners', () => {
   it('takes its radius less the inset', () => {
     // A menu's row, 4 px into its panel (under glass, with no border: `glass:p-1`).
     expect(source('menu/look.ts')).toMatch(/menuPanel =[^;]*\bglass:p-1\b/u);

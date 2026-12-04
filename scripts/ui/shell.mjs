@@ -45,8 +45,8 @@ const SIDE_BAR = {
 };
 const TITLE = {
   'title-bar': { w: 1192, h: 44 },
-  'title-toggle': { w: 30, h: 30, radius: 6 },
-  'title-terminal': { w: 30, h: 30, radius: 6 },
+  'title-toggle': { w: 30, h: 30, radius: 8 },
+  'title-terminal': { w: 30, h: 30, radius: 8 },
   'window-control': { w: 46, h: 44 },
   // A tab is a plate of 32 in the middle of the row, its four corners round, the one on screen as
   // the others, joined to no island. The head keeps 120 px on screen (`frame-narrow`).
@@ -63,7 +63,7 @@ const WINDOW = { ...TITLE, ...SIDE_BAR, ...SHEET };
 /** Beside a file or a document: its head; the four buttons stand in the frame row. */
 const HEADER = {
   header: { h: 44 },
-  'panel-button': { w: 30, h: 30, radius: 6 },
+  'panel-button': { w: 30, h: 30, radius: 8 },
 };
 /** A chat's head is its own (ChatHead): of the frame row, the buttons alone. */
 const BUTTONS = { 'panel-button': HEADER['panel-button'] };
