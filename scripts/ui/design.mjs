@@ -289,23 +289,52 @@ async function frostProblems(page) {
 }
 
 /**
- * The states as forced: a chip that is on keeps its tint and ring under the pointer, so it does not
- * look like one that is off there (the Choices' chip toggles, "On, hover" against "Hover").
+ * The states as forced, where a look went wrong once: a chip that is on keeps its tint and ring under
+ * the pointer, so it does not look like one that is off there ("On, hover" against "Hover"); a radio
+ * or a segment that is chosen and off does not look as one that is chosen and on; what is latched
+ * answers the pointer and looks off when it is off (the Buttons' "On" row). In the Choices and the
+ * Buttons, and in each place of the Glass section (on the frame, on an island, inside the frost).
  */
 const forcedProblems = (page) =>
   page.evaluate(() => {
     const found = [];
+    const look = (el, words = false) => {
+      const style = getComputedStyle(el);
+      return `${style.backgroundColor} ${style.backgroundImage} ${style.boxShadow} ${style.outlineStyle}${words ? ` ${style.color}` : ''}`;
+    };
+    const differ = (what, a, b, words = false) => {
+      if (!a || !b) found.push(`${what}: not on the page`);
+      else if (look(a, words) === look(b, words)) found.push(`${what}: looks the same`);
+    };
+    const chosen = (place, selector) => place?.querySelector(`${selector} [aria-checked="true"]`);
     for (const half of document.querySelectorAll('[data-gallery] > [data-theme]')) {
       const theme = half.getAttribute('data-theme');
-      const choices = half.querySelector('section[aria-label$=": Choices"]');
-      const chip = (words) => [...(choices?.querySelectorAll('.glass-chip') ?? [])].find((el) => el.textContent.trim() === words);
-      const look = (el) => {
-        const style = getComputedStyle(el);
-        return `${style.backgroundColor} ${style.backgroundImage} ${style.boxShadow}`;
-      };
-      const [on, off] = [chip('On, hover'), chip('Hover')];
-      if (!on || !off) found.push(`${theme}: the chip toggles under the pointer are not on the page`);
-      else if (look(on) === look(off)) found.push(`${theme}: a chip that is on looks off under the pointer`);
+      const section = (name) => half.querySelector(`section[aria-label$=": ${name}"]`);
+      const glass = [...half.querySelectorAll('[data-glass-context]:not([data-glass-context="overlays"])')];
+      const places = [
+        { where: 'Choices', place: section('Choices'), radio: '[data-measure="radio"]', off: '[role="radiogroup"]:not(.glass-groove)[aria-label="Off"]', segment: '[data-measure="segmented"]' },
+        ...glass.map((place) => ({
+          where: place.dataset.glassContext,
+          place,
+          radio: '[role="radiogroup"][aria-label="Sign in with"]',
+          off: '[role="radiogroup"][aria-label="Chosen, off"]',
+          segment: '.glass-groove[aria-label="Pull"]',
+        })),
+      ];
+      for (const { where, place, radio, off, segment } of places) {
+        const at = `${theme}, ${where}`;
+        const chip = (words) => [...(place?.querySelectorAll('.glass-chip') ?? [])].find((el) => el.textContent.trim() === words);
+        differ(`${at}: a chip that is on and one that is off, under the pointer`, chip('On, hover'), chip('Hover'));
+        const box = (selector) => (selector.startsWith('[data-measure') ? place?.querySelector(`${selector}[aria-checked="true"]`) : chosen(place, selector))?.querySelector('[data-box]');
+        differ(`${at}: a chosen radio, on and off`, box(radio), box(off));
+        differ(`${at}: a chosen segment, on and off`, chosen(place, segment), chosen(place, '.glass-groove[aria-label="Off"]'), true);
+      }
+      const buttons = section('Buttons');
+      for (const material of ['glass-ghost', 'glass-plate']) {
+        const latched = (words) => [...(buttons?.querySelectorAll(`button.${material}[aria-pressed="true"]`) ?? [])].find((el) => el.textContent.trim() === words);
+        differ(`${theme}: a latched ${material}, at rest and under the pointer`, latched('On'), latched('On, hover'));
+        differ(`${theme}: a latched ${material}, on and off`, latched('On'), latched('On, off'), true);
+      }
     }
     return found;
   });

@@ -2,7 +2,9 @@
   // DEV ONLY: the glass in its three places, every element in every state: on the frame (its drawing,
   // glowing with a project's colour, the words a step stronger), on an island (opaque), and inside
   // the light frost over a strip that holds lines of text, a page of paper, black and the lines'
-  // colours (what a menu may stand over). Then the overlays themselves as they are drawn, standing
+  // colours (what a menu may stand over). Every state where a look went wrong once is forced here:
+  // a chip that is on under the pointer, a chosen radio or segment that is off, what is latched under
+  // the pointer or off, what is pressed. Then the overlays themselves as they are drawn, standing
   // still: a menu, a popover, a tooltip, a toast, a dialog, the command bar, the floating plates.
   // `data-force` puts a control into the state of the pointer or the keys (scripts/ui/design.mjs);
   // the gallery's focus is always the keys', so a field focused here shows the keys' ring.
@@ -67,6 +69,12 @@
     { value: 'off', label: 'Off', disabled: true },
   ];
   const keep = () => undefined;
+  /** The states of a segment, forced on the second one. */
+  const SEGMENT_STATES = [
+    { force: 'hover', label: 'Hover' },
+    { force: PRESSED, label: 'Pressed' },
+    { force: 'focus-visible', label: 'Focus' },
+  ];
 
   /** The frame glows with steel (each theme takes its own tone of it). */
   const glow = frameGlow(identityTone('steel'));
@@ -167,6 +175,9 @@
     <Button data-force="focus-visible">Focus</Button>
     <Button aria-expanded="true">Open</Button>
     <Button pressed>Latched</Button>
+    <Button pressed data-force="hover">Latched, hover</Button>
+    <Button pressed data-force={PRESSED}>Latched, pressed</Button>
+    <Button pressed disabled>Latched, off</Button>
     <Button disabled>Off</Button>
     <Button variant="outline" icon={Plus} chevron>Outline</Button>
   </Row>
@@ -178,6 +189,7 @@
     <Button variant="ghost" aria-expanded="true">Open</Button>
     <Button variant="ghost" pressed>Latched</Button>
     <Button variant="ghost" pressed data-force="hover">Latched, hover</Button>
+    <Button variant="ghost" pressed disabled>Latched, off</Button>
     <Button variant="ghost" disabled>Off</Button>
   </Row>
   <Row name="danger">
@@ -195,6 +207,10 @@
     <IconButton label="Copy" icon={Copy} data-force="hover" />
     <IconButton label="Copy" icon={Copy} data-force={PRESSED} />
     <IconButton label="Beside the chat" icon={SplitView} active />
+    <IconButton label="Beside the chat" icon={SplitView} active data-force="hover" />
+    <IconButton label="Beside the chat" icon={SplitView} active disabled />
+    <IconButton label="Tree" icon={ListTree} variant="toggle" active />
+    <IconButton label="Tree" icon={ListTree} variant="toggle" active data-force="hover" />
     <IconButton label="Copy" icon={Copy} data-force="focus-visible" />
     <IconButton label="Copy" icon={Copy} disabled />
     <IconButton label="Branch" icon={Branch} variant="outline" />
@@ -207,6 +223,7 @@
   <Row name="plates">
     <Plate chevron detail="Extra high">Opus 5.5</Plate>
     <Plate chevron data-force="hover">Ask first</Plate>
+    <Plate chevron data-force={PRESSED}>Pressed</Plate>
     <Plate chevron aria-expanded="true">Open</Plate>
     <IconButton label="Attach" icon={Paperclip} />
   </Row>
@@ -273,6 +290,16 @@
         { value: 'basic', label: 'Password', disabled: true },
       ]}
     />
+    <RadioGroup
+      label="Chosen, off"
+      value="token"
+      disabled
+      class="min-w-[120px]"
+      items={[
+        { value: 'token', label: 'Chosen, off' },
+        { value: 'session', label: 'Off' },
+      ]}
+    />
   </Row>
   <Row name="segments">
     <Segmented
@@ -315,13 +342,37 @@
         { value: 'b', label: 'Two' },
       ]}
     />
+    {#each SEGMENT_STATES as state (state.label)}
+      <Segmented
+        label="States"
+        value="on"
+        onchange={keep}
+        items={[
+          { value: 'on', label: 'On' },
+          { value: 'state', label: state.label },
+        ]}
+        data-force={state.force}
+        data-force-on="[role='radio']:nth-child(2)"
+      />
+    {/each}
   </Row>
   <Row name="chips">
     <Chips label="Scope" value="all" onchange={keep} items={SCOPES} />
+    <Chips
+      label="Scope, hover"
+      value="all"
+      onchange={keep}
+      items={SCOPES}
+      data-force="hover"
+      data-force-on="button:nth-child(1)"
+    />
     <ChipToggle label="Replace" pressed onchange={keep} />
-    <ChipToggle label="Filter" pressed={false} onchange={keep} data-force="hover" />
+    <ChipToggle label="Hover" pressed={false} onchange={keep} data-force="hover" />
+    <ChipToggle label="On, hover" pressed onchange={keep} data-force="hover" />
     <ChipToggle label="Context" pressed={false} onchange={keep} data-force={PRESSED} />
+    <ChipToggle label="On, pressed" pressed onchange={keep} data-force={PRESSED} />
     <ChipButton label="Blame" trailing={ChevronDown} aria-expanded="true" />
+    <ChipButton label="Blame" trailing={ChevronDown} aria-expanded="true" data-force="hover" />
   </Row>
   <Row name="marks">
     <Tag text="runs a program" />
