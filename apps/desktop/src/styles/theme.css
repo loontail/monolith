@@ -750,7 +750,7 @@
    on the island's `::after` on its own edge (no border), its shadow cast on the chat to its left. */
 :root[data-glass] [data-panel-floating] {
   border-width: 0;
-  box-shadow: -12px 0 28px -16px var(--drop-far);
+  box-shadow: var(--drop-panel);
 }
 :root[data-glass]:not([data-pane-live]) [data-panel-floating] {
   background-color: color-mix(in srgb, var(--surface) 86%, transparent);
