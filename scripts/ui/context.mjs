@@ -413,7 +413,7 @@ export const scenes = {
         }),
         sizes: {
           ...PAGE_MENU,
-          'the page menu, open': { at: '[data-overlay="menu"]', w: 200, radius: 12, pad: '6px' },
+          'the page menu, open': { at: '[data-overlay="menu"]', w: 200, radius: 10, pad: '4px' },
           'a row of it': { at: '[data-overlay="menu"] [role="menuitemradio"]', h: 32 },
         },
       },
