@@ -255,6 +255,9 @@
      words read on (7:1 and 4.5:1 over white). */
   --frost-cover: 62%;
   --frost-filter: blur(20px) saturate(1.5) contrast(0.75) brightness(0.54);
+  /* A pane's head over what scrolled under it: less blurred than a floating plate, so what passes
+     under it shows, and folded a little darker, so its words keep 7:1 over a picture passing under. */
+  --frost-head-filter: blur(12px) saturate(1.4) brightness(0.8);
   /* Under a dialog and the Settings window; under the command bar, lighter. */
   --scrim-glass: rgb(0 0 0 / 32%);
   --scrim-light: rgb(0 0 0 / 22%);
@@ -444,6 +447,7 @@
   /* No clamp of brightness: in Fog it would clip light content to white and lose its hue. */
   --frost-cover: 74%;
   --frost-filter: blur(20px) saturate(1.5);
+  --frost-head-filter: blur(12px) saturate(1.4);
   --scrim-glass: rgb(40 30 20 / 16%);
   --scrim-light: rgb(40 30 20 / 8%);
   /* The frame's drawing: the glow the light pastel of the project's tile, without one the stone's. */
@@ -541,6 +545,8 @@
   --frost-ground: color-mix(in srgb, var(--ground) var(--frost-cover), transparent);
   --frost-plate: color-mix(in srgb, var(--card) 86%, transparent);
   --frost-plate-filter: blur(24px) saturate(1.4);
+  /* How much of its pane's tone a head over scrolled content keeps (`--frost-head-filter`). */
+  --frost-head-cover: 78%;
   --scrim-blur: blur(2px);
   /* The ground of a field: `card`, in a popover `ground`. */
   --field: var(--card);
@@ -669,6 +675,8 @@
     --frost-plate: var(--card);
     --frost-filter: none;
     --frost-plate-filter: none;
+    --frost-head-cover: 100%;
+    --frost-head-filter: none;
     --scrim-glass: var(--scrim);
     --scrim-blur: none;
     /* The frost is the card here, and the edges are strong already. */
@@ -694,6 +702,8 @@
     --frost-plate: var(--card);
     --frost-filter: none;
     --frost-plate-filter: none;
+    --frost-head-cover: 100%;
+    --frost-head-filter: none;
     --scrim-glass: var(--scrim);
     --scrim-blur: none;
   }

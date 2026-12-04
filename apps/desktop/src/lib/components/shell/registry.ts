@@ -215,6 +215,11 @@ export interface PanelEntry {
   mark?(context: PanelContext): PanelMark;
   /** The tooltip of its name in its header (the Files panel's folder); null: none. */
   tip?(): string | null;
+  /**
+   * Its header stands over its view (a glass head, `Bar` `over`): the view is one scroller right under
+   * it that keeps the header's height free at its top (`PanelBody`).
+   */
+  readonly over?: boolean;
 }
 
 /** In the order of their buttons. */
@@ -225,6 +230,7 @@ export const PANELS: readonly PanelEntry[] = [
     icon: PanelAgents,
     view: AgentsPanel,
     actions: AgentsStopAll,
+    over: true,
     // Anything works for the chat: an agent, a workflow, an MCP task, a cloud session or a command.
     mark: ({ session }) => (session && agentsBusy(session) ? 'working' : null),
   },
@@ -249,5 +255,6 @@ export const PANELS: readonly PanelEntry[] = [
     view: ContextView,
     page: ContextPageMenu,
     mark: contextMark,
+    over: true,
   },
 ];

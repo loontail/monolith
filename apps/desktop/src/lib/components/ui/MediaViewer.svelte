@@ -395,12 +395,12 @@
             data-media-beside
           >
             <Dialog.Title class="sr-only">{label}</Dialog.Title>
-            <!-- What floats over the picture is round as a popover (13): its buttons stand 5 px in,
-                 the strip's pictures 7, and keep their 6. -->
+            <!-- What floats over the picture is the floating plate of tools: 34 high, 10 round, its
+                 30 px buttons (and the strip's pictures) 2 px in and 8 round. -->
             <div class="flex min-w-0 items-center gap-3 p-3" data-media-beside>
               <div class="flex min-w-0 flex-1" data-media-beside>
                 <p
-                  class="flex h-[36px] min-w-0 items-center gap-2.5 rounded-pop border border-line-strong surface-card px-3 shadow-float frost-plate glass:px-[13px]"
+                  class="flex h-[34px] min-w-0 items-center gap-2.5 rounded-pop border border-line-strong surface-card px-3 shadow-float frost-plate glass:px-[13px]"
                 >
                   <CutText text={item?.label ?? ''} tip data-media-label />
                   {#if several}
@@ -411,12 +411,12 @@
                 </p>
               </div>
               <div
-                class="flex shrink-0 items-center gap-0.5 rounded-pop border border-line-strong surface-card p-1 shadow-float frost-plate glass:p-[5px]"
+                class="flex shrink-0 items-center gap-0.5 rounded-pop border border-line-strong surface-card p-px shadow-float frost-plate glass:p-0.5"
                 role="toolbar"
                 aria-label={t('ui.media.zoom')}
               >
                 <IconButton
-                  size="sm"
+                  size="md"
                   icon={Minus}
                   label={t('ui.media.zoomOut')}
                   keys={['-']}
@@ -424,7 +424,7 @@
                   onclick={() => zoomTo(scale / ZOOM.step)}
                 />
                 <Pressable
-                  class="h-[26px] min-w-[52px] rounded-sm px-1.5 text-label text-muted tabular-nums over:bg-hover over:text-fg"
+                  class="h-[30px] min-w-[52px] rounded-md px-1.5 text-label text-muted tabular-nums over:bg-hover over:text-fg"
                   aria-label={t('ui.media.actual')}
                   disabled={!natural}
                   onclick={() => zoomTo(1)}
@@ -433,7 +433,7 @@
                   {percent}
                 </Pressable>
                 <IconButton
-                  size="sm"
+                  size="md"
                   icon={Plus}
                   label={t('ui.media.zoomIn')}
                   keys={['+']}
@@ -441,7 +441,7 @@
                   onclick={() => zoomTo(scale * ZOOM.step)}
                 />
                 <IconButton
-                  size="sm"
+                  size="md"
                   icon={Maximize2}
                   label={t('ui.media.fit')}
                   keys={['0']}
@@ -451,12 +451,12 @@
                 />
               </div>
               <div
-                class="flex shrink-0 items-center gap-0.5 rounded-pop border border-line-strong surface-card p-1 shadow-float frost-plate glass:p-[5px]"
+                class="flex shrink-0 items-center gap-0.5 rounded-pop border border-line-strong surface-card p-px shadow-float frost-plate glass:p-0.5"
                 data-media-actions
               >
                 {@render actions?.()}
                 <IconButton
-                  size="sm"
+                  size="md"
                   label={t('ui.close')}
                   keys={['Esc']}
                   icon={X}
@@ -482,7 +482,7 @@
             >
               {#if why}
                 <span
-                  class="absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2.5 rounded-md border border-line-strong surface-card px-4 py-3 text-muted"
+                  class="absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2.5 rounded-pop border border-line-strong surface-card px-4 py-3 text-muted shadow-float frost-plate glass:px-[17px] glass:py-[13px]"
                   role="alert"
                 >
                   <ImageOff size={16} class="shrink-0" />{why}
@@ -512,20 +512,22 @@
                 {@render waiting()}
               {/if}
               {#if several}
-                <span class="absolute top-1/2 left-3 -translate-y-1/2 rounded-md surface-card">
+                <span
+                  class="absolute top-1/2 left-3 -translate-y-1/2 rounded-pop border border-line-strong surface-card p-px shadow-float frost-plate glass:p-0.5"
+                >
                   <IconButton
-                    variant="outline"
-                    size="lg"
+                    size="md"
                     label={t('ui.media.previous')}
                     keys={['Left']}
                     icon={ChevronLeft}
                     onclick={() => go(at - 1)}
                   />
                 </span>
-                <span class="absolute top-1/2 right-3 -translate-y-1/2 rounded-md surface-card">
+                <span
+                  class="absolute top-1/2 right-3 -translate-y-1/2 rounded-pop border border-line-strong surface-card p-px shadow-float frost-plate glass:p-0.5"
+                >
                   <IconButton
-                    variant="outline"
-                    size="lg"
+                    size="md"
                     label={t('ui.media.next')}
                     keys={['Right']}
                     icon={ChevronRight}
@@ -538,7 +540,7 @@
               <div class="flex min-w-0 justify-center px-3 pb-3" data-media-beside>
                 <div
                   bind:this={strip}
-                  class="flex max-w-full gap-1.5 overflow-x-auto rounded-pop border border-line-strong surface-card p-1.5 shadow-float frost-plate glass:p-[7px]"
+                  class="flex max-w-full gap-0.5 overflow-x-auto rounded-pop border border-line-strong surface-card p-px shadow-float frost-plate glass:p-0.5"
                   role="list"
                   aria-label={t('ui.media.all')}
                   {@attach watchStrip}
@@ -548,8 +550,11 @@
                     <div role="listitem" class="shrink-0" {@attach watchCell} data-media-cell={one.key}>
                       <Pressable
                         class={cn(
-                          'block size-14 overflow-hidden rounded-sm border-2 opacity-60 transition-opacity over:opacity-100',
-                          i === at ? 'border-primary opacity-100' : 'border-transparent',
+                          'relative block size-14 overflow-hidden rounded-md opacity-60 transition-opacity over:opacity-100',
+                          // The one shown ringed in the accent over its picture, inside its own box.
+                          'after:pointer-events-none after:absolute after:inset-0 after:rounded-md after:inset-ring-2 after:inset-ring-transparent',
+                          i === at &&
+                            'opacity-100 after:inset-ring-primary forced-colors:after:outline-2 forced-colors:after:-outline-offset-2 forced-colors:after:outline-[Highlight]',
                         )}
                         aria-label={one.label}
                         aria-current={i === at ? 'true' : undefined}

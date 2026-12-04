@@ -46,8 +46,9 @@
   class={cn(
     'flex min-w-0 flex-col gap-2.5 rounded-lg border py-3 pr-2.5 pl-3.5 text-base glass:py-[13px] glass:pr-[11px] glass:pl-[15px]',
     ground ? 'border-line surface-ground' : 'border-line-strong surface-card',
-    // Under glass one that floats among the notices is frost, one that lies in a column a card.
-    flat ? 'glass-card' : 'shadow-pop frost',
+    // Under glass one that floats (over the graph, over the tree) is a floating plate of the
+    // denser frost, so what moves under it never smudges its words; one that lies in a column a card.
+    flat ? 'glass-card' : 'shadow-float frost-plate',
     className,
   )}
   {...rest}

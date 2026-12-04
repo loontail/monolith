@@ -328,20 +328,20 @@
       </div>
       <ViewerBar label={t('viewer.bar.tree')}>
         <IconButton
-          size="sm"
+          size="md"
           icon={ChevronsUpDown}
           label={t('viewer.bar.expandAll')}
           onclick={() => void expandAll()}
         />
         <IconButton
-          size="sm"
+          size="md"
           icon={ChevronsDownUp}
           label={t('viewer.bar.collapseAll')}
           onclick={collapseAll}
         />
         <BarGap />
         <Input
-          size="xs"
+          size="sm"
           class="w-48"
           bind:value={query}
           placeholder={t('viewer.bar.filter')}

@@ -610,9 +610,10 @@
   /* A pane's head (`Bar`) has no line at rest. What passes under it ends on a 1 px line at its foot,
      from split to split: while its pane is scrolled (`scrollEdge`) or split into columns under it
      (`data-split`), and always for a bar over a view that is always split (`line`). The line stands
-     over the pane's content; under forced colours, where shadows go, it is a border. */
+     over the pane's content; under forced colours, where shadows go, it is a border. A plate of
+     tools that floats over the pane (`data-float`) has none: what scrolls runs on under it. */
   [data-pane-head][data-line],
-  [data-pane]:is([data-scrolled], [data-split]) [data-pane-head] {
+  [data-pane]:is([data-scrolled], [data-split]) [data-pane-head]:not([data-float]) {
     box-shadow: 0 1px 0 var(--line);
     @media (forced-colors: active) {
       border-bottom: 1px solid var(--line);
@@ -624,15 +625,20 @@
   }
 
   /* A head that stands over its pane's scroller (И2, `Bar` `over`): the scroller runs to the pane's
-     top under it and keeps the head's height free there (`--head-room`). At rest it is the pane's
+     top under it and keeps the head's height free there (`--head-room`), the pane's own head's, not
+     a pane's inside it (the Files panel's field, which measures its own). At rest it is the pane's
      own ground, opaque, so its words keep the sharpest text; while something scrolled under it, it is
      frost the content is seen through, its line at its foot. */
-  [data-pane]:has([data-pane-head][data-over]) {
+  [data-pane]:has([data-pane-head][data-over]):not(:has([data-pane] [data-pane-head][data-over])) {
     --head-room: 44px;
   }
   [data-pane-head][data-over] {
     background-color: var(--surface);
     transition: background-color 120ms var(--ease);
+  }
+  /* In the panel that floats its own frost is the ground: a head over its view is clear at rest. */
+  [data-panel-floating] [data-pane-head][data-over] {
+    background-color: transparent;
   }
 
   ::selection {
@@ -737,13 +743,18 @@
 :root[data-glass] [data-island]:not([data-panel-floating]) {
   box-shadow: var(--drop-island);
 }
+/* The rim is see-through, so it lies on a ring of the island's own tone: a line that runs from edge
+   to edge under it (a head's foot, a status strip, a split) ends in the rim's colour, not in a
+   brighter dot where the rim crosses it. */
 :root[data-glass] [data-island]::after {
   content: '';
   position: absolute;
   inset: 0;
   z-index: 25;
   border-radius: inherit;
-  box-shadow: var(--rim-island);
+  box-shadow:
+    var(--rim-island),
+    inset 0 0 0 1px var(--surface);
   pointer-events: none;
 }
 
@@ -758,9 +769,11 @@
   backdrop-filter: var(--frost-plate-filter);
 }
 
-/* A card of rows inside an island (`data-card`, CardList): opaque, its ring of the line's tone lit
-   along its top on an `::after` over its rows, so a lit or chosen row ends under it and the lines
-   between rows end on it. A card that is a field (it holds a bare text area: a commit message) has
+/* A card of rows inside an island (`data-card`, CardList): opaque, its ring of the line's tone on an
+   `::after` over its rows, so a lit or chosen row ends under it and the lines between rows end on
+   it. Its light only where it falls on the ring's own row (Dusk): in Fog the light lies on the row
+   under the ring, which over a lit first row would be a white band between the two, and on the
+   white card it shows nowhere else. A card that is a field (it holds a bare text area: a commit message) has
    a field's ring, which shows its focus. Inside the panels and the commit column there is no card. */
 :root[data-glass] [data-card] {
   position: relative;
@@ -772,7 +785,9 @@
     inset: 0;
     z-index: 1;
     border-radius: inherit;
-    box-shadow: var(--glass-card);
+    box-shadow:
+      var(--lit-over),
+      inset 0 0 0 1px var(--line);
     pointer-events: none;
   }
   &:has(textarea[data-bare])::after {
@@ -1412,11 +1427,12 @@
   backdrop-filter: var(--frost-plate-filter);
 }
 
-/* A pane's head over what scrolled under it (И2): the island's tone not quite covering it, blurred. */
+/* A pane's head over what scrolled under it (И2): the island's tone not quite covering it, blurred
+   less than a floating plate, so what passes under it is seen through it. */
 :root[data-glass]:not([data-pane-live]) [data-pane][data-scrolled] [data-pane-head][data-over] {
   --fg-faint: var(--fg-muted);
-  background-color: color-mix(in srgb, var(--surface) 86%, transparent);
-  backdrop-filter: var(--frost-plate-filter);
+  background-color: color-mix(in srgb, var(--surface) var(--frost-head-cover), transparent);
+  backdrop-filter: var(--frost-head-filter);
 }
 
 /* What floats over the app (B, the light frost): a menu, a popover, a pick list, a tooltip, a toast, a

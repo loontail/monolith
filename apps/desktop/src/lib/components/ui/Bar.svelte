@@ -55,15 +55,17 @@
     look({ inset, ends }),
     over && 'absolute inset-x-0 top-0 z-sticky',
     // A plate of tools over its pane's scroller, at its top right: 34 high, its buttons 2 px in, 8
-    // round in its 10, groups parted by air (under glass the denser frost with the rim).
+    // round in its 10, groups parted by air (under glass the denser frost with the rim); what wraps
+    // under its tools (Git's Find) 2 px under them.
     float &&
-      'absolute top-2 right-2 z-sticky h-[34px] max-w-[calc(100%-16px)] gap-2 rounded-pop border border-line-strong surface-card p-0.5 shadow-float frost-plate',
+      'absolute top-2 right-2 z-sticky h-[34px] max-w-[calc(100%-16px)] gap-x-2 gap-y-0.5 rounded-pop border border-line-strong surface-card p-px shadow-float frost-plate glass:p-0.5',
     className,
   )}
   style={gap === undefined || float ? undefined : `gap: ${gap}px`}
   data-pane-head
   data-line={line ? '' : undefined}
   data-over={over ? '' : undefined}
+  data-float={float ? '' : undefined}
   {...rest}
 >
   {#if title !== undefined}

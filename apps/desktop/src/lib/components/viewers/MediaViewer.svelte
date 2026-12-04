@@ -417,7 +417,7 @@
       {/if}
       <ViewerBar label={t('preview.media.bar')} width={video ? BAR.video : BAR.audio} {away}>
         <IconButton
-          size="sm"
+          size="md"
           icon={paused ? Play : Pause}
           label={paused ? t('preview.media.play') : t('preview.media.pause')}
           keys={['Space']}
@@ -445,7 +445,7 @@
             {#snippet child({ props })}
               <IconButton
                 {...props}
-                size="sm"
+                size="md"
                 icon={VolumeIcon}
                 label={t('preview.media.volume')}
                 data-media-volume
@@ -489,7 +489,7 @@
             {#snippet child({ props })}
               <Button
                 {...props}
-                size="sm"
+                size="strip"
                 variant="ghost"
                 aria-label={t('preview.media.speed')}
                 data-media-speed
@@ -507,7 +507,7 @@
           </Menu.Content>
         </Menu.Root>
         <IconButton
-          size="sm"
+          size="md"
           variant="toggle"
           icon={Repeat}
           label={t('preview.media.loop')}
@@ -517,7 +517,7 @@
         />
         {#if video}
           <Button
-            size="sm"
+            size="strip"
             variant="ghost"
             aria-label={t('preview.media.sizeIs', { size: fit ? t('preview.media.fit') : '1:1' })}
             disabled={fullscreen}
@@ -531,7 +531,7 @@
         <Popover.Root bind:open={infoOpen}>
           <Popover.Trigger>
             {#snippet child({ props })}
-              <IconButton {...props} size="sm" icon={Info} label={t('preview.media.info')} data-media-info />
+              <IconButton {...props} size="md" icon={Info} label={t('preview.media.info')} data-media-info />
             {/snippet}
           </Popover.Trigger>
           <Popover.Content
@@ -553,7 +553,7 @@
         </Popover.Root>
         {#if video}
           <IconButton
-            size="sm"
+            size="md"
             icon={fullscreen ? Minimize : Maximize}
             label={fullscreen ? t('preview.media.exitFullscreen') : t('preview.media.fullscreen')}
             keys={['F']}

@@ -49,6 +49,8 @@
   const t = i18n.t;
 
   let project = $derived(context.projectId);
+  /** Px, the find field's band over the tree, as drawn. */
+  let band = $state(0);
 
   // ---- The folder ----
 
@@ -244,8 +246,18 @@
 
 <!-- A pane of its own under the panel's head (../ui/scrollEdge.ts): what scrolls here passes under
      the field, or under a list's head, and ends on that head's line, from the panel's edge to the
-     window's, rather than under the panel's head above them. -->
-<div class="relative flex min-h-0 flex-1 flex-col px-2 pt-2.5" data-pane data-files-panel>
+     window's, rather than under the panel's head above them. Over the tree the field is a glass head
+     (`data-over`): the tree runs on under it, seen through its frost while scrolled, and keeps its
+     height free over its first row (`--head-room`). -->
+<div
+  class={[
+    'relative flex min-h-0 flex-1 flex-col px-2',
+    !(filesPanel.list === 'tree' && place && find && tree) && 'pt-2.5',
+  ]}
+  style:--head-room="{band}px"
+  data-pane
+  data-files-panel
+>
   {#if !project}
     <EmptyState
       text={t('files.noProject')}
@@ -254,7 +266,12 @@
   {:else if filesPanel.list !== 'tree'}
     <ResultList list={filesPanel.list} projectId={project} {marks} onback={() => void leaveList()} />
   {:else if place && find && tree}
-    <div class="-mx-2 flex shrink-0 flex-col px-2" data-pane-head>
+    <div
+      bind:offsetHeight={band}
+      class="relative z-sticky -mx-2 flex shrink-0 flex-col px-2 pt-2.5"
+      data-pane-head
+      data-over
+    >
       <FindField
         session={find}
         projectId={project}

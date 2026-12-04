@@ -1,23 +1,23 @@
 // Scenes of a file's Preview: one per row of the
 // viewers' table, in Dusk and in Fog (`-light`), over the dev mocks' `previews` world. Each opens its
 // file from a code span of the chat's answer, waits for its viewer, and measures the floating bar where
-// the viewer has one: 40 high, radius 13, 16 px over the bottom of the viewer. The viewer frames
-// (PDF, EPUB chapters, static HTML, 3D) need the core's viewer origin, so here they show their
-// states. The player plays the mocks' own video and tune from data addresses. An HTML file previews
-// without the browser only where the engine shows no pages (`browser-off`). A file no viewer reads
-// (CAD, bytes of no known kind, a document that needs a password) says so on the one page of a file
-// that cannot be shown, and its last action is Show in Explorer (Show in Finder where the core was
-// built for macOS).
+// the viewer has one: the floating plate of tools, 34 high, radius 10, 16 px over the bottom of the
+// viewer. The viewer frames (PDF, EPUB chapters, static HTML, 3D) need the core's viewer origin, so
+// here they show their states. The player plays the mocks' own video and tune from data addresses.
+// An HTML file previews without the browser only where the engine shows no pages (`browser-off`). A
+// file no viewer reads (CAD, bytes of no known kind, a document that needs a password) says so on the
+// one page of a file that cannot be shown, and its last action is Show in Explorer (Show in Finder
+// where the core was built for macOS).
 
 import { checked, findInChat, mock, pause, same } from './lib.mjs';
 
-/** The floating bar of a viewer (radius 13 as a popover's, 40 high, padding 0 6). */
+/** The floating bar of a viewer: the floating plate of tools (34 high, radius 10, its controls 2 px in). */
 const BAR = {
   'the viewer bar': {
     at: '[data-file-preview] [data-viewer-bar]',
-    h: 40,
-    radius: 13,
-    pad: '0px 6px',
+    h: 34,
+    radius: 10,
+    pad: '0px 2px',
   },
 };
 

@@ -226,9 +226,11 @@
     const at = rows.findIndex((r) => r.path === path);
     const el = scroller;
     if (at < 0 || !el) return;
+    // Its rows start under what floats over its top (the panel's find field): its padding.
     const y = at * ROW;
+    const pad = parseFloat(getComputedStyle(el).paddingTop) || 0;
     if (y < el.scrollTop) el.scrollTop = y;
-    else if (y + ROW > el.scrollTop + el.clientHeight) el.scrollTop = y + ROW - el.clientHeight;
+    else if (pad + y + ROW > el.scrollTop + el.clientHeight) el.scrollTop = pad + y + ROW - el.clientHeight;
   }
 
   /** The DOM focus follows the tree's; `scroll` brings the row in view. */
@@ -981,7 +983,8 @@
   function edgeSpeed(el: HTMLElement, d: Drag): number {
     const box = el.getBoundingClientRect();
     if (d.px < box.left || d.px > box.right) return 0;
-    const up = d.py - box.top;
+    // Its top edge is where its rows start to show, under what floats over it.
+    const up = d.py - box.top - (parseFloat(getComputedStyle(el).paddingTop) || 0);
     const down = box.bottom - d.py;
     if (up < EDGE_PX) return -Math.min(12, Math.ceil((EDGE_PX - up) / 3));
     if (down < EDGE_PX) return Math.min(12, Math.ceil((EDGE_PX - down) / 3));
@@ -1305,7 +1308,9 @@
             bind:clientHeight={viewHeight}
             {@attach scrollEdge}
             class={[
-              'relative min-h-0 flex-1 overflow-y-auto pb-2.5 focus-region',
+              // It runs on under the panel's find field (FilesPanel), which floats over its top, and
+              // keeps the field's height free over its first row (`--head-room`).
+              'relative -mt-(--head-room) min-h-0 flex-1 scroll-pt-(--head-room) overflow-y-auto pt-(--head-room) pb-2.5 focus-region',
               !settled && 'pointer-events-none opacity-0',
             ]}
             aria-busy={!settled || undefined}

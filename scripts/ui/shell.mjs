@@ -1514,10 +1514,11 @@ export const scenes = {
     same('the island’s corners', await corners('[data-panel]'), ['12px', '12px', '12px', '12px']);
     same('the main island’s right corners', (await corners(MAIN)).slice(1, 3), ['12px', '12px']);
     same('no line of its own', await page.locator('[data-panel]').evaluate((el) => getComputedStyle(el).borderLeftWidth), '0px');
-    // Fog: the island has the sheet's ring.
-    const frame = await pixel(page, island.x - 4, island.y + 300);
-    const edge = await pixel(page, island.x - 1, island.y + 300);
-    if (!edge.every((c, i) => c < frame[i] - 4)) throw new Error(`no ring left of the island: ${edge}, the frame's ${frame}`);
+    // Fog: the island has its ring, under glass its rim inside its own edge, a step darker than its
+    // ground (and lighter than the frame beside it).
+    const ground = await pixel(page, island.x + 6, island.y + 300);
+    const edge = await pixel(page, island.x, island.y + 300);
+    if (!edge.every((c, i) => c < ground[i] - 4)) throw new Error(`no ring at the island's left edge: ${edge}, its ground ${ground}`);
     // The edge: the whole gap is the pointer's, the arrows move it.
     const gap = await box(page, '[data-island-gap] [role="separator"]');
     same('the edge across the gap', [Math.round(gap.x - (sheet.x + sheet.width)), Math.round(gap.width)], [0, 8]);
