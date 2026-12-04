@@ -35,6 +35,33 @@ const components = walk(join(src, 'lib', 'components'), /\.svelte$/);
 const sources = walk(src, /\.(svelte|ts|css|html)$/).filter((f) => !f.path.endsWith('.test.ts'));
 const stylesheets = walk(src, /\.css$/);
 
+/**
+ * Every rule of a stylesheet with the selectors it nests in, from the outermost (`@utility …`, a
+ * media query) to its own, and its own declarations; comments out.
+ */
+function ruleChains(css: string): { chain: string[]; body: string }[] {
+  const out: { chain: string[]; body: string }[] = [];
+  const open: { selector: string; body: string }[] = [];
+  let text = '';
+  for (const ch of css.replace(/\/\*[\s\S]*?\*\//g, '')) {
+    if (ch === '{') {
+      const cut = text.lastIndexOf(';');
+      const outer = open.at(-1);
+      if (outer) outer.body += text.slice(0, cut + 1);
+      open.push({ selector: text.slice(cut + 1).trim(), body: '' });
+      text = '';
+    } else if (ch === '}') {
+      const rule = open.pop();
+      if (rule) {
+        rule.body += text;
+        out.push({ chain: [...open.map((r) => r.selector), rule.selector], body: rule.body });
+      }
+      text = '';
+    } else text += ch;
+  }
+  return out;
+}
+
 describe('colours', () => {
   it('have values in the tokens only, never in a component', () => {
     expect(hits(components, /#(?:[0-9a-f]{8}|[0-9a-f]{6})(?![0-9a-z])/gi)).toEqual([]);
@@ -130,22 +157,27 @@ describe('the base rules', () => {
   });
 
   it('draw the glass always but under forced colours, and nothing of it hangs on the window’s focus', () => {
-    // Each innermost rule: its selector (after the declarations of the rule it nests in) and body.
-    const blocks = [...theme.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{};]*)\{([^{}]*)\}/g)].map(
-      (m) => ({ selector: (m[1] ?? '').trim(), body: m[2] ?? '' }),
-    );
-    const under = (pattern: RegExp) => blocks.filter((b) => pattern.test(b.body)).map((b) => b.selector);
     // The frame's drawing, the rims and the shadows on the islands, the stronger words on the frame,
-    // the acrylic of menus and the floating panel: the look, `data-glass`.
+    // the plates, wells and fields, the frost of what floats and its scrim: the look, `data-glass`.
+    // A rule of a material nests in `:root[data-glass] &`, or is one.
     for (const token of [
       /--frame-drawing/u,
       /--rim-island/u,
+      /--rim-plate/u,
       /--drop-island/u,
-      /--field-glass/u,
-      /--acrylic-blur/u,
+      /--glass-edge/u,
+      /var\(--plate\)/u,
+      /var\(--well\)/u,
+      /--ink-rim/u,
+      /--frost-filter/u,
+      /--frost-plate-filter/u,
+      /--scrim-glass/u,
+      /backdrop-filter/u,
     ]) {
-      expect(under(token).length, String(token)).toBeGreaterThan(0);
-      for (const selector of under(token)) expect(selector, String(token)).toMatch(/^:root\[data-glass\]/u);
+      const found = ruleChains(theme).filter((r) => token.test(r.body));
+      expect(found.length, String(token)).toBeGreaterThan(0);
+      for (const { chain } of found)
+        expect(chain.join(' { '), String(token)).toMatch(/(?:^|\{ ):root\[data-glass\]/u);
     }
     const tab = components.find((f) => f.path.endsWith('shell/Tab.svelte'))?.text ?? '';
     expect(tab).toMatch(

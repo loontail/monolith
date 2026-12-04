@@ -47,7 +47,9 @@ describe('the merge configuration', () => {
     expect([...known.shadow].sort()).toEqual(names('shadow').sort());
     // What is not a T-shirt size has to be named.
     expect([...known.radius].sort()).toEqual(
-      names('radius').filter((n) => !/^\d*(?:xs|sm|md|lg|xl)$/.test(n)),
+      names('radius')
+        .filter((n) => !/^\d*(?:xs|sm|md|lg|xl)$/.test(n))
+        .sort(),
     );
   });
 
