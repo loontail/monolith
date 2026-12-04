@@ -133,6 +133,7 @@
   --shadow-pop: var(--depth-pop);
   --shadow-window: var(--depth-window);
   --shadow-float: var(--glass-float);
+  --shadow-tip: var(--glass-tip);
 
   --ease-standard: var(--ease);
   --default-transition-duration: 120ms;

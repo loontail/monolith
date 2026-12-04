@@ -219,7 +219,7 @@
     bind:this={box}
     role="tooltip"
     class={[
-      'pointer-events-none fixed z-tip inline-flex w-max max-w-80 items-center gap-2 rounded-md border border-line-strong surface-card fill-mode-forwards px-2 py-1 text-caption leading-4 break-words text-fg shadow-float frost',
+      'pointer-events-none fixed z-tip inline-flex w-max max-w-80 items-center gap-2 rounded-md border border-line-strong surface-card fill-mode-forwards px-2 py-1 text-caption leading-4 break-words text-fg shadow-tip frost',
       shown ? !still && 'animate-in fade-in-0' : 'animate-out fade-out-0',
       !at && 'invisible',
     ]}
