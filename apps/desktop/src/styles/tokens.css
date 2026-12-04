@@ -250,6 +250,8 @@
   --plate: rgb(231 226 218 / 5%);
   --plate-chosen: rgb(231 226 218 / 10%);
   --hover-glass: rgb(231 226 218 / 8%);
+  /* A row chosen on frost (Settings' list of pages): a step over one lit under the pointer. */
+  --selected-glass: rgb(231 226 218 / 13%);
   /* Frost (menus, popovers, tooltips, dialogs): the card at 62 %, the page under it blurred and
      clamped by contrast and brightness, so bright content (paper, a picture) folds into a band its
      words read on (7:1 and 4.5:1 over white). */
@@ -444,6 +446,7 @@
   --plate: rgb(255 255 255 / 72%);
   --plate-chosen: #ffffff;
   --hover-glass: rgb(34 27 22 / 8%);
+  --selected-glass: rgb(34 27 22 / 13%);
   /* No clamp of brightness: in Fog it would clip light content to white and lose its hue. */
   --frost-cover: 74%;
   --frost-filter: blur(20px) saturate(1.5);

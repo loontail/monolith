@@ -596,6 +596,21 @@ describe('contrast', () => {
     }
   });
 
+  // Under glass Settings' list of pages stands on the frost, which is about the card's tone or the
+  // sheet's: a row chosen there is a veil over it, a step over one lit under the pointer.
+  it('a row chosen on frost is seen, more than one under the pointer, and its words read', () => {
+    for (const theme of DRAWN_THEMES) {
+      const t = TOKENS[theme];
+      for (const frost of [rgb(t.card), rgb(t.ground)]) {
+        const chosen = over(SHEETS[theme]['selected-glass'] as string, frost);
+        const lit = over(SHEETS[theme]['hover-glass'] as string, frost);
+        expect(contrast(chosen, frost), theme).toBeGreaterThanOrEqual(1.2);
+        expect(contrast(chosen, lit), theme).toBeGreaterThanOrEqual(1.05);
+        expectReadable(t.fg, { chosen }, 7, `a chosen row on frost (${theme})`);
+      }
+    }
+  });
+
   // The key pairs of each theme, each with the least (or the range) it was chosen for: nothing
   // blends into what it stands on, and the steps of text and depth stay apart.
   it.each(DRAWN_THEMES)('the key pairs of %s stand where they were chosen', (theme) => {
