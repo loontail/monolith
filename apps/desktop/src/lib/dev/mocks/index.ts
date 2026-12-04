@@ -62,7 +62,7 @@ export const WINDOW_FLAGS: Readonly<Record<string, string>> = {
   'autosave-off': 'Save automatically is off: edited files wait for Ctrl+S, their drafts hold them',
   slow: "the core and the workspace answer every call 600 ms late, a chat's stored events come as late, as on a busy machine (loaders show)",
   solid:
-    'no material under the window (Windows 10, less transparency, an inactive window): the frame is solid',
+    'no material under the window (Windows 10, less transparency, an inactive window): the frame is opaque, the islands keep their rims and shadows',
 };
 
 /** The flags with a value, `name:value`, in the order they are applied. */

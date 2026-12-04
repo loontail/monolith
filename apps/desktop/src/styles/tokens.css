@@ -18,10 +18,11 @@
  * list, a command's output) a step under it, cards and controls over it. Fog: the frame a step
  * darker than the paper of the sheet, cards white, the well and the controls under the paper.
  *
- * Glass (`data-glass` on the root, lib/glass.ts): the system's material lies under the window
- * (Mica, the side bar's material), and the frame is its tone over it, not quite covering it
- * (`--frame-cover`): the desktop shows through it faintly. The islands stay opaque, each with a rim
- * (`--rim`, lit along its top by `--rim-light`) and a soft shadow on the frame (`--rim-drop`).
+ * Glass (`data-glass` on the root, lib/glass.ts): the islands stay opaque, each with a rim (`--rim`,
+ * lit along its top by `--rim-light`) and a soft shadow on the frame (`--rim-drop`). While the
+ * system's material (Mica, the side bar's material) shows under the window (`data-see-through`),
+ * the frame is its tone over it, not quite covering it (`--frame-cover`): the desktop shows through
+ * it faintly; otherwise the frame is its tone, opaque.
  */
 
 :root,
@@ -382,12 +383,12 @@
   --surface: var(--ground);
   /* A row chosen on the frame (the side bar's chat): a piece of the sheet. */
   --selected-frame: var(--ground);
-  /* Glass: the frame's tone over the material; a row chosen on it, a piece of the sheet the material
-     shows through a little; one under the pointer, a third of the way there. */
+  /* Glass: the frame's tone over the material; a row chosen on the frame, a piece of the sheet the
+     frame shows through a little; one under the pointer, a third of the way there. */
   --frame-glass: color-mix(in srgb, var(--frame) var(--frame-cover), transparent);
   --selected-frame-glass: color-mix(in srgb, var(--ground) var(--chosen-cover), transparent);
   --hover-frame-glass: color-mix(in srgb, var(--ground) 35%, transparent);
-  /* A field on the glass of the frame (a filter over a list there): the sheet's tone, the material
+  /* A field on the glass of the frame (a filter over a list there): the sheet's tone, the frame
      showing through more than half. */
   --field-glass: color-mix(in srgb, var(--ground) 40%, transparent);
   /* Glass: an island's rim over its content and its shadow on the frame, longer below; the tab's,

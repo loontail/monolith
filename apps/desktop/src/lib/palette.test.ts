@@ -716,20 +716,22 @@ describe('contrast', () => {
 // Glass (lib/glass.ts): the frame is its tone over the system's material, not quite covering it, so
 // its words stand on a range of grounds. The material is the wallpaper blurred, in the window's light
 // or dark: here Mica's own solid grounds (an inactive window, Battery Saver), Mica Alt's and two
-// wallpapers' tones, the extremes a desktop gives it. On glass the frame's words are a step
-// stronger (theme.css, `data-on-frame`): its rows in the text's colour, its quiet words in the
-// secondary's.
+// wallpapers' tones, the extremes a desktop gives it; and none, where the frame is its tone, opaque
+// (`data-see-through` off). On glass the frame's words are a step stronger (theme.css,
+// `data-on-frame`): its rows in the text's colour, its quiet words in the secondary's.
 describe('the glass frame', () => {
   const MATERIAL: Readonly<Record<Theme, readonly string[]>> = {
     dark: ['#202020', '#0a0a0a', '#1c2333', '#2d241c'],
     light: ['#f3f3f3', '#dadada', '#e6ecf6'],
   };
   const cover = (theme: Theme, name: string) => Number.parseFloat(SHEETS[theme][name] as string) / 100;
+  // The material's grounds, and the frame's own tone: an opaque frame is one over a ground of its tone.
+  const grounds = (theme: Theme) => [...MATERIAL[theme], TOKENS[theme].frame];
 
   it('keeps every word on the frame readable over any ground the material gives it', () => {
     for (const theme of DRAWN_THEMES) {
       const t = TOKENS[theme];
-      for (const material of MATERIAL[theme]) {
+      for (const material of grounds(theme)) {
         const frame = mix(rgb(material), rgb(t.frame), cover(theme, 'frame-cover'));
         const chosen = mix(frame, rgb(t.ground), cover(theme, 'chosen-cover'));
         const on = { frame, chosen, frameHover: mix(frame, rgb(t.ground), 0.35) };
@@ -742,7 +744,7 @@ describe('the glass frame', () => {
   it('keeps the frame a step apart from its islands over every ground', () => {
     for (const theme of DRAWN_THEMES) {
       const t = TOKENS[theme];
-      for (const material of MATERIAL[theme]) {
+      for (const material of grounds(theme)) {
         const frame = mix(rgb(material), rgb(t.frame), cover(theme, 'frame-cover'));
         expect(contrast(frame, rgb(t.ground)), `${theme} over ${material}`).toBeGreaterThanOrEqual(1.1);
       }
