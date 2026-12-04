@@ -93,10 +93,13 @@
               className,
             )}
           >
+            <!-- Its words a step stronger, as the frame's; under glass its rows are the frost's, lit
+                 by its veil and chosen by a stronger one: a piece of the sheet, as on the frame,
+                 would melt into the frost, which is about the sheet's tone. -->
             <div
               bind:this={menu}
               tabindex="-1"
-              class="flex w-[216px] shrink-0 flex-col gap-px overflow-y-auto px-2.5 py-[18px] outline-none glass:[--hover:var(--hover-frame-glass)] glass:[--selected:var(--selected-frame-glass)]"
+              class="flex w-[216px] shrink-0 flex-col gap-px overflow-y-auto px-2.5 py-[18px] outline-none glass:[--selected:var(--selected-glass)]"
               data-on-frame
               style:width={navWidth === undefined ? undefined : `${navWidth}px`}
             >

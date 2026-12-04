@@ -596,6 +596,21 @@ describe('contrast', () => {
     }
   });
 
+  // Under glass Settings' list of pages stands on the frost, which is about the card's tone or the
+  // sheet's: a row chosen there is a veil over it, a step over one lit under the pointer.
+  it('a row chosen on frost is seen, more than one under the pointer, and its words read', () => {
+    for (const theme of DRAWN_THEMES) {
+      const t = TOKENS[theme];
+      for (const frost of [rgb(t.card), rgb(t.ground)]) {
+        const chosen = over(SHEETS[theme]['selected-glass'] as string, frost);
+        const lit = over(SHEETS[theme]['hover-glass'] as string, frost);
+        expect(contrast(chosen, frost), theme).toBeGreaterThanOrEqual(1.2);
+        expect(contrast(chosen, lit), theme).toBeGreaterThanOrEqual(1.05);
+        expectReadable(t.fg, { chosen }, 7, `a chosen row on frost (${theme})`);
+      }
+    }
+  });
+
   // The key pairs of each theme, each with the least (or the range) it was chosen for: nothing
   // blends into what it stands on, and the steps of text and depth stay apart.
   it.each(DRAWN_THEMES)('the key pairs of %s stand where they were chosen', (theme) => {
@@ -663,6 +678,27 @@ describe('contrast', () => {
     expect(sheet).toMatch(
       /@utility disabled-fill \{\s+background-color: var\(--fill-disabled\);\s+border-color: transparent;\s+\}/,
     );
+  });
+
+  // Under glass lighter is raised: a button that is off is never lighter than a plate that acts, on
+  // whatever it stands on, and its words stay as dim as elsewhere.
+  it('under glass a disabled button is no lighter than a plate, and its words are dim', () => {
+    for (const theme of DRAWN_THEMES) {
+      const t = TOKENS[theme];
+      const off = SHEETS[theme]['plate-off'] as string;
+      const named = /^var\(--([a-z0-9-]+)\)$/u.exec(off)?.[1];
+      const fill = named === undefined ? off : (SHEETS[theme][named] as string);
+      for (const surface of ['ground', 'card', 'side', 'frame'] as const) {
+        const ground = rgb(t[surface]);
+        const button = over(fill, ground);
+        const what = `${surface} (${theme})`;
+        expect(luminance(button), what).toBeLessThan(luminance(over(SHEETS[theme].plate as string, ground)));
+        expect(contrast(rgb(t['fg-disabled']), button), what).toBeGreaterThanOrEqual(2.2);
+        expect(contrast(rgb(t['fg-disabled']), button), what).toBeLessThan(
+          contrast(rgb(t['fg-faint']), button),
+        );
+      }
+    }
   });
 
   it('text keeps it with more contrast asked for', () => {
