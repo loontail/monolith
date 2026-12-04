@@ -68,7 +68,12 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class={cn(look({ size, bare, invalid }), className)} data-measure={measure} onmousedown={focus}>
+<div
+  class={cn(look({ size, bare, invalid }), className)}
+  data-measure={measure}
+  data-field-box={bare ? undefined : ''}
+  onmousedown={focus}
+>
   {@render leading?.()}
   <input
     bind:this={ref}

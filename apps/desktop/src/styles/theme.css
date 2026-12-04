@@ -1460,8 +1460,15 @@
     --on-primary: Canvas;
     --accent-text: LinkText;
   }
-  :root[data-keys] :focus-visible:not([data-row-ring][aria-activedescendant]) {
+  :root[data-keys] :focus-visible:not([data-row-ring][aria-activedescendant], [data-field-box] input) {
     outline: 2px solid CanvasText !important;
+  }
+  /* A field's focus is round its box, not round the text in it, and from the pointer too: elsewhere
+     its edge's colour says it, and here every edge has the same. */
+  [data-field-box]:has(input:focus),
+  textarea:not([data-bare]):focus {
+    outline: 2px solid CanvasText;
+    outline-offset: 1px;
   }
   /* What is selected, pressed or current, unless the focus ring is drawn on it: a focus that the
      keys did not move draws none, so there the mark stays. */
