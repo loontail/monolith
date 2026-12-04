@@ -28,6 +28,11 @@
         danger:
           'text-muted over:bg-error-soft over:text-error down:veil-pressed aria-expanded:bg-error-soft aria-expanded:text-error [--spinner-head:var(--error-text)] glass-ghost-danger',
       },
+      /**
+       * Over what is not its ground (a picture, the transcript's words): the card's tone under its
+       * veils, so nothing shows through it (under glass its plate on that tone, `glass-solid`).
+       */
+      solid: { true: 'surface-card over:surface-card over:veil-hover glass-solid' },
       /** Inside a field or a row: only the veils, never a plate. */
       flat: { true: '', false: '' },
       active: { true: 'text-fg' },
@@ -69,6 +74,7 @@
     active,
     steady = false,
     round = false,
+    solid = false,
     corner,
     flat = false,
     busy = false,
@@ -100,6 +106,7 @@
       active: active === true && variant === 'ghost',
       steady,
       round,
+      solid,
       corner,
       flat: flat || inFlat || size === 'xs',
     }),

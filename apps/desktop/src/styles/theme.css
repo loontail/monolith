@@ -1026,6 +1026,30 @@
   }
 }
 
+/* A plate over what is not its ground (IconButton `solid`: a file's remove mark on its picture, "to
+   the end" over the transcript's words): the card's tone under its veils, so nothing shows through
+   it and its edge is its ring alone. */
+@utility glass-solid {
+  :root[data-glass] &[data-icon-button] {
+    background-color: var(--card);
+    background-image: linear-gradient(var(--plate), var(--plate));
+    &:hover:not(:disabled, [aria-disabled='true']) {
+      background-color: var(--card);
+      background-image:
+        linear-gradient(var(--hover), var(--hover)), linear-gradient(var(--plate), var(--plate));
+    }
+    &:active:not(:disabled, [aria-disabled='true']) {
+      background-color: var(--card);
+      background-image:
+        linear-gradient(var(--pressed), var(--pressed)), linear-gradient(var(--well), var(--well));
+    }
+    &:is(:disabled, [data-why]) {
+      background-color: var(--card);
+      background-image: linear-gradient(var(--fill-disabled), var(--fill-disabled));
+    }
+  }
+}
+
 /* What takes input: a plate that lies on its surface (no lift), ringed by the edge of a control and
    lit along its top; its ring is its focus, a step brighter where the pointer put it, the ring's
    colour where the keys did. A field that says what is wrong keeps its red ring, the focus a ring

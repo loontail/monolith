@@ -49,16 +49,16 @@
           {/if}
         {/snippet}
       </Tip>
-      <span class="absolute -top-2 -right-2 rounded-sm surface-card">
-        <IconButton
-          size="xs"
-          variant="outline"
-          icon={X}
-          label={t('composer.removeFile', { name: file.name })}
-          {disabled}
-          onclick={() => onremove(file.id)}
-        />
-      </span>
+      <IconButton
+        size="xs"
+        variant="outline"
+        solid
+        icon={X}
+        label={t('composer.removeFile', { name: file.name })}
+        {disabled}
+        class="absolute -top-2 -right-2"
+        onclick={() => onremove(file.id)}
+      />
     </li>
   {/each}
 </ul>
