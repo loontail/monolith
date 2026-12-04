@@ -226,20 +226,27 @@ describe('the Git tab as a row of islands', () => {
     layout.contentWidth = 0;
   });
 
-  it('draws the refs, the graph and the commit pane as islands, the frame between them their edges', async () => {
+  it('draws the graph and the commit pane as islands, the refs on the frame, the frame between them their edges', async () => {
     layout.contentWidth = 1184;
     show(GitTab, { tab, visible: true });
     await vi.waitFor(() => expect(document.querySelector('[data-git-column]')).not.toBeNull());
     const refs = $('[data-git-refs]');
     const graph = $('[data-git-graph-island]');
     const column = $('[data-git-column]');
-    for (const island of [refs, graph, column]) {
+    for (const island of [graph, column]) {
       expect(island.hasAttribute('data-island')).toBe(true);
       expect(island.className).toContain('surface-sheet');
-      expect(island.className).not.toMatch(/\bborder-[lr]\b/u);
+    }
+    // The refs, a list one walks through, stand on the frame as the side bar does: no island.
+    expect(refs.hasAttribute('data-island')).toBe(false);
+    expect(refs.hasAttribute('data-on-frame')).toBe(true);
+    expect(refs.className).toContain('on-frame');
+    expect(refs.className).not.toContain('surface-sheet');
+    for (const part of [refs, graph, column]) {
+      expect(part.className).not.toMatch(/\bborder-[lr]\b/u);
       // In the tab's tree, nothing fixed to the window.
-      expect(island.closest('[data-git-tab]')).not.toBeNull();
-      expect(island.className).not.toContain('fixed');
+      expect(part.closest('[data-git-tab]')).not.toBeNull();
+      expect(part.className).not.toContain('fixed');
     }
     // One row: refs, the frame with its edge, the graph, the frame with its edge, the commit pane.
     expect(refs.nextElementSibling?.matches('[data-island-gap]')).toBe(true);
