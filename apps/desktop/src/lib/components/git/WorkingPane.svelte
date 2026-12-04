@@ -68,7 +68,8 @@
     // not, the block takes the same room). A head over the pane takes its height off the room.
     const look = () => {
       const head = parseFloat(getComputedStyle(pane).getPropertyValue('--head-room')) || 0;
-      short = pane.clientHeight < foot.offsetHeight + ROOM + head || pane.scrollHeight > pane.clientHeight + 1;
+      short =
+        pane.clientHeight < foot.offsetHeight + ROOM + head || pane.scrollHeight > pane.clientHeight + 1;
     };
     const sizes = new ResizeObserver(look);
     sizes.observe(pane);

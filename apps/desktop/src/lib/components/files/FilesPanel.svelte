@@ -250,7 +250,10 @@
      (`data-over`): the tree runs on under it, seen through its frost while scrolled, and keeps its
      height free over its first row (`--head-room`). -->
 <div
-  class={['relative flex min-h-0 flex-1 flex-col px-2', !(filesPanel.list === 'tree' && place && find && tree) && 'pt-2.5']}
+  class={[
+    'relative flex min-h-0 flex-1 flex-col px-2',
+    !(filesPanel.list === 'tree' && place && find && tree) && 'pt-2.5',
+  ]}
   style:--head-room="{band}px"
   data-pane
   data-files-panel

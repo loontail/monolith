@@ -290,7 +290,13 @@
           <Menu.Root kind="pick">
             <Menu.Trigger>
               {#snippet child({ props })}
-                <Button {...props} size="strip" variant="ghost" aria-label={t('frame.pdf.zoom')} data-pdf-zoom>
+                <Button
+                  {...props}
+                  size="strip"
+                  variant="ghost"
+                  aria-label={t('frame.pdf.zoom')}
+                  data-pdf-zoom
+                >
                   {view.percent}%
                 </Button>
               {/snippet}
