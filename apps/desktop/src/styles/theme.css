@@ -1202,7 +1202,9 @@
 }
 
 /* A chip: a plate that lies on its surface, calm in dense rows; under the pointer its ring firms up;
-   on, a tint of the ink and its ring (its words say it too); pressed, a well. */
+   on, a tint of the ink and its ring (its words say it too), which stay under the pointer with the
+   veil over them; pressed, a well. Off, its ring only; on and off, the ground of what is off in the
+   strong line, so that it is still seen to be on. */
 @utility glass-chip {
   :root[data-glass] & {
     border-width: 0;
@@ -1210,7 +1212,7 @@
     background-image: none;
     box-shadow: var(--rim-plate), var(--glass-seat);
     transition-property: color, background-color, box-shadow;
-    &:hover:not(:disabled, [aria-disabled='true']) {
+    &:hover:not(:disabled, [aria-disabled='true'], .glass-chip-on, [aria-expanded='true']) {
       background-color: var(--plate);
       background-image: linear-gradient(var(--hover), var(--hover));
       box-shadow: var(--line-strong-rim), var(--glass-seat);
@@ -1219,17 +1221,26 @@
       background-image: linear-gradient(var(--chip-tint), var(--chip-tint));
       box-shadow: var(--chip-rim), var(--glass-seat);
     }
+    /* As heavy as the rule before it, so that pressed and off still come after it. */
+    &:is(.glass-chip-on, [aria-expanded='true']):where(:hover) {
+      background-image:
+        linear-gradient(var(--hover), var(--hover)), linear-gradient(var(--chip-tint), var(--chip-tint));
+    }
     &:active:not(:disabled, [aria-disabled='true']) {
       background-color: var(--well);
-      background-image: none;
+      background-image: linear-gradient(var(--sunk-veil), var(--sunk-veil));
       box-shadow:
         var(--glass-sink),
         inset 0 0 0 1px var(--rim);
     }
     &:is(:disabled, [data-why], [data-disabled]) {
       background-color: transparent;
-      background-image: linear-gradient(var(--sunk-veil), var(--sunk-veil));
+      background-image: none;
       box-shadow: inset 0 0 0 1px var(--rim);
+    }
+    &.glass-chip-on:is(:disabled, [data-why], [data-disabled]) {
+      background-color: var(--fill-disabled);
+      box-shadow: inset 0 0 0 1px var(--line-strong);
     }
   }
 }
