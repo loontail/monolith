@@ -19,6 +19,8 @@ interface Around {
   readonly button?: true;
   /** A menu or popover; kept in development only. */
   readonly floating?: true;
+  /** A field or a row: what is pressed in it is flat, its veils only, never a plate under glass. */
+  readonly flat?: true;
 }
 
 const KEY = Symbol('around');
@@ -72,6 +74,16 @@ export function notInButton(what: string): void {
   if (DEV && around().button) {
     throw new Error(`${what} stands in a button or a row with onclick: one press would use both.`);
   }
+}
+
+/** This is a field or a row: an icon button in it is flat. */
+export function setFlat(): void {
+  setContext<Around>(KEY, { ...around(), flat: true });
+}
+
+/** This control stands in a field or a row. */
+export function flatHere(): boolean {
+  return around().flat === true;
 }
 
 /** This is a button. */

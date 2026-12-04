@@ -1,7 +1,8 @@
 <script lang="ts">
   // A switch inside a `SearchField`: match case (Aa), whole words (ab), regular expression (.*). The
   // sign is drawn, not text: it is no word a speech user would say, and the switch is named by its
-  // label (WCAG 2.5.3, axe label-content-name-mismatch).
+  // label (WCAG 2.5.3, axe label-content-name-mismatch). Flat in its field: a veil under the
+  // pointer, on a small well (under glass sunk, `glass-sunk`).
   import { mergeProps } from 'bits-ui';
   import { cn } from '$lib/utils';
   import { ariaKeys } from './press';
@@ -34,7 +35,7 @@
   class={cn(
     'relative hit-area inline-grid h-[22px] w-6 shrink-0 place-items-center rounded-xs border border-transparent font-mono text-code leading-none transition-colors select-none before:content-[attr(data-sign)]',
     pressed
-      ? 'bg-selected text-fg forced-colors:border-[Highlight]'
+      ? 'bg-selected text-fg forced-colors:border-[Highlight] glass-sunk'
       : 'text-muted over:bg-hover over:text-fg down:veil-pressed',
     className,
   )}

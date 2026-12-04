@@ -2,66 +2,73 @@
   import { tv } from './tv';
 
   // Every button with words. The 1 px border is always there, clear where a
-  // look has none, so every button has an edge under forced colours. A running one keeps its width:
-  // its spinner stands where the icon is, or the chevron, or over the words.
+  // look has none, so every button has an edge under forced colours; under glass it goes (the ring is
+  // inside the box, theme.css `glass-*`) and the padding takes its pixel, so nothing moves. A running
+  // one keeps its width: its spinner stands where the icon is, or the chevron, or over the words.
   const look = tv({
     // A label that can be too long is a `truncate` span: cutting it must not cut its descenders.
     base: 'inline-flex shrink-0 items-center justify-center rounded-md border border-transparent whitespace-nowrap select-none transition-colors [&>.truncate]:leading-normal',
     variants: {
       size: {
         /** The one action a dialog is about, across its width ("Sign in with GitHub"). */
-        lg: 'h-10 gap-2 px-4 text-base leading-none font-medium',
-        md: 'h-8 gap-[7px] px-[11px] text-base leading-none font-medium',
-        sm: 'h-[26px] gap-[7px] px-2 text-label leading-none font-medium',
-        strip: 'h-[30px] gap-[7px] px-2 text-label leading-none font-medium',
-        chip: 'h-[30px] gap-1.5 px-1.5 text-base leading-none font-normal',
+        lg: 'h-10 gap-2 px-4 text-base leading-none font-medium glass:px-[17px]',
+        md: 'h-8 gap-[7px] px-[11px] text-base leading-none font-medium glass:px-3',
+        sm: 'h-[26px] gap-[7px] px-2 text-label leading-none font-medium glass:px-[9px]',
+        strip: 'h-[30px] gap-[7px] px-2 text-label leading-none font-medium glass:px-[9px]',
+        chip: 'h-[30px] gap-1.5 px-1.5 text-base leading-none font-normal glass:px-[7px]',
       },
       variant: {
         // Off, a filled look is a ground a step off the card's, its words dim: seen as a button, not
-        // taken for one that acts.
+        // taken for one that acts. Under glass: the main action is lit ink (`glass-ink`), the others
+        // plates (`glass-plate`) raised out of whatever they stand on, a ghost one only under the
+        // pointer (`glass-ghost`), latched on sunk.
         primary:
-          'bg-primary text-on-primary over:bg-primary-hover down:veil-pressed-primary disabled:disabled-fill data-why:disabled-fill forced-colors:over:text-[HighlightText] forced-colors:forced-color-adjust-none [--spinner-forced:Canvas] [--spinner-head:var(--on-primary)] [--spinner-track:var(--on-primary-track)]',
+          'bg-primary text-on-primary over:bg-primary-hover down:veil-pressed-primary disabled:disabled-fill data-why:disabled-fill forced-colors:over:text-[HighlightText] forced-colors:forced-color-adjust-none [--spinner-forced:Canvas] [--spinner-head:var(--on-primary)] [--spinner-track:var(--on-primary-track)] glass-ink',
         quiet:
-          'bg-control text-fg over:veil-hover down:[background-image:linear-gradient(var(--pressed),var(--pressed)),linear-gradient(var(--hover),var(--hover))] aria-expanded:veil-hover disabled:disabled-fill data-why:disabled-fill',
+          'bg-control text-fg over:veil-hover down:[background-image:linear-gradient(var(--pressed),var(--pressed)),linear-gradient(var(--hover),var(--hover))] aria-expanded:veil-hover disabled:disabled-fill data-why:disabled-fill glass-plate',
         ghost:
-          'text-muted over:bg-hover over:text-fg down:veil-pressed aria-pressed:bg-selected aria-pressed:over:bg-selected aria-pressed:text-fg',
+          'text-muted over:bg-hover over:text-fg down:veil-pressed aria-pressed:bg-selected aria-pressed:over:bg-selected aria-pressed:text-fg glass-ghost',
         outline:
-          'border-line-strong text-fg over:bg-hover down:veil-pressed aria-expanded:bg-hover aria-pressed:bg-selected aria-pressed:over:bg-selected',
+          'border-line-strong text-fg over:bg-hover down:veil-pressed aria-expanded:bg-hover aria-pressed:bg-selected aria-pressed:over:bg-selected glass-plate',
         // The button of a select: a field among fields, so it has a field's edge, and its
         // choice is written in 400.
-        select: 'border-edge font-normal text-fg over:bg-hover down:veil-pressed aria-expanded:bg-hover',
+        select:
+          'border-edge font-normal text-fg over:bg-hover down:veil-pressed aria-expanded:bg-hover glass-select',
         danger:
-          'border-line-strong text-error over:bg-error-soft down:veil-pressed aria-expanded:bg-error-soft [--spinner-head:var(--error-text)]',
+          'border-line-strong text-error over:bg-error-soft down:veil-pressed aria-expanded:bg-error-soft [--spinner-head:var(--error-text)] glass-danger',
         /** The answer of a dialog that loses something: red words on a soft red ground. */
         softDanger:
-          'bg-error-soft text-error over:veil-hover down:veil-pressed disabled:disabled-fill data-why:disabled-fill [--spinner-head:var(--error-text)]',
+          'bg-error-soft text-error over:veil-hover down:veil-pressed disabled:disabled-fill data-why:disabled-fill [--spinner-head:var(--error-text)] glass-soft-danger',
         /** A ghost in red: a quiet Stop beside a view's title (the Agents panel). */
-        ghostDanger: 'text-error over:bg-hover down:veil-pressed [--spinner-head:var(--error-text)]',
+        ghostDanger:
+          'text-error over:bg-hover down:veil-pressed [--spinner-head:var(--error-text)] glass-ghost-danger',
+        /** What was just done, for a moment (SplitButton's Commit): green words on a soft green ground. */
+        ok: 'bg-ok-soft text-ok disabled:text-ok glass-ok',
         /**
          * A ghost that names the page of a view after its title in a header ("Context / Overview"),
          * and opens the menu of its pages: its words in the title's colour, its chevron quieter and
          * nearer to them.
          */
         crumb:
-          'gap-[5px] pr-1.5 text-fg over:bg-hover down:veil-pressed aria-expanded:bg-hover [&>svg]:text-muted',
+          'gap-[5px] pr-1.5 text-fg over:bg-hover down:veil-pressed aria-expanded:bg-hover [&>svg]:text-muted glass:pr-[7px] glass-ghost glass-open',
         /**
          * A control that reads as words (a chat's account): the text's colour with no plate at rest,
          * the plate under the pointer and while its menu is open.
          */
-        words: 'text-fg over:bg-hover down:veil-pressed aria-expanded:bg-hover',
+        words: 'text-fg over:bg-hover down:veil-pressed aria-expanded:bg-hover glass-ghost glass-open',
         /** Words that open something: the `link` look, flush with the text beside it. */
-        link: 'link h-auto rounded-xs border-0 px-0 leading-normal font-normal',
+        link: 'link h-auto rounded-xs border-0 px-0 leading-normal font-normal glass:px-0',
       },
       full: { true: 'w-full' },
       /** A pill that starts with a round mark (a chat's account): the mark sits 3 px from its edge. */
-      pill: { true: 'rounded-full pr-2.5 pl-[3px]' },
+      pill: { true: 'rounded-full pr-2.5 pl-[3px] glass:pr-[11px] glass:pl-1' },
       /** A ghost one keeps its look at rest while its menu is open. */
       steady: { true: '', false: '' },
       /** Inset in a box's corner: the box's radius less the inset. */
       corner: { '2xs': 'rounded-2xs', xs: 'rounded-xs', sm: 'rounded-sm' },
     },
     compoundVariants: [
-      { variant: 'ghost', steady: false, class: 'aria-expanded:bg-hover aria-expanded:text-fg' },
+      { variant: 'ghost', steady: false, class: 'aria-expanded:bg-hover aria-expanded:text-fg glass-open' },
     ],
     defaultVariants: { steady: false },
   });

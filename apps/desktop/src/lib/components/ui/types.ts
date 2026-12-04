@@ -74,7 +74,7 @@ export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
    * `select`: the button of a select (`Select`, and the selects built on `Menu`); `softDanger`: the
    * answer of a dialog that loses something; `crumb`: the page of a view named in its header, which
    * opens the menu of its pages; `words`: a control that reads as words (a chat's account), its plate
-   * under the pointer only.
+   * under the pointer only; `ok`: what was just done, for a moment.
    */
   variant?:
     | 'primary'
@@ -85,6 +85,7 @@ export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
     | 'danger'
     | 'softDanger'
     | 'ghostDanger'
+    | 'ok'
     | 'crumb'
     | 'words'
     | 'link';
@@ -169,6 +170,11 @@ export interface IconButtonProps extends Omit<PressableProps, 'inset' | 'pressed
    * corners follow the box's (`2xs` 3 px, `xs` 4, `sm` 6).
    */
   corner?: '2xs' | 'xs' | 'sm';
+  /**
+   * Inside a field or a row (a field's clear, a row's action): its veils only, never a plate under
+   * glass. The 20 px one always is.
+   */
+  flat?: boolean;
   tip?: Side | false;
 }
 
