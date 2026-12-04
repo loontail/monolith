@@ -316,7 +316,7 @@
     {:else if under}
       <Menu.Label>{t('model.label')}</Menu.Label>
       <!-- Only the models scroll; what is under them stays in view. -->
-      <div class="-mx-1.5 min-h-0 overflow-y-auto px-1.5" data-menu-scroll>{@render models()}</div>
+      <Menu.Scroll>{@render models()}</Menu.Scroll>
     {:else}
       {@render models()}
     {/if}

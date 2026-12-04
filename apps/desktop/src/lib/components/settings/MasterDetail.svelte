@@ -24,7 +24,7 @@
   // leaves the page that shows, out of reach and a line along its top past a moment, until the
   // chosen one's page has what it shows (`read` asks for it); the first page shows at once.
   import { untrack } from 'svelte';
-  import { Held, islandRoom, IslandSide, LoadingState, MasterRow, Popover, Steady } from '$lib/components/ui';
+  import { Held, islandRoom, IslandSide, LoadingState, MasterRow, Menu, Popover, Steady } from '$lib/components/ui';
   import { ChevronDown } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { paneSide } from '../shell/PaneEdge.svelte';
@@ -225,7 +225,7 @@
         </Popover.Trigger>
         <Popover.Content width="anchor" {label}>
           <!-- In the panel's padding too, so the add row's line meets the panel's edges. -->
-          <div class="-mx-1.5 min-h-0 overflow-y-auto px-1.5" data-menu-scroll>{@render rows(true)}</div>
+          <Menu.Scroll>{@render rows(true)}</Menu.Scroll>
         </Popover.Content>
       </Popover.Root>
     </div>
