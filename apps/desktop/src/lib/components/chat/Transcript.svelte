@@ -312,17 +312,19 @@
 </script>
 
 <!-- The column lines up with the dock's (748 px with 24 px sides, 16 px under 420); its scroll bar
-     is drawn over its edge (lib/scrollbars.ts). Under the last row 40 px stay free, so the end of
-     the conversation reads as its end; less than the list's `STICK_PX`, so a view that shows the
-     last row whole counts as at the end. It runs from the chat's head (ChatHead), which closes it
-     with a line while it is scrolled, none at its top. -->
+     is drawn over its edge (lib/scrollbars.ts). The dock floats over its foot: under the last row
+     the dock's height and 16 px stay free (`--dock-room`, ChatView), so at the end of the scroll the
+     last row stands over the dock and the conversation reads as ended, and a row the keys or a
+     search bring into view never lands under it. It runs under the chat's head (ChatHead), to the
+     island's top, keeping the head's height free over its first row (`--head-room`): the head is
+     frost with a line at its foot while it is scrolled, opaque with none at its top. -->
 <VirtualList
   bind:this={list}
   {rows}
   estimate={estimateRow}
   label={t('chat.list')}
   edge
-  class="h-full pt-5 pb-10"
+  class="h-full scroll-pt-(--head-room) scroll-pb-[calc(var(--dock-room,0px)+16px)] pt-[calc(var(--head-room,0px)+20px)] pb-[calc(var(--dock-room,0px)+16px)]"
   innerClass="mx-auto w-full max-w-[748px] @max-[420px]/chat:max-w-none"
   rowClass="px-6 @max-[420px]/chat:px-4"
   start={view.anchor}

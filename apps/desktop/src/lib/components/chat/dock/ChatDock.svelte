@@ -129,7 +129,7 @@
 
 <div
   bind:this={dock}
-  class="mx-auto grid w-full max-w-[748px] shrink-0 grid-cols-[minmax(0,1fr)] gap-2 px-6 pb-4 @max-[420px]/chat:px-4 @max-[420px]/chat:pb-3.5"
+  class="pointer-events-auto mx-auto grid w-full max-w-[748px] shrink-0 grid-cols-[minmax(0,1fr)] gap-2 px-6 pb-4 @max-[420px]/chat:px-4 @max-[420px]/chat:pb-3.5"
   data-dock
 >
   <ComposerNotice {chat} {session} {onSignIn} />
