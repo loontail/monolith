@@ -371,8 +371,9 @@
   // move while one reads down the history. Lanes wider than it scroll sideways in it.
   let fitted = $state.raw<{ of: readonly unknown[]; lanes: number } | null>(null);
   $effect(() => {
-    // What the rows shown are of: the checkout, and what Only matches keeps of it.
-    const of = [repo.id, ...(hidden ? [lit, focused, find.opened] : [])];
+    // What the rows shown are of: the checkout, and what Only matches keeps of it (Find's answer,
+    // the branches in Solo or hidden, the runs shown again), none of which more rows read change.
+    const of = [repo.id, ...(hidden ? [lit, repo.focus, find.opened] : [])];
     if (graph.commits.length === 0) return;
     if (fitted && fitted.of.length === of.length && fitted.of.every((v, i) => v === of[i])) return;
     const first = untrack(() => Array.from({ length: Math.min(total, FIT_ROWS) }, (_, row) => cellAt(row)));
