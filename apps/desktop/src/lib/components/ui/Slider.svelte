@@ -92,9 +92,10 @@
     --filled: var(--fg-disabled);
     --thumb-ground: var(--fg-disabled);
   }
-  /* Under glass the track is a well, its muted fill as far as the thumb, and the thumb a bead of
-     ink, glossed, lit along its top and shaded along its foot, a little shadow under it; lighter
-     under the pointer. Off, the bead is the ground of what is off in the strong line. */
+  /* Under glass the track is a well ringed as one is, its muted fill as far as the thumb, and the
+     thumb a bead of ink, glossed, lit along its top and shaded along its foot, a little shadow
+     under it; lighter under the pointer. Off, the bead is the ground of what is off in the strong
+     line. */
   :global(:root[data-glass]) .slider {
     --end: calc(8px + (100% - 16px) * var(--part));
     --empty: var(--well);
@@ -110,7 +111,9 @@
     --thumb-edge: inset 0 0 0 1px var(--line-strong);
   }
   :global(:root[data-glass]) .slider::-webkit-slider-runnable-track {
-    box-shadow: var(--glass-sink);
+    box-shadow:
+      var(--glass-sink),
+      inset 0 0 0 1px var(--rim);
   }
   :global(:root[data-glass]) .slider::-webkit-slider-thumb {
     width: 16px;

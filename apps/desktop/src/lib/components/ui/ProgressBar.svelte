@@ -40,10 +40,13 @@
   .bar {
     border-radius: 3px;
   }
-  /* Under glass the track is a well sunk into what it stands on. */
+  /* Under glass the track is a well sunk into what it stands on, ringed as one is, so its whole
+     length is seen; what is used is drawn over the ring. */
   :global(:root[data-glass]) .bar {
     background-color: var(--well);
-    box-shadow: var(--glass-sink);
+    box-shadow:
+      var(--glass-sink),
+      inset 0 0 0 1px var(--rim);
   }
   @media (forced-colors: active) {
     .bar {
