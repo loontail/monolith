@@ -7,7 +7,8 @@
   // the island's content ends over it (`--terminal-room`). A problem's strip is an island of its own
   // over the row. Under 1100 px the right panel floats over the view's right side instead, an island
   // with its shadow. The islands stand flush with the side bar and 8 px from the window's other edges
-  // (8 from its left too while the side bar is folded).
+  // (8 from its left too while the side bar is folded). Under glass the frame is the system's material
+  // in the frame's tone and the islands stand opaque on it (lib/glass.ts: `data-glass` on the root).
   import { onMount, untrack } from 'svelte';
   import { anyWorking } from '$lib/attention/model';
   import { colorScheme, paneHasKeys, paneKey } from '$lib/browser/model';
@@ -28,6 +29,7 @@
     waitingChats,
     win,
   } from '$lib/stores';
+  import { followGlass, type GlassFollow } from '$lib/glass';
   import { applyLook } from '$lib/theme.svelte';
   import { cn } from '$lib/utils';
   import { islands } from '$lib/layout/island.svelte';
@@ -57,7 +59,10 @@
   /** How much of the main island's foot the terminal takes, px: none while it is closed. */
   let terminalRoom = $derived(layout.terminalOpen ? clampTerminal(layout.terminalHeight, mainHeight) : 0);
 
+  let glass: GlassFollow | null = null;
+
   onMount(() => {
+    glass = followGlass(document.documentElement, { engine: () => win.engineFocused });
     void start();
     settings.load().catch(() => {
       // Unreachable core: AppStore.load reports it; the defaults stay.
@@ -82,6 +87,7 @@
       window.removeEventListener('pagehide', onPageHide);
       stopWindow();
       stopKeys();
+      glass?.stop();
       attention.stop();
       quitFlow.stop();
     };
@@ -89,6 +95,11 @@
 
   $effect(() => {
     layout.contentWidth = contentWidth;
+  });
+  // A page of the browser pane took the keyboard, or gave it back: the window is active all the same.
+  $effect(() => {
+    void win.engineFocused;
+    glass?.update();
   });
   $effect(() => {
     layout.floating = narrow;
@@ -167,7 +178,7 @@
 <svelte:window {onkeydown} />
 
 <Tooltip.Provider>
-  <div class="flex h-screen overflow-hidden surface-frame">
+  <div class="flex h-screen overflow-hidden surface-window">
     <SideBar />
     <div class="column flex min-w-0 flex-1 flex-col">
       <TitleBar />

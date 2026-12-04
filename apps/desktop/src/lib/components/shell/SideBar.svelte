@@ -133,6 +133,7 @@
     class="side relative z-bar flex h-full w-[248px] shrink-0 flex-col"
     {onkeydown}
     data-side-bar
+    data-on-frame
     data-measure="side-bar"
   >
     <div

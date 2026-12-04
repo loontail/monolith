@@ -17,6 +17,11 @@
  * Dusk: the frame a step lighter than the sheet, the well (`--side`: the terminal, a viewer's side
  * list, a command's output) a step under it, cards and controls over it. Fog: the frame a step
  * darker than the paper of the sheet, cards white, the well and the controls under the paper.
+ *
+ * Glass (`data-glass` on the root, lib/glass.ts): the system's material lies under the window
+ * (Mica, the side bar's material), and the frame is its tone over it, not quite covering it
+ * (`--frame-cover`): the desktop shows through it faintly. The islands stay opaque, each with a rim
+ * (`--rim`, lit along its top by `--rim-light`) and a soft shadow on the frame (`--rim-drop`).
  */
 
 :root,
@@ -206,6 +211,14 @@
   /* The sheet's edge on the frame: none in Dusk, where the tone parts them. */
   --sheet-ring: transparent;
   --depth-sheet: none;
+  /* Glass: how much of the frame's tone lies over the material (the wallpaper shows through the
+     rest), and of the sheet's in a row chosen there; an island's rim, a ring of the text's tone
+     lit along its top by the same again, and its shadow on the frame. */
+  --frame-cover: 87%;
+  --chosen-cover: 70%;
+  --rim: rgb(231 226 218 / 12%);
+  --rim-light: rgb(231 226 218 / 12%);
+  --rim-drop: rgb(0 0 0 / 28%);
   /* What floats: a menu or a popover, a window over the app. */
   --depth-pop: 0 18px 50px rgb(0 0 0 / 45%);
   --depth-window: 0 24px 70px rgb(0 0 0 / 45%);
@@ -351,6 +364,12 @@
      outline with the tab that grows out of it. */
   --sheet-ring: rgb(41 32 21 / 8%);
   --depth-sheet: 0 0 0 1px var(--sheet-ring), 0 1px 3px rgb(41 32 21 / 6%);
+  /* Glass: the paper's rim lit white along its top. */
+  --frame-cover: 80%;
+  --chosen-cover: 75%;
+  --rim: rgb(34 27 22 / 9%);
+  --rim-light: rgb(255 255 255 / 95%);
+  --rim-drop: rgb(34 27 22 / 9%);
   /* Warm and lighter than Dusk's: black at 45 % would be heavy on paper. */
   --depth-pop: 0 12px 32px -6px rgb(41 32 21 / 22%);
   --depth-window: 0 20px 48px -8px rgb(41 32 21 / 26%);
@@ -363,6 +382,17 @@
   --surface: var(--ground);
   /* A row chosen on the frame (the side bar's chat): a piece of the sheet. */
   --selected-frame: var(--ground);
+  /* Glass: the frame's tone over the material; a row chosen on it, a piece of the sheet the material
+     shows through a little; one under the pointer, a third of the way there. */
+  --frame-glass: color-mix(in srgb, var(--frame) var(--frame-cover), transparent);
+  --selected-frame-glass: color-mix(in srgb, var(--ground) var(--chosen-cover), transparent);
+  --hover-frame-glass: color-mix(in srgb, var(--ground) 35%, transparent);
+  /* Glass: an island's rim over its content and its shadow on the frame, longer below; the tab's,
+     smaller. A floating panel's and a menu's ground: the in-app acrylic, the page blurred under it. */
+  --rim-island: inset 0 1px 0 var(--rim-light), inset 0 0 0 1px var(--rim);
+  --drop-island: 0 14px 24px -16px var(--rim-drop);
+  --drop-tab: 0 3px 8px -6px var(--rim-drop);
+  --acrylic-blur: blur(30px) saturate(1.25);
   /* The ground of a field: `card`, in a popover `ground`. */
   --field: var(--card);
   /* The words of a link (the `link` utility): the accent's, the text's own tone; a link is known as

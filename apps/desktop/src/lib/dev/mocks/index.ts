@@ -22,6 +22,7 @@ import { isSection } from '$lib/settings/sections';
 import { readSetting } from '$lib/stores/settings.svelte';
 import type { PlusStep } from '$lib/stores/ui.svelte';
 import { MOCK_AREAS } from './areas';
+import { isWall, standInMaterial } from './glass';
 import { gitMockValues } from './git';
 import { MockWorld } from './world';
 import { mockFileUrls, seedDraft } from './workspace';
@@ -60,10 +61,14 @@ export const WINDOW_FLAGS: Readonly<Record<string, string>> = {
   split: 'pages show beside the chat',
   'autosave-off': 'Save automatically is off: edited files wait for Ctrl+S, their drafts hold them',
   slow: "the core and the workspace answer every call 600 ms late, a chat's stored events come as late, as on a busy machine (loaders show)",
+  solid:
+    'no material under the window (Windows 10, less transparency, an inactive window): the frame is solid',
 };
 
 /** The flags with a value, `name:value`, in the order they are applied. */
 const VALUES: Readonly<Record<string, (value: string, world: MockWorld) => void>> = {
+  /** `wall:dunes` or `wall:lake`: the wallpaper under the glass's stand-in (read above). */
+  wall: () => {},
   /** `theme:light`, `text:large`, `font:consolas`. */
   theme: (value) => void settings.set('ui.theme', readSetting('ui.theme', value) ?? settings.theme),
   text: (value) => void settings.set('ui.textSize', readSetting('ui.textSize', value) ?? settings.textSize),
@@ -168,6 +173,11 @@ export async function installDevMocks(scenario: string): Promise<void> {
   useWorkspace(world.workspace());
   // Mock images as data addresses (the real app serves monolith-fs ones).
   useFileUrls(mockFileUrls);
+  // The glass over a stand-in for the system's material (`wall:<name>` picks it), unless solid.
+  if (!flags.has('solid')) {
+    const wall = [...flags].find((f) => f.startsWith('wall:'))?.slice(5) ?? 'dunes';
+    standInMaterial(isWall(wall) ? wall : 'dunes');
+  }
   if (flags.has('bare')) layout.setSideBar(false);
   if (flags.has('split')) layout.setSplit(true);
   for (const [name, apply] of Object.entries(VALUES))
