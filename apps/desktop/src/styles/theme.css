@@ -636,8 +636,9 @@
     background-color: var(--surface);
     transition: background-color 120ms var(--ease);
   }
-  /* In the panel that floats its own frost is the ground: a head over its view is clear at rest. */
-  [data-panel-floating] [data-pane-head][data-over] {
+  /* In the panel that floats its own frost is the ground: a head over its view is clear at rest.
+     Where the panel is opaque (over the live browser page, under forced colours) it is that ground. */
+  :root[data-glass]:not([data-pane-live]) [data-panel-floating] [data-pane-head][data-over] {
     background-color: transparent;
   }
 
@@ -759,14 +760,26 @@
 }
 
 /* The panel that floats over a narrow window: an island over the chat, the floating frost, its rim
-   on the island's `::after` on its own edge (no border), its shadow cast on the chat to its left. */
+   on the island's `::after` on its own edge (no border), its shadow cast on the chat to its left.
+   The frost is its `::before`, under its view, not the panel itself: what a frost sees ends at the
+   nearest parent with a backdrop filter, so a glass head in a panel that blurred on itself would
+   blur nothing, the view's words sharp through it. */
 :root[data-glass] [data-panel-floating] {
   border-width: 0;
   box-shadow: var(--drop-panel);
 }
 :root[data-glass]:not([data-pane-live]) [data-panel-floating] {
-  background-color: color-mix(in srgb, var(--surface) 86%, transparent);
-  backdrop-filter: var(--frost-plate-filter);
+  background-color: transparent;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background-color: color-mix(in srgb, var(--surface) 86%, transparent);
+    backdrop-filter: var(--frost-plate-filter);
+    pointer-events: none;
+  }
 }
 
 /* A card of rows inside an island (`data-card`, CardList): opaque, its ring of the line's tone on an
