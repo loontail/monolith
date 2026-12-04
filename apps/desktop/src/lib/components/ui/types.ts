@@ -163,13 +163,18 @@ export interface IconButtonProps extends Omit<PressableProps, 'inset' | 'pressed
   active?: boolean;
   /** A ghost one has no ground while its menu is open; `active` says that it is (the browser's bar, webm). */
   steady?: boolean;
-  /** A circle (the composer's Send and Stop). */
+  /** A circle (the composer's Send and Stop, the chat's "to the end"). */
   round?: boolean;
   /**
-   * Where it stands in a corner of a rounded box: the box's radius less its inset there, so its
-   * corners follow the box's (`2xs` 3 px, `xs` 4, `sm` 6).
+   * An outlined one over what is not its ground (a picture, the transcript's words): its own opaque
+   * ground under its veils, so nothing shows through it.
    */
-  corner?: '2xs' | 'xs' | 'sm';
+  solid?: boolean;
+  /**
+   * Where it stands in a corner of a rounded box: the box's radius less its inset there, so its
+   * corners follow the box's (`2xs` 3 px, `xs` 4, `sm` 6, `md` 8).
+   */
+  corner?: '2xs' | 'xs' | 'sm' | 'md';
   /**
    * Inside a field or a row (a field's clear, a row's action): its veils only, never a plate under
    * glass. The 20 px one always is.

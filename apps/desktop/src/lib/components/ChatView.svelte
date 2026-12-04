@@ -125,19 +125,18 @@
       </div>
     {/if}
     {#if !atEnd}
-      <!-- 12 px over the dock's top: a plate on the card's ground, so no word shows through. -->
-      <span
-        class="absolute bottom-[calc(var(--dock-room)+12px)] left-1/2 z-sticky -translate-x-1/2 rounded-md surface-card"
-      >
-        <IconButton
-          variant="outline"
-          size="lg"
-          label={t('chat.toEnd')}
-          icon={ArrowDown}
-          onclick={() => transcript?.toEnd()}
-          data-to-end
-        />
-      </span>
+      <!-- 12 px over the dock's top: a round plate on the card's tone, so no word shows through. -->
+      <IconButton
+        variant="outline"
+        size="lg"
+        round
+        solid
+        label={t('chat.toEnd')}
+        icon={ArrowDown}
+        class="absolute bottom-[calc(var(--dock-room)+12px)] left-1/2 z-sticky -translate-x-1/2"
+        onclick={() => transcript?.toEnd()}
+        data-to-end
+      />
     {/if}
   </div>
   {#if session}

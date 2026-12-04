@@ -26,7 +26,7 @@
 </script>
 
 {#if goal}
-  <CardList aria-label={t('goal.title')} data-goal-line>
+  <CardList aria-label={t('goal.title')} data-goal-line data-dock-plate>
     <div class="flex h-9 items-center gap-3 pr-1 pl-[13px]">
       <Target size={16} class="shrink-0 text-muted" />
       <VisibleCut text={goal} class="flex-1 select-text" />

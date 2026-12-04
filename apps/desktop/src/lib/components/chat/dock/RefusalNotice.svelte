@@ -88,7 +88,15 @@
   );
 </script>
 
-<Notice icon={CircleAlert} tone="error" role="alert" {action} {onclose} data-refusal={refusal.kind}>
+<Notice
+  icon={CircleAlert}
+  tone="error"
+  role="alert"
+  {action}
+  {onclose}
+  data-refusal={refusal.kind}
+  data-dock-plate
+>
   <span class="select-text">{text}</span>
   {#snippet actions()}
     {#if refusal.action === 'stopIdle'}
