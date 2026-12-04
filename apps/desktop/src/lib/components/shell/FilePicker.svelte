@@ -128,9 +128,11 @@
         {#if finder.looking && (text !== '' || finder.rows.length === 0)}<PickList.Loading />{/if}
       {/if}
       {#if text !== ''}<PickList.Empty text={nothing} />{/if}
-      {#if onnew && asked.kind === 'files'}
+    {/if}
+    {#snippet adds()}
+      {#if !finder.trouble && onnew && asked.kind === 'files'}
         <PickList.Add label={t('shell.plus.newFile')} onselect={create} />
       {/if}
-    {/if}
+    {/snippet}
   </PickList.List>
 </PickList.Root>

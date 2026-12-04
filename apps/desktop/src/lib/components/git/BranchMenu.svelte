@@ -190,12 +190,14 @@
           <div class="h-px" aria-hidden="true" data-git-branches-more {@attach nearEnd(count)}></div>
         {/if}
         <PickList.Empty />
-        {#if fresh}
-          <PickList.Add
-            label={t('git.pick.create', { name })}
-            onselect={() => done(() => oncreate?.(name))}
-          />
-        {/if}
+        {#snippet adds()}
+          {#if fresh}
+            <PickList.Add
+              label={t('git.pick.create', { name })}
+              onselect={() => done(() => oncreate?.(name))}
+            />
+          {/if}
+        {/snippet}
       </PickList.List>
     </PickList.Root>
   </Popover.Content>

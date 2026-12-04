@@ -1048,6 +1048,11 @@ export interface PickListBodyProps extends Omit<HTMLAttributes<HTMLDivElement>, 
   /** In a dialog, which has no padding of its own (Search). */
   inset?: boolean;
   children: Snippet;
+  /**
+   * The rows that add (`PickList.Add`), under the rows: they stay in view while the rows scroll, on
+   * the panel's own ground.
+   */
+  adds?: Snippet;
 }
 
 export interface PickGroupProps {

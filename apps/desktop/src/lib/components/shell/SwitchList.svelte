@@ -185,31 +185,33 @@
               {#each listed.recent as project, at (project.id)}{@render row(project, at)}{/each}
             {/if}
             {#if order.length === 0 && app.projects.length > 0}<PickList.Empty shown />{/if}
-            <!-- One block that stays in view while the projects scroll under it. -->
-            <div class="sticky bottom-0 z-sticky" data-switch-adds>
-              <PickList.Add
-                value="add-project"
-                icon={FolderOpen}
-                lead={20}
-                label={t('shell.side.openFolder')}
-                disabled={projects.busy}
-                onselect={() => void add()}
-              />
-              <PickList.Add
-                value="new-folder"
-                icon={FolderPlus}
-                lead={20}
-                label={t('shell.side.newFolder')}
-                onselect={() => make('folder')}
-              />
-              <PickList.Add
-                value="clone"
-                icon={GitFork}
-                lead={20}
-                label={t('shell.side.clone')}
-                onselect={() => make('clone')}
-              />
-            </div>
+            {#snippet adds()}
+              <!-- One block that stays in view while the projects scroll above it. -->
+              <div data-switch-adds>
+                <PickList.Add
+                  value="add-project"
+                  icon={FolderOpen}
+                  lead={20}
+                  label={t('shell.side.openFolder')}
+                  disabled={projects.busy}
+                  onselect={() => void add()}
+                />
+                <PickList.Add
+                  value="new-folder"
+                  icon={FolderPlus}
+                  lead={20}
+                  label={t('shell.side.newFolder')}
+                  onselect={() => make('folder')}
+                />
+                <PickList.Add
+                  value="clone"
+                  icon={GitFork}
+                  lead={20}
+                  label={t('shell.side.clone')}
+                  onselect={() => make('clone')}
+                />
+              </div>
+            {/snippet}
           </PickList.List>
         </div>
       {/snippet}
