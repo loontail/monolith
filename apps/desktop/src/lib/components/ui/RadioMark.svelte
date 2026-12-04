@@ -15,14 +15,16 @@
 ></span>
 
 <style>
-  /* Under glass the chosen one is a bead of ink with a dot of the ink's words in its middle. */
+  /* Under glass the chosen one is a bead of ink with a dot of the ink's words in its middle; off, the
+     ground of what is off with the dot in the words of what is off, as a box's check is. */
   :global(:root[data-glass]) .dot {
     background-color: var(--primary);
     background-image:
       radial-gradient(circle, var(--on-primary) 0 2.75px, transparent 3.25px),
       linear-gradient(to bottom, var(--ink-gloss), transparent 60%);
   }
-  :global(:root[data-glass] :disabled) .dot {
+  :global(:root[data-glass] :is(:disabled, [data-why])) .dot {
+    background-color: var(--fill-disabled);
     background-image: radial-gradient(circle, var(--fg-disabled) 0 2.75px, transparent 3.25px);
   }
 </style>
