@@ -426,7 +426,8 @@
     <span class="grid w-full gap-3">
       {@render composer('A message of one line.')}
       <span class="grid" data-force="focus" data-force-on="textarea">{@render composer('Focused')}</span>
-      <span class="grid" {@attach dragged}>{@render composer('A file over it')}</span>
+      <!-- A drag in progress, standing still: not to be focused or pressed meanwhile. -->
+      <span class="grid" inert {@attach dragged}>{@render composer('A file over it')}</span>
     </span>
   </Row>
   <Row name="dock">
