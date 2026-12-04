@@ -1115,7 +1115,7 @@
     &:active:not(:disabled, [aria-disabled='true']) {
       background-color: var(--card);
       background-image:
-        linear-gradient(var(--pressed), var(--pressed)), linear-gradient(var(--well), var(--well));
+        linear-gradient(var(--sunk-veil), var(--sunk-veil)), linear-gradient(var(--well), var(--well));
     }
     &:is(:disabled, [data-why]) {
       background-color: var(--card);
