@@ -1768,11 +1768,8 @@ export interface StatusCardProps extends Plain {
   closeLabel?: string;
   /** It cannot be pressed now (what runs cannot be stopped, or is stopping). */
   closeOff?: boolean;
-  /**
-   * It stands among cards in a column that scrolls (the notices), not over a view: no shadow, which
-   * the column would cut at its edge.
-   */
-  flat?: boolean;
+  /** It stands among the notices (the app's update), not over a view: a toast's look, as theirs. */
+  notice?: boolean;
   /** On the frame (the side bar's foot): a piece of the sheet, in its tone, not a darker card. */
   ground?: boolean;
 }

@@ -3,8 +3,8 @@
   // newer version with "Restart to update", its download with how far it is, the restart, and a
   // failure in words with Try again where trying again can help. Nothing is downloaded before the
   // click; the restart asks about busy chats and unsaved files as a quit does. The cross puts it
-  // away until the update changes; Settings › About says the same. It lies flat among the notices,
-  // as they do: their stack scrolls and would cut a shadow at its foot.
+  // away until the update changes; Settings › About says the same. Among the notices it has their
+  // look, a toast's (StatusCard `notice`).
   import { formatBytes } from '$lib/chat/composer';
   import { Button, StatusCard } from '$lib/components/ui';
   import { CircleAlert, CircleArrowUp } from '$lib/components/ui/icons';
@@ -39,7 +39,7 @@
 {#if notice?.kind === 'available' || notice?.kind === 'ready'}
   <StatusCard
     {ground}
-    flat
+    notice
     icon={CircleArrowUp}
     title={t(notice.kind === 'available' ? 'update.available' : 'update.ready', { version: notice.version })}
     actions={restart}
@@ -49,7 +49,7 @@
 {:else if notice?.kind === 'downloading'}
   <StatusCard
     {ground}
-    flat
+    notice
     title={t('update.downloading', { version: notice.version })}
     figure={notice.percent === null ? undefined : `${Math.floor(notice.percent)} %`}
     progress={notice.percent}
@@ -61,14 +61,14 @@
 {:else if notice?.kind === 'restarting'}
   <StatusCard
     {ground}
-    flat
+    notice
     title={t('update.restarting', { version: notice.version })}
     data-update-notice="restarting"
   />
 {:else if notice?.kind === 'failed'}
   <StatusCard
     {ground}
-    flat
+    notice
     icon={CircleAlert}
     tone="error"
     role="alert"
