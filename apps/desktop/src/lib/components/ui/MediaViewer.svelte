@@ -482,7 +482,7 @@
             >
               {#if why}
                 <span
-                  class="absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2.5 rounded-md border border-line-strong surface-card px-4 py-3 text-muted"
+                  class="absolute top-1/2 left-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-2.5 rounded-pop border border-line-strong surface-card px-4 py-3 text-muted shadow-float frost-plate glass:px-[17px] glass:py-[13px]"
                   role="alert"
                 >
                   <ImageOff size={16} class="shrink-0" />{why}
@@ -512,20 +512,22 @@
                 {@render waiting()}
               {/if}
               {#if several}
-                <span class="absolute top-1/2 left-3 -translate-y-1/2 rounded-md surface-card">
+                <span
+                  class="absolute top-1/2 left-3 -translate-y-1/2 rounded-pop border border-line-strong surface-card p-px shadow-float frost-plate glass:p-0.5"
+                >
                   <IconButton
-                    variant="outline"
-                    size="lg"
+                    size="md"
                     label={t('ui.media.previous')}
                     keys={['Left']}
                     icon={ChevronLeft}
                     onclick={() => go(at - 1)}
                   />
                 </span>
-                <span class="absolute top-1/2 right-3 -translate-y-1/2 rounded-md surface-card">
+                <span
+                  class="absolute top-1/2 right-3 -translate-y-1/2 rounded-pop border border-line-strong surface-card p-px shadow-float frost-plate glass:p-0.5"
+                >
                   <IconButton
-                    variant="outline"
-                    size="lg"
+                    size="md"
                     label={t('ui.media.next')}
                     keys={['Right']}
                     icon={ChevronRight}
