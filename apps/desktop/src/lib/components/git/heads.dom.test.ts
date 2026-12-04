@@ -87,7 +87,10 @@ describe('the commit pane’s head', () => {
     expect(words(hash)).toBe(commit.id.slice(0, 7));
     expect(hash.getAttribute('aria-description')).toBe('Copy the hash');
     expect(hash.previousElementSibling?.matches('[data-cut-text]')).toBe(true);
-    expect(hash.className).toContain('font-mono');
+    // In the code's letters, in a quiet chip that is a plate under the pointer.
+    expect(words(hash.querySelector('.font-mono'))).toBe(commit.id.slice(0, 7));
+    expect(hash.className).toContain('glass-ghost');
+    expect(hash.className).not.toContain('underline');
     expect(head.querySelector('[data-git-sync], [data-git-tool]')).toBeNull();
     await click('[data-git-column-more]');
     expect(items()).toEqual(expect.arrayContaining(['Check out', 'New branch here', 'Copy hash']));
@@ -100,7 +103,9 @@ describe('the commit pane’s head', () => {
     repo.select({ kind: 'stash', oid: stash.oid });
     await repo.needCommit(stash.oid);
     await vi.waitFor(() => expect(words($('[data-git-column-head] [data-cut-text]'))).toBe('Stash'));
-    const acts = all('[data-git-column-head] [data-git-stash-act], [data-git-column-head] [data-git-column-more]');
+    const acts = all(
+      '[data-git-column-head] [data-git-stash-act], [data-git-column-head] [data-git-column-more]',
+    );
     expect(acts.map((b) => b.dataset.gitStashAct ?? 'more')).toEqual(['apply', 'pop', 'more']);
     expect(words($('[data-git-stash-act="apply"]'))).toBe('Apply');
     expect(words($('[data-git-stash-act="pop"]'))).toBe('Pop');
@@ -115,7 +120,10 @@ describe('the commit pane’s head', () => {
   });
 
   it('says how many commits are picked, with what applies to all of them in its menu', async () => {
-    const ids = repo.graph.commits.filter((c) => !c.stash).slice(1, 3).map((c) => c.id);
+    const ids = repo.graph.commits
+      .filter((c) => !c.stash)
+      .slice(1, 3)
+      .map((c) => c.id);
     show(CommitColumn, { projectId: ATLAS, repo });
     repo.select({ kind: 'commits', ids });
     await Promise.all(ids.map((id) => repo.needCommit(id)));

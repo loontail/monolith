@@ -79,9 +79,7 @@
   let changed = $derived(repo.groups.changes.length + repo.groups.staged.length > 0);
   let more = $state(false);
   let menu = $derived(
-    selection === null || selection.kind === 'work'
-      ? changed
-      : selection.kind !== 'stash' || stash !== null,
+    selection === null || selection.kind === 'work' ? changed : selection.kind !== 'stash' || stash !== null,
   );
 </script>
 
@@ -92,14 +90,8 @@
     {#if selection?.kind === 'commit'}
       {@const id = selection.id}
       <!-- The hash to copy: the value is the button's name, what a click does its tooltip. -->
-      <CopyButton
-        text={id}
-        label={t('git.details.copyHash')}
-        mark
-        class="h-6 shrink-0 gap-1 rounded-sm px-1.5 font-mono text-code text-muted over:bg-hover over:text-fg over:no-underline glass-ghost [&>svg]:text-faint"
-        data-git-hash
-      >
-        {id.slice(0, 7)}
+      <CopyButton text={id} label={t('git.details.copyHash')} mark chip class="shrink-0" data-git-hash>
+        <span class="font-mono text-code">{id.slice(0, 7)}</span>
       </CopyButton>
     {/if}
     <span class="min-w-0 flex-1"></span>

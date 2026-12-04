@@ -208,6 +208,11 @@ export interface CopyButtonProps extends Omit<
   children?: Snippet;
   /** With `children`: a Copy icon after the value, a check for a moment after a click. */
   mark?: boolean;
+  /**
+   * With `children`: the value in a chip of 24, quiet, a plate under the pointer as a ghost button
+   * has (a commit's hash in a head), not words underlined.
+   */
+  chip?: boolean;
 }
 
 export interface PanelButtonProps extends Omit<RootButton, 'onclick'> {
