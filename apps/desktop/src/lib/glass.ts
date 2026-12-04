@@ -6,12 +6,12 @@
 // macOS; src-tauri/src/look.rs puts it there and says so on the root element, `data-material`). The
 // frame lets it through, its tone not quite covering it, while the window is the active one and the
 // system lets windows be transparent: `data-see-through` on the root element. Otherwise the frame is
-// its tone, opaque, and the rest of the glass stays as it is: in an inactive window (Windows turns
-// Mica into a solid grey of its own then, macOS dims its material), where the system asks for less
-// transparency (Windows' "Transparency effects", which the page reads as
-// `prefers-reduced-transparency`; macOS's "Reduce transparency", which WebKit does not give the
-// page, so look.rs reads it: `data-reduce-transparency` at the start, `transparency-changed` later),
-// under forced colours, and where there is no material (Windows 10). Nothing else decides either
+// its tone, opaque: in an inactive window (Windows turns Mica into a solid grey of its own then,
+// macOS dims its material), where the system asks for less transparency (Windows' "Transparency
+// effects", which the page reads as `prefers-reduced-transparency`; macOS's "Reduce transparency",
+// which WebKit does not give the page, so look.rs reads it: `data-reduce-transparency` at the start,
+// `transparency-changed` later), where there is no material (Windows 10), and under forced colours.
+// The rest of the glass stays as it is then, but under forced colours. Nothing else decides either
 // (AppShell follows them from the start).
 
 import { events } from '$lib/ipc/bindings';

@@ -383,12 +383,12 @@
   --surface: var(--ground);
   /* A row chosen on the frame (the side bar's chat): a piece of the sheet. */
   --selected-frame: var(--ground);
-  /* Glass: the frame's tone over the material; a row chosen on it, a piece of the sheet the material
-     shows through a little; one under the pointer, a third of the way there. */
+  /* Glass: the frame's tone over the material; a row chosen on the frame, a piece of the sheet the
+     frame shows through a little; one under the pointer, a third of the way there. */
   --frame-glass: color-mix(in srgb, var(--frame) var(--frame-cover), transparent);
   --selected-frame-glass: color-mix(in srgb, var(--ground) var(--chosen-cover), transparent);
   --hover-frame-glass: color-mix(in srgb, var(--ground) 35%, transparent);
-  /* A field on the glass of the frame (a filter over a list there): the sheet's tone, the material
+  /* A field on the glass of the frame (a filter over a list there): the sheet's tone, the frame
      showing through more than half. */
   --field-glass: color-mix(in srgb, var(--ground) 40%, transparent);
   /* Glass: an island's rim over its content and its shadow on the frame, longer below; the tab's,
