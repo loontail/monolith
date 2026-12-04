@@ -208,6 +208,11 @@ export interface CopyButtonProps extends Omit<
   children?: Snippet;
   /** With `children`: a Copy icon after the value, a check for a moment after a click. */
   mark?: boolean;
+  /**
+   * With `children`: the value in a chip of 24, quiet, a plate under the pointer as a ghost button
+   * has (a commit's hash in a head), not words underlined.
+   */
+  chip?: boolean;
 }
 
 export interface PanelButtonProps extends Omit<RootButton, 'onclick'> {
@@ -598,7 +603,7 @@ export interface ProfileRingProps extends Root {
    * take the hue their address has; `color` and `picture` stand aside.
    */
   author?: string | null;
-  size?: 16 | 18 | 20 | 22 | 24 | 28 | 44;
+  size?: 16 | 18 | 20 | 22 | 24 | 28 | 32 | 44;
   label?: string;
 }
 

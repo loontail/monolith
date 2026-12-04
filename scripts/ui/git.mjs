@@ -345,9 +345,12 @@ export const scenes = {
         of: '[data-measure="git-file"]',
         right: 14,
       },
-      // Three lines of text where a card of facts was: who and when, and the hash with its parent.
-      'a line of facts': { at: '[data-git-facts] > p', w: 335, h: 24 },
-      'git-due': { h: 30, radius: 8 },
+      // The head ends in More actions, an icon 8 px from its edge; the hash to copy after the title.
+      'git-column-head': { ...TOOLBAR['git-column-head'], pad: '0px 8px 0px 16px' },
+      'the hash chip': { at: '[data-git-column-head] [data-git-hash]', h: 24, radius: 6, pad: '0px 6px' },
+      // Who: the author's face beside two lines; then the facts, each a row of 24 with its name.
+      'the author’s mark': { at: '[data-git-who] > [data-identity]', w: 32, h: 32 },
+      'a fact': { at: '[data-git-facts] [data-git-fact]', h: 24 },
     },
   }),
   ...ref('gitd', {
@@ -379,10 +382,10 @@ export const scenes = {
       await settled(page);
       await pick(page, 'docs-site');
     },
-    // Nothing to sync is due: the head ends in an icon, 8 px from its edge.
+    // No changes: nothing in the head after its title, which keeps 16 px at its end.
     sizes: {
       ...IDLE,
-      'git-column-head': { ...TOOLBAR['git-column-head'], pad: '0px 8px 0px 16px' },
+      'git-column-head': { ...TOOLBAR['git-column-head'], pad: '0px 16px' },
       ...COLUMNS,
       ...GRAPH,
       ...COMMIT,
@@ -606,9 +609,9 @@ export const scenes = {
     await page.locator('[data-git-stash] [data-file-row]').first().waitFor();
     await pause(page, 300);
   }),
-  // A stash's actions under its title and its line, before its files: Pop filled, Apply outlined,
-  // Drop a bin at the end that turns red under the pointer; the same in Fog and in the narrowest
-  // window, where the graph's row picks the stash.
+  // A stash's actions in the column's head, after its title: Apply a plate, Pop the main button,
+  // then More actions, whose menu has Drop (red), Rename and the rest; the same in Fog and in the
+  // narrowest window, where the graph's row picks the stash.
   ...Object.fromEntries(
     [
       ['git-stash-actions', ''],
@@ -618,40 +621,40 @@ export const scenes = {
       name,
       tab(flags, async (page, { shot }) => {
         await page.locator('[data-git-stash-row]').first().click();
-        const file = page.locator('[data-git-stash] [data-file-row]').first();
-        await file.waitFor();
-        const bar = page.locator('[data-git-stash-actions]');
-        const [title, bottom, top] = [
-          await page.locator('[data-git-stash] h2').boundingBox(),
-          await bar.boundingBox(),
-          await file.boundingBox(),
-        ];
+        await page.locator('[data-git-stash] [data-file-row]').first().waitFor();
+        const head = page.locator('[data-git-column-head]');
+        same('the title', (await head.locator('[data-cut-text]').first().innerText()).trim(), 'Stash');
+        const acts = await head
+          .locator('[data-git-stash-act], [data-git-column-more]')
+          .evaluateAll((els) => els.map((el) => el.dataset.gitStashAct ?? 'more'));
+        same('Apply, Pop, More actions', acts, ['apply', 'pop', 'more']);
+        for (const act of ['apply', 'pop']) {
+          const box = await head.locator(`[data-git-stash-act="${act}"]`).boundingBox();
+          same(`${act} 30 high`, Math.round(box.height), 30);
+        }
         same(
-          'under the title, over the files',
-          [bottom.y > title.y, bottom.y + bottom.height < top.y],
-          [true, true],
+          'Pop the main button',
+          await head.locator('[data-git-stash-act="pop"]').evaluate((el) => el.className.includes('bg-primary')),
+          true,
         );
-        const acts = await bar
-          .locator('[data-git-stash-act]')
-          .evaluateAll((els) => els.map((el) => el.dataset.gitStashAct));
-        same('Pop, Apply, Drop', acts, ['pop', 'apply', 'drop']);
-        same('on one line', await bar.evaluate((el) => el.getBoundingClientRect().height), 26);
-        const drop = bar.locator('[data-git-stash-act="drop"]');
-        const end = await drop.boundingBox();
-        same('Drop at the end', Math.round(end.x + end.width), Math.round(bottom.x + bottom.width));
+        same('none under the title', await page.locator('[data-git-stash] [data-git-stash-act]').count(), 0);
+        await page.mouse.move(0, 450);
         await pause(page, 300);
         await shot(`${name}-1-rest`);
+        await head.locator('[data-git-column-more]').click();
+        const drop = page.getByRole('menuitem', { name: 'Drop', exact: true });
+        await drop.waitFor();
         await drop.hover();
         await pause(page, 400);
-        const [ground, soft] = await drop.evaluate((el) => {
+        const [red, want] = await drop.evaluate((el) => {
           const probe = document.createElement('span');
-          probe.style.backgroundColor = 'var(--error-soft)';
+          probe.style.color = 'var(--error-text)';
           document.body.append(probe);
-          const want = getComputedStyle(probe).backgroundColor;
+          const error = getComputedStyle(probe).color;
           probe.remove();
-          return [getComputedStyle(el).backgroundColor, want];
+          return [getComputedStyle(el).color, error];
         });
-        same('Drop red under the pointer', ground, soft);
+        same('Drop in red', red, want);
       }),
     ]),
   ),
@@ -753,6 +756,12 @@ export const scenes = {
     await page.locator('[data-git-edge="column"]').dblclick();
     await pause(page, 400);
     same('the column put back', await width('[data-measure="git-commits"]'), 364);
+    // A wide window gives the column a fifth of its content: 445 of the 2224 px at 2480.
+    await page.setViewportSize({ width: 2480, height: 1484 });
+    await pause(page, 400);
+    same('the content at 2480', await width('[data-git-tab]'), 2224);
+    same('the column of a wide window', await width('[data-measure="git-commits"]'), 445);
+    same('its head', await width('[data-measure="git-column-head"]'), 445);
   }),
   // The edge between the two sides of a split diff moves and is kept; a double click puts it back.
   'git-diff-split-edge': tab('', async (page, { shot }) => {
@@ -1939,9 +1948,10 @@ export const scenes = {
     await menuOf(page, local);
     same('no Delete for it', await page.getByRole('menuitem', { name: 'Delete' }).count(), 0);
   }),
-  // A merge's details: a line under its title says what it took in and where and how many commits
-  // came, its hash's line names its two parents, the files say what they are against. Few files:
-  // the card is as high as they are, free room under it.
+  // A merge's details: its Merged fact says what it took in and where and how many commits came, its
+  // parents are its two hashes, its own is the head's; one line between the facts and the files, from
+  // ring to ring; the files say what they are against. Few files: the card is as high as they are,
+  // free room under it.
   'git-details-merge': tab('', async (page, tools) => {
     await ready(page);
     await page.locator('[data-git-row]', { hasText: 'Merge task/portability' }).click();
@@ -1954,12 +1964,30 @@ export const scenes = {
       ),
       ['task/portability', 'main'],
     );
-    same('no pills', await page.locator('[data-git-details] [data-ref]').count(), 0);
     same('no marks of the lines', await page.locator('[data-git-details] [style*="--lane-"]').count(), 0);
-    same('the line', await words(page, '[data-git-merge]'), 'Merged task/portability into main · 1 commit');
+    same('its name', await words(page, '[data-git-fact="merged"] dt'), 'Merged');
+    same('the fact', await words(page, '[data-git-merge]'), 'task/portability into main · 1 commit');
     same('two parents', await page.locator('[data-git-facts] [data-git-parent]').count(), 2);
+    same('its hash in the head', await page.locator('[data-git-column-head] [data-git-hash]').count(), 1);
+    same('not under it', await page.locator('[data-git-details] [data-git-hash]').count(), 0);
     same('against', await words(page, '[data-git-files-against]'), 'Against main before the merge');
-    const files = await page.locator('[data-git-details] [data-git-files]').boundingBox();
+    // One line, from the column's one edge to the other, between the facts and the files.
+    const [rule, column, facts, files] = await Promise.all(
+      [
+        '[data-git-details] [data-git-rule]',
+        '[data-git-column]',
+        '[data-git-facts]',
+        '[data-git-details] [data-git-files]',
+      ].map((at) => page.locator(at).boundingBox()),
+    );
+    same('one line', await page.locator('[data-git-details] hr').count(), 1);
+    same(
+      'edge to edge',
+      [Math.round(rule.x), Math.round(rule.width)],
+      [Math.round(column.x), Math.round(column.width)],
+    );
+    same('under the facts', Math.round(rule.y - facts.y - facts.height), 16);
+    same('over the files', Math.round(files.y - rule.y - rule.height), 14);
     const pane = await page.locator('[data-git-details]').boundingBox();
     same('room under the files', (pane?.y ?? 0) + (pane?.height ?? 0) - (files?.y ?? 0) - (files?.height ?? 0) > 100, true);
     // The author's Filter takes no room until the pointer is on the line: "with" follows the name.
@@ -1974,7 +2002,7 @@ export const scenes = {
     same(
       'with after the name',
       await left(author.getByText('with', { exact: true })),
-      (await right(author.locator('.truncate').first())) + 6,
+      (await right(author.locator('[data-cut-text]').first())) + 6,
     );
     await author.hover();
     await pause(page, 200);
@@ -2313,18 +2341,26 @@ export const scenes = {
     await pause(page, 300);
     same('the choices', await page.locator('[data-overlay="menu"]').count(), 2);
   }),
-  // Several commits, by Ctrl+click: the right column lists them, their menu has what applies.
+  // Several commits, by Ctrl+click: the right column lists them under how many they are, their menu
+  // has what applies, the same in the head's More actions.
   'git-several': tab('', async (page) => {
     await row(page, 1).click();
     await pause(page, 200);
     await row(page, 3).click({ modifiers: ['Control'] });
     await page.locator('[data-git-column] [data-git-several]').waitFor();
+    same('how many', await words(page, '[data-git-column-head] [data-cut-text]'), '2 commits');
+    const names = () => page.locator('[data-overlay="menu"] [role="menuitem"]').allInnerTexts();
+    await page.locator('[data-git-column-head] [data-git-column-more]').click();
+    await page.locator('[role="menu"]').waitFor();
+    const own = await names();
+    await page.keyboard.press('Escape');
+    await pause(page, 300);
     await menuOf(page, row(page, 3));
     same('what applies to both', await page.getByRole('menuitem', { name: 'Squash 2 commits…' }).count(), 1);
+    same('the head’s menu', own, await names());
   }),
-  // A commit of three people over many folders (13 A): no names at it (the graph's row has them), its
-  // author with its co-authors on one line, its files as a list with their folders, or as their tree
-  // (kept).
+  // A commit of three people over many folders (13 A): the names at it among its facts, its author
+  // with its co-authors on one line, its files as a list with their folders, or as their tree (kept).
   ...Object.fromEntries(
     ['list', 'tree'].map((shape) => [
       `git-commit-${shape}`,
@@ -2340,7 +2376,13 @@ export const scenes = {
           await pane.locator('[data-git-author] [data-cut-text]').first().getAttribute('data-cut'),
           null,
         );
-        same('no names at it', await pane.locator('[data-ref]').count(), 0);
+        same(
+          'the names at it, whole',
+          await pane
+            .locator('[data-git-fact="refs"] [data-ref]')
+            .evaluateAll((all) => all.map((el) => el.textContent?.trim())),
+          ['task/portability'],
+        );
         await pane.getByRole('radio', { name: shape === 'tree' ? 'Tree' : 'List' }).click();
         await pause(page, 300);
         same('the shape', await pane.locator('[data-git-tree]').count(), shape === 'tree' ? 1 : 0);
