@@ -1,11 +1,12 @@
 <script lang="ts">
   // The last row, under a line: it makes another thing ("New file"), a plus or what it makes by. It
   // stays in view while the rows scroll: given to the list as its `adds`, it stands under what
-  // scrolls, on the panel's ground; among the rows it sticks to the list's foot on the card's ground,
-  // which hides the rows under it, the space over its line too. Several in a row stand under one
-  // line. One that cannot be had now is disabled, with the reason as its tooltip. The line and the
-  // row are a menu's: the line is the option's (under glass the rim's, ending on the panel's ring),
-  // the light its inner box's.
+  // scrolls, on the panel's ground. Among the rows it sticks to the list's foot on the card's ground,
+  // which hides the rows under it, the space over its line too; under glass no ground of its own is
+  // the frost's, so there it is the list's last row and scrolls with the rest. Several in a row stand
+  // under one line. One that cannot be had now is disabled, with the reason as its tooltip. The line
+  // and the row are a menu's: the line is the option's (under glass the rim's, ending on the panel's
+  // ring), the light its inner box's.
   import { cn } from '$lib/utils';
   import CutText from './CutText.svelte';
   import { Plus } from './icons';
@@ -43,7 +44,8 @@
   data-value={value}
   class={cn(
     'group relative pt-[11px] text-muted outline-none select-none aria-selected:text-fg',
-    '[[data-pick-scroll]_&]:sticky [[data-pick-scroll]_&]:bottom-0 [[data-pick-scroll]_&]:rounded-b-sm [[data-pick-scroll]_&]:surface-card',
+    '[:root:not([data-glass])_[data-pick-scroll]_&]:sticky [:root:not([data-glass])_[data-pick-scroll]_&]:bottom-0',
+    '[:root:not([data-glass])_[data-pick-scroll]_&]:rounded-b-sm [:root:not([data-glass])_[data-pick-scroll]_&]:surface-card',
     // The line, as a menu's: from the panel's one edge to the other (through the list's padding
     // where the list takes the panel's), 5 under the row before it.
     'before:absolute before:-inset-x-1.5 before:top-[5px] before:h-px before:bg-line glass:before:-inset-x-[3px] glass:before:bg-rim',

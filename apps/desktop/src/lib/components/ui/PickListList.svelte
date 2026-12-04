@@ -55,9 +55,9 @@
     {@render adds()}
   </div>
 {:else}
-  <!-- A row that adds among the rows stays in view as they scroll (sticky, on the card's ground); the
-       list takes the panel's padding into its box then, so the line over that row meets the panel's
-       edges and does not widen what scrolls. -->
+  <!-- A row that adds among the rows stays in view as they scroll (sticky, on the card's ground; under
+       glass it scrolls with them); the list takes the panel's padding into its box then, so the line
+       over that row meets the panel's edges and does not widen what scrolls. -->
   <div
     {...rest}
     id={control.listId}
