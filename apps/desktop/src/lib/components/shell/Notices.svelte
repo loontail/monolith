@@ -38,6 +38,8 @@
   let spot = $state<NoticePlace | null>(null);
   /** No card has room beside the dialog: they wait, unseen, until it closes. */
   let waiting = $state(false);
+  /** More cards came than its place holds: it scrolls them (side and floating). */
+  let scrolls = $state(false);
 
   /** Where they stand now: the Settings window is the sheet; a dialog over all makes them float. */
   let host = $derived.by((): NoticePlaceName => {
@@ -68,6 +70,15 @@
 
   async function keepNewest(): Promise<void> {
     await tick();
+    // In the side bar it scrolls once its cards are more than its place holds, and only then: read
+    // off what it shows whenever it, a card or its place changed size.
+    if (place === 'side' && stack) {
+      const over = stack.scrollHeight > stack.clientHeight + 1;
+      if (over !== scrolls) {
+        scrolls = over;
+        await tick();
+      }
+    }
     if (!stack || !pinned) return;
     stack.scrollTop = stack.scrollHeight;
     ownTop = stack.scrollTop;
@@ -83,7 +94,9 @@
     const found = noticePlace({ left, width, height }, window.innerHeight, ceiling, keepClear());
     waiting = found === null && openDialog() !== null;
     const next = found ?? wholeFoot(window.innerHeight, ceiling);
-    if (next.bottom === spot?.bottom && next.max === spot.max) return;
+    const over = height > next.max + 1;
+    if (over === scrolls && next.bottom === spot?.bottom && next.max === spot.max) return;
+    scrolls = over;
     spot = next;
     void keepNewest();
   }
@@ -168,15 +181,23 @@
 <svelte:window {onresize} />
 
 <!-- Its cards are frost in a box that scrolls, against the rule that what scrolls holds no blur: it
-     scrolls only once more cards came than its place holds, and then a few. -->
+     scrolls only once more cards came than its place holds, and then a few. A box that scrolls clips
+     what is drawn past it, and a card's shadow fades out 24 px under it and a few px beside it: in
+     the side bar and floating it is a box that scrolls only while it has to, so the shadows fall
+     free. While it scrolls, in the side bar its box reaches the bar's edges and the empty room over
+     Settings, which its margins give back (the cards stand where they stood, its scroll bar runs
+     beside them); floating, room of its own around the cards would take the pointer from what it
+     lies over. -->
 <div
   bind:this={stack}
   {onscroll}
   class={cn(
-    'flex min-h-0 flex-col gap-1.5 overflow-y-auto',
+    'flex min-h-0 flex-col gap-1.5',
+    place !== 'window' && !scrolls ? 'overflow-visible' : 'overflow-y-auto',
     place === 'floating' && 'fixed left-16 z-notice max-w-[calc(100vw-76px)] empty:hidden',
     floating && waiting && 'pointer-events-none invisible',
-    place === 'side' && 'mt-auto max-h-[60%] shrink-0 [&:has(>*)]:pb-2',
+    place === 'side' &&
+      'mt-auto -mx-2 max-h-[60%] shrink-0 scroll-pb-1.5 px-2 [&:has(>*)]:-mb-1.5 [&:has(>*)]:pb-3.5',
     place === 'window' && 'max-h-[40%] shrink-0 px-[34px] [&:has(>*)]:pt-1.5 [&:has(>*)]:pb-3',
   )}
   style:width={floating ? `${NOTICE_WIDTH}px` : undefined}
