@@ -1404,8 +1404,10 @@
 /* The dock's own plates (`data-dock-plate`: its notices, its queue, its goal, the bar in the
    composer's place) float over the transcript as the composer does: the denser frost, 10 round,
    with the rim. A notice or the bar carries it on itself; a card of rows (the queue, the goal) on
-   its `::after`, over its rows, so the lines between them and a row scrolled under its edge end on
-   it. What a card in the composer's place holds (a question's options) is not one of them. */
+   its `::after`, over its rows, so a row scrolled under its edge ends on it. That ring is
+   see-through, so the lines between the rows stop on its inner side (QueueList's rows stand a pixel
+   in), not under it. What a card in the composer's place holds (a question's options) is not one of
+   them. */
 :root[data-glass]
   [data-dock]
   :is([data-dock-plate]:is([data-notice], [data-composer-bar]), [data-dock-plate] > [data-card]) {
