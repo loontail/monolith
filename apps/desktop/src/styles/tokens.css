@@ -485,6 +485,8 @@
      little; one under the pointer, a third of the way there. */
   --selected-frame-glass: color-mix(in srgb, var(--ground) var(--chosen-cover), transparent);
   --hover-frame-glass: color-mix(in srgb, var(--ground) 35%, transparent);
+  /* Glass: the plate of a field that is off (a select's button, a name while it is saved): half. */
+  --plate-disabled: color-mix(in srgb, var(--plate) 50%, transparent);
   /* Glass: the rings, each a 1 px inset shadow inside the element's own box with its light along
      its top (over its top row in Dusk, on the row under it in Fog: `--lit-*`), thinning out along the
      top corners: an island and the tab on the frame (the light on the top row in both themes), what

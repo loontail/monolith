@@ -1165,7 +1165,7 @@
     outline-color: var(--focus);
   }
   :root[data-glass] &:is(:disabled, :has(:is(input, textarea):disabled)) {
-    background-color: color-mix(in srgb, var(--plate) 50%, transparent);
+    background-color: var(--plate-disabled);
     box-shadow: inset 0 0 0 1px var(--line-strong);
   }
 }
@@ -1192,7 +1192,7 @@
       box-shadow: var(--edge-focus-ring), var(--glass-seat);
     }
     &:is(:disabled, [data-why]) {
-      background-color: color-mix(in srgb, var(--plate) 50%, transparent);
+      background-color: var(--plate-disabled);
       box-shadow: inset 0 0 0 1px var(--line-strong);
     }
   }

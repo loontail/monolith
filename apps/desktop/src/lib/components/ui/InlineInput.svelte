@@ -93,7 +93,7 @@
   /* Under glass a small field (6 round) round the text, 2 px over and under it and 5 px beside it
      (clear of an icon 8 px before it), out of the layout: the text stays where the name stood. Its
      ring is its focus, a step brighter where the pointer put it, the ring's colour where the keys
-     did; red where the name is wrong; the strong line with no light while it is saved. */
+     did; red where the name is wrong; while it is saved half its plate, the strong line, no light. */
   :global(:root[data-glass]) .inline-input {
     max-width: calc(100% + 10px);
     margin: -2px -5px;
@@ -116,6 +116,7 @@
       var(--glass-seat);
   }
   :global(:root[data-glass]) .inline-input:disabled {
+    background-color: var(--plate-disabled);
     box-shadow: inset 0 0 0 1px var(--line-strong);
   }
   /* WebKit may not size a field by its content yet: there it takes its place. */
