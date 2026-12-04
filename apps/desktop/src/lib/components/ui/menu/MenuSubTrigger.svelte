@@ -17,7 +17,7 @@
   // Its menu stands by the panel this row is drawn in.
   const KEY = createAttachmentKey();
   const inPanel: Attachment<HTMLElement> = (row) => {
-    sub.panel = row.closest<HTMLElement>('[data-overlay="menu"]');
+    sub.panel = row.closest<HTMLElement>('[role="menu"]');
   };
 </script>
 
