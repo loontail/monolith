@@ -515,8 +515,8 @@
   --plate-disabled: color-mix(in srgb, var(--plate) 50%, transparent);
   /* Glass: the rings, each a 1 px inset shadow inside the element's own box with its light along
      its top (over its top row in Dusk, on the row under it in Fog: `--lit-*`), thinning out along the
-     top corners: an island and the tab on the frame (the light on the top row in both themes), what
-     stands or floats (a plate, a menu), what takes input, a card inside an island; a fill of colour
+     top corners: an island (the light on the top row in both themes), what stands or floats (a
+     plate, a menu, the tab on screen), what takes input, a card inside an island; a fill of colour
      lit along its top and shaded along its foot. */
   --rim-island: inset 0 1px 0 var(--rim-light), inset 0 0 0 1px var(--rim);
   --rim-plate: var(--lit-over), inset 0 0 0 1px var(--rim), var(--lit-under);
@@ -546,9 +546,8 @@
     var(--lit-over), inset 0 0 0 1px color-mix(in srgb, var(--primary) 45%, transparent), var(--lit-under);
   /* The top line of a ref pill on a ground of its own. */
   --pill-light: rgb(255 255 255 / 14%);
-  /* An island's shadow on the frame, longer below; the tab's, smaller. */
+  /* An island's shadow on the frame, longer below. */
   --drop-island: 0 14px 24px -16px var(--rim-drop);
-  --drop-tab: 0 3px 8px -6px var(--rim-drop);
   /* A plate at rest (a button, the chosen segment), the main action at rest, both under the pointer;
      what lies on its surface (a field, a chip); what floats over moving content (the composer, a
      floating bar, a toast, a tooltip); a menu or a popover; a window over the app. */

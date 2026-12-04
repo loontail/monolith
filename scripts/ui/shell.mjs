@@ -1098,13 +1098,25 @@ export const scenes = {
       await page.mouse.down();
       await page.mouse.move(from.x + 23, from.y + 15);
       same('three pixels', await tabIds(page), ids);
+      const dragged = () =>
+        page.evaluate(() => [...document.querySelectorAll('[data-dragging]')].map((el) => el.dataset.tabId));
+      same('nothing is lifted before the drag', await dragged(), []);
       await page.mouse.move(to.x + to.width / 2 + 60, to.y + 15, { steps: 12 });
+      // Dragged, the tab is lifted: the plate with the far shadow, never the well of a press.
+      same('the tab dragged is lifted', await dragged(), [ids[3]]);
+      const lifted = await page.evaluate((id) => {
+        const tab = [...document.querySelectorAll('[data-tab-id]')].find((el) => el.dataset.tabId === id);
+        return tab ? [getComputedStyle(tab).boxShadow, getComputedStyle(tab, '::before').boxShadow] : [];
+      }, ids[3]);
+      if (!/0px 6px 14px -6px/.test(lifted[0] ?? '') || /inset 0px 1px 2px/.test(lifted[1] ?? ''))
+        throw new Error(`the tab dragged is not lifted: ${lifted.join(' | ')}`);
       await page.mouse.move(to.x + 10, to.y + 15, { steps: 12 });
       same('a drag', await tabIds(page), [ids[0], ids[3], ids[1], ids[2]]);
       // Not before the chat.
       await page.mouse.move(300, to.y + 15, { steps: 8 });
       await page.mouse.up();
       same('the chat stays first', (await tabIds(page))[0], 'chat');
+      same('nothing is lifted after it', await dragged(), []);
     },
   ),
   // Every tab is a plate of 32 in the middle of the row of 44, 6 px under its top. Each one that

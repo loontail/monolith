@@ -784,9 +784,9 @@
    it on themselves. Nothing has an outer ring (`ring-*`, `0 0 0 1px`): it would lie outside the box,
    on the ground, and part from the fill at a fractional scale.
    The islands are opaque, so their scrollers' words keep the system's sharpest rendering (above),
-   each with a soft shadow on the frame, the tab on screen the same, smaller. The words on the frame
-   are a step stronger (`data-on-frame`: the side bar, the title row, Git's branches), a state's too:
-   its drawing glows lighter or darker than its tone. */
+   each with a soft shadow on the frame; the tab on screen is the chosen plate (`Tab.svelte`). The
+   words on the frame are a step stronger (`data-on-frame`: the side bar, the title row, Git's
+   branches), a state's too: its drawing glows lighter or darker than its tone. */
 :root[data-glass] [data-on-frame] {
   --chosen-fill: var(--chosen-frame);
   --fg-nav: var(--fg);

@@ -181,7 +181,7 @@ describe('the base rules', () => {
     }
     const tab = components.find((f) => f.path.endsWith('shell/Tab.svelte'))?.text ?? '';
     expect(tab).toMatch(
-      /:global\(:root\[data-glass\]\) \.tab\[data-on\]::before \{\s*box-shadow: var\(--rim-island\);/u,
+      /:global\(:root\[data-glass\]\) \.tab\[data-on\]::before \{\s*box-shadow: var\(--rim-plate\);/u,
     );
     // The window is opaque and the frame the app's own: nothing lets the desktop through, and nothing
     // changes as the window loses the focus.

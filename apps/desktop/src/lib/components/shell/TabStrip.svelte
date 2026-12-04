@@ -290,6 +290,8 @@
   }
 
   let drag: { id: string; x: number; moved: boolean } | null = null;
+  /** The tab the pointer drags, once it has moved past the threshold: it is drawn lifted. */
+  let dragging = $state<string | null>(null);
 
   function onpointerdown(event: PointerEvent): void {
     const tab = tabOf(event.target);
@@ -305,6 +307,7 @@
     if (!drag.moved) {
       if (Math.abs(event.clientX - drag.x) < DRAG_PX) return;
       drag.moved = true;
+      dragging = drag.id;
       // From here on the pointer is the tab's, wherever it goes.
       strip?.setPointerCapture(event.pointerId);
     }
@@ -322,6 +325,13 @@
   function onpointerup(event: PointerEvent): void {
     if (drag?.moved) strip?.releasePointerCapture(event.pointerId);
     drag = null;
+    dragging = null;
+  }
+
+  /** The strip lost the pointer some other way: the drag ends where it is. */
+  function onlostpointercapture(): void {
+    drag = null;
+    dragging = null;
   }
 
   // ---- Keys ----
@@ -393,6 +403,7 @@
           onpointermovecapture={onpointermove}
           onpointerupcapture={onpointerup}
           onpointercancelcapture={onpointerup}
+          {onlostpointercapture}
           data-tab-strip
         >
           <Tab tab={head} active={head.id === layout.active.id} stop={head.id === stop} />
@@ -425,6 +436,7 @@
                   stop={tab.id === stop}
                   hint={hints.get(tab.id)}
                   cut={cut.includes(tab.id)}
+                  dragging={dragging === tab.id}
                 />
               {/each}
             </div>
