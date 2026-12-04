@@ -8,7 +8,7 @@
 </script>
 
 <span class={switchTrack(on)} aria-hidden="true" data-switch-mark={held ? 'held' : on ? 'on' : 'off'}>
-  <span class={cn(switchThumb(on), held && 'held')}></span>
+  <span class={cn(switchThumb(on), held && 'held')} data-knob></span>
 </span>
 
 <style>

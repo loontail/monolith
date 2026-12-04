@@ -1,5 +1,8 @@
 <script lang="ts">
-  // Part of an answer, or one of several. The whole label is the target.
+  // Part of an answer, or one of several. The whole label is the target. Under glass the box is a well
+  // ringed by a control's edge while it is off and a bead of ink while it is on (theme.css
+  // `glass-well`, `glass-bead`); its 1.5 px border goes for the 1 px ring, the well's shade gives the
+  // weight back.
   import { Checkbox, mergeProps } from 'bits-ui';
   import { cn } from '$lib/utils';
   import { Check, Minus } from './icons';
@@ -39,7 +42,7 @@
       {...mergeProps(props, rest)}
       {why}
       class={cn(
-        'relative hit-area inline-flex max-w-full min-w-0 items-start gap-2.5 rounded-xs text-left select-none',
+        'group/box relative hit-area inline-flex max-w-full min-w-0 items-start gap-2.5 rounded-xs text-left select-none',
         size === 'sm' ? 'text-label' : 'text-base',
         className,
       )}
@@ -50,7 +53,9 @@
           class={cn(
             'grid place-items-center border-[1.5px] transition-colors',
             size === 'sm' ? 'size-[15px] rounded-2xs' : 'size-[17px] rounded-xs',
-            marked ? 'border-primary bg-primary text-on-primary' : 'border-edge',
+            marked
+              ? 'border-primary bg-primary text-on-primary glass-bead group-hover/box:bg-primary-hover group-disabled/box:text-disabled group-data-why/box:text-disabled'
+              : 'border-edge glass-well',
           )}
           data-box
         >

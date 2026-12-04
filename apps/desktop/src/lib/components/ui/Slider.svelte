@@ -92,6 +92,38 @@
     --filled: var(--fg-disabled);
     --thumb-ground: var(--fg-disabled);
   }
+  /* Under glass the track is a well, filled with ink as far as the thumb, and the thumb a plate of
+     the card's tone, lit along its top and raised; its ring brighter under the pointer. */
+  :global(:root[data-glass]) .slider {
+    --end: calc(8px + (100% - 16px) * var(--part));
+    --filled: var(--primary);
+    --empty: var(--well);
+    --thumb-ground: var(--card);
+    --thumb-ring: var(--rim);
+  }
+  :global(:root[data-glass]) .slider:hover:not(:disabled) {
+    --thumb-ring: var(--edge-focus);
+  }
+  :global(:root[data-glass]) .slider:disabled {
+    --filled: var(--fg-disabled);
+    --thumb-ground: var(--fill-disabled);
+  }
+  :global(:root[data-glass]) .slider::-webkit-slider-runnable-track {
+    box-shadow: var(--glass-sink);
+  }
+  :global(:root[data-glass]) .slider::-webkit-slider-thumb {
+    width: 16px;
+    height: 16px;
+    margin-top: -6px;
+    box-shadow:
+      inset 0 1px 0 var(--rim-light),
+      inset 0 0 0 1px var(--thumb-ring),
+      var(--glass-raise);
+  }
+  :global(:root[data-glass]) .slider.upright::-webkit-slider-thumb {
+    margin-top: 0;
+    margin-left: -6px;
+  }
   .slider.upright {
     writing-mode: vertical-lr;
     direction: rtl;

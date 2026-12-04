@@ -518,7 +518,7 @@ describe('contrast', () => {
       ).toBeGreaterThanOrEqual(4.5);
     }
     const sheet = readFileSync(new URL('./components/ui/switch.ts', import.meta.url), 'utf8');
-    expect(sheet).toMatch(/: 'border-edge bg-control'/);
+    expect(sheet).toMatch(/: 'border-edge bg-control glass-well'/);
     expect(sheet).toMatch(/: 'bg-muted /);
   });
 

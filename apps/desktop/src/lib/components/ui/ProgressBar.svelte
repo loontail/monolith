@@ -40,6 +40,11 @@
   .bar {
     border-radius: 3px;
   }
+  /* Under glass the track is a well sunk into what it stands on. */
+  :global(:root[data-glass]) .bar {
+    background-color: var(--well);
+    box-shadow: var(--glass-sink);
+  }
   @media (forced-colors: active) {
     .bar {
       outline: 1px solid CanvasText;

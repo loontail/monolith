@@ -1,5 +1,6 @@
 <script lang="ts">
-  // The ring of a radio: filled where it is the chosen one.
+  // The ring of a radio: filled where it is the chosen one. Under glass a well while it is not, a bead
+  // of ink with a dot where it is (theme.css `glass-well`, `glass-bead`).
   import { cn } from '$lib/utils';
 
   let { checked }: { checked: boolean } = $props();
@@ -8,7 +9,20 @@
 <span
   class={cn(
     'block size-4 shrink-0 rounded-full',
-    checked ? 'border-[5px] border-primary' : 'border-[1.5px] border-edge',
+    checked ? 'dot border-[5px] border-primary glass-bead' : 'border-[1.5px] border-edge glass-well',
   )}
   data-box
 ></span>
+
+<style>
+  /* Under glass the chosen one is a bead of ink with a dot of the ink's words in its middle. */
+  :global(:root[data-glass]) .dot {
+    background-color: var(--primary);
+    background-image:
+      radial-gradient(circle, var(--on-primary) 0 2.75px, transparent 3.25px),
+      linear-gradient(to bottom, var(--ink-gloss), transparent 60%);
+  }
+  :global(:root[data-glass] :disabled) .dot {
+    background-image: radial-gradient(circle, var(--fg-disabled) 0 2.75px, transparent 3.25px);
+  }
+</style>

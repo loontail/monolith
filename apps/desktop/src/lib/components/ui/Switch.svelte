@@ -68,7 +68,7 @@
       {busy}
       class={cn(switchTrack(checked), 'hit-area', className)}
     >
-      <span class={switchThumb(checked)}>
+      <span class={switchThumb(checked)} data-knob>
         {#if busy}<Spinner size={12} />{/if}
       </span>
     </Pressable>
