@@ -199,7 +199,10 @@ const tooltip = async (page) => {
   return (await tip.textContent())?.replace(/\s+/gu, " ").trim() ?? "";
 };
 
-/** Where the open menu, Ultracode and the plate (`model`, `mode`) stand. */
+/**
+ * Where the open menu, Ultracode, the plate (`model`, `mode`) and the composer it stands in (the
+ * pickers open beside the composer) stand.
+ */
 const menuBoxes = (page, within, chip = "model") =>
   page.evaluate(
     ([scope, name]) => {
@@ -221,22 +224,23 @@ const menuBoxes = (page, within, chip = "model") =>
           ),
         ),
         plate: box(plate),
+        card: box(plate?.closest("[data-composer-card]") ?? plate),
       };
     },
     [within, chip],
   );
 
 /**
- * Where a plate's menu stands: `over` or `under` its plate, 6 px from it, its left at the plate's;
- * else how far it is from there.
+ * Where a plate's menu stands: `over` or `under` the composer card that holds the plate (the plate
+ * itself where none does), 6 px from it, its left at the plate's; else how far it is from there.
  */
-const besidePlate = ({ menu, plate }) => {
+const besidePlate = ({ menu, plate, card = plate }) => {
   const near = (a, b) => Math.abs(a - b) <= 1.5;
   if (!near(menu.left, plate.left))
     return `left ${Math.round(menu.left - plate.left)} px off`;
-  if (near(plate.top - menu.bottom, 6)) return "over";
-  if (near(menu.top - plate.bottom, 6)) return "under";
-  return `${Math.round(plate.top - menu.bottom)} px over it`;
+  if (near(card.top - menu.bottom, 6)) return "over";
+  if (near(menu.top - card.bottom, 6)) return "under";
+  return `${Math.round(card.top - menu.bottom)} px over it`;
 };
 
 export const scenes = {
@@ -244,7 +248,8 @@ export const scenes = {
   ...ref("work", { sizes: WORKING }),
   ...ref("limit", { sizes: CHAT }),
 
-  // The pickers, each at its plate: over it, its left at the plate's, in a chat and in New chat. The
+  // The pickers, each at its plate: over the composer, its left at the plate's, in a chat and in New
+  // chat (over the composer, not over the plate, so it covers no text of the composer). The
   // model plate has the effort and Ultracode under the models, one line each. A model says beside
   // its name only what limits it ("Uses credits", "up to High"); what it is for is its tooltip. The
   // effort is named alone, and no line under its switch: each level's tooltip says what it does.
@@ -442,7 +447,7 @@ export const scenes = {
     },
   ),
   // The window at its smallest: the models scroll, the effort switch and Ultracode stay in the
-  // menu, which stays at its plate.
+  // menu, which stays over the composer at its plate.
   "composer-model-menu-min": checked(
     "composer-model-menu-min",
     done(),
@@ -710,7 +715,8 @@ export const scenes = {
       );
     },
   ),
-  // In the card mid-page the menus open at their plates too, never at the top of the card.
+  // In the card mid-page the menus open at their plates too, over the composer, never at the top of
+  // the card.
   "new-model-menu": checked("new-model-menu", NEW_CHAT, async (page) => {
     await openChip(page, "Model");
     same("the menu", besidePlate(await menuBoxes(page, IN_NEW)), "over");
@@ -742,8 +748,8 @@ export const scenes = {
       "over",
     );
   }),
-  // The window at its smallest: the model menu, taller than the room over its plate, stays at it,
-  // over it or under it, its models scrolling.
+  // The window at its smallest: the model menu, taller than the room over the composer, stays at its
+  // plate, over the composer or under it, its models scrolling.
   "new-model-menu-min": checked(
     "new-model-menu-min",
     NEW_CHAT,
