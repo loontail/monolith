@@ -30,7 +30,8 @@ const PANEL = {
   'git-pane': { w: 391, pad: '14px 14px 0px' },
   'git-px-top': { w: 391, h: 34, pad: '8px 14px 0px 5px' },
   'git-panel-tool': { h: 26, radius: 6 },
-  'git-file': { ...FILE, w: 361 },
+  // No card round the rows (the panel's groups are held by their headings): they take its width.
+  'git-file': { ...FILE, w: 364 },
   ...LETTER,
   ...COUNTS,
   'git-message': { w: 361, h: 92 },
@@ -48,7 +49,8 @@ const TOOLBAR = {
 const COLUMNS = {
   'git-refs': { w: 228 },
   'git-refs-head': { w: 227, h: 44, pad: '0px 10px' },
-  'git-ref': { w: 197, h: 28, radius: 3 },
+  // On the frame, no tile round a group: a row is the list's width less its sides.
+  'git-ref': { w: 208, h: 28, radius: 3 },
   'git-commits': { w: 364 },
 };
 // Each column pads its own content: the rows have none of their own. No head row over them.
@@ -57,7 +59,7 @@ const GRAPH = {
 };
 const PANE = {
   'git-pane': { w: 363, pad: '14px 14px 0px' },
-  'git-file': { ...FILE, w: 333 },
+  'git-file': { ...FILE, w: 336 },
   ...LETTER,
   ...COUNTS,
   ...COMMIT,
@@ -324,7 +326,7 @@ export const scenes = {
       ...TOOLBAR,
       ...COLUMNS,
       ...GRAPH,
-      'git-file': { w: 333, h: 38, pad: '0px' },
+      'git-file': { w: 336, h: 38, pad: '0px' },
       ...LETTER,
       'a file’s counts': {
         at: '[data-measure="git-file"] .whitespace-nowrap',

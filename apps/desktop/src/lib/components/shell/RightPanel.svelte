@@ -5,8 +5,10 @@
   // its own action at its end, and the panel's view under it. The panel buttons stand in the frame
   // row. Its edge is that gap (IslandGap): dragged anywhere across it, or moved with the arrows.
   // Under 1100 px it floats over the view's right side, an island with its shadow, and a click
-  // outside closes it. It is a pane (`data-pane`): its views' scrollers attach `scrollEdge`, which
-  // closes what passes under its head with a hairline.
+  // outside closes it. Files, a list one walks through, stands on the frame instead of an island
+  // (`on-frame`), as the side bar does; floating it is an island as every panel. It is a pane
+  // (`data-pane`): its views' scrollers attach `scrollEdge`, which closes what passes under its head
+  // with a hairline.
   import { Bar, CutText, IslandGap, ResizeHandle, Tip } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
@@ -22,6 +24,8 @@
   let root: HTMLElement | undefined = $state();
   let context = $derived(panelContext());
   let panel = $derived(PANELS.find((p) => p.id === layout.panelShown));
+  /** Files stands on the frame, beside the islands. */
+  let onFrame = $derived(!floating && panel?.id === 'files');
 
   /** The centre keeps a chat's least width beside it. */
   const CENTRE = 360;
@@ -102,13 +106,16 @@
       'flex shrink-0 flex-col overflow-hidden',
       floating
         ? 'absolute inset-y-0 right-0 z-float rounded-lg border border-line-strong surface-ground shadow-pop'
-        : 'relative surface-sheet',
+        : onFrame
+          ? 'relative on-frame'
+          : 'relative surface-sheet',
     )}
     style:width="{width}px"
     data-measure="panel"
     data-panel={panel.id}
     data-panel-floating={floating || undefined}
-    data-island
+    data-island={onFrame ? undefined : ''}
+    data-on-frame={onFrame || undefined}
     data-pane
     data-own-esc
     {onkeydown}

@@ -1,6 +1,7 @@
 <script lang="ts">
   // The account chip at the start of a chat's own head (chat/header/ChatHead), one look wherever it
-  // stands: a pill with the account's avatar, its name and its plan, or in place of the plan what is
+  // stands: words with the account's avatar, its name and its plan (a pill's plate under the pointer
+  // only, nothing at rest), or in place of the plan what is
   // left of it when that is little, and the account menu under it. A chat's (`sessionId`) is the
   // chat's own account: at the limit it says nothing (the line in the transcript does), an account
   // that was removed says so and its menu still links another. New chat's (`value` and `onpick`) is
@@ -121,6 +122,7 @@
         {...tip}
         {...props}
         size="sm"
+        variant="words"
         chevron={!narrow}
         pill
         class={['max-w-[280px] shrink', !narrow && 'min-w-0']}

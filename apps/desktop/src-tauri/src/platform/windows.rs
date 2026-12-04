@@ -3,8 +3,9 @@
 //! folder picker and save dialog, opening a folder in Explorer, the read-only registry and
 //! AppUserModelID lookups of the WebView2 guard (webview_env.rs), the two registry values that
 //! start an app with Windows (autostart.rs), the only ones Monolith ever writes, the removal
-//! of a removed Git profile's own entries in Windows Credential Manager (by their names only), and
-//! Monolith's own entries there (the tokens of its browser sign-in to Git hosts).
+//! of a removed Git profile's own entries in Windows Credential Manager (by their names only),
+//! Monolith's own entries there (the tokens of its browser sign-in to Git hosts), and Mica under the
+//! main window.
 
 use std::ffi::{OsString, c_void};
 use std::io;
@@ -759,6 +760,34 @@ pub fn ask_yes_no(owner: isize, title: &str, question: &str) -> io::Result<bool>
     // SAFETY: the strings outlive the call; an owner that is gone is refused.
     let answer = unsafe { MessageBoxW(owner, &HSTRING::from(question), &HSTRING::from(title), style) };
     if answer.0 == 0 { Err(io::Error::last_os_error()) } else { Ok(answer == IDYES) }
+}
+
+/// Whether Windows has a material for the main window: Mica came with Windows 11 (build 22000).
+/// Asked before the window is built, so its page knows from its first line.
+pub fn has_material() -> bool {
+    windows_version::OsVersion::current().build >= 22000
+}
+
+/// Puts the system's material under the main window: Mica, the backdrop of a long-lived window, in
+/// the window's own light or dark (its theme, which the toolkit gives the window as Windows' dark
+/// mode attribute, so the material follows a change of the theme by itself). Mica shows where the
+/// window is transparent; Windows turns it into a solid grey of its own while the window is not
+/// active, in Battery Saver and with "Transparency effects" off. It is put there when the window is
+/// built and stays whether a page has drawn itself or not (`page_drawn`): until one has, the
+/// webview's opaque ground covers it (look.rs), and a transparent window with nothing under it
+/// would show the desktop for a moment. A backdrop's type set again is no change. Windows 11
+/// only: on Windows 10 (before build 22000) an error, and the window keeps its ground.
+pub fn material_under_page(window: &tauri::WebviewWindow, _page_drawn: bool) -> io::Result<()> {
+    window_vibrancy::apply_mica(window, None).map_err(|e| io::Error::new(io::ErrorKind::Unsupported, e.to_string()))
+}
+
+/// Whether the system asks for less transparency. Windows' own switch ("Transparency effects") is the
+/// page's `prefers-reduced-transparency` in WebView2, so nothing reads it here.
+pub fn reduces_transparency() -> io::Result<bool> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "the page reads Windows' Transparency effects itself (prefers-reduced-transparency)",
+    ))
 }
 
 /// The AppUserModelID this process set for itself, if any (Monolith sets none today; a

@@ -3,7 +3,8 @@
 //! window brought to the front, Monolith's own entries in the login keychain (the tokens of its
 //! browser sign-in to Git hosts); the
 //! user's login shell and the list of shells for the terminal panel; the updated app started
-//! again. AppKit wants the main
+//! again; the side bar's material under the main window and the system's "Reduce transparency".
+//! AppKit wants the main
 //! thread: the panels and the alert are run there and waited for, so call them from a thread of
 //! their own (a blocking-pool thread), as on Windows.
 //!
@@ -458,6 +459,42 @@ pub fn keychain_delete(name: &str) -> io::Result<bool> {
         Err(e) if e.code() == NOT_FOUND => Ok(false),
         Err(e) => Err(io::Error::other(format!("the keychain refused: {e}"))),
     }
+}
+
+/// Whether macOS has a material for the main window: the side bar's, on every version Monolith runs on.
+pub fn has_material() -> bool {
+    true
+}
+
+/// Puts the system's material under the main window once its page has drawn itself (`page_drawn`),
+/// and takes it away while there is none (built, or loaded anew): the side bar's
+/// (`NSVisualEffectView`, blended with what lies behind the window), as every Mac app's side bar has
+/// it, active while the window is and dimmed while it is not, light or dark as the window's
+/// appearance. One view under the whole webview: the page tints it where it wants the frame and
+/// covers it with the islands. The view stands over the window's own ground, which the webview,
+/// drawing no background of its own, lets show until the page draws: so it is there only while a
+/// page is, and the window never opens on the bare material. Not Liquid Glass: that is the floating
+/// glass of Apple's own controls, and an HTML page over it is not one.
+pub fn material_under_page(window: &tauri::WebviewWindow, page_drawn: bool) -> io::Result<()> {
+    use window_vibrancy::{NSVisualEffectMaterial, NSVisualEffectState, apply_vibrancy, clear_vibrancy};
+    let failed = |e: window_vibrancy::Error| io::Error::new(io::ErrorKind::Unsupported, e.to_string());
+    on_main(|_mtm| {
+        // Every apply adds a view: the one there goes first.
+        clear_vibrancy(window).map_err(failed)?;
+        if page_drawn {
+            let state = Some(NSVisualEffectState::FollowsWindowActiveState);
+            apply_vibrancy(window, NSVisualEffectMaterial::Sidebar, state, None).map_err(failed)?;
+        }
+        Ok(())
+    })
+}
+
+/// Whether the user asked for less transparency (System Settings, Accessibility, Display, "Reduce
+/// transparency"; Increase contrast turns it on too). WebKit gives the page no
+/// `prefers-reduced-transparency`, so it is read here; the material dims itself, the page's tints
+/// need the answer.
+pub fn reduces_transparency() -> io::Result<bool> {
+    Ok(on_main(|_mtm| NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceTransparency()))
 }
 
 #[cfg(test)]

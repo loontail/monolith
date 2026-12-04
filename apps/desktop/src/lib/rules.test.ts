@@ -112,6 +112,23 @@ describe('the base rules', () => {
     expect(hits(components, /\[animation-duration:/g)).toEqual([]);
   });
 
+  it('give the scrollers of an island its tone, so their words keep ClearType over glass too', () => {
+    // WebView2 draws subpixel text only over a ground opaque in the same layer, and a scroller is a
+    // layer of its own: the transcript, the graph and the code paint the island's tone themselves.
+    const rule =
+      /\[data-island\]:not\(\[data-panel-floating\]\)\s*:is\(([^)]*)\):not\(([^{]*)\) \{\s*background-color: var\(--surface\);/u.exec(
+        theme,
+      );
+    expect(rule).not.toBeNull();
+    const scrollers = (rule?.[1] ?? '').split(',').map((s) => s.trim());
+    expect(scrollers).toEqual(expect.arrayContaining(['.overflow-y-auto', '.overflow-auto', '.cm-scroller']));
+    // Not what floats over the content or is a menu: those keep their own ground.
+    expect(rule?.[2]).toMatch(/\.z-sticky[\s\S]*\[data-overlay\]/u);
+    const source = (name: string) => components.find((f) => f.path.endsWith(name))?.text ?? '';
+    expect(source('chat/VirtualList.svelte')).toMatch(/'[^']*\boverflow-y-auto\b[^']*focus-region'/u);
+    expect(source('git/GraphView.svelte')).toMatch(/'[^']*\boverflow-y-auto\b[^']*focus-inset'/u);
+  });
+
   it('give a link the system’s colour of links under forced colours, and what is in it the system’s', () => {
     const link = /@utility link {([\s\S]*?)\n}/.exec(theme)?.[1] ?? '';
     expect(link).toMatch(/@media \(forced-colors: active\) {\s*color: LinkText;/);

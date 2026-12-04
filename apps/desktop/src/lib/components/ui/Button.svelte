@@ -44,6 +44,11 @@
          */
         crumb:
           'gap-[5px] pr-1.5 text-fg over:bg-hover down:veil-pressed aria-expanded:bg-hover [&>svg]:text-muted',
+        /**
+         * A control that reads as words (a chat's account): the text's colour with no plate at rest,
+         * the plate under the pointer and while its menu is open.
+         */
+        words: 'text-fg over:bg-hover down:veil-pressed aria-expanded:bg-hover',
         /** Words that open something: the `link` look, flush with the text beside it. */
         link: 'link h-auto rounded-xs border-0 px-0 leading-normal font-normal',
       },

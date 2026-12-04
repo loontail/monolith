@@ -2921,7 +2921,9 @@ dependencies = [
  "tracing-subscriber",
  "uuid",
  "webview2-com",
+ "window-vibrancy",
  "windows",
+ "windows-version",
 ]
 
 [[package]]

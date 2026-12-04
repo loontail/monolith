@@ -251,6 +251,13 @@
   .tab[data-on]::before {
     box-shadow: 0 0 0 1px var(--line);
   }
+  /* Under glass, an island's rim and a smaller shadow (styles/theme.css). */
+  :global(:root[data-glass]) .tab[data-on] {
+    box-shadow: var(--drop-tab);
+  }
+  :global(:root[data-glass]) .tab[data-on]::before {
+    box-shadow: var(--rim-island);
+  }
   /* Frame and islands are one ground under forced colours: the tab on screen is told by its outline,
      as each island is. */
   @media (forced-colors: active) {

@@ -20,8 +20,14 @@ import SCRIPT from '../../src-tauri/src/look.js?raw';
 /** The ground of each theme, as look.rs gives them: its frame. */
 const GROUNDS = { dark: TOKENS.dark.frame, light: TOKENS.light.frame };
 
+/** What look.rs says stands under the page: Windows 11's (the page reads the switch itself) by default. */
+interface Under {
+  material: boolean;
+  reduceTransparency: boolean | null;
+}
+
 /** Runs the script as look.rs calls it (the arguments' shape is pinned there). */
-function start(chosen: LookSettings): void {
+function start(chosen: LookSettings, under: Under = { material: true, reduceTransparency: null }): void {
   const args = {
     chosen,
     themes: THEMES,
@@ -29,6 +35,7 @@ function start(chosen: LookSettings): void {
     fonts: Object.fromEntries(CODE_FONTS.map((font) => [font, codeFamily(font)])),
     grounds: GROUNDS,
     key: LOOK_KEY,
+    ...under,
   };
   runInThisContext(`(${SCRIPT.trimEnd()})(${JSON.stringify(args)});`);
 }
@@ -48,6 +55,8 @@ afterEach(() => {
   sessionStorage.clear();
   delete root().dataset.theme;
   delete root().dataset.textSize;
+  delete root().dataset.material;
+  delete root().dataset.reduceTransparency;
   root().removeAttribute('style');
 });
 
@@ -60,6 +69,21 @@ describe('the window’s start script', () => {
       codeFont: codeFamily('consolas'),
       ground: expect.stringMatching(/^(#e6e1dc|rgb\(230, 225, 220\))$/u),
     });
+  });
+
+  it('says whether the system’s material is under the window, and what macOS says of transparency', () => {
+    start(DUSK);
+    expect('material' in root().dataset).toBe(true);
+    expect(root().dataset.reduceTransparency).toBeUndefined();
+    delete root().dataset.material;
+    // Windows 10: no material.
+    start(DUSK, { material: false, reduceTransparency: null });
+    expect('material' in root().dataset).toBe(false);
+    // macOS, with Reduce transparency on and off.
+    start(DUSK, { material: true, reduceTransparency: true });
+    expect(root().dataset.reduceTransparency).toBe('true');
+    start(DUSK, { material: true, reduceTransparency: false });
+    expect(root().dataset.reduceTransparency).toBe('false');
   });
 
   it('gives the dark theme Dusk’s ground', () => {

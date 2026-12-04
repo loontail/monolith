@@ -33,6 +33,7 @@
   class="relative z-bar flex h-11 shrink-0 items-stretch"
   data-measure="title-bar"
   data-header
+  data-on-frame
 >
   {#if !layout.sideBar}
     <!-- Where the side bar's band has it, so it stays under the pointer as the side bar folds. -->
