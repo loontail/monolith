@@ -109,7 +109,9 @@ const words = async (page, selector) =>
 const pick = async (page, name) => {
   await page.locator('[data-git-tab] [data-git-repository]').click();
   await page.getByRole('menuitemradio', { name: new RegExp(`^${name} `, 'u') }).click();
-  await page.locator('[data-measure="git-toolbar"]').hover({ position: { x: 400, y: 22 } });
+  // The picture has no pointer: it leaves the selector for the graph's empty foot (the tools are a
+  // plate that floats there, with no room of its own to rest on).
+  await page.mouse.move(900, 760);
   await pause(page, 500);
 };
 const row = (page, n) => page.locator('[data-git-rows] [data-git-row]').nth(n);
