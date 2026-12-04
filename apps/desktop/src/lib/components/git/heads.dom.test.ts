@@ -1,16 +1,16 @@
 // The Git tab's pane heads in a DOM: the commit pane says what it shows and holds the sync tools,
 // icons but the one that is due, which has its word and count, filled until a Commit can run and then
-// quieter, in no colour of its own; the graph pane's history tools are one Tab stop with the arrows
-// along them; the refs, the graph and the commit pane are panes whose heads close what scrolls under
+// quieter, in no colour of its own; the graph pane's head has every tool, the sync ones first, one
+// Tab stop with the arrows along them, their names as far as it has room; the refs, the graph and the commit pane are panes whose heads close what scrolls under
 // them; the graph has no head row, only the edges between its columns.
 
 import type { Component } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { installDevMocks } from '$lib/dev/mocks';
 import { ATLAS } from '$lib/dev/mocks/reference';
 import { git } from '$lib/git';
 import type { RepoState } from '$lib/git/repo.svelte';
-import { $, all, cleanup, press, settle, show } from '../ui/dom';
+import { $, all, cleanup, measureCuts, press, resizeCuts, settle, show } from '../ui/dom';
 import ColumnOf from './CommitColumn.svelte';
 import GraphOf from './GraphView.svelte';
 import RefsOf from './RefsColumn.svelte';
@@ -116,15 +116,40 @@ describe('the commit pane’s head', () => {
 });
 
 describe('the graph pane’s head', () => {
-  it('has the history tools in three groups, one Tab stop, the arrows along them', async () => {
+  const tools = () => all('[data-git-toolbar] [role="toolbar"] button');
+
+  it('has the sync tools first, then Branch, Stash, Pop, Undo, Redo, Find at its end: one toolbar, one Tab stop', async () => {
     show(GitToolbar, { projectId: ATLAS, repo });
     await settle();
-    const bar = $('[data-git-toolbar] [role="toolbar"]');
-    const tools = () => all('[data-git-toolbar] [role="toolbar"] button');
-    expect(tools().map((b) => b.dataset.gitTool)).toEqual(['undo', 'redo', 'branch', 'stash', 'pop', 'find']);
-    expect([...bar.children].map((g) => g.querySelectorAll('button').length)).toEqual([2, 3, 1]);
-    // Icons with their names, no words under them.
-    expect(tools().every((b) => words(b) === '' && b.getAttribute('aria-label') !== '')).toBe(true);
+    expect(all('[data-git-toolbar] [role="toolbar"]')).toHaveLength(1);
+    expect(tools().map((b) => b.dataset.gitTool)).toEqual([
+      'fetch',
+      'pull',
+      'push',
+      'branch',
+      'stash',
+      'pop',
+      'undo',
+      'redo',
+      'find',
+    ]);
+    // In groups parted by air, never a line.
+    const groups = all('[data-git-toolbar] [data-git-tools]');
+    expect(groups.map((g) => g.querySelectorAll('button').length)).toEqual([3, 3, 2, 1]);
+    expect($('[data-git-toolbar]').innerHTML).not.toMatch(/data-divider|border-l/u);
+    // With room every tool says its name; the due one its count as well, Find its name alone.
+    expect(tools().map((b) => words(b))).toEqual([
+      'Fetch',
+      'Pull',
+      'Push ↑2',
+      'Branch',
+      'Stash',
+      'Pop',
+      'Undo',
+      'Redo',
+      'Find',
+    ]);
+    expect($('[data-git-toolbar]').dataset.tier).toBe('0');
     expect(tools().filter((b) => b.tabIndex === 0)).toHaveLength(1);
     const enabled = tools().find((b) => !b.hasAttribute('disabled'));
     enabled?.focus();
@@ -136,7 +161,123 @@ describe('the graph pane’s head', () => {
         .map((b) => b.dataset.gitTool),
     ).toEqual(['find']);
     await press('Home');
-    expect(document.activeElement?.getAttribute('data-git-tool')).toBe('undo');
+    expect(document.activeElement?.getAttribute('data-git-tool')).toBe('fetch');
+  });
+
+  it('has the due one filled while no Commit can run, quieter once one can, in no colour of its own', async () => {
+    repo.select({ kind: 'work' });
+    show(GitToolbar, { projectId: ATLAS, repo });
+    await settle();
+    const due = () => $('[data-git-toolbar] [data-git-due]');
+    expect(due().dataset.gitTool).toBe('push');
+    expect(due().className).toContain('bg-primary');
+    expect($('[data-git-toolbar] [data-git-tool-count="push"]').className).not.toMatch(/text-/u);
+    expect($('[data-git-toolbar]').innerHTML).not.toMatch(/text-ok|text-attention/u);
+    repo.draft = 'Update the README';
+    await settle();
+    expect(due().className).not.toContain('bg-primary');
+    expect(due().className).toContain('bg-control');
+    // The others are ghosts: no ground of their own at rest.
+    expect($('[data-git-toolbar] [data-git-tool="pull"]').className).toContain('glass-ghost');
+  });
+
+  it('is quieter beside a stash’s Pop that can run', async () => {
+    const stash = repo.refs?.stashes[0];
+    if (!stash) throw new Error('no stash');
+    show(GitToolbar, { projectId: ATLAS, repo });
+    repo.select({ kind: 'stash', oid: stash.oid });
+    await settle();
+    expect($('[data-git-toolbar] [data-git-due]').className).toContain('bg-control');
+    repo.select({ kind: 'commit', id: repo.graph.commits[1]?.id ?? '' });
+    await settle();
+    expect($('[data-git-toolbar] [data-git-due]').className).toContain('bg-primary');
+  });
+
+  it('keeps Pull’s and Push’s counts when they are not due: after the name, or beside the icon', async () => {
+    await cleanup();
+    stop();
+    await installDevMocks('ref,git-behind');
+    await git.ensure(ATLAS);
+    const view = git.project(ATLAS).repos.find((r) => r.name === 'atlas');
+    const behind = view ? git.repo(view.id) : undefined;
+    if (!behind) throw new Error('no atlas');
+    stop = behind.look('tab');
+    await behind.refresh();
+    show(GitToolbar, { projectId: ATLAS, repo: behind });
+    await settle();
+    expect(words($('[data-git-toolbar] [data-git-due]'))).toBe('Pull ↓2');
+    const push = $('[data-git-toolbar] [data-git-tool="push"]');
+    expect(push.hasAttribute('data-git-due')).toBe(false);
+    expect(words(push)).toBe('Push ↑2');
+  });
+
+  it('says fewer names as its room runs short: Stash and Pop the longest, the due one longer', async () => {
+    // Laid out by its words: an icon 30 px, a name 7 px a letter more; groups 12 apart.
+    let room = 2000;
+    const client = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+    const offset = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.matches('[data-git-toolbar]') ? room : (client?.get?.call(this) ?? 0);
+      },
+    });
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        if (!this.matches('[data-git-toolbar]')) return offset?.get?.call(this) ?? 0;
+        if (this.style.width !== 'max-content') return room;
+        const buttons = [...this.querySelectorAll('button')].filter((b) => !b.closest('.hidden'));
+        return 16 + 4 * 12 + buttons.reduce((sum, b) => sum + 30 + words(b).length * 7, 0);
+      },
+    });
+    onTestFinished(() => {
+      if (client) Object.defineProperty(HTMLElement.prototype, 'clientWidth', client);
+      if (offset) Object.defineProperty(HTMLElement.prototype, 'offsetWidth', offset);
+    });
+    measureCuts(() => room);
+    show(GitToolbar, { projectId: ATLAS, repo });
+    await settle();
+    const tier = () => $('[data-git-toolbar]').dataset.tier;
+    const named = () => tools().filter((b) => words(b) !== '' && !/^\d+$/u.test(words(b)));
+    const names = () => named().map((b) => b.dataset.gitTool);
+    expect([tier(), names()]).toEqual([
+      '0',
+      ['fetch', 'pull', 'push', 'branch', 'stash', 'pop', 'undo', 'redo', 'find'],
+    ]);
+    const at = async (px: number) => {
+      room = px;
+      await resizeCuts(() => px);
+    };
+    await at(600);
+    expect([tier(), names()]).toEqual(['1', ['pull', 'push', 'branch', 'stash', 'pop']]);
+    await at(480);
+    expect([tier(), names()]).toEqual(['2', ['push', 'stash', 'pop']]);
+    await at(400);
+    expect([tier(), names()]).toEqual(['3', ['push']]);
+    expect(words($('[data-git-toolbar] [data-git-due]'))).toBe('Push ↑2');
+    await at(300);
+    // Its icon and its count: the arrow is the icon's.
+    expect([tier(), names(), words($('[data-git-toolbar] [data-git-due]'))]).toEqual(['4', [], '2']);
+    await at(2000);
+    expect(tier()).toBe('0');
+  });
+
+  it('has Find’s count in a pill after it, and Find latched on while its strip shows', async () => {
+    onTestFinished(() => repo.find.close());
+    show(GitToolbar, { projectId: ATLAS, repo });
+    await settle();
+    const find = $('[data-git-toolbar] [data-git-tool="find"]');
+    find.click();
+    await settle();
+    expect(find.getAttribute('aria-pressed')).toBe('true');
+    repo.find.byAuthor('Kim', 'k.kim@work.example');
+    await settle();
+    const pill = $('[data-git-toolbar] [data-git-tool="find"] [data-git-tool-badge]');
+    expect(pill.textContent?.trim()).toBe('1');
+    // After the icon and the name, inside the button: not at its corner.
+    expect(pill.previousElementSibling?.textContent).toBe('Find');
+    expect(getComputedStyle(pill).position).not.toBe('absolute');
   });
 
   it('leads with the branch’s switcher, which the tab shows only where the refs are hidden', async () => {
@@ -147,7 +288,8 @@ describe('the graph pane’s head', () => {
     expect(branch.className).toContain('hidden');
     expect(branch.className).toContain('@max-[860px]/content:flex');
     expect(branch.getAttribute('aria-label')).toBe('Branch: main');
-    expect(words(branch)).toBe('main ↑2');
+    // Its counts are Pull's and Push's, beside it.
+    expect(words(branch)).toBe('main');
     branch.click();
     await settle();
     expect(branch.getAttribute('aria-expanded')).toBe('true');
@@ -173,7 +315,6 @@ describe('the graph pane’s head', () => {
     expect(picker.getAttribute('aria-label')).toBe('Repository: atlas');
     // Where the refs are hidden its name gives the branch the room; its tooltip says it.
     expect(picker.querySelector('[data-cut-text]')?.className).toContain('@max-[860px]/content:hidden');
-    // The branch's counts are Push's and Pull's there.
     expect(words(branch)).toBe('main');
     expect(branch.querySelector('[data-sync]')).toBeNull();
   });

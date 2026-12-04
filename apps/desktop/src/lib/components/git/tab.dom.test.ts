@@ -4,8 +4,9 @@
 // shows the names at its commit whole, each a pill that acts on its name; a worktree's pill has the
 // chats in it beside it; an author stands on the lane, as their picture from the connected host or
 // their letters; a chosen row is a step off its ground, no colour of its own, and a node its column
-// cuts out stands pinned at the edge; Solo is Find's Branch chip; the toolbar's Find keeps its name
-// while Find filters; the rows Find does not keep lose their colour; under Only matches the
+// cuts out stands pinned at the edge; Solo is Find's Branch chip; the graph's island has its head of
+// tools in its flow, Find a row under it; the toolbar's Find keeps its name while Find filters; the
+// rows Find does not keep lose their colour; under Only matches the
 // uncommitted changes stay and a run of hidden commits opens.
 
 import type { Component } from 'svelte';
@@ -30,6 +31,7 @@ import PaneOf from './WorkingPane.svelte';
 import UpstreamOf from './dialogs/UpstreamDialog.svelte';
 import StripOf from './find/FindStrip.svelte';
 import ToolbarOf from './GitToolbar.svelte';
+import TabOf from './GitTab.svelte';
 import StatusOf from './OpStatus.svelte';
 
 type View = Component<Record<string, unknown>>;
@@ -40,6 +42,7 @@ const WorkingPane = PaneOf as unknown as View;
 const UpstreamDialog = UpstreamOf as unknown as View;
 const FindStrip = StripOf as unknown as View;
 const GitToolbar = ToolbarOf as unknown as View;
+const GitTab = TabOf as unknown as View;
 const OpStatusView = StatusOf as unknown as View;
 
 let repo: RepoState;
@@ -1043,8 +1046,64 @@ describe('Solo of a branch', () => {
   });
 });
 
+describe("the graph's island", () => {
+  const tab = { id: 'git-atlas', kind: 'git', title: '', projectId: ATLAS };
+  afterEach(() => {
+    layout.contentWidth = 0;
+  });
+  async function opened(): Promise<RepoState> {
+    layout.contentWidth = 1184;
+    show(GitTab, { tab, visible: true });
+    await vi.waitFor(() => expect(document.querySelector('[data-git-rows]')).not.toBeNull());
+    const shown = git.shown(ATLAS, 'tab');
+    if (!shown) throw new Error('no atlas');
+    return shown;
+  }
+
+  it('has its head of tools at its top, in its flow, the rows from its foot: nothing floats over them', async () => {
+    await opened();
+    const head = $('[data-git-toolbar]');
+    expect($('[data-git-middle]').firstElementChild).toBe(head);
+    expect(head.hasAttribute('data-float')).toBe(false);
+    expect(head.className).not.toMatch(/\babsolute\b|rounded-pop|frost-plate|shadow-float|z-float/u);
+    // Nothing kept free over the first row.
+    const rows = $('[data-git-rows]');
+    expect([rows.style.paddingTop, rows.style.scrollPaddingTop]).toEqual(['', '']);
+    // Every tool is the head's, the sync ones first.
+    expect(all('[data-git-toolbar] [data-git-tool]').map((b) => b.dataset.gitTool)).toEqual([
+      'fetch',
+      'pull',
+      'push',
+      'branch',
+      'stash',
+      'pop',
+      'undo',
+      'redo',
+      'find',
+    ]);
+  });
+
+  it('opens Find in a row under its head, the tools where they were', async () => {
+    const shown = await opened();
+    onTestFinished(() => shown.find.close());
+    const tools = () => all('[data-git-toolbar] [data-git-tool]');
+    const before = tools();
+    shown.find.open();
+    await settle();
+    const row = $('[data-git-find]');
+    expect(row.previousElementSibling).toBe($('[data-git-toolbar]'));
+    expect(row.closest('[data-git-toolbar]')).toBeNull();
+    expect(row.querySelector('[role="search"][data-find-strip]')?.className).toContain('max-w-[720px]');
+    expect(tools()).toEqual(before);
+    expect($('[data-git-tool="find"]').getAttribute('aria-pressed')).toBe('true');
+    shown.find.close();
+    await settle();
+    expect(document.querySelector('[data-git-find]')).toBeNull();
+  });
+});
+
 describe("the toolbar's Find", () => {
-  it('keeps its name while Find filters, pressed, the count at its icon', async () => {
+  it('keeps its name while Find filters, pressed, the count in a pill after it', async () => {
     await repo.needRefs();
     const find = repo.find;
     onTestFinished(() => find.close());

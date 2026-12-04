@@ -1,8 +1,9 @@
-// The tools of the Git tab's two heads: the history tools over the graph (Undo, Redo, Branch, Stash,
-// Pop, Find) and the sync tools over the commit pane (Fetch, Pull, Push, or Publish). What each is
-// drawn with, what it waits for, what it runs, and the keys of a toolbar: one Tab stop, the arrows
-// from tool to tool.
+// The tools of the graph's head in the Git tab: in groups, the sync tools (Fetch, Pull, Push, or
+// Publish), what makes (Branch, Stash, Pop) and the history (Undo, Redo), then Find at its end. What
+// each is drawn with, what it waits for, what it runs, which say their names in how much room
+// (`tiers`), and the keys of a toolbar: one Tab stop, the arrows from tool to tool.
 
+import { flushSync } from 'svelte';
 import type { Attachment } from 'svelte/attachments';
 import {
   ArrowDownToLine,
@@ -44,6 +45,84 @@ export const LABELS: Readonly<Record<Tool, MessageKey>> = {
   stash: 'git.tool.stash',
   pop: 'git.tool.pop',
 };
+
+/** The groups of the graph's head, left to right; Find stands apart at its end. */
+export const SYNC: readonly Tool[] = ['fetch', 'pull', 'push'];
+/** Without a remote Publish stands for the sync tools. */
+export const PUBLISH: readonly Tool[] = ['publish'];
+export const MAKE: readonly Tool[] = ['branch', 'stash', 'pop'];
+export const HISTORY: readonly Tool[] = ['undo', 'redo'];
+
+/**
+ * How short of room the head is, 0 to 4: the more, the fewer tools say their names. At 0 every one
+ * does; at 1 Fetch, Undo, Redo and Find are icons; at 2 Pull, Push and Branch too, Stash and Pop
+ * keep theirs (their icons say the least); at 3 every one is an icon but the one that is due; at 4
+ * that one is its icon and its count.
+ */
+export type Tier = 0 | 1 | 2 | 3 | 4;
+export const LAST_TIER: Tier = 4;
+
+/** Whether a tool says its name at `tier`; `due`: it is the sync action that is due. */
+export function named(tool: Tool | 'find', tier: Tier, due: boolean): boolean {
+  if (due) return tier < 4;
+  switch (tool) {
+    case 'fetch':
+    case 'undo':
+    case 'redo':
+    case 'find':
+      return tier === 0;
+    case 'pull':
+    case 'push':
+    case 'publish':
+    case 'branch':
+      return tier <= 1;
+    case 'stash':
+    case 'pop':
+      return tier <= 2;
+  }
+}
+
+/** Px of air between two groups of the head, never a line: less as it runs short of room. */
+export const groupGap = (tier: Tier): number => (tier === 0 ? 16 : tier < 4 ? 12 : 8);
+
+/**
+ * On the head: the first tier, from 0 up, at which what it holds fits its width, each at its natural
+ * width (a name the head would cut counts whole), set through `set` and drawn at once before the
+ * next is measured. Again whenever the head's width changes or a font comes; a change of what it
+ * holds (the tool that is due, its counts, the repository picker, Find's count) makes the caller
+ * attach it anew.
+ */
+export const tiers =
+  (set: (tier: Tier) => void): Attachment<HTMLElement> =>
+  (head) => {
+    /** Px it would take as wide as what it holds wants: what passes its room does not fit. */
+    const wants = () => {
+      head.style.width = 'max-content';
+      const width = head.offsetWidth;
+      head.style.width = '';
+      return width;
+    };
+    const fit = () => {
+      const room = head.clientWidth;
+      let tier: Tier = 0;
+      set(tier);
+      flushSync();
+      while (tier < LAST_TIER && wants() > room) {
+        tier = (tier + 1) as Tier;
+        set(tier);
+        flushSync();
+      }
+    };
+    const sizes = new ResizeObserver(fit);
+    sizes.observe(head);
+    // A font that comes late changes how wide the names are, not the head.
+    const fonts = typeof document === 'undefined' ? undefined : document.fonts;
+    fonts?.addEventListener?.('loadingdone', fit);
+    return () => {
+      sizes.disconnect();
+      fonts?.removeEventListener?.('loadingdone', fit);
+    };
+  };
 
 /** What a running operation holds that the tool would need. */
 export const HOLDS: Readonly<Record<Tool, OpClass>> = {

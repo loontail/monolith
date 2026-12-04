@@ -1,45 +1,50 @@
 <script lang="ts">
-  // The graph pane's head: the repository or worktree it shows, where there is a choice; where the
-  // window leaves no room for the refs, the branch that is checked out (its switcher); then the
-  // history tools, icons in three groups ([Undo Redo] [Branch Stash Pop] [Find]: Find pressed while
-  // its strip shows, with how many kinds of condition filter at its icon); and at its end the spinner
-  // while the graph is read again. The sync tools are the commit pane's (`SyncTools`). Where both the
-  // repository and the branch stand there, the branch keeps the words (five letters at least): the
-  // repository is a folder's icon alone, its name in its tooltip, and the branch's counts are Push's
-  // and Pull's, over the commit pane. Over the graph it is a plate at the graph's top right, and Find
-  // opens in it: the plate widens to the left and its strip stands under the tools, which keep their
-  // place, Find's button at the plate's end; its height is what the graph keeps free over its rows.
-  import type { Attachment } from 'svelte/attachments';
-  import { Bar, CutText, Pressable, Spinner, Tip } from '$lib/components/ui';
+  // The graph pane's head: 44 px at the top of the graph's island, in its flow, over the graph or a
+  // file in its place. First where it stands: the repository or worktree it shows, where there is a
+  // choice, and where the window leaves no room for the refs, the branch that is checked out (its
+  // switcher; its counts are Pull's and Push's). Then the tools, one toolbar in groups parted by air:
+  // the sync tools (Fetch, Pull, Push, or Publish without a remote), what makes (Branch, Stash, Pop),
+  // the history (Undo, Redo), and at its end Find, latched on while its strip shows under the head,
+  // how many kinds of condition filter in a pill after it. Each says its name as far as the head has
+  // room (`tiers`); the sync action that is due longest, filled, or quieter while the commit column
+  // shows a main button of its own that can run, so that one main button shows; Pull and Push keep
+  // their counts when not due. Where both the repository and the branch stand, the branch keeps the
+  // words (five letters at least): the repository is a folder's icon alone, its name in its tooltip.
+  import { Bar, CutText, Pressable, Tip } from '$lib/components/ui';
   import { Branch, ChevronDown, Folder, FolderGit2, Git, Search } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { git } from '$lib/git';
   import type { RepoState } from '$lib/git/repo.svelte';
-  import { toolsOf, type Tool } from '$lib/git/tools';
+  import { dueOf, toolsOf, type Tool } from '$lib/git/tools';
   import { kindsOf } from '$lib/git/find';
-  import FindStrip from './find/FindStrip.svelte';
   import { summaryOf } from './find/words';
   import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { cn } from '$lib/utils';
+  import { columnMainCanRun } from './mainAction';
   import RepoMenu from './RepoMenu.svelte';
-  import SyncCount from './SyncCount.svelte';
   import ToolButton from './ToolButton.svelte';
-  import { cancelOf, HOLDS, ICONS, KEYS, LABELS, pressTool, roving, runningOf } from './toolbar';
+  import {
+    cancelOf,
+    groupGap,
+    HISTORY,
+    HOLDS,
+    ICONS,
+    KEYS,
+    LABELS,
+    MAKE,
+    named,
+    pressTool,
+    PUBLISH,
+    roving,
+    runningOf,
+    SYNC,
+    tiers,
+    type Tier,
+  } from './toolbar';
 
   /** Without `repo` (the repository cannot be read) another one can be chosen. */
-  let {
-    projectId,
-    repo,
-    float = false,
-    height = $bindable(0),
-  }: {
-    projectId: string;
-    repo: RepoState | null;
-    /** A plate over the graph, at its top right, Find in it; in the pane's flow over a file. */
-    float?: boolean;
-    /** Px, the plate's height as drawn, Find's strip in it or not. */
-    height?: number;
-  } = $props();
+  let { projectId, repo }: { projectId: string; repo: RepoState | null } = $props();
   const t = i18n.t;
 
   /** The checkout on screen, as it is listed: while another is read, the one that still shows. */
@@ -48,16 +53,41 @@
   let worktree = $derived(view?.kind === 'worktree');
   let name = $derived(view ? git.nameOf(projectId, view) : '');
 
-  let tools = $derived(
-    repo ? toolsOf({ name, detail: repo.detail, refs: repo.refs, pull: gitUi.pull }) : null,
-  );
-  const GROUPS: readonly (readonly Tool[])[] = [
-    ['undo', 'redo'],
-    ['branch', 'stash', 'pop'],
-  ];
+  let detail = $derived(repo?.detail ?? null);
+  let tools = $derived(repo ? toolsOf({ name, detail, refs: repo.refs, pull: gitUi.pull }) : null);
+  let due = $derived(dueOf(detail, tools));
+  /** One main button on screen: the due one is quieter beside the commit column's own. */
+  let look = $derived<'primary' | 'quiet'>(repo && columnMainCanRun(repo) ? 'quiet' : 'primary');
+  /** Until the state is read the sync tools wait as they would stand with a remote. */
+  let groups = $derived<readonly (readonly Tool[])[]>([
+    detail && detail.remotes.length === 0 ? PUBLISH : SYNC,
+    MAKE,
+    HISTORY,
+  ]);
+
+  /** What Pull brings and Push sends, where there is a number. */
+  function countOf(tool: Tool): { way: 'push' | 'pull'; n: number } | undefined {
+    if (tool === 'pull') return { way: 'pull', n: detail?.brief.behind ?? 0 };
+    if (tool === 'push') return { way: 'push', n: detail?.push && !detail.push.new ? detail.push.ahead : 0 };
+    return undefined;
+  }
 
   /** Kinds of condition Find filters by, the branches' focus among them. */
   let filtered = $derived(repo ? kindsOf(repo.find.conditions) + (repo.focus ? 1 : 0) : 0);
+
+  let tier = $state<Tier>(0);
+  /**
+   * The head is measured again whenever what it holds changes its width: the tool that is due, the
+   * counts, the repository picker, Find's count (and whenever its own width changes).
+   */
+  let fit = $derived.by(() => {
+    void [due?.tool, due?.n, look, groups[0], countOf('pull')?.n, countOf('push')?.n];
+    void [several || worktree, name, repo?.head?.label, filtered, repo === null];
+    return tiers((next) => (tier = next));
+  });
+
+  /** The tool Branch, whose popover opens at it. */
+  let branchTool = $state<HTMLButtonElement | null>(null);
 
   function press(tool: Tool, anchor: HTMLElement) {
     if (repo) pressTool(repo, tool, anchor);
@@ -73,26 +103,15 @@
   function branches() {
     if (repo) gitUi.branches = gitUi.branches === repo.id ? null : repo.id;
   }
-  let brief = $derived(repo?.detail?.brief ?? null);
-
-  /** Find's strip in the plate. */
-  let finding = $derived(float && repo !== null && repo.find.shown);
-
-  const measure: Attachment<HTMLElement> = (el) => {
-    const sizes = new ResizeObserver(() => (height = el.offsetHeight));
-    sizes.observe(el);
-    return () => sizes.disconnect();
-  };
 </script>
 
 <Bar
-  inset="browser"
-  gap={12}
-  {float}
-  class={finding ? 'h-auto w-[min(640px,calc(100%-16px))] flex-wrap justify-end' : undefined}
+  inset="tools"
+  gap={groupGap(tier)}
   data-measure="git-toolbar"
   data-git-toolbar
-  {@attach measure}
+  data-tier={tier}
+  {@attach fit}
 >
   <!-- Where the head stands: the repository and, narrow, the branch, side by side as one group (wide,
        the repository alone, straight in the head's row). -->
@@ -102,6 +121,8 @@
   >
     {#if several || worktree}
       {@const kind = worktree ? t('git.worktree') : t('git.repository')}
+      <!-- Short of room, its icon alone; its name in its tooltip. -->
+      {@const bare = repo !== null && tier >= 3}
       <RepoMenu {projectId} where="tab" offset={7} alignOffset={0}>
         {#snippet trigger({ props })}
           <Tip text="{kind}: {visibleText(name)}">
@@ -109,7 +130,10 @@
               <Pressable
                 {...props}
                 {...tip}
-                class="flex h-[30px] min-w-0 shrink items-center gap-1.5 rounded-sm px-2 text-muted over:bg-hover over:text-fg aria-expanded:bg-hover aria-expanded:text-fg @max-[860px]/content:px-[7px]"
+                class={[
+                  'flex h-[30px] min-w-0 shrink items-center gap-1.5 rounded-md px-2 text-muted over:bg-hover over:text-fg aria-expanded:bg-hover aria-expanded:text-fg @max-[860px]/content:px-[7px] glass-ghost glass-open',
+                  bare && 'px-[7px]',
+                ]}
                 aria-label="{kind}: {name}"
                 data-git-repository
               >
@@ -123,9 +147,12 @@
                 <CutText
                   text={visibleText(name)}
                   tip
-                  class={repo ? 'text-fg @max-[860px]/content:hidden' : 'text-fg'}
+                  class={cn('max-w-[200px] text-fg', repo && '@max-[860px]/content:hidden', bare && 'hidden')}
                 />
-                <ChevronDown size={12} class={repo ? 'shrink-0 @max-[860px]/content:hidden' : 'shrink-0'} />
+                <ChevronDown
+                  size={12}
+                  class={cn('shrink-0', repo && '@max-[860px]/content:hidden', bare && 'hidden')}
+                />
               </Pressable>
             {/snippet}
           </Tip>
@@ -135,7 +162,7 @@
     {#if repo}
       <!-- Only while the refs are hidden: then nothing else in the tab switches the branch. -->
       <Pressable
-        class="hidden h-[30px] min-w-[80px] shrink items-center gap-1 rounded-sm px-1.5 over:bg-hover aria-expanded:bg-hover @max-[860px]/content:flex"
+        class="hidden h-[30px] max-w-[220px] min-w-[80px] shrink items-center gap-1.5 rounded-md pr-1.5 pl-2 over:bg-hover aria-expanded:bg-hover @max-[860px]/content:flex glass-ghost glass-open"
         aria-haspopup="dialog"
         aria-expanded={gitUi.branches === repo.id}
         aria-label="{t('git.branch')}: {visibleText(repo.head?.label ?? '')}"
@@ -145,43 +172,62 @@
         <Branch size={16} class="shrink-0 text-muted" />
         <!-- The button keeps room for about five letters of it before anything else gives way. -->
         <CutText text={visibleText(repo.head?.label ?? '')} tip class="font-semibold" />
-        {#if !(several || worktree)}
-          {#if brief?.ahead}<SyncCount way="push" n={brief.ahead} class="text-label" />{/if}
-          {#if brief?.behind}<SyncCount way="pull" n={brief.behind} class="text-label" />{/if}
-        {/if}
         <ChevronDown size={12} class="shrink-0 text-muted" />
       </Pressable>
     {/if}
   </span>
   {#if repo}
-    <!-- One Tab stop: the arrows go from tool to tool. -->
+    <!-- One Tab stop: the arrows go from tool to tool, Find the last. -->
     <div
       role="toolbar"
       aria-label={t('git.tool.label')}
-      class="flex shrink-0 items-center gap-3"
+      class="flex min-w-0 flex-1 items-center"
+      style:gap="{groupGap(tier)}px"
       {@attach roving}
     >
-      {#each GROUPS as group, i (i)}
-        <span class="flex items-center gap-0.5">
+      {#each groups as group (group)}
+        <span class="flex shrink-0 items-center gap-0.5" data-git-tools={group[0]}>
           {#each group as tool (tool)}
             {@const state = tools?.[tool]}
             {@const run = runningOf(repo, tool)}
-            <ToolButton
-              id={tool}
-              icon={ICONS[tool]}
-              label={t(LABELS[tool])}
-              tip={state?.tip ?? ''}
-              keys={KEYS[tool]}
-              why={state?.why}
-              running={run !== null}
-              disabled={state === undefined || repo.busy(HOLDS[tool])}
-              onclick={(e) => press(tool, e.currentTarget)}
-              oncancel={cancelOf(run)}
-            />
+            {@const isDue = due?.tool === tool}
+            {#if tool === 'branch'}
+              <ToolButton
+                bind:ref={branchTool}
+                id={tool}
+                icon={ICONS[tool]}
+                label={t(LABELS[tool])}
+                tip={state?.tip ?? ''}
+                words={named(tool, tier, false)}
+                why={state?.why}
+                running={run !== null}
+                disabled={state === undefined || repo.busy(HOLDS[tool])}
+                aria-haspopup="dialog"
+                aria-expanded={branchTool !== null && gitUi.newBranch?.anchor === branchTool}
+                onclick={(e) => press(tool, e.currentTarget)}
+                oncancel={cancelOf(run)}
+              />
+            {:else}
+              <ToolButton
+                id={tool}
+                icon={ICONS[tool]}
+                label={t(LABELS[tool])}
+                tip={state?.tip ?? ''}
+                keys={KEYS[tool]}
+                word={isDue ? { look, count: countOf(tool) } : undefined}
+                words={named(tool, tier, isDue)}
+                count={isDue ? undefined : countOf(tool)}
+                why={state?.why}
+                running={run !== null}
+                disabled={state === undefined || repo.busy(HOLDS[tool])}
+                onclick={(e) => press(tool, e.currentTarget)}
+                oncancel={cancelOf(run)}
+              />
+            {/if}
           {/each}
         </span>
       {/each}
-      <span class="flex items-center">
+      <span class="ml-auto flex shrink-0 items-center" data-git-tools="find">
         <ToolButton
           id="find"
           icon={Search}
@@ -190,21 +236,12 @@
             ? t('git.find.filteredTip', { what: summaryOf(repo.find.conditions, repo.focus) })
             : t('git.find.toolTip')}
           keys={['Ctrl', 'F']}
+          words={named('find', tier, false)}
           on={repo.find.shown}
           badge={filtered}
           onclick={toggleFind}
         />
       </span>
     </div>
-    {#if repo.graph.busy && repo.graph.state === 'ready'}
-      <!-- In the head at its end; in the plate at its start, where it grows, so no tool moves. -->
-      <span
-        class={['grid size-[30px] shrink-0 place-items-center', float ? 'order-first' : 'ml-auto']}
-        data-git-graph-busy
-      >
-        <Spinner />
-      </span>
-    {/if}
-    {#if finding}<FindStrip {projectId} {repo} />{/if}
   {/if}
 </Bar>

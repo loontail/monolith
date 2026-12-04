@@ -1543,7 +1543,7 @@ export interface StickyFootProps extends Plain {
 }
 
 export interface BarProps extends Plain {
-  inset: 'chat' | 'file' | 'panel' | 'browser' | 'transcript';
+  inset: 'chat' | 'file' | 'panel' | 'browser' | 'transcript' | 'tools';
   /**
    * What is seen ends 16 px from its right edge: a chip's edge or a word; where a ghost icon ends it
    * (`data-icon-button="ghost"`, or a group of them marked `data-bar-icons`), its button 8 px in, so
@@ -1561,11 +1561,6 @@ export interface BarProps extends Plain {
    * there (`--head-room`): opaque at rest, frost while something scrolled under it.
    */
   over?: boolean;
-  /**
-   * A plate of tools that floats over its pane's scroller at its top right (Git's tools): the
-   * scroller keeps 46 px free at its top, so its first row stands under the plate's foot.
-   */
-  float?: boolean;
   gap?: number;
   title?: string;
   subtitle?: string;
