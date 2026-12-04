@@ -54,13 +54,14 @@ export const MAKE: readonly Tool[] = ['branch', 'stash', 'pop'];
 export const HISTORY: readonly Tool[] = ['undo', 'redo'];
 
 /**
- * How short of room the head is, 0 to 4: the more, the fewer tools say their names. At 0 every one
+ * How short of room the head is, 0 to 6: the more, the fewer tools say their names. At 0 every one
  * does; at 1 Fetch, Undo, Redo and Find are icons; at 2 Pull, Push and Branch too, Stash and Pop
  * keep theirs (their icons say the least); at 3 every one is an icon but the one that is due; at 4
- * that one is its icon and its count.
+ * that one is its icon and its count. Past that the head folds tools into its menu (`folded`): at 5
+ * Branch, Stash, Pop, Undo and Redo, at 6 the sync tools that are not due as well.
  */
-export type Tier = 0 | 1 | 2 | 3 | 4;
-export const LAST_TIER: Tier = 4;
+export type Tier = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+export const LAST_TIER: Tier = 6;
 
 /** Whether a tool says its name at `tier`; `due`: it is the sync action that is due. */
 export function named(tool: Tool | 'find', tier: Tier, due: boolean): boolean {
@@ -82,8 +83,17 @@ export function named(tool: Tool | 'find', tier: Tier, due: boolean): boolean {
   }
 }
 
+/** The tools the head holds in its menu at `tier`, in the head's order; `due`: the tool that is due. */
+export function folded(tier: Tier, sync: readonly Tool[], due: Tool | null): readonly Tool[] {
+  if (tier < 5) return [];
+  return [...(tier < 6 ? [] : sync.filter((tool) => tool !== due)), ...MAKE, ...HISTORY];
+}
+
 /** Px of air between two groups of the head, never a line: less as it runs short of room. */
 export const groupGap = (tier: Tier): number => (tier === 0 ? 16 : tier < 4 ? 12 : 8);
+
+/** The keys of a tool in a menu's words: "Ctrl Z". */
+export const keysOf = (tool: Tool): string | undefined => KEYS[tool]?.join(' ');
 
 /**
  * On the head: the first tier, from 0 up, at which what it holds fits its width, each at its natural

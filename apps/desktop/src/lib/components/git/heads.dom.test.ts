@@ -211,7 +211,7 @@ describe('the graph pane’s head', () => {
     expect(words(push)).toBe('Push ↑2');
   });
 
-  it('says fewer names as its room runs short: Stash and Pop the longest, the due one longer', async () => {
+  it('says fewer names as its room runs short, Stash and Pop the longest, the due one longer, then folds tools into a menu', async () => {
     // Laid out by its words: an icon 30 px, a name 7 px a letter more; groups 12 apart.
     let room = 2000;
     const client = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
@@ -256,11 +256,34 @@ describe('the graph pane’s head', () => {
     await at(400);
     expect([tier(), names()]).toEqual(['3', ['push']]);
     expect(words($('[data-git-toolbar] [data-git-due]'))).toBe('Push ↑2');
-    await at(300);
+    await at(345);
     // Its icon and its count: the arrow is the icon's.
     expect([tier(), names(), words($('[data-git-toolbar] [data-git-due]'))]).toEqual(['4', [], '2']);
+    expect(document.querySelector('[data-git-tool="more"]')).toBeNull();
+    // Shorter still, what makes and the history go into a menu after the sync tools, then the sync
+    // tools that are not due: the due one and Find stay.
+    const shown = () => tools().map((b) => b.dataset.gitTool);
+    await at(300);
+    expect([tier(), shown()]).toEqual(['5', ['fetch', 'pull', 'push', 'more', 'find']]);
+    await at(200);
+    expect([tier(), shown()]).toEqual(['6', ['push', 'more', 'find']]);
+    $('[data-git-tool="more"]').click();
+    await settle();
+    expect(all('[role="menuitem"]').map((m) => m.textContent?.replace(/\s+/gu, ' ').trim())).toEqual([
+      'Fetch',
+      'Pull',
+      'Branch',
+      'Stash',
+      'Pop',
+      'Undo Ctrl Z',
+      'Redo Ctrl Shift Z',
+    ]);
+    await press('Escape');
     await at(2000);
-    expect(tier()).toBe('0');
+    expect([tier(), shown()]).toEqual([
+      '0',
+      ['fetch', 'pull', 'push', 'branch', 'stash', 'pop', 'undo', 'redo', 'find'],
+    ]);
   });
 
   it('has Find’s count in a pill after it, and Find latched on while its strip shows', async () => {

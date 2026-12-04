@@ -6,12 +6,12 @@
   // the sync tools (Fetch, Pull, Push, or Publish without a remote), what makes (Branch, Stash, Pop),
   // the history (Undo, Redo), and at its end Find, latched on while its strip shows under the head,
   // how many kinds of condition filter in a pill after it. Each says its name as far as the head has
-  // room (`tiers`); the sync action that is due longest, filled, or quieter while the commit column
-  // shows a main button of its own that can run, so that one main button shows; Pull and Push keep
-  // their counts when not due. Where both the repository and the branch stand, the branch keeps the
+  // room (`tiers`), and what it has no room for at all is in a menu (⋯) before Find; the sync action
+  // that is due says it longest, filled, or quieter while the commit column shows a main button of
+  // its own that can run, so that one main button shows; Pull and Push keep their counts when not due. Where both the repository and the branch stand, the branch keeps the
   // words (five letters at least): the repository is a folder's icon alone, its name in its tooltip.
-  import { Bar, CutText, Pressable, Tip } from '$lib/components/ui';
-  import { Branch, ChevronDown, Folder, FolderGit2, Git, Search } from '$lib/components/ui/icons';
+  import { Bar, CutText, IconButton, Menu, Pressable, Tip } from '$lib/components/ui';
+  import { Branch, ChevronDown, Ellipsis, Folder, FolderGit2, Git, Search } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { git } from '$lib/git';
   import type { RepoState } from '$lib/git/repo.svelte';
@@ -26,11 +26,13 @@
   import ToolButton from './ToolButton.svelte';
   import {
     cancelOf,
+    folded,
     groupGap,
     HISTORY,
     HOLDS,
     ICONS,
     KEYS,
+    keysOf,
     LABELS,
     MAKE,
     named,
@@ -76,6 +78,9 @@
   let filtered = $derived(repo ? kindsOf(repo.find.conditions) + (repo.focus ? 1 : 0) : 0);
 
   let tier = $state<Tier>(0);
+  /** The tools the head has no room for, in its menu at the toolbar's end. */
+  let menu = $derived(folded(tier, groups[0] ?? SYNC, due?.tool ?? null));
+  let more = $state<HTMLButtonElement | null>(null);
   /**
    * The head is measured again whenever what it holds changes its width: the tool that is due, the
    * counts, the repository picker, Find's count (and whenever its own width changes).
@@ -186,47 +191,83 @@
       {@attach roving}
     >
       {#each groups as group (group)}
-        <span class="flex shrink-0 items-center gap-0.5" data-git-tools={group[0]}>
-          {#each group as tool (tool)}
-            {@const state = tools?.[tool]}
-            {@const run = runningOf(repo, tool)}
-            {@const isDue = due?.tool === tool}
-            {#if tool === 'branch'}
-              <ToolButton
-                bind:ref={branchTool}
-                id={tool}
-                icon={ICONS[tool]}
-                label={t(LABELS[tool])}
-                tip={state?.tip ?? ''}
-                words={named(tool, tier, false)}
-                why={state?.why}
-                running={run !== null}
-                disabled={state === undefined || repo.busy(HOLDS[tool])}
-                aria-haspopup="dialog"
-                aria-expanded={branchTool !== null && gitUi.newBranch?.anchor === branchTool}
-                onclick={(e) => press(tool, e.currentTarget)}
-                oncancel={cancelOf(run)}
-              />
-            {:else}
-              <ToolButton
-                id={tool}
-                icon={ICONS[tool]}
-                label={t(LABELS[tool])}
-                tip={state?.tip ?? ''}
-                keys={KEYS[tool]}
-                word={isDue ? { look, count: countOf(tool) } : undefined}
-                words={named(tool, tier, isDue)}
-                count={isDue ? undefined : countOf(tool)}
-                why={state?.why}
-                running={run !== null}
-                disabled={state === undefined || repo.busy(HOLDS[tool])}
-                onclick={(e) => press(tool, e.currentTarget)}
-                oncancel={cancelOf(run)}
-              />
-            {/if}
-          {/each}
-        </span>
+        {@const shown = group.filter((tool) => !menu.includes(tool))}
+        {#if shown.length > 0}<span class="flex shrink-0 items-center gap-0.5" data-git-tools={group[0]}>
+            {#each shown as tool (tool)}
+              {@const state = tools?.[tool]}
+              {@const run = runningOf(repo, tool)}
+              {@const isDue = due?.tool === tool}
+              {#if tool === 'branch'}
+                <ToolButton
+                  bind:ref={branchTool}
+                  id={tool}
+                  icon={ICONS[tool]}
+                  label={t(LABELS[tool])}
+                  tip={state?.tip ?? ''}
+                  words={named(tool, tier, false)}
+                  why={state?.why}
+                  running={run !== null}
+                  disabled={state === undefined || repo.busy(HOLDS[tool])}
+                  aria-haspopup="dialog"
+                  aria-expanded={branchTool !== null && gitUi.newBranch?.anchor === branchTool}
+                  onclick={(e) => press(tool, e.currentTarget)}
+                  oncancel={cancelOf(run)}
+                />
+              {:else}
+                <ToolButton
+                  id={tool}
+                  icon={ICONS[tool]}
+                  label={t(LABELS[tool])}
+                  tip={state?.tip ?? ''}
+                  keys={KEYS[tool]}
+                  word={isDue ? { look, count: countOf(tool) } : undefined}
+                  words={named(tool, tier, isDue)}
+                  count={isDue ? undefined : countOf(tool)}
+                  why={state?.why}
+                  running={run !== null}
+                  disabled={state === undefined || repo.busy(HOLDS[tool])}
+                  onclick={(e) => press(tool, e.currentTarget)}
+                  oncancel={cancelOf(run)}
+                />
+              {/if}
+            {/each}
+          </span>{/if}
       {/each}
+      {#if menu.length > 0}
+        <!-- Short of room for them all: the rest in a menu, each with its keys, off with its reason. -->
+        <Menu.Root kind="action">
+          <Menu.Trigger>
+            {#snippet child({ props })}
+              <IconButton
+                {...props}
+                bind:ref={more}
+                label={t('git.tool.more')}
+                icon={Ellipsis}
+                class="shrink-0"
+                data-git-tool="more"
+              />
+            {/snippet}
+          </Menu.Trigger>
+          <Menu.Content width={240} align="start" offset={7} label={t('git.tool.more')}>
+            {#each menu as tool (tool)}
+              {@const state = tools?.[tool]}
+              <Menu.Item
+                icon={ICONS[tool]}
+                keys={keysOf(tool)}
+                why={state?.why}
+                tip={state?.tip || undefined}
+                busy={runningOf(repo, tool) !== null}
+                disabled={state === undefined || repo.busy(HOLDS[tool])}
+                onselect={() => {
+                  if (more) press(tool, more);
+                }}
+              >
+                {t(LABELS[tool])}
+              </Menu.Item>
+            {/each}
+          </Menu.Content>
+        </Menu.Root>
+      {/if}
       <span class="ml-auto flex shrink-0 items-center" data-git-tools="find">
         <ToolButton
           id="find"

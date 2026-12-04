@@ -146,6 +146,7 @@ export const git = area(['git.'], {
   'git.tool.branch': 'Branch',
   'git.tool.stash': 'Stash',
   'git.tool.pop': 'Pop',
+  'git.tool.more': 'More tools',
   'git.tool.undoOf': 'Undo {what}',
   'git.tool.redoOf': 'Redo {what}',
   'git.tool.fetchOf': 'Fetch from {remote}',
