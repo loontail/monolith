@@ -124,7 +124,7 @@
             <div
               {...itemProps}
               {...reason(why ?? item.why, item.value)}
-              class="grid h-7 min-w-0 flex-auto place-items-center rounded-sm px-[7px] text-label whitespace-nowrap text-muted transition-colors focus-visible:outline-none aria-checked:bg-selected aria-checked:text-fg aria-checked:inset-ring aria-checked:inset-ring-line-strong data-why:text-disabled [&[data-highlighted]:not([aria-checked=true]):is(:hover,:focus-visible)]:bg-hover [&[data-highlighted]:not([aria-checked=true]):not([data-why]):is(:hover,:focus-visible)]:text-fg [&[aria-checked=true][data-highlighted]:focus-visible]:veil-hover forced-colors:aria-checked:outline forced-colors:aria-checked:outline-[Highlight] forced-colors:data-highlighted:outline forced-colors:data-highlighted:outline-[Highlight] glass-segment"
+              class="grid h-7 min-w-0 flex-auto place-items-center rounded-sm px-[7px] text-label whitespace-nowrap text-muted transition-colors focus-visible:outline-none aria-checked:bg-selected aria-checked:text-fg aria-checked:inset-ring aria-checked:inset-ring-line-strong data-why:text-disabled [&[data-highlighted]:not([aria-checked=true]):is(:hover,:focus-visible)]:bg-hover [&[data-highlighted]:not([aria-checked=true]):not([data-why]):is(:hover,:focus-visible)]:text-fg [&[aria-checked=true][data-highlighted]:focus-visible]:veil-hover forced-colors:aria-checked:outline forced-colors:aria-checked:outline-[Highlight] forced-colors:data-why:aria-checked:outline-[GrayText] forced-colors:data-highlighted:outline forced-colors:data-highlighted:outline-[Highlight] glass-segment"
             >
               {item.label}
             </div>

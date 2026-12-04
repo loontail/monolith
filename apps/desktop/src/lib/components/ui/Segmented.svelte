@@ -6,7 +6,9 @@
   // on and the chosen segment a plate raised on it (theme.css `glass-groove`, `glass-segment`); the
   // small one's plate fills the groove's height, its ring on the groove's, so the two make one line.
   // The focus of the keys is inside the segment, which touches its neighbours. A segment lower than
-  // 24 px (the small one's, an icon's) is pressed within 24 all the same (`hit-area`).
+  // 24 px (the small one's, an icon's) is pressed within 24 all the same (`hit-area`). Under forced
+  // colours the chosen one is the system's highlight, or the colour of what is off where it cannot
+  // be changed.
   import { mergeProps, RadioGroup } from 'bits-ui';
   import { cn } from '$lib/utils';
   import { fromKey, toKey } from './choice';
@@ -59,7 +61,7 @@
           why={item.why}
           {...icons ? { 'aria-label': item.label, ...tipProps({ text: item.label }) } : {}}
           class={cn(
-            'inline-flex items-center gap-1.5 whitespace-nowrap text-muted transition-colors select-none over:text-fg aria-checked:bg-card aria-checked:text-fg aria-checked:inset-ring aria-checked:inset-ring-line-strong forced-colors:aria-checked:bg-[Highlight] forced-colors:aria-checked:text-[HighlightText] forced-colors:aria-checked:forced-color-adjust-none glass-segment focus-inset',
+            'inline-flex items-center gap-1.5 whitespace-nowrap text-muted transition-colors select-none over:text-fg aria-checked:bg-card aria-checked:text-fg aria-checked:inset-ring aria-checked:inset-ring-line-strong forced-colors:aria-checked:bg-[Highlight] forced-colors:aria-checked:text-[HighlightText] forced-colors:aria-checked:forced-color-adjust-none forced-colors:aria-checked:[&:is(:disabled,[data-disabled],[aria-disabled=true],[data-why])]:bg-[GrayText] forced-colors:aria-checked:[&:is(:disabled,[data-disabled],[aria-disabled=true],[data-why])]:text-[Canvas] glass-segment focus-inset',
             icons
               ? 'relative hit-area w-6 justify-center rounded-sm'
               : small
