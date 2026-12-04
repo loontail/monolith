@@ -839,6 +839,23 @@
   }
 }
 
+/* A picture as a card (a draft's picture in the composer): the card's ring on an `::after` over it,
+   since an inset shadow of the box would be painted under the picture. */
+@utility glass-picture {
+  :root[data-glass] & {
+    position: relative;
+    border-width: 0;
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      box-shadow: var(--glass-card);
+      pointer-events: none;
+    }
+  }
+}
+
 /* What stands: a plate raised out of whatever it stands on (the frame, an island, a card, frost), lit
    along its top, with a soft shadow; under the pointer and while its menu is open it lifts, pressed or
    latched on it sinks into a well. One that is off is the ground of what is off, with its ring only:
