@@ -379,12 +379,19 @@
   }
 }
 /* The same for a row that runs from side to side of its list (a band): its light and the rim along
-   its top and foot, no line down its sides. */
+   its top and foot, no line down its sides; off, the strong line there alone. */
 @utility band-chosen {
   background-color: var(--selected);
   :root[data-glass] & {
     background-color: var(--chosen-fill, var(--selected));
     box-shadow: var(--band-edge);
+  }
+  :root[data-glass] &:is(:disabled, [aria-disabled='true'], [data-why]) {
+    background-color: transparent;
+    box-shadow:
+      inset 0 1px 0 var(--line-strong),
+      inset 0 -1px 0 var(--line-strong);
+    color: var(--fg-disabled);
   }
 }
 /* A row pressed sinks into a well, chosen or not; not one that is off, nor while a button in it (or
