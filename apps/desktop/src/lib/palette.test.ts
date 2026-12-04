@@ -821,8 +821,8 @@ describe('the drawn frame', () => {
     }
   });
 
-  // Git's branches say how a pull request stands, and the side bar how many chats wait, in a state's
-  // words: on the frame they are its frame's (theme.css, `data-on-frame`), of the state's own hue.
+  // On the frame (the side bar, the title row) a state's words are its frame's (theme.css,
+  // `data-on-frame`), of the state's own hue.
   it('keeps a state’s words 4.5:1 on its worst spot, at rest and under the pointer, for every glow', () => {
     const STATES = ['ok', 'error', 'info'] as const;
     const sheet = readFileSync(new URL('../styles/theme.css', import.meta.url), 'utf8');

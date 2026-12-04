@@ -226,22 +226,22 @@ describe('the Git tab as a row of islands', () => {
     layout.contentWidth = 0;
   });
 
-  it('draws the graph and the commit pane as islands, the refs on the frame, the frame between them their edges', async () => {
+  it('draws the refs, the graph and the commit pane as islands, the frame between them their edges', async () => {
     layout.contentWidth = 1184;
     show(GitTab, { tab, visible: true });
     await vi.waitFor(() => expect(document.querySelector('[data-git-column]')).not.toBeNull());
     const refs = $('[data-git-refs]');
     const graph = $('[data-git-graph-island]');
     const column = $('[data-git-column]');
-    for (const island of [graph, column]) {
+    for (const island of [refs, graph, column]) {
       expect(island.hasAttribute('data-island')).toBe(true);
       expect(island.className).toContain('surface-sheet');
     }
-    // The refs, a list one walks through, stand on the frame as the side bar does: no island.
-    expect(refs.hasAttribute('data-island')).toBe(false);
-    expect(refs.hasAttribute('data-on-frame')).toBe(true);
-    expect(refs.className).toContain('on-frame');
-    expect(refs.className).not.toContain('surface-sheet');
+    // The refs are a card as the Files panel is, not a list on the frame: the island's words.
+    expect(refs.hasAttribute('data-on-frame')).toBe(false);
+    expect(refs.className).not.toMatch(/\bon-frame\b/u);
+    // Their filter is a glass head over the groups that scroll under it.
+    expect(refs.querySelector(':scope > [data-pane-head]')?.hasAttribute('data-over')).toBe(true);
     for (const part of [refs, graph, column]) {
       expect(part.className).not.toMatch(/\bborder-[lr]\b/u);
       // In the tab's tree, nothing fixed to the window.

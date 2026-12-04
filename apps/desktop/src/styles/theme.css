@@ -180,12 +180,6 @@
     --hover-frame: var(--hover-frame-glass);
   }
 }
-/* A list one walks through that stands on the window's frame beside the side bar, as the side bar
-   does (Git's branches): no ground of its own, the frame's chosen row and pointer. */
-@utility on-frame {
-  --selected: var(--selected-frame);
-  --hover: var(--hover-frame);
-}
 /* A tab or a side bar's row under the pointer on the frame: a step of the way to the tone choosing
    gives it, never away from it, so the chosen one stays the stronger in both themes (in Dusk the
    window's own hover, a lighter veil, would stand out over a chosen piece of the darker sheet). */
@@ -732,8 +726,8 @@
    on the ground, and part from the fill at a fractional scale.
    The islands are opaque, so their scrollers' words keep the system's sharpest rendering (above),
    each with a soft shadow on the frame, the tab on screen the same, smaller. The words on the frame
-   are a step stronger (`data-on-frame`: the side bar, the title row, Git's branches), a state's too:
-   its drawing glows lighter or darker than its tone. */
+   are a step stronger (`data-on-frame`: the side bar, the title row, the Settings window's menu), a
+   state's too: its drawing glows lighter or darker than its tone. */
 :root[data-glass] [data-on-frame] {
   --fg-nav: var(--fg);
   --fg-faint: var(--fg-muted);
