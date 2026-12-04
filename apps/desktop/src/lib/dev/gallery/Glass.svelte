@@ -87,7 +87,8 @@
         </div>
       {:else if context.key === 'island'}
         <div class="rounded-md surface-window p-3">
-          <Island class="grid gap-3 p-4">{@render sheet()}</Island>
+          <!-- The island holds what it is given in a column of its own: the rows' grid is inside it. -->
+          <Island class="p-4"><div class="grid gap-3">{@render sheet()}</div></Island>
         </div>
       {:else}
         <div class="relative overflow-hidden rounded-md surface-ground" data-frost-stage>
