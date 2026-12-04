@@ -319,9 +319,10 @@ export const LAYER_SIZES = {
   set: { window: { w: 1040, h: 720, radius: 14 } },
   media: {
     'a picture as large as it is': { at: '[data-overlay="dialog"] img[data-media-image]', w: 480, h: 300, radius: 6 },
-    'what can be done with it': { at: '[data-media-actions]', h: 36, radius: 13, pad: '4px' },
-    'the zoom': { at: '[data-overlay="dialog"] [role="toolbar"]', h: 36, radius: 13, pad: '4px' },
-    'the strip of all of them': { at: '[data-media-strip]', h: 70, radius: 13, pad: '6px' },
+    // The floating plate of tools: 10 round, its 30 px buttons and 56 px pictures 2 px in.
+    'what can be done with it': { at: '[data-media-actions]', h: 34, radius: 10, pad: '2px' },
+    'the zoom': { at: '[data-overlay="dialog"] [role="toolbar"]', h: 34, radius: 10, pad: '2px' },
+    'the strip of all of them': { at: '[data-media-strip]', h: 60, radius: 10, pad: '2px' },
   },
 };
 

@@ -60,7 +60,8 @@ const GRAPH = {
   'git-row': { h: 32, pad: '0px' },
 };
 const PANE = {
-  'git-pane': { w: 363, pad: '14px 14px 0px' },
+  // It runs under the commit pane's glass head, keeping its 44 free over its 14.
+  'git-pane': { w: 363, pad: '58px 14px 0px' },
   'git-file': { ...FILE, w: 336 },
   ...LETTER,
   ...COUNTS,
@@ -348,7 +349,8 @@ export const scenes = {
       await page.mouse.move(800, 600);
       await pause(page, 300);
     }),
-    sizes: { ...TOOLBAR, ...COLUMNS, ...PANE },
+    // Over a file in the graph's place the tools are a head of 44 in the pane's flow, not a plate.
+    sizes: { ...TOOLBAR, 'git-toolbar': { h: 44, pad: '0px 10px' }, ...COLUMNS, ...PANE },
   }),
   ...ref('gitst', {
     run: async (page) => {
