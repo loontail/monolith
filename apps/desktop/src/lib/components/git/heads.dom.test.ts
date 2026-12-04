@@ -114,7 +114,7 @@ describe('the commit pane’s head', () => {
     await click('[data-git-column-more]');
     expect(items()).toEqual(expect.arrayContaining(['Pop', 'Apply', 'Drop']));
     await press('Escape');
-    const act = vi.spyOn(repo, 'act').mockResolvedValue(true);
+    const act = vi.spyOn(repo, 'act').mockResolvedValue(null);
     await click('[data-git-stash-act="pop"]');
     expect(act).toHaveBeenCalledWith({ op: 'stashPop', oid: stash.oid });
   });
@@ -125,7 +125,7 @@ describe('the commit pane’s head', () => {
       .slice(1, 3)
       .map((c) => c.id);
     show(CommitColumn, { projectId: ATLAS, repo });
-    repo.select({ kind: 'commits', ids });
+    repo.select({ kind: 'commits', ids, id: ids[0] ?? '', anchor: ids[0] ?? '' });
     await Promise.all(ids.map((id) => repo.needCommit(id)));
     await vi.waitFor(() => expect(words($('[data-git-column-head] [data-cut-text]'))).toBe('2 commits'));
     expect(document.querySelector('[data-git-column-head] [data-git-hash]')).toBeNull();
