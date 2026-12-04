@@ -1,12 +1,12 @@
 <script lang="ts">
   // A name renamed in place: the text itself takes the caret. It stands where the name stood and is
-  // drawn as that text was, its font, size, weight, colour, line height and letter spacing inherited,
-  // and nothing moves when it comes or goes: without glass no ground, edge, ring or padding; under
-  // glass a small field's plate round the text, laid out of its place (its padding taken back by
-  // its margins), its ring its focus. It is as wide as what is typed, up to its place. It exists only while the name is edited, so it takes the focus as it
-  // comes, the whole name selected and the caret at its start: a long name stays where its label
-  // stood, typing replaces it, End and the arrows move from there. Its owner says what Enter, Esc
-  // and leaving do.
+  // drawn as that text was, its font, size, weight, colour, line height and letter spacing
+  // inherited, and nothing moves when it comes or goes: without glass no ground, edge, ring or
+  // padding; under glass a small field's plate round the text, laid out of its place (its padding
+  // taken back by its margins), its ring its focus. It is as wide as what is typed, up to its place.
+  // It exists only while the name is edited, so it takes the focus as it comes, the whole name
+  // selected and the caret at its start: a long name stays where its label stood, typing replaces
+  // it, End and the arrows move from there. Its owner says what Enter, Esc and leaving do.
   import { tick } from 'svelte';
   import { cn } from '$lib/utils';
   import { notInButton } from './around';
@@ -91,9 +91,9 @@
     color: var(--fg-disabled);
   }
   /* Under glass a small field (6 round) round the text, 2 px over and under it and 5 px beside it
-     (clear of an icon 8 px before it), out of the layout: the text stays where the name stood. Its ring is its focus, a step brighter
-     where the pointer put it, the ring's colour where the keys did; red where the name is wrong; the
-     strong line with no light while it is saved. */
+     (clear of an icon 8 px before it), out of the layout: the text stays where the name stood. Its
+     ring is its focus, a step brighter where the pointer put it, the ring's colour where the keys
+     did; red where the name is wrong; the strong line with no light while it is saved. */
   :global(:root[data-glass]) .inline-input {
     max-width: calc(100% + 10px);
     margin: -2px -5px;
