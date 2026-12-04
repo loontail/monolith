@@ -443,7 +443,10 @@
       <CardList aria-label="Queue" data-dock-plate>
         <div class="max-h-[147px] overflow-y-auto [&>*+*]:border-t glass:[&>*+*]:border-rim" data-queue>
           {#each QUEUED as text (text)}
-            <div class="flex h-9 items-center gap-3 pr-1 pl-[13px]" data-queue-row>
+            <div
+              class="flex h-9 items-center gap-3 pr-1 pl-[13px] glass:mx-px glass:pr-[3px] glass:pl-3"
+              data-queue-row
+            >
               <Clock size={16} class="shrink-0 text-faint" />
               <span class="-ml-0.5 shrink-0 text-caption text-faint">Queued</span>
               <span class="min-w-0 flex-1 truncate">{text}</span>
