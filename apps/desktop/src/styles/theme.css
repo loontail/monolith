@@ -1168,7 +1168,7 @@
     outline-color: var(--focus);
   }
   :root[data-glass] &:is(:disabled, :has(:is(input, textarea):disabled)) {
-    background-color: color-mix(in srgb, var(--plate) 50%, transparent);
+    background-color: var(--plate-disabled);
     box-shadow: inset 0 0 0 1px var(--line-strong);
   }
 }
@@ -1195,7 +1195,7 @@
       box-shadow: var(--edge-focus-ring), var(--glass-seat);
     }
     &:is(:disabled, [data-why]) {
-      background-color: color-mix(in srgb, var(--plate) 50%, transparent);
+      background-color: var(--plate-disabled);
       box-shadow: inset 0 0 0 1px var(--line-strong);
     }
   }
@@ -1353,7 +1353,8 @@
 /* The composer (И1): the app's main field floating over the transcript's foot, a field's ring that
    lights while its text has the focus, the denser frost, 16 round. A file dragged over it: the hover
    tint, its edge dashed in the focus colour in place of its ring (an outline: a shadow cannot dash;
-   over a ring of its own colour the dashes would not show). One that is off: a field that is off,
+   over a ring of its own colour the dashes would not show), and no light: lit, the top row would
+   fill the gaps there and read solid beside dashed sides. One that is off: a field that is off,
    the strong line with no light, still floating. */
 @utility glass-composer {
   :root[data-glass] & {
@@ -1376,7 +1377,7 @@
   }
   :root[data-glass] &[data-dragging] {
     background-image: linear-gradient(var(--hover), var(--hover));
-    box-shadow: var(--lit-over), var(--lit-under), var(--glass-float);
+    box-shadow: var(--glass-float);
     outline: 1px dashed var(--focus);
     outline-offset: -1px;
   }
@@ -1407,8 +1408,10 @@
 /* The dock's own plates (`data-dock-plate`: its notices, its queue, its goal, the bar in the
    composer's place) float over the transcript as the composer does: the denser frost, 10 round,
    with the rim. A notice or the bar carries it on itself; a card of rows (the queue, the goal) on
-   its `::after`, over its rows, so the lines between them and a row scrolled under its edge end on
-   it. What a card in the composer's place holds (a question's options) is not one of them. */
+   its `::after`, over its rows, so a row scrolled under its edge ends on it. That ring is
+   see-through, so the lines between the rows stop on its inner side (QueueList's rows stand a pixel
+   in), not under it. What a card in the composer's place holds (a question's options) is not one of
+   them. */
 :root[data-glass]
   [data-dock]
   :is([data-dock-plate]:is([data-notice], [data-composer-bar]), [data-dock-plate] > [data-card]) {
@@ -1605,13 +1608,17 @@
     --on-primary: Canvas;
     --accent-text: LinkText;
   }
-  :root[data-keys] :focus-visible:not([data-row-ring][aria-activedescendant], [data-field-box] input) {
+  :root[data-keys]
+    :focus-visible:not([data-row-ring][aria-activedescendant], [data-field-box] input, textarea[data-bare]) {
     outline: 2px solid CanvasText !important;
   }
   /* A field's focus is round its box, not round the text in it, and from the pointer too: elsewhere
-     its edge's colour says it, and here every edge has the same. */
+     its edge's colour says it, and here every edge has the same. A bare text area's box is the card
+     it stands in (the composer, a commit message). */
   [data-field-box]:has(input:focus),
-  textarea:not([data-bare]):focus {
+  textarea:not([data-bare]):focus,
+  [data-composer-card]:has(textarea:focus),
+  [data-card]:has(textarea[data-bare]:focus) {
     outline: 2px solid CanvasText;
     outline-offset: 1px;
   }
