@@ -89,7 +89,9 @@
         {#if loading}<PickList.Loading />{/if}
         {#if failed}<PickList.Failed text={failed} onretry={() => log('retry')} />{/if}
         <PickList.Empty />
-        {#if !outside}<PickList.Add label="New file" onselect={() => log('new')} />{/if}
+        {#snippet adds()}
+          {#if !outside}<PickList.Add label="New file" onselect={() => log('new')} />{/if}
+        {/snippet}
       </PickList.List>
     </PickList.Root>
   </Popover.Content>

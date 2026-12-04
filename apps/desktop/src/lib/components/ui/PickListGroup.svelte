@@ -10,9 +10,10 @@
 </script>
 
 <div role="group" aria-labelledby={id}>
-  <!-- The words over a group are a menu's; strong ones (Search) are a heading. -->
-  <div class={cn('flex items-center gap-2', strong ? 'h-7 px-2' : menuLabel)}>
-    <CutText {id} text={label} tip class={strong ? 'text-row font-semibold' : undefined} />
+  <!-- The words over a group are a menu's; the command bar's (`strong`) start where its rows' words
+       do, 12 px in. -->
+  <div class={cn('flex items-center gap-2', menuLabel, strong && 'px-3')}>
+    <CutText {id} text={label} tip />
     {@render right?.()}
   </div>
   {@render children()}

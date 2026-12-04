@@ -812,6 +812,8 @@ export interface MenuContentProps {
   width?: number;
   /** Where it opens when nothing opened it (a right click or Shift+F10 on a part of a list): px. */
   at?: { x: number; y: number };
+  /** The box it opens beside instead of its trigger's (a composer's picker: the composer). */
+  over?: () => DOMRect;
   /** More picks than these are scrolled to. No menu is higher than 60 % of the window. */
   maxPicks?: number;
   side?: Side;
@@ -1046,11 +1048,16 @@ export interface PickListBodyProps extends Omit<HTMLAttributes<HTMLDivElement>, 
   /** In a dialog, which has no padding of its own (Search). */
   inset?: boolean;
   children: Snippet;
+  /**
+   * The rows that add (`PickList.Add`), under the rows: they stay in view while the rows scroll, on
+   * the panel's own ground.
+   */
+  adds?: Snippet;
 }
 
 export interface PickGroupProps {
   label: string;
-  /** A heading (Search) instead of a faint label. */
+  /** The command bar's (Search): as far in as its rows' words. */
   strong?: boolean;
   right?: Snippet;
   children: Snippet;

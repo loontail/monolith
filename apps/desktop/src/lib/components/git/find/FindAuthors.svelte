@@ -79,7 +79,11 @@
     {/if}
     {#if me && query === ''}
       {@const self = me}
-      <div class="-mx-1.5 my-[5px] h-px bg-line" aria-hidden="true" data-find-me-line></div>
+      <div
+        class="-mx-1.5 my-[5px] h-px bg-line glass:-mx-[3px] glass:bg-rim"
+        aria-hidden="true"
+        data-find-me-line
+      ></div>
       <PickList.Item
         value={ME}
         label={self.label}

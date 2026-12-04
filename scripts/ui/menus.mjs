@@ -76,9 +76,11 @@ async function expectCut(list, what, rows) {
     const seen = [...el.querySelectorAll('[data-pick-row]:not([data-pick-add])')]
       .map((row) => row.getBoundingClientRect())
       .filter((row) => row.top < foot - 0.5);
+    // Where the rows that add stand under what scrolls, that part scrolls, not the list.
+    const scroller = el.querySelector('[data-pick-scroll]') ?? el;
     return {
       high: Math.round(edge.height * 10) / 10,
-      more: el.scrollHeight > el.clientHeight,
+      more: scroller.scrollHeight > scroller.clientHeight,
       rows: seen.length,
       left: Math.round((foot - (seen.at(-1)?.bottom ?? 0)) * 10) / 10,
     };

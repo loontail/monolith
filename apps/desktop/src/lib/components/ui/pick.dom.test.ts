@@ -43,14 +43,22 @@ describe('a pick list with its own field', () => {
   });
 
   it('draws the line over the row that adds from the panel’s one edge to the other', () => {
-    // The list takes the panel's padding into its box, and the line runs through it: it meets the
-    // panel's border as a menu's line does, and widens nothing that scrolls.
-    const list = $('[role="listbox"]');
-    expect([...list.classList]).toEqual(
-      expect.arrayContaining(['has-data-pick-add:-mx-1.5', 'has-data-pick-add:px-1.5']),
-    );
-    expect([...$('[data-pick-add]').classList]).toEqual(
-      expect.arrayContaining(['before:-inset-x-1.5', 'before:h-px', 'before:bg-line']),
+    // The row stands under what scrolls, not in it, so its line runs through the panel's padding and
+    // widens nothing that scrolls: it meets the panel's border as a menu's line does (under glass the
+    // inner side of the rim, in the rim's tone).
+    const add = $('[data-pick-add]');
+    expect([add.parentElement?.getAttribute('role'), add.closest('[data-pick-scroll]')]).toEqual([
+      'listbox',
+      null,
+    ]);
+    expect([...add.classList]).toEqual(
+      expect.arrayContaining([
+        'before:-inset-x-1.5',
+        'before:h-px',
+        'before:bg-line',
+        'glass:before:-inset-x-[3px]',
+        'glass:before:bg-rim',
+      ]),
     );
   });
 
@@ -101,8 +109,12 @@ describe('a pick list with its own field', () => {
     const field = $('[role="combobox"]');
     const list = document.getElementById(field.getAttribute('aria-controls') ?? '');
     expect(list?.getAttribute('role')).toBe('listbox');
-    // A list box holds options only: the words are one that cannot be chosen.
-    expect([...(list?.children ?? [])].map((el) => el.getAttribute('role'))).toEqual(['option', 'option']);
+    // A list box holds options only, the part of it that scrolls being none: the words are one that
+    // cannot be chosen.
+    const scroll = list?.querySelector(':scope > [data-pick-scroll]');
+    expect(scroll?.getAttribute('role')).toBe('none');
+    const owned = [...(scroll?.children ?? []), ...[...(list?.children ?? [])].filter((el) => el !== scroll)];
+    expect(owned.map((el) => el.getAttribute('role'))).toEqual(['option', 'option']);
     const words = list?.querySelector('[aria-live]');
     expect([words?.getAttribute('aria-disabled'), words?.hasAttribute('data-pick-row')]).toEqual([
       'true',

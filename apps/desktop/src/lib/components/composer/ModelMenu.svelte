@@ -40,6 +40,7 @@
   import { effortGap } from '$lib/chat/usage';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { EffectiveSettings, Effort, ModelInfo } from '$lib/runtime/types';
+  import { pickerBox } from './picker';
   import { composerWidth, NARROW } from './width';
 
   let {
@@ -228,6 +229,7 @@
     ].filter(Boolean),
   );
   let cut = $state(false);
+  let plate = $state<HTMLButtonElement | null>(null);
   let tip = $derived(
     later
       ? t('composer.later')
@@ -282,6 +284,7 @@
           <Plate
             {...props}
             {...tipProps}
+            bind:ref={plate}
             bind:cut
             chevron
             detail={details}
@@ -299,9 +302,10 @@
       </Tip>
     {/snippet}
   </Menu.Trigger>
-  <!-- At its plate: over it, or under it where that has no room, at the plate's left. -->
+  <!-- Over the composer, or under it where that has no room, at the plate's left. -->
   <Menu.Content
     width={under ? 390 : 300}
+    over={() => pickerBox(plate)}
     side="top"
     offset={6}
     align="start"
@@ -316,7 +320,7 @@
     {:else if under}
       <Menu.Label>{t('model.label')}</Menu.Label>
       <!-- Only the models scroll; what is under them stays in view. -->
-      <div class="-mx-1.5 min-h-0 overflow-y-auto px-1.5" data-menu-scroll>{@render models()}</div>
+      <Menu.Scroll>{@render models()}</Menu.Scroll>
     {:else}
       {@render models()}
     {/if}

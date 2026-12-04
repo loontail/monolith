@@ -233,6 +233,8 @@
   --rim-drop: rgb(0 0 0 / 28%);
   /* The far, soft shadow of what stands or floats. */
   --drop-far: rgb(0 0 0 / 55%);
+  /* The narrow window's floating panel on the chat to its left. */
+  --drop-panel: -12px 0 28px -16px var(--drop-far);
   /* A control as a veil over whatever it stands on (the frame, an island, a card, frost): a well
      sunk into it, the shade under a well's top edge (and of what is pressed in), a plate raised out of
      it, the chosen segment's plate on its well; a row lit on frost. */
@@ -419,6 +421,9 @@
   --lip-under: inset 0 -2px 0 var(--rim-light);
   --rim-drop: rgb(34 27 22 / 9%);
   --drop-far: rgb(60 40 20 / 16%);
+  /* On paper the panel's 9 % rim alone hardly parts it from the chat: a wider shade, and a near one
+     along its edge. */
+  --drop-panel: -12px 0 28px -14px var(--drop-far), -1px 0 2px var(--rim-drop);
   /* A plate in Fog is barely lighter than the paper: it stands by its ring, light and shadow. */
   --well: rgb(34 27 22 / 5%);
   --well-shade: rgb(60 40 20 / 12%);
@@ -510,6 +515,8 @@
   --glass-lift-ink: 0 2px 4px var(--rim-drop), 0 8px 18px -6px var(--drop-far);
   --glass-seat: 0 1px 1px var(--rim-drop);
   --glass-float: 0 2px 4px var(--rim-drop), 0 12px 30px -12px var(--drop-far);
+  /* A tooltip's: as small as it is, a near shade and a tight far one, so it parts from paper too. */
+  --glass-tip: 0 1px 3px var(--rim-drop), 0 6px 16px -6px var(--drop-far);
   --depth-pop: 0 12px 30px -10px var(--drop-far), 0 2px 6px -2px var(--rim-drop);
   --depth-window: 0 24px 56px -16px var(--drop-far), 0 3px 10px -3px var(--rim-drop);
   /* Sunk: a well, what is pressed in; the main action pressed; a switch's track that is on. */

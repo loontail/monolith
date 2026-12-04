@@ -133,6 +133,7 @@
   --shadow-pop: var(--depth-pop);
   --shadow-window: var(--depth-window);
   --shadow-float: var(--glass-float);
+  --shadow-tip: var(--glass-tip);
 
   --ease-standard: var(--ease);
   --default-transition-duration: 120ms;
@@ -749,7 +750,7 @@
    on the island's `::after` on its own edge (no border), its shadow cast on the chat to its left. */
 :root[data-glass] [data-panel-floating] {
   border-width: 0;
-  box-shadow: -12px 0 28px -16px var(--drop-far);
+  box-shadow: var(--drop-panel);
 }
 :root[data-glass]:not([data-pane-live]) [data-panel-floating] {
   background-color: color-mix(in srgb, var(--surface) 86%, transparent);
@@ -1258,11 +1259,6 @@
   backdrop-filter: var(--frost-plate-filter);
 }
 
-/* The command bar (Search, И4): its rows 10 round, 6 px into its 16. */
-:root[data-glass] [data-search] [role='option'] {
-  border-radius: var(--radius-pop);
-}
-
 /* What floats over the app (B, the light frost): a menu, a popover, a pick list, a tooltip, a toast, a
    dialog, the Settings window, the command bar. The card's tone not quite covering the page blurred
    under it, clamped, so its words read over white and black alike (their faintest step up to muted);
@@ -1314,16 +1310,77 @@
   }
 }
 /* Under a dialog and the Settings window: the app dimmed a little and softened; under the command
-   bar, dimmer still not, and sharp (it is on screen for seconds, the window stays in sight). */
+   bar (`scrim-quick`), dimmed less and sharp (it is on screen for seconds, the window stays in
+   sight). The layer is the panel's parent, and what a frost sees ends at the nearest parent with a
+   backdrop filter or an opacity under 1: there the panel would show the page as the scrim has it,
+   not blurred by its own frost. So under glass the layer itself paints nothing; its `::before`
+   paints the scrim under the panel, and a fade (`scrim-fade`) fades that, never the layer. */
 @utility scrim-glass {
   :root[data-glass] & {
-    background-color: var(--scrim-glass);
-    backdrop-filter: var(--scrim-blur);
+    background-color: transparent;
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      background-color: var(--scrim-tone, var(--scrim-glass));
+      backdrop-filter: var(--scrim-filter, var(--scrim-blur));
+      pointer-events: none;
+    }
   }
 }
 @utility scrim-quick {
   :root[data-glass] & {
-    background-color: var(--scrim-light);
+    --scrim-tone: var(--scrim-light);
+    --scrim-filter: none;
+  }
+}
+/* A scrim that comes and goes with its panel, as fast (`--animate-in`, `--animate-out`). Under
+   glass its `::before` fades, and the layer only holds as long (an animation of nothing it draws):
+   what removes it waits for the layer's own animations, and the panel in it fades on its own. */
+@utility scrim-fade {
+  &[data-state='open'] {
+    animation: scrim-in 120ms var(--ease);
+  }
+  &[data-state='closed'] {
+    animation: scrim-out 80ms var(--ease) forwards;
+  }
+  :root[data-glass] &[data-state='open'] {
+    animation-name: scrim-hold-in;
+    &::before {
+      animation: scrim-in 120ms var(--ease);
+    }
+  }
+  :root[data-glass] &[data-state='closed'] {
+    animation-name: scrim-hold-out;
+    &::before {
+      animation: scrim-out 80ms var(--ease) forwards;
+    }
+  }
+}
+@property --scrim-hold {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+@keyframes scrim-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes scrim-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes scrim-hold-in {
+  to {
+    --scrim-hold: 1;
+  }
+}
+@keyframes scrim-hold-out {
+  to {
+    --scrim-hold: 1;
   }
 }
 

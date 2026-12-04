@@ -30,6 +30,7 @@
     type ModelInfo,
     type PermissionMode,
   } from '$lib/runtime/types';
+  import { pickerBox } from './picker';
 
   let {
     mode,
@@ -174,9 +175,10 @@
       </Tip>
     {/snippet}
   </Menu.Trigger>
-  <!-- At its plate: over it, or under it where that has no room, at the plate's left. -->
+  <!-- Over the composer, or under it where that has no room, at the plate's left. -->
   <Menu.Content
     width={300}
+    over={() => pickerBox(plate)}
     side="top"
     offset={6}
     align="start"
