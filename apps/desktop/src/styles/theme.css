@@ -635,6 +635,10 @@
     background-color: var(--surface);
     transition: background-color 120ms var(--ease);
   }
+  /* In the panel that floats its own frost is the ground: a head over its view is clear at rest. */
+  [data-panel-floating] [data-pane-head][data-over] {
+    background-color: transparent;
+  }
 
   ::selection {
     background: var(--selection);
