@@ -73,7 +73,8 @@ export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
   /**
    * `select`: the button of a select (`Select`, and the selects built on `Menu`); `softDanger`: the
    * answer of a dialog that loses something; `crumb`: the page of a view named in its header, which
-   * opens the menu of its pages.
+   * opens the menu of its pages; `words`: a control that reads as words (a chat's account), its plate
+   * under the pointer only.
    */
   variant?:
     | 'primary'
@@ -85,6 +86,7 @@ export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
     | 'softDanger'
     | 'ghostDanger'
     | 'crumb'
+    | 'words'
     | 'link';
   /** `lg`: the one action a dialog is about, across its width. */
   size?: 'lg' | 'md' | 'sm' | 'strip' | 'chip';
@@ -1523,7 +1525,7 @@ export interface StickyFootProps extends Plain {
 }
 
 export interface BarProps extends Plain {
-  inset: 'chat' | 'file' | 'panel' | 'browser';
+  inset: 'chat' | 'file' | 'panel' | 'browser' | 'transcript';
   /**
    * What is seen ends 16 px from its right edge: a chip's edge or a word; where a ghost icon ends it
    * (`data-icon-button="ghost"`, or a group of them marked `data-bar-icons`), its button 8 px in, so

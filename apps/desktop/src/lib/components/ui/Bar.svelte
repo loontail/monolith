@@ -8,6 +8,11 @@
         chat: 'gap-2 pr-3 pl-[22px]',
         file: 'gap-2.5 px-[18px]',
         panel: 'gap-2 pr-2 pl-4',
+        // A chat's head over its transcript, where the island is wider than the transcript's column
+        // (748 with its 24 px sides): its first mark over the column's first letter (a pill's 3 px
+        // less), its last icon button's over the column's end; the panel's ends where it is narrower.
+        transcript:
+          'gap-2 pr-[max(8px,calc((100%_-_748px)/2_+_17px))] pl-[max(16px,calc((100%_-_748px)/2_+_21px))]',
         browser: 'gap-0.5 px-2.5',
       },
       ends: {

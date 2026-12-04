@@ -8,7 +8,8 @@
   // five letters, then the chip's words give way, then the branch's name: only its sign is left, the
   // name and the path in its tooltip; both come back once the row's free room holds them
   // (`data-header`, `data-header-room`). While the right panel floats over the chat's right side, the
-  // menu stands 8 px before the panel's edge. Its account actions are the
+  // menu stands 8 px before the panel's edge. A chat's head stands on the transcript's column where
+  // the island is wider. Its account actions are the
   // chip's menu's alone, far from the limit's line at the transcript's foot (hard constraint 5),
   // which is why it is not a shell file.
   import { Bar, CutText, Tip } from '$lib/components/ui';
@@ -95,8 +96,15 @@
   });
 </script>
 
-<!-- Its start and its end as the right panel's head has them, 16 and 8 px in. -->
-<Bar inset="panel" data-header data-chat-head={chat?.session.id ?? 'new'} data-measure="chat-head">
+<!-- Its start and its end as the right panel's head has them, 16 and 8 px in; a chat's, where the
+     island is wider than the transcript's column (748 with its 24 px sides), on the column's ends: the
+     account's mark over the first letter of the transcript, the menu's icon over its last. -->
+<Bar
+  inset={chat && !layout.floating ? 'transcript' : 'panel'}
+  data-header
+  data-chat-head={chat?.session.id ?? 'new'}
+  data-measure="chat-head"
+>
   {#if chat}
     {@const id = chat.session.id}
     <AccountChip sessionId={id} />

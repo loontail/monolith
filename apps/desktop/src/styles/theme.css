@@ -650,6 +650,19 @@
   }
 }
 
+/* No cards inside the panels and Git's commit column: a group of rows is held by its heading and the
+   air round it. A card that is a field (it holds a bare text area) keeps its edge. */
+:is([data-panel], [data-git-column]) [data-card]:not(:has(textarea[data-bare])) {
+  border-width: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+  & > * + *,
+  & [role='grid'] > * + * {
+    border-top-width: 0;
+  }
+}
+
 /* Glass (lib/glass.ts): the page is transparent where the frame is, so the system's material
    shows through the frame's tone (`surface-window`); the islands stay opaque, so their words keep
    the system's sharpest rendering. Each island has a rim over its content, a 1 px ring lit along its

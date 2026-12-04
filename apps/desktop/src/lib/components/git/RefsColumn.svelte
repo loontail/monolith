@@ -1,9 +1,10 @@
 <script lang="ts">
-  // The refs of a checkout: a filter over tiles of branches, pull requests,
-  // worktrees, stashes and tags. A click selects and the graph goes there; a double click or Enter does
-  // what the row is for. A tile is so high at most and scrolls on its own; it draws its first rows,
-  // and more as its end comes into sight or the keys go there. A filter no name matches offers to
-  // search the commits for it (Find).
+  // The refs of a checkout: a filter over groups of branches, pull requests, worktrees, stashes and
+  // tags, each under its heading. A list one walks through, so it stands on the window's frame beside
+  // the side bar, as the side bar does, with no island or card of its own (`on-frame`). A click
+  // selects and the graph goes there; a double click or Enter does what the row is for. A group is so
+  // high at most and scrolls on its own; it draws its first rows, and more as its end comes into
+  // sight or the keys go there. A filter no name matches offers to search the commits for it (Find).
   import { tick } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import {
@@ -12,7 +13,6 @@
     CutText,
     ErrorState,
     type IconComponent,
-    Island,
     LoadingState,
     Pressable,
     scrollEdge,
@@ -270,11 +270,12 @@
   }
 </script>
 
-<!-- An island of its own, a pane: its filter is its head, over the tiles that scroll under it. -->
-<Island
-  class="w-(--git-refs,228px) shrink-0 @max-[860px]/content:hidden"
+<!-- On the frame, a pane: its filter is its head, over the groups that scroll under it. -->
+<div
+  class="relative flex min-h-0 w-(--git-refs,228px) shrink-0 flex-col overflow-hidden on-frame @max-[860px]/content:hidden"
   data-measure="git-refs"
   data-git-refs
+  data-on-frame
   data-pane
 >
   <Bar inset="browser" gap={8} data-measure="git-refs-head">
@@ -329,7 +330,7 @@
                     <CutText text={t(labels[group.id])} />
                   </div>
                   <div
-                    class="grid max-h-[252px] grid-cols-[minmax(0,1fr)] gap-px overflow-y-auto rounded-md border border-line surface-card p-1"
+                    class="grid max-h-[252px] grid-cols-[minmax(0,1fr)] gap-px overflow-y-auto"
                     data-ref-tile={group.id}
                   >
                     {#each shown as row (row.key)}
@@ -371,7 +372,7 @@
       {#if groups.length === 0}
         <p class="px-1 pt-3 text-row text-faint" role="status">{t('git.ref.nothing')}</p>
         {#if filter.trim() !== ''}
-          <div class="mt-2 rounded-md border border-line surface-card p-1">
+          <div class="mt-2">
             <Pressable
               class="flex w-full items-center gap-2 rounded-2xs px-2 py-1 text-left text-row over:bg-hover"
               onclick={searchCommits}
@@ -392,4 +393,4 @@
       {/if}
     {/if}
   </div>
-</Island>
+</div>
