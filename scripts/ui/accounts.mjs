@@ -15,7 +15,7 @@ const WINDOW = {
   'the settings menu': { at: '[data-settings] > div:first-child', w: 216 },
 };
 const PAGE = {
-  'a row of a card': { at: '[data-settings-group="limits"] [data-measure="limit-row"]', w: 512 },
+  'a row of a card': { at: '[data-settings-group="limits"] [data-measure="limit-row"]', w: 516 },
   'a bar': { at: '[data-settings-group="limits"] [role="meter"]', w: 120, h: 5 },
   // A circle.
   'its avatar': { at: '[data-detail-head] > span:first-child > * > :first-child', w: 44, h: 44, radius: 22 },

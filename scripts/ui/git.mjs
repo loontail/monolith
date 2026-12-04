@@ -30,12 +30,12 @@ const COMMIT = { 'git-message': { w: 336, h: 92 }, 'git-commit': { w: 299, h: 32
 const PANEL = {
   'git-pane': { w: 391, pad: '14px 14px 0px' },
   'git-px-top': { w: 391, h: 34, pad: '8px 14px 0px 5px' },
-  'git-panel-tool': { h: 26, radius: 6 },
+  'git-panel-tool': { h: 26, radius: 8 },
   // No card round the rows (the panel's groups are held by their headings): they take its width.
   'git-file': { ...FILE, w: 364 },
   ...LETTER,
   ...COUNTS,
-  'git-message': { w: 361, h: 92 },
+  'git-message': { w: 364, h: 92 },
   'git-commit': { w: 327, h: 32, radius: 8 },
 };
 // Two pane heads of 44, each its pane's (the commit pane's title and its sync tools, the refs'
@@ -291,9 +291,9 @@ export const scenes = {
       await pause(page, 400);
     }),
     sizes: {
-      'the menu of repositories': { at: '[data-overlay="menu"]', w: 340, radius: 13, pad: '6px' },
+      'the menu of repositories': { at: '[data-overlay="menu"]', w: 340, radius: 10, pad: '4px' },
       // Each its name over its branch, or over what is wrong with it.
-      'a row': { at: '[role="menuitemradio"]', w: 326, h: 50.1, radius: 6 },
+      'a row': { at: '[role="menuitemradio"]', w: 332, h: 50.1, radius: 6 },
     },
   }),
   ...ref('git', { run: drafted('tab'), sizes: TAB }),
@@ -309,7 +309,7 @@ export const scenes = {
     }),
     sizes: {
       ...TOOLBAR,
-      'the menu of repositories': { at: '[data-overlay="menu"]', w: 340, radius: 13, pad: '6px' },
+      'the menu of repositories': { at: '[data-overlay="menu"]', w: 340, radius: 10, pad: '4px' },
     },
   }),
   ...ref('gitr', {

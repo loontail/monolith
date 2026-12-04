@@ -8,7 +8,7 @@ import { checked, mock, openSettings, pause, ref, same } from "./lib.mjs";
 // ---- What the window measures, as the reference does ----
 
 const WINDOW = {
-  "settings-window": { w: 1040, h: 720, radius: 14 },
+  "settings-window": { w: 1040, h: 720, radius: 20 },
   "settings-nav-row": { w: 195, h: 30, radius: 6, pad: "0px 10px" },
   "the settings menu": { at: "[data-settings] > div:first-child", w: 216 },
   // 9 px into the page island's 12: 3 round.
@@ -23,7 +23,7 @@ const ROWS = {
   "setting-switch": { w: 34, h: 20 },
   "a settings card": {
     at: "[data-settings-page] [data-card]",
-    w: 746,
+    w: 748,
     radius: 8,
   },
   "a settings label": {
@@ -47,13 +47,13 @@ const LIST = {
   "the row that adds": { at: "[data-master-add]", w: 203, h: 40, radius: 6 },
   "a card beside the list": {
     at: "[data-settings-page] [data-card]",
-    w: 514,
+    w: 516,
     radius: 8,
   },
 };
 const LANGUAGES = {
   ...ROWS,
-  "language-row": { w: 744 },
+  "language-row": { w: 748 },
   "a row with a switch": {
     at: '[data-language-row="rust"]',
     h: 42,

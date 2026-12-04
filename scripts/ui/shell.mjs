@@ -73,19 +73,20 @@ const PLUS_ROW = {
   h: 32,
   radius: 6,
 };
+// Under glass a menu has no border, its rim inside it: 10 round, its rows and field 4 px in.
 const PLUS = {
-  'plus-menu': { w: 200, h: 114, radius: 13 },
-  'a row of the + menu': { ...PLUS_ROW, w: 186 },
+  'plus-menu': { w: 200, h: 108, radius: 10 },
+  'a row of the + menu': { ...PLUS_ROW, w: 192 },
 };
 const PLUS_FILE = {
-  'plus-menu': { w: 330, h: 335, radius: 13 },
-  'plus-field': { w: 312, h: 34, radius: 6 },
-  'a row of the + menu': { ...PLUS_ROW, w: 316 },
+  'plus-menu': { w: 330, h: 329, radius: 10 },
+  'plus-field': { w: 318, h: 34, radius: 6 },
+  'a row of the + menu': { ...PLUS_ROW, w: 322 },
 };
 // A repository's row has a second line where it says what is wrong with it.
 const PLUS_GIT = {
-  'plus-menu': { w: 300, radius: 13 },
-  'a row of the + menu': { at: PLUS_ROW.at, radius: PLUS_ROW.radius, w: 286 },
+  'plus-menu': { w: 300, radius: 10 },
+  'a row of the + menu': { at: PLUS_ROW.at, radius: PLUS_ROW.radius, w: 292 },
 };
 
 // ---- A strip with more tabs than fit ----

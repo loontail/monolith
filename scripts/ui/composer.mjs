@@ -37,7 +37,7 @@ const NEW = {
     at: `${IN_NEW} [data-measure="composer-field"]`,
     w: 700,
     h: 146,
-    radius: 14,
+    radius: 16,
   },
   "the New chat composer": {
     at: `${IN_NEW} [data-measure="composer"]`,
@@ -72,7 +72,7 @@ const NEW = {
  */
 const CHAT = {
   ...SEND,
-  "composer-field": { w: 700, h: 80.25, radius: 14 },
+  "composer-field": { w: 700, h: 80.25, radius: 16 },
   composer: { w: 700, h: 80.25 },
 };
 const WORKING = { ...CHAT, stop: { w: 32, h: 32, radius: 17 } };

@@ -35,14 +35,14 @@ const add = async (page, kind) => {
 };
 
 const SIZES = {
-  'settings-window': { w: 1040, h: 720, radius: 14 },
+  'settings-window': { w: 1040, h: 720, radius: 20 },
   'tool-row': {
     at: `${page_} [data-tool-row]`,
-    w: 744,
+    w: 748,
     h: 53,
     pad: '11px 14px',
   },
-  'a tools card': { at: `${page_} [data-card]`, w: 746, radius: 8 },
+  'a tools card': { at: `${page_} [data-card]`, w: 748, radius: 8 },
   'the account': { at: `${page_} [data-account-select]`, h: 26, radius: 8 },
   'the add button': { at: '[data-tools-add]', h: 32 },
   'the page head': { at: `${page_} [data-page-head]`, h: 32 },
@@ -50,7 +50,7 @@ const SIZES = {
     at: `${page_} [data-tool-row] [aria-haspopup="menu"]`,
     w: 30,
     h: 30,
-    radius: 6,
+    radius: 8,
   },
   'a switch': { at: `${page_} [data-tool-switch]`, w: 34, h: 20 },
 };
