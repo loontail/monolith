@@ -1262,8 +1262,10 @@
   }
 }
 /* The composer (И1): the app's main field floating over the transcript's foot, a field's ring that
-   lights while its text has the focus, the denser frost, 16 round. A file dragged over it: its ring
-   lit and dashed (an outline: a shadow cannot dash), the hover tint. */
+/* The composer (И1): the app's main field floating over the transcript's foot, a field's ring that
+   lights while its text has the focus, the denser frost, 16 round. A file dragged over it: the hover
+   tint, its edge dashed in the focus colour in place of its ring (an outline: a shadow cannot dash;
+   over a ring of its own colour the dashes would not show). */
 @utility glass-composer {
   :root[data-glass] & {
     --fg-faint: var(--fg-muted);
@@ -1277,16 +1279,16 @@
     background-color: var(--frost-plate);
     backdrop-filter: var(--frost-plate-filter);
   }
-  :root[data-glass] &:has(textarea:focus) {
+  :root[data-glass] &:has(textarea:focus):not([data-dragging]) {
     box-shadow: var(--edge-focus-ring), var(--glass-float);
   }
-  :root[data-glass][data-keys] &:has(textarea:focus) {
+  :root[data-glass][data-keys] &:has(textarea:focus):not([data-dragging]) {
     box-shadow: var(--focus-ring), var(--glass-float);
   }
   :root[data-glass] &[data-dragging] {
     background-image: linear-gradient(var(--hover), var(--hover));
-    box-shadow: var(--edge-focus-ring), var(--glass-float);
-    outline: 1px dashed var(--edge-focus);
+    box-shadow: var(--lit-over), var(--lit-under), var(--glass-float);
+    outline: 1px dashed var(--focus);
     outline-offset: -1px;
   }
 }
