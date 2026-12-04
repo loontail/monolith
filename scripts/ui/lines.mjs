@@ -5,7 +5,8 @@
 // with nothing drawn in it, the two as high), every 1 px line in an island longer than 32 px (a
 // border, a `w-px` or `h-px` line, a pane head's foot line drawn as a shadow) must end, at both ends,
 // (a) on the island's edge or on the edge of a scroll container that cuts it, (b) on the edge of a
-// closed shape it stands in (a card, a field, a menu: a box with four borders, a ring or an outline),
+// closed shape it stands in (a card, a field, a menu: a box with four borders, a ring, on itself or
+// on its `::after`, or an outline),
 // or (c) on another line that crosses its end. Content keeps its own rules and is left out: the
 // transcript, code and diff rows, blame, tables, markdown's rules, the graph's own drawing (SVG),
 // and the line of opened work, which runs from sign to sign. `lines:planted` puts a short line under
@@ -151,7 +152,9 @@ function probe(CONTENT) {
     if (r.width === 0 || r.height === 0) continue;
     const cs = getComputedStyle(el);
     const content = el.closest(CONTENT) !== null;
-    if (closed(cs)) {
+    // A card of rows carries its ring on an `::after` laid over them (under glass).
+    const ring = getComputedStyle(el, '::after');
+    if (closed(cs) || (ring.content !== 'none' && closed(ring))) {
       boxes.push(r);
       continue;
     }
