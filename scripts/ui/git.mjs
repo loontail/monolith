@@ -24,7 +24,8 @@ const COUNTS = {
   },
 };
 // The commit button: its action, then 4 px and its outlined 32 px chevron.
-const COMMIT = { 'git-message': { w: 333, h: 92 }, 'git-commit': { w: 299, h: 32, radius: 8 } };
+// The message's card has no border under glass: its ring is inside it.
+const COMMIT = { 'git-message': { w: 336, h: 92 }, 'git-commit': { w: 299, h: 32, radius: 8 } };
 // The panel's Pull and Push are icons among its 26 px controls.
 const PANEL = {
   'git-pane': { w: 391, pad: '14px 14px 0px' },
@@ -37,14 +38,15 @@ const PANEL = {
   'git-message': { w: 361, h: 92 },
   'git-commit': { w: 327, h: 32, radius: 8 },
 };
-// Three pane heads of 44, each its pane's (the graph's history tools, the commit pane's title and its
-// sync tools, the refs' filter); its tools 30 px icons, the one that is due a 30 px button with words.
-// How wide the graph's pane is is the sheet's: not measured here.
+// Two pane heads of 44, each its pane's (the commit pane's title and its sync tools, the refs'
+// filter), and the graph's history tools a plate of 34 floating over it, its tools 30 px icons 2 px
+// in, 8 round in its 10; the one that is due a 30 px button with words. How wide the graph's pane is
+// is the sheet's: not measured here.
 const TOOLBAR = {
-  'git-toolbar': { h: 44, pad: '0px 10px' },
+  'git-toolbar': { h: 34, pad: '2px' },
   // Push's filled word button at its end ends where the column's content does, 16 px in.
   'git-column-head': { w: 364, h: 44, pad: '0px 16px' },
-  'git-tool': { w: 30, h: 30, radius: 6 },
+  'git-tool': { w: 30, h: 30, radius: 8 },
 };
 const COLUMNS = {
   'git-refs': { w: 228 },

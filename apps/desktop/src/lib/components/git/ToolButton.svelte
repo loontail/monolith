@@ -139,7 +139,7 @@
         {...shared}
         pressed={on}
         class={cn(
-          'inline-flex shrink-0 items-center justify-center gap-1 rounded-sm text-label over:bg-hover over:text-fg down:veil-pressed',
+          'inline-flex shrink-0 items-center justify-center gap-1 rounded-md text-label over:bg-hover over:text-fg down:veil-pressed glass-ghost',
           small ? 'h-[26px] min-w-[26px]' : 'h-[30px] min-w-[30px]',
           count && count.n > 0 && 'pr-2 pl-1.5',
           on ? 'bg-selected text-fg over:bg-selected' : 'text-muted',

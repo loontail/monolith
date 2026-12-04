@@ -23,7 +23,16 @@
   import { cancelOf, HOLDS, ICONS, KEYS, LABELS, pressTool, roving, runningOf } from './toolbar';
 
   /** Without `repo` (the repository cannot be read) another one can be chosen. */
-  let { projectId, repo }: { projectId: string; repo: RepoState | null } = $props();
+  let {
+    projectId,
+    repo,
+    float = false,
+  }: {
+    projectId: string;
+    repo: RepoState | null;
+    /** A plate over the graph, at its top right (И3); in the pane's flow over a file or Find. */
+    float?: boolean;
+  } = $props();
   const t = i18n.t;
 
   /** The checkout on screen, as it is listed: while another is read, the one that still shows. */
@@ -60,7 +69,7 @@
   let brief = $derived(repo?.detail?.brief ?? null);
 </script>
 
-<Bar inset="browser" gap={12} data-measure="git-toolbar" data-git-toolbar>
+<Bar inset="browser" gap={12} {float} data-measure="git-toolbar" data-git-toolbar>
   <!-- Where the head stands: the repository and, narrow, the branch, side by side as one group (wide,
        the repository alone, straight in the head's row). -->
   <span

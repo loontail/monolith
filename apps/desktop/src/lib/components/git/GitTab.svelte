@@ -75,6 +75,8 @@
     if (!repo?.centre) fileShown = false;
   });
   /** A file stands in the graph's place. */
+  /** Px the graph keeps free over its first row under the floating tools: 8 + 34 + 4. */
+  const TOOLS_CLEAR = 46;
   let filed = $derived(Boolean(repo?.centre) && fileShown);
   // While the tab shows, Find reads the commits it keeps from where the branches' focus says, and
   // again when the day turns: a rolling time ("the last 2 weeks") moves with today.
@@ -243,7 +245,9 @@
           <Island main class="flex-1" data-git-graph-island>
             {#if onScreen.switching}<LateLine />{/if}
             <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" data-git-middle data-pane>
-              <GitToolbar {projectId} {repo} />
+              <!-- Over the graph its tools are a plate at the top right, the rows running under it from
+                   46 px down (8 + 34 + 4); over a file, or with Find open, they stand in the flow. -->
+              <GitToolbar {projectId} {repo} float={!filed && !repo.find.shown} />
               {#if repo.centre}
                 <div
                   class={filed ? 'contents' : 'invisible absolute inset-x-0 top-11 bottom-0 flex flex-col'}
@@ -264,7 +268,7 @@
                 <Steady of={{ value: repo, pending: repo.centre !== null }}>
                   {#snippet children(repo)}
                     {#if repo.find.shown}<FindStrip {projectId} {repo} />{/if}
-                    <GraphView {projectId} {repo} {visible} />
+                    <GraphView {projectId} {repo} {visible} headroom={repo.find.shown ? 0 : TOOLS_CLEAR} />
                   {/snippet}
                 </Steady>
               {/if}

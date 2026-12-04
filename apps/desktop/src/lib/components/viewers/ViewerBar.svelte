@@ -50,7 +50,7 @@
     aria-label={label}
     class={cn(
       // Over the view as a popover: its controls of 26 stand 7 px into its 13 and are 6 round.
-      'flex h-10 max-w-full min-w-0 items-center gap-0.5 rounded-pop border border-line-strong surface-card px-1.5 shadow-pop',
+      'flex h-10 max-w-full min-w-0 items-center gap-0.5 rounded-pop border border-line-strong surface-card px-1.5 shadow-float frost-plate glass:px-[7px]',
       // A bar of a set width is made to fit it: its line's time shows over it.
       width === undefined && 'overflow-x-auto',
       !away && 'pointer-events-auto',
