@@ -913,7 +913,8 @@ export const scenes = {
       return list.scrollHeight > list.clientHeight && list.scrollTop > 0;
     });
     // An island of its own beside the page's, as high, 8 px from the window's top and bottom
-    // edges, the frame between them (8 px, no line) the edge that moves it.
+    // edges (under glass the window has no border: its rim is inside its box), the frame between
+    // them (8 px, no line) the edge that moves it.
     await expectThat(page, "the list is an island beside the page's", () => {
       const box = (s) => document.querySelector(s).getBoundingClientRect();
       const win = box("[data-settings]");
@@ -922,8 +923,8 @@ export const scenes = {
       const edge = box('[data-pane-edge="settingsList"]');
       const near = (a, b) => Math.abs(a - b) < 1;
       return (
-        (near(list.top, win.top + 9) &&
-          near(list.bottom, win.bottom - 9) &&
+        (near(list.top, win.top + 8) &&
+          near(list.bottom, win.bottom - 8) &&
           near(page.top, list.top) &&
           near(page.bottom, list.bottom) &&
           near(page.left - list.right, 8) &&
