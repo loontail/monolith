@@ -285,7 +285,7 @@ export const LAYER_SIZES = {
   },
   // Round two, 11 C: the model menu's effort switch, a row of levels on the ground in the menu.
   effort: {
-    'the model menu': { at: '[data-overlay="menu"]', w: 360, radius: 10, pad: '4px' },
+    'the model menu': { at: '[data-overlay="menu"]', w: 390, radius: 10, pad: '4px' },
     'the effort switch': { at: '[data-menu-segments]', h: 32, radius: 8, pad: '2px' },
     'a level': { at: '[data-menu-segments] [role="menuitemradio"]', h: 28, radius: 6 },
   },
