@@ -27,7 +27,7 @@
           root: 'flex min-h-0 flex-col [&>:not([data-card])]:shrink-0',
           // Its rows scrolled away from their top (`data-rows-scrolled`) end on a line at its top,
           // from one side of the pane (PanelBody's 14 px) to the other, as under a pane's head.
-          card: "relative flex min-h-0 flex-col [&>:not([data-fill])]:shrink-0 data-rows-scrolled:before:pointer-events-none data-rows-scrolled:before:absolute data-rows-scrolled:before:-inset-x-3.5 data-rows-scrolled:before:top-0 data-rows-scrolled:before:z-1 data-rows-scrolled:before:border-t data-rows-scrolled:before:border-line data-rows-scrolled:before:content-['']",
+          card: "relative isolate flex min-h-0 flex-col [&>:not([data-fill])]:shrink-0 data-rows-scrolled:before:pointer-events-none data-rows-scrolled:before:absolute data-rows-scrolled:before:-inset-x-3.5 data-rows-scrolled:before:top-0 data-rows-scrolled:before:z-sticky data-rows-scrolled:before:border-t data-rows-scrolled:before:border-line data-rows-scrolled:before:content-['']",
         },
       },
     },
