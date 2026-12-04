@@ -137,12 +137,19 @@ async function behaves(page, what, selector) {
   const [after] = await own();
   const at = await top();
   if (!after) throw new Error(`${what}: the bar went while the pointer was in its strip`);
+  // The track keeps out of what floats over the box (a glass head, a find field, the dock): it runs
+  // between its scroll paddings.
+  const pads = await box.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return { top: parseFloat(style.scrollPaddingTop) || 0, bottom: parseFloat(style.scrollPaddingBottom) || 0 };
+  });
+  const track = { top: r.y + pads.top, bottom: r.y + r.height - pads.bottom };
   const room = {
-    up: after.thumb.y - after.thumb.h / 2 - r.y,
-    down: r.y + r.height - (after.thumb.y + after.thumb.h / 2),
+    up: after.thumb.y - after.thumb.h / 2 - track.top,
+    down: track.bottom - (after.thumb.y + after.thumb.h / 2),
   };
   const up = room.up > room.down;
-  await page.mouse.move(after.thumb.x, up ? r.y + 6 : r.y + r.height - 6);
+  await page.mouse.move(after.thumb.x, up ? track.top + 6 : track.bottom - 6);
   await pause(page, 100);
   await page.mouse.down();
   await page.mouse.up();
