@@ -5,7 +5,8 @@
   // or the keys is lit as a row of a menu is; the current one keeps its own ground, tinted under the
   // keys (the pointer shows itself). Each one's tooltip says what it does (`hint`), and so does its
   // description; no line under the row repeats it. One that cannot be had stays in the row, faded,
-  // and its tooltip says why; with `why` the whole row is so. A pick closes the menu, as a pick does.
+  // and its tooltip says why; with `why` the whole row is so. Lit, it keeps its faded words, as a row
+  // of a menu that is off does. A pick closes the menu, as a pick does.
   import { DropdownMenu } from 'bits-ui';
   import { fromKey, toKey } from '../choice';
   import { tipProps } from '../tip';
@@ -123,7 +124,7 @@
             <div
               {...itemProps}
               {...reason(why ?? item.why, item.value)}
-              class="grid h-7 min-w-0 flex-auto place-items-center rounded-sm px-[7px] text-label whitespace-nowrap text-muted transition-colors focus-visible:outline-none aria-checked:bg-selected aria-checked:text-fg aria-checked:inset-ring aria-checked:inset-ring-line-strong data-why:text-disabled [&[data-highlighted]:not([aria-checked=true]):is(:hover,:focus-visible)]:bg-hover [&[data-highlighted]:not([aria-checked=true]):is(:hover,:focus-visible)]:text-fg [&[aria-checked=true][data-highlighted]:focus-visible]:veil-hover forced-colors:aria-checked:outline forced-colors:aria-checked:outline-[Highlight] forced-colors:data-highlighted:outline forced-colors:data-highlighted:outline-[Highlight] glass-segment"
+              class="grid h-7 min-w-0 flex-auto place-items-center rounded-sm px-[7px] text-label whitespace-nowrap text-muted transition-colors focus-visible:outline-none aria-checked:bg-selected aria-checked:text-fg aria-checked:inset-ring aria-checked:inset-ring-line-strong data-why:text-disabled [&[data-highlighted]:not([aria-checked=true]):is(:hover,:focus-visible)]:bg-hover [&[data-highlighted]:not([aria-checked=true]):not([data-why]):is(:hover,:focus-visible)]:text-fg [&[aria-checked=true][data-highlighted]:focus-visible]:veil-hover forced-colors:aria-checked:outline forced-colors:aria-checked:outline-[Highlight] forced-colors:data-highlighted:outline forced-colors:data-highlighted:outline-[Highlight] glass-segment"
             >
               {item.label}
             </div>
