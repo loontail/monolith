@@ -470,6 +470,7 @@
     data-composer
     data-composer-card
     data-dragging={dragging || undefined}
+    data-disabled={disabled || undefined}
     data-measure="composer-field"
   >
     <div class="relative">
