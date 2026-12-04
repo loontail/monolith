@@ -1593,6 +1593,11 @@ export interface ColumnHeadsProps extends Root {
   heads: readonly { id: string; label: string; class?: string }[];
   /** More in a column's head, after its name. */
   cell?: Snippet<[id: string]>;
+  /**
+   * A table's head drawn as one: lines along its top and foot, a rule at the right edge of every
+   * column but the last. Its look only.
+   */
+  ruled?: boolean;
 }
 
 export interface ColumnEdgesProps extends Root {
@@ -1600,6 +1605,11 @@ export interface ColumnEdgesProps extends Root {
   columns: ColumnWidths;
   /** Each column's name, in the order they stand, as ColumnHeads takes them: it names an edge. */
   heads: readonly { id: string; label: string; class?: string }[];
+  /**
+   * Its edges take the keys (a Tab stop each); false: the pointer's only, where a head row over the
+   * table has the same edges for the keys.
+   */
+  keys?: boolean;
 }
 
 export interface ResizeHandleProps extends Omit<Plain, 'onchange'> {
