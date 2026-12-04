@@ -185,11 +185,11 @@ const glassProblems = (page) =>
         found.push(`${name(inner)}: ${what} ${ri} round ${inset} px into ${ro}, not ${ro - inset}`);
     };
     for (const menu of document.querySelectorAll('[data-glass-part="menu"], [data-glass-part="popover"]')) {
-      const row = menu.querySelector('[role^="menuitem"], [role="option"]');
+      const row = menu.querySelector('[data-glass-row]');
       if (row) nested('a row', menu, row);
     }
     for (const bar of document.querySelectorAll('[data-glass-part="command"]')) {
-      const row = bar.querySelector('[role="option"]');
+      const row = bar.querySelector('[data-glass-row]');
       if (row) nested('a row', bar, row);
     }
     for (const track of document.querySelectorAll('[data-gallery] .glass-groove')) {

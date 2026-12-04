@@ -116,7 +116,10 @@
 
   <section class="grid gap-2" aria-label="Overlays as drawn" data-glass-context="overlays">
     <h3 class="text-label font-semibold text-muted">Overlays as drawn, over the strip</h3>
-    <div class="relative overflow-hidden rounded-md surface-ground" data-frost-stage>
+    <!-- Pictures of what opens, not what opens: out of the accessibility tree and the focus, and
+         without the roles of a menu, a tooltip or a dialog, so nothing that looks for an open one
+         (scripts/ui/design.mjs, layers.mjs) finds these. -->
+    <div class="relative overflow-hidden rounded-md surface-ground" data-frost-stage aria-hidden="true" inert>
       {@render backdrop()}
       <div class="relative flex flex-wrap items-start gap-4 p-5">
         {@render overlays()}
@@ -340,56 +343,41 @@
 <!-- The overlays as they open, standing still where the gallery puts them. -->
 {#snippet overlays()}
   <!-- A menu: a label, picks, a lit row, a toggle, a line from ring to ring, a danger row lit. -->
-  <div class={menuPanel} role="menu" aria-label="A menu as drawn" data-glass-part="menu">
+  <div class={menuPanel} data-glass-part="menu">
     <div class={menuLabel}>Commit and push as</div>
-    <div class={menuRow()} role="menuitem" tabindex="-1">
+    <div class={menuRow()} data-glass-row>
       <GitCommitHorizontal size={16} class="shrink-0" />Commit
     </div>
-    <div class={menuRow()} role="menuitem" tabindex="-1" data-highlighted data-force="hover">
+    <div class={menuRow()} data-glass-row data-highlighted data-force="hover">
       <ArrowUp size={16} class="shrink-0" />Commit and push
     </div>
-    <div class={menuRow()} role="menuitem" tabindex="-1" data-disabled>
+    <div class={menuRow()} data-glass-row data-disabled>
       <File size={16} class="shrink-0" />Amend (nothing to amend)
     </div>
-    <div class={menuRow()} role="menuitemcheckbox" aria-checked="true" tabindex="-1">
+    <div class={menuRow()} data-glass-row>
       <span class="flex-1">Wrap lines</span><SwitchMark on />
     </div>
-    <div class={menuLine} role="separator"></div>
-    <div class={menuRow({ danger: true })} role="menuitem" tabindex="-1" data-highlighted data-force="hover">
+    <div class={menuLine}></div>
+    <div class={menuRow({ danger: true })} data-glass-row data-highlighted data-force="hover">
       <Trash2 size={16} class="shrink-0" />Delete branch
     </div>
   </div>
 
   <!-- A popover: its head, a field, rows. -->
-  <div
-    class={[menuPanel, 'w-[260px]']}
-    role="dialog"
-    aria-label="A popover as drawn"
-    data-glass-part="popover"
-  >
+  <div class={[menuPanel, 'w-[260px]']} data-glass-part="popover">
     <div class="mb-1 flex h-8 items-center px-0.5 glass:px-0">
       <span class="px-2 font-semibold">Open a folder</span>
     </div>
     <SearchField size="pop" placeholder="Find a folder" value="" />
     <div class="mt-1 grid">
-      <div class={menuRow()} role="option" aria-selected="false" tabindex="-1">atlas</div>
-      <div
-        class={menuRow()}
-        role="option"
-        aria-selected="true"
-        tabindex="-1"
-        data-highlighted
-        data-force="hover"
-      >
-        billing-api
-      </div>
+      <div class={menuRow()} data-glass-row>atlas</div>
+      <div class={menuRow()} data-glass-row data-highlighted data-force="hover">billing-api</div>
     </div>
   </div>
 
   <div class="grid content-start gap-4">
     <!-- A tooltip. -->
     <div
-      role="tooltip"
       class="inline-flex w-max items-center gap-2 rounded-md border border-line-strong surface-card px-2 py-1 text-caption leading-4 text-fg shadow-float frost"
       data-glass-part="tooltip"
     >
@@ -413,8 +401,6 @@
   <!-- A dialog with its foot: Cancel, and the answer that loses something. -->
   <div
     class="relative flex w-[380px] flex-col gap-[18px] rounded-xl border border-line surface-card px-5 pt-[18px] pb-5 text-fg shadow-window frost"
-    role="dialog"
-    aria-label="A dialog as drawn"
     data-glass-part="dialog"
   >
     <div class="grid gap-[3px] pr-6">
@@ -432,31 +418,21 @@
        words 12 px in as the group's label's (what Dialog's top placement gives its rows). -->
   <div
     class="flex w-[420px] flex-col overflow-hidden rounded-float border border-line surface-card text-fg shadow-window frost"
-    role="dialog"
-    aria-label="The command bar as drawn"
     data-glass-part="command"
-    data-search
   >
     <SearchField size="bar" placeholder="Search chats, files and commands" value="" />
     <div
-      class="grid px-1.5 pb-1.5 [&_[role=option]]:min-h-9 [&_[role=option]]:rounded-pop [&_[role=option]]:px-3"
+      class="grid px-1.5 pb-1.5 [&_[data-glass-row]]:min-h-9 [&_[data-glass-row]]:rounded-pop [&_[data-glass-row]]:px-3"
     >
       <div class={cn('flex items-center gap-2', menuLabel, 'px-3')}>Suggested</div>
-      <div class={menuRow()} role="option" aria-selected="false" tabindex="-1">
+      <div class={menuRow()} data-glass-row>
         <Plus size={16} class="shrink-0 text-muted" /><span class="flex-1">New chat</span><span
           class="text-caption text-muted"
         >
           Ctrl N
         </span>
       </div>
-      <div
-        class={menuRow()}
-        role="option"
-        aria-selected="true"
-        tabindex="-1"
-        data-highlighted
-        data-force="hover"
-      >
+      <div class={menuRow()} data-glass-row data-highlighted data-force="hover">
         <File size={16} class="shrink-0 text-muted" /><span class="flex-1">Go to file</span><span
           class="text-caption text-muted"
         >
