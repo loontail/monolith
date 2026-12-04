@@ -236,6 +236,8 @@ export const ROW_SIZES = {
   tree: { h: 28, pad: '0px 8px' },
   header: { h: 44, pad: '0px 12px 0px 22px' },
   tabs: { h: 41, pad: '0px 6px' },
+  // A tab of the window's strip, as the gallery's rows on glass draw it.
+  tab: { h: 32, radius: 8 },
   resize: { w: 6 },
   strip: { h: 48, pad: '8px 12px 8px 18px' },
   // Its words have room where it is narrow.
