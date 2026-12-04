@@ -1078,8 +1078,11 @@
       background-image: linear-gradient(var(--hover), var(--hover));
       box-shadow: var(--danger-rim), var(--glass-lift);
     }
+    /* Pressed, a well sunk into its own red, darker than it as every pressed plate is than its
+       ground: in Dusk the light veil of what is pressed would lift it instead. */
     &:active:not(:disabled, [aria-disabled='true']) {
-      background-image: linear-gradient(var(--pressed), var(--pressed));
+      background-image:
+        linear-gradient(var(--well), var(--well)), linear-gradient(var(--sunk-veil), var(--sunk-veil));
       box-shadow:
         var(--glass-sink),
         inset 0 0 0 1px var(--danger-ring);
