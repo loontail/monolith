@@ -231,8 +231,8 @@ const newFolder = async (page, shot) => {
 
 /**
  * The database could not be opened: its strip is an island of its own over the row, as wide as the
- * row, 8 px of the frame between it and the islands under it; the tab on screen, a plate on the
- * frame, has their tone and meets none of them.
+ * row, 8 px of the frame between it and the islands under it; the tab on screen, the chosen plate on
+ * the frame, is lighter than the frame and meets none of them.
  */
 const problemTab = (name, look) =>
   checked(name, `ref,open:done,tabs:git=atlas+chat,storage-failed${look}`, async (page) => {
@@ -246,9 +246,10 @@ const problemTab = (name, look) =>
       { top: Math.round(strip.y), width: Math.round(strip.width - row.width), gap: Math.round(main.y - strip.y - strip.height) },
       { top: 44, width: 0, gap: 8 },
     );
-    const band = await pixel(page, strip.x + strip.width - 300, strip.y + 6);
-    same('the tab on screen, in the strip’s tone', await pixel(page, tab.x + tab.width / 2, tab.y + 3), band);
     const frame = await pixel(page, tab.x + tab.width / 2, 2);
+    const plate = await pixel(page, tab.x + tab.width / 2, tab.y + 3);
+    if (!plate.every((c, i) => c > frame[i] + 4))
+      throw new Error(`the tab on screen: ${plate}, not lighter than the frame's ${frame}`);
     near('between the tab and the strip, the frame', await pixel(page, tab.x + tab.width / 2, strip.y - 2), frame);
   });
 
@@ -1324,9 +1325,9 @@ export const scenes = {
     same('the menu before the panel', Math.round(panel.x - (menu.x + menu.width)), 8);
   }),
   // In Fog the islands' ring runs round all four edges of each: the frame row and the side bar have no
-  // ground of their own over their top and left ones. The tab on screen is a plate with that ring of
-  // its own, all round, and joins no island: the island under it keeps its clean top edge, the frame
-  // between the two.
+  // ground of their own over their top and left ones. The tab on screen is the chosen plate with a ring
+  // of its own, all round (on the plate its box draws behind it), and a short shadow, and joins no
+  // island: the island under it keeps its clean top edge, the frame between the two.
   'frame-ring': checked('frame-ring', 'ref,open:working,tabs:git=atlas+chat,theme:light', async (page) => {
     await pause(page, 900);
     const sheet = await box(page, MAIN);
@@ -1334,8 +1335,13 @@ export const scenes = {
     const tab = await box(page, on);
     same(
       'the plate’s ring and shadow',
-      await page.locator(on).evaluate((el) => / 0px 0px 0px 1px/.test(getComputedStyle(el).boxShadow)),
-      true,
+      await page
+        .locator(on)
+        .evaluate((el) => [
+          / 0px 0px 0px 1px inset/.test(getComputedStyle(el, '::before').boxShadow),
+          /0px 1px 3px 0px/.test(getComputedStyle(el).boxShadow),
+        ]),
+      [true, true],
     );
     same('the plate in the row’s middle', [Math.round(tab.y), Math.round(tab.height)], [6, 32]);
     const middle = sheet.x + sheet.width / 2;
