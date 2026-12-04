@@ -214,7 +214,11 @@ export function hiddenFocus(page) {
           border: ['Top', 'Right', 'Bottom', 'Left'].map((side) =>
             parseFloat(s[`border${side}Width`]) > 0 ? s[`border${side}Color`] : '',
           ),
-          shadow: s.boxShadow,
+          // A box whose content reaches its edge draws its ring on an `::after` over that content
+          // (under glass a card of rows, a card that is a field): its focus is there.
+          shadow:
+            [s.boxShadow, getComputedStyle(e, '::after').boxShadow].filter((v) => v !== 'none').join(', ') ||
+            'none',
           underline: s.textDecorationLine,
           ground: ground(e),
           // An outer ring stands on what is around the element.
