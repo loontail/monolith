@@ -50,6 +50,8 @@ const TOOLBAR = {
   'git-tool-word': { h: 30, radius: 8, pad: '0px 10px 0px 8px' },
   'git-due': { h: 30, radius: 8 },
 };
+/** The head where nothing is due to sync: no button with words of that to measure. */
+const IDLE = Object.fromEntries(Object.entries(TOOLBAR).filter(([name]) => name !== 'git-due'));
 const COLUMNS = {
   'git-refs': { w: 228 },
   'git-refs-head': { w: 227, h: 44, pad: '0px 10px' },
@@ -379,7 +381,7 @@ export const scenes = {
     },
     // Nothing to sync is due: the head ends in an icon, 8 px from its edge.
     sizes: {
-      ...TOOLBAR,
+      ...IDLE,
       'git-column-head': { ...TOOLBAR['git-column-head'], pad: '0px 8px 0px 16px' },
       ...COLUMNS,
       ...GRAPH,
