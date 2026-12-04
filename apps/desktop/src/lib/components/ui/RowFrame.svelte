@@ -45,7 +45,7 @@
 {:else}
   <div
     aria-current={current}
-    class={cn('w-full', selected && 'bg-selected', disabled && 'disabled-ink', className)}
+    class={cn('w-full', selected && 'band-chosen', disabled && 'disabled-ink', className)}
     {...rest}
   >
     {@render children()}
