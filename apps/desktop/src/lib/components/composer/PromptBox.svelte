@@ -425,13 +425,13 @@
 {#snippet row()}
   <FilePick accept={ACCEPT} multiple onpick={(picked) => void attach(picked)}>
     {#snippet children({ open })}
-      <!-- It stands 9 px into the card's 14: 4 round. -->
+      <!-- It stands 8 px into the card's 16, as the plates beside it: 8 round. -->
       <IconButton
         size="sm"
         label={t('composer.attach')}
         icon={Paperclip}
         {disabled}
-        corner="xs"
+        corner="md"
         tip="top"
         onclick={open}
         data-attach

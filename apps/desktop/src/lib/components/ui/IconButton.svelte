@@ -41,7 +41,7 @@
       /** No ground while its menu is open. */
       steady: { true: '', false: '' },
       /** Inset in a box's corner: the box's radius less the inset. */
-      corner: { '2xs': 'rounded-2xs', xs: 'rounded-xs', sm: 'rounded-sm' },
+      corner: { '2xs': 'rounded-2xs', xs: 'rounded-xs', sm: 'rounded-sm', md: 'rounded-md' },
     },
     compoundVariants: [
       { variant: 'ghost', steady: false, class: 'aria-expanded:bg-hover' },

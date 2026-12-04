@@ -172,9 +172,9 @@ export interface IconButtonProps extends Omit<PressableProps, 'inset' | 'pressed
   solid?: boolean;
   /**
    * Where it stands in a corner of a rounded box: the box's radius less its inset there, so its
-   * corners follow the box's (`2xs` 3 px, `xs` 4, `sm` 6).
+   * corners follow the box's (`2xs` 3 px, `xs` 4, `sm` 6, `md` 8).
    */
-  corner?: '2xs' | 'xs' | 'sm';
+  corner?: '2xs' | 'xs' | 'sm' | 'md';
   /**
    * Inside a field or a row (a field's clear, a row's action): its veils only, never a plate under
    * glass. The 20 px one always is.
