@@ -1,18 +1,22 @@
-// The glass: under the window the system's material (Mica on Windows 11, the side bar's material on
-// macOS; src-tauri/src/look.rs puts it there and says so on the root element, `data-material`), over
-// it the page's frame in the frame's tone, not quite covering it, and the islands opaque on that
-// (styles/tokens.css, theme.css). It shows while the window is the active one and the system lets
-// windows be transparent. Otherwise the frame is solid, in its tone of every day: in an inactive
-// window (Windows turns Mica into a solid grey of its own then, macOS dims its material), where the
-// system asks for less transparency (Windows' "Transparency effects", which the page reads as
+// The glass: opaque islands on the window's frame, each with a rim lit along its top and a soft
+// shadow on the frame, the tab on screen the same, the frame's words a step stronger, menus and the
+// floating panel the in-app acrylic (styles/tokens.css, theme.css). It is always drawn but under
+// forced colours, where the system's own colours rule: `data-glass` on the root element.
+// Under the window lies the system's material (Mica on Windows 11, the side bar's material on
+// macOS; src-tauri/src/look.rs puts it there and says so on the root element, `data-material`). The
+// frame lets it through, its tone not quite covering it, while the window is the active one and the
+// system lets windows be transparent: `data-see-through` on the root element. Otherwise the frame is
+// its tone, opaque, and the rest of the glass stays as it is: in an inactive window (Windows turns
+// Mica into a solid grey of its own then, macOS dims its material), where the system asks for less
+// transparency (Windows' "Transparency effects", which the page reads as
 // `prefers-reduced-transparency`; macOS's "Reduce transparency", which WebKit does not give the
 // page, so look.rs reads it: `data-reduce-transparency` at the start, `transparency-changed` later),
-// under forced colours, and where there is no material (Windows 10). `data-glass` on the root element
-// says it shows; nothing else decides it (AppShell follows it from the start).
+// under forced colours, and where there is no material (Windows 10). Nothing else decides either
+// (AppShell follows them from the start).
 
 import { events } from '$lib/ipc/bindings';
 
-/** What decides whether the glass shows. */
+/** What decides what of the glass is drawn. */
 export interface GlassFacts {
   /** The system's material is under the window. */
   material: boolean;
@@ -24,8 +28,17 @@ export interface GlassFacts {
   active: boolean;
 }
 
-export function glassShows(facts: GlassFacts): boolean {
-  return facts.material && facts.active && !facts.reduced && !facts.forced;
+/** What of the glass is drawn. */
+export interface GlassLook {
+  /** The glass's look: the islands' rims and shadows, the frame's words, the acrylic. */
+  glass: boolean;
+  /** The frame lets the system's material through; it is opaque in its tone otherwise. */
+  seeThrough: boolean;
+}
+
+export function glassLook(facts: GlassFacts): GlassLook {
+  const glass = !facts.forced;
+  return { glass, seeThrough: glass && facts.material && facts.active && !facts.reduced };
 }
 
 /** What the page listens to: the system's media features, the window's focus, the core's word. */
@@ -54,13 +67,13 @@ const listenCore: NonNullable<GlassSources['listen']> = (on) =>
 export interface GlassFollow {
   /** Looks again: what `engine` answers changed. */
   update(): void;
-  /** Stops, and takes the glass away. */
+  /** Stops, and takes the glass and the see-through frame away. */
   stop(): void;
 }
 
 /**
- * Keeps `data-glass` on `root` while the glass shows, from the facts on it (`data-material`,
- * `data-reduce-transparency`) and what changes them.
+ * Keeps `data-glass` and `data-see-through` on `root` as they are due, from the facts on it
+ * (`data-material`, `data-reduce-transparency`) and what changes them.
  */
 export function followGlass(root: HTMLElement, sources: GlassSources = {}): GlassFollow {
   const media =
@@ -80,7 +93,11 @@ export function followGlass(root: HTMLElement, sources: GlassSources = {}): Glas
     forced: forcedQuery?.matches ?? false,
     active: document_ || engine(),
   });
-  const apply = () => root.toggleAttribute('data-glass', glassShows(facts()));
+  const apply = () => {
+    const look = glassLook(facts());
+    root.toggleAttribute('data-glass', look.glass);
+    root.toggleAttribute('data-see-through', look.seeThrough);
+  };
 
   // A blur also comes when the keys go into a frame of the page (a viewer): the document still has
   // the focus then, which only shows once the blur is over.
@@ -129,6 +146,7 @@ export function followGlass(root: HTMLElement, sources: GlassSources = {}): Glas
       forcedQuery?.removeEventListener('change', apply);
       unlisten?.();
       root.removeAttribute('data-glass');
+      root.removeAttribute('data-see-through');
     },
   };
 }
