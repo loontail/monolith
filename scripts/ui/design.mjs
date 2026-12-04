@@ -856,8 +856,9 @@ async function motionOff(page, tools) {
 }
 
 /**
- * Under forced colours what is on, chosen or a mark differs from what is not, and from its ground;
- * and words are read in every state, also where Windows is light and the app dark, or the other way.
+ * Under forced colours what is on, chosen or a mark differs from what is not, and from its ground; a
+ * switch or a segment that cannot be changed differs from one that can; and words are read in every
+ * state, also where Windows is light and the app dark, or the other way.
  */
 const forcedColours = (colorScheme) => async (page, tools) => {
   await openGallery(page, tools, '', { forcedColors: 'active', colorScheme });
@@ -884,6 +885,27 @@ const forcedColours = (colorScheme) => async (page, tools) => {
     differ('radio', one('[data-measure="radio"][aria-checked="true"] [data-box]'), one('[data-measure="radio"][aria-checked="false"] [data-box]'));
     differ('field toggle', one('[data-walk="toggle"]'), one('[aria-label="Whole words"]'));
     differ('panel button', one('[aria-label="Files"][aria-pressed="true"]'), one('[aria-label="Files"][aria-pressed="false"]'));
+    // What cannot be changed does not look as the same control that can. A switch has no words: its
+    // track and its knob are what is seen.
+    const choices = theme.querySelector('section[aria-label$=": Choices"]');
+    const shown = (el) => {
+      const knob = el.getAttribute('role') === 'switch' ? el.querySelector('[data-knob]') : null;
+      if (!knob) return look(el);
+      return `${look(el).split('|').slice(0, 3).join('|')}|${getComputedStyle(knob).backgroundColor}`;
+    };
+    const fixed = (what, can, cannot) => {
+      if (!can || !cannot) found.push(`${what}: not on the page`);
+      else if (shown(can) === shown(cannot)) found.push(`${what}: one that cannot be changed looks as one that can`);
+    };
+    const toggle = (label) => choices?.querySelector(`[role="switch"][aria-label="${label}"]`);
+    fixed('switch, on', toggle('Checklist'), toggle('Disabled'));
+    fixed('switch, off', toggle('Off'), toggle('Disabled, off'));
+    fixed('switch, a reason', toggle('Checklist'), toggle('Reason'));
+    fixed(
+      'chosen segment',
+      one('[data-walk="segmented"] [aria-checked="true"]'),
+      choices?.querySelector('.glass-groove[aria-label="Off"] [aria-checked="true"]'),
+    );
     const visible = (what, el) => {
       const s = getComputedStyle(el);
       const seen = (color) => color !== canvas && !color.startsWith('rgba(') && color !== 'transparent';

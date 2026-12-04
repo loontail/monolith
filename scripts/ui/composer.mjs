@@ -339,7 +339,7 @@ export const scenes = {
     },
   ),
   // Haiku stops at High: picked in the menu, the menu stays and Extra high and Max stay in the
-  // switch, faded, and say why.
+  // switch, faded, and say why; lit under the pointer, Max keeps its faded words.
   "composer-effort-haiku": checked(
     "composer-effort-haiku",
     "demo,open:m1",
@@ -360,6 +360,11 @@ export const scenes = {
       same("Max", await max.getAttribute("aria-disabled"), "true");
       await max.hover();
       await pause(page, 900);
+      const ink = (name) =>
+        page
+          .getByRole("menuitemradio", { name, exact: true })
+          .evaluate((el) => getComputedStyle(el).color);
+      same("Max's words under the pointer", await ink("Max"), await ink("Extra high"));
     },
   ),
   // Across the switch the pointer lights each level as a row of a menu is lit, and the keys light
