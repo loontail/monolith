@@ -624,10 +624,11 @@
   }
 
   /* A head that stands over its pane's scroller (И2, `Bar` `over`): the scroller runs to the pane's
-     top under it and keeps the head's height free there (`--head-room`). At rest it is the pane's
+     top under it and keeps the head's height free there (`--head-room`), the pane's own head's, not
+     a pane's inside it (the Files panel's field, which measures its own). At rest it is the pane's
      own ground, opaque, so its words keep the sharpest text; while something scrolled under it, it is
      frost the content is seen through, its line at its foot. */
-  [data-pane]:has([data-pane-head][data-over]) {
+  [data-pane]:has([data-pane-head][data-over]):not(:has([data-pane] [data-pane-head][data-over])) {
     --head-room: 44px;
   }
   [data-pane-head][data-over] {

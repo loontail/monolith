@@ -65,9 +65,11 @@
     void [groups, lists];
     if (!pane || !foot) return;
     // Not even one card's head and two rows over it, or the cards could not shrink enough (sticky or
-    // not, the block takes the same room).
-    const look = () =>
-      (short = pane.clientHeight < foot.offsetHeight + ROOM || pane.scrollHeight > pane.clientHeight + 1);
+    // not, the block takes the same room). A head over the pane takes its height off the room.
+    const look = () => {
+      const head = parseFloat(getComputedStyle(pane).getPropertyValue('--head-room')) || 0;
+      short = pane.clientHeight < foot.offsetHeight + ROOM + head || pane.scrollHeight > pane.clientHeight + 1;
+    };
     const sizes = new ResizeObserver(look);
     sizes.observe(pane);
     sizes.observe(foot);

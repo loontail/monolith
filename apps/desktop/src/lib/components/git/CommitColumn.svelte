@@ -77,7 +77,8 @@
 {#snippet pane()}
   <!-- A filled word button at its end ends where the pane's content does, 16 px in; icons keep 8,
        their own room makes up the rest (`ends`, SyncTools). -->
-  <Bar inset="panel" ends {title} data-measure="git-column-head" data-git-column-head>
+  <!-- Over what it shows, each a scroller that keeps its height free at its top (a glass head). -->
+  <Bar inset="panel" ends over {title} data-measure="git-column-head" data-git-column-head>
     <span class="min-w-0 flex-1"></span>
     <SyncTools {projectId} {repo} {main} />
   </Bar>
@@ -103,7 +104,7 @@
 {:else}
   <!-- Under the graph in its island, a line between them. -->
   <div
-    class="flex h-[45%] min-h-0 w-full shrink-0 flex-col border-t border-line"
+    class="relative flex h-[45%] min-h-0 w-full shrink-0 flex-col border-t border-line"
     data-measure="git-commits"
     data-git-column
     data-pane
