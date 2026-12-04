@@ -19,9 +19,10 @@
  * darker than the paper of the sheet, cards white, the well and the controls under the paper.
  *
  * Glass (`data-glass` on the root, lib/glass.ts): the islands stay opaque, each with a rim (`--rim`,
- * lit along its top by `--rim-light`) and a soft shadow on the frame (`--rim-drop`); the frame is its
- * tone, opaque. A menu, a popover and the panel that floats over a narrow window are the in-app
- * acrylic: their tone, not quite covering the page blurred under them.
+ * lit along its top by `--rim-light`) and a soft shadow on the frame (`--rim-drop`). The frame is the
+ * app's own drawing over its tone (lib/frame.ts): a fine grain and a faint glow of the colour of the
+ * project in view (`--frame-*`). A menu, a popover and the panel that floats over a narrow window
+ * are the in-app acrylic: their tone, not quite covering the page blurred under them.
  */
 
 :root,
@@ -211,13 +212,23 @@
   /* The sheet's edge on the frame: none in Dusk, where the tone parts them. */
   --sheet-ring: transparent;
   --depth-sheet: none;
-  /* Glass: how much of the sheet's tone a row chosen on the frame has (the frame shows through the
-     rest); an island's rim, a ring of the text's tone lit along its top by the same again, and its
-     shadow on the frame. */
+  /* Glass: how much of the sheet's tone a row chosen on the frame has (the frame's drawing shows
+     through the rest); an island's rim, a ring of the text's tone lit along its top by the same
+     again, and its shadow on the frame. */
   --chosen-cover: 70%;
   --rim: rgb(231 226 218 / 12%);
   --rim-light: rgb(231 226 218 / 12%);
   --rim-drop: rgb(0 0 0 / 28%);
+  /* The frame's drawing (lib/frame.ts): a grain of fractal noise drawn under soft light; the glow of
+     the project in view (its colour's deep tone; without a project the stone's own, a light from the
+     top left) from the top left, at its peak there and a little over half of it a third of the way
+     out, and its wash from the top. */
+  --frame-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0 0 .08'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+  --frame-glow: var(--project-dark, var(--frame-glow-none));
+  --frame-glow-none: #67625d;
+  --frame-glow-peak: 34%;
+  --frame-glow-mid: 18.7%;
+  --frame-glow-wash: 8%;
   /* What floats: a menu or a popover, a window over the app. */
   --depth-pop: 0 18px 50px rgb(0 0 0 / 45%);
   --depth-window: 0 24px 70px rgb(0 0 0 / 45%);
@@ -368,6 +379,13 @@
   --rim: rgb(34 27 22 / 9%);
   --rim-light: rgb(255 255 255 / 95%);
   --rim-drop: rgb(34 27 22 / 9%);
+  /* The frame's drawing: the glow the light pastel of the project's tile, without one the stone's. */
+  --frame-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0 0 .07'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+  --frame-glow: var(--project-light, var(--frame-glow-none));
+  --frame-glow-none: #efebe6;
+  --frame-glow-peak: 55%;
+  --frame-glow-mid: 30.25%;
+  --frame-glow-wash: 20%;
   /* Warm and lighter than Dusk's: black at 45 % would be heavy on paper. */
   --depth-pop: 0 12px 32px -6px rgb(41 32 21 / 22%);
   --depth-window: 0 20px 48px -8px rgb(41 32 21 / 26%);
@@ -380,8 +398,19 @@
   --surface: var(--ground);
   /* A row chosen on the frame (the side bar's chat): a piece of the sheet. */
   --selected-frame: var(--ground);
-  /* Glass: a row chosen on the frame, a piece of the sheet the frame shows through a little; one
-     under the pointer, a third of the way there. */
+  /* The frame as the app draws it (`surface-window`): the grain over the glow from the top left
+     over the wash from the top, all on the frame's tone. */
+  --frame-drawing:
+    var(--frame-grain),
+    radial-gradient(
+      95% 120% at 0% 0%,
+      color-mix(in srgb, var(--frame-glow) var(--frame-glow-peak), transparent),
+      color-mix(in srgb, var(--frame-glow) var(--frame-glow-mid), transparent) 35%,
+      transparent
+    ),
+    linear-gradient(color-mix(in srgb, var(--frame-glow) var(--frame-glow-wash), transparent), transparent);
+  /* Glass: a row chosen on the frame, a piece of the sheet the frame's drawing shows through a
+     little; one under the pointer, a third of the way there. */
   --selected-frame-glass: color-mix(in srgb, var(--ground) var(--chosen-cover), transparent);
   --hover-frame-glass: color-mix(in srgb, var(--ground) 35%, transparent);
   /* A field on the glass of the frame (a filter over a list there): the sheet's tone, the frame

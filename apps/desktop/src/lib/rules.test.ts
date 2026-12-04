@@ -135,9 +135,15 @@ describe('the base rules', () => {
       (m) => ({ selector: (m[1] ?? '').trim(), body: m[2] ?? '' }),
     );
     const under = (pattern: RegExp) => blocks.filter((b) => pattern.test(b.body)).map((b) => b.selector);
-    // The rims and the shadows on the islands, the stronger words on the frame, the acrylic of menus
-    // and the floating panel: the look, `data-glass`.
-    for (const token of [/--rim-island/u, /--drop-island/u, /--field-glass/u, /--acrylic-blur/u]) {
+    // The frame's drawing, the rims and the shadows on the islands, the stronger words on the frame,
+    // the acrylic of menus and the floating panel: the look, `data-glass`.
+    for (const token of [
+      /--frame-drawing/u,
+      /--rim-island/u,
+      /--drop-island/u,
+      /--field-glass/u,
+      /--acrylic-blur/u,
+    ]) {
       expect(under(token).length, String(token)).toBeGreaterThan(0);
       for (const selector of under(token)) expect(selector, String(token)).toMatch(/^:root\[data-glass\]/u);
     }
@@ -364,10 +370,12 @@ describe('names from before the redesign', () => {
   it('every CSS variable the sources read is defined', () => {
     const defined = new Set(
       sources.flatMap((f) =>
-        // A declaration, or a component's `style:--name=` directive.
-        [...f.text.matchAll(/(?<![\w-])--([a-z][a-z0-9-]*)\s*:|style:--([a-z][a-z0-9-]*)=/g)].map(
-          (m) => (m[1] ?? m[2]) as string,
-        ),
+        // A declaration, a component's `style:--name=` directive, or one a script sets.
+        [
+          ...f.text.matchAll(
+            /(?<![\w-])--([a-z][a-z0-9-]*)\s*:|style:--([a-z][a-z0-9-]*)=|setProperty\('--([a-z][a-z0-9-]*)'/g,
+          ),
+        ].map((m) => (m[1] ?? m[2] ?? m[3]) as string),
       ),
     );
     const read = sources.flatMap((f) =>

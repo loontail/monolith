@@ -4,7 +4,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { HUES } from './git/graph/layout';
-import { AVATAR_COLORS } from './identity';
+import { frameGlow } from './frame';
+import { AVATAR_COLORS, IDENTITY_COLORS } from './identity';
 import {
   ANSI,
   codeMetrics,
@@ -713,24 +714,87 @@ describe('contrast', () => {
   });
 });
 
-// Glass (lib/glass.ts): the frame is its tone, opaque; a row chosen on it, or under the pointer, is
-// a piece of the sheet the frame shows through a little. On glass the frame's words are a step
-// stronger (theme.css, `data-on-frame`): its rows in the text's colour, its quiet words in the
-// secondary's.
-describe('the glass frame', () => {
+// The frame the app draws (lib/frame.ts): its tone, the glow of the project in view from the top
+// left with its wash from the top, and a grain under soft light. Its words are measured where the
+// drawing is nearest their own tone, on a 12 px grid over a window of 1440 x 900, with the grain at
+// its peak there (soft light moves a tone by about a third of the grain's opacity at most): in Dusk
+// the brightest spot, in Fog the darkest, for the glow of every colour of the palette and the stone's
+// own. On glass the frame's words are a step stronger (theme.css, `data-on-frame`): its rows in the
+// text's colour, its quiet words in the secondary's.
+describe('the drawn frame', () => {
+  const [W, H, STEP] = [1440, 900, 12];
   const share = (theme: Theme, name: string) => Number.parseFloat(SHEETS[theme][name] as string) / 100;
+  const grain = (theme: Theme) =>
+    Number(/0 0 0 0 ([.\d]+)'/u.exec(SHEETS[theme]['frame-grain'] as string)?.[1] ?? Number.NaN);
+  /** The glow of every colour a project can have, and the stone's own. */
+  const glows = (theme: Theme) => [
+    ...IDENTITY_COLORS.map(({ value }) => frameGlow(value)?.[theme] as string),
+    SHEETS[theme]['frame-glow-none'] as string,
+  ];
+  /** The drawing's tone at a point, as `--frame-drawing` composes it over the frame's tone. */
+  function at(theme: Theme, glow: Rgb, x: number, y: number): Rgb {
+    const [peak, mid] = [share(theme, 'frame-glow-peak'), share(theme, 'frame-glow-mid')];
+    const wash = share(theme, 'frame-glow-wash') * (1 - y / H);
+    const d = Math.hypot(x / (0.95 * W), y / (1.2 * H));
+    const glowAt = d <= 0.35 ? peak + ((mid - peak) * d) / 0.35 : d >= 1 ? 0 : mid * (1 - (d - 0.35) / 0.65);
+    return mix(mix(rgb(TOKENS[theme].frame), glow, wash), glow, glowAt);
+  }
+  /** The lightest and the darkest spot of the drawing, each with the grain at its peak. */
+  function extremes(theme: Theme, glow: Rgb): { lightest: Rgb; darkest: Rgb } {
+    let [lightest, darkest] = [rgb(TOKENS[theme].frame), rgb(TOKENS[theme].frame)];
+    for (let y = 0; y <= H; y += STEP)
+      for (let x = 0; x <= W; x += STEP) {
+        const tone = at(theme, glow, x, y);
+        if (luminance(tone) > luminance(lightest)) lightest = tone;
+        if (luminance(tone) < luminance(darkest)) darkest = tone;
+      }
+    const g = grain(theme) / 3;
+    return { lightest: mix(lightest, [255, 255, 255], g), darkest: mix(darkest, [0, 0, 0], g) };
+  }
 
-  it('keeps every word on the frame readable, on a chosen row and under the pointer too', () => {
+  it('is drawn as measured here: the glow from the top left, its wash from the top, the grain over both', () => {
+    expect(DERIVED['frame-drawing']).toMatch(
+      /^var\(--frame-grain\),\s*radial-gradient\(\s*95% 120% at 0% 0%,\s*color-mix\(in srgb, var\(--frame-glow\) var\(--frame-glow-peak\), transparent\),\s*color-mix\(in srgb, var\(--frame-glow\) var\(--frame-glow-mid\), transparent\) 35%,\s*transparent\s*\),\s*linear-gradient\(color-mix\(in srgb, var\(--frame-glow\) var\(--frame-glow-wash\), transparent\), transparent\)$/u,
+    );
+    for (const theme of DRAWN_THEMES) {
+      // A third of the way out the glow is a little over half its peak.
+      expect(share(theme, 'frame-glow-mid')).toBeCloseTo(share(theme, 'frame-glow-peak') * 0.55, 4);
+      expect(grain(theme)).toBeGreaterThan(0);
+      expect(grain(theme)).toBeLessThanOrEqual(0.1);
+      expect(SHEETS[theme]['frame-glow']).toBe(`var(--project-${theme}, var(--frame-glow-none))`);
+    }
+  });
+
+  it('keeps its words 7:1 and its quiet words 4.5:1 on its worst spot, for every project’s colour', () => {
     for (const theme of DRAWN_THEMES) {
       const t = TOKENS[theme];
-      const frame = rgb(t.frame);
-      const on = {
-        frame,
-        chosen: mix(frame, rgb(t.ground), share(theme, 'chosen-cover')),
-        frameHover: mix(frame, rgb(t.ground), 0.35),
-      };
-      expectReadable(t.fg, on, 4.5, `rows (${theme})`);
-      expectReadable(t['fg-muted'], on, 4.5, `quiet words (${theme})`);
+      for (const glow of glows(theme)) {
+        const { lightest, darkest } = extremes(theme, rgb(glow));
+        // Dusk's words are light: the lighter spot is the worse; Fog's the darker.
+        const frame = theme === 'dark' ? lightest : darkest;
+        expectReadable(t.fg, { frame }, 7, `rows (${theme}, glow ${glow})`);
+        expectReadable(t['fg-muted'], { frame }, 4.5, `quiet words (${theme}, glow ${glow})`);
+        // A row chosen there, and one under the pointer: pieces of the sheet the drawing shows through.
+        const on = {
+          chosen: mix(frame, rgb(t.ground), share(theme, 'chosen-cover')),
+          frameHover: mix(frame, rgb(t.ground), 0.35),
+        };
+        expectReadable(t.fg, on, 7, `chosen rows (${theme}, glow ${glow})`);
+        expectReadable(t['fg-muted'], on, 4.5, `quiet words of chosen rows (${theme}, glow ${glow})`);
+      }
+    }
+  });
+
+  it('stays a step apart from its islands everywhere', () => {
+    for (const theme of DRAWN_THEMES) {
+      for (const glow of glows(theme)) {
+        const { lightest, darkest } = extremes(theme, rgb(glow));
+        // The islands are darker than the frame in Dusk, lighter in Fog.
+        const nearest = theme === 'dark' ? darkest : lightest;
+        expect(contrast(nearest, rgb(TOKENS[theme].ground)), `${theme}, glow ${glow}`).toBeGreaterThanOrEqual(
+          1.1,
+        );
+      }
     }
   });
 });

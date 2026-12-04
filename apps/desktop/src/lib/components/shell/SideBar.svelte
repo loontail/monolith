@@ -20,7 +20,8 @@
   import { addProject, newChat, toggleSideBar } from './actions';
   import Notices from './Notices.svelte';
   import ProjectSwitch from './ProjectSwitch.svelte';
-  import { shownProject, sideRows, waitingByProject } from './side';
+  import { listedProject } from './projectInView.svelte';
+  import { sideRows, waitingByProject } from './side';
   import SideList from './SideList.svelte';
   import { TRAFFIC_LIGHTS_ROOM } from './trafficLights';
   import { side } from './sideState.svelte';
@@ -43,8 +44,7 @@
         : t('shell.side.inboxCount', { count: waiting.length }),
   );
   let listed = $derived(app.loaded && !noCore() && app.lists !== null && app.projects.length > 0);
-  let pinnedIds = $derived(projectMeta.pinned(app.projects).map((p) => p.id));
-  let shown = $derived(listed ? shownProject(app.projects, side.picked, layout.projectId, pinnedIds) : null);
+  let shown = $derived(listed ? listedProject() : null);
   let waitingBy = $derived(waitingByProject(waiting));
   /** How many chats need the user outside a project. */
   const othersOf = (id: ProjectId) => waiting.length - (waitingBy.get(id) ?? 0);
