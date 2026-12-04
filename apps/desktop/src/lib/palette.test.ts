@@ -785,6 +785,41 @@ describe('the drawn frame', () => {
     }
   });
 
+  // Git's branches say how a pull request stands, and the side bar how many chats wait, in a state's
+  // words: on the frame they are its frame's (theme.css, `data-on-frame`), of the state's own hue.
+  it('keeps a state’s words 4.5:1 on its worst spot, at rest and under the pointer, for every glow', () => {
+    const STATES = ['ok', 'error', 'info'] as const;
+    const sheet = readFileSync(new URL('../styles/theme.css', import.meta.url), 'utf8');
+    const onFrame = /:root\[data-glass\] \[data-on-frame\] \{([^}]*)\}/u.exec(sheet)?.[1] ?? '';
+    for (const state of STATES) expect(onFrame).toContain(`--${state}-text: var(--${state}-text-frame);`);
+    for (const theme of DRAWN_THEMES) {
+      const t = TOKENS[theme];
+      const words = [
+        ...STATES.map((state) => SHEETS[theme][`${state}-text-frame`] as string),
+        t['attention-text'],
+      ];
+      for (const state of STATES) {
+        const [own, framed] = [t[`${state}-text`], SHEETS[theme][`${state}-text-frame`] as string];
+        // The state's own hue, never darker in Dusk; in Fog, where the glow only lightens, the same.
+        expect(Math.abs(toOklch(rgb(framed))[2] - toOklch(rgb(own))[2]), `${state} (${theme})`).toBeLessThan(
+          3,
+        );
+        if (theme === 'light') expect(framed, state).toBe(own);
+        else expect(luminance(rgb(framed)), state).toBeGreaterThanOrEqual(luminance(rgb(own)));
+      }
+      for (const glow of glows(theme)) {
+        const { lightest, darkest } = extremes(theme, rgb(glow));
+        const on = {
+          lightest,
+          darkest,
+          lightestHover: mix(lightest, rgb(t.ground), 0.35),
+          darkestHover: mix(darkest, rgb(t.ground), 0.35),
+        };
+        for (const color of words) expectReadable(color, on, 4.5, `${color} (${theme}, glow ${glow})`);
+      }
+    }
+  });
+
   it('stays a step apart from its islands everywhere', () => {
     for (const theme of DRAWN_THEMES) {
       for (const glow of glows(theme)) {

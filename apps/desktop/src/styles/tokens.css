@@ -229,6 +229,11 @@
   --frame-glow-peak: 34%;
   --frame-glow-mid: 18.7%;
   --frame-glow-wash: 8%;
+  /* A state's words on the frame under glass (`data-on-frame`): a step lighter, so they keep 4.5:1
+     where the glow is brightest; attention's do already. */
+  --ok-text-frame: #68cd90;
+  --error-text-frame: #fea090;
+  --info-text-frame: #74c2ec;
   /* What floats: a menu or a popover, a window over the app. */
   --depth-pop: 0 18px 50px rgb(0 0 0 / 45%);
   --depth-window: 0 24px 70px rgb(0 0 0 / 45%);
@@ -386,6 +391,10 @@
   --frame-glow-peak: 55%;
   --frame-glow-mid: 30.25%;
   --frame-glow-wash: 20%;
+  /* A state's words on the frame: its glow only lightens it, so they are the same as anywhere. */
+  --ok-text-frame: #006a3b;
+  --error-text-frame: #8d0700;
+  --info-text-frame: #00638c;
   /* Warm and lighter than Dusk's: black at 45 % would be heavy on paper. */
   --depth-pop: 0 12px 32px -6px rgb(41 32 21 / 22%);
   --depth-window: 0 20px 48px -8px rgb(41 32 21 / 26%);

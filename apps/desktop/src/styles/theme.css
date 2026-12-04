@@ -686,13 +686,16 @@
    scrollers' words keep the system's sharpest rendering (above). Each island has a rim over its
    content, a 1 px ring lit along its top, in place of Fog's outer ring, and a soft shadow on the
    frame; the tab on screen the same, smaller. The words on the frame are a step stronger
-   (`data-on-frame`: the side bar, the title row, Git's branches): its drawing glows lighter
-   or darker than its tone, and a field there is a piece of the sheet the drawing shows through. A
+   (`data-on-frame`: the side bar, the title row, Git's branches), a state's too: its drawing glows
+   lighter or darker than its tone. A field there is a piece of the sheet the drawing shows through. A
    menu, a popover and the panel that floats over a narrow window are the in-app acrylic: their tone,
    not quite covering the page blurred under them. */
 :root[data-glass] [data-on-frame] {
   --fg-nav: var(--fg);
   --fg-faint: var(--fg-muted);
+  --ok-text: var(--ok-text-frame);
+  --error-text: var(--error-text-frame);
+  --info-text: var(--info-text-frame);
   --field: var(--field-glass);
 }
 :root[data-glass] [data-island]:not([data-panel-floating]) {
