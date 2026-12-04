@@ -1,5 +1,5 @@
 // An agent's merge in the commit pane: "Merge branch 'x': what it brought". Its title is what it
-// brought, the line under it says which branch it took in and where, faint where no branch has that
+// brought, its Merged fact says which branch it took in and where, faint where no branch has that
 // name now. A file of its own: the world of the mocks has the merge so written only with its flag.
 
 import type { Component } from 'svelte';
@@ -56,7 +56,7 @@ describe('an agent’s merge', () => {
       'worktree-agent-5f3c9e21b7d04a86\nNo branch has this name here now: it was deleted, or never fetched',
     );
     expect(all('[data-git-no-branch]')).toHaveLength(1);
-    expect(words('[data-git-merge]')).toMatch(/^Merged worktree-agent-5f3c9e21b7d04a86 into \S+/u);
+    expect(words('[data-git-fact="merged"]')).toMatch(/^Merged worktree-agent-5f3c9e21b7d04a86 into \S+/u);
     expect(words('[data-git-files] > div:first-child')).toContain('Files 14 · +400 −256');
   });
 });

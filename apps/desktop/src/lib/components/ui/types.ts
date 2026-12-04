@@ -603,7 +603,7 @@ export interface ProfileRingProps extends Root {
    * take the hue their address has; `color` and `picture` stand aside.
    */
   author?: string | null;
-  size?: 16 | 18 | 20 | 22 | 24 | 28 | 44;
+  size?: 16 | 18 | 20 | 22 | 24 | 28 | 32 | 44;
   label?: string;
 }
 
