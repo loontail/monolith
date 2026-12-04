@@ -9,8 +9,8 @@ mod windows;
 #[cfg(target_os = "macos")]
 pub use self::macos::{
     Hive, ask_yes_no, delete_credentials, delete_registry_value, explicit_app_user_model_id, has_material, in_front,
-    is_plain_file, is_protected, keychain_delete, keychain_read, keychain_write, local_app_data, open_folder,
-    open_settings_page, open_url, pick_folder, pick_save_file, protect_dir, put_material, reduces_transparency,
+    is_plain_file, is_protected, keychain_delete, keychain_read, keychain_write, local_app_data, material_under_page,
+    open_folder, open_settings_page, open_url, pick_folder, pick_save_file, protect_dir, reduces_transparency,
     registry_binary, registry_string, registry_value_exists, set_registry_string, set_restored_place, to_front,
     wsl_distribution,
 };
@@ -22,8 +22,8 @@ pub use self::macos::{
 #[cfg(windows)]
 pub use self::windows::{
     Hive, ask_yes_no, delete_credentials, delete_registry_value, explicit_app_user_model_id, has_material, in_front,
-    is_plain_file, is_protected, keychain_delete, keychain_read, keychain_write, local_app_data, open_folder,
-    open_settings_page, open_url, pick_folder, pick_save_file, protect_dir, put_material, reduces_transparency,
+    is_plain_file, is_protected, keychain_delete, keychain_read, keychain_write, local_app_data, material_under_page,
+    open_folder, open_settings_page, open_url, pick_folder, pick_save_file, protect_dir, reduces_transparency,
     registry_binary, registry_string, registry_value_exists, set_registry_string, set_restored_place, small_icon_size,
     to_front, wsl_distribution,
 };
@@ -189,7 +189,7 @@ mod fallback {
         false
     }
 
-    pub fn put_material(_window: &tauri::WebviewWindow) -> io::Result<()> {
+    pub fn material_under_page(_window: &tauri::WebviewWindow, _page_drawn: bool) -> io::Result<()> {
         unsupported("the system's material under the window")
     }
 
@@ -202,7 +202,7 @@ mod fallback {
 pub use fallback::{
     Hive, ask_yes_no, delete_credentials, delete_registry_value, etc_shells, explicit_app_user_model_id, has_material,
     in_front, is_plain_file, is_protected, keychain_delete, keychain_read, keychain_write, local_app_data, login_shell,
-    open_folder, open_settings_page, open_url, pick_folder, pick_save_file, protect_dir, put_material,
+    material_under_page, open_folder, open_settings_page, open_url, pick_folder, pick_save_file, protect_dir,
     reduces_transparency, registry_binary, registry_string, registry_value_exists, set_registry_string,
     set_restored_place, small_icon_size, to_front, wsl_distribution,
 };

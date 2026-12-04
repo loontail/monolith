@@ -48,7 +48,7 @@ pub fn create_main(app: &App, data_dir: PathBuf, viewers: &Arc<viewproto::Viewer
 
     let store = Arc::clone(&app.state::<AppState>().store);
     let look = Look::read(&store);
-    let mut under = Under::ask();
+    let under = Under::ask();
     let kept = window_state::load(&store, &window_state::screens(app.handle()));
 
     let builder = WebviewWindowBuilder::from_config(app.handle(), &config)?

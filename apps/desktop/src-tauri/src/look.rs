@@ -3,10 +3,12 @@
 //! what stands under its page.
 //!
 //! - Under the page: the system's material where there is one (Mica on Windows 11, the side bar's
-//!   material on macOS; [`Under`]), put there when the window is built. The page tints it where the
-//!   frame is and covers it with its opaque islands (the glass, lib/glass.ts). Until the page
-//!   has drawn itself (and again while a page is loaded anew) the window's ground stands there
-//!   instead, so the window never shows the bare material; without a material it stays for good.
+//!   material on macOS; [`Under`]). The page tints it where the frame is and covers it with its
+//!   opaque islands (the glass, lib/glass.ts). Until the page has drawn itself (and again while a
+//!   page is loaded anew) the window's ground stands there instead, so the window never shows the
+//!   bare material: over Mica the webview's own ground, on macOS (where the material's view would
+//!   stand over that ground) the window's ground with no material under it yet
+//!   ([`platform::material_under_page`]). Without a material the ground stays for good.
 //! - The window's ground is the theme's frame: what shows before the page draws, at an edge that is
 //!   being dragged, and while a page that ended is loaded again. Its theme is the user's, or the system's
 //!   with System; the page's colour scheme follows it (Tauri), and so does the material. Both follow
@@ -86,8 +88,9 @@ fn ground(theme: Theme) -> Color {
 /// What stands under the main window's page: the system's material, or the window's ground.
 #[derive(Debug)]
 pub struct Under {
-    /// The system's material is under the window.
-    material: bool,
+    /// The system has a material for the window (it is built transparent); no longer once the
+    /// material could not be put there.
+    material: AtomicBool,
     /// The page has drawn itself: until then (and from the start of another load until it has
     /// again) the ground stands under it.
     drawn: AtomicBool,
@@ -103,34 +106,37 @@ impl Under {
     }
 
     fn new(material: bool, reduced: Option<bool>) -> Under {
-        Under { material, drawn: AtomicBool::new(false), reduced: Mutex::new(reduced) }
+        Under { material: AtomicBool::new(material), drawn: AtomicBool::new(false), reduced: Mutex::new(reduced) }
     }
 
     /// Whether the system's material is (to be) under the window: the window is built transparent.
     pub fn material(&self) -> bool {
-        self.material
+        self.material.load(Ordering::Acquire)
     }
 
-    /// Puts the system's material under the built window. Where that fails the ground stays, and
-    /// the page's tinted frame stands over its own tone: the solid look.
-    pub fn put(&mut self, window: &WebviewWindow) {
-        if !self.material {
+    /// The window was built (`drawn` false), its page has drawn itself, or another load started:
+    /// the material goes under the page or away as the system has it (`put`,
+    /// [`platform::material_under_page`]). Where that fails, the ground stays for good, and the
+    /// page's tinted frame stands over its own tone: the solid look.
+    fn page(&self, drawn: bool, put: impl FnOnce(bool) -> std::io::Result<()>) {
+        self.drawn.store(drawn, Ordering::Release);
+        if !self.material() {
             return;
         }
-        if let Err(e) = platform::put_material(window) {
+        if let Err(e) = put(drawn) {
             tracing::warn!(error = %e, "no material under the window; its ground stays");
-            self.material = false;
+            self.material.store(false, Ordering::Release);
         }
+    }
+
+    /// Puts what the built window has under its page, before any of it has drawn.
+    pub fn put(&self, window: &WebviewWindow) {
+        self.page(false, |drawn| platform::material_under_page(window, drawn));
     }
 
     /// What stands under the page now, where the window's ground is `ground`.
     fn under(&self, ground: Color) -> Color {
-        if self.material && self.drawn.load(Ordering::Acquire) { CLEAR } else { ground }
-    }
-
-    /// The page has drawn itself, or another load has started.
-    fn set_drawn(&self, drawn: bool) {
-        self.drawn.store(drawn, Ordering::Release);
+        if self.material() && self.drawn.load(Ordering::Acquire) { CLEAR } else { ground }
     }
 
     /// "Reduce transparency" now, when it differs from what the page knows: the page is to be told.
@@ -197,7 +203,7 @@ impl Look {
             "fonts": fonts,
             "grounds": { "dark": hex(DUSK), "light": hex(FOG) },
             "key": LOOK_KEY,
-            "material": under.material,
+            "material": under.material(),
             "reduceTransparency": *under.reduced.lock().unwrap_or_else(std::sync::PoisonError::into_inner),
         });
         format!("({})({args});", SCRIPT.trim_end())
@@ -238,10 +244,11 @@ pub fn follow(app: &AppHandle) {
 }
 
 /// The main page has drawn itself (it loaded), or another load started: the material shows under it
-/// from now on, or the ground stands there until it has drawn again.
+/// from now on, or the ground stands there until it has drawn again. On the main thread (the page's
+/// load events come there).
 pub fn page_drawn(app: &AppHandle, drawn: bool) {
-    if let Some(under) = app.try_state::<Under>() {
-        under.set_drawn(drawn);
+    if let (Some(window), Some(under)) = (app.get_webview_window(MAIN_LABEL), app.try_state::<Under>()) {
+        under.page(drawn, |drawn| platform::material_under_page(&window, drawn));
     }
     follow(app);
 }
@@ -355,18 +362,39 @@ mod tests {
     }
 
     /// The ground stands under the page until it drew itself, and again from the start of another
-    /// load; over a material nothing does after that, and without one the ground stays.
+    /// load; over a material nothing does after that, and without one the ground stays. The system
+    /// is asked to put its material under the page or take it away at each of these steps.
     #[test]
     fn the_material_shows_once_the_page_drew_itself() {
+        let asked = std::cell::RefCell::new(Vec::new());
+        let put = |drawn: bool| {
+            asked.borrow_mut().push(drawn);
+            Ok(())
+        };
         let glass = Under::new(true, None);
+        glass.page(false, put);
         assert_eq!((glass.under(DUSK), glass.under(FOG)), (DUSK, FOG));
-        glass.set_drawn(true);
+        glass.page(true, put);
         assert_eq!((glass.under(DUSK), glass.under(FOG)), (CLEAR, CLEAR));
-        glass.set_drawn(false);
+        glass.page(false, put);
         assert_eq!(glass.under(DUSK), DUSK);
+        assert_eq!(*asked.borrow(), [false, true, false]);
+        // No material (Windows 10): the system is never asked, the ground stays.
         let solid = Under::new(false, None);
-        solid.set_drawn(true);
+        solid.page(true, |_| unreachable!("no material to put"));
         assert_eq!((solid.under(DUSK), solid.under(FOG)), (DUSK, FOG));
+    }
+
+    /// A material the system could not put under the page leaves the ground there for good: the
+    /// window is the solid one, and the system is not asked again.
+    #[test]
+    fn a_material_that_cannot_be_put_leaves_the_ground() {
+        let glass = Under::new(true, None);
+        glass.page(true, |_| Err(std::io::Error::other("no material")));
+        assert!(!glass.material());
+        assert_eq!(glass.under(DUSK), DUSK);
+        glass.page(true, |_| unreachable!("asked once"));
+        assert_eq!(glass.under(FOG), FOG);
     }
 
     /// The page hears of "Reduce transparency" when it changed from what it was told, and never

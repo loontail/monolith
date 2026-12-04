@@ -772,9 +772,12 @@ pub fn has_material() -> bool {
 /// the window's own light or dark (its theme, which the toolkit gives the window as Windows' dark
 /// mode attribute, so the material follows a change of the theme by itself). Mica shows where the
 /// window is transparent; Windows turns it into a solid grey of its own while the window is not
-/// active, in Battery Saver and with "Transparency effects" off. Windows 11 only: on Windows 10
-/// (before build 22000) an error, and the window keeps its ground.
-pub fn put_material(window: &tauri::WebviewWindow) -> io::Result<()> {
+/// active, in Battery Saver and with "Transparency effects" off. It is put there when the window is
+/// built and stays whether a page has drawn itself or not (`page_drawn`): until one has, the
+/// webview's opaque ground covers it (look.rs), and a transparent window with nothing under it
+/// would show the desktop for a moment. A backdrop's type set again is no change. Windows 11
+/// only: on Windows 10 (before build 22000) an error, and the window keeps its ground.
+pub fn material_under_page(window: &tauri::WebviewWindow, _page_drawn: bool) -> io::Result<()> {
     window_vibrancy::apply_mica(window, None).map_err(|e| io::Error::new(io::ErrorKind::Unsupported, e.to_string()))
 }
 

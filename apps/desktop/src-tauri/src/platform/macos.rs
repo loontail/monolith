@@ -466,16 +466,27 @@ pub fn has_material() -> bool {
     true
 }
 
-/// Puts the system's material under the main window: the side bar's (`NSVisualEffectView`, blended
-/// with what lies behind the window), as every Mac app's side bar has it, active while the window is
-/// and dimmed while it is not, light or dark as the window's appearance. One view under the whole
-/// webview: the page tints it where it wants the frame and covers it with the islands. Not Liquid
-/// Glass: that is the floating glass of Apple's own controls, and an HTML page over it is not one.
-/// Call once: every call adds another view.
-pub fn put_material(window: &tauri::WebviewWindow) -> io::Result<()> {
-    use window_vibrancy::{NSVisualEffectMaterial, NSVisualEffectState, apply_vibrancy};
-    apply_vibrancy(window, NSVisualEffectMaterial::Sidebar, Some(NSVisualEffectState::FollowsWindowActiveState), None)
-        .map_err(|e| io::Error::new(io::ErrorKind::Unsupported, e.to_string()))
+/// Puts the system's material under the main window once its page has drawn itself (`page_drawn`),
+/// and takes it away while there is none (built, or loaded anew): the side bar's
+/// (`NSVisualEffectView`, blended with what lies behind the window), as every Mac app's side bar has
+/// it, active while the window is and dimmed while it is not, light or dark as the window's
+/// appearance. One view under the whole webview: the page tints it where it wants the frame and
+/// covers it with the islands. The view stands over the window's own ground, which the webview,
+/// drawing no background of its own, lets show until the page draws: so it is there only while a
+/// page is, and the window never opens on the bare material. Not Liquid Glass: that is the floating
+/// glass of Apple's own controls, and an HTML page over it is not one.
+pub fn material_under_page(window: &tauri::WebviewWindow, page_drawn: bool) -> io::Result<()> {
+    use window_vibrancy::{NSVisualEffectMaterial, NSVisualEffectState, apply_vibrancy, clear_vibrancy};
+    let failed = |e: window_vibrancy::Error| io::Error::new(io::ErrorKind::Unsupported, e.to_string());
+    on_main(|_mtm| {
+        // Every apply adds a view: the one there goes first.
+        clear_vibrancy(window).map_err(failed)?;
+        if page_drawn {
+            let state = Some(NSVisualEffectState::FollowsWindowActiveState);
+            apply_vibrancy(window, NSVisualEffectMaterial::Sidebar, state, None).map_err(failed)?;
+        }
+        Ok(())
+    })
 }
 
 /// Whether the user asked for less transparency (System Settings, Accessibility, Display, "Reduce
