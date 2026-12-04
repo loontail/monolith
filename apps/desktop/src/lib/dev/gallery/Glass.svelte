@@ -1,0 +1,447 @@
+<script lang="ts">
+  // DEV ONLY: the glass in its three places, every element in every state: on the frame (its drawing,
+  // glowing with a project's colour, the words a step stronger), on an island (opaque), and inside
+  // the light frost over a strip that holds lines of text, a page of paper, black and the lines'
+  // colours (what a menu may stand over). Then the overlays themselves as they are drawn, standing
+  // still: a menu, a popover, a tooltip, a toast, a dialog, the command bar, the floating plates.
+  // `data-force` puts a control into the state of the pointer or the keys (scripts/ui/design.mjs);
+  // the gallery's focus is always the keys', so a field focused here shows the keys' ring.
+  import { frameGlow } from '$lib/frame';
+  import { identityTone } from '$lib/identity';
+  import {
+    Button,
+    Checkbox,
+    ChipButton,
+    Chips,
+    ChipToggle,
+    CountBadge,
+    IconButton,
+    Input,
+    Island,
+    NoticeCard,
+    Plate,
+    ProgressBar,
+    RadioGroup,
+    RefPill,
+    SearchField,
+    Segmented,
+    Select,
+    Slider,
+    Switch,
+    Tag,
+    Textarea,
+  } from '$lib/components/ui';
+  import DialogFoot from '$lib/components/ui/DialogFoot.svelte';
+  import SwitchMark from '$lib/components/ui/SwitchMark.svelte';
+  import { menuLabel, menuLine, menuPanel, menuRow } from '$lib/components/ui/menu/look';
+  import {
+    ArrowUp,
+    Branch,
+    ChevronDown,
+    CircleAlert,
+    Copy,
+    File,
+    GitCommitHorizontal,
+    List,
+    ListTree,
+    Paperclip,
+    Plus,
+    Search,
+    SplitView,
+    Stop,
+    Trash2,
+  } from '$lib/components/ui/icons';
+  import Row from './Row.svelte';
+
+  const PRESSED = 'hover active';
+  const CONTEXTS = [
+    { key: 'frame', name: 'On the frame' },
+    { key: 'island', name: 'On an island' },
+    { key: 'frost', name: 'Inside the frost' },
+  ] as const;
+  const LANES = Array.from({ length: 10 }, (_, i) => `var(--lane-${i})`);
+  const SCOPES = [
+    { value: 'all', label: 'All' },
+    { value: 'mine', label: 'Mine' },
+    { value: 'off', label: 'Off', disabled: true },
+  ];
+  const keep = () => undefined;
+
+  /** The frame glows with steel (each theme takes its own tone of it). */
+  const glow = frameGlow(identityTone('steel'));
+</script>
+
+<div class="grid gap-5" data-glass-sheet>
+  {#each CONTEXTS as context (context.key)}
+    <section class="grid gap-2" aria-label={context.name} data-glass-context={context.key}>
+      <h3 class="text-label font-semibold text-muted">{context.name}</h3>
+      {#if context.key === 'frame'}
+        <div
+          class="grid gap-3 overflow-hidden rounded-md surface-window p-4"
+          data-on-frame
+          style:--project-dark={glow?.dark}
+          style:--project-light={glow?.light}
+        >
+          {@render sheet()}
+        </div>
+      {:else if context.key === 'island'}
+        <div class="rounded-md surface-window p-3">
+          <Island class="grid gap-3 p-4">{@render sheet()}</Island>
+        </div>
+      {:else}
+        <div class="relative overflow-hidden rounded-md surface-ground" data-frost-stage>
+          {@render backdrop()}
+          <div class="relative m-6 grid gap-3 rounded-xl p-4 shadow-pop frost" data-frost-probe>
+            {@render sheet()}
+          </div>
+        </div>
+      {/if}
+    </section>
+  {/each}
+
+  <section class="grid gap-2" aria-label="Overlays as drawn" data-glass-context="overlays">
+    <h3 class="text-label font-semibold text-muted">Overlays as drawn, over the strip</h3>
+    <div class="relative overflow-hidden rounded-md surface-ground" data-frost-stage>
+      {@render backdrop()}
+      <div class="relative flex flex-wrap items-start gap-4 p-5">
+        {@render overlays()}
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- What a menu stands over: words, a page of paper, black, the lines' colours. -->
+{#snippet backdrop()}
+  <div class="absolute inset-0 grid grid-cols-[1fr_1fr_1fr] gap-0" aria-hidden="true">
+    <div class="grid content-start gap-1 p-3 text-caption text-muted">
+      {#each Array.from({ length: 40 }, (_, i) => i) as line (line)}
+        <span>fn resize_callers_of_the_terminal(rows: u16) -> Result&lt;()&gt; {line}</span>
+      {/each}
+    </div>
+    <div class="surface-paper p-3 text-caption" data-backdrop="paper">
+      A page of paper under the frost: a PDF, an SVG, a picture of Fog.
+    </div>
+    <div class="grid grid-rows-[1fr_auto]">
+      <div class="bg-paper-ink" data-backdrop="black"></div>
+      <div class="flex h-16">
+        {#each LANES as lane (lane)}<span class="flex-1" style:background-color={lane}></span>{/each}
+      </div>
+    </div>
+  </div>
+{/snippet}
+
+<!-- Every element in every state, as it stands wherever it is put. -->
+{#snippet sheet()}
+  <Row name="primary">
+    <Button variant="primary">Rest</Button>
+    <Button variant="primary" data-force="hover">Hover</Button>
+    <Button variant="primary" data-force={PRESSED}>Pressed</Button>
+    <Button variant="primary" data-force="focus-visible">Focus</Button>
+    <Button variant="primary" disabled>Off</Button>
+    <Button variant="primary" why="Nothing staged">Why</Button>
+    <Button variant="primary" busy>Busy</Button>
+  </Row>
+  <Row name="secondary">
+    <Button>Rest</Button>
+    <Button data-force="hover">Hover</Button>
+    <Button data-force={PRESSED}>Pressed</Button>
+    <Button data-force="focus-visible">Focus</Button>
+    <Button aria-expanded="true">Open</Button>
+    <Button pressed>Latched</Button>
+    <Button disabled>Off</Button>
+    <Button variant="outline" icon={Plus} chevron>Outline</Button>
+  </Row>
+  <Row name="ghost">
+    <Button variant="ghost">Rest</Button>
+    <Button variant="ghost" data-force="hover">Hover</Button>
+    <Button variant="ghost" data-force={PRESSED}>Pressed</Button>
+    <Button variant="ghost" data-force="focus-visible">Focus</Button>
+    <Button variant="ghost" aria-expanded="true">Open</Button>
+    <Button variant="ghost" pressed>Latched</Button>
+    <Button variant="ghost" pressed data-force="hover">Latched, hover</Button>
+    <Button variant="ghost" disabled>Off</Button>
+  </Row>
+  <Row name="danger">
+    <Button variant="danger">Delete</Button>
+    <Button variant="danger" data-force="hover">Hover</Button>
+    <Button variant="danger" data-force={PRESSED}>Pressed</Button>
+    <Button variant="softDanger">Discard</Button>
+    <Button variant="softDanger" data-force="hover">Hover</Button>
+    <Button variant="softDanger" data-force={PRESSED}>Pressed</Button>
+    <Button variant="ghostDanger" data-force="hover">Stop</Button>
+    <Button variant="ok" disabled>Committed</Button>
+  </Row>
+  <Row name="icons">
+    <IconButton label="Copy" icon={Copy} />
+    <IconButton label="Copy" icon={Copy} data-force="hover" />
+    <IconButton label="Copy" icon={Copy} data-force={PRESSED} />
+    <IconButton label="Beside the chat" icon={SplitView} active />
+    <IconButton label="Copy" icon={Copy} data-force="focus-visible" />
+    <IconButton label="Copy" icon={Copy} disabled />
+    <IconButton label="Branch" icon={Branch} variant="outline" />
+    <IconButton label="Branch" icon={Branch} variant="outline" data-force="hover" />
+    <IconButton label="Drop" icon={Trash2} variant="danger" data-force="hover" />
+    <IconButton label="Send" icon={ArrowUp} variant="primary" round />
+    <IconButton label="Send" icon={ArrowUp} variant="primary" round data-force="hover" />
+    <IconButton label="Stop" icon={Stop} variant="primary" round disabled />
+  </Row>
+  <Row name="plates">
+    <Plate chevron detail="Extra high">Opus 5.5</Plate>
+    <Plate chevron data-force="hover">Ask first</Plate>
+    <Plate chevron aria-expanded="true">Open</Plate>
+    <IconButton label="Attach" icon={Paperclip} />
+  </Row>
+  <Row name="field">
+    <Input value="Claude Side" aria-label="Name" class="w-[132px]" />
+    <Input value="" placeholder="gitlab.com" aria-label="Host" class="w-[120px]" />
+    <Input value="Focused" aria-label="Focused" class="w-[110px]" data-force="focus" />
+    <Input value="not an address" invalid aria-label="Address" class="w-[132px]" />
+    <Input value="invalid, focused" invalid aria-label="Address" class="w-[132px]" data-force="focus" />
+    <Input value="Off" disabled aria-label="Off" class="w-[80px]" />
+    <Input size="xs" value="notes.md" aria-label="Name" class="w-[96px]" />
+  </Row>
+  <Row name="select, search">
+    <Select
+      label="Pull"
+      value="rebase"
+      items={[
+        { value: 'merge', label: 'Merge' },
+        { value: 'rebase', label: 'Rebase' },
+      ]}
+      onchange={keep}
+    />
+    <Button variant="select" chevron data-force="hover">Hover</Button>
+    <Button variant="select" chevron aria-expanded="true">Open</Button>
+    <Button variant="select" chevron data-force="focus-visible">Focus</Button>
+    <Button variant="select" chevron disabled>Off</Button>
+    <SearchField class="w-[150px]" placeholder="Filter" value="resize" />
+  </Row>
+  <Row name="text">
+    <Textarea value="A message of a few lines." aria-label="Message" rows={2} class="w-[200px]" />
+    <Textarea value="Focused" aria-label="Message" rows={2} class="w-[150px]" data-force="focus" />
+  </Row>
+  <Row name="switch">
+    <Switch label="On" checked onchange={keep} />
+    <Switch label="Off" checked={false} onchange={keep} />
+    <Switch label="On, hover" checked onchange={keep} data-force="hover" />
+    <Switch label="Off, hover" checked={false} onchange={keep} data-force="hover" />
+    <Switch label="Off, pressed" checked={false} onchange={keep} data-force={PRESSED} />
+    <Switch label="Focus" checked={false} onchange={keep} data-force="focus-visible" />
+    <Switch label="Disabled" checked disabled />
+    <Switch label="Disabled, off" checked={false} disabled />
+    <span class="flex gap-2" aria-hidden="true">
+      <SwitchMark on /><SwitchMark on={false} /><SwitchMark on={false} held />
+    </span>
+  </Row>
+  <Row name="boxes">
+    <Checkbox checked={false} onchange={keep}>Off</Checkbox>
+    <Checkbox checked onchange={keep}>On</Checkbox>
+    <Checkbox checked="mixed" onchange={keep}>Mixed</Checkbox>
+    <Checkbox checked={false} onchange={keep} data-force="hover">Hover</Checkbox>
+    <Checkbox checked onchange={keep} data-force="hover">On, hover</Checkbox>
+    <Checkbox checked={false} disabled>Off</Checkbox>
+    <Checkbox checked disabled>On, off</Checkbox>
+  </Row>
+  <Row name="radios">
+    <RadioGroup
+      label="Sign in with"
+      value="session"
+      onchange={keep}
+      class="min-w-[160px]"
+      items={[
+        { value: 'token', label: 'Token' },
+        { value: 'session', label: 'Session' },
+        { value: 'basic', label: 'Password', disabled: true },
+      ]}
+    />
+  </Row>
+  <Row name="segments">
+    <Segmented
+      label="Pull"
+      value="rebase"
+      onchange={keep}
+      items={[
+        { value: 'merge', label: 'Merge' },
+        { value: 'rebase', label: 'Rebase' },
+        { value: 'ff', label: 'Fast-forward' },
+      ]}
+    />
+    <Segmented
+      label="View"
+      value="list"
+      icons
+      onchange={keep}
+      items={[
+        { value: 'list', label: 'List', icon: List },
+        { value: 'tree', label: 'Tree', icon: ListTree },
+      ]}
+    />
+    <Segmented
+      label="Diff"
+      value="unified"
+      size="sm"
+      onchange={keep}
+      items={[
+        { value: 'unified', label: 'Unified' },
+        { value: 'split', label: 'Split' },
+      ]}
+    />
+    <Segmented
+      label="Off"
+      value="a"
+      disabled
+      onchange={keep}
+      items={[
+        { value: 'a', label: 'One' },
+        { value: 'b', label: 'Two' },
+      ]}
+    />
+  </Row>
+  <Row name="chips">
+    <Chips label="Scope" value="all" onchange={keep} items={SCOPES} />
+    <ChipToggle label="Replace" pressed onchange={keep} />
+    <ChipToggle label="Filter" pressed={false} onchange={keep} data-force="hover" />
+    <ChipToggle label="Context" pressed={false} onchange={keep} data-force={PRESSED} />
+    <ChipButton label="Blame" trailing={ChevronDown} aria-expanded="true" />
+  </Row>
+  <Row name="marks">
+    <Tag text="runs a program" />
+    <Tag text="needs you" tone="attention" />
+    <Tag text="failed" tone="error" />
+    <RefPill kind="head" name="main" current places={{ local: true, remote: true }} />
+    <RefPill kind="local" name="task/resize" />
+    <RefPill kind="remote" name="origin/next" />
+    <RefPill kind="tag" name="v0.9" />
+    <CountBadge value={3} label="3 chats need you" />
+  </Row>
+  <Row name="meters">
+    <ProgressBar value={42} label="Used" />
+    <ProgressBar value={88} label="Used" />
+    <Slider value={40} min={0} max={100} label="Zoom" onchange={keep} />
+    <Slider value={70} min={0} max={100} label="Zoom" disabled onchange={keep} />
+  </Row>
+{/snippet}
+
+<!-- The overlays as they open, standing still where the gallery puts them. -->
+{#snippet overlays()}
+  <!-- A menu: a label, picks, a lit row, a toggle, a line from ring to ring, a danger row lit. -->
+  <div class={menuPanel} role="menu" aria-label="A menu as drawn" data-glass-part="menu">
+    <div class={menuLabel}>Commit and push as</div>
+    <div class={menuRow()} role="menuitem" tabindex="-1">
+      <GitCommitHorizontal size={16} class="shrink-0" />Commit
+    </div>
+    <div class={menuRow()} role="menuitem" tabindex="-1" data-highlighted data-force="hover">
+      <ArrowUp size={16} class="shrink-0" />Commit and push
+    </div>
+    <div class={menuRow()} role="menuitem" tabindex="-1" data-disabled>
+      <File size={16} class="shrink-0" />Amend (nothing to amend)
+    </div>
+    <div class={menuRow()} role="menuitemcheckbox" aria-checked="true" tabindex="-1">
+      <span class="flex-1">Wrap lines</span><SwitchMark on />
+    </div>
+    <div class={menuLine} role="separator"></div>
+    <div class={menuRow({ danger: true })} role="menuitem" tabindex="-1" data-highlighted data-force="hover">
+      <Trash2 size={16} class="shrink-0" />Delete branch
+    </div>
+  </div>
+
+  <!-- A popover: its head, a field, rows. -->
+  <div
+    class={[menuPanel, 'w-[260px]']}
+    role="dialog"
+    aria-label="A popover as drawn"
+    data-glass-part="popover"
+  >
+    <div class="mb-1 flex h-8 items-center px-0.5 glass:px-0">
+      <span class="px-2 font-semibold">Open a folder</span>
+    </div>
+    <SearchField size="pop" placeholder="Find a folder" value="" />
+    <div class="mt-1 grid">
+      <div class={menuRow()} role="option" aria-selected="false" tabindex="-1">atlas</div>
+      <div
+        class={menuRow()}
+        role="option"
+        aria-selected="true"
+        tabindex="-1"
+        data-highlighted
+        data-force="hover"
+      >
+        billing-api
+      </div>
+    </div>
+  </div>
+
+  <div class="grid content-start gap-4">
+    <!-- A tooltip. -->
+    <div
+      role="tooltip"
+      class="inline-flex w-max items-center gap-2 rounded-md border border-line-strong surface-card px-2 py-1 text-caption leading-4 text-fg shadow-float frost"
+      data-glass-part="tooltip"
+    >
+      <span>Copy the hash</span><span class="text-faint">Ctrl C</span>
+    </div>
+    <!-- A toast. -->
+    <NoticeCard icon={CircleAlert} tone="error" class="w-[300px]" onclose={keep}>
+      Could not push: the remote refused it.
+    </NoticeCard>
+    <!-- A floating plate (Git's tools, a find bar). -->
+    <div
+      class="flex h-[34px] w-max items-center gap-0.5 rounded-pop border border-line-strong surface-card p-0.5 shadow-float frost-plate"
+      data-glass-part="tools"
+    >
+      <IconButton label="Fetch" icon={ArrowUp} />
+      <IconButton label="Branch" icon={Branch} data-force="hover" />
+      <IconButton label="Search" icon={Search} />
+    </div>
+  </div>
+
+  <!-- A dialog with its foot: Cancel, and the answer that loses something. -->
+  <div
+    class="relative flex w-[380px] flex-col gap-[18px] rounded-xl border border-line surface-card px-5 pt-[18px] pb-5 text-fg shadow-window frost"
+    role="dialog"
+    aria-label="A dialog as drawn"
+    data-glass-part="dialog"
+  >
+    <div class="grid gap-[3px] pr-6">
+      <span class="text-title">Delete task/resize?</span>
+      <span class="text-row text-muted">Its commits that are on no other branch are lost.</span>
+    </div>
+    <Input value="task/resize" aria-label="Type its name" />
+    <DialogFoot>
+      <Button>Cancel</Button>
+      <Button variant="softDanger">Delete</Button>
+    </DialogFoot>
+  </div>
+
+  <!-- The command bar: a field over a line from ring to ring, rows 10 round 6 px in. -->
+  <div
+    class="flex w-[420px] flex-col overflow-hidden rounded-float border border-line surface-card p-1.5 text-fg shadow-window frost"
+    role="dialog"
+    aria-label="The command bar as drawn"
+    data-glass-part="command"
+  >
+    <SearchField size="bar" placeholder="Search chats, files and commands" value="" class="-mx-1.5 -mt-1.5" />
+    <div class="px-3 pt-1.5 pb-1 text-caption text-muted">Suggested</div>
+    <div class={[menuRow(), 'h-9 rounded-pop px-3']} role="option" aria-selected="false" tabindex="-1">
+      <Plus size={16} class="shrink-0 text-muted" /><span class="flex-1">New chat</span><span
+        class="text-caption text-muted"
+      >
+        Ctrl N
+      </span>
+    </div>
+    <div
+      class={[menuRow(), 'h-9 rounded-pop px-3']}
+      role="option"
+      aria-selected="true"
+      tabindex="-1"
+      data-highlighted
+      data-force="hover"
+    >
+      <File size={16} class="shrink-0 text-muted" /><span class="flex-1">Go to file</span><span
+        class="text-caption text-muted"
+      >
+        Ctrl P
+      </span>
+    </div>
+  </div>
+{/snippet}

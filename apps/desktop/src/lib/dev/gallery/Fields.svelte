@@ -85,7 +85,7 @@
   <SearchField class="w-[160px]" placeholder="Off" value="resize" disabled />
   <SearchField class="w-[160px]" placeholder="Read" value="resize" readonly />
   <span
-    class="grid w-[300px] rounded-pop border border-line-strong p-1.5 surface-card [--field:var(--ground)]"
+    class="grid w-[300px] rounded-pop border border-line-strong p-1.5 surface-card shadow-pop frost glass:p-1 [--field:var(--ground)]"
   >
     <SearchField size="pop" placeholder="Find a file" value="" data-measure="search-pop" />
   </span>
