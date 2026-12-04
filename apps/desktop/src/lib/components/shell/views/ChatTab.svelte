@@ -23,12 +23,13 @@
     {#if chat}
       {#key chat.session.id}
         <div
-          class="flex h-full min-h-0 flex-col"
+          class="relative flex h-full min-h-0 flex-col"
           data-chat-view={chat.session.id}
           data-pane
           inert={shown.pending || undefined}
         >
-          <ChatHead {chat} />
+          <!-- Over the transcript, which runs to the island's top under it (a glass head). -->
+          <ChatHead {chat} over />
           <div class="min-h-0 flex-1">
             <ChatView {chat} {visible} />
           </div>

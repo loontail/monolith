@@ -24,7 +24,14 @@
   import ChatMenu from './ChatMenu.svelte';
 
   /** `chat`: the chat whose head this is; none: New chat's. */
-  let { chat = null }: { chat?: SessionListItem | null } = $props();
+  let {
+    chat = null,
+    over = false,
+  }: {
+    chat?: SessionListItem | null;
+    /** It stands over the transcript, which runs under it (`Bar` `over`). */
+    over?: boolean;
+  } = $props();
   const t = i18n.t;
   const home = sessions.home;
   /** What the branch's name needs beside it, and what the row keeps to spare before it comes back, px. */
@@ -101,6 +108,7 @@
      account's mark over the first letter of the transcript, the menu's icon over its last. -->
 <Bar
   inset={chat && !layout.floating ? 'transcript' : 'panel'}
+  {over}
   data-header
   data-chat-head={chat?.session.id ?? 'new'}
   data-measure="chat-head"

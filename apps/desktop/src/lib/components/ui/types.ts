@@ -1544,6 +1544,16 @@ export interface BarProps extends Plain {
    * while their pane is scrolled or split (`scrollEdge`, `data-split`).
    */
   line?: boolean;
+  /**
+   * It stands over its pane's scroller, which runs to the pane's top and keeps the head's height free
+   * there (`--head-room`): opaque at rest, frost while something scrolled under it.
+   */
+  over?: boolean;
+  /**
+   * A plate of tools that floats over its pane's scroller at its top right (Git's tools): the
+   * scroller keeps 46 px free at its top, so its first row stands under the plate's foot.
+   */
+  float?: boolean;
   gap?: number;
   title?: string;
   subtitle?: string;

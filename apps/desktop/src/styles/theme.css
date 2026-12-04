@@ -612,12 +612,26 @@
      over the pane's content; under forced colours, where shadows go, it is a border. */
   [data-pane-head][data-line],
   [data-pane]:is([data-scrolled], [data-split]) [data-pane-head] {
-    position: relative;
-    z-index: 1;
     box-shadow: 0 1px 0 var(--line);
     @media (forced-colors: active) {
       border-bottom: 1px solid var(--line);
     }
+    &:not([data-over]) {
+      position: relative;
+      z-index: 1;
+    }
+  }
+
+  /* A head that stands over its pane's scroller (И2, `Bar` `over`): the scroller runs to the pane's
+     top under it and keeps the head's height free there (`--head-room`). At rest it is the pane's
+     own ground, opaque, so its words keep the sharpest text; while something scrolled under it, it is
+     frost the content is seen through, its line at its foot. */
+  [data-pane]:has([data-pane-head][data-over]) {
+    --head-room: 44px;
+  }
+  [data-pane-head][data-over] {
+    background-color: var(--surface);
+    transition: background-color 120ms var(--ease);
   }
 
   ::selection {
@@ -1178,6 +1192,77 @@
     }
   }
 }
+/* The composer (И1): the app's main field floating over the transcript's foot, a field's ring that
+   lights while its text has the focus, the denser frost, 16 round. A file dragged over it: its ring
+   lit and dashed (an outline: a shadow cannot dash), the hover tint. */
+@utility glass-composer {
+  :root[data-glass] & {
+    --fg-faint: var(--fg-muted);
+    --fg-nav: var(--fg);
+    border-width: 0;
+    background-color: var(--card);
+    box-shadow: var(--glass-edge), var(--glass-float);
+    transition-property: background-color, box-shadow;
+  }
+  :root[data-glass]:not([data-pane-live]) & {
+    background-color: var(--frost-plate);
+    backdrop-filter: var(--frost-plate-filter);
+  }
+  :root[data-glass] &:has(textarea:focus) {
+    box-shadow: var(--edge-focus-ring), var(--glass-float);
+  }
+  :root[data-glass][data-keys] &:has(textarea:focus) {
+    box-shadow: var(--focus-ring), var(--glass-float);
+  }
+  :root[data-glass] &[data-dragging] {
+    background-image: linear-gradient(var(--hover), var(--hover));
+    box-shadow: var(--edge-focus-ring), var(--glass-float);
+    outline: 1px dashed var(--edge-focus);
+    outline-offset: -1px;
+  }
+}
+
+/* Under the dock that floats over the transcript's foot, the rows fade into the island's ground: no
+   row is cut by the island's edge under the composer. */
+[data-dock-float]::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: -1;
+  height: 28px;
+  background-image: linear-gradient(to bottom, transparent, var(--surface));
+  pointer-events: none;
+}
+
+/* The dock's notices, its queue and its goal float over the transcript as the composer does: plates
+   of the denser frost, 10 round, with the rim. */
+:root[data-glass] [data-dock] :is([data-card], [data-notice], [data-composer-bar]) {
+  --fg-faint: var(--fg-muted);
+  border-width: 0;
+  border-radius: var(--radius-pop);
+  box-shadow: var(--rim-plate), var(--glass-float);
+  &::after {
+    content: none;
+  }
+}
+:root[data-glass]:not([data-pane-live]) [data-dock] :is([data-card], [data-notice], [data-composer-bar]) {
+  background-color: var(--frost-plate);
+  backdrop-filter: var(--frost-plate-filter);
+}
+
+/* A pane's head over what scrolled under it (И2): the island's tone not quite covering it, blurred. */
+:root[data-glass]:not([data-pane-live]) [data-pane][data-scrolled] [data-pane-head][data-over] {
+  --fg-faint: var(--fg-muted);
+  background-color: color-mix(in srgb, var(--surface) 86%, transparent);
+  backdrop-filter: var(--frost-plate-filter);
+}
+
+/* The command bar (Search, И4): its rows 10 round, 6 px into its 16. */
+:root[data-glass] [data-search] [role='option'] {
+  border-radius: var(--radius-pop);
+}
+
 /* What floats over the app (B, the light frost): a menu, a popover, a pick list, a tooltip, a toast, a
    dialog, the Settings window, the command bar. The card's tone not quite covering the page blurred
    under it, clamped, so its words read over white and black alike (their faintest step up to muted);

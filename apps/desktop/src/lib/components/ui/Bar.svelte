@@ -27,7 +27,10 @@
   // what passes under it (styles/theme.css, `[data-pane-head]`): while its pane (`[data-pane]`) is
   // scrolled (`scrollEdge`, ./scrollEdge.ts) or split into columns under it (`data-split`), and
   // always with `line`, for a bar that always has a split view under it. So no line begins or ends
-  // in empty space.
+  // in empty space. One `over` its pane's scroller stands over its top (the glass head, styles/
+  // theme.css): opaque at rest, so its words keep the sharpest text, and frost while what scrolled
+  // under it is seen through; the scroller keeps the head's height free at its top (`--head-room`).
+  // One that `float`s is a plate of tools over its pane's scroller (Git's), at its top right.
   import { cn } from '$lib/utils';
   import CutText from './CutText.svelte';
   import type { BarProps } from './types';
@@ -36,6 +39,8 @@
     inset,
     ends = false,
     line = false,
+    over = false,
+    float = false,
     gap,
     title,
     subtitle,
@@ -46,10 +51,19 @@
 </script>
 
 <div
-  class={cn(look({ inset, ends }), className)}
-  style={gap === undefined ? undefined : `gap: ${gap}px`}
+  class={cn(
+    look({ inset, ends }),
+    over && 'absolute inset-x-0 top-0 z-sticky',
+    // A plate of tools over its pane's scroller, at its top right: 34 high, its buttons 2 px in, 8
+    // round in its 10, groups parted by air (under glass the denser frost with the rim).
+    float &&
+      'absolute top-2 right-2 z-sticky h-[34px] max-w-[calc(100%-16px)] gap-2 rounded-pop border border-line-strong surface-card p-0.5 shadow-float frost-plate',
+    className,
+  )}
+  style={gap === undefined || float ? undefined : `gap: ${gap}px`}
   data-pane-head
   data-line={line ? '' : undefined}
+  data-over={over ? '' : undefined}
   {...rest}
 >
   {#if title !== undefined}

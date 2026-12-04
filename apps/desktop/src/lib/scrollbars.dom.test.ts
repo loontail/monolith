@@ -192,6 +192,25 @@ describe('a bar', () => {
     );
   });
 
+  it('keeps its track out of what floats over its box: from its scroll padding at the top to its foot', () => {
+    // A pane's glass head over the top 44 px, the chat's dock over the foot's 120.
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      '<div id="pane" style="overflow-y: auto; scroll-padding-top: 44px; scroll-padding-bottom: 120px"><p id="text">A</p></div>',
+    );
+    lay('pane', { x: 700, y: 0, w: 200, h: 400, high: 800 });
+    wheel(el('text'));
+    el('pane').scrollTop = 0;
+    el('pane').scrollTop = 1;
+    frame();
+    const [bar] = shown();
+    const track = 400 - 2 * INSET_PX - 44 - 120;
+    expect(thumb(bar as HTMLElement).style.height).toBe(`${track / 2}px`);
+    expect(thumb(bar as HTMLElement).style.transform).toMatch(
+      new RegExp(`^translateY\\(${INSET_PX + 44}(?:\\.\\d+)?px\\)$`),
+    );
+  });
+
   it('follows the scroll while it shows, also by code, and goes a second after the user’s last', () => {
     wheel(el('row'));
     el('list').scrollTop = 10;

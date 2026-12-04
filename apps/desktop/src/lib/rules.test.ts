@@ -519,3 +519,59 @@ describe('the focus', () => {
     expect(drawn).toEqual([]);
   });
 });
+
+describe('what floats over a scroller', () => {
+  const theme = readFileSync(join(src, 'styles', 'theme.css'), 'utf8');
+  const file = (path: string) => components.find((f) => f.path.endsWith(path))?.text ?? '';
+
+  it('keeps room for itself in the scroller it floats over, so nothing ends up under it', () => {
+    // A pane whose head stands over its scroller gives the scroller its height (`--head-room`).
+    expect(theme).toMatch(/\[data-pane\]:has\(\[data-pane-head\]\[data-over\]\) \{\s*--head-room: 44px;/u);
+    // The chat's dock floats over the transcript's foot: the transcript keeps its height and 16 px
+    // free under its last row, and to scroll a row into view by it.
+    expect(file('ChatView.svelte')).toMatch(/style:--dock-room="\{dockHeight\}px"/u);
+    expect(file('ChatView.svelte')).toMatch(
+      /absolute inset-x-0 bottom-0 z-sticky"\s+bind:offsetHeight=\{dockHeight\}/u,
+    );
+    const transcript = file('chat/Transcript.svelte');
+    expect(transcript).toMatch(/scroll-pb-\[calc\(var\(--dock-room,0px\)\+16px\)\]/u);
+    expect(transcript).toMatch(/pb-\[calc\(var\(--dock-room,0px\)\+16px\)\]/u);
+    expect(transcript).toMatch(/scroll-pt-\(--head-room\)/u);
+    // Git's tools float over the graph, which keeps 46 px over its first row (8 + 34 + 4).
+    expect(file('git/GitTab.svelte')).toMatch(/const TOOLS_CLEAR = 46;/u);
+    expect(file('git/GraphView.svelte')).toMatch(
+      /style:scroll-padding-top=\{headroom \? `\$\{headroom\}px` : undefined\}/u,
+    );
+  });
+
+  it('has no backdrop filter but the frost’s, the denser frost’s, a scrim’s and a glass head’s', () => {
+    // Anywhere else a blur would cost the words under it ClearType for nothing.
+    expect(hits(components, /backdrop-(?:filter|blur)/g)).toEqual([]);
+    const outside = ruleChains(theme).filter(
+      (r) =>
+        /backdrop-filter/u.test(r.body) &&
+        !r.chain.some(
+          (s) =>
+            /^@utility (?:frost|frost-plate|scrim-glass|glass-composer)$/u.test(s) ||
+            /\[data-panel-floating\]|\[data-dock\]|\[data-pane-head\]\[data-over\]/u.test(s),
+        ),
+    );
+    expect(outside.map((r) => r.chain.join(' { '))).toEqual([]);
+  });
+
+  it('draws no outer ring on glass: a ring is inside its box', () => {
+    // Tailwind's `ring-*` is a spread shadow outside the box: an edge drawn so would lie on the
+    // ground and part from the fill. Only an inset one (`ring-inset`), or a ring of the ground's own
+    // tone that cuts a badge out of the mark it sits on, is one.
+    const outer = components.flatMap(({ path, text }) =>
+      text
+        .split(/['"`]/)
+        .filter((classes) => / (?:[a-z-]+:)*ring-[12[]|^(?:[a-z-]+:)*ring-[12[]/.test(classes))
+        .filter(
+          (classes) => !['ring-inset', 'ring-card', 'ring-(--surface)'].some((c) => classes.includes(c)),
+        )
+        .map((classes) => `${path}: ${classes.trim().slice(0, 60)}`),
+    );
+    expect(outer).toEqual([]);
+  });
+});

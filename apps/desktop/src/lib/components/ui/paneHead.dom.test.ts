@@ -22,6 +22,15 @@ async function scroll(name: string, top: number): Promise<void> {
 const scrolled = () => id('pane').hasAttribute('data-scrolled');
 
 describe('a pane’s head', () => {
+  it('over its pane’s scroller stands over its top, out of the flow, and says so', () => {
+    show(Paned, {});
+    const head = id('over');
+    expect(head.hasAttribute('data-over')).toBe(true);
+    expect(head.className).toMatch(/(?:^|\s)absolute(?:\s|$)/);
+    expect(head.className).toMatch(/(?:^|\s)top-0(?:\s|$)/);
+    expect(id('head').hasAttribute('data-over')).toBe(false);
+  });
+
   it('is a head with no line of its own at rest, and a `line` bar says it always has one', () => {
     show(Paned, {});
     const head = id('head');
