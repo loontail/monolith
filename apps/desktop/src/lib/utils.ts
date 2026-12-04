@@ -12,7 +12,7 @@ import { extendTailwindMerge, type ClassNameValue, type ConfigExtension } from '
 export const twMergeExtension = {
   extend: {
     theme: {
-      text: ['caption', 'label', 'row', 'title', 'dialog', 'page', 'hero', 'display', 'code'],
+      text: ['caption', 'label', 'row', 'subject', 'title', 'dialog', 'page', 'hero', 'display', 'code'],
       shadow: ['pop', 'window', 'float', 'tip'],
       // The T-shirt sizes are known by their form; a named radius is not.
       radius: ['pop', 'float', 'window'],

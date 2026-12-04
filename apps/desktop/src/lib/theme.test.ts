@@ -159,7 +159,7 @@ describe('text sizes', () => {
       ),
     );
     for (const size of sizes) {
-      expect(Object.keys(size)).toHaveLength(9);
+      expect(Object.keys(size)).toHaveLength(10);
       for (const [name, px] of Object.entries(size)) expect(px, name).toBeGreaterThanOrEqual(12);
     }
     const [normal, small, large] = sizes as [
