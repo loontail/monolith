@@ -508,8 +508,10 @@ export function followScrollbars(win: Window & typeof globalThis = window): () =
     const corner = overflows(box, vertical ? 'x' : 'y') ? BAND_PX : 0;
     let [lead, tail] = roundedEnds(box, strip, vertical);
     // What floats over its scroller (a pane's glass head, the chat's dock, Git's tools) keeps the
-    // track out of it: it runs from the scroll padding at its top to the one at its foot.
-    if (vertical) {
+    // track out of it: it runs from the scroll padding at its top to the one at its foot. A scroller
+    // that fades out at its ends (`scrollFade`, in a tile) has nothing over it: the padding only keeps
+    // the keys' row clear of the fades, and the track runs its whole height.
+    if (vertical && !box.hasAttribute('data-fade')) {
       const style = win.getComputedStyle(box);
       lead = Math.max(lead, parseFloat(style.scrollPaddingTop) || 0);
       tail = Math.max(tail, parseFloat(style.scrollPaddingBottom) || 0);

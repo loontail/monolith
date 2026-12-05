@@ -74,6 +74,7 @@
       pad.open,
     ]}
     {onclick}
+    data-row-open
   >
     <StatusLetter {status} {from} to={name} />
     <FileTypeIcon {name} />

@@ -216,6 +216,18 @@ describe('contrast', () => {
     }
   });
 
+  it('a tile is the card’s tone in Dusk and a tray in Fog, and its words read on it, 4.5:1 and more', () => {
+    expect(SHEETS.dark.tile).toBe('var(--card)');
+    expect(SHEETS.light.tile).toBe('var(--side)');
+    for (const theme of DRAWN_THEMES) {
+      const t = TOKENS[theme];
+      const tile = rgb(SHEETS[theme].tile === 'var(--card)' ? t.card : t.side);
+      const on = { tile, tileHover: over(t.hover, tile) };
+      for (const name of ['fg', 'fg-muted', 'fg-faint'] as const)
+        expectReadable(t[name], on, 4.5, `${name} on a tile (${theme})`);
+    }
+  });
+
   it('text reads on every ground, 4.5:1 and more', () => {
     for (const theme of DRAWN_THEMES) {
       const t = TOKENS[theme];

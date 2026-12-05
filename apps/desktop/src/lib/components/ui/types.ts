@@ -1324,6 +1324,11 @@ export interface CardListProps extends Plain {
    * where they take less): its rows scroll in the card's child marked `data-fill`.
    */
   fill?: number;
+  /**
+   * It is a tile (`group-tile`): its head inside it, over its rows. By default where it stands in a
+   * panel's body with tiles (`PanelBody` `tiles`).
+   */
+  tile?: boolean;
   density?: 'panel' | 'page' | 'settings';
   children: Snippet;
 }
@@ -1575,10 +1580,12 @@ export interface TreeRowProps extends Plain {
 
 export interface PanelBodyProps extends Plain {
   ref?: HTMLElement | null;
+  /** Its labelled groups of rows are tiles (`CardList`), 6 px from its sides, 8 apart. */
+  tiles?: boolean;
   children: Snippet;
 }
 
-export interface PageBodyProps extends PanelBodyProps {
+export interface PageBodyProps extends Omit<PanelBodyProps, 'tiles'> {
   /** Of its column, px. */
   width: number;
 }

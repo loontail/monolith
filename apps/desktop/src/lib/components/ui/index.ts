@@ -79,7 +79,7 @@ export * as Menu from './menu/menu';
 export * as PickList from './pick-list-parts';
 export * as Popover from './popover-parts';
 export { PickControl, type PickOptions } from './pick.svelte';
-export { setLayerRoot } from './around';
+export { setLayerRoot, tiled } from './around';
 
 export { default as ConfirmDialog } from './ConfirmDialog.svelte';
 export { default as Dialog } from './Dialog.svelte';
@@ -139,6 +139,7 @@ export { default as DiffRows } from './DiffRows.svelte';
 export { ColumnStore, ColumnWidths, type ColumnSpec } from './columns.svelte';
 export { scrollStop } from './scroll';
 export { scrollEdge } from './scrollEdge';
+export { scrollFade } from './scrollFade';
 export { focusInstead } from './focus';
 export { fullText } from './text';
 export { inlinePlace } from './inline';

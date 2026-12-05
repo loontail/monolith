@@ -3,12 +3,12 @@
 
   const look = tv({
     slots: {
-      root: 'grid min-w-0 grid-cols-[minmax(0,1fr)] content-start',
+      root: 'min-w-0',
       head: 'flex items-center',
       name: 'min-w-0 truncate',
       action: 'flex shrink-0 items-center',
       fold: 'flex min-h-[26px] min-w-0 items-center gap-2.5 rounded-sm text-left',
-      card: 'overflow-hidden rounded-md border border-line surface-card has-[textarea[data-bare]:not(:focus)]:border-edge has-[textarea[data-bare]:focus]:border-edge-focus keys:has-[textarea[data-bare]:focus]:border-focus [&>*+*]:border-t [&>*+[data-attached]]:border-t-0',
+      card: '',
     },
     variants: {
       density: {
@@ -24,6 +24,24 @@
       folds: { true: { head: 'pl-0' } },
       // What stands beside the label gives way to it: the label stays whole.
       beside: { true: { name: 'shrink-0' } },
+      // A tile (`group-tile`): its head the tile's first row, 30 high inside its 2 px, the label on
+      // the panel's 16 px line; a ghost with words at its end fills that row's height, its words
+      // ending on the same line from the other side (`-mr-2` here, 8 px of its own); a control that is
+      // a well (the list or tree of a commit's files) makes it 34, 6 px from the tile's top and end
+      // and as round as it is. Its rows stand 2 px under it; its folded label alone is the tile.
+      tile: {
+        true: {
+          root: 'group-tile gap-0',
+          head: 'h-[30px] gap-2 px-2 leading-5 has-[[role=radiogroup]]:h-[34px]',
+          fold: 'h-[30px] min-h-0 rounded-xs pl-2',
+          action: 'has-[>.glass-ghost]:-mr-2 has-[>.glass-ghost]:self-stretch has-[[role=radiogroup]]:-mr-1',
+          card: 'mt-0.5',
+        },
+        false: {
+          root: 'grid grid-cols-[minmax(0,1fr)] content-start',
+          card: 'overflow-hidden rounded-md border border-line surface-card has-[textarea[data-bare]:not(:focus)]:border-edge has-[textarea[data-bare]:focus]:border-edge-focus keys:has-[textarea[data-bare]:focus]:border-focus [&>*+*]:border-t [&>*+[data-attached]]:border-t-0',
+        },
+      },
       fills: {
         true: {
           root: 'flex min-h-0 flex-col [&>:not([data-card])]:shrink-0',
@@ -47,11 +65,18 @@
   // scroller (the card's child `data-fill`). It does not shrink past its head and `fill` px of its
   // rows, or all of them where they take less: there the panel it stands in scrolls instead. What
   // scrolled out of it at its top ends on a line there, as what passes under a pane's head does.
+  //
+  // In a panel's body with tiles (`PanelBody` `tiles`) it is a tile: its label, its figures and its
+  // action inside it, over its rows, which have no card of their own; one that fills scrolls under
+  // its head and fades out where it has more (`scrollFade`), no line. A card that is a field (a
+  // commit message) is no tile (`tile={false}`).
   import { cn } from '$lib/utils';
+  import { setTiles, tiled } from './around';
   import CutText from './CutText.svelte';
   import { ChevronDown, ChevronRight } from './icons';
   import Pressable from './Pressable.svelte';
   import Spinner from './Spinner.svelte';
+  import { scrollFade } from './scrollFade';
   import StateMark from './StateMark.svelte';
   import type { CardListProps } from './types';
 
@@ -68,6 +93,7 @@
     mark,
     busy = false,
     fill,
+    tile = tiled(),
     density = 'panel',
     class: className,
     children,
@@ -75,6 +101,8 @@
   }: CardListProps = $props();
 
   const id = $props.id();
+  // Nothing in a group of rows is a tile again.
+  setTiles(false);
 
   let s = $derived(
     look({
@@ -83,6 +111,7 @@
       folds: fold,
       beside: Boolean(beside),
       fills: fill !== undefined,
+      tile,
     }),
   );
   let Chevron = $derived(open ? ChevronDown : ChevronRight);
@@ -101,7 +130,10 @@
     const box = root;
     const rows = fill;
     if (!box || rows === undefined) return;
+    const fades = tile;
     let scroller: HTMLElement | null = null;
+    /** The end of the fade of a tile's scroller. */
+    let unfade: (() => void) | undefined;
     const sizes = new ResizeObserver(() => look());
     const turned = () => (scrolled = (scroller?.scrollTop ?? 0) > 0);
     function look() {
@@ -109,8 +141,12 @@
       if (found !== scroller) {
         sizes.disconnect();
         scroller?.removeEventListener('scroll', turned);
+        unfade?.();
         scroller = found;
         scroller?.addEventListener('scroll', turned, { passive: true });
+        // In a tile what it has past its ends fades out under the head and at the foot.
+        const stop = fades && found ? scrollFade(found) : undefined;
+        unfade = typeof stop === 'function' ? stop : undefined;
         turned();
         // Its rows change their height (more of them, a folder folded): so does the least.
         for (const kid of found?.children ?? []) sizes.observe(kid);
@@ -124,13 +160,21 @@
       sizes.disconnect();
       kids.disconnect();
       scroller?.removeEventListener('scroll', turned);
+      unfade?.();
     };
   });
 
-  /** What stands over the scroller, `rows` px of what it holds (all where that is less), what is under it. */
+  /**
+   * What stands over the scroller, `rows` px of what it holds (all where that is less), what is under
+   * it: a tile's foot too.
+   */
   function leastOf(box: HTMLElement, scroller: HTMLElement, rows: number): number {
     const card = scroller.parentElement;
-    let under = card?.clientTop ?? 0;
+    const style = getComputedStyle(box);
+    let under =
+      (card?.clientTop ?? 0) +
+      (parseFloat(style.paddingBottom) || 0) +
+      (parseFloat(style.borderBottomWidth) || 0);
     for (let at = scroller.nextElementSibling; at instanceof HTMLElement; at = at.nextElementSibling)
       under += at.offsetHeight;
     const over = scroller.getBoundingClientRect().top - box.getBoundingClientRect().top;
@@ -143,6 +187,7 @@
   class={cn(s.root(), className)}
   style:min-height={least === null ? undefined : `${least}px`}
   aria-labelledby={label ? id : undefined}
+  data-tile={tile || undefined}
   {...rest}
 >
   {#if label}
@@ -181,7 +226,7 @@
     <div
       id="{id}-card"
       data-card
-      data-rows-scrolled={(fill !== undefined && scrolled) || undefined}
+      data-rows-scrolled={(fill !== undefined && scrolled && !tile) || undefined}
       class={s.card()}
     >
       {@render children()}
