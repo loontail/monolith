@@ -32,9 +32,12 @@
 
 <script lang="ts">
   import { cn } from '$lib/utils';
-  import { notInButton, rowLabel, setFlat } from './around';
+  import { inSettingRow, notInButton, rowLabel, setFlat } from './around';
   import type { InputProps } from './types';
 
+  // In a settings row it is 24 high and 6 round: at the row's end it stands in the card's corner
+  // (`SettingRow`).
+  const inRow = inSettingRow();
   // An icon button in it (its clear) is flat: a plate with a rim in a field would be an object on an
   // object.
   setFlat();
@@ -69,8 +72,9 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
-  class={cn(look({ size, bare, invalid }), className)}
+  class={cn(look({ size, bare, invalid }), inRow && !bare && 'h-6 rounded-sm', className)}
   data-measure={measure}
+  data-row-control={inRow && !bare ? '' : undefined}
   data-field-box={bare ? undefined : ''}
   onmousedown={focus}
 >

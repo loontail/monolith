@@ -65,7 +65,9 @@
 <Pressable
   bind:ref={button}
   class={cn(
-    '-my-1 -mr-1.5 inline-flex h-7 min-w-0 shrink-0 items-center rounded-sm border px-[5px]',
+    // 24 high, as a settings row's controls are, so it stands 8 from the card's end as from the row's
+    // top and foot (`SettingRow`); its caps 2 px under its top, 4 round (its 6 less 2).
+    'inline-flex h-6 min-w-0 shrink-0 items-center rounded-sm border px-[3px]',
     recording ? 'border-line-strong' : 'border-transparent over:bg-hover',
   )}
   aria-label={t('settings.keys.label', {
@@ -73,6 +75,7 @@
     keys: recording ? t('settings.keys.press') : caps.length > 0 ? caps.join(' ') : t('settings.keys.none'),
   })}
   data-key-recorder
+  data-row-control
   data-recording={recording ? '' : undefined}
   onclick={() => (recording ? onend() : onbegin())}
 >

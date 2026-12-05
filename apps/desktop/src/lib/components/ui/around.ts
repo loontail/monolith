@@ -38,6 +38,15 @@ export function rowLabel(): RowLabel | undefined {
   return around().row;
 }
 
+/**
+ * This control stands in a settings row: 24 high, so the last at its end stands as far from the
+ * card's edge as from the row's top and foot, 8 (`SettingRow`), as far in as the card is round.
+ */
+export function inSettingRow(): boolean {
+  const here = around();
+  return here.row !== undefined && here.flat !== true;
+}
+
 const LAYER = Symbol('layer');
 
 /**

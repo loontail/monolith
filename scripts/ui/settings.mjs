@@ -34,6 +34,27 @@ const ROWS = {
   },
 };
 
+// The controls at a row's end are 24 high and 6 round: the last stands in the card's corner, as far
+// from its edge as from the row's top and foot, 8 (as far in as the card is round); a switch, 20
+// high, 10.
+const CONTROL = {
+  "a control at a row's end": {
+    at: "[data-settings-page] [data-card] [data-row-control]:last-child",
+    of: "[data-card]",
+    h: 24,
+    radius: 6,
+    right: 8,
+  },
+};
+const ENDS = {
+  ...CONTROL,
+  "a switch at a row's end": {
+    at: "[data-settings-page] [data-card] [role=switch]:last-child",
+    of: "[data-card]",
+    right: 10,
+  },
+};
+
 const TILES = {
   "a tile": {
     at: '[data-setting-row="theme"] [role="radio"]',
@@ -245,13 +266,14 @@ export const scenes = {
       throw new Error(`the cross says ${await tip.innerText()}`);
   }),
   // The reference.
-  ...ref("set", { run: byPointer, sizes: { ...WINDOW, ...ROWS } }),
+  ...ref("set", { run: byPointer, sizes: { ...WINDOW, ...ROWS, ...ENDS } }),
   ...ref("slook", { run: byPointer, sizes: { ...WINDOW, ...TILES } }),
   ...ref("skeys", {
     run: byPointer,
     sizes: {
       ...WINDOW,
       "a settings card": ROWS["a settings card"],
+      ...CONTROL,
       // One height on every page: the title stands where every page has it.
       "the page head": { at: "[data-settings-page] [data-page-head]", h: 32 },
     },

@@ -56,7 +56,7 @@
 
 <script lang="ts">
   import { cn } from '$lib/utils';
-  import { flatHere } from './around';
+  import { flatHere, inSettingRow } from './around';
   import { ariaKeys } from './press';
   import Pressable from './Pressable.svelte';
   import Spinner from './Spinner.svelte';
@@ -85,6 +85,9 @@
   }: IconButtonProps = $props();
 
   const inFlat = flatHere();
+  // In a settings row it is 24 square and 6 round: the last stands in the card's corner (`SettingRow`).
+  const row = inSettingRow();
+  let inRow = $derived(row && size !== 'xs');
 
   // With a reason the tooltip is the reason (Pressable), without keys.
   let tooltip = $derived(tip === false ? {} : tipProps({ text: label, keys: why ? [] : keys, side: tip }));
@@ -98,6 +101,7 @@
   aria-label={label}
   aria-keyshortcuts={ariaKeys(keys)}
   {...tooltip}
+  data-row-control={inRow ? '' : undefined}
   {...rest}
   class={cn(
     iconButton({
@@ -110,6 +114,7 @@
       corner,
       flat: flat || inFlat || size === 'xs',
     }),
+    inRow && (round ? 'size-6' : 'size-6 rounded-sm'),
     className,
   )}
   data-icon-button={variant}

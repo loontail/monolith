@@ -81,7 +81,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { cn } from '$lib/utils';
-  import { dialogFoot } from './around';
+  import { dialogFoot, inSettingRow } from './around';
   import { ChevronDown } from './icons';
   import Keys from './Keys.svelte';
   import { ariaKeys } from './press';
@@ -117,6 +117,9 @@
   const foot = dialogFoot();
   let waits = $derived(why !== undefined && why !== '');
   let keys = $derived(foot && (waits || disabled === true) ? undefined : hint);
+  // In a settings row it is 24 high and 6 round: the last stands in the card's corner (`SettingRow`).
+  const row = inSettingRow();
+  let inRow = $derived(row && size !== 'lg' && variant !== 'link');
 </script>
 
 <Pressable
@@ -125,8 +128,13 @@
   {why}
   {disabled}
   aria-keyshortcuts={ariaKeys(keys?.split(' '))}
+  data-row-control={inRow ? '' : undefined}
   {...rest}
-  class={cn(look({ size, variant, full, pill, steady, corner, tight }), className)}
+  class={cn(
+    look({ size, variant, full, pill, steady, corner, tight }),
+    inRow && (pill ? 'h-6' : 'h-6 rounded-sm'),
+    className,
+  )}
 >
   {#if Icon}
     {#if busy}{@render spinner(ICON[size])}{:else}<Icon size={ICON[size]} class="shrink-0" />{/if}

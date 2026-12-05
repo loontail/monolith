@@ -11,6 +11,7 @@
   // be changed.
   import { mergeProps, RadioGroup } from 'bits-ui';
   import { cn } from '$lib/utils';
+  import { inSettingRow } from './around';
   import { fromKey, toKey } from './choice';
   import RadioItem from './RadioItem.svelte';
   import { tipProps } from './tip';
@@ -36,12 +37,17 @@
   }
 
   let small = $derived(size === 'sm');
+  // In a settings row it is 24 high and 6 round, its segments 4: the last at the row's end stands in
+  // the card's corner (`SettingRow`).
+  const row = inSettingRow();
+  let inRow = $derived(row && !small && !icons);
 </script>
 
 <RadioGroup.Root bind:value={() => toKey(value), set} {disabled} orientation="horizontal">
   {#snippet child({ props })}
     <div
       aria-label={label}
+      data-row-control={inRow ? '' : undefined}
       {...mergeProps(props, rest)}
       class={cn(
         'inline-flex shrink-0 bg-control glass-groove forced-colors:outline-1 forced-colors:-outline-offset-1 forced-colors:outline-[ButtonBorder] forced-colors:outline-solid',
@@ -49,7 +55,9 @@
           ? 'h-[26px] gap-0.5 rounded-md p-0.5'
           : small
             ? 'h-[22px] rounded-full p-px glass:p-0'
-            : 'h-[30px] rounded-md p-0.5',
+            : inRow
+              ? 'h-6 rounded-sm p-0.5'
+              : 'h-[30px] rounded-md p-0.5',
         className,
       )}
     >
@@ -66,7 +74,7 @@
               ? 'relative hit-area w-6 justify-center rounded-sm'
               : small
                 ? 'relative hit-area rounded-full px-2 text-caption leading-[18px] glass:first:pl-[9px] glass:last:pr-[9px]'
-                : 'px-[11px] text-label leading-5 rounded-sm',
+                : cn('px-[11px] text-label leading-5', inRow ? 'rounded-xs' : 'rounded-sm'),
           )}
         >
           {#if item.leading}{@render item.leading()}{:else if Icon}<Icon
