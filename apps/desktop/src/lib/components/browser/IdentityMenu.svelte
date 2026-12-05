@@ -78,7 +78,7 @@
                 label={profile.label}
                 color={profile.color}
                 {...signOf(profile)}
-                size={24}
+                size={20}
               />
             {/snippet}
             {profile.label}
@@ -87,8 +87,8 @@
         {#if browser.profiles.length > 0}<Menu.Divider />{/if}
         <Menu.Pick value={identityKey(PRIVATE)}>
           {#snippet leading()}
-            <!-- As drawn: the eye is 22 wide, so its name starts 2 px before the profiles'. -->
-            <span class="grid h-6 w-[22px] shrink-0 place-items-center"><EyeOff size={24} /></span>
+            <!-- In the profiles' column of 20: its name starts where theirs do. -->
+            <span class="grid size-5 shrink-0 place-items-center"><EyeOff size={20} /></span>
           {/snippet}
           {t('browser.identity.private')}
         </Menu.Pick>
@@ -96,8 +96,8 @@
       <Menu.Divider />
       <Menu.Item onselect={() => ui.openSettings('browserProfiles')}>
         {#snippet leading()}
-          <!-- In the profiles' column of 24: its words start where their names do. -->
-          <span class="grid size-6 shrink-0 place-items-center text-muted"><Sliders size={16} /></span>
+          <!-- In the profiles' column of 20: its words start where their names do. -->
+          <span class="grid size-5 shrink-0 place-items-center text-muted"><Sliders size={16} /></span>
         {/snippet}
         {t('browser.identity.manage')}
       </Menu.Item>

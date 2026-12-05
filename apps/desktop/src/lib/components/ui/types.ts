@@ -942,10 +942,10 @@ export interface MenuSegmentsProps<V extends string> {
 export interface MenuAddProps {
   onselect: () => void;
   /**
-   * The rows above it lead with marks this wide (an account's avatar): its plus stands in the middle
-   * of as much room, so its words start where theirs do.
+   * The rows above it lead with marks this wide (an account's avatar, a Git profile's ring): its plus
+   * stands in the middle of as much room, so its words start where theirs do.
    */
-  lead?: 22;
+  lead?: 20;
   children: Snippet;
 }
 

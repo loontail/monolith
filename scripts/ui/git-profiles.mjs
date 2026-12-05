@@ -72,10 +72,11 @@ const PICKER = {
     h: 50.1,
     radius: 6,
   },
+  // The menu's place for a mark.
   "a ring of the menu": {
     at: '[data-overlay="menu"] [role="menuitemradio"] [data-identity]',
-    w: 24,
-    h: 24,
+    w: 20,
+    h: 20,
   },
 };
 
