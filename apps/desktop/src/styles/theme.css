@@ -1590,6 +1590,12 @@
       var(--glass-float);
   }
 }
+/* The rail under the card speaks in the card's words: its plates' names in the full ink (a model
+   over its effort's muted word, steady under the pointer), the context figure's rest muted. */
+:root[data-glass] [data-composer-rail] {
+  --fg-faint: var(--fg-muted);
+  --fg-nav: var(--fg);
+}
 
 /* Under the dock that floats over the transcript's foot, in its column: the island's ground under
    the composer, and over it the rows fading into that ground behind the composer's foot, so no row
