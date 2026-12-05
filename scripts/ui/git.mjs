@@ -615,9 +615,9 @@ export const scenes = {
     await page.locator('[data-git-stash] [data-file-row]').first().waitFor();
     await pause(page, 300);
   }),
-  // A stash's actions in the column's head, after its title: Apply a plate, Pop the main button,
-  // then More actions, whose menu has Drop (red), Rename and the rest; the same in Fog and in the
-  // narrowest window, where the graph's row picks the stash.
+  // A stash's actions in the column's head, after its title, worded as the graph's tools: Apply a
+  // ghost, Pop the main button, then More actions, whose menu has Drop (red), Rename and the rest;
+  // the same in Fog and in the narrowest window, where the graph's row picks the stash.
   ...Object.fromEntries(
     [
       ['git-stash-actions', ''],

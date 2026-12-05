@@ -81,7 +81,12 @@
   let menu = $derived(
     selection === null || selection.kind === 'work' ? changed : selection.kind !== 'stash' || stash !== null,
   );
+  /** The box of a worded tool of the graph's head; under glass the border's pixel is padding. */
+  const WORDED = 'gap-1.5 pr-[9px] pl-[7px] glass:pr-2.5 glass:pl-2';
 </script>
+
+{#snippet applyIcon()}<ArchiveRestore size={16} class="shrink-0" />{/snippet}
+{#snippet popIcon()}<Pop size={16} class="shrink-0" />{/snippet}
 
 {#snippet pane()}
   <!-- Over what it shows, each a scroller that keeps its height free at its top (a glass head). Its
@@ -97,12 +102,15 @@
     <span class="min-w-0 flex-1"></span>
     {#if stash}
       {@const oid = stash.oid}
+      <!-- As the graph's head names its tools: a ghost Apply and the filled Pop, each its 16 px icon
+           8 px in, its words 10 from its end, 6 between. -->
       <Button
-        variant="outline"
+        variant="ghost"
         size="strip"
-        icon={ArchiveRestore}
+        leading={applyIcon}
         why={stashWhy}
         disabled={stashBusy}
+        class={WORDED}
         onclick={() => void repo.act({ op: 'stashApply', oid })}
         data-git-stash-act="apply"
       >
@@ -111,9 +119,10 @@
       <Button
         variant="primary"
         size="strip"
-        icon={Pop}
+        leading={popIcon}
         why={stashWhy}
         disabled={stashBusy}
+        class={WORDED}
         onclick={() => void repo.act({ op: 'stashPop', oid })}
         data-git-stash-act="pop"
       >
