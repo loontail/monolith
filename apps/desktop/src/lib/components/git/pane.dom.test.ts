@@ -501,6 +501,20 @@ describe('the commit (2.1)', () => {
     expect($('[data-git-commit]').getAttribute('data-tip')).toBe('Staged changes into atlas · main');
   });
 
+  it('leaves the message with Esc for the graph of the Git tab on screen, beside it', async () => {
+    // Two Git tabs: one hidden, one on screen; the window stands outside both.
+    const hidden = document.createElement('div');
+    hidden.setAttribute('inert', '');
+    hidden.innerHTML = '<div data-git-tab><div data-git-rows tabindex="0" id="hidden-rows"></div></div>';
+    const shown = document.createElement('div');
+    shown.innerHTML = '<div data-git-tab><div data-git-rows tabindex="0" id="shown-rows"></div></div>';
+    await pane('panel', { files: [] });
+    document.body.append(hidden, shown);
+    ($('textarea[data-git-message]') as HTMLTextAreaElement).focus();
+    await press('Escape');
+    expect(document.activeElement?.id).toBe('shown-rows');
+  });
+
   it('only chooses in its menu what the button does: nothing runs, and the button says it', async () => {
     const repo = await pane('panel', ORIGIN);
     await click(more());

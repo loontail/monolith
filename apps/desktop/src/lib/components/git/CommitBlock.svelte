@@ -110,12 +110,15 @@
 
   /**
    * Esc leaves the field for the pane's files, on the row Tab comes back to; without files for the
-   * graph of the Git tab, else for the next control of the block. The focus never falls to the page.
+   * graph of the Git tab on screen (the window stands beside it), else for the next control of the
+   * block. The focus never falls to the page.
    */
   function leave(field: HTMLElement) {
     const pane = field.closest('[data-git-pane]');
     const rows = [...(pane?.querySelectorAll<HTMLElement>('[data-file-row] button') ?? [])];
-    const graph = field.closest('[data-git-tab]')?.querySelector<HTMLElement>('[data-git-rows]');
+    const graph = [...document.querySelectorAll<HTMLElement>('[data-git-tab] [data-git-rows]')].find(
+      (el) => !el.closest('[inert]'),
+    );
     const own = [
       ...(field.closest('[data-foot]')?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? []),
     ];
