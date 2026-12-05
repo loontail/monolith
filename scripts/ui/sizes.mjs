@@ -299,7 +299,7 @@ export const LAYER_SIZES = {
     'a row of two lines': { at: '[role="menuitem"]:has(.text-label.text-error)', h: 50.1 },
   },
   plusf: {
-    'the popover': { at: '[data-overlay="popover"]', w: 330, h: 329, radius: 10, pad: '4px' },
+    'the popover': { at: '[data-overlay="popover"]', w: 330, h: 327, radius: 10, pad: '4px' },
     'its field': { at: '[data-overlay="popover"] [role="combobox"]', h: 34 },
     'a row': { at: '[data-pick-row]:not(:last-child)', h: 32, radius: 6 },
   },
