@@ -194,9 +194,11 @@
   </span>
 {/snippet}
 
-<!-- A parent: its hash and its subject, a row that shows it. -->
+<!-- A parent: its hash and its subject, a row that shows it. Its keys' ring inside it, as a file's:
+     2 px in from the tile, one outside it would lie on the tile's edge. -->
 {#snippet parent(oid: string, subject: string)}
   <Pressable
+    inset
     class="flex h-[30px] w-full min-w-0 items-center gap-2 rounded-xs px-2 text-left row-hover row-press"
     onclick={() => repo.show(oid)}
     data-git-parent={oid}

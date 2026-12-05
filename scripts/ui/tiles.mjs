@@ -302,6 +302,14 @@ export const scenes = {
     await shot(await themed(page, 'tiles-keys-action'));
     same('its ring inside it', await keysRing(page), { extra: true, offset: '-2px' });
   }),
+  // The keys on a row of a commit's facts (a parent) and of several commits: inside the row, as a
+  // file's, not on the tile's edge 2 px out.
+  ...both('tiles-states-facts', TABS, async (page, { shot }) => {
+    await openCommit(page, 'Clamp terminal resize to the runtime limits');
+    await ringOn(page, page.locator(`${COLUMN} [data-git-parent]`).first());
+    await shot(await themed(page, 'tiles-keys-parent'));
+    same('a parent’s ring inside it', (await keysRing(page)).offset, '-2px');
+  }),
   // Several commits: as far from their facts to their tile as a commit's author is from its facts.
   ...both('git-tiles-several', TABS, async (page) => {
     await gitReady(page);
@@ -316,6 +324,8 @@ export const scenes = {
     const facts = await box(page, `${pane} [data-git-several-facts]`, COLUMN);
     const tile = await box(page, `${pane} [data-tile]`, COLUMN);
     near('its facts over its tile', tile.y - (facts.y + facts.h), 14);
+    await ringOn(page, page.locator(`${pane} [data-git-several-row]`).first());
+    same('a commit’s ring inside it', (await keysRing(page)).offset, '-2px');
   }),
   ...both('ctx-loaded-tiles', 'demo,ext,open:m1,panel:context=loaded', async (page, { shot }) => {
     const panel = '[data-panel="context"]';
