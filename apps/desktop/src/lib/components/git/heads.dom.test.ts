@@ -60,22 +60,6 @@ describe('the commit pane’s head', () => {
   /** The names of the open menu's rows. */
   const items = () => all('[data-overlay="menu"] [role^="menuitem"]').map((i) => words(i));
 
-  it('says Changes over the uncommitted changes and ends in their menu; the sync tools are the graph’s', async () => {
-    show(CommitColumn, { projectId: ATLAS, repo });
-    await settle();
-    const head = $('[data-git-column-head]');
-    expect(head.hasAttribute('data-pane-head')).toBe(true);
-    expect(words(head.querySelector('[data-cut-text]'))).toBe('Changes');
-    expect(head.querySelector('[data-git-sync], [data-git-tool], [data-git-hash]')).toBeNull();
-    // More actions, an icon at its end, 8 px in.
-    const more = $('[data-git-column-head] [data-git-column-more]');
-    expect(more.getAttribute('aria-label')).toBe('More actions');
-    expect(head.lastElementChild).toBe(more);
-    expect(more.dataset.iconButton).toBe('ghost');
-    await click(more);
-    expect(items()).toEqual(['Stage all', 'Unstage all', 'Stash with a message', 'Discard all']);
-  });
-
   it('says Commit while a commit shows, its hash to copy after it, its menu that of its row', async () => {
     const commit = repo.graph.commits.find((c) => !c.stash && c.parents.length === 1);
     if (!commit) throw new Error('no commit');
@@ -84,6 +68,9 @@ describe('the commit pane’s head', () => {
     await repo.needCommit(commit.id);
     await settle();
     const head = $('[data-git-column-head]');
+    // The right panel's head, the pane's own: 44 high as every panel's.
+    expect(head.hasAttribute('data-pane-head')).toBe(true);
+    expect(head.dataset.measure).toBe('panel-header');
     expect(words(head.querySelector('[data-cut-text]'))).toBe('Commit');
     const hash = $('[data-git-column-head] [data-git-hash]');
     expect(words(hash)).toBe(commit.id.slice(0, 7));
@@ -93,9 +80,25 @@ describe('the commit pane’s head', () => {
     expect(words(hash.querySelector('.font-mono'))).toBe(commit.id.slice(0, 7));
     expect(hash.className).toContain('glass-ghost');
     expect(hash.className).not.toContain('underline');
+    // The sync tools are the graph's.
     expect(head.querySelector('[data-git-sync], [data-git-tool]')).toBeNull();
-    await click('[data-git-column-more]');
+    // More actions, an icon at its end, 8 px in.
+    const more = $('[data-git-column-head] [data-git-column-more]');
+    expect(more.getAttribute('aria-label')).toBe('More actions');
+    expect(head.lastElementChild).toBe(more);
+    expect(more.dataset.iconButton).toBe('ghost');
+    await click(more);
     expect(items()).toEqual(expect.arrayContaining(['Check out', 'New branch here', 'Copy hash']));
+  });
+
+  it('draws nothing while the uncommitted changes are selected: they are the Changes panel’s', async () => {
+    repo.select({ kind: 'work' });
+    show(CommitColumn, { projectId: ATLAS, repo });
+    await settle();
+    const pane = $('[data-git-column]');
+    expect(pane.dataset.measure).toBe('git-commits');
+    expect(pane.childElementCount).toBe(0);
+    expect(document.querySelector('[data-git-pane], [data-git-column-head]')).toBeNull();
   });
 
   it('has a stash’s Apply and Pop, Pop the main button, and its menu with Drop', async () => {
