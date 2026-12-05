@@ -44,13 +44,23 @@
   });
 </script>
 
-<RowFrame {disabled} class={cn('flex min-w-0 items-center gap-[13px] px-3.5 py-[11px]', className)} {...rest}>
+<!-- On whole pixels. One line is 40 px high whatever stands at its end (up to 30), 41 with the line
+     over it in a card; with a second line 9 px over and under its lines. -->
+<RowFrame
+  {disabled}
+  class={cn(
+    'flex min-w-0 items-center gap-[13px] px-3.5',
+    detail ? 'py-[9px]' : 'min-h-10 py-[5px] [[data-card]>*+&]:min-h-[41px]',
+    className,
+  )}
+  {...rest}
+>
   {#if leading}
     <span class="flex shrink-0">{@render leading()}</span>
   {:else if Icon}
     <Icon size={16} class="shrink-0" />
   {/if}
-  <span class={cn('grid min-w-0 flex-1', tight && 'leading-[1.4]')}>
+  <span class={cn('grid min-w-0 flex-1', tight ? 'leading-[18px]' : 'leading-5')}>
     {#if tip}
       <Tip text={cut ? `${label}\n${tip}` : tip} lines>
         {#snippet children({ props })}
@@ -71,7 +81,7 @@
       <span
         id="{id}-detail"
         role={detailTone === 'error' ? 'alert' : undefined}
-        class={cn('min-w-0 text-label wrap-anywhere', tight && 'leading-[1.4]', toneText[detailTone])}
+        class={cn('min-w-0 text-label leading-[18px] wrap-anywhere', toneText[detailTone])}
       >
         {#if typeof detail === 'string'}{detail}{:else}{@render detail()}{/if}
       </span>

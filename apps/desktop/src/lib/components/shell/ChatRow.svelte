@@ -189,7 +189,7 @@
         <!-- Why, unseen on the line (its tooltip shows it): a screen reader reads it with the title. -->
         {#if reason}<span class="sr-only" data-chat-reason>{reason}</span>{/if}
       {/if}
-      <span class="flex shrink-0 items-center gap-1.5">
+      <span class="flex shrink-0 items-center gap-2">
         {#if status || acting}
           <!-- The status, in one column before the accounts; under the pointer the menu's button
                stands over it (the title gives way to it where there is none), and it is still
@@ -256,11 +256,12 @@
       {/snippet}
     </Tip>
   {/if}
-  <!-- The menu, right before the account, over the status: under the pointer, while a key is in the
-       tile, while it is open. Drawn only then (and not while the title is renamed): a list of many
-       tiles has none of their menus. -->
+  <!-- The menu, right before the account, centred over the status (8 px before the 16 px account, the
+       tile's 8 px end beyond it): under the pointer, while a key is in the tile, while it is open.
+       Drawn only then (and not while the title is renamed): a list of many tiles has none of their
+       menus. -->
   {#if acting}
-    <span class="absolute top-[5px] right-7 flex" data-chat-actions>
+    <span class="absolute top-[5px] right-[30px] flex" data-chat-actions>
       <Menu.Root kind="action" bind:open={menuOpen}>
         <Menu.Trigger>
           {#snippet child({ props: trigger })}

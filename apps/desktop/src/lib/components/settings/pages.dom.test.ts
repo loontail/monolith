@@ -105,9 +105,9 @@ describe('Projects', () => {
     const split = side.parentElement as HTMLElement;
     expect(split.dataset.islandSplit).toBe('start');
     expect(split.querySelector(':scope > [data-island-gap] [data-pane-edge="settingsList"]')).toBeTruthy();
-    // No line beside it; its rows where they stood, under the page's close row.
+    // No line beside it; its first row level with the page's head.
     const has = (el: HTMLElement, name: string) => el.className.split(/\s+/u).includes(name);
-    expect([has(list, 'border-r'), has(list, 'pt-10')]).toEqual([false, true]);
+    expect([has(list, 'border-r'), has(list, 'pt-[22px]')]).toEqual([false, true]);
     expect(split.querySelector(':scope > [data-island-view] [data-master="wide"]')).toBeTruthy();
   });
 

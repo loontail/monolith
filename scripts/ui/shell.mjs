@@ -428,7 +428,8 @@ export const scenes = {
         bar.x,
       );
     const titles = await startOf('[data-chat-row] [data-chat-status]');
-    same('New chat’s words', await startOf('[data-side-row="new"]'), [43]);
+    // 10 px after its icon, as every row's words are.
+    same('New chat’s words', await startOf('[data-side-row="new"]'), [44]);
     same('the groups’ names', await startOf('[data-side-label]'), [18, 18]);
     same('every chat’s title', titles, titles.map(() => 18));
     const marked = await page.locator(`${side} [data-chat-row][data-chat-mark]`).count();
@@ -458,7 +459,8 @@ export const scenes = {
         const account = row.querySelector('[data-account-avatar]')?.getBoundingClientRect();
         return mark && account ? Math.round(account.left - mark.left) : null;
       }),
-      22,
+      // A 16 px status, then 8 px, as trailing items are apart.
+      24,
     );
     await page.mouse.move(0, 0);
   }),
@@ -972,7 +974,7 @@ export const scenes = {
     const head = await box(page, '[data-tab-head]');
     same('New chat at the head', await page.locator('[data-tab-head]').getAttribute('data-tab-id'), 'new');
     const icon = await box(page, '[data-tab-head] svg.lucide-message-square-plus');
-    same('its icon where a document has its own', Math.round(icon.x - head.x), 16);
+    same('its icon where a document has its own', Math.round(icon.x - head.x), 12);
     same('its name', (await page.locator('[data-tab-head] [data-tab-name]').innerText()).trim(), 'New chat');
     same('no close mark', await page.locator('[data-tab-head] [data-tab-close]').count(), 0);
     await page.locator('[data-tab-head]').screenshot({
@@ -1018,7 +1020,8 @@ export const scenes = {
       same('folded', await page.locator('[data-side-bar]').count(), 0);
       const toggle = await box(page, 'header [data-side-toggle]');
       const head = await box(page, '[data-tab-head]');
-      same('right after the toggle', Math.round(head.x - (toggle.x + toggle.width)), 6);
+      // As far as items in a head are apart.
+      same('right after the toggle', Math.round(head.x - (toggle.x + toggle.width)), 8);
       await page.locator('[data-tab-head]').hover();
       await pause(page, 700);
       same(

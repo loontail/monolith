@@ -83,9 +83,10 @@ const PROFILES = {
     w: 230,
     radius: 10,
   },
+  // Its mark in the menu's place for one (20): a plain row.
   'a profile': {
     at: '[data-browser-identities] [role="menuitemradio"]',
-    h: 36,
+    h: 32,
     radius: 6,
   },
 };

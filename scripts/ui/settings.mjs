@@ -9,7 +9,8 @@ import { checked, mock, openSettings, pause, ref, same } from "./lib.mjs";
 
 const WINDOW = {
   "settings-window": { w: 1040, h: 720, radius: 20 },
-  "settings-nav-row": { w: 195, h: 30, radius: 6, pad: "0px 10px" },
+  // A side bar's row: what would end it ends 8 px in.
+  "settings-nav-row": { w: 195, h: 30, radius: 6, pad: "0px 8px 0px 10px" },
   "the settings menu": { at: "[data-settings] > div:first-child", w: 216 },
   // 9 px into the page island's 12: 3 round.
   "the close button": {
@@ -54,13 +55,14 @@ const LIST = {
 const LANGUAGES = {
   ...ROWS,
   "language-row": { w: 748 },
+  // One line is 40 whatever ends it, 41 with the line over it.
   "a row with a switch": {
     at: '[data-language-row="rust"]',
-    h: 42,
+    h: 40,
     lines: true,
   },
-  "a row with a button": { at: '[data-language-row="python"]', h: 49 },
-  "the shell": { at: '[data-setting-row="terminal-shell"]', h: 48 },
+  "a row with a button": { at: '[data-language-row="python"]', h: 41 },
+  "the shell": { at: '[data-setting-row="terminal-shell"]', h: 40 },
 };
 
 /** The page of a section in the open window. */

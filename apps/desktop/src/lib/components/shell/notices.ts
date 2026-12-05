@@ -81,7 +81,8 @@ export function noticePlace(
   rooms.reverse();
   let room = rooms.find((r) => size(r) >= stack.height);
   if (!room) for (const r of rooms) if (size(r) >= NOTICE_ROOM && (!room || size(r) > size(room))) room = r;
-  return room ? { bottom: viewport - room.bottom, max: size(room) } : null;
+  // On whole pixels: what it keeps clear of may stand between them, its cards' rims never do.
+  return room ? { bottom: Math.round(viewport - room.bottom), max: Math.floor(size(room)) } : null;
 }
 
 /** All the window has under `ceiling`: where nothing beside what must not be covered has room. */

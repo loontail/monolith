@@ -16,7 +16,7 @@
 <DropdownMenu.Separator class={menuLine} />
 <DropdownMenu.Item onSelect={onselect} class={menuRow({ add: true })}>
   {#if lead}
-    <span class="grid w-[22px] shrink-0 place-items-center"><Plus size={16} /></span>
+    <span class="grid w-5 shrink-0 place-items-center"><Plus size={16} /></span>
   {:else}
     <Plus size={16} class="shrink-0" />
   {/if}

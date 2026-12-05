@@ -949,10 +949,10 @@ export interface MenuSegmentsProps<V extends string> {
 export interface MenuAddProps {
   onselect: () => void;
   /**
-   * The rows above it lead with marks this wide (an account's avatar): its plus stands in the middle
-   * of as much room, so its words start where theirs do.
+   * The rows above it lead with marks this wide (an account's avatar, a Git profile's ring): its plus
+   * stands in the middle of as much room, so its words start where theirs do.
    */
-  lead?: 22;
+  lead?: 20;
   children: Snippet;
 }
 
@@ -1505,6 +1505,11 @@ export interface MasterRowProps extends Omit<NavRowProps, 'indent' | 'keys' | 'c
   menu?: boolean;
   /** With `menu` and `add`: a line over it, between it and the rows before it (none where it is alone). */
   line?: boolean;
+  /**
+   * With `add`: how wide its plus's place is, px, the rows' pictures' (by default their icons', 20,
+   * in a menu 16), so its words start where theirs do.
+   */
+  lead?: number;
 }
 
 export interface TreeRowProps extends Plain {

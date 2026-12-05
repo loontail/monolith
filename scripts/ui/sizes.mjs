@@ -171,12 +171,12 @@ export const DRAWN_SIZES = {
   'drawn-select-font': { w: 105, h: 26, text: true },
   'drawn-segmented': { w: 176.2, h: 30, text: true },
   'drawn-segmented-two': { w: 127.1, h: 30, text: true },
-  // 10 px in the reference's markup, 8 in its text.
-  'drawn-themes': { h: 140.25, inner: '[role="radio"]', radius: 8, text: true },
-  'drawn-tiles': { w: 193, h: 42.25, inner: '[role="radio"]', radius: 8, text: true },
+  // A picture tile is 10 px round its picture and name; a tile of words 12 over and under them.
+  'drawn-themes': { h: 140, inner: '[role="radio"]', radius: 8, text: true },
+  'drawn-tiles': { w: 193, h: 44, inner: '[role="radio"]', radius: 8, text: true },
   'drawn-name': { w: 200, h: 32 },
   // A host's logo and its name, as high as any tile of an icon.
-  'drawn-hosts': { w: 233, h: 42.25, inner: '[role="radio"]', radius: 8, lines: true },
+  'drawn-hosts': { w: 233, h: 44, inner: '[role="radio"]', radius: 8, lines: true },
   'drawn-chips': { w: 141, h: 22, text: true, edges: 6 },
   // A ref's mark stands 5 px in; after the name where the branch is, a computer here and a cloud on
   // its remote. HEAD's branch is in bold, with a check before its name.
@@ -226,12 +226,15 @@ export const ROW_SIZES = {
   'bar-row': { h: 36, pad: '0px 13px' },
   'log-row': { pad: '7px 13px' },
   'state-row': { h: 38, pad: '0px 13px' },
-  setting: { h: 42, lines: true, pad: '11px 14px' },
-  'setting-select': { h: 49, pad: '11px 14px' },
-  'setting-two': { h: 62, lines: true, pad: '11px 14px' },
-  'setting-icon': { h: 53, pad: '11px 14px' },
-  'add-row': { h: 43, lines: true, pad: '11px 14px' },
-  nav: { h: 30, radius: 6, pad: '0px 10px' },
+  // A setting of one line is 40 whatever ends it, 41 with the line over it; of two lines, 9 px round
+  // its lines of 20 and 18.
+  setting: { h: 40, lines: true, pad: '5px 14px' },
+  'setting-select': { h: 41, pad: '5px 14px' },
+  'setting-two': { h: 57, lines: true, pad: '9px 14px' },
+  'setting-icon': { h: 41, pad: '5px 14px' },
+  'add-row': { h: 41, lines: true, pad: '5px 14px' },
+  // What ends it ends 8 px in, where the side bar's marks and counts end.
+  nav: { h: 30, radius: 6, pad: '0px 8px 0px 10px' },
   master: { w: 224, h: 48, radius: 6 },
   'master-add': { w: 224, h: 40, radius: 6 },
   // In the menu it is where the page is narrow: a menu's rows.

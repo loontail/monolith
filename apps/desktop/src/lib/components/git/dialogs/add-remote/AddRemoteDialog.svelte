@@ -396,7 +396,7 @@
     id="{uid}-panel"
     role="tabpanel"
     aria-label={tabs.find((one) => one.value === tab)?.label}
-    class={['flex min-w-0 shrink-0 flex-col gap-2.5', tab === 'list' ? 'h-[316px]' : 'min-h-[316px]']}
+    class={['flex min-w-0 shrink-0 flex-col', tab === 'list' ? 'h-[316px]' : 'min-h-[316px] gap-2.5']}
     data-remote-pane={pane}
   >
     {#if tab === 'list'}
