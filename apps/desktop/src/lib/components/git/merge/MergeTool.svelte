@@ -380,8 +380,9 @@
 >
   <Bar inset="file" line>
     {#if header}
-      <!-- The name stays whole while the folder gives way; it is cut only where it alone is too long. -->
-      <span class="flex min-w-0 items-center gap-2.5">
+      <!-- The name stays whole while the folder gives way; it is cut only where it alone is too long.
+           The folder has the room the name leaves, and cut it stands right after the name. -->
+      <span class="flex min-w-0 flex-1 items-center gap-2.5">
         <CutText
           text={visibleText(place.name)}
           tip
@@ -389,11 +390,18 @@
           data-merge-file
         />
         {#if !narrow}
-          <CutText text={visibleText(place.folder)} at="start" tip class="text-muted" />
+          <CutText
+            text={visibleText(place.folder)}
+            at="start"
+            align="start"
+            tip
+            class="flex-[1_1_0%] text-muted"
+          />
         {/if}
       </span>
+    {:else}
+      <span class="flex-1"></span>
     {/if}
-    <span class="flex-1"></span>
     {#if read?.merge}
       <!-- Where it is and the steps to the other conflicts: one group, its arrows a pair. -->
       <div class="flex shrink-0 items-center gap-0.5">

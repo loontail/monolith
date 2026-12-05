@@ -9,6 +9,7 @@ import { $ as one, all, cleanup, measureCuts, settle, show } from './dom';
 import ItemRow from './ItemRow.svelte';
 import KeyValueRow from './KeyValueRow.svelte';
 import KidRow from './KidRow.svelte';
+import FileRow from './FileRow.svelte';
 import Plate from './Plate.svelte';
 import type { ItemRowProps, KidRowProps } from './types';
 
@@ -111,5 +112,25 @@ describe('a name and its value', () => {
     expect([seen(cutText(0)), cutText(0).dataset.tip]).toEqual(['Folder', undefined]);
     expect(seen(cutText(1))).toBe('C:/src/atlas/.claude…');
     expect(cutText(1).dataset.tip).toBe('C:/src/atlas/.claude/worktrees/review-hooks');
+  });
+});
+
+describe('a changed file’s folder', () => {
+  it('gives way from its start and, cut, stands right after the name, its whole path read', async () => {
+    // The name has room for itself; the folder for "…/chat/dock".
+    measureCuts((el) => (el.textContent === 'dock.ts' ? 100 : 80));
+    show(FileRow as unknown as Component<Record<string, unknown>>, {
+      status: 'M',
+      name: 'dock.ts',
+      path: 'apps/desktop/src/lib/components/chat/dock',
+      onclick: () => undefined,
+    });
+    await settle();
+    const [name, folder] = all('[data-cut-text]');
+    expect(name?.dataset.cut).toBeUndefined();
+    expect(folder?.dataset.cut).toBe('start');
+    expect(folder?.dataset.cutAlign).toBe('start');
+    expect(folder?.textContent).toBe('apps/desktop/src/lib/components/chat/dock');
+    expect(folder?.className).toContain('flex-[1_1_0%]');
   });
 });

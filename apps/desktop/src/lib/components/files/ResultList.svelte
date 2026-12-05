@@ -254,7 +254,13 @@
     <FileTypeIcon name={parts.name} />
     <CutText text={visibleText(parts.name)} tip class="text-fg" />
     {#if parts.dir}
-      <CutText text={visibleText(parts.dir.replace(/\/$/u, ''))} at="start" tip class="flex-1 text-faint" />
+      <CutText
+        text={visibleText(parts.dir.replace(/\/$/u, ''))}
+        at="start"
+        align="start"
+        tip
+        class="flex-1 text-faint"
+      />
     {:else}
       <span class="min-w-0 flex-1"></span>
     {/if}

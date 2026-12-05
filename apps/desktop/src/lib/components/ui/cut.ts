@@ -201,6 +201,8 @@ interface Watched {
 
 /** Marks a watched element, for what changes above it. */
 const MARK = 'data-cut-text';
+/** Marks one cut at its start that stands at its box's start (`CutText` `align`). */
+const ALIGNED = 'data-cut-align';
 /** A cut that still runs over after this many moves is left as it is: the page misreads it (a transform). */
 const ROUNDS = 3;
 const watched = new Map<HTMLElement, Watched>();
@@ -330,6 +332,9 @@ const px = (value: string): number => Number.parseFloat(value) || 0;
 function wholeWidth(el: HTMLElement, at: Watched): { width: number; room: number } | null {
   const width = widthsOf(at.font);
   if (!width || !el.isConnected || !(el.clientWidth > 0) || !(el.offsetWidth > 0)) return null;
+  // One that stands at its start has what it does not show off the line: the page lays out only the
+  // cut there, never the whole.
+  if (el.hasAttribute(ALIGNED)) return null;
   if (el.scrollWidth > el.clientWidth) return null;
   // Its content box to the fraction of a px the cut is made in; under a transform (a dialog that
   // zooms in) the page reports the box scaled, so the layout's whole px.
@@ -355,6 +360,11 @@ function overrun(el: HTMLElement, at: Watched): number {
   const ellipsis = width(ELLIPSIS) * scale;
   const inset = (side: 'Left' | 'Right') =>
     (px(style[`border${side}Width`]) + px(style[`padding${side}`])) * scale;
+  // At its start the ellipsis has its room and what shows follows it: the line ends where they do.
+  if (el.hasAttribute(ALIGNED) && mark.parentElement) {
+    const end = mark.parentElement.getBoundingClientRect().right - (box.right - inset('Right'));
+    return end / scale > 0.5 ? Math.ceil(end / scale) : 0;
+  }
   // The ellipsis is drawn from its mark the way the mark runs: rightwards, or leftwards.
   const over =
     getComputedStyle(mark).direction === 'rtl'

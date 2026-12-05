@@ -79,9 +79,16 @@
     <StatusLetter {status} {from} to={name} />
     <FileTypeIcon {name} />
     <span class="flex min-w-0 flex-1 items-baseline gap-[7px]">
-      <!-- The folder takes only what the name leaves: it gives way first, the name once it is gone. -->
+      <!-- The folder takes only what the name leaves: it gives way first, by whole names from its
+           start, the name once it is gone. Cut, it stands right after the name ("…/chat/dock"). -->
       <CutText text={name} tip class="flex-[0_1_auto]" />
-      {#if path}<CutText text={path} at="start" tip class="flex-[1_1_0%] text-label text-muted" />{/if}
+      {#if path}<CutText
+          text={path}
+          at="start"
+          align="start"
+          tip
+          class="flex-[1_1_0%] text-label text-muted"
+        />{/if}
     </span>
     {#if !binary && (added || removed)}
       <span class="shrink-0 text-label whitespace-nowrap tabular-nums">

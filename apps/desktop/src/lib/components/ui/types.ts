@@ -814,6 +814,12 @@ export interface CutTextProps extends Root {
   text: string;
   /** Where it gives way when it does not fit: its end, or its start (a path's tail, "…/docs/ai"). */
   at?: 'end' | 'start';
+  /**
+   * With `at="start"`: cut, it stands at its box's start, the ellipsis first ("…/chat/dock" right
+   * after a file's name), not at its end. Only for a box whose width is the room it is given (`flex-1`,
+   * `flex-[1_1_0%]`), never its content's: the cut would make its own room.
+   */
+  align?: 'start';
   /** Bindable, out only: it shows less than its text now. */
   cut?: boolean;
   /** Its whole text is its tooltip while it is cut; for a text inside nothing that has a tooltip of its own. */
