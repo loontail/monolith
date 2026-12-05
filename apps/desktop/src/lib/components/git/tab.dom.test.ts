@@ -92,7 +92,11 @@ describe('a branch checked out in another worktree', () => {
       'Worktree',
     );
     const main = repo.refs?.locals.find((b) => b.name === 'main');
-    const up = $('[data-ref-row="local main"] [role="img"]');
+    // The branch checked out says so after its name; the plate is for the ref chosen alone.
+    const row = $('[data-ref-row="local main"]');
+    expect(row.querySelector('[data-ref-checked-out]')?.getAttribute('aria-label')).toBe('Checked out');
+    expect(row.className).not.toContain('row-chosen');
+    const up = $('[data-ref-row="local main"] [role="img"]:not([data-ref-checked-out])');
     expect([up.textContent?.trim(), up.getAttribute('aria-label')]).toEqual([
       `↑${main?.ahead}`,
       `${main?.ahead} to push to ${main?.upstream}`,
