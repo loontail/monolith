@@ -154,7 +154,8 @@ export const LOOK_KEY = 'monolith.look';
  * that answers the pointer fades from the colours of the last one (theme.css, `look-changes`).
  */
 function still(root: HTMLElement): void {
-  if (typeof requestAnimationFrame !== 'function') return;
+  // A page's root only: not a stand-in of one, nor one with no frames to wait for.
+  if (typeof HTMLElement === 'undefined' || !(root instanceof HTMLElement)) return;
   root.classList.add('look-changes');
   requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('look-changes')));
 }
