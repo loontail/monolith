@@ -73,7 +73,7 @@ const MORE = {
   },
   'the zoom row': {
     at: '[data-browser-more] [role="menuitem"][aria-label]',
-    h: 36,
+    h: 32,
     radius: 6,
   },
 };

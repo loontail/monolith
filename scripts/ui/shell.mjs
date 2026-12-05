@@ -79,8 +79,8 @@ const PLUS = {
   'a row of the + menu': { ...PLUS_ROW, w: 192 },
 };
 const PLUS_FILE = {
-  'plus-menu': { w: 330, h: 329, radius: 10 },
-  'plus-field': { w: 318, h: 34, radius: 6 },
+  'plus-menu': { w: 330, h: 327, radius: 10 },
+  'plus-field': { w: 322, h: 34, radius: 6 },
   'a row of the + menu': { ...PLUS_ROW, w: 322 },
 };
 // A repository's row has a second line where it says what is wrong with it.
