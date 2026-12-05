@@ -75,9 +75,8 @@
   const serverProblems = (view: ToolsView | null) =>
     (view?.problems ?? []).filter((p) => p.file.kind === 'mcpJson');
   let retrying = $state(false);
-  const STATE = 'in-data-card:min-h-14 in-data-card:px-3.5';
-  /** A row of its own in a group: as high as a tool's of two lines. */
-  const ROW = 'min-h-14';
+  /** What a group says in place of its tools: as high as a tool's row of one line. */
+  const STATE = 'in-data-card:min-h-10 in-data-card:px-3.5';
 
   async function readAccounts(): Promise<void> {
     retrying = true;
@@ -191,7 +190,6 @@
     tone={tools.checking ? 'fg' : 'muted'}
     detail={tools.checkError ? tools.checkError.message : undefined}
     detailTone="error"
-    class={ROW}
     data-tools-unchecked
   >
     <Button
@@ -216,7 +214,6 @@
     tone="error"
     detail={failed ? refusalText(t, problem, failed) : undefined}
     detailTone="error"
-    class={ROW}
     data-file-problem={problem.code}
   >
     {#if !managed}

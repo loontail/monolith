@@ -26,7 +26,7 @@ const expectState = async (page, row, want) => {
 
 const SIZES = {
   'settings-window': { w: 1040, h: 720, radius: 20 },
-  'rule-row': { w: 748, h: 52, pad: '11px 14px' },
+  'rule-row': { w: 748, h: 40, pad: '5px 14px' },
   'a rules card': { at: `${page_} [data-card]`, w: 748, radius: 8 },
   'a rules label': {
     at: `${page_} section > :first-child`,
