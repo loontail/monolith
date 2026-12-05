@@ -15,6 +15,7 @@
     value = $bindable(''),
     placeholder,
     size = 'md',
+    lead: leadWidth,
     toggles,
     busy = false,
     invalid = false,
@@ -25,6 +26,8 @@
   }: SearchFieldProps = $props();
 
   let bar = $derived(size === 'bar');
+  /** Where it heads a list, the rows' place for their icons, px: its glyph centred in one as wide. */
+  let lead = $derived(bar ? undefined : (leadWidth ?? (size === 'pop' ? 16 : undefined)));
 
   function clear(): void {
     value = '';
@@ -45,6 +48,9 @@
   aria-label={rest['aria-label'] ?? placeholder}
   class={cn(
     'pr-1',
+    // Over a list its glyph stands where the rows' icons do, 8 from its edge (the border's pixel
+    // in it), and its words where theirs do: 10 after the place, 9 after a tree's 14.
+    lead !== undefined && ['pl-[7px] glass:pl-2', lead === 14 ? 'gap-[9px]' : 'gap-2.5'],
     // In a panel, 4 px into its 10: 6 round. As a bar its words start where the rows' under it do,
     // and a line from edge to edge closes it (under glass the rim's, from ring to ring).
     size === 'pop' && 'h-[34px] rounded-sm',
@@ -55,7 +61,11 @@
 >
   {#snippet leading()}
     <span
-      class={cn('grid shrink-0 place-items-center', bar ? 'size-[18px] text-muted' : 'size-3.5 text-faint')}
+      class={cn(
+        'grid shrink-0 place-items-center',
+        bar ? 'size-[18px] text-muted' : 'h-3.5 text-faint',
+        !bar && (lead === 20 ? 'w-5' : lead === 16 ? 'w-4' : 'w-3.5'),
+      )}
     >
       {#if busy}<Spinner />{:else}<Search size={bar ? 16 : 14} />{/if}
     </span>

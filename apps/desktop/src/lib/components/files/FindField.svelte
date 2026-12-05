@@ -155,6 +155,7 @@
       bind:ref
       bind:value={s.query}
       placeholder={t('find.placeholder')}
+      lead={14}
       invalid={error?.kind === 'pattern' || error?.kind === 'multiline'}
       aria-describedby={error?.kind === 'pattern' || error?.kind === 'multiline' ? `${id}-error` : undefined}
       toggles={open ? toggles : undefined}

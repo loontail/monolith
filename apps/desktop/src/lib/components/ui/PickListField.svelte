@@ -1,7 +1,8 @@
 <script lang="ts">
   // The field of a pick list: it has the focus as soon as it is there, and keeps it. In a panel it
   // stands in the panel's padding, as far in as the rows under it on both sides (under glass 4 px
-  // into the panel's 10: 6 round, as they are). A class given is added to its own.
+  // into the panel's 10: 6 round, as they are), its glyph and words on their lines (`lead`). A class
+  // given is added to its own.
   import { cn } from '$lib/utils';
   import { pickOf } from './pick.svelte';
   import SearchField from './SearchField.svelte';
