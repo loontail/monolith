@@ -156,9 +156,10 @@ const CENTRE_MIN = 360;
 export const GIT_DOCKS_FROM = PANEL_WIDTH.min + ISLAND_GAP + CENTRE_MIN;
 /**
  * The Git graph's least width beside the column floating open over the tab, which gives the column
- * its room: the graph's head of tools at their narrowest, a repository's picker among them.
+ * its room: the graph's head of tools at their narrowest, a repository's picker among them, its
+ * groups still 12 px apart.
  */
-export const GIT_GRAPH_LEAST = 260;
+export const GIT_GRAPH_LEAST = 272;
 export const TERMINAL_HEIGHT = { min: 120, default: 210 } as const;
 /** The terminal panel takes at most this share of the centre's height. */
 export const TERMINAL_SHARE = 0.6;

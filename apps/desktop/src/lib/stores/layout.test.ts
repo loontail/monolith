@@ -1024,13 +1024,13 @@ describe('the column’s width', () => {
     expect(store.panelSize).toBe(600);
     store.contentWidth = 500;
     expect(store.panelSize).toBe(500);
-    // Beside Git the tab gives a floating column its room: the graph keeps 260 and the frame's 8.
+    // Beside Git the tab gives a floating column its room: the graph keeps 272 and the frame's 8.
     store.openGit('p1');
     store.contentWidth = 700;
-    expect([store.floats, store.panelSize]).toEqual([true, 432]);
+    expect([store.floats, store.panelSize]).toEqual([true, 420]);
     store.contentWidth = 644;
     store.setPanelWidth(null);
-    expect(store.panelSize).toBe(376);
+    expect(store.panelSize).toBe(364);
   });
 
   it('is stored as dragged; the width it once took by itself reads as by itself', () => {
