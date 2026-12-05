@@ -156,6 +156,8 @@
       bind:value={s.query}
       placeholder={t('find.placeholder')}
       lead={14}
+      inset={10}
+      class="gap-[9px]"
       invalid={error?.kind === 'pattern' || error?.kind === 'multiline'}
       aria-describedby={error?.kind === 'pattern' || error?.kind === 'multiline' ? `${id}-error` : undefined}
       toggles={open ? toggles : undefined}
@@ -169,7 +171,7 @@
     />
   </div>
   {#if error?.kind === 'pattern' || error?.kind === 'multiline'}
-    <p id="{id}-error" class="mb-1.5 px-0.5 text-label text-error" role="alert" data-find-error={error.kind}>
+    <p id="{id}-error" class="mb-1.5 px-1 text-label text-error" role="alert" data-find-error={error.kind}>
       {error.kind === 'pattern' ? t('find.invalid', { reason: error.reason }) : t('find.byLine')}
     </p>
   {/if}
@@ -262,7 +264,7 @@
         data-find-include
       />
       {#if error?.kind === 'include'}
-        <p class="px-0.5 text-label text-error" role="alert">{t('find.invalidGlob')}</p>
+        <p class="px-1 text-label text-error" role="alert">{t('find.invalidGlob')}</p>
       {/if}
       <Input
         bind:value={s.exclude}
@@ -274,9 +276,9 @@
         data-find-exclude
       />
       {#if error?.kind === 'exclude'}
-        <p class="px-0.5 text-label text-error" role="alert">{t('find.invalidGlob')}</p>
+        <p class="px-1 text-label text-error" role="alert">{t('find.invalidGlob')}</p>
       {/if}
-      <div class="flex h-[30px] items-center justify-between gap-3 pr-0.5 pl-1 text-row text-nav">
+      <div class="flex h-[30px] items-center justify-between gap-3 pr-1 pl-1.5 text-row text-nav">
         <span id="{id}-ignored">{t('find.ignored')}</span>
         <Switch
           labelledby="{id}-ignored"
@@ -287,7 +289,7 @@
           }}
         />
       </div>
-      <div class="flex h-[30px] items-center justify-between gap-3 pr-0.5 pl-1 text-row text-nav">
+      <div class="flex h-[30px] items-center justify-between gap-3 pr-1 pl-1.5 text-row text-nav">
         <span id="{id}-open">{t('find.openOnly')}</span>
         <Switch
           labelledby="{id}-open"

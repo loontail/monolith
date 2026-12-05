@@ -1193,8 +1193,8 @@
 {#snippet rowView(row: Row, at: number)}
   {#if row.kind === 'note'}
     <div
-      class="flex h-7 items-center gap-[9px] pr-2 text-row text-muted"
-      style:padding-left="{8 + 15 * row.depth}px"
+      class="flex h-7 items-center gap-[9px] pr-2.5 text-row text-muted"
+      style:padding-left="{10 + 15 * row.depth}px"
       data-tree-note={row.note}
     >
       {#if row.note === 'loading'}
@@ -1214,6 +1214,7 @@
     <!-- A rename keeps the row's look: its ground and its name's colour stay while it is edited. -->
     <TreeRow
       depth={row.depth}
+      inset={10}
       kind={folder ? 'folder' : 'file'}
       name={nameValue}
       status={renamed && editing?.mode === 'rename' ? statusOf(renamed, editing.path) : null}
@@ -1240,6 +1241,7 @@
         <TreeRow
           {...props}
           depth={row.depth}
+          inset={10}
           kind={entry.isDir ? 'folder' : 'file'}
           open={tree.open.has(row.path)}
           name={entry.name}
@@ -1324,7 +1326,7 @@
             class={[
               // It runs on under the panel's find field (FilesPanel), which floats over its top, and
               // keeps the field's height free over its first row (`--head-room`).
-              'relative -mt-(--head-room) min-h-0 flex-1 scroll-pt-(--head-room) overflow-y-auto pt-(--head-room) pb-2.5 focus-region',
+              'relative -mt-(--head-room) min-h-0 flex-1 scroll-pt-(--head-room) overflow-y-auto pt-(--head-room) pb-1.5 focus-region',
               !settled && 'pointer-events-none opacity-0',
             ]}
             aria-busy={!settled || undefined}

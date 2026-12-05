@@ -1536,6 +1536,11 @@ export interface TreeRowProps extends Plain {
    * its own (the card rounds it where it meets the card's), what ends it as far in as a list's counts.
    */
   flush?: boolean;
+  /**
+   * How far in its chevron and what ends it stand, px: 8; 10 where its rows stand 6 into an island
+   * of 12, round by its 12 less 6 at the list's end (the Files panel), so they stay on its lines.
+   */
+  inset?: 8 | 10;
   selected?: boolean;
   /** It has the tree's focus, where that is not the document's. */
   focused?: boolean;

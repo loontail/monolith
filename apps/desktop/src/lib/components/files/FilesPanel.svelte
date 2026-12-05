@@ -251,7 +251,7 @@
      height free over its first row (`--head-room`). -->
 <div
   class={[
-    'relative flex min-h-0 flex-1 flex-col px-2',
+    'relative flex min-h-0 flex-1 flex-col px-1.5',
     !(filesPanel.list === 'tree' && place && find && tree) && 'pt-2.5',
   ]}
   style:--head-room="{band}px"
@@ -268,7 +268,7 @@
   {:else if place && find && tree}
     <div
       bind:offsetHeight={band}
-      class="relative z-sticky -mx-2 flex shrink-0 flex-col px-2 pt-2.5"
+      class="relative z-sticky -mx-1.5 flex shrink-0 flex-col px-1.5 pt-2.5"
       data-pane-head
       data-over
     >
@@ -317,7 +317,7 @@
     <!-- Its folder is being found: the field stands where it will, and the tree's room under it, so
          nothing moves when they come. -->
     <div class="mb-1.5 shrink-0" inert aria-hidden="true" data-files-waiting>
-      <SearchField placeholder={t('find.placeholder')} lead={14} tabindex={-1} />
+      <SearchField placeholder={t('find.placeholder')} lead={14} inset={10} class="gap-[9px]" tabindex={-1} />
     </div>
     <div class="min-h-0 flex-1"></div>
   {/if}
