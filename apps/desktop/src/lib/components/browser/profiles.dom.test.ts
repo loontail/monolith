@@ -132,9 +132,10 @@ describe('the identity of a tab', () => {
     ]);
     // One check, on the one it has; no boxes.
     expect(rows.map((row) => row.querySelectorAll('svg.lucide-check').length)).toEqual([0, 1, 0]);
+    // In the menu's place for a mark.
     expect(all('[data-browser-identities] [data-identity]').map((mark) => mark.style.width)).toEqual([
-      '24px',
-      '24px',
+      '20px',
+      '20px',
     ]);
     expect(all('[role="menuitemcheckbox"]')).toEqual([]);
     // The one it has is no pick.
