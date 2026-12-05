@@ -68,7 +68,7 @@
       </Tip>
     {/snippet}
   </Menu.Trigger>
-  <Menu.Content width={230} align="end" offset={8} label={t('browser.bar.identity')}>
+  <Menu.Content width={230} align="end" label={t('browser.bar.identity')}>
     <div data-browser-identities data-measure="browser-identities">
       <Menu.Picks value={identityKey(page.identity)} onchange={pick} label={t('browser.bar.identity')}>
         {#each browser.profiles as profile (profile.id)}

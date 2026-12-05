@@ -57,7 +57,7 @@
       />
     {/snippet}
   </Menu.Trigger>
-  <Menu.Content width={250} align="end" offset={8} label={t('browser.bar.more')}>
+  <Menu.Content width={250} align="end" label={t('browser.bar.more')}>
     <div data-browser-more data-measure="browser-more">
       <Menu.Item keys="Ctrl F" disabled={!shows} onselect={find}>{t('browser.more.find')}</Menu.Item>
       <Menu.Stepper

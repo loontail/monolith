@@ -40,7 +40,8 @@
     /** New chat: another account was picked, or a new one linked. */
     onpick?: (id: ProfileId) => void;
     align: Align;
-    offset: number;
+    /** From what opens it, px; by default a menu's. */
+    offset?: number;
     alignOffset?: number;
     /** What opens it. */
     chip: Snippet<[Record<string, unknown>]>;

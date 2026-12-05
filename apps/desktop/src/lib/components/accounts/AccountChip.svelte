@@ -177,12 +177,12 @@
 <!-- Its words give way before the branch beside it; its avatar stays whole. -->
 {#if value}
   <span bind:this={place} class={['flex shrink-[1000]', !narrow && 'min-w-0']}>
-    <AccountMenu current={value} mode="new" align="start" offset={8} {onpick} {chip} />
+    <AccountMenu current={value} mode="new" align="start" {onpick} {chip} />
   </span>
 {:else if chat}
   <span bind:this={place} class={['flex shrink-[1000]', !narrow && 'min-w-0']}>
     {#if view}
-      <AccountMenu current={view} mode="chat" {sessionId} align="start" offset={8} {chip} />
+      <AccountMenu current={view} mode="chat" {sessionId} align="start" {chip} />
     {:else}
       <!-- The accounts are not read yet. -->
       {@render chip({ disabled: true })}

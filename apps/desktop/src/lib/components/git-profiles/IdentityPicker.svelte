@@ -142,7 +142,7 @@
   <Menu.Trigger disabled={off}>
     {#snippet child({ props })}
       <!-- At rest under its open menu, as drawn; "Choose a Git profile" is never cut. In the foot of
-           the commit's card (its anchor) it stands 5 px into the card's 8: 3 round. -->
+           the commit's card (its anchor) it stands 4 px into the card's 8: 4 round. -->
       <Button
         {...props}
         bind:ref={chip}
@@ -150,7 +150,7 @@
         size="sm"
         chevron
         steady
-        corner={anchor ? '2xs' : undefined}
+        corner={anchor ? 'xs' : undefined}
         class={face.kind === 'none' ? 'max-w-[200px]' : 'max-w-[170px]'}
         disabled={off}
         aria-label={face.kind === 'none' || face.kind === 'unknown'
@@ -183,7 +183,6 @@
     width={322}
     side={repo ? 'top' : 'bottom'}
     align="start"
-    offset={repo ? 11 : 4}
     alignOffset={repo ? shift : 0}
     label={t('gitProfiles.picker.head')}
   >

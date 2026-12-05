@@ -60,7 +60,8 @@ const DIALOG = {
   },
 };
 const PICKER = {
-  "identity-chip": { h: 26, radius: 3 },
+  // 4 px into the card's 8: 4 round.
+  "identity-chip": { h: 26, radius: 4 },
   "the ring of the chip": {
     at: '[data-measure="identity-chip"] [data-identity]',
     w: 20,
