@@ -284,7 +284,7 @@ export const LAYER_SIZES = {
   },
   acc: {
     'the account menu': { at: '[data-overlay="menu"]', w: 344, h: 271.3, radius: 10, pad: '4px' },
-    'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 50.1, radius: 6 },
+    'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 50, radius: 6 },
     // Its marks are 24, as in every menu; a row of one line stands as high as its mark then.
     'a mark': { at: '[role="menuitemradio"] [data-identity]', w: 24, h: 24 },
     'a row of one line': { at: '[role="menuitemradio"]:not(:has(.text-label))', h: 36, radius: 6 },
@@ -348,7 +348,7 @@ export const LAYER_SIZES = {
 /** What a `Select` of three accounts opens, with a row at the end that links another. */
 export const MENU_SIZES = {
   'the menu': { at: '[data-overlay="menu"]', radius: 10 },
-  'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 50.1, radius: 6 },
+  'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 50, radius: 6 },
   // The marks of accounts and Git profiles beside their two lines.
   'its mark': { at: '[role="menuitemradio"]:has(.text-label) [data-identity]', w: 24, h: 24 },
   'a row of one line': { at: '[role="menuitemradio"]:not(:has(.text-label))', h: 32, radius: 6 },

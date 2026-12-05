@@ -311,7 +311,7 @@ export const scenes = {
     sizes: {
       'the menu of repositories': { at: '[data-overlay="menu"]', w: 340, radius: 10, pad: '4px' },
       // Each its name over its branch, or over what is wrong with it.
-      'a row': { at: '[role="menuitemradio"]', w: 332, h: 50.1, radius: 6 },
+      'a row': { at: '[role="menuitemradio"]', w: 332, h: 50, radius: 6 },
     },
   }),
   ...ref('git', { run: drafted('tab'), sizes: TAB }),
