@@ -3,7 +3,7 @@
   // planned phases as rows, where it comes from (a saved name, a file), and the script and input on a
   // click. Only what the call's input says; the card's buttons answer it.
   import { CardList, CodeBlock, MonoText, Pressable } from '$lib/components/ui';
-  import { ChevronDown, ChevronRight } from '$lib/components/ui/icons';
+  import { ChevronRight } from '$lib/components/ui/icons';
   import type { WorkflowPlan } from '$lib/activity/workflow';
   import { prettyJson } from '$lib/cards/model';
   import { visibleRuns, visibleText } from '$lib/cards/visibleText';
@@ -66,7 +66,7 @@
         data-workflow-script-toggle
       >
         <span>{t(script ? 'card.workflow.script' : 'card.workflow.args')}</span>
-        {#if open}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}
+        <ChevronRight size={14} class="chevron-turn" data-open={open || undefined} />
       </Pressable>
       {#if open}
         {#if script}<CodeBlock code={visibleText(script)} runs={visibleRuns(script)} language="js" />{/if}

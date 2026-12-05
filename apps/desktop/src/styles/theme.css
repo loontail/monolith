@@ -1899,6 +1899,14 @@
   --tw-duration: var(--motion-move);
   transition-duration: var(--motion-move);
 }
+/* A chevron that says whether what it opens is open: right while it is closed, turned down while it
+   is open (`data-open`), turning between the two. An icon with no words, so it may turn in an island. */
+@utility chevron-turn {
+  transition: rotate var(--motion-move) var(--ease);
+  &[data-open] {
+    rotate: 90deg;
+  }
+}
 /* The veils a glass material lays over its ground (the hover's, the press's, a chip's tint) and the
    gloss of the ink are colours of their own, in layers every state of the material keeps: a veil
    that comes or goes fades as the ground and the shadow do, where a layer that came or went would

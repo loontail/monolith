@@ -3,7 +3,7 @@
   // into the folder, and under them how it will be made, open: its first branch, the user's own
   // (`init.defaultBranch`) until another name is typed.
   import { Button, CutText, Input, Pressable } from '$lib/components/ui';
-  import { ChevronDown, ChevronRight, FolderGit2 } from '$lib/components/ui/icons';
+  import { ChevronRight, FolderGit2 } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitDialogs } from '$lib/git';
   import { validName } from '$lib/git/names';
@@ -77,7 +77,7 @@
       aria-controls={open ? `${id}-how` : undefined}
       onclick={() => (open = !open)}
     >
-      {#if open}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}
+      <ChevronRight size={14} class="chevron-turn" data-open={open || undefined} />
       {t('git.create.how')}
     </Pressable>
     {#if open}

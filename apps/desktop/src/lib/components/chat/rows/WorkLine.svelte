@@ -6,7 +6,7 @@
   // itself, and folded (until the user opens it) it says what runs, with Run in background. The
   // clock only redraws the seconds; it writes nothing anywhere.
   import { Pressable, Spinner } from '$lib/components/ui';
-  import { Check, ChevronDown, ChevronRight } from '$lib/components/ui/icons';
+  import { Check, ChevronRight } from '$lib/components/ui/icons';
   import { ticking } from '$lib/agents/clock.svelte';
   import { formatSpan } from '$lib/chat/format';
   import { liveWords } from '$lib/chat/live';
@@ -97,10 +97,7 @@
       data-work-line
     >
       {@render words()}
-      {#if work.open}<ChevronDown size={14} class="shrink-0" />{:else}<ChevronRight
-          size={14}
-          class="shrink-0"
-        />{/if}
+      <ChevronRight size={14} class="shrink-0 chevron-turn" data-open={work.open || undefined} />
     </Pressable>
   {:else}
     <p class="flex min-h-[26px] min-w-0 items-center gap-2.5 whitespace-nowrap text-muted" data-work-line>

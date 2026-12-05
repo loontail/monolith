@@ -23,7 +23,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import CutText from './CutText.svelte';
-  import { ChevronDown, ChevronRight, FileTypeIcon } from './icons';
+  import { ChevronRight, FileTypeIcon } from './icons';
   import Spinner from './Spinner.svelte';
   import StatusLetter from './StatusLetter.svelte';
   import { setFlat } from './around';
@@ -55,7 +55,6 @@
   const t = i18n.t;
 
   let folder = $derived(kind === 'folder');
-  let Chevron = $derived(open ? ChevronDown : ChevronRight);
   let Icon = $derived(icon);
   let color = $derived(
     status && !plain ? NAME[status] : ignored ? 'text-faint' : selected ? 'text-fg' : 'text-nav',
@@ -87,7 +86,11 @@
 >
   <!-- The chevron and the icon in the row's own colour, not in its status's. -->
   <span class={cn('grid w-3.5 shrink-0 place-items-center', marks)}>
-    {#if busy}<Spinner />{:else if folder}<Chevron size={14} />{/if}
+    {#if busy}<Spinner />{:else if folder}<ChevronRight
+        size={14}
+        class="chevron-turn"
+        data-open={open || undefined}
+      />{/if}
   </span>
   {#if Icon}
     <Icon size={16} class={cn('shrink-0', marks)} />
