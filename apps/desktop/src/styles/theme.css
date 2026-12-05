@@ -964,6 +964,12 @@
     pointer-events: none;
   }
 }
+/* The commit block's foot there is clear too, as a glass head over its view is at rest: nothing
+   scrolls under it (it sticks only while the lists over it scroll in their cards, else it stands in
+   the flow), and its own ground would be a band of a second tone on the frost. */
+:root[data-glass]:not([data-pane-live]) [data-panel-floating] [data-foot] {
+  background-color: transparent;
+}
 
 /* A card of rows inside an island (`data-card`, CardList): opaque, its ring of the line's tone on an
    `::after` over its rows, so a lit or chosen row ends under it and the lines between rows end on
