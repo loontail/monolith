@@ -9,7 +9,7 @@ import { checked, mock, openSettings, pause, ref, same } from "./lib.mjs";
 
 const WINDOW = {
   "settings-window": { w: 1040, h: 720, radius: 20 },
-  "settings-nav-row": { w: 195, h: 30, radius: 6, pad: "0px 10px" },
+  // A side bar's row: what would end it ends 8 px in.\n  "settings-nav-row": { w: 195, h: 30, radius: 6, pad: "0px 8px 0px 10px" },
   "the settings menu": { at: "[data-settings] > div:first-child", w: 216 },
   // 9 px into the page island's 12: 3 round.
   "the close button": {
