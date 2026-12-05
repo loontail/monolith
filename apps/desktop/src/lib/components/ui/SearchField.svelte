@@ -51,11 +51,12 @@
     // Over a list its glyph stands where the rows' icons do, 8 from its edge (the border's pixel
     // in it), and its words where theirs do: 10 after the place, 9 after a tree's 14.
     lead !== undefined && ['pl-[7px] glass:pl-2', lead === 14 ? 'gap-[9px]' : 'gap-2.5'],
-    // In a panel, 4 px into its 10: 6 round. As a bar its words start where the rows' under it do,
-    // and a line from edge to edge closes it (under glass the rim's, from ring to ring).
+    // In a panel, 4 px into its 10: 6 round. As a bar its glyph and its words stand where the rows'
+    // icons and words under it do, and a line from edge to edge closes it (under glass the rim's,
+    // from ring to ring, the pixel in from each edge its padding's).
     size === 'pop' && 'h-[34px] rounded-sm',
     bar &&
-      'h-12 gap-1.5 rounded-none border-x-0 border-t-0 border-line pr-3 pl-4 has-[input:focus]:border-line keys:has-[input:focus]:border-line glass:mx-px glass:w-auto glass:border-b-rim glass:pr-3 glass:pl-[15px]',
+      'h-12 gap-2.5 rounded-none border-x-0 border-t-0 border-line pr-3 pl-[18px] has-[input:focus]:border-line keys:has-[input:focus]:border-line glass:mx-px glass:w-auto glass:border-b-rim glass:pr-3 glass:pl-[17px]',
     className,
   )}
 >
@@ -63,7 +64,7 @@
     <span
       class={cn(
         'grid shrink-0 place-items-center',
-        bar ? 'size-[18px] text-muted' : 'h-3.5 text-faint',
+        bar ? 'size-4 text-muted' : 'h-3.5 text-faint',
         !bar && (lead === 20 ? 'w-5' : lead === 16 ? 'w-4' : 'w-3.5'),
       )}
     >

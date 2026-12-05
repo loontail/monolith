@@ -308,7 +308,7 @@
   <PickList.Field placeholder={t('shell.search.placeholder')} size="bar" data-measure="search-field" />
   <!-- svelte-ignore a11y_no_static_element_interactions (the focus stays in the field) -->
   <div
-    class="flex h-10 shrink-0 items-center px-3.5"
+    class="flex h-10 shrink-0 items-center px-[18px]"
     onmousedown={(event) => event.preventDefault()}
     data-measure="search-scopes"
   >
