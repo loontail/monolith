@@ -1,6 +1,6 @@
-// The commit pane in a DOM: a commit from its subject down (its body of six lines, a list's lines
-// hanging, git's conflicts by how many files; who with whom and when; its facts, each named: what a
-// merge took in and where, its parents, the names at it; one line; its files), the co-authors'
+// The commit pane in a DOM: a commit from its subject down (its body of six lines that flow, a list's
+// items hanging, git's conflicts by how many files; who with whom and when; its facts, a tile: its
+// hash, what a merge took in and where, its parents, the names at it; its files, the next tile), the co-authors'
 // trailers not twice, the author's picture from the host, its files as a list with their folders or
 // as their tree, the choice kept for every commit, the tree's keys; several commits with what they
 // are on, by whom, their files together and what their menu offers; a stash's facts.
@@ -54,22 +54,27 @@ async function details(subject: string) {
 }
 
 describe('a commit', () => {
-  it('reads from its subject down: its body, who and when, its facts, one line, its files', async () => {
+  it('reads from its subject down: its body, who and when, then its facts’ tile and its files’', async () => {
     await details('Portability audit and plan');
     const order = [
       '[data-git-details] h2',
       '[data-git-body]',
       '[data-git-who]',
       '[data-git-facts]',
-      '[data-git-rule]',
       '[data-git-files]',
     ].map((selector) => $(selector));
     for (const [a, b] of order.slice(1).map((el, i) => [order[i], el] as const))
       expect((a?.compareDocumentPosition(b as Node) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect($('[data-git-details] h2').className).toContain('text-subject');
-    // One line in the column, and nothing after the files.
-    expect(all('[data-git-details] hr')).toHaveLength(1);
+    // What it says and who wrote it on the column's ground; its facts and its files each a tile, and
+    // no line between them.
+    expect($('[data-git-who]').closest('[data-tile]')).toBeNull();
+    expect($('[data-git-facts]').hasAttribute('data-tile')).toBe(true);
+    expect($('[data-git-files]').hasAttribute('data-tile')).toBe(true);
+    expect($('[data-git-facts]').nextElementSibling?.contains($('[data-git-files]'))).toBe(true);
+    expect(all('[data-git-details] hr, [data-git-rule]')).toHaveLength(0);
     expect($('[data-git-files]').nextElementSibling).toBeNull();
+    expect($('[data-git-details]').dataset.panelBody).toBe('tiles');
   });
 
   it('says who wrote it with whom on one line, when on the next, and its body leaves out their trailers', async () => {
@@ -143,20 +148,26 @@ describe('a commit', () => {
     expect(words('[data-git-co-authors]')).toBe('Kim');
   });
 
-  it('names its facts: its parent, a link, and the names at it, whole; its hash is the head’s', async () => {
+  it('has its facts in a tile: its whole hash to copy, its parent by its hash and subject, the names at it', async () => {
     await details('Clamp terminal resize to the runtime limits');
+    const id = commit('Clamp terminal resize to the runtime limits');
     const facts = () => all('[data-git-facts] [data-git-fact]');
-    expect(facts().map((f) => f.dataset.gitFact)).toEqual(['parents', 'refs']);
+    expect(facts().map((f) => f.dataset.gitFact)).toEqual(['hash', 'parents', 'refs']);
+    // No names of the facts: an icon each, which a screen reader says.
+    expect(all('[data-git-facts] dt')).toHaveLength(0);
     expect(
-      all('[data-git-facts] dt').map((dt) =>
-        words(`[data-git-fact="${dt.parentElement?.dataset.gitFact}"] dt`),
-      ),
-    ).toEqual(['Parent', 'Refs']);
+      all('[data-git-facts] [role="img"]')
+        .filter((i) => !i.closest('[data-ref]'))
+        .map((i) => i.getAttribute('aria-label')),
+    ).toEqual(['Hash', 'Parent', 'Refs']);
     expect(all('[data-git-merge]')).toHaveLength(0);
-    expect(all('[data-git-details] [data-git-hash]')).toHaveLength(0);
+    // The whole hash, its short part bright, and the button that copies it.
+    expect(words('[data-git-fact="hash"] [data-git-sha]')).toBe(id);
+    expect($('[data-git-fact="hash"] [data-git-sha] > span').textContent).toBe(id.slice(0, 7));
+    expect($('[data-git-copy-hash]').getAttribute('aria-label')).toBe('Copy the hash');
     const parent = $('[data-git-fact="parents"] [data-git-parent]');
-    expect(words('[data-git-fact="parents"] dd')).toMatch(/^[0-9a-f]{7}$/u);
-    expect(parent.className).toContain('font-mono');
+    expect(words('[data-git-parent] [data-git-parent-hash]')).toMatch(/^[0-9a-f]{7}$/u);
+    expect(words('[data-git-parent]')).toMatch(/^[0-9a-f]{7} Add a resize test$/u);
     parent.click();
     await settle();
     expect(repo.selection).toEqual({ kind: 'commit', id: parent.dataset.gitParent });
@@ -171,24 +182,27 @@ describe('a commit', () => {
     expect(repo.ref).toBe('local main');
   });
 
-  it('says what a merge took in and where as a fact, and its parents by their hashes', async () => {
+  it('says what a merge took in and where, how many commits came, and each parent', async () => {
     await details('Merge task/portability');
     expect(all('[data-git-facts] [data-git-fact]').map((f) => f.dataset.gitFact)).toEqual([
+      'hash',
       'merged',
       'parents',
       'refs',
     ]);
-    expect(words('[data-git-fact="merged"] dt')).toBe('Merged');
-    expect(words('[data-git-merge]')).toBe('task/portability into main · 1 commit');
+    expect($('[data-git-fact="merged"] [role="img"]').getAttribute('aria-label')).toBe('Merged');
+    expect(words('[data-git-merge]')).toBe('task/portability into main');
     expect(all('[data-git-merge] [data-git-merge-branch]').map((b) => b.dataset.gitMergeBranch)).toEqual([
       'task/portability',
       'main',
     ]);
     expect(words('[data-git-details] h2')).toBe('Merge task/portability');
-    expect(words('[data-git-fact="parents"] dt')).toBe('Parents');
-    expect(all('[data-git-facts] [data-git-parent]').map((p) => p.textContent?.trim())).toEqual([
-      expect.stringMatching(/^[0-9a-f]{7}$/u),
-      expect.stringMatching(/^[0-9a-f]{7}$/u),
+    expect($('[data-git-parent] [role="img"]').getAttribute('aria-label')).toBe('Parents');
+    expect(
+      all('[data-git-facts] [data-git-parent]').map((p) => p.textContent?.replace(/\s+/gu, ' ').trim()),
+    ).toEqual([
+      expect.stringMatching(/^[0-9a-f]{7} Renumber the viewer ADR$/u),
+      expect.stringMatching(/^[0-9a-f]{7} Portability audit and plan$/u),
     ]);
     expect(all('[data-git-no-branch]')).toHaveLength(0);
     expect(words('[data-git-brought-in]')).toBe('1 commit');
@@ -326,7 +340,7 @@ describe('several commits', () => {
 });
 
 describe('a stash', () => {
-  it('names where and when it was made, then one line and its files; what it does is the head’s', async () => {
+  it('has where and when it was made in a tile, then its files’; what it does is the head’s', async () => {
     await vi.waitFor(() => expect(repo.refs?.stashes.length).toBeGreaterThan(0));
     const stash = repo.refs?.stashes.find((s) => s.branch !== null && s.base);
     if (!stash?.base || stash.branch === null) throw new Error('no stash');
@@ -335,13 +349,18 @@ describe('a stash', () => {
     await settle();
     expect(words('[data-git-stash] h2')).toBe(stash.message);
     expect($('[data-git-stash] h2').className).toContain('text-subject');
-    expect(all('[data-git-facts] dt').map((dt) => dt.textContent?.trim())).toEqual(['On', 'Made']);
+    expect(all('[data-git-facts] [role="img"]').map((i) => i.getAttribute('aria-label'))).toEqual([
+      'On',
+      'Made',
+    ]);
+    expect($('[data-git-facts]').hasAttribute('data-tile')).toBe(true);
     expect(words('[data-git-stash-on]')).toBe(`${stash.branch} at ${stash.base.slice(0, 7)}`);
     expect(words('[data-git-stash-made]')).toMatch(/^.+ ago · \d{1,2} [A-Z][a-z]{2,3} \d{4}, \d{2}:\d{2}$/u);
     await vi.waitFor(() => expect(all('[data-git-stash] [data-file-row]').length).toBeGreaterThan(0));
-    const rule = $('[data-git-stash] [data-git-rule]');
-    const file = all('[data-git-stash] [data-file-row]')[0] as HTMLElement;
-    expect(rule.compareDocumentPosition(file) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(all('[data-git-stash] [data-git-rule]')).toHaveLength(0);
+    expect($('[data-git-facts]').nextElementSibling?.contains($('[data-git-stash] [data-git-files]'))).toBe(
+      true,
+    );
     // No actions of its own: Pop, Apply and its menu stand in the pane's head.
     expect(
       all('[data-git-stash] [data-git-stash-act], [data-git-stash] button[data-icon-button]'),

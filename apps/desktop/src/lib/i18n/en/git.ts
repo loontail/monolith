@@ -360,6 +360,7 @@ export const git = area(['git.'], {
   'git.details.and': '{names} and {last}',
   'git.details.andMore': '{names} and {n} more',
   'git.details.copyHash': 'Copy the hash',
+  'git.details.hash': 'Hash',
   'git.details.parent': 'Parent',
   'git.details.parents': 'Parents',
   'git.details.moreParents': '+{n}',
