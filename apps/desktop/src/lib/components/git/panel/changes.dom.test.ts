@@ -17,6 +17,7 @@ import { app, layout } from '$lib/stores';
 import { project as projectItem } from '$lib/testing';
 import { $, all, cleanup, click, settle, show } from '../../ui/dom';
 import { PANELS, type PanelContext } from '../../shell/registry';
+import RemoteOf from '../dialogs/ChooseRemote.svelte';
 import ActionsOf from './ChangesActions.svelte';
 import PanelOf from './ChangesPanel.svelte';
 import CrumbOf from './RepoCrumb.svelte';
@@ -25,6 +26,7 @@ type View = Component<Record<string, unknown>>;
 const ChangesActions = ActionsOf as unknown as View;
 const ChangesPanel = PanelOf as unknown as View;
 const RepoCrumb = CrumbOf as unknown as View;
+const ChooseRemote = RemoteOf as unknown as View;
 
 const words = (el: Element | null | undefined) => el?.textContent?.replace(/\s+/gu, ' ').trim() ?? '';
 const context = (checkout: PanelChat | null = null): PanelContext => ({
@@ -327,5 +329,38 @@ describe('the window’s body', () => {
     show(ChangesPanel, { context: context() });
     await settle();
     expect($('[data-git-panel-state]').className).toContain('pt-(--head-room)');
+  });
+});
+
+describe('where a branch without an upstream goes', () => {
+  const ask = () =>
+    show(ChooseRemote, { open: true, remotes: ['origin', 'upstream'], onpick: () => {}, onclose: () => {} });
+  /** A control on screen, as the toolbar or the window draws it. */
+  function control(html: string): void {
+    const place = document.createElement('div');
+    place.innerHTML = html;
+    document.body.append(place);
+  }
+
+  it('is asked at Git’s Push tool, else at the commit button whose Commit and push asked', async () => {
+    control('<button data-git-commit id="commit">Commit and push</button>');
+    control('<button data-git-tool="push" id="push">Push</button>');
+    ask();
+    await settle();
+    expect(document.querySelector('[data-overlay="popover"]')).not.toBeNull();
+    expect(document.querySelector('[data-overlay="dialog"]')).toBeNull();
+    await cleanup();
+    control('<button data-git-commit id="commit">Commit and push</button>');
+    ask();
+    await settle();
+    expect(document.querySelector('[data-overlay="popover"]')).not.toBeNull();
+  });
+
+  it('is a dialog where neither is on screen', async () => {
+    control('<div inert><button data-git-commit>Commit and push</button></div>');
+    ask();
+    await settle();
+    expect(document.querySelector('[data-overlay="popover"]')).toBeNull();
+    expect(document.querySelector('[data-overlay="dialog"]')).not.toBeNull();
   });
 });

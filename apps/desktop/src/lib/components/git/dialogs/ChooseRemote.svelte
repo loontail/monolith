@@ -1,6 +1,7 @@
 <script lang="ts">
-  // Where a branch without an upstream goes: the remotes, at the Push control that is on screen, or in
-  // a dialog where none is: there in a card, a click or Enter picks one, and the foot has only Cancel.
+  // Where a branch without an upstream goes: the remotes, at the Push tool that is on screen (Git's
+  // toolbar), else at the commit button whose Commit and push asked (the Changes window), or in a
+  // dialog where neither is: there in a card, a click or Enter picks one, and the foot has only Cancel.
   import { Button, Dialog, PickList, Popover } from '$lib/components/ui';
   import { Cloud } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
@@ -16,10 +17,12 @@
   let { open, remotes, onpick, onclose }: Props = $props();
   const t = i18n.t;
 
-  const controls = document.querySelectorAll<HTMLElement>(
-    '[data-git-tool="push"], [data-git-panel-tool="push"]',
-  );
-  const anchor = [...controls].find((el) => !el.closest('[inert]') && el.offsetParent !== null) ?? null;
+  /** The first control of `selector` that is on screen: not in a hidden tab, and drawn. */
+  const visible = (selector: string) =>
+    [...document.querySelectorAll<HTMLElement>(selector)].find(
+      (el) => !el.closest('[inert]') && el.offsetParent !== null,
+    ) ?? null;
+  const anchor = visible('[data-git-tool="push"]') ?? visible('[data-git-commit]');
 </script>
 
 {#snippet list()}
