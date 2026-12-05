@@ -1009,7 +1009,7 @@ describe('the column’s width', () => {
     expect(store.panelSize).toBe(445);
   });
 
-  it('leaves the view a chat’s least width where it docks, and never floats wider than the content', () => {
+  it('leaves the view a chat’s least width where it docks, the Git graph its least where it floats, and never floats wider than the content', () => {
     const { store } = make();
     store.showChat('m1', 'p1');
     store.setPanelWidth(640);
@@ -1022,11 +1022,15 @@ describe('the column’s width', () => {
     expect(store.panelSize).toBe(340);
     store.floating = true;
     expect(store.panelSize).toBe(600);
-    store.openGit('p1');
-    store.contentWidth = 700;
-    expect([store.floats, store.panelSize]).toEqual([true, 640]);
     store.contentWidth = 500;
     expect(store.panelSize).toBe(500);
+    // Beside Git the tab gives a floating column its room: the graph keeps 260 and the frame's 8.
+    store.openGit('p1');
+    store.contentWidth = 700;
+    expect([store.floats, store.panelSize]).toEqual([true, 432]);
+    store.contentWidth = 644;
+    store.setPanelWidth(null);
+    expect(store.panelSize).toBe(376);
   });
 
   it('is stored as dragged; the width it once took by itself reads as by itself', () => {

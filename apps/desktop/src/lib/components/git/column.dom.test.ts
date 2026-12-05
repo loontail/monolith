@@ -311,14 +311,15 @@ describe('the keys', () => {
     const tab = $('[data-git-tab]');
     expect([layout.floats, tab.style.paddingRight, islands.main]).toEqual([true, '', { left: 208, right: 0 }]);
     await click(row(commits()[0] ?? ''));
-    expect([pane(), tab.style.paddingRight, islands.main]).toEqual(['commit', '400px', { left: 0, right: 400 }]);
+    // The column leaves the graph its 260 and the frame's 8: 376 wide, the tab 384 short of its right.
+    expect([pane(), tab.style.paddingRight, islands.main]).toEqual(['commit', '384px', { left: 0, right: 384 }]);
     // Nothing of the tab is under it: a click on the graph's head keeps it.
     await click('[data-git-toolbar]');
     expect(pane()).toBe('commit');
-    // Dragged as wide as it goes, it leaves the graph its floor.
+    // Dragged wider, it stays so.
     layout.setPanelWidth(640);
     await settle();
-    expect(tab.style.paddingRight).toBe('444px');
+    expect(tab.style.paddingRight).toBe('384px');
     await click('#outside');
     expect([pane(), tab.style.paddingRight, islands.main]).toEqual([null, '', { left: 208, right: 0 }]);
   });

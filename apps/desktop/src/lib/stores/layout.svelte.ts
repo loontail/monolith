@@ -154,6 +154,11 @@ const CENTRE_MIN = 360;
  * beside it; under that it floats over the graph's right side.
  */
 export const GIT_DOCKS_FROM = PANEL_WIDTH.min + ISLAND_GAP + CENTRE_MIN;
+/**
+ * The Git graph's least width beside the column floating open over the tab, which gives the column
+ * its room: the graph's head of tools at their narrowest, a repository's picker among them.
+ */
+export const GIT_GRAPH_LEAST = 260;
 export const TERMINAL_HEIGHT = { min: 120, default: 210 } as const;
 /** The terminal panel takes at most this share of the centre's height. */
 export const TERMINAL_SHARE = 0.6;
@@ -772,7 +777,11 @@ export class LayoutStore {
     const content = this.contentWidth;
     const wanted = this.panelWidth ?? this.panelAuto(content);
     if (content === 0) return wanted;
-    const room = this.floats ? content : Math.max(PANEL_WIDTH.min, content - CENTRE_MIN - ISLAND_GAP);
+    const room = !this.floats
+      ? Math.max(PANEL_WIDTH.min, content - CENTRE_MIN - ISLAND_GAP)
+      : this.place === 'git'
+        ? Math.max(PANEL_WIDTH.min, content - ISLAND_GAP - GIT_GRAPH_LEAST)
+        : content;
     return Math.min(wanted, room);
   }
 

@@ -18,7 +18,7 @@
   import { Island, IslandGap, LateLine, Steady } from '$lib/components/ui';
   import { git } from '$lib/git';
   import type { LocalRef } from '$lib/git/api';
-  import { GRAPH_UNDER, gitColumns, REFS_SHOWN } from '$lib/git/columns';
+  import { gitColumns, REFS_SHOWN } from '$lib/git/columns';
   import { dayOf } from '$lib/days';
   import { minute } from '$lib/git/minute.svelte';
   import { scopeOf } from '$lib/git/solo';
@@ -41,7 +41,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { ISLAND_GAP, islands } from '$lib/layout/island.svelte';
   import { layout } from '$lib/stores';
-  import { PANES } from '$lib/stores/layout.svelte';
+  import { GIT_GRAPH_LEAST, PANES } from '$lib/stores/layout.svelte';
 
   let { tab, visible }: TabViewProps = $props();
   const t = i18n.t;
@@ -127,14 +127,14 @@
   let whole = $derived(measured > 0 ? measured : layout.contentWidth);
   /**
    * Where the right panel floats open over the tab (the content too narrow for it docked), the room
-   * the tab leaves it at its right: the graph ends beside it instead of under it, and the refs give
-   * way. A panel dragged wider than that leaves the graph its floor and covers the rest. While the
-   * tab gives it room, a click in the tab does not close it (`data-panel-drives`): nothing of the
-   * tab is under it, and closing it would move what the click was on.
+   * the tab leaves it at its right: the graph ends beside it instead of under it, its least width
+   * left (the panel is no wider there: `layout.panelSize`), and the refs give way. While the tab
+   * gives it room, a click in the tab does not close it (`data-panel-drives`): nothing of the tab is
+   * under it, and closing it would move what the click was on.
    */
   let under = $derived(
     visible && layout.floats && layout.panelShown !== null
-      ? Math.max(0, Math.min(layout.panelSize + ISLAND_GAP, whole - GRAPH_UNDER))
+      ? Math.max(0, Math.min(layout.panelSize + ISLAND_GAP, whole - GIT_GRAPH_LEAST))
       : 0,
   );
   /** The tab's own width: what its panes have. */
