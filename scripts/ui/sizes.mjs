@@ -166,12 +166,12 @@ export const DRAWN_SIZES = {
   'drawn-select-font': { w: 103, h: 26, text: true },
   'drawn-segmented': { w: 176.2, h: 30, text: true },
   'drawn-segmented-two': { w: 127.1, h: 30, text: true },
-  // 10 px in the reference's markup, 8 in its text.
-  'drawn-themes': { h: 140.25, inner: '[role="radio"]', radius: 8, text: true },
-  'drawn-tiles': { w: 193, h: 42.25, inner: '[role="radio"]', radius: 8, text: true },
+  // A picture tile is 10 px round its picture and name; a tile of words 12 over and under them.
+  'drawn-themes': { h: 140, inner: '[role="radio"]', radius: 8, text: true },
+  'drawn-tiles': { w: 193, h: 44, inner: '[role="radio"]', radius: 8, text: true },
   'drawn-name': { w: 200, h: 32 },
   // A host's logo and its name, as high as any tile of an icon.
-  'drawn-hosts': { w: 233, h: 42.25, inner: '[role="radio"]', radius: 8, lines: true },
+  'drawn-hosts': { w: 233, h: 44, inner: '[role="radio"]', radius: 8, lines: true },
   'drawn-chips': { w: 141, h: 22, text: true, edges: 6 },
   // A ref's mark stands 5 px in; after the name where the branch is, a computer here and a cloud on
   // its remote. HEAD's branch is in bold, with a check before its name.

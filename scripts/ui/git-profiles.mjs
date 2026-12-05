@@ -49,12 +49,13 @@ const DIALOG = {
   "the dialog": {
     at: '[role="dialog"][data-connect-host]',
     w: 480,
-    h: 317.5,
+    h: 319.5,
     radius: 14,
   },
+  // 12 px over and under its logo, 14 at its sides.
   "a tile": {
     at: '[data-measure="host-tiles"] [role="radio"]',
-    h: 48,
+    h: 50,
     radius: 8,
   },
 };
