@@ -259,7 +259,7 @@
         stay={stays(row)}
         why={value === row.value ? undefined : wait}
       >
-        {modelTitle(row)}{#if row === standard && rows.length > 1}<span class="ml-2 text-faint">
+        {modelTitle(row)}{#if row === standard && rows.length > 1}<span class="ml-2.5 text-label text-faint">
             {t('model.isDefault')}
           </span>{/if}
       </Menu.Pick>
