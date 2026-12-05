@@ -322,8 +322,13 @@ describe('a bar', () => {
     expect(bar?.style.clipPath).toBe('polygon(0 0px, 100% 0px, 100% 60px, 0 60px)');
     expect(bar?.hasAttribute('data-covered')).toBe(false);
 
-    // A dialog comes over all of it.
+    // What a portal leaves in the body as it goes covers nothing: the bar is not cut again.
     shows = () => menu;
+    document.body.append(document.createComment(''), document.createTextNode(''));
+    await vi.advanceTimersByTimeAsync(40);
+    expect(bar?.hasAttribute('data-covered')).toBe(false);
+
+    // A dialog comes over all of it.
     document.body.append(document.createElement('div'));
     await vi.advanceTimersByTimeAsync(40);
     expect(bar?.hasAttribute('data-covered')).toBe(true);

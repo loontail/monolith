@@ -770,9 +770,14 @@ export function followScrollbars(win: Window & typeof globalThis = window): () =
     schedule();
   };
 
-  // A menu, a popover, a dialog came or went: what covers the bars is asked again.
-  const children = new win.MutationObserver(() => {
+  // A menu, a popover, a dialog came or went: what covers the bars is asked again. Not for the text
+  // and comment nodes a portal leaves in the body as it comes and goes (a row of a long list scrolled
+  // out of view takes its own away): they cover nothing, and asking again reads the page along every
+  // bar, a long frame in a long chat that scrolls.
+  const children = new win.MutationObserver((records) => {
     if (bars.size === 0) return;
+    const element = (nodes: NodeList) => Array.from(nodes).some((n) => n.nodeType === win.Node.ELEMENT_NODE);
+    if (!records.some((r) => element(r.addedNodes) || element(r.removedNodes))) return;
     recut = true;
     schedule();
   });
