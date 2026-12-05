@@ -66,6 +66,27 @@ const flags = (page, selector) =>
     .first()
     .evaluate((el) => [el.hasAttribute('data-more-above'), el.hasAttribute('data-more-below')]);
 
+/** The keys brought to `target` (from the one before it), the pointer away: its ring shows. */
+async function ringOn(page, target) {
+  await target.focus();
+  await press(page, 'Shift+Tab', 'Tab');
+  await page.mouse.move(700, 880);
+  await pause(page, 300);
+}
+/** What has the focus: a row's hidden action or not, and how far its ring stands off its box. */
+const keysRing = (page) =>
+  page.evaluate(() => {
+    const at = document.activeElement;
+    return {
+      extra: at?.hasAttribute('data-row-extra') ?? false,
+      offset: at ? getComputedStyle(at).outlineOffset : null,
+    };
+  });
+
+/** A shot's name in the theme on screen: Fog's with `-fog`, so the two themes keep their own. */
+const themed = async (page, name) =>
+  `${name}${(await page.evaluate(() => document.documentElement.dataset.theme)) === 'light' ? '-fog' : ''}`;
+
 /** Both themes of a scene: Dusk under its name, Fog with `-fog`. */
 const both = (name, mocks, run) => ({
   [name]: checked(name, mocks, run),
@@ -270,6 +291,16 @@ export const scenes = {
     await shot('pressed');
     await page.mouse.up();
     near('a chosen row’s radius', (await box(page, `${REFS} [data-ref-row][aria-selected="true"]`, REFS)).radius, 4);
+  }),
+  // The keys on a button a row shows only then (a file's Edit in Changes): its ring whole, inside it.
+  ...both('tiles-states-action', `${CHAT},panel:changes`, async (page, { shot }) => {
+    const panel = '[data-panel="changes"]';
+    const edit = page.locator(`${panel} [data-row-extra]`).first();
+    await edit.waitFor({ state: 'attached', timeout: 10_000 });
+    await pause(page, 700);
+    await ringOn(page, edit);
+    await shot(await themed(page, 'tiles-keys-action'));
+    same('its ring inside it', await keysRing(page), { extra: true, offset: '-2px' });
   }),
   ...both('ctx-loaded-tiles', 'demo,ext,open:m1,panel:context=loaded', async (page) => {
     const panel = '[data-panel="context"]';

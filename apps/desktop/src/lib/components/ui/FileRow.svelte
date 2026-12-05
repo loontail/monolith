@@ -101,12 +101,14 @@
 
 {#snippet act(a: NonNullable<FileRowProps['action']>, more = false)}
   <!-- At a card's corner it stands 5 px into the card's 8: 3 round; in a card that is no card (a
-       panel's, theme.css) an icon button's own 8. -->
+       panel's, theme.css) an icon button's own 8, in a tile the row's 4. Its keys' ring is drawn
+       inside it, as the row's is: out of sight its box (`revealed`) cuts off what lies past it. -->
   <IconButton
     label={a.label}
     icon={a.icon}
     iconSize={16}
     corner="2xs"
+    class="focus-inset"
     data-row-action
     tabindex={tab}
     busy={a.busy}
