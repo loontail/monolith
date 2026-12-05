@@ -371,7 +371,15 @@
   )}
 </CardList>
 
-<!-- Its words on the panel's line, its padding out. -->
-<Button variant="ghost" size="sm" class="-ml-2.5 self-start" onclick={manage} data-manage-tools>
+<!-- Its words on the panel's line, its padding out; the last of the page, its plate in the panel's
+     corner: 6 from its edge as from its foot (the body's 18 less 12), 6 round (12 less 6). -->
+<Button
+  variant="ghost"
+  size="sm"
+  corner="sm"
+  class="-mb-3 -ml-2.5 self-start"
+  onclick={manage}
+  data-manage-tools
+>
   {t('ctx.manage')}
 </Button>
