@@ -77,9 +77,13 @@ export function closeOverView(): boolean {
   return true;
 }
 
-/** Focuses the button of a pane, in the frame row's layout group (TitleBar). */
+/**
+ * Focuses the button of a pane, in the frame row's layout group (TitleBar). A tab's own pane (Git's
+ * Commit details) has no button there: the focus goes back into the tab, where it opens it.
+ */
 export async function focusPanelButton(id: ColumnId): Promise<void> {
   await tick();
-  const all = document.querySelectorAll<HTMLElement>(`[data-panel-button="${id}"]`);
-  [...all].find((button) => !button.closest('[inert]'))?.focus({ preventScroll: true });
+  const shown = (selector: string) =>
+    [...document.querySelectorAll<HTMLElement>(selector)].find((el) => !el.closest('[inert]'));
+  (shown(`[data-panel-button="${id}"]`) ?? shown('[data-column-return]'))?.focus({ preventScroll: true });
 }
