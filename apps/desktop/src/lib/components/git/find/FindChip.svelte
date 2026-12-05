@@ -15,8 +15,8 @@
     value?: string;
     /** What it does not say itself (what it filters by, the names its value leaves out); '': none. */
     tip?: string;
-    /** Its menu's width. */
-    width?: number;
+    /** Its menu's width; `content`: as wide as what it holds. */
+    width?: number | 'content';
     open?: boolean;
     /** The ×: the filter goes. */
     onclear?: () => void;
@@ -89,7 +89,7 @@
       />
     {/if}
   </span>
-  <Popover.Content {label} {width} offset={6} data-find-menu={id}>
+  <Popover.Content {label} width={width === 'content' ? undefined : width} offset={6} data-find-menu={id}>
     {@render children()}
   </Popover.Content>
 </Popover.Root>

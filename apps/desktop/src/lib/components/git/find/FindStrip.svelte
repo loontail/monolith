@@ -147,7 +147,7 @@
           id="date"
           label={t('git.find.date')}
           value={c.when.kind === 'any' ? '' : whenChip(c.when)}
-          width={700}
+          width="content"
           bind:open={date}
           onclear={() => find.set({ when: { kind: 'any' } })}
         >
