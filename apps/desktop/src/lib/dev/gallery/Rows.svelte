@@ -57,6 +57,15 @@
 
   /** The frame glows with orchid, a saturated colour (each theme takes its own tone of it). */
   const glow = frameGlow(identityTone('orchid'));
+  /**
+   * What holds the frame carries the theme of its half anew: the glow is read where a theme is set,
+   * so its own colour reaches the drawing only there (and the frame's own veils, set on the frame,
+   * stay its own).
+   */
+  const themed = (node: HTMLElement): void => {
+    const theme = node.parentElement?.closest('[data-theme]')?.getAttribute('data-theme');
+    if (theme) node.dataset.theme = theme;
+  };
 </script>
 
 <div class="grid gap-5" data-rows-sheet>
@@ -64,14 +73,11 @@
     <section class="grid gap-2" aria-label="Rows {ground.name.toLowerCase()}" data-rows-ground={ground.key}>
       <h3 class="text-label font-semibold text-muted">{ground.name}</h3>
       {#if ground.key === 'frame'}
-        <div
-          class="grid gap-4 overflow-hidden rounded-md surface-window p-3"
-          data-on-frame
-          style:--project-dark={glow?.dark}
-          style:--project-light={glow?.light}
-        >
-          {@render grid()}
-          {@render tabs()}
+        <div {@attach themed} style:--project-dark={glow?.dark} style:--project-light={glow?.light}>
+          <div class="grid gap-4 overflow-hidden rounded-md surface-window p-3" data-on-frame>
+            {@render grid()}
+            {@render tabs()}
+          </div>
         </div>
       {:else if ground.key === 'frost'}
         <div class="relative overflow-hidden rounded-md surface-ground" data-frost-stage>
@@ -118,7 +124,7 @@
     icon={Inbox}
     label="Inbox"
     selected={chosen}
-    disabled={off}
+    why={off ? 'Not now' : undefined}
     onclick={keep}
     data-force={force}
     data-row-kind="page"
@@ -162,6 +168,7 @@
       kind="file"
       name="a.rs"
       selected={chosen}
+      onclick={keep}
       data-force={force}
       data-row-kind="file"
       data-row-state={state.key}
