@@ -503,7 +503,6 @@
     label={t('composer.slash')}
     width="anchor"
     side="top"
-    offset={6}
     initialFocus="none"
     anchor={field}
     boundary={bounds}
@@ -524,7 +523,6 @@
     label={t('composer.mention')}
     width="anchor"
     side="top"
-    offset={6}
     initialFocus="none"
     anchor={field}
     boundary={bounds}

@@ -151,7 +151,6 @@
     keep={opener}
     width={330}
     pad="info"
-    offset={6}
     data-browser-site-popover={site}
     data-measure="browser-site"
   >

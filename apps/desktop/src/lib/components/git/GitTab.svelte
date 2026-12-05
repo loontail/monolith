@@ -302,7 +302,6 @@
         from={asked.from}
         anchor={asked.anchor}
         align={asked.align}
-        offset={6}
         bind:open={
           () => visible,
           (on) => {
@@ -317,7 +316,6 @@
         repo={shown}
         mode="switch"
         anchor={switchAt}
-        offset={6}
         bind:open={
           () => true,
           (on) => {
@@ -336,7 +334,6 @@
         mode="pick"
         title={t('git.pick.onto')}
         anchor={asked.anchor}
-        offset={6}
         bind:open={
           () => visible,
           (on) => {

@@ -298,7 +298,6 @@
     label={t('browser.bar.address')}
     anchor={box}
     width="anchor"
-    offset={6}
     initialFocus="none"
     data-browser-list
     data-measure="browser-list"

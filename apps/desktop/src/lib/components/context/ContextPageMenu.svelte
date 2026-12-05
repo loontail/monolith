@@ -66,7 +66,7 @@
       {/snippet}
     </Menu.Trigger>
     <!-- Under its button, at its left. -->
-    <Menu.Content offset={6} align="start" label={t('ctx.pages')} {focusBack}>
+    <Menu.Content align="start" label={t('ctx.pages')} {focusBack}>
       <Menu.Picks value={page} onchange={(next) => pick(next as ContextPage)}>
         {#each CONTEXT_PAGES as p (p)}
           <Menu.Pick value={p} icon={PAGE[p].icon}>{t(PAGE[p].label)}</Menu.Pick>

@@ -50,7 +50,6 @@
     pad="info"
     side="top"
     align="start"
-    offset={6}
     label={t('bypass.dialog.title')}
     data-bypass-confirm-panel
   >

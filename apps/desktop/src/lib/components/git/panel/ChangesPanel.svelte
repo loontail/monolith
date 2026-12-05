@@ -120,7 +120,7 @@
       data-git-panel-top
     >
       {#if several}
-        <RepoMenu {projectId} where="panel" {chat} offset={4} alignOffset={9}>
+        <RepoMenu {projectId} where="panel" {chat} offset={6} alignOffset={9}>
           {#snippet trigger({ props })}
             <!-- At rest under its open menu, as drawn (chr). -->
             <Button

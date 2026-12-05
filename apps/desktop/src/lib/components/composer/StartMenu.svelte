@@ -192,7 +192,6 @@
     width={320}
     over={() => pickerBox(plate)}
     side="top"
-    offset={6}
     align="start"
     label={t('home.start', { project: project.name })}
   >

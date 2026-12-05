@@ -180,7 +180,6 @@
     width={300}
     over={() => pickerBox(plate)}
     side="top"
-    offset={6}
     align="start"
     label={t('mode.label')}
     focusBack={() => !asking}

@@ -307,7 +307,6 @@
     width={under ? 390 : 300}
     over={() => pickerBox(plate)}
     side="top"
-    offset={6}
     align="start"
     maxPicks={under ? undefined : 8}
     label={t('model.label')}

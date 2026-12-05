@@ -163,7 +163,7 @@
               />
             {/snippet}
           </Menu.Trigger>
-          <Menu.Content align="end" offset={6} label={t('ui.more')}>
+          <Menu.Content align="end" label={t('ui.more')}>
             <Menu.Item icon={FileIcon} onselect={() => away(() => openResolved(found, null))}>
               {t('work.openFile')}
             </Menu.Item>

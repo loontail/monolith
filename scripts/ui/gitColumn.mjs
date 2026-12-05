@@ -150,7 +150,7 @@ export const scenes = {
     await page.locator('[data-overlay="menu"]').waitFor();
     const [button, menu] = [await more.boundingBox(), await page.locator('[data-overlay="menu"]').boundingBox()];
     same('at the button’s end', Math.round(menu.x + menu.width), Math.round(button.x + button.width));
-    same('under it', Math.round(menu.y - button.y - button.height), 4);
+    same('under it', Math.round(menu.y - button.y - button.height), 6);
     await page.mouse.move(700, 880);
     await pause(page, 300);
     await shot('git-column-more-1-commit');
