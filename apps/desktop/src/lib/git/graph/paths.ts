@@ -36,10 +36,9 @@ const REFS_MOST = 240;
 const REFS_PAD = 16;
 
 /**
- * The columns of a graph: the names, the lanes, the message, who, when, the hash. Who and the hash
- * stand only in a table that keeps the message its room beside them. Too narrow, the names narrow to
- * a few letters first (HEAD's pill keeps its mark, "main" and where it is), then the hash goes, then
- * who, then when, then the lanes narrow (they scroll in their column), the names to their least last.
+ * The columns of a graph: the names, the lanes, the message, who, when. Who stands only in a table
+ * that keeps the message its room beside it. Too narrow, the names narrow to a few letters first
+ * (HEAD's pill keeps its mark, "main" and where it is), then who goes, then when, then the lanes narrow (they scroll in their column), the names to their least last.
  * When is as wide as its widest age ("59 min") and goes whole rather than cut it.
  */
 export const GRAPH_COLUMNS: readonly ColumnSpec[] = [
@@ -48,7 +47,6 @@ export const GRAPH_COLUMNS: readonly ColumnSpec[] = [
   { id: 'message', min: 190, max: 1e5, initial: 190, fill: true },
   { id: 'author', min: 96, max: 240, initial: 140, give: 1, drop: true, from: 980 },
   { id: 'when', min: 60, max: 160, initial: 64, give: 2, drop: true },
-  { id: 'hash', min: 64, max: 120, initial: 76, give: 0, drop: true, from: 1100 },
 ];
 /** The most lanes the Graph column is fitted to until it is dragged: more scroll in it. */
 export const GRAPH_CAP = lanesWidth(9);

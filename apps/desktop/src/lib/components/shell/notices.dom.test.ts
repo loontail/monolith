@@ -20,6 +20,12 @@ import {
   type Box,
 } from './notices';
 
+// Where it stands and what it does, not how it moves: what moves ends at once (lib/motion).
+vi.mock('svelte/motion', async (original) => ({
+  ...(await original<typeof import('svelte/motion')>()),
+  prefersReducedMotion: { current: true },
+}));
+
 const cards = () => all('[data-notice]');
 const clear = () => notices.items.forEach((n) => notices.dismiss(n.id));
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));

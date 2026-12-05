@@ -78,7 +78,7 @@
   import { cn } from '$lib/utils';
   import { setTiles, tiled } from './around';
   import CutText from './CutText.svelte';
-  import { ChevronDown, ChevronRight } from './icons';
+  import { ChevronRight } from './icons';
   import Pressable from './Pressable.svelte';
   import Spinner from './Spinner.svelte';
   import { scrollFade } from './scrollFade';
@@ -119,7 +119,6 @@
       tile,
     }),
   );
-  let Chevron = $derived(open ? ChevronDown : ChevronRight);
 
   function turn() {
     if (onfold) onfold(!open);
@@ -205,7 +204,9 @@
           onclick={turn}
         >
           <!-- In a 16 px slot, as a row's icon: the label stands where the rows' words do. -->
-          <span class="grid size-4 shrink-0 place-items-center"><Chevron size={14} /></span>
+          <span class="grid size-4 shrink-0 place-items-center">
+            <ChevronRight size={14} class="chevron-turn" data-open={open || undefined} />
+          </span>
           <CutText {id} text={label} tip class={s.name()} />
           {#if mark && mark !== 'none'}<StateMark state={mark} class="-ml-0.5" />{/if}
         </Pressable>

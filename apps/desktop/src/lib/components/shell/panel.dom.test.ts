@@ -2,11 +2,11 @@
 // buttons stand, what they and the keys do, and where the focus goes.
 
 import type { Component } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import { NEW_TAB, type TabRef } from '$lib/layout/strip';
 import { app, layout, sessions, ui } from '$lib/stores';
-import { DEFAULT_GIT_PANEL } from '$lib/stores/layout.svelte';
+import { DEFAULT_COLUMN } from '$lib/stores/layout.svelte';
 import { LiveSession } from '$lib/stores/sessions.svelte';
 import { chat, project } from '$lib/testing';
 import { runAction } from './actions';
@@ -15,6 +15,12 @@ import { panelContext, panelOff } from './panel';
 import { PANELS } from './registry';
 import SideBar from './SideBar.svelte';
 import TitleBar from './TitleBar.svelte';
+
+// Where it stands and what it does, not how it moves: what moves ends at once (lib/motion).
+vi.mock('svelte/motion', async (original) => ({
+  ...(await original<typeof import('svelte/motion')>()),
+  prefersReducedMotion: { current: true },
+}));
 
 /** It takes no props and uses no runes: its type is a legacy component's. */
 const Bar = TitleBar as unknown as Component<Record<string, never>, Record<string, unknown>, ''>;
@@ -35,7 +41,7 @@ afterEach(async () => {
   layout.closePanel();
   await cleanup();
   layout.panelOff = panelOff;
-  layout.gitPanel = DEFAULT_GIT_PANEL;
+  layout.column = DEFAULT_COLUMN;
   layout.setPanelWidth(null);
   layout.forceClose(layout.tabs.map((t: TabRef) => t.id));
   if (layout.chatId) layout.dropChat(layout.chatId);
@@ -254,6 +260,32 @@ describe('the panel', () => {
     }
   });
 
+  it('that floats goes along with a tab the pointer switches to, as with Ctrl+Tab', async () => {
+    const other = {
+      id: 'file:x',
+      kind: 'file',
+      title: 'x',
+      target: { scope: { kind: 'project', id: 'p1' }, base: 'C:\\src\\p1', path: 'x' },
+    } as const;
+    layout.open(other);
+    layout.activate('chat');
+    layout.floating = true;
+    layout.openPanel('files');
+    show(Frame, { floating: true });
+    await settle();
+    const strip = document.createElement('div');
+    strip.setAttribute('data-tab-strip', '');
+    const tab = document.createElement('div');
+    tab.setAttribute('role', 'tab');
+    strip.append(tab);
+    document.body.append(strip);
+    tab.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    layout.activate(other.id);
+    await settle();
+    expect([layout.active.id, panel(), layout.column.open]).toEqual([other.id, 'files', true]);
+    strip.remove();
+  });
+
   it('is never wider than leaves the centre its least width', async () => {
     const width = () => $('[data-panel]').style.width;
     layout.setPanelWidth(640);
@@ -322,12 +354,13 @@ describe('beside Git', () => {
   });
 
   it('lights the pane that shows; a press shows another, the lit one closes the column', async () => {
+    layout.openPanel('changes');
     show(Frame, {});
     await settle();
     expect([pressed(), panel()]).toEqual([['changes'], 'changes']);
     expect($('[data-panel]').dataset.panelPlace).toBe('git');
-    // The tab's own pane: no button lit.
-    layout.togglePanel('commit');
+    // The tab's own pane, laid over the column by the graph: no button lit.
+    layout.showColumn('commit');
     await settle();
     expect([pressed(), panel()]).toEqual([[], 'commit']);
     await click(button('files'));
@@ -335,20 +368,24 @@ describe('beside Git', () => {
     await click(button('files'));
     // Closed: nothing is lit, and no button moves.
     expect([pressed(), panel(), groups().map((g) => inGroup(g))]).toEqual([[], null, [ALL]]);
-    layout.togglePanel('commit');
+    layout.showColumn('commit');
     await settle();
     expect(panel()).toBe('commit');
     // Its own head: the column draws none over it.
     expect(
       document.querySelector('[data-panel] [data-panel-title], [data-panel] [data-measure="panel-header"]'),
     ).toBeNull();
-    // The chats' column is as it was left.
+    // The column is one: beside the chat it is as the user left it, closed; so is it back in Git.
     layout.activate('chat');
+    await settle();
+    expect([pressed(), panel()]).toEqual([[], null]);
+    layout.openGit('p1');
     await settle();
     expect([pressed(), panel()]).toEqual([[], null]);
   });
 
   it('sends Esc in the column back to the graph’s rows', async () => {
+    layout.openPanel('changes');
     show(Frame, {});
     await settle();
     const rows = document.createElement('div');
@@ -375,7 +412,7 @@ describe('beside Git', () => {
     expect([layout.floats, layout.panelShown]).toEqual([true, null]);
     show(Frame, { floating: true });
     await settle();
-    layout.togglePanel('commit');
+    layout.showColumn('commit');
     await settle();
     expect(panel()).toBe('commit');
     const rows = document.createElement('div');
@@ -387,8 +424,8 @@ describe('beside Git', () => {
     await settle();
     expect(panel()).toBe('commit');
     await click('#outside');
-    expect([panel(), layout.gitPanel.open]).toEqual([null, null]);
-    layout.togglePanel('commit');
+    expect([panel(), layout.column.open]).toEqual([null, false]);
+    layout.showColumn('commit');
     await settle();
     const inside = document.createElement('input');
     $('[data-panel]').append(inside);
@@ -401,14 +438,14 @@ describe('beside Git', () => {
     expect([(await press('Escape')).defaultPrevented, panel()]).toEqual([true, null]);
   });
 
-  it('opens on Ctrl+Alt+B with Git’s own last pane; closing it gives the focus back to the tab', async () => {
+  it('closes on Ctrl+Alt+B with what the graph laid over it, the focus back in the tab; opens on the user’s panel', async () => {
     show(Frame, {});
     await settle();
     const rows = document.createElement('div');
     rows.tabIndex = 0;
     rows.setAttribute('data-column-return', '');
     $('#outside').append(rows);
-    layout.togglePanel('commit');
+    layout.showColumn('commit');
     await settle();
     $('[data-panel]').append(document.createElement('input'));
     $('[data-panel] input').focus();
@@ -417,7 +454,7 @@ describe('beside Git', () => {
     expect([panel(), document.activeElement]).toEqual([null, rows]);
     runAction('rightSide');
     await settle();
-    expect([panel(), document.activeElement]).toEqual(['commit', rows]);
+    expect([panel(), document.activeElement]).toEqual(['files', rows]);
   });
 });
 

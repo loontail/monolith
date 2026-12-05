@@ -168,8 +168,8 @@ async function behaves(page, what, selector) {
 const LONG_CHAT = 'ref,chat-long,open:done';
 const FILES = 'ref,open:done,tabs:git=atlas+chat,panel:files';
 const FILE = 'ref,open:working,tabs:git=atlas+file=atlas/crates/runtime/src/session.rs';
-const GIT = 'ref,open:working,tabs:git=atlas,git-refs-many';
-const GIT_LONG = 'ref,open:working,tabs:git=atlas,git-history';
+const GIT = 'ref,open:working,tabs:git=atlas,git-refs-many,column:changes';
+const GIT_LONG = 'ref,open:working,tabs:git=atlas,git-history,column:changes';
 
 export const scenes = {
   'scroll-bars:chat': checked('scroll-bars:chat', LONG_CHAT, async (page, { resize }) => {

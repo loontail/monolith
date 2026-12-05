@@ -4,9 +4,19 @@
   // rows that fold or open, rows that come, measured heights: what is read keeps its place. While
   // the view is at the end, new content keeps it there; scrolling up (wheel, keys, the scrollbar)
   // lets go until the end is reached again. With `edge`, while it is scrolled the head of its pane
-  // closes it with a line (`scrollEdge`): a list under a head is cut by an edge that shows.
+  // closes it with a line (`scrollEdge`): a list under a head is cut by an edge that shows. Scrolling
+  // draws other rows only once those in the page come within half the overscan of an edge of the
+  // view (`covers`): in between, a frame of scrolling asks nothing of the list.
   import { onDestroy, untrack, type Snippet } from 'svelte';
-  import { anchorsAt, anchorTop, atBottom, rowTops, visibleRange, type Anchor } from '$lib/chat/virtual';
+  import {
+    anchorsAt,
+    anchorTop,
+    atBottom,
+    covers,
+    rowTops,
+    visibleRange,
+    type Anchor,
+  } from '$lib/chat/virtual';
   import { scrollEdge } from '$lib/components/ui';
   import { cn } from '$lib/utils';
 
@@ -73,8 +83,14 @@
     return rowTops(rows.map(heightOf));
   });
   let total = $derived(tops[tops.length - 1] ?? 0);
-  let range = $derived(visibleRange(tops, scrollTop - overscan, scrollTop + viewport + overscan));
-  let shown = $derived(rows.slice(range[0], range[1]).map((r, j) => ({ r, i: range[0] + j })));
+  /** The rows in the page, [start, end): the same while its ends are, so they are not gone over again. */
+  let inPage: readonly [number, number] = [0, 0];
+  let range = $derived.by(() => {
+    const [start, end] = visibleRange(tops, scrollTop - overscan, scrollTop + viewport + overscan);
+    if (start !== inPage[0] || end !== inPage[1]) inPage = [start, end];
+    return inPage;
+  });
+  let shown = $derived(rows.slice(range[0], range[1]));
 
   // The rows as they stand in the page, and what keeps its place when they change.
   let drawn: { keys: readonly string[]; tops: Float64Array } = { keys: [], tops: rowTops([]) };
@@ -200,7 +216,9 @@
     if (frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
-      if (scroller) scrollTop = scroller.scrollTop;
+      if (!scroller) return;
+      const top = scroller.scrollTop;
+      if (!covers(tops, range, top, viewport, overscan / 2)) scrollTop = top;
     });
   }
 
@@ -269,14 +287,14 @@
   onkeydown={keys}
 >
   <div class={cn('relative', innerClass)} style:height="{total}px">
-    {#each shown as s (s.r.key)}
+    {#each shown as r, j (r.key)}
       <div
         class={cn('absolute inset-x-0', rowClass)}
-        style:top="{tops[s.i]}px"
-        data-key={s.r.key}
+        style:top="{tops[range[0] + j]}px"
+        data-key={r.key}
         use:measure
       >
-        {@render row(s.r)}
+        {@render row(r)}
       </div>
     {/each}
   </div>

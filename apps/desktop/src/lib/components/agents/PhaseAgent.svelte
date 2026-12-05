@@ -5,7 +5,7 @@
   // finished", "3 more") are drawn the same way, muted.
   import type { HTMLAttributes } from 'svelte/elements';
   import { CutText, Pressable, StateMark, TreeLines, type MarkState } from '$lib/components/ui';
-  import { ChevronDown, ChevronRight } from '$lib/components/ui/icons';
+  import { ChevronRight } from '$lib/components/ui/icons';
   import { cn } from '$lib/utils';
 
   interface Props extends Omit<HTMLAttributes<HTMLElement>, 'title' | 'children' | 'onclick' | 'class'> {
@@ -56,7 +56,6 @@
   let pad = $derived(
     `padding-left: calc(var(--row-side) + ${26 * level}px)${past ? '; --tree-line: var(--fg-faint)' : ''}`,
   );
-  let Chevron = $derived(expanded ? ChevronDown : ChevronRight);
 </script>
 
 {#if onclick}
@@ -81,7 +80,11 @@
     <StateMark state={mark} label={markLabel} />
     <CutText text={title} tip class="flex-1" />
     {#if value}<CutText text={value} tip class="max-w-[50%] shrink-0 text-muted tabular-nums" />{/if}
-    {#if expanded !== undefined}<Chevron size={14} class="shrink-0 text-faint" />{/if}
+    {#if expanded !== undefined}<ChevronRight
+        size={14}
+        class="shrink-0 text-faint chevron-turn"
+        data-open={expanded || undefined}
+      />{/if}
   </span>
   {#if detail}
     <CutText text={detail} tip class="-mt-1.5 pb-2 pl-[26px] text-label text-error" />

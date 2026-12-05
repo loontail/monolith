@@ -30,7 +30,7 @@
   import { agentTitle, agentValue, nowWords, scheduleTitle, workflowEnded } from '$lib/agents/words';
   import { formatMoment, formatSpan } from '$lib/chat/format';
   import { CardList, ItemRow, KidList, KidRow, PanelBody, Pressable, scrollEdge } from '$lib/components/ui';
-  import { ChevronDown, ChevronRight, Clock } from '$lib/components/ui/icons';
+  import { ChevronRight, Clock } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { focusShown } from './focus.svelte';
   import { AGENT_MARK } from './marks';
@@ -232,7 +232,6 @@
 
 {#snippet workflow(node: AgentNode)}
   {@const open = unfolded.has(node.key)}
-  {@const Chevron = open ? ChevronDown : ChevronRight}
   {@const line = workflowEnded(node, t)}
   {@const value = agentValue(node, agentTime(node, clock.now))}
   <div class="flex min-w-0">
@@ -259,7 +258,7 @@
         onclick={() => onfold(node.key, !open)}
         data-agent-unfold={node.key}
       >
-        <Chevron size={14} />
+        <ChevronRight size={14} class="chevron-turn" data-open={open || undefined} />
       </Pressable>
     </span>
   </div>

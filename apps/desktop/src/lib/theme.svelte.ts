@@ -150,12 +150,24 @@ export function onLook(listener: () => void): () => void {
 export const LOOK_KEY = 'monolith.look';
 
 /**
+ * A new theme or size of the text is there at once, everywhere: for the frame it comes in, nothing
+ * that answers the pointer fades from the colours of the last one (theme.css, `look-changes`).
+ */
+function still(root: HTMLElement): void {
+  // A page's root only: not a stand-in of one, nor one with no frames to wait for.
+  if (typeof HTMLElement === 'undefined' || !(root instanceof HTMLElement)) return;
+  root.classList.add('look-changes');
+  requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('look-changes')));
+}
+
+/**
  * Puts the chosen look on the root element and into `look`. Reads of `look` are untracked: the
  * effect that calls this depends on the settings and the system's theme only.
  */
 export function applyLook(root: HTMLElement, chosen: LookSettings, prefersDark: boolean): void {
   const { theme: setting, textSize, codeFont } = chosen;
   const theme = effectiveTheme(setting, prefersDark);
+  if (root.dataset.theme !== theme || root.dataset.textSize !== textSize) still(root);
   root.dataset.theme = theme;
   root.dataset.textSize = textSize;
   root.style.setProperty('--code-font', codeFamily(codeFont));

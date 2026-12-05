@@ -731,9 +731,9 @@
   }
 
   /**
-   * The tab on screen is among those that close: the one shown before it beside which the same panel
-   * shows comes first, so the panel the user works in stays (the strip would show the tab to its
-   * left). Never Git, whose column is a record of its own.
+   * The tab on screen is among those that close: the one shown before it that has the column comes
+   * first, so the panel the user works in stays (the strip would show the tab to its left, maybe a
+   * page). Never Git, which a file's tab going away is no reason to bring on screen.
    */
   function keepPanel(closing: readonly string[]): void {
     if (!closing.includes(layout.active.id)) return;

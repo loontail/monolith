@@ -246,7 +246,9 @@
   color: var(--change-del);
 }
 
-/* Running work: the verb shimmers softly (text stays readable without the motion). */
+/* Running work: the verb shimmers softly (text stays readable without the motion). Its light moves
+   in 30 steps a second, not every frame: the soft band looks as smooth, and while work runs the
+   page is painted half as often, less on a faster screen. */
 .shimmer {
   background: linear-gradient(
       100deg,
@@ -260,7 +262,7 @@
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  animation: shimmer 2.2s linear infinite;
+  animation: shimmer 2.2s steps(66) infinite;
 }
 @keyframes shimmer {
   from {

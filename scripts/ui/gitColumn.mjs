@@ -6,7 +6,7 @@
 
 import { mock, pause, same } from './lib.mjs';
 
-const TABS = 'ref,open:working,tabs:git=atlas';
+const TABS = 'ref,open:working,tabs:git=atlas,column:changes';
 
 /** A scene of the Git tab at the reference's window; `run` once its rows are drawn. */
 const tab = (flags, run) =>

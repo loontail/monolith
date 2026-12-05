@@ -75,7 +75,7 @@ describe('scenes', () => {
     assert.deepEqual(steps, ['agents', 'shell']);
     assert.ok(!open.includes('work'));
     assert.ok(open.includes('git'));
-    assert.equal(scenes.get('ref:git').mocks, 'ref,open:working,tabs:git=atlas,theme:dark');
+    assert.equal(scenes.get('ref:git').mocks, 'ref,open:working,tabs:git=atlas,column:changes,theme:dark');
     assert.deepEqual(scenes.get('ref:git').sizes, {});
   });
 

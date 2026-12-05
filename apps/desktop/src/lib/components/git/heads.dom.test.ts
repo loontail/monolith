@@ -19,6 +19,7 @@ import ToolbarOf from './GitToolbar.svelte';
 import TabOf from './GitTab.svelte';
 import { islands } from '$lib/layout/island.svelte';
 import { layout } from '$lib/stores';
+import { DEFAULT_COLUMN } from '$lib/stores/layout.svelte';
 
 type View = Component<Record<string, unknown>>;
 const CommitColumn = ColumnOf as unknown as View;
@@ -204,8 +205,7 @@ describe('the graph pane’s head', () => {
     else layout.showColumn(pane);
     onTestFinished(() => {
       layout.forceClose([layout.active.id]);
-      layout.gitPanelAtWork();
-      layout.showColumn('changes');
+      layout.column = DEFAULT_COLUMN;
     });
   }
 
@@ -436,7 +436,7 @@ describe('the panes', () => {
     const rows = $('[data-git-rows]');
     expect(rows.contains(head)).toBe(false);
     expect(head.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // Who and the hash stand only in a wide table (none here: jsdom lays nothing out).
+    // Who stands only in a wide table (not here: jsdom lays nothing out).
     expect(all('[data-git-graph-head] [data-column]').map((c) => c.dataset.column)).toEqual([
       'refs',
       'graph',

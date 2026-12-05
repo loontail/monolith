@@ -1464,7 +1464,7 @@ export const scenes = {
     same('an HTML file', (await activeTab(page)).split(':')[0], 'file');
   }),
   // Git on the first press, with nothing of it read, and again after Git could not read it.
-  'git-first-press': checked('git-first-press', 'ref,open:done,git-unreadable', async (page) => {
+  'git-first-press': checked('git-first-press', 'ref,open:done,git-unreadable,column:changes', async (page) => {
     await pause(page, 900);
     await press(page, 'Control+Shift+KeyG');
     same('Ctrl+Shift+G', await activeTab(page), 'git:atlas');
@@ -1502,10 +1502,10 @@ export const scenes = {
     same('without a panel', await box(page, button), before);
     await press(page, 'Control+Alt+KeyB');
     same('Ctrl+Alt+B', await page.locator('[data-panel]').getAttribute('data-panel'), 'context');
-    // Git has the column too, its own record (Changes at first), the buttons where they were; a
-    // command that opens a pane opens it there.
+    // Git has the same column, the one of every tab (Context, of the chat last looked at), the
+    // buttons where they were; a command that opens a pane opens it there.
     await press(page, 'Control+Shift+KeyG');
-    same('beside Git', await page.locator('aside[data-panel]').getAttribute('data-panel'), 'changes');
+    same('beside Git', await page.locator('aside[data-panel]').getAttribute('data-panel'), 'context');
     same('the button beside Git', await box(page, button), before);
     await press(page, 'Control+Shift+KeyE');
     same(
@@ -1573,6 +1573,9 @@ export const scenes = {
     await page.locator('[data-panel-button="files"]').click();
     await pause(page, 300);
     await press(page, 'Escape');
+    // It slides out past the window's edge, taking no pointer and no keys on its way.
+    same('Esc, on its way out', await page.locator('[data-panel]').evaluate((el) => el.inert), true);
+    await pause(page, 200);
     same('Esc', [await page.locator('[data-panel]').count(), await focus(page)], [0, 'panel files']);
     await press(page, 'Enter');
     same('open again', await page.locator('[data-panel-floating]').count(), 1);

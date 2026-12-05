@@ -75,8 +75,8 @@ export const PANEL_IDS = ['agents', 'changes', 'files', 'context'] as const;
 export type PanelId = (typeof PANEL_IDS)[number];
 
 /**
- * The panes a kind of tab adds to the column (registry `EXTRAS`), their buttons a group of their own
- * before the standard ones: Git's Commit details, what the graph selects.
+ * The panes a kind of tab lays over the column (registry `EXTRAS`): Git's Commit details, what the
+ * graph selects. They have no button; the tab shows them.
  */
 export const EXTRA_IDS = ['commit'] as const;
 export type ExtraId = (typeof EXTRA_IDS)[number];
@@ -84,42 +84,38 @@ export type ExtraId = (typeof EXTRA_IDS)[number];
 export type ColumnId = PanelId | ExtraId;
 export const EXTRAS_OF: Partial<Record<TabKind, readonly ExtraId[]>> = { git: ['commit'] };
 const isExtra = (id: ColumnId): id is ExtraId => (EXTRA_IDS as readonly ColumnId[]).includes(id);
-const columnId = (value: unknown): ColumnId | null =>
-  PANEL_IDS.find((p) => p === value) ?? EXTRA_IDS.find((p) => p === value) ?? null;
 
 /**
- * Whose record the column shows: a chat's tabs (a chat, a file or a document with a chat at the
- * head), New chat's, or Git's. Each keeps its own pane; none changes another's.
+ * What the column stands beside: a chat's tabs (a chat, a file or a document with a chat at the head),
+ * New chat's, or Git's. One record of the column holds for every one of them.
  */
 export type ColumnPlace = 'chat' | 'new' | 'git';
 
 /** The panels about a chat. New chat has no chat yet: while it is the head only the project's show. */
 const CHAT_PANELS: ReadonlySet<PanelId> = new Set(['agents', 'context']);
-/** The project's panels, the ones beside New chat. */
-export type ProjectPanelId = Exclude<PanelId, 'agents' | 'context'>;
-const isProjectPanel = (id: PanelId): id is ProjectPanelId => !CHAT_PANELS.has(id);
+const isProjectPanel = (id: PanelId): boolean => !CHAT_PANELS.has(id);
+/**
+ * What shows in place of a panel that has nothing to be about where the user is (Agents or Context
+ * without a chat, Changes outside a repository): the project's files. The user's pick stays and
+ * comes back with what it is about.
+ */
+const STAND_IN: PanelId = 'files';
 
 /**
- * The panel beside New chat, apart from the chats' one: Files at first, so that a project's files
- * are there before anything is written; what the user opens, switches to or closes there stays so.
+ * The right column, one for every tab that has it: the panel the user picked last and whether it is
+ * open. Switching tabs changes neither; Git's graph may only lay its selection's pane over it while
+ * Git shows (`showColumn`).
  */
-export interface NewPanel {
-  id: ProjectPanelId;
+export interface Column {
+  id: PanelId;
   /**
-   * Null: it shows by itself where it stands beside the page, never over it (a narrow window, where
-   * the panel floats, shows its buttons only).
+   * Open, or closed, as the user left it; null: open in a wide window, closed in a narrow one
+   * (`floating`), beside every tab alike.
    */
   open: boolean | null;
 }
-export const DEFAULT_NEW_PANEL: NewPanel = { id: 'files', open: null };
-
-/** The column beside every Git tab: Changes at first, open where it docks. */
-export interface GitPanel {
-  id: ColumnId;
-  /** Null: open where the column docks, closed where it floats (a floating one closed comes back so). */
-  open: boolean | null;
-}
-export const DEFAULT_GIT_PANEL: GitPanel = { id: 'changes', open: null };
+/** Closed at first: the user's first press opens it, everywhere. */
+export const DEFAULT_COLUMN: Column = { id: 'files', open: false };
 
 /** What a panel is asked to show as it opens; each panel reads its own part. */
 export interface PanelFocus {
@@ -241,17 +237,19 @@ export class LayoutStore {
   /** The chat that was the head before New chat came on screen in this run (its view stays). */
   #left = $state<SessionId | null>(null);
   sideBar = $state(true);
-  /** The panel open while a chat is the head; it stays while a tab without panels shows. */
-  panel = $state<PanelId | null>(null);
-  /** The panel Ctrl+Alt+B opens again there. */
-  lastPanel = $state<PanelId>('agents');
-  /** The panel while New chat is the head; the chats' one never changes with it. */
-  newPanel = $state.raw<NewPanel>(DEFAULT_NEW_PANEL);
-  /** The column beside Git tabs; neither of the others changes with it. */
-  gitPanel = $state.raw<GitPanel>(DEFAULT_GIT_PANEL);
+  /** The right column beside every tab that has it; it stays while a tab without it shows. */
+  column = $state.raw<Column>(DEFAULT_COLUMN);
+  /**
+   * The pane Git's graph laid over the column (a click on a row: Commit details for a commit,
+   * Changes for the uncommitted changes), in Git tab `tab` only. Never stored: a press on a panel's
+   * button, the column closed, or another tab on screen takes it away, and the column shows as the
+   * user left it.
+   */
+  #over = $state.raw<{ tab: string; id: ColumnId } | null>(null);
   /**
    * The window is under 1100 px (the shell says so): the column floats over the centre there, but
-   * beside Git, which floats it by the content's width (`floats`).
+   * beside Git, which floats it by the content's width (`floats`). Whether it shows by itself is the
+   * window's alone, the same beside every tab: a column the user did not open here is closed.
    */
   floating = $state(false);
   /** The column's width, the same in every place; null: as wide as the content gives it (`panelAuto`). */
@@ -412,7 +410,10 @@ export class LayoutStore {
     if (own !== null) this.#lastProject = own;
     if (next.shown.chatId !== null) this.#left = null;
     else if (before.shown.chatId !== null) this.#left = before.shown.chatId;
+    const was = this.active.id;
     this.#sets = next;
+    // What Git's graph laid over the column goes with the Git tab: back there the column is the user's.
+    if (this.#over !== null && this.active.id !== was) this.#over = null;
     this.#save();
     const gone = goneTabs(before, next).filter((t) => t.id !== renamed);
     if (gone.length === 0) return;
@@ -495,15 +496,13 @@ export class LayoutStore {
   }
 
   /**
-   * New chat started chat `id`: the chat takes New chat's place at the head, and comes on screen. What
-   * stood beside New chat stands beside its chat: Send changes nothing on screen.
+   * New chat started chat `id`: the chat takes New chat's place at the head, and comes on screen. The
+   * column stays as it was; a panel about a chat that Files stood in for shows again.
    */
   startChat(id: SessionId, projectId: ProjectId | null = null): void {
-    const beside = this.chatId === null ? this.#newShown : undefined;
     if (projectId !== null) this.#chatProject = { id, project: projectId };
     const project = projectId ?? this.projectOfChat(id) ?? this.#strip.projectId;
     this.#updateSets((sets) => showChatSet(sets, id, project));
-    if (beside !== undefined && beside !== this.panel) this.#setPanel(beside);
   }
 
   /**
@@ -726,8 +725,8 @@ export class LayoutStore {
   // ---- The right column ----
 
   /**
-   * Whose record the column shows beside the tab on screen; null: the tab has no column (a page, the
-   * Inbox) or a chat stands beside a page.
+   * What the column stands beside: the tab on screen's place; null: the tab has no column (a page,
+   * the Inbox) or a chat stands beside a page.
    */
   get place(): ColumnPlace | null {
     const kind = this.active.kind;
@@ -761,7 +760,8 @@ export class LayoutStore {
 
   /**
    * The column floats over the view instead of standing beside it: beside Git where the content has
-   * no room for it beside the graph's least width, elsewhere in a narrow window.
+   * no room for it beside the graph's least width, elsewhere in a narrow window. How an open column
+   * stands only, never whether it is open.
    */
   get floats(): boolean {
     if (this.place !== 'git') return this.floating;
@@ -786,144 +786,128 @@ export class LayoutStore {
     return Math.min(wanted, room);
   }
 
-  /** New chat's panel is open: as the user left it, else by itself where it has room. */
-  get #newOpen(): boolean {
-    return this.newPanel.open ?? !this.floating;
+  /**
+   * The column is open: as the user left it, else in a wide window. The same beside every tab, Git's
+   * too, though Git docks it in a narrower window than a chat does: switching tabs never opens or
+   * closes it.
+   */
+  get #open(): boolean {
+    return this.column.open ?? !this.floating;
   }
 
-  /** What shows beside the set on screen while New chat is its head. */
-  get #newShown(): ProjectPanelId | null {
-    return this.#newOpen && this.projectId !== null ? this.newPanel.id : null;
+  /** The user's panel where it has something to be about here, else what stands in for it. */
+  get #standing(): PanelId | null {
+    const id = this.column.id;
+    if (this.available(id)) return id;
+    return this.available(STAND_IN) ? STAND_IN : null;
   }
 
-  /** Git's column is open: as the user left it, else where it docks. */
-  get #gitOpen(): boolean {
-    return this.gitPanel.open ?? !this.floats;
+  /** What Git's graph laid over the column, while its Git tab shows and the pane can show. */
+  get #laid(): ColumnId | null {
+    const over = this.#over;
+    return over !== null && this.place === 'git' && over.tab === this.active.id && this.available(over.id)
+      ? over.id
+      : null;
   }
 
   /**
-   * The pane that shows beside the tab on screen: with a chat at the head the open one; with New chat
-   * there its own, once there is a project for it to show; beside Git Git's.
+   * The pane that shows beside the tab on screen: what Git's graph laid over the column, else the
+   * user's panel (or what stands in for it) while the column is open.
    */
   get panelShown(): ColumnId | null {
-    const place = this.place;
-    if (place === null) return null;
-    const id =
-      place === 'git'
-        ? this.#gitOpen
-          ? this.gitPanel.id
-          : null
-        : place === 'chat'
-          ? this.panel
-          : this.#newShown;
-    return id !== null && this.available(id) ? id : null;
+    if (this.place === null) return null;
+    return this.#laid ?? (this.#open ? this.#standing : null);
+  }
+
+  /**
+   * The button lit: the user's panel (or what stands in for it) while it shows. Never one for what
+   * Git's graph laid over the column, Changes neither, so that the lit button is the same beside
+   * every tab.
+   */
+  get panelLit(): PanelId | null {
+    return this.place === null || this.#laid !== null || !this.#open ? null : this.#standing;
   }
 
   /** The pane Ctrl+Alt+B closes or opens beside the tab on screen; its button takes the focus. */
   get panelToggled(): ColumnId {
-    const place = this.place ?? (this.chatId !== null ? 'chat' : 'new');
-    if (place === 'git') return this.gitPanel.id;
-    return place === 'new' ? this.newPanel.id : (this.panel ?? this.lastPanel);
+    return this.panelShown ?? this.#standing ?? this.column.id;
   }
 
-  #setPanel(id: PanelId | null): void {
-    // The Context panel opens on its home.
-    if (id === 'context' && this.panel !== 'context') this.context = { ...this.context, page: 'home' };
-    this.panel = id;
-    if (id !== null) this.lastPanel = id;
-    this.#save();
+  /** The Context panel opens on its home. */
+  #home(id: ColumnId | null): void {
+    if (id === 'context' && this.panelShown !== 'context') this.context = { ...this.context, page: 'home' };
   }
 
-  #setNewPanel(id: ProjectPanelId | null): void {
-    this.newPanel = id === null ? { ...this.newPanel, open: false } : { id, open: true };
+  /**
+   * The user's panel is `id`, open: one that is open stays as open as it was (where it shows by
+   * itself, so it goes on). It takes the place of whatever Git's graph laid over the column.
+   */
+  #pick(id: PanelId): void {
+    this.#home(id);
+    this.column = { id, open: this.#open ? this.column.open : true };
+    this.#over = null;
     this.#save();
   }
 
   /**
-   * Git's column shows `id`; one that is open stays as open as it was. Null: it closes, and where it
-   * floats it gives way, to show by itself again where it docks: only the user's own close of a
-   * column that stands beside the graph stays.
+   * Git's graph lays pane `id` over the column of the Git tab on screen, open or closed; the user's
+   * column stays as it is under it.
    */
-  #setGitPanel(id: ColumnId | null): void {
-    const before = this.gitPanel;
-    if (id === null) this.gitPanel = { ...before, open: this.floats ? null : false };
-    else {
-      const shown = this.panelShown;
-      // The Context panel opens on its home.
-      if (id === 'context' && shown !== 'context') this.context = { ...this.context, page: 'home' };
-      this.gitPanel = { id, open: shown !== null ? before.open : true };
-    }
-    this.#save();
+  #lay(id: ColumnId): void {
+    if (this.place === 'git') this.#over = { tab: this.active.id, id };
   }
 
-  /** Pane `id` shows beside the tab on screen, the column opened if it was closed. */
+  /** Pane `id` shows beside the tab on screen: a standard one is the user's pick, an extra is laid. */
   #show(id: ColumnId): void {
-    const place = this.place;
-    if (place === 'git') this.#setGitPanel(id);
-    else if (isExtra(id)) return;
-    else if (place === 'new' || (this.chatId === null && place === null)) {
-      if (isProjectPanel(id)) this.#setNewPanel(id);
-    } else this.#setPanel(id);
+    if (isExtra(id)) this.#lay(id);
+    else this.#pick(id);
   }
 
   /**
    * A click on a pane's button: shows it, opening the column if needed, or closes the column on the
-   * button that is lit. While New chat is the head without a project nothing can show, and nothing
-   * changes.
+   * button that is lit. The panel Git's graph laid over the column, its button not lit, becomes the
+   * user's. While New chat is the head without a project nothing can show, and nothing changes.
    */
   togglePanel(id: ColumnId): void {
     if (!this.available(id) || this.place === null) return;
-    if (this.panelShown === id) this.closePanel();
+    if (this.panelLit === id || (isExtra(id) && this.panelShown === id)) this.closePanel();
     else this.#show(id);
   }
 
   /**
-   * What the user picked in a view shows in the column: it opens if it was closed and takes the place
-   * of whatever pane showed (a row of Git's graph clicked).
+   * What the user picked in Git's graph shows in the column, over the user's panel and whether it is
+   * open or not: Commit details for a commit or a stash, Changes for the uncommitted changes. It
+   * stays until a panel's button is pressed, the column closes or Git is left.
    */
   showColumn(id: ColumnId): void {
-    if (this.fits(id) && this.panelShown !== id) this.#show(id);
+    if (this.place === 'git' && this.available(id) && this.panelShown !== id) this.#lay(id);
   }
 
   /**
-   * What a view selects changed its pane from `from` to `to` by itself (the keys, a commit made): a
-   * column that was showing `from` shows `to`; a closed one, or one on anything else, stays as it is.
-   * Git's alone.
+   * What Git's graph selects changed its pane from `from` to `to` by itself (the keys, a commit made):
+   * a column that was showing `from` shows `to` over the user's panel; a closed one, or one on
+   * anything else, stays as it is.
    */
   followColumn(from: ColumnId, to: ColumnId): void {
     if (this.place !== 'git' || from === to || this.panelShown !== from || !this.available(to)) return;
-    this.#setGitPanel(to);
+    this.#lay(to);
   }
 
-  /** A Git tab opens on the uncommitted changes: Commit details left in its record is Changes again. */
-  gitPanelAtWork(): void {
-    if (this.gitPanel.id !== 'commit') return;
-    this.gitPanel = { ...this.gitPanel, id: 'changes' };
-    this.#save();
-  }
-
-  /** Ctrl+Alt+B: closes the column, or opens the last pane; nothing beside a tab without the column. */
+  /** Ctrl+Alt+B: closes the column, or opens it on the user's panel; nothing beside a tab without it. */
   toggleLastPanel(): void {
-    const place = this.place;
-    if (place === null) return;
-    if (place === 'git') {
-      if (this.panelShown !== null) return this.closePanel();
-      // Commit details with nothing to show: Changes comes in its place.
-      const last = this.gitPanel.id;
-      const id = this.available(last) ? last : isExtra(last) && this.available('changes') ? 'changes' : null;
-      if (id !== null) this.#setGitPanel(id);
-    } else if (place === 'chat') {
-      // One that is off here is shut; the last one opens where it has something to be about.
-      const open = this.panel !== null && !this.panelOff?.(this.panel);
-      if (open) this.#setPanel(null);
-      else if (this.available(this.lastPanel)) this.#setPanel(this.lastPanel);
-    } else if (this.available(this.newPanel.id)) this.#setNewPanel(this.#newOpen ? null : this.newPanel.id);
+    if (this.place === null) return;
+    if (this.panelShown !== null) this.closePanel();
+    else if (this.#standing !== null) {
+      this.#home(this.#standing);
+      this.column = { ...this.column, open: true };
+      this.#save();
+    }
   }
 
   /**
    * A command opens a pane where the user is. From a tab without the column the most recent tab that
    * has it comes on screen first. While New chat is the head a chat's panel has nothing to show:
-   * nothing changes, the chats' panel neither.
+   * nothing changes.
    */
   openPanel(id: ColumnId, focus: PanelFocus = {}): void {
     if (!this.available(id)) return;
@@ -939,26 +923,17 @@ export class LayoutStore {
   }
 
   /**
-   * Closes the column beside the tab on screen (a click outside it or Esc, where it floats). Floating
-   * beside New chat or Git it gives way and shows by itself again where it has room: only the user's
-   * own close of a column that stands beside the view stays.
+   * Closes the column, and what Git's graph laid over it. In a narrow window (a click outside it, Esc,
+   * its button) it gives way and shows by itself again once the window is wide: only a close in a
+   * wide window stays.
    */
   closePanel(): void {
-    const place = this.place ?? (this.chatId !== null ? 'chat' : 'new');
-    if (place === 'git') {
-      if (this.panelShown !== null) this.#setGitPanel(null);
-      return;
-    }
-    if (place === 'chat') {
-      this.#setPanel(null);
-      return;
-    }
-    if (this.#newShown === null) return;
-    if (!this.floating) this.#setNewPanel(null);
-    else {
-      this.newPanel = { ...this.newPanel, open: null };
-      this.#save();
-    }
+    const laid = this.#laid !== null;
+    this.#over = null;
+    // Laid over a closed column: the column is as it was.
+    if (laid && !this.#open) return;
+    this.column = { ...this.column, open: this.floating ? null : false };
+    this.#save();
   }
 
   /** What the panel was asked to show; a view takes it once, as it acts on it. */
@@ -1039,28 +1014,32 @@ export class LayoutStore {
     }
   }
 
+  /**
+   * The column as it was left. A record from before it was one for every tab: the chats' panel, open
+   * as it was; closed there, their last one, closed.
+   */
+  static #readColumn(raw: Raw): Column {
+    const id = (value: unknown) => PANEL_IDS.find((p) => p === value) ?? null;
+    const column = raw.column as Raw | null | undefined;
+    if (column && typeof column === 'object') {
+      const own = id(column.id);
+      const open = column.open;
+      return own === null
+        ? DEFAULT_COLUMN
+        : { id: own, open: typeof open === 'boolean' || open === null ? open : DEFAULT_COLUMN.open };
+    }
+    const chats = id(raw.panel);
+    if (chats !== null) return { id: chats, open: true };
+    return { id: id(raw.lastPanel) ?? DEFAULT_COLUMN.id, open: false };
+  }
+
   /** Everything but the tabs, which wait for the app's chats and projects. */
   #readPlaces(raw: Raw | null): void {
     if (!raw) return;
     const size = (value: unknown): number | null =>
       typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
-    const id = (value: unknown) => PANEL_IDS.find((p) => p === value) ?? null;
     if (typeof raw.sideBar === 'boolean') this.sideBar = raw.sideBar;
-    this.panel = id(raw.panel);
-    this.lastPanel = id(raw.lastPanel) ?? this.lastPanel;
-    // A record from before New chat had a panel of its own: Files shows there by itself.
-    const beside = raw.newPanel as Raw | null | undefined;
-    const own = beside && typeof beside === 'object' ? id(beside.id) : null;
-    if (own !== null && isProjectPanel(own))
-      this.newPanel = { id: own, open: typeof beside?.open === 'boolean' ? beside.open : null };
-    // Git opens on the uncommitted changes: Commit details left open comes back as Changes.
-    const git = raw.gitPanel as Raw | null | undefined;
-    const gitId = git && typeof git === 'object' ? columnId(git.id) : null;
-    if (gitId !== null)
-      this.gitPanel = {
-        id: gitId === 'commit' ? 'changes' : gitId,
-        open: typeof git?.open === 'boolean' ? git.open : null,
-      };
+    this.column = LayoutStore.#readColumn(raw);
     // The width the column had by itself before it followed the content's is that again.
     const width = size(raw.panelWidth);
     if (width !== null && Math.round(width) !== PANEL_WIDTH.default)
@@ -1166,10 +1145,8 @@ export class LayoutStore {
     this.#chatProject = null;
     this.#focus = null;
     this.sideBar = true;
-    this.panel = null;
-    this.lastPanel = 'agents';
-    this.newPanel = DEFAULT_NEW_PANEL;
-    this.gitPanel = DEFAULT_GIT_PANEL;
+    this.column = DEFAULT_COLUMN;
+    this.#over = null;
     this.panelWidth = null;
     this.terminalOpen = false;
     this.terminalHeight = TERMINAL_HEIGHT.default;
@@ -1197,10 +1174,7 @@ export class LayoutStore {
       [SETS_KEY]: storableSets(this.#sets),
       projectId: this.projectId,
       sideBar: this.sideBar,
-      panel: this.panel,
-      lastPanel: this.lastPanel,
-      newPanel: this.newPanel,
-      gitPanel: this.gitPanel,
+      column: this.column,
       panelWidth: this.panelWidth,
       terminalHeight: this.terminalHeight,
       panes: this.panes,

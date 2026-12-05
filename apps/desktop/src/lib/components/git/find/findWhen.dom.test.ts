@@ -13,9 +13,9 @@ import { git } from '$lib/git';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { scopeOf } from '$lib/git/solo';
 import { $, all, cleanup, click, press, settle, show } from '../../ui/dom';
-import StripOf from './FindStrip.svelte';
+import WindowOf from './FindWindow.svelte';
 
-const FindStrip = StripOf as unknown as Component<Record<string, unknown>>;
+const FindWindow = WindowOf as unknown as Component<Record<string, unknown>>;
 
 let repo: RepoState;
 
@@ -54,7 +54,7 @@ beforeEach(async () => {
   repo.find.open(false);
   repo.find.follow(scopeOf(null, refs.tips, refs.locals, repo.graph.head));
   for (let i = 0; i < 40 && repo.find.days.counts.length === 0; i++) await settle();
-  show(FindStrip, { projectId: ATLAS, repo });
+  show(FindWindow, { projectId: ATLAS, repo });
   await settle();
 });
 afterEach(async () => {

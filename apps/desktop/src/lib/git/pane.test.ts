@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { headCommit, paneOf } from './pane';
+import { headCommit, paneOf, selectionKey } from './pane';
 
 describe('the pane of what the graph selects', () => {
   it('is Changes for the uncommitted changes, Commit details for a commit, several or a stash', () => {
@@ -7,6 +7,18 @@ describe('the pane of what the graph selects', () => {
     expect(paneOf({ kind: 'commit', id: 'a' })).toBe('commit');
     expect(paneOf({ kind: 'commits', ids: ['a', 'b'], id: 'b', anchor: 'a' })).toBe('commit');
     expect(paneOf({ kind: 'stash', oid: 's' })).toBe('commit');
+  });
+
+  it('says a selection in a word, another for every other selection', () => {
+    expect(
+      [
+        { kind: 'work' },
+        { kind: 'commit', id: 'a' },
+        { kind: 'commits', ids: ['a', 'b'], id: 'b', anchor: 'a' },
+        { kind: 'commits', ids: ['a', 'c'], id: 'c', anchor: 'a' },
+        { kind: 'stash', oid: 'a' },
+      ].map((s) => selectionKey(s as never)),
+    ).toEqual(['work', 'commit:a', 'commits:a,b', 'commits:a,c', 'stash:a']);
   });
 
   it("finds HEAD's commit, none before the first one or before HEAD is read", () => {

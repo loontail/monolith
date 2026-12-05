@@ -46,13 +46,14 @@ export function toggleSideBar(): void {
 }
 
 /**
- * Closes or reopens the last panel. The focus in it, or on one of its buttons (which change their
- * place with it), goes to that panel's button where it stands now.
+ * Closes the column, or opens it on the user's panel. The focus in it, or on one of its buttons, goes
+ * to the button of the pane that closed or opened (a pane of the tab's own has none: into the tab).
  */
 function toggleRightSide(): void {
   const follows = focusIn('[data-panel], [data-panel-button]');
+  const shown = layout.panelShown;
   layout.toggleLastPanel();
-  if (follows) void focusPanelButton(layout.panelToggled);
+  if (follows) void focusPanelButton(shown ?? layout.panelToggled);
 }
 
 /**

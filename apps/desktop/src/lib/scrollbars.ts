@@ -21,7 +21,8 @@
 // What it costs: listeners on the window in the capture phase, passive but the press, that note the
 // event and ask for a frame; the frame reads the boxes that scrolled or are under the pointer, and
 // what scrolls is looked up once per element (kept, and dropped when the window changes its size).
-// Nothing is read while nothing moves. A box that draws a bar of its own (xterm.js) is left alone.
+// Nothing is read while nothing moves. A box that draws a bar of its own (xterm.js) is left alone, and
+// one that says all it holds is in view (`data-no-scroll-bar`) has none.
 // The viewer frames, documents of their own, follow theirs with this same module
 // (src-viewers/shared/frame.ts).
 
@@ -49,6 +50,11 @@ export const PAGE = 0.875;
 export const SAMPLE_PX = 16;
 /** Boxes that draw a bar of their own. */
 const OWN_BARS = '.xterm';
+/**
+ * A box that scrolls only by room it keeps, all it holds in view (Git's rows under Find's window):
+ * no bar, though it scrolls.
+ */
+const NO_BAR = 'data-no-scroll-bar';
 /** How long what scrolls is kept of an element before it is looked up again, ms. */
 const KEEP_MS = 2000;
 /** How long after a press of ours its click and context menu may come, ms. */
@@ -244,9 +250,13 @@ export function followScrollbars(win: Window & typeof globalThis = window): () =
     const overflow = axis === 'y' ? style.overflowY : style.overflowX;
     return overflow === 'auto' || overflow === 'scroll' || overflow === 'overlay';
   };
-  /** More than rounding is out of view along `axis`, and the box's style lets it scroll there. */
+  /**
+   * More than rounding is out of view along `axis`, and the box's style lets it scroll there; not in
+   * a box that says it has nothing more to show (`NO_BAR`).
+   */
   const overflows = (box: HTMLElement, axis: Axis): boolean =>
     (axis === 'y' ? box.scrollHeight - box.clientHeight : box.scrollWidth - box.clientWidth) > 1 &&
+    !box.hasAttribute(NO_BAR) &&
     scrollsBy(box, axis);
 
   /** `el` or the nearest box around it whose style scrolls, unless that draws its own bar. */
@@ -772,9 +782,14 @@ export function followScrollbars(win: Window & typeof globalThis = window): () =
     schedule();
   };
 
-  // A menu, a popover, a dialog came or went: what covers the bars is asked again.
-  const children = new win.MutationObserver(() => {
+  // A menu, a popover, a dialog came or went: what covers the bars is asked again. Not for the text
+  // and comment nodes a portal leaves in the body as it comes and goes (a row of a long list scrolled
+  // out of view takes its own away): they cover nothing, and asking again reads the page along every
+  // bar, a long frame in a long chat that scrolls.
+  const children = new win.MutationObserver((records) => {
     if (bars.size === 0) return;
+    const element = (nodes: NodeList) => Array.from(nodes).some((n) => n.nodeType === win.Node.ELEMENT_NODE);
+    if (!records.some((r) => element(r.addedNodes) || element(r.removedNodes))) return;
     recut = true;
     schedule();
   });

@@ -61,7 +61,7 @@ describe('the widths that were dragged', () => {
     await settle();
     expect(all('[data-git-history-row]').length).toBeGreaterThan(0);
     expect(widths($('[data-git-history]'))).toMatchObject({ graph: 70 });
-    // Its columns are the lanes, the message and when: not the names, who or the hash.
+    // Its columns are the lanes, the message and when: not the names or who.
     expect(Object.keys(widths($('[data-git-history]'))).sort()).toEqual(['graph', 'message', 'when']);
     expect(all('[data-git-history-head] [data-column]').map((c) => c.dataset.column)).toEqual([
       'graph',

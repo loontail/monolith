@@ -1,6 +1,6 @@
 <script lang="ts">
   // One row of the graph: the names at the commit, its lanes, its message (a merge's and a stash's
-  // muted), who wrote it, when, and its short hash. Without `commit` it is the uncommitted changes,
+  // muted), who wrote it and when. Without `commit` it is the uncommitted changes,
   // with the files in conflict counted, now and by no one yet. Its columns are as wide as the table's
   // head says (`--col-<id>`); one the table leaves out is 0 px. A row Find does not
   // keep (`off`: its conditions, the branches in Solo or not hidden) loses its colour: its words are
@@ -191,7 +191,7 @@
     {:else}
       <CutText text={visibleText(commit.subject)} tip class={cn('flex-1 px-2', words)} data-git-subject />
     {/if}
-    <!-- Who, when and the hash: each left out (0 px) where the table is too narrow. -->
+    <!-- Who and when: each left out (0 px) where the table is too narrow. -->
     <span class="shrink-0 overflow-hidden" style:width="var(--col-author)" data-git-author-cell>
       {#if who}
         <Tip text={who}>
@@ -216,13 +216,6 @@
         {/snippet}
       </Tip>
     </span>
-    <!-- Its line as high as the row's words': their baselines meet. -->
-    <span class="shrink-0 overflow-hidden" style:width="var(--col-hash)" data-git-hash-cell>
-      <CutText
-        text={commit.id.slice(0, 7)}
-        class={cn('px-2 font-mono text-code leading-normal', off ? 'text-disabled' : 'text-faint')}
-      />
-    </span>
   {:else}
     <span class="flex min-w-0 flex-1 items-center gap-2.5 px-2">
       <CutText text={t('git.graph.uncommitted')} class={cn('font-semibold', words)} />
@@ -240,16 +233,19 @@
     <span class="shrink-0 overflow-hidden" style:width="var(--col-when)" data-git-when-cell>
       <CutText text={t('git.age.now')} class={cn('px-2 text-right', off ? 'text-disabled' : 'text-faint')} />
     </span>
-    <span class="shrink-0" style:width="var(--col-hash)" data-git-hash-cell></span>
   {/if}
 </div>
 
 <style>
-  /* Its ground: the surface, chosen a step off it; under the pointer a veil. */
+  /* Its ground: the surface, chosen a step off it; under the pointer a veil, a colour (theme.css
+     `--row-veil`) in a layer it keeps at rest, so it fades in and out and its cells over the ground
+     (the refs, the lanes' faded edges) fade with it. Chosen, the veil goes at once (theme.css). */
   .row {
     --row-ground: var(--surface);
     --row-veil: transparent;
     position: relative;
+    background-image: linear-gradient(var(--row-veil), var(--row-veil));
+    transition-property: color, background-color, border-color, box-shadow, --row-veil;
   }
   .picked {
     --row-ground: var(--graph-selected);
@@ -275,7 +271,6 @@
   }
   .row:not(.picked):hover {
     --row-veil: var(--hover);
-    background-image: linear-gradient(var(--row-veil), var(--row-veil));
   }
   /* Under glass, the islands' fainter veil: never a dimmer copy of the band. */
   :global(:root[data-glass]) .row:not(.picked):hover {

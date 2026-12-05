@@ -142,7 +142,7 @@ const PLACES = {
     },
   ],
   'side-new': [
-    'open:working,tabs:git=atlas+new=atlas',
+    'open:working,tabs:git=atlas+new=atlas,column:files',
     async (page) => {
       await page.mouse.move(700, 600);
       return { x: 0, y: 40, width: 248, height: 150 };
@@ -194,7 +194,7 @@ const PLACES = {
     },
   ],
   git: [
-    'open:working,tabs:git=atlas',
+    'open:working,tabs:git=atlas,column:changes',
     async (page) => {
       await hover(page, '[data-ref-row]:not([data-ref-current])', 1);
       await force(page, '[data-ref-row]:not([data-ref-current])', ['hover', 'active'], 3);
@@ -202,7 +202,7 @@ const PLACES = {
     },
   ],
   graph: [
-    'open:working,tabs:git=atlas',
+    'open:working,tabs:git=atlas,column:changes',
     async (page) => {
       await page.locator('[data-git-row]').nth(3).click();
       await pause(page, 300);

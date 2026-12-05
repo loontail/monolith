@@ -13,15 +13,7 @@
     Tip,
     type CutPart,
   } from '$lib/components/ui';
-  import {
-    ChevronDown,
-    ChevronRight,
-    FileTypeIcon,
-    Lock,
-    Replace,
-    ReplaceAll,
-    X,
-  } from '$lib/components/ui/icons';
+  import { ChevronRight, FileTypeIcon, Lock, Replace, ReplaceAll, X } from '$lib/components/ui/icons';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import type { SearchLine } from '$lib/ipc/bindings';
@@ -182,9 +174,8 @@
   <div class="flex h-7 items-center pl-[34px] text-row text-muted" data-find-more>{t('find.more')}</div>
 {:else if row.kind === 'file'}
   {@const parts = splitPath(row.file.path)}
-  {@const Chevron = row.open ? ChevronDown : ChevronRight}
   <div class="flex h-7 items-center gap-[9px] pr-1.5 pl-2.5 text-row text-nav" data-find-file={row.file.path}>
-    <Chevron size={14} class="shrink-0 text-muted" />
+    <ChevronRight size={14} class="shrink-0 text-muted chevron-turn" data-open={row.open || undefined} />
     <FileTypeIcon name={parts.name} />
     <CutText text={visibleText(parts.name)} tip class="text-fg" />
     {@render folder(parts.dir)}

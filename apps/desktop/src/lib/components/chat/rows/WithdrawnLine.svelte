@@ -2,7 +2,7 @@
   // An answer the CLI withdrew (another model answered, or a later block replaced it): one quiet line
   // that opens to it.
   import { Pressable } from '$lib/components/ui';
-  import { ChevronDown, ChevronRight, Undo2 } from '$lib/components/ui/icons';
+  import { ChevronRight, Undo2 } from '$lib/components/ui/icons';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
   import type { TextItem } from '$lib/chat/timeline.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -24,10 +24,7 @@
   >
     <Undo2 size={16} class="shrink-0" />
     <span>{i18n.t('work.withdrawn')}</span>
-    {#if open}<ChevronDown size={14} class="shrink-0" />{:else}<ChevronRight
-        size={14}
-        class="shrink-0"
-      />{/if}
+    <ChevronRight size={14} class="shrink-0 chevron-turn" data-open={open || undefined} />
   </Pressable>
   {#if open}
     <div class="pt-2"><Markdown blocks={item.blocks} class="md-muted" /></div>

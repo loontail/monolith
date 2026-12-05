@@ -90,6 +90,14 @@ const VALUES: Readonly<Record<string, (value: string, world: MockWorld) => void>
       }
     }),
   /**
+   * `column:changes`: the right column as a user left it, on that panel, showing by itself in a wide
+   * window (a narrow one has its buttons only); the window's first start has it closed.
+   */
+  column: (value) => {
+    const id = PANEL_IDS.find((p) => p === value);
+    if (id) layout.column = { id, open: null };
+  },
+  /**
    * `panel:files`, `panel:context=loaded` (a page of Context: `loaded`, `log`, `session`), `panel:commit`
    * (Git's Commit details, beside a Git tab).
    */

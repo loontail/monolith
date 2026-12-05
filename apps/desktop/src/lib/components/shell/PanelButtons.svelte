@@ -5,8 +5,9 @@
   // end so that they stand at one x in every tab; while the project's New chat is the head, which has
   // no chat yet, the project's two; none beside a tab without the column. A pane a tab adds of its
   // own (Git's Commit details) has no button here: the tab opens it from within (a click on a
-  // commit), and no button is lit while it shows. Esc on the button of a pane that floats closes it,
-  // as Esc in it does.
+  // commit), and no button is lit while it shows, nor while the graph lays Changes over the column
+  // (a click on the uncommitted changes): the lit one is the user's panel, the same beside every tab.
+  // Esc on the lit button of a column that floats closes it, as Esc in it does.
   import { PanelButton } from '$lib/components/ui';
   import { git } from '$lib/git';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -27,7 +28,7 @@
 
   function onkeydown(event: KeyboardEvent, id: ColumnId): void {
     if (event.key !== 'Escape' || event.defaultPrevented) return;
-    if (!layout.floats || layout.panelShown !== id) return;
+    if (!layout.floats || layout.panelLit !== id) return;
     event.preventDefault();
     layout.closePanel();
   }
@@ -37,7 +38,7 @@
   <PanelButton
     label={t(panel.label)}
     icon={panel.icon}
-    on={layout.panelShown === panel.id}
+    on={layout.panelLit === panel.id}
     mark={panel.mark?.(context) ?? null}
     onclick={() => layout.togglePanel(panel.id)}
     onkeydown={(event: KeyboardEvent) => onkeydown(event, panel.id)}

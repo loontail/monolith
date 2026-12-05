@@ -322,11 +322,37 @@ describe('a bar', () => {
     expect(bar?.style.clipPath).toBe('polygon(0 0px, 100% 0px, 100% 60px, 0 60px)');
     expect(bar?.hasAttribute('data-covered')).toBe(false);
 
-    // A dialog comes over all of it.
+    // What a portal leaves in the body as it goes covers nothing: the bar is not cut again.
     shows = () => menu;
+    document.body.append(document.createComment(''), document.createTextNode(''));
+    await vi.advanceTimersByTimeAsync(40);
+    expect(bar?.hasAttribute('data-covered')).toBe(false);
+
+    // A dialog comes over all of it.
     document.body.append(document.createElement('div'));
     await vi.advanceTimersByTimeAsync(40);
     expect(bar?.hasAttribute('data-covered')).toBe(true);
+  });
+
+  it('is not there for a box that says all it holds shows, though it scrolls: by the pointer, the wheel or a shown one', () => {
+    const list = el('list');
+    list.setAttribute('data-no-scroll-bar', '');
+    move(el('row'), 296, 80);
+    frame();
+    wheel(el('row'));
+    list.scrollTop = 40;
+    frame();
+    expect(bars()).toEqual([]);
+    // One that showed goes as soon as its box says so.
+    list.removeAttribute('data-no-scroll-bar');
+    wheel(el('row'));
+    list.scrollTop = 80;
+    frame();
+    expect(shown()).toHaveLength(1);
+    list.setAttribute('data-no-scroll-bar', '');
+    list.scrollTop = 0;
+    frame();
+    expect(bars()).toEqual([]);
   });
 
   it('of a box that a terminal draws itself is not drawn', () => {

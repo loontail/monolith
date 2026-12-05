@@ -73,6 +73,10 @@
     text-decoration: underline;
     text-underline-offset: 2px;
   }
+  /* Its veil fades in and out, the lanes' faded edges with it (`--row-veil`, GraphRow). */
+  .run {
+    transition-property: color, background-color, border-color, box-shadow, --row-veil;
+  }
   .run:hover {
     --row-veil: var(--hover);
     background: var(--hover);

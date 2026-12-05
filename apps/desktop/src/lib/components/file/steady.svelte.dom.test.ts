@@ -96,9 +96,9 @@ describe('a file’s pills', () => {
     await vi.waitFor(() => expect(all('[data-file-edit] .cm-content')).toHaveLength(1), { timeout: 5000 });
     layout.patch(id, { mode: 'preview' });
     props.tab = current(id);
+    // Preview's read has begun: on a loaded machine it may take more than a few frames to.
+    await vi.waitFor(() => expect(slow.waiting).toBe(1), { timeout: 5000 });
     await settle();
-    await settle();
-    expect(slow.waiting).toBe(1);
     // The editor shows as it was, over the preview that reads; no spinner is on screen.
     expect([
       all('[data-handover-view="going"] [data-file-edit] .cm-content').length,

@@ -21,7 +21,7 @@
   {...rest}
   aria-hidden="true"
   class={cn(
-    'relative inline-grid size-5 shrink-0 place-items-center rounded-full text-faint opacity-60 transition-[color,background-color,opacity] select-none hit-area group-hover/tab:text-muted group-hover/tab:opacity-100 group-aria-selected/tab:text-muted group-aria-selected/tab:opacity-100 hover:bg-hover hover:text-fg active:veil-pressed',
+    'relative inline-grid size-5 shrink-0 place-items-center rounded-full text-faint opacity-60 transition-[color,background-color,opacity,--veil] select-none hit-area group-hover/tab:text-muted group-hover/tab:opacity-100 group-aria-selected/tab:text-muted group-aria-selected/tab:opacity-100 hover:bg-hover hover:text-fg active:veil-pressed',
     className,
   )}
   onpointerdown={(e) => e.stopPropagation()}

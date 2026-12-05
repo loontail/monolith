@@ -6,7 +6,7 @@
 
 import { mock, pause, ref } from './lib.mjs';
 
-const TABS = 'ref,open:working,tabs:git=atlas';
+const TABS = 'ref,open:working,tabs:git=atlas,column:changes';
 const PANELS = 'ref,open:done,tabs:git=atlas+chat,panel:changes';
 
 /** A scene of the Git tab. */
