@@ -206,7 +206,7 @@ export const scenes = {
     same('as wide as its three lanes', all, 76);
     await page.locator('[data-git-rows] [data-git-row]').first().click();
     await page.keyboard.press('Control+KeyF');
-    await page.locator('[data-find-strip]').waitFor();
+    await page.locator('[data-find-window]').waitFor();
     await page.locator('[data-find-chip="author"] button').first().click();
     await page.locator('[data-find-menu="author"] [data-pick-row][data-value="k.kim@work.example"]').click();
     await pause(page, 300);

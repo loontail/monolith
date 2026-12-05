@@ -61,7 +61,7 @@ describe('Find of a checkout', () => {
     expect(find.lit).toBeNull();
   });
 
-  it('reads nothing while nothing filters and the strip is closed', () => {
+  it('reads nothing while nothing filters and the window is closed', () => {
     const gitFilter = vi.fn();
     const { find } = findWith({ gitFilter });
     find.follow(['a'.repeat(40)]);
@@ -125,7 +125,7 @@ describe('Find of a checkout', () => {
       return ok({ matched: 0, total: 9, more: false, authors: [], days: [] });
     });
     const { find } = findWith({ gitFilter });
-    // The strip opened: nothing filters, nothing is lit.
+    // The window opened: nothing filters, nothing is lit.
     find.open(false);
     find.follow(['t1']);
     await vi.runAllTimersAsync();

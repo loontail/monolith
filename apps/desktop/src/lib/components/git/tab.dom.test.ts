@@ -29,7 +29,6 @@ import GraphOf from './GraphView.svelte';
 import RefsOf from './RefsColumn.svelte';
 import PaneOf from './WorkingPane.svelte';
 import UpstreamOf from './dialogs/UpstreamDialog.svelte';
-import StripOf from './find/FindStrip.svelte';
 import ToolbarOf from './GitToolbar.svelte';
 import TabOf from './GitTab.svelte';
 import StatusOf from './OpStatus.svelte';
@@ -40,7 +39,6 @@ const GraphView = GraphOf as unknown as View;
 const RefsColumn = RefsOf as unknown as View;
 const WorkingPane = PaneOf as unknown as View;
 const UpstreamDialog = UpstreamOf as unknown as View;
-const FindStrip = StripOf as unknown as View;
 const GitToolbar = ToolbarOf as unknown as View;
 const GitTab = TabOf as unknown as View;
 const OpStatusView = StatusOf as unknown as View;
@@ -1022,7 +1020,6 @@ describe('Solo of a branch', () => {
     await repo.needRefs();
     const stop = repo.look('tab');
     onTestFinished(stop);
-    show(FindStrip, { projectId: ATLAS, repo });
     show(GraphView, { projectId: ATLAS, repo, visible: true });
     await settle();
     const rows = () => all('[data-git-rows] [data-git-row]');
@@ -1098,22 +1095,31 @@ describe("the graph's island", () => {
     ]);
   });
 
-  it('opens Find in a row under its head, the tools where they were', async () => {
+  it('opens Find in a window of its own over the rows, the tools and the rows where they were', async () => {
     const shown = await opened();
     onTestFinished(() => shown.find.close());
     const tools = () => all('[data-git-toolbar] [data-git-tool]');
     const before = tools();
+    const head = $('[data-git-toolbar]').nextElementSibling;
     shown.find.open();
     await settle();
-    const row = $('[data-git-find]');
-    expect(row.previousElementSibling).toBe($('[data-git-toolbar]'));
-    expect(row.closest('[data-git-toolbar]')).toBeNull();
-    expect(row.querySelector('[role="search"][data-find-strip]')?.className).toContain('max-w-[720px]');
+    const plate = $('[role="search"][data-find-window]');
+    // Over the rows, first in their box (Tab goes from the head to it, then to the rows), the
+    // floating plate 8 px from its top and right: nothing in the flow under the head.
+    expect(plate.parentElement).toBe($('[data-git-rows-box]'));
+    expect(plate.nextElementSibling?.contains($('[data-git-rows]'))).toBe(true);
+    expect(plate.className).toContain('absolute top-2 right-2');
+    expect(plate.className).toContain('frost-plate');
+    expect($('[data-git-toolbar]').nextElementSibling).toBe(head);
     expect(tools()).toEqual(before);
     expect($('[data-git-tool="find"]').getAttribute('aria-pressed')).toBe('true');
-    shown.find.close();
+    // Its field has the focus; Esc closes it and gives the focus back to the rows.
+    await vi.waitFor(() => expect(document.activeElement?.hasAttribute('data-find-text')).toBe(true));
+    plate.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await settle();
-    expect(document.querySelector('[data-git-find]')).toBeNull();
+    expect(document.querySelector('[data-find-window]')).toBeNull();
+    expect(shown.find.shown).toBe(false);
+    expect(document.activeElement).toBe($('[data-git-rows]'));
   });
 });
 
@@ -1221,7 +1227,6 @@ describe("Find's steps", () => {
     onTestFinished(stop);
     const find = repo.find;
     onTestFinished(() => find.close());
-    show(FindStrip, { projectId: ATLAS, repo });
     show(GraphView, { projectId: ATLAS, repo, visible: true });
     await settle();
     const refs = repo.refs;
