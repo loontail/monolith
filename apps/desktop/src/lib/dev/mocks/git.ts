@@ -358,12 +358,17 @@ function manyRefs(repo: Repo): void {
       name: name(i),
       oid: oidAt(i),
       upstream: null,
-      worktree: null,
+      // The first 16 are checked out in worktrees of their own (below).
+      worktree: i < 16 ? `C:\\src\\atlas-worktrees\\review-${i + 1}` : null,
     })),
   ];
   c.remoteBranches = [
     ...c.remoteBranches,
     ...Array.from({ length: 300 }, (_, i) => ({ remote: 'origin', name: name(i), oid: oidAt(i + 3) })),
+  ];
+  c.worktrees = [
+    ...c.worktrees,
+    ...Array.from({ length: 16 }, (_, i) => worktreeRef(`review-${i + 1}`, name(i), oidAt(i))),
   ];
   c.tags = [
     ...c.tags,
@@ -410,6 +415,59 @@ function atlas(now: number): Repo {
       change('docs/portability/plan.md', 'A', 64, 0),
       change('scripts/check.ps1', 'M', 3, 1),
     ].map((f) => ({ ...f, group: 'staged' as const }));
+  }
+  // A body wrapped at 72 columns, as git's editor leaves it: a paragraph, a list whose items wrap
+  // under their words, a numbered list, a fenced command and a reference, which flow at any width.
+  const status = commits.find((c) => c.subject === 'Status after the merge');
+  if (status)
+    status.body = [
+      'After the merge of the portability work the status line said nothing of',
+      'what had changed under it, so a user who came back to a chat could not',
+      'tell whether the runtime was the one they left. It now names the branch,',
+      "the runtime and the shell it found, and it ends 8 px over the pane's",
+      'foot (--head-room) as every other strip does.',
+      '',
+      'What it reads:',
+      '- the status line reads the branch from the worktree the chat stands in,',
+      "  not from the project's main checkout, which may be on another branch;",
+      "- the runtime's version comes from the process itself, asked once at",
+      '  start and kept until it is replaced;',
+      "- the shell is the login shell's on macOS and the user block's on",
+      '  Windows.',
+      '',
+      'To check it by hand:',
+      '1. Open a chat in a worktree.',
+      '2. Switch the main checkout to another branch.',
+      "3. See that the status line still names the worktree's branch.",
+      '',
+      '```',
+      'node scripts/check.mjs --only cargo-test,js-test',
+      'pnpm -C apps/desktop test status',
+      '```',
+      '',
+      'Refs #412',
+    ].join('\n');
+  // A commit of 40 files in deep folders: its files' tile reaches the island's foot and scrolls.
+  const hashes = commits.find((c) => c.subject === 'One hash function everywhere');
+  if (hashes) {
+    const places = [
+      'crates/store/src',
+      'crates/adapter-claude/src/session',
+      'apps/desktop/src-tauri/src/commands',
+      'apps/desktop/src/lib/components/chat/dock',
+      'crates/workspace/src/index',
+    ];
+    hashes.files = Array.from({ length: 40 }, (_, i) =>
+      change(
+        `${places[i % places.length]}/hash_${String(i + 1).padStart(2, '0')}.rs`,
+        i % 9 === 0 ? 'A' : 'M',
+        3 + (i % 7),
+        i % 4,
+        {
+          group: 'staged',
+        },
+      ),
+    );
   }
   // A merge committed as git prepared it after its conflicts: the paths as comments, after the trailer.
   const merge = commits.find((c) => c.subject === 'Merge task/portability');
@@ -2414,7 +2472,7 @@ export const git: MockArea = {
     'git-worktree-crowd': 'with git-worktree: every chat runs in it, and a tag stands at its branch’s commit',
     'git-worktree-gone': 'the folder of the worktree that has task/portability is gone (git still counts it)',
     'git-diff-states': 'a changed picture, a binary file and a submodule among the changes',
-    'git-refs-many': '150 branches, 300 remote branches and 400 tags',
+    'git-refs-many': '150 branches, 300 remote branches, 16 more worktrees and 400 tags',
     'git-diff-big': 'the change of session.rs is 20 000 lines long',
     'git-diff-code': 'the change of session.rs is code of every kind, a comment and a string over two lines',
     'git-merge-agent':

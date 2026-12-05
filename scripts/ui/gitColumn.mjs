@@ -42,20 +42,35 @@ const closeMenu = async (page) => {
   await pause(page, 200);
 };
 
+/** How many lines of text a clamped box shows whole: those that end inside it. */
+const linesSeen = (box) =>
+  box.evaluate((el) => {
+    const bottom = el.getBoundingClientRect().bottom + 0.5;
+    const tops = new Set();
+    const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      for (const r of range.getClientRects()) if (r.width > 0 && r.bottom <= bottom) tops.add(Math.round(r.top));
+    }
+    return tops.size;
+  });
+
 export const scenes = {
-  // A long message: six lines of its body, the last cut, then Show more; opened, all of it and its
-  // blank lines, Show less; closed again, six lines. A line of a list hangs under its words.
+  // A long message: six lines of its body, the last cut, then Show more; opened, all of it, Show less;
+  // closed again, six lines. Its paragraphs stand 6 px apart and its items 2, closed as open. An item
+  // of a list hangs under its words.
   'git-details-long': tab('', async (page, { shot }) => {
     await details(page, 'Portability audit and plan');
     const body = page.locator('[data-git-body]');
     const more = page.locator('[data-git-body-more]');
     const line = await body.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
     same('a line of the body', line, 20);
-    same('six lines', Math.round(await height(body)), Math.round(6 * line));
+    same('six lines', await linesSeen(body), 6);
     same('the button', (await more.innerText()).trim(), 'Show more');
     same('its height', Math.round(await height(more)), 22);
     // Each wrapped line of a list starts under the first word after its marker.
-    const hang = await body.locator('[data-git-body-bullet]').first().evaluate((el) => {
+    const hang = await body.locator('[data-git-body-item]').first().evaluate((el) => {
       const marker = el.firstElementChild;
       const range = document.createRange();
       range.setStartAfter(marker);
@@ -79,7 +94,7 @@ export const scenes = {
     await shot('git-details-long-2-open');
     await more.click();
     await pause(page, 300);
-    same('closed again', Math.round(await height(body)), Math.round(6 * line));
+    same('closed again', await linesSeen(body), 6);
   }),
   // A merge whose body is git's conflicts alone: its button says how many files; opened, their paths,
   // one a line in the code's letters, each cut at its start where the column is short of room.
