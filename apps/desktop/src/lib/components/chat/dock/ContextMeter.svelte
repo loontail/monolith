@@ -1,5 +1,5 @@
 <script lang="ts">
-  // How full the chat's context is, at the right end of the row under the composer's field, once a
+  // How full the chat's context is, at the right end of the rail under the composer's card, once a
   // turn or a context report told it: a small pie and "38k / 200k". From a fifth or less left of
   // where the CLI compacts on its own (else of the window) both take the attention tone; not while
   // it compacts. A click opens the Context panel at its home, as the panel always opens, which says

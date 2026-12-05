@@ -1,5 +1,5 @@
 // Scenes of the composer, its menus and lists, the dock, and New chat: the reference's New chat and
-// the composer of its chats, the field and the row of plates under it, each picker and its states
+// the composer of its chats, the card and the rail of plates under it, each picker and its states
 // (the effort and Ultracode under the models, in the one menu of the model plate), the `/` and `@`
 // lists with and without matches, files, the queue, the context figure and its tooltip, Stop and
 // "Stop now", the notices and the bars, narrow places.
@@ -27,9 +27,9 @@ import { checkComposer } from "./sizes.mjs";
 const SEND = { send: { w: 32, h: 32, radius: 17 } };
 /**
  * New chat (24.2 A): one card as wide as a chat's composer in the page's optical centre, 146 high
- * while empty: the task, and at its foot the row of plates and Send (a hidden chat's composer is on
- * the page too). Its head is a chat's, with the account alone; where it starts is the first plate
- * ("Starts in: main"), the project the side bar's switcher's.
+ * while empty: the task, and at its foot Attach and Send; 6 px under it the rail of plates, 28 high
+ * (a hidden chat's composer is on the page too). Its head is a chat's, with the account alone; where
+ * it starts is the first plate ("Starts in: main"), the project the side bar's switcher's.
  */
 const IN_NEW = "[data-new-chat]";
 const NEW = {
@@ -42,7 +42,12 @@ const NEW = {
   "the New chat composer": {
     at: `${IN_NEW} [data-measure="composer"]`,
     w: 700,
-    h: 146,
+    h: 179,
+  },
+  "the New chat rail": {
+    at: `${IN_NEW} [data-measure="composer-rail"]`,
+    w: 700,
+    h: 28,
   },
   "the New chat Send": {
     at: `${IN_NEW} [data-send]`,
@@ -67,13 +72,14 @@ const NEW = {
   },
 };
 /**
- * A chat's composer of 700, one card as New chat's: its text of one line over the row of plates,
- * the context, Stop and Send, 80 high.
+ * A chat's composer of 700, one card as New chat's: its text of one line over Attach, Stop and Send,
+ * 80 high; 6 px under it the rail of plates and the context, 28 high.
  */
 const CHAT = {
   ...SEND,
   "composer-field": { w: 700, h: 80.25, radius: 16 },
-  composer: { w: 700, h: 80.25 },
+  "composer-rail": { w: 700, h: 28 },
+  composer: { w: 700, h: 113.25 },
 };
 const WORKING = { ...CHAT, stop: { w: 32, h: 32, radius: 17 } };
 
@@ -153,10 +159,9 @@ const plateWords = (text) =>
     .trim() ?? null;
 
 /**
- * The composer on screen: its width, the room its row leaves Attach, the plates and the context
- * figure (the row's content less its end, Stop and Send, and the gap before it: what the plates'
- * steps are measured against), what its plates show and their tooltips say, and the plates whose
- * words are cut.
+ * The composer on screen: its width, the room the rail under its card leaves the plates and the
+ * context figure (the rail less its insets: what the plates' steps are measured against), what its
+ * plates show and their tooltips say, and the plates whose words are cut.
  */
 const narrowRow = (page) =>
   page.evaluate(() => {
@@ -168,16 +173,12 @@ const narrowRow = (page) =>
         .replace(/\s+/gu, " ")
         .trim() ?? null;
     const model = seen('[data-chip="model"]');
-    const row = seen("[data-composer-row]");
+    const row = seen("[data-composer-rail]");
     const look = getComputedStyle(row);
-    const end = row.querySelector(":scope > :last-child:has([data-send])");
     const room =
       row.clientWidth -
       parseFloat(look.paddingLeft) -
-      parseFloat(look.paddingRight) -
-      (end
-        ? end.getBoundingClientRect().width + parseFloat(look.columnGap)
-        : 0);
+      parseFloat(look.paddingRight);
     return {
       width: Math.round(
         seen('[data-measure="composer"]')?.getBoundingClientRect().width ?? 0,
@@ -201,7 +202,7 @@ const tooltip = async (page) => {
 
 /**
  * Where the open menu, Ultracode, the plate (`model`, `mode`) and the composer it stands in (the
- * pickers open beside the composer) stand.
+ * pickers open beside the composer: its card's top, its rail's foot) stand.
  */
 const menuBoxes = (page, within, chip = "model") =>
   page.evaluate(
@@ -224,14 +225,14 @@ const menuBoxes = (page, within, chip = "model") =>
           ),
         ),
         plate: box(plate),
-        card: box(plate?.closest("[data-composer-card]") ?? plate),
+        card: box(plate?.closest("[data-composer-root]") ?? plate),
       };
     },
     [within, chip],
   );
 
 /**
- * Where a plate's menu stands: `over` or `under` the composer card that holds the plate (the plate
+ * Where a plate's menu stands: `over` or `under` the composer whose rail holds the plate (the plate
  * itself where none does), 6 px from it, its left at the plate's; else how far it is from there.
  */
 const besidePlate = ({ menu, plate, card = plate }) => {
@@ -648,7 +649,7 @@ export const scenes = {
     await pause(page, 500);
   }),
   // The project is not picked here (the side bar's switcher switches it): where in it the chat starts
-  // is the first plate at the card's foot, "Starts in: main", and its list over it: its folder and
+  // is the first plate under the card, "Starts in: main", and its list over the card: its folder and
   // New worktree, no projects. The page's head is a chat's: the account alone, no project.
   "new-start-menu": checked("new-start-menu", NEW_CHAT, async (page) => {
     same(
@@ -666,9 +667,9 @@ export const scenes = {
       [1, 1, 0],
     );
     same(
-      "the plates at the card's foot",
+      "the plates under the card",
       await page
-        .locator(`${IN_NEW} [data-composer-row] [data-chip]`)
+        .locator(`${IN_NEW} [data-composer-rail] [data-chip]`)
         .evaluateAll((all) => all.map((el) => el.dataset.chip)),
       ["start", "model", "mode"],
     );
@@ -687,6 +688,7 @@ export const scenes = {
       besidePlate({
         menu: await box('[data-overlay="popover"]'),
         plate: await box(`${IN_NEW} [data-chip="start"]`),
+        card: await box(`${IN_NEW} [data-composer-root]`),
       }),
       "over",
     );
@@ -1297,9 +1299,9 @@ export const scenes = {
       );
     same("the start plate keeps its first characters", kept, [true]);
     same(
-      "within the card's foot",
+      "within the rail",
       await page
-        .locator("[data-new-chat] [data-composer-row]")
+        .locator("[data-new-chat] [data-composer-rail]")
         .evaluate((el) => el.scrollWidth <= el.clientWidth),
       true,
     );
@@ -1529,8 +1531,8 @@ export const scenes = {
     );
   }),
 
-  // The smallest window, the Agents panel floating over the chat: a composer of about 580 keeps
-  // every plate whole beside Stop and Send.
+  // The smallest window, the Agents panel floating over the chat: a composer of about 600 keeps
+  // every plate whole.
   "composer-narrow": checked(
     "composer-narrow",
     working("narrow,panel:agents"),
@@ -1538,25 +1540,25 @@ export const scenes = {
       await pause(page, 900);
       same("what leaves the composer", await checkComposer(page), []);
       const row = await narrowRow(page);
-      same("the plates' room is over the first step", row.room >= 480, true);
+      same("the plates' room is over the first step", row.room >= 450, true);
       same("the model plate", row.model, "Opus 5.5 · Medium");
       same("cut plates", [...new Set(row.cut)], []);
     },
   ),
-  // The row gives way in steps as the room it leaves its plates narrows (the row less Stop and
-  // Send): under 480 the model plate drops "· Medium", under 420 it says Ultracode short ("Ultra";
-  // its tooltip has the whole), under 380 the context figure its share. Beside a page, in windows of
-  // 1600 and 1440, with Ultracode on; no plate is cut.
+  // The rail gives way in steps as the room it leaves its plates narrows (the rail less its insets):
+  // under 450 the model plate drops "· Medium", under 390 it says Ultracode short ("Ultra"; its
+  // tooltip has the whole), under 350 the context figure its share. Beside a page, in windows of
+  // 1440 and 1300, with Ultracode on; no plate is cut.
   "composer-narrow-level": checked(
     "composer-narrow-level",
     SPLIT,
     async (page, tools) => {
-      await tools.resize(1600, 900);
+      await tools.resize(1440, 900);
       await pause(page, 1200);
       let row = await narrowRow(page);
       same(
         "the plates' room is between the steps",
-        row.room > 420 && row.room < 480,
+        row.room > 390 && row.room < 450,
         true,
       );
       same(
@@ -1580,7 +1582,7 @@ export const scenes = {
     "composer-narrow-ultra",
     SPLIT,
     async (page, tools) => {
-      await tools.resize(1440, 900);
+      await tools.resize(1300, 900);
       await pause(page, 1200);
       await toggleUltracode(page);
       await page.mouse.move(0, 0);
@@ -1588,7 +1590,7 @@ export const scenes = {
       const row = await narrowRow(page);
       same(
         "the plates' room is between the steps",
-        row.room > 380 && row.room < 420,
+        row.room > 350 && row.room < 390,
         true,
       );
       same(
@@ -1605,7 +1607,7 @@ export const scenes = {
     "ref,open:done,tabs:git=atlas+browser=localhost:5173,split",
     (page) => pause(page, 1200),
   ),
-  // The context figure at the right of the row, always there once a turn told it: its pie and
+  // The context figure at the right of the rail, always there once a turn told it: its pie and
   // "42k / 200k"; its tooltip says the figures and the chat's tokens, and a click opens the Context
   // panel at its home (a second one closes it).
   "composer-context": checked("composer-context", done(), async (page) => {
@@ -1650,14 +1652,14 @@ export const scenes = {
       await pause(page, 900);
     },
   ),
-  // A turn runs and the context runs low beside a page: the figure is the share used only, the
-  // plates give way; Stop and Send stay in the field, at 374 px and in a 360 px column (a composer of
-  // 328).
+  // A turn runs and the context runs low beside a page: Stop and Send stay in the card and take
+  // nothing of the rail, so beside a page (a composer of 449) the figure stays whole; in a 360 px
+  // column (a composer of 328) it is the share used only and the plates give way.
   ...Object.fromEntries(
     [
-      ["composer-split-context", null],
-      ["composer-360-context", [1100, 700]],
-    ].map(([name, size]) => [
+      ["composer-split-context", null, "176k / 200k"],
+      ["composer-360-context", [1100, 700], "88%"],
+    ].map(([name, size, figure]) => [
       name,
       checked(
         name,
@@ -1670,8 +1672,10 @@ export const scenes = {
             "the context figure",
             (
               await page.locator('[data-context-meter="low"]').textContent()
-            )?.trim(),
-            "88%",
+            )
+              ?.replace(/\s+/gu, " ")
+              .trim(),
+            figure,
           );
         },
       ),

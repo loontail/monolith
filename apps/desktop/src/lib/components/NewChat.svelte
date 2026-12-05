@@ -4,10 +4,11 @@
   // the chat shows its own after Send. The page is one group in its optical centre over
   // the field of signs (home/GlyphField): the heading, what is missing before a chat can start and a
   // notice when the last Send did not start one, then the composer as one card as wide as a chat's:
-  // the task (its empty field says what `@` and `/` do), and at its foot Attach, where in the project
-  // it starts (the branch or a worktree, where there is a choice), the model with its effort,
-  // permission and Ultracode, and Send. The project's Files stands beside it from the start (Changes
-  // on its button), so a file opens before anything is written, in a tab of the project's set;
+  // the task (its empty field says what `@` and `/` do), at its foot Attach and Send, and under it
+  // where in the project it starts (the branch or a worktree, where there is a choice), the model
+  // with its effort and Ultracode, and the permission mode. The project's Files stands beside it from
+  // the start (Changes on its button), so a file opens before anything is written, in a tab of the
+  // project's set;
   // nothing starts a chat but Send, which starts it and sends its first message, text, files or both,
   // as the result of that one click (hard constraint 4); the chat's composer then comes down from the
   // card's place (home/arrival.ts). The draft lives in its store and is there again when the tab
@@ -229,7 +230,7 @@
     const at = page;
     void sessions.start(
       home.draftRequest(id, profile.id, mode, (chat) => {
-        handOver(chat, at?.querySelector('[data-composer]') ?? null);
+        handOver(chat, at?.querySelector('[data-composer-root]') ?? null);
         ui.chatStarted(chat, id);
       }),
     );

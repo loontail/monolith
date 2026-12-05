@@ -133,8 +133,8 @@ describe('New chat’s page and card', () => {
   const plate = (part: 'project' | 'start' | 'model') =>
     document.querySelector<HTMLElement>(`[data-new-chat] [data-chip="${part}"]`);
   const card = () => $('[data-new-chat] [data-composer-card]');
-  /** The plates at the card's foot, in their order. */
-  const plates = () => all('[data-new-chat] [data-composer-row] [data-chip]').map((el) => el.dataset.chip);
+  /** The plates on the rail under the card, in their order. */
+  const plates = () => all('[data-new-chat] [data-composer-rail] [data-chip]').map((el) => el.dataset.chip);
   const until = async (what: () => boolean) => {
     for (let i = 0; i < 100 && !what(); i++) await settle();
     expect(what()).toBe(true);
@@ -182,7 +182,7 @@ describe('New chat’s page and card', () => {
       ui.composerProjectId = ATLAS;
     });
 
-    it('says where it starts first among the plates at the card’s foot; the card is the task', async () => {
+    it('says where it starts first among the plates under the card; the card is the task', async () => {
       layout.floating = true;
       show(NewChat, {});
       await until(() => plate('start') !== null);
@@ -197,10 +197,13 @@ describe('New chat’s page and card', () => {
       // names the project: the side bar's switcher does.
       expect($('[data-new-chat] [data-chat-head] [data-draft-account]')).not.toBeNull();
       expect(document.querySelector('[data-new-chat] [data-new-chat-project]')).toBeNull();
-      // The card holds the task over its foot; the foot ends with Send.
+      // The card holds the task over its foot, which starts with Attach and ends with Send; the
+      // plates stand under the card, outside it.
       expect(card().firstElementChild?.querySelector('textarea')).not.toBeNull();
       const foot = $('[data-new-chat] [data-composer-card] [data-composer-row]');
+      expect(foot.querySelector('[data-attach]')).not.toBeNull();
       expect(foot.querySelector('[data-send]')).not.toBeNull();
+      expect(card().querySelector('[data-chip]')).toBeNull();
     });
 
     it('offers Bypass for the chat its Send starts, behind its own question at the plate', async () => {

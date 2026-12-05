@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Where in its project New chat's chat starts, as a plate of the card's foot row, first among the
-  // plates ("Starts in: main", the branch or the picked worktree's), that opens over it the places to
+  // Where in its project New chat's chat starts, as a plate under the card, first among the plates
+  // ("Starts in: main", the branch or the picked worktree's), that opens over the card the places to
   // start in: the project's folder on its branch, its worktrees with their folders (or that they are
   // being read, or why they could not be), and "New worktree", disabled with the reason where the
   // folder has no repository. A pick is the draft's: it chooses where this one chat starts. The plate
@@ -18,6 +18,7 @@
   import { madeLook, type ProjectLook } from '$lib/projects/look';
   import type { Worktree, WorktreeId } from '$lib/runtime/types';
   import { shortBranch } from '$lib/worktrees/model';
+  import { pickerBox } from './picker';
   import { composerWidth, NARROW } from './width';
 
   let {
@@ -126,6 +127,7 @@
   };
   /** The name is longer than the plate's room: it is in the tooltip. */
   let cut = $state(false);
+  let plate = $state<HTMLButtonElement | null>(null);
 
   /**
    * Where a worktree's folder is: from the project's folder when inside it; else its path, of which a
@@ -171,6 +173,7 @@
           <Plate
             {...props}
             {...tip}
+            bind:ref={plate}
             bind:cut
             chevron
             class="max-w-[240px] min-w-[68px] shrink-[4]"
@@ -184,9 +187,10 @@
       </Tip>
     {/snippet}
   </Popover.Trigger>
-  <!-- Over its plate, as the model's and the mode's menus are, its left at the plate's. -->
+  <!-- Over the composer, as the model's and the mode's menus are, its left at the plate's. -->
   <Popover.Content
     width={320}
+    over={() => pickerBox(plate)}
     side="top"
     offset={6}
     align="start"

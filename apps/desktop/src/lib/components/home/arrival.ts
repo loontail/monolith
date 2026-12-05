@@ -1,7 +1,7 @@
-// New chat's Send hands its chat over: where the card stood is kept for a moment, and the chat that
-// comes in its place moves its composer down from there to its own place at the foot (a short move,
-// the card's foot onto the composer's row, so its plates and Send seem to slide into place), while
-// the conversation over it fades in. Nothing moves for a user who prefers less motion, nor when the
+// New chat's Send hands its chat over: where its composer stood is kept for a moment, and the chat
+// that comes in its place moves its composer down from there to its own place at the foot (a short
+// move, the foot of the one onto the foot of the other, so its card, plates and Send seem to slide
+// into place), while the conversation over it fades in. Nothing moves for a user who prefers less motion, nor when the
 // chat comes later than a moment after (another view was on screen meanwhile).
 
 import type { Attachment } from 'svelte/attachments';
@@ -18,7 +18,7 @@ const EASE = 'cubic-bezier(0.2, 0, 0, 1)';
 
 let card: { chat: SessionId; bottom: number; centre: number; at: number } | null = null;
 
-/** Send started `chat` from New chat whose card is `el`: its place is kept for the chat's view. */
+/** Send started `chat` from New chat whose composer is `el`: its place is kept for the chat's view. */
 export function handOver(chat: SessionId, el: Element | null): void {
   if (!el?.isConnected) return;
   const box = el.getBoundingClientRect();
