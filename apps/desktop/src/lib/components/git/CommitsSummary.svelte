@@ -173,7 +173,7 @@
   <CardList label={t('git.several.list')}>
     {#each rows as c (c.id)}
       <Pressable
-        class="flex min-h-[34px] w-full min-w-0 items-center gap-2.5 px-[13px] text-left text-row over:bg-hover"
+        class="flex min-h-[34px] w-full min-w-0 items-center gap-2.5 rounded-sm px-[var(--row-x,13px)] text-left text-row over:bg-hover"
         onclick={() => repo.show(c.id)}
         data-git-several-row={c.id}
       >

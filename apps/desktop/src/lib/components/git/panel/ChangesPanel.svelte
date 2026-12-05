@@ -115,7 +115,7 @@
 {:else}
   {#if several || repo}
     <div
-      class="flex h-[34px] shrink-0 items-center gap-0.5 pt-2 pr-3.5 pl-[5px]"
+      class="flex h-[34px] shrink-0 items-center gap-0.5 pt-2 pr-3.5 pl-[7px]"
       data-measure="git-px-top"
       data-git-panel-top
     >

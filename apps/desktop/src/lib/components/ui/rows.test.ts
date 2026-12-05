@@ -147,9 +147,9 @@ describe('a row', () => {
     const plain = show(FileRow, { status: 'M', name: 'a.rs', added: 1, onclick: nothing });
     const hidden = show(FileRow, { status: 'M', name: 'a.rs', added: 1, extra: edit, onclick: nothing });
     const shown = show(FileRow, { status: 'M', name: 'a.rs', added: 1, action: edit, onclick: nothing });
-    expect(classes(plain, '<button')).toContain('pr-3.5');
+    expect(classes(plain, '<button')).toContain('pr-[var(--row-x,13px)]');
     // At rest as the plain row; the room before its button comes with the button.
-    expect(classes(hidden, '<button')).toContain('pr-3.5');
+    expect(classes(hidden, '<button')).toContain('pr-[var(--row-x,13px)]');
     expect(classes(hidden, '<button')).toContain('group-hover/row:pr-1');
     expect(classes(hidden)).not.toContain('pr-1');
     expect(classes(shown, '<button')).toContain('pr-1');
@@ -199,14 +199,19 @@ describe('an item', () => {
   });
 
   it('is as high as what it holds: one line, two, or a compact one', () => {
-    expect(classes(item({}))).toEqual(expect.arrayContaining(['min-h-[38px]', 'px-[13px]', 'py-[9px]']));
-    expect(classes(item({ detail: 'x' }))).not.toContain('min-h-[38px]');
-    expect(classes(item({ size: 'compact', detail: 'x' }))).toContain('h-[38px]');
+    // Its sides a card's, or those a card that is no card gives its rows (`--row-x`).
+    expect(classes(item({}))).toEqual(expect.arrayContaining(['min-h-9', 'px-(--row-side)', 'py-2']));
+    expect(classes(item({}))).toEqual(
+      expect.arrayContaining(['[--row-side:var(--row-x,13px)]', 'glass:[--row-side:var(--row-x,14px)]']),
+    );
+    expect(classes(item({ detail: 'x' }))).not.toContain('min-h-9');
+    expect(classes(item({ detail: 'x' }))).toContain('py-[9px]');
+    expect(classes(item({ size: 'compact', detail: 'x' }))).toContain('h-9');
     // In a popover's list (webi): 12 from its edges, 13 px, the icon in a column as wide as it is (16).
     expect(classes(item({ size: 'popover' }))).toEqual(
       expect.arrayContaining(['h-[38px]', 'px-3', 'text-row']),
     );
-    expect(classes(item({ size: 'popover' }))).not.toContain('px-[13px]');
+    expect(classes(item({ size: 'popover' }))).not.toContain('px-(--row-side)');
     expect(item({ size: 'popover', icon: Clock })).toContain('w-4');
     expect(item({ size: 'popover', icon: Clock })).toContain('width="16"');
     expect(item({ size: 'compact', icon: Clock })).toContain('w-4');
@@ -219,24 +224,30 @@ describe('an item', () => {
 });
 
 describe('a kid', () => {
-  it('stands 33 px further in for every level', () => {
+  it('stands 26 px further in for every level, its mark on the words of the row above', () => {
     const padding = (level: number) =>
-      /padding-left: (\d+)px/.exec(show(KidRow, { title: 'One', level }))?.[1];
-    expect([1, 2, 3].map(padding)).toEqual(['46', '79', '112']);
+      /padding-left: calc\(var\(--row-side\) \+ (\d+)px\)/.exec(show(KidRow, { title: 'One', level }))?.[1];
+    expect([1, 2, 3].map(padding)).toEqual(['26', '52', '78']);
   });
 
   it('has a corner of its own level, a bar for every level that goes on, and none after the last', () => {
     const lines = (props: Record<string, unknown>) => {
       const html = show(TreeLines, props);
+      // How far past the row's side (`--row-side`) each stands.
       const at = (what: string) =>
-        [...html.matchAll(new RegExp(`class="${what}[^"]*" style="left: ?(\\d+)px`, 'g'))].map((m) =>
-          Number(m[1]),
-        );
+        [
+          ...html.matchAll(
+            new RegExp(
+              `class="${what}[^"]*" style="left: ?calc\\(var\\(--row-side, 13px\\) \\+ (\\d+)px\\)`,
+              'g',
+            ),
+          ),
+        ].map((m) => Number(m[1]));
       return { bars: at('bar'), corners: at('corner') };
     };
-    expect(lines({ level: 1, bars: [], last: false })).toEqual({ bars: [20], corners: [20] });
-    expect(lines({ level: 1, bars: [], last: true })).toEqual({ bars: [], corners: [20] });
-    expect(lines({ level: 3, bars: [true, false], last: false })).toEqual({ bars: [20, 86], corners: [86] });
+    expect(lines({ level: 1, bars: [], last: false })).toEqual({ bars: [7], corners: [7] });
+    expect(lines({ level: 1, bars: [], last: true })).toEqual({ bars: [], corners: [7] });
+    expect(lines({ level: 3, bars: [true, false], last: false })).toEqual({ bars: [7, 59], corners: [59] });
     const html = show(TreeLines, { level: 1, bars: [], last: true });
     expect(tag(html)['aria-hidden']).toBe('true');
     // No box in the row, whose gap would move the mark and the name.
@@ -337,11 +348,13 @@ describe('a changed file', () => {
 
   it('without an action has its counts as far from the edge as the letter', () => {
     const plain = show(FileRow, { status: 'M', name: 'a.rs', added: 3, onclick: nothing });
-    expect(classes(plain, '<button')).toEqual(expect.arrayContaining(['pl-[13px]', 'pr-3.5']));
+    expect(classes(plain, '<button')).toEqual(
+      expect.arrayContaining(['pl-[var(--row-x,13px)]', 'pr-[var(--row-x,13px)]']),
+    );
     expect(classes(plain)).not.toContain('pr-1');
     const action = { label: 'Stage', icon: Plus, onclick: nothing };
     const acts = show(FileRow, { status: 'M', name: 'a.rs', added: 3, action, onclick: nothing });
-    expect(classes(acts, '<button')).not.toContain('pr-3.5');
+    expect(classes(acts, '<button')).not.toContain('pr-[var(--row-x,13px)]');
     expect(classes(acts)).toContain('pr-1');
   });
 });

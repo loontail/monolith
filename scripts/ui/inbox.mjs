@@ -9,7 +9,7 @@ import { mock, openInbox as openWhole, openPanel, pause, ref } from './lib.mjs';
 
 const PAGE = '[data-inbox]';
 const SIZES = {
-  "the Inbox's title": { at: `${PAGE} h1`, h: 25.2 },
+  "the Inbox's title": { at: `${PAGE} h1`, h: 26 },
   "a group's label": {
     at: `${PAGE} [data-inbox-group="needsYou"] > :first-child`,
     h: 30,
@@ -19,10 +19,12 @@ const SIZES = {
     w: 720,
     radius: 8,
   },
+  // Its mark 14 px in (under glass the card has no border: the row's padding takes the pixel), its
+  // words 10 past the mark, at 40; two lines of 20 and 18.
   'a chat that waits': {
     at: `${PAGE} [data-inbox-row="decide"]`,
     h: 56,
-    pad: '9px 13px',
+    pad: '9px 14px',
   },
   'its account': {
     at: `${PAGE} [data-inbox-row="decide"] [data-identity]`,
@@ -34,19 +36,20 @@ const SIZES = {
   'a chat that works': {
     at: `${PAGE} [data-inbox-run="working"]`,
     h: 56,
-    pad: '9px 13px',
+    pad: '9px 14px',
   },
+  // Its mark on the words of the chat it hangs off.
   'an agent of it': {
     at: `${PAGE} [data-inbox-agent="ref_trace"]`,
     h: 34,
-    pad: '0px 13px 0px 46px',
+    pad: '0px 14px 0px 40px',
   },
   'the line to its agents': {
     at: `${PAGE} [data-inbox-agent="ref_trace"] .corner`,
     of: `${PAGE} [data-inbox-agent="ref_trace"]`,
-    // To 3 px before its mark's ring.
-    w: 25,
-    x: 20,
+    // From under the chat's mark to 3 px before its own mark's ring.
+    w: 18,
+    x: 21,
   },
   'Stop all': { at: `${PAGE} [data-inbox-stop-all]`, h: 26, radius: 8 },
 };

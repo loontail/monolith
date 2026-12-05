@@ -18,7 +18,8 @@ const PAGE_MENU = {
 const FRAME = { ...PANEL_FRAME, ...PAGE_MENU };
 const PANEL = {
   ...FRAME,
-  'a row': { at: '[data-panel="context"] [data-item]', h: 38, pad: '0px 13px' },
+  // A panel's row, 8 px from its edges.
+  'a row': { at: '[data-panel="context"] [data-item]', h: 36, pad: '0px 8px' },
 };
 const DETAIL = {
   'a detail': {
@@ -48,7 +49,7 @@ const HOME = {
 };
 const LOG = {
   'the filter': { at: '[data-log-filter] [role="radiogroup"]', h: 22 },
-  'a log row': { at: '[data-log-row]', pad: '7px 13px' },
+  'a log row': { at: '[data-log-row]', pad: '7px 8px' },
   Copy: { at: '[data-log-copy]', h: 26 },
 };
 

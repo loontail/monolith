@@ -82,13 +82,17 @@
 </script>
 
 {#snippet line(l: Line)}
-  {#if l.day}<div class="px-[13px] py-[7px] text-label text-muted" data-log-day>{l.day}</div>{/if}
+  {#if l.day}<div class="px-[var(--row-x,13px)] py-[7px] text-label text-muted" data-log-day>
+      {l.day}
+    </div>{/if}
   <LogRow time={l.time} kind={l.kind} text={l.text} tone={l.item.tone} data-log-row={l.item.kind} />
 {/snippet}
 
 <CardList role="log" aria-live="off" aria-label={t('ctx.log.label')} data-group="log">
   {#if part.logDropped && filter === 'all'}
-    <div class="px-[13px] py-[7px] text-label text-muted" data-log-dropped>{t('ctx.log.dropped')}</div>
+    <div class="px-[var(--row-x,13px)] py-[7px] text-label text-muted" data-log-dropped>
+      {t('ctx.log.dropped')}
+    </div>
   {/if}
   {#if lines.length === 0}
     <EmptyState scale="row" text={filter === 'problems' ? t('ctx.log.noProblems') : t('ctx.log.empty')} />

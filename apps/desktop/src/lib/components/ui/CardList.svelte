@@ -12,10 +12,10 @@
     },
     variants: {
       density: {
-        panel: { root: 'gap-[7px]', head: 'min-h-[26px] gap-2 pl-0.5' },
+        panel: { root: 'gap-2', head: 'min-h-[26px] gap-2' },
         // The label starts at the card's edge; a ghost button's words end there, its border and
         // padding out.
-        page: { root: 'gap-[7px]', head: 'min-h-[30px] gap-[9px]', action: '-mr-[9px]' },
+        page: { root: 'gap-2', head: 'min-h-[30px] gap-[9px]', action: '-mr-[9px]' },
         settings: { root: 'gap-2', head: 'min-h-5 gap-2', action: '-mr-[9px]' },
       },
       tone: { strong: { name: 'font-semibold' }, plain: { name: 'font-normal' } },
@@ -26,8 +26,8 @@
         true: {
           root: 'flex min-h-0 flex-col [&>:not([data-card])]:shrink-0',
           // Its rows scrolled away from their top (`data-rows-scrolled`) end on a line at its top,
-          // from one side of the pane (PanelBody's 14 px) to the other, as under a pane's head.
-          card: "relative isolate flex min-h-0 flex-col [&>:not([data-fill])]:shrink-0 data-rows-scrolled:before:pointer-events-none data-rows-scrolled:before:absolute data-rows-scrolled:before:-inset-x-3.5 data-rows-scrolled:before:top-0 data-rows-scrolled:before:z-sticky data-rows-scrolled:before:border-t data-rows-scrolled:before:border-line data-rows-scrolled:before:content-['']",
+          // from one side of the pane to the other (the card stands 8 px in), as under a pane's head.
+          card: "relative isolate flex min-h-0 flex-col [&>:not([data-fill])]:shrink-0 data-rows-scrolled:before:pointer-events-none data-rows-scrolled:before:absolute data-rows-scrolled:before:-inset-x-2 data-rows-scrolled:before:top-0 data-rows-scrolled:before:z-sticky data-rows-scrolled:before:border-t data-rows-scrolled:before:border-line data-rows-scrolled:before:content-['']",
         },
       },
     },

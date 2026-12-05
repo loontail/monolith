@@ -26,9 +26,14 @@
   }: KidRowProps = $props();
 </script>
 
+<!-- Its mark on the words of the row it hangs off, a level 26 px on (TreeLines); its sides those of
+     an ItemRow (`--row-side`). -->
 <RowFrame
-  class={cn('relative flex h-[34px] min-w-0 items-center gap-[11px] pr-[13px] text-row text-nav', className)}
-  style="padding-left: {46 + 33 * (level - 1)}px"
+  class={cn(
+    'relative flex h-[34px] min-w-0 items-center gap-2.5 pr-(--row-side) text-row text-nav [--row-side:var(--row-x,13px)] glass:[--row-side:var(--row-x,14px)]',
+    className,
+  )}
+  style="padding-left: calc(var(--row-side) + {26 * level}px)"
   {...rest}
 >
   <TreeLines {level} {bars} {last} />
@@ -44,7 +49,7 @@
   {#if hasKids}
     <span
       class="absolute top-[calc(50%+9px)] bottom-0 w-0.5 bg-line-strong"
-      style:left="{20 + 33 * level}px"
+      style:left="calc(var(--row-side) + {7 + 26 * level}px)"
       aria-hidden="true"
     ></span>
   {/if}

@@ -50,12 +50,17 @@
    * only buttons are out of sight keeps its counts where a row without any has them.
    */
   const SHOWN = 'group-hover/row:pr-1 group-has-focus-visible/row:pr-1';
+  /**
+   * Its counts end where its words start from the other side: a card's 14, its border's pixel in
+   * (none under glass), or the 8 of a card that is no card (a panel's, `--row-x`).
+   */
+  const END = 'pr-[var(--row-x,13px)] glass:pr-[var(--row-x,14px)]';
   let pad = $derived(
     action
       ? { row: 'pr-1', open: 'pr-1' }
       : extra
-        ? { row: SHOWN, open: `pr-3.5 ${SHOWN}` }
-        : { row: '', open: 'pr-3.5' },
+        ? { row: SHOWN, open: `${END} ${SHOWN}` }
+        : { row: '', open: END },
   );
 </script>
 
@@ -64,7 +69,10 @@
     inset
     tabindex={tab}
     aria-current={!grid && selected ? 'true' : undefined}
-    class={['flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-sm pl-[13px] text-left', pad.open]}
+    class={[
+      'flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-sm pl-[var(--row-x,13px)] text-left glass:pl-[var(--row-x,14px)]',
+      pad.open,
+    ]}
     {onclick}
   >
     <StatusLetter {status} {from} to={name} />
@@ -84,12 +92,14 @@
 {/snippet}
 
 {#snippet act(a: NonNullable<FileRowProps['action']>, more = false)}
-  <!-- At a card's corner it stands 5 px into the card's 8: 3 round. -->
+  <!-- At a card's corner it stands 5 px into the card's 8: 3 round; in a card that is no card (a
+       panel's, theme.css) an icon button's own 8. -->
   <IconButton
     label={a.label}
     icon={a.icon}
     iconSize={16}
     corner="2xs"
+    data-row-action
     tabindex={tab}
     busy={a.busy}
     why={a.why}

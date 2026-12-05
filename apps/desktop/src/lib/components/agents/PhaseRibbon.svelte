@@ -135,7 +135,10 @@
       {/each}
     {/each}
     {#if node.morePhases > 0}
-      <p class="flex min-h-9 items-center pl-[42px] text-row text-muted">
+      <!-- On the phases' words. -->
+      <p
+        class="flex min-h-9 items-center pl-[calc(var(--row-x,13px)+26px)] text-row text-muted glass:pl-[calc(var(--row-x,14px)+26px)]"
+      >
         {t('agents.phases.more', { count: node.morePhases })}
       </p>
     {/if}
