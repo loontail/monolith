@@ -846,10 +846,6 @@
   border-radius: 0;
   background: transparent;
   overflow: visible;
-  & > * + *,
-  & [role='grid'] > * + * {
-    border-top-width: 0;
-  }
   & :is(.row-hover, .band-chosen) {
     border-radius: var(--plate-radius, var(--radius-sm));
   }
@@ -910,6 +906,15 @@
       inset: -1px 0;
     }
   }
+}
+/* No line between its rows. Flat selectors, not `& > * + *` in the block above: nested there they
+   become one `:is()` that holds a descendant, and Blink then lays out each row the graph adds as it
+   scrolls several times slower. */
+:is([data-panel], [data-git-column]) [data-card]:not(:has(textarea[data-bare])) > * + *,
+:is([data-panel], [data-git-column]) [data-card]:not(:has(textarea[data-bare])) [role='grid'] > * + *,
+[data-tile] [data-card] > * + *,
+[data-tile] [data-card] [role='grid'] > * + * {
+  border-top-width: 0;
 }
 /* In a panel without tiles the rows stand on the island's own tone (what paints `--surface` in it, a
    scroller, paints that), 8 px from its edges: the card reaches past the panel's 16 px line by 8. */
