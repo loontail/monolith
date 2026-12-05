@@ -10,10 +10,11 @@
   // beside what it keeps). 416 wide, Only matches its eye alone; over a wide graph (`wide`) 480,
   // Only matches in words; over a graph too narrow for the field and the steps in a row (`narrow`),
   // three rows: the steps under the field, Clear at that row's start, so it keeps its height as
-  // Clear comes and goes. It stays while the graph is clicked, and the graph follows at once; the
-  // wheel over it scrolls the rows under it. It holds no keys of the graph's: Enter and Shift+Enter
-  // in the field go to the next and the previous, Esc closes it and gives the focus back to where it
-  // was before it last came into the window (else to the rows).
+  // Clear comes and goes. It comes as the other overlays do, growing out of its corner nearest the
+  // head's Find (top right), which stays where it stands. It stays while the graph is clicked, and
+  // the graph follows at once; the wheel over it scrolls the rows under it. It holds no keys of the
+  // graph's: Enter and Shift+Enter in the field go to the next and the previous, Esc closes it and
+  // gives the focus back to where it was before it last came into the window (else to the rows).
   import { onMount, tick, untrack } from 'svelte';
   import {
     Button,
@@ -167,6 +168,7 @@
   {@attach passWheel}
   class={[
     'absolute top-2 right-2 z-float flex max-w-[calc(100%-16px)] flex-col gap-0.5 rounded-pop border border-line-strong surface-card p-px shadow-float frost-plate glass:p-0.5',
+    'origin-top-right animate-in fade-in-0 zoom-in-[0.97]',
     wide ? 'w-[480px]' : 'w-[416px]',
   ]}
   role="search"
