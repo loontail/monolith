@@ -60,14 +60,38 @@ import {
   type CloseOptions,
   type OpenOptions,
   type Strip,
+  type TabKind,
   type TabRef,
 } from '$lib/layout/strip';
+import { ISLAND_GAP } from '$lib/layout/island.svelte';
 import type { SessionId } from '$lib/runtime/types';
 import type { Lists } from './app.svelte';
 
-/** The right panel's views (components/shell/registry.ts `PANELS`), in the order of their buttons. */
+/**
+ * The right column's standard panes (components/shell/registry.ts `PANELS`), in the order of their
+ * buttons: the same buttons in the same places beside every tab that has the column.
+ */
 export const PANEL_IDS = ['agents', 'changes', 'files', 'context'] as const;
 export type PanelId = (typeof PANEL_IDS)[number];
+
+/**
+ * The panes a kind of tab adds to the column (registry `EXTRAS`), their buttons a group of their own
+ * before the standard ones: Git's Commit details, what the graph selects.
+ */
+export const EXTRA_IDS = ['commit'] as const;
+export type ExtraId = (typeof EXTRA_IDS)[number];
+/** Any pane the column shows. */
+export type ColumnId = PanelId | ExtraId;
+export const EXTRAS_OF: Partial<Record<TabKind, readonly ExtraId[]>> = { git: ['commit'] };
+const isExtra = (id: ColumnId): id is ExtraId => (EXTRA_IDS as readonly ColumnId[]).includes(id);
+const columnId = (value: unknown): ColumnId | null =>
+  PANEL_IDS.find((p) => p === value) ?? EXTRA_IDS.find((p) => p === value) ?? null;
+
+/**
+ * Whose record the column shows: a chat's tabs (a chat, a file or a document with a chat at the
+ * head), New chat's, or Git's. Each keeps its own pane; none changes another's.
+ */
+export type ColumnPlace = 'chat' | 'new' | 'git';
 
 /** The panels about a chat. New chat has no chat yet: while it is the head only the project's show. */
 const CHAT_PANELS: ReadonlySet<PanelId> = new Set(['agents', 'context']);
@@ -88,6 +112,14 @@ export interface NewPanel {
   open: boolean | null;
 }
 export const DEFAULT_NEW_PANEL: NewPanel = { id: 'files', open: null };
+
+/** The column beside every Git tab: Changes at first, open where it docks. */
+export interface GitPanel {
+  id: ColumnId;
+  /** Null: open where the column docks, closed where it floats (a floating one closed comes back so). */
+  open: boolean | null;
+}
+export const DEFAULT_GIT_PANEL: GitPanel = { id: 'changes', open: null };
 
 /** What a panel is asked to show as it opens; each panel reads its own part. */
 export interface PanelFocus {
@@ -111,7 +143,17 @@ export interface ContextLayout {
   open: readonly string[];
 }
 
+/** The column's dragged widths; `default` is what it takes by itself in a window up to 1960 px of content. */
 export const PANEL_WIDTH = { min: 340, max: 640, default: 392 } as const;
+/** The width the column takes by itself: this share of the content, within these bounds. */
+const PANEL_AUTO = { share: 0.2, min: 392, max: 480 } as const;
+/** Beside a docked column the view keeps a chat's least width, and the frame between them. */
+const CENTRE_MIN = 360;
+/**
+ * Git's column docks while the content holds its least width, the frame and the graph's least width
+ * beside it; under that it floats over the graph's right side.
+ */
+export const GIT_DOCKS_FROM = PANEL_WIDTH.min + ISLAND_GAP + CENTRE_MIN;
 export const TERMINAL_HEIGHT = { min: 120, default: 210 } as const;
 /** The terminal panel takes at most this share of the centre's height. */
 export const TERMINAL_SHARE = 0.6;
@@ -200,9 +242,15 @@ export class LayoutStore {
   lastPanel = $state<PanelId>('agents');
   /** The panel while New chat is the head; the chats' one never changes with it. */
   newPanel = $state.raw<NewPanel>(DEFAULT_NEW_PANEL);
-  /** The right panel floats over the centre (a window under 1100 px): the shell says so. */
+  /** The column beside Git tabs; neither of the others changes with it. */
+  gitPanel = $state.raw<GitPanel>(DEFAULT_GIT_PANEL);
+  /**
+   * The window is under 1100 px (the shell says so): the column floats over the centre there, but
+   * beside Git, which floats it by the content's width (`floats`).
+   */
   floating = $state(false);
-  panelWidth = $state<number>(PANEL_WIDTH.default);
+  /** The column's width, the same in every place; null: as wide as the content gives it (`panelAuto`). */
+  panelWidth = $state<number | null>(null);
   /** Never remembered: shells do not survive a restart, so it is hidden at every start. */
   terminalOpen = $state(false);
   terminalHeight = $state<number>(TERMINAL_HEIGHT.default);
@@ -216,7 +264,7 @@ export class LayoutStore {
 
   #lastProject = $state<ProjectId | null>(null);
   #chatProject: { id: SessionId; project: ProjectId } | null = null;
-  #focus = $state.raw<{ panel: PanelId; focus: PanelFocus } | null>(null);
+  #focus = $state.raw<{ panel: ColumnId; focus: PanelFocus } | null>(null);
   #restored = $state(false);
   /** Removed projects with tabs that were asked about and are still there. */
   #held: readonly ProjectId[] = [];
@@ -670,26 +718,63 @@ export class LayoutStore {
     this.#presetNew();
   }
 
-  // ---- The right panel ----
+  // ---- The right column ----
 
   /**
-   * Panel `id` has something to show in the set on screen: with a chat at its head every one; with
-   * New chat, which has no chat yet, the project's, once there is a project.
+   * Whose record the column shows beside the tab on screen; null: the tab has no column (a page, the
+   * Inbox) or a chat stands beside a page.
    */
-  available(id: PanelId): boolean {
+  get place(): ColumnPlace | null {
+    const kind = this.active.kind;
+    if (this.beside || !hasPanels(kind)) return null;
+    if (kind === 'git') return 'git';
+    return this.chatId !== null ? 'chat' : 'new';
+  }
+
+  /**
+   * Pane `id` has something to show in the set on screen: with a chat at its head every standard one;
+   * with New chat, which has no chat yet, the project's, once there is a project. An extra only beside
+   * the kind of tab that adds it.
+   */
+  available(id: ColumnId): boolean {
     if (this.panelOff?.(id)) return false;
+    if (isExtra(id)) return EXTRAS_OF[this.active.kind]?.includes(id) ?? false;
     return this.chatId !== null || (isProjectPanel(id) && this.projectId !== null);
   }
 
   /**
-   * Panel `id` has nothing to be about where the set on screen is (Changes outside a repository):
-   * its button is gone and it does not show; what was open comes back with what it is about.
+   * Pane `id` has nothing to be about where the set on screen is (Changes outside a repository,
+   * Commit details without a commit): its button is gone and it does not show; what was open comes
+   * back with what it is about.
    */
-  panelOff: ((id: PanelId) => boolean) | null = null;
+  panelOff: ((id: ColumnId) => boolean) | null = null;
 
-  /** Panel `id` can show beside the tab on screen. */
-  fits(id: PanelId): boolean {
-    return hasPanels(this.active.kind) && this.available(id);
+  /** Pane `id` can show beside the tab on screen. */
+  fits(id: ColumnId): boolean {
+    return this.place !== null && this.available(id);
+  }
+
+  /**
+   * The column floats over the view instead of standing beside it: beside Git where the content has
+   * no room for it beside the graph's least width, elsewhere in a narrow window.
+   */
+  get floats(): boolean {
+    if (this.place !== 'git') return this.floating;
+    return this.contentWidth > 0 && this.contentWidth < GIT_DOCKS_FROM;
+  }
+
+  /** The width the column takes by itself in content `content` px wide. */
+  panelAuto(content: number): number {
+    return clamp(Math.round(PANEL_AUTO.share * content), PANEL_AUTO.min, PANEL_AUTO.max);
+  }
+
+  /** The column's width on screen: the one wanted, within what the content leaves it. */
+  get panelSize(): number {
+    const content = this.contentWidth;
+    const wanted = this.panelWidth ?? this.panelAuto(content);
+    if (content === 0) return wanted;
+    const room = this.floats ? content : Math.max(PANEL_WIDTH.min, content - CENTRE_MIN - ISLAND_GAP);
+    return Math.min(wanted, room);
   }
 
   /** New chat's panel is open: as the user left it, else by itself where it has room. */
@@ -702,19 +787,34 @@ export class LayoutStore {
     return this.#newOpen && this.projectId !== null ? this.newPanel.id : null;
   }
 
-  /**
-   * The panel that shows beside a tab that has panels: with a chat at the head the open one; with New
-   * chat there its own, once there is a project for it to show.
-   */
-  get panelShown(): PanelId | null {
-    if (this.beside || !hasPanels(this.active.kind)) return null;
-    const id = this.chatId !== null ? this.panel : this.#newShown;
-    return id !== null && this.panelOff?.(id) ? null : id;
+  /** Git's column is open: as the user left it, else where it docks. */
+  get #gitOpen(): boolean {
+    return this.gitPanel.open ?? !this.floats;
   }
 
-  /** The panel Ctrl+Alt+B closes or opens beside the tab on screen; its button takes the focus. */
-  get panelToggled(): PanelId {
-    return this.chatId !== null ? (this.panel ?? this.lastPanel) : this.newPanel.id;
+  /**
+   * The pane that shows beside the tab on screen: with a chat at the head the open one; with New chat
+   * there its own, once there is a project for it to show; beside Git Git's.
+   */
+  get panelShown(): ColumnId | null {
+    const place = this.place;
+    if (place === null) return null;
+    const id =
+      place === 'git'
+        ? this.#gitOpen
+          ? this.gitPanel.id
+          : null
+        : place === 'chat'
+          ? this.panel
+          : this.#newShown;
+    return id !== null && this.available(id) ? id : null;
+  }
+
+  /** The pane Ctrl+Alt+B closes or opens beside the tab on screen; its button takes the focus. */
+  get panelToggled(): ColumnId {
+    const place = this.place ?? (this.chatId !== null ? 'chat' : 'new');
+    if (place === 'git') return this.gitPanel.id;
+    return place === 'new' ? this.newPanel.id : (this.panel ?? this.lastPanel);
   }
 
   #setPanel(id: PanelId | null): void {
@@ -731,19 +831,79 @@ export class LayoutStore {
   }
 
   /**
-   * A click on a panel's button: opens it, switches to it, or closes it. While New chat is the head
-   * without a project nothing can show, and nothing changes.
+   * Git's column shows `id`; one that is open stays as open as it was. Null: it closes, and where it
+   * floats it gives way, to show by itself again where it docks: only the user's own close of a
+   * column that stands beside the graph stays.
    */
-  togglePanel(id: PanelId): void {
-    if (!this.available(id)) return;
-    if (this.chatId !== null) this.#setPanel(this.panel === id ? null : id);
-    else if (isProjectPanel(id)) this.#setNewPanel(this.#newShown === id ? null : id);
+  #setGitPanel(id: ColumnId | null): void {
+    const before = this.gitPanel;
+    if (id === null) this.gitPanel = { ...before, open: this.floats ? null : false };
+    else {
+      const shown = this.panelShown;
+      // The Context panel opens on its home.
+      if (id === 'context' && shown !== 'context') this.context = { ...this.context, page: 'home' };
+      this.gitPanel = { id, open: shown !== null ? before.open : true };
+    }
+    this.#save();
   }
 
-  /** Ctrl+Alt+B: closes the panel, or opens the last one; nothing beside a tab without panels. */
+  /** Pane `id` shows beside the tab on screen, the column opened if it was closed. */
+  #show(id: ColumnId): void {
+    const place = this.place;
+    if (place === 'git') this.#setGitPanel(id);
+    else if (isExtra(id)) return;
+    else if (place === 'new' || (this.chatId === null && place === null)) {
+      if (isProjectPanel(id)) this.#setNewPanel(id);
+    } else this.#setPanel(id);
+  }
+
+  /**
+   * A click on a pane's button: shows it, opening the column if needed, or closes the column on the
+   * button that is lit. While New chat is the head without a project nothing can show, and nothing
+   * changes.
+   */
+  togglePanel(id: ColumnId): void {
+    if (!this.available(id) || this.place === null) return;
+    if (this.panelShown === id) this.closePanel();
+    else this.#show(id);
+  }
+
+  /**
+   * What the user picked in a view shows in the column: it opens if it was closed and takes the place
+   * of whatever pane showed (a row of Git's graph clicked).
+   */
+  showColumn(id: ColumnId): void {
+    if (this.fits(id) && this.panelShown !== id) this.#show(id);
+  }
+
+  /**
+   * What a view selects changed its pane from `from` to `to` by itself (the keys, a commit made): a
+   * column that was showing `from` shows `to`; a closed one, or one on anything else, stays as it is.
+   * Git's alone.
+   */
+  followColumn(from: ColumnId, to: ColumnId): void {
+    if (this.place !== 'git' || from === to || this.panelShown !== from || !this.available(to)) return;
+    this.#setGitPanel(to);
+  }
+
+  /** A Git tab opens on the uncommitted changes: Commit details left in its record is Changes again. */
+  gitPanelAtWork(): void {
+    if (this.gitPanel.id !== 'commit') return;
+    this.gitPanel = { ...this.gitPanel, id: 'changes' };
+    this.#save();
+  }
+
+  /** Ctrl+Alt+B: closes the column, or opens the last pane; nothing beside a tab without the column. */
   toggleLastPanel(): void {
-    if (!hasPanels(this.active.kind)) return;
-    if (this.chatId !== null) {
+    const place = this.place;
+    if (place === null) return;
+    if (place === 'git') {
+      if (this.panelShown !== null) return this.closePanel();
+      // Commit details with nothing to show: Changes comes in its place.
+      const last = this.gitPanel.id;
+      const id = this.available(last) ? last : isExtra(last) && this.available('changes') ? 'changes' : null;
+      if (id !== null) this.#setGitPanel(id);
+    } else if (place === 'chat') {
       // One that is off here is shut; the last one opens where it has something to be about.
       const open = this.panel !== null && !this.panelOff?.(this.panel);
       if (open) this.#setPanel(null);
@@ -752,30 +912,35 @@ export class LayoutStore {
   }
 
   /**
-   * A command opens a panel. From a tab without panels the most recent tab that has them (a chat, New
-   * chat) comes on screen first. While New chat is the head a chat's panel has nothing to show:
+   * A command opens a pane where the user is. From a tab without the column the most recent tab that
+   * has it comes on screen first. While New chat is the head a chat's panel has nothing to show:
    * nothing changes, the chats' panel neither.
    */
-  openPanel(id: PanelId, focus: PanelFocus = {}): void {
+  openPanel(id: ColumnId, focus: PanelFocus = {}): void {
     if (!this.available(id)) return;
-    if (!hasPanels(this.active.kind)) {
+    if (this.place === null) {
       const at = this.#strip.recent.find((x) => this.tabs.some((t) => t.id === x && hasPanels(t.kind)));
       // Without any, the panel waits for the first one.
       if (at !== undefined) this.activate(at);
+      if (!this.available(id)) return;
     }
-    if (this.chatId === null && isProjectPanel(id)) this.#setNewPanel(id);
-    else this.#setPanel(id);
+    this.#show(id);
     if (id === 'context' && focus.page) this.setContext({ page: focus.page });
     this.#focus = Object.keys(focus).length > 0 ? { panel: id, focus } : null;
   }
 
   /**
-   * Closes the panel of the set on screen (a click outside it or Esc, where it floats). Floating
-   * beside New chat it gives way and shows by itself again where it has room: only the user's own
-   * close of a panel that stands beside the page stays.
+   * Closes the column beside the tab on screen (a click outside it or Esc, where it floats). Floating
+   * beside New chat or Git it gives way and shows by itself again where it has room: only the user's
+   * own close of a column that stands beside the view stays.
    */
   closePanel(): void {
-    if (this.chatId !== null) {
+    const place = this.place ?? (this.chatId !== null ? 'chat' : 'new');
+    if (place === 'git') {
+      if (this.panelShown !== null) this.#setGitPanel(null);
+      return;
+    }
+    if (place === 'chat') {
       this.#setPanel(null);
       return;
     }
@@ -788,17 +953,21 @@ export class LayoutStore {
   }
 
   /** What the panel was asked to show; a view takes it once, as it acts on it. */
-  panelFocus(id: PanelId): PanelFocus | null {
+  panelFocus(id: ColumnId): PanelFocus | null {
     return this.#focus?.panel === id ? this.#focus.focus : null;
   }
-  takePanelFocus(id: PanelId): PanelFocus | null {
+  takePanelFocus(id: ColumnId): PanelFocus | null {
     const focus = this.panelFocus(id);
     if (focus) this.#focus = null;
     return focus;
   }
 
-  setPanelWidth(width: number, save = true): void {
-    this.panelWidth = clamp(Math.round(width), PANEL_WIDTH.min, PANEL_WIDTH.max);
+  /** Within its bounds; null: as wide as the content gives it, again. */
+  setPanelWidth(width: number | null, save = true): void {
+    this.panelWidth =
+      width === null || !Number.isFinite(width)
+        ? null
+        : clamp(Math.round(width), PANEL_WIDTH.min, PANEL_WIDTH.max);
     if (save) this.#save();
   }
 
@@ -875,8 +1044,18 @@ export class LayoutStore {
     const own = beside && typeof beside === 'object' ? id(beside.id) : null;
     if (own !== null && isProjectPanel(own))
       this.newPanel = { id: own, open: typeof beside?.open === 'boolean' ? beside.open : null };
+    // Git opens on the uncommitted changes: Commit details left open comes back as Changes.
+    const git = raw.gitPanel as Raw | null | undefined;
+    const gitId = git && typeof git === 'object' ? columnId(git.id) : null;
+    if (gitId !== null)
+      this.gitPanel = {
+        id: gitId === 'commit' ? 'changes' : gitId,
+        open: typeof git?.open === 'boolean' ? git.open : null,
+      };
+    // The width the column had by itself before it followed the content's is that again.
     const width = size(raw.panelWidth);
-    if (width !== null) this.panelWidth = clamp(width, PANEL_WIDTH.min, PANEL_WIDTH.max);
+    if (width !== null && Math.round(width) !== PANEL_WIDTH.default)
+      this.panelWidth = clamp(Math.round(width), PANEL_WIDTH.min, PANEL_WIDTH.max);
     const height = size(raw.terminalHeight);
     if (height !== null) this.terminalHeight = Math.max(TERMINAL_HEIGHT.min, height);
     const panes = raw.panes as Raw | null | undefined;
@@ -981,7 +1160,8 @@ export class LayoutStore {
     this.panel = null;
     this.lastPanel = 'agents';
     this.newPanel = DEFAULT_NEW_PANEL;
-    this.panelWidth = PANEL_WIDTH.default;
+    this.gitPanel = DEFAULT_GIT_PANEL;
+    this.panelWidth = null;
     this.terminalOpen = false;
     this.terminalHeight = TERMINAL_HEIGHT.default;
     this.panes = {};
@@ -1011,6 +1191,7 @@ export class LayoutStore {
       panel: this.panel,
       lastPanel: this.lastPanel,
       newPanel: this.newPanel,
+      gitPanel: this.gitPanel,
       panelWidth: this.panelWidth,
       terminalHeight: this.terminalHeight,
       panes: this.panes,

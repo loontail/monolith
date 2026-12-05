@@ -108,7 +108,7 @@ describe('a chat’s head', () => {
     await settle();
     const under = $('[data-chat-head-under]');
     // The head's gap before it: the menu 8 px from the panel's edge.
-    expect(under.style.width).toBe(`${Math.min(layout.panelWidth, 652) - 8}px`);
+    expect([layout.panelSize, under.style.width]).toEqual([392, `${392 - 8}px`]);
     expect(under.previousElementSibling?.contains($('[data-chat-menu-button]'))).toBe(true);
   });
 

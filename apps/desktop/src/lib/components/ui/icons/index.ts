@@ -20,6 +20,7 @@ export { default as FileOff } from './FileOff.svelte';
 export { default as Git } from './Git.svelte';
 export { default as PanelAgents } from './PanelAgents.svelte';
 export { default as PanelChanges } from './PanelChanges.svelte';
+export { default as PanelCommit } from './PanelCommit.svelte';
 export { default as PanelContext } from './PanelContext.svelte';
 export { default as PanelFiles } from './PanelFiles.svelte';
 export { default as Pop } from './Pop.svelte';

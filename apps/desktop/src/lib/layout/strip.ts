@@ -86,8 +86,8 @@ export const MAX_CLOSED = 20;
 /** Tabs read back from storage: far more than a strip can come to hold, so none is cut off. */
 const MAX_STORED = 500;
 
-/** The tabs beside which the right panel can show (beside New chat only its project's panels). */
-const WITH_PANELS: ReadonlySet<TabKind> = new Set(['chat', 'new', 'file', 'doc']);
+/** The tabs beside which the right column shows (beside New chat only its project's panes). */
+const WITH_PANELS: ReadonlySet<TabKind> = new Set(['chat', 'new', 'file', 'doc', 'git']);
 
 export const hasPanels = (kind: TabKind): boolean => WITH_PANELS.has(kind);
 

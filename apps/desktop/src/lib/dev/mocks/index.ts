@@ -16,7 +16,7 @@ import { useFileUrls, useWorkspace } from '$lib/workspace';
 import { nameOf, openFile } from '$lib/workspace/open';
 import type { TabTarget } from '$lib/layout/strip';
 import { browser, layout, links, notices, sessions, settings, ui } from '$lib/stores';
-import { PANEL_IDS } from '$lib/stores/layout.svelte';
+import { EXTRA_IDS, PANEL_IDS, type ColumnId } from '$lib/stores/layout.svelte';
 import { isContextPage } from '$lib/context/pages';
 import { isSection } from '$lib/settings/sections';
 import { readSetting } from '$lib/stores/settings.svelte';
@@ -89,11 +89,14 @@ const VALUES: Readonly<Record<string, (value: string, world: MockWorld) => void>
         openTab(world, kind, arg.join('='));
       }
     }),
-  /** `panel:files`, `panel:context=loaded` (a page of Context: `loaded`, `log`, `session`). */
+  /**
+   * `panel:files`, `panel:context=loaded` (a page of Context: `loaded`, `log`, `session`), `panel:commit`
+   * (Git's Commit details, beside a Git tab).
+   */
   panel: (value) =>
     queueMicrotask(() => {
       const [name, page] = value.split('=');
-      const id = PANEL_IDS.find((p) => p === name);
+      const id = [...PANEL_IDS, ...EXTRA_IDS].find((p): p is ColumnId => p === name);
       if (id) layout.openPanel(id, isContextPage(page) ? { page } : {});
     }),
   /** `agent:<key>`: the Agents panel at one agent of the open chat. */

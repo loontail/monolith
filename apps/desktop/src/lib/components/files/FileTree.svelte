@@ -731,13 +731,15 @@
   }
 
   /**
-   * The tab on screen is among those that close: the one shown before it that has the panels comes
-   * first, so the panel the user works in stays (the strip would show the tab to its left).
+   * The tab on screen is among those that close: the one shown before it beside which the same panel
+   * shows comes first, so the panel the user works in stays (the strip would show the tab to its
+   * left). Never Git, whose column is a record of its own.
    */
   function keepPanel(closing: readonly string[]): void {
     if (!closing.includes(layout.active.id)) return;
+    const same = (tab: TabRef) => hasPanels(tab.kind) && tab.kind !== 'git';
     const back = layout.recent.find(
-      (id) => !closing.includes(id) && layout.tabs.some((tab) => tab.id === id && hasPanels(tab.kind)),
+      (id) => !closing.includes(id) && layout.tabs.some((tab) => tab.id === id && same(tab)),
     );
     if (back !== undefined) layout.activate(back);
   }
