@@ -38,6 +38,7 @@ import FilesPanel from '../files/FilesPanel.svelte';
 import GitTab from '../git/GitTab.svelte';
 import ChangesActions from '../git/panel/ChangesActions.svelte';
 import ChangesPanel from '../git/panel/ChangesPanel.svelte';
+import RepoCrumb from '../git/panel/RepoCrumb.svelte';
 import InboxView from '../inbox/InboxView.svelte';
 import { contextMark } from '$lib/context/model';
 import ContextPageMenu from '../context/ContextPageMenu.svelte';
@@ -239,7 +240,9 @@ export const PANELS: readonly PanelEntry[] = [
     label: 'shell.panel.changes',
     icon: PanelChanges,
     view: ChangesPanel,
+    page: RepoCrumb,
     actions: ChangesActions,
+    over: true,
   },
   {
     id: 'files',

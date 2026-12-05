@@ -1,7 +1,7 @@
-// The Git views' parts in a DOM: the Changes panel opens the Git tab of what it shows; the tiles of
+// The Git views' parts in a DOM: the Changes window opens the Git tab of what it shows; the tiles of
 // the refs and the branch popup draw their rows as they are needed; a long card of files with
-// something under it scrolls on its own; the commit pane's head offers nothing where there is
-// nothing to do.
+// something under it scrolls on its own; the commit pane's head offers nothing over a stash that is
+// gone.
 
 import type { Component } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -40,13 +40,13 @@ async function atlas(flags = 'ref'): Promise<RepoState> {
 
 afterEach(cleanup);
 
-describe('the Changes panel’s header', () => {
-  it('opens the Git tab of the project, at the checkout the panel shows', async () => {
+describe('the Changes window’s header', () => {
+  it('opens the Git tab of the project, at the checkout the window shows', async () => {
     const repo = await atlas();
     show(ChangesActions, { context: { projectId: ATLAS, chat: null, session: null } });
     await settle();
     const button = $('[data-git-panel-open]');
-    expect(button.getAttribute('aria-label')).toBe('Open in the Git tab');
+    expect(button.getAttribute('aria-label')).toBe('Open atlas in Git');
     // A square with an arrow out of it: it opens somewhere else.
     expect(button.querySelector('svg.lucide-square-arrow-out-up-right')).not.toBeNull();
     await click(button);
@@ -59,7 +59,7 @@ describe('the Changes panel’s header', () => {
     await atlas();
     show(ChangesActions, { context: { projectId: null, chat: null, session: null } });
     await settle();
-    expect(document.querySelector('[data-git-panel-open]')).toBeNull();
+    expect(document.querySelector('[data-git-panel-open], [data-git-panel-more]')).toBeNull();
   });
 });
 
@@ -170,14 +170,6 @@ describe('the branch popup', () => {
 
 describe('the commit pane’s head with nothing to do', () => {
   const title = () => $('[data-git-column-head] [data-cut-text]').textContent?.trim();
-
-  it('has no menu over no changes', async () => {
-    const repo = await atlas('ref,git-clean');
-    show(CommitColumn, { projectId: ATLAS, repo });
-    repo.select({ kind: 'work' });
-    await vi.waitFor(() => expect(title()).toBe('Changes'));
-    expect(document.querySelector('[data-git-column-more]')).toBeNull();
-  });
 
   it('has no actions over a stash that is gone, and says so', async () => {
     const repo = await atlas();

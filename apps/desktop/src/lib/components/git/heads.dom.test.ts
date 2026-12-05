@@ -17,7 +17,6 @@ import GraphOf from './GraphView.svelte';
 import RefsOf from './RefsColumn.svelte';
 import ToolbarOf from './GitToolbar.svelte';
 import TabOf from './GitTab.svelte';
-import PanelOf from './panel/ChangesPanel.svelte';
 import { islands } from '$lib/layout/island.svelte';
 import { layout } from '$lib/stores';
 
@@ -27,7 +26,6 @@ const GraphView = GraphOf as unknown as View;
 const RefsColumn = RefsOf as unknown as View;
 const GitToolbar = ToolbarOf as unknown as View;
 const GitTab = TabOf as unknown as View;
-const ChangesPanel = PanelOf as unknown as View;
 
 let repo: RepoState;
 let stop: () => void = () => {};
@@ -434,18 +432,6 @@ describe('the panes', () => {
     // The head's lines close the list at its top: scrolled, it marks no pane for a line of its own.
     await scroll(rows, 40);
     expect(document.body.hasAttribute('data-scrolled')).toBe(false);
-  });
-});
-
-describe('the Changes panel’s Pull and Push', () => {
-  it('are icons, Push with the number it sends beside its arrow, no second arrow', async () => {
-    show(ChangesPanel, { context: { projectId: ATLAS, chat: null, checkout: null } });
-    await vi.waitFor(() => expect(document.querySelector('[data-git-panel-tool="push"]')).not.toBeNull());
-    await vi.waitFor(() => expect(words($('[data-git-panel-tool="push"]'))).toBe('2'));
-    expect($('[data-git-panel-tool="push"] [data-git-tool-count="push"]').textContent).not.toContain('↑');
-    expect(words($('[data-git-panel-tool="pull"]'))).toBe('');
-    // The words are its name's and its tooltip's.
-    expect($('[data-git-panel-tool="push"]').getAttribute('aria-label')).toBe('Push');
   });
 });
 
