@@ -10,7 +10,8 @@
   import { conflictsText, opSubject, opTitle } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
 
-  let { repo }: { repo: RepoState } = $props();
+  /** `class`: where it stands in what holds it (on a panel's 16 px line among tiles). */
+  let { repo, class: className }: { repo: RepoState; class?: string } = $props();
   const t = i18n.t;
 
   let op = $derived(repo.detail?.op ?? null);
@@ -31,6 +32,7 @@
     tone={left > 0 ? 'attention' : 'info'}
     data-git-banner={op.kind}
     data-git-banner-left={left}
+    class={className}
   >
     <span class="block font-semibold">{opTitle(op, repo.head?.label ?? '')}</span>
     {#if subject || resolves}

@@ -346,4 +346,26 @@ export const scenes = {
     near('its foot over the panel’s', (await box(page, `${panel} [data-foot]`, panel)).bottom, 0);
     same('the column', C > 300, true);
   }),
+  // What says how the checkout stands is loose too, on the 16 px line clear of the island's corners:
+  // a merge's banner, and the notice of what runs.
+  ...both('changes-tiles-banner', `${CHAT},panel:changes,git-conflict`, async (page) => {
+    const panel = '[data-panel="changes"]';
+    await page.locator(`${panel} [data-git-banner]`).waitFor({ timeout: 10_000 });
+    await pause(page, 700);
+    const banner = await box(page, `${panel} [data-git-banner]`, panel);
+    near('the banner from the side', banner.x, 16);
+    near('and from the end', banner.right, 16);
+  }),
+  ...both('changes-tiles-status', `${CHAT},panel:changes,git-running`, async (page) => {
+    const panel = '[data-panel="changes"]';
+    await page.locator(`${panel} [data-git-files]`).first().waitFor({ timeout: 10_000 });
+    await pause(page, 700);
+    await page.locator(`${panel} [data-git-head]`).first().click();
+    await page.locator(`${panel} [data-git-strip="running"]`).waitFor({ timeout: 5000 });
+    await page.mouse.move(700, 880);
+    await pause(page, 300);
+    const notice = await box(page, `${panel} [data-git-strip]`, panel);
+    near('what runs from the side', notice.x, 16);
+    near('and from the end', notice.right, 16);
+  }),
 };

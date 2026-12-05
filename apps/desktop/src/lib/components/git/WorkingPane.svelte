@@ -381,8 +381,8 @@
   data-measure="git-pane"
   {@attach scrollEdge}
 >
-  {#if where === 'panel'}<OpStatus {projectId} {repo} look="notice" />{/if}
-  <OpBanner {repo} />
+  {#if where === 'panel'}<OpStatus {projectId} {repo} look="notice" class="mx-2.5" />{/if}
+  <OpBanner {repo} class="mx-2.5" />
   {#if repo.detail === null && repo.error}
     <ErrorState
       scale="row"
