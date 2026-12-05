@@ -71,6 +71,33 @@ describe('a cut text', () => {
     expect(text.textContent).toBe('C:/src/atlas/docs/ai');
   });
 
+  it('stands at its box’s start where it is asked to, the ellipsis first, the whole text read', async () => {
+    measureCuts(() => 65);
+    show(CutList, { texts: ['C:/src/atlas/docs/ai', 'docs/ai'], at: 'start', align: 'start' });
+    await settle();
+    const text = one('[data-cut-row="0"]');
+    expect(text.dataset.cut).toBe('start');
+    expect(text.dataset.cutAlign).toBe('start');
+    // Left to right from its start: no right-to-left box that would push it to its end.
+    expect(text.className).not.toContain('[direction:rtl]');
+    expect(seen(text)).toBe('…/docs/ai');
+    // The ellipsis has its own room, before what shows; what does not show is off the line, still
+    // there for a selection, a copy and a screen reader.
+    const bdi = text.querySelector('bdi');
+    expect(
+      [...(bdi?.children ?? [])].map((el) => el.className.split(' ').filter((c) => !c.startsWith('svelte-'))),
+    ).toEqual([['gone'], ['mark', 'own']]);
+    expect(text.textContent).toBe('C:/src/atlas/docs/ai');
+    // One that fits is as without it.
+    const whole = one('[data-cut-row="1"]');
+    expect([whole.dataset.cut, whole.dataset.cutAlign, whole.textContent]).toEqual([
+      undefined,
+      undefined,
+      'docs/ai',
+    ]);
+    expect(whole.className).toContain('[direction:rtl]');
+  });
+
   it('says its whole text as its tooltip only while it is cut, and follows its room', async () => {
     measureCuts(() => ROOM);
     show(CutList, { texts: [TITLE], tip: true });

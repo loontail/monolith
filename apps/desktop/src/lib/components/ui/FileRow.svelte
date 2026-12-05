@@ -74,13 +74,21 @@
       pad.open,
     ]}
     {onclick}
+    data-row-open
   >
     <StatusLetter {status} {from} to={name} />
     <FileTypeIcon {name} />
     <span class="flex min-w-0 flex-1 items-baseline gap-[7px]">
-      <!-- The folder takes only what the name leaves: it gives way first, the name once it is gone. -->
+      <!-- The folder takes only what the name leaves: it gives way first, by whole names from its
+           start, the name once it is gone. Cut, it stands right after the name ("…/chat/dock"). -->
       <CutText text={name} tip class="flex-[0_1_auto]" />
-      {#if path}<CutText text={path} at="start" tip class="flex-[1_1_0%] text-label text-muted" />{/if}
+      {#if path}<CutText
+          text={path}
+          at="start"
+          align="start"
+          tip
+          class="flex-[1_1_0%] text-label text-muted"
+        />{/if}
     </span>
     {#if !binary && (added || removed)}
       <span class="shrink-0 text-label whitespace-nowrap tabular-nums">
@@ -93,12 +101,14 @@
 
 {#snippet act(a: NonNullable<FileRowProps['action']>, more = false)}
   <!-- At a card's corner it stands 5 px into the card's 8: 3 round; in a card that is no card (a
-       panel's, theme.css) an icon button's own 8. -->
+       panel's, theme.css) an icon button's own 8, in a tile the row's 4. Its keys' ring is drawn
+       inside it, as the row's is: out of sight its box (`revealed`) cuts off what lies past it. -->
   <IconButton
     label={a.label}
     icon={a.icon}
     iconSize={16}
     corner="2xs"
+    class="focus-inset"
     data-row-action
     tabindex={tab}
     busy={a.busy}

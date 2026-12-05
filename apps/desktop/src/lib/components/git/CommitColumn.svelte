@@ -1,13 +1,13 @@
 <script lang="ts">
   // Commit details, the Git tab's pane in the right panel: a commit, several or a stash, as the graph
   // and the refs select them, under a head of its own that says which ("Commit", "Stash", "3
-  // commits") and ends in what can be done with it: a commit's hash to copy after the title, a
-  // stash's Apply and Pop, and More actions (⋯), the menu the graph's row has on a right click. The
+  // commits") and ends in what can be done with it: a stash's Apply and Pop, and More actions (⋯), the
+  // menu the graph's row has on a right click (a commit's hash to copy is in its facts). The
   // uncommitted changes are the Changes panel's: while they are selected it draws nothing. What it
   // showed stays while a commit, a stash or the files of several picked are read, and they take its
   // place at once, from the top (Steady); before anything showed, its head says what comes. Its head
   // shows a line at its foot while what is under it is scrolled (`scrollEdge`).
-  import { Bar, Button, CopyButton, Held, IconButton, Menu, Steady } from '$lib/components/ui';
+  import { Bar, Button, Held, IconButton, Menu, Steady } from '$lib/components/ui';
   import { ArchiveRestore, Ellipsis, Pop } from '$lib/components/ui/icons';
   import { stashKey } from '$lib/git/refs';
   import type { RepoState, Selection } from '$lib/git/repo.svelte';
@@ -95,13 +95,6 @@
          content ends 16 px in; More actions, an icon, in its corner (`ends`): 6 from its end and top,
          32 high and 6 round, as the buttons before it. -->
     <Bar inset="panel" ends over {title} data-measure="panel-header" data-git-column-head>
-      {#if selection.kind === 'commit'}
-        {@const id = selection.id}
-        <!-- The hash to copy: the value is the button's name, what a click does its tooltip. -->
-        <CopyButton text={id} label={t('git.details.copyHash')} mark chip class="shrink-0" data-git-hash>
-          <span class="font-mono text-code">{id.slice(0, 7)}</span>
-        </CopyButton>
-      {/if}
       <span class="min-w-0 flex-1"></span>
       {#if stash}
         {@const oid = stash.oid}

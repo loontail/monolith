@@ -42,15 +42,14 @@ const HEAD = {
   },
 };
 // The Changes window, one in every place: its head glass over the lists, which keep its 44 free over
-// their 14 and stand 16 px in at their sides; no row of repository, branch, Pull or Push under it (the
+// their 6 and stand 6 px in at their sides, each a tile; no row of repository, branch, Pull or Push under it (the
 // repository is the head's, after its name). The commit button: its action, then 4 px and its
 // outlined 32 px chevron; the message's card has no border under glass (its ring is inside it).
 const COMMIT = { 'git-message': { w: 360, h: 92 }, 'git-commit': { w: 324, h: 32, radius: 8 } };
 const PANEL = {
   ...HEAD,
-  'git-pane': { w: 392, pad: '58px 16px 0px' },
-  // No card round the rows (the panel's groups are held by their headings): they reach 8 px from
-  // its edges.
+  'git-pane': { w: 392, pad: '50px 6px 0px' },
+  // Each group a tile 6 px from the panel's edges, its rows 2 px in: they reach 8 px from its edges.
   'git-file': { ...FILE, w: 376 },
   ...LETTER,
   ...COUNTS,
@@ -79,9 +78,9 @@ const COLUMNS = {
   'git-refs-head': { w: 200, h: 44, pad: '0px 6px' },
   'the filter': { at: '[data-git-refs] [data-pane-head] [data-field-box]', h: 32, radius: 6 },
   'the +': { at: '[data-git-refs-create]', w: 32, h: 32, radius: 6 },
-  // In its card, no tile round a group: a row is the list's width less its sides of 6, as high and
-  // round as the side bar's rows, and as round as the card's corners less 6 at the list's end.
-  'git-ref': { w: 188, h: 30, radius: 6 },
+  // Each group a tile 6 px from the card's sides, its rows 2 px in: a row is the list's width less
+  // 8 a side, as high as the side bar's rows, and as round as the tile less 2.
+  'git-ref': { w: 184, h: 30, radius: 4 },
   // Each group's icon stands where the rows' words start, and the filter's glyph: 16 px in.
   'a group’s icon': { at: '[data-git-refs] [data-ref-group] > [id] > svg', of: '[data-git-refs]', x: 16 },
   'the filter’s glyph': { at: '[data-git-refs] [data-pane-head] [data-field-box] svg', of: '[data-git-refs]', x: 16 },
@@ -381,11 +380,12 @@ export const scenes = {
         of: '[data-measure="git-file"]',
         right: 8,
       },
-      // The head ends in More actions, an icon in the column's corner; the hash to copy after the title.
-      'the hash chip': { at: '[data-git-column-head] [data-git-hash]', h: 24, radius: 6, pad: '0px 6px' },
-      // Who: the author's face beside two lines; then the facts, each a row of 24 with its name.
+      // Who: the author's face beside two lines; then the facts, a tile 6 px from the column's sides
+      // and 6 round, each fact a row of 30 2 px in, its icon on the column's 16 px line.
       'the author’s mark': { at: '[data-git-who] > [data-identity]', w: 32, h: 32 },
-      'a fact': { at: '[data-git-facts] [data-git-fact]', h: 24 },
+      'the facts': { at: '[data-git-facts]', w: 380, radius: 6, pad: '2px' },
+      'a fact': { at: '[data-git-facts] [data-git-fact="hash"]', h: 30 },
+      'a fact’s icon': { at: '[data-git-fact="hash"] [role="img"]', of: 'aside[data-panel="commit"]', x: 16 },
     },
   }),
   ...ref('gitd', {
@@ -2051,30 +2051,22 @@ export const scenes = {
       ['task/portability', 'main'],
     );
     same('no marks of the lines', await page.locator('[data-git-details] [style*="--lane-"]').count(), 0);
-    same('its name', await words(page, '[data-git-fact="merged"] dt'), 'Merged');
-    same('the fact', await words(page, '[data-git-merge]'), 'task/portability into main · 1 commit');
+    same('its icon', await page.locator('[data-git-fact="merged"] [role="img"]').getAttribute('aria-label'), 'Merged');
+    same('the fact', await words(page, '[data-git-merge]'), 'task/portability into main');
+    same('how many came, at its end', await words(page, '[data-git-brought-in]'), '1 commit');
     same('two parents', await page.locator('[data-git-facts] [data-git-parent]').count(), 2);
-    same('its hash in the head', await page.locator('[data-git-column-head] [data-git-hash]').count(), 1);
-    same('not under it', await page.locator('[data-git-details] [data-git-hash]').count(), 0);
+    same('no hash in the head', await page.locator('[data-git-column-head] [data-git-hash]').count(), 0);
+    same('its whole hash in its facts', await page.locator('[data-git-facts] [data-git-sha]').count(), 1);
     same('against', await words(page, '[data-git-files-against]'), 'Against main before the merge');
-    // One line, from the column's one edge to the other, between the facts and the files.
-    const [rule, column, facts, files] = await Promise.all(
-      [
-        '[data-git-details] [data-git-rule]',
-        '[data-git-column]',
-        '[data-git-facts]',
-        '[data-git-details] [data-git-files]',
-      ].map((at) => page.locator(at).boundingBox()),
+    // No line: its facts and its files are each a tile, 8 px apart, 6 from the column's sides.
+    const [column, facts, files] = await Promise.all(
+      ['[data-git-column]', '[data-git-facts]', '[data-git-details] [data-git-files]'].map((at) =>
+        page.locator(at).boundingBox(),
+      ),
     );
-    same('one line', await page.locator('[data-git-details] hr').count(), 1);
-    same(
-      'edge to edge',
-      [Math.round(rule.x), Math.round(rule.width)],
-      [Math.round(column.x), Math.round(column.width)],
-    );
-    // As much air over it as under it.
-    same('under the facts', Math.round(rule.y - facts.y - facts.height), 16);
-    same('over the files', Math.round(files.y - rule.y - rule.height), 16);
+    same('no line', await page.locator('[data-git-details] hr, [data-git-rule]').count(), 0);
+    same('the facts from the side', Math.round(facts.x - column.x), 6);
+    same('the files 8 under them', Math.round(files.y - facts.y - facts.height), 8);
     const pane = await page.locator('[data-git-details]').boundingBox();
     same('room under the files', (pane?.y ?? 0) + (pane?.height ?? 0) - (files?.y ?? 0) - (files?.height ?? 0) > 100, true);
     // The author's Filter takes no room until the pointer is on the line: "with" follows the name.
@@ -2129,11 +2121,11 @@ export const scenes = {
     same('every row shows', await scrolls(list), false);
     same('the column does not scroll', await scrolls(pane), false);
     await tools.shot('git-details-merge-agent-tall');
-    // 1280 × 820: the card ends 18 px over the column's foot and its rows scroll in it.
+    // 1280 × 820: the files' tile ends 6 px over the column's foot and its rows scroll in it.
     await tools.resize(1280, 820);
     await pause(page, 300);
-    const mid = { card: await pane.locator('[data-git-files] [data-card]').boundingBox(), box: await pane.boundingBox() };
-    same('the card reaches the foot', Math.round(mid.box.y + mid.box.height - mid.card.y - mid.card.height), 18);
+    const mid = { card: await pane.locator('[data-git-files]').boundingBox(), box: await pane.boundingBox() };
+    same('the tile reaches the foot', Math.round(mid.box.y + mid.box.height - mid.card.y - mid.card.height), 6);
     same('its rows scroll', await scrolls(list), true);
     same('the column does not', await scrolls(pane), false);
     await tools.shot('git-details-merge-agent-mid');

@@ -220,6 +220,8 @@ export const git = area(['git.'], {
   'git.ref.worktrees': 'Worktrees',
   'git.ref.stashes': 'Stashes',
   'git.ref.tags': 'Tags',
+  /** How many tags a group holds where Git lists no more of them. */
+  'git.ref.countMore': '{n}+',
   'git.ref.list': 'Branches, worktrees, stashes and tags',
   'git.ref.width': 'Width of the refs',
   'git.column.more': 'More actions',
@@ -358,6 +360,7 @@ export const git = area(['git.'], {
   'git.details.and': '{names} and {last}',
   'git.details.andMore': '{names} and {n} more',
   'git.details.copyHash': 'Copy the hash',
+  'git.details.hash': 'Hash',
   'git.details.parent': 'Parent',
   'git.details.parents': 'Parents',
   'git.details.moreParents': '+{n}',

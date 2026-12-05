@@ -132,7 +132,7 @@ describe('the commit column', () => {
     repo.select({ kind: 'commit', id });
     await settle();
     // Its head says what comes; under it nothing yet, no wait drawn.
-    expect(one('[data-git-column-head] [data-git-hash]').textContent?.trim()).toBe(id.slice(0, 7));
+    expect(one('[data-git-column-head] [data-cut-text]').textContent?.trim()).toBe('Commit');
     expect([all('[data-git-details]').length, loaders()]).toEqual([0, 0]);
     expect(one('[data-git-column] [data-steady]').dataset.steady).toBe('pending');
     await slow.open();

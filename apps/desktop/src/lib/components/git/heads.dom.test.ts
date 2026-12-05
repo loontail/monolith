@@ -58,7 +58,7 @@ describe('the commit pane’s head', () => {
   /** The names of the open menu's rows. */
   const items = () => all('[data-overlay="menu"] [role^="menuitem"]').map((i) => words(i));
 
-  it('says Commit while a commit shows, its hash to copy after it, its menu that of its row', async () => {
+  it('says Commit while a commit shows and ends in its menu, that of its row; its hash is its facts’', async () => {
     const commit = repo.graph.commits.find((c) => !c.stash && c.parents.length === 1);
     if (!commit) throw new Error('no commit');
     show(CommitColumn, { projectId: ATLAS, repo });
@@ -70,14 +70,10 @@ describe('the commit pane’s head', () => {
     expect(head.hasAttribute('data-pane-head')).toBe(true);
     expect(head.dataset.measure).toBe('panel-header');
     expect(words(head.querySelector('[data-cut-text]'))).toBe('Commit');
-    const hash = $('[data-git-column-head] [data-git-hash]');
-    expect(words(hash)).toBe(commit.id.slice(0, 7));
-    expect(hash.getAttribute('aria-description')).toBe('Copy the hash');
-    expect(hash.previousElementSibling?.matches('[data-cut-text]')).toBe(true);
-    // In the code's letters, in a quiet chip that is a plate under the pointer.
-    expect(words(hash.querySelector('.font-mono'))).toBe(commit.id.slice(0, 7));
-    expect(hash.className).toContain('glass-ghost');
-    expect(hash.className).not.toContain('underline');
+    // Its title alone: the hash to copy stands in the commit's facts, whole.
+    expect(head.querySelector('[data-git-hash], [data-git-copy-hash]')).toBeNull();
+    expect(head.textContent).not.toContain(commit.id.slice(0, 7));
+    expect($('[data-git-details] [data-git-copy-hash]').getAttribute('aria-label')).toBe('Copy the hash');
     // The sync tools are the graph's.
     expect(head.querySelector('[data-git-sync], [data-git-tool]')).toBeNull();
     // More actions, an icon at its end, 8 px in.

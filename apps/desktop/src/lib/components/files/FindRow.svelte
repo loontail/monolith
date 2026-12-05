@@ -107,7 +107,13 @@
 
 {#snippet folder(dir: string)}
   {#if dir}
-    <CutText text={visibleText(dir.replace(/\/$/u, ''))} at="start" tip class="flex-1 text-faint" />
+    <CutText
+      text={visibleText(dir.replace(/\/$/u, ''))}
+      at="start"
+      align="start"
+      tip
+      class="flex-1 text-faint"
+    />
   {:else}
     <span class="min-w-0 flex-1"></span>
   {/if}

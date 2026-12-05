@@ -138,9 +138,11 @@
   });
 </script>
 
-<PanelBody data-git-scroll data-git-several={n} {@attach scrollEdge}>
-  <!-- How many they are is the pane's head's. -->
-  <div>
+<PanelBody tiles data-git-scroll data-git-several={n} {@attach scrollEdge}>
+  <!-- How many they are is the pane's head's. On the column's ground, on its 16 px line, as far under
+       the head as a commit's subject and 14 px over their tile, as a commit's author over its facts;
+       then their files'. -->
+  <div class="mx-2.5 pt-2 pb-1.5">
     <p class="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-label text-muted" data-git-several-facts>
       {#if on}
         <CutText text={t('git.several.on', { branch: visibleText(on) })} tip />
@@ -173,7 +175,8 @@
   <CardList label={t('git.several.list')}>
     {#each rows as c (c.id)}
       <Pressable
-        class="flex min-h-[34px] w-full min-w-0 items-center gap-2.5 rounded-sm px-[var(--row-x,13px)] text-left text-row over:bg-hover"
+        inset
+        class="flex min-h-[34px] w-full min-w-0 items-center gap-2.5 rounded-xs px-[var(--row-x,13px)] text-left text-row row-hover row-press"
         onclick={() => repo.show(c.id)}
         data-git-several-row={c.id}
       >
@@ -185,7 +188,7 @@
   </CardList>
   {#if shown}
     <CommitFiles {projectId} {repo} {files} {truncated} {source} commit={run?.newest ?? null} />
-    <p class="text-label text-faint" data-git-several-diff={run ? 'range' : 'apart'}>{diffWords}</p>
+    <p class="mx-2.5 text-label text-faint" data-git-several-diff={run ? 'range' : 'apart'}>{diffWords}</p>
   {:else if run === null && views === null}
     <CardList label={t('git.details.files')}>
       <EmptyState scale="row" text={t('git.several.tooMany', { n: MOST })} />
@@ -199,7 +202,7 @@
       <LoadingState scale="row" data-git-several-reading />
     </CardList>
   {/if}
-  <p class="text-label text-faint" data-git-several-menu>
+  <p class="mx-2.5 text-label text-faint" data-git-several-menu>
     {t('git.several.menu', { items: menu.join(', ') })}
   </p>
 </PanelBody>

@@ -167,7 +167,7 @@
 {/snippet}
 
 {#if files.length === 0}
-  <CardList label={t('git.details.files')} {note}>
+  <CardList label={t('git.details.files')} {note} data-git-files={t('git.details.files')}>
     <EmptyState scale="row" text={t('git.details.noFiles')} />
   </CardList>
 {:else}

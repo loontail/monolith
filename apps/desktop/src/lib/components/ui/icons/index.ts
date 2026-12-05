@@ -125,6 +125,7 @@ export { default as Gauge } from '@lucide/svelte/icons/gauge';
 export { default as GitBranch } from '@lucide/svelte/icons/git-branch';
 export { default as GitBranchPlus } from '@lucide/svelte/icons/git-branch-plus';
 export { default as GitCommitHorizontal } from '@lucide/svelte/icons/git-commit-horizontal';
+export { default as GitCommitVertical } from '@lucide/svelte/icons/git-commit-vertical';
 export { default as GitCompare } from '@lucide/svelte/icons/git-compare';
 export { default as GitFork } from '@lucide/svelte/icons/git-fork';
 export { default as GitGraph } from '@lucide/svelte/icons/git-graph';

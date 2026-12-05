@@ -36,9 +36,11 @@
     repo: RepoState;
     /** `card`: the Git tab's, in the corner of the graph; `notice`: the panel's, in its column. */
     look: 'card' | 'notice';
+    /** Where it stands in what holds it (the notice on a panel's 16 px line among tiles). */
+    class?: string;
   }
 
-  let { projectId, repo, look }: Props = $props();
+  let { projectId, repo, look, class: className }: Props = $props();
   const t = i18n.t;
   const LFS = 'https://git-lfs.com';
 
@@ -345,6 +347,7 @@
     class={cn(
       'absolute right-3.5 bottom-3.5 z-float w-80 max-w-[calc(100%-28px)] animate-in fade-in-0',
       leaving && 'animate-out fade-out-0 fill-mode-forwards',
+      className,
     )}
     data-git-card
   >
@@ -375,6 +378,7 @@
     {actions}
     onclose={closes ? () => repo.dismiss() : undefined}
     data-git-strip={strip.kind}
+    class={className}
   >
     {@render words()}
   </Notice>

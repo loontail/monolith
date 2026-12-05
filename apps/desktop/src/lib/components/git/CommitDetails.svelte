@@ -1,26 +1,29 @@
 <script lang="ts">
   // A commit, from what it says to what it changed. Its subject (for a merge what its subject says
-  // past the names, "Merge branch 'x': what it brought", where it says more) and its body. Then who
-  // wrote it (with whom) and when, and its facts, each named: for a merge what it took in and where
-  // ("task/x into main · 3 commits": a remote's branch by a cloud, a name no branch has now faint, a
-  // commit's hash where none is known; an octopus by how many), its parents, each a link, and the
-  // names that point at it, whole. One line, then its files as a list or a tree. Its hash to copy and
-  // its menu are in the pane's head. Until it is read the column keeps what it showed; what the
-  // graph's row has (subject, author, parents) shows at once. The author has, under the pointer or
-  // the keys, Filter by them (Find), and the committer in the name's tooltip.
-  import type { Snippet } from 'svelte';
+  // past the names, "Merge branch 'x': what it brought", where it says more) and its body, then who
+  // wrote it (with whom) and when, on the column's ground. Under them its facts, a tile (`group-tile`)
+  // of rows, each its icon in one column: its whole hash (the short part bright, the rest faint) to
+  // copy; for a merge what it took in and where ("task/x into main", a remote's branch by a cloud, a
+  // name no branch has now faint, a commit's hash where none is known; an octopus by how many) and how
+  // many commits came; each parent by its hash and subject, a click shows it; and the names that point
+  // at it, whole. Then its files, the next tile, as a list or a tree. Its menu is in the pane's head.
+  // Until it is read the column keeps what it showed; what the graph's row has (subject, author,
+  // parents) shows at once. The author has, under the pointer or the keys, Filter by them (Find), and
+  // the committer in the name's tooltip.
   import {
+    CopyButton,
     CutText,
     EmptyState,
     ErrorState,
     IconButton,
+    type IconComponent,
     PanelBody,
     Pressable,
     RefPill,
     scrollEdge,
     Tip,
   } from '$lib/components/ui';
-  import { Cloud, ListFilter } from '$lib/components/ui/icons';
+  import { Branch, Cloud, GitCommitVertical, GitMerge, Hash, ListFilter } from '$lib/components/ui/icons';
   import { fullTime, longAge, mediumTime } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
   import type { Author, Tip as RefTip } from '$lib/git/api';
@@ -40,8 +43,8 @@
   const t = i18n.t;
   /** Co-authors drawn as marks, and named; past them "and N more", all of them in the tooltip. */
   const FACES = 3;
-  /** Parents of an octopus named by their hashes; past them "+N". */
-  const PARENTS = 2;
+  /** Parents of an octopus, each a row; past them "+N". */
+  const PARENTS = 4;
   const NONE: MergeNames = { from: null, into: null, summary: null };
 
   $effect(() => repo.readCommit(id));
@@ -184,113 +187,73 @@
   {/if}
 {/snippet}
 
-{#snippet parent(oid: string, subject: string)}
-  <Tip text={visibleText(subject)}>
-    {#snippet children({ props })}
-      <Pressable
-        {...props}
-        class="shrink-0 rounded-xs font-mono text-code text-accent-text decoration-1 underline-offset-2 over:underline"
-        onclick={() => repo.show(oid)}
-        data-git-parent={oid}
-      >
-        {oid.slice(0, 7)}
-      </Pressable>
-    {/snippet}
-  </Tip>
+<!-- An icon of the facts' column: what the row is, said to a screen reader. -->
+{#snippet icon(Icon: IconComponent, label: string)}
+  <span class="grid size-3.5 shrink-0 place-items-center text-faint" role="img" aria-label={label}>
+    <Icon size={14} />
+  </span>
 {/snippet}
 
-<!-- A named fact: its name in a column of its own, what it is beside it. -->
-{#snippet fact(label: string, key: string, value: Snippet)}
-  <div class="col-span-2 grid min-h-6 grid-cols-subgrid" data-git-fact={key}>
-    <dt class="flex h-6 items-center text-label text-faint">{label}</dt>
-    <dd class="flex min-h-6 min-w-0 items-center">{@render value()}</dd>
-  </div>
+<!-- A parent: its hash and its subject, a row that shows it. Its keys' ring inside it, as a file's:
+     2 px in from the tile, one outside it would lie on the tile's edge. -->
+{#snippet parent(oid: string, subject: string)}
+  <Pressable
+    inset
+    class="flex h-[30px] w-full min-w-0 items-center gap-2 rounded-xs px-2 text-left row-hover row-press"
+    onclick={() => repo.show(oid)}
+    data-git-parent={oid}
+  >
+    {@render icon(GitCommitVertical, parents.length > 1 ? t('git.details.parents') : t('git.details.parent'))}
+    <span class="shrink-0 font-mono text-code font-medium text-fg" data-git-parent-hash>
+      {oid.slice(0, 7)}
+    </span>
+    {#if subject !== ''}<CutText text={visibleText(subject)} tip class="min-w-0 flex-1 text-muted" />{/if}
+  </Pressable>
 {/snippet}
 
 <!-- Under the files' head: they are against the first parent, the branch it went into before. -->
 {#snippet base()}
-  <p class="-mt-0.5 min-w-0 truncate pl-0.5 text-caption leading-4 text-faint" data-git-files-against>
+  <p class="min-w-0 truncate px-2 pb-1 text-caption leading-4 text-faint" data-git-files-against>
     {against[0]}{#if names.into !== null}<b class="font-medium text-muted">
         {visibleText(branchName(names.into, remotes).name)}
       </b>{:else}<b class="mono font-medium text-muted">{parentIds[0]?.slice(0, 7)}</b>{/if}{against[1]}
   </p>
 {/snippet}
 
-<!-- What a merge took in and where, a line of 24 px that wraps between its words: a name longer
-     than the line is cut. How many commits came stays with the last name. -->
+<!-- What a merge took in and where, on one line: a name longer than its room gives way, both alike. -->
 {#snippet merged()}
   {@const words = octopus
     ? pieces(t('git.details.mergedManyValue', { n: parents.length - 1 }))
     : pieces(t('git.details.mergedValue'))}
-  <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 text-muted" data-git-merge>
+  <span class="flex min-w-0 flex-1 items-center gap-1.5 text-muted" data-git-merge>
     {#each words as piece, i (i)}
-      <span class="flex h-6 max-w-full min-w-0 items-center gap-1.5">
-        {#if piece === '{from}'}
-          {@render side(names.from, parentIds[1])}
-        {:else if piece === '{into}'}
-          {@render side(names.into, parentIds[0])}
-        {:else if octopus && i === 0}
-          <!-- How many branches: which, its tooltip says. -->
-          <Tip text={tookIn}>
-            {#snippet children({ props })}
-              <span {...props} class="shrink-0 font-medium whitespace-nowrap text-fg" data-git-merge-many>
-                {piece}
-              </span>
-            {/snippet}
-          </Tip>
-        {:else}
-          <span class="shrink-0 whitespace-nowrap">{piece}</span>
-        {/if}
-        {#if i === words.length - 1 && brought !== null}
-          <span class="shrink-0" aria-hidden="true">·</span>
-          <span class="shrink-0 whitespace-nowrap" data-git-brought-in>{brought}</span>
-        {/if}
-      </span>
-    {/each}
-  </span>
-{/snippet}
-
-{#snippet parentLinks()}
-  {#if parents.length === 0}
-    <span class="text-muted" data-git-no-parent>{t('git.details.noParent')}</span>
-  {:else}
-    <span class="flex min-w-0 items-center gap-2">
-      {#each parents.slice(0, PARENTS) as p (p.id)}{@render parent(p.id, p.subject)}{/each}
-      {#if parents.length > PARENTS}
-        {@const rest = parents.slice(PARENTS)}
-        <Tip text={rest.map((p) => `${p.id.slice(0, 7)} ${visibleText(p.subject)}`).join('\n')} lines>
+      {#if piece === '{from}'}
+        {@render side(names.from, parentIds[1])}
+      {:else if piece === '{into}'}
+        {@render side(names.into, parentIds[0])}
+      {:else if octopus && i === 0}
+        <!-- How many branches: which, its tooltip says. -->
+        <Tip text={tookIn}>
           {#snippet children({ props })}
-            <span {...props} class="shrink-0 text-muted tabular-nums" data-git-parents-more={rest.length}>
-              {t('git.details.moreParents', { n: rest.length })}
+            <span {...props} class="shrink-0 font-medium whitespace-nowrap text-fg" data-git-merge-many>
+              {piece}
             </span>
           {/snippet}
         </Tip>
+      {:else}
+        <span class="shrink-0 whitespace-nowrap">{piece}</span>
       {/if}
-    </span>
-  {/if}
-{/snippet}
-
-{#snippet pills()}
-  <!-- Whole names, wrapping: each line of them 28 px under the one before. -->
-  <span class="flex min-w-0 flex-wrap gap-x-1 gap-y-2 py-0.5">
-    {#each labels as label (label.tips[0]?.full ?? label.name)}
-      {@const tip = label.tips[0]}
-      <RefPill
-        class="max-w-full"
-        {...refPill(label, repo.refs?.locals ?? [], remotes)}
-        onclick={tip ? () => toRef(tip) : undefined}
-        ondblclick={tip ? () => openTip(tip) : undefined}
-        data-git-ref={tip?.full}
-      />
     {/each}
   </span>
 {/snippet}
 
-<PanelBody data-git-scroll data-git-details={id} {@attach scrollEdge}>
+<PanelBody tiles data-git-scroll data-git-details={id} {@attach scrollEdge}>
   {#if gone}
-    <EmptyState scale="row" text={t('git.details.gone')} />
+    <EmptyState scale="row" text={t('git.details.gone')} class="mx-2.5" />
   {:else}
-    <div class="flex flex-col">
+    <!-- What it says and who wrote it, on the column's ground: its words on the panel's 16 px line, as
+         far under the head as before there were tiles; 14 px over its facts. -->
+    <div class="mx-2.5 flex flex-col pt-2 pb-1.5" data-git-message>
       <h2 class="text-subject wrap-anywhere text-fg select-text" data-git-subject>{visibleText(title)}</h2>
       {#if body !== '' || parts.comments !== ''}
         <CommitBody class="mt-1.5" text={body} comments={parts.comments} />
@@ -365,21 +328,77 @@
           </div>
         </div>
       {/if}
-      <dl
-        class="mt-3 grid grid-cols-[minmax(56px,max-content)_minmax(0,1fr)] gap-x-3 text-row text-fg"
-        data-git-facts
-      >
-        {#if merge}{@render fact(t('git.details.mergedLabel'), 'merged', merged)}{/if}
-        {@render fact(
-          parents.length > 1 ? t('git.details.parents') : t('git.details.parent'),
-          'parents',
-          parentLinks,
-        )}
-        {#if labels.length > 0}{@render fact(t('git.details.refs'), 'refs', pills)}{/if}
-      </dl>
-      <!-- The one line of the column, from edge to edge: under the island's ring at its ends. As
-           much air under it as over it, 16 px, to the files. -->
-      <hr class="-mx-4 mt-4 -mb-0.5 border-line" data-git-rule />
+    </div>
+    <!-- Its facts, a tile: rows of 30, 2 px in and 2 apart, each its icon on the panel's 16 px line and
+         its words 8 after it, no names of the facts. -->
+    <div class="group-tile gap-0.5 text-row" data-tile data-git-tile="facts" data-git-facts>
+      <!-- Its whole hash, the short part bright, to copy: the button 5 px in from the row's end and
+           top, further than the row is round, so it keeps its own corners; its icon ends on the
+           column's 16 px line. -->
+      <div class="flex h-[30px] min-w-0 items-center gap-2 pr-[5px] pl-2" data-git-fact="hash">
+        {@render icon(Hash, t('git.details.hash'))}
+        <span class="flex min-w-0 flex-1 font-mono text-code whitespace-nowrap select-text" data-git-sha={id}>
+          <span class="shrink-0 font-medium text-fg">{id.slice(0, 7)}</span><CutText
+            text={id.slice(7)}
+            class="min-w-0 text-faint"
+          />
+        </span>
+        <CopyButton text={id} label={t('git.details.copyHash')} size="xs" data-git-copy-hash />
+      </div>
+      {#if merge}
+        <!-- What it took in and where; how many commits came, at its end. -->
+        <div class="flex h-[30px] min-w-0 items-center gap-2 px-2" data-git-fact="merged">
+          {@render icon(GitMerge, t('git.details.mergedLabel'))}
+          {@render merged()}
+          {#if brought !== null}
+            <span class="shrink-0 text-label whitespace-nowrap text-muted tabular-nums" data-git-brought-in>
+              {brought}
+            </span>
+          {/if}
+        </div>
+      {/if}
+      <div class="contents" data-git-fact="parents">
+        {#if parents.length === 0}
+          <div class="flex h-[30px] min-w-0 items-center gap-2 px-2 text-muted" data-git-no-parent>
+            {@render icon(GitCommitVertical, t('git.details.parent'))}
+            {t('git.details.noParent')}
+          </div>
+        {:else}
+          {#each parents.slice(0, PARENTS) as p (p.id)}{@render parent(p.id, p.subject)}{/each}
+          {#if parents.length > PARENTS}
+            {@const rest = parents.slice(PARENTS)}
+            <Tip text={rest.map((p) => `${p.id.slice(0, 7)} ${visibleText(p.subject)}`).join('\n')} lines>
+              {#snippet children({ props })}
+                <span
+                  {...props}
+                  class="flex h-[30px] items-center self-start pr-2 pl-[38px] text-muted tabular-nums"
+                  data-git-parents-more={rest.length}
+                >
+                  {t('git.details.moreParents', { n: rest.length })}
+                </span>
+              {/snippet}
+            </Tip>
+          {/if}
+        {/if}
+      </div>
+      {#if labels.length > 0}
+        <!-- The names that point at it, whole and wrapping, a line of them each 26 px. -->
+        <div class="flex min-h-[30px] min-w-0 items-start gap-2 px-2 py-[5px]" data-git-fact="refs">
+          <span class="mt-[3px] flex">{@render icon(Branch, t('git.details.refs'))}</span>
+          <span class="flex min-w-0 flex-1 flex-wrap gap-x-1 gap-y-1.5">
+            {#each labels as label (label.tips[0]?.full ?? label.name)}
+              {@const tip = label.tips[0]}
+              <RefPill
+                class="max-w-full"
+                {...refPill(label, repo.refs?.locals ?? [], remotes)}
+                onclick={tip ? () => toRef(tip) : undefined}
+                ondblclick={tip ? () => openTip(tip) : undefined}
+                data-git-ref={tip?.full}
+              />
+            {/each}
+          </span>
+        </div>
+      {/if}
     </div>
     {#if view}
       <CommitFiles
@@ -396,6 +415,7 @@
         scale="row"
         text={t('git.details.failed', { reason: read.error.message })}
         actions={[{ label: t('git.tryAgain'), onclick: () => void repo.needCommit(id) }]}
+        class="mx-2.5"
       />
     {/if}
   {/if}

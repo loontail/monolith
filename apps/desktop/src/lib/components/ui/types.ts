@@ -814,6 +814,12 @@ export interface CutTextProps extends Root {
   text: string;
   /** Where it gives way when it does not fit: its end, or its start (a path's tail, "…/docs/ai"). */
   at?: 'end' | 'start';
+  /**
+   * With `at="start"`: cut, it stands at its box's start, the ellipsis first ("…/chat/dock" right
+   * after a file's name), not at its end. Only for a box whose width is the room it is given (`flex-1`,
+   * `flex-[1_1_0%]`), never its content's: the cut would make its own room.
+   */
+  align?: 'start';
   /** Bindable, out only: it shows less than its text now. */
   cut?: boolean;
   /** Its whole text is its tooltip while it is cut; for a text inside nothing that has a tooltip of its own. */
@@ -1324,6 +1330,11 @@ export interface CardListProps extends Plain {
    * where they take less): its rows scroll in the card's child marked `data-fill`.
    */
   fill?: number;
+  /**
+   * It is a tile (`group-tile`): its head inside it, over its rows. By default where it stands in a
+   * panel's body with tiles (`PanelBody` `tiles`).
+   */
+  tile?: boolean;
   density?: 'panel' | 'page' | 'settings';
   children: Snippet;
 }
@@ -1575,10 +1586,12 @@ export interface TreeRowProps extends Plain {
 
 export interface PanelBodyProps extends Plain {
   ref?: HTMLElement | null;
+  /** Its labelled groups of rows are tiles (`CardList`), 6 px from its sides, 8 apart. */
+  tiles?: boolean;
   children: Snippet;
 }
 
-export interface PageBodyProps extends PanelBodyProps {
+export interface PageBodyProps extends Omit<PanelBodyProps, 'tiles'> {
   /** Of its column, px. */
   width: number;
 }
