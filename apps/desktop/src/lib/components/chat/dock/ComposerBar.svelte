@@ -33,7 +33,8 @@
 
 <script lang="ts">
   // In the composer's place when a chat takes no message: archived, its worktree removed, its folder
-  // missing, its conversation lost. One button, on its click.
+  // missing, its conversation lost. One button, on its click: 32 in a plate of 52, 10 from its end
+  // as from its top and foot (under glass the padding takes the border's pixel).
   import { Button, CutText } from '$lib/components/ui';
   import { Archive, Branch, CircleAlert, Folder } from '$lib/components/ui/icons';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
@@ -60,7 +61,7 @@
 </script>
 
 <div
-  class="flex h-[52px] min-w-0 items-center gap-[11px] rounded-md border border-line-strong surface-card pr-2.5 pl-3.5 glass:pr-[11px] glass:pl-[15px]"
+  class="flex h-[52px] min-w-0 items-center gap-[11px] rounded-md border border-line-strong surface-card pr-[9px] pl-3.5 glass:pr-2.5 glass:pl-[15px]"
   data-composer-bar
   data-dock-plate
   role="status"

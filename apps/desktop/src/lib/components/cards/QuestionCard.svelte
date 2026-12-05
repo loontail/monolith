@@ -261,10 +261,9 @@
       />
     {/if}
     <span class="flex-1"></span>
-    <!-- Its words end on the card's, its padding out. -->
+    <!-- Its plate in the card's corner, as far from its side as from its foot, as Next's in the other. -->
     <Button
       variant="ghost"
-      class="-mr-3"
       disabled={!gate.armed || (sending && pressed !== 'skip')}
       busy={pressed === 'skip'}
       onclick={(e: MouseEvent) => {

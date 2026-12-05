@@ -190,11 +190,18 @@
         <pre
           class="m-0 px-[13px] py-2.5 font-mono text-caption wrap-anywhere whitespace-pre-wrap text-muted select-text"
           data-tool-output><OutputText text={output} /></pre>
-        <!-- All of it, also what is cut from the top; its sign ends where the lines do. -->
+        <!-- All of it, also what is cut from the top. In the box's corner: 8 from its top as from its
+             end, 4 round (its 12 less 8). -->
         <span
-          class="absolute top-1 right-2 opacity-0 group-hover/output:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100"
+          class="absolute top-[7px] right-[7px] opacity-0 group-hover/output:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100"
         >
-          <CopyButton text={() => everything} label={t('work.copyOutput')} size="sm" data-copy-output />
+          <CopyButton
+            text={() => everything}
+            label={t('work.copyOutput')}
+            size="sm"
+            class="size-6 rounded-xs"
+            data-copy-output
+          />
         </span>
       </div>
     {/if}
