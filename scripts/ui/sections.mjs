@@ -364,8 +364,9 @@ export const scenes = {
     same('a parent’s ring inside it', (await keysRing(page)).offset, '-2px');
   }),
   // Several commits: as far from their facts to their section as a commit's author is from its facts;
-  // their files under a line.
-  ...both('git-sections-several', TABS, async (page) => {
+  // their files under a line, and under another what their files show and what their menu has, those
+  // words on the island's 16 px line.
+  ...both('git-sections-several', TABS, async (page, { shot }) => {
     await gitReady(page);
     const pick = (subject) => page.locator('[data-git-rows] [data-git-row]', { hasText: subject });
     await pick('Stage by hunk in the Git panel').click();
@@ -378,7 +379,18 @@ export const scenes = {
     const facts = await box(page, `${pane} [data-git-several-facts]`, COLUMN);
     const section = await box(page, `${pane} [data-group-section]`, COLUMN);
     near('its facts over its section', section.y - (facts.y + facts.h), 14);
+    const sections = await boxes(page, `${pane} [data-group-section]`, COLUMN);
+    same('its commits, their files and the notes', sections.length, 3);
     await linesBetween(page, `${pane} [data-group-section]`, COLUMN);
+    // The notes: 14 px under the line, as their facts are under the head, on the 16 px line.
+    const notes = `${pane} [data-git-several-notes]`;
+    same('the notes a section', (await box(page, `${notes}[data-group-section]`, COLUMN)).x, 6);
+    const first = await box(page, `${notes} [data-git-several-diff]`, COLUMN);
+    near('their words under the line', first.y - (sections[1].y + sections[1].h + 7), 14);
+    for (const note of ['[data-git-several-diff]', '[data-git-several-menu]']) {
+      near(`${note}’s words`, (await textX(page, `${notes} ${note}`, COLUMN)) ?? 0, 16);
+    }
+    await shot(await themed(page, 'sections-several'));
     await ringOn(page, page.locator(`${pane} [data-git-several-row]`).first());
     same('a commit’s ring inside it', (await keysRing(page)).offset, '-2px');
   }),

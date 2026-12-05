@@ -303,6 +303,13 @@ describe('several commits', () => {
     expect(words('[data-git-several-menu]')).toBe(
       'Right-click a selected row: Cherry-pick 2 commits, Copy hashes.',
     );
+    // What their files show and what the menu has are a section after their files, so a line parts them.
+    const sections = all('[data-git-several] [data-group-section]');
+    expect(sections.map((s) => s.hasAttribute('data-git-files'))).toEqual([false, true, false]);
+    const notes = sections[2];
+    expect(notes?.hasAttribute('data-git-several-notes')).toBe(true);
+    expect(notes?.querySelector('[data-git-several-diff]')).not.toBeNull();
+    expect(notes?.querySelector('[data-git-several-menu]')).not.toBeNull();
   });
 
   it('that are one run of a line are one diff from before the oldest; others say which diff shows', async () => {
