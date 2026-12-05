@@ -1,7 +1,7 @@
 <script lang="ts" module>
-  // Plain strings: some hundred rows come at once.
+  // Plain strings: some hundred rows come at once. Its sides: 18, or what its list sets (`--diff-x`).
   const ROW =
-    'relative focus-inset flex h-(--lh-code) items-center gap-2.5 px-[18px] font-mono text-code whitespace-pre';
+    'relative focus-inset flex h-(--lh-code) items-center gap-2.5 px-[var(--diff-x,18px)] font-mono text-code whitespace-pre';
   /**
    * Unchanged lines of plain text are quiet, of code in the text's colour as the editor draws them;
    * what changed is in the text's colour on its tint.
@@ -22,9 +22,10 @@
     context: `w-(--diff-gutter,24px) ${CELL} text-faint`,
     add: `w-(--diff-gutter,24px) ${CELL} text-muted`,
     del: `w-(--diff-gutter,24px) ${CELL} text-muted`,
-    picked: `relative -ml-[18px] w-[calc(var(--diff-gutter,24px)+18px)] ${CELL} bg-selected text-fg`,
+    picked: `relative -ml-[var(--diff-x,18px)] w-[calc(var(--diff-gutter,24px)+var(--diff-x,18px))] ${CELL} bg-selected text-fg`,
   };
-  const FOLD = 'focus-inset flex h-7 items-center border-y border-line px-[18px] text-label text-faint';
+  const FOLD =
+    'focus-inset flex h-7 items-center border-y border-line px-[var(--diff-x,18px)] text-label text-faint';
   /**
    * The words that changed: on the strong tint, in the text's colour (the syntax colours read on the
    * line's tint, not on the strong one).
@@ -79,7 +80,7 @@
   <div class="border-y border-line">
     <Pressable
       inset
-      class="sticky left-0 flex h-[26px] w-full max-w-[100cqw] items-center px-[18px] text-left text-label text-faint over:bg-hover over:text-fg"
+      class="sticky left-0 flex h-[26px] w-full max-w-[100cqw] items-center px-[var(--diff-x,18px)] text-left text-label text-faint over:bg-hover over:text-fg"
       onclick={onunfold}
     >
       {row.text ?? t('ui.showMore')}
@@ -88,7 +89,9 @@
 {:else if row.kind === 'fold'}
   <div class={FOLD}>{row.text}</div>
 {:else if row.kind === 'note'}
-  <div class="focus-inset flex h-7 items-center px-[18px] text-label text-muted">{row.text}</div>
+  <div class="focus-inset flex h-7 items-center px-[var(--diff-x,18px)] text-label text-muted">
+    {row.text}
+  </div>
 {:else}
   <div
     class={row.kind === 'context' && code ? ROOT.code : ROOT[row.kind]}

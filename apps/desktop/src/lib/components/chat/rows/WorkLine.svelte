@@ -91,7 +91,7 @@
 <div class="flex min-h-[26px] min-w-0 items-center gap-3" data-work={live ? 'live' : 'done'}>
   {#if work.opens}
     <Pressable
-      class="flex min-h-[26px] min-w-0 items-center gap-[9px] rounded-sm text-left whitespace-nowrap text-muted over:text-fg"
+      class="flex min-h-[26px] min-w-0 items-center gap-2.5 rounded-sm text-left whitespace-nowrap text-muted over:text-fg"
       aria-expanded={work.open}
       onclick={onToggle}
       data-work-line
@@ -103,7 +103,7 @@
         />{/if}
     </Pressable>
   {:else}
-    <p class="flex min-h-[26px] min-w-0 items-center gap-[9px] whitespace-nowrap text-muted" data-work-line>
+    <p class="flex min-h-[26px] min-w-0 items-center gap-2.5 whitespace-nowrap text-muted" data-work-line>
       {@render words()}
     </p>
   {/if}

@@ -71,7 +71,7 @@ const ONE = {
   "the title": { at: `${PANEL} [data-agent-title]`, h: 22.1 },
   // Its facts stand at the title's edge, on the panel's line.
   "the facts": { at: `${PANEL} [data-agent-numbers]`, of: PANEL, x: 16 },
-  "the task": { at: `${PANEL} [data-agent-task]`, pad: "9px 14px", radius: 14 },
+  "the task": { at: `${PANEL} [data-agent-task]`, pad: "10px 14px", radius: 14 },
   // A step's row, and the line its sign stands on.
   "a step's row": { at: `${PANEL} [data-agent-line] [data-step-row]`, h: 30 },
   "the line": { at: `${PANEL} [data-agent-line] [data-line]`, w: 1 },

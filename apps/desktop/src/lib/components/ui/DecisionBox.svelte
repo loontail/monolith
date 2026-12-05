@@ -11,7 +11,7 @@
 
 <div
   class={cn(
-    'rounded-md border border-line surface-ground px-[13px] py-2.5 wrap-anywhere whitespace-pre-wrap select-text glass:border-0 glass:inset-ring glass:inset-ring-line glass:px-[14px] glass:py-[11px]',
+    'rounded-md border border-line surface-ground px-[13px] py-[9px] wrap-anywhere whitespace-pre-wrap select-text glass:border-0 glass:inset-ring glass:inset-ring-line glass:px-[14px] glass:py-2.5',
     mono && 'mono',
     max !== undefined && 'overflow-y-auto focus-inset',
     className,

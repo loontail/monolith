@@ -32,7 +32,7 @@
   {disabled}
   aria-label={placeholder}
   maxlength={2000}
-  class="mx-[11px] min-w-[140px] flex-1 @max-[520px]/chat:basis-full"
+  class="mx-3 min-w-[140px] flex-1 @max-[520px]/chat:basis-full"
   {onkeydown}
   data-card-reason
 />

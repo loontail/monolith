@@ -37,7 +37,7 @@
     'grid',
     // As a message, or as a card's row: in a panel's, on its line (`--row-x`).
     from
-      ? 'gap-0.5 rounded-xl bg-selected px-3.5 py-[9px] text-row'
+      ? 'gap-0.5 rounded-xl bg-selected px-3.5 py-2.5 text-row leading-5'
       : 'gap-1 px-[var(--row-x,14px)] py-[11px]',
   )}
   data-agent-task

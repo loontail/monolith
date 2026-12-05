@@ -246,19 +246,21 @@ export const ROW_SIZES = {
   'strip-narrow': { w: 358, pad: '8px 12px 8px 18px' },
   'the words of a narrow strip': { at: '[data-measure="strip-narrow"] [id$="-text"]', min: 200 },
   // Under glass a card has no border: its padding takes the pixel, so its words stay where they were.
-  notice: { radius: 8, pad: '11px 11px 11px 15px' },
-  'notice-narrow': { radius: 8, pad: '11px 11px 11px 15px' },
+  // Its icon 16 px in, its last button 8 from the end.
+  notice: { radius: 8, pad: '12px 8px 12px 16px' },
+  'notice-narrow': { radius: 8, pad: '12px 8px 12px 16px' },
   'the words of a narrow notice': { at: '[data-measure="notice-narrow"] .wrap-anywhere', min: 150 },
   // A toast's cross 4 px into its 10.
   'notice-card': { radius: 10, pad: '9px 4px 9px 12px' },
   'status-card': { radius: 12, pad: '13px 11px 13px 15px' },
   'a status card’s bar': { at: '[data-measure="status-card"] [role="progressbar"]', h: 4 },
-  decision: { radius: 14, pad: '17px' },
+  // Its words 18 px in, on the composer's.
+  decision: { radius: 14, pad: '18px' },
   'state-page': { pad: '0px 24px 60px' },
   'state-panel': { pad: '16px' },
   code: { radius: 8 },
   'the code in a block': { at: '[data-measure="code"] pre', pad: '10px 13px' },
-  'a row of a diff': { at: '[data-measure="diff"] [data-diff]', h: 21, lines: true, pad: '0px 18px' },
+  'a row of a diff': { at: '[data-measure="diff"] [data-diff]', h: 21, lines: true, pad: '0px 13px' },
 };
 
 /** Everything the gallery names before a layer is open. */
