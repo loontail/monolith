@@ -152,6 +152,29 @@ describe('the window', () => {
     expect(isOpen()).toBe(false);
   });
 
+  it('stands its close button over the page, the last stop of the Tab key, and marks the page scrolled under it', async () => {
+    await page('keyboard');
+    const close = $('[data-settings] [data-window-close]');
+    // Out of the page's flow: the page runs to the island's top.
+    expect(close.className.split(/\s+/u)).toEqual(
+      expect.arrayContaining(['absolute', 'top-[9px]', 'right-[9px]']),
+    );
+    const stops = all('[data-settings] button:not([disabled]), [data-settings] [tabindex="0"]');
+    expect(stops.at(-1)).toBe(close);
+    // Its band frosts while the page is scrolled under it, and clears at its top again.
+    const pane = close.closest('[data-pane]') as HTMLElement;
+    const scroller = $('[data-settings-page]');
+    expect(pane.contains(scroller)).toBe(true);
+    scroller.scrollTop = 40;
+    scroller.dispatchEvent(new Event('scroll'));
+    expect(pane.hasAttribute('data-scrolled')).toBe(true);
+    scroller.scrollTop = 0;
+    scroller.dispatchEvent(new Event('scroll'));
+    expect(pane.hasAttribute('data-scrolled')).toBe(false);
+    // A page head with actions ends clear of it.
+    expect($('[data-page-head]').className.split(/\s+/u)).toContain('pr-10');
+  });
+
   it('a menu over it takes Esc first', async () => {
     await page('general');
     await click(row('permissions').querySelector('button') as HTMLElement);

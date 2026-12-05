@@ -214,7 +214,8 @@
   data-master={narrow ? 'narrow' : 'wide'}
 >
   {#if narrow}
-    <div class="mx-[34px] mb-3 shrink-0 rounded-sm border border-line">
+    <!-- The page's head: where its title stands on other pages, its end clear of the close button. -->
+    <div class="mt-[22px] mr-[74px] ml-[34px] shrink-0 rounded-sm border border-line">
       <Popover.Root bind:open>
         <Popover.Trigger>
           {#snippet child({ props })}
@@ -239,10 +240,14 @@
       </Popover.Root>
     </div>
   {:else}
-    <!-- An island of its own beside the page's, as high, the frame between them its edge; its rows
-         level with the page's first line, under the page's close row. -->
+    <!-- An island of its own beside the page's, as high, the frame between them its edge; its first
+         row level with the page's head. -->
     <IslandSide rest={DETAIL} {...paneSide('settingsList', t('settings.listWidth'))}>
-      <div class="min-h-0 flex-1 overflow-y-auto px-2.5 pt-10" data-master="list" data-measure="master-list">
+      <div
+        class="min-h-0 flex-1 overflow-y-auto px-2.5 pt-[22px] pb-2.5"
+        data-master="list"
+        data-measure="master-list"
+      >
         {@render rows(false)}
       </div>
     </IslandSide>
@@ -252,9 +257,15 @@
     id="{id}-page"
     role="tabpanel"
     aria-labelledby={chosen && !narrow ? `${id}-${chosen.id}` : undefined}
-    class="flex min-h-0 min-w-0 flex-1 flex-col"
+    class={[
+      'flex min-h-0 min-w-0 flex-1 flex-col',
+      // The thing's head stands at the page's top: its menu ends clear of the close button, as a
+      // page head's actions do.
+      !narrow && '[&_[data-detail-head]]:pr-10',
+    ]}
   >
-    <SettingsPage>
+    <!-- Under the list's row, narrow, it scrolls clear of the close button. -->
+    <SettingsPage under={!narrow}>
       {#if failed !== null}
         <RowState {label} {failed} {onretry} />
       {:else if shown && ready}

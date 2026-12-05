@@ -56,9 +56,11 @@ describe('what stands inset in a box with round corners', () => {
     // The composer's plates, 8 px into its card.
     expect(source('Plate.svelte')).toMatch(/'[^']*\brounded-md\b[^']*glass-plate'/u);
     expect(radius('md')).toBe(radius('float') - 8);
-    // The Settings window's page: an island of 12, 8 px in.
+    // The Settings window's page: an island of 12, 8 px in; its close button 9 px into that.
     expect(source('Window.svelte')).toMatch(/py-2 pr-2/u);
     expect(radius('lg')).toBe(radius('window') - 8);
+    expect(source('Window.svelte')).toMatch(/corner="2xs"\s+class="absolute top-\[9px\] right-\[9px\]/u);
+    expect(radius('2xs')).toBe(radius('lg') - 9);
     // A floating plate's buttons: 8 in its 10, 2 px in.
     expect(radius('md')).toBe(radius('pop') - 2);
   });

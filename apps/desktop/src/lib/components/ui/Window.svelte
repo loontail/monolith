@@ -107,20 +107,29 @@
               {@render nav()}
             </div>
             {@render navEdge?.()}
+            <!-- Its pages are a pane (`data-pane`): a page that scrolls under the close button marks it
+                 (`scrollEdge`), and the band there frosts. -->
             <div class="flex min-w-0 flex-1 py-2 pr-2" data-window-pages>
-              <Island split class="flex-1">
+              <Island split class="flex-1" data-pane>
                 <div class="flex min-h-0 flex-1 flex-col">{@render children()}</div>
-                <!-- The last stop of the Tab key, above the page. -->
-                <div class="order-first flex h-12 shrink-0 items-center justify-end px-3">
-                  <!-- A cross that closes says so itself: no tooltip. 9 px into the island's 12: 3 round. -->
-                  <IconButton
-                    label={closeLabel ?? t('ui.close')}
-                    icon={X}
-                    tip={false}
-                    corner="2xs"
-                    onclick={() => onclose('button')}
-                  />
-                </div>
+                <!-- The page runs to the island's top; the close button stands over it, out of the
+                     flow, on a band that is clear at rest (a page's head stands in it) and frost with
+                     a line at its foot while the page is scrolled under it. -->
+                <div
+                  class="close-band pointer-events-none absolute inset-x-0 top-0 z-bar h-12"
+                  aria-hidden="true"
+                ></div>
+                <!-- The last stop of the Tab key. A cross that closes says so itself: no tooltip. 9 px
+                     into the island's 12 from its top and its end: 3 round. -->
+                <IconButton
+                  label={closeLabel ?? t('ui.close')}
+                  icon={X}
+                  tip={false}
+                  corner="2xs"
+                  class="absolute top-[9px] right-[9px] z-bar"
+                  onclick={() => onclose('button')}
+                  data-window-close
+                />
               </Island>
             </div>
           </div>
@@ -129,3 +138,32 @@
     </Dialog.Overlay>
   </Dialog.Portal>
 </Dialog.Root>
+
+<style>
+  /* Over what scrolled under it: the island's own tone, as a pane's head over its scroller, with a
+     line at its foot (a border under forced colours, where shadows go). Under glass it is frost the
+     page is seen through, as a pane's head is: the tone does not quite cover it. */
+  .close-band::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-color: var(--surface);
+    opacity: 0;
+    transition: opacity 120ms var(--ease);
+  }
+  :global([data-pane][data-scrolled]) .close-band {
+    box-shadow: 0 1px 0 var(--line);
+    @media (forced-colors: active) {
+      border-bottom: 1px solid var(--line);
+    }
+    &::before {
+      opacity: 1;
+    }
+  }
+  :global(:root[data-glass]:not([data-pane-live]) [data-pane][data-scrolled]) .close-band {
+    backdrop-filter: var(--frost-head-filter);
+    &::before {
+      opacity: var(--frost-head-cover);
+    }
+  }
+</style>
