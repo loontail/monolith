@@ -55,7 +55,7 @@
     {text}
   </p>
   {#if cut && !all}
-    <Button variant="ghost" size="sm" class="-ml-2 self-start" onclick={showAll}>
+    <Button variant="ghost" size="sm" class="-ml-2.5 self-start" onclick={showAll}>
       {t('ui.showAll')}
     </Button>
   {/if}
