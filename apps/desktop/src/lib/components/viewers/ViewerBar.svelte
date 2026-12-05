@@ -1,5 +1,5 @@
 <script lang="ts">
-  // A viewer's one floating bar: bottom centre, 16 px over the bottom of the viewer, the floating
+  // A viewer's one floating bar: bottom centre, 8 px over the bottom of the viewer, the floating
   // plate of tools (as Git's): 34 high, 10 round, `card` with a `lineStrong` border and the floating
   // shadow (under glass the denser frost with the rim), its 30 px buttons and fields 2 px in and 8
   // round, and short values. It never fades (nothing hides itself), but over a
@@ -39,7 +39,7 @@
 
 <div
   class={cn(
-    'pointer-events-none absolute inset-x-0 bottom-4 z-bar flex justify-center px-4 transition-opacity',
+    'pointer-events-none absolute inset-x-0 bottom-2 z-bar flex justify-center px-2 transition-opacity',
     away && 'opacity-0',
   )}
   data-viewer-bar-place
