@@ -30,6 +30,7 @@
     busy = false,
     menu = false,
     line = false,
+    lead,
     tone = 'nav',
     class: className,
     ...rest
@@ -69,7 +70,10 @@
 >
   {#if add}
     <!-- The plus is muted, its words are the list's; in a menu the row is muted as a whole. -->
-    <span class={cn('grid shrink-0 place-items-center', menu ? 'size-4' : 'size-[18px] text-muted')}>
+    <span
+      class={cn('grid h-4 shrink-0 place-items-center', !menu && 'text-muted')}
+      style:width="{lead ?? (menu ? 16 : iconSize)}px"
+    >
       {#if busy}<Spinner />{:else}<Plus size={16} />{/if}
     </span>
   {:else if leading}

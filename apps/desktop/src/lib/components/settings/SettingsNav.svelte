@@ -44,19 +44,19 @@
   }
 </script>
 
-<!-- Groups stand 15 px apart: 14 and the 1 px between rows, as drawn. -->
+<!-- Rows stand 2 px apart, so two lit ones never touch; groups 16. -->
 <!-- svelte-ignore a11y_interactive_supports_focus (its tabs have the focus) -->
 <div
   bind:this={list}
   role="tablist"
   aria-orientation="vertical"
   aria-label={t('settings.sections')}
-  class="grid gap-[15px]"
+  class="grid gap-4"
   {onkeydown}
 >
   {#each groups as group, i (i)}
     {#if group.length > 0}
-      <div class="grid gap-px" role="presentation">
+      <div class="grid gap-0.5" role="presentation">
         {#each group as entry (entry.id)}
           {@const open = entry.id === section}
           <NavRow

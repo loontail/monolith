@@ -1496,6 +1496,11 @@ export interface MasterRowProps extends Omit<NavRowProps, 'indent' | 'keys' | 'c
   menu?: boolean;
   /** With `menu` and `add`: a line over it, between it and the rows before it (none where it is alone). */
   line?: boolean;
+  /**
+   * With `add`: how wide its plus's place is, px, the rows' pictures' (by default their icons', 20,
+   * in a menu 16), so its words start where theirs do.
+   */
+  lead?: number;
 }
 
 export interface TreeRowProps extends Plain {

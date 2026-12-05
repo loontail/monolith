@@ -168,7 +168,7 @@
     aria-orientation="vertical"
     aria-label={label}
     aria-busy={loading && items.length === 0 ? 'true' : undefined}
-    class={menu ? 'grid gap-0.5' : 'mb-px grid gap-px'}
+    class={menu ? 'grid gap-0.5' : 'mb-0.5 grid gap-0.5'}
     {onkeydown}
   >
     {#each items as entry (entry.id)}
@@ -197,6 +197,7 @@
       add
       {menu}
       line={items.length > 0}
+      lead={mark ? (menu ? 24 : 28) : undefined}
       label={add.label}
       busy={add.busy ?? false}
       data-master-add
