@@ -23,7 +23,7 @@
   import { minute } from '$lib/git/minute.svelte';
   import { scopeOf } from '$lib/git/solo';
   import { headCommit, paneOf } from '$lib/git/pane';
-  import { closeOverView } from '../shell/panel';
+  import { closeOverView, roomOverView } from '../shell/panel';
   import { OnScreen } from '$lib/git/onScreen.svelte';
   import { checkOut } from '$lib/git/open';
   import { undoable } from '$lib/git/tools';
@@ -126,17 +126,13 @@
   let measured = $state(0);
   let whole = $derived(measured > 0 ? measured : layout.contentWidth);
   /**
-   * Where the right panel floats open over the tab (the content too narrow for it docked), the room
+   * Where the right panel stands open over the tab (the content too narrow for it docked), the room
    * the tab leaves it at its right: the graph ends beside it instead of under it, its least width
    * left (the panel is no wider there: `layout.panelSize`), and the refs give way. While the tab
    * gives it room, a click in the tab does not close it (`data-panel-drives`): nothing of the tab is
    * under it, and closing it would move what the click was on.
    */
-  let under = $derived(
-    visible && layout.floats && layout.panelShown !== null
-      ? Math.max(0, Math.min(layout.panelSize + ISLAND_GAP, whole - GIT_GRAPH_LEAST))
-      : 0,
-  );
+  let under = $derived(visible ? Math.max(0, Math.min(roomOverView(), whole - GIT_GRAPH_LEAST)) : 0);
   /** The tab's own width: what its panes have. */
   let own = $derived(whole - under);
   /** The refs show where the tab has room for them (as `@max-[528px]/git` hides them). */

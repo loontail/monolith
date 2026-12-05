@@ -5,6 +5,7 @@ import { git } from '$lib/git';
 import { headCommit } from '$lib/git/pane';
 import type { PanelChat } from '$lib/git/projects.svelte';
 import type { ProjectId } from '$lib/ipc/client';
+import { ISLAND_GAP } from '$lib/layout/island.svelte';
 import { NEW_TAB } from '$lib/layout/strip';
 import { app, layout, sessions } from '$lib/stores';
 import type { ColumnId } from '$lib/stores/layout.svelte';
@@ -46,6 +47,15 @@ layout.panelOff = panelOff;
 export function draftChat(projectId: ProjectId): PanelChat {
   const worktreeId = sessions.home.worktreeFor(projectId);
   return { session: { id: NEW_TAB, projectId, worktreeId } };
+}
+
+/**
+ * The room a view leaves the column at its right while the column stands open over it (where it has
+ * no room beside it), the frame between them included; 0 where it stands beside the view, or is
+ * closed.
+ */
+export function roomOverView(): number {
+  return layout.floats && layout.panelShown !== null ? layout.panelSize + ISLAND_GAP : 0;
 }
 
 /**
