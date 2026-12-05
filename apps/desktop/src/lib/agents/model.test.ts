@@ -460,7 +460,7 @@ describe('the lists', () => {
     expect(agentsBusy(session)).toBe(true);
     // Deeper than three keeps the third indent in the list.
     const html = render(AgentList, { props: listProps(view) }).body;
-    expect(html.match(/padding-left: 112px/gu)).toHaveLength(2);
+    expect(html.match(/padding-left: calc\(var\(--row-side\) \+ 78px\)/gu)).toHaveLength(2);
   });
 
   it('name a schedule by what it asks, by the CLI’s words, or by what it is', async () => {

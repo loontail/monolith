@@ -1293,10 +1293,11 @@ export const scenes = {
       const island = await box(page, MAIN);
       const chatHead = await box(page, '[data-chat-head]');
       const menu = await box(page, '[data-chat-head] [data-chat-menu-button]');
+      // The menu's glyph over the end of the transcript's column, 24 px in: the button 17 px in.
       same(
         'the head at the island’s top, its menu at its end',
         [Math.round(chatHead.y - island.y), Math.round(chatHead.height), Math.round(island.x + island.width - menu.x - menu.width)],
-        [0, 44, 8],
+        [0, 44, 17],
       );
       const head = await box(page, '[data-tab-head]');
       if (head.width < 119.5) throw new Error(`the head tab is ${head.width} px`);

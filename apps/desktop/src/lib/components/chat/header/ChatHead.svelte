@@ -103,11 +103,12 @@
   });
 </script>
 
-<!-- Its start and its end as the right panel's head has them, 16 and 8 px in; a chat's, where the
-     island is wider than the transcript's column (748 with its 24 px sides), on the column's ends: the
-     account's mark over the first letter of the transcript, the menu's icon over its last. -->
+<!-- On the ends of the transcript's column (748 with its 24 px sides, narrower with the island): the
+     account's mark over the first letter of the transcript or the new chat's card, the menu's icon
+     over its last. Under the panel that floats over it the menu stands 8 px from the panel's edge. -->
 <Bar
-  inset={chat && !layout.floating ? 'transcript' : 'panel'}
+  inset="transcript"
+  style={under > 0 ? '--bar-end: 8px' : undefined}
   {over}
   data-header
   data-chat-head={chat?.session.id ?? 'new'}

@@ -199,21 +199,23 @@ export const ROW_SIZES = {
   'a page card’s label': { at: '[data-measure="card-page"] > :first-child', h: 30 },
   'a settings card’s label': { at: '[data-measure="card-settings"] > :first-child', h: 20, lines: true },
   'a folding card’s label': { at: '[data-measure="fold"] > :first-child', h: 26 },
-  'row-two': { h: 56, lines: true, pad: '9px 13px' },
-  'row-one': { h: 38, pad: '9px 13px' },
-  'row-compact': { h: 38, pad: '0px 13px' },
-  kid: { h: 34, pad: '0px 13px 0px 46px' },
-  'kid-2': { h: 34, pad: '0px 13px 0px 79px' },
-  // The middle of a mark stands 54 px in, and 33 more for every level; the line of the next level
-  // hangs under it.
-  'a kid’s mark': { at: '[data-measure="kid"] [data-mark]', w: 16, of: '[data-measure="kid"]', x: 46 },
-  'a kid’s name': { at: '[data-measure="kid"] .truncate.flex-1', of: '[data-measure="kid"]', x: 73 },
-  'a mark of the second level': { at: '[data-measure="kid-2"] [data-mark]', w: 16, of: '[data-measure="kid-2"]', x: 79 },
+  // A card's rows: their words 14 px in (under glass the card has no border: the padding takes the
+  // pixel), 10 past a mark; a name's line of 20 over a second of 18; one line 36 high.
+  'row-two': { h: 56, lines: true, pad: '9px 14px' },
+  'row-one': { h: 36, pad: '8px 14px' },
+  'row-compact': { h: 36, pad: '0px 14px' },
+  kid: { h: 34, pad: '0px 14px 0px 40px' },
+  'kid-2': { h: 34, pad: '0px 14px 0px 66px' },
+  // A kid's mark stands on the words of the row above it, 26 px on for every level; the line of the
+  // next level hangs under its middle.
+  'a kid’s mark': { at: '[data-measure="kid"] [data-mark]', w: 16, of: '[data-measure="kid"]', x: 40 },
+  'a kid’s name': { at: '[data-measure="kid"] .truncate.flex-1', of: '[data-measure="kid"]', x: 66 },
+  'a mark of the second level': { at: '[data-measure="kid-2"] [data-mark]', w: 16, of: '[data-measure="kid-2"]', x: 66 },
   // Its corner runs to 3 px before the child's mark (TreeLines).
-  'a line of the second level': { at: '[data-measure="kid-2"] .corner', of: '[data-measure="kid-2"]', w: 25, x: 53 },
+  'a line of the second level': { at: '[data-measure="kid-2"] .corner', of: '[data-measure="kid-2"]', w: 18, x: 47 },
   detail: { pad: '11px 13px 12px' },
   'file-row': { h: 38, pad: '0px 4px 0px 0px' },
-  'a file’s letter': { at: '[data-measure="file-row"] [role="img"]', of: '[data-measure="file-row"]', x: 13 },
+  'a file’s letter': { at: '[data-measure="file-row"] [role="img"]', of: '[data-measure="file-row"]', x: 14 },
   'a file’s action': { at: '[data-measure="file-row"] > :last-child', of: '[data-measure="file-row"]', w: 30, right: 4 },
   'file-row-plain': { h: 38, pad: '0px' },
   'a file’s counts': {
@@ -252,19 +254,21 @@ export const ROW_SIZES = {
   'strip-narrow': { w: 358, pad: '8px 12px 8px 18px' },
   'the words of a narrow strip': { at: '[data-measure="strip-narrow"] [id$="-text"]', min: 200 },
   // Under glass a card has no border: its padding takes the pixel, so its words stay where they were.
-  notice: { radius: 8, pad: '11px 11px 11px 15px' },
-  'notice-narrow': { radius: 8, pad: '11px 11px 11px 15px' },
+  // Its icon 16 px in, its last button 8 from the end.
+  notice: { radius: 8, pad: '12px 8px 12px 16px' },
+  'notice-narrow': { radius: 8, pad: '12px 8px 12px 16px' },
   'the words of a narrow notice': { at: '[data-measure="notice-narrow"] .wrap-anywhere', min: 150 },
   // A toast's cross 4 px into its 10.
   'notice-card': { radius: 10, pad: '9px 4px 9px 12px' },
   'status-card': { radius: 12, pad: '13px 11px 13px 15px' },
   'a status card’s bar': { at: '[data-measure="status-card"] [role="progressbar"]', h: 4 },
-  decision: { radius: 14, pad: '17px' },
+  // Its words 18 px in, on the composer's.
+  decision: { radius: 14, pad: '18px' },
   'state-page': { pad: '0px 24px 60px' },
   'state-panel': { pad: '16px' },
   code: { radius: 8 },
   'the code in a block': { at: '[data-measure="code"] pre', pad: '10px 13px' },
-  'a row of a diff': { at: '[data-measure="diff"] [data-diff]', h: 21, lines: true, pad: '0px 18px' },
+  'a row of a diff': { at: '[data-measure="diff"] [data-diff]', h: 21, lines: true, pad: '0px 13px' },
 };
 
 /** Everything the gallery names before a layer is open. */

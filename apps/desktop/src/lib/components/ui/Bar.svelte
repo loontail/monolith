@@ -8,17 +8,20 @@
         chat: 'gap-2 pr-3 pl-[22px]',
         file: 'gap-2.5 px-[18px]',
         panel: 'gap-2 pr-2 pl-4',
-        // A chat's head over its transcript, where the island is wider than the transcript's column
-        // (748 with its 24 px sides): its first mark over the column's first letter (a pill's 3 px
-        // less), its last icon button's over the column's end; the panel's ends where it is narrower.
+        // A chat's head over its transcript's column (748 with its 24 px sides, narrower with the
+        // island): its first mark over the column's first letter (a pill's 4 px less), its last
+        // ghost icon button's glyph over the column's end (7 px of the button's 30 past it), or
+        // `--bar-end` from it where something stands over the column's end.
         transcript:
-          'gap-2 pr-[max(8px,calc((100%_-_748px)/2_+_17px))] pl-[max(16px,calc((100%_-_748px)/2_+_21px))]',
+          'gap-2 pr-[calc(max(0px,(100%_-_748px)/2)_+_var(--bar-end,17px))] pl-[calc(max(0px,(100%_-_748px)/2)_+_20px)]',
         browser: 'gap-0.5 px-2.5',
         // A head of tools (Git's graph's): its buttons 8 px from its ends.
         tools: 'px-2',
       },
+      // A worded control at its end stands 16 px from it, a ghost icon button 8 (its glyph about 15),
+      // also as the last of a panel's actions.
       ends: {
-        true: 'pr-4 has-[>[data-icon-button=ghost]:last-child]:pr-2 has-[>[data-bar-icons]:last-child]:pr-2',
+        true: 'pr-4 has-[>[data-icon-button=ghost]:last-child]:pr-2 has-[>[data-bar-icons]:last-child]:pr-2 has-[>[data-panel-actions]>[data-icon-button=ghost]:last-child]:pr-2',
       },
     },
   });

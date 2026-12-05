@@ -545,7 +545,7 @@ describe('what floats over a scroller', () => {
       const entry = registry.slice(registry.indexOf(`id: '${id}'`));
       expect(entry.slice(0, entry.indexOf('\n  },'))).toMatch(/over: true,/u);
     }
-    expect(file('shell/RightPanel.svelte')).toMatch(/<Bar inset="panel" over=\{panel\.over\}/u);
+    expect(file('shell/RightPanel.svelte')).toMatch(/<Bar inset="panel" ends over=\{panel\.over\}/u);
     expect(file('git/CommitColumn.svelte')).toMatch(/<Bar inset="panel" ends over /u);
     expect(file('files/FilesPanel.svelte')).toMatch(/style:--head-room="\{band\}px"/u);
     const tree = file('files/FileTree.svelte');

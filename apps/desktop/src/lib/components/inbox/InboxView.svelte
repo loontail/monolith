@@ -231,7 +231,8 @@
 <!-- svelte-ignore a11y_no_static_element_interactions (the keys of its rows) -->
 <div class="flex h-full min-h-0 flex-col surface-ground" bind:this={root} {onkeydown} data-inbox>
   <PageBody width={720}>
-    <h1 class="text-page text-fg">{t('shell.tab.inbox')}</h1>
+    <!-- On whole pixels: what stands under it too. -->
+    <h1 class="flex min-h-[26px] items-center text-page text-fg">{t('shell.tab.inbox')}</h1>
 
     <CardList
       density="page"

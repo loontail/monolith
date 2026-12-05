@@ -27,37 +27,40 @@ const LIST = {
     at: `${PANEL} [data-agents-group="working"] > :first-child`,
     h: 26,
   },
+  // A panel's rows reach 8 px from its edges and keep 8 of their own: their marks on the panel's
+  // line, 16 px in, their words 10 past the mark.
   "an agent of two lines": {
     at: `${PANEL} [data-agent-row="ref_trace"]`,
     h: 56,
-    pad: "9px 13px",
+    pad: "9px 8px",
   },
+  // Its mark on the words of the agent that started it.
   "an agent it started": {
     at: `${PANEL} [data-agent-row="ref_manifests"]`,
     h: 34,
-    pad: "0px 13px 0px 46px",
+    pad: "0px 8px 0px 34px",
   },
   "a command": {
     at: `${PANEL} [data-agent-row="ref_dev"]`,
-    h: 38,
-    pad: "9px 13px",
+    h: 36,
+    pad: "8px",
   },
   "a schedule": {
     at: `${PANEL} [data-agent-row="cron:check-the-build"]`,
-    h: 38,
-    pad: "9px 13px",
+    h: 36,
+    pad: "8px",
   },
   "a finished agent": {
     at: `${PANEL} [data-agent-row="ref_fix"]`,
-    h: 38,
-    pad: "9px 13px",
+    h: 36,
+    pad: "8px",
   },
   "the line to the agents it started": {
     at: `${PANEL} [data-agent-row="ref_manifests"] .corner`,
     of: `${PANEL} [data-agent-row="ref_manifests"]`,
-    // To 3 px before its mark's ring.
-    w: 25,
-    x: 20,
+    // From under its parent's mark to 3 px before its own mark's ring.
+    w: 18,
+    x: 15,
   },
 };
 // One agent as its work (variant B of item 2): Stop beside "All agents", the title and its facts,
@@ -66,9 +69,9 @@ const ONE = {
   "All agents": { at: `${PANEL} [data-agents-back]`, h: 26, radius: 8 },
   Stop: { at: `${PANEL} [data-agent-stop] button`, h: 26, radius: 8 },
   "the title": { at: `${PANEL} [data-agent-title]`, h: 22.1 },
-  // Its facts stand at the title's edge.
-  "the facts": { at: `${PANEL} [data-agent-numbers]`, of: PANEL, x: 15 },
-  "the task": { at: `${PANEL} [data-agent-task]`, pad: "9px 14px", radius: 14 },
+  // Its facts stand at the title's edge, on the panel's line.
+  "the facts": { at: `${PANEL} [data-agent-numbers]`, of: PANEL, x: 16 },
+  "the task": { at: `${PANEL} [data-agent-task]`, pad: "10px 14px", radius: 14 },
   // A step's row, and the line its sign stands on.
   "a step's row": { at: `${PANEL} [data-agent-line] [data-step-row]`, h: 30 },
   "the line": { at: `${PANEL} [data-agent-line] [data-line]`, w: 1 },

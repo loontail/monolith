@@ -13,7 +13,7 @@
 
 <div
   bind:offsetHeight={height}
-  class="relative z-sticky shrink-0 px-3.5 pt-3.5 pb-1"
+  class="relative z-sticky shrink-0 px-4 pt-3.5 pb-1"
   data-pane-head
   data-over
   data-log-filter

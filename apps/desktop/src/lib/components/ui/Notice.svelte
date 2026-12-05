@@ -28,17 +28,19 @@
   {role}
   data-notice
   class={cn(
-    'flex min-w-0 flex-wrap items-center gap-x-[11px] gap-y-2 rounded-md border border-line surface-card py-2.5 pr-2.5 pl-3.5 glass-card glass:py-[11px] glass:pr-[11px] glass:pl-[15px]',
+    // Its icon 16 px in, its last button 8 from the end; under glass its padding takes the border's pixel.
+    'flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2 rounded-md border border-line surface-card py-[11px] pr-[7px] pl-[15px] glass-card glass:py-3 glass:pr-2 glass:pl-4',
     className,
   )}
   {...rest}
 >
-  <div class="flex min-w-0 flex-1 basis-[180px] items-center gap-[11px]">
+  <div class="flex min-w-0 flex-1 basis-[180px] items-center gap-2.5">
     <Icon size={16} class={cn('shrink-0', toneText[tone])} />
-    <span class="min-w-0 flex-1 wrap-anywhere">{@render children()}</span>
+    <!-- Lines of 20: on one line it is 44 high, on whole pixels. -->
+    <span class="min-w-0 flex-1 leading-5 wrap-anywhere">{@render children()}</span>
   </div>
   {#if action || actions || onclose}
-    <div class="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-[11px] gap-y-2">
+    <div class="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-2.5 gap-y-2">
       {#if action}
         <Button variant="ghost" size="sm" busy={action.busy} onclick={action.onclick}>{action.label}</Button>
       {/if}

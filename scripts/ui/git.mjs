@@ -6,10 +6,11 @@ import { checked, mock, openBranches, pause, pixel, ref } from './lib.mjs';
 
 // ---- What Git measures, as the reference does ----
 
-// The row is its button: the letter stands 13 px in, the action 4 px from the edge (DS's FileRow).
+// The row is its button: the letter stands 8 px in, the action 4 px from the edge (DS's FileRow). A
+// panel's rows reach 8 px from its edges, so the letter stands on its line, 16 px in.
 const FILE = { h: 38, pad: '0px 4px 0px 0px' };
 const LETTER = {
-  'a file’s letter': { at: '[data-measure="git-file"] [role="img"]', of: '[data-measure="git-file"]', x: 13 },
+  'a file’s letter': { at: '[data-measure="git-file"] [role="img"]', of: '[data-measure="git-file"]', x: 8 },
 };
 // A pane's counts stand 4 px inside the row's button, clear of its focus ring, before the 30 px action.
 const COUNTS = {
@@ -20,23 +21,25 @@ const COUNTS = {
   },
   'a file’s button': {
     at: '[data-git-pane] [data-measure="git-file"] [role="gridcell"]:first-child > button',
-    pad: '0px 4px 0px 13px',
+    pad: '0px 4px 0px 8px',
   },
 };
 // The commit button: its action, then 4 px and its outlined 32 px chevron.
 // The message's card has no border under glass: its ring is inside it.
-const COMMIT = { 'git-message': { w: 336, h: 92 }, 'git-commit': { w: 299, h: 32, radius: 8 } };
+const COMMIT = { 'git-message': { w: 332, h: 92 }, 'git-commit': { w: 296, h: 32, radius: 8 } };
 // The panel's Pull and Push are icons among its 26 px controls.
 const PANEL = {
-  'git-pane': { w: 391, pad: '14px 14px 0px' },
-  'git-px-top': { w: 391, h: 34, pad: '8px 14px 0px 5px' },
+  'git-pane': { w: 391, pad: '14px 16px 0px' },
+  // The branch's glyph on the panel's line, the ghost button's padding out.
+  'git-px-top': { w: 391, h: 34, pad: '8px 14px 0px 7px' },
   'git-panel-tool': { h: 26, radius: 8 },
-  // No card round the rows (the panel's groups are held by their headings): they take its width.
-  'git-file': { ...FILE, w: 364 },
+  // No card round the rows (the panel's groups are held by their headings): they reach 8 px from
+  // its edges.
+  'git-file': { ...FILE, w: 376 },
   ...LETTER,
   ...COUNTS,
-  'git-message': { w: 364, h: 92 },
-  'git-commit': { w: 327, h: 32, radius: 8 },
+  'git-message': { w: 360, h: 92 },
+  'git-commit': { w: 324, h: 32, radius: 8 },
 };
 // Three pane heads of 44, each its pane's: the refs' filter, the graph's tools, what the commit
 // column shows. The graph's is in its island's flow, 8 px in at its sides; its tools 30 high and 8
@@ -69,8 +72,8 @@ const GRAPH = {
 };
 const PANE = {
   // It runs under the commit pane's glass head, keeping its 44 free over its 14.
-  'git-pane': { w: 363, pad: '58px 14px 0px' },
-  'git-file': { ...FILE, w: 336 },
+  'git-pane': { w: 363, pad: '58px 16px 0px' },
+  'git-file': { ...FILE, w: 348 },
   ...LETTER,
   ...COUNTS,
   ...COMMIT,
@@ -342,12 +345,13 @@ export const scenes = {
       ...TOOLBAR,
       ...COLUMNS,
       ...GRAPH,
-      'git-file': { w: 336, h: 38, pad: '0px' },
+      // The column's rows reach 8 px from its edges: their counts end on its line, 16 px in.
+      'git-file': { w: 348, h: 38, pad: '0px' },
       ...LETTER,
       'a file’s counts': {
         at: '[data-measure="git-file"] .whitespace-nowrap',
         of: '[data-measure="git-file"]',
-        right: 14,
+        right: 8,
       },
       // The head ends in More actions, an icon 8 px from its edge; the hash to copy after the title.
       'git-column-head': { ...TOOLBAR['git-column-head'], pad: '0px 8px 0px 16px' },
@@ -2005,8 +2009,9 @@ export const scenes = {
       [Math.round(rule.x), Math.round(rule.width)],
       [Math.round(column.x), Math.round(column.width)],
     );
+    // As much air over it as under it.
     same('under the facts', Math.round(rule.y - facts.y - facts.height), 16);
-    same('over the files', Math.round(files.y - rule.y - rule.height), 14);
+    same('over the files', Math.round(files.y - rule.y - rule.height), 16);
     const pane = await page.locator('[data-git-details]').boundingBox();
     same('room under the files', (pane?.y ?? 0) + (pane?.height ?? 0) - (files?.y ?? 0) - (files?.height ?? 0) > 100, true);
     // The author's Filter takes no room until the pointer is on the line: "with" follows the name.

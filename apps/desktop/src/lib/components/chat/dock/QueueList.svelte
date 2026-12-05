@@ -59,17 +59,14 @@
         {@const off = !sessions.available || item.withdrawing !== null}
         <!-- Under glass the card's ring is see-through and lies over its rows: a row stands a pixel
              in from each side, so the line over it ends on the ring, and its padding gives the pixel
-             back, so nothing in it moves. -->
-        <div
-          class="flex h-9 items-center gap-3 pr-1 pl-[13px] glass:mx-px glass:pr-[3px] glass:pl-3"
-          data-queue-row
-        >
+             back: its icon 14 px from the card's edge, its last button 8, in both looks. -->
+        <div class="flex h-9 items-center gap-3 pr-[7px] pl-[13px] glass:mx-px" data-queue-row>
           <Clock size={16} class="shrink-0 text-faint" />
           <span class="-ml-0.5 shrink-0 text-caption text-faint">{t('queue.queued')}</span>
           <VisibleCut text={item.text} class="flex-1 select-text" />
           {#if item.attachments.length > 0}<Paperclip size={14} class="shrink-0 text-muted" />{/if}
           {#if acts(item)}
-            <span class="flex shrink-0 items-center">
+            <span class="flex shrink-0 items-center gap-0.5">
               <IconButton
                 label={t('queue.edit')}
                 icon={Pen}

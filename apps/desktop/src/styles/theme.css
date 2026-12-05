@@ -804,9 +804,16 @@
 
 /* No cards inside the panels and Git's commit column: a group of rows is held by its heading and the
    air round it, on the island's own tone (what paints `--surface` in it, a scroller, paints that). A
-   card that is a field (it holds a bare text area) keeps its edge. */
+   card that is a field (it holds a bare text area) keeps its edge.
+   Its rows reach 8 px from the island's edges and keep 8 px of their own (`--row-x`), so their first
+   glyph stands on the panel's line, 16 px in, as the Files tree's does; a button at a row's end is
+   in no card's corner, so it keeps an icon button's radius. Lit or chosen, a row is a plate 6 round
+   there, not a band that would end in the air; several chosen one under another are one plate, its
+   edge drawn a pixel past each side they share and cut off there. */
 :is([data-panel], [data-git-column]) [data-card]:not(:has(textarea[data-bare])) {
   --surface: inherit;
+  --row-x: 8px;
+  margin-inline: -8px;
   border-width: 0;
   border-radius: 0;
   background: transparent;
@@ -814,6 +821,66 @@
   & > * + *,
   & [role='grid'] > * + * {
     border-top-width: 0;
+  }
+  & :is(.row-hover, .band-chosen) {
+    border-radius: var(--radius-sm);
+  }
+  & [data-row-action] {
+    border-radius: var(--radius-md);
+  }
+  & .band-chosen:has(+ .band-chosen) {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+  & .band-chosen + .band-chosen {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+  /* An open row and its unfolded part (DetailRow) are one: square where they meet, round below. */
+  & .band-chosen:has(+ [data-attached].surface-detail) {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+  & .band-chosen + [data-attached].surface-detail {
+    border-bottom-left-radius: var(--radius-sm);
+    border-bottom-right-radius: var(--radius-sm);
+  }
+  :root[data-glass] & .band-chosen:not(:is(:disabled, [aria-disabled='true'], [data-why])) {
+    box-shadow: var(--chosen-edge);
+  }
+  :root[data-glass]
+    &
+    .band-chosen:is(:has(+ .band-chosen), .band-chosen + *):not(
+      :is(:disabled, [aria-disabled='true'], [data-why])
+    ) {
+    position: relative;
+    box-shadow: none;
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      box-shadow: var(--chosen-edge);
+      pointer-events: none;
+    }
+  }
+  :root[data-glass] & .band-chosen + .band-chosen:not(:has(+ .band-chosen)) {
+    clip-path: inset(0 -8px -8px);
+    &::after {
+      top: -1px;
+    }
+  }
+  :root[data-glass] & .band-chosen:not(.band-chosen + *):has(+ .band-chosen) {
+    clip-path: inset(-8px -8px 0);
+    &::after {
+      bottom: -1px;
+    }
+  }
+  :root[data-glass] & .band-chosen + .band-chosen:has(+ .band-chosen) {
+    clip-path: inset(0 -8px);
+    &::after {
+      inset: -1px 0;
+    }
   }
 }
 

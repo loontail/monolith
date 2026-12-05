@@ -1,6 +1,10 @@
 <script lang="ts" module>
   import { tv } from './tv';
 
+  // Its sides (`--row-side`): a card's 14 to the words, its border's pixel in (none under glass), or
+  // the 8 of a card that is no card (a panel's, `--row-x`), whose rows reach 8 px from its edges.
+  const SIDES = '[--row-side:var(--row-x,13px)] glass:[--row-side:var(--row-x,14px)] px-(--row-side)';
+
   const look = tv({
     slots: {
       root: 'relative flex min-w-0 items-center',
@@ -10,15 +14,12 @@
     },
     variants: {
       size: {
-        two: { root: 'gap-[13px] px-[13px] py-[9px]', text: 'leading-[1.45]', value: 'text-row' },
-        one: {
-          root: 'min-h-[38px] gap-[13px] px-[13px] py-[9px]',
-          text: 'leading-[1.45]',
-          value: 'text-row',
-        },
-        compact: { root: 'h-[38px] gap-[11px] px-[13px]', value: 'text-label' },
+        // 56: its name's line of 20 over a second of 18, 9 over and under them.
+        two: { root: `gap-2.5 py-[9px] ${SIDES}`, text: 'leading-5', value: 'text-row' },
+        one: { root: `min-h-9 gap-2.5 py-2 ${SIDES}`, text: 'leading-5', value: 'text-row' },
+        compact: { root: `h-9 gap-2.5 ${SIDES}`, value: 'text-label' },
         /** A row of a list in a popover (webi, webn): as compact, 13 px, its words as drawn. */
-        popover: { root: 'h-[38px] gap-[11px] px-3 text-row', value: 'text-label' },
+        popover: { root: 'h-[38px] gap-2.5 px-3 text-row', value: 'text-label' },
       },
     },
   });
@@ -125,20 +126,25 @@
       <CutText text={title} {tip} class={mono ? 'mono' : undefined} />
     {/if}
     {#if typeof detail === 'string' && detailLines === 1}
-      <CutText text={detail} {tip} class={cn('text-row leading-[1.45]', toneText[detailTone])} />
+      <CutText text={detail} {tip} class={cn('text-row leading-[18px]', toneText[detailTone])} />
     {:else if typeof detail === 'string'}
-      <span class={cn(cut, 'text-row leading-[1.45]', toneText[detailTone])} use:fullText>{detail}</span>
+      <span class={cn(cut, 'text-row leading-[18px]', toneText[detailTone])} use:fullText>{detail}</span>
     {:else if detail}
-      <span class={cn(cut, 'text-row leading-[1.45]', toneText[detailTone])} use:fullText>
+      <span class={cn(cut, 'text-row leading-[18px]', toneText[detailTone])} use:fullText>
         {@render detail()}
       </span>
     {/if}
   </span>
   {#if value !== undefined}
     {#if valueNote && stacked}
-      <span class={cn(s.value(), 'grid justify-items-end leading-[1.45]')} data-value>
+      <span class={cn(s.value(), 'grid justify-items-end leading-5')} data-value>
         <CutText text={value} {tip} class="max-w-full" />
-        <CutText text={valueNote} {tip} class="max-w-full text-label text-faint" data-value-note />
+        <CutText
+          text={valueNote}
+          {tip}
+          class="max-w-full text-label leading-[18px] text-faint"
+          data-value-note
+        />
       </span>
     {:else if valueNote}
       <CutParts
@@ -158,7 +164,11 @@
   {#if busy && !turns}<Spinner />{/if}
   {#if chevron}<Chevron size={14} class="shrink-0 text-faint" />{/if}
   {#if hasKids}
-    <!-- Where the line to its children starts: 3 px under what its mark draws (a spinner's ring). -->
-    <span class="absolute top-[calc(50%+9px)] bottom-0 left-5 w-0.5 bg-line-strong" aria-hidden="true"></span>
+    <!-- Where the line to its children starts: 3 px under what its mark draws (a spinner's ring), under
+         the middle of its mark. -->
+    <span
+      class="absolute top-[calc(50%+9px)] bottom-0 left-[calc(var(--row-side)+7px)] w-0.5 bg-line-strong"
+      aria-hidden="true"
+    ></span>
   {/if}
 {/snippet}

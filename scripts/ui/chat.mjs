@@ -129,17 +129,18 @@ const LOG = '[role="log"][aria-label="Conversation"]';
 /** The transcript as drawn: a 700 px column, the first message, the lines; the foot of a turn. */
 const TRANSCRIPT = {
   'the column': { at: `${LOG} [data-key] > div`, w: 700 },
+  // One line of 20 with 10 over and under it.
   'the first message': {
     at: `${LOG} [data-key]:first-child [data-measure="bubble"]`,
-    w: 304,
-    h: 38,
+    w: 302,
+    h: 40,
     text: true,
   },
-  bubble: { h: 38, radius: 14 },
+  bubble: { h: 40, radius: 14 },
 };
 /** A turn's end stands under its last message now: the reference's screens measure no foot of their own. */
 const FOOT = TRANSCRIPT;
-const LIMIT = { ...FOOT, 'turn-notice': { w: 700, h: 42, radius: 8 } };
+const LIMIT = { ...FOOT, 'turn-notice': { w: 700, h: 44, radius: 8 } };
 const MOVED = { ...FOOT, 'chat-divider': { h: 19 } };
 
 /**
@@ -303,13 +304,14 @@ export const scenes = {
       .evaluate((el) => getComputedStyle(el).backgroundColor !== 'rgba(0, 0, 0, 0)');
     if (!lighted) throw new Error('the read under the pointer is not lit');
     if (lit.x < sign.x + sign.width) throw new Error(`the light starts at ${lit.x}, the sign ends at ${sign.x + sign.width}`);
-    // Opened, a command's box has the row's edges, a little under it.
+    // Opened, a command's box starts where its row's words do and ends with the row, a little under it.
     await openStep(page, 'bash', 'cargo test');
     const ran = step(page, 'bash', 'cargo test').last();
     const row = (await ran.locator('[data-step-toggle]').boundingBox()) ?? lit;
+    const said = (await ran.locator('[data-step-row] [id$="-words"]').boundingBox()) ?? row;
     const body = (await ran.locator('[data-step-body]').boundingBox()) ?? row;
-    if (Math.abs(body.x - row.x) > 0.5 || Math.abs(body.x + body.width - (row.x + row.width)) > 0.5)
-      throw new Error(`the box stands at ${body.x}–${body.x + body.width}, its row at ${row.x}–${row.x + row.width}`);
+    if (Math.abs(body.x - said.x) > 0.5 || Math.abs(body.x + body.width - (row.x + row.width)) > 0.5)
+      throw new Error(`the box stands at ${body.x}–${body.x + body.width}, its row's words at ${said.x}–${row.x + row.width}`);
     if (body.y - (row.y + row.height) < 4) throw new Error(`the box is ${body.y - (row.y + row.height)} px under its row`);
     // The keys: Tab to the second read's row shows its figures, the pointer far away.
     await page.mouse.move(0, 0);

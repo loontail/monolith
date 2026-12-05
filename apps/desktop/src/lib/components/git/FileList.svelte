@@ -138,7 +138,7 @@
   {:else}
     {@render rows()}
   {/if}
-  {#if more}<div class="px-[13px] py-2 text-label text-muted">{more}</div>{/if}
+  {#if more}<div class="px-[var(--row-x,13px)] py-2 text-label text-muted">{more}</div>{/if}
 </CardList>
 
 {#snippet rows()}

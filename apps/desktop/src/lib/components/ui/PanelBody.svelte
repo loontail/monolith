@@ -10,7 +10,7 @@
 <div
   bind:this={ref}
   class={cn(
-    'flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto scroll-pt-(--head-room) px-3.5 pt-[calc(var(--head-room,0px)+14px)] pb-[18px] has-data-foot:pb-0',
+    'flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto scroll-pt-(--head-room) px-4 pt-[calc(var(--head-room,0px)+14px)] pb-[18px] has-data-foot:pb-0',
     className,
   )}
   {...rest}
