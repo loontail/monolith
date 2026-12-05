@@ -2873,10 +2873,15 @@ export const scenes = {
     same('Esc goes back to the rows', [await selected(), await focus()], [last, 'gitGraph']);
     await press(page, 'Escape');
     same('Esc goes to the first row', [await selected(), await focus()], ['work', 'gitGraph']);
+    // F6 goes round the refs, the graph and the column, from the column too; Shift+F6 back.
     await press(page, 'F6');
     same('F6', await focus(), 'gitColumn');
     await press(page, 'F6');
-    same('F6 in the column goes to the graph', await focus(), 'gitGraph');
+    same('F6 in the column goes on to the refs', await focus(), 'gitRefs');
+    await press(page, 'Shift+F6');
+    same('Shift+F6 in the refs to the column', await focus(), 'gitColumn');
+    await press(page, 'Shift+F6');
+    same('Shift+F6 in the column to the graph', await focus(), 'gitGraph');
     await press(page, 'Shift+F6');
     same('Shift+F6 to the refs', await focus(), 'gitRefs');
     await press(page, 'ArrowDown', 'ArrowDown');

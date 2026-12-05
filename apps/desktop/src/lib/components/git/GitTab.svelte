@@ -31,6 +31,7 @@
   import type { TabViewProps } from '../shell/registry';
   import BranchMenu from './BranchMenu.svelte';
   import CentreFile from './CentreFile.svelte';
+  import { cycleGit } from './cycle';
   import FindStrip from './find/FindStrip.svelte';
   import GitState from './GitState.svelte';
   import GitToolbar from './GitToolbar.svelte';
@@ -175,32 +176,6 @@
     event.target instanceof Element &&
     event.target.closest('input, textarea, [contenteditable="true"]') !== null;
 
-  /**
-   * The refs, the graph and the right column while it shows, for F6: each one's content, not the
-   * tools of its head (F6 in the column comes back to the graph: RightPanel).
-   */
-  function columns(): HTMLElement[] {
-    const of = (selector: string) => root?.querySelector<HTMLElement>(selector) ?? null;
-    const first = (el: Element | null | undefined) =>
-      el?.querySelector<HTMLElement>('[tabindex="0"], button:not(:disabled), textarea') ?? null;
-    const refs = of('[data-git-refs]');
-    const column = document.querySelector<HTMLElement>('aside[data-panel][data-panel-place="git"]');
-    return [
-      refs && refs.offsetParent !== null ? refs.querySelector<HTMLElement>('[role="listbox"]') : null,
-      of('[data-git-rows]') ?? first(of('[data-git-file]')),
-      first(column?.querySelector('[data-git-scroll]')) ?? first(column?.querySelector('[data-panel-body]')),
-    ].filter((el): el is HTMLElement => el !== null);
-  }
-
-  function cycle(step: 1 | -1) {
-    const all = columns();
-    const here = all.findIndex((el) => {
-      const part = el.closest('[data-git-refs], [data-git-graph], [data-git-file], aside[data-panel]');
-      return part?.contains(document.activeElement) ?? false;
-    });
-    all[here < 0 ? 0 : (here + step + all.length) % all.length]?.focus();
-  }
-
   /** Find opens, its text field with the focus. */
   function find() {
     if (!repo) return;
@@ -212,7 +187,7 @@
     if (event.defaultPrevented || !repo) return;
     const ctrl = (event.ctrlKey || event.metaKey) && !event.altKey;
     const plain = !event.ctrlKey && !event.altKey && !event.metaKey;
-    if (event.key === 'F6' && plain) cycle(event.shiftKey ? -1 : 1);
+    if (event.key === 'F6' && plain) cycleGit(event.shiftKey ? -1 : 1);
     else if (event.key === 'F5' && plain) {
       void repo.refresh(true);
       void git.rescan(projectId);

@@ -15,13 +15,14 @@
   // closes what passes under its head with a hairline. Over a view that is one scroller right under it
   // (Agents, Context) the head is glass: it stands over the scroller, which runs to the column's top
   // under it (`over` in the registry). Esc goes back to the pane's button, beside Git to the graph's
-  // rows, as F6 does there.
+  // rows; F6 there goes round Git's parts as in the tab.
   import { Bar, CutText, IslandGap, ResizeHandle, Tip } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
   import { ISLAND_GAP } from '$lib/layout/island.svelte';
   import { PANEL_WIDTH } from '$lib/stores/layout.svelte';
   import { cn } from '$lib/utils';
+  import { cycleGit } from '../git/cycle';
   import { focusPanelButton, panelContext } from './panel';
   import { columnEntry } from './registry';
 
@@ -59,17 +60,17 @@
   }
 
   // Esc goes back to the pane's button, beside Git to the graph, and closes a floating column; it
-  // never reaches the chat. F6 beside Git goes to the graph too.
+  // never reaches the chat. F6 beside Git goes on round the tab's parts as in the tab: the refs, the
+  // graph, the column (Shift+F6 the other way).
   function onkeydown(event: KeyboardEvent): void {
     if (event.defaultPrevented) return;
     const plain = !event.ctrlKey && !event.altKey && !event.metaKey;
-    const back = place === 'git' ? returnPlace() : null;
-    if (event.key === 'F6' && plain && back) {
+    if (event.key === 'F6' && plain && place === 'git' && cycleGit(event.shiftKey ? -1 : 1)) {
       event.preventDefault();
       event.stopPropagation();
-      back.focus();
       return;
     }
+    const back = place === 'git' ? returnPlace() : null;
     if (event.key !== 'Escape') return;
     event.preventDefault();
     event.stopPropagation();

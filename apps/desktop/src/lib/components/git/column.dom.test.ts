@@ -345,13 +345,23 @@ describe('the keys', () => {
     expect([repo.centre, document.activeElement]).toEqual([null, rows()]);
   });
 
-  it('F6 goes from the graph to the column and back; Esc in the column to the graph', async () => {
+  it('F6 goes round the refs, the graph and the column, from the column too; Esc there to the graph', async () => {
     await opened('changes');
     await click(row(commits()[0] ?? ''));
+    const refs = $('[data-git-refs] [role="listbox"]');
+    const inColumn = () => document.activeElement?.closest('aside[data-panel="commit"]') != null;
     rows().focus();
     await press('F6');
-    expect(document.activeElement?.closest('aside[data-panel="commit"]')).not.toBeNull();
+    expect(inColumn()).toBe(true);
     await press('F6');
+    expect(document.activeElement).toBe(refs);
+    await press('F6');
+    expect(document.activeElement).toBe(rows());
+    await press('F6', { shiftKey: true });
+    expect(document.activeElement).toBe(refs);
+    await press('F6', { shiftKey: true });
+    expect(inColumn()).toBe(true);
+    await press('F6', { shiftKey: true });
     expect(document.activeElement).toBe(rows());
     await press('F6');
     await press('Escape');

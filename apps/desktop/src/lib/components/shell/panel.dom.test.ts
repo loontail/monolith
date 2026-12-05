@@ -353,7 +353,7 @@ describe('beside Git', () => {
     expect([pressed(), panel()]).toEqual([[], null]);
   });
 
-  it('sends Esc and F6 in the column back to the graph’s rows', async () => {
+  it('sends Esc in the column back to the graph’s rows', async () => {
     show(Frame, {});
     await settle();
     const rows = document.createElement('div');
@@ -365,9 +365,6 @@ describe('beside Git', () => {
     inside.focus();
     const event = await press('Escape');
     expect([event.defaultPrevented, panel(), document.activeElement]).toEqual([true, 'changes', rows]);
-    inside.focus();
-    await press('F6');
-    expect(document.activeElement).toBe(rows);
     // One in a tab that is not on screen is not where it goes.
     const hidden = document.createElement('div');
     hidden.setAttribute('inert', '');
