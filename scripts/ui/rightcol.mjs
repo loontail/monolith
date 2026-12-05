@@ -168,8 +168,8 @@ export const scenes = {
   // ---- One column ----
 
   // The panel and whether the column is open are one for every tab: switching tabs changes neither.
-  // What Git's graph lays over it goes when Git is left. New chat has no chat for Agents: Files stands
-  // in, and Agents is back with the chat.
+  // What Git's graph lays over it (Commit details, Changes) lights no button and goes when Git is
+  // left. New chat has no chat for Agents: Files stands in, and Agents is back with the chat.
   ...both('rc-one-column', CHAT, async (page, tools) => {
     await sized(page, tools, 1440, 900);
     const tab = async (id) => {
@@ -189,6 +189,9 @@ export const scenes = {
     await commitRow(page).click();
     await page.locator('aside[data-panel="commit"] [data-git-details]').waitFor();
     same('a commit laid over it', [await pane(page), await lit(page)], ['commit', []]);
+    await page.locator('[data-git-rows] [data-git-row="work"]').click();
+    await pause(page, 400);
+    same('the uncommitted changes: Changes laid over it, nothing lit', [await pane(page), await lit(page)], ['changes', []]);
     await tab('chat');
     same('the chat: as it was', await pane(page), 'agents');
     await tab('git');

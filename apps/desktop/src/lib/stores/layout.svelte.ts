@@ -819,6 +819,15 @@ export class LayoutStore {
     return this.#laid ?? (this.#open ? this.#standing : null);
   }
 
+  /**
+   * The button lit: the user's panel (or what stands in for it) while it shows. Never one for what
+   * Git's graph laid over the column, Changes neither, so that the lit button is the same beside
+   * every tab.
+   */
+  get panelLit(): PanelId | null {
+    return this.place === null || this.#laid !== null || !this.#open ? null : this.#standing;
+  }
+
   /** The pane Ctrl+Alt+B closes or opens beside the tab on screen; its button takes the focus. */
   get panelToggled(): ColumnId {
     return this.panelShown ?? this.#standing ?? this.column.id;
@@ -856,12 +865,12 @@ export class LayoutStore {
 
   /**
    * A click on a pane's button: shows it, opening the column if needed, or closes the column on the
-   * button that is lit. While New chat is the head without a project nothing can show, and nothing
-   * changes.
+   * button that is lit. The panel Git's graph laid over the column, its button not lit, becomes the
+   * user's. While New chat is the head without a project nothing can show, and nothing changes.
    */
   togglePanel(id: ColumnId): void {
     if (!this.available(id) || this.place === null) return;
-    if (this.panelShown === id) this.closePanel();
+    if (this.panelLit === id || (isExtra(id) && this.panelShown === id)) this.closePanel();
     else this.#show(id);
   }
 

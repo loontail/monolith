@@ -121,6 +121,26 @@ describe('a click on the graph', () => {
     }
   });
 
+  it('on the uncommitted changes lights no button: the lit one is the user’s, beside every tab', async () => {
+    const readme = { id: 'file:atlas|readme.md', kind: 'file', title: 'README.md', projectId: ATLAS } as const;
+    await opened('files');
+    await click(row('work'));
+    expect([pane(), lit()]).toEqual(['changes', []]);
+    layout.open(readme);
+    await settle();
+    expect([pane(), lit()]).toEqual(['files', ['files']]);
+    layout.openGit(ATLAS);
+    await settle();
+    expect([pane(), lit()]).toEqual(['files', ['files']]);
+    // Changes' button there makes it the user's panel, lit; pressed again, the column closes.
+    await click(row('work'));
+    await click(button('changes'));
+    expect([pane(), lit(), layout.column]).toEqual(['changes', ['changes'], { id: 'changes', open: true }]);
+    await click(button('changes'));
+    expect([pane(), lit()]).toEqual([null, []]);
+    layout.forceClose([readme.id]);
+  });
+
   it('leaves the focus in the graph; Enter takes it to the column’s first control', async () => {
     await opened(null);
     await click(row(commits()[0] ?? ''));

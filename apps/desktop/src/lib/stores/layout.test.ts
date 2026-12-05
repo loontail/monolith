@@ -794,13 +794,13 @@ describe('Git’s graph over the column', () => {
       'commit',
       { id: 'files', open: true },
     ]);
+    // Nothing lit while it is laid over: the lit button is the same beside every tab.
     store.showColumn('changes');
-    expect([store.panelShown, store.column.id]).toEqual(['changes', 'files']);
-    store.showColumn('commit');
+    expect([store.panelShown, store.panelLit, store.column.id]).toEqual(['changes', null, 'files']);
     store.activate(CHAT_TAB);
-    expect(store.panelShown).toBe('files');
+    expect([store.panelShown, store.panelLit]).toEqual(['files', 'files']);
     store.openGit('p1');
-    expect(store.panelShown).toBe('files');
+    expect([store.panelShown, store.panelLit]).toEqual(['files', 'files']);
   });
 
   it('a press on a panel’s button takes it away: that panel shows, or the lit one closes the column', () => {
@@ -809,14 +809,31 @@ describe('Git’s graph over the column', () => {
     store.openPanel('changes');
     store.openGit('p1');
     store.showColumn('commit');
+    expect([store.panelShown, store.panelLit]).toEqual(['commit', null]);
     store.togglePanel('changes');
-    expect([store.panelShown, store.column]).toEqual(['changes', { id: 'changes', open: true }]);
+    expect([store.panelShown, store.panelLit, store.column]).toEqual([
+      'changes',
+      'changes',
+      { id: 'changes', open: true },
+    ]);
     store.showColumn('commit');
     store.togglePanel('files');
     expect([store.panelShown, store.column]).toEqual(['files', { id: 'files', open: true }]);
+    // Changes laid over the user's Files lights nothing; its button makes it the user's panel.
     store.showColumn('changes');
+    expect([store.panelShown, store.panelLit]).toEqual(['changes', null]);
     store.togglePanel('changes');
-    expect([store.panelShown, store.column]).toEqual([null, { id: 'files', open: false }]);
+    expect([store.panelShown, store.panelLit, store.column]).toEqual([
+      'changes',
+      'changes',
+      { id: 'changes', open: true },
+    ]);
+    store.togglePanel('changes');
+    expect([store.panelShown, store.panelLit, store.column]).toEqual([
+      null,
+      null,
+      { id: 'changes', open: false },
+    ]);
   });
 
   it('laid over a closed column opens it there alone; closing it leaves the column closed', () => {
