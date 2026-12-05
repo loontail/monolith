@@ -260,6 +260,19 @@
   :global(:root[data-glass]) .picked {
     box-shadow: var(--band-edge);
   }
+  /* Several chosen one under another are one band: no lines where they meet (`data-join`). */
+  :global(:root[data-glass]) .picked[data-join='top'] {
+    box-shadow: inset 0 -1px 0 var(--band-rule);
+  }
+  :global(:root[data-glass]) .picked[data-join='bottom'] {
+    box-shadow:
+      var(--lit-over),
+      inset 0 1px 0 var(--band-rule),
+      var(--lit-under);
+  }
+  :global(:root[data-glass]) .picked[data-join='top bottom'] {
+    box-shadow: none;
+  }
   .row:not(.picked):hover {
     --row-veil: var(--hover);
     background-image: linear-gradient(var(--row-veil), var(--row-veil));

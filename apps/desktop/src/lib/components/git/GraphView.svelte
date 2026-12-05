@@ -211,6 +211,18 @@
     const index = graph.indexOf(id);
     return index < 0 ? -1 : index + lead;
   }
+  /** The row is chosen: the keys' row where a row is chosen, or one of several commits selected. */
+  function pickedAt(row: number): boolean {
+    if (row < 0 || row >= total || gapAt(row) !== null) return false;
+    const commit = commitAt(row);
+    return (onRow && row === at) || (commit !== undefined && several.has(commit.id));
+  }
+  /** Which of its sides a chosen row shares with a chosen row next to it: one band runs over them. */
+  function joinAt(row: number): 'top' | 'bottom' | 'top bottom' | undefined {
+    if (!pickedAt(row)) return undefined;
+    const sides = [pickedAt(row - 1) && 'top', pickedAt(row + 1) && 'bottom'].filter(Boolean);
+    return sides.length > 0 ? (sides.join(' ') as 'top' | 'bottom' | 'top bottom') : undefined;
+  }
   /** The commits a row stands for when it is a run of hidden ones; null. */
   function gapAt(row: number): number | null {
     const shown = hidden && row >= lead ? hidden.rows[row - lead] : undefined;
@@ -814,7 +826,8 @@
                       lanes={laneCount}
                       tips={commit && !commit.stash ? tips.get(commit.id) : undefined}
                       {remotes}
-                      selected={(onRow && row === at) || (commit !== null && several.has(commit.id))}
+                      selected={pickedAt(row)}
+                      data-join={joinAt(row)}
                       marks={commit && !commit.stash && keptAt(row) ? marksAt(commit.subject) : undefined}
                       off={!keptAt(row)}
                       tones={tones?.at(row)}
