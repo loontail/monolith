@@ -82,12 +82,7 @@
 </script>
 
 <PickList.Root bind:value={text} label={t('shell.plus.file')} {onkeydown}>
-  <PickList.Field
-    placeholder={t('shell.plus.find')}
-    class="mx-0.5 mb-1.5 w-auto shrink-0"
-    spellcheck={false}
-    data-measure="plus-field"
-  />
+  <PickList.Field placeholder={t('shell.plus.find')} spellcheck={false} data-measure="plus-field" />
   <PickList.List max={LIST_PX}>
     {#if finder.trouble}
       <PickList.Failed text={t(finder.trouble)} onretry={() => finder.retry()} />
