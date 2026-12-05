@@ -78,6 +78,8 @@ const PANE = {
   ...COMMIT,
 };
 const TAB = { ...TOOLBAR, ...COLUMNS, ...GRAPH, ...PANE };
+/** Without a remote the head may have room for every tool's name: no icon alone to measure then. */
+const NAMED = Object.fromEntries(Object.entries(TAB).filter(([name]) => name !== 'git-tool'));
 
 // ---- Helpers ----
 
@@ -399,7 +401,7 @@ export const scenes = {
   }),
   // Its message and the open menu of profiles are git-profiles.mjs's part.
   ...ref('gitm', { sizes: TAB }),
-  ...ref('gitl', { flags: 'git-local', run: drafted('tab'), sizes: TAB }),
+  ...ref('gitl', { flags: 'git-local', run: drafted('tab'), sizes: NAMED }),
   ...ref('git0', { flags: 'git-none', run: (page) => pause(page, 600) }),
   ...ref('gite', { flags: 'git-foreign', run: (page) => pause(page, 600) }),
   ...ref('gitw', { flags: 'git-load', run: (page) => pause(page, 600) }),

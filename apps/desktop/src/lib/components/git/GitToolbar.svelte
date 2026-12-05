@@ -27,7 +27,7 @@
   import {
     cancelOf,
     folded,
-    groupGap,
+    GROUP_GAP,
     HISTORY,
     HOLDS,
     ICONS,
@@ -122,14 +122,7 @@
   }
 </script>
 
-<Bar
-  inset="tools"
-  gap={groupGap(tier)}
-  data-measure="git-toolbar"
-  data-git-toolbar
-  data-tier={tier}
-  {@attach fit}
->
+<Bar inset="tools" gap={GROUP_GAP} data-measure="git-toolbar" data-git-toolbar data-tier={tier} {@attach fit}>
   <!-- Where the head stands: the repository and, narrow, the branch, side by side as one group (wide,
        the repository alone, straight in the head's row). -->
   <span
@@ -203,7 +196,7 @@
       role="toolbar"
       aria-label={t('git.tool.label')}
       class="flex min-w-0 flex-1 items-center"
-      style:gap="{groupGap(tier)}px"
+      style:gap="{GROUP_GAP}px"
       {@attach roving}
     >
       {#each groups as group (group)}
