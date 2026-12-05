@@ -1271,7 +1271,8 @@ export const scenes = {
   // Only matches at the end, in words in the wider window (a graph of 720 or more) and its eye alone
   // in the other. Only matches and × keep the window's right edge, 8 px in from the rows' right; in
   // the narrowest graph (the right column open beside it in a small window) it is as wide as the graph
-  // less 16.
+  // less 16, in three rows: the field, the steps under it with Clear at that row's start, the chips;
+  // as high with Clear as without.
   'git-find-row': tab('', async (page, tools) => {
     const boxes = () =>
       page.evaluate(() => {
@@ -1288,6 +1289,8 @@ export const scenes = {
           steps: one('[data-find-steps]'),
           close: one('[data-find-close]'),
           only: one('[data-find-only]'),
+          clear: one('[data-find-clear]'),
+          height: document.querySelector('[data-find-window]')?.getBoundingClientRect().height ?? 0,
         };
       });
     const near = (a, b) => Math.abs(a - b) <= 1;
@@ -1339,7 +1342,25 @@ export const scenes = {
     same('narrow, the graph’s width less 16', near(b.plate.width, b.rows.right - b.rows.left - 16), true);
     same('narrow, its eye alone', near(b.only.width, 30), true);
     same('narrow, still named', await page.getByRole('button', { name: 'Only matches', exact: true }).count(), 1);
+    // Clear at the start of the steps' row, not among the chips.
+    same('narrow, Clear at the steps’ row’s start', near(b.clear.left, b.plate.left + 2) && near(middle(b.clear), middle(b.steps)), true);
     await tools.shot('git-find-row-3-narrow');
+    // Cleared: three rows, the chips and Only matches in one; typed, Clear comes again where it was,
+    // and the window keeps its height.
+    await page.locator('[data-find-clear]').click();
+    await pause(page, 400);
+    const cleared = await boxes();
+    same('narrow, cleared', cleared.clear, null);
+    same('narrow, the chips in one row', cleared.chips.bottom - cleared.chips.top <= 31, true);
+    same('narrow, the chips its last row', near(cleared.chips.bottom, cleared.plate.bottom - 2), true);
+    same('narrow, three rows', cleared.height < 4 * 30, true);
+    await page.locator('input[data-find-text]').click();
+    await page.keyboard.type('r');
+    await pause(page, 400);
+    const typed = await boxes();
+    same('narrow, Clear again at the steps’ row’s start', near(typed.clear?.left ?? 0, typed.plate.left + 2), true);
+    same('narrow, as high as it types', near(typed.height, cleared.height), true);
+    await tools.shot('git-find-row-4-narrow-typed');
   }),
   // The field is plain text over the messages, hashes and authors: what once was a word of a filter
   // (`author:kim`) is looked for as it is, and sets no chip.

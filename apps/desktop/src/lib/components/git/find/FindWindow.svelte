@@ -4,15 +4,16 @@
   // room above them while it stands, `GraphView`). Its fields and buttons of 30 stand 2 px in and are
   // 8 round, in two rows. Above, the text field (the messages, hashes and authors, as typed; Aa and
   // .*), then where the selected commit is among those kept, the previous and the next (off while
-  // nothing filters) and × that closes it with everything it filters by (under the field where the
-  // graph is too narrow for both). Below,
-  // a chip for each filter (Author, Date, Branch, which is Solo), each with the menu that sets it,
-  // and Clear; at the row's end Only matches (the rest hidden, a row for each run of it, instead of
-  // standing grey beside what it keeps). 416 wide, Only matches its eye alone; over a wide graph
-  // (`wide`) 480, Only matches in words. It stays while the graph is clicked, and the graph follows
-  // at once; the wheel over it scrolls the rows under it. It holds no keys of the graph's: Enter and Shift+Enter in the field go to the next and
-  // the previous, Esc closes it and gives the focus back to where it was before it last came into
-  // the window (else to the rows).
+  // nothing filters) and × that closes it with everything it filters by. Below, a chip for each
+  // filter (Author, Date, Branch, which is Solo), each with the menu that sets it, and Clear; at the
+  // row's end Only matches (the rest hidden, a row for each run of it, instead of standing grey
+  // beside what it keeps). 416 wide, Only matches its eye alone; over a wide graph (`wide`) 480,
+  // Only matches in words; over a graph too narrow for the field and the steps in a row (`narrow`),
+  // three rows: the steps under the field, Clear at that row's start, so it keeps its height as
+  // Clear comes and goes. It stays while the graph is clicked, and the graph follows at once; the
+  // wheel over it scrolls the rows under it. It holds no keys of the graph's: Enter and Shift+Enter
+  // in the field go to the next and the previous, Esc closes it and gives the focus back to where it
+  // was before it last came into the window (else to the rows).
   import { onMount, tick, untrack } from 'svelte';
   import {
     Button,
@@ -41,6 +42,7 @@
     projectId,
     repo,
     wide = false,
+    narrow = false,
     rows,
     height = $bindable(0),
   }: {
@@ -48,6 +50,8 @@
     repo: RepoState;
     /** Over a wide graph: 480 instead of 416, Only matches in words. */
     wide?: boolean;
+    /** Over a graph too narrow for the field and the steps in one row: the steps under it, Clear first. */
+    narrow?: boolean;
     /** The rows' scroll box it stands over: the wheel over it scrolls them. */
     rows?: HTMLElement;
     /** Its own height, px: what it covers of the rows' top. */
@@ -150,6 +154,12 @@
   }
 </script>
 
+{#snippet clearing(where: string | undefined)}
+  <Button variant="ghost" size="strip" class={where} onclick={() => find.clear()} data-find-clear>
+    {t('git.find.clear')}
+  </Button>
+{/snippet}
+
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Esc of every control in it) -->
 <div
   bind:this={root}
@@ -166,14 +176,15 @@
   data-measure="git-find"
   data-find-window
 >
-  <!-- The field keeps 180 px at least: in a narrower graph the steps go under it, at its end. -->
+  <!-- The field keeps 180 px at least: in a narrower graph the steps go under it, at its end, Clear
+       at that row's start. -->
   <div class="flex min-w-0 flex-wrap items-center gap-0.5" data-find-top>
     <SearchField
       bind:ref={field}
       bind:value={() => c.text, (text) => find.set({ text })}
       placeholder={t('git.find.text')}
       busy={find.busy}
-      class="min-w-[180px] flex-1"
+      class={narrow ? 'basis-full' : 'min-w-[180px] flex-1'}
       onkeydown={onfieldkey}
       data-find-text
     >
@@ -192,7 +203,11 @@
         />
       {/snippet}
     </SearchField>
-    <span class="ml-auto flex shrink-0 items-center gap-0.5" data-find-steps>
+    <span
+      class={['flex shrink-0 items-center gap-0.5', narrow ? 'basis-full justify-end' : 'ml-auto']}
+      data-find-steps
+    >
+      {#if narrow && !clean}{@render clearing('mr-auto')}{/if}
       <!-- As wide for "Reading…" as for "2 of 5": the steps keep their place as it counts. -->
       <span
         class="min-w-[44px] px-1 text-center text-label whitespace-nowrap text-muted tabular-nums"
@@ -256,11 +271,7 @@
       >
         <FindBranches {repo} />
       </FindChip>
-      {#if !clean}
-        <Button variant="ghost" size="strip" onclick={() => find.clear()} data-find-clear>
-          {t('git.find.clear')}
-        </Button>
-      {/if}
+      {#if !narrow && !clean}{@render clearing(undefined)}{/if}
     </div>
     <!-- A chip of its own: its words 10 px in, 6 from its eye; in the narrower window its eye alone in a
          square, so that the chips keep the row. -->

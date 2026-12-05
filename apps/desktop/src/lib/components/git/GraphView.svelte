@@ -541,6 +541,11 @@
   const FIND_TOP = 8;
   /** The rows' width from which Find's window is the wider one, px. */
   const FIND_WIDE = 720;
+  /**
+   * The rows' width under which Find's window has no room for its field (180) and its steps in one
+   * row, whatever its count says, px.
+   */
+  const FIND_NARROW = 400;
   /** Find's window's height, px; 0 while it is not there. */
   let findHeight = $state(0);
   /**
@@ -861,7 +866,14 @@
     data-git-rows-box
   >
     {#if find.shown}
-      <FindWindow {projectId} {repo} wide={columns.room >= FIND_WIDE} rows={box} bind:height={findHeight} />
+      <FindWindow
+        {projectId}
+        {repo}
+        wide={columns.room >= FIND_WIDE}
+        narrow={columns.room > 0 && columns.room < FIND_NARROW}
+        rows={box}
+        bind:height={findHeight}
+      />
     {/if}
     <ContextMenu.Root>
       <ContextMenu.Trigger>
