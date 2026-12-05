@@ -45,6 +45,8 @@
      island, its light along its top alone. No ring and no shadow: it is held by its tone. */
   --tile: var(--card);
   --tile-edge: inset 0 1px 0 var(--rim-light);
+  /* The unfolded part of a row in a tile: a step off the tile, as it is off the island elsewhere. */
+  --tile-detail: var(--detail);
   /* What a control stands on that is neither pressed nor chosen: the composer's plates, a quiet
      button, the track of a segmented control. */
   --control: #37342f;
@@ -312,6 +314,8 @@
      plate, stays the lightest thing on it, as the chosen segment does on its well. */
   --tile: var(--side);
   --tile-edge: 0 0 #0000;
+  /* Sunk into the tray as far as the unfolded part is into the paper. */
+  --tile-detail: #ede8e3;
   --control: #e5e0db;
   --control-edge: transparent;
   --detail: #f6f1ec;

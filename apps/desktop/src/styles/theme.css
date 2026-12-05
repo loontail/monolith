@@ -922,6 +922,8 @@
 [data-tile] {
   --plate-radius: var(--radius-xs);
   --row-action-radius: var(--radius-xs);
+  /* A row's unfolded part in it stands a step off the tile, not the island (`--tile-detail`). */
+  --detail: var(--tile-detail);
   /* Its rows' card has no ground of its own: the tile's is theirs and their scrollers'. */
   & [data-card] {
     --surface: var(--tile);

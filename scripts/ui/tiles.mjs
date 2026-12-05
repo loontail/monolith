@@ -302,7 +302,7 @@ export const scenes = {
     await shot(await themed(page, 'tiles-keys-action'));
     same('its ring inside it', await keysRing(page), { extra: true, offset: '-2px' });
   }),
-  ...both('ctx-loaded-tiles', 'demo,ext,open:m1,panel:context=loaded', async (page) => {
+  ...both('ctx-loaded-tiles', 'demo,ext,open:m1,panel:context=loaded', async (page, { shot }) => {
     const panel = '[data-panel="context"]';
     await page.locator(`${panel} [data-group]`).first().waitFor({ timeout: 10_000 });
     await pause(page, 900);
@@ -347,6 +347,20 @@ export const scenes = {
     const manage = await box(page, `${panel} [data-manage-tools]`, panel);
     near('Manage tools from the side', manage.x, 6);
     near('Manage tools’ radius', manage.radius, 6);
+    // A server's detail unfolded: on a ground a step off its tile, as it is off the island elsewhere.
+    await page.locator(`${panel} [data-group="mcp"] [data-card] > [data-item]`).nth(1).click();
+    await page.locator(`${panel} [data-group="mcp"] [data-detail]`).waitFor({ timeout: 5000 });
+    await page.mouse.move(5, 700);
+    await pause(page, 400);
+    await shot(await themed(page, 'ctx-loaded-detail'));
+    const [tile, detail] = await page.evaluate((sel) => {
+      const ground = (at) => {
+        const el = document.querySelector(`${sel} [data-group="mcp"]${at}`);
+        return el ? getComputedStyle(el).backgroundColor : null;
+      };
+      return [ground(''), ground(' [data-detail]')];
+    }, panel);
+    same('the detail off its tile', tile !== null && detail !== null && tile !== detail, true);
   }),
   ...both('agents-tiles', 'ref,open:working,tabs:git=atlas+chat,panel:agents', async (page) => {
     const panel = '[data-panel="agents"]';

@@ -228,6 +228,30 @@ describe('contrast', () => {
     }
   });
 
+  it('a row’s unfolded part in a tile stands as far off it as it does off the island, and its words read on it', () => {
+    expect(SHEETS.dark['tile-detail']).toBe('var(--detail)');
+    for (const theme of DRAWN_THEMES) {
+      const t = TOKENS[theme];
+      const tile = rgb(SHEETS[theme].tile === 'var(--card)' ? t.card : t.side);
+      const own = SHEETS[theme]['tile-detail'] ?? '';
+      const detail = rgb(own === 'var(--detail)' ? t.detail : own);
+      expect(contrast(detail, tile), `its step off the tile (${theme})`).toBeGreaterThanOrEqual(
+        contrast(rgb(t.detail), rgb(t.ground)),
+      );
+      const on = { detail, detailHover: over(t.hover, detail) };
+      for (const name of [
+        'fg',
+        'fg-muted',
+        'fg-faint',
+        'attention-text',
+        'ok-text',
+        'error-text',
+        'info-text',
+      ] as const)
+        expectReadable(t[name], on, 4.5, `${name} on a tile’s unfolded row (${theme})`);
+    }
+  });
+
   it('text reads on every ground, 4.5:1 and more', () => {
     for (const theme of DRAWN_THEMES) {
       const t = TOKENS[theme];
