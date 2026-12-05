@@ -47,7 +47,7 @@
   import { focusKeyOf, hideOf, soloOf, withoutOf } from '$lib/git/solo';
   import { gitUi, rowAnchor } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { links, sessions, ui } from '$lib/stores';
+  import { layout, links, sessions, ui } from '$lib/stores';
   import { copyText } from '$lib/workspace/external';
 
   interface Props {
@@ -419,7 +419,14 @@
 {:else if row.kind === 'tag'}
   {@const tag = row.tag}
   {#if at === undefined}
-    <ContextMenu.Item icon={Locate} keys="Enter" onselect={() => repo.show(tag.oid, row.key)}>
+    <ContextMenu.Item
+      icon={Locate}
+      keys="Enter"
+      onselect={() => {
+        repo.show(tag.oid, row.key);
+        layout.showColumn('commit');
+      }}
+    >
       {t('git.menu.showCommit')}
     </ContextMenu.Item>
   {/if}
