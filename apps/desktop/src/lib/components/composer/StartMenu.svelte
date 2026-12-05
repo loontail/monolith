@@ -187,7 +187,7 @@
       </Tip>
     {/snippet}
   </Popover.Trigger>
-  <!-- Over the composer, as the model's and the mode's menus are, its left at the plate's. -->
+  <!-- Over the composer, as the model's and the mode's menus are, its left at the card's. -->
   <Popover.Content
     width={320}
     over={() => pickerBox(plate)}

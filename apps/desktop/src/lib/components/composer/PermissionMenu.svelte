@@ -175,7 +175,7 @@
       </Tip>
     {/snippet}
   </Menu.Trigger>
-  <!-- Over the composer, or under it where that has no room, at the plate's left. -->
+  <!-- Over the composer, or under it where that has no room, at the card's left. -->
   <Menu.Content
     width={300}
     over={() => pickerBox(plate)}

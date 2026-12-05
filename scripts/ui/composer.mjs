@@ -233,12 +233,13 @@ const menuBoxes = (page, within, chip = "model") =>
 
 /**
  * Where a plate's menu stands: `over` or `under` the composer whose rail holds the plate (the plate
- * itself where none does), 6 px from it, its left at the plate's; else how far it is from there.
+ * itself where none does), 6 px from it, its left at the card's (as the `/` and `@` lists' is); else
+ * how far it is from there.
  */
 const besidePlate = ({ menu, plate, card = plate }) => {
   const near = (a, b) => Math.abs(a - b) <= 1.5;
-  if (!near(menu.left, plate.left))
-    return `left ${Math.round(menu.left - plate.left)} px off`;
+  if (!near(menu.left, card.left))
+    return `left ${Math.round(menu.left - card.left)} px off`;
   if (near(card.top - menu.bottom, 6)) return "over";
   if (near(menu.top - card.bottom, 6)) return "under";
   return `${Math.round(card.top - menu.bottom)} px over it`;
@@ -249,7 +250,7 @@ export const scenes = {
   ...ref("work", { sizes: WORKING }),
   ...ref("limit", { sizes: CHAT }),
 
-  // The pickers, each at its plate: over the composer, its left at the plate's, in a chat and in New
+  // The pickers, each from its plate: over the composer, its left at the card's, in a chat and in New
   // chat (over the composer, not over the plate, so it covers no text of the composer). The
   // model plate has the effort and Ultracode under the models, one line each. A model says beside
   // its name only what limits it ("Uses credits", "up to High"); what it is for is its tooltip. The
