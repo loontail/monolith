@@ -164,16 +164,13 @@ export const scenes = {
 
   // ---- Git ----
 
-  // Git opens on Changes in the shell's column, Commit details' button before the standard four,
-  // 12 px of air between, the four where a chat has them. The head: "Changes / atlas ⋯", plain, no ↗.
+  // Git opens on Changes in the shell's column, the standard four where a chat has them and nothing
+  // of Git's own in the frame row (Commit details opens from the graph). The head: "Changes / atlas ⋯", plain, no ↗.
   ...both('rc-git-changes', GIT, async (page, tools) => {
     await sized(page, tools, 1440, 900);
     await gitOpened(page);
     same('the column', [await pane(page), await lit(page)], ['changes', ['changes']]);
-    same('the buttons', await buttons(page), ['commit', 'agents', 'changes', 'files', 'context']);
-    same('the extras’ group', await page.locator('[data-panel-extras][role="group"]').getAttribute('aria-label'), 'Git');
-    const [commit, agents] = [await box(page, '[data-panel-button="commit"]'), await box(page, '[data-panel-button="agents"]')];
-    same('12 px of air', Math.round(agents.x - commit.x - commit.width), 12);
+    same('the buttons', await buttons(page), ['agents', 'changes', 'files', 'context']);
     same('the head', await changesHead(page), { title: 'Changes', crumb: 'plain', repo: 'atlas', open: 0, more: 1 });
     await noOldRow(page);
     same('the lists of the tab', await page.locator('aside[data-panel] [data-git-pane="tab"]').count(), 1);
@@ -216,7 +213,7 @@ export const scenes = {
     await commitRow(page).click();
     await page.locator('aside[data-panel="commit"] [data-git-details]').waitFor();
     await pause(page, 300);
-    same('Commit details', [await pane(page), await lit(page)], ['commit', ['commit']]);
+    same('Commit details, no button lit', [await pane(page), await lit(page)], ['commit', []]);
     same('its head', (await page.locator('aside[data-panel="commit"] [data-git-column-head] [data-cut-text]').first().innerText()).trim(), 'Commit');
     same('refs, graph, column', [await width(page, '[data-measure="git-refs"]'), await width(page, '[data-git-graph-island]'), await width(page, 'aside[data-panel]')], [200, 576, 392]);
     await away(page);
@@ -230,7 +227,8 @@ export const scenes = {
     same('no button moved', await standard(page), before);
     await away(page);
     await tools.shot('rc-git-commit-closed');
-    await press(page, 'commit');
+    await commitRow(page).click();
+    await page.locator('aside[data-panel="commit"] [data-git-details]').waitFor();
     same('Commit details again, on it', [await pane(page), await selected(page)], ['commit', [id]]);
     await sized(page, tools, 2480, 1484);
     same('2480: the column', await width(page, 'aside[data-panel]'), 445);
@@ -260,11 +258,6 @@ export const scenes = {
     await page.keyboard.press('ArrowDown');
     await pause(page, 400);
     same('Files stays', await pane(page), 'files');
-    // Commit details pressed with the uncommitted changes selected takes HEAD's commit.
-    await page.keyboard.press('Home');
-    await pause(page, 300);
-    await press(page, 'commit');
-    same('HEAD’s commit', [await pane(page), (await selected(page)).length === 1 && (await selected(page))[0] !== 'work'], ['commit', true]);
     await away(page);
   }),
   // Files in Git, the band of the graph as it was.

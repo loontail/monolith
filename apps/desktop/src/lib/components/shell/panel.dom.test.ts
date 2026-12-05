@@ -307,20 +307,12 @@ describe('beside Git', () => {
     layout.openGit('p1');
   });
 
-  it('has its own pane’s button before the standard ones, which stand as they stand beside the chat', async () => {
+  it('has only the standard buttons, as beside the chat: Commit details opens from the tab', async () => {
     show(Frame, {});
     await settle();
-    const [extras, standard] = groups();
-    expect(groups()).toHaveLength(2);
-    expect([inGroup(extras), inGroup(standard)]).toEqual([['commit'], ALL]);
-    expect([extras?.getAttribute('aria-label'), extras?.hasAttribute('data-panel-extras')]).toEqual([
-      'Git',
-      true,
-    ]);
-    // 12 px of air between the groups, no line: its margin and the layout group's gap of 2.
-    expect(extras?.classList).toContain('mr-2.5');
-    expect(extras?.querySelector('[role="separator"]')).toBeNull();
-    expect(button('commit').getAttribute('aria-label')).toBe('Commit details');
+    const [standard] = groups();
+    expect(groups().map((g) => inGroup(g))).toEqual([ALL]);
+    expect(document.querySelector('[data-panel-button="commit"]')).toBeNull();
     // The standard group is the last: it ends where it ends beside the chat.
     expect(standard?.nextElementSibling).toBeNull();
     expect(standard?.getAttribute('aria-label')).toBe('Panels');
@@ -334,14 +326,17 @@ describe('beside Git', () => {
     await settle();
     expect([pressed(), panel()]).toEqual([['changes'], 'changes']);
     expect($('[data-panel]').dataset.panelPlace).toBe('git');
-    await click(button('commit'));
-    expect([pressed(), panel()]).toEqual([['commit'], 'commit']);
+    // The tab's own pane: no button lit.
+    layout.togglePanel('commit');
+    await settle();
+    expect([pressed(), panel()]).toEqual([[], 'commit']);
     await click(button('files'));
     expect([pressed(), panel()]).toEqual([['files'], 'files']);
     await click(button('files'));
     // Closed: nothing is lit, and no button moves.
-    expect([pressed(), panel(), groups().map((g) => inGroup(g))]).toEqual([[], null, [['commit'], ALL]]);
-    await click(button('commit'));
+    expect([pressed(), panel(), groups().map((g) => inGroup(g))]).toEqual([[], null, [ALL]]);
+    layout.togglePanel('commit');
+    await settle();
     expect(panel()).toBe('commit');
     // Its own head: the column draws none over it.
     expect(
@@ -380,7 +375,8 @@ describe('beside Git', () => {
     expect([layout.floats, layout.panelShown]).toEqual([true, null]);
     show(Frame, { floating: true });
     await settle();
-    await click(button('commit'));
+    layout.togglePanel('commit');
+    await settle();
     expect(panel()).toBe('commit');
     const rows = document.createElement('div');
     rows.tabIndex = 0;
@@ -392,7 +388,8 @@ describe('beside Git', () => {
     expect(panel()).toBe('commit');
     await click('#outside');
     expect([panel(), layout.gitPanel.open]).toEqual([null, null]);
-    await click(button('commit'));
+    layout.togglePanel('commit');
+    await settle();
     const inside = document.createElement('input');
     $('[data-panel]').append(inside);
     inside.focus();
@@ -404,18 +401,23 @@ describe('beside Git', () => {
     expect([(await press('Escape')).defaultPrevented, panel()]).toEqual([true, null]);
   });
 
-  it('opens on Ctrl+Alt+B with Git’s own last pane, its button with the focus', async () => {
+  it('opens on Ctrl+Alt+B with Git’s own last pane; closing it gives the focus back to the tab', async () => {
     show(Frame, {});
     await settle();
-    await click(button('commit'));
+    const rows = document.createElement('div');
+    rows.tabIndex = 0;
+    rows.setAttribute('data-column-return', '');
+    $('#outside').append(rows);
+    layout.togglePanel('commit');
+    await settle();
     $('[data-panel]').append(document.createElement('input'));
     $('[data-panel] input').focus();
     runAction('rightSide');
     await settle();
-    expect([panel(), document.activeElement]).toEqual([null, button('commit')]);
+    expect([panel(), document.activeElement]).toEqual([null, rows]);
     runAction('rightSide');
     await settle();
-    expect([panel(), document.activeElement]).toEqual(['commit', button('commit')]);
+    expect([panel(), document.activeElement]).toEqual(['commit', rows]);
   });
 });
 

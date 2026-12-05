@@ -83,7 +83,8 @@ describe('a click on the graph', () => {
       await opened(start);
       const [first, second] = commits();
       await click(row(first ?? ''));
-      expect([pane(), lit()], String(start)).toEqual(['commit', ['commit']]);
+      // A pane of the tab's own: no button in the frame row, none lit.
+      expect([pane(), lit()], String(start)).toEqual(['commit', []]);
       await click(row(second ?? ''));
       expect([pane(), repo.selection]).toEqual(['commit', { kind: 'commit', id: second }]);
       await cleanup();
@@ -203,9 +204,11 @@ describe('the column’s buttons', () => {
     for (const start of [null, 'changes', 'files'] as const) {
       await opened(start);
       expect(repo.selection).toEqual({ kind: 'work' });
-      await click(button('commit'));
+      layout.togglePanel('commit');
+      await settle();
       expect([pane(), repo.selection], String(start)).toEqual(['commit', { kind: 'commit', id: head }]);
-      await click(button('commit'));
+      layout.togglePanel('commit');
+      await settle();
       expect(pane()).toBeNull();
       await cleanup();
       repo.select({ kind: 'work' });
@@ -223,9 +226,9 @@ describe('the column’s buttons', () => {
 
   it('has no Commit details before the first commit, nor where the tab cannot read its checkout', async () => {
     await opened('changes');
-    expect(all('[data-panel-extras] [data-panel-button]').map((b) => b.dataset.panelButton)).toEqual([
-      'commit',
-    ]);
+    expect(layout.fits('commit')).toBe(true);
+    // Nothing of the tab's own stands in the frame row.
+    expect(document.querySelector('[data-panel-button="commit"]')).toBeNull();
     const detail = repo.detail;
     if (!detail) throw new Error('no state');
     repo.detail = {
@@ -233,11 +236,10 @@ describe('the column’s buttons', () => {
       brief: { ...detail.brief, head: { kind: 'unborn', branch: 'main', oid: null, label: 'main' } },
     };
     await settle();
-    expect(document.querySelector('[data-panel-extras]')).toBeNull();
     expect(layout.fits('commit')).toBe(false);
     repo.detail = detail;
     await settle();
-    expect(document.querySelector('[data-panel-extras]')).not.toBeNull();
+    expect(layout.fits('commit')).toBe(true);
   });
 });
 
