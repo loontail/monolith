@@ -15,8 +15,8 @@
     value?: string;
     /** What it does not say itself (what it filters by, the names its value leaves out); '': none. */
     tip?: string;
-    /** Its menu's width. */
-    width?: number;
+    /** Its menu's width; `content`: as wide as what it holds. */
+    width?: number | 'content';
     open?: boolean;
     /** The ×: the filter goes. */
     onclear?: () => void;
@@ -55,12 +55,14 @@
       {#snippet child({ props })}
         <Tip text={tip}>
           {#snippet children({ props: hint })}
+            <!-- With the chip's pixel (its border, under glass its padding): the words 10 px in, the
+                 chevron 8 from the end and 6 from the words. -->
             <Pressable
               {...props}
               {...hint}
               class={[
-                'inline-flex h-full min-w-0 items-center gap-[5px] rounded-sm',
-                set ? 'pl-2' : 'pr-1.5 pl-2',
+                'inline-flex h-full min-w-0 items-center gap-1.5 rounded-sm',
+                set ? 'pl-[9px]' : 'pr-[7px] pl-[9px]',
               ]}
               aria-label={set ? `${label}: ${value}` : label}
             >
@@ -89,7 +91,7 @@
       />
     {/if}
   </span>
-  <Popover.Content {label} {width} data-find-menu={id}>
+  <Popover.Content {label} width={width === 'content' ? undefined : width} offset={6} data-find-menu={id}>
     {@render children()}
   </Popover.Content>
 </Popover.Root>

@@ -322,15 +322,16 @@
               {#each drawn as { group, count, rows: shown, all } (group.id)}
                 {@const Icon = ICONS[group.id]}
                 <div role="group" aria-labelledby="{uid}-{group.id}" data-ref-group={group.id}>
+                  <!-- Its icon over the rows' words, 20 px in, its name 8 after it. -->
                   <div
                     id="{uid}-{group.id}"
-                    class="flex items-center gap-2 px-1 pt-3 pb-1.5 text-row font-semibold"
+                    class="flex items-center gap-2 pt-3 pr-1 pb-1.5 pl-2.5 text-row font-semibold"
                   >
                     <Icon size={14} class="shrink-0" />
                     <CutText text={t(labels[group.id])} />
                   </div>
                   <div
-                    class="grid max-h-[252px] grid-cols-[minmax(0,1fr)] gap-px overflow-y-auto"
+                    class="grid max-h-[276px] grid-cols-[minmax(0,1fr)] gap-0.5 overflow-y-auto"
                     data-ref-tile={group.id}
                   >
                     {#each shown as row (row.key)}
@@ -370,11 +371,11 @@
       </ContextMenu.Root>
       <!-- Under the list box, which holds options only. -->
       {#if groups.length === 0}
-        <p class="px-1 pt-3 text-row text-faint" role="status">{t('git.ref.nothing')}</p>
+        <p class="pt-3 pl-2.5 text-row text-faint" role="status">{t('git.ref.nothing')}</p>
         {#if filter.trim() !== ''}
           <div class="mt-2">
             <Pressable
-              class="flex w-full items-center gap-2 rounded-sm px-2 py-1 text-left text-row over:bg-hover"
+              class="flex w-full items-center gap-2 rounded-sm px-2.5 py-1 text-left text-row over:bg-hover"
               onclick={searchCommits}
               data-find-search-commits
             >

@@ -88,7 +88,8 @@ export const scenes = {
   // The line strip and the rows of the drawn diff (2.7).
   ...ref('gitd', {
     sizes: {
-      'git-linebar': { h: 39, pad: '6px 14px' },
+      // Its words on the diff's numbers, 18 px in; its last button 16 from the end.
+      'git-linebar': { h: 39, pad: '6px 16px 6px 18px' },
       'a row of the diff': {
         at: '[data-git-tab] [data-git-diff] [data-diff]',
         h: 21,

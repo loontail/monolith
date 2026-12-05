@@ -251,9 +251,12 @@
   </PickList.Item>
 {/snippet}
 
+<!-- As wide as what it holds: the fields as wide as the two months under them, 10 px from the panel's
+     edges (its padding and this), 12 from the line before Rolling. -->
 <div class="flex" data-find-when>
-  <div class="min-w-0 flex-1 pt-1 pr-3 pb-0.5 pl-1.5">
-    <div class="mb-2.5 flex items-center gap-2">
+  <div class="w-min shrink-0 p-1.5 pr-3">
+    <!-- No width of its own to ask for: the months give the half its width, and the fields take it. -->
+    <div class="mb-2.5 flex w-0 min-w-full items-center gap-2">
       <Input
         bind:ref={fromField}
         value={fromValue}
@@ -310,8 +313,12 @@
       onpreview={(day) => (preview = day)}
     />
   </div>
-  <!-- Its line runs the popover's whole height, from edge to edge: through the panel's padding. -->
-  <div class="-my-1.5 w-[198px] shrink-0 border-l border-line py-1.5 pl-1.5" data-find-rolling>
+  <!-- Its line runs the popover's whole height, through the panel's padding: to its border, under glass
+       to its ring, a pixel inside its edge. -->
+  <div
+    class="-my-1.5 w-[198px] shrink-0 border-l border-line py-1.5 pl-1.5 glass:-my-[3px] glass:border-rim glass:py-[3px]"
+    data-find-rolling
+  >
     <PickList.Root label={t('git.find.rolling')} current={preset} highlight="none">
       <PickList.List max={null}>
         <PickList.Group label={t('git.find.rolling')}>

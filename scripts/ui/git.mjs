@@ -58,9 +58,11 @@ const IDLE = Object.fromEntries(Object.entries(TOOLBAR).filter(([name]) => name 
 const COLUMNS = {
   'git-refs': { w: 228 },
   'git-refs-head': { w: 227, h: 44, pad: '0px 10px' },
-  // In its card, no tile round a group: a row is the list's width less its sides, round as the side
-  // bar's rows.
-  'git-ref': { w: 208, h: 28, radius: 6 },
+  // In its card, no tile round a group: a row is the list's width less its sides, as high and round
+  // as the side bar's rows.
+  'git-ref': { w: 208, h: 30, radius: 6 },
+  // Each group's icon stands where the rows' words start.
+  'a group’s icon': { at: '[data-git-refs] [data-ref-group] > [id] > svg', of: '[data-git-refs]', x: 20 },
   'git-commits': { w: 364 },
 };
 // Each column pads its own content: the rows have none of their own. Over them the table's ruled
@@ -79,6 +81,8 @@ const PANE = {
   ...COMMIT,
 };
 const TAB = { ...TOOLBAR, ...COLUMNS, ...GRAPH, ...PANE };
+/** Without a remote the head may have room for every tool's name: no icon alone to measure then. */
+const NAMED = Object.fromEntries(Object.entries(TAB).filter(([name]) => name !== 'git-tool'));
 
 // ---- Helpers ----
 
@@ -401,7 +405,7 @@ export const scenes = {
   }),
   // Its message and the open menu of profiles are git-profiles.mjs's part.
   ...ref('gitm', { sizes: TAB }),
-  ...ref('gitl', { flags: 'git-local', run: drafted('tab'), sizes: TAB }),
+  ...ref('gitl', { flags: 'git-local', run: drafted('tab'), sizes: NAMED }),
   ...ref('git0', { flags: 'git-none', run: (page) => pause(page, 600) }),
   ...ref('gite', { flags: 'git-foreign', run: (page) => pause(page, 600) }),
   ...ref('gitw', { flags: 'git-load', run: (page) => pause(page, 600) }),
@@ -617,9 +621,9 @@ export const scenes = {
     await page.locator('[data-git-stash] [data-file-row]').first().waitFor();
     await pause(page, 300);
   }),
-  // A stash's actions in the column's head, after its title: Apply a plate, Pop the main button,
-  // then More actions, whose menu has Drop (red), Rename and the rest; the same in Fog and in the
-  // narrowest window, where the graph's row picks the stash.
+  // A stash's actions in the column's head, after its title, worded as the graph's tools: Apply a
+  // ghost, Pop the main button, then More actions, whose menu has Drop (red), Rename and the rest;
+  // the same in Fog and in the narrowest window, where the graph's row picks the stash.
   ...Object.fromEntries(
     [
       ['git-stash-actions', ''],
@@ -673,7 +677,7 @@ export const scenes = {
     const tile = (id) => page.locator(`[data-ref-tile="${id}"]`);
     const facts = (id) =>
       tile(id).evaluate((el) => ({
-        high: el.getBoundingClientRect().height <= 252,
+        high: el.getBoundingClientRect().height <= 276,
         rows: el.querySelectorAll('[data-ref-row]').length,
       }));
     same('Local at first', await facts('local'), { high: true, rows: 40 });
@@ -1209,7 +1213,7 @@ export const scenes = {
     const box = await menu.boundingBox();
     const chip = await page.locator('[data-find-chip="date"]').boundingBox();
     same('inside the window', box.x >= 8 && box.x + box.width <= 892 && box.y + box.height <= 552, true);
-    same('under its chip', Math.abs(box.y - (chip.y + chip.height) - 4) <= 1, true);
+    same('under its chip', Math.abs(box.y - (chip.y + chip.height) - 6) <= 1, true);
   }),
   'git-find-branch': tab('', async (page) => {
     await findOpen(page);

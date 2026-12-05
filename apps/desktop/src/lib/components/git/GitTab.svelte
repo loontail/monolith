@@ -132,7 +132,7 @@
     }
     const seen = (el: HTMLElement | null) => (el && el.offsetParent !== null ? el : null);
     switchAt =
-      seen(root.querySelector<HTMLElement>('[data-git-refs] input')) ??
+      seen(root.querySelector<HTMLElement>('[data-git-refs] [data-field-box]')) ??
       seen(root.querySelector<HTMLElement>('[data-git-toolbar] [data-git-branch]')) ??
       root.querySelector<HTMLElement>('[data-git-tool="branch"]');
   });
@@ -302,7 +302,7 @@
         from={asked.from}
         anchor={asked.anchor}
         align={asked.align}
-        offset={asked.align === 'center' ? 10 : 4}
+        offset={6}
         bind:open={
           () => visible,
           (on) => {
@@ -317,6 +317,7 @@
         repo={shown}
         mode="switch"
         anchor={switchAt}
+        offset={6}
         bind:open={
           () => true,
           (on) => {
@@ -335,6 +336,7 @@
         mode="pick"
         title={t('git.pick.onto')}
         anchor={asked.anchor}
+        offset={6}
         bind:open={
           () => visible,
           (on) => {

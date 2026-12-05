@@ -27,7 +27,7 @@
   import {
     cancelOf,
     folded,
-    groupGap,
+    GROUP_GAP,
     HISTORY,
     HOLDS,
     ICONS,
@@ -122,14 +122,7 @@
   }
 </script>
 
-<Bar
-  inset="tools"
-  gap={groupGap(tier)}
-  data-measure="git-toolbar"
-  data-git-toolbar
-  data-tier={tier}
-  {@attach fit}
->
+<Bar inset="tools" gap={GROUP_GAP} data-measure="git-toolbar" data-git-toolbar data-tier={tier} {@attach fit}>
   <!-- Where the head stands: the repository and, narrow, the branch, side by side as one group (wide,
        the repository alone, straight in the head's row). -->
   <span
@@ -140,7 +133,7 @@
       {@const kind = worktree ? t('git.worktree') : t('git.repository')}
       <!-- Short of room, its icon alone; its name in its tooltip. -->
       {@const alone = repo !== null && bare}
-      <RepoMenu {projectId} where="tab" offset={7} alignOffset={0}>
+      <RepoMenu {projectId} where="tab" offset={6} alignOffset={0}>
         {#snippet trigger({ props })}
           <Tip text="{kind}: {visibleText(name)}">
             {#snippet children({ props: tip })}
@@ -203,7 +196,7 @@
       role="toolbar"
       aria-label={t('git.tool.label')}
       class="flex min-w-0 flex-1 items-center"
-      style:gap="{groupGap(tier)}px"
+      style:gap="{GROUP_GAP}px"
       {@attach roving}
     >
       {#each groups as group (group)}
@@ -264,7 +257,7 @@
               />
             {/snippet}
           </Menu.Trigger>
-          <Menu.Content width={240} align="start" offset={7} label={t('git.tool.more')}>
+          <Menu.Content width={240} align="start" label={t('git.tool.more')}>
             {#each menu as tool (tool)}
               {@const state = tools?.[tool]}
               <Menu.Item
