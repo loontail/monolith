@@ -54,6 +54,12 @@
   let body = $state<HTMLElement | null>(null);
   /** The rows of a card that stay in sight over the commit block, or all of them where fewer. */
   const LEAST = 2;
+  /**
+   * Stage all, Unstage all: a ghost with words that fills its tile's head row, 30 high and 4 round, 2 px
+   * from the tile's top and end; its words 8 px in (the border's pixel in that at rest), so they end
+   * on the panel's 16 px line.
+   */
+  const HEAD_GHOST = 'px-[7px] glass:px-2';
   /** Above the commit block a group's head and two rows (38 px) show whole, or it scrolls with them. */
   const ROOM = 132;
   let short = $state(false);
@@ -366,7 +372,15 @@
   <span class="tabular-nums" data-git-files-count>{cut ? t('git.files.countMore', { n }) : n}</span>
 {/snippet}
 
-<PanelBody bind:ref={body} data-git-scroll data-git-pane={where} data-measure="git-pane" {@attach scrollEdge}>
+<!-- Its lists are tiles; what says how it stands and the commit block stand loose, on its 16 px line. -->
+<PanelBody
+  bind:ref={body}
+  tiles
+  data-git-scroll
+  data-git-pane={where}
+  data-measure="git-pane"
+  {@attach scrollEdge}
+>
   {#if where === 'panel'}<OpStatus {projectId} {repo} look="notice" />{/if}
   <OpBanner {repo} />
   {#if repo.detail === null && repo.error}
@@ -374,11 +388,12 @@
       scale="row"
       text={repo.error.message}
       actions={[{ label: t('git.tryAgain'), onclick: () => void repo.refresh() }]}
+      class="mx-2.5"
     />
   {:else if repo.detail === null}
-    <LoadingState scale="row" />
+    <LoadingState scale="row" class="mx-2.5" />
   {:else if empty}
-    <EmptyState scale="row" text={t('git.files.none')} />
+    <EmptyState scale="row" text={t('git.files.none')} class="mx-2.5" />
   {:else}
     <ContextMenu.Root>
       <ContextMenu.Trigger>
@@ -432,7 +447,9 @@
                 {#snippet head()}
                   <Button
                     variant="ghost"
-                    size="sm"
+                    size="strip"
+                    corner="xs"
+                    class={HEAD_GHOST}
                     onclick={() => void moveAll(() => repo.stageAll(), t('git.files.staged'))}
                     data-git-head
                   >
@@ -461,7 +478,9 @@
                 {#snippet head()}
                   <Button
                     variant="ghost"
-                    size="sm"
+                    size="strip"
+                    corner="xs"
+                    class={HEAD_GHOST}
                     onclick={() => void moveAll(() => repo.unstageAll(), t('git.files.changes'))}
                     data-git-head
                   >
@@ -478,7 +497,7 @@
       </ContextMenu.Content>
     </ContextMenu.Root>
   {/if}
-  <StickyFoot class={short ? 'static' : undefined}>
+  <StickyFoot class={short ? 'static mx-2.5' : 'mx-2.5'}>
     <CommitBlock {projectId} {repo} />
   </StickyFoot>
 </PanelBody>
