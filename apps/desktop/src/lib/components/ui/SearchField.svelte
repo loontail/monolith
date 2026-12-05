@@ -79,12 +79,14 @@
   {/snippet}
   {#snippet trailing()}
     {#if value !== '' && !rest.disabled && !rest.readonly}
+      <!-- 4 from the toggles after it, so its 24 px target and theirs do not meet. -->
       <IconButton
         label={i18n.t('ui.clear')}
         keys={clearKeys}
         icon={X}
         size="xs"
         corner="2xs"
+        class={toggles ? 'mr-0.5' : undefined}
         onclick={clear}
       />
     {/if}
