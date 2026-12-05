@@ -228,7 +228,7 @@ describe('the column’s buttons', () => {
     if (!detail) throw new Error('no state');
     repo.detail = {
       ...detail,
-      brief: { ...detail.brief, head: { kind: 'unborn', branch: 'main', oid: null } },
+      brief: { ...detail.brief, head: { kind: 'unborn', branch: 'main', oid: null, label: 'main' } },
     };
     await settle();
     expect(document.querySelector('[data-panel-extras]')).toBeNull();
