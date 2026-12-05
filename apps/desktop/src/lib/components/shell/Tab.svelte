@@ -256,10 +256,10 @@
     box-shadow: 0 0 0 1px var(--line);
   }
   /* Under glass, the chosen plate on the frame: lighter than it, its ring lit along its top, a short
-     shadow; its quiet words the text's own where the frame's glow would dim them. Pressed, a tab sinks
-     into a well (the one on screen gives up its plate while it is held), not while its close mark is
-     pressed nor while it is dragged; dragged, the plate is lifted. The keys' ring on the one on screen
-     takes its rim's own pixel. */
+     shadow; its quiet words the text's own where the frame's glow would dim them. Pressed, a tab not
+     on screen sinks into a well, not while its close mark is pressed nor while it is dragged; the one
+     on screen keeps its plate, as a chosen segment does, since pressing it changes nothing. Dragged,
+     the plate is lifted. The keys' ring on the one on screen takes its rim's own pixel. */
   :global(:root[data-glass]) .tab[data-on] {
     background: var(--chosen-frame);
     box-shadow: 0 1px 3px var(--rim-drop);
@@ -270,15 +270,10 @@
     box-shadow: var(--rim-plate);
   }
   :global(:root[data-glass])
-    .tab:active:not([data-dragging], :has(:global([data-tab-close]:active)))::before {
+    .tab:not([data-on]):active:not([data-dragging], :has(:global([data-tab-close]:active)))::before {
     background-color: var(--well);
     background-image: linear-gradient(var(--sunk-veil), var(--sunk-veil));
     box-shadow: var(--glass-sink);
-  }
-  :global(:root[data-glass])
-    .tab[data-on]:active:not([data-dragging], :has(:global([data-tab-close]:active))) {
-    background: transparent;
-    box-shadow: none;
   }
   :global(:root[data-glass]) .tab[data-dragging] {
     background: var(--chosen-frame);

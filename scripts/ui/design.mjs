@@ -360,8 +360,10 @@ const forcedProblems = (page) =>
           apart('hover', 'chosen');
           apart('rest', 'pressed');
           apart('hover', 'pressed');
-          apart('chosen', kind === 'tab' ? 'chosen-pressed' : 'pressed');
+          apart('chosen', 'pressed');
           if (seen(row('chosen')) !== seen(row('chosen-hover'))) found.push(`${at}: ${kind} chosen changes under the pointer`);
+          // The tab on screen keeps its plate pressed: pressing it changes nothing.
+          if (kind === 'tab' && seen(row('chosen')) !== seen(row('chosen-pressed'))) found.push(`${at}: the tab on screen changes pressed`);
           if (row('chosen-off')) differ(`${at}: ${kind} chosen, on and off`, row('chosen'), row('chosen-off'), true);
           const keys = row('chosen-keys');
           const offset = keys && getComputedStyle(keys).outlineOffset;
