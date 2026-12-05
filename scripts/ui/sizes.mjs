@@ -13,8 +13,9 @@
 export const PRIMITIVE_SIZES = {
   'button-lg': { h: 40, radius: 8 },
   'button-md': { h: 32, radius: 8 },
-  'button-sm': { h: 26, radius: 8 },
-  'button-strip': { h: 30, radius: 8 },
+  // Their words 10 from their edges in either look (under glass the padding takes the border's pixel).
+  'button-sm': { h: 26, radius: 8, pad: '0px 10px' },
+  'button-strip': { h: 30, radius: 8, pad: '0px 10px' },
   'button-chip': { h: 30, radius: 8 },
   // A pill that starts with a round mark, 4 px from its edge (under glass it has no border: its
   // padding takes the pixel).
@@ -129,13 +130,15 @@ export const PRIMITIVE_SIZES = {
 
 /**
  * The same controls with the words the reference draws on them, and the widths measured there; a
- * pixel off where the icons' even sizes changed them (16 in a chip, 12 in a ref, 12 for a chevron).
+ * pixel off where the icons' even sizes changed them (16 in a chip, 12 in a ref, 12 for a chevron),
+ * and where a button's words stand 10 from its edges and 6 from its icon (a small one's 2 wider, a
+ * gap a pixel narrower).
  */
 export const DRAWN_SIZES = {
-  'drawn-account-chip': { w: 205, h: 26, text: true },
+  'drawn-account-chip': { w: 204, h: 26, text: true },
   'drawn-chat-menu': { w: 30, h: 30 },
   'drawn-panel-button': { w: 30, h: 30 },
-  'drawn-stop-all': { w: 62.5, h: 26, text: true },
+  'drawn-stop-all': { w: 64.6, h: 26, text: true },
   'drawn-project': { w: 84, h: 30, text: true },
   'drawn-new-account': { w: 159.6, h: 30, text: true },
   // The composer's row of plates (round two, 11 C; stage four, 24 C): the model with its level and
@@ -148,22 +151,22 @@ export const DRAWN_SIZES = {
   'drawn-stop': { w: 32, h: 32, radius: 17 },
   'drawn-send': { w: 32, h: 32, radius: 17 },
   // Its keys as two caps after its words.
-  'drawn-allow': { w: 169.2, h: 32, text: true },
+  'drawn-allow': { w: 168.2, h: 32, text: true },
   'drawn-always': { w: 113.3, h: 32, text: true },
   'drawn-deny': { w: 56.3, h: 32, text: true },
   'drawn-branch': { w: 86.6, h: 26, text: true },
-  'drawn-pull': { w: 40.1, h: 26, text: true },
-  'drawn-push': { w: 47, h: 26, text: true },
+  'drawn-pull': { w: 42.1, h: 26, text: true },
+  'drawn-push': { w: 49.1, h: 26, text: true },
   'drawn-profile': { w: 114.9, h: 26, text: true },
   'drawn-amend': { w: 15, h: 15, inner: '[data-box]' },
   'drawn-commit': { w: 335, h: 32 },
   'drawn-remember': { w: 15, h: 15, inner: '[data-box]' },
-  'drawn-block': { w: 51.6, h: 30, text: true },
-  'drawn-allow-strip': { w: 50.6, h: 30, text: true },
+  'drawn-block': { w: 53.6, h: 30, text: true },
+  'drawn-allow-strip': { w: 52.6, h: 30, text: true },
   'drawn-switch-off': { w: 34, h: 20 },
   'drawn-switch-on': { w: 34, h: 20 },
-  'drawn-select': { w: 85.8, h: 26, text: true },
-  'drawn-select-font': { w: 103, h: 26, text: true },
+  'drawn-select': { w: 87.8, h: 26, text: true },
+  'drawn-select-font': { w: 105, h: 26, text: true },
   'drawn-segmented': { w: 176.2, h: 30, text: true },
   'drawn-segmented-two': { w: 127.1, h: 30, text: true },
   // 10 px in the reference's markup, 8 in its text.
