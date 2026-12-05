@@ -6,8 +6,9 @@
 <script lang="ts">
   // The keys of a shortcut, wherever one is named: a cap for each key, a chord as its caps side by
   // side (Ctrl, Shift, G). `md` stands on a row of its own (Settings › Keyboard); `sm` beside the
-  // words of a menu row, a side bar row, a list of commands, a tooltip, a button, a line of text,
-  // centred on them. `muted` where the keys only add to a row's name; `inherit` in the colour of the
+  // words of a menu row, a side bar row, a list of commands, a button, a line of text, centred on
+  // them; `xs` in a tooltip, its 16 as high as its line, so the last stands in its corner, 4 from its
+  // end as from its top and foot, 4 round (the tooltip's 8 less 4). `muted` where the keys only add to a row's name; `inherit` in the colour of the
   // words around them (a button's, a line's of any tone). A cap is a faint ground of its words'
   // colour with a faint edge under it, so it shows on any ground: a card, the side bar, a lit or a
   // selected row, a filled button; on a row that is off it is off with it.
@@ -21,7 +22,7 @@
   {...rest}
   class={cn(
     'inline-flex shrink-0 items-center whitespace-nowrap',
-    size === 'sm' ? 'gap-[3px]' : 'gap-1',
+    size === 'md' ? 'gap-1' : 'gap-[3px]',
     TONE[tone],
     className,
   )}
@@ -56,6 +57,13 @@
     padding: 0 4px;
     font-size: var(--fs-caption);
     line-height: 18px;
+  }
+  [data-keys='xs'] kbd {
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    font-size: var(--fs-caption);
+    line-height: 16px;
   }
   /* Its ground and the edge under it, of its words' colour: faint, under the words. */
   kbd::before,

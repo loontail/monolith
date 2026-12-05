@@ -175,6 +175,7 @@
      draws them and while it is renamed: 40 px, the square where the icons of the rows under it
      stand. The count and the sign that it opens a list stand at its end; the name and the branch are
      cut where they must, each whole in its tooltip. -->
+<!-- In the row's corner: 6 from its side as from its top and foot, its 8 the row's 14 less 6. -->
 {#snippet mark()}
   <ProjectMark glyph={look.glyph} letters={look.letters} color={look.color} emoji={look.emoji} size={28} />
 {/snippet}
@@ -221,7 +222,7 @@
                   <!-- The switcher's own room and lines: nothing moves. The name's line is the
                        field's place. -->
                   <div
-                    class="flex h-10 w-full min-w-0 items-center gap-2.5 rounded-md pr-2 pl-2.5"
+                    class="flex h-10 w-full min-w-0 items-center gap-2.5 rounded-xl pr-2 pl-1.5"
                     data-project-head={project.id}
                     data-project-renaming
                     data-measure="side-switch"
@@ -258,7 +259,7 @@
                         {...tipped}
                         {...props}
                         aria-label={name}
-                        class="flex h-10 w-full min-w-0 items-center gap-2.5 rounded-md pr-2 pl-2.5 text-left over:bg-hover row-press row-latched"
+                        class="flex h-10 w-full min-w-0 items-center gap-2.5 rounded-xl pr-2 pl-1.5 text-left over:bg-hover row-press row-latched"
                         onclick={(event) => onclick(event, props.onclick as Handler<MouseEvent>)}
                         onkeydown={(event) => onkeydown(event, props.onkeydown as Handler<KeyboardEvent>)}
                         {ondblclick}

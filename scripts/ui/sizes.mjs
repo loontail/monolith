@@ -24,7 +24,7 @@ export const PRIMITIVE_SIZES = {
   'icon-sm': { w: 26, h: 26, radius: 6 },
   'icon-md': { w: 30, h: 30, radius: 8 },
   'icon-lg': { w: 32, h: 32, radius: 8 },
-  'tab-close': { w: 20, h: 20, radius: 3 },
+  'tab-close': { w: 20, h: 20, radius: 10 },
   'panel-button': { w: 30, h: 30, radius: 8 },
   // The frame's row, and an island set into the frame.
   'frame-row': { h: 44 },

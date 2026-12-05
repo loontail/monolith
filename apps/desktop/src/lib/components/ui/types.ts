@@ -714,8 +714,8 @@ export interface StatusLetterProps extends Root {
 export interface KeysProps extends Root {
   /** One cap each: `['Ctrl', 'Shift', 'G']`. */
   keys: readonly string[];
-  /** `md` on a row of its own; `sm` beside words (a menu row, a tooltip, a button, a line). */
-  size?: 'md' | 'sm';
+  /** `md` on a row of its own; `sm` beside words (a menu row, a button, a line); `xs` in a tooltip. */
+  size?: 'md' | 'sm' | 'xs';
   /** `muted` where they only add to a row's name; `inherit` in the colour of the words around them. */
   tone?: 'plain' | 'muted' | 'inherit';
 }

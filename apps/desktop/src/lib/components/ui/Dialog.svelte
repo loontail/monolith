@@ -265,7 +265,7 @@
                   {/if}
                 </div>
                 <!-- The close mark's room. -->
-                <span class="w-[19px] shrink-0"></span>
+                <span class="w-[21px] shrink-0"></span>
               </div>
               <!-- The scroll bar stands at the panel's edge; focus rings of the content have room. A
                 body that scrolls is a tab stop, so the keys reach what has no control. A question
@@ -281,7 +281,8 @@
               {#if actions || aside}
                 <DialogFoot bind:ref={footer} {aside}>{@render actions?.(gate)}</DialogFoot>
               {/if}
-              <!-- The last stop of the Tab key, in the corner. -->
+              <!-- The last stop of the Tab key, in the corner: as far from the top as from the side (15,
+                   past the panel's 14, so it keeps its own 6), its middle on the title's line. -->
               <IconButton
                 label={t('ui.close')}
                 icon={X}
@@ -289,7 +290,7 @@
                 size="sm"
                 tip="left"
                 disabled={busy}
-                class="absolute top-[15px] right-[13px]"
+                class="absolute top-[15px] right-[15px]"
                 onclick={() => onclose('button')}
                 data-dialog-close
               />

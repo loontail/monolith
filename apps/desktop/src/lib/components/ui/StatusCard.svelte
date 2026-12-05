@@ -76,15 +76,15 @@
     </div>
     {#if onclose}
       <!-- A cross that closes says so itself; one that does something else (Cancel) says what. It
-           stands 9 px into the card's 12: 3 round; among the notices 4 px into its 10, as a toast's
-           cross does, over theirs. -->
+           stands 9 px into the card's 12: 3 round; among the notices in its corner, 4 px from its
+           top as from its end into its 10, as a toast's cross does, over theirs. -->
       <IconButton
         label={closeLabel ?? t('ui.close')}
         icon={X}
         size="sm"
         tip={closeLabel ? 'top' : false}
         corner={notice ? undefined : '2xs'}
-        class={notice ? '-my-[5px] -mr-[7px]' : '-my-[5px] -mr-0.5'}
+        class={notice ? '-mt-[9px] -mb-[5px] -mr-[7px]' : '-my-[5px] -mr-0.5'}
         disabled={closeOff}
         onclick={onclose}
       />

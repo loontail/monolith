@@ -264,7 +264,7 @@
             variant="ghost"
             chevron
             corner="sm"
-            class="max-w-[200px]"
+            class="h-[30px] max-w-[200px]"
             aria-label={`${t('shell.plus.project')}: ${name}`}
             onclick={() => go('project')}
           >
