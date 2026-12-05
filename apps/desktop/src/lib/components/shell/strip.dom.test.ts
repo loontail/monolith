@@ -57,15 +57,22 @@ afterEach(async () => {
 });
 
 describe('the strip', () => {
-  it('has the head first, space with no line, then the project’s documents, which scroll', async () => {
-    // The documents' row keeps 8 px inside it at both ends: the head's space, and a plate's room.
+  it('has the head first, a short line 8 px after it, then the project’s documents, which scroll', async () => {
+    // The line, 20 high in the row's middle; the documents' row keeps 8 px inside it at both ends:
+    // the room after the line, and a plate's room.
     const docs = $('[data-tab-docs]');
-    expect(tab('chat').nextElementSibling).toBe(docs);
+    const line = tab('chat').nextElementSibling as HTMLElement;
+    expect([line.dataset.tabDivider, line.getAttribute('aria-hidden'), line.nextElementSibling]).toEqual([
+      '',
+      'true',
+      docs,
+    ]);
+    expect(line.classList).toContain('ml-2');
     expect(docs.classList).toContain('pl-2');
     // Its end has room of its own only while a document is on screen, for that tab's ring.
     expect(docs.classList).not.toContain('pr-2');
     expect(docs.classList).toContain('overflow-hidden');
-    expect(all('[data-tab-strip] .bg-line')).toHaveLength(0);
+    expect(all('[data-tab-strip] .bg-line')).toHaveLength(1);
     expect(all('[data-tab-docs] [role="tab"]').map((el) => el.dataset.tabId)).toEqual(['git:p1', A]);
     // Every tab is of one weight, a plate 32 high in the middle of the row, its four corners round; a
     // document up to 200 px, the head, the chat's one title, up to 320 (as while it is renamed).

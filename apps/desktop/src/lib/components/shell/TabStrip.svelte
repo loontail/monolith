@@ -103,17 +103,21 @@
   const PLUS_PX = 26;
   /** The room between "+N" and the + (its `mr-2`), as between items in a head, px. */
   const MORE_GAP_PX = 8;
+  /** The line between the head and the documents with the room before it (its `ml-2`), px. */
+  const DIVIDER_PX = 9;
 
   /** "+N"'s width, while it shows (the room after it aside). */
   let moreWidth = $state(0);
   /**
-   * The strip's least width: the head's, the documents' row's (a document on screen with its room,
-   * else the row's two ends), "+N" and the +. The frame row gives up its strip first, down to this
+   * The strip's least width: the head's, the line after it, the documents' row's (a document on
+   * screen with its room, else the row's two ends), "+N" and the +. The frame row gives up its strip first, down to this
    * (`shrink-[1000]`).
    */
   let least = $derived(
     (docOnScreen ? MIN_HEAD_BEHIND_PX : MIN_HEAD_PX) +
-      (docs.length === 0 ? PLATE_ROOM_PX : docOnScreen ? MIN_SHOWN_PX + 2 * PLATE_ROOM_PX : PLATE_ROOM_PX) +
+      (docs.length === 0
+        ? PLATE_ROOM_PX
+        : DIVIDER_PX + (docOnScreen ? MIN_SHOWN_PX + 2 * PLATE_ROOM_PX : PLATE_ROOM_PX)) +
       (hidden > 0 ? moreWidth + MORE_GAP_PX : 0) +
       PLUS_PX,
   );
@@ -410,8 +414,10 @@
         >
           <Tab tab={head} active={head.id === layout.active.id} stop={head.id === stop} />
           {#if docs.length > 0}
-            <!-- The head, 8 px of space (the row's own, which holds a plate's ring), then what the
-                 project has open. -->
+            <!-- The head, a short line 8 px after it (the row's own room, which holds a plate's
+                 ring), then what the project has open, 8 px after the line. -->
+            <span class="ml-2 h-5 w-px shrink-0 self-center bg-line" aria-hidden="true" data-tab-divider
+            ></span>
             <div
               bind:this={list}
               role="none"
