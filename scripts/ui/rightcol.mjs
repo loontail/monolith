@@ -368,7 +368,9 @@ export const scenes = {
     same('a chat’s floats', await page.locator('aside[data-panel][data-panel-floating]').count(), 1);
     await away(page, 500, 2);
     await tools.shot('rc-narrow-1000-chat');
-    await page.keyboard.press('Escape');
+    await page.locator('[data-chat-view]').first().click({ position: { x: 120, y: 200 } });
+    await pause(page, 400);
+    same('a click outside closes it', await pane(page), null);
     await page.locator('[data-tab-strip] [role="tab"][data-tab-id^="git"]').click();
     await rows(page).nth(3).waitFor();
     await pause(page, 600);
