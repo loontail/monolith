@@ -1007,7 +1007,7 @@ export class LayoutStore {
 
   /**
    * The column as it was left. A record from before it was one for every tab: the chats' panel, open
-   * as it was; closed there, their last one, showing by itself where it docks.
+   * as it was; closed there, their last one, closed.
    */
   static #readColumn(raw: Raw): Column {
     const id = (value: unknown) => PANEL_IDS.find((p) => p === value) ?? null;
@@ -1021,8 +1021,7 @@ export class LayoutStore {
     }
     const chats = id(raw.panel);
     if (chats !== null) return { id: chats, open: true };
-    const last = id(raw.lastPanel);
-    return last === null ? DEFAULT_COLUMN : { id: last, open: null };
+    return { id: id(raw.lastPanel) ?? DEFAULT_COLUMN.id, open: false };
   }
 
   /** Everything but the tabs, which wait for the app's chats and projects. */

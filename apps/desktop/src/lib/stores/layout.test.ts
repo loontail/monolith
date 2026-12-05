@@ -1328,15 +1328,18 @@ describe('storage', () => {
     for (const column of [{ id: 'todos', open: true }, { id: 'commit', open: true }, 'files', 7, { id: 7 }])
       expect(read({ column }), JSON.stringify(column)).toEqual(DEFAULT_COLUMN);
     expect(read({ column: { id: 'agents', open: 'yes' } })).toEqual({ id: 'agents', open: false });
-    // Before it was one: the chats' panel, open; closed there, their last one, open where it docks.
+    // Before it was one: the chats' panel, open; closed there, their last one, closed everywhere.
     expect(read({ panel: 'context', lastPanel: 'agents', gitPanel: { id: 'files', open: true } })).toEqual({
       id: 'context',
       open: true,
     });
     expect(read({ panel: null, lastPanel: 'changes', newPanel: { id: 'files', open: true } })).toEqual({
       id: 'changes',
-      open: null,
+      open: false,
     });
+    expect(read({ panel: null, lastPanel: 'commit', gitPanel: { id: 'changes', open: null } })).toEqual(
+      DEFAULT_COLUMN,
+    );
     expect(read({ panel: 'commit', lastPanel: 'commit' })).toEqual(DEFAULT_COLUMN);
   });
 
