@@ -861,7 +861,7 @@
     data-git-rows-box
   >
     {#if find.shown}
-      <FindWindow {projectId} {repo} wide={columns.room >= FIND_WIDE} bind:height={findHeight} />
+      <FindWindow {projectId} {repo} wide={columns.room >= FIND_WIDE} rows={box} bind:height={findHeight} />
     {/if}
     <ContextMenu.Root>
       <ContextMenu.Trigger>

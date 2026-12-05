@@ -1397,6 +1397,15 @@ describe('where Find takes the graph', () => {
     repo.find.open();
     await settle();
     expect(box.scrollTop).toBe(0);
+    // The wheel over the window scrolls the rows under it; with Ctrl it does not (the zoom).
+    const plate = $('[data-find-window]');
+    const zoom = new WheelEvent('wheel', { deltaY: 40, bubbles: true });
+    // happy-dom's wheel takes no keys.
+    Object.defineProperty(zoom, 'ctrlKey', { value: true });
+    plate.dispatchEvent(zoom);
+    expect(box.scrollTop).toBe(0);
+    plate.dispatchEvent(new WheelEvent('wheel', { deltaY: 40, bubbles: true }));
+    expect(box.scrollTop).toBe(40);
   });
 
   it('stays where it is when a row Find keeps is in view, and else goes to the first one', async () => {

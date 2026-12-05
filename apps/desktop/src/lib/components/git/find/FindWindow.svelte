@@ -10,7 +10,7 @@
   // and Clear; at the row's end Only matches (the rest hidden, a row for each run of it, instead of
   // standing grey beside what it keeps). 416 wide, Only matches its eye alone; over a wide graph
   // (`wide`) 480, Only matches in words. It stays while the graph is clicked, and the graph follows
-  // at once. It holds no keys of the graph's: Enter and Shift+Enter in the field go to the next and
+  // at once; the wheel over it scrolls the rows under it. It holds no keys of the graph's: Enter and Shift+Enter in the field go to the next and
   // the previous, Esc closes it and gives the focus back to where it was before it last came into
   // the window (else to the rows).
   import { onMount, tick, untrack } from 'svelte';
@@ -27,8 +27,10 @@
   import { visibleText } from '$lib/cards/visibleText';
   import { git } from '$lib/git';
   import { NO_CONDITIONS } from '$lib/git/find';
+  import { ROW } from '$lib/git/graph/paths';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { scrollsForUser } from '$lib/scrollbars';
   import FindAuthors from './FindAuthors.svelte';
   import FindBranches from './FindBranches.svelte';
   import FindChip from './FindChip.svelte';
@@ -39,12 +41,15 @@
     projectId,
     repo,
     wide = false,
+    rows,
     height = $bindable(0),
   }: {
     projectId: string;
     repo: RepoState;
     /** Over a wide graph: 480 instead of 416, Only matches in words. */
     wide?: boolean;
+    /** The rows' scroll box it stands over: the wheel over it scrolls them. */
+    rows?: HTMLElement;
     /** Its own height, px: what it covers of the rows' top. */
     height?: number;
   } = $props();
@@ -86,6 +91,23 @@
   function onfocusin(event: FocusEvent) {
     const from = event.relatedTarget;
     if (from instanceof Element && !root?.contains(from) && !from.closest('[data-overlay]')) keep(from);
+  }
+
+  /** The wheel over it scrolls the rows under it, as if it were not there; with Ctrl it zooms. */
+  function passWheel(plate: HTMLElement) {
+    const wheel = (event: WheelEvent) => {
+      if (!rows || event.ctrlKey || event.deltaY === 0) return;
+      const unit =
+        event.deltaMode === WheelEvent.DOM_DELTA_LINE
+          ? ROW
+          : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+            ? rows.clientHeight
+            : 1;
+      scrollsForUser(rows);
+      rows.scrollBy({ top: event.deltaY * unit });
+    };
+    plate.addEventListener('wheel', wheel, { passive: true });
+    return () => plate.removeEventListener('wheel', wheel);
   }
 
   // Ctrl+F, the toolbar's Find, the refs' Search commits: the text field takes the focus.
@@ -132,6 +154,7 @@
 <div
   bind:this={root}
   bind:offsetHeight={height}
+  {@attach passWheel}
   class={[
     'absolute top-2 right-2 z-float flex max-w-[calc(100%-16px)] flex-col gap-0.5 rounded-pop border border-line-strong surface-card p-px shadow-float frost-plate glass:p-0.5',
     wide ? 'w-[480px]' : 'w-[416px]',
