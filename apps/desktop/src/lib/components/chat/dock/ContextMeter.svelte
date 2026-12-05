@@ -25,7 +25,7 @@
   let short = $derived(width() < NARROW.context);
   let tokens = $derived(session.timeline.tokens);
   /** The panel shows its home now: the figure stands pressed. */
-  let shown = $derived(layout.panel === 'context' && layout.context.page === 'home');
+  let shown = $derived(layout.panelShown === 'context' && layout.context.page === 'home');
 
   function toggle(): void {
     if (shown) layout.closePanel();

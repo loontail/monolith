@@ -19,7 +19,7 @@ const chat = (id) => `open:${id},tabs:git=atlas+chat`;
 const WORKING = chat('working');
 const DONE = chat('done');
 const LIMIT = chat('limit');
-const GIT = 'open:working,tabs:git=atlas';
+const GIT = 'open:working,tabs:git=atlas,column:changes';
 const SESSION_RS = 'file=atlas/crates/runtime/src/session.rs';
 const FILE = `open:working,tabs:git=atlas+${SESSION_RS}`;
 const page = (address) => `open:done,tabs:git=atlas+browser${address ? `=${address}` : ''}`;
@@ -44,7 +44,7 @@ const SECTIONS = {
     ['term', 'Terminal', `${DONE},panel:files,terminal`],
   ],
   Chat: [
-    ['new', 'New chat', 'open:working,tabs:git=atlas+new=atlas'],
+    ['new', 'New chat', 'open:working,tabs:git=atlas+new=atlas,column:files'],
     ['work', 'Agents at work', `${WORKING},panel:agents`],
     ['dec', 'Permission request', `${chat('decide')},panel:changes`],
     ['limit', 'Limit reached', `${LIMIT},panel:context=loaded`],

@@ -146,7 +146,13 @@
         {onkeydown}
       >
         {#if log}<LogFilter bind:value={filter} bind:height={band} />{/if}
-        <PanelBody bind:ref={body} class={log ? '-mt-(--head-room)' : undefined} data-context-page={page}>
+        <!-- Loaded's groups are sections; Session and Log are each one list that is the page. -->
+        <PanelBody
+          bind:ref={body}
+          sections={page === 'loaded'}
+          class={log ? '-mt-(--head-room)' : undefined}
+          data-context-page={page}
+        >
           {#if !session}
             <LoadingState />
           {:else if page === 'loaded'}

@@ -59,7 +59,7 @@
   const panel = tv({
     base: [
       'flex max-w-full flex-col rounded-xl border border-line surface-card text-base wrap-anywhere text-fg shadow-window outline-none frost',
-      'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98]',
+      'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.97]',
       'data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98]',
     ],
     variants: {
@@ -84,7 +84,7 @@
          * A list over the page (Search, the command bar): its rows 6 px in, 10 round in its 16, 36 high
          * with their words 12 from their edge.
          */
-        top: 'max-h-[min(560px,calc(100vh-160px))] overflow-hidden rounded-float [&_[role=option]]:min-h-9 [&_[role=option]]:rounded-pop [&_[role=option]]:px-3',
+        top: 'max-h-[min(560px,calc(100vh-160px))] overflow-hidden rounded-float origin-top [&_[role=option]]:min-h-9 [&_[role=option]]:rounded-pop [&_[role=option]]:px-3',
         /** One row: the sign, the words, the buttons. */
         band: 'w-[576px] flex-row items-center gap-3.5 py-3.5 pr-3.5 pl-4',
       },

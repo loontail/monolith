@@ -135,7 +135,9 @@
   });
 </script>
 
-<CardList label={t('git.commit.label')}>
+<!-- Its card is the message's field, which keeps a field's edge: no section, in a body of sections
+     too. -->
+<CardList label={t('git.commit.label')} section={false}>
   <!-- The box's own padding is the text's: a press anywhere in the cell is one in the box. -->
   <label
     class="block min-h-[92px] cursor-text px-3.5 py-[11px]"

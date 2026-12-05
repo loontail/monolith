@@ -136,3 +136,10 @@ export const focused = (): string => {
   const id = el.id.startsWith('bits-') ? '' : el.id;
   return id || el.getAttribute('aria-label') || el.textContent?.trim() || el.tagName;
 };
+
+/**
+ * The sections of rows (`group-section`) that styles/theme.css parts from the one before them by a
+ * line: its selectors, so a test sees which of them draw it.
+ */
+export const AFTER_SECTION =
+  '[data-group-section] ~ [data-group-section], [data-group-section] ~ .contents > [data-group-section]:first-child';

@@ -105,7 +105,7 @@ const PROJECT = {
 /** Settings over the working chat at Git profiles. */
 const SETTINGS = "ref,open:working,tabs:git=atlas,settings:gitProfiles";
 /** The Git tab of atlas. */
-const GIT = "ref,open:working,tabs:git=atlas";
+const GIT = "ref,open:working,tabs:git=atlas,column:changes";
 /** The Changes panel of atlas beside the done chat. */
 const PANEL = "ref,open:done,tabs:git=atlas+chat,panel:changes";
 

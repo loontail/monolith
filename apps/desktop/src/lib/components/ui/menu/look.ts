@@ -5,12 +5,14 @@
 import { tv } from '../tv';
 
 /**
- * A panel over the page. Its place, motion and scrolling come from what opens it. `data-quiet`: opened
+ * A panel over the page. Its place and scrolling come from what opens it; it grows out of the corner
+ * that faces what opened it (its transform origin), and shrinks back there: that corner stays where
+ * it stands. `data-quiet`: opened
  * by the pointer, the focused pick is not lit yet. Under glass the light frost with its rim inside its
  * own box (theme.css `frost`): no border, its rows 4 px in, 6 round in its 10.
  */
 export const menuPanel =
-  'z-pop min-w-[200px] overflow-x-hidden overflow-y-auto rounded-pop border border-line-strong surface-card p-1.5 text-base text-fg shadow-pop outline-none select-none [--field:var(--ground)] [&[data-quiet]_[data-highlighted]]:bg-transparent data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.98] frost glass:p-1';
+  'z-pop min-w-[200px] overflow-x-hidden overflow-y-auto rounded-pop border border-line-strong surface-card p-1.5 text-base text-fg shadow-pop outline-none select-none [--field:var(--ground)] [&[data-quiet]_[data-highlighted]]:bg-transparent data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.97] frost glass:p-1';
 
 /**
  * 2 px between a row and the row before it: a lit row and the one beside it never touch. Every kind

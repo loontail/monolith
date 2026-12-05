@@ -308,7 +308,7 @@ describe('the Inbox', () => {
     await click('[data-inbox-agent="a1"]');
     expect(layout.chatId).toBe(ids.agents);
     expect(ui.agentKey).toEqual({ chatId: ids.agents, key: 'a1' });
-    expect(layout.panel).toBe('agents');
+    expect(layout.panelShown).toBe('agents');
   });
 
   it('moves along every row with Up and Down', async () => {

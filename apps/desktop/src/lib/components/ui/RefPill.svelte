@@ -12,9 +12,9 @@
         tag: 'border-line-strong text-fg',
       },
       // A pill that does something when clicked: under the pointer a veil twice a row's, so it shows
-      // over the row's own, and a deeper one pressed; an outlined one's edge firms up too.
+      // over the row's own, and a deeper one pressed (`.live`); an outlined one's edge firms up too.
       live: {
-        true: 'cursor-pointer over:[background-image:linear-gradient(var(--hover),var(--hover)),linear-gradient(var(--hover),var(--hover))] down:[background-image:linear-gradient(var(--pressed),var(--pressed)),linear-gradient(var(--hover),var(--hover)),linear-gradient(var(--hover),var(--hover))]',
+        true: 'live cursor-pointer',
       },
     },
     compoundVariants: [{ live: true, kind: ['remote', 'tag'], class: 'over:border-edge' }],
@@ -31,9 +31,10 @@
   // On the graph it takes its commit's line's colour (`lane`) instead of its kind's: edged by the
   // line, a local branch on the line's soft ground, a remote's or a tag outlined, HEAD's branch on
   // the line itself; its marks in the line's colour. Where Find does not keep the row, a grey outline.
-  // With `onclick` it answers the pointer: a veil over it, deeper while pressed. It takes no focus
-  // of its own: the graph's rows are a list's options, and the refs column has its keys. A double
-  // click selects none of its text.
+  // With `onclick` it answers the pointer: a veil over it, deeper while pressed, fading in and out
+  // (`data-press`: pressed, it is what is pressed, not the row). It takes no focus of its own: the
+  // graph's rows are a list's options, and the refs column has its keys. A double click selects none
+  // of its text.
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import CutText from './CutText.svelte';
@@ -85,6 +86,7 @@
   style:--pill-soft={lane && lane !== 'off' ? lane.soft : undefined}
   data-ref={kind}
   data-tone={tone === 'kind' ? undefined : tone}
+  data-press={rest.onclick != null ? '' : undefined}
 >
   <!-- However narrow the pill, the name gives way before the mark before it: the mark keeps its
        room, and what does not fit is cut at the pill's right edge, never drawn over the places. -->
@@ -126,6 +128,19 @@
 <style>
   .pill {
     border-radius: var(--radius-xs);
+  }
+  /* Its veils as colours in layers it keeps at rest (theme.css `--veil`): the row's veil twice under
+     the pointer, the press's over them. */
+  .live {
+    background-image:
+      linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under)),
+      linear-gradient(var(--veil-under), var(--veil-under));
+  }
+  .live:hover {
+    --veil-under: var(--hover);
+  }
+  .live:active {
+    --veil: var(--pressed);
   }
   /* Under glass its border is a ring inside it of the same colour, the one edge it has (a filled
      one's is its own ground, so the ring does not show): its padding takes the border's pixel, and

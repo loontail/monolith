@@ -7,7 +7,7 @@
 
 import { checked, findInChat, pause, same } from './lib.mjs';
 
-const GIT = 'ref,open:working,tabs:git=atlas,slow';
+const GIT = 'ref,open:working,tabs:git=atlas,slow,column:changes';
 const CHAT = 'ref,open:working,slow';
 /** A file of atlas in its tab, over the slow core. */
 const FILE = (path) => `ref,open:working,tabs:git=atlas+file=atlas/${path},slow`;

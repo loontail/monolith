@@ -23,9 +23,10 @@ import { WINDOW } from "./reference.mjs";
 
 const PANEL = '[data-panel="agents"]';
 const LIST = {
+  // Each group a section, its label its first row, 30 high.
   "a card’s label": {
     at: `${PANEL} [data-agents-group="working"] > :first-child`,
-    h: 26,
+    h: 30,
   },
   // A panel's rows reach 8 px from its edges and keep 8 of their own: their marks on the panel's
   // line, 16 px in, their words 10 past the mark.

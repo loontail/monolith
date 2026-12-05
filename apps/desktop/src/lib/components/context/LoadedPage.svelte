@@ -1,8 +1,8 @@
 <script lang="ts">
-  // Context, Loaded: what the chat's CLI has loaded, group by group, with the
-  // state of each thing and one detail open at a time; then "Manage tools". A chat that does not
-  // run keeps what it last knew, and says nothing of its process: it starts with the next message.
-  // While it starts, a line says so.
+  // Context, Loaded: what the chat's CLI has loaded, group by group, each a section, a line between
+  // two, with the state of each thing and one detail open at a time; then "Manage tools". A chat that
+  // does not run keeps what it last knew, and says nothing of its process: it starts with the next
+  // message. While it starts, a line says so.
   import {
     Button,
     CardList,
@@ -166,7 +166,7 @@
 {/snippet}
 
 {#if starting}
-  <div class="flex min-h-[26px] items-center gap-2 text-label" data-process>
+  <div class="mx-2.5 flex min-h-[26px] items-center gap-2 text-label" data-process>
     <Spinner />
     <span class="text-muted">{t('ctx.starting')}</span>
   </div>
@@ -236,7 +236,7 @@
     reportReading,
   )}
 </CardList>
-{#if openError && !openErrorInFiles}<p class="-mt-3 text-label text-error" role="alert">
+{#if openError && !openErrorInFiles}<p class="mx-2.5 -mt-0.5 text-label text-error" role="alert">
     {openError.text}
   </p>{/if}
 
@@ -275,7 +275,7 @@
     reportReading,
   )}
 </CardList>
-{#if openError && openErrorInFiles}<p class="-mt-3 text-label text-error" role="alert">
+{#if openError && openErrorInFiles}<p class="mx-2.5 -mt-0.5 text-label text-error" role="alert">
     {openError.text}
   </p>{/if}
 
@@ -371,15 +371,8 @@
   )}
 </CardList>
 
-<!-- Its words on the panel's line, its padding out; the last of the page, its plate in the panel's
-     corner: 6 from its edge as from its foot (the body's 18 less 12), 6 round (12 less 6). -->
-<Button
-  variant="ghost"
-  size="sm"
-  corner="sm"
-  class="-mb-3 -ml-2.5 self-start"
-  onclick={manage}
-  data-manage-tools
->
+<!-- Loose under the sections, the last of the page: its plate in the panel's corner, 6 from its edge as
+     from its foot (the body's), 6 round (12 less 6), its words on the panel's 16 px line. -->
+<Button variant="ghost" size="sm" corner="sm" class="self-start" onclick={manage} data-manage-tools>
   {t('ctx.manage')}
 </Button>

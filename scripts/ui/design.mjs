@@ -234,6 +234,54 @@ const glassProblems = (page) =>
   });
 
 /**
+ * What stands fades from one state to the next, its shadows too: a list of shadows changes over the
+ * transition only where each shadow both lists have is inset in both or in neither (the shorter list
+ * is filled out with nothing of the longer one's kind); else it snaps at once. Each glass material in
+ * the gallery that can be pressed, in both halves, at rest, under the pointer and pressed, read with
+ * no transition running.
+ */
+async function fadeProblems(page) {
+  const MATERIALS =
+    '.glass-plate, .glass-ghost, .glass-chip, .glass-select, .glass-danger, .glass-ghost-danger, .glass-soft-danger, .glass-ink, .glass-solid';
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('DOM.enable');
+  await cdp.send('CSS.enable');
+  const { root } = await cdp.send('DOM.getDocument', { depth: -1 });
+  const selector = `[data-gallery] :is(${MATERIALS}):not(:disabled, [aria-disabled="true"], [data-why], [inert] *)`;
+  const { nodeIds } = await cdp.send('DOM.querySelectorAll', { nodeId: root.nodeId, selector });
+  await page.evaluate(() => document.documentElement.classList.add('look-changes'));
+  const read = () =>
+    page.evaluate((selector) => {
+      const name = (el) =>
+        `${el.closest('[data-gallery] > [data-theme]')?.getAttribute('data-theme')}, ${el.className.match(/\bglass-[a-z-]+/)?.[0]}: ${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 24)}`;
+      return [...document.querySelectorAll(selector)].map((el) => {
+        const value = getComputedStyle(el).boxShadow;
+        const insets = value === 'none' ? [] : value.split(/,(?![^(]*\))/).map((s) => /\binset\b/.test(s));
+        return { name: name(el), shown: el.getClientRects().length > 0, insets };
+      });
+    }, selector);
+  const force = async (forcedPseudoClasses) => {
+    for (const nodeId of nodeIds) await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses });
+  };
+  const rest = await read();
+  await force(['hover']);
+  const over = await read();
+  await force(['hover', 'active']);
+  const down = await read();
+  await force([]);
+  await page.evaluate(() => document.documentElement.classList.remove('look-changes'));
+  const found = [];
+  const snaps = (a, b) => a.some((inset, i) => i < b.length && inset !== b[i]);
+  rest.forEach((el, i) => {
+    if (!el.shown) return;
+    if (snaps(el.insets, over[i].insets)) found.push(`${el.name}: its shadows snap under the pointer`);
+    if (snaps(over[i].insets, down[i].insets)) found.push(`${el.name}: its shadows snap pressed`);
+  });
+  if (rest.length === 0) found.push('no glass material to press in the gallery');
+  return found;
+}
+
+/**
  * The frost holds its words over a page of paper and over black: its samples in the gallery's
  * frost (`data-frost-sample`) are read from the screen, and the text and muted words of their theme
  * must keep 7:1 and 4.5:1 on each.
@@ -388,6 +436,7 @@ const gallery = (flags, words) => async (page, tools) => {
     ...(await edgeProblems(page)),
     ...(await glassProblems(page)),
     ...(await frostProblems(page)),
+    ...(await fadeProblems(page)),
   ]);
   await forceStates(page);
   fail(`the gallery's states${flags ? `, ${flags}` : ''}`, await forcedProblems(page));

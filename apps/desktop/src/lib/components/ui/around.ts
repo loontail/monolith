@@ -21,6 +21,8 @@ interface Around {
   readonly floating?: true;
   /** A field or a row: what is pressed in it is flat, its veils only, never a plate under glass. */
   readonly flat?: true;
+  /** Whether the labelled groups of rows of the panel's body here are sections, now. */
+  readonly sections?: () => boolean;
 }
 
 const KEY = Symbol('around');
@@ -93,6 +95,20 @@ export function setFlat(): void {
 /** This control stands in a field or a row. */
 export function flatHere(): boolean {
   return around().flat === true;
+}
+
+/**
+ * This is a panel's body whose labelled groups of rows are sections while `on` says so (`PanelBody`
+ * `sections`: a body that shows one page and then another); `false`: a section, in which nothing is a
+ * section again.
+ */
+export function setSections(on: boolean | (() => boolean) = true): void {
+  setContext<Around>(KEY, { ...around(), sections: typeof on === 'function' ? on : () => on });
+}
+
+/** A labelled group of rows made here now is a section (`CardList`). */
+export function sectioned(): boolean {
+  return around().sections?.() === true;
 }
 
 /** This is a button. */

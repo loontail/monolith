@@ -1,7 +1,7 @@
-// The commit pane in a DOM: a commit from its subject down (its body of six lines, a list's lines
-// hanging, git's conflicts by how many files; who with whom and when; its facts, each named: what a
-// merge took in and where, its parents, the names at it; one line; its files), the co-authors'
-// trailers not twice, the author's picture from the host, its files as a list with their folders or
+// The commit pane in a DOM: a commit from its subject down (its body of six lines that flow, a list's
+// items hanging, git's conflicts by how many files; who with whom and when; its facts, a section: its
+// hash, what a merge took in and where, its parents, the names at it; its files, the next section, a
+// line between the two), the co-authors' trailers not twice, the author's picture from the host, its files as a list with their folders or
 // as their tree, the choice kept for every commit, the tree's keys; several commits with what they
 // are on, by whom, their files together and what their menu offers; a stash's facts.
 
@@ -12,7 +12,7 @@ import { ATLAS } from '$lib/dev/mocks/reference';
 import { git, setFilesTree } from '$lib/git';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { gitUi } from '$lib/git/ui.svelte';
-import { $, all, cleanup, press, settle, show } from '../ui/dom';
+import { $, AFTER_SECTION, all, cleanup, press, settle, show } from '../ui/dom';
 import DetailsOf from './CommitDetails.svelte';
 import SummaryOf from './CommitsSummary.svelte';
 import StashOf from './StashDetails.svelte';
@@ -54,22 +54,30 @@ async function details(subject: string) {
 }
 
 describe('a commit', () => {
-  it('reads from its subject down: its body, who and when, its facts, one line, its files', async () => {
+  it('reads from its subject down: its body, who and when, then its facts and its files, a line between', async () => {
     await details('Portability audit and plan');
     const order = [
       '[data-git-details] h2',
       '[data-git-body]',
       '[data-git-who]',
       '[data-git-facts]',
-      '[data-git-rule]',
       '[data-git-files]',
     ].map((selector) => $(selector));
     for (const [a, b] of order.slice(1).map((el, i) => [order[i], el] as const))
       expect((a?.compareDocumentPosition(b as Node) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect($('[data-git-details] h2').className).toContain('text-subject');
-    // One line in the column, and nothing after the files.
-    expect(all('[data-git-details] hr')).toHaveLength(1);
+    // What it says and who wrote it on the column's ground, no section; its facts and its files each a
+    // section on the same ground, the line between them theme.css's (none over the facts), no rule
+    // of their own.
+    expect($('[data-git-who]').closest('[data-group-section]')).toBeNull();
+    expect($('[data-git-facts]').hasAttribute('data-group-section')).toBe(true);
+    expect($('[data-git-files]').hasAttribute('data-group-section')).toBe(true);
+    expect($('[data-git-facts]').nextElementSibling?.contains($('[data-git-files]'))).toBe(true);
+    expect($('[data-git-facts]').matches(AFTER_SECTION)).toBe(false);
+    expect($('[data-git-files]').matches(AFTER_SECTION)).toBe(true);
+    expect(all('[data-git-details] hr, [data-git-rule]')).toHaveLength(0);
     expect($('[data-git-files]').nextElementSibling).toBeNull();
+    expect($('[data-git-details]').dataset.panelBody).toBe('sections');
   });
 
   it('says who wrote it with whom on one line, when on the next, and its body leaves out their trailers', async () => {
@@ -94,17 +102,21 @@ describe('a commit', () => {
     tall.mockRestore();
     expect($('[data-git-body]').classList).toContain('line-clamp-6');
     expect(words('[data-git-body-more]')).toBe('Show more');
-    const bullets = all('[data-git-body] [data-git-body-bullet]');
-    expect(bullets.map((line) => line.textContent?.slice(0, 2))).toEqual(['- ', '- ', '- ']);
-    expect(bullets.every((line) => line.className.includes('-indent-[1.1em]'))).toBe(true);
-    // While cut, no blank line between its paragraphs.
-    expect(all('[data-git-body] > span').some((line) => line.textContent === '')).toBe(false);
+    const items = all('[data-git-body] [data-git-body-item]');
+    expect(items.map((item) => item.querySelector('span')?.textContent?.trim())).toEqual(['•', '•', '•']);
+    expect(items.every((item) => item.style.textIndent === 'calc(-1 * var(--hang))')).toBe(true);
+    // Its blocks are plain blocks the clamp sees into; a paragraph stands 6 px under the one before, an
+    // item 2, closed as open.
+    const blocks = () => [...$('[data-git-body]').children];
+    expect(blocks().map((b) => b.tagName)).toEqual(['P', 'P', 'P', 'P', 'P']);
+    const air = () => blocks().map((b) => b.className.match(/\bmt-[\d.]+\b/u)?.[0] ?? '');
+    expect(air()).toEqual(['', 'mt-1.5', 'mt-0.5', 'mt-0.5', 'mt-0.5']);
     $('[data-git-body-more]').click();
     await settle();
     expect($('[data-git-body]').classList).not.toContain('line-clamp-6');
     expect(words('[data-git-body-more]')).toBe('Show less');
     expect($('[data-git-body-more]').getAttribute('aria-expanded')).toBe('true');
-    expect(all('[data-git-body] > span').some((line) => line.textContent === '')).toBe(true);
+    expect(air()).toEqual(['', 'mt-1.5', 'mt-0.5', 'mt-0.5', 'mt-0.5']);
   });
 
   it('says a body of git’s conflicts alone by how many files, and lists them when opened', async () => {
@@ -143,20 +155,26 @@ describe('a commit', () => {
     expect(words('[data-git-co-authors]')).toBe('Kim');
   });
 
-  it('names its facts: its parent, a link, and the names at it, whole; its hash is the head’s', async () => {
+  it('has its facts in a section: its whole hash to copy, its parent by its hash and subject, the names at it', async () => {
     await details('Clamp terminal resize to the runtime limits');
+    const id = commit('Clamp terminal resize to the runtime limits');
     const facts = () => all('[data-git-facts] [data-git-fact]');
-    expect(facts().map((f) => f.dataset.gitFact)).toEqual(['parents', 'refs']);
+    expect(facts().map((f) => f.dataset.gitFact)).toEqual(['hash', 'parents', 'refs']);
+    // No names of the facts: an icon each, which a screen reader says.
+    expect(all('[data-git-facts] dt')).toHaveLength(0);
     expect(
-      all('[data-git-facts] dt').map((dt) =>
-        words(`[data-git-fact="${dt.parentElement?.dataset.gitFact}"] dt`),
-      ),
-    ).toEqual(['Parent', 'Refs']);
+      all('[data-git-facts] [role="img"]')
+        .filter((i) => !i.closest('[data-ref]'))
+        .map((i) => i.getAttribute('aria-label')),
+    ).toEqual(['Hash', 'Parent', 'Refs']);
     expect(all('[data-git-merge]')).toHaveLength(0);
-    expect(all('[data-git-details] [data-git-hash]')).toHaveLength(0);
+    // The whole hash, its short part bright, and the button that copies it.
+    expect(words('[data-git-fact="hash"] [data-git-sha]')).toBe(id);
+    expect($('[data-git-fact="hash"] [data-git-sha] > span').textContent).toBe(id.slice(0, 7));
+    expect($('[data-git-copy-hash]').getAttribute('aria-label')).toBe('Copy the hash');
     const parent = $('[data-git-fact="parents"] [data-git-parent]');
-    expect(words('[data-git-fact="parents"] dd')).toMatch(/^[0-9a-f]{7}$/u);
-    expect(parent.className).toContain('font-mono');
+    expect(words('[data-git-parent] [data-git-parent-hash]')).toMatch(/^[0-9a-f]{7}$/u);
+    expect(words('[data-git-parent]')).toMatch(/^[0-9a-f]{7} Add a resize test$/u);
     parent.click();
     await settle();
     expect(repo.selection).toEqual({ kind: 'commit', id: parent.dataset.gitParent });
@@ -171,24 +189,27 @@ describe('a commit', () => {
     expect(repo.ref).toBe('local main');
   });
 
-  it('says what a merge took in and where as a fact, and its parents by their hashes', async () => {
+  it('says what a merge took in and where, how many commits came, and each parent', async () => {
     await details('Merge task/portability');
     expect(all('[data-git-facts] [data-git-fact]').map((f) => f.dataset.gitFact)).toEqual([
+      'hash',
       'merged',
       'parents',
       'refs',
     ]);
-    expect(words('[data-git-fact="merged"] dt')).toBe('Merged');
-    expect(words('[data-git-merge]')).toBe('task/portability into main · 1 commit');
+    expect($('[data-git-fact="merged"] [role="img"]').getAttribute('aria-label')).toBe('Merged');
+    expect(words('[data-git-merge]')).toBe('task/portability into main');
     expect(all('[data-git-merge] [data-git-merge-branch]').map((b) => b.dataset.gitMergeBranch)).toEqual([
       'task/portability',
       'main',
     ]);
     expect(words('[data-git-details] h2')).toBe('Merge task/portability');
-    expect(words('[data-git-fact="parents"] dt')).toBe('Parents');
-    expect(all('[data-git-facts] [data-git-parent]').map((p) => p.textContent?.trim())).toEqual([
-      expect.stringMatching(/^[0-9a-f]{7}$/u),
-      expect.stringMatching(/^[0-9a-f]{7}$/u),
+    expect($('[data-git-parent] [role="img"]').getAttribute('aria-label')).toBe('Parents');
+    expect(
+      all('[data-git-facts] [data-git-parent]').map((p) => p.textContent?.replace(/\s+/gu, ' ').trim()),
+    ).toEqual([
+      expect.stringMatching(/^[0-9a-f]{7} Renumber the viewer ADR$/u),
+      expect.stringMatching(/^[0-9a-f]{7} Portability audit and plan$/u),
     ]);
     expect(all('[data-git-no-branch]')).toHaveLength(0);
     expect(words('[data-git-brought-in]')).toBe('1 commit');
@@ -282,6 +303,13 @@ describe('several commits', () => {
     expect(words('[data-git-several-menu]')).toBe(
       'Right-click a selected row: Cherry-pick 2 commits, Copy hashes.',
     );
+    // What their files show and what the menu has are a section after their files, so a line parts them.
+    const sections = all('[data-git-several] [data-group-section]');
+    expect(sections.map((s) => s.hasAttribute('data-git-files'))).toEqual([false, true, false]);
+    const notes = sections[2];
+    expect(notes?.hasAttribute('data-git-several-notes')).toBe(true);
+    expect(notes?.querySelector('[data-git-several-diff]')).not.toBeNull();
+    expect(notes?.querySelector('[data-git-several-menu]')).not.toBeNull();
   });
 
   it('that are one run of a line are one diff from before the oldest; others say which diff shows', async () => {
@@ -326,7 +354,7 @@ describe('several commits', () => {
 });
 
 describe('a stash', () => {
-  it('names where and when it was made, then one line and its files; what it does is the head’s', async () => {
+  it('has where and when it was made in a section, then its files’; what it does is the head’s', async () => {
     await vi.waitFor(() => expect(repo.refs?.stashes.length).toBeGreaterThan(0));
     const stash = repo.refs?.stashes.find((s) => s.branch !== null && s.base);
     if (!stash?.base || stash.branch === null) throw new Error('no stash');
@@ -335,13 +363,19 @@ describe('a stash', () => {
     await settle();
     expect(words('[data-git-stash] h2')).toBe(stash.message);
     expect($('[data-git-stash] h2').className).toContain('text-subject');
-    expect(all('[data-git-facts] dt').map((dt) => dt.textContent?.trim())).toEqual(['On', 'Made']);
+    expect(all('[data-git-facts] [role="img"]').map((i) => i.getAttribute('aria-label'))).toEqual([
+      'On',
+      'Made',
+    ]);
+    expect($('[data-git-facts]').hasAttribute('data-group-section')).toBe(true);
     expect(words('[data-git-stash-on]')).toBe(`${stash.branch} at ${stash.base.slice(0, 7)}`);
     expect(words('[data-git-stash-made]')).toMatch(/^.+ ago · \d{1,2} [A-Z][a-z]{2,3} \d{4}, \d{2}:\d{2}$/u);
     await vi.waitFor(() => expect(all('[data-git-stash] [data-file-row]').length).toBeGreaterThan(0));
-    const rule = $('[data-git-stash] [data-git-rule]');
-    const file = all('[data-git-stash] [data-file-row]')[0] as HTMLElement;
-    expect(rule.compareDocumentPosition(file) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(all('[data-git-stash] [data-git-rule]')).toHaveLength(0);
+    expect($('[data-git-facts]').nextElementSibling?.contains($('[data-git-stash] [data-git-files]'))).toBe(
+      true,
+    );
+    expect($('[data-git-stash] [data-git-files]').matches(AFTER_SECTION)).toBe(true);
     // No actions of its own: Pop, Apply and its menu stand in the pane's head.
     expect(
       all('[data-git-stash] [data-git-stash-act], [data-git-stash] button[data-icon-button]'),

@@ -17,6 +17,7 @@
     LoadingState,
     Pressable,
     scrollEdge,
+    scrollFade,
     SearchField,
   } from '$lib/components/ui';
   import { Branch, Cloud, FolderGit2, GitPullRequest, Search, Stash, Tag } from '$lib/components/ui/icons';
@@ -55,17 +56,17 @@
   let at = $derived(rows.findIndex((r) => r.key === (cursor ?? repo.ref)));
   const idOf = (row: Row | undefined) => (row ? `${uid}-${rows.indexOf(row)}` : undefined);
 
-  /** Rows a tile draws at first, and how many more each time its end comes near. */
+  /** Rows a group draws at first, and how many more each time its end comes near. */
   const STEP = 40;
   /** How near, px. */
   const NEAR = 160;
-  /** What each tile was asked to draw beyond its first rows, for what is typed now. */
+  /** What each group was asked to draw beyond its first rows, for what is typed now. */
   let asked = $state.raw<{ filter: string; counts: Partial<Record<GroupId, number>> }>({
     filter: '',
     counts: {},
   });
   const countOf = (id: GroupId) => (asked.filter === filter ? (asked.counts[id] ?? STEP) : STEP);
-  /** The rows each tile draws: the row the keys are at, or the selected one, among them. */
+  /** The rows each group draws: the row the keys are at, or the selected one, among them. */
   let drawn = $derived(
     groups.map((group) => {
       const here = group.rows.findIndex((r) => r.key === rows[at]?.key);
@@ -78,7 +79,7 @@
     asked = { filter, counts: { ...counts, [id]: count + STEP } };
   }
   /**
-   * After a tile's drawn rows: asks for more once it is near the foot of the tile, and again after
+   * After a group's drawn rows: asks for more once it is near the foot of its rows, and again after
    * each step while it still is (`count` gives a new one).
    */
   const nearEnd =
@@ -94,6 +95,18 @@
       seen.observe(el);
       return () => seen.disconnect();
     };
+
+  /** Rows that say how a group stands, not what it holds. */
+  const STATES: ReadonlySet<Row['kind']> = new Set(['addRemote', 'prsLoading', 'prsFailed', 'prsSignIn']);
+  /**
+   * How many a group holds, beside its name ("401+" where Git lists no more tags); none where it
+   * holds only a row that says how it stands (Add a remote, the pull requests loading or not read).
+   */
+  function figureOf(group: { id: GroupId; rows: readonly Row[] }): string | null {
+    const n = group.rows.filter((r) => !STATES.has(r.kind)).length;
+    if (n === 0) return null;
+    return group.id === 'tags' && repo.refs?.tagsMore ? t('git.ref.countMore', { n }) : String(n);
+  }
 
   const ICONS: Readonly<Record<GroupId, IconComponent>> = {
     local: Branch,
@@ -297,15 +310,17 @@
     />
     <RefsCreate {projectId} {repo} />
   </Bar>
+  <!-- Its groups are sections on its ground, 6 px from its sides and under its head, a line between
+       two (theme.css), the last 6 over its foot. -->
   <div
-    class="flex min-h-0 flex-1 scroll-pt-(--head-room) flex-col overflow-y-auto px-1.5 pt-(--head-room) pb-1.5"
+    class="flex min-h-0 flex-1 scroll-pt-[calc(var(--head-room)+6px)] flex-col overflow-y-auto px-1.5 pt-[calc(var(--head-room)+6px)] pb-1.5"
     data-git-refs-scroll
     {@attach scrollEdge}
   >
     {#if repo.refs === null && !repo.refsError}
       <LoadingState />
     {:else if repo.refs === null}
-      <div class="pt-3">
+      <div class="mx-2.5 pt-1.5">
         <ErrorState
           scale="row"
           text={repo.refsError?.message}
@@ -325,25 +340,41 @@
               aria-activedescendant={idOf(rows[at])}
               data-row-ring
               data-panel-drives
-              class="refs shrink-0 rounded-sm focus-inset"
+              class="refs flex shrink-0 flex-col gap-2"
               {onkeydown}
               {oncontextmenucapture}
             >
               {#each drawn as { group, count, rows: shown, all } (group.id)}
                 {@const Icon = ICONS[group.id]}
-                <div role="group" aria-labelledby="{uid}-{group.id}" data-ref-group={group.id}>
-                  <!-- Its icon over the rows' words, 16 px in, its name 8 after it; 38 high, so the rows
-                       under it start on whole pixels. -->
+                {@const counted = figureOf(group)}
+                <!-- A section: its head over its rows, 30 high, its icon over the rows' words, 16 px in
+                     from the island, its name 8 after it, how many 8 after that. -->
+                <div
+                  role="group"
+                  aria-labelledby="{uid}-{group.id}"
+                  class="group-section"
+                  data-group-section
+                  data-ref-group={group.id}
+                >
                   <div
                     id="{uid}-{group.id}"
-                    class="flex items-center gap-2 pt-3 pr-1 pb-1.5 pl-2.5 text-row leading-5 font-semibold"
+                    class="flex h-[30px] items-center gap-2 px-2 text-row leading-5 font-semibold"
                   >
                     <Icon size={14} class="shrink-0" />
                     <CutText text={t(labels[group.id])} />
+                    {#if counted !== null}
+                      <span class="shrink-0 text-label font-normal text-muted tabular-nums" data-ref-count>
+                        {counted}
+                      </span>
+                    {/if}
                   </div>
+                  <!-- Its rows 2 px under its head, 2 apart; a long one shows eight and half of the
+                       ninth and scrolls on its own, fading out where it has more, short of the line
+                       under it. -->
                   <div
-                    class="grid max-h-[276px] grid-cols-[minmax(0,1fr)] gap-0.5 overflow-y-auto"
-                    data-ref-tile={group.id}
+                    class="mt-0.5 grid max-h-[271px] grid-cols-[minmax(0,1fr)] gap-0.5 overflow-y-auto"
+                    data-ref-rows={group.id}
+                    {@attach scrollFade}
                   >
                     {#each shown as row (row.key)}
                       <RefRow
@@ -364,7 +395,9 @@
                     {#if !all}
                       <div class="h-px" aria-hidden="true" {@attach nearEnd(group.id, count)}></div>
                     {:else if group.id === 'tags' && repo.refs?.tagsMore}
-                      <div class="px-2.5 py-1 text-label text-faint">{t('git.ref.onlyTags')}</div>
+                      <div class="flex h-[30px] items-center pl-2 text-label text-faint">
+                        {t('git.ref.onlyTags')}
+                      </div>
                     {/if}
                   </div>
                 </div>
@@ -382,7 +415,7 @@
       </ContextMenu.Root>
       <!-- Under the list box, which holds options only. -->
       {#if groups.length === 0}
-        <p class="pt-3 pl-2.5 text-row text-faint" role="status">{t('git.ref.nothing')}</p>
+        <p class="mx-2.5 pt-1.5 text-row text-faint" role="status">{t('git.ref.nothing')}</p>
         {#if filter.trim() !== ''}
           <div class="mt-2">
             <Pressable

@@ -110,7 +110,13 @@
       {#if hint || detail || path}<span class="flex min-w-0 flex-1 gap-1 overflow-hidden">
           {#if hint}<CutText text={visibleText(hint)} tip class="text-faint" />{/if}
           {#if detail}<CutText text={visibleText(detail)} tip class="text-muted" />{/if}
-          {#if path}<CutText text={visibleText(path)} tip at="start" class="text-faint" />{/if}
+          {#if path}<CutText
+              text={visibleText(path)}
+              tip
+              at="start"
+              align="start"
+              class="flex-[1_1_0%] text-faint"
+            />{/if}
         </span>{/if}
     </span>
     {#if typeof sub === 'string'}

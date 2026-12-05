@@ -5,8 +5,8 @@
 // chats in it beside it; an author stands on the lane, as their picture from the connected host or
 // their letters; a chosen row is a step off its ground, no colour of its own, and a node its column
 // cuts out stands pinned at the edge; Solo is Find's Branch chip; the graph's island has its head of
-// tools in its flow, Find a row under it; the toolbar's Find keeps its name while Find filters; the
-// rows Find does not keep lose their colour; under Only matches the
+// tools in its flow, Find a window over its rows; the toolbar's Find keeps its name while Find
+// filters; the rows Find does not keep lose their colour; under Only matches the
 // uncommitted changes stay and a run of hidden commits opens.
 
 import type { Component } from 'svelte';
@@ -23,13 +23,12 @@ import type { RepoState } from '$lib/git/repo.svelte';
 import { soloOf } from '$lib/git/solo';
 import { app, layout } from '$lib/stores';
 import { chat } from '$lib/testing';
-import { $, all, cleanup, press, settle, show } from '../ui/dom';
+import { $, all, click, cleanup, press, settle, show } from '../ui/dom';
 import RowOf from './GraphRow.svelte';
 import GraphOf from './GraphView.svelte';
 import RefsOf from './RefsColumn.svelte';
 import PaneOf from './WorkingPane.svelte';
 import UpstreamOf from './dialogs/UpstreamDialog.svelte';
-import StripOf from './find/FindStrip.svelte';
 import ToolbarOf from './GitToolbar.svelte';
 import TabOf from './GitTab.svelte';
 import StatusOf from './OpStatus.svelte';
@@ -40,7 +39,6 @@ const GraphView = GraphOf as unknown as View;
 const RefsColumn = RefsOf as unknown as View;
 const WorkingPane = PaneOf as unknown as View;
 const UpstreamDialog = UpstreamOf as unknown as View;
-const FindStrip = StripOf as unknown as View;
 const GitToolbar = ToolbarOf as unknown as View;
 const GitTab = TabOf as unknown as View;
 const OpStatusView = StatusOf as unknown as View;
@@ -1022,7 +1020,6 @@ describe('Solo of a branch', () => {
     await repo.needRefs();
     const stop = repo.look('tab');
     onTestFinished(stop);
-    show(FindStrip, { projectId: ATLAS, repo });
     show(GraphView, { projectId: ATLAS, repo, visible: true });
     await settle();
     const rows = () => all('[data-git-rows] [data-git-row]');
@@ -1098,22 +1095,50 @@ describe("the graph's island", () => {
     ]);
   });
 
-  it('opens Find in a row under its head, the tools where they were', async () => {
+  it('opens Find in a window of its own over the rows, the tools and the rows where they were', async () => {
     const shown = await opened();
     onTestFinished(() => shown.find.close());
     const tools = () => all('[data-git-toolbar] [data-git-tool]');
     const before = tools();
+    const head = $('[data-git-toolbar]').nextElementSibling;
     shown.find.open();
     await settle();
-    const row = $('[data-git-find]');
-    expect(row.previousElementSibling).toBe($('[data-git-toolbar]'));
-    expect(row.closest('[data-git-toolbar]')).toBeNull();
-    expect(row.querySelector('[role="search"][data-find-strip]')?.className).toContain('max-w-[720px]');
+    const plate = $('[role="search"][data-find-window]');
+    // Over the rows, first in their box (Tab goes from the head to it, then to the rows), the
+    // floating plate 8 px from its top and right: nothing in the flow under the head.
+    expect(plate.parentElement).toBe($('[data-git-rows-box]'));
+    expect(plate.nextElementSibling?.contains($('[data-git-rows]'))).toBe(true);
+    expect(plate.className).toContain('absolute top-2 right-2');
+    expect(plate.className).toContain('frost-plate');
+    expect($('[data-git-toolbar]').nextElementSibling).toBe(head);
     expect(tools()).toEqual(before);
     expect($('[data-git-tool="find"]').getAttribute('aria-pressed')).toBe('true');
-    shown.find.close();
+    // Its field has the focus; Esc closes it and gives the focus back to the rows.
+    await vi.waitFor(() => expect(document.activeElement?.hasAttribute('data-find-text')).toBe(true));
+    plate.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await settle();
-    expect(document.querySelector('[data-git-find]')).toBeNull();
+    expect(document.querySelector('[data-find-window]')).toBeNull();
+    expect(shown.find.shown).toBe(false);
+    expect(document.activeElement).toBe($('[data-git-rows]'));
+  });
+
+  it('gives the focus back on Esc to where it last came into Find from: the rows, though the tool opened it', async () => {
+    const shown = await opened();
+    onTestFinished(() => shown.find.close());
+    const field = () => document.activeElement?.hasAttribute('data-find-text') === true;
+    await click('[data-git-tool="find"]');
+    await vi.waitFor(() => expect(field()).toBe(true));
+    // A row clicked, the window stays; Ctrl+F from the rows goes to its field again.
+    const rows = $('[data-git-rows]');
+    await click(all('[data-git-rows] [data-git-row]')[2] ?? rows);
+    rows.focus();
+    await settle();
+    expect(shown.find.shown).toBe(true);
+    await press('f', { code: 'KeyF', ctrlKey: true });
+    await vi.waitFor(() => expect(field()).toBe(true));
+    await press('Escape');
+    expect(document.querySelector('[data-find-window]')).toBeNull();
+    expect(document.activeElement).toBe(rows);
   });
 });
 
@@ -1221,7 +1246,6 @@ describe("Find's steps", () => {
     onTestFinished(stop);
     const find = repo.find;
     onTestFinished(() => find.close());
-    show(FindStrip, { projectId: ATLAS, repo });
     show(GraphView, { projectId: ATLAS, repo, visible: true });
     await settle();
     const refs = repo.refs;
@@ -1286,6 +1310,20 @@ describe('where Find takes the graph', () => {
   }
   /** The id of the row whose message says `text`. */
   const idOf = (text: string) => repo.graph.commits.find((c) => c.subject.startsWith(text))?.id;
+  /** Find's window `high` px high, the air round it 8 above and 8 under: the room over the rows. */
+  function windowOf(high: number): number {
+    const offset = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.matches('[data-find-window]') ? high : (offset?.get?.call(this) ?? 0);
+      },
+    });
+    onTestFinished(() => {
+      if (offset) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', offset);
+    });
+    return 8 + high + 8;
+  }
   async function search(author: string, email: string) {
     const refs = repo.refs;
     if (!refs) throw new Error('no refs');
@@ -1333,6 +1371,62 @@ describe('where Find takes the graph', () => {
     // Closed as the tab closes it: the next search is read anew.
     repo.find.close();
     repo.find.follow([]);
+  });
+
+  it('opens over the rows, which stay where the chosen one is clear of it, and step down where it would cover it', async () => {
+    const over = windowOf(66);
+    const box = await graphOf(10);
+    const rowOf = (id: string | undefined) =>
+      all('[data-git-rows] [data-git-row]').findIndex((r) => r.dataset.gitRow === id);
+    // The fifth commit chosen, below where the window comes: the list scrolls by its room.
+    const fifth = repo.graph.commits[4]?.id;
+    repo.select({ kind: 'commit', id: fifth ?? '' });
+    await settle();
+    expect(rowOf(fifth) * 32).toBeGreaterThanOrEqual(over);
+    repo.find.open();
+    await settle();
+    expect(box.scrollTop).toBe(over);
+    repo.find.close();
+    await settle();
+    expect(box.scrollTop).toBe(0);
+    // The newest commit chosen, under where it comes: the rows step down, it under the window.
+    const newest = repo.graph.commits[0]?.id;
+    repo.select({ kind: 'commit', id: newest ?? '' });
+    await settle();
+    expect(rowOf(newest) * 32).toBeLessThan(over);
+    repo.find.open();
+    await settle();
+    expect(box.scrollTop).toBe(0);
+    // The wheel over the window scrolls the rows under it; with Ctrl it does not (the zoom).
+    const plate = $('[data-find-window]');
+    const zoom = new WheelEvent('wheel', { deltaY: 40, bubbles: true });
+    // happy-dom's wheel takes no keys.
+    Object.defineProperty(zoom, 'ctrlKey', { value: true });
+    plate.dispatchEvent(zoom);
+    expect(box.scrollTop).toBe(0);
+    plate.dispatchEvent(new WheelEvent('wheel', { deltaY: 40, bubbles: true }));
+    expect(box.scrollTop).toBe(40);
+  });
+
+  it('has no scroll bar while the rows all fit under its window, the room over them its only scroll', async () => {
+    windowOf(66);
+    // Ten rows high: the history runs on past them, a bar as ever.
+    let box = await graphOf(10);
+    repo.find.open();
+    await settle();
+    expect(box.hasAttribute('data-no-scroll-bar')).toBe(false);
+    repo.find.close();
+    await cleanup();
+    // Sixty: all of it shows, but while the window stands.
+    box = await graphOf(60);
+    expect(repo.graph.commits.length + 1).toBeLessThan(60);
+    expect(box.hasAttribute('data-no-scroll-bar')).toBe(false);
+    repo.find.open();
+    await settle();
+    expect(box.hasAttribute('data-no-scroll-bar')).toBe(true);
+    repo.find.close();
+    await settle();
+    expect(box.hasAttribute('data-no-scroll-bar')).toBe(false);
   });
 
   it('stays where it is when a row Find keeps is in view, and else goes to the first one', async () => {

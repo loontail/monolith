@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The menu of the Remote tile's label, each row with its mark: Fetch and Prune of each remote, Add
+  // The menu of the Remote group's label, each row with its mark: Fetch and Prune of each remote, Add
   // a remote, then what changes a remote: its rows with one remote, a submenu per remote with several.
   // Remove, the dangerous one, stands last.
   import { ContextMenu } from '$lib/components/ui';

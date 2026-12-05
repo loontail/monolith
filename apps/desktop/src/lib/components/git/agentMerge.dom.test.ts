@@ -56,7 +56,7 @@ describe('an agent’s merge', () => {
       'worktree-agent-5f3c9e21b7d04a86\nNo branch has this name here now: it was deleted, or never fetched',
     );
     expect(all('[data-git-no-branch]')).toHaveLength(1);
-    expect(words('[data-git-fact="merged"]')).toMatch(/^Merged worktree-agent-5f3c9e21b7d04a86 into \S+/u);
+    expect(words('[data-git-fact="merged"]')).toMatch(/^worktree-agent-5f3c9e21b7d04a86 into \S+/u);
     expect(words('[data-git-files] > div:first-child')).toContain('Files 14 · +400 −256');
   });
 });

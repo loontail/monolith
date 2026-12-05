@@ -414,11 +414,11 @@ describe('UiStore', () => {
     expect(ui.chatId).toBe('s1');
     expect(layout.active.kind).toBe('chat');
     ui.newChat('p2');
-    // New chat of another project heads that project's tabs; the panel waits for one beside which it shows.
+    // New chat of another project heads that project's tabs, the column as it was beside the chat.
     expect(layout.active.kind).toBe('new');
     expect(layout.tabs.map((t) => t.kind)).toEqual(['new']);
     expect(ui.chatId).toBeNull();
-    expect(layout.panel).toBe('files');
+    expect(layout.column).toEqual({ id: 'files', open: true });
     expect(ui.composerProjectId).toBe('p2');
     ui.newChat();
     expect(ui.composerProjectId).toBe('p2');
@@ -455,7 +455,7 @@ describe('UiStore', () => {
     layout.closePanel();
     ui.openAgents('gone');
     expect(layout.chatId).toBe('s2');
-    expect(layout.panel).toBeNull();
+    expect(layout.panelShown).toBeNull();
   });
 
   it('opens the Context panel at a page and a thing in it; an open of the panel shows its home', () => {

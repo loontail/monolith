@@ -3,11 +3,12 @@
   // list (the file's icon, its status letter, its counts) under folders that fold. The tree has the
   // keys of the Files tree (up, down, Home, End, Left, Right, Enter); a click on a file opens it, on
   // a folder folds it. It is as high as the panel lets it be, at least as high as seven rows of the
-  // list, and scrolls on its own; it draws the rows that are seen. As the list's, a row reaches from
-  // one edge of the card to the other and has no corners of its own: the selected one, the one under
-  // the pointer and the keys' ring are as wide as the card, rounded only where the card rounds them.
+  // list, and scrolls on its own; it draws the rows that are seen. In a card a row reaches from one
+  // edge of it to the other and has no corners of its own: the selected one, the one under the pointer
+  // and the keys' ring are as wide as the card, rounded only where the card rounds them. In a section
+  // (`PanelBody` `sections`) a row is a plate 2 px in from its sides, as the list's rows are.
   import type { Snippet } from 'svelte';
-  import { CardList, TreeRow } from '$lib/components/ui';
+  import { CardList, sectioned, TreeRow } from '$lib/components/ui';
   import type { ChangeEntry } from '$lib/git/api';
   import { entryKey, letterOf } from '$lib/git/changes';
   import { treeLines, type TreeLine } from '$lib/git/fileTree';
@@ -31,6 +32,8 @@
   let { label, entries, selected, onopen, ondblclick, beside, note, head, more }: Props = $props();
   const uid = $props.id();
 
+  /** Its rows are plates in a section, not bands across a card. */
+  const plates = sectioned();
   const ROW = 28;
   /** It shows at least as much as seven rows of the list (`FileList`), px, or all of it where less. */
   const LEAST = 7 * 38;
@@ -148,7 +151,8 @@
           name={line.name}
           status={entry ? letterOf(entry) : null}
           plain
-          flush
+          flush={!plates}
+          inset={8}
           selected={entry !== null && selected(entry)}
           focused={keyed && i === at}
           onclick={(e: MouseEvent) => {

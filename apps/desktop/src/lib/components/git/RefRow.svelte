@@ -61,15 +61,17 @@
   tabindex="-1"
   aria-selected={selected}
   class={cn(
-    // As high and round as the side bar's rows. A double click checks out, and selects none of its
-    // words. Chosen, the chosen plate, the one plate in the list; the branch checked out says so in
-    // its words, bold and marked, as its pill in the graph; pressed, a well.
-    'row flex min-h-[30px] min-w-0 items-center gap-2 rounded-sm pr-2 pl-2.5 text-row select-none row-press',
+    // As high and round as the side bar's rows, 8 px from the island's edges (2 into its group's
+    // section), its words 8 px in: on the island's 16 px line, its marks ending 16 px from the
+    // island's end. A double click checks out, and selects none of its words. Chosen, the chosen
+    // plate, the one plate in the list; the branch checked out says so in its words, bold and marked,
+    // as its pill in the graph; pressed, a well.
+    'row flex min-h-[30px] min-w-0 items-center gap-2 rounded-sm px-2 text-row select-none row-press',
     selected ? 'row-chosen text-fg' : 'row-hover',
     current && 'font-semibold',
     !selected && !current && (warns ? 'text-error' : 'text-nav over:text-fg'),
     !selected && current && 'text-fg',
-    // Alone in its tile, as every spinner of a card stands: in the middle.
+    // Alone in its group, as every spinner of a card stands: in the middle.
     row.kind === 'prsLoading' && 'justify-center text-faint',
   )}
   {onclick}

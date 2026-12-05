@@ -27,7 +27,7 @@
         primary:
           'bg-primary text-on-primary over:bg-primary-hover down:veil-pressed-primary disabled:disabled-fill data-why:disabled-fill forced-colors:over:text-[HighlightText] forced-colors:forced-color-adjust-none [--spinner-forced:Canvas] [--spinner-head:var(--on-primary)] [--spinner-track:var(--on-primary-track)] glass-ink',
         quiet:
-          'bg-control text-fg over:veil-hover down:[background-image:linear-gradient(var(--pressed),var(--pressed)),linear-gradient(var(--hover),var(--hover))] aria-expanded:veil-hover disabled:disabled-fill data-why:disabled-fill glass-plate',
+          'bg-control text-fg over:veil-hover down:veil-pressed down:[--veil-under:var(--hover)] aria-expanded:veil-hover disabled:disabled-fill data-why:disabled-fill glass-plate',
         ghost:
           'text-muted over:bg-hover over:text-fg down:veil-pressed aria-pressed:bg-selected aria-pressed:over:bg-selected aria-pressed:text-fg glass-ghost',
         outline:

@@ -1,8 +1,9 @@
 <script lang="ts">
-  // A chip of Find's strip: one filter, and the small menu that sets it. Empty it is its name and a
+  // A chip of Find's window: one filter, and the small menu that sets it. Empty it is its name and a
   // chevron ("Author ⌄"); set, its name and value and a × that takes it out ("Author: Kim ×"); open,
   // its edge in the colour of the focus. Under glass a chip of the app's (theme.css `glass-chip`), on
-  // while it is set; its border goes and the padding takes the pixel.
+  // while it is set; its border goes and the padding takes the pixel. 30 high and 8 round, as the
+  // window's other controls 2 px into its 10.
   import type { Snippet } from 'svelte';
   import { CutParts, IconButton, Popover, Pressable, Tip } from '$lib/components/ui';
   import { ChevronDown, X } from '$lib/components/ui/icons';
@@ -42,9 +43,9 @@
 <Popover.Root bind:open>
   <span
     class={[
-      'chip inline-flex h-[26px] shrink-0 items-center rounded-sm border text-label whitespace-nowrap transition-colors glass-chip glass:pl-px',
+      'chip inline-flex h-[30px] shrink-0 items-center rounded-md border text-label whitespace-nowrap transition-colors glass-chip glass:pl-px',
       set
-        ? 'is-set border-line-strong bg-selected pr-[3px] text-fg glass-chip-on glass:pr-1'
+        ? 'is-set border-line-strong bg-selected pr-1 text-fg glass-chip-on glass:pr-[5px]'
         : 'border-line text-muted glass:pr-px',
       open && 'is-open',
     ]}
@@ -61,7 +62,7 @@
               {...props}
               {...hint}
               class={[
-                'inline-flex h-full min-w-0 items-center gap-1.5 rounded-sm',
+                'inline-flex h-full min-w-0 items-center gap-1.5 rounded-md',
                 set ? 'pl-[9px]' : 'pr-[7px] pl-[9px]',
               ]}
               aria-label={set ? `${label}: ${value}` : label}
@@ -78,7 +79,7 @@
       {/snippet}
     </Popover.Trigger>
     {#if set && onclear}
-      <!-- 3 px into the chip's 6: 3 round. -->
+      <!-- 5 px into the chip's 8 at its end as at its top and foot: 3 round. -->
       <IconButton
         label={t('git.find.drop', { what: label })}
         icon={X}

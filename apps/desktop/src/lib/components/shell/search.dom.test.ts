@@ -363,7 +363,7 @@ describe('files', () => {
     expect(text(row('find'))).toBe('Find “resize” in files');
     row('find').click();
     await settle();
-    expect([layout.panel, layout.panelFocus('files')]).toEqual(['files', { find: 'resize' }]);
+    expect([layout.panelShown, layout.panelFocus('files')]).toEqual(['files', { find: 'resize' }]);
   });
 
   it('turn while the folder is still walked', async () => {

@@ -44,7 +44,7 @@
           disabled={item.disabled}
           why={item.why}
           class={cn(
-            'min-w-0 rounded-md border border-line text-left transition-colors select-none over:border-line-strong aria-checked:border-fg aria-checked:over:border-fg forced-colors:aria-checked:outline forced-colors:aria-checked:outline-2 forced-colors:aria-checked:outline-[Highlight] glass-tile',
+            'min-w-0 rounded-md border border-line text-left select-none over:border-line-strong aria-checked:border-fg aria-checked:over:border-fg forced-colors:aria-checked:outline forced-colors:aria-checked:outline-2 forced-colors:aria-checked:outline-[Highlight] glass-tile',
             // 10 px round a picture, 14 and 12 round words, from the tile's edge: under glass its
             // border goes and the padding takes the pixel.
             item.preview

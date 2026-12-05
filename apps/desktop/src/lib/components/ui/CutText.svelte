@@ -11,7 +11,10 @@
   // right-to-left script runs that way, kept from its start, its ellipsis on its left; at the start
   // the text runs left to right, as a path does. `class` places it (it is a block: a flex or grid
   // item takes `min-w-0`, `flex-1` and the like) and may give it its font and colour; a font a class
-  // further up changes is seen on its parent and on the page only.
+  // further up changes is seen on its parent and on the page only. Cut at its start, it ends at its
+  // box's end; with `align="start"` it stands at the box's start instead, the ellipsis first: what it
+  // does not show leaves the line (still in the page, read and copied whole) and the ellipsis takes
+  // its own room before what shows.
   import { cn } from '$lib/utils';
   import { checkCut, collapse, cutAt, watchCut, widthsOf, type CutBox } from './cut';
   import { tipProps } from './tip';
@@ -20,6 +23,7 @@
   let {
     text,
     at = 'end',
+    align,
     cut = $bindable(false),
     tip = false,
     pre = false,
@@ -38,6 +42,8 @@
   });
   let shown = $derived(offset === null ? '' : at === 'end' ? whole.slice(0, offset) : whole.slice(offset));
   let hidden = $derived(offset === null ? '' : at === 'end' ? whole.slice(offset) : whole.slice(0, offset));
+  /** Cut at its start, it stands at its box's start. */
+  let leads = $derived(at === 'start' && align === 'start' && offset !== null);
 
   $effect.pre(() => {
     cut = offset !== null;
@@ -63,16 +69,21 @@
   bind:this={el}
   class={cn(
     'block min-w-0 truncate text-left',
-    at === 'start' && '[direction:rtl]',
+    at === 'start' && !leads && '[direction:rtl]',
     pre && 'whitespace-pre',
     className,
   )}
   data-cut-text
   data-cut={offset === null ? undefined : at}
+  data-cut-align={leads ? 'start' : undefined}
   {@attach watch}
 >
   {#if at === 'start'}<bdi dir="ltr">
-      {#if offset === null}{whole}{:else}<span class="hidden-part">{hidden}</span><span
+      {#if offset === null}{whole}{:else if leads}<span class="gone">{hidden}</span><span
+          bind:this={mark}
+          class="mark own"
+          aria-hidden="true"
+        ></span>{shown}{:else}<span class="hidden-part">{hidden}</span><span
           bind:this={mark}
           class="mark start"
           aria-hidden="true"
@@ -100,6 +111,19 @@
   }
   .start {
     direction: rtl;
+  }
+  /* At its box's start: the ellipsis takes its own room, right before what shows. */
+  .own {
+    width: auto;
+  }
+  /* Out of the line, still in the page: read by a screen reader, selected and copied whole. */
+  .gone {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   /* Laid out, read and copied, never seen (an emoji's colours too); in a direction of its own, so
      the part that shows is ordered as if alone. */
