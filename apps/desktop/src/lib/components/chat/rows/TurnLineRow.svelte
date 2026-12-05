@@ -3,15 +3,7 @@
   // turn that was stopped; a refusal; that the approvals given in the chat are asked again (the runtime
   // closed its process; the Context Log says why). Never another account.
   import { Button, Notice, Pressable, Tip } from '$lib/components/ui';
-  import {
-    ChevronDown,
-    ChevronRight,
-    CircleAlert,
-    Clock,
-    Info,
-    Shield,
-    Stop,
-  } from '$lib/components/ui/icons';
+  import { ChevronRight, CircleAlert, Clock, Info, Shield, Stop } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { lineOf, type LineAction } from '$lib/chat/failure';
   import type { LineData } from '$lib/chat/turns';
@@ -112,7 +104,7 @@
           aria-expanded={open}
           onclick={() => (open = !open)}
         >
-          {#if open}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}
+          <ChevronRight size={14} class="chevron-turn" data-open={open || undefined} />
           {t('ui.details')}
         </Pressable>
       {/if}

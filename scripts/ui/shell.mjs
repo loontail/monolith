@@ -1572,6 +1572,9 @@ export const scenes = {
     await page.locator('[data-panel-button="files"]').click();
     await pause(page, 300);
     await press(page, 'Escape');
+    // It slides out past the window's edge, taking no pointer and no keys on its way.
+    same('Esc, on its way out', await page.locator('[data-panel]').evaluate((el) => el.inert), true);
+    await pause(page, 200);
     same('Esc', [await page.locator('[data-panel]').count(), await focus(page)], [0, 'panel files']);
     await press(page, 'Enter');
     same('open again', await page.locator('[data-panel-floating]').count(), 1);

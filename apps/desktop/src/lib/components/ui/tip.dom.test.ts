@@ -64,7 +64,7 @@ describe('the pointer', () => {
     expect(shown()).toBeNull();
     // It fades out for a moment, and is gone.
     expect(document.querySelectorAll('[role="tooltip"]')).toHaveLength(1);
-    wait(80);
+    wait(120);
     expect(document.querySelectorAll('[role="tooltip"]')).toHaveLength(0);
   });
 
@@ -328,7 +328,7 @@ describe('what it says', () => {
     const text = () => document.querySelector('[role="tooltip"][data-state="open"] span') as HTMLElement;
     expect(text().classList.contains('whitespace-pre-line')).toBe(false);
     pointer('pointerover', document.body);
-    wait(80);
+    wait(120);
     const two = element('button', tipProps({ text: 'one\ntwo', lines: true }));
     pointer('pointerover', two);
     wait(300);

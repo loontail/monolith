@@ -13,7 +13,7 @@
   // the line, what it did (StepBody). A file it names opens from the arrow beside its path; where a
   // server or an agent comes from is in its tooltip.
   import { IconButton, Pressable, Spinner, StateMark, Tag, Tip } from '$lib/components/ui';
-  import { ArrowUpRight, ChevronDown, ChevronRight, CircleX, ShieldX } from '$lib/components/ui/icons';
+  import { ArrowUpRight, ChevronRight, CircleX, ShieldX } from '$lib/components/ui/icons';
   import { ticking } from '$lib/agents/clock.svelte';
   import { agentFacts, gitChips, readFacts, shellFacts } from '$lib/chat/cards';
   import { bodyKind, bodyOf, hasBody } from '$lib/chat/bodies';
@@ -352,7 +352,7 @@
     {/if}
     {#if opens && onToggle}
       <span class={cn('flex shrink-0 text-faint', REVEAL)} data-step-chevron>
-        {#if open}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}
+        <ChevronRight size={14} class="chevron-turn" data-open={open || undefined} />
       </span>
     {/if}
   </div>

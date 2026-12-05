@@ -10,6 +10,7 @@
   // whole adds nothing and opens none; one whose element is cut opens to say it whole.
   import { onMount } from 'svelte';
   import { on } from 'svelte/events';
+  import { outMs } from '$lib/motion';
   import { overlay } from '$lib/overlays.svelte';
   import Keys from './Keys.svelte';
   import { FLASH, placeTip, readTip, repeats, type Flash, type TipText } from './tip';
@@ -19,8 +20,6 @@
   const CALM_MS = 300;
   /** What the pointer is on for less than this, on its way, changes no tooltip that is open. */
   const PASS_MS = 120;
-  /** How long it takes to go (styles/theme.css). */
-  const LEAVE_MS = 80;
   /** A key that moves the focus has done so by then (a frame or two later in windowed lists). */
   const STEP_MS = 150;
   const STEPS = new Set(['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
@@ -77,7 +76,7 @@
     leaving = shown.tip;
     shown = null;
     closedAt = performance.now();
-    left = setTimeout(() => (leaving = null), LEAVE_MS);
+    left = setTimeout(() => (leaving = null), outMs());
   }
 
   function onflash(event: Event): void {

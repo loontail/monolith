@@ -2,7 +2,7 @@
 // buttons stand, what they and the keys do, and where the focus goes.
 
 import type { Component } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import { NEW_TAB, type TabRef } from '$lib/layout/strip';
 import { app, layout, sessions, ui } from '$lib/stores';
@@ -15,6 +15,12 @@ import { panelContext, panelOff } from './panel';
 import { PANELS } from './registry';
 import SideBar from './SideBar.svelte';
 import TitleBar from './TitleBar.svelte';
+
+// Where it stands and what it does, not how it moves: what moves ends at once (lib/motion).
+vi.mock('svelte/motion', async (original) => ({
+  ...(await original<typeof import('svelte/motion')>()),
+  prefersReducedMotion: { current: true },
+}));
 
 /** It takes no props and uses no runes: its type is a legacy component's. */
 const Bar = TitleBar as unknown as Component<Record<string, never>, Record<string, unknown>, ''>;

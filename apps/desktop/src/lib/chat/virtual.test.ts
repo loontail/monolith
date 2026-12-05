@@ -2,7 +2,7 @@
 // read keeps its place when rows above it fold, open, come or go.
 
 import { describe, expect, it } from 'vitest';
-import { anchorsAt, anchorTop, atBottom, indexAt, rowTops, visibleRange } from './virtual';
+import { anchorsAt, anchorTop, atBottom, covers, indexAt, rowTops, visibleRange } from './virtual';
 
 const index = (keys: readonly string[]) => new Map(keys.map((k, i) => [k, i]));
 
@@ -18,6 +18,21 @@ describe('the rows near the view', () => {
     expect(visibleRange(rowTops([]), 0, 100)).toEqual([0, 0]);
     expect(atBottom(152, 20, 220)).toBe(true);
     expect(atBottom(100, 20, 220)).toBe(false);
+  });
+
+  it('are drawn anew only once those in the page come near an edge of the view', () => {
+    // Ten rows of 100: rows 2 to 7 drawn, 200 to 800.
+    const tops = rowTops(Array.from({ length: 10 }, () => 100));
+    // A view 100 high with 50 to spare on each side.
+    expect(covers(tops, [2, 8], 250, 100, 50)).toBe(true);
+    expect(covers(tops, [2, 8], 650, 100, 50)).toBe(true);
+    expect(covers(tops, [2, 8], 240, 100, 50)).toBe(false);
+    expect(covers(tops, [2, 8], 660, 100, 50)).toBe(false);
+    // Where the list ends there is nothing more to draw.
+    expect(covers(tops, [0, 3], 0, 100, 500)).toBe(false);
+    expect(covers(tops, [0, 10], 0, 100, 500)).toBe(true);
+    expect(covers(tops, [6, 10], 900, 100, 500)).toBe(false);
+    expect(covers(tops, [3, 10], 900, 100, 500)).toBe(true);
   });
 });
 

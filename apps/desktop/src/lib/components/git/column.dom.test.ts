@@ -17,6 +17,12 @@ import { runAction } from '../shell/actions';
 import { $, all, cleanup, click, press, settle, show } from '../ui/dom';
 import Harness from './fixtures/GitColumn.svelte';
 
+// Where it stands and what it does, not how it moves: what moves ends at once (lib/motion).
+vi.mock('svelte/motion', async (original) => ({
+  ...(await original<typeof import('svelte/motion')>()),
+  prefersReducedMotion: { current: true },
+}));
+
 const GitColumn = Harness as unknown as Component<Record<string, never>>;
 
 let repo: RepoState;

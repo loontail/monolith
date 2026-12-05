@@ -21,7 +21,6 @@
   } from '$lib/components/ui';
   import {
     ArrowUpRight,
-    ChevronDown,
     ChevronLeft,
     ChevronRight,
     CircleX,
@@ -242,7 +241,6 @@
 
 {#snippet fileRow(key: string, path: string, open: boolean, absolute: string | null)}
   {@const parts = splitPath(path.replaceAll('\\', '/'))}
-  {@const Chevron = open ? ChevronDown : ChevronRight}
   {@const letter = absolute === null || marks.empty ? null : marks.letter(absolute)}
   <Pressable
     inset
@@ -250,7 +248,7 @@
     aria-expanded={open}
     onclick={() => (folded[key] = open)}
   >
-    <Chevron size={14} class="shrink-0 text-muted" />
+    <ChevronRight size={14} class="shrink-0 text-muted chevron-turn" data-open={open || undefined} />
     <FileTypeIcon name={parts.name} />
     <CutText text={visibleText(parts.name)} tip class="text-fg" />
     {#if parts.dir}

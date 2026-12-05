@@ -12,10 +12,14 @@
   // grows past its place: it scrolls, and a new notice is scrolled to. Floating, they stand 8 px into
   // the island at the window's left edge, as they stand 8 px over its foot (`NOTICE_FOOT`). An info goes after a while that does not pass while the pointer
   // or the focus is on it; an error stays until it is closed. The app's update stands last, nearest Settings, for as
-  // long as there is one (UpdateNotice).
+  // long as there is one (UpdateNotice). A card that goes sinks and fades as it came, and then the
+  // others move into its place (not while it fades: their frost over its words would read as both).
   import { tick } from 'svelte';
+  import { flip } from 'svelte/animate';
+  import type { TransitionConfig } from 'svelte/transition';
   import { NoticeCard } from '$lib/components/ui';
   import { Ban, Check } from '$lib/components/ui/icons';
+  import { ease, EASE_EXIT, moveMs, outMs } from '$lib/motion';
   import { overlays } from '$lib/overlays.svelte';
   import { layout, notices, updates } from '$lib/stores';
   import { expires, NOTICE_MS, type Notice } from '$lib/stores/notices.svelte';
@@ -57,6 +61,22 @@
 
   const goes = (notice: Notice) => (card: HTMLElement) =>
     notice.sticky ? undefined : expires(card, () => notices.dismiss(notice.id), NOTICE_MS);
+
+  /**
+   * A card goes as it came, the other way: down 8 px and out, accelerating. The card itself fades,
+   * not what holds it: a fade of that would end what its frost sees.
+   */
+  function leave(holder: Element, { duration }: { duration: number }): TransitionConfig {
+    if (duration > 0)
+      holder.firstElementChild?.animate(
+        [
+          { opacity: 1, translate: '0 0' },
+          { opacity: 0, translate: '0 8px' },
+        ],
+        { duration, easing: EASE_EXIT, fill: 'forwards' },
+      );
+    return { duration };
+  }
 
   /** The newest card is in view: it stays there while the stack's room changes. */
   let pinned = true;
@@ -208,8 +228,14 @@
 >
   {#if here}
     {#each notices.items as notice (notice.id)}
-      <!-- The card comes in itself: a fade of what holds it would end what its frost sees there. -->
-      <div class={cn(place === 'window' && 'w-[320px] max-w-full')} {@attach goes(notice)}>
+      <!-- The card comes in and goes itself: a fade of what holds it would end what its frost sees
+           there. What holds it moves to its new place. -->
+      <div
+        class={cn(place === 'window' && 'w-[320px] max-w-full')}
+        out:leave={{ duration: outMs() }}
+        animate:flip={{ delay: outMs(), duration: moveMs(), easing: ease }}
+        {@attach goes(notice)}
+      >
         <NoticeCard
           icon={notice.kind === 'error' ? Ban : Check}
           tone={notice.kind === 'error' ? 'error' : 'fg'}

@@ -31,6 +31,23 @@ export function visibleRange(tops: Float64Array, from: number, to: number): [num
   return [start, Math.max(end, start + 1)];
 }
 
+/**
+ * Whether the rows [start, end) in the page still reach `margin` px past the view, `height` high from
+ * `top`, on either side (or the list ends there): while they do, scrolling needs no other rows.
+ */
+export function covers(
+  tops: Float64Array,
+  [start, end]: readonly [number, number],
+  top: number,
+  height: number,
+  margin: number,
+): boolean {
+  const n = tops.length - 1;
+  const above = start <= 0 || (tops[start] as number) <= top - margin;
+  const below = end >= n || (tops[end] as number) >= top + height + margin;
+  return above && below;
+}
+
 /** Closer to the end than this counts as at the end: new content keeps it in view. */
 export const STICK_PX = 48;
 
