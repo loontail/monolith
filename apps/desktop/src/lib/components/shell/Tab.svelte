@@ -152,7 +152,7 @@
       aria-label={editing ? undefined : name}
       aria-keyshortcuts={closable && !editing ? 'Delete' : undefined}
       class={cn(
-        'tab group/tab relative flex h-8 items-center gap-2 self-center rounded-md pl-4 font-medium whitespace-nowrap focus-inset select-none',
+        'tab group/tab relative flex h-8 items-center gap-2 self-center rounded-md pl-3 font-medium whitespace-nowrap focus-inset select-none',
         active ? 'text-fg' : 'text-muted hover:text-fg',
         // The head on screen keeps 120 px, room for a good part of the chat's title; the documents'
         // row gives way first, four times as readily (TabStrip), the head alone once that row is at
@@ -169,8 +169,8 @@
         // Where even it does not fit, it takes the room there is (TabStrip). The head is the chat's
         // only title (it has no header), so it has the room a title renamed in it has.
         editing || head ? 'max-w-[320px]' : active ? 'max-w-(--tab-fit)' : 'max-w-[200px]',
-        // The close mark's square ends 8 px before the tab's edge, its cross 12, where the name ends
-        // without one.
+        // Its icon starts 12 px in (`pl-3`); the close mark's square ends 8 px before the tab's other
+        // edge, its cross 12, where the name ends without one.
         closable ? 'pr-2' : 'pr-3',
       )}
       ondblclick={tab.kind === 'chat' ? rename : undefined}

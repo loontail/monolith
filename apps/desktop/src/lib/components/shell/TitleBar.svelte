@@ -37,7 +37,7 @@
 >
   {#if !layout.sideBar}
     <!-- Where the side bar's band has it, so it stays under the pointer as the side bar folds. -->
-    <div class={['flex shrink-0 items-center pr-1.5', win.buttonsAtLeft ? TRAFFIC_LIGHTS_ROOM : 'pl-[11px]']}>
+    <div class={['flex shrink-0 items-center pr-2', win.buttonsAtLeft ? TRAFFIC_LIGHTS_ROOM : 'pl-[11px]']}>
       <IconButton
         label={t('shell.window.side')}
         keys={keymap.caps('leftSide')}

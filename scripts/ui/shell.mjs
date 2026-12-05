@@ -973,7 +973,7 @@ export const scenes = {
     const head = await box(page, '[data-tab-head]');
     same('New chat at the head', await page.locator('[data-tab-head]').getAttribute('data-tab-id'), 'new');
     const icon = await box(page, '[data-tab-head] svg.lucide-message-square-plus');
-    same('its icon where a document has its own', Math.round(icon.x - head.x), 16);
+    same('its icon where a document has its own', Math.round(icon.x - head.x), 12);
     same('its name', (await page.locator('[data-tab-head] [data-tab-name]').innerText()).trim(), 'New chat');
     same('no close mark', await page.locator('[data-tab-head] [data-tab-close]').count(), 0);
     await page.locator('[data-tab-head]').screenshot({
@@ -1019,7 +1019,8 @@ export const scenes = {
       same('folded', await page.locator('[data-side-bar]').count(), 0);
       const toggle = await box(page, 'header [data-side-toggle]');
       const head = await box(page, '[data-tab-head]');
-      same('right after the toggle', Math.round(head.x - (toggle.x + toggle.width)), 6);
+      // As far as items in a head are apart.
+      same('right after the toggle', Math.round(head.x - (toggle.x + toggle.width)), 8);
       await page.locator('[data-tab-head]').hover();
       await pause(page, 700);
       same(
