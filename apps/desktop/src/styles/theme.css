@@ -398,6 +398,17 @@
     color: var(--fg-disabled);
   }
 }
+/* A row of an island under the pointer (a file, a branch, a commit's file, a server): the surface's
+   veil; under glass a fainter one (`--hover-row`), so it never reads as a dimmer copy of the chosen
+   plate next to it, in Fog the ink's, away from the white. On frost the frost's own veil. */
+@utility row-hover {
+  &:hover:not(:disabled, [aria-disabled='true']) {
+    background-color: var(--hover);
+    :root[data-glass] & {
+      background-color: var(--hover-row);
+    }
+  }
+}
 /* A row pressed sinks into a well, chosen or not; not one that is off, nor while a button in it (or
    what is pressed without a role, a tab's close mark) is the one pressed. */
 @utility row-press {
@@ -1531,6 +1542,7 @@
     --fg-faint: var(--fg-muted);
     --fg-nav: var(--fg);
     --hover: var(--hover-glass);
+    --hover-row: var(--hover-glass);
     border-width: 0;
     background-color: var(--card);
     box-shadow: var(--rim-plate), var(--tw-shadow, 0 0 transparent);

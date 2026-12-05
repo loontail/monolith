@@ -264,6 +264,10 @@
     --row-veil: var(--hover);
     background-image: linear-gradient(var(--row-veil), var(--row-veil));
   }
+  /* Under glass, the islands' fainter veil: never a dimmer copy of the band. */
+  :global(:root[data-glass]) .row:not(.picked):hover {
+    --row-veil: var(--hover-row);
+  }
   /* The count of the other names, and a grey pill, keep their edge on a ground off the surface. */
   .picked :global([data-git-refs-cell] > span:first-child :is([data-ref-more], [data-ref][data-tone='off'])) {
     border-color: var(--edge);

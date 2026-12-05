@@ -617,6 +617,38 @@ describe('contrast', () => {
     }
   });
 
+  // Under glass a row chosen in an island is its surface's own tone in Dusk and white in Fog; a band
+  // of them is told by the line along its top and foot, which on paper only the strong line's keeps
+  // seen, against the paper and against the white. One under the pointer is a fainter veil than what
+  // tells the chosen one, never a dimmer copy of it: in Fog it goes the other way, darker.
+  it('under glass a row chosen in an island stands out more than one under the pointer, a band by its line', () => {
+    const token = (theme: Theme, name: string): string => {
+      const value = SHEETS[theme][name] as string;
+      const named = /^var\(--([a-z-]+)\)$/u.exec(value)?.[1];
+      return named ? token(theme, named) : value;
+    };
+    for (const theme of DRAWN_THEMES) {
+      const t = TOKENS[theme];
+      const ground = rgb(t.ground);
+      const chosen = theme === 'dark' ? rgb(t['selected-ground']) : rgb(token(theme, 'chosen-fill'));
+      const hover = over(token(theme, 'hover-row'), ground);
+      const rule = over(token(theme, 'band-rule'), ground);
+      const step = contrast(hover, ground);
+      expect(step, `${theme}: under the pointer`).toBeGreaterThanOrEqual(1.04);
+      expect(step, `${theme}: under the pointer`).toBeLessThan(1.1);
+      if (theme === 'light') {
+        expect(contrast(rule, ground), 'a band’s line on paper').toBeGreaterThanOrEqual(1.5);
+        expect(
+          contrast(over(token(theme, 'band-rule'), chosen), chosen),
+          'on the white',
+        ).toBeGreaterThanOrEqual(1.5);
+        expect(luminance(hover)).toBeLessThan(luminance(ground));
+        expect(luminance(chosen)).toBeGreaterThanOrEqual(luminance(ground));
+      } else expect(contrast(chosen, hover), 'chosen from under the pointer').toBeGreaterThan(1.2);
+      expect(contrast(rule, ground), `${theme}: a band’s line`).toBeGreaterThan(step);
+    }
+  });
+
   // Under glass Settings' list of pages stands on the frost, which is about the card's tone or the
   // sheet's, as the side bar on the frame: a row chosen there is the frame's plate, one under the
   // pointer the frame's faint veil. In Dusk the plate is lighter than the frost; in Fog it is white,

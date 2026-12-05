@@ -256,8 +256,12 @@
   --hover-frame-glass: rgb(231 226 218 / 3.5%);
   --quiet-on-plate: var(--fg);
   /* What one is on, chosen in an island: its surface's own chosen tone (`--selected`), which the
-     use falls back to (`initial` also undoes Fog's white in a subtree drawn in Dusk). */
+     use falls back to (`initial` also undoes Fog's white in a subtree drawn in Dusk). The line along
+     the top and foot of one that runs from side to side (a band): the rim. A row of an island under
+     the pointer: a faint veil of the light, far under the chosen tone, never a dimmer copy of it. */
   --chosen-fill: initial;
+  --band-rule: var(--rim);
+  --hover-row: rgb(231 226 218 / 3.5%);
   /* A row chosen in the graph, on its ground (the sheet): a share of the text's colour over it,
      opaque, so the lanes keep their cut-outs, and lighter than a list's selection, so the pills on it
      keep their contrast. */
@@ -459,11 +463,15 @@
   --plate-chosen: #ffffff;
   --hover-glass: rgb(34 27 22 / 8%);
   /* What one is on is a white plate here, on the frame and in an island alike, lighter than what it
-     stands on; under the pointer on the frame a faint veil of the ink, darker, away from it. */
+     stands on; under the pointer on the frame a faint veil of the ink, darker, away from it. White on
+     paper, a band is told by its lines: the strong line's, as the rim would be lost on it. Under the
+     pointer in an island, a fainter veil of the ink: the white band stays the stronger of the two. */
   --chosen-frame: #ffffff;
   --hover-frame-glass: rgb(34 27 22 / 5%);
   --quiet-on-plate: var(--fg-muted);
   --chosen-fill: #ffffff;
+  --band-rule: var(--line-strong);
+  --hover-row: rgb(34 27 22 / 3%);
   --graph-selected: #ffffff;
   /* Here a plate is white: the ground of what is off, a grey under it, is the step down already. */
   --plate-off: var(--fill-disabled);
@@ -507,10 +515,11 @@
   /* Glass: a row chosen on the frame, the chosen plate (`--chosen-frame`). */
   --selected-frame-glass: var(--chosen-frame);
   /* Glass: the edge of what one is on, the chosen segment's: a ring lit along its top and a short
-     shadow under it; of a row that runs from side to side of its list (a band), its light and the
-     rim along its top and foot alone, no line down its sides. */
+     shadow under it; of a row that runs from side to side of its list (a band), its light and a line
+     along its top and foot alone (`--band-rule`), no line down its sides. */
   --chosen-edge: var(--rim-plate), 0 1px 3px var(--rim-drop);
-  --band-edge: var(--lit-over), inset 0 1px 0 var(--rim), var(--lit-under), inset 0 -1px 0 var(--rim);
+  --band-edge:
+    var(--lit-over), inset 0 1px 0 var(--band-rule), var(--lit-under), inset 0 -1px 0 var(--band-rule);
   /* Glass: the plate of a field that is off (a select's button, a name while it is saved): half. */
   --plate-disabled: color-mix(in srgb, var(--plate) 50%, transparent);
   /* Glass: the rings, each a 1 px inset shadow inside the element's own box with its light along

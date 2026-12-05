@@ -59,7 +59,7 @@
     inset
     aria-expanded={expanded}
     aria-current={selected ? 'true' : undefined}
-    class={cn(root, 'w-full text-left row-press', selected ? 'band-chosen' : 'over:bg-hover')}
+    class={cn(root, 'w-full text-left row-press', selected ? 'band-chosen' : 'row-hover')}
     style={pad}
     {onclick}
     {...rest}

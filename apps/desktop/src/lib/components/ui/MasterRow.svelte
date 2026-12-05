@@ -60,7 +60,7 @@
       : [
           'flex w-full min-w-0 items-center gap-[11px] rounded-sm px-2.5 text-left row-press',
           add ? 'h-10 text-nav' : ['h-12', LIST_TONE[tone]],
-          selected ? 'row-chosen text-fg' : 'over:bg-hover over:text-fg',
+          selected ? 'row-chosen text-fg' : 'row-hover over:text-fg',
         ],
     className,
   )}

@@ -217,7 +217,7 @@ describe('tooltips', () => {
 });
 
 describe('a selected row', () => {
-  // `over:` is the primitives' hover.
+  // `over:` is the primitives' hover; `row-hover` an island row's.
   it('has no hover tint (2.4): the tint is the other branch, or the selection holds under the pointer', () => {
     // Every list of classes that can both select and tint: cn(…) and class={[…]}, to its own end.
     const lists = components.flatMap(({ path, text }) =>
@@ -233,14 +233,15 @@ describe('a selected row', () => {
         .filter(
           ({ list }) =>
             /(?<![:\w-])(?:bg-selected|row-chosen|band-chosen)(?![/\w-])/.test(list) &&
-            list.includes('over:bg-hover'),
+            /over:bg-hover|(?<![:\w-])row-hover(?![\w-])/.test(list),
         ),
     );
     expect(lists.length).toBeGreaterThan(5);
-    // The tint in the other branch: `chosen ? '<chosen>' : '…over:bg-hover'`, the chosen branch maybe
-    // a choice of its own (`(band ? 'band-chosen' : 'row-chosen')`), the other a condition.
+    // The tint in the other branch: `chosen ? '<chosen>' : '…over:bg-hover'` (or `row-hover`), the
+    // chosen branch maybe a choice of its own (`(band ? 'band-chosen' : 'row-chosen')`), the other a
+    // condition.
     const branch =
-      /\?\s*(?:'[^']*(?:bg-selected|row-chosen|band-chosen)[^']*'|\([^()]*(?:row|band)-chosen[^()]*\))\s*:\s*[^'?:]*'[^']*over:bg-hover/;
+      /\?\s*(?:'[^']*(?:bg-selected|row-chosen|band-chosen)[^']*'|\([^()]*(?:row|band)-chosen[^()]*\))\s*:\s*[^'?:]*'[^']*(?:over:bg-hover|row-hover)/;
     const tinted = lists.filter(({ list }) => !list.includes('over:bg-selected') && !branch.test(list));
     expect(tinted.map((t) => t.path)).toEqual([]);
   });

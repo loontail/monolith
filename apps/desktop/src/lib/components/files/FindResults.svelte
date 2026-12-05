@@ -465,7 +465,7 @@
                   class={cn(
                     'absolute inset-x-0 rounded-sm focus-inset',
                     stop && 'row-press',
-                    current ? 'row-chosen' : stop && 'hover:bg-hover',
+                    current ? 'row-chosen' : stop && 'row-hover',
                   )}
                   style:top="{tops[at]}px"
                   role={stop ? 'treeitem' : 'presentation'}

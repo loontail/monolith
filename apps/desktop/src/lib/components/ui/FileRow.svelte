@@ -102,7 +102,7 @@
   class={cn(
     'group/row flex h-[38px] min-w-0 items-center',
     pad.row,
-    selected ? 'band-chosen' : 'hover:bg-hover',
+    selected ? 'band-chosen' : 'row-hover',
     className,
   )}
   {...rest}

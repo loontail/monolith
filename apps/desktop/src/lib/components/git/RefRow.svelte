@@ -63,7 +63,7 @@
     // Round as the side bar's rows. A double click checks out, and selects none of its words. Chosen
     // or current, the chosen plate; pressed, a well.
     'row flex min-h-7 min-w-0 items-center gap-2 rounded-sm pr-2 pl-2.5 text-row select-none row-press',
-    selected || current ? 'row-chosen text-fg' : 'over:bg-hover',
+    selected || current ? 'row-chosen text-fg' : 'row-hover',
     !(selected || current) && (warns ? 'text-error' : 'text-nav over:text-fg'),
     // Alone in its tile, as every spinner of a card stands: in the middle.
     row.kind === 'prsLoading' && 'justify-center text-faint',

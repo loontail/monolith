@@ -74,7 +74,7 @@
   class={cn(
     'focus-inset flex h-7 min-w-0 items-center gap-[9px] text-row select-none row-press',
     flush ? 'pr-3.5' : 'rounded-sm pr-2',
-    selected ? (flush ? 'band-chosen' : 'row-chosen') : 'hover:bg-hover',
+    selected ? (flush ? 'band-chosen' : 'row-chosen') : 'row-hover',
     !selected && drop === 'inside' && 'bg-hover',
     drop === 'target' && 'ring-1 ring-edge ring-inset',
     drop === 'moving' && 'opacity-50',
