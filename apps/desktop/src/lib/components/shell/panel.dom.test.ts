@@ -254,6 +254,32 @@ describe('the panel', () => {
     }
   });
 
+  it('that floats goes along with a tab the pointer switches to, as with Ctrl+Tab', async () => {
+    const other = {
+      id: 'file:x',
+      kind: 'file',
+      title: 'x',
+      target: { scope: { kind: 'project', id: 'p1' }, base: 'C:\\src\\p1', path: 'x' },
+    } as const;
+    layout.open(other);
+    layout.activate('chat');
+    layout.floating = true;
+    layout.openPanel('files');
+    show(Frame, { floating: true });
+    await settle();
+    const strip = document.createElement('div');
+    strip.setAttribute('data-tab-strip', '');
+    const tab = document.createElement('div');
+    tab.setAttribute('role', 'tab');
+    strip.append(tab);
+    document.body.append(strip);
+    tab.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    layout.activate(other.id);
+    await settle();
+    expect([layout.active.id, panel(), layout.column.open]).toEqual([other.id, 'files', true]);
+    strip.remove();
+  });
+
   it('is never wider than leaves the centre its least width', async () => {
     const width = () => $('[data-panel]').style.width;
     layout.setPanelWidth(640);

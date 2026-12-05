@@ -9,7 +9,7 @@
   // again. Where it has no room beside the view (a window under 1100 px, Git short of room for its
   // graph) it floats over the view's right side, an island with its shadow, and a click outside closes
   // it, but on what drives it (`data-panel-drives`: Git's graph rows and refs, the whole Git tab
-  // while it gives the column room beside its graph). Every pane is an
+  // while it gives the column room beside its graph) and on the tabs. Every pane is an
   // island, Files too: under glass a card with the islands' rim, their light along its top and their
   // shadow on the frame. It is a pane (`data-pane`): its views' scrollers attach `scrollEdge`, which
   // closes what passes under its head with a hairline. Over a view that is one scroller right under it
@@ -81,13 +81,14 @@
   }
 
   // Outside a floating column: anything but its own menus and dialogs, the panel buttons in the frame
-  // row, which open and close it themselves, and what drives what it shows.
+  // row, which open and close it themselves, what drives what it shows, and the tabs: a tab the
+  // pointer switches to has it as Ctrl+Tab's does, the column being one for every tab.
   function onpointerdown(event: PointerEvent): void {
     const target = event.target;
     if (!floating || !(target instanceof Element) || root?.contains(target)) return;
     if (
       target.closest(
-        '[data-overlay], [role="dialog"], [role="menu"], [role="listbox"], [data-notices], [data-panel-button], [data-panel-drives]',
+        '[data-overlay], [role="dialog"], [role="menu"], [role="listbox"], [data-notices], [data-panel-button], [data-panel-drives], [data-tab-strip]',
       )
     )
       return;
