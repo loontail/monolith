@@ -2009,8 +2009,9 @@ export const scenes = {
       [Math.round(rule.x), Math.round(rule.width)],
       [Math.round(column.x), Math.round(column.width)],
     );
+    // As much air over it as under it.
     same('under the facts', Math.round(rule.y - facts.y - facts.height), 16);
-    same('over the files', Math.round(files.y - rule.y - rule.height), 14);
+    same('over the files', Math.round(files.y - rule.y - rule.height), 16);
     const pane = await page.locator('[data-git-details]').boundingBox();
     same('room under the files', (pane?.y ?? 0) + (pane?.height ?? 0) - (files?.y ?? 0) - (files?.height ?? 0) > 100, true);
     // The author's Filter takes no room until the pointer is on the line: "with" follows the name.
