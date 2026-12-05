@@ -40,7 +40,8 @@
   {#snippet pie()}
     <PieMeter value={now.percent ?? 0} tone={low ? 'attention' : 'muted'} />
   {/snippet}
-  <Tip text={meterTip(card, t)} side="top" lines>
+  <!-- Beside it, over the card's foot between Attach and Send: over it, it would hide Send. -->
+  <Tip text={meterTip(card, t)} side="left" lines>
     {#snippet children({ props })}
       <Button
         {...props}
