@@ -428,7 +428,8 @@ export const scenes = {
         bar.x,
       );
     const titles = await startOf('[data-chat-row] [data-chat-status]');
-    // 10 px after its icon, as every row's words are.\n    same('New chat’s words', await startOf('[data-side-row="new"]'), [44]);
+    // 10 px after its icon, as every row's words are.
+    same('New chat’s words', await startOf('[data-side-row="new"]'), [44]);
     same('the groups’ names', await startOf('[data-side-label]'), [18, 18]);
     same('every chat’s title', titles, titles.map(() => 18));
     const marked = await page.locator(`${side} [data-chat-row][data-chat-mark]`).count();

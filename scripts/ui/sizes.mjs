@@ -226,7 +226,8 @@ export const ROW_SIZES = {
   'setting-two': { h: 62, lines: true, pad: '11px 14px' },
   'setting-icon': { h: 53, pad: '11px 14px' },
   'add-row': { h: 43, lines: true, pad: '11px 14px' },
-  // What ends it ends 8 px in, where the side bar's marks and counts end.\n  nav: { h: 30, radius: 6, pad: '0px 8px 0px 10px' },
+  // What ends it ends 8 px in, where the side bar's marks and counts end.
+  nav: { h: 30, radius: 6, pad: '0px 8px 0px 10px' },
   master: { w: 224, h: 48, radius: 6 },
   'master-add': { w: 224, h: 40, radius: 6 },
   // In the menu it is where the page is narrow: a menu's rows.
