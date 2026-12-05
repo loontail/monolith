@@ -368,7 +368,7 @@
   background-color: var(--selected);
   :root[data-glass] & {
     background-color: var(--chosen-fill, var(--selected));
-    box-shadow: var(--chosen-edge);
+    box-shadow: var(--sink-off), var(--chosen-edge);
   }
   :root[data-glass] [data-on-frame] & {
     --fg-muted: var(--quiet-on-plate);
@@ -378,6 +378,7 @@
     outline-offset: -1px;
   }
   :root[data-glass] &:is(:disabled, [aria-disabled='true'], [data-why]) {
+  /* Its shadows of one shape with a pressed row's well (`row-press`), so pressed it sinks smoothly. */
     background-color: transparent;
     box-shadow: inset 0 0 0 1px var(--line-strong);
     color: var(--fg-disabled);
@@ -1057,7 +1058,10 @@
       box-shadow: var(--line-strong-rim);
     }
     &[aria-checked='true'] {
-      box-shadow: inset 0 0 0 2px var(--fg);
+      box-shadow:
+        var(--lit-over-off),
+        inset 0 0 0 2px var(--fg),
+        var(--lit-under-off);
     }
   }
 }
@@ -1079,6 +1083,7 @@
   }
   :root[data-glass] [data-dock-float] & {
     box-shadow:
+    /* Its ring of one shape with the lit one's (tokens.css `--lit-*-off`), so it changes over. */
       var(--lit-over),
       inset 0 0 0 1px var(--attention-fill),
       var(--lit-under),
@@ -1119,7 +1124,8 @@
     background-color: var(--plate);
     background-image:
       linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
-    box-shadow: var(--rim-plate), var(--glass-raise);
+    /* Its shadows in every state of one shape (tokens.css `--sinks-off`). */
+    box-shadow: var(--sinks-off), var(--rim-plate), var(--glass-raise);
     transition-property: color, background-color, box-shadow, --veil, --veil-under;
     &:hover:not(:disabled, [aria-disabled='true']),
     &[aria-expanded='true'] {
@@ -1127,38 +1133,37 @@
       background-color: var(--plate);
       background-image:
         linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
-      box-shadow: var(--rim-plate), var(--glass-lift);
+      box-shadow: var(--sinks-off), var(--rim-plate), var(--glass-lift);
     }
     &:is([aria-pressed='true']:not(:disabled, [data-why]), :active:not(:disabled, [aria-disabled='true'])) {
       --veil: var(--sunk-veil);
       background-color: var(--well);
       background-image:
         linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
-      box-shadow:
-        var(--glass-sink),
-        inset 0 0 0 1px var(--rim);
+      box-shadow: var(--glass-sink), var(--sink-off), var(--sunk-rim), var(--drops-off);
     }
     &[aria-pressed='true']:hover:not(:disabled, [aria-disabled='true']) {
       --veil-under: var(--hover);
     }
     &[aria-pressed='true']:active:not(:disabled, [aria-disabled='true']) {
       --veil-under: var(--sunk-veil);
-      box-shadow:
-        var(--glass-sink),
-        var(--glass-sink),
-        inset 0 0 0 1px var(--rim);
+      box-shadow: var(--glass-sink), var(--glass-sink), var(--sunk-rim), var(--drops-off);
     }
     &:is(:disabled, [data-why]) {
       --veil: transparent;
       --veil-under: transparent;
       background-color: var(--plate-off);
-      box-shadow: inset 0 0 0 1px var(--rim);
+      box-shadow: var(--sinks-off), var(--sunk-rim), var(--drops-off);
     }
     &[aria-pressed='true']:is(:disabled, [data-why]) {
       background-color: var(--fill-disabled);
       box-shadow:
         var(--glass-sink),
-        inset 0 0 0 1px var(--line-strong);
+        var(--sink-off),
+        var(--lit-over-off),
+        inset 0 0 0 1px var(--line-strong),
+        var(--lit-under-off),
+        var(--drops-off);
       color: var(--fg-disabled);
     }
   }
@@ -1178,26 +1183,21 @@
       background-color: var(--plate);
       background-image:
         linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
-      box-shadow: var(--rim-plate), var(--glass-raise);
+      box-shadow: var(--sinks-off), var(--rim-plate), var(--glass-raise);
     }
     &:is([aria-pressed='true']:not(:disabled, [data-why]), :active:not(:disabled, [aria-disabled='true'])) {
       --veil: var(--sunk-veil);
       background-color: var(--well);
       background-image:
         linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
-      box-shadow:
-        var(--glass-sink),
-        inset 0 0 0 1px var(--rim);
+      box-shadow: var(--glass-sink), var(--sink-off), var(--sunk-rim), var(--drops-off);
     }
     &[aria-pressed='true']:hover:not(:disabled, [aria-disabled='true']) {
       --veil-under: var(--hover);
     }
     &[aria-pressed='true']:active:not(:disabled, [aria-disabled='true']) {
       --veil-under: var(--sunk-veil);
-      box-shadow:
-        var(--glass-sink),
-        var(--glass-sink),
-        inset 0 0 0 1px var(--rim);
+      box-shadow: var(--glass-sink), var(--glass-sink), var(--sunk-rim), var(--drops-off);
     }
     &[aria-pressed='true']:is(:disabled, [data-why]) {
       --veil: transparent;
@@ -1205,7 +1205,11 @@
       background-color: var(--fill-disabled);
       box-shadow:
         var(--glass-sink),
-        inset 0 0 0 1px var(--line-strong);
+        var(--sink-off),
+        var(--lit-over-off),
+        inset 0 0 0 1px var(--line-strong),
+        var(--lit-under-off),
+        var(--drops-off);
       color: var(--fg-disabled);
     }
   }
@@ -1228,7 +1232,7 @@
     background-color: var(--plate);
     background-image:
       linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
-    box-shadow: var(--rim-plate), var(--glass-raise);
+    box-shadow: var(--sinks-off), var(--rim-plate), var(--glass-raise);
   }
 }
 
@@ -1278,26 +1282,24 @@
     background-color: var(--plate);
     background-image:
       linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
-    box-shadow: var(--rim-plate), var(--glass-raise);
+    box-shadow: var(--sinks-off), var(--rim-plate), var(--glass-raise);
     transition-property: color, background-color, box-shadow, --veil;
     &:hover:not(:disabled, [aria-disabled='true']),
     &[aria-expanded='true'] {
       background-color: color-mix(in srgb, var(--error-soft) 88%, transparent);
-      box-shadow: var(--danger-rim), var(--glass-raise);
+      box-shadow: var(--sinks-off), var(--danger-rim), var(--glass-raise);
     }
     &:active:not(:disabled, [aria-disabled='true']) {
       --veil: var(--sunk-veil);
       background-color: var(--well);
       background-image:
         linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
-      box-shadow:
-        var(--glass-sink),
-        inset 0 0 0 1px var(--rim);
+      box-shadow: var(--glass-sink), var(--sink-off), var(--sunk-rim), var(--drops-off);
     }
     &:is(:disabled, [data-why]) {
       --veil: transparent;
       background-color: var(--plate-off);
-      box-shadow: inset 0 0 0 1px var(--rim);
+      box-shadow: var(--sinks-off), var(--sunk-rim), var(--drops-off);
     }
   }
 }
@@ -1312,16 +1314,14 @@
       background-color: color-mix(in srgb, var(--error-soft) 88%, transparent);
       background-image:
         linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
-      box-shadow: var(--danger-rim), var(--glass-raise);
+      box-shadow: var(--sinks-off), var(--danger-rim), var(--glass-raise);
     }
     &:active:not(:disabled, [aria-disabled='true']) {
       --veil: var(--sunk-veil);
       background-color: var(--well);
       background-image:
         linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
-      box-shadow:
-        var(--glass-sink),
-        inset 0 0 0 1px var(--rim);
+      box-shadow: var(--glass-sink), var(--sink-off), var(--sunk-rim), var(--drops-off);
     }
   }
 }
@@ -1331,13 +1331,13 @@
     background-color: var(--error-soft);
     background-image:
       linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
-    box-shadow: var(--danger-rim), var(--glass-raise);
+    box-shadow: var(--sinks-off), var(--danger-rim), var(--glass-raise);
     transition-property: color, background-color, box-shadow, --veil, --veil-under;
     &:hover:not(:disabled, [aria-disabled='true']) {
       --veil: var(--hover);
       background-image:
         linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
-      box-shadow: var(--danger-rim), var(--glass-lift);
+      box-shadow: var(--sinks-off), var(--danger-rim), var(--glass-lift);
     }
     /* Pressed, a well sunk into its own red, darker than it as every pressed plate is than its
        ground: in Dusk the light veil of what is pressed would lift it instead. */
@@ -1348,13 +1348,17 @@
         linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
       box-shadow:
         var(--glass-sink),
-        inset 0 0 0 1px var(--danger-ring);
+        var(--sink-off),
+        var(--lit-over-off),
+        inset 0 0 0 1px var(--danger-ring),
+        var(--lit-under-off),
+        var(--drops-off);
     }
     &:is(:disabled, [data-why]) {
       --veil: transparent;
       --veil-under: transparent;
       background-color: var(--plate-off);
-      box-shadow: inset 0 0 0 1px var(--rim);
+      box-shadow: var(--sinks-off), var(--sunk-rim), var(--drops-off);
     }
   }
 }
@@ -1474,7 +1478,10 @@
     }
     &:is(:disabled, [data-why]) {
       background-color: var(--plate-disabled);
-      box-shadow: inset 0 0 0 1px var(--line-strong);
+      box-shadow:
+        var(--lit-over-off),
+        inset 0 0 0 1px var(--line-strong),
+        var(--lit-under-off);
     }
   }
   :root[data-glass][data-keys] &:focus-visible {
@@ -1497,6 +1504,7 @@
   :root[data-glass] :is(button, label):hover:not(:disabled, [aria-disabled='true']) & {
     box-shadow: var(--well-edge-focus);
   }
+    /* Its ring of one shape with the lit one's (tokens.css `--lit-*-off`). */
   :root[data-glass] &:is(:disabled, [data-why], :disabled *, [data-why] *) {
     background-color: var(--fill-disabled);
     box-shadow: inset 0 0 0 1px var(--line-strong);
@@ -1622,20 +1630,20 @@
     background-color: var(--plate);
     background-image:
       linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
-    box-shadow: var(--rim-plate), var(--glass-seat);
+    box-shadow: var(--sinks-off), var(--rim-plate), var(--glass-seat);
     transition-property: color, background-color, box-shadow, --veil, --veil-under;
     &:hover:not(:disabled, [aria-disabled='true'], .glass-chip-on, [aria-expanded='true']) {
       --veil: var(--hover);
       background-color: var(--plate);
       background-image:
         linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
-      box-shadow: var(--line-strong-rim), var(--glass-seat);
+      box-shadow: var(--sinks-off), var(--line-strong-rim), var(--glass-seat);
     }
     &:is(.glass-chip-on, [aria-expanded='true']) {
       --veil-under: var(--chip-tint);
       background-image:
         linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
-      box-shadow: var(--chip-rim), var(--glass-seat);
+      box-shadow: var(--sinks-off), var(--chip-rim), var(--glass-seat);
     }
     /* As heavy as the rule before it, so that pressed and off still come after it. */
     &:is(.glass-chip-on, [aria-expanded='true']):where(:hover) {
@@ -1647,19 +1655,22 @@
       background-color: var(--well);
       background-image:
         linear-gradient(var(--veil), var(--veil)), linear-gradient(var(--veil-under), var(--veil-under));
-      box-shadow:
-        var(--glass-sink),
-        inset 0 0 0 1px var(--rim);
+      box-shadow: var(--glass-sink), var(--sink-off), var(--sunk-rim), var(--drops-off);
     }
     &:is(:disabled, [data-why], [data-disabled]) {
       --veil: transparent;
       --veil-under: transparent;
       background-color: transparent;
-      box-shadow: inset 0 0 0 1px var(--rim);
+      box-shadow: var(--sinks-off), var(--sunk-rim), var(--drops-off);
     }
     &.glass-chip-on:is(:disabled, [data-why], [data-disabled]) {
       background-color: var(--fill-disabled);
-      box-shadow: inset 0 0 0 1px var(--line-strong);
+      box-shadow:
+        var(--sinks-off),
+        var(--lit-over-off),
+        inset 0 0 0 1px var(--line-strong),
+        var(--lit-under-off),
+        var(--drops-off);
     }
   }
 }

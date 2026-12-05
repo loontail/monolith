@@ -226,6 +226,9 @@
      foot), over the ring, which it brightens; nothing under it. */
   --lit-over: inset 0 1px 0 var(--rim-light);
   --lit-under: 0 0 #0000;
+  /* The same places unlit, each inset where its lit one is (`--sunk-rim`). */
+  --lit-over-off: inset 0 0 #0000;
+  --lit-under-off: 0 0 #0000;
   --lip-over: inset 0 -1px 0 var(--rim-light);
   --lip-under: 0 0 #0000;
   --rim-drop: rgb(0 0 0 / 28%);
@@ -445,6 +448,8 @@
      island keeps it on its top row (`--rim-island`): it stands on the darker frame. */
   --lit-over: 0 0 #0000;
   --lit-under: inset 0 2px 0 var(--rim-light);
+  --lit-over-off: 0 0 #0000;
+  --lit-under-off: inset 0 0 #0000;
   --lip-over: 0 0 #0000;
   --lip-under: inset 0 -2px 0 var(--rim-light);
   --rim-drop: rgb(34 27 22 / 9%);
@@ -572,6 +577,14 @@
   --depth-window: 0 24px 56px -16px var(--drop-far), 0 3px 10px -3px var(--rim-drop);
   /* Sunk: a well, what is pressed in; the main action pressed; a switch's track that is on. */
   --glass-sink: inset 0 1px 2px var(--well-shade);
+  /* What stands keeps one shape of shadows in every state, so that each fades into the next: a
+     shadow inset in one state where the next casts one would snap at once. First two sinks, then
+     its ring with the light along it (`--lit-*`), then its drops: at rest and lifted no sink
+     (`--sinks-off`); sunk its ring unlit (`--sunk-rim`) and no drop (`--drops-off`). */
+  --sink-off: inset 0 0 #0000;
+  --sinks-off: var(--sink-off), var(--sink-off);
+  --drops-off: 0 0 #0000, 0 0 #0000;
+  --sunk-rim: var(--lit-over-off), inset 0 0 0 1px var(--rim), var(--lit-under-off);
   --ink-sink: inset 0 1px 3px rgb(0 0 0 / 30%);
   --ink-well: inset 0 1px 2px rgb(0 0 0 / 22%);
   /* Frost: what floats over the app (`--frost`), and what floats over moving content in it, denser
