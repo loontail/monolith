@@ -18,7 +18,9 @@ import {
   Stash,
   Undo2,
 } from '$lib/components/ui/icons';
+import { panelContext } from '$lib/components/shell/panel';
 import type { MessageKey } from '$lib/i18n/index.svelte';
+import { hasPanels } from '$lib/layout/strip';
 import { layout } from '$lib/stores';
 import { git, gitDialogs } from './index';
 import { openRepo } from './open';
@@ -41,6 +43,17 @@ function shown(): { projectId: string; repo: RepoState } | null {
   const projectId = layout.projectId;
   const repo = projectId ? git.shown(projectId, 'tab') : null;
   return projectId && repo ? { projectId, repo } : null;
+}
+
+/**
+ * The Changes window where the user is shows `repo`: inside Git the tab's checkout, beside a chat the
+ * chats' one. A tab without the column (a page, the Inbox) has none.
+ */
+function changesHere(projectId: string, repo: RepoState): boolean {
+  if (layout.beside || !hasPanels(layout.active.kind)) return false;
+  if (layout.active.kind === 'git') return true;
+  const { checkout, chat } = panelContext();
+  return git.shown(projectId, 'panel', checkout ?? chat) === repo;
 }
 
 /** A tool of the toolbar that is on, with its repository. */
@@ -102,9 +115,11 @@ export const GIT_COMMANDS: readonly GitCommand[] = [
         void at.repo.commit();
         return;
       }
-      // Without a message or anything staged: the box, in the Git tab.
+      // Without a message or anything staged: the box of the Changes window, where the user is when
+      // it shows that checkout, else beside the Git tab.
       gitUi.message = at.repo.id;
-      openRepo(at.projectId, at.repo);
+      if (!changesHere(at.projectId, at.repo)) openRepo(at.projectId, at.repo);
+      layout.openPanel('changes');
     },
   },
   tool('fetch', 'git.tool.fetch', RotateCw, (repo) => repo.fetch()),
