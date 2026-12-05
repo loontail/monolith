@@ -84,14 +84,16 @@
         aria-hidden="true"
         data-find-me-line
       ></div>
+      <!-- Its icon in a slot as wide as the avatars above it: its words start where their names do. -->
       <PickList.Item
         value={ME}
         label={self.label}
-        icon={User}
         muted
         checked={chosen.some((a) => a.key === self.key)}
         onselect={() => toggle(self)}
-      />
+      >
+        {#snippet leading()}<span class="grid size-5 place-items-center"><User size={16} /></span>{/snippet}
+      </PickList.Item>
     {/if}
   </PickList.List>
 </PickList.Root>
