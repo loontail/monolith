@@ -459,7 +459,8 @@ export const scenes = {
         const account = row.querySelector('[data-account-avatar]')?.getBoundingClientRect();
         return mark && account ? Math.round(account.left - mark.left) : null;
       }),
-      22,
+      // A 16 px status, then 8 px, as trailing items are apart.
+      24,
     );
     await page.mouse.move(0, 0);
   }),
