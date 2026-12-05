@@ -29,10 +29,11 @@ const PAGE = {
     w: 28,
     h: 28,
   },
+  // Two lines of 18, 9 px over and under them.
   "a host row": {
     at: '[data-card] > [data-measure="host-row"]:first-child',
     w: 516,
-    h: 59,
+    h: 54,
   },
   "a host's logo": {
     at: '[data-measure="host-row"] [data-host-logo]',
@@ -84,13 +85,14 @@ const PROJECT = {
     w: 18,
     h: 18,
   },
+  // A setting of one line is 40 whatever ends it; of two, 9 px round its lines of 20 and 18.
   "the row of the commits": {
     at: '[data-settings-group="git-profile"] [data-setting-row="git-profile"]',
-    h: 48,
+    h: 40,
   },
   "a row of a new worktree": {
     at: '[data-settings-group="worktree"] [data-setting-row="copy-files"]',
-    h: 62,
+    h: 56,
   },
 };
 

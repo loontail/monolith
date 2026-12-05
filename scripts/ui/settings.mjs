@@ -55,13 +55,14 @@ const LIST = {
 const LANGUAGES = {
   ...ROWS,
   "language-row": { w: 748 },
+  // One line is 40 whatever ends it, 41 with the line over it.
   "a row with a switch": {
     at: '[data-language-row="rust"]',
-    h: 42,
+    h: 40,
     lines: true,
   },
-  "a row with a button": { at: '[data-language-row="python"]', h: 49 },
-  "the shell": { at: '[data-setting-row="terminal-shell"]', h: 48 },
+  "a row with a button": { at: '[data-language-row="python"]', h: 41 },
+  "the shell": { at: '[data-setting-row="terminal-shell"]', h: 40 },
 };
 
 /** The page of a section in the open window. */

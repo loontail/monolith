@@ -221,11 +221,13 @@ export const ROW_SIZES = {
   'bar-row': { h: 36, pad: '0px 13px' },
   'log-row': { pad: '7px 13px' },
   'state-row': { h: 38, pad: '0px 13px' },
-  setting: { h: 42, lines: true, pad: '11px 14px' },
-  'setting-select': { h: 49, pad: '11px 14px' },
-  'setting-two': { h: 62, lines: true, pad: '11px 14px' },
-  'setting-icon': { h: 53, pad: '11px 14px' },
-  'add-row': { h: 43, lines: true, pad: '11px 14px' },
+  // A setting of one line is 40 whatever ends it, 41 with the line over it; of two lines, 9 px round
+  // its lines of 20 and 18.
+  setting: { h: 40, lines: true, pad: '5px 14px' },
+  'setting-select': { h: 41, pad: '5px 14px' },
+  'setting-two': { h: 57, lines: true, pad: '9px 14px' },
+  'setting-icon': { h: 41, pad: '5px 14px' },
+  'add-row': { h: 41, lines: true, pad: '5px 14px' },
   // What ends it ends 8 px in, where the side bar's marks and counts end.
   nav: { h: 30, radius: 6, pad: '0px 8px 0px 10px' },
   master: { w: 224, h: 48, radius: 6 },

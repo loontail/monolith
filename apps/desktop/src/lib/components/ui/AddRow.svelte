@@ -1,5 +1,6 @@
 <script lang="ts">
-  // The last row of a card that adds another one.
+  // The last row of a card that adds another one: as high as a setting's row of one line, 40 px, 41
+  // with the line over it.
   import { cn } from '$lib/utils';
   import CutText from './CutText.svelte';
   import { Plus } from './icons';
@@ -14,7 +15,7 @@
   inset
   {busy}
   class={cn(
-    'flex w-full items-center gap-[13px] px-3.5 py-[11px] text-left text-muted over:bg-hover over:text-fg',
+    'flex min-h-10 w-full items-center gap-[13px] px-3.5 py-[5px] text-left leading-5 text-muted over:bg-hover over:text-fg [[data-card]>*+&]:min-h-[41px]',
     className,
   )}
   {...rest}

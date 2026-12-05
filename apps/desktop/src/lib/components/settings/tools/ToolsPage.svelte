@@ -75,9 +75,9 @@
   const serverProblems = (view: ToolsView | null) =>
     (view?.problems ?? []).filter((p) => p.file.kind === 'mcpJson');
   let retrying = $state(false);
-  const STATE = 'in-data-card:min-h-[53px] in-data-card:px-3.5';
-  /** A row of its own in a group: as high as a tool's. */
-  const ROW = 'min-h-[53px]';
+  const STATE = 'in-data-card:min-h-14 in-data-card:px-3.5';
+  /** A row of its own in a group: as high as a tool's of two lines. */
+  const ROW = 'min-h-14';
 
   async function readAccounts(): Promise<void> {
     retrying = true;
