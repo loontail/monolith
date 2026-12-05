@@ -143,7 +143,7 @@
   <span class="flex h-full min-w-0 flex-1 items-center justify-end gap-1 overflow-hidden pr-2 pl-1.5">
     {#if first}
       <!-- svelte-ignore a11y_no_static_element_interactions (as above) -->
-      <span bind:this={lead} class="flex min-w-0 items-center gap-1" onpointerenter={show}>
+      <span bind:this={lead} class="flex min-w-0 items-center gap-1" onpointerenter={show} data-git-names>
         <RefPill
           class="max-w-full shrink"
           {...refPill(first, locals, remotes)}

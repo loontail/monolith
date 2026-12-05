@@ -88,7 +88,7 @@ export const scenes = {
   }),
 
   // Find opens a row directly under the head: what is under it moves down by its height, the tools
-  // stay. Its content is at most 720 wide, from the head's left side.
+  // stay. Its content is at most 720 wide, at the head's end under Find.
   ...both('git-find-strip', '', async (page, tools) => {
     for (const [width, height] of [
       [1440, 900],

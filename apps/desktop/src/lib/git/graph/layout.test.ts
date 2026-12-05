@@ -17,6 +17,7 @@ import {
   pastEdges,
   piecePath,
   PIN,
+  refsFit,
   rowStrokes,
 } from './paths';
 
@@ -624,6 +625,17 @@ describe('the paths of a row (5.4)', () => {
     expect([graphFit(15, 575), graphFit(6, 400), graphFit(4, 575)]).toEqual([173, 120, 98]);
     // Not laid out yet, or a table too narrow for more: its least.
     expect([graphFit(6, 0), graphFit(6, 150)]).toEqual([56, 56]);
+  });
+
+  it('fits the Branch or tag column to the widest names, from its own 140 up to 15 % of the table and 240', () => {
+    // Names that fit, or none: its own.
+    expect([refsFit(0, 1535), refsFit(90, 1535), refsFit(124, 1535)]).toEqual([140, 140, 140]);
+    // A wide window's table, 1535 px: a long branch's name whole, up to 15 % of it.
+    expect([refsFit(140, 1535), refsFit(139.2, 1535), refsFit(400, 1535)]).toEqual([156, 156, 230]);
+    // 240 at most; a table of 933 px or less keeps its own (a 1440 px window's is 575).
+    expect([refsFit(400, 3000), refsFit(400, 933), refsFit(400, 575), refsFit(400, 0)]).toEqual([
+      240, 140, 140, 140,
+    ]);
   });
 
   it('lays the graph’s columns out: who and the hash where the message keeps its room, no age cut', () => {

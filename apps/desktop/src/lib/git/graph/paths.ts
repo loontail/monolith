@@ -29,6 +29,12 @@ export const LINK = { top: MID - 1, width: 1 } as const;
 /** The width the lanes take. */
 export const lanesWidth = (lanes: number): number => 2 * FIRST + PITCH * Math.max(0, lanes - 1);
 
+/** The Branch or tag column's own width, px, and the most its fit takes. */
+const REFS_INITIAL = 140;
+const REFS_MOST = 240;
+/** What the names' cell adds round them, px: its padding (6 and 8) and a hair. */
+const REFS_PAD = 16;
+
 /**
  * The columns of a graph: the names, the lanes, the message, who, when, the hash. Who and the hash
  * stand only in a table that keeps the message its room beside them. Too narrow, the names narrow to
@@ -37,7 +43,7 @@ export const lanesWidth = (lanes: number): number => 2 * FIRST + PITCH * Math.ma
  * When is as wide as its widest age ("59 min") and goes whole rather than cut it.
  */
 export const GRAPH_COLUMNS: readonly ColumnSpec[] = [
-  { id: 'refs', min: 56, max: 360, initial: 140, give: 4, keep: 112 },
+  { id: 'refs', min: 56, max: 360, initial: REFS_INITIAL, give: 4, keep: 112 },
   { id: 'graph', min: 56, max: 2400, initial: lanesWidth(3), give: 3 },
   { id: 'message', min: 190, max: 1e5, initial: 190, fill: true },
   { id: 'author', min: 96, max: 240, initial: 140, give: 1, drop: true, from: 980 },
@@ -57,6 +63,19 @@ export const graphFit = (lanes: number, room: number): number =>
   Math.min(
     Math.max(lanesWidth(lanes), GRAPH_LEAST),
     Math.max(GRAPH_LEAST, Math.min(GRAPH_CAP, Math.round(0.3 * room))),
+  );
+
+/**
+ * The Branch or tag column's width until it is dragged, for the names of the first rows shown, the
+ * widest of them `widest` px whole (a row's pill and the count of its other names), in a table `room`
+ * wide: as wide as they need, never under its own width, nor over 15 % of the table (where that is
+ * more than its own) or 240. A wide window shows a long branch's name whole; a table of 933 px or
+ * less (a 1440 px window's is 575) keeps its own.
+ */
+export const refsFit = (widest: number, room: number): number =>
+  Math.min(
+    Math.max(REFS_INITIAL, Math.ceil(widest) + REFS_PAD),
+    Math.max(REFS_INITIAL, Math.min(REFS_MOST, Math.round(0.15 * room))),
   );
 
 /** The lanes of the rows, the widest of them. */

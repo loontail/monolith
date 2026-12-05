@@ -46,7 +46,15 @@
   import { marksOf } from '$lib/git/find';
   import { hiddenView } from '$lib/git/graph/hidden';
   import type { CellRow } from '$lib/git/graph/layout';
-  import { GRAPH_COLUMNS, graphFit, laneInView, lanesOf, lanesWidth, ROW } from '$lib/git/graph/paths';
+  import {
+    GRAPH_COLUMNS,
+    graphFit,
+    laneInView,
+    lanesOf,
+    lanesWidth,
+    refsFit,
+    ROW,
+  } from '$lib/git/graph/paths';
   import { AHEAD } from '$lib/git/graph/store.svelte';
   import { tonesOf } from '$lib/git/graph/tones';
   import { minute } from '$lib/git/minute.svelte';
@@ -380,6 +388,50 @@
   $effect(() => {
     if (fitted && columns.room > 0) columns.prefer('graph', graphFit(fitted.lanes, columns.room));
   });
+
+  // So the Branch or tag column, to the widest names of the same rows (`refsFit`), measured once the
+  // names are read and the rows drawn and seen, and again as fonts come in; on the same turns, never
+  // as the rows scroll nor as names come and go, so the table does not move while one works in it.
+  let named = $state.raw<{ of: object; fonts: number; widest: number } | null>(null);
+  let fontsIn = $state(0);
+  $effect(() => {
+    const fonts = typeof document === 'undefined' ? undefined : document.fonts;
+    const loaded = () => fontsIn++;
+    fonts?.addEventListener?.('loadingdone', loaded);
+    return () => fonts?.removeEventListener?.('loadingdone', loaded);
+  });
+  $effect(() => {
+    const [of, fonts] = [fitted, fontsIn];
+    if (!of || !repo.refs || !visible || columns.room === 0) return;
+    if (named?.of === of && named.fonts === fonts) return;
+    void [from, to, tips];
+    const frame = requestAnimationFrame(() => {
+      const widest = widestNames();
+      if (widest !== null) named = { of, fonts, widest };
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+  $effect(() => {
+    if (named && columns.room > 0) columns.prefer('refs', refsFit(named.widest, columns.room));
+  });
+  /**
+   * The widest names of the first rows shown, whole (a row's pill as wide as its name needs, and the
+   * count of its other names), px; null while none of those rows is drawn.
+   */
+  function widestNames(): number | null {
+    let widest: number | null = null;
+    for (let row = 0; row < Math.min(total, FIT_ROWS); row++) {
+      const drawn = document.getElementById(idOf(row));
+      if (!drawn) continue;
+      widest ??= 0;
+      const names = drawn.querySelector<HTMLElement>('[data-git-names]');
+      if (!names) continue;
+      const name = names.querySelector<HTMLElement>('[data-cut-text]');
+      const unseen = name ? Math.max(0, name.scrollWidth - name.clientWidth) : 0;
+      widest = Math.max(widest, names.getBoundingClientRect().width + unseen);
+    }
+    return widest;
+  }
 
   $effect(() => {
     // Under Hide, the commit of the last row on screen; read on while git keeps commits not read yet.
