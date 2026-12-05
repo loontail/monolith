@@ -54,7 +54,7 @@
               size="sm"
               icon={worktree ? FolderGit2 : undefined}
               chevron
-              class={cn('shrink-[999]', worktree ? 'min-w-[81px]' : 'min-w-[60px]')}
+              class={cn('shrink-[999]', worktree ? 'min-w-[82px]' : 'min-w-[61px]')}
               aria-label="{t('git.repository')}: {name}"
               data-git-repository
               data-git-repo-crumb="picker"
@@ -69,7 +69,7 @@
     <!-- The crumb button's padding, border included, so the name stands where a picker's would. -->
     <Tip text={tip}>
       {#snippet children({ props: tipProps })}
-        <span {...tipProps} class="flex min-w-[46px] shrink-[999] px-[9px]" data-git-repo-crumb="plain">
+        <span {...tipProps} class="flex min-w-[48px] shrink-[999] px-2.5" data-git-repo-crumb="plain">
           <CutText text={name} class="text-label font-medium text-muted" />
         </span>
       {/snippet}
