@@ -1,6 +1,7 @@
 // The window's registries: what a tab of each kind
-// shows, and the right panel's four views. An area fills or replaces its part here with one
-// line. The types are complete records, so nothing can be listed without a view.
+// shows, the right column's four standard views and the panes a kind of tab adds to them. An area
+// fills or replaces its part here with one line. The types are complete records, so nothing can be
+// listed without a view.
 
 import type { Component } from 'svelte';
 import { agentsBusy } from '$lib/agents/model';
@@ -13,7 +14,7 @@ import type { PanelChat } from '$lib/git/projects.svelte';
 import { app, browser, chatTitle, sessions, ui } from '$lib/stores';
 import { filesPanel } from '$lib/workspace/filesPanel.svelte';
 import { nameOf } from '$lib/workspace/open';
-import type { PanelId } from '$lib/stores/layout.svelte';
+import type { ColumnId, ExtraId } from '$lib/stores/layout.svelte';
 import type { LiveSession } from '$lib/stores/sessions.svelte';
 import type { IconComponent } from '$lib/components/ui';
 import {
@@ -27,6 +28,7 @@ import {
   MessageSquarePlus,
   PanelAgents,
   PanelChanges,
+  PanelCommit,
   PanelContext as ContextIcon,
   PanelFiles,
 } from '$lib/components/ui/icons';
@@ -35,9 +37,11 @@ import AgentsStopAll from '../agents/AgentsStopAll.svelte';
 import BrowserTab from '../browser/BrowserTab.svelte';
 import FileTab from '../file/FileTab.svelte';
 import FilesPanel from '../files/FilesPanel.svelte';
+import CommitPane from '../git/CommitPane.svelte';
 import GitTab from '../git/GitTab.svelte';
 import ChangesActions from '../git/panel/ChangesActions.svelte';
 import ChangesPanel from '../git/panel/ChangesPanel.svelte';
+import RepoCrumb from '../git/panel/RepoCrumb.svelte';
 import InboxView from '../inbox/InboxView.svelte';
 import { contextMark } from '$lib/context/model';
 import ContextPageMenu from '../context/ContextPageMenu.svelte';
@@ -143,7 +147,7 @@ export const TABS: Readonly<Record<TabKind, TabEntry>> = {
     view: GitTab,
     icon: () => Git,
     panels: hasPanels('git'),
-    // The refs, the graph (the main one) and the commit column.
+    // The refs and the graph (the main one); the right column stands beside them.
     islands: true,
     keep: 'recent',
     // The project's name: the icon says it is Git, and its name to the keys does.
@@ -203,7 +207,7 @@ export interface PanelContext {
 export type PanelMark = 'working' | 'needsYou' | 'failed' | null;
 
 export interface PanelEntry {
-  readonly id: PanelId;
+  readonly id: ColumnId;
   readonly label: MessageKey;
   readonly icon: IconComponent;
   readonly view: Component<{ context: PanelContext }>;
@@ -220,6 +224,8 @@ export interface PanelEntry {
    * it that keeps the header's height free at its top (`PanelBody`).
    */
   readonly over?: boolean;
+  /** Its view draws its own head, of the same height and insets, in place of the column's. */
+  readonly ownHead?: boolean;
 }
 
 /** In the order of their buttons. */
@@ -239,7 +245,9 @@ export const PANELS: readonly PanelEntry[] = [
     label: 'shell.panel.changes',
     icon: PanelChanges,
     view: ChangesPanel,
+    page: RepoCrumb,
     actions: ChangesActions,
+    over: true,
   },
   {
     id: 'files',
@@ -258,3 +266,21 @@ export const PANELS: readonly PanelEntry[] = [
     over: true,
   },
 ];
+
+/** The panes a kind of tab adds before the standard ones (`EXTRAS_OF`), each with its own button. */
+export const EXTRAS: Readonly<Record<ExtraId, PanelEntry>> = {
+  // What Git's graph selects: a commit, several or a stash, under a head that says which.
+  commit: {
+    id: 'commit',
+    label: 'shell.panel.commit',
+    icon: PanelCommit,
+    view: CommitPane,
+    ownHead: true,
+  },
+};
+
+/** Any pane of the column by its id. */
+export function columnEntry(id: ColumnId | null): PanelEntry | undefined {
+  if (id === null) return undefined;
+  return PANELS.find((p) => p.id === id) ?? Object.values(EXTRAS).find((p) => p.id === id);
+}

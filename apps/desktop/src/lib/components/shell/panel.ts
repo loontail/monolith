@@ -1,12 +1,14 @@
-// What the right panel and its buttons share.
+// What the right column and its buttons share.
 
 import { tick } from 'svelte';
 import { git } from '$lib/git';
+import { headCommit } from '$lib/git/pane';
 import type { PanelChat } from '$lib/git/projects.svelte';
 import type { ProjectId } from '$lib/ipc/client';
+import { ISLAND_GAP } from '$lib/layout/island.svelte';
 import { NEW_TAB } from '$lib/layout/strip';
 import { app, layout, sessions } from '$lib/stores';
-import type { PanelId } from '$lib/stores/layout.svelte';
+import type { ColumnId } from '$lib/stores/layout.svelte';
 import type { PanelContext } from './registry';
 
 /**
@@ -24,11 +26,20 @@ export function panelContext(): PanelContext {
   };
 }
 
-/** Changes has nothing to be about outside a repository: neither its button nor the panel shows. */
-export function panelOff(id: PanelId): boolean {
-  if (id !== 'changes') return false;
-  const { projectId, checkout } = panelContext();
-  return projectId !== null && git.outside(projectId, checkout);
+/**
+ * A pane with nothing to be about where the user is: neither its button nor the pane shows. Changes
+ * outside every repository, and in Git while the tab has no checkout it can read (the tab says why);
+ * Commit details anywhere but in Git, and there without a commit to show.
+ */
+export function panelOff(id: ColumnId): boolean {
+  if (id !== 'changes' && id !== 'commit') return false;
+  const projectId = layout.projectId;
+  if (layout.active.kind === 'git') {
+    const repo = projectId === null ? null : git.shown(projectId, 'tab');
+    return repo === null || (id === 'commit' && headCommit(repo) === null);
+  }
+  if (id === 'commit') return true;
+  return projectId !== null && git.outside(projectId, panelContext().checkout);
 }
 layout.panelOff = panelOff;
 
@@ -38,8 +49,27 @@ export function draftChat(projectId: ProjectId): PanelChat {
   return { session: { id: NEW_TAB, projectId, worktreeId } };
 }
 
-/** Focuses the button of a panel, in the frame row's layout group (TitleBar). */
-export async function focusPanelButton(id: PanelId): Promise<void> {
+/**
+ * The room a view leaves the column at its right while the column stands open over it (where it has
+ * no room beside it), the frame between them included; 0 where it stands beside the view, or is
+ * closed.
+ */
+export function roomOverView(): number {
+  return layout.floats && layout.panelShown !== null ? layout.panelSize + ISLAND_GAP : 0;
+}
+
+/**
+ * Esc in a view the column stands over (where it has no room beside it): the column closes first.
+ * False where it stands beside the view, or is closed.
+ */
+export function closeOverView(): boolean {
+  if (!layout.floats || layout.panelShown === null) return false;
+  layout.closePanel();
+  return true;
+}
+
+/** Focuses the button of a pane, in the frame row's layout group (TitleBar). */
+export async function focusPanelButton(id: ColumnId): Promise<void> {
   await tick();
   const all = document.querySelectorAll<HTMLElement>(`[data-panel-button="${id}"]`);
   [...all].find((button) => !button.closest('[inert]'))?.focus({ preventScroll: true });

@@ -33,11 +33,11 @@ import { i18n, type MessageKey, type Params } from '$lib/i18n/index.svelte';
 import type { ActionId } from '$lib/keys/actions';
 import { call, runtime } from '$lib/runtime';
 import { app, attention, browser, layout, linkAccount, settings, ui } from '$lib/stores';
-import type { PanelId } from '$lib/stores/layout.svelte';
+import type { ColumnId } from '$lib/stores/layout.svelte';
 import type { ThemeSetting } from '$lib/theme.svelte';
 import { filesPanel } from '$lib/workspace/filesPanel.svelte';
 import { addProject, findFile, openGit, openLogs, runAction, toggleSideBar } from './actions';
-import { PANELS } from './registry';
+import { EXTRAS, PANELS } from './registry';
 
 export interface Command {
   readonly id: string;
@@ -54,8 +54,8 @@ export interface Command {
   run(): void;
 }
 
-/** The panels that have keys of their own. */
-const PANEL_KEYS: Readonly<Partial<Record<PanelId, ActionId>>> = { files: 'filesPanel' };
+/** The panes that have keys of their own. */
+const PANEL_KEYS: Readonly<Partial<Record<ColumnId, ActionId>>> = { files: 'filesPanel' };
 
 const theme = (id: ThemeSetting, label: MessageKey, icon: IconComponent): Command => ({
   id: `theme-${id}`,
@@ -164,6 +164,15 @@ export const COMMANDS: readonly Command[] = [
       run: () => (action ? void runAction(action) : layout.openPanel(panel.id)),
     };
   }),
+  // A tab's own panes, only beside it.
+  ...Object.values(EXTRAS).map((panel): Command => ({
+    id: `panel-${panel.id}`,
+    label: panel.label,
+    icon: panel.icon,
+    words: 'panel git',
+    shown: () => layout.fits(panel.id),
+    run: () => layout.openPanel(panel.id),
+  })),
   {
     id: 'add-project',
     label: 'shell.command.addProject',

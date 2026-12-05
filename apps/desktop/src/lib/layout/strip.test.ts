@@ -622,8 +622,8 @@ describe('storage', () => {
 });
 
 describe('the right panel', () => {
-  it('shows beside chats, New chat, files and documents only', () => {
+  it('shows beside chats, New chat, files, documents and Git; never beside a page or the Inbox', () => {
     const kinds = ['chat', 'new', 'inbox', 'file', 'doc', 'git', 'browser'] as const;
-    expect(kinds.filter(hasPanels)).toEqual(['chat', 'new', 'file', 'doc']);
+    expect(kinds.filter(hasPanels)).toEqual(['chat', 'new', 'file', 'doc', 'git']);
   });
 });

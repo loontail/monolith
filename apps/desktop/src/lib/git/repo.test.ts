@@ -3,7 +3,7 @@
 // shows its worktree.
 
 import { describe, expect, it } from 'vitest';
-import type { GitApi, GitResult, OpNote, OpResult, RepoDetail } from './api';
+import type { GitApi, GitResult, OpNote, OpResult, RepoDetail, RepoView } from './api';
 import {
   change,
   fakeGitApi,
@@ -425,15 +425,14 @@ describe('the menu of a project’s repositories', () => {
 });
 
 describe('a project folder that is no work tree', () => {
-  it('leaves the Changes panel nothing to be about, but for a chat in a worktree of a nested one', async () => {
-    const nested = repoView({ kind: 'nested', rel: 'b', name: 'b', path: 'C:\\src\\p\\b' });
+  it('leaves the Changes panel nothing to be about while it holds no repository, but for a chat in a worktree', async () => {
     const tree = repoView({
       id: 'wt',
       key: 'c:\\src\\b-wt\\.git',
       kind: 'worktree',
       worktree: { origin: 'monolith', worktreeId: 'w1', chats: [], locked: false },
     });
-    let list = repoList({ folder: { state: 'none' }, repos: [nested, tree] });
+    let list = repoList({ folder: { state: 'none' }, repos: [tree], scanning: true });
     const projects = new GitProjects({
       ops: new GitOps(),
       storage: memory(),
@@ -441,13 +440,43 @@ describe('a project folder that is no work tree', () => {
     });
     // Not known yet: it is not said to be outside.
     expect(projects.outside('p1', null)).toBe(false);
-    await projects.ensure('p1');
+    await projects.rescan('p1');
+    expect(projects.project('p1').scanning).toBe(true);
+    // Still looked through: a repository may be found yet.
+    expect(projects.outside('p1', null)).toBe(false);
+    list = repoList({ folder: { state: 'none' }, repos: [tree] });
+    await projects.rescan('p1');
     expect(projects.outside('p1', null)).toBe(true);
     const chat = { session: { id: 's1', projectId: 'p1', worktreeId: 'w1' } };
     expect(projects.outside('p1', chat)).toBe(false);
     list = repoList();
     await projects.rescan('p1');
     expect(projects.outside('p1', null)).toBe(false);
+  });
+
+  it('that holds nested repositories has them to commit in, the pick or the first readable one', async () => {
+    const nested = (name: string, over: Partial<RepoView> = {}) =>
+      repoView({
+        id: name,
+        key: `c:\\src\\p\\${name}\\.git`,
+        kind: 'nested',
+        rel: name,
+        name,
+        path: `C:\\src\\p\\${name}`,
+        ...over,
+      });
+    const broken = nested('a', { problem: { kind: 'missing' } });
+    const list = repoList({ folder: { state: 'none' }, repos: [broken, nested('b'), nested('c')] });
+    const projects = new GitProjects({
+      ops: new GitOps(),
+      storage: memory(),
+      api: fakeGitApi({ gitRepos: () => ok(list) }),
+    });
+    await projects.ensure('p1');
+    expect(projects.outside('p1', null)).toBe(false);
+    expect(projects.view('p1', 'panel', null)?.name).toBe('b');
+    projects.pick('p1', 'c');
+    expect([projects.view('p1', 'panel', null)?.name, projects.view('p1', 'tab')?.name]).toEqual(['c', 'c']);
   });
 });
 

@@ -5,7 +5,8 @@
   // draft is the checkout's, so the panel and the Git tab have the same. While something is in
   // progress the button finishes it once no conflict is left: a merge's commit ("Commit and merge",
   // its message git's; "Commit, merge and push" where the button pushes), Continue of a rebase, a
-  // pick or a revert (the message git's own).
+  // pick or a revert (the message git's own). Where the project has several repositories, what it
+  // commits into names the repository too.
   import { Button, CardList, Keys, Menu, SplitButton, Textarea } from '$lib/components/ui';
   import {
     ArrowUpFromLine,
@@ -14,6 +15,8 @@
     PenLine,
     ShieldOff,
   } from '$lib/components/ui/icons';
+  import { visibleText } from '$lib/cards/visibleText';
+  import { git } from '$lib/git';
   import { gitProfiles } from '$lib/git-profiles';
   import { refusalText } from '$lib/git-profiles/model';
   import type { RepoState } from '$lib/git/repo.svelte';
@@ -24,7 +27,7 @@
   import { keepsClear } from '../shell/notices';
   import { commitState } from './commitState';
 
-  let { repo }: { repo: RepoState } = $props();
+  let { projectId, repo }: { projectId: string; repo: RepoState } = $props();
   const t = i18n.t;
 
   let box = $state<HTMLTextAreaElement | null>(null);
@@ -63,7 +66,12 @@
     if (remotes) return repo.amend ? t('git.commit.amendPush') : t('git.commit.commitPush');
     return repo.amend ? t('git.commit.amendPublish') : t('git.commit.commitPublish');
   });
-  let into = $derived(t('git.commit.into', { branch: repo.head?.label ?? '' }));
+  /** Where the project has several repositories, the one it commits into is named. */
+  let into = $derived.by(() => {
+    const branch = repo.head?.label ?? '';
+    if (git.repositories(projectId).length < 2) return t('git.commit.into', { branch });
+    return t('git.commit.intoRepo', { repo: visibleText(git.nameOf(projectId, repo.view)), branch });
+  });
   let then = $derived(
     !remotes
       ? t('git.commit.thenPublish')
@@ -102,12 +110,15 @@
 
   /**
    * Esc leaves the field for the pane's files, on the row Tab comes back to; without files for the
-   * graph of the Git tab, else for the next control of the block. The focus never falls to the page.
+   * graph of the Git tab on screen (the window stands beside it), else for the next control of the
+   * block. The focus never falls to the page.
    */
   function leave(field: HTMLElement) {
     const pane = field.closest('[data-git-pane]');
     const rows = [...(pane?.querySelectorAll<HTMLElement>('[data-file-row] button') ?? [])];
-    const graph = field.closest('[data-git-tab]')?.querySelector<HTMLElement>('[data-git-rows]');
+    const graph = [...document.querySelectorAll<HTMLElement>('[data-git-tab] [data-git-rows]')].find(
+      (el) => !el.closest('[inert]'),
+    );
     const own = [
       ...(field.closest('[data-foot]')?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? []),
     ];

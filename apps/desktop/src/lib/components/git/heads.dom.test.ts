@@ -17,7 +17,6 @@ import GraphOf from './GraphView.svelte';
 import RefsOf from './RefsColumn.svelte';
 import ToolbarOf from './GitToolbar.svelte';
 import TabOf from './GitTab.svelte';
-import PanelOf from './panel/ChangesPanel.svelte';
 import { islands } from '$lib/layout/island.svelte';
 import { layout } from '$lib/stores';
 
@@ -27,7 +26,6 @@ const GraphView = GraphOf as unknown as View;
 const RefsColumn = RefsOf as unknown as View;
 const GitToolbar = ToolbarOf as unknown as View;
 const GitTab = TabOf as unknown as View;
-const ChangesPanel = PanelOf as unknown as View;
 
 let repo: RepoState;
 let stop: () => void = () => {};
@@ -60,22 +58,6 @@ describe('the commit pane’s head', () => {
   /** The names of the open menu's rows. */
   const items = () => all('[data-overlay="menu"] [role^="menuitem"]').map((i) => words(i));
 
-  it('says Changes over the uncommitted changes and ends in their menu; the sync tools are the graph’s', async () => {
-    show(CommitColumn, { projectId: ATLAS, repo });
-    await settle();
-    const head = $('[data-git-column-head]');
-    expect(head.hasAttribute('data-pane-head')).toBe(true);
-    expect(words(head.querySelector('[data-cut-text]'))).toBe('Changes');
-    expect(head.querySelector('[data-git-sync], [data-git-tool], [data-git-hash]')).toBeNull();
-    // More actions, an icon at its end, 8 px in.
-    const more = $('[data-git-column-head] [data-git-column-more]');
-    expect(more.getAttribute('aria-label')).toBe('More actions');
-    expect(head.lastElementChild).toBe(more);
-    expect(more.dataset.iconButton).toBe('ghost');
-    await click(more);
-    expect(items()).toEqual(['Stage all', 'Unstage all', 'Stash with a message', 'Discard all']);
-  });
-
   it('says Commit while a commit shows, its hash to copy after it, its menu that of its row', async () => {
     const commit = repo.graph.commits.find((c) => !c.stash && c.parents.length === 1);
     if (!commit) throw new Error('no commit');
@@ -84,6 +66,9 @@ describe('the commit pane’s head', () => {
     await repo.needCommit(commit.id);
     await settle();
     const head = $('[data-git-column-head]');
+    // The right panel's head, the pane's own: 44 high as every panel's.
+    expect(head.hasAttribute('data-pane-head')).toBe(true);
+    expect(head.dataset.measure).toBe('panel-header');
     expect(words(head.querySelector('[data-cut-text]'))).toBe('Commit');
     const hash = $('[data-git-column-head] [data-git-hash]');
     expect(words(hash)).toBe(commit.id.slice(0, 7));
@@ -93,9 +78,25 @@ describe('the commit pane’s head', () => {
     expect(words(hash.querySelector('.font-mono'))).toBe(commit.id.slice(0, 7));
     expect(hash.className).toContain('glass-ghost');
     expect(hash.className).not.toContain('underline');
+    // The sync tools are the graph's.
     expect(head.querySelector('[data-git-sync], [data-git-tool]')).toBeNull();
-    await click('[data-git-column-more]');
+    // More actions, an icon at its end, 8 px in.
+    const more = $('[data-git-column-head] [data-git-column-more]');
+    expect(more.getAttribute('aria-label')).toBe('More actions');
+    expect(head.lastElementChild).toBe(more);
+    expect(more.dataset.iconButton).toBe('ghost');
+    await click(more);
     expect(items()).toEqual(expect.arrayContaining(['Check out', 'New branch here', 'Copy hash']));
+  });
+
+  it('draws nothing while the uncommitted changes are selected: they are the Changes panel’s', async () => {
+    repo.select({ kind: 'work' });
+    show(CommitColumn, { projectId: ATLAS, repo });
+    await settle();
+    const pane = $('[data-git-column]');
+    expect(pane.dataset.measure).toBe('git-commits');
+    expect(pane.childElementCount).toBe(0);
+    expect(document.querySelector('[data-git-pane], [data-git-column-head]')).toBeNull();
   });
 
   it('has a stash’s Apply and Pop, Pop the main button, and its menu with Drop', async () => {
@@ -200,8 +201,21 @@ describe('the graph pane’s head', () => {
     expect(document.activeElement?.getAttribute('data-git-tool')).toBe('fetch');
   });
 
-  it('has the due one filled while no Commit can run, quieter once one can, in no colour of its own', async () => {
+  /** The Git tab on screen, its right column showing `pane` (null: closed), until the test ends. */
+  function besideColumn(pane: 'changes' | 'commit' | null) {
+    layout.openGit(ATLAS);
+    if (pane === null) layout.closePanel();
+    else layout.showColumn(pane);
+    onTestFinished(() => {
+      layout.forceClose([layout.active.id]);
+      layout.gitPanelAtWork();
+      layout.showColumn('changes');
+    });
+  }
+
+  it('has the due one filled while no Commit can run beside it, quieter once Changes shows one, in no colour of its own', async () => {
     repo.select({ kind: 'work' });
+    besideColumn('changes');
     show(GitToolbar, { projectId: ATLAS, repo });
     await settle();
     const due = () => $('[data-git-toolbar] [data-git-due]');
@@ -215,16 +229,33 @@ describe('the graph pane’s head', () => {
     expect(due().className).toContain('bg-control');
     // The others are ghosts: no ground of their own at rest.
     expect($('[data-git-toolbar] [data-git-tool="pull"]').className).toContain('glass-ghost');
+    // Filled again while the column is closed, or shows anything else, whatever the graph selects.
+    layout.closePanel();
+    await settle();
+    expect(due().className).toContain('bg-primary');
+    layout.togglePanel('files');
+    await settle();
+    expect(due().className).toContain('bg-primary');
+    layout.togglePanel('changes');
+    repo.select({ kind: 'commit', id: repo.graph.commits[1]?.id ?? '' });
+    await settle();
+    expect(due().className).toContain('bg-control');
   });
 
-  it('is quieter beside a stash’s Pop that can run', async () => {
+  it('is quieter beside a stash’s Pop that can run in Commit details', async () => {
     const stash = repo.refs?.stashes[0];
     if (!stash) throw new Error('no stash');
+    besideColumn('commit');
     show(GitToolbar, { projectId: ATLAS, repo });
     repo.select({ kind: 'stash', oid: stash.oid });
     await settle();
     expect($('[data-git-toolbar] [data-git-due]').className).toContain('bg-control');
     repo.select({ kind: 'commit', id: repo.graph.commits[1]?.id ?? '' });
+    await settle();
+    expect($('[data-git-toolbar] [data-git-due]').className).toContain('bg-primary');
+    // Closed, the stash's Pop is not on screen.
+    repo.select({ kind: 'stash', oid: stash.oid });
+    layout.closePanel();
     await settle();
     expect($('[data-git-toolbar] [data-git-due]').className).toContain('bg-primary');
   });
@@ -349,7 +380,7 @@ describe('the graph pane’s head', () => {
     const branch = $('[data-git-toolbar] [data-git-branch]');
     // A container query of the tab hides it at its width.
     expect(branch.className).toContain('hidden');
-    expect(branch.className).toContain('@max-[860px]/content:flex');
+    expect(branch.className).toContain('@max-[528px]/git:flex');
     expect(branch.getAttribute('aria-label')).toBe('Branch: main');
     // Its counts are Pull's and Push's, beside it.
     expect(words(branch)).toBe('main');
@@ -377,7 +408,7 @@ describe('the graph pane’s head', () => {
     expect(picker.compareDocumentPosition(branch) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(picker.getAttribute('aria-label')).toBe('Repository: atlas');
     // Where the refs are hidden its name gives the branch the room; its tooltip says it.
-    expect(picker.querySelector('[data-cut-text]')?.className).toContain('@max-[860px]/content:hidden');
+    expect(picker.querySelector('[data-cut-text]')?.className).toContain('@max-[528px]/git:hidden');
     expect(words(branch)).toBe('main');
     expect(branch.querySelector('[data-sync]')).toBeNull();
   });
@@ -437,32 +468,33 @@ describe('the panes', () => {
   });
 });
 
-describe('the Changes panel’s Pull and Push', () => {
-  it('are icons, Push with the number it sends beside its arrow, no second arrow', async () => {
-    show(ChangesPanel, { context: { projectId: ATLAS, chat: null, checkout: null } });
-    await vi.waitFor(() => expect(document.querySelector('[data-git-panel-tool="push"]')).not.toBeNull());
-    await vi.waitFor(() => expect(words($('[data-git-panel-tool="push"]'))).toBe('2'));
-    expect($('[data-git-panel-tool="push"] [data-git-tool-count="push"]').textContent).not.toContain('↑');
-    expect(words($('[data-git-panel-tool="pull"]'))).toBe('');
-    // The words are its name's and its tooltip's.
-    expect($('[data-git-panel-tool="push"]').getAttribute('aria-label')).toBe('Push');
-  });
-});
-
 describe('the Git tab as a row of islands', () => {
   const tab = { id: 'git-atlas', kind: 'git', title: '', projectId: ATLAS };
   afterEach(() => {
     layout.contentWidth = 0;
   });
 
-  it('draws the refs, the graph and the commit pane as islands, the frame between them their edges', async () => {
+  /** The tab laid out `own` px wide, as the right panel beside it leaves it. */
+  function wide(own: number) {
+    const client = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.matches('[data-git-tab]') ? own : (client?.get?.call(this) ?? 0);
+      },
+    });
+    onTestFinished(() => {
+      if (client) Object.defineProperty(HTMLElement.prototype, 'clientWidth', client);
+    });
+  }
+
+  it('draws the refs and the graph as islands, the frame between them the refs’ edge', async () => {
     layout.contentWidth = 1184;
     show(GitTab, { tab, visible: true });
-    await vi.waitFor(() => expect(document.querySelector('[data-git-column]')).not.toBeNull());
+    await vi.waitFor(() => expect(document.querySelector('[data-git-graph-island]')).not.toBeNull());
     const refs = $('[data-git-refs]');
     const graph = $('[data-git-graph-island]');
-    const column = $('[data-git-column]');
-    for (const island of [refs, graph, column]) {
+    for (const island of [refs, graph]) {
       expect(island.hasAttribute('data-island')).toBe(true);
       expect(island.className).toContain('surface-sheet');
     }
@@ -471,47 +503,58 @@ describe('the Git tab as a row of islands', () => {
     expect(refs.className).not.toMatch(/\bon-frame\b/u);
     // Their filter is a glass head over the groups that scroll under it.
     expect(refs.querySelector(':scope > [data-pane-head]')?.hasAttribute('data-over')).toBe(true);
-    for (const part of [refs, graph, column]) {
+    for (const part of [refs, graph]) {
       expect(part.className).not.toMatch(/\bborder-[lr]\b/u);
       // In the tab's tree, nothing fixed to the window.
       expect(part.closest('[data-git-tab]')).not.toBeNull();
       expect(part.className).not.toContain('fixed');
     }
-    // One row: refs, the frame with its edge, the graph, the frame with its edge, the commit pane.
+    // One row: refs, the frame with their edge, the graph, and nothing after it: what the graph
+    // selects is the right panel's, beside the tab.
     expect(refs.nextElementSibling?.matches('[data-island-gap]')).toBe(true);
     expect(refs.nextElementSibling?.querySelector('[data-git-edge="refs"]')).not.toBeNull();
     expect(graph.previousElementSibling).toBe(refs.nextElementSibling);
-    expect(column.previousElementSibling?.querySelector('[data-git-edge="column"]')).not.toBeNull();
-    expect(graph.nextElementSibling).toBe(column.previousElementSibling);
-    // The graph's is the main one: the terminal stands in its foot, between the other two.
+    expect(graph.nextElementSibling).toBeNull();
+    expect(document.querySelector('[data-git-column], [data-git-edge="column"]')).toBeNull();
+    // The tab is the container its parts' widths ask (`@max-[528px]/git`).
+    const root = $('[data-git-tab]');
+    expect(root.className).toContain('@container/git');
+    expect(root.style.getPropertyValue('--git-column')).toBe('');
+    // The graph's is the main one: the terminal stands in its foot, from the refs to the tab's end.
     expect(graph.hasAttribute('data-island-main')).toBe(true);
-    expect(islands.main).toEqual({ left: 228 + 8, right: 364 + 8 });
+    expect(islands.main).toEqual({ left: 228 + 8, right: 0 });
     // Gone, the tab gives the main island's place back.
     await cleanup();
     expect(islands.main).toEqual({ left: 0, right: 0 });
   });
 
+  it('gives the graph the width its head keeps its words at, beside the right panel at 1440', async () => {
+    // 1184 of content, 392 of them the right panel's and 8 the frame's.
+    layout.contentWidth = 1184;
+    wide(784);
+    show(GitTab, { tab, visible: true });
+    await vi.waitFor(() => expect(document.querySelector('[data-git-graph-island]')).not.toBeNull());
+    expect($('[data-git-tab]').style.getPropertyValue('--git-refs')).toBe('200px');
+    expect(islands.main).toEqual({ left: 200 + 8, right: 0 });
+  });
+
   it('says nothing of the row while its tab is hidden', async () => {
     layout.contentWidth = 1184;
     show(GitTab, { tab, visible: false });
-    await vi.waitFor(() => expect(document.querySelector('[data-git-column]')).not.toBeNull());
+    await vi.waitFor(() => expect(document.querySelector('[data-git-graph-island]')).not.toBeNull());
     expect(islands.main).toEqual({ left: 0, right: 0 });
   });
 
-  it('narrow, has no refs; very narrow, the commit pane stands under the graph in its island', async () => {
-    layout.contentWidth = 800;
+  it('narrow, has no refs, and nothing under the graph in its island', async () => {
+    layout.contentWidth = 1184;
+    wide(520);
     show(GitTab, { tab, visible: true });
-    await vi.waitFor(() => expect(document.querySelector('[data-git-column]')).not.toBeNull());
-    expect(islands.main.left).toBe(0);
-    expect($('[data-git-column]').hasAttribute('data-island')).toBe(true);
-    await cleanup();
-
-    layout.contentWidth = 520;
-    show(GitTab, { tab, visible: true });
-    await vi.waitFor(() => expect(document.querySelector('[data-git-column]')).not.toBeNull());
-    const column = $('[data-git-column]');
-    expect(column.hasAttribute('data-island')).toBe(false);
-    expect(column.closest('[data-git-graph-island]')).not.toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('[data-git-graph-island]')).not.toBeNull());
     expect(islands.main).toEqual({ left: 0, right: 0 });
+    expect($('[data-git-refs]').className).toContain('@max-[528px]/git:hidden');
+    expect($('[data-git-edge="refs"]').closest('[data-island-gap]')?.className).toContain(
+      '@max-[528px]/git:hidden',
+    );
+    expect($('[data-git-graph-island]').querySelector('[data-git-column], [data-git-pane]')).toBeNull();
   });
 });

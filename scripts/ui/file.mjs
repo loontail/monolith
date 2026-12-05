@@ -368,7 +368,8 @@ export const scenes = {
     await rows.nth(1).click();
     const git = page.locator('[data-center-view="git"]:not([inert]) [data-git-tab]');
     await git.locator(`[data-git-row="${id}"][aria-selected="true"]`).waitFor({ timeout: 10_000 });
-    await git.locator(`[data-git-details="${id}"]`).waitFor({ timeout: 10_000 });
+    // Its details in Commit details, the right column beside the tab.
+    await page.locator(`aside[data-panel="commit"] [data-git-details="${id}"]`).waitFor({ timeout: 10_000 });
     await pause(page, 300);
   }),
   // The folders of the header: one opens in the Files panel, open and in view.

@@ -479,6 +479,6 @@
     </ContextMenu.Root>
   {/if}
   <StickyFoot class={short ? 'static' : undefined}>
-    <CommitBlock {repo} />
+    <CommitBlock {projectId} {repo} />
   </StickyFoot>
 </PanelBody>

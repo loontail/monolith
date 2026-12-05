@@ -362,13 +362,19 @@ export class GitProjects {
   }
 
   /**
-   * The project's folder is no work tree (outside any repository, or holding only nested ones) and
-   * the panel's chat runs in none of its worktrees: the Changes panel has nothing to be about. Not
-   * while the folder is still looked through: its own repository may be found yet.
+   * The project's folder is no work tree, holds no repository either, and the panel's chat runs in
+   * none of its worktrees: the Changes panel has nothing to be about. A folder that holds only nested
+   * repositories has them to commit in. Not while the folder is still looked through: a repository
+   * may be found yet.
    */
   outside(id: string, chat: PanelChat | null | undefined): boolean {
     const p = this.project(id);
-    return p.folder?.state === 'none' && !p.scanning && this.worktreeOf(id, chat) === null;
+    return (
+      p.folder?.state === 'none' &&
+      !p.scanning &&
+      this.repositories(id).length === 0 &&
+      this.worktreeOf(id, chat) === null
+    );
   }
 
   /** The checkout a view shows, also one that cannot be opened; null: there is none. */

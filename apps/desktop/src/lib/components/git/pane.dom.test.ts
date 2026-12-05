@@ -7,7 +7,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { all, $, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import { git, gitDialogs } from '$lib/git';
 import { gitBindings, useGitApi, type GitOp, type OpResult, type RepoDetail } from '$lib/git/api';
-import { change, fakeGitApi, fileDiff, ok, REPO_ID, repoBrief, repoDetail, repoList } from '$lib/git/fake';
+import {
+  change,
+  fakeGitApi,
+  fileDiff,
+  ok,
+  REPO_ID,
+  repoBrief,
+  repoDetail,
+  repoList,
+  repoView,
+} from '$lib/git/fake';
 import type { RepoState } from '$lib/git/repo.svelte';
 import type { RootInfo } from '$lib/ipc/bindings';
 import { app, layout } from '$lib/stores';
@@ -39,11 +49,24 @@ const detail = (over: Partial<RepoDetail> = {}): RepoDetail =>
 let ops: GitOp[] = [];
 let project = 0;
 
-async function pane(where: 'panel' | 'tab', over: Partial<RepoDetail> = {}): Promise<RepoState> {
+/** Another repository of the project, in a subfolder. */
+const WEB = repoView({
+  id: 'web',
+  key: 'c:\\src\\atlas\\web\\.git',
+  name: 'web',
+  rel: 'web',
+  kind: 'nested',
+});
+
+async function pane(
+  where: 'panel' | 'tab',
+  over: Partial<RepoDetail> = {},
+  several = false,
+): Promise<RepoState> {
   ops = [];
   useGitApi(
     fakeGitApi({
-      gitRepos: () => ok(repoList()),
+      gitRepos: () => ok(repoList(several ? { repos: [repoView(), WEB] } : {})),
       gitRepo: () => ok(detail(over)),
       gitOp: (_repo, op) => {
         ops.push(op);
@@ -461,6 +484,35 @@ describe('the commit (2.1)', () => {
     (await pane('panel', { files: FILES.filter((f) => f.group !== 'staged') })).draft = 'Update the README';
     await settle();
     expect([commitText(), commitWhy()]).toEqual(['Commit', 'Stage changes to commit']);
+  });
+
+  it('commits into the branch, and names the repository too where the project has several', async () => {
+    await pane('panel');
+    await click(more());
+    expect(menuRow('Commit').textContent).toContain('Staged changes into main');
+    expect($('[data-git-commit]').getAttribute('data-tip')).toBe('Write a message to commit');
+    await cleanup();
+    const repo = await pane('panel', {}, true);
+    await click(more());
+    expect(menuRow('Commit').textContent).toContain('Staged changes into atlas · main');
+    await press('Escape');
+    repo.draft = 'Update the README';
+    await settle();
+    expect($('[data-git-commit]').getAttribute('data-tip')).toBe('Staged changes into atlas · main');
+  });
+
+  it('leaves the message with Esc for the graph of the Git tab on screen, beside it', async () => {
+    // Two Git tabs: one hidden, one on screen; the window stands outside both.
+    const hidden = document.createElement('div');
+    hidden.setAttribute('inert', '');
+    hidden.innerHTML = '<div data-git-tab><div data-git-rows tabindex="0" id="hidden-rows"></div></div>';
+    const shown = document.createElement('div');
+    shown.innerHTML = '<div data-git-tab><div data-git-rows tabindex="0" id="shown-rows"></div></div>';
+    await pane('panel', { files: [] });
+    document.body.append(hidden, shown);
+    ($('textarea[data-git-message]') as HTMLTextAreaElement).focus();
+    await press('Escape');
+    expect(document.activeElement?.id).toBe('shown-rows');
   });
 
   it('only chooses in its menu what the button does: nothing runs, and the button says it', async () => {

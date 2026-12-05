@@ -185,13 +185,14 @@ export function openHistory(target: TabTarget): void {
   openTab(target, null, { mode: 'history', focus: 'editor' });
 }
 
-/** A commit in the graph, selected, with its details. */
+/** A commit in the graph, selected, with its details in the right column. */
 export function openCommit(projectId: ProjectId, repoId: string, id: string): void {
   const repo = git.repo(repoId);
   if (!repo) return;
   repo.centre = null;
   repo.show(id);
   openRepo(projectId, repo, true);
+  layout.showColumn('commit');
 }
 
 /** A worktree in the Git tab. */
