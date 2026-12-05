@@ -1,9 +1,10 @@
 <script lang="ts">
-  // One row of the refs: its name, and at the right how many commits there are to push or pull,
-  // where it is checked out (the chats that work there, as beside its pill in the graph), or how a
-  // pull request stands; a branch in Solo or hidden in the graph has that mark last.
+  // One row of the refs: its name (the branch checked out bold, a check after it), and at the right
+  // how many commits there are to push or pull, where it is checked out (the chats that work there,
+  // as beside its pill in the graph), or how a pull request stands; a branch in Solo or hidden in the
+  // graph has that mark last.
   import { CutText, Spinner, Tip } from '$lib/components/ui';
-  import { EyeOff, Focus, FolderGit2, Lock, Plus } from '$lib/components/ui/icons';
+  import { Check, EyeOff, Focus, FolderGit2, Lock, Plus } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import type { WorktreeRef } from '$lib/git/api';
   import { worktreeName, type RefRow } from '$lib/git/refs';
@@ -58,13 +59,16 @@
   {id}
   role="option"
   tabindex="-1"
-  aria-selected={selected || current}
+  aria-selected={selected}
   class={cn(
-    // Round as the side bar's rows. A double click checks out, and selects none of its words. Chosen
-    // or current, the chosen plate; pressed, a well.
+    // Round as the side bar's rows. A double click checks out, and selects none of its words. Chosen,
+    // the chosen plate, the one plate in the list; the branch checked out says so in its words, bold
+    // and marked, as its pill in the graph; pressed, a well.
     'row flex min-h-7 min-w-0 items-center gap-2 rounded-sm pr-2 pl-2.5 text-row select-none row-press',
-    selected || current ? 'row-chosen text-fg' : 'row-hover',
-    !(selected || current) && (warns ? 'text-error' : 'text-nav over:text-fg'),
+    selected ? 'row-chosen text-fg' : 'row-hover',
+    current && 'font-semibold',
+    !selected && !current && (warns ? 'text-error' : 'text-nav over:text-fg'),
+    !selected && current && 'text-fg',
     // Alone in its tile, as every spinner of a card stands: in the middle.
     row.kind === 'prsLoading' && 'justify-center text-faint',
   )}
@@ -99,6 +103,13 @@
         <CutText {...props} text={t('git.pr.unreadable')} class="flex-1" />
       {/snippet}
     </Tip>
+  {:else if current}
+    <span class="flex min-w-0 flex-1 items-center gap-1.5">
+      <CutText text={visibleText(row.label)} tip class="flex-[0_1_auto]" />
+      <span class="shrink-0" role="img" aria-label={t('ui.ref.current')} data-ref-checked-out>
+        <Check size={12} />
+      </span>
+    </span>
   {:else}
     <CutText text={visibleText(row.label)} tip class="flex-1" />
   {/if}
