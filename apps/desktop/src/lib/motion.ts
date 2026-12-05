@@ -5,9 +5,10 @@
 import { untrack } from 'svelte';
 import { prefersReducedMotion } from 'svelte/motion';
 
-/** Overlays and rows come in this time, and go in the shorter one. */
-const IN_MS = 120;
-const OUT_MS = 80;
+/** Overlays and rows come in this time, and go in the shorter one: styles/tokens.css's
+ * `--motion-enter` and `--motion-exit`. */
+const IN_MS = 180;
+const OUT_MS = 120;
 
 const still = (): boolean => untrack(() => prefersReducedMotion.current);
 

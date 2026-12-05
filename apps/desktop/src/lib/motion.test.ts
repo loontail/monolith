@@ -7,9 +7,9 @@ const preference = vi.hoisted(() => ({ current: false }));
 vi.mock('svelte/motion', () => ({ prefersReducedMotion: preference }));
 
 describe('motion', () => {
-  it('takes 120 ms to come and 80 to go', () => {
+  it('takes 180 ms to come and 120 to go', () => {
     preference.current = false;
-    expect([inMs(), outMs(), scrollBehavior()]).toEqual([120, 80, 'smooth']);
+    expect([inMs(), outMs(), scrollBehavior()]).toEqual([180, 120, 'smooth']);
   });
 
   it('ends at once for a user who prefers less, from the next time something moves', () => {
