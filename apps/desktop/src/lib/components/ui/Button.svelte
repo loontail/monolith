@@ -66,6 +66,8 @@
       steady: { true: '', false: '' },
       /** Inset in a box's corner: the box's radius less the inset. */
       corner: { '2xs': 'rounded-2xs', xs: 'rounded-xs', sm: 'rounded-sm' },
+      /** Its words end 8 px before its end (the border's pixel in it), not its size's 10. */
+      tight: { true: 'pr-[7px] glass:pr-2' },
     },
     compoundVariants: [
       { variant: 'ghost', steady: false, class: 'aria-expanded:bg-hover aria-expanded:text-fg glass-open' },
@@ -99,6 +101,7 @@
     pill = false,
     steady = false,
     corner,
+    tight = false,
     busy = false,
     why,
     disabled,
@@ -123,7 +126,7 @@
   {disabled}
   aria-keyshortcuts={ariaKeys(keys?.split(' '))}
   {...rest}
-  class={cn(look({ size, variant, full, pill, steady, corner }), className)}
+  class={cn(look({ size, variant, full, pill, steady, corner, tight }), className)}
 >
   {#if Icon}
     {#if busy}{@render spinner(ICON[size])}{:else}<Icon size={ICON[size]} class="shrink-0" />{/if}

@@ -114,6 +114,12 @@ export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
    * corners follow the box's (`2xs` 3 px, `xs` 4, `sm` 6).
    */
   corner?: '2xs' | 'xs' | 'sm';
+  /**
+   * 8 px after its words, not its size's 10: a ghost whose words end on the line of what stands over
+   * them while its box runs on to an edge 8 px past it (the context figure under Send, its box at
+   * the composer's card's edge).
+   */
+  tight?: boolean;
 }
 
 export interface SplitButtonProps extends Omit<
