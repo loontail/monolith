@@ -11,16 +11,19 @@
   // it, but on what drives it (`data-panel-drives`: Git's graph rows and refs, the whole Git tab
   // while it gives the column room beside its graph). Every pane is an
   // island, Files too: under glass a card with the islands' rim, their light along its top and their
-  // shadow on the frame. The floating one slides in from the window's edge; a pane chosen in place of
+  // shadow on the frame. The floating one slides in from the window's edge and back out past it as it
+  // closes (moved, never faded: a frost under a parent fading sees nothing); a pane chosen in place of
   // another comes up in its place briefly. It is a pane (`data-pane`): its views' scrollers attach `scrollEdge`, which
   // closes what passes under its head with a hairline. Over a view that is one scroller right under it
   // (Agents, Context) the head is glass: it stands over the scroller, which runs to the column's top
   // under it (`over` in the registry). Esc goes back to the pane's button, beside Git to the graph's
   // rows; F6 there goes round Git's parts as in the tab.
+  import type { TransitionConfig } from 'svelte/transition';
   import { Bar, CutText, IslandGap, ResizeHandle, Tip } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
   import { ISLAND_GAP } from '$lib/layout/island.svelte';
+  import { easeExit, panelOutMs } from '$lib/motion';
   import { PANEL_WIDTH } from '$lib/stores/layout.svelte';
   import { cn } from '$lib/utils';
   import { cycleGit } from '../git/cycle';
@@ -34,6 +37,15 @@
   let context = $derived(panelContext());
   let panel = $derived(columnEntry(layout.panelShown));
   let place = $derived(layout.place);
+
+  /** The floating column slides out past the window's edge as it closes; one beside the view goes at once. */
+  function slideOut(_: Element, { floating }: { floating: boolean }): TransitionConfig {
+    return {
+      duration: floating ? panelOutMs() : 0,
+      easing: easeExit,
+      css: (_t, u) => `translate: calc(${u} * (100% + 8px)) 0`,
+    };
+  }
 
   /** The centre keeps a chat's least width beside it. */
   const CENTRE = 360;
@@ -137,6 +149,7 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Esc of whatever is inside) -->
   <aside
     bind:this={root}
+    out:slideOut|global={{ floating }}
     aria-label={t(panel.label)}
     class={cn(
       'flex shrink-0 flex-col overflow-hidden',

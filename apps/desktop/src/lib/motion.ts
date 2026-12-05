@@ -9,6 +9,10 @@ import { prefersReducedMotion } from 'svelte/motion';
  * `--motion-enter` and `--motion-exit`. */
 const IN_MS = 180;
 const OUT_MS = 120;
+/** What moves to its new place takes this time (`--motion-move`). */
+const MOVE_MS = 180;
+/** The column that floats goes in this time: three quarters of the `--motion-panel` it comes in. */
+const PANEL_OUT_MS = 180;
 
 const still = (): boolean => untrack(() => prefersReducedMotion.current);
 
@@ -16,5 +20,34 @@ const still = (): boolean => untrack(() => prefersReducedMotion.current);
 export const inMs = (): number => (still() ? 0 : IN_MS);
 /** The same for something that goes. */
 export const outMs = (): number => (still() ? 0 : OUT_MS);
+/** The same for what moves to its new place. */
+export const moveMs = (): number => (still() ? 0 : MOVE_MS);
+/** The same for the column that floats, going. */
+export const panelOutMs = (): number => (still() ? 0 : PANEL_OUT_MS);
+
+/** A CSS `cubic-bezier()` as a function of the time, 0 to 1, for Svelte's transitions. */
+export function bezier(x1: number, y1: number, x2: number, y2: number): (t: number) => number {
+  const at = (a: number, b: number, s: number): number =>
+    3 * a * s * (1 - s) ** 2 + 3 * b * s * s * (1 - s) + s ** 3;
+  return (t) => {
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    // Its x grows with s: halve the span until s is where x is t.
+    let [lo, hi] = [0, 1];
+    for (let i = 0; i < 30; i++) {
+      const s = (lo + hi) / 2;
+      if (at(x1, x2, s) < t) lo = s;
+      else hi = s;
+    }
+    return at(y1, y2, (lo + hi) / 2);
+  };
+}
+
+/** What comes decelerates into place, what goes accelerates away: tokens.css's `--ease` and
+ * `--ease-exit`. */
+export const ease = bezier(0.2, 0, 0, 1);
+export const easeExit = bezier(0.4, 0, 1, 1);
+/** `--ease-exit` for a Web Animation of the app's own. */
+export const EASE_EXIT = 'cubic-bezier(0.4, 0, 1, 1)';
 /** How the app scrolls something into view. */
 export const scrollBehavior = (): ScrollBehavior => (still() ? 'instant' : 'smooth');
