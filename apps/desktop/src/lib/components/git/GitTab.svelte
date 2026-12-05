@@ -132,7 +132,7 @@
     }
     const seen = (el: HTMLElement | null) => (el && el.offsetParent !== null ? el : null);
     switchAt =
-      seen(root.querySelector<HTMLElement>('[data-git-refs] input')) ??
+      seen(root.querySelector<HTMLElement>('[data-git-refs] [data-field-box]')) ??
       seen(root.querySelector<HTMLElement>('[data-git-toolbar] [data-git-branch]')) ??
       root.querySelector<HTMLElement>('[data-git-tool="branch"]');
   });
