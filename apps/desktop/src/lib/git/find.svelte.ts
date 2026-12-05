@@ -1,7 +1,7 @@
 // A checkout's Find: what its graph is filtered by (`find.ts`) and the branches in Solo or hidden,
 // until they are cleared or the app starts again; the commits the conditions keep, read again when
 // they or the tips change; each author's commits and each day's of the whole history; whether its
-// strip over the graph shows: once it was opened, and while anything filters, so what filters is
+// window over the graph shows: once it was opened, and while anything filters, so what filters is
 // always in sight; it goes with all of that at once. Under Only matches, the runs of hidden commits
 // that were shown again. Only Only matches is kept, for every checkout (`GitStorage`); a time stays
 // for the run as it was chosen, a rolling one moving with today. What the graph shows lit stays as
@@ -76,7 +76,7 @@ export class FindState {
   error = $state.raw<GitError | null>(null);
   /** Counts the answers to other conditions than the last: the graph goes to the first commit kept. */
   searched = $state(0);
-  /** Its text field is to take the focus (Ctrl+F); the strip takes it and says so. */
+  /** Its text field is to take the focus (Ctrl+F); the window takes it and says so. */
   wantsFocus = $state(false);
   /** The graph's way to the previous or the next commit that is kept; set while it shows. */
   stepper: ((by: 1 | -1) => void) | null = null;
@@ -125,7 +125,7 @@ export class FindState {
     this.opened = EMPTY;
   }
 
-  /** Its strip over the graph shows: it was opened, or something filters. */
+  /** Its window over the graph shows: it was opened, or something filters. */
   get shown(): boolean {
     return this.#open || this.filtering;
   }
@@ -174,19 +174,19 @@ export class FindState {
     return this.#places.get(id) ?? 0;
   }
 
-  /** Opens the strip; `text`: its field takes the focus. */
+  /** Opens the window; `text`: its field takes the focus. */
   open(text = true): void {
     this.#open = true;
     if (text) this.wantsFocus = true;
   }
 
-  /** The toolbar's Find: opens the strip; open with nothing in it, closes it; else to its field. */
+  /** The toolbar's Find: opens the window; open with nothing in it, closes it; else to its field. */
   toggle(): void {
     if (this.shown && !this.filtering) this.#open = false;
     else this.open();
   }
 
-  /** Every condition and the branches' focus go; the strip stays. The same ones set again are a new search. */
+  /** Every condition and the branches' focus go; the window stays. The same ones set again are a new search. */
   clear(): void {
     this.conditions = NO_CONDITIONS;
     this.focus = null;
@@ -207,7 +207,7 @@ export class FindState {
 
   // ---- What the menus add ----
 
-  /** A menu's Filter by <author>: with the authors there are, and the strip open. */
+  /** A menu's Filter by <author>: with the authors there are, and the window open. */
   byAuthor(name: string, email: string): void {
     const key = authorKey(name, email);
     const { authors } = this.#conditions;
@@ -239,7 +239,7 @@ export class FindState {
   /**
    * The commits the conditions keep from `tips`, read again when they or the tips are others, a
    * moment after the last change. Call it in an effect while the tab shows: it reads the
-   * conditions and whether the strip shows. The day it is called on counts too: called again on
+   * conditions and whether the window shows. The day it is called on counts too: called again on
    * the next, a rolling time holds that day's days.
    */
   follow(tips: readonly string[]): void {
@@ -278,7 +278,7 @@ export class FindState {
     tips: readonly string[],
     filter: ReturnType<typeof filterOf>,
     end: number,
-    /** The conditions, as a key; null: nothing filters (the strip is only open). */
+    /** The conditions, as a key; null: nothing filters (the window is only open). */
     search: string | null,
   ): Promise<void> {
     const wanted = search !== null;

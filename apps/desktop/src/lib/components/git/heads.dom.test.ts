@@ -440,7 +440,7 @@ describe('the panes', () => {
     const rows = $('[data-git-rows]');
     expect(rows.contains(head)).toBe(false);
     expect(head.compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    // Who and the hash stand only in a wide table (none here: jsdom lays nothing out).
+    // Who stands only in a wide table (not here: jsdom lays nothing out).
     expect(all('[data-git-graph-head] [data-column]').map((c) => c.dataset.column)).toEqual([
       'refs',
       'graph',

@@ -4,7 +4,7 @@
   // choice, and where the window leaves no room for the refs, the branch that is checked out (its
   // switcher; its counts are Pull's and Push's). Then the tools, one toolbar in groups parted by air:
   // the sync tools (Fetch, Pull, Push, or Publish without a remote), what makes (Branch, Stash, Pop),
-  // the history (Undo, Redo), and at its end Find, latched on while its strip shows under the head,
+  // the history (Undo, Redo), and at its end Find, latched on while its window shows over the graph,
   // how many kinds of condition filter in a pill after it. Each says its name as far as the head has
   // room (`tiers`), and what it has no room for at all is in a menu (⋯) before Find; the sync action
   // that is due says it longest, filled, or quieter while the commit column shows a main button of

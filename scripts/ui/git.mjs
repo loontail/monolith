@@ -154,12 +154,12 @@ const choose = async (page, name) => {
   await page.getByRole('menuitem', { name, exact: true }).click();
   await pause(page, 400);
 };
-/** Find's strip, opened by Ctrl+F from the first row. */
+/** Find's window, opened by Ctrl+F from the first row. */
 const findOpen = async (page) => {
   await settled(page);
   await row(page, 0).click();
   await press(page, 'Control+KeyF');
-  await page.locator('[data-find-strip]').waitFor();
+  await page.locator('[data-find-window]').waitFor();
   await pause(page, 300);
 };
 /** The menu of a chip of Find. */
@@ -835,7 +835,7 @@ export const scenes = {
     await pause(page, 400);
     same('the old side put back', await old(), half);
   }),
-  // Find: a strip on top of the graph, a chip for each filter. Kim's commits of the last 7 days,
+  // Find: a window of its own over the graph's rows, a chip for each filter. Kim's commits of the last 7 days,
   // only they shown (each run of the others one row, which shows Show under the pointer); the search
   // goes to the first of them, Enter from one to the next, the count says where.
   'git-find': tab('', async (page) => {
@@ -860,11 +860,12 @@ export const scenes = {
     await page.locator('[data-git-gap]').nth(1).hover();
     await pause(page, 200);
   }),
-  // Opened: the field and the empty chips.
+  // Opened: the field and the empty chips; no count yet, the steps off.
   'git-find-empty': tab('', async (page) => {
     await findOpen(page);
     same('the field has the focus', await page.evaluate(() => document.activeElement?.hasAttribute('data-find-text')), true);
-    same('no count', await page.locator('[data-find-count]').count(), 0);
+    same('no count', (await page.locator('[data-find-count]').textContent()).trim(), '');
+    same('the steps off', await page.locator('[data-find-steps] button:disabled').count(), 2);
     same('nothing to clear', await page.locator('[data-find-clear]').count(), 0);
   }),
   // A word in the messages: the commits that have it, the word marked, the first of them selected;
@@ -1241,7 +1242,7 @@ export const scenes = {
     await settled(page);
     await page.locator('[data-git-rows]').focus();
     await press(page, 'Control+KeyF');
-    await page.locator('[data-find-strip]').waitFor();
+    await page.locator('[data-find-window]').waitFor();
     await pause(page, 300);
     const menu = await chipMenu(page, 'date');
     const box = await menu.boundingBox();
@@ -1266,9 +1267,12 @@ export const scenes = {
       'Stage by hunk in the Git panel',
     );
   }),
-  // The field takes its row whole; where the selected commit is among those kept, the steps, Only
-  // matches and × stand at the right end of the chips' row, and go under the chips together where
-  // the row has no room for them. A narrow strip has Only matches as its eye alone.
+  // The window's two rows: the field with the count, the steps and × after it; the chips under it,
+  // Only matches at the end, in words in the wider window (a graph of 720 or more) and its eye alone
+  // in the other. Only matches and × keep the window's right edge, 8 px in from the rows' right; in
+  // the narrowest graph (the right column open beside it in a small window) it is as wide as the graph
+  // less 16, in three rows: the field, the steps under it with Clear at that row's start, the chips;
+  // as high with Clear as without.
   'git-find-row': tab('', async (page, tools) => {
     const boxes = () =>
       page.evaluate(() => {
@@ -1278,21 +1282,31 @@ export const scenes = {
         };
         const one = (selector) => box(document.querySelector(selector));
         return {
-          strip: one('[data-find-strip]'),
-          field: box(document.querySelector('[data-find-strip] input[data-find-text]')?.parentElement),
-          chips: one('[data-find-strip] [role="group"]'),
+          plate: one('[data-find-window]'),
+          rows: one('[data-git-rows]'),
+          field: box(document.querySelector('[data-find-window] input[data-find-text]')?.parentElement),
+          chips: one('[data-find-window] [role="group"]'),
           steps: one('[data-find-steps]'),
           close: one('[data-find-close]'),
           only: one('[data-find-only]'),
+          clear: one('[data-find-clear]'),
+          height: document.querySelector('[data-find-window]')?.getBoundingClientRect().height ?? 0,
         };
       });
     const near = (a, b) => Math.abs(a - b) <= 1;
     const middle = (b) => (b.top + b.bottom) / 2;
-    /** Whatever the width: the field across the strip, × at its right end, the steps on one line. */
-    const holds = (b, where) => {
-      same(`${where}, the field across the strip`, near(b.field.width, b.strip.width), true);
-      same(`${where}, × under the field's end`, near(b.close.right, b.field.right), true);
-      same(`${where}, the steps on one line`, b.steps.bottom - b.steps.top <= 30, true);
+    /** Whatever the width: the steps beside the field or under it, × and Only matches at the right edge. */
+    const holds = (b, where, under = false) => {
+      same(
+        `${where}, the steps ${under ? 'under' : 'beside'} the field`,
+        under ? b.steps.top >= b.field.bottom : near(middle(b.steps), middle(b.field)),
+        true,
+      );
+      same(`${where}, × at the right edge`, near(b.close.right, b.plate.right - 2), true);
+      same(`${where}, Only matches at the right edge`, near(b.only.right, b.plate.right - 2), true);
+      same(`${where}, the chips under the field`, b.chips.top >= b.field.bottom, true);
+      same(`${where}, 8 in from the rows' right`, near(b.plate.right, b.rows.right - 8), true);
+      same(`${where}, inside the rows`, b.plate.left >= b.rows.left + 8 - 1, true);
     };
     await tools.resize(1600, 900);
     await findOpen(page);
@@ -1303,21 +1317,50 @@ export const scenes = {
     same('the count', (await page.locator('[data-find-count]').textContent()).trim(), '2 of 5');
     let b = await boxes();
     holds(b, 'wide');
-    same('wide, in the chips’ row', near(middle(b.steps), middle(b.chips)), true);
-    same('wide, Only matches says so', (await page.locator('[data-find-only]').innerText()).trim(), 'Only matches');
+    same('wide, 480 or 416', [480, 416].some((w) => near(b.plate.width, w)), true);
+    same('wide, Only matches in words where 480', near(b.only.width, 30), near(b.plate.width, 416));
+    // Both chips set, Branch and Clear: one row of chips.
+    same('wide, the chips in one row', b.chips.bottom - b.chips.top <= 31, true);
     await tools.shot('git-find-row-1-wide');
     await tools.resize(1280, 820);
     await pause(page, 500);
     b = await boxes();
     holds(b, '1280');
-    same('1280, its eye alone', near(b.only.width, 26), true);
-    same('1280, still named', await page.getByRole('button', { name: 'Only matches', exact: true }).count(), 1);
+    same('1280, 416 or the graph less 16', near(b.plate.width, Math.min(416, b.rows.right - b.rows.left - 16)), true);
+    same('1280, its eye alone', near(b.only.width, 30), true);
+    same('1280, the chips in one row', b.chips.bottom - b.chips.top <= 31, true);
     await tools.shot('git-find-row-2-1280');
+    // The smallest window with the right column open: the graph at its least beside it.
     await tools.resize(900, 560);
-    await pause(page, 500);
+    await pause(page, 400);
+    await page.locator('[data-panel-button="changes"]').click();
+    await pause(page, 600);
     b = await boxes();
-    holds(b, 'narrow');
-    same('narrow, under the chips together', b.steps.top >= b.chips.bottom, true);
+    // The field keeps its 180 px, the steps go under it.
+    holds(b, 'narrow', true);
+    same('narrow, the field across', near(b.field.width, b.plate.width - 4), true);
+    same('narrow, the graph’s width less 16', near(b.plate.width, b.rows.right - b.rows.left - 16), true);
+    same('narrow, its eye alone', near(b.only.width, 30), true);
+    same('narrow, still named', await page.getByRole('button', { name: 'Only matches', exact: true }).count(), 1);
+    // Clear at the start of the steps' row, not among the chips.
+    same('narrow, Clear at the steps’ row’s start', near(b.clear.left, b.plate.left + 2) && near(middle(b.clear), middle(b.steps)), true);
+    await tools.shot('git-find-row-3-narrow');
+    // Cleared: three rows, the chips and Only matches in one; typed, Clear comes again where it was,
+    // and the window keeps its height.
+    await page.locator('[data-find-clear]').click();
+    await pause(page, 400);
+    const cleared = await boxes();
+    same('narrow, cleared', cleared.clear, null);
+    same('narrow, the chips in one row', cleared.chips.bottom - cleared.chips.top <= 31, true);
+    same('narrow, the chips its last row', near(cleared.chips.bottom, cleared.plate.bottom - 2), true);
+    same('narrow, three rows', cleared.height < 4 * 30, true);
+    await page.locator('input[data-find-text]').click();
+    await page.keyboard.type('r');
+    await pause(page, 400);
+    const typed = await boxes();
+    same('narrow, Clear again at the steps’ row’s start', near(typed.clear?.left ?? 0, typed.plate.left + 2), true);
+    same('narrow, as high as it types', near(typed.height, cleared.height), true);
+    await tools.shot('git-find-row-4-narrow-typed');
   }),
   // The field is plain text over the messages, hashes and authors: what once was a word of a filter
   // (`author:kim`) is looked for as it is, and sets no chip.
@@ -1362,7 +1405,7 @@ export const scenes = {
     await page.locator('[data-git-toolbar]').hover({ position: { x: 5, y: 5 } });
     await pause(page, 300);
   }),
-  // Clear: every filter goes, the strip stays; ×: the strip goes with them.
+  // Clear: every filter goes, the window stays; ×: the window goes with them.
   'git-find-cleared': tab('', async (page) => {
     await findOpen(page);
     await chipPick(page, 'author', 'k.kim@work.example');
@@ -1370,7 +1413,7 @@ export const scenes = {
     await page.locator('[data-find-clear]').click();
     await pause(page, 400);
     same('no chip set', await page.locator('[data-find-chip][data-find-set]').count(), 0);
-    same('still open', await page.locator('[data-find-strip]').count(), 1);
+    same('still open', await page.locator('[data-find-window]').count(), 1);
     same('nothing grey', await page.locator('[data-git-off]').count(), 0);
   }),
   'git-find-closed': tab('', async (page) => {
@@ -1378,7 +1421,7 @@ export const scenes = {
     await chipPick(page, 'author', 'k.kim@work.example');
     await page.locator('[data-find-close]').click();
     await pause(page, 400);
-    same('closed', await page.locator('[data-find-strip]').count(), 0);
+    same('closed', await page.locator('[data-find-window]').count(), 0);
     same('nothing grey', await page.locator('[data-git-off]').count(), 0);
     same('the tool', await tool(page, 'find').getAttribute('aria-label'), 'Find');
   }),
@@ -1405,7 +1448,7 @@ export const scenes = {
     await settled(page);
     await menuOf(page, page.locator('[data-git-row]', { hasText: 'Portability audit and plan' }));
     await choose(page, 'Filter by Kim');
-    await page.locator('[data-find-strip]').waitFor();
+    await page.locator('[data-find-window]').waitFor();
     await pause(page, 500);
     same('Kim', await chipLabel(page, 'author'), 'Author: Kim');
   }),
@@ -1419,7 +1462,7 @@ export const scenes = {
     await settled(page);
     await page.locator('[data-git-refs] input').fill('resize');
     await press(page, 'Enter');
-    await page.locator('[data-find-strip]').waitFor();
+    await page.locator('[data-find-window]').waitFor();
     await pause(page, 600);
     same('the text', await page.locator('input[data-find-text]').inputValue(), 'resize');
   }),

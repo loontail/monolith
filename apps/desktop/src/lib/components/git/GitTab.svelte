@@ -9,8 +9,8 @@
   // tools keeps its words at (git/columns.ts). It opens at once, whatever is known, and never hides
   // itself. The refs' edge is the frame beside them and moves. Each pane is a `[data-pane]`: what
   // scrolls under its head ends on a line there (`scrollEdge`).
-  // Find opens in a strip under the graph's head of tools (Ctrl+F; F3 to the next commit it keeps),
-  // and filters it whether it shows or a file stands in its place. Another checkout picked: the one
+  // Find opens in a window of its own over the graph's rows (Ctrl+F; F3 to the next commit it keeps;
+  // GraphView), and filters it whether it shows or a file stands in its place. Another checkout picked: the one
   // that shows stays, a line along the top of the graph's island past a moment, until the other's
   // state, names and first commits are read. A file opened in the graph's place leaves the graph so until the file
   // is read.
@@ -32,7 +32,6 @@
   import BranchMenu from './BranchMenu.svelte';
   import CentreFile from './CentreFile.svelte';
   import { cycleGit } from './cycle';
-  import FindStrip from './find/FindStrip.svelte';
   import GitState from './GitState.svelte';
   import GitToolbar from './GitToolbar.svelte';
   import GraphView from './GraphView.svelte';
@@ -254,15 +253,14 @@
             onreset={() => layout.setPaneWidth('gitRefs', null)}
             data-git-edge="refs"
           />
-          <!-- The graph's island, the main one: its head of tools at its top, Find's strip under it
-               while it is open, then the graph or a file in its place, and in its corner the card of
-               what runs or ran. A file opened is laid out unseen under the graph until it is read,
+          <!-- The graph's island, the main one: its head of tools at its top, then the graph (Find's
+               window over its rows while it is open) or a file in its place, and in its corner the card
+               of what runs or ran. A file opened is laid out unseen under the graph until it is read,
                then takes its place. -->
           <Island main class="flex-1" data-git-graph-island>
             {#if onScreen.switching}<LateLine />{/if}
             <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" data-git-middle data-pane>
               <GitToolbar {projectId} {repo} />
-              {#if !filed && repo.find.shown}<FindStrip {projectId} {repo} />{/if}
               {#if repo.centre}
                 <!-- Once it shows, Esc in the right column comes back to it, as to the graph. -->
                 <div
