@@ -8,7 +8,8 @@
   // dragged anywhere across it, or moved with the arrows; a double click gives it the content's width
   // again. Where it has no room beside the view (a window under 1100 px, Git short of room for its
   // graph) it floats over the view's right side, an island with its shadow, and a click outside closes
-  // it, but on what drives it (Git's graph rows and refs, `data-panel-drives`). Every pane is an
+  // it, but on what drives it (`data-panel-drives`: Git's graph rows and refs, the whole Git tab
+  // while it gives the column room beside its graph). Every pane is an
   // island, Files too: under glass a card with the islands' rim, their light along its top and their
   // shadow on the frame. It is a pane (`data-pane`): its views' scrollers attach `scrollEdge`, which
   // closes what passes under its head with a hairline. Over a view that is one scroller right under it

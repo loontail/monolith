@@ -128,7 +128,9 @@
   /**
    * Where the right panel floats open over the tab (the content too narrow for it docked), the room
    * the tab leaves it at its right: the graph ends beside it instead of under it, and the refs give
-   * way. A panel dragged wider than that leaves the graph its floor and covers the rest.
+   * way. A panel dragged wider than that leaves the graph its floor and covers the rest. While the
+   * tab gives it room, a click in the tab does not close it (`data-panel-drives`): nothing of the
+   * tab is under it, and closing it would move what the click was on.
    */
   let under = $derived(
     visible && layout.floats && layout.panelShown !== null
@@ -250,6 +252,7 @@
   bind:clientWidth={measured}
   class="@container/git flex h-full min-h-0 flex-col"
   style:padding-right={under > 0 ? `${under}px` : undefined}
+  data-panel-drives={under > 0 ? '' : undefined}
   style:--git-refs="{widths.refs}px"
   data-git-tab={projectId}
   data-own-esc
