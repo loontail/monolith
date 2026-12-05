@@ -177,7 +177,7 @@
 <!-- Its note gives way first; each cut part is whole in its tooltip, unless the row's own (a file's
      path) is. -->
 {#snippet content(row: SizeRow, low: boolean)}
-  <Swatch group={row.group} {low} />
+  <span class="grid w-4 shrink-0 place-items-center"><Swatch group={row.group} {low} /></span>
   <CutText text={row.name} tip={!row.title} class="text-row" />
   {#if row.note}<CutText text={row.note} tip={!row.title} class="flex-1 text-label text-faint" />{:else}<span
       class="flex-1"
@@ -188,7 +188,7 @@
 <div class="flex min-w-0 flex-col" data-group="space">
   {#if space}
     {@const id = session.id}
-    <div class="mt-1 flex min-w-0 items-center gap-2.5">
+    <div class="flex min-w-0 items-center gap-2.5">
       <p class="flex min-w-0 flex-1 items-baseline gap-[7px]" data-space-used>
         <span class={['text-page tabular-nums', space.low && 'text-attention']}>{share(space.used)}</span>
         <CutText
@@ -233,7 +233,9 @@
     {/if}
     {#if rows.length > 0}
       {@const low = space.low}
-      <div class="mt-2 -mx-1.5 flex flex-col" data-group="sizes">
+      <!-- Rows of a panel: 8 px from its edges and 8 of their own, their swatches in an icon's
+           column and their words past it, as the needs' marks and words below. -->
+      <div class="mt-2 -mx-2 flex flex-col" data-group="sizes">
         {#each rows as row (row.key)}
           {#if row.action}
             {@const action = row.action}
@@ -242,7 +244,7 @@
                 <Pressable
                   {...props}
                   inset
-                  class="flex h-[30px] min-w-0 items-center gap-[9px] rounded-md px-1.5 text-left over:bg-hover"
+                  class="flex h-[30px] min-w-0 items-center gap-2.5 rounded-sm px-2 text-left over:bg-hover"
                   onclick={() => press(row)}
                   data-size={row.key}
                   data-reveals={action.kind === 'reveal' ? `size:${row.key}` : undefined}
@@ -252,7 +254,7 @@
               {/snippet}
             </Tip>
           {:else}
-            <div class="flex h-[30px] min-w-0 items-center gap-[9px] px-1.5" data-size={row.key}>
+            <div class="flex h-[30px] min-w-0 items-center gap-2.5 px-2" data-size={row.key}>
               {@render content(row, low)}
             </div>
           {/if}
@@ -280,12 +282,12 @@
   {/if}
 
   {#if problems.length > 0}
-    <h3 class="mt-6 flex items-baseline text-row font-semibold" data-group="attention">
+    <h3 class="mt-[18px] flex items-baseline text-row font-semibold" data-group="attention">
       {t('ctx.needs.title')}<span class="ml-2 font-normal text-muted tabular-nums">{problems.length}</span>
     </h3>
-    <div class="mt-1.5 -mx-1.5 flex flex-col">
+    <div class="mt-1.5 -mx-2 flex flex-col">
       {#each problems as p (p.item)}
-        <div class="flex h-[38px] min-w-0 items-center gap-2 px-1.5" data-attention={p.item}>
+        <div class="flex h-[38px] min-w-0 items-center gap-2.5 px-2" data-attention={p.item}>
           <StateMark state={p.mark} />
           <!-- What it says gives way before its name. -->
           <span class="flex min-w-0 flex-1 gap-1.5 text-row">

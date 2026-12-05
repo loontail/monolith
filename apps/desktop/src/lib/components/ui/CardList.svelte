@@ -7,7 +7,7 @@
       head: 'flex items-center',
       name: 'min-w-0 truncate',
       action: 'flex shrink-0 items-center',
-      fold: 'flex min-h-[26px] min-w-0 items-center gap-2 rounded-sm text-left',
+      fold: 'flex min-h-[26px] min-w-0 items-center gap-2.5 rounded-sm text-left',
       card: 'overflow-hidden rounded-md border border-line surface-card has-[textarea[data-bare]:not(:focus)]:border-edge has-[textarea[data-bare]:focus]:border-edge-focus keys:has-[textarea[data-bare]:focus]:border-focus [&>*+*]:border-t [&>*+[data-attached]]:border-t-0',
     },
     variants: {
@@ -153,7 +153,8 @@
           aria-controls={open ? `${id}-card` : undefined}
           onclick={turn}
         >
-          <Chevron size={14} class="-ml-0.5 shrink-0" />
+          <!-- In a 16 px slot, as a row's icon: the label stands where the rows' words do. -->
+          <span class="grid size-4 shrink-0 place-items-center"><Chevron size={14} /></span>
           <CutText {id} text={label} tip class={s.name()} />
           {#if mark && mark !== 'none'}<StateMark state={mark} class="-ml-0.5" />{/if}
         </Pressable>

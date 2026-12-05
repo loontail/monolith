@@ -103,6 +103,17 @@
   });
   let openErrorInFiles = $derived(!!openError && (files ?? []).some((f) => f.path === openError?.path));
 
+  /**
+   * The words of a folding card's rows stand where its label does, past the chevron's slot: 34 px
+   * into the panel's rows, which reach 8 px from its edges (the label is 42 px in). A row with an
+   * icon has it in the chevron's column, its words there by themselves.
+   */
+  const WORDS = 'pl-[34px]';
+  /** A card's state row, as its rows' words. */
+  const STATE = 'in-data-card:pl-[34px]';
+  /** A row's unfolded part, its lines in where the row's words are. */
+  const DETAIL = 'pr-[var(--row-x,13px)] pl-[34px]';
+
   function manage(): void {
     // Settings, Tools on the chat's account.
     ui.openSettings('tools', { account: chat.session.profileId });
@@ -114,6 +125,7 @@
 {#snippet row(item: Row, onclick?: () => void)}
   <ItemRow
     size="compact"
+    class={WORDS}
     title={item.name}
     source={item.source ?? undefined}
     status={item.status ?? undefined}
@@ -144,11 +156,12 @@
       scale="row"
       text={error.text}
       actions={[{ label: t('ctx.tryAgain'), onclick: error.retry }]}
+      class={STATE}
     />
   {:else if rows === 0 && reading}
-    <LoadingState scale="row" />
+    <LoadingState scale="row" class={STATE} />
   {:else if rows === 0}
-    <EmptyState scale="row" text={known ? empty : t('ctx.notReported')} />
+    <EmptyState scale="row" text={known ? empty : t('ctx.notReported')} class={STATE} />
   {/if}
 {/snippet}
 
@@ -170,7 +183,7 @@
   {#each servers as item (item.key)}
     {@render row(item, () => toggle(item.key))}
     {#if part.openItem === item.key}
-      <DetailRow data-detail={item.key}>
+      <DetailRow class={DETAIL} data-detail={item.key}>
         <ServerDetail {session} {item} {calls} {running} {reads} />
       </DetailRow>
     {/if}
@@ -199,14 +212,14 @@
   {#each shownSkills as item (item.key)}
     {@render row(item, () => toggle(item.key))}
     {#if part.openItem === item.key}
-      <DetailRow data-detail={item.key}>
+      <DetailRow class={DETAIL} data-detail={item.key}>
         <SkillDetail {session} {item} onopen={openFile} />
       </DetailRow>
     {/if}
   {/each}
   {#if skills.length > SKILLS_SHOWN && !part.showAll}
     <Pressable
-      class="focus-inset flex h-[38px] w-full items-center px-[13px] text-left text-muted over:bg-hover"
+      class="focus-inset flex h-9 w-full items-center rounded-sm pr-[var(--row-x,13px)] pl-[34px] text-left text-muted over:bg-hover"
       onclick={showAllSkills}
       data-show-all
     >
@@ -278,11 +291,14 @@
   {#each hooks as item (item.key)}
     {@render row(item, () => toggle(item.key))}
     {#if part.openItem === item.key}
-      <DetailRow data-detail={item.key}><HookDetail {session} {item} /></DetailRow>
+      <DetailRow class={DETAIL} data-detail={item.key}><HookDetail {session} {item} /></DetailRow>
     {/if}
   {/each}
   {#each problems as problem (problem.file)}
-    <div class="flex min-h-[38px] min-w-0 items-center px-[13px] text-label text-error" data-problem>
+    <div
+      class="flex min-h-9 min-w-0 items-center pr-[var(--row-x,13px)] pl-[34px] text-label text-error"
+      data-problem
+    >
       <CutText text={problemText(problem, t)} tip />
     </div>
   {/each}
@@ -341,7 +357,7 @@
   {#each plugins as item (item.key)}
     {@render row(item, () => toggle(item.key))}
     {#if part.openItem === item.key}
-      <DetailRow data-detail={item.key}><PluginDetail {session} {item} {running} /></DetailRow>
+      <DetailRow class={DETAIL} data-detail={item.key}><PluginDetail {session} {item} {running} /></DetailRow>
     {/if}
   {/each}
   {@render stateRow(
@@ -355,6 +371,7 @@
   )}
 </CardList>
 
-<Button variant="ghost" size="sm" class="self-start" onclick={manage} data-manage-tools>
+<!-- Its words on the panel's line, its padding out. -->
+<Button variant="ghost" size="sm" class="-ml-2.5 self-start" onclick={manage} data-manage-tools>
   {t('ctx.manage')}
 </Button>
