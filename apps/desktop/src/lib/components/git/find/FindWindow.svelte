@@ -11,8 +11,8 @@
   // standing grey beside what it keeps). 416 wide, Only matches its eye alone; over a wide graph
   // (`wide`) 480, Only matches in words. It stays while the graph is clicked, and the graph follows
   // at once. It holds no keys of the graph's: Enter and Shift+Enter in the field go to the next and
-  // the previous, Esc closes it and gives the focus back to where it was when it opened (else to the
-  // rows).
+  // the previous, Esc closes it and gives the focus back to where it was before it last came into
+  // the window (else to the rows).
   import { onMount, tick, untrack } from 'svelte';
   import {
     Button,
@@ -73,15 +73,20 @@
   /** The Date chip's menu: a rolling time picked closes it; days picked keep it open. */
   let date = $state(false);
 
-  /** What had the focus when it opened: Esc and × give it back. A row's is the rows' list's. */
+  /**
+   * What had the focus when it opened, or when the focus last came into it from elsewhere in the
+   * page (not from a menu of its chips): Esc and × give it back. A row's is the rows' list's.
+   */
   let before: HTMLElement | null = null;
-  onMount(() => {
-    const active = document.activeElement;
-    before =
-      active instanceof HTMLElement && active !== document.body
-        ? (active.closest<HTMLElement>('[data-git-rows]') ?? active)
-        : null;
-  });
+  const keep = (from: Element | null) => {
+    if (from instanceof HTMLElement && from !== document.body)
+      before = from.closest<HTMLElement>('[data-git-rows]') ?? from;
+  };
+  onMount(() => keep(document.activeElement));
+  function onfocusin(event: FocusEvent) {
+    const from = event.relatedTarget;
+    if (from instanceof Element && !root?.contains(from) && !from.closest('[data-overlay]')) keep(from);
+  }
 
   // Ctrl+F, the toolbar's Find, the refs' Search commits: the text field takes the focus.
   $effect(() => {
@@ -134,6 +139,7 @@
   role="search"
   aria-label={t('git.find.title', { repo: visibleText(name) })}
   {onkeydown}
+  {onfocusin}
   data-measure="git-find"
   data-find-window
 >

@@ -5,8 +5,8 @@
 // chats in it beside it; an author stands on the lane, as their picture from the connected host or
 // their letters; a chosen row is a step off its ground, no colour of its own, and a node its column
 // cuts out stands pinned at the edge; Solo is Find's Branch chip; the graph's island has its head of
-// tools in its flow, Find a row under it; the toolbar's Find keeps its name while Find filters; the
-// rows Find does not keep lose their colour; under Only matches the
+// tools in its flow, Find a window over its rows; the toolbar's Find keeps its name while Find
+// filters; the rows Find does not keep lose their colour; under Only matches the
 // uncommitted changes stay and a run of hidden commits opens.
 
 import type { Component } from 'svelte';
@@ -23,7 +23,7 @@ import type { RepoState } from '$lib/git/repo.svelte';
 import { soloOf } from '$lib/git/solo';
 import { app, layout } from '$lib/stores';
 import { chat } from '$lib/testing';
-import { $, all, cleanup, press, settle, show } from '../ui/dom';
+import { $, all, click, cleanup, press, settle, show } from '../ui/dom';
 import RowOf from './GraphRow.svelte';
 import GraphOf from './GraphView.svelte';
 import RefsOf from './RefsColumn.svelte';
@@ -1120,6 +1120,25 @@ describe("the graph's island", () => {
     expect(document.querySelector('[data-find-window]')).toBeNull();
     expect(shown.find.shown).toBe(false);
     expect(document.activeElement).toBe($('[data-git-rows]'));
+  });
+
+  it('gives the focus back on Esc to where it last came into Find from: the rows, though the tool opened it', async () => {
+    const shown = await opened();
+    onTestFinished(() => shown.find.close());
+    const field = () => document.activeElement?.hasAttribute('data-find-text') === true;
+    await click('[data-git-tool="find"]');
+    await vi.waitFor(() => expect(field()).toBe(true));
+    // A row clicked, the window stays; Ctrl+F from the rows goes to its field again.
+    const rows = $('[data-git-rows]');
+    await click(all('[data-git-rows] [data-git-row]')[2] ?? rows);
+    rows.focus();
+    await settle();
+    expect(shown.find.shown).toBe(true);
+    await press('f', { code: 'KeyF', ctrlKey: true });
+    await vi.waitFor(() => expect(field()).toBe(true));
+    await press('Escape');
+    expect(document.querySelector('[data-find-window]')).toBeNull();
+    expect(document.activeElement).toBe(rows);
   });
 });
 
