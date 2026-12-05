@@ -349,7 +349,7 @@ describe('the graph pane’s head', () => {
     const branch = $('[data-git-toolbar] [data-git-branch]');
     // A container query of the tab hides it at its width.
     expect(branch.className).toContain('hidden');
-    expect(branch.className).toContain('@max-[860px]/content:flex');
+    expect(branch.className).toContain('@max-[528px]/git:flex');
     expect(branch.getAttribute('aria-label')).toBe('Branch: main');
     // Its counts are Pull's and Push's, beside it.
     expect(words(branch)).toBe('main');
@@ -377,7 +377,7 @@ describe('the graph pane’s head', () => {
     expect(picker.compareDocumentPosition(branch) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(picker.getAttribute('aria-label')).toBe('Repository: atlas');
     // Where the refs are hidden its name gives the branch the room; its tooltip says it.
-    expect(picker.querySelector('[data-cut-text]')?.className).toContain('@max-[860px]/content:hidden');
+    expect(picker.querySelector('[data-cut-text]')?.className).toContain('@max-[528px]/git:hidden');
     expect(words(branch)).toBe('main');
     expect(branch.querySelector('[data-sync]')).toBeNull();
   });
@@ -455,14 +455,27 @@ describe('the Git tab as a row of islands', () => {
     layout.contentWidth = 0;
   });
 
-  it('draws the refs, the graph and the commit pane as islands, the frame between them their edges', async () => {
+  /** The tab laid out `own` px wide, as the right panel beside it leaves it. */
+  function wide(own: number) {
+    const client = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth');
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.matches('[data-git-tab]') ? own : (client?.get?.call(this) ?? 0);
+      },
+    });
+    onTestFinished(() => {
+      if (client) Object.defineProperty(HTMLElement.prototype, 'clientWidth', client);
+    });
+  }
+
+  it('draws the refs and the graph as islands, the frame between them the refs’ edge', async () => {
     layout.contentWidth = 1184;
     show(GitTab, { tab, visible: true });
-    await vi.waitFor(() => expect(document.querySelector('[data-git-column]')).not.toBeNull());
+    await vi.waitFor(() => expect(document.querySelector('[data-git-graph-island]')).not.toBeNull());
     const refs = $('[data-git-refs]');
     const graph = $('[data-git-graph-island]');
-    const column = $('[data-git-column]');
-    for (const island of [refs, graph, column]) {
+    for (const island of [refs, graph]) {
       expect(island.hasAttribute('data-island')).toBe(true);
       expect(island.className).toContain('surface-sheet');
     }
@@ -471,47 +484,58 @@ describe('the Git tab as a row of islands', () => {
     expect(refs.className).not.toMatch(/\bon-frame\b/u);
     // Their filter is a glass head over the groups that scroll under it.
     expect(refs.querySelector(':scope > [data-pane-head]')?.hasAttribute('data-over')).toBe(true);
-    for (const part of [refs, graph, column]) {
+    for (const part of [refs, graph]) {
       expect(part.className).not.toMatch(/\bborder-[lr]\b/u);
       // In the tab's tree, nothing fixed to the window.
       expect(part.closest('[data-git-tab]')).not.toBeNull();
       expect(part.className).not.toContain('fixed');
     }
-    // One row: refs, the frame with its edge, the graph, the frame with its edge, the commit pane.
+    // One row: refs, the frame with their edge, the graph, and nothing after it: what the graph
+    // selects is the right panel's, beside the tab.
     expect(refs.nextElementSibling?.matches('[data-island-gap]')).toBe(true);
     expect(refs.nextElementSibling?.querySelector('[data-git-edge="refs"]')).not.toBeNull();
     expect(graph.previousElementSibling).toBe(refs.nextElementSibling);
-    expect(column.previousElementSibling?.querySelector('[data-git-edge="column"]')).not.toBeNull();
-    expect(graph.nextElementSibling).toBe(column.previousElementSibling);
-    // The graph's is the main one: the terminal stands in its foot, between the other two.
+    expect(graph.nextElementSibling).toBeNull();
+    expect(document.querySelector('[data-git-column], [data-git-edge="column"]')).toBeNull();
+    // The tab is the container its parts' widths ask (`@max-[528px]/git`).
+    const root = $('[data-git-tab]');
+    expect(root.className).toContain('@container/git');
+    expect(root.style.getPropertyValue('--git-column')).toBe('');
+    // The graph's is the main one: the terminal stands in its foot, from the refs to the tab's end.
     expect(graph.hasAttribute('data-island-main')).toBe(true);
-    expect(islands.main).toEqual({ left: 228 + 8, right: 364 + 8 });
+    expect(islands.main).toEqual({ left: 228 + 8, right: 0 });
     // Gone, the tab gives the main island's place back.
     await cleanup();
     expect(islands.main).toEqual({ left: 0, right: 0 });
   });
 
+  it('gives the graph the width its head keeps its words at, beside the right panel at 1440', async () => {
+    // 1184 of content, 392 of them the right panel's and 8 the frame's.
+    layout.contentWidth = 1184;
+    wide(784);
+    show(GitTab, { tab, visible: true });
+    await vi.waitFor(() => expect(document.querySelector('[data-git-graph-island]')).not.toBeNull());
+    expect($('[data-git-tab]').style.getPropertyValue('--git-refs')).toBe('200px');
+    expect(islands.main).toEqual({ left: 200 + 8, right: 0 });
+  });
+
   it('says nothing of the row while its tab is hidden', async () => {
     layout.contentWidth = 1184;
     show(GitTab, { tab, visible: false });
-    await vi.waitFor(() => expect(document.querySelector('[data-git-column]')).not.toBeNull());
+    await vi.waitFor(() => expect(document.querySelector('[data-git-graph-island]')).not.toBeNull());
     expect(islands.main).toEqual({ left: 0, right: 0 });
   });
 
-  it('narrow, has no refs; very narrow, the commit pane stands under the graph in its island', async () => {
-    layout.contentWidth = 800;
+  it('narrow, has no refs, and nothing under the graph in its island', async () => {
+    layout.contentWidth = 1184;
+    wide(520);
     show(GitTab, { tab, visible: true });
-    await vi.waitFor(() => expect(document.querySelector('[data-git-column]')).not.toBeNull());
-    expect(islands.main.left).toBe(0);
-    expect($('[data-git-column]').hasAttribute('data-island')).toBe(true);
-    await cleanup();
-
-    layout.contentWidth = 520;
-    show(GitTab, { tab, visible: true });
-    await vi.waitFor(() => expect(document.querySelector('[data-git-column]')).not.toBeNull());
-    const column = $('[data-git-column]');
-    expect(column.hasAttribute('data-island')).toBe(false);
-    expect(column.closest('[data-git-graph-island]')).not.toBeNull();
+    await vi.waitFor(() => expect(document.querySelector('[data-git-graph-island]')).not.toBeNull());
     expect(islands.main).toEqual({ left: 0, right: 0 });
+    expect($('[data-git-refs]').className).toContain('@max-[528px]/git:hidden');
+    expect($('[data-git-edge="refs"]').closest('[data-island-gap]')?.className).toContain(
+      '@max-[528px]/git:hidden',
+    );
+    expect($('[data-git-graph-island]').querySelector('[data-git-column], [data-git-pane]')).toBeNull();
   });
 });

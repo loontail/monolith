@@ -133,7 +133,7 @@
   <!-- Where the head stands: the repository and, narrow, the branch, side by side as one group (wide,
        the repository alone, straight in the head's row). -->
   <span
-    class="contents @max-[860px]/content:flex @max-[860px]/content:min-w-0 @max-[860px]/content:shrink @max-[860px]/content:items-center @max-[860px]/content:gap-0.5"
+    class="contents @max-[528px]/git:flex @max-[528px]/git:min-w-0 @max-[528px]/git:shrink @max-[528px]/git:items-center @max-[528px]/git:gap-0.5"
     data-git-where
   >
     {#if several || worktree}
@@ -148,7 +148,7 @@
                 {...props}
                 {...tip}
                 class={[
-                  'flex h-[30px] min-w-0 shrink items-center gap-1.5 rounded-md px-2 text-muted over:bg-hover over:text-fg aria-expanded:bg-hover aria-expanded:text-fg @max-[860px]/content:px-[7px] glass-ghost glass-open',
+                  'flex h-[30px] min-w-0 shrink items-center gap-1.5 rounded-md px-2 text-muted over:bg-hover over:text-fg aria-expanded:bg-hover aria-expanded:text-fg @max-[528px]/git:px-[7px] glass-ghost glass-open',
                   alone && 'px-[7px]',
                 ]}
                 aria-label="{kind}: {name}"
@@ -156,23 +156,19 @@
               >
                 {#if worktree}<FolderGit2 size={16} class="shrink-0" />{:else if repo}
                   <!-- Beside the branch's switcher a folder: Git's sign would read as a second branch. -->
-                  <Git size={16} class="shrink-0 @max-[860px]/content:hidden" />
-                  <Folder size={16} class="hidden shrink-0 @max-[860px]/content:block" />
+                  <Git size={16} class="shrink-0 @max-[528px]/git:hidden" />
+                  <Folder size={16} class="hidden shrink-0 @max-[528px]/git:block" />
                 {:else}<Git size={16} class="shrink-0" />{/if}
                 <!-- Beside the branch's switcher, only while the refs are hidden, the icon says it, and
                    gives the branch its room: no name, no chevron. -->
                 <CutText
                   text={visibleText(name)}
                   tip
-                  class={cn(
-                    'max-w-[200px] text-fg',
-                    repo && '@max-[860px]/content:hidden',
-                    alone && 'hidden',
-                  )}
+                  class={cn('max-w-[200px] text-fg', repo && '@max-[528px]/git:hidden', alone && 'hidden')}
                 />
                 <ChevronDown
                   size={12}
-                  class={cn('shrink-0', repo && '@max-[860px]/content:hidden', alone && 'hidden')}
+                  class={cn('shrink-0', repo && '@max-[528px]/git:hidden', alone && 'hidden')}
                 />
               </Pressable>
             {/snippet}
@@ -183,7 +179,7 @@
     {#if repo}
       <!-- Only while the refs are hidden: then nothing else in the tab switches the branch. -->
       <Pressable
-        class="hidden h-[30px] max-w-[220px] min-w-[80px] shrink items-center gap-1.5 rounded-md pr-1.5 pl-2 over:bg-hover aria-expanded:bg-hover @max-[860px]/content:flex glass-ghost glass-open"
+        class="hidden h-[30px] max-w-[220px] min-w-[80px] shrink items-center gap-1.5 rounded-md pr-1.5 pl-2 over:bg-hover aria-expanded:bg-hover @max-[528px]/git:flex glass-ghost glass-open"
         aria-haspopup="dialog"
         aria-expanded={gitUi.branches === repo.id}
         aria-label="{t('git.branch')}: {visibleText(repo.head?.label ?? '')}"

@@ -1,12 +1,14 @@
 <script lang="ts">
-  // "Git: <project>": three panes of one checkout, each an island of the window's row
-  // (layout/island.svelte.ts): the refs, the graph and the commit column, 8 px of the frame between
-  // two and no line, each with its own head of one height (the refs' filter; the tools, sync ones
-  // first; what the column shows); or why there is none, one island. The graph's is the main
-  // one: the terminal stands in its foot. Narrow, the refs are not shown, and in a very narrow one the
-  // commit column stands under the graph in its island. It opens at once, whatever is known, and
-  // never hides itself. The edges of the refs and of the commit column are the frame beside them and
-  // move. Each pane is a `[data-pane]`: what scrolls under its head ends on a line there (`scrollEdge`).
+  // "Git: <project>": two panes of one checkout, each an island of the window's row
+  // (layout/island.svelte.ts): the refs and the graph, 8 px of the frame between them and no line,
+  // each with its own head of one height (the refs' filter; the tools, sync ones first); or why there
+  // is none, one island. The right panel stands beside them, the row's last island, with what the
+  // graph selects (Commit details) or the uncommitted changes (Changes). The graph's is the main
+  // island: the terminal stands in its foot. The tab's own width decides (the container `git`): in a
+  // narrow one the refs are not shown, and in wide content they give the graph the width its head of
+  // tools keeps its words at (git/columns.ts). It opens at once, whatever is known, and never hides
+  // itself. The refs' edge is the frame beside them and moves. Each pane is a `[data-pane]`: what
+  // scrolls under its head ends on a line there (`scrollEdge`).
   // Find opens in a strip under the graph's head of tools (Ctrl+F; F3 to the next commit it keeps),
   // and filters it whether it shows or a file stands in its place. Another checkout picked: the one
   // that shows stays, a line along the top of the graph's island past a moment, until the other's
@@ -27,7 +29,6 @@
   import type { TabViewProps } from '../shell/registry';
   import BranchMenu from './BranchMenu.svelte';
   import CentreFile from './CentreFile.svelte';
-  import CommitColumn from './CommitColumn.svelte';
   import FindStrip from './find/FindStrip.svelte';
   import GitState from './GitState.svelte';
   import GitToolbar from './GitToolbar.svelte';
@@ -38,7 +39,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { ISLAND_GAP, islands } from '$lib/layout/island.svelte';
   import { layout } from '$lib/stores';
-  import { PANES, type PaneId } from '$lib/stores/layout.svelte';
+  import { PANES } from '$lib/stores/layout.svelte';
 
   let { tab, visible }: TabViewProps = $props();
   const t = i18n.t;
@@ -91,31 +92,23 @@
   });
 
   let root = $state<HTMLElement>();
-  /** The commit pane is an island of its own; under 560 px of content it stands under the graph. */
-  let docked = $derived(layout.contentWidth >= 560);
-  /** The refs show where the content has room for them (as `@max-[860px]/content` hides them). */
-  let refsShown = $derived(layout.contentWidth >= REFS_SHOWN);
-  let widths = $derived(
-    gitColumns(
-      layout.contentWidth,
-      {
-        refs: layout.paneWidth('gitRefs'),
-        column: layout.paneWidth('gitColumn'),
-      },
-      (docked ? ISLAND_GAP : 0) + (refsShown ? ISLAND_GAP : 0),
-    ),
-  );
-  // The graph's island is the main one, where the terminal stands, while the tab shows its panes.
+  /**
+   * The tab's own width: the content's less the right panel docked beside it. Until it is measured,
+   * the content's.
+   */
+  let measured = $state(0);
+  let own = $derived(measured > 0 ? measured : layout.contentWidth);
+  /** The refs show where the tab has room for them (as `@max-[528px]/git` hides them). */
+  let refsShown = $derived(own >= REFS_SHOWN);
+  let widths = $derived(gitColumns(own, layout.contentWidth, { refs: layout.paneWidth('gitRefs') }));
+  // The graph's island is the main one, where the terminal stands, while the tab shows its panes; the
+  // right panel beside the tab is the shell's.
   $effect(() => {
     if (!visible || !repo) return;
-    return islands.claim({
-      left: refsShown ? widths.refs + ISLAND_GAP : 0,
-      right: docked ? widths.column + ISLAND_GAP : 0,
-    });
+    return islands.claim({ left: refsShown ? widths.refs + ISLAND_GAP : 0, right: 0 });
   });
-  /** An edge let go where the content would put it is not kept: the column follows the window again. */
-  const keep = (id: PaneId, width: number, auto: number) =>
-    layout.setPaneWidth(id, width === auto ? null : width);
+  /** The edge let go where the tab would put it is not kept: the refs follow the window again. */
+  const keep = (width: number) => layout.setPaneWidth('gitRefs', width === widths.refsAuto ? null : width);
 
   let request = $derived(gitUi.newBranch && gitUi.newBranch.repo === repo ? gitUi.newBranch : null);
   let onto = $derived(gitUi.onto && gitUi.onto.repo === repo ? gitUi.onto : null);
@@ -210,9 +203,9 @@
 <!-- svelte-ignore a11y_no_static_element_interactions (the keys of everything inside) -->
 <div
   bind:this={root}
-  class="flex h-full min-h-0 flex-col"
+  bind:clientWidth={measured}
+  class="@container/git flex h-full min-h-0 flex-col"
   style:--git-refs="{widths.refs}px"
-  style:--git-column="{widths.column}px"
   data-git-tab={projectId}
   data-own-esc
   {onkeydown}
@@ -225,7 +218,7 @@
         <div class="relative flex min-h-0 flex-1">
           <RefsColumn {projectId} {repo} />
           <IslandGap
-            class="@max-[860px]/content:hidden"
+            class="@max-[528px]/git:hidden"
             axis="x"
             label={t('git.ref.width')}
             value={widths.refs}
@@ -233,14 +226,14 @@
             max={widths.refsMax}
             default={widths.refsAuto}
             onchange={(width) => layout.setPaneWidth('gitRefs', width, false)}
-            onend={(width) => keep('gitRefs', width, widths.refsAuto)}
+            onend={keep}
             onreset={() => layout.setPaneWidth('gitRefs', null)}
             data-git-edge="refs"
           />
           <!-- The graph's island, the main one: its head of tools at its top, Find's strip under it
                while it is open, then the graph or a file in its place, and in its corner the card of
-               what runs or ran; very narrow, the commit pane under them. A file opened is laid out
-               unseen under the graph until it is read, then takes its place. -->
+               what runs or ran. A file opened is laid out unseen under the graph until it is read,
+               then takes its place. -->
           <Island main class="flex-1" data-git-graph-island>
             {#if onScreen.switching}<LateLine />{/if}
             <div class="relative flex min-h-0 min-w-0 flex-1 flex-col" data-git-middle data-pane>
@@ -271,26 +264,7 @@
               {/if}
               <OpStatus {projectId} {repo} look="card" />
             </div>
-            {#if !docked}<CommitColumn {projectId} {repo} />{/if}
           </Island>
-          <!-- The commit pane: an island of its own beside the graph's, its edge the frame between
-               them. -->
-          {#if docked}
-            <IslandGap
-              axis="x"
-              reverse
-              label={t('git.column.width')}
-              value={widths.column}
-              min={PANES.gitColumn.min}
-              max={widths.columnMax}
-              default={widths.columnAuto}
-              onchange={(width) => layout.setPaneWidth('gitColumn', width, false)}
-              onend={(width) => keep('gitColumn', width, widths.columnAuto)}
-              onreset={() => layout.setPaneWidth('gitColumn', null)}
-              data-git-edge="column"
-            />
-            <CommitColumn {projectId} {repo} island />
-          {/if}
         </div>
       {/snippet}
     </Steady>

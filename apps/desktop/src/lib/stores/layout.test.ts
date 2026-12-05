@@ -1097,17 +1097,23 @@ describe('storage', () => {
     const { store } = make(storage);
     expect(store.paneWidth('gitRefs')).toBeNull();
     store.setPaneWidth('gitRefs', 300.4);
-    store.setPaneWidth('gitColumn', 9000);
-    expect([store.paneWidth('gitRefs'), store.paneWidth('gitColumn')]).toEqual([300, PANES.gitColumn.max]);
-    store.setPaneWidth('gitColumn', 1);
-    expect(store.paneWidth('gitColumn')).toBe(PANES.gitColumn.min);
-    store.setPaneWidth('gitColumn', null);
+    store.setPaneWidth('settingsMenu', 9000);
+    expect([store.paneWidth('gitRefs'), store.paneWidth('settingsMenu')]).toEqual([
+      300,
+      PANES.settingsMenu.max,
+    ]);
+    store.setPaneWidth('settingsMenu', 1);
+    expect(store.paneWidth('settingsMenu')).toBe(PANES.settingsMenu.min);
+    store.setPaneWidth('settingsMenu', null);
     store.flush();
     const again = new LayoutStore({ storage });
     expect(again.panes).toEqual({ gitRefs: 300 });
-    // What is not a part, or not a width, is left out; what is out of bounds comes back in them.
-    const junk = '{"panes":{"gitRefs":"wide","gitColumn":20,"todos":300}}';
-    expect(make(memory({ [LAYOUT_KEY]: junk })).store.panes).toEqual({ gitColumn: PANES.gitColumn.min });
+    // What is not a part (the Git tab's commit column is none any more), or not a width, is left
+    // out; what is out of bounds comes back in them.
+    const junk = '{"panes":{"gitRefs":"wide","settingsMenu":20,"gitColumn":300,"todos":300}}';
+    expect(make(memory({ [LAYOUT_KEY]: junk })).store.panes).toEqual({
+      settingsMenu: PANES.settingsMenu.min,
+    });
     expect(make(memory({ [LAYOUT_KEY]: '{"panes":[300]}' })).store.panes).toEqual({});
     again.forget();
     expect(again.panes).toEqual({});

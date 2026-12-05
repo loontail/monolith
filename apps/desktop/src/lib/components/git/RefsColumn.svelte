@@ -272,7 +272,7 @@
 
 <!-- An island, a pane: its filter is its glass head, over the groups that scroll under it. -->
 <div
-  class="relative flex min-h-0 w-(--git-refs,228px) shrink-0 flex-col overflow-hidden surface-sheet @max-[860px]/content:hidden"
+  class="relative flex min-h-0 w-(--git-refs,228px) shrink-0 flex-col overflow-hidden surface-sheet @max-[528px]/git:hidden"
   data-measure="git-refs"
   data-git-refs
   data-island

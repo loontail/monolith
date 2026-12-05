@@ -125,14 +125,13 @@ export interface PaneBounds {
 }
 
 /**
- * The parts of views whose edge the user moves: the Git tab's refs and its commit column, the menu of
- * Settings and the list of its pages that have one, a preview's tree or contents, the Hex viewer's
- * facts, the two sides of Compare and of a split diff, a notebook's HTML output and the chat beside a
- * page. A part never moved has no width here and takes the one its view gives it.
+ * The parts of views whose edge the user moves: the Git tab's refs, the menu of Settings and the list
+ * of its pages that have one, a preview's tree or contents, the Hex viewer's facts, the two sides of
+ * Compare and of a split diff, a notebook's HTML output and the chat beside a page. A part never
+ * moved has no width here and takes the one its view gives it.
  */
 export const PANES = {
   gitRefs: { min: 160, max: 480, default: 228 },
-  gitColumn: { min: 280, max: 720, default: 364 },
   settingsMenu: { min: 168, max: 320, default: 216 },
   settingsList: { min: 168, max: 360, default: 224 },
   previewSide: { min: 160, max: 520, default: 220 },
