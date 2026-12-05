@@ -118,7 +118,7 @@
   >
     {#if floating}{@render edge('absolute inset-y-0 left-0')}{/if}
     <!-- Over the view where it is one scroller under it (a glass head), else above it. -->
-    <Bar inset="panel" over={panel.over} data-measure="panel-header">
+    <Bar inset="panel" ends over={panel.over} data-measure="panel-header">
       <Tip text={panel.tip?.() ?? ''}>
         {#snippet children({ props })}
           <CutText {...props} text={t(panel.label)} class="font-semibold" data-panel-title />

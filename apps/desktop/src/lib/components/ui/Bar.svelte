@@ -17,8 +17,10 @@
         // A head of tools (Git's graph's): its buttons 8 px from its ends.
         tools: 'px-2',
       },
+      // A worded control at its end stands 16 px from it, a ghost icon button 8 (its glyph about 15),
+      // also as the last of a panel's actions.
       ends: {
-        true: 'pr-4 has-[>[data-icon-button=ghost]:last-child]:pr-2 has-[>[data-bar-icons]:last-child]:pr-2',
+        true: 'pr-4 has-[>[data-icon-button=ghost]:last-child]:pr-2 has-[>[data-bar-icons]:last-child]:pr-2 has-[>[data-panel-actions]>[data-icon-button=ghost]:last-child]:pr-2',
       },
     },
   });

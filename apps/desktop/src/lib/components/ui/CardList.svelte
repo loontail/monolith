@@ -12,11 +12,12 @@
     },
     variants: {
       density: {
-        panel: { root: 'gap-2', head: 'min-h-[26px] gap-2' },
+        // A ghost button's words end on the panel's line, its padding out.
+        panel: { root: 'gap-2', head: 'min-h-[26px] gap-2', action: 'has-[>.glass-ghost]:-mr-2.5' },
         // The label starts at the card's edge; a ghost button's words end there, its border and
         // padding out.
-        page: { root: 'gap-2', head: 'min-h-[30px] gap-[9px]', action: '-mr-[9px]' },
-        settings: { root: 'gap-2', head: 'min-h-5 gap-2', action: '-mr-[9px]' },
+        page: { root: 'gap-2', head: 'min-h-[30px] gap-[9px]', action: '-mr-2.5' },
+        settings: { root: 'gap-2', head: 'min-h-5 gap-2', action: '-mr-2.5' },
       },
       tone: { strong: { name: 'font-semibold' }, plain: { name: 'font-normal' } },
       folds: { true: { head: 'pl-0' } },

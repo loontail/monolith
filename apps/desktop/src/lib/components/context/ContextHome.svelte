@@ -199,7 +199,15 @@
         />
       </p>
       {#if lowLine === null}
-        <Button variant="ghost" size="sm" {why} onclick={() => chatActions.askCompact(id)} data-compact-now>
+        <!-- Its words end on the panel's line, its padding out. -->
+        <Button
+          variant="ghost"
+          size="sm"
+          class="-mr-2.5"
+          {why}
+          onclick={() => chatActions.askCompact(id)}
+          data-compact-now
+        >
           {t('ctx.usage.compact')}
         </Button>
       {/if}
