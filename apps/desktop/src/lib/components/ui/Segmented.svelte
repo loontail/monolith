@@ -6,9 +6,9 @@
   // on and the chosen segment a plate raised on it (theme.css `glass-groove`, `glass-segment`); the
   // small one's plate fills the groove's height, its ring on the groove's, so the two make one line.
   // The focus of the keys is inside the segment, which touches its neighbours. A segment lower than
-  // 24 px (the small one's, an icon's) is pressed within 24 all the same (`hit-area`). Under forced
-  // colours the chosen one is the system's highlight, or the colour of what is off where it cannot
-  // be changed.
+  // 24 px (the small one's, an icon's, one in a settings row) is pressed within 24 all the same
+  // (`hit-area`). Under forced colours the chosen one is the system's highlight, or the colour of
+  // what is off where it cannot be changed.
   import { mergeProps, RadioGroup } from 'bits-ui';
   import { cn } from '$lib/utils';
   import { inSettingRow } from './around';
@@ -74,7 +74,7 @@
               ? 'relative hit-area w-6 justify-center rounded-sm'
               : small
                 ? 'relative hit-area rounded-full px-2 text-caption leading-[18px] glass:first:pl-[9px] glass:last:pr-[9px]'
-                : cn('px-[11px] text-label leading-5', inRow ? 'rounded-xs' : 'rounded-sm'),
+                : cn('px-[11px] text-label leading-5', inRow ? 'relative hit-area rounded-xs' : 'rounded-sm'),
           )}
         >
           {#if item.leading}{@render item.leading()}{:else if Icon}<Icon
