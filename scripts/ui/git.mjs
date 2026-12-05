@@ -2479,8 +2479,8 @@ export const scenes = {
       }),
     ]),
   ),
-  // A commit's file whose diff shows: its row filled from one edge of the card to the other, rounded
-  // as the card where it meets the card's corners, as a selected row of Files and Search; a row the
+  // A commit's file whose diff shows: its row a plate 6 round across the files' card, which is no
+  // card (no border, 8 px from the column's edges), as a selected row of Files and Search; a row the
   // pointer is on, and in the tree a folder's. In the list the first file, in the tree the first
   // file under the first folder, which the pointer is on.
   ...Object.fromEntries(
@@ -2502,9 +2502,9 @@ export const scenes = {
           same('the file shows', await file.getAttribute('aria-selected'), 'true');
           const card = await pane.locator('[data-git-files] [data-card]').boundingBox();
           const box = await file.boundingBox();
-          same('edge to edge', [Math.round(box?.x ?? 0), Math.round(box?.width ?? 0)], [
-            Math.round((card?.x ?? 0) + 1),
-            Math.round((card?.width ?? 0) - 2),
+          same('across the card', [Math.round(box?.x ?? 0), Math.round(box?.width ?? 0)], [
+            Math.round(card?.x ?? 0),
+            Math.round(card?.width ?? 0),
           ]);
           const other =
             shape === 'tree'
