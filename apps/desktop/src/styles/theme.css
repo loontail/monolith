@@ -1520,7 +1520,9 @@
 
 /* Under the dock that floats over the transcript's foot, in its column: the island's ground under
    the composer, and over it the rows fading into that ground behind the composer's foot, so no row
-   is cut by the island's edge under it. Beside the column the transcript is seen as it is. */
+   is cut by the island's edge under it. Under the composer's rail the ground reaches up to the
+   card's foot (the dock's 12 px, the rail's 28 and the 6 between): its plates stand on the island's
+   ground, never over a row passing under them. Beside the column the transcript is seen as it is. */
 [data-dock-float] > [data-dock] {
   position: relative;
   &::before {
@@ -1532,6 +1534,10 @@
     height: 36px;
     background-image: linear-gradient(to top, var(--surface) 16px, transparent);
     pointer-events: none;
+  }
+  &:has([data-composer-rail])::before {
+    height: 66px;
+    background-image: linear-gradient(to top, var(--surface) 46px, transparent);
   }
 }
 

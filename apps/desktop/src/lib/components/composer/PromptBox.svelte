@@ -1,8 +1,9 @@
 <script lang="ts">
   // The message box of New chat and of a chat, one card in both: the draft's files over its text,
   // the text growing to ten lines (New chat's, `tall`, starts taller), and inside the card at its foot
-  // the row: Attach, the caller's plates (where New chat starts, the model with its effort and
-  // Ultracode, the mode), at its right the caller's aside (the context) and its end (Stop, Send).
+  // the row of what acts on the message: Attach, at its right the caller's end (Stop, Send). Under
+  // the card, outside it, the rail of the caller's plates (where New chat starts, the model with its
+  // effort and Ultracode, the mode), at its right the caller's aside (the context).
   // Send and New line are the keymap's; Up in an empty box edits the last queued message.
   // `/` at the start opens the command list, `@` the file list; an open list owns Esc, and Esc never
   // does anything else here. Files come by Attach, paste and drop. Every send is the user's key or
@@ -98,27 +99,25 @@
     onEditQueued?: () => void;
     /** The focus request was taken: the caller lets it go. */
     onFocused?: () => void;
-    /** The row under the field: its plates. */
+    /** The rail under the card: its plates. */
     chips?: Snippet;
-    /** The row's right end: the context figure, New chat's keys. */
+    /** The rail's right end: the context figure. */
     aside?: Snippet;
-    /** The row's right end: Stop, Send. */
+    /** The card's row, its right end: Stop, Send. */
     end?: Snippet;
   } = $props();
 
   const t = i18n.t;
   let box = $state<HTMLTextAreaElement | null>(null);
-  /** The composer: the field and the row of its settings under it. */
+  /** The composer: the card and the rail of its settings under it. */
   let root = $state<HTMLElement | null>(null);
   /** The field: the lists open over or under it, as wide as it is. */
   let field = $state<HTMLElement | null>(null);
-  /** The composer's content box: the row's plates give way in a narrow one. */
+  /** The composer's content box: the rail's plates give way in a narrow one. */
   let rect = $state.raw<DOMRectReadOnly | undefined>();
-  /** The row's end (Stop, Send, "Stop now"): what it takes is not the plates'. */
-  let endWidth = $state(0);
-  // The plates have the row less the card's edges (1 + 1), the row's insets (9 + 8) and its end with
-  // the gap before it: as Stop comes and goes, they give way in steps instead of being cut.
-  provideWidth(() => (rect?.width ?? Number.POSITIVE_INFINITY) - 19 - (end ? endWidth + 4 : 0));
+  // The plates and the context figure have the rail less its insets (8 + 8): they give way in steps
+  // instead of being cut, and Stop coming and going in the card moves none of them.
+  provideWidth(() => (rect?.width ?? Number.POSITIVE_INFINITY) - 16);
   let caret = $state(0);
   let dragging = $state(false);
   /** The lists stay inside the tab's view: they never cover the tab strip. */
@@ -422,33 +421,13 @@
   </div>
 {/snippet}
 
-{#snippet row()}
-  <FilePick accept={ACCEPT} multiple onpick={(picked) => void attach(picked)}>
-    {#snippet children({ open })}
-      <!-- It stands 8 px into the card's 16, as the plates beside it: 8 round. -->
-      <IconButton
-        size="sm"
-        label={t('composer.attach')}
-        icon={Paperclip}
-        {disabled}
-        corner="md"
-        tip="top"
-        onclick={open}
-        data-attach
-      />
-    {/snippet}
-  </FilePick>
-  {@render chips?.()}
-  <span class="min-w-2 flex-1"></span>
-  {@render aside?.()}
-{/snippet}
-
 <div
   bind:this={root}
   bind:contentRect={rect}
   class="@container/composer grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5"
   role="group"
   aria-label={label}
+  data-composer-root
   data-measure="composer"
   {@attach keepsClear}
   {ondragover}
@@ -456,9 +435,9 @@
   {ondrop}
 >
   <!-- One card, the app's main field: a field's edge, which lights while the text has the focus, not
-       while a plate of it has. A drag: the edge dashed, the hover tint, and "Drop to attach" in place
-       of the text. Under glass it floats over the transcript, the denser frost with a field's ring
-       (theme.css `glass-composer`), 16 round; its plates stand 8 px in, 8 round. -->
+       while a button of it has. A drag: the edge dashed, the hover tint, and "Drop to attach" in
+       place of the text. Under glass it floats over the transcript, the denser frost with a field's
+       ring (theme.css `glass-composer`), 16 round; Attach (8 round) and Send stand 8 px in. -->
   <div
     bind:this={field}
     class={cn(
@@ -486,12 +465,37 @@
       {#if dragging}{@render drop()}{/if}
     </div>
     <div class="flex min-w-0 items-center gap-1 pr-2 pb-2 pl-[9px] glass:pl-2" data-composer-row>
-      {@render row()}
-      {#if end}<div bind:offsetWidth={endWidth} class="flex shrink-0 items-center gap-1.5">
-          {@render end()}
-        </div>{/if}
+      <FilePick accept={ACCEPT} multiple onpick={(picked) => void attach(picked)}>
+        {#snippet children({ open })}
+          <IconButton
+            size="sm"
+            label={t('composer.attach')}
+            icon={Paperclip}
+            {disabled}
+            corner="md"
+            tip="top"
+            onclick={open}
+            data-attach
+          />
+        {/snippet}
+      </FilePick>
+      <span class="min-w-2 flex-1"></span>
+      {#if end}<div class="flex shrink-0 items-center gap-1.5">{@render end()}</div>{/if}
     </div>
   </div>
+  {#if chips || aside}
+    <!-- The rail, 6 px under the card: the plates from 8 px in, so their words start on the text's
+         line, the context figure ending under Send. It never wraps: the plates give way (width.ts). -->
+    <div
+      class="flex h-7 min-w-0 items-center gap-1 pr-[9px] pl-2 glass:pr-2"
+      data-composer-rail
+      data-measure="composer-rail"
+    >
+      {@render chips?.()}
+      <span class="min-w-2 flex-1"></span>
+      {@render aside?.()}
+    </div>
+  {/if}
 </div>
 
 <Popover.Root bind:open={() => slashOpen, (open) => !open && (slashDone = slashWord)}>

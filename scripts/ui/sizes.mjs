@@ -52,9 +52,11 @@ export const PRIMITIVE_SIZES = {
   toggle: { w: 24, h: 22, radius: 4 },
   textarea: { h: 84, radius: 8 },
   'textarea-rows': { radius: 8 },
-  // The composer (the Glass section's, in every place and state): its card 16 round.
+  // The composer (the Glass section's, in every place and state): its card 16 round, the rail of its
+  // plates under it 28 high.
   composer: { min: 300 },
   'composer-field': { radius: 16 },
+  'composer-rail': { h: 28 },
   'mark-working': { w: 12, h: 12, inner: 'span' },
   'mark-needsYou': { w: 8, h: 8, inner: 'span' },
   'mark-result': { w: 8, h: 8, inner: 'span' },
@@ -407,7 +409,7 @@ export function checkSizes(page, sizes, { tolerance = 1, words = true, complete 
 }
 
 /**
- * What of the composer's row stands outside its box (Send and Stop never leave): the
+ * What of the composer's card and rail stands outside its box (Send and Stop never leave): the
  * names of Send, Stop, the context figure and the chips that run out of a composer on screen.
  * @param {import('playwright-core').Page} page
  * @returns {Promise<string[]>}
