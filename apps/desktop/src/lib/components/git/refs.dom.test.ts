@@ -1,0 +1,83 @@
+// The refs of a checkout in a DOM: each group a tile, how many it holds beside its name ("401+" where
+// git lists no more tags), none beside a group that holds only a row of how it stands (Add a remote,
+// the pull requests loading), and a long group fading where it has more than it shows.
+
+import type { Component } from 'svelte';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { installDevMocks } from '$lib/dev/mocks';
+import { ATLAS } from '$lib/dev/mocks/reference';
+import { git } from '$lib/git';
+import type { RepoState } from '$lib/git/repo.svelte';
+import { $, all, cleanup, settle, show } from '../ui/dom';
+import RefsOf from './RefsColumn.svelte';
+
+const RefsColumn = RefsOf as unknown as Component<Record<string, unknown>>;
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await cleanup();
+});
+
+async function refsOf(flags: string): Promise<RepoState> {
+  await installDevMocks(flags);
+  await git.ensure(ATLAS);
+  const view = git.project(ATLAS).repos.find((r) => r.name === 'atlas');
+  const repo = view ? git.repo(view.id) : undefined;
+  if (!repo) throw new Error('no atlas');
+  // The refs and the pull requests are read while a tab shows the checkout.
+  onTestFinished(repo.look('tab'));
+  await repo.refresh(true);
+  await repo.needRefs();
+  show(RefsColumn, { projectId: ATLAS, repo });
+  await vi.waitFor(() => expect(all('[data-ref-group]').length).toBeGreaterThan(1));
+  await settle();
+  return repo;
+}
+const count = (group: string) =>
+  document.querySelector(`[data-ref-group="${group}"] [data-ref-count]`)?.textContent?.trim() ?? null;
+
+describe('the refs’ groups', () => {
+  it('are tiles, each with how many it holds beside its name', async () => {
+    const repo = await refsOf('ref');
+    expect(all('[data-ref-group]').every((g) => g.hasAttribute('data-tile'))).toBe(true);
+    expect(count('local')).toBe(String(repo.refs?.locals.length));
+    expect(count('remote')).toBe(String(repo.refs?.remotes.flatMap((r) => r.branches).length));
+    expect(count('tags')).toBe(String(repo.refs?.tags.length));
+    // Beside the name, quieter, 8 px after it.
+    const figure = $('[data-ref-group="local"] [data-ref-count]');
+    expect(figure.className).toContain('text-muted');
+    expect(figure.previousElementSibling?.textContent).toBe('Local');
+  });
+
+  it('says how many tags with a "+" where git lists no more of them, and fades a long group', async () => {
+    const tall = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.matches('[data-ref-tile]') ? 4000 : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.matches('[data-ref-tile]') ? 271 : 0;
+    });
+    const repo = await refsOf('ref,git-refs-many');
+    tall.mockRestore();
+    expect(count('tags')).toBe(`${repo.refs?.tags.length}+`);
+    const local = $('[data-ref-tile="local"]');
+    expect(local.hasAttribute('data-fade')).toBe(true);
+    expect([local.hasAttribute('data-more-above'), local.hasAttribute('data-more-below')]).toEqual([
+      false,
+      true,
+    ]);
+  });
+
+  it('has no count beside Add a remote', async () => {
+    await refsOf('ref,git-local');
+    expect(all('[data-ref-group="remote"] [data-ref-row="addRemote"]')).toHaveLength(1);
+    expect(count('remote')).toBeNull();
+  });
+
+  it('has no count beside the pull requests while they ask for a sign-in', async () => {
+    await refsOf('ref,git-prs:signin');
+    await vi.waitFor(() => expect(all('[data-ref-group="prs"] [data-ref-row="prsSignIn"]')).toHaveLength(1));
+    expect(count('prs')).toBeNull();
+  });
+});
