@@ -53,7 +53,7 @@ describe('what stands inset in a box with round corners', () => {
     expect(source('Segmented.svelte')).toMatch(/'h-\[30px\] rounded-md p-0\.5'/u);
     expect(source('Segmented.svelte')).toMatch(/'h-6 rounded-sm p-0\.5'/u);
     expect(source('Segmented.svelte')).toMatch(
-      /'px-\[11px\] text-label leading-5', inRow \? 'relative hit-area rounded-xs' : 'rounded-sm'/u,
+      /'px-\[11px\] text-label leading-5', inRow \? 'hit-area rounded-xs' : 'rounded-sm'/u,
     );
     expect(radius('sm')).toBe(radius('md') - 2);
     expect(radius('xs')).toBe(radius('sm') - 2);
