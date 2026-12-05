@@ -127,12 +127,8 @@
       {/snippet}
     </SearchField>
     <!-- A row of 30 under the field, from its start to its end. -->
-    <div class="flex min-w-0 flex-wrap items-center gap-[5px] py-0.5" data-find-row>
-      <div
-        class="flex min-w-0 flex-wrap items-center gap-[5px]"
-        role="group"
-        aria-label={t('git.find.filters')}
-      >
+    <div class="flex min-w-0 flex-wrap items-center gap-1 py-0.5" data-find-row>
+      <div class="flex min-w-0 flex-wrap items-center gap-1" role="group" aria-label={t('git.find.filters')}>
         <!-- A chip's tooltip says what it does not: the names "Kim +2" leaves out, what Branch is. -->
         <FindChip
           id="author"
@@ -200,13 +196,14 @@
             data-find-next
           />
         {/if}
+        <!-- Its words 10 px in with its border, 6 from its eye; narrow, its eye alone in a square of 26. -->
         <Tip text={t('git.find.onlyTip')}>
           {#snippet children({ props })}
             <Pressable
               {...props}
               pressed={find.hide}
               class={[
-                'ml-1 inline-flex h-[26px] items-center gap-[5px] rounded-sm border px-2 text-label whitespace-nowrap transition-colors @max-[600px]/find:px-[5px]',
+                'ml-1 inline-flex h-[26px] items-center gap-1.5 rounded-sm border px-[9px] text-label whitespace-nowrap transition-colors @max-[600px]/find:px-[5px]',
                 find.hide
                   ? 'border-line-strong bg-selected text-fg forced-colors:border-[Highlight]'
                   : 'border-line text-muted over:border-line-strong over:text-fg',
