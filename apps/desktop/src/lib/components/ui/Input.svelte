@@ -90,5 +90,8 @@
       mono && 'font-mono text-code',
     )}
   />
-  {@render trailing?.()}
+  <!-- What stands after the text, 2 apart; nothing there, no room (not even the gap before it). -->
+  {#if trailing}
+    <span class="flex shrink-0 items-center gap-0.5 [&:not(:has(*))]:hidden">{@render trailing()}</span>
+  {/if}
 </div>

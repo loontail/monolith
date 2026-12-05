@@ -1,7 +1,8 @@
 <script lang="ts">
   // A field that finds: panels (30 px), popovers (34 px) and the first row of
   // Search (48 px, with a line under it and no border). The clear button stands there while there is
-  // something to clear and it may be; `FieldToggle`s after it.
+  // something to clear and it may be; `FieldToggle`s after it, 2 apart, the last as far from the end
+  // as from the top.
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import { Search, X } from './icons';
@@ -47,7 +48,7 @@
   {placeholder}
   aria-label={rest['aria-label'] ?? placeholder}
   class={cn(
-    'pr-1',
+    'pr-1 glass:pr-1',
     // Over a list its glyph stands where the rows' icons do, 8 from its edge (the border's pixel
     // in it), and its words where theirs do: 10 after the place, 9 after a tree's 14.
     lead !== undefined && ['pl-[7px] glass:pl-2', lead === 14 ? 'gap-[9px]' : 'gap-2.5'],
@@ -79,7 +80,6 @@
         icon={X}
         size="xs"
         corner="2xs"
-        class="mx-0.5"
         onclick={clear}
       />
     {/if}
