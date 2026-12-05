@@ -11,7 +11,8 @@
   // it, but on what drives it (`data-panel-drives`: Git's graph rows and refs, the whole Git tab
   // while it gives the column room beside its graph). Every pane is an
   // island, Files too: under glass a card with the islands' rim, their light along its top and their
-  // shadow on the frame. It is a pane (`data-pane`): its views' scrollers attach `scrollEdge`, which
+  // shadow on the frame. The floating one slides in from the window's edge; a pane chosen in place of
+  // another comes up in its place briefly. It is a pane (`data-pane`): its views' scrollers attach `scrollEdge`, which
   // closes what passes under its head with a hairline. Over a view that is one scroller right under it
   // (Agents, Context) the head is glass: it stands over the scroller, which runs to the column's top
   // under it (`over` in the registry). Esc goes back to the pane's button, beside Git to the graph's
@@ -140,7 +141,7 @@
     class={cn(
       'flex shrink-0 flex-col overflow-hidden',
       floating
-        ? 'absolute inset-y-0 right-0 z-float rounded-lg border border-line-strong surface-ground shadow-pop'
+        ? 'absolute inset-y-0 right-0 z-float rounded-lg border border-line-strong surface-ground shadow-pop float-in'
         : 'relative surface-sheet',
     )}
     style:width="{width}px"
@@ -169,10 +170,11 @@
         {/if}
       </Bar>
     {/if}
-    <div class="flex min-h-0 flex-1 flex-col" data-panel-body>
-      {#key panel.id}
+    <!-- Another pane's view comes up briefly in the place of the last (`pane-in`). -->
+    {#key panel.id}
+      <div class="flex min-h-0 flex-1 flex-col pane-in" data-panel-body>
         <View {context} />
-      {/key}
-    </div>
+      </div>
+    {/key}
   </aside>
 {/if}

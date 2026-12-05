@@ -1907,6 +1907,27 @@
     rotate: 90deg;
   }
 }
+/* A pane of the right column chosen in place of another: its view comes up from the island's ground,
+   briefly, and stands opaque again at once after (its words keep their sharpest rendering). */
+@utility pane-in {
+  animation: pane-in var(--motion-exit) var(--ease);
+}
+@keyframes pane-in {
+  from {
+    opacity: 0;
+  }
+}
+/* The column that floats over a narrow view slides in from the window's edge, its frost with it. It
+   is moved, never faded: a frost under a parent fading sees nothing through it. */
+@utility float-in {
+  animation: float-in var(--motion-panel) var(--ease);
+}
+@keyframes float-in {
+  from {
+    translate: calc(100% + 8px) 0;
+  }
+}
+
 /* The veils a glass material lays over its ground (the hover's, the press's, a chip's tint) and the
    gloss of the ink are colours of their own, in layers every state of the material keeps: a veil
    that comes or goes fades as the ground and the shadow do, where a layer that came or went would
