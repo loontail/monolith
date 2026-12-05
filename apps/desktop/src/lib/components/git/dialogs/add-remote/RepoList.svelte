@@ -80,7 +80,9 @@
   const word = (listed: Listed) => (listed.host.login ? listed.host.login : listed.host.name);
 </script>
 
-<div class="flex shrink-0 items-center gap-2">
+<!-- 6 px over the list. The rows' marks and names stand on the field's glyph and words: 12 and 35 px
+     from the edge. -->
+<div class="mb-1.5 flex shrink-0 items-center gap-2">
   <SearchField
     bind:value={() => text, ontext}
     placeholder={total > 1
@@ -104,7 +106,7 @@
 {:else}
   <div class="min-h-0 flex-1 overflow-y-auto rounded-md border border-line pb-1.5" data-remote-list>
     {#if suggested}
-      <div class="px-3 pt-2.5 pb-1 text-caption text-faint">{t('git.addRemote.suggested')}</div>
+      <div class="px-[11px] pt-2.5 pb-1 text-caption text-faint">{t('git.addRemote.suggested')}</div>
       {@render row(
         suggested,
         t('git.addRemote.parentOf', {
@@ -115,7 +117,7 @@
     {/if}
     {#if rest.length > 0}
       {#if suggested || (source.kind === 'all' && onsource)}
-        <div class="px-3 pt-2.5 pb-1 text-caption text-faint">{t('git.addRemote.onIntegrations')}</div>
+        <div class="px-[11px] pt-2.5 pb-1 text-caption text-faint">{t('git.addRemote.onIntegrations')}</div>
       {/if}
       {#each rest as listed (listed.key)}
         {@render row(listed, null)}
@@ -130,7 +132,7 @@
       </p>
     {/if}
     {#each reading as host (host.hostId)}
-      <div class="flex items-center gap-2 px-3 py-2 text-label text-faint" role="status">
+      <div class="flex items-center gap-2 px-[11px] py-2 text-label text-faint" role="status">
         <Spinner size={12} />
         {t('git.addRemote.reading', { login: visibleText(host.login), host: host.name })}
       </div>
@@ -197,7 +199,7 @@
         : t('git.addRemote.where', { login: visibleText(word(listed)), host: listed.host.name }))}
   <Pressable
     class={cn(
-      'flex min-h-[44px] w-full min-w-0 items-center gap-2.5 px-3 py-[5px] text-left text-row focus-inset row-press',
+      'flex min-h-[44px] w-full min-w-0 items-center gap-[9px] px-[11px] py-[5px] text-left text-row focus-inset row-press',
       on ? 'band-chosen' : remote === null && 'over:bg-hover',
     )}
     pressed={on}
@@ -208,8 +210,9 @@
     <span class={cn('flex shrink-0', remote !== null && 'grayscale')}>
       <HostLogo kind={listed.host.kind} size={14} />
     </span>
-    <span class={cn('grid min-w-0 flex-1 gap-px', remote !== null && 'disabled-ink')}>
-      <span class="flex min-w-0 items-center gap-1.5">
+    <!-- Lines of whole pixels (20 and the caption's 18), so every row stands on them: 48 px. -->
+    <span class={cn('grid min-w-0 flex-1', remote !== null && 'disabled-ink')}>
+      <span class="flex min-w-0 items-center gap-1.5 leading-5">
         <!-- The owner gives way before the repository's name does, at its start, as a path does. -->
         <span class="flex min-w-0">
           <CutText text="{visibleText(repo.owner)}/" at="start" class="text-muted" />
