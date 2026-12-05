@@ -61,7 +61,7 @@
   import { tonesOf } from '$lib/git/graph/tones';
   import { minute } from '$lib/git/minute.svelte';
   import { openRef } from '$lib/git/open';
-  import { paneOf } from '$lib/git/pane';
+  import { paneOf, selectionKey } from '$lib/git/pane';
   import { extend, pickedOf, toggle } from '$lib/git/picks';
   import { keyOfTip, rowOfTip, stashKey, tipsByCommit } from '$lib/git/refs';
   import { keptOf, leftOutOf, type Focus } from '$lib/git/solo';
@@ -721,22 +721,28 @@
     box?.focus({ preventScroll: true });
   }
 
-  /** How many frames Enter waits for the column's pane to show what it was opened on. */
-  const SHOWN_FRAMES = 30;
+  /** How long Enter waits for the column's pane to show what it was opened on, in ms. */
+  const SHOWN_MS = 1000;
 
   /**
    * Enter: the right column's first control under its head (the tools are the graph's head's), once
-   * the pane it opened on shows something.
+   * the pane it opened on shows the selection. Commit details keeps the commit it showed while the
+   * one selected is read (`data-git-shows`): a control of that one goes with it, the focus too.
    */
   async function focusColumn() {
     await tick();
-    for (let frame = 0; frame <= SHOWN_FRAMES; frame++) {
+    const until = performance.now() + SHOWN_MS;
+    for (;;) {
       const column = document.querySelector<HTMLElement>('aside[data-panel][data-panel-place="git"]');
-      const first = column
-        ?.querySelector<HTMLElement>('[data-git-scroll]')
-        ?.querySelector<HTMLElement>('button:not(:disabled), textarea, [tabindex="0"]');
+      const shows = column?.querySelector<HTMLElement>('[data-git-shows]')?.dataset.gitShows;
+      const first =
+        shows === undefined || shows === selectionKey(repo.selection)
+          ? column
+              ?.querySelector<HTMLElement>('[data-git-scroll]')
+              ?.querySelector<HTMLElement>('button:not(:disabled), textarea, [tabindex="0"]')
+          : null;
       if (first) return first.focus();
-      if (!column || !visible) return;
+      if (!column || !visible || performance.now() > until) return;
       await new Promise((done) => requestAnimationFrame(done));
     }
   }

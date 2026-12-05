@@ -154,6 +154,34 @@ describe('a click on the graph', () => {
       expect(document.activeElement?.closest('aside[data-panel="commit"]')).not.toBeNull(),
     );
   });
+
+  it('Enter right after the arrows waits for the commit they selected: the focus is not lost with the one before', async () => {
+    await opened(null);
+    const [first, second] = adjacent();
+    await click(row(first));
+    await vi.waitFor(() => expect($('aside[data-panel="commit"] [data-git-details]')).not.toBeNull());
+    // The next commit takes a while to read: the one before shows meanwhile.
+    const read = repo.readCommit.bind(repo);
+    const slow = vi.spyOn(repo, 'readCommit').mockImplementation((id) => {
+      if (id === second) setTimeout(() => read(id), 150);
+      else read(id);
+    });
+    try {
+      rows().focus();
+      await press('ArrowDown');
+      await press('Enter');
+      await vi.waitFor(() => {
+        const details = document.activeElement?.closest<HTMLElement>('aside[data-panel="commit"] [data-git-shows]');
+        expect(details?.dataset.gitShows).toBe(`commit:${second}`);
+      });
+      // It stays there once the commit's details are all in.
+      await new Promise((done) => setTimeout(done, 200));
+      await settle();
+      expect(document.activeElement?.closest('aside[data-panel="commit"]')).not.toBeNull();
+    } finally {
+      slow.mockRestore();
+    }
+  });
 });
 
 describe('the keys on the graph', () => {
