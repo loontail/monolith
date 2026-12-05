@@ -1521,8 +1521,9 @@ export const scenes = {
         if (!flags) await page.setViewportSize({ width: 1000, height: 700 });
         await page.locator('[data-git-tab]').waitFor({ timeout: 10_000 });
         await pause(page, 1200);
-        // At 900 x 560 the right column floats, closed: open, the tab gives it room.
-        if (flags) await page.locator('[data-panel-button="changes"]').click();
+        // Under 1100 px the right column is closed: open, at 900 x 560 it floats and the tab gives it
+        // room, at 1000 it docks.
+        await page.locator('[data-panel-button="changes"]').click();
         await pause(page, 400);
         const head = page.locator('[data-git-toolbar]');
         const picker = head.locator('[data-git-repository]');

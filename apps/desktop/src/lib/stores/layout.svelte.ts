@@ -108,7 +108,10 @@ const STAND_IN: PanelId = 'files';
  */
 export interface Column {
   id: PanelId;
-  /** Open, or closed, as the user left it; null: open where it docks, closed where it floats. */
+  /**
+   * Open, or closed, as the user left it; null: open in a wide window, closed in a narrow one
+   * (`floating`), beside every tab alike.
+   */
   open: boolean | null;
 }
 /** Closed at first: the user's first press opens it, everywhere. */
@@ -245,7 +248,8 @@ export class LayoutStore {
   #over = $state.raw<{ tab: string; id: ColumnId } | null>(null);
   /**
    * The window is under 1100 px (the shell says so): the column floats over the centre there, but
-   * beside Git, which floats it by the content's width (`floats`).
+   * beside Git, which floats it by the content's width (`floats`). Whether it shows by itself is the
+   * window's alone, the same beside every tab: a column the user did not open here is closed.
    */
   floating = $state(false);
   /** The column's width, the same in every place; null: as wide as the content gives it (`panelAuto`). */
@@ -756,7 +760,8 @@ export class LayoutStore {
 
   /**
    * The column floats over the view instead of standing beside it: beside Git where the content has
-   * no room for it beside the graph's least width, elsewhere in a narrow window.
+   * no room for it beside the graph's least width, elsewhere in a narrow window. How an open column
+   * stands only, never whether it is open.
    */
   get floats(): boolean {
     if (this.place !== 'git') return this.floating;
@@ -781,9 +786,13 @@ export class LayoutStore {
     return Math.min(wanted, room);
   }
 
-  /** The column is open beside the tab on screen: as the user left it, else where it docks. */
+  /**
+   * The column is open: as the user left it, else in a wide window. The same beside every tab, Git's
+   * too, though Git docks it in a narrower window than a chat does: switching tabs never opens or
+   * closes it.
+   */
   get #open(): boolean {
-    return this.column.open ?? !this.floats;
+    return this.column.open ?? !this.floating;
   }
 
   /** The user's panel where it has something to be about here, else what stands in for it. */
@@ -905,16 +914,16 @@ export class LayoutStore {
   }
 
   /**
-   * Closes the column beside the tab on screen, and what Git's graph laid over it. Where it floats
-   * (a click outside it, Esc) it gives way and shows by itself again where it docks: only the user's
-   * own close of a column that stands beside the view stays.
+   * Closes the column, and what Git's graph laid over it. In a narrow window (a click outside it, Esc,
+   * its button) it gives way and shows by itself again once the window is wide: only a close in a
+   * wide window stays.
    */
   closePanel(): void {
     const laid = this.#laid !== null;
     this.#over = null;
     // Laid over a closed column: the column is as it was.
     if (laid && !this.#open) return;
-    this.column = { ...this.column, open: this.floats ? null : false };
+    this.column = { ...this.column, open: this.floating ? null : false };
     this.#save();
   }
 

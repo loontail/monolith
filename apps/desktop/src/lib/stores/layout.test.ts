@@ -890,33 +890,64 @@ describe('Git’s graph over the column', () => {
     store.panelOff = null;
   });
 
-  it('floats where the content has no room for it beside the graph, and gives way there', () => {
+  it('floats where the content has no room for it beside the graph; open or closed as beside a chat', () => {
     const { store } = make();
     store.showChat('m1', 'p1');
     store.openPanel('changes');
     store.openGit('p1');
     store.floating = true;
     store.contentWidth = 900;
+    // Open, it docks while the graph keeps its room beside it, in a narrow window too.
     expect([GIT_DOCKS_FROM, store.floats, store.panelShown]).toEqual([708, false, 'changes']);
-    store.closePanel();
     store.contentWidth = 707;
+    expect([store.floats, store.panelShown]).toEqual([true, 'changes']);
+    // Closed in a narrow window, docked or not, it gives way: closed beside the chat too, and back by
+    // itself once the window is wide.
+    store.contentWidth = 900;
+    store.closePanel();
+    expect([store.panelShown, store.column.open]).toEqual([null, null]);
+    store.activate(CHAT_TAB);
     expect([store.floats, store.panelShown]).toEqual([true, null]);
+    store.openGit('p1');
+    store.contentWidth = 707;
     // A click on a row floats its pane open; a click outside closes it, the column as it was.
     store.showColumn('commit');
     expect(store.panelShown).toBe('commit');
     store.closePanel();
-    expect([store.panelShown, store.column.open]).toEqual([null, false]);
-    // A button opens the user's: closed by a click outside it gives way, to show again where it docks.
+    expect([store.panelShown, store.column.open]).toEqual([null, null]);
+    // A button opens the user's, floating; closed by a click outside it gives way.
     store.togglePanel('changes');
+    expect([store.floats, store.panelShown]).toEqual([true, 'changes']);
     store.closePanel();
     expect([store.panelShown, store.column.open]).toEqual([null, null]);
     store.contentWidth = 708;
-    expect(store.panelShown).toBe('changes');
-    // The chats' column floats by the window's width.
-    store.activate(CHAT_TAB);
-    expect([store.floats, store.panelShown]).toEqual([true, null]);
+    expect([store.floats, store.panelShown]).toEqual([false, null]);
     store.floating = false;
+    expect(store.panelShown).toBe('changes');
+    store.activate(CHAT_TAB);
     expect([store.floats, store.panelShown]).toEqual([false, 'changes']);
+  });
+
+  it('left open by itself, it is closed beside every tab of a narrow window and open beside every tab of a wide one', () => {
+    const { store } = make();
+    store.showChat('m1', 'p1');
+    store.open(file('a.rs'));
+    store.openGit('p1');
+    store.column = { id: 'files', open: null };
+    // Git docks it here, a chat floats it: neither decides whether it shows.
+    store.contentWidth = 900;
+    for (const floating of [true, false]) {
+      store.floating = floating;
+      for (const go of [
+        () => store.openGit('p1'),
+        () => store.activate(file('a.rs').id),
+        () => store.activate(CHAT_TAB),
+        () => store.openGit('p1'),
+      ]) {
+        go();
+        expect(store.panelShown, `${floating} ${store.active.id}`).toBe(floating ? null : 'files');
+      }
+    }
   });
 
   it('is never stored: a reload brings the user’s column back', () => {

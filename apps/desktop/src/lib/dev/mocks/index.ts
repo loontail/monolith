@@ -90,8 +90,8 @@ const VALUES: Readonly<Record<string, (value: string, world: MockWorld) => void>
       }
     }),
   /**
-   * `column:changes`: the right column as a user left it, on that panel, showing where it docks (a
-   * narrow window has its buttons only); the window's first start has it closed.
+   * `column:changes`: the right column as a user left it, on that panel, showing by itself in a wide
+   * window (a narrow one has its buttons only); the window's first start has it closed.
    */
   column: (value) => {
     const id = PANEL_IDS.find((p) => p === value);

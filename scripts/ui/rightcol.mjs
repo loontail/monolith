@@ -358,7 +358,7 @@ export const scenes = {
   // ---- Narrow windows ----
 
   // 1000 x 700: Git's content keeps room for the graph beside the column, which docks; a chat's
-  // floats there, as in every window under 1100.
+  // floats there, as in every window under 1100. Closed in the chat, it is closed in Git too.
   ...both('rc-narrow-1000', `${CHAT},panel:changes`, async (page, tools) => {
     await sized(page, tools, 1000, 700);
     await chatOpened(page);
@@ -369,6 +369,8 @@ export const scenes = {
     await page.locator('[data-tab-strip] [role="tab"][data-tab-id^="git"]').click();
     await rows(page).nth(3).waitFor();
     await pause(page, 600);
+    same('Git: closed, as in the chat', [await pane(page), await lit(page)], [null, []]);
+    await press(page, 'changes');
     same('Git’s docks, open', [await pane(page), await page.locator('aside[data-panel][data-panel-floating]').count()], ['changes', 0]);
     await commitRow(page).click();
     await pause(page, 500);
@@ -380,7 +382,8 @@ export const scenes = {
   }),
   // 900 x 560 with the side bar: Git opens with the column closed; a click on a commit floats it
   // open over the graph's side, which ends beside it, the refs giving way; a click on another row
-  // keeps it, anything else closes it. Without the side bar the column docks, the user's Changes.
+  // keeps it, anything else closes it. Without the side bar it is closed still, as beside a chat in
+  // this window, and the user's Changes pressed docks.
   ...both('rc-narrow-900', `${GIT},narrow`, async (page, tools) => {
     await gitOpened(page);
     same('closed at first', await pane(page), null);
@@ -404,7 +407,9 @@ export const scenes = {
     same('the refs again', await page.locator('[data-measure="git-refs"]:visible').count(), 1);
     await page.locator('[data-side-toggle]').first().click();
     await pause(page, 600);
-    same('without the side bar it docks, open', [await pane(page), await page.locator('aside[data-panel][data-panel-floating]').count()], ['changes', 0]);
+    same('without the side bar: closed still', await pane(page), null);
+    await press(page, 'changes');
+    same('Changes pressed: it docks', [await pane(page), await page.locator('aside[data-panel][data-panel-floating]').count()], ['changes', 0]);
     await away(page, 450, 2);
     await tools.shot('rc-narrow-900-bare');
   }),
