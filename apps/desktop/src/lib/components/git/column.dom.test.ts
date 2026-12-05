@@ -122,7 +122,12 @@ describe('a click on the graph', () => {
   });
 
   it('on the uncommitted changes lights no button: the lit one is the user’s, beside every tab', async () => {
-    const readme = { id: 'file:atlas|readme.md', kind: 'file', title: 'README.md', projectId: ATLAS } as const;
+    const readme = {
+      id: 'file:atlas|readme.md',
+      kind: 'file',
+      title: 'README.md',
+      projectId: ATLAS,
+    } as const;
     await opened('files');
     await click(row('work'));
     expect([pane(), lit()]).toEqual(['changes', []]);
@@ -171,7 +176,9 @@ describe('a click on the graph', () => {
       await press('ArrowDown');
       await press('Enter');
       await vi.waitFor(() => {
-        const details = document.activeElement?.closest<HTMLElement>('aside[data-panel="commit"] [data-git-shows]');
+        const details = document.activeElement?.closest<HTMLElement>(
+          'aside[data-panel="commit"] [data-git-shows]',
+        );
         expect(details?.dataset.gitShows).toBe(`commit:${second}`);
       });
       // It stays there once the commit's details are all in.
