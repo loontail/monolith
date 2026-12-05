@@ -675,7 +675,7 @@ export const scenes = {
         same('Apply, Pop, More actions', acts, ['apply', 'pop', 'more']);
         for (const act of ['apply', 'pop']) {
           const box = await head.locator(`[data-git-stash-act="${act}"]`).boundingBox();
-          same(`${act} 30 high`, Math.round(box.height), 30);
+          same(`${act} 32 high`, Math.round(box.height), 32);
         }
         same(
           'Pop the main button',
@@ -1552,8 +1552,8 @@ export const scenes = {
           const last = [...bar.querySelectorAll('[role="toolbar"] button')].at(-1)?.getBoundingClientRect();
           return last ? Math.round(bar.getBoundingClientRect().right - last.right) : null;
         });
-        // In the head, 8 px from its end.
-        same('the tools inside the head', room, 8);
+        // In the head, in the island's corner: 6 px from its end as from its top.
+        same('the tools inside the head', room, 6);
       }),
     ]),
   ),

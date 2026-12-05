@@ -383,8 +383,9 @@ export const scenes = {
       },
       { band: 8, list: 14, group: 12, settings: 8, level: 0 },
     );
-    // The switcher under the band, level with the island's top edge, as wide as the rows under it and
-    // its square where their icons stand; the name over the branch.
+    // The switcher under the band, level with the island's top edge, as wide as the rows under it; its
+    // square in its 14 round corner, 6 in from its side as from its top and foot, 4 px before the
+    // rows' icons; the name over the branch.
     const square = await at('[data-side-row="project"] [data-project-mark]');
     const icon = await at('[data-side-row="new"] svg');
     same(
@@ -397,7 +398,7 @@ export const scenes = {
         width: Math.round(head.width),
         square: Math.round(square.x - icon.x),
       },
-      { top: 0, level: 0, height: 40, left: 8, width: 232, square: 0 },
+      { top: 0, level: 0, height: 40, left: 8, width: 232, square: -4 },
     );
     const name = await at('[data-side-row="project"] [data-project-name]');
     const branch = await at('[data-side-row="project"] [data-project-branch]');

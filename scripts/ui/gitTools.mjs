@@ -2,7 +2,7 @@
 // tool in it in groups parted by air (Fetch Pull Push | Branch Stash Pop | Undo Redo | Find). How many
 // say their names is measured by the head's room (`data-tier`, 0 to 6), beside the right column open
 // on Changes: at 2480 every one, at 1440 all but Fetch, Undo, Redo and Find, at 1280 the due one
-// alone, at 1100 (the refs gone, the branch's switcher in the head) the due one by its count; in the
+// alone, at 1120 (the refs gone, the branch's switcher in the head) the due one by its count; in the
 // smallest window, the column floating open beside the graph, the tools it has no room for are in
 // its menu; nothing ever runs past the head's end. Find opens a row under the head; Push with nothing to push
 // is a tool that acts; the due one is quieter while a Commit can run. Each in Dusk and in Fog.
@@ -55,7 +55,7 @@ const WIDTHS = [
   [2480, 1484, 0],
   [1440, 900, 1],
   [1280, 800, 3],
-  [1100, 800, 4],
+  [1120, 800, 4],
 ];
 
 export const scenes = {

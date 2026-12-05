@@ -26,7 +26,9 @@ const expectState = async (page, row, want) => {
 
 const SIZES = {
   'settings-window': { w: 1040, h: 720, radius: 20 },
-  'rule-row': { w: 748, h: 40, pad: '5px 14px' },
+  // Its words 14 px in; its remove button, 24 and 6 round, 8 from the card's edge as from the row's
+  // top and foot.
+  'rule-row': { w: 748, h: 40, pad: '5px 8px 5px 14px' },
   'a rules card': { at: `${page_} [data-card]`, w: 748, radius: 8 },
   'a rules label': {
     at: `${page_} section > :first-child`,
@@ -38,9 +40,9 @@ const SIZES = {
   'the page head': { at: `${page_} [data-page-head]`, h: 32 },
   'a remove button': {
     at: `${page_} [data-rule] button`,
-    w: 30,
-    h: 30,
-    radius: 8,
+    w: 24,
+    h: 24,
+    radius: 6,
   },
 };
 
