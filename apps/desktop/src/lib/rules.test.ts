@@ -560,6 +560,7 @@ describe('what floats over a scroller', () => {
     // Git's tools are the graph's head in its island's flow: nothing floats over the graph's rows,
     // which keep nothing free over the first one.
     expect(file('git/GitTab.svelte')).not.toMatch(/headroom|bind:height|float/u);
+    expect(file('git/GraphView.svelte')).not.toMatch(/headroom|padding-top/u);
     expect(file('ui/Bar.svelte')).not.toMatch(/float/u);
   });
 

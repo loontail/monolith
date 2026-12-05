@@ -68,13 +68,10 @@
     projectId,
     repo,
     visible,
-    headroom = 0,
   }: {
     projectId: string;
     repo: RepoState;
     visible: boolean;
-    /** Px kept free over the table's head for what floats over the graph's top. */
-    headroom?: number;
   } = $props();
   const t = i18n.t;
   const uid = $props.id();
@@ -695,7 +692,6 @@
   bind:this={root}
   class="flex min-h-0 min-w-0 flex-1 flex-col"
   style="{columns.style}; --graph-x: {-graphX}px"
-  style:padding-top={headroom ? `${headroom}px` : undefined}
   data-git-graph
   data-git-commits={graph.commits.length}
 >

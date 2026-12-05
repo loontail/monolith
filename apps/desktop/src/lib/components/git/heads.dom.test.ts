@@ -3,7 +3,7 @@
 // pane's head has every tool, the sync ones first, the one that is due with its word and count,
 // filled until the commit pane's main button can run and then quieter, in no colour of its own, one
 // Tab stop with the arrows along them, their names as far as it has room; the refs, the graph and the commit pane are panes whose heads close what scrolls under
-// them; the graph has no head row, only the edges between its columns.
+// them, the graph's under its ruled table head, whose edges are the keys' and those over its rows the pointer's.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
