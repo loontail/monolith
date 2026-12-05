@@ -1501,10 +1501,10 @@ export const scenes = {
     same('without a panel', await box(page, button), before);
     await press(page, 'Control+Alt+KeyB');
     same('Ctrl+Alt+B', await page.locator('[data-panel]').getAttribute('data-panel'), 'context');
-    // Git has the column too, its own record (Changes at first), the buttons where they were; a
-    // command that opens a pane opens it there.
+    // Git has the same column, the one of every tab (Context, of the chat last looked at), the
+    // buttons where they were; a command that opens a pane opens it there.
     await press(page, 'Control+Shift+KeyG');
-    same('beside Git', await page.locator('aside[data-panel]').getAttribute('data-panel'), 'changes');
+    same('beside Git', await page.locator('aside[data-panel]').getAttribute('data-panel'), 'context');
     same('the button beside Git', await box(page, button), before);
     await press(page, 'Control+Shift+KeyE');
     same(
