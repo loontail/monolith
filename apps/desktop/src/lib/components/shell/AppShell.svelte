@@ -2,10 +2,11 @@
   // The window is a quiet frame (the side bar of its full height and the title bar with the one tab
   // strip, whose tab on screen is a plate on it) round a row of islands, the rounded sheets all work
   // stands on (layout/island.svelte.ts): the active tab's view, one island or a row of its own
-  // (`TabEntry.islands`), and beside it the right panel's island; 8 px of the frame between two of
+  // (`TabEntry.islands`), and beside it the right column's island; 8 px of the frame between two of
   // them and no line. The terminal stands in the foot of the view's main island, under a line, and
   // the island's content ends over it (`--terminal-room`). A problem's strip is an island of its own
-  // over the row. Under 1100 px the right panel floats over the view's right side instead, an island
+  // over the row. Where the column has no room beside the view (`layout.floats`: a window under
+  // 1100 px, Git short of room for its graph) it floats over the view's right side instead, an island
   // with its shadow. The islands stand flush with the side bar and 8 px from the window's other edges
   // (8 from its left too while the side bar is folded). Under glass the islands stand opaque on the
   // frame with a rim and a shadow (lib/glass.ts: `data-glass` on the root); the frame is the app's
@@ -52,7 +53,7 @@
   const t = i18n.t;
 
   let prefersDark = $state(true);
-  /** Under 1100 px the right panel floats. */
+  /** Under 1100 px the right column floats beside every tab but Git, which has its own rule. */
   let narrow = $state(false);
   /** Of the content column: it decides what stands beside what. */
   let contentWidth = $state(0);
@@ -215,7 +216,7 @@
             {/if}
             <TerminalPlace centre={mainHeight} span={islands.main} />
           </div>
-          {#if layout.panelShown}<RightPanel floating={narrow} />{/if}
+          {#if layout.panelShown}<RightPanel floating={layout.floats} />{/if}
         </div>
       </div>
     </div>

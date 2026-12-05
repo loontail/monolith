@@ -20,6 +20,7 @@
   import { summaryOf } from './find/words';
   import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { layout } from '$lib/stores';
   import { cn } from '$lib/utils';
   import { columnMainCanRun } from './mainAction';
   import RepoMenu from './RepoMenu.svelte';
@@ -59,7 +60,9 @@
   let tools = $derived(repo ? toolsOf({ name, detail, refs: repo.refs, pull: gitUi.pull }) : null);
   let due = $derived(dueOf(detail, tools));
   /** One main button on screen: the due one is quieter beside the commit column's own. */
-  let look = $derived<'primary' | 'quiet'>(repo && columnMainCanRun(repo) ? 'quiet' : 'primary');
+  let look = $derived<'primary' | 'quiet'>(
+    repo && columnMainCanRun(repo, layout.panelShown) ? 'quiet' : 'primary',
+  );
   /** Until the state is read the sync tools wait as they would stand with a remote. */
   let groups = $derived<readonly (readonly Tool[])[]>([
     detail && detail.remotes.length === 0 ? PUBLISH : SYNC,

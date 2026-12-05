@@ -15,6 +15,7 @@
     'Git',
     'PanelAgents',
     'PanelChanges',
+    'PanelCommit',
     'PanelContext',
     'PanelFiles',
     'Pop',

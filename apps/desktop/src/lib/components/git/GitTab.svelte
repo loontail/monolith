@@ -22,6 +22,8 @@
   import { dayOf } from '$lib/days';
   import { minute } from '$lib/git/minute.svelte';
   import { scopeOf } from '$lib/git/solo';
+  import { headCommit, paneOf } from '$lib/git/pane';
+  import { closeOverView } from '../shell/panel';
   import { OnScreen } from '$lib/git/onScreen.svelte';
   import { checkOut } from '$lib/git/open';
   import { undoable } from '$lib/git/tools';
@@ -45,14 +47,18 @@
   const t = i18n.t;
 
   let projectId = $derived(tab.projectId ?? '');
-  // A tab that opens shows the graph with the uncommitted changes selected, unless the click that
-  // opened it asked for a commit or a file of it.
+  // A tab that opens shows the graph with the uncommitted changes selected and Changes in the right
+  // column, unless the click that opened it asked for a commit or a file of it: a commit or a stash
+  // it asked for shows in Commit details.
   untrack(() => {
     const opened = git.shown(tab.projectId ?? '', 'tab');
-    if (opened && gitUi.aimed !== opened.id) {
+    const aimed = opened !== null && gitUi.aimed === opened.id;
+    if (opened && !aimed) {
       opened.select({ kind: 'work' });
       opened.centre = null;
     }
+    if (aimed && paneOf(opened.selection) === 'commit') layout.showColumn('commit');
+    else layout.gitPanelAtWork();
     gitUi.aimed = null;
   });
   $effect(() => {
@@ -67,6 +73,27 @@
   let several = $derived(git.repositories(projectId).length > 1);
   $effect(() => {
     if (visible && asked) return asked.look('tab');
+  });
+  /** The column's pane of what the graph selected when it was last seen. */
+  let paneSeen: 'changes' | 'commit' | null = null;
+  // What the graph selects by itself (the keys, Find, a commit made, another checkout) changes the
+  // right column's pane only while it shows the selection's own one; a click shows it (GraphView,
+  // RefsColumn). Commit details never shows the uncommitted changes: shown with them selected (its
+  // button, Ctrl+Alt+B) it selects HEAD's commit, and before the first commit it is Changes.
+  $effect(() => {
+    const now = repo ? paneOf(repo.selection) : null;
+    const shown = layout.panelShown;
+    const head = repo ? headCommit(repo) : null;
+    const known = repo?.head != null;
+    const before = paneSeen;
+    paneSeen = now;
+    if (!visible || !repo || now === null) return;
+    untrack(() => {
+      if (before !== null && before !== now) layout.followColumn(before, now);
+      if (shown !== 'commit' || now !== 'changes' || layout.panelShown !== 'commit') return;
+      if (head !== null) repo.show(head);
+      else if (known) layout.followColumn('commit', 'changes');
+    });
   });
   /**
    * The file in the graph's place was read since it was opened: until then the graph stays, as it
@@ -138,23 +165,27 @@
     event.target instanceof Element &&
     event.target.closest('input, textarea, [contenteditable="true"]') !== null;
 
-  /** The three columns, for F6: each one's content, not the tools of its head. */
+  /**
+   * The refs, the graph and the right column while it shows, for F6: each one's content, not the
+   * tools of its head (F6 in the column comes back to the graph: RightPanel).
+   */
   function columns(): HTMLElement[] {
     const of = (selector: string) => root?.querySelector<HTMLElement>(selector) ?? null;
-    const first = (el: HTMLElement | null) =>
+    const first = (el: Element | null | undefined) =>
       el?.querySelector<HTMLElement>('[tabindex="0"], button:not(:disabled), textarea') ?? null;
     const refs = of('[data-git-refs]');
+    const column = document.querySelector<HTMLElement>('aside[data-panel][data-panel-place="git"]');
     return [
       refs && refs.offsetParent !== null ? refs.querySelector<HTMLElement>('[role="listbox"]') : null,
       of('[data-git-rows]') ?? first(of('[data-git-file]')),
-      first(of('[data-git-column] [data-git-scroll]')),
+      first(column?.querySelector('[data-git-scroll]')) ?? first(column?.querySelector('[data-panel-body]')),
     ].filter((el): el is HTMLElement => el !== null);
   }
 
   function cycle(step: 1 | -1) {
     const all = columns();
     const here = all.findIndex((el) => {
-      const part = el.closest('[data-git-refs], [data-git-graph], [data-git-file], [data-git-column]');
+      const part = el.closest('[data-git-refs], [data-git-graph], [data-git-file], aside[data-panel]');
       return part?.contains(document.activeElement) ?? false;
     });
     all[here < 0 ? 0 : (here + step + all.length) % all.length]?.focus();
@@ -180,7 +211,8 @@
       repo.find.step(event.shiftKey ? -1 : 1);
     else if (inField(event)) return;
     else if (event.key === 'Escape') {
-      if (!repo.back()) return;
+      // The right column standing over the graph gives way first.
+      if (!closeOverView() && !repo.back()) return;
       void tick().then(() => root?.querySelector<HTMLElement>('[data-git-rows]')?.focus());
     } else if (ctrl && event.code === 'KeyZ') {
       if (event.shiftKey) redo();

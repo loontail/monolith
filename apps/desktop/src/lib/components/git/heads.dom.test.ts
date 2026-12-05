@@ -203,8 +203,21 @@ describe('the graph pane’s head', () => {
     expect(document.activeElement?.getAttribute('data-git-tool')).toBe('fetch');
   });
 
-  it('has the due one filled while no Commit can run, quieter once one can, in no colour of its own', async () => {
+  /** The Git tab on screen, its right column showing `pane` (null: closed), until the test ends. */
+  function besideColumn(pane: 'changes' | 'commit' | null) {
+    layout.openGit(ATLAS);
+    if (pane === null) layout.closePanel();
+    else layout.showColumn(pane);
+    onTestFinished(() => {
+      layout.forceClose([layout.active.id]);
+      layout.gitPanelAtWork();
+      layout.showColumn('changes');
+    });
+  }
+
+  it('has the due one filled while no Commit can run beside it, quieter once Changes shows one, in no colour of its own', async () => {
     repo.select({ kind: 'work' });
+    besideColumn('changes');
     show(GitToolbar, { projectId: ATLAS, repo });
     await settle();
     const due = () => $('[data-git-toolbar] [data-git-due]');
@@ -218,16 +231,33 @@ describe('the graph pane’s head', () => {
     expect(due().className).toContain('bg-control');
     // The others are ghosts: no ground of their own at rest.
     expect($('[data-git-toolbar] [data-git-tool="pull"]').className).toContain('glass-ghost');
+    // Filled again while the column is closed, or shows anything else, whatever the graph selects.
+    layout.closePanel();
+    await settle();
+    expect(due().className).toContain('bg-primary');
+    layout.togglePanel('files');
+    await settle();
+    expect(due().className).toContain('bg-primary');
+    layout.togglePanel('changes');
+    repo.select({ kind: 'commit', id: repo.graph.commits[1]?.id ?? '' });
+    await settle();
+    expect(due().className).toContain('bg-control');
   });
 
-  it('is quieter beside a stash’s Pop that can run', async () => {
+  it('is quieter beside a stash’s Pop that can run in Commit details', async () => {
     const stash = repo.refs?.stashes[0];
     if (!stash) throw new Error('no stash');
+    besideColumn('commit');
     show(GitToolbar, { projectId: ATLAS, repo });
     repo.select({ kind: 'stash', oid: stash.oid });
     await settle();
     expect($('[data-git-toolbar] [data-git-due]').className).toContain('bg-control');
     repo.select({ kind: 'commit', id: repo.graph.commits[1]?.id ?? '' });
+    await settle();
+    expect($('[data-git-toolbar] [data-git-due]').className).toContain('bg-primary');
+    // Closed, the stash's Pop is not on screen.
+    repo.select({ kind: 'stash', oid: stash.oid });
+    layout.closePanel();
     await settle();
     expect($('[data-git-toolbar] [data-git-due]').className).toContain('bg-primary');
   });

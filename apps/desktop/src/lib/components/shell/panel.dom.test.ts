@@ -6,11 +6,12 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import { NEW_TAB, type TabRef } from '$lib/layout/strip';
 import { app, layout, sessions, ui } from '$lib/stores';
+import { DEFAULT_GIT_PANEL } from '$lib/stores/layout.svelte';
 import { LiveSession } from '$lib/stores/sessions.svelte';
 import { chat, project } from '$lib/testing';
 import { runAction } from './actions';
 import Frame from './fixtures/Frame.svelte';
-import { panelContext } from './panel';
+import { panelContext, panelOff } from './panel';
 import { PANELS } from './registry';
 import SideBar from './SideBar.svelte';
 import TitleBar from './TitleBar.svelte';
@@ -33,6 +34,9 @@ beforeEach(() => {
 afterEach(async () => {
   layout.closePanel();
   await cleanup();
+  layout.panelOff = panelOff;
+  layout.gitPanel = DEFAULT_GIT_PANEL;
+  layout.setPanelWidth(null);
   layout.forceClose(layout.tabs.map((t: TabRef) => t.id));
   if (layout.chatId) layout.dropChat(layout.chatId);
   layout.setSplit(false);
@@ -62,11 +66,11 @@ describe('the buttons', () => {
     expect(elsewhere()).toEqual([]);
   });
 
-  it('are not there beside a tab without panels, nor beside a page', async () => {
-    layout.openGit('p1');
+  it('are not there beside the Inbox, nor beside a page', async () => {
+    layout.showInbox();
     show(Frame, {});
     await settle();
-    expect([layout.active.kind, inFrame(), all('#frame [role="group"]')]).toEqual(['git', [], []]);
+    expect([layout.active.kind, inFrame(), all('#frame [role="group"]')]).toEqual(['inbox', [], []]);
     await cleanup();
     layout.contentWidth = 1200;
     layout.setSplit(true);
@@ -265,7 +269,6 @@ describe('the panel', () => {
     layout.contentWidth = 600;
     await settle();
     expect(width()).toBe('340px');
-    layout.setPanelWidth(392);
   });
 
   it('is sized by its edge, with the keyboard too', async () => {
@@ -278,9 +281,144 @@ describe('the panel', () => {
     edge.focus();
     await press('ArrowLeft');
     expect(layout.panelWidth).toBe(408);
+    // A double click gives it the content's width again: wider with a wider window.
     edge.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     await settle();
-    expect(layout.panelWidth).toBe(392);
+    expect([layout.panelWidth, $('[data-panel]').style.width]).toEqual([null, '392px']);
+    layout.contentWidth = 2224;
+    await settle();
+    expect($('[data-panel]').style.width).toBe('445px');
+    // Let go where the content would put it, it follows the window again.
+    await press('ArrowRight');
+    expect(layout.panelWidth).toBe(429);
+    await press('ArrowLeft');
+    expect(layout.panelWidth).toBeNull();
+  });
+});
+
+describe('beside Git', () => {
+  const groups = () => all('#frame [role="group"]');
+  const inGroup = (el: HTMLElement | undefined) =>
+    [...(el?.querySelectorAll<HTMLElement>('[data-panel-button]') ?? [])].map((b) => b.dataset.panelButton);
+
+  beforeEach(() => {
+    // A repository with commits: nothing is off.
+    layout.panelOff = () => false;
+    layout.openGit('p1');
+  });
+
+  it('has its own pane’s button before the standard ones, which stand as they stand beside the chat', async () => {
+    show(Frame, {});
+    await settle();
+    const [extras, standard] = groups();
+    expect(groups()).toHaveLength(2);
+    expect([inGroup(extras), inGroup(standard)]).toEqual([['commit'], ALL]);
+    expect([extras?.getAttribute('aria-label'), extras?.hasAttribute('data-panel-extras')]).toEqual([
+      'Git',
+      true,
+    ]);
+    // 12 px of air between the groups, no line: its margin and the layout group's gap of 2.
+    expect(extras?.classList).toContain('mr-2.5');
+    expect(extras?.querySelector('[role="separator"]')).toBeNull();
+    expect(button('commit').getAttribute('aria-label')).toBe('Commit details');
+    // The standard group is the last: it ends where it ends beside the chat.
+    expect(standard?.nextElementSibling).toBeNull();
+    expect(standard?.getAttribute('aria-label')).toBe('Panels');
+    layout.activate('chat');
+    await settle();
+    expect(groups().map((g) => inGroup(g))).toEqual([ALL]);
+  });
+
+  it('lights the pane that shows; a press shows another, the lit one closes the column', async () => {
+    show(Frame, {});
+    await settle();
+    expect([pressed(), panel()]).toEqual([['changes'], 'changes']);
+    expect($('[data-panel]').dataset.panelPlace).toBe('git');
+    await click(button('commit'));
+    expect([pressed(), panel()]).toEqual([['commit'], 'commit']);
+    await click(button('files'));
+    expect([pressed(), panel()]).toEqual([['files'], 'files']);
+    await click(button('files'));
+    // Closed: nothing is lit, and no button moves.
+    expect([pressed(), panel(), groups().map((g) => inGroup(g))]).toEqual([[], null, [['commit'], ALL]]);
+    await click(button('commit'));
+    expect(panel()).toBe('commit');
+    // Its own head: the column draws none over it.
+    expect(
+      document.querySelector('[data-panel] [data-panel-title], [data-panel] [data-measure="panel-header"]'),
+    ).toBeNull();
+    // The chats' column is as it was left.
+    layout.activate('chat');
+    await settle();
+    expect([pressed(), panel()]).toEqual([[], null]);
+  });
+
+  it('sends Esc and F6 in the column back to the graph’s rows', async () => {
+    show(Frame, {});
+    await settle();
+    const rows = document.createElement('div');
+    rows.tabIndex = 0;
+    rows.setAttribute('data-column-return', '');
+    $('#outside').append(rows);
+    const inside = document.createElement('input');
+    $('[data-panel]').append(inside);
+    inside.focus();
+    const event = await press('Escape');
+    expect([event.defaultPrevented, panel(), document.activeElement]).toEqual([true, 'changes', rows]);
+    inside.focus();
+    await press('F6');
+    expect(document.activeElement).toBe(rows);
+    // One in a tab that is not on screen is not where it goes.
+    const hidden = document.createElement('div');
+    hidden.setAttribute('inert', '');
+    hidden.append(rows);
+    $('#outside').append(hidden);
+    inside.focus();
+    await press('Escape');
+    expect(document.activeElement).toBe(button('changes'));
+  });
+
+  it('that floats stays while the graph drives it, and closes with Esc and a click elsewhere', async () => {
+    layout.contentWidth = 600;
+    expect([layout.floats, layout.panelShown]).toEqual([true, null]);
+    show(Frame, { floating: true });
+    await settle();
+    await click(button('commit'));
+    expect(panel()).toBe('commit');
+    const rows = document.createElement('div');
+    rows.tabIndex = 0;
+    rows.setAttribute('data-panel-drives', '');
+    rows.setAttribute('data-column-return', '');
+    $('#outside').append(rows);
+    rows.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    await settle();
+    expect(panel()).toBe('commit');
+    await click('#outside');
+    expect([panel(), layout.gitPanel.open]).toEqual([null, null]);
+    await click(button('commit'));
+    const inside = document.createElement('input');
+    $('[data-panel]').append(inside);
+    inside.focus();
+    await press('Escape');
+    expect([panel(), document.activeElement]).toEqual([null, rows]);
+    // Esc on its lit button closes it too.
+    await click(button('changes'));
+    button('changes').focus();
+    expect([(await press('Escape')).defaultPrevented, panel()]).toEqual([true, null]);
+  });
+
+  it('opens on Ctrl+Alt+B with Git’s own last pane, its button with the focus', async () => {
+    show(Frame, {});
+    await settle();
+    await click(button('commit'));
+    $('[data-panel]').append(document.createElement('input'));
+    $('[data-panel] input').focus();
+    runAction('rightSide');
+    await settle();
+    expect([panel(), document.activeElement]).toEqual([null, button('commit')]);
+    runAction('rightSide');
+    await settle();
+    expect([panel(), document.activeElement]).toEqual(['commit', button('commit')]);
   });
 });
 
