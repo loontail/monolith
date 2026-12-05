@@ -1,5 +1,5 @@
 // The glass: opaque islands on the window's frame, each with a rim lit along its top and a soft
-// shadow on the frame, the tab on screen the same, the frame's words a step stronger, menus and the
+// shadow on the frame, the tab on screen a plate on it, the frame's words a step stronger, menus and the
 // floating panel the in-app acrylic (styles/tokens.css, theme.css). The frame is the app's own
 // drawing (lib/frame.ts): nothing of the glass is the system's, so it is the same in an active
 // window and an inactive one, with the system's transparency on or off. It is always drawn but under

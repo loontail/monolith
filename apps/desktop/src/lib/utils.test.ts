@@ -53,11 +53,11 @@ describe('the merge configuration', () => {
     );
   });
 
-  it('knows every surface, dot and layer', () => {
+  it('knows every surface, dot, chosen row and layer', () => {
     const utilities = [...theme.matchAll(/@utility ([a-z-]+)/g)].map((m) => m[1] as string);
     const groups = twMergeExtension.extend.classGroups;
     expect([...groups['bg-color']].sort()).toEqual(
-      utilities.filter((u) => /^(?:surface|dot)-/.test(u)).sort(),
+      utilities.filter((u) => /^(?:surface-|dot-|(?:row|band)-chosen$)/.test(u)).sort(),
     );
     expect([...groups.z].sort()).toEqual(utilities.filter((u) => u.startsWith('z-')).sort());
   });

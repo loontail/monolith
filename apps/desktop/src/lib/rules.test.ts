@@ -181,7 +181,7 @@ describe('the base rules', () => {
     }
     const tab = components.find((f) => f.path.endsWith('shell/Tab.svelte'))?.text ?? '';
     expect(tab).toMatch(
-      /:global\(:root\[data-glass\]\) \.tab\[data-on\]::before \{\s*box-shadow: var\(--rim-island\);/u,
+      /:global\(:root\[data-glass\]\) \.tab\[data-on\]::before \{\s*box-shadow: var\(--rim-plate\);/u,
     );
     // The window is opaque and the frame the app's own: nothing lets the desktop through, and nothing
     // changes as the window loses the focus.
@@ -231,15 +231,17 @@ describe('a selected row', () => {
           return { path, list: text.slice(from, at) };
         })
         .filter(
-          ({ list }) => /(?<![:\w-])bg-selected(?![/\w-])/.test(list) && list.includes('over:bg-hover'),
+          ({ list }) =>
+            /(?<![:\w-])(?:bg-selected|row-chosen|band-chosen)(?![/\w-])/.test(list) &&
+            list.includes('over:bg-hover'),
         ),
     );
     expect(lists.length).toBeGreaterThan(5);
-    const tinted = lists.filter(
-      ({ list }) =>
-        !list.includes('over:bg-selected') &&
-        !/\?\s*'[^']*bg-selected[^']*'\s*:\s*'[^']*over:bg-hover/.test(list),
-    );
+    // The tint in the other branch: `chosen ? '<chosen>' : '…over:bg-hover'`, the chosen branch maybe
+    // a choice of its own (`(band ? 'band-chosen' : 'row-chosen')`), the other a condition.
+    const branch =
+      /\?\s*(?:'[^']*(?:bg-selected|row-chosen|band-chosen)[^']*'|\([^()]*(?:row|band)-chosen[^()]*\))\s*:\s*[^'?:]*'[^']*over:bg-hover/;
+    const tinted = lists.filter(({ list }) => !list.includes('over:bg-selected') && !branch.test(list));
     expect(tinted.map((t) => t.path)).toEqual([]);
   });
 });
@@ -432,7 +434,8 @@ describe('what the styles define', () => {
     const text = [...sources, ...pages].map((f) => f.text).join('\n');
     const tokens = [...style('tokens.css').matchAll(/(?<![\w-])--([a-z0-9-]+):/g)].map((m) => m[1] as string);
     // The lanes, their soft grounds, blame's steps and the terminal's sixteen are built from a number.
-    // `bg-(--field)` is a use too, and so is a token JavaScript reads by its name: from lib/palette.ts
+    // `bg-(--field)` is a use too, as is one with a fallback (`var(--name, …)`), and so is a token
+    // JavaScript reads by its name: from lib/palette.ts
     // (the terminal's selection), or the 3D scene's from the model page (src-viewers/model/tones.ts).
     const tones = pages.find((f) => f.path.endsWith('model/tones.ts'))?.text ?? '';
     const read = new Set([
@@ -444,6 +447,7 @@ describe('what the styles define', () => {
         (n) =>
           !/^(?:lane-\d+(?:-soft)?|ansi-\d+|blame-heat-\d+)$/.test(n) &&
           !text.includes(`(--${n})`) &&
+          !text.includes(`(--${n},`) &&
           !read.has(n),
       ),
     ).toEqual([]);

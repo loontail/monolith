@@ -218,10 +218,8 @@
   /* The sheet's edge on the frame: none in Dusk, where the tone parts them. */
   --sheet-ring: transparent;
   --depth-sheet: none;
-  /* Glass: how much of the sheet's tone a row chosen on the frame has (the frame's drawing shows
-     through the rest); an island's rim, a ring of the text's tone lit along its top by the same
-     again, and its shadow on the frame. */
-  --chosen-cover: 70%;
+  /* Glass: an island's rim, a ring of the text's tone lit along its top by the same again, and its
+     shadow on the frame. */
   --rim: rgb(231 226 218 / 12%);
   --rim-light: rgb(231 226 218 / 12%);
   /* Where the light of a ring falls: in Dusk on its own top row (and a well's lower lip on its
@@ -250,8 +248,20 @@
   --plate: rgb(231 226 218 / 5%);
   --plate-chosen: rgb(231 226 218 / 10%);
   --hover-glass: rgb(231 226 218 / 8%);
-  /* A row chosen on frost (Settings' list of pages): a step over one lit under the pointer. */
-  --selected-glass: rgb(231 226 218 / 13%);
+  /* What one is on, chosen on the frame (a row of the side bar or of Settings' list of pages, the
+     tab on screen): a plate of the light, lighter than the frame under it, as the chosen segment is
+     on its well; one under the pointer there, a faint veil of the same light. The quiet words on that
+     plate: the text's own, as the frame's glow lights the plate under them. */
+  --chosen-frame: rgb(231 226 218 / 12%);
+  --hover-frame-glass: rgb(231 226 218 / 3.5%);
+  --quiet-on-plate: var(--fg);
+  /* What one is on, chosen in an island: its surface's own chosen tone (`--selected`), which the
+     use falls back to (`initial` also undoes Fog's white in a subtree drawn in Dusk). */
+  --chosen-fill: initial;
+  /* A row chosen in the graph, on its ground (the sheet): a share of the text's colour over it,
+     opaque, so the lanes keep their cut-outs, and lighter than a list's selection, so the pills on it
+     keep their contrast. */
+  --graph-selected: color-mix(in srgb, var(--fg) 10%, var(--ground));
   /* A button that is off under glass: half a plate, never lighter than one that acts, as lighter is
      raised here. */
   --plate-off: rgb(231 226 218 / 2.5%);
@@ -424,7 +434,6 @@
   --sheet-ring: rgb(41 32 21 / 8%);
   --depth-sheet: 0 0 0 1px var(--sheet-ring), 0 1px 3px rgb(41 32 21 / 6%);
   /* Glass: the paper's rim lit white along its top. */
-  --chosen-cover: 75%;
   --rim: rgb(34 27 22 / 9%);
   --rim-light: rgb(255 255 255 / 95%);
   /* In Fog a white light over the ring's top row would erase the edge of what stands on paper (a
@@ -449,7 +458,13 @@
   --plate: rgb(255 255 255 / 72%);
   --plate-chosen: #ffffff;
   --hover-glass: rgb(34 27 22 / 8%);
-  --selected-glass: rgb(34 27 22 / 13%);
+  /* What one is on is a white plate here, on the frame and in an island alike, lighter than what it
+     stands on; under the pointer on the frame a faint veil of the ink, darker, away from it. */
+  --chosen-frame: #ffffff;
+  --hover-frame-glass: rgb(34 27 22 / 5%);
+  --quiet-on-plate: var(--fg-muted);
+  --chosen-fill: #ffffff;
+  --graph-selected: #ffffff;
   /* Here a plate is white: the ground of what is off, a grey under it, is the step down already. */
   --plate-off: var(--fill-disabled);
   /* No clamp of brightness: in Fog it would clip light content to white and lose its hue. */
@@ -489,16 +504,19 @@
       transparent
     ),
     linear-gradient(color-mix(in srgb, var(--frame-glow) var(--frame-glow-wash), transparent), transparent);
-  /* Glass: a row chosen on the frame, a piece of the sheet the frame's drawing shows through a
-     little; one under the pointer, a third of the way there. */
-  --selected-frame-glass: color-mix(in srgb, var(--ground) var(--chosen-cover), transparent);
-  --hover-frame-glass: color-mix(in srgb, var(--ground) 35%, transparent);
+  /* Glass: a row chosen on the frame, the chosen plate (`--chosen-frame`). */
+  --selected-frame-glass: var(--chosen-frame);
+  /* Glass: the edge of what one is on, the chosen segment's: a ring lit along its top and a short
+     shadow under it; of a row that runs from side to side of its list (a band), its light and the
+     rim along its top and foot alone, no line down its sides. */
+  --chosen-edge: var(--rim-plate), 0 1px 3px var(--rim-drop);
+  --band-edge: var(--lit-over), inset 0 1px 0 var(--rim), var(--lit-under), inset 0 -1px 0 var(--rim);
   /* Glass: the plate of a field that is off (a select's button, a name while it is saved): half. */
   --plate-disabled: color-mix(in srgb, var(--plate) 50%, transparent);
   /* Glass: the rings, each a 1 px inset shadow inside the element's own box with its light along
      its top (over its top row in Dusk, on the row under it in Fog: `--lit-*`), thinning out along the
-     top corners: an island and the tab on the frame (the light on the top row in both themes), what
-     stands or floats (a plate, a menu), what takes input, a card inside an island; a fill of colour
+     top corners: an island (the light on the top row in both themes), what stands or floats (a
+     plate, a menu, the tab on screen), what takes input, a card inside an island; a fill of colour
      lit along its top and shaded along its foot. */
   --rim-island: inset 0 1px 0 var(--rim-light), inset 0 0 0 1px var(--rim);
   --rim-plate: var(--lit-over), inset 0 0 0 1px var(--rim), var(--lit-under);
@@ -528,9 +546,8 @@
     var(--lit-over), inset 0 0 0 1px color-mix(in srgb, var(--primary) 45%, transparent), var(--lit-under);
   /* The top line of a ref pill on a ground of its own. */
   --pill-light: rgb(255 255 255 / 14%);
-  /* An island's shadow on the frame, longer below; the tab's, smaller. */
+  /* An island's shadow on the frame, longer below. */
   --drop-island: 0 14px 24px -16px var(--rim-drop);
-  --drop-tab: 0 3px 8px -6px var(--rim-drop);
   /* A plate at rest (a button, the chosen segment), the main action at rest, both under the pointer;
      what lies on its surface (a field, a chip); what floats over moving content (the composer, a
      floating bar, a toast, a tooltip); a menu or a popover; a window over the app. */
@@ -589,9 +606,6 @@
   --blame-heat-2: color-mix(in srgb, var(--blame-heat) 50%, var(--line));
   --blame-heat-3: color-mix(in srgb, var(--blame-heat) 32%, var(--line));
   --blame-heat-4: color-mix(in srgb, var(--blame-heat) 16%, var(--line));
-  /* A row chosen in the graph, on its ground (the sheet): a share of the text's colour over it,
-     lighter than a list's selection, so the pills on it keep their contrast. */
-  --graph-selected: color-mix(in srgb, var(--fg) 5%, var(--ground));
   --on-ref: #ffffff;
   /* The end of a branch's pill that says how it stands with its upstream: the pill's colour, darker. */
   --ref-tail: rgb(0 0 0 / 24%);

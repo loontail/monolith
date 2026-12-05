@@ -31,6 +31,8 @@ export const twMergeExtension = {
         'dot-attention',
         'dot-ok',
         'dot-error',
+        'row-chosen',
+        'band-chosen',
       ],
       'text-color': ['disabled-ink'],
       z: ['z-sticky', 'z-bar', 'z-resize', 'z-float', 'z-window', 'z-dialog', 'z-pop', 'z-notice', 'z-tip'],

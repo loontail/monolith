@@ -1,10 +1,11 @@
 <script lang="ts">
   // One tab of the strip, up to 200 px (the document on screen less where the strip's room is
   // narrower: `--tab-fit`, TabStrip), 32 px high in the middle of the frame row. The one on screen is
-  // a plate on the frame: the islands' tone, its four corners round, joined to no island (they stand
-  // on the frame under the row, each with its own clean top edge); in Fog the islands' ring and soft
-  // shadow, under forced colours an outline. The others have no ground; under the pointer a plate of
-  // the hover's tone. Each has its type's icon, or a mark in the
+  // a plate on the frame, its four corners round, joined to no island (they stand on the frame under
+  // the row, each with its own clean top edge): under glass the chosen plate, lighter than the frame,
+  // as a chosen segment; without it the islands' tone, in Fog their ring and soft shadow, under forced
+  // colours an outline. The others have no ground; under the pointer a faint veil. Pressed, a tab sinks
+  // into a well; dragged, it is lifted. Each has its type's icon, or a mark in the
   // icon's place, and its name: the head (the chat on screen, or the project's New chat) the chat's
   // icon and title, its status as its tile in the side bar has it (`TILE_STATUS`: a spinner, amber or
   // red) where the icon is, but a stop at a limit and nothing worse a quiet clock (the chat's card is
@@ -48,9 +49,11 @@
     hint?: string;
     /** Its close mark is under the strip's fade or beyond its edge. */
     cut?: boolean;
+    /** The pointer drags it along the strip. */
+    dragging?: boolean;
   }
 
-  let { tab, active, stop, hint, cut = false }: Props = $props();
+  let { tab, active, stop, hint, cut = false, dragging = false }: Props = $props();
   const t = i18n.t;
 
   let entry = $derived(TABS[tab.kind]);
@@ -179,6 +182,7 @@
       data-tab-mark={limited ? 'limit' : (mark ?? undefined)}
       data-tab-dirty={dirty || undefined}
       data-on={active || undefined}
+      data-dragging={dragging || undefined}
       data-tauri-drag-region={editing ? 'false' : undefined}
     >
       {#if limited}
@@ -228,9 +232,9 @@
   .tab > :global(*) {
     position: relative;
   }
-  /* Under the pointer, a tab that is not on screen: a plate as big as the tab, a step of the way to
-     the tone of the one on screen, never away from it (`--hover-frame`). On screen, the same layer
-     draws its edge. */
+  /* Under the pointer, a tab that is not on screen: the frame's own veil as big as the tab
+     (`--hover-frame`: under glass a faint one, without it a step of the way to the tone of the one on
+     screen). On screen, the same layer draws its edge. */
   .tab::before {
     content: '';
     position: absolute;
@@ -251,12 +255,42 @@
   .tab[data-on]::before {
     box-shadow: 0 0 0 1px var(--line);
   }
-  /* Under glass, an island's rim and a smaller shadow (styles/theme.css). */
+  /* Under glass, the chosen plate on the frame: lighter than it, its ring lit along its top, a short
+     shadow; its quiet words the text's own where the frame's glow would dim them. Pressed, a tab sinks
+     into a well (the one on screen gives up its plate while it is held), not while its close mark is
+     pressed nor while it is dragged; dragged, the plate is lifted. The keys' ring on the one on screen
+     takes its rim's own pixel. */
   :global(:root[data-glass]) .tab[data-on] {
-    box-shadow: var(--drop-tab);
+    background: var(--chosen-frame);
+    box-shadow: 0 1px 3px var(--rim-drop);
+    --fg-muted: var(--quiet-on-plate);
+    --fg-faint: var(--quiet-on-plate);
   }
   :global(:root[data-glass]) .tab[data-on]::before {
-    box-shadow: var(--rim-island);
+    box-shadow: var(--rim-plate);
+  }
+  :global(:root[data-glass])
+    .tab:active:not([data-dragging], :has(:global([data-tab-close]:active)))::before {
+    background-color: var(--well);
+    background-image: linear-gradient(var(--sunk-veil), var(--sunk-veil));
+    box-shadow: var(--glass-sink);
+  }
+  :global(:root[data-glass])
+    .tab[data-on]:active:not([data-dragging], :has(:global([data-tab-close]:active))) {
+    background: transparent;
+    box-shadow: none;
+  }
+  :global(:root[data-glass]) .tab[data-dragging] {
+    background: var(--chosen-frame);
+    box-shadow: var(--glass-lift);
+    color: var(--fg);
+  }
+  :global(:root[data-glass]) .tab[data-dragging]::before {
+    background: none;
+    box-shadow: var(--rim-plate);
+  }
+  :global(:root[data-glass][data-keys]) .tab[data-on]:focus-visible {
+    outline-offset: -1px;
   }
   /* Frame and islands are one ground under forced colours: the tab on screen is told by its outline,
      as each island is. */
