@@ -32,7 +32,8 @@
   // arrows of Find go from one to the next, each selected and brought into view. Under Find's Only
   // matches only the kept commits and the uncommitted changes stand, each run of the rest one row
   // that says how many and shows them again, grey, on a click.
-  // Where Find's window would come over the chosen row, the rows step down under it.
+  // Where Find's window would come over the chosen row, the rows step down under it. While they all
+  // fit under it, the list scrolls by the room over them alone, and shows no scroll bar for that.
   // Back from a file that stood in its place, the rows are where they were; another checkout starts
   // at its top. A click on a row, or Enter, shows what is selected in the right column, opened if it
   // was closed (Enter takes the focus there); the keys only select. The rows drive the column: a
@@ -553,14 +554,18 @@
    * the air round it. The first rows can be scrolled under it, and the keys bring a row to under it.
    */
   let over = $derived(find.shown && findHeight > 0 ? FIND_TOP + findHeight + CLEAR : 0);
+  /** The rows' height, px, and the room under them for the card. */
+  let rowsHeight = $derived(Math.max(total, keptHeight) * ROW + under);
   /**
-   * The list's height, px: the rows, and the room under them for the card; with Find's window, the
-   * room above them too and never less than the box, so that the list can always scroll by that room.
+   * The list's height, px: the rows; with Find's window, the room above them too and never less than
+   * the box, so that the list can always scroll by that room.
    */
-  let listHeight = $derived.by(() => {
-    const rows = Math.max(total, keptHeight) * ROW + under;
-    return over > 0 ? over + Math.max(rows, height) : rows;
-  });
+  let listHeight = $derived(over > 0 ? over + Math.max(rowsHeight, height) : rowsHeight);
+  /**
+   * The rows all fit under Find's window: what the list scrolls by is that room alone, nothing more
+   * to show, and it has no bar (lib/scrollbars.ts).
+   */
+  let roomOnly = $derived(over > 0 && rowsHeight <= height);
   // The window coming or going moves nothing: the list scrolls by the room it gives or takes. But
   // where it would come over the chosen row (wholly in view till then), the rows step down by that
   // room, the chosen one under it. One that was there when the rows came stands over their room from
@@ -903,6 +908,7 @@
             data-panel-drives
             data-column-return
             data-git-several={several.size || undefined}
+            data-no-scroll-bar={roomOnly || undefined}
           >
             <div class="relative" style:height="{listHeight}px">
               <div class="absolute inset-x-0" style:top="{over + from * ROW}px">

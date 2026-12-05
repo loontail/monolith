@@ -329,6 +329,27 @@ describe('a bar', () => {
     expect(bar?.hasAttribute('data-covered')).toBe(true);
   });
 
+  it('is not there for a box that says all it holds shows, though it scrolls: by the pointer, the wheel or a shown one', () => {
+    const list = el('list');
+    list.setAttribute('data-no-scroll-bar', '');
+    move(el('row'), 296, 80);
+    frame();
+    wheel(el('row'));
+    list.scrollTop = 40;
+    frame();
+    expect(bars()).toEqual([]);
+    // One that showed goes as soon as its box says so.
+    list.removeAttribute('data-no-scroll-bar');
+    wheel(el('row'));
+    list.scrollTop = 80;
+    frame();
+    expect(shown()).toHaveLength(1);
+    list.setAttribute('data-no-scroll-bar', '');
+    list.scrollTop = 0;
+    frame();
+    expect(bars()).toEqual([]);
+  });
+
   it('of a box that a terminal draws itself is not drawn', () => {
     document.body.insertAdjacentHTML(
       'beforeend',

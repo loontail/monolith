@@ -96,10 +96,10 @@ export const scenes = {
   // Find opens a window of its own: the floating plate (10 round), 8 px from the top and the right of
   // the graph's rows, under the table's head, 416 wide (480 over a graph of 720 or more); the head's
   // tools do not move, nor the rows where the chosen one is clear of it; where it would come over the
-  // chosen row, the rows step down and the chosen one stands under it; the wheel over it scrolls them.
-  // Its controls of 30 stand 2 px in and are 8 round, each in its corner as far from both edges. A
-  // match comes under it, never behind it; Esc closes it, the rows where they were and the focus back
-  // on them.
+  // chosen row, the rows step down and the chosen one stands under it. The rows all fit under it: no
+  // scroll bar for the room over them, and the wheel over it scrolls them. Its controls of 30 stand
+  // 2 px in and are 8 round, each in its corner as far from both edges. A match comes under it, never
+  // behind it; Esc closes it, the rows where they were and the focus back on them.
   ...both('git-find-window', '', async (page, tools) => {
     for (const [width, height] of [
       [1440, 900],
@@ -145,7 +145,13 @@ export const scenes = {
       const after = await boxes();
       same(`${width}: the chosen one under it`, after.chosen.y >= after.plate.bottom, true);
       same(`${width}: the rows stepped down`, after.first.y > before.first.y, true);
-      // The wheel over the window scrolls the rows.
+      // All the rows fit under it: the list scrolls by the room over them alone, no bar for it; the
+      // wheel over the window scrolls them.
+      same(
+        `${width}: no scroll bar for the room`,
+        await page.locator('[data-git-rows]').evaluate((box) => box.hasAttribute('data-no-scroll-bar') && box.scrollHeight > box.clientHeight),
+        true,
+      );
       const plateBox = await page.locator('[data-find-window]').boundingBox();
       await page.mouse.move(plateBox.x + plateBox.width / 2, plateBox.y + plateBox.height / 2);
       await page.mouse.wheel(0, 400);

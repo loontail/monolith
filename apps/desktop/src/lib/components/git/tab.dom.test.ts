@@ -1408,6 +1408,27 @@ describe('where Find takes the graph', () => {
     expect(box.scrollTop).toBe(40);
   });
 
+  it('has no scroll bar while the rows all fit under its window, the room over them its only scroll', async () => {
+    windowOf(66);
+    // Ten rows high: the history runs on past them, a bar as ever.
+    let box = await graphOf(10);
+    repo.find.open();
+    await settle();
+    expect(box.hasAttribute('data-no-scroll-bar')).toBe(false);
+    repo.find.close();
+    await cleanup();
+    // Sixty: all of it shows, but while the window stands.
+    box = await graphOf(60);
+    expect(repo.graph.commits.length + 1).toBeLessThan(60);
+    expect(box.hasAttribute('data-no-scroll-bar')).toBe(false);
+    repo.find.open();
+    await settle();
+    expect(box.hasAttribute('data-no-scroll-bar')).toBe(true);
+    repo.find.close();
+    await settle();
+    expect(box.hasAttribute('data-no-scroll-bar')).toBe(false);
+  });
+
   it('stays where it is when a row Find keeps is in view, and else goes to the first one', async () => {
     const box = await graphOf(4);
     // Sam's commit at the top is in view: the view stays, that commit is selected.
