@@ -55,7 +55,7 @@ const IDLE = Object.fromEntries(Object.entries(TOOLBAR).filter(([name]) => name 
 const COLUMNS = {
   'git-refs': { w: 228 },
   'git-refs-head': { w: 227, h: 44, pad: '0px 10px' },
-  // On the frame, no tile round a group: a row is the list's width less its sides.
+  // In its card, no tile round a group: a row is the list's width less its sides.
   'git-ref': { w: 208, h: 28, radius: 3 },
   'git-commits': { w: 364 },
 };

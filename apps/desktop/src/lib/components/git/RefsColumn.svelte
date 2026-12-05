@@ -1,9 +1,9 @@
 <script lang="ts">
   // The refs of a checkout: a filter over groups of branches, pull requests, worktrees, stashes and
-  // tags, each under its heading. A list one walks through, so it stands on the window's frame beside
-  // the side bar, as the side bar does, with no island or card of its own (`on-frame`). A click
-  // selects and the graph goes there; a double click or Enter does what the row is for. A group is so
-  // high at most and scrolls on its own; it draws its first rows, and more as its end comes into
+  // tags, each under its heading. An island card of its own, as the Files panel: its filter a glass
+  // head over the groups that scroll under it, opaque at rest and frost once they have scrolled. A
+  // click selects and the graph goes there; a double click or Enter does what the row is for. A group
+  // is so high at most and scrolls on its own; it draws its first rows, and more as its end comes into
   // sight or the keys go there. A filter no name matches offers to search the commits for it (Find).
   import { tick } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
@@ -270,15 +270,15 @@
   }
 </script>
 
-<!-- On the frame, a pane: its filter is its head, over the groups that scroll under it. -->
+<!-- An island, a pane: its filter is its glass head, over the groups that scroll under it. -->
 <div
-  class="relative flex min-h-0 w-(--git-refs,228px) shrink-0 flex-col overflow-hidden on-frame @max-[860px]/content:hidden"
+  class="relative flex min-h-0 w-(--git-refs,228px) shrink-0 flex-col overflow-hidden surface-sheet @max-[860px]/content:hidden"
   data-measure="git-refs"
   data-git-refs
-  data-on-frame
+  data-island
   data-pane
 >
-  <Bar inset="browser" gap={8} data-measure="git-refs-head">
+  <Bar inset="browser" gap={8} over data-measure="git-refs-head">
     <SearchField
       bind:ref={field}
       bind:value={filter}
@@ -289,7 +289,7 @@
     <RefsCreate {projectId} {repo} />
   </Bar>
   <div
-    class="flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pb-2.5"
+    class="flex min-h-0 flex-1 scroll-pt-(--head-room) flex-col overflow-y-auto px-2.5 pt-(--head-room) pb-2.5"
     data-git-refs-scroll
     {@attach scrollEdge}
   >
@@ -374,7 +374,7 @@
         {#if filter.trim() !== ''}
           <div class="mt-2">
             <Pressable
-              class="flex w-full items-center gap-2 rounded-2xs px-2 py-1 text-left text-row over:bg-hover"
+              class="flex w-full items-center gap-2 rounded-sm px-2 py-1 text-left text-row over:bg-hover"
               onclick={searchCommits}
               data-find-search-commits
             >
