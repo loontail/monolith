@@ -60,7 +60,7 @@
 </script>
 
 <Dialog {open} title={t('git.dialog.squash', { n: commits.length })} {onclose}>
-  <form id={form} class="grid gap-4" onsubmit={submit} data-git-squash>
+  <form id={form} class="grid gap-3.5" onsubmit={submit} data-git-squash>
     {#if views}
       <Field label={t('git.dialog.squashMessage')}>
         {#snippet children({ id })}
