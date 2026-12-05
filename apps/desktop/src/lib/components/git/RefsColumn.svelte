@@ -283,6 +283,8 @@
       bind:ref={field}
       bind:value={filter}
       placeholder={t('git.ref.filter')}
+      lead={14}
+      inset={10}
       class="min-w-0 flex-1"
       onkeydown={onfilterkey}
     />

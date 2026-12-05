@@ -487,6 +487,11 @@ export interface SearchFieldProps extends Omit<
    * without one it keeps the field's own padding and gap.
    */
   lead?: 14 | 16 | 20;
+  /**
+   * With `lead`, how far in its glyph stands, px: 8 as a menu's rows, 10 over group heads whose
+   * icons stand 10 in and their words 8 after them (Git's refs).
+   */
+  inset?: 8 | 10;
   /** `FieldToggle`s: Aa, ab, .* */
   toggles?: Snippet;
   busy?: boolean;

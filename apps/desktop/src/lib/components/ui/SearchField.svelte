@@ -17,6 +17,7 @@
     placeholder,
     size = 'md',
     lead: leadWidth,
+    inset = 8,
     toggles,
     busy = false,
     invalid = false,
@@ -50,8 +51,12 @@
   class={cn(
     'pr-1 glass:pr-1',
     // Over a list its glyph stands where the rows' icons do, 8 from its edge (the border's pixel
-    // in it), and its words where theirs do: 10 after the place, 9 after a tree's 14.
-    lead !== undefined && ['pl-[7px] glass:pl-2', lead === 14 ? 'gap-[9px]' : 'gap-2.5'],
+    // in it), and its words where theirs do: 10 after the place, 9 after a tree's 14. Over group
+    // heads whose icons stand 10 in, its glyph does too, its words 8 after it as theirs.
+    lead !== undefined &&
+      (inset === 10
+        ? 'gap-2 pl-[9px] glass:pl-2.5'
+        : ['pl-[7px] glass:pl-2', lead === 14 ? 'gap-[9px]' : 'gap-2.5']),
     // In a panel, 4 px into its 10: 6 round. As a bar its glyph and its words stand where the rows'
     // icons and words under it do, and a line from edge to edge closes it (under glass the rim's,
     // from ring to ring, the pixel in from each edge its padding's).
