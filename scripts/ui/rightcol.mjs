@@ -1,0 +1,357 @@
+// Scenes of the right column, one beside every tab that has it, Git too: the four standard buttons
+// at one x in every tab, Git's own Commit details a group before them with 12 px of air; what a
+// click and the keys on the graph do to it; the one Changes window in a chat (its repository a picker
+// where there is a choice, plain text where there is none, a folder of nested repositories too) and
+// in Git (always plain, no way out to Git); and the narrow windows, where Git docks while its graph
+// keeps its room and floats over it under that, the refs giving way. Each in Dusk and in Fog.
+
+import { checked, pause, same } from './lib.mjs';
+
+const CHAT = 'ref,open:done,tabs:git=atlas+chat';
+const GIT = 'ref,open:working,tabs:git=atlas';
+
+/** A checked scene, `name` in Dusk and `name-fog` in Fog, whose own pictures say `-fog` too. */
+const both = (name, flags, run) => ({
+  [name]: checked(name, flags, run),
+  [`${name}-fog`]: checked(`${name}-fog`, `${flags},theme:light`, (page, tools) =>
+    run(page, { ...tools, shot: (shot) => tools.shot(`${shot}-fog`) }),
+  ),
+});
+
+const box = async (page, selector) => {
+  const found = await page.locator(selector).first().boundingBox();
+  if (!found) throw new Error(`${selector} is not on screen`);
+  return found;
+};
+const width = async (page, selector) => Math.round((await box(page, selector)).width);
+/** What the column shows: its pane, or null while it is closed. */
+const pane = (page) =>
+  page.evaluate(() => document.querySelector('aside[data-panel]')?.getAttribute('data-panel') ?? null);
+/** The buttons lit. */
+const lit = (page) =>
+  page
+    .locator('[data-panel-button][aria-pressed="true"]')
+    .evaluateAll((all) => all.map((el) => el.dataset.panelButton));
+/** The column's buttons in their order, the extras first. */
+const buttons = (page) =>
+  page.locator('[data-layout-group] [data-panel-button]').evaluateAll((all) => all.map((el) => el.dataset.panelButton));
+/** Where each standard button stands. */
+const standard = (page) =>
+  page
+    .locator('[data-layout-group] [data-panel-button]')
+    .evaluateAll((all) =>
+      Object.fromEntries(
+        all
+          .filter((el) => !el.closest('[data-panel-extras]'))
+          .map((el) => [el.dataset.panelButton, Math.round(el.getBoundingClientRect().x)]),
+      ),
+    );
+const press = async (page, id) => {
+  await page.locator(`[data-panel-button="${id}"]`).click();
+  await pause(page, 400);
+};
+const rows = (page) => page.locator('[data-git-rows] [data-git-row]');
+/** The first commit's row of the graph that is no stash, after the uncommitted changes. */
+const commitRow = (page, n = 0) => page.locator('[data-git-rows] [data-git-row]:not([data-git-row="work"]):not([data-git-stash-row])').nth(n);
+const selected = (page) =>
+  page
+    .locator('[data-git-rows] [data-git-row][aria-selected="true"]')
+    .evaluateAll((all) => all.map((el) => el.dataset.gitRow));
+/** The pointer leaves what it pressed, for the picture. */
+const away = async (page, x = 2, y = 2) => {
+  await page.mouse.move(x, y);
+  await pause(page, 300);
+};
+async function gitOpened(page) {
+  await page.locator('[data-git-tab]').waitFor({ timeout: 10_000 });
+  await rows(page).nth(3).waitFor({ timeout: 10_000 });
+  await pause(page, 600);
+}
+async function chatOpened(page) {
+  await page.locator('aside[data-panel="changes"]').waitFor({ timeout: 10_000 });
+  await pause(page, 600);
+}
+const sized = async (page, tools, w, h) => {
+  await tools.resize(w, h);
+  await pause(page, 600);
+};
+/** No row of repository, branch, Pull or Push over the Changes window any more. */
+async function noOldRow(page) {
+  same(
+    'no repository row, branch switcher, Pull or Push',
+    await page.locator('aside[data-panel] :is([data-git-panel-top], [data-git-branch], [data-git-panel-tool])').count(),
+    0,
+  );
+}
+/** The Changes head: its title, its crumb's form and words, and its actions. */
+async function changesHead(page) {
+  const head = page.locator('aside[data-panel="changes"] [data-measure="panel-header"]');
+  const crumb = head.locator('[data-git-repo-crumb]');
+  return {
+    title: (await head.locator('[data-panel-title]').innerText()).trim(),
+    crumb: (await crumb.count()) ? await crumb.getAttribute('data-git-repo-crumb') : null,
+    repo: (await crumb.count()) ? (await crumb.innerText()).trim() : null,
+    open: await head.locator('[data-git-panel-open]').count(),
+    more: await head.locator('[data-git-panel-more]').count(),
+  };
+}
+
+export const scenes = {
+  // ---- A chat ----
+
+  // One repository: "Changes / atlas ↗ ⋯", its head glass over the lists, as wide as the content
+  // gives it (392 at 1440, 445 at 2480).
+  ...both('rc-chat-changes', `${CHAT},panel:changes`, async (page, tools) => {
+    await sized(page, tools, 1440, 900);
+    await chatOpened(page);
+    same('the head', await changesHead(page), { title: 'Changes', crumb: 'plain', repo: 'atlas', open: 1, more: 1 });
+    await noOldRow(page);
+    same('↗ then ⋯', await page.locator('[data-panel-actions] button').evaluateAll((all) => all.map((b) => 'gitPanelOpen' in b.dataset ? 'open' : 'gitPanelMore' in b.dataset ? 'more' : '?')), ['open', 'more']);
+    same('a glass head', (await page.locator('aside[data-panel="changes"] [data-pane-head]').getAttribute('data-over')) !== null, true);
+    same('1440: the column', await width(page, 'aside[data-panel]'), 392);
+    same('nothing but Changes lit', await lit(page), ['changes']);
+    await away(page);
+    await tools.shot('rc-chat-changes-1440');
+    await sized(page, tools, 2480, 1484);
+    same('2480: the column', await width(page, 'aside[data-panel]'), 445);
+    await tools.shot('rc-chat-changes-2480');
+    await sized(page, tools, 1440, 900);
+  }),
+  // Several repositories: the crumb is a picker over the menu of repositories, under it at its left.
+  ...both('rc-chat-repos', `${CHAT},panel:changes,git-repos`, async (page, tools) => {
+    await sized(page, tools, 1440, 900);
+    await chatOpened(page);
+    same('the head', await changesHead(page), { title: 'Changes', crumb: 'picker', repo: 'atlas', open: 1, more: 1 });
+    await noOldRow(page);
+    await page.locator('[data-git-repo-crumb="picker"]').click();
+    const menu = page.locator('[data-overlay="menu"]');
+    await menu.waitFor();
+    await away(page, 700, 600);
+    const [crumb, under] = [await box(page, '[data-git-repo-crumb="picker"]'), await box(page, '[data-overlay="menu"]')];
+    // At its left as far as the window lets it: near the window's edge it moves in, 8 px from it.
+    const room = page.viewportSize().width - 8;
+    same('under it, 6 px down', Math.round(under.y - crumb.y - crumb.height), 6);
+    same('at its left, inside the window', Math.round(Math.min(crumb.x, room - under.width) - under.x), 0);
+    same('340 wide', Math.round(under.width), 340);
+    same('a row a repository', (await page.getByRole('menuitemradio').count()) > 1, true);
+    await tools.shot('rc-chat-repos-menu');
+    await page.getByRole('menuitemradio', { name: /^billing-sdk / }).click();
+    await pause(page, 600);
+    same('picked', (await changesHead(page)).repo, 'billing-sdk');
+    await away(page);
+  }),
+  // A folder that is no repository and holds several: Changes, its crumb a picker; with one in a
+  // subfolder alone, that one, plain.
+  ...both('rc-chat-nested', `${CHAT},panel:changes,git-nested`, async (page) => {
+    await chatOpened(page);
+    same('Changes has its button', await page.locator('[data-panel-button="changes"]').count(), 1);
+    same('the head', await changesHead(page), { title: 'Changes', crumb: 'picker', repo: 'core', open: 1, more: 1 });
+    same('its lists', await page.locator('aside[data-panel] [data-git-pane="panel"]').count(), 1);
+    await away(page);
+  }),
+  ...both('rc-chat-nested-one', `${CHAT},panel:changes,git-nested=one`, async (page) => {
+    await chatOpened(page);
+    same('the head', await changesHead(page), { title: 'Changes', crumb: 'plain', repo: 'core', open: 1, more: 1 });
+    await away(page);
+  }),
+  // A chat in a worktree: a picker (the repository or its worktree), the worktree's sign before it.
+  ...both('rc-chat-worktree', `${CHAT},panel:changes,git-worktree`, async (page) => {
+    await chatOpened(page);
+    same('a picker', (await changesHead(page)).crumb, 'picker');
+    same('the worktree’s sign', await page.locator('[data-git-repo-crumb="picker"] svg').count() >= 2, true);
+    await away(page);
+  }),
+
+  // ---- Git ----
+
+  // Git opens on Changes in the shell's column, Commit details' button before the standard four,
+  // 12 px of air between, the four where a chat has them. The head: "Changes / atlas ⋯", plain, no ↗.
+  ...both('rc-git-changes', GIT, async (page, tools) => {
+    await sized(page, tools, 1440, 900);
+    await gitOpened(page);
+    same('the column', [await pane(page), await lit(page)], ['changes', ['changes']]);
+    same('the buttons', await buttons(page), ['commit', 'agents', 'changes', 'files', 'context']);
+    same('the extras’ group', await page.locator('[data-panel-extras][role="group"]').getAttribute('aria-label'), 'Git');
+    const [commit, agents] = [await box(page, '[data-panel-button="commit"]'), await box(page, '[data-panel-button="agents"]')];
+    same('12 px of air', Math.round(agents.x - commit.x - commit.width), 12);
+    same('the head', await changesHead(page), { title: 'Changes', crumb: 'plain', repo: 'atlas', open: 0, more: 1 });
+    await noOldRow(page);
+    same('the lists of the tab', await page.locator('aside[data-panel] [data-git-pane="tab"]').count(), 1);
+    same('one commit box on screen', await page.locator('textarea[data-git-message]:visible').count(), 1);
+    // The widths at 1440: refs 200, graph 576, column 392; the tools keep the words they had.
+    same('refs, graph, column', [await width(page, '[data-measure="git-refs"]'), await width(page, '[data-git-graph-island]'), await width(page, 'aside[data-panel]')], [200, 576, 392]);
+    same('the tools’ tier', await page.locator('[data-git-toolbar]').getAttribute('data-tier'), '1');
+    const more = await box(page, '[data-git-panel-more]');
+    const inGit = await standard(page);
+    // The chat's tab: the same four at the same x.
+    await page.locator('[data-tab-strip] [role="tab"]').first().click();
+    await pause(page, 600);
+    same('the chat’s buttons', await buttons(page), ['agents', 'changes', 'files', 'context']);
+    same('at one x in both', await standard(page), inGit);
+    await page.locator('[data-tab-strip] [role="tab"][data-tab-id^="git"]').click();
+    await rows(page).nth(3).waitFor();
+    await pause(page, 500);
+    // Commit details' ⋯ stands where Changes' does.
+    await commitRow(page).click();
+    await page.locator('aside[data-panel="commit"] [data-git-column-more]').waitFor();
+    await pause(page, 300);
+    const commitMore = await box(page, 'aside[data-panel="commit"] [data-git-column-more]');
+    same('⋯ at one x', [Math.round(commitMore.x), Math.round(commitMore.width)], [Math.round(more.x), Math.round(more.width)]);
+    await press(page, 'changes');
+    await away(page);
+    await tools.shot('rc-git-changes-1440');
+    await sized(page, tools, 2480, 1484);
+    same('2480: refs, column', [await width(page, '[data-measure="git-refs"]'), await width(page, 'aside[data-panel]')], [228, 445]);
+    same('2480: the tools’ tier', await page.locator('[data-git-toolbar]').getAttribute('data-tier'), '0');
+    await tools.shot('rc-git-changes-2480');
+    await sized(page, tools, 1440, 900);
+  }),
+  // A commit clicked: Commit details, lit; Changes pressed: Changes, the band kept on the commit;
+  // pressed again: closed, nothing lit, no button moved; Commit details pressed: back on the commit.
+  ...both('rc-git-commit', GIT, async (page, tools) => {
+    await sized(page, tools, 1440, 900);
+    await gitOpened(page);
+    const before = await standard(page);
+    const id = await commitRow(page).getAttribute('data-git-row');
+    await commitRow(page).click();
+    await page.locator('aside[data-panel="commit"] [data-git-details]').waitFor();
+    await pause(page, 300);
+    same('Commit details', [await pane(page), await lit(page)], ['commit', ['commit']]);
+    same('its head', (await page.locator('aside[data-panel="commit"] [data-git-column-head] [data-cut-text]').first().innerText()).trim(), 'Commit');
+    same('refs, graph, column', [await width(page, '[data-measure="git-refs"]'), await width(page, '[data-git-graph-island]'), await width(page, 'aside[data-panel]')], [200, 576, 392]);
+    await away(page);
+    await tools.shot('rc-git-commit-1440');
+    await press(page, 'changes');
+    same('Changes, the band kept', [await pane(page), await lit(page), await selected(page)], ['changes', ['changes'], [id]]);
+    await away(page);
+    await tools.shot('rc-git-commit-changes');
+    await press(page, 'changes');
+    same('closed, nothing lit', [await pane(page), await lit(page)], [null, []]);
+    same('no button moved', await standard(page), before);
+    await away(page);
+    await tools.shot('rc-git-commit-closed');
+    await press(page, 'commit');
+    same('Commit details again, on it', [await pane(page), await selected(page)], ['commit', [id]]);
+    await sized(page, tools, 2480, 1484);
+    same('2480: the column', await width(page, 'aside[data-panel]'), 445);
+    await away(page);
+    await tools.shot('rc-git-commit-2480');
+    await sized(page, tools, 1440, 900);
+  }),
+  // The keys follow the column while it shows the selection's own pane: from the uncommitted changes
+  // down onto a commit Changes turns into Commit details, back up it is Changes again; Files stays.
+  ...both('rc-git-follow', GIT, async (page) => {
+    await gitOpened(page);
+    await rows(page).first().click();
+    await pause(page, 300);
+    same('Changes on the uncommitted changes', await pane(page), 'changes');
+    await page.keyboard.press('ArrowDown');
+    await pause(page, 400);
+    if ((await selected(page))[0] === 'work' || (await page.locator('[data-git-row][aria-selected="true"][data-git-stash-row]').count()))
+      await page.keyboard.press('ArrowDown');
+    await pause(page, 400);
+    same('the keys onto a commit: Commit details', await pane(page), 'commit');
+    await page.keyboard.press('Home');
+    await pause(page, 400);
+    same('back: Changes', await pane(page), 'changes');
+    await press(page, 'files');
+    await page.locator('[data-git-rows]').focus();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await pause(page, 400);
+    same('Files stays', await pane(page), 'files');
+    // Commit details pressed with the uncommitted changes selected takes HEAD's commit.
+    await page.keyboard.press('Home');
+    await pause(page, 300);
+    await press(page, 'commit');
+    same('HEAD’s commit', [await pane(page), (await selected(page)).length === 1 && (await selected(page))[0] !== 'work'], ['commit', true]);
+    await away(page);
+  }),
+  // Files in Git, the band of the graph as it was.
+  ...both('rc-git-files', GIT, async (page) => {
+    await gitOpened(page);
+    await press(page, 'files');
+    same('Files', [await pane(page), await lit(page)], ['files', ['files']]);
+    await page.locator('aside[data-panel="files"] [data-file-row]').first().waitFor({ timeout: 5000 });
+    await away(page);
+  }),
+  // Several repositories in Git: the toolbar has the picker, the Changes head says the one in plain
+  // words.
+  ...both('rc-git-repos', `${GIT},git-repos`, async (page) => {
+    await gitOpened(page);
+    same('the toolbar’s picker', await page.locator('[data-git-toolbar] [data-git-repository]').count(), 1);
+    same('the head', await changesHead(page), { title: 'Changes', crumb: 'plain', repo: 'atlas', open: 0, more: 1 });
+    await away(page);
+  }),
+  // A stash, and several commits, in Commit details.
+  ...both('rc-git-stash', GIT, async (page) => {
+    await gitOpened(page);
+    await page.locator('[data-git-stash-row]').first().click();
+    await page.locator('aside[data-panel="commit"] [data-git-stash] [data-file-row]').first().waitFor();
+    same('its head', (await page.locator('aside[data-panel="commit"] [data-git-column-head] [data-cut-text]').first().innerText()).trim(), 'Stash');
+    same('Apply, Pop', await page.locator('aside[data-panel="commit"] [data-git-stash-act]').count(), 2);
+    await away(page);
+  }),
+  ...both('rc-git-several', GIT, async (page) => {
+    await gitOpened(page);
+    await commitRow(page, 0).click();
+    await commitRow(page, 2).click({ modifiers: ['Control'] });
+    await pause(page, 600);
+    same('its head', (await page.locator('aside[data-panel="commit"] [data-git-column-head] [data-cut-text]').first().innerText()).trim(), '2 commits');
+    await away(page);
+  }),
+
+  // ---- Narrow windows ----
+
+  // 1000 x 700: Git's content keeps room for the graph beside the column, which docks; a chat's
+  // floats there, as in every window under 1100.
+  ...both('rc-narrow-1000', `${CHAT},panel:changes`, async (page, tools) => {
+    await sized(page, tools, 1000, 700);
+    await chatOpened(page);
+    same('a chat’s floats', await page.locator('aside[data-panel][data-panel-floating]').count(), 1);
+    await away(page, 500, 2);
+    await tools.shot('rc-narrow-1000-chat');
+    await page.keyboard.press('Escape');
+    await page.locator('[data-tab-strip] [role="tab"][data-tab-id^="git"]').click();
+    await rows(page).nth(3).waitFor();
+    await pause(page, 600);
+    same('Git’s docks, open', [await pane(page), await page.locator('aside[data-panel][data-panel-floating]').count()], ['changes', 0]);
+    await commitRow(page).click();
+    await pause(page, 500);
+    same('a commit', await pane(page), 'commit');
+    const [graph, column] = [await box(page, '[data-git-graph-island]'), await box(page, 'aside[data-panel]')];
+    same('the graph beside it', Math.round(column.x - graph.x - graph.width), 8);
+    await away(page, 500, 2);
+    await tools.shot('rc-narrow-1000-git');
+  }),
+  // 900 x 560 with the side bar: Git opens with the column closed; a click on a commit floats it
+  // open over the graph's side, which ends beside it, the refs giving way; a click on another row
+  // keeps it, anything else closes it. Without the side bar it docks.
+  ...both('rc-narrow-900', `${GIT},narrow`, async (page, tools) => {
+    await gitOpened(page);
+    same('closed at first', await pane(page), null);
+    same('the refs while it is closed', await page.locator('[data-measure="git-refs"]:visible').count(), 1);
+    await commitRow(page).click();
+    await page.locator('aside[data-panel="commit"] [data-git-details]').waitFor();
+    await pause(page, 400);
+    same('it floats open', await page.locator('aside[data-panel="commit"][data-panel-floating]').count(), 1);
+    same('the refs give way', await page.locator('[data-measure="git-refs"]:visible').count(), 0);
+    const [graph, column] = [await box(page, '[data-git-graph-island]'), await box(page, 'aside[data-panel]')];
+    same('the graph ends beside it', Math.round(column.x - graph.x - graph.width), 8);
+    same('the branch’s switcher in the graph’s head', await page.locator('[data-git-toolbar] [data-git-branch]:visible').count(), 1);
+    await away(page, 450, 2);
+    await tools.shot('rc-narrow-900-commit');
+    await commitRow(page, 1).click();
+    await pause(page, 400);
+    same('a row keeps it', await pane(page), 'commit');
+    await page.locator('[data-drag-gap]').click();
+    await pause(page, 400);
+    same('anything else closes it', await pane(page), null);
+    same('the refs again', await page.locator('[data-measure="git-refs"]:visible').count(), 1);
+    await page.locator('[data-side-toggle]').first().click();
+    await pause(page, 600);
+    same('without the side bar it docks, open', [await pane(page), await page.locator('aside[data-panel][data-panel-floating]').count()], ['commit', 0]);
+    await away(page, 450, 2);
+    await tools.shot('rc-narrow-900-bare');
+  }),
+};
