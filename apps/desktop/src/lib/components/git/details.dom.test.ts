@@ -99,17 +99,21 @@ describe('a commit', () => {
     tall.mockRestore();
     expect($('[data-git-body]').classList).toContain('line-clamp-6');
     expect(words('[data-git-body-more]')).toBe('Show more');
-    const bullets = all('[data-git-body] [data-git-body-bullet]');
-    expect(bullets.map((line) => line.textContent?.slice(0, 2))).toEqual(['- ', '- ', '- ']);
-    expect(bullets.every((line) => line.className.includes('-indent-[1.1em]'))).toBe(true);
-    // While cut, no blank line between its paragraphs.
-    expect(all('[data-git-body] > span').some((line) => line.textContent === '')).toBe(false);
+    const items = all('[data-git-body] [data-git-body-item]');
+    expect(items.map((item) => item.querySelector('span')?.textContent?.trim())).toEqual(['•', '•', '•']);
+    expect(items.every((item) => item.style.textIndent === 'calc(-1 * var(--hang))')).toBe(true);
+    // Its blocks are plain blocks the clamp sees into; a paragraph stands 6 px under the one before, an
+    // item 2, closed as open.
+    const blocks = () => [...$('[data-git-body]').children];
+    expect(blocks().map((b) => b.tagName)).toEqual(['P', 'P', 'P', 'P', 'P']);
+    const air = () => blocks().map((b) => b.className.match(/\bmt-[\d.]+\b/u)?.[0] ?? '');
+    expect(air()).toEqual(['', 'mt-1.5', 'mt-0.5', 'mt-0.5', 'mt-0.5']);
     $('[data-git-body-more]').click();
     await settle();
     expect($('[data-git-body]').classList).not.toContain('line-clamp-6');
     expect(words('[data-git-body-more]')).toBe('Show less');
     expect($('[data-git-body-more]').getAttribute('aria-expanded')).toBe('true');
-    expect(all('[data-git-body] > span').some((line) => line.textContent === '')).toBe(true);
+    expect(air()).toEqual(['', 'mt-1.5', 'mt-0.5', 'mt-0.5', 'mt-0.5']);
   });
 
   it('says a body of git’s conflicts alone by how many files, and lists them when opened', async () => {
