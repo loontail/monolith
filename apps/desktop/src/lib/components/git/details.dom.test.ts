@@ -163,6 +163,8 @@ describe('a commit', () => {
     // HEAD's branch, whole and in its own colour, not its line's.
     const pills = all('[data-git-fact="refs"] [data-ref]');
     expect(pills.map((p) => p.dataset.gitRef)).toEqual(['refs/heads/main']);
+    // Not marked as the refs column, which F6 and the branch switcher find by its mark.
+    expect(all('[data-git-details] [data-git-refs]')).toHaveLength(0);
     expect(all('[data-git-details] [style*="--lane-"]')).toHaveLength(0);
     pills[0]?.click();
     await settle();

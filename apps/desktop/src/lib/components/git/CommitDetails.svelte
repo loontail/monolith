@@ -272,7 +272,7 @@
 
 {#snippet pills()}
   <!-- Whole names, wrapping: each line of them 28 px under the one before. -->
-  <span class="flex min-w-0 flex-wrap gap-x-1 gap-y-2 py-0.5" data-git-refs>
+  <span class="flex min-w-0 flex-wrap gap-x-1 gap-y-2 py-0.5">
     {#each labels as label (label.tips[0]?.full ?? label.name)}
       {@const tip = label.tips[0]}
       <RefPill
