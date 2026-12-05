@@ -638,36 +638,36 @@ describe('the paths of a row (5.4)', () => {
     ]);
   });
 
-  it('lays the graph’s columns out: who and the hash where the message keeps its room, no age cut', () => {
+  it('lays the graph’s columns out: who where the message keeps its room, no age cut', () => {
     const columns = new ColumnWidths('graph', GRAPH_COLUMNS, new ColumnStore(() => null));
     const lay = (room: number, lanes = 16) => {
       columns.room = room;
       columns.prefer('graph', graphFit(lanes, room));
-      const { refs, graph, message, author, when, hash } = columns.widths;
-      return [refs, graph, message, author, when, hash];
+      const { refs, graph, message, author, when } = columns.widths;
+      return [refs, graph, message, author, when];
     };
-    // The tables of a 2480, 1920 and 1440 px window: all six, then without the hash, then without
-    // who either.
-    expect(lay(1530)).toEqual([140, 208, 902, 140, 64, 76]);
-    expect(lay(1040)).toEqual([140, 208, 488, 140, 64, 0]);
-    expect(lay(575)).toEqual([140, 173, 198, 0, 64, 0]);
-    // Who and the hash stand from their widths on.
-    expect([lay(1099)[5], lay(1100)[5], lay(979)[3], lay(980)[3]]).toEqual([0, 76, 0, 140]);
+    // The tables of a 2480, 1920 and 1440 px window: all five, all five, then without who. No
+    // column of the hash: Commit details has it to copy, and Find finds a commit by it.
+    expect(lay(1530)).toEqual([140, 208, 978, 140, 64]);
+    expect(lay(1040)).toEqual([140, 208, 488, 140, 64]);
+    expect(lay(575)).toEqual([140, 173, 198, 0, 64]);
+    expect(Object.keys(columns.widths)).toEqual(['refs', 'graph', 'author', 'when', 'message']);
+    // Who stands from its width on.
+    expect([lay(979)[3], lay(980)[3]]).toEqual([0, 140]);
     // Narrower, the names give down to what they keep, then when goes (the names have back what it
     // leaves over), then the lanes narrow, then the names give the rest.
-    expect(lay(560)).toEqual([138, 168, 190, 0, 64, 0]);
-    expect(lay(500)).toEqual([140, 150, 210, 0, 0, 0]);
-    expect(lay(320)).toEqual([74, 56, 190, 0, 0, 0]);
+    expect(lay(560)).toEqual([138, 168, 190, 0, 64]);
+    expect(lay(500)).toEqual([140, 150, 210, 0, 0]);
+    expect(lay(320)).toEqual([74, 56, 190, 0, 0]);
     // Few lanes leave the message the rest.
-    expect(lay(575, 3)).toEqual([140, 76, 295, 0, 64, 0]);
+    expect(lay(575, 3)).toEqual([140, 76, 295, 0, 64]);
     for (let room = 300; room <= 2000; room += 1) {
       const lanes = 1 + (room % 20);
-      const [refs = 0, graph = 0, message = 0, author = 0, when = 0, hash = 0] = lay(room, lanes);
+      const [refs = 0, graph = 0, message = 0, author = 0, when = 0] = lay(room, lanes);
       // When as wide as "59 min" with its padding, or not there.
       expect(when === 0 || (when >= 60 && when <= 64), String(room)).toBe(true);
-      // Who and the hash not under their widths.
+      // Who not under its width.
       if (room < 980) expect(author, String(room)).toBe(0);
-      if (room < 1100) expect(hash, String(room)).toBe(0);
       // The names give under what they keep only once the lanes are at their least.
       if (refs < 112) expect(graph, String(room)).toBe(56);
       // Never wider than nine lanes, nor than 30 % of the table.
@@ -676,18 +676,15 @@ describe('the paths of a row (5.4)', () => {
     }
   });
 
-  it('leaves who and the hash out under their widths, dragged or not', () => {
+  it('leaves who out under its width, dragged or not', () => {
     const columns = new ColumnWidths('graph', GRAPH_COLUMNS, new ColumnStore(() => null));
     columns.room = 1200;
     columns.set('author', 200);
-    columns.set('hash', 100);
-    expect([columns.width('author'), columns.width('hash')]).toEqual([200, 100]);
-    columns.room = 1000;
-    expect([columns.width('author'), columns.width('hash')]).toEqual([200, 0]);
+    expect(columns.width('author')).toBe(200);
     columns.room = 900;
-    expect([columns.width('author'), columns.width('hash')]).toEqual([0, 0]);
+    expect(columns.width('author')).toBe(0);
     columns.room = 1200;
-    expect([columns.width('author'), columns.width('hash')]).toEqual([200, 100]);
+    expect(columns.width('author')).toBe(200);
   });
 
   it('scrolls the lanes so that a node is in their column, clear of an edge they go on past', () => {

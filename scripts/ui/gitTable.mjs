@@ -1,5 +1,5 @@
 // Scenes of the Git graph as a table: its ruled head over the columns it shows at each width of the
-// window (who and the hash only where the message keeps its room), each name over its cells, the
+// window (who only where the message keeps its room; no hash), each name over its cells, the
 // rules at the columns' edges from the head's top line to the island's foot, and the Graph column
 // fitted to the lanes the first rows show, up to nine of them and 30 % of the table.
 
@@ -27,7 +27,7 @@ const WINDOWS = [
 const SHOWN = {
   1440: ['refs', 'graph', 'message', 'when'],
   1920: ['refs', 'graph', 'message', 'author', 'when'],
-  2480: ['refs', 'graph', 'message', 'author', 'when', 'hash'],
+  2480: ['refs', 'graph', 'message', 'author', 'when'],
 };
 /** A row's cell of each column. */
 const CELLS = {
@@ -36,7 +36,6 @@ const CELLS = {
   message: '[data-git-subject]',
   author: '[data-git-author-cell]',
   when: '[data-git-when-cell]',
-  hash: '[data-git-hash-cell]',
 };
 
 const head = (page) => page.locator('[data-git-graph-head]');

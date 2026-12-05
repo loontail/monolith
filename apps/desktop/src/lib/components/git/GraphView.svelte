@@ -15,8 +15,8 @@
   // The history of a checkout: the uncommitted changes when there are some, then every commit the
   // names reach, with its lanes, and each stash at the commit it was made on. Rows are drawn as they
   // are seen; older commits are read on the way down, and new ones leave the view where it is. A
-  // table: its ruled head names the columns (Branch or tag, Graph, Message, Author, When, Hash; who
-  // and the hash only where the message keeps its room beside them) and its edges resize them, with
+  // table: its ruled head names the columns (Branch or tag, Graph, Message, Author, When; who only
+  // where the message keeps its room beside it) and its edges resize them, with
   // the keys too; a rule at the right edge of every column but the last runs on from the head's foot
   // to the list's, the list's own ground, so it never scrolls, and a chosen row covers it. The same
   // edges over the rows are the pointer's (`ColumnEdges`). Lanes wider than their column scroll in
@@ -156,7 +156,6 @@
     { id: 'message', label: t('git.graph.message'), class: 'px-2' },
     { id: 'author', label: t('git.graph.author'), class: 'px-2' },
     { id: 'when', label: t('git.graph.when'), class: 'justify-end px-2' },
-    { id: 'hash', label: t('git.graph.hash'), class: 'px-2' },
   ]);
   /**
    * Where the rules stand, px from the table's left: on the last pixel of every column it shows but
