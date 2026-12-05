@@ -234,16 +234,29 @@
   }
   /* Under the pointer, a tab that is not on screen: the frame's own veil as big as the tab
      (`--hover-frame`: under glass a faint one, without it a step of the way to the tone of the one on
-     screen). On screen, the same layer draws its edge. */
+     screen). On screen, the same layer draws its edge. It fades as the tab's own colours do, in the
+     press's time going down; its press's veil a colour in a layer it keeps at rest (theme.css
+     `--veil`). */
   .tab::before {
     content: '';
     position: absolute;
     inset: 0;
     border-radius: inherit;
+    background-image: linear-gradient(var(--veil), var(--veil));
     pointer-events: none;
+    transition-property: background-color, box-shadow, --veil;
+    transition-duration: var(--motion-hover);
+    transition-timing-function: var(--ease);
+  }
+  .tab:active::before {
+    transition-duration: var(--motion-press);
+  }
+  /* On screen it is there at once, as what is chosen is; it goes in the hover's time. */
+  .tab[data-on]::before {
+    transition-duration: 0s;
   }
   .tab:not([data-on]):hover::before {
-    background: var(--hover-frame);
+    background-color: var(--hover-frame);
   }
   /* On screen, a plate on the frame: the islands' tone with an edge of the line's, the one plate in
      the row with one, in Fog with the islands' soft shadow too (`--depth-sheet`, which is none in
@@ -271,8 +284,8 @@
   }
   :global(:root[data-glass])
     .tab:not([data-on]):active:not([data-dragging], :has(:global([data-tab-close]:active)))::before {
+    --veil: var(--sunk-veil);
     background-color: var(--well);
-    background-image: linear-gradient(var(--sunk-veil), var(--sunk-veil));
     box-shadow: var(--glass-sink);
   }
   :global(:root[data-glass]) .tab[data-dragging] {
