@@ -853,6 +853,8 @@ class MockGit {
   readonly #world: MockWorld;
   readonly #now: number;
   #folder: FolderState;
+  /** The folder is no repository, and holds its repositories in subfolders (`git-nested`). */
+  #nested = false;
   /** Folders of another Windows user the user let Monolith's git work in. */
   #trusted: string[] = [];
   #channels = new Map<number, (event: GitEvent) => void>();
@@ -875,6 +877,14 @@ class MockGit {
     const on = (flag: string) => world.flags.has(flag);
     if (on('git-repos')) this.repos = [main, ...others(this.#now)];
     else this.repos = [main];
+    if (on('git-nested') || on('git-nested=one')) {
+      // The atlas' history and changes in a subfolder; with several, the others beside it, and no
+      // submodule: there is no repository around them.
+      this.#nested = true;
+      main.view = viewOf({ id: 'core', name: 'core', path: 'C:\\src\\atlas\\core', rel: 'core' });
+      const beside = others(this.#now).filter((r) => r.view.kind !== 'submodule');
+      this.repos = on('git-nested') ? [main, ...beside] : [main];
+    }
     this.elsewhere = new Map([[BILLING, [ledger(this.#now)]]]);
     if (on('git-identity-own')) main.identity = identity(SAM_REED, 'sam@laptop.example', null);
     if (on('git-identity-none')) main.identity = { ...identity('', '', null), source: 'none' };
@@ -1013,7 +1023,7 @@ class MockGit {
       const oid = main.content.locals.find((b) => b.name === GIT_HUNKS.branch)?.oid;
       if (oid) main.content.tags.push({ name: 'hunks-review', oid, annotated: false, at: null });
     }
-    if (on('git-none') || on('git-load')) this.#folder = { state: 'none' };
+    if (on('git-none') || on('git-load') || this.#nested) this.#folder = { state: 'none' };
     if (on('git-foreign')) this.#folder = { state: 'notTrusted', path: 'C:\\src\\atlas' };
     if (on('git-trusted-folder')) this.#trusted = ['C:\\src\\atlas\\vendor\\billing-sdk'];
     if (on('git-bare')) this.#folder = { state: 'bare' };
@@ -1027,7 +1037,7 @@ class MockGit {
     if (on('git-oldgit')) this.#folder = { state: 'gitTooOld', found: '2.30.1' };
     if (on('git-gone')) this.#folder = { state: 'missing' };
     if (on('git-refused')) this.#folder = { state: 'refused', reason: 'denied' };
-    if (this.#folder.state !== 'ok') this.repos.length = 0;
+    if (this.#folder.state !== 'ok' && !this.#nested) this.repos.length = 0;
   }
 
   /** The chat "Clamp terminal resize" runs in a worktree. */
@@ -1155,7 +1165,7 @@ class MockGit {
 
   /** A project's repositories: none while its folder holds none. */
   of(project: string): Repo[] {
-    if (project === ATLAS) return this.#folder.state === 'ok' ? this.repos : [];
+    if (project === ATLAS) return this.#folder.state === 'ok' || this.#nested ? this.repos : [];
     return this.elsewhere.get(project) ?? [];
   }
 
@@ -2359,6 +2369,8 @@ export const git: MockArea = {
     'git-repos': 'six repositories in the first project of the picture',
     'git-partial': 'the look through the folder stopped before it found every repository',
     'git-none': 'no repository in the folder',
+    'git-nested': 'the folder is no repository and holds five in its subfolders',
+    'git-nested=one': 'the folder is no repository and holds one in a subfolder',
     'git-foreign': 'the folder belongs to another Windows user',
     'git-trusted-folder': 'a folder of another Windows user in the project is trusted for Monolith’s git',
     'git-load': 'the folder is being looked through',

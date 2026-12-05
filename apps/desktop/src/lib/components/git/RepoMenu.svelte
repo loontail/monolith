@@ -1,3 +1,20 @@
+<script lang="ts" module>
+  import { git } from '$lib/git';
+  import type { RepoView } from '$lib/git/api';
+  import type { PanelChat } from '$lib/git/projects.svelte';
+
+  /**
+   * What the menu lists: the worktree the window follows or the tab shows first, then the project's
+   * repositories, submodules among them. More than one row is a choice.
+   */
+  export function repoRows(projectId: string, where: 'tab' | 'panel', chat: PanelChat | null): RepoView[] {
+    const current = git.view(projectId, where, chat);
+    const worktree =
+      where === 'panel' ? git.worktreeOf(projectId, chat) : current?.kind === 'worktree' ? current : null;
+    return [...(worktree ? [worktree] : []), ...git.repositories(projectId)];
+  }
+</script>
+
 <script lang="ts">
   // Choosing a repository: a menu that only picks, a list and nothing more. A worktree that shows
   // stands first, then the project's repositories, each its name over its branch (or what is wrong
@@ -7,9 +24,6 @@
   import { Menu } from '$lib/components/ui';
   import { FolderGit2, Git } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
-  import { git } from '$lib/git';
-  import type { RepoView } from '$lib/git/api';
-  import type { PanelChat } from '$lib/git/projects.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
 
   interface Props {
@@ -27,12 +41,7 @@
 
   let open = $state(false);
   let current = $derived(git.view(projectId, where, chat));
-  /** The worktree the panel follows or the tab shows. */
-  let worktree = $derived.by((): RepoView | null => {
-    if (where === 'panel') return git.worktreeOf(projectId, chat);
-    return current?.kind === 'worktree' ? current : null;
-  });
-  let rows = $derived([...(worktree ? [worktree] : []), ...git.repositories(projectId)]);
+  let rows = $derived(repoRows(projectId, where, chat));
 
   function onopen(next: boolean) {
     open = next;

@@ -1,17 +1,16 @@
 <script lang="ts">
   // A Git tool: its icon, and where its head has room its name beside it (`words`), a ghost that is a
   // plate under the pointer and sinks while pressed or latched on (`on`); one button whether it says
-  // its name or not. Its name and what it will do
-  // (and its keys) in its tooltip, the reason in it while it cannot run. 30 px in a head, 26 among the
-  // 26 px controls of the Changes panel's row. The one tool that is due (`word`) is a filled button,
-  // or a quieter one where another is the view's main action, its name and its count ("Push ↑2"), or,
-  // with no room for words, its icon and its count. Pull and Push keep their count when not due as
-  // well: after their name ("Pull ↓1"), or beside their icon, whose arrow says which way ("⤓ 1"). While
-  // its operation runs a spinner stands in the icon's place and a click stops it. A count of another
-  // kind (Find's conditions) is a pill after the icon or the name (`badge`). No colour says that
-  // something is due.
+  // its name or not, 30 px in a head. Its name and what it will do (and its keys) in its tooltip, the
+  // reason in it while it cannot run. The one tool that is due (`word`) is a filled button, or a
+  // quieter one where another is the view's main action, its name and its count ("Push ↑2"), or, with
+  // no room for words, its icon and its count. Pull and Push keep their count when not due as well:
+  // after their name ("Pull ↓1"), or beside their icon, whose arrow says which way ("⤓ 1"). While its
+  // operation runs a spinner stands in the icon's place and a click stops it. A count of another kind
+  // (Find's conditions) is a pill after the icon or the name (`badge`). No colour says that something
+  // is due.
   import type { HTMLButtonAttributes } from 'svelte/elements';
-  import { Button, Pressable, Spinner, Tip, type IconComponent } from '$lib/components/ui';
+  import { Button, Spinner, Tip, type IconComponent } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
 
@@ -39,8 +38,6 @@
     words?: boolean;
     /** How many it sends or brings, after its name or beside its icon. */
     count?: Count;
-    /** 26 px, among 26 px controls. */
-    small?: boolean;
     why?: string;
     disabled?: boolean;
     running?: boolean;
@@ -63,7 +60,6 @@
     word,
     words,
     count,
-    small = false,
     why,
     disabled = false,
     running = false,
@@ -141,43 +137,22 @@
 
 <Tip text={says.text} note={says.note} keys={cancels ? undefined : keys} off={why !== undefined && !running}>
   {#snippet children({ props })}
-    {#if small}
-      <!-- Among the 26 px controls of the Changes panel's row: an icon, and the number it sends. -->
-      <Pressable
-        bind:ref
-        {...rest}
-        {...props}
-        {...shared}
-        pressed={on}
-        class={cn(
-          'inline-flex h-[26px] min-w-[26px] shrink-0 items-center justify-center gap-1 rounded-md text-label text-muted over:bg-hover over:text-fg down:veil-pressed glass-ghost glass-open',
-          count && count.n > 0 && 'pr-2 pl-1.5',
-          className,
-        )}
-        onclick={press}
-        data-measure="git-panel-tool"
-      >
-        {@render glyph()}
-        {@render after()}
-      </Pressable>
-    {:else}
-      <Button
-        bind:ref
-        {...rest}
-        {...props}
-        {...shared}
-        variant={word?.look ?? 'ghost'}
-        size="strip"
-        pressed={word ? undefined : on}
-        leading={glyph}
-        class={cn(box, className)}
-        onclick={press}
-        data-git-due={word ? '' : undefined}
-        data-measure={word ? 'git-due' : named ? 'git-tool-word' : 'git-tool'}
-      >
-        {@render after()}
-      </Button>
-    {/if}
+    <Button
+      bind:ref
+      {...rest}
+      {...props}
+      {...shared}
+      variant={word?.look ?? 'ghost'}
+      size="strip"
+      pressed={word ? undefined : on}
+      leading={glyph}
+      class={cn(box, className)}
+      onclick={press}
+      data-git-due={word ? '' : undefined}
+      data-measure={word ? 'git-due' : named ? 'git-tool-word' : 'git-tool'}
+    >
+      {@render after()}
+    </Button>
   {/snippet}
 </Tip>
 

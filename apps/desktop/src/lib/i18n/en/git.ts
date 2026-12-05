@@ -23,10 +23,11 @@ export const git = area(['git.'], {
   'git.tryAgain': 'Try again',
 
   // The panel and the commit column.
-  'git.panel.pull': 'Pull',
-  'git.panel.push': 'Push',
-  'git.panel.publish': 'Publish',
-  'git.panel.openTab': 'Open in the Git tab',
+  'git.panel.openIn': 'Open {name} in Git',
+  // The repository's tooltip in the Changes head: its branch, or what a detached HEAD is at.
+  'git.panel.on': '{name} · on {branch}',
+  'git.panel.at': '{name} · at {head}',
+  'git.panel.noChanges': 'No changes',
   'git.panel.unreadable': 'Cannot be read',
   'git.panel.signIn': 'Sign in to {host}',
   'git.files.conflicts': 'Conflicts',
@@ -93,6 +94,7 @@ export const git = area(['git.'], {
   'git.commit.optionsOn': 'Commit options, on: {on}',
   'git.commit.button': 'The button',
   'git.commit.into': 'Staged changes into {branch}',
+  'git.commit.intoRepo': 'Staged changes into {repo} · {branch}',
   'git.commit.thenPush': 'Then push to {to}',
   'git.commit.thenPushAny': 'Then push',
   'git.commit.thenPublish': 'Then publish the repository',
