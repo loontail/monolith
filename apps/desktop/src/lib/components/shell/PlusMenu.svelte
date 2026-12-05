@@ -259,12 +259,13 @@
       {@const name = app.project(projectId)?.name ?? ''}
       <Popover.Head title={t('shell.plus.file')} onback={() => go(before)}>
         {#snippet right()}
+          <!-- As high as Back, 4 from the panel's top and end: 6 round, its 10 less 4. -->
           <Button
-            size="sm"
+            size="strip"
             variant="ghost"
             chevron
             corner="sm"
-            class="h-[30px] max-w-[200px]"
+            class="max-w-[200px]"
             aria-label={`${t('shell.plus.project')}: ${name}`}
             onclick={() => go('project')}
           >

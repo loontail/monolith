@@ -18,6 +18,7 @@
     size = 'md',
     lead: leadWidth,
     inset = 8,
+    gap: words,
     toggles,
     busy = false,
     invalid = false,
@@ -30,6 +31,9 @@
   let bar = $derived(size === 'bar');
   /** Where it heads a list, the rows' place for their icons, px: its glyph centred in one as wide. */
   let lead = $derived(bar ? undefined : (leadWidth ?? (size === 'pop' ? 16 : undefined)));
+  /** From its glyph's place to its words, px. */
+  let gap = $derived(words ?? (inset === 10 ? 8 : lead === 14 ? 9 : 10));
+  const GAP = { 8: 'gap-2', 9: 'gap-[9px]', 10: 'gap-2.5' } as const;
 
   function clear(): void {
     value = '';
@@ -60,12 +64,9 @@
           ? 'pr-[5px] glass:pr-1.5'
           : 'pr-1 glass:pr-[5px]',
     // Over a list its glyph stands where the rows' icons do, 8 from its edge (the border's pixel
-    // in it), and its words where theirs do: 10 after the place, 9 after a tree's 14. Over group
-    // heads whose icons stand 10 in, its glyph does too, its words 8 after it as theirs.
-    lead !== undefined &&
-      (inset === 10
-        ? 'gap-2 pl-[9px] glass:pl-2.5'
-        : ['pl-[7px] glass:pl-2', lead === 14 ? 'gap-[9px]' : 'gap-2.5']),
+    // in it), or 10 over rows of that padding, and its words where theirs do: 10 after the place, 9
+    // after a tree's 14, 8 after the group heads' icons of Git's refs.
+    lead !== undefined && [inset === 10 ? 'pl-[9px] glass:pl-2.5' : 'pl-[7px] glass:pl-2', GAP[gap]],
     // In a panel, 4 px into its 10: 6 round. As a bar its glyph and its words stand where the rows'
     // icons and words under it do, and a line from edge to edge closes it (under glass the rim's,
     // from ring to ring, the pixel in from each edge its padding's).

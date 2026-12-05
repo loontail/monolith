@@ -15,6 +15,8 @@
         md: 'h-8 gap-1.5 px-[11px] text-base leading-none font-medium glass:px-3',
         sm: 'h-[26px] gap-1.5 px-[9px] text-label leading-none font-medium glass:px-2.5',
         strip: 'h-[30px] gap-1.5 px-[9px] text-label leading-none font-medium glass:px-2.5',
+        /** In an island's head of 44, in its corner: 6 from its top and foot (`Bar`). */
+        head: 'h-8 gap-1.5 px-[9px] text-label leading-none font-medium glass:px-2.5',
         chip: 'h-[30px] gap-1.5 px-1.5 text-base leading-none font-normal glass:px-[7px]',
       },
       variant: {
@@ -75,7 +77,7 @@
     defaultVariants: { steady: false },
   });
 
-  const ICON = { lg: 16, md: 16, sm: 14, strip: 14, chip: 16 } as const;
+  const ICON = { lg: 16, md: 16, sm: 14, strip: 14, head: 14, chip: 16 } as const;
 </script>
 
 <script lang="ts">

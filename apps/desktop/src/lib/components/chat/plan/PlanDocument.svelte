@@ -52,7 +52,7 @@
     {#snippet end()}
       {#if plan}
         <!-- 32 high and 6 round, Save in the island's corner (`Bar` `ends`). -->
-        <CopyButton text={plan.text} size="lg" class="rounded-sm" data-plan-copy />
+        <CopyButton text={plan.text} size="lg" corner="sm" data-plan-copy />
         <IconButton
           label={t('card.doc.save')}
           icon={Download}

@@ -74,7 +74,7 @@
 {#if stoppable.length > 0}
   <!-- In the head's corner (`data-bar-end`): its plate 6 from the end and the top, 32 high and 6 round,
        its words 16 from the end, on the head's line. -->
-  <Button variant="ghost" size="sm" corner="sm" class="h-8" onclick={ask} data-agents-stop-all data-bar-end>
+  <Button variant="ghost" size="head" corner="sm" onclick={ask} data-agents-stop-all data-bar-end>
     {t('agents.stopAll')}
   </Button>
 {/if}

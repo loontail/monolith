@@ -89,8 +89,11 @@ export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
     | 'crumb'
     | 'words'
     | 'link';
-  /** `lg`: the one action a dialog is about, across its width. */
-  size?: 'lg' | 'md' | 'sm' | 'strip' | 'chip';
+  /**
+   * `lg`: the one action a dialog is about, across its width; `head`: a strip's words, 32 high, in an
+   * island's head of 44.
+   */
+  size?: 'lg' | 'md' | 'sm' | 'strip' | 'head' | 'chip';
   /**
    * Before the label. A running button has its spinner there; without an icon or a mark it stands in
    * the chevron's place, or over the words. The width stays.
@@ -206,6 +209,8 @@ export interface CopyButtonProps extends Omit<
   label?: string;
   /** IconButton's sizes; with words, `sm` or `md`. */
   size?: 'xs' | 'sm' | 'md' | 'lg';
+  /** Without words, in a box's corner: IconButton's `corner`, the box's radius less the inset. */
+  corner?: '2xs' | 'xs' | 'sm' | 'md';
   /** The label in words, on a button of this look. */
   words?: 'ghost' | 'outline' | 'quiet';
   /** Where its tooltips go; `false`: only the one after a click, under it. */
@@ -494,10 +499,15 @@ export interface SearchFieldProps extends Omit<
    */
   lead?: 14 | 16 | 20;
   /**
-   * With `lead`, how far in its glyph stands, px: 8 as a menu's rows, 10 over group heads whose
-   * icons stand 10 into the rows' plates and their words 8 after them (Git's refs).
+   * With `lead`, how far in its glyph stands, px: 8 as a menu's rows, 10 over rows whose own padding
+   * is 10 (Git's refs, the Files panel's tree).
    */
   inset?: 8 | 10;
+  /**
+   * With `lead`, px from its glyph's place to its words, as the rows' from their icon's: 10, 9 after
+   * a tree's 14, 8 with `inset` 10 (Git's refs' group heads).
+   */
+  gap?: 8 | 9 | 10;
   /** `FieldToggle`s: Aa, ab, .* */
   toggles?: Snippet;
   busy?: boolean;

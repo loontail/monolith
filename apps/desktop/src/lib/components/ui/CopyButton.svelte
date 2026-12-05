@@ -20,6 +20,7 @@
     copy,
     label,
     size = 'md',
+    corner,
     words,
     tip = 'bottom',
     mark = false,
@@ -118,6 +119,7 @@
     label={name}
     icon={copied ? Check : Copy}
     {size}
+    {corner}
     {tip}
     {...rest}
     class={className}

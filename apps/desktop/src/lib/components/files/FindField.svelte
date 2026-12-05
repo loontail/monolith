@@ -157,7 +157,7 @@
       placeholder={t('find.placeholder')}
       lead={14}
       inset={10}
-      class="gap-[9px]"
+      gap={9}
       invalid={error?.kind === 'pattern' || error?.kind === 'multiline'}
       aria-describedby={error?.kind === 'pattern' || error?.kind === 'multiline' ? `${id}-error` : undefined}
       toggles={open ? toggles : undefined}

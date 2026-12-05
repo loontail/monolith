@@ -82,7 +82,7 @@
   /** A stash that is gone has nothing to do. */
   let menu = $derived(selection !== null && (selection.kind !== 'stash' || stash !== null));
   /** The box of a worded tool of the graph's head; under glass the border's pixel is padding. */
-  const WORDED = 'h-8 gap-1.5 pr-[9px] pl-[7px] glass:pr-2.5 glass:pl-2';
+  const WORDED = 'gap-1.5 pr-[9px] pl-[7px] glass:pr-2.5 glass:pl-2';
 </script>
 
 {#snippet applyIcon()}<ArchiveRestore size={16} class="shrink-0" />{/snippet}
@@ -109,7 +109,7 @@
              each its 16 px icon 8 px in, its words 10 from its end, 6 between. -->
         <Button
           variant="ghost"
-          size="strip"
+          size="head"
           corner="sm"
           leading={applyIcon}
           why={stashWhy}
@@ -122,7 +122,7 @@
         </Button>
         <Button
           variant="primary"
-          size="strip"
+          size="head"
           corner="sm"
           leading={popIcon}
           why={stashWhy}

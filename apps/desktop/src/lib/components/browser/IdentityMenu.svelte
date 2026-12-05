@@ -52,11 +52,11 @@
             {...props}
             {...tip}
             variant="ghost"
-            size="strip"
+            size="head"
             corner="sm"
             chevron
             steady
-            class="h-8 max-w-[170px] min-w-0"
+            class="max-w-[170px] min-w-0"
             aria-label={name}
             onfocus={focusAddress}
             data-browser-identity={identityKey(page.identity)}

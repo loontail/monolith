@@ -100,14 +100,11 @@
    * Under glass it has no border and its padding takes the pixel.
    */
   let box = $derived(
-    cn(
-      'h-8',
-      named
-        ? 'gap-1.5 pr-[9px] pl-[7px] glass:pr-2.5 glass:pl-2'
-        : (counted && counted.n > 0) || badge > 0
-          ? 'gap-1 pr-[7px] pl-[5px] glass:pr-2 glass:pl-1.5'
-          : 'w-8 px-0 glass:px-0',
-    ),
+    named
+      ? 'gap-1.5 pr-[9px] pl-[7px] glass:pr-2.5 glass:pl-2'
+      : (counted && counted.n > 0) || badge > 0
+        ? 'gap-1 pr-[7px] pl-[5px] glass:pr-2 glass:pl-1.5'
+        : 'w-8 px-0 glass:px-0',
   );
 
   function press(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
@@ -147,7 +144,7 @@
       {...props}
       {...shared}
       variant={word?.look ?? 'ghost'}
-      size="strip"
+      size="head"
       corner="sm"
       pressed={word ? undefined : on}
       leading={glyph}
