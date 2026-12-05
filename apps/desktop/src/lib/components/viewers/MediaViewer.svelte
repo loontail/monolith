@@ -455,7 +455,6 @@
           <Popover.Content
             side="top"
             align="center"
-            offset={8}
             width={48}
             class="min-w-0"
             label={t('preview.media.volume')}
@@ -537,7 +536,6 @@
           <Popover.Content
             side="top"
             align="end"
-            offset={8}
             width={290}
             pad="info"
             label={t('preview.media.info')}

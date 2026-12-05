@@ -1,6 +1,7 @@
 <script lang="ts">
-  // A soft plate of the row under the composer's field, on a control's ground (under glass a plate
-  // raised out of the composer's frost, theme.css `glass-plate`): a setting that opens its menu ("Opus 5.5 · Extra high · Ultracode", "Ask first"). Words only: no icon, but for
+  // A soft plate of the rail under the composer's card, on a control's ground (under glass a plate
+  // raised out of the ground it stands on, theme.css `glass-plate`): a setting that opens its menu
+  // ("Opus 5.5 · Extra high · Ultracode", "Ask first"). Words only: no icon, but for
   // one. A setting that never asks (`attention`, Bypass) starts with the shield-off sign in amber,
   // its ground and words as calm as the others': the sign says it, and coloured words would fringe
   // where Windows draws text, a line does not. A running one has its spinner in the chevron's place.

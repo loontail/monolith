@@ -37,7 +37,7 @@
     from,
     anchor,
     align = 'start',
-    offset = 4,
+    offset = 6,
   }: Props = $props();
   const t = i18n.t;
   const id = $props.id();

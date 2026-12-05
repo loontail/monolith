@@ -1,7 +1,8 @@
-// Scenes of the Git tab's commit column: a long body of six lines, opened and closed again, its
-// lines of a list hanging under their words; a merge's body of git's conflicts alone, said by how
-// many files and opened to their paths; and the head's More actions, the same menu as the row's on a
-// right click, for a commit, the uncommitted changes and a stash.
+// Scenes of Commit details, Git's pane in the right column: a long body of six lines, opened and
+// closed again, its lines of a list hanging under their words; a merge's body of git's conflicts
+// alone, said by how many files and opened to their paths; and the head's More actions, the same menu
+// as the row's on a right click, for a commit and a stash, as the Changes head's is for the
+// uncommitted changes.
 
 import { mock, pause, same } from './lib.mjs';
 
@@ -108,20 +109,26 @@ export const scenes = {
     same('no comment of git’s', (await page.locator('[data-git-details]').innerText()).includes('#'), false);
     same('the button over them', (await more.innerText()).trim(), 'Resolved conflicts in 6 files');
     same('opened', await more.getAttribute('aria-expanded'), 'true');
-    // In a narrow column a long path keeps its end.
-    await page.setViewportSize({ width: 1100, height: 800 });
+    // In a narrow column a long path keeps its end: the column's edge dragged to its least width, and
+    // put back.
+    const edge = page.getByRole('separator', { name: 'Width of the panel', exact: true });
+    const at = await edge.boundingBox();
+    await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(at.x + 200, at.y + at.height / 2, { steps: 8 });
+    await page.mouse.up();
     await pause(page, 400);
     same('cut at its start', await paths.nth(1).locator('[data-cut-text]').getAttribute('data-cut'), 'start');
-    await page.setViewportSize({ width: 1440, height: 900 });
+    await edge.dblclick();
     await pause(page, 400);
     await shot('git-details-conflicts-2-open');
   }),
-  // More actions in the head: the menu the row has on a right click, for a commit, the uncommitted
-  // changes and a stash.
+  // More actions in the head: the menu the row has on a right click, for a commit and a stash; for
+  // the uncommitted changes the Changes head's, the same as theirs.
   'git-column-more': tab('', async (page, { shot }) => {
-    const more = page.locator('[data-git-column-head] [data-git-column-more]');
-    const compare = async (what, target) => {
-      await more.click();
+    const more = page.locator('aside[data-panel="commit"] [data-git-column-head] [data-git-column-more]');
+    const compare = async (what, target, button = more) => {
+      await button.click();
       await page.locator('[data-overlay="menu"]').waitFor();
       await pause(page, 200);
       const own = await items(page);
@@ -136,7 +143,8 @@ export const scenes = {
     // The uncommitted changes.
     await page.locator('[data-git-rows] [data-git-row]').first().click();
     await pause(page, 300);
-    same('the changes', await compare('the changes', page.locator('[data-git-rows] [data-git-row]').first()), [
+    const changes = page.locator('aside[data-panel="changes"] [data-git-panel-more]');
+    same('the changes', await compare('the changes', page.locator('[data-git-rows] [data-git-row]').first(), changes), [
       'Stage all',
       'Unstage all',
       'Stash with a message',
@@ -150,7 +158,7 @@ export const scenes = {
     await page.locator('[data-overlay="menu"]').waitFor();
     const [button, menu] = [await more.boundingBox(), await page.locator('[data-overlay="menu"]').boundingBox()];
     same('at the button’s end', Math.round(menu.x + menu.width), Math.round(button.x + button.width));
-    same('under it', Math.round(menu.y - button.y - button.height), 4);
+    same('under it', Math.round(menu.y - button.y - button.height), 6);
     await page.mouse.move(700, 880);
     await pause(page, 300);
     await shot('git-column-more-1-commit');

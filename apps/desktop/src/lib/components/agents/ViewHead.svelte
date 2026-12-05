@@ -35,7 +35,8 @@
 </script>
 
 <div class="-mb-2 flex min-w-0 items-center gap-2" data-agent-head>
-  <Button variant="ghost" size="sm" class="-ml-2" onclick={onback} data-agents-back>
+  <!-- Its chevron in the icons' column, on the panel's line. -->
+  <Button variant="ghost" size="sm" class="-ml-2.5" onclick={onback} data-agents-back>
     {#snippet leading()}<ChevronLeft size={14} class="shrink-0" />{/snippet}
     {t('agents.back')}
   </Button>

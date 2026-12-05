@@ -114,6 +114,12 @@ export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
    * corners follow the box's (`2xs` 3 px, `xs` 4, `sm` 6).
    */
   corner?: '2xs' | 'xs' | 'sm';
+  /**
+   * 8 px after its words, not its size's 10: a ghost whose words end on the line of what stands over
+   * them while its box runs on to an edge 8 px past it (the context figure under Send, its box at
+   * the composer's card's edge).
+   */
+  tight?: boolean;
 }
 
 export interface SplitButtonProps extends Omit<
@@ -480,6 +486,18 @@ export interface SearchFieldProps extends Omit<
   placeholder: string;
   /** 30, 34 (popovers), 48 px over the whole width (Search). */
   size?: 'md' | 'pop' | 'bar';
+  /**
+   * The width of the place its glyph is centred in, px, where it heads a list whose rows have their
+   * icons in a place of that width: 8 from its edge and as far from its words as they are from
+   * theirs, so its glyph and its words stand on the rows' lines. A popover's is 16 unless given;
+   * without one it keeps the field's own padding and gap.
+   */
+  lead?: 14 | 16 | 20;
+  /**
+   * With `lead`, how far in its glyph stands, px: 8 as a menu's rows, 10 over group heads whose
+   * icons stand 10 in and their words 8 after them (Git's refs).
+   */
+  inset?: 8 | 10;
   /** `FieldToggle`s: Aa, ab, .* */
   toggles?: Snippet;
   busy?: boolean;
@@ -942,10 +960,10 @@ export interface MenuSegmentsProps<V extends string> {
 export interface MenuAddProps {
   onselect: () => void;
   /**
-   * The rows above it lead with marks this wide (an account's avatar): its plus stands in the middle
-   * of as much room, so its words start where theirs do.
+   * The rows above it lead with marks this wide (an account's avatar, a Git profile's ring): its plus
+   * stands in the middle of as much room, so its words start where theirs do.
    */
-  lead?: 22;
+  lead?: 20;
   children: Snippet;
 }
 
@@ -1048,6 +1066,8 @@ export interface PickFieldProps extends Omit<HTMLInputAttributes, 'size' | 'titl
   placeholder: string;
   /** `bar`: the first row of a dialog (Search). */
   size?: 'pop' | 'bar';
+  /** The rows' place for their icons, px (`SearchFieldProps.lead`): 20 where they have marks or avatars. */
+  lead?: 16 | 20;
   toggles?: Snippet;
   busy?: boolean;
 }
@@ -1496,6 +1516,11 @@ export interface MasterRowProps extends Omit<NavRowProps, 'indent' | 'keys' | 'c
   menu?: boolean;
   /** With `menu` and `add`: a line over it, between it and the rows before it (none where it is alone). */
   line?: boolean;
+  /**
+   * With `add`: how wide its plus's place is, px, the rows' pictures' (by default their icons', 20,
+   * in a menu 16), so its words start where theirs do.
+   */
+  lead?: number;
 }
 
 export interface TreeRowProps extends Plain {

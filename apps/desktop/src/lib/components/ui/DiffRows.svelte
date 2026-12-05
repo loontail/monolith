@@ -3,7 +3,8 @@
   // windowed by Git's `DiffView`, which draws the same rows. Long lines scroll sideways, with their
   // tints. Rows come in pieces, so a diff of some hundred rows never takes a whole frame. The rows of a
   // file the editor has a grammar for are code in the editor's colours, as Git's diff draws them (each
-  // side of the rows read as one text, $lib/git/diff/syntax); any other text is plain.
+  // side of the rows read as one text, $lib/git/diff/syntax); any other text is plain. Its rows' words
+  // stand 14 px from the edge of the card they are in, its border's pixel in (`--diff-side`).
   import { tick, untrack } from 'svelte';
   import { LineWords } from '$lib/diff/words';
   import { loadSyntax, type Syntax } from '$lib/git/diff/load';
@@ -149,7 +150,7 @@
   aria-label={label}
   class={cn('@container overflow-x-auto focus-inset', className)}
   {@attach scrollStop}
-  style="--diff-gutter: max(24px, {digits}ch); {style ?? ''}"
+  style="--diff-gutter: max(24px, {digits}ch); --diff-side: 13px; {style ?? ''}"
 >
   <div bind:this={list} class="w-max min-w-full">
     {#each shown.slice(0, mounted) as row, i (i)}
@@ -168,7 +169,7 @@
   {#if cut}
     <Pressable
       inset
-      class="sticky left-0 flex h-7 w-full items-center border-t border-line px-[18px] text-left text-label text-faint over:bg-hover over:text-fg"
+      class="sticky left-0 flex h-7 w-full items-center border-t border-line px-(--diff-side) text-left text-label text-faint over:bg-hover over:text-fg"
       onclick={showAll}
     >
       {t('ui.showAll')}

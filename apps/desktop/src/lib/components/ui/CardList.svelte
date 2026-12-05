@@ -7,16 +7,18 @@
       head: 'flex items-center',
       name: 'min-w-0 truncate',
       action: 'flex shrink-0 items-center',
-      fold: 'flex min-h-[26px] min-w-0 items-center gap-2 rounded-sm text-left',
+      fold: 'flex min-h-[26px] min-w-0 items-center gap-2.5 rounded-sm text-left',
       card: 'overflow-hidden rounded-md border border-line surface-card has-[textarea[data-bare]:not(:focus)]:border-edge has-[textarea[data-bare]:focus]:border-edge-focus keys:has-[textarea[data-bare]:focus]:border-focus [&>*+*]:border-t [&>*+[data-attached]]:border-t-0',
     },
     variants: {
       density: {
-        panel: { root: 'gap-[7px]', head: 'min-h-[26px] gap-2 pl-0.5' },
+        // A ghost button's words end on the panel's line, its padding out.
+        panel: { root: 'gap-2', head: 'min-h-[26px] gap-2', action: 'has-[>.glass-ghost]:-mr-2.5' },
         // The label starts at the card's edge; a ghost button's words end there, its border and
         // padding out.
-        page: { root: 'gap-[7px]', head: 'min-h-[30px] gap-[9px]', action: '-mr-[9px]' },
-        settings: { root: 'gap-2', head: 'min-h-5 gap-2', action: '-mr-[9px]' },
+        page: { root: 'gap-2', head: 'min-h-[30px] gap-[9px]', action: '-mr-2.5' },
+        // Its label's line 20 px, so the card under it stands on whole pixels.
+        settings: { root: 'gap-2', head: 'min-h-5 gap-2 leading-5', action: '-mr-2.5' },
       },
       tone: { strong: { name: 'font-semibold' }, plain: { name: 'font-normal' } },
       folds: { true: { head: 'pl-0' } },
@@ -26,8 +28,8 @@
         true: {
           root: 'flex min-h-0 flex-col [&>:not([data-card])]:shrink-0',
           // Its rows scrolled away from their top (`data-rows-scrolled`) end on a line at its top,
-          // from one side of the pane (PanelBody's 14 px) to the other, as under a pane's head.
-          card: "relative isolate flex min-h-0 flex-col [&>:not([data-fill])]:shrink-0 data-rows-scrolled:before:pointer-events-none data-rows-scrolled:before:absolute data-rows-scrolled:before:-inset-x-3.5 data-rows-scrolled:before:top-0 data-rows-scrolled:before:z-sticky data-rows-scrolled:before:border-t data-rows-scrolled:before:border-line data-rows-scrolled:before:content-['']",
+          // from one side of the pane to the other (the card stands 8 px in), as under a pane's head.
+          card: "relative isolate flex min-h-0 flex-col [&>:not([data-fill])]:shrink-0 data-rows-scrolled:before:pointer-events-none data-rows-scrolled:before:absolute data-rows-scrolled:before:-inset-x-2 data-rows-scrolled:before:top-0 data-rows-scrolled:before:z-sticky data-rows-scrolled:before:border-t data-rows-scrolled:before:border-line data-rows-scrolled:before:content-['']",
         },
       },
     },
@@ -152,7 +154,8 @@
           aria-controls={open ? `${id}-card` : undefined}
           onclick={turn}
         >
-          <Chevron size={14} class="-ml-0.5 shrink-0" />
+          <!-- In a 16 px slot, as a row's icon: the label stands where the rows' words do. -->
+          <span class="grid size-4 shrink-0 place-items-center"><Chevron size={14} /></span>
           <CutText {id} text={label} tip class={s.name()} />
           {#if mark && mark !== 'none'}<StateMark state={mark} class="-ml-0.5" />{/if}
         </Pressable>

@@ -71,6 +71,7 @@ export const shell = area(['shell.'], {
   'shell.panel.changes': 'Changes',
   'shell.panel.files': 'Files',
   'shell.panel.context': 'Context',
+  'shell.panel.commit': 'Commit details',
   'shell.panel.buttons': 'Panels',
   'shell.panel.resize': 'Width of the panel',
   'shell.panel.noChat': 'No chat is open.',

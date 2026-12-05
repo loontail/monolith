@@ -101,8 +101,10 @@
   const MIN_HEAD_PX = 120;
   const MIN_HEAD_BEHIND_PX = 88;
   const PLUS_PX = 26;
+  /** The room between "+N" and the + (its `mr-2`), as between items in a head, px. */
+  const MORE_GAP_PX = 8;
 
-  /** "+N"'s width, while it shows (its 3 px after it aside). */
+  /** "+N"'s width, while it shows (the room after it aside). */
   let moreWidth = $state(0);
   /**
    * The strip's least width: the head's, the documents' row's (a document on screen with its room,
@@ -112,7 +114,7 @@
   let least = $derived(
     (docOnScreen ? MIN_HEAD_BEHIND_PX : MIN_HEAD_PX) +
       (docs.length === 0 ? PLATE_ROOM_PX : docOnScreen ? MIN_SHOWN_PX + 2 * PLATE_ROOM_PX : PLATE_ROOM_PX) +
-      (hidden > 0 ? moreWidth + 3 : 0) +
+      (hidden > 0 ? moreWidth + MORE_GAP_PX : 0) +
       PLUS_PX,
   );
 
@@ -468,7 +470,7 @@
 
   <!-- "+N" and the + menu stand in the middle of the row, as the tabs do. -->
   {#if hidden > 0}
-    <div class="mr-[3px] flex h-8 shrink-0 items-center self-center" bind:offsetWidth={moreWidth}>
+    <div class="mr-2 flex h-8 shrink-0 items-center self-center" bind:offsetWidth={moreWidth}>
       <Menu.Root kind="action">
         <Menu.Trigger>
           {#snippet child({ props })}

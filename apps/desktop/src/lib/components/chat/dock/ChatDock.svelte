@@ -127,9 +127,14 @@
   }
 </script>
 
+<!-- 16 px under a card or a bar in the composer's place; 12 under the composer's rail, whose plates
+     are lighter than a card's foot. -->
 <div
   bind:this={dock}
-  class="pointer-events-auto mx-auto grid w-full max-w-[748px] shrink-0 grid-cols-[minmax(0,1fr)] gap-2 px-6 pb-4 @max-[420px]/chat:px-4 @max-[420px]/chat:pb-3.5"
+  class={[
+    'pointer-events-auto mx-auto grid w-full max-w-[748px] shrink-0 grid-cols-[minmax(0,1fr)] gap-2 px-6 @max-[420px]/chat:px-4',
+    place || bar ? 'pb-4 @max-[420px]/chat:pb-3.5' : 'pb-3',
+  ]}
   data-dock
 >
   <ComposerNotice {chat} {session} {onSignIn} />

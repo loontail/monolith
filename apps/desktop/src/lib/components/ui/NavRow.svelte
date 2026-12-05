@@ -2,9 +2,9 @@
   import { tv } from './tv';
 
   const look = tv({
-    base: 'flex w-full min-w-0 items-center rounded-sm px-2.5 text-left row-press',
+    base: 'flex w-full min-w-0 items-center rounded-sm pr-2 pl-2.5 text-left row-press',
     variants: {
-      size: { nav: 'h-[30px] gap-[9px]', master: 'h-12 gap-[11px]', add: 'h-10 gap-[11px]' },
+      size: { nav: 'h-[30px] gap-2.5', master: 'h-12 gap-[11px]', add: 'h-10 gap-[11px]' },
       tone: { nav: 'text-nav', muted: 'text-muted', faint: 'text-faint', error: 'text-error' },
       selected: {
         true: 'row-chosen text-fg',
@@ -18,6 +18,7 @@
 <script lang="ts">
   // A place to go to: the rows of the side bar and of the settings menu. Its keys are no part of the
   // row: its tooltip says its name and them, and a screen reader hears them (`aria-keyshortcuts`).
+  // What ends it (a count) ends 8 px in, where the chats' marks and the switcher's sign end.
   import { cn } from '$lib/utils';
   import CountBadge from './CountBadge.svelte';
   import CutText from './CutText.svelte';

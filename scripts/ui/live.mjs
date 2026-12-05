@@ -62,13 +62,18 @@ const LIVE_MODELS = [
   'models/plate.3mf',
 ];
 
+/**
+ * The Git tab on screen and the right column beside it, as one place to look in: the Changes window
+ * and Commit details are the column's.
+ */
+const gitAndColumn = (page, tab = page.locator('[data-git-tab]:visible')) => tab.or(page.locator('aside[data-panel]'));
 /** The Git tab of the data root's only project (Ctrl+Shift+G; again it goes back), with its first rows. */
 async function gitTabOfOne(page) {
   const tab = page.locator('[data-center-view="git"]:not([inert]) [data-git-tab]');
   if ((await tab.count()) === 0) await page.keyboard.press('Control+Shift+KeyG');
   await tab.locator('[data-git-rows] [data-git-row]').nth(2).waitFor({ timeout: 30_000 });
   await pause(page, 600);
-  return tab;
+  return gitAndColumn(page, tab);
 }
 
 export const scenes = {
@@ -790,7 +795,7 @@ export const scenes = {
     const stage = process.env.UI_SNAPSHOT_STAGE ?? 'src/render.rs';
     const file = stage.split('/').pop();
     await openGitTab(page);
-    const tab = page.locator('[data-git-tab]:visible');
+    const tab = gitAndColumn(page);
     const row = (subject) => tab.locator('[data-git-row]').filter({ hasText: subject });
     const changed = tab.locator('[data-git-pane="tab"] [data-file-row]', { hasText: file });
     const allow = (name) => allowPrograms(page, shot, name);
@@ -971,7 +976,7 @@ export const scenes = {
     const branch = process.env.UI_SNAPSHOT_CONFLICT ?? 'feature/conflict';
     const file = (process.env.UI_SNAPSHOT_STAGE ?? 'src/render.rs').split('/').pop();
     await openGitTab(page);
-    const tab = page.locator('[data-git-tab]:visible');
+    const tab = gitAndColumn(page);
     const strip = tab.locator('[data-git-banner]');
     const conflict = tab.locator('[data-git-files="Conflicts"] [data-file-row]', { hasText: file });
     const merge = async () => {
@@ -1190,7 +1195,7 @@ export const scenes = {
       await shot(name);
     };
     await openGitTab(page);
-    const tab = page.locator('[data-git-tab]:visible');
+    const tab = gitAndColumn(page);
     const main = tab.locator('[data-ref-row="local main"]');
     const ahead = main.getByRole('img', { name: /^1 to push to / });
     const behind = main.getByRole('img', { name: / to pull from / });

@@ -89,8 +89,11 @@ export function folded(tier: Tier, sync: readonly Tool[], due: Tool | null): rea
   return [...(tier < 6 ? [] : sync.filter((tool) => tool !== due)), ...MAKE, ...HISTORY];
 }
 
-/** Px of air between two groups of the head, never a line: less as it runs short of room. */
-export const groupGap = (tier: Tier): number => (tier === 0 ? 16 : tier < 4 ? 12 : 8);
+/**
+ * Px of air between two groups of the head, never a line: the same at every tier, so that the head
+ * gives up words before it gives up the air that parts its groups.
+ */
+export const GROUP_GAP = 12;
 
 /** The keys of a tool in a menu's words: "Ctrl Z". */
 export const keysOf = (tool: Tool): string | undefined => KEYS[tool]?.join(' ');

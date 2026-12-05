@@ -35,7 +35,10 @@
 <div
   class={cn(
     'grid',
-    from ? 'gap-0.5 rounded-xl bg-selected px-3.5 py-[9px] text-row' : 'gap-1 px-3.5 py-[11px]',
+    // As a message, or as a card's row: in a panel's, on its line (`--row-x`).
+    from
+      ? 'gap-0.5 rounded-xl bg-selected px-3.5 py-2.5 text-row leading-5'
+      : 'gap-1 px-[var(--row-x,14px)] py-[11px]',
   )}
   data-agent-task
 >
@@ -52,7 +55,7 @@
     {text}
   </p>
   {#if cut && !all}
-    <Button variant="ghost" size="sm" class="-ml-2 self-start" onclick={showAll}>
+    <Button variant="ghost" size="sm" class="-ml-2.5 self-start" onclick={showAll}>
       {t('ui.showAll')}
     </Button>
   {/if}

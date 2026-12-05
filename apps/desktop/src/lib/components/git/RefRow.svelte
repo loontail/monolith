@@ -61,10 +61,10 @@
   tabindex="-1"
   aria-selected={selected}
   class={cn(
-    // Round as the side bar's rows. A double click checks out, and selects none of its words. Chosen,
-    // the chosen plate, the one plate in the list; the branch checked out says so in its words, bold
-    // and marked, as its pill in the graph; pressed, a well.
-    'row flex min-h-7 min-w-0 items-center gap-2 rounded-sm pr-2 pl-2.5 text-row select-none row-press',
+    // As high and round as the side bar's rows. A double click checks out, and selects none of its
+    // words. Chosen, the chosen plate, the one plate in the list; the branch checked out says so in
+    // its words, bold and marked, as its pill in the graph; pressed, a well.
+    'row flex min-h-[30px] min-w-0 items-center gap-2 rounded-sm pr-2 pl-2.5 text-row select-none row-press',
     selected ? 'row-chosen text-fg' : 'row-hover',
     current && 'font-semibold',
     !selected && !current && (warns ? 'text-error' : 'text-nav over:text-fg'),

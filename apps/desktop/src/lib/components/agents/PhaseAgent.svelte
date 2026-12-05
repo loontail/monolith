@@ -45,11 +45,16 @@
     ...rest
   }: Props = $props();
 
+  // Its sides an ItemRow's (`--row-side`), its mark on the words of the row it hangs off, a level
+  // 26 px on (KidRow's).
   let root = $derived(
-    cn('relative grid min-w-0 pr-[13px] text-row', tone === 'quiet' ? 'text-muted' : 'text-nav'),
+    cn(
+      'relative grid min-w-0 pr-(--row-side) text-row [--row-side:var(--row-x,13px)] glass:[--row-side:var(--row-x,14px)]',
+      tone === 'quiet' ? 'text-muted' : 'text-nav',
+    ),
   );
   let pad = $derived(
-    `padding-left: ${46 + 33 * (level - 1)}px${past ? '; --tree-line: var(--fg-faint)' : ''}`,
+    `padding-left: calc(var(--row-side) + ${26 * level}px)${past ? '; --tree-line: var(--fg-faint)' : ''}`,
   );
   let Chevron = $derived(expanded ? ChevronDown : ChevronRight);
 </script>
@@ -72,13 +77,13 @@
 
 {#snippet content()}
   <TreeLines {level} {bars} {last} />
-  <span class="flex h-[34px] min-w-0 items-center gap-[11px]">
+  <span class="flex h-[34px] min-w-0 items-center gap-2.5">
     <StateMark state={mark} label={markLabel} />
     <CutText text={title} tip class="flex-1" />
     {#if value}<CutText text={value} tip class="max-w-[50%] shrink-0 text-muted tabular-nums" />{/if}
     {#if expanded !== undefined}<Chevron size={14} class="shrink-0 text-faint" />{/if}
   </span>
   {#if detail}
-    <CutText text={detail} tip class="-mt-1.5 pb-2 pl-[27px] text-label text-error" />
+    <CutText text={detail} tip class="-mt-1.5 pb-2 pl-[26px] text-label text-error" />
   {/if}
 {/snippet}

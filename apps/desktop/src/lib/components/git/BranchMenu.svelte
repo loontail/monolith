@@ -35,7 +35,7 @@
     open = $bindable(false),
     title,
     anchor = null,
-    offset = 4,
+    offset = 6,
     alignOffset = 0,
     onpick,
     onremote,

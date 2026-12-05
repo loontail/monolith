@@ -40,7 +40,8 @@
     /** New chat: another account was picked, or a new one linked. */
     onpick?: (id: ProfileId) => void;
     align: Align;
-    offset: number;
+    /** From what opens it, px; by default a menu's. */
+    offset?: number;
     alignOffset?: number;
     /** What opens it. */
     chip: Snippet<[Record<string, unknown>]>;
@@ -199,7 +200,7 @@
             disabled={(step === 'continue' && answering) || (step === 'switch' && source.removed)}
             onselect={() => pick(view, step)}
           >
-            {#snippet leading()}<AccountMark account={view} size={22} />{/snippet}
+            {#snippet leading()}<AccountMark account={view} size={20} />{/snippet}
             <span class="flex min-w-0 items-baseline gap-1.5">
               <CutText text={view.profile.label} />
               {#if view.plan}<span class="shrink-0 text-muted">{view.plan.label}</span>{/if}
@@ -219,7 +220,7 @@
         {/if}
       {/each}
     </Menu.Picks>
-    <Menu.Add lead={22} onselect={() => linkAccount(mode === 'new' ? (id) => onpick?.(id) : null)}>
+    <Menu.Add lead={20} onselect={() => linkAccount(mode === 'new' ? (id) => onpick?.(id) : null)}>
       {t('account.link')}
     </Menu.Add>
   </Menu.Content>

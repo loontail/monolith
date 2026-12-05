@@ -18,7 +18,7 @@
     maxPicks,
     side = 'bottom',
     align = 'start',
-    offset = 4,
+    offset = 6,
     alignOffset = 0,
     label,
     focusBack,

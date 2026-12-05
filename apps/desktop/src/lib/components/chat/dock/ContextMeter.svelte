@@ -1,6 +1,8 @@
 <script lang="ts">
-  // How full the chat's context is, at the right end of the row under the composer's field, once a
-  // turn or a context report told it: a small pie and "38k / 200k". From a fifth or less left of
+  // How full the chat's context is, at the right end of the rail under the composer's card, once a
+  // turn or a context report told it: a small pie and "38k / 200k", the figures ending under Send's
+  // edge, the button's 8 px after them out over the rail's end (pressed, its plate ends on the
+  // card's edge). From a fifth or less left of
   // where the CLI compacts on its own (else of the window) both take the attention tone; not while
   // it compacts. A click opens the Context panel at its home, as the panel always opens, which says
   // how full it is and what holds it; a second click while the home shows closes it. Its tooltip
@@ -38,13 +40,15 @@
   {#snippet pie()}
     <PieMeter value={now.percent ?? 0} tone={low ? 'attention' : 'muted'} />
   {/snippet}
-  <Tip text={meterTip(card, t)} side="top" lines>
+  <!-- Beside it, over the card's foot between Attach and Send: over it, it would hide Send. -->
+  <Tip text={meterTip(card, t)} side="left" lines>
     {#snippet children({ props })}
       <Button
         {...props}
         variant="ghost"
         size="sm"
-        class="shrink-0 tabular-nums"
+        tight
+        class="-mr-2 shrink-0 tabular-nums"
         leading={now.percent === null ? undefined : pie}
         aria-label={t('composer.context.label', { figure: meterWords(now, short, t) })}
         aria-pressed={shown}

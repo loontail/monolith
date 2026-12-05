@@ -52,10 +52,10 @@
   }
 </script>
 
-<!-- As high with Undo as with the X, so that nothing moves. -->
+<!-- As high with Undo as with the X (a setting's row of 40 holds either), so that nothing moves. -->
 <div
   bind:this={host}
-  class="grid min-h-[52px]"
+  class="grid"
   data-rule={row.raw}
   data-rule-state={gone ? 'removed' : row.inEffect ? 'set' : 'unused'}
 >

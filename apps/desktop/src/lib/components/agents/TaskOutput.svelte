@@ -98,7 +98,7 @@
       <p class="text-label wrap-anywhere text-error">
         {t('agents.output.failed', { reason: out.error.message })}
       </p>
-      <Button variant="ghost" size="sm" class="-ml-2" busy={out.loading} onclick={() => read(false)}>
+      <Button variant="ghost" size="sm" class="-ml-2.5" busy={out.loading} onclick={() => read(false)}>
         {t('ui.tryAgain')}
       </Button>
     </div>

@@ -12,9 +12,9 @@
       size: {
         /** The one action a dialog is about, across its width ("Sign in with GitHub"). */
         lg: 'h-10 gap-2 px-4 text-base leading-none font-medium glass:px-[17px]',
-        md: 'h-8 gap-[7px] px-[11px] text-base leading-none font-medium glass:px-3',
-        sm: 'h-[26px] gap-[7px] px-2 text-label leading-none font-medium glass:px-[9px]',
-        strip: 'h-[30px] gap-[7px] px-2 text-label leading-none font-medium glass:px-[9px]',
+        md: 'h-8 gap-1.5 px-[11px] text-base leading-none font-medium glass:px-3',
+        sm: 'h-[26px] gap-1.5 px-[9px] text-label leading-none font-medium glass:px-2.5',
+        strip: 'h-[30px] gap-1.5 px-[9px] text-label leading-none font-medium glass:px-2.5',
         chip: 'h-[30px] gap-1.5 px-1.5 text-base leading-none font-normal glass:px-[7px]',
       },
       variant: {
@@ -66,6 +66,8 @@
       steady: { true: '', false: '' },
       /** Inset in a box's corner: the box's radius less the inset. */
       corner: { '2xs': 'rounded-2xs', xs: 'rounded-xs', sm: 'rounded-sm' },
+      /** Its words end 8 px before its end (the border's pixel in it), not its size's 10. */
+      tight: { true: 'pr-[7px] glass:pr-2' },
     },
     compoundVariants: [
       { variant: 'ghost', steady: false, class: 'aria-expanded:bg-hover aria-expanded:text-fg glass-open' },
@@ -99,6 +101,7 @@
     pill = false,
     steady = false,
     corner,
+    tight = false,
     busy = false,
     why,
     disabled,
@@ -123,7 +126,7 @@
   {disabled}
   aria-keyshortcuts={ariaKeys(keys?.split(' '))}
   {...rest}
-  class={cn(look({ size, variant, full, pill, steady, corner }), className)}
+  class={cn(look({ size, variant, full, pill, steady, corner, tight }), className)}
 >
   {#if Icon}
     {#if busy}{@render spinner(ICON[size])}{:else}<Icon size={ICON[size]} class="shrink-0" />{/if}

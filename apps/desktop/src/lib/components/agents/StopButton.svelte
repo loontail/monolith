@@ -25,7 +25,8 @@
   );
 </script>
 
-<span bind:this={box} class="flex shrink-0" data-agent-stop>
+<!-- Its words end on the panel's line, its padding out. -->
+<span bind:this={box} class="-mr-2.5 flex shrink-0" data-agent-stop>
   <Button variant="ghostDanger" size="sm" icon={Stop} disabled={stopping} aria-label={label} onclick={onstop}>
     {stopping ? t('agents.stop.stopping') : t('agents.stop')}
   </Button>

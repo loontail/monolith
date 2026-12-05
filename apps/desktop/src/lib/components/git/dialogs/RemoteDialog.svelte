@@ -43,7 +43,7 @@
 </script>
 
 <Dialog {open} title={t('git.dialog.editAddress', { name: visibleText(remote.name) })} {onclose}>
-  <form id={form} class="grid gap-4" onsubmit={submit}>
+  <form id={form} class="grid gap-3.5" onsubmit={submit}>
     <AddressField value={address} onchange={(text) => (address = text)} />
   </form>
   {#snippet actions()}

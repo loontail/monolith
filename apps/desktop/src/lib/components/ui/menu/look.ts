@@ -88,11 +88,14 @@ export const menuLine = '-mx-1.5 my-[5px] h-px bg-line glass:-mx-[3px] glass:bg-
  */
 export const menuScroll = '-mx-1.5 min-h-0 overflow-y-auto px-1.5 glass:-mx-1 glass:px-1';
 
-/** The two lines of a row: the name, and under it what it says more. */
-export const menuLines = 'grid min-w-0 flex-1 gap-px';
+/**
+ * The two lines of a row: the name, and under it what it says more. Their lines are 18 and 17 high
+ * whatever the size of the words, so a row of two stands on whole pixels (50, a pick list's 48).
+ */
+export const menuLines = 'grid min-w-0 flex-1 gap-px leading-[18px]';
 
 /** The second line of a row: smaller, as close to the name as the name's own lines. */
-export const menuSecond = 'text-label leading-[1.35]';
+export const menuSecond = 'text-label leading-[17px]';
 
 /** The second line of a row, by what it says. */
 export const menuDetail = {

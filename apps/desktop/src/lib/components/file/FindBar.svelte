@@ -132,12 +132,13 @@
   let why = $derived(buffer.doc.writable ? undefined : t('file.readOnly'));
 </script>
 
-<!-- Over the text, the floating plate of tools (10 round): its fields and buttons of 30 stand 2 px
-     in and are 8 round. Its rows stand on one grid: the fields in one column, as wide, what acts
-     beside them in the other, so Replace's field and buttons end where Find's field and arrows do. -->
+<!-- Over the text, the floating plate of tools (10 round), 8 px from the top and the right of the
+     text's box: its fields and buttons of 30 stand 2 px in and are 8 round. Its rows stand on one
+     grid: the fields in one column, as wide, what acts beside them in the other, so Replace's field
+     and buttons end where Find's field and arrows do. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (its keys are those of what stands in it) -->
 <div
-  class="absolute top-2 right-[18px] z-sticky grid w-[360px] max-w-[calc(100%-36px)] grid-cols-[minmax(0,1fr)_auto] items-center gap-0.5 rounded-pop border border-line-strong surface-card p-px shadow-float frost-plate glass:p-0.5"
+  class="absolute top-2 right-2 z-sticky grid w-[360px] max-w-[calc(100%-16px)] grid-cols-[minmax(0,1fr)_auto] items-center gap-0.5 rounded-pop border border-line-strong surface-card p-px shadow-float frost-plate glass:p-0.5"
   role="search"
   aria-label={t('file.find.label')}
   {onkeydown}

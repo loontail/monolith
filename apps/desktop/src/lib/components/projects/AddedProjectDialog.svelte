@@ -180,7 +180,6 @@
               current={account}
               mode="new"
               align="end"
-              offset={6}
               onpick={(id) => home.pickAccount(id, project.id)}
               chip={accountChip}
             />

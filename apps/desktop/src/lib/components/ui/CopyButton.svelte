@@ -88,7 +88,7 @@
     class={cn(
       'inline-flex max-w-full min-w-0 cursor-pointer items-center text-left',
       chip
-        ? 'h-6 gap-1 rounded-sm px-1.5 text-muted transition-colors over:bg-hover over:text-fg down:veil-pressed glass-ghost'
+        ? 'h-6 gap-1.5 rounded-sm px-1.5 text-muted transition-colors over:bg-hover over:text-fg down:veil-pressed glass-ghost'
         : 'gap-1.5 rounded-xs decoration-1 underline-offset-3 over:underline',
       className,
     )}

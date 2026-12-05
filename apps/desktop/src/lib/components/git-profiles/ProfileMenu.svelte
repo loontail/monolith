@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The rows of a profile menu: it only picks, each row with its ring of 24. Rich, 322 wide, with the
+  // The rows of a profile menu: it only picks, each row with its ring of 20, the menu's place for a mark. Rich, 322 wide, with the
   // name and e-mail under each profile; compact, 230 wide, with the label alone, and a second line
   // only where the current one is not as written. The current row has the check;
   // picking it again writes it again. `own` ends the list with Git's own settings.
@@ -38,7 +38,7 @@
           color={row.color}
           email={row.email}
           photo={row.photo}
-          size={24}
+          size={20}
         />
       {/snippet}
       {row.label}
@@ -49,4 +49,4 @@
     <Menu.Pick value="own" onselect={() => onpick('own')}>{own}</Menu.Pick>
   {/if}
 </Menu.Picks>
-{#if add}<Menu.Add onselect={add.run}>{add.label}</Menu.Add>{/if}
+{#if add}<Menu.Add lead={20} onselect={add.run}>{add.label}</Menu.Add>{/if}

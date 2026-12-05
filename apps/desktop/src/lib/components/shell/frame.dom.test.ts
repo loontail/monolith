@@ -107,13 +107,21 @@ describe('the frame row', () => {
     expect(toggle?.className).toContain('pl-[11px]');
   });
 
-  it('keeps the layout group for every tab, its panel buttons only where the tab has panels', async () => {
+  it('keeps the layout group for every tab, its panel buttons only where the tab has the column', async () => {
+    const buttons = () => all('[data-layout-group] [data-panel-button]').map((b) => b.dataset.panelButton);
     show(Bar, {});
     await settle();
-    expect(group().querySelectorAll('[data-panel-button]').length).toBe(4);
+    expect(buttons()).toEqual(['agents', 'changes', 'files', 'context']);
+    // Git has the column too: without a repository it can read, neither Changes nor Commit details.
     layout.openGit('p1');
     await settle();
-    expect(group().querySelectorAll('[data-panel-button]').length).toBe(0);
+    expect(buttons()).toEqual(['agents', 'files', 'context']);
+    expect(group().querySelector('[data-panel-extras]')).toBeNull();
+    expect(group().querySelector('[data-measure="title-terminal"]')).not.toBeNull();
+    // A page and the Inbox have none.
+    layout.showInbox();
+    await settle();
+    expect(buttons()).toEqual([]);
     expect(group().querySelector('[data-measure="title-terminal"]')).not.toBeNull();
   });
 });

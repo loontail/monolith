@@ -41,7 +41,7 @@
 </script>
 
 <Dialog {open} title={t('git.dialog.tag')} {onclose}>
-  <form id={form} class="grid gap-4" onsubmit={submit}>
+  <form id={form} class="grid gap-3.5" onsubmit={submit}>
     <Field label={t('git.dialog.name')} {error}>
       {#snippet children({ id, describedby, invalid })}
         <Input bind:value={name} {id} {invalid} maxlength={255} aria-describedby={describedby} />

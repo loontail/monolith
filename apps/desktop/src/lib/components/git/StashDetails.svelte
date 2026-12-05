@@ -92,9 +92,9 @@
           </Tip>
         </div>
       </dl>
-      <!-- The one line of the column, from edge to edge: under the island's ring at its ends. The
-           files 14 px under it. -->
-      <hr class="-mx-3.5 mt-4 -mb-1 border-line" data-git-rule />
+      <!-- The one line of the column, from edge to edge: under the island's ring at its ends. As
+           much air under it as over it, 16 px, to the files. -->
+      <hr class="-mx-4 mt-4 -mb-0.5 border-line" data-git-rule />
     </div>
     {#if read?.view}
       <CommitFiles

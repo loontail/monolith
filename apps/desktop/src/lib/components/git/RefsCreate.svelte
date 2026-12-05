@@ -53,7 +53,7 @@
       <IconButton {...props} bind:ref={button} label={t('git.ref.create')} icon={Plus} data-git-refs-create />
     {/snippet}
   </Menu.Trigger>
-  <Menu.Content width={240} align="start" offset={6} label={t('git.ref.create')}>
+  <Menu.Content width={240} align="start" label={t('git.ref.create')}>
     <Menu.Item icon={GitBranchPlus} disabled={at === null} onselect={branch}>
       {t('git.ref.newBranch')}
     </Menu.Item>

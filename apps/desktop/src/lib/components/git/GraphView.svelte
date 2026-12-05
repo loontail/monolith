@@ -30,7 +30,9 @@
   // brought into view. Under Find's Only matches only the kept commits and the uncommitted changes
   // stand, each run of the rest one row that says how many and shows them again, grey, on a click.
   // Back from a file that stood in its place, the rows are where they were; another checkout starts
-  // at its top.
+  // at its top. A click on a row, or Enter, shows what is selected in the right column, opened if it
+  // was closed (Enter takes the focus there); the keys only select. The rows drive the column: a
+  // pointer on them leaves a floating one open, and Esc in the column comes back to them.
   import { tick, untrack } from 'svelte';
   import {
     Button,
@@ -59,10 +61,12 @@
   import { tonesOf } from '$lib/git/graph/tones';
   import { minute } from '$lib/git/minute.svelte';
   import { openRef } from '$lib/git/open';
+  import { paneOf } from '$lib/git/pane';
   import { extend, pickedOf, toggle } from '$lib/git/picks';
   import { keyOfTip, rowOfTip, stashKey, tipsByCommit } from '$lib/git/refs';
   import { keptOf, leftOutOf, type Focus } from '$lib/git/solo';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { layout } from '$lib/stores';
   import CommitMenu from './CommitMenu.svelte';
   import CommitsMenu from './CommitsMenu.svelte';
   import GraphGap from './GraphGap.svelte';
@@ -633,6 +637,15 @@
     } else repo.select(commit ? { kind: 'commit', id: commit.id } : { kind: 'work' });
   }
 
+  /**
+   * A click on a row selects it and shows it in the right column, which opens if it was closed; the
+   * keys only select, and the column follows them while it shows their pane (GitTab).
+   */
+  function pick(row: number, event: MouseEvent) {
+    select(row, event);
+    layout.showColumn(paneOf(repo.selection));
+  }
+
   function pill(tip: Tip) {
     const key = keyOfTip(tip);
     if (key === null) return;
@@ -694,8 +707,10 @@
     else if (event.key === 'PageUp') go(here - page);
     else if (event.key === 'Home') go(0);
     else if (event.key === 'End') go(total - 1);
-    else if (event.key === 'Enter') focusColumn();
-    else return;
+    else if (event.key === 'Enter') {
+      layout.showColumn(paneOf(repo.selection));
+      void focusColumn();
+    } else return;
     event.preventDefault();
   }
 
@@ -706,12 +721,24 @@
     box?.focus({ preventScroll: true });
   }
 
-  /** Enter: the commit column's first control under its head (its sync tools are the head's). */
-  function focusColumn() {
-    const column = box
-      ?.closest('[data-git-tab]')
-      ?.querySelector<HTMLElement>('[data-git-column] [data-git-scroll]');
-    column?.querySelector<HTMLElement>('button:not(:disabled), textarea, [tabindex="0"]')?.focus();
+  /** How many frames Enter waits for the column's pane to show what it was opened on. */
+  const SHOWN_FRAMES = 30;
+
+  /**
+   * Enter: the right column's first control under its head (the tools are the graph's head's), once
+   * the pane it opened on shows something.
+   */
+  async function focusColumn() {
+    await tick();
+    for (let frame = 0; frame <= SHOWN_FRAMES; frame++) {
+      const column = document.querySelector<HTMLElement>('aside[data-panel][data-panel-place="git"]');
+      const first = column
+        ?.querySelector<HTMLElement>('[data-git-scroll]')
+        ?.querySelector<HTMLElement>('button:not(:disabled), textarea, [tabindex="0"]');
+      if (first) return first.focus();
+      if (!column || !visible) return;
+      await new Promise((done) => requestAnimationFrame(done));
+    }
   }
 
   // ---- The menus ----
@@ -796,6 +823,8 @@
             {onmousedown}
             {oncontextmenucapture}
             data-git-rows
+            data-panel-drives
+            data-column-return
             data-git-several={several.size || undefined}
           >
             <div class="relative" style:height="{Math.max(total, keptHeight) * ROW + under}px">
@@ -835,7 +864,7 @@
                       graphWidth={columns.width('graph')}
                       dirty={dirty && (!hidden || hidden.work)}
                       conflicts={commit ? 0 : repo.groups.conflicts.length}
-                      onclick={(event) => select(row, event)}
+                      onclick={(event) => pick(row, event)}
                       onpill={pill}
                       onopen={open}
                       worktrees={repo.refs?.worktrees}

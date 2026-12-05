@@ -259,7 +259,7 @@
         stay={stays(row)}
         why={value === row.value ? undefined : wait}
       >
-        {modelTitle(row)}{#if row === standard && rows.length > 1}<span class="ml-2 text-faint">
+        {modelTitle(row)}{#if row === standard && rows.length > 1}<span class="ml-2.5 text-label text-faint">
             {t('model.isDefault')}
           </span>{/if}
       </Menu.Pick>
@@ -302,12 +302,11 @@
       </Tip>
     {/snippet}
   </Menu.Trigger>
-  <!-- Over the composer, or under it where that has no room, at the plate's left. -->
+  <!-- Over the composer, or under it where that has no room, at the card's left. -->
   <Menu.Content
     width={under ? 390 : 300}
     over={() => pickerBox(plate)}
     side="top"
-    offset={6}
     align="start"
     maxPicks={under ? undefined : 8}
     label={t('model.label')}

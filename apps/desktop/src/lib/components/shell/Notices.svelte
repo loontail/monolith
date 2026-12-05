@@ -9,9 +9,9 @@
   // where they cover neither the composer nor a commit button nor the terminal nor the dialog, and
   // the browser's page makes room (where not even a card has room beside a dialog, they wait unseen
   // until it closes); while the Settings window is open, at the foot of its page. The stack never
-  // grows past its place: it scrolls, and a new notice is scrolled to. Floating, they keep clear of the
-  // side bar's rail. An info goes after a while that does not pass while the pointer or the focus is
-  // on it; an error stays until it is closed. The app's update stands last, nearest Settings, for as
+  // grows past its place: it scrolls, and a new notice is scrolled to. Floating, they stand 8 px into
+  // the island at the window's left edge, as they stand 8 px over its foot (`NOTICE_FOOT`). An info goes after a while that does not pass while the pointer
+  // or the focus is on it; an error stays until it is closed. The app's update stands last, nearest Settings, for as
   // long as there is one (UpdateNotice).
   import { tick } from 'svelte';
   import { NoticeCard } from '$lib/components/ui';
@@ -195,7 +195,7 @@
   class={cn(
     'flex min-h-0 flex-col gap-1.5',
     place !== 'window' && !scrolls ? 'overflow-visible' : 'overflow-y-auto',
-    place === 'floating' && 'fixed left-16 z-notice max-w-[calc(100vw-76px)] empty:hidden',
+    place === 'floating' && 'fixed left-4 z-notice max-w-[calc(100vw-32px)] empty:hidden',
     floating && waiting && 'pointer-events-none invisible',
     place === 'side' &&
       'mt-auto -mx-2 max-h-[60%] shrink-0 scroll-pb-1.5 px-2 [&:has(>*)]:-mb-1.5 [&:has(>*)]:pb-3.5',

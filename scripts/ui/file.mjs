@@ -5,8 +5,11 @@
 import { mock, pause, ref, same } from './lib.mjs';
 
 /** What the screen `file` measures (the reference's markup). */
-// Its name stands 16 px in from the sheet's edge, its chips end as far from the right edge.
-const HEADER = { 'the header of a file': { at: '[data-file-tab] [data-measure="header"]', h: 44, pad: '0px 16px' } };
+// Its name stands 18 px in from the sheet's edge, over the editor's gutter; its chips end 16 from the
+// right edge.
+const HEADER = {
+  'the header of a file': { at: '[data-file-tab] [data-measure="header"]', h: 44, pad: '0px 16px 0px 18px' },
+};
 const FILE = {
   ...HEADER,
   'the chips': { at: '[data-file-tab] [data-measure="chips"] > *', h: 22 },
@@ -365,7 +368,8 @@ export const scenes = {
     await rows.nth(1).click();
     const git = page.locator('[data-center-view="git"]:not([inert]) [data-git-tab]');
     await git.locator(`[data-git-row="${id}"][aria-selected="true"]`).waitFor({ timeout: 10_000 });
-    await git.locator(`[data-git-details="${id}"]`).waitFor({ timeout: 10_000 });
+    // Its details in Commit details, the right column beside the tab.
+    await page.locator(`aside[data-panel="commit"] [data-git-details="${id}"]`).waitFor({ timeout: 10_000 });
     await pause(page, 300);
   }),
   // The folders of the header: one opens in the Files panel, open and in view.

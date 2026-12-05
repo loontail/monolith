@@ -13,7 +13,7 @@
     variants: {
       size: {
         md: 'h-8 gap-[9px] rounded-md px-[11px] text-base glass:px-3',
-        sm: 'h-[30px] gap-[9px] rounded-md px-[11px] text-base glass:px-3',
+        sm: 'h-[30px] gap-[9px] rounded-md px-[11px] text-base glass:px-3 has-data-field-toggle:pr-[3px] glass:has-data-field-toggle:pr-1',
         xs: 'h-[26px] gap-1.5 rounded-sm px-2 text-row glass:px-[9px]',
       },
       // Forced colours draw a clear border too: one of the ground's colour stays unseen.
@@ -90,5 +90,9 @@
       mono && 'font-mono text-code',
     )}
   />
-  {@render trailing?.()}
+  <!-- What stands after the text, 2 apart, its `FieldToggle`s the last as far from the end as from the
+       top; nothing there, no room (not even the gap before it). -->
+  {#if trailing}
+    <span class="flex shrink-0 items-center gap-0.5 [&:not(:has(*))]:hidden">{@render trailing()}</span>
+  {/if}
 </div>

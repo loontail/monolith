@@ -50,7 +50,7 @@
   const NO_SERVER_NAME = 560;
   const NO_FILE_FACTS = 400;
   /** Px between the line and what opens over it. */
-  const OVER = 5;
+  const OVER = 6;
 
   let width = $state(0);
   let line: HTMLElement | null = $state(null);

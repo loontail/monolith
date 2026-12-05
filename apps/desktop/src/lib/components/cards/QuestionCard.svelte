@@ -132,6 +132,7 @@
   </span>
 {/snippet}
 
+<!-- Its words on the choices' words: its field's clear border's pixel out. -->
 {#snippet own(question: Question)}
   <Input
     bare="line"
@@ -141,7 +142,7 @@
     aria-label={t('card.question.own')}
     maxlength={question.ownMax ?? undefined}
     disabled={sending}
-    class="min-w-0 flex-1"
+    class="-ml-px min-w-0 flex-1"
     oninput={(e: Event) => set(typeOwn(question, d, (e.currentTarget as HTMLInputElement).value))}
     data-question-own
   />
@@ -260,8 +261,10 @@
       />
     {/if}
     <span class="flex-1"></span>
+    <!-- Its words end on the card's, its padding out. -->
     <Button
       variant="ghost"
+      class="-mr-3"
       disabled={!gate.armed || (sending && pressed !== 'skip')}
       busy={pressed === 'skip'}
       onclick={(e: MouseEvent) => {

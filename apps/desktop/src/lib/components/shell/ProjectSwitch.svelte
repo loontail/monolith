@@ -196,13 +196,16 @@
   {/if}
 {/snippet}
 {#snippet end()}
-  <CountBadge
-    value={others}
-    label={others === 1 ? t('shell.side.othersOne') : t('shell.side.others', { count: others })}
-    data-switch-others
-  />
-  <span class="flex shrink-0 text-muted" data-switch-sign>
-    <ChevronsUpDown size={16} />
+  <!-- Trailing items stand 8 apart, closer than the mark's 10 to the lines. -->
+  <span class="flex shrink-0 items-center gap-2">
+    <CountBadge
+      value={others}
+      label={others === 1 ? t('shell.side.othersOne') : t('shell.side.others', { count: others })}
+      data-switch-others
+    />
+    <span class="flex shrink-0 text-muted" data-switch-sign>
+      <ChevronsUpDown size={16} />
+    </span>
   </span>
 {/snippet}
 

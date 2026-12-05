@@ -50,15 +50,11 @@
   /** The head's gap, which stands before the room under the panel as before each of its parts, px. */
   const BAR_GAP = 8;
   /**
-   * The room the right panel takes over the island's right side while it floats there (RightPanel:
-   * as wide as it is, at most the content's width), less the gap before it, px: the menu stands 8 px
-   * before the panel's edge, as far as it stands from the island's edge without one.
+   * The room the right panel takes over the island's right side while it floats there (as wide as it
+   * is on screen), less the gap before it, px: the menu stands 8 px before the panel's edge, as far as
+   * it stands from the island's edge without one.
    */
-  let under = $derived(
-    layout.floating && layout.panelShown
-      ? Math.max(0, Math.min(layout.panelWidth, layout.contentWidth) - BAR_GAP)
-      : 0,
-  );
+  let under = $derived(layout.floats && layout.panelShown ? Math.max(0, layout.panelSize - BAR_GAP) : 0);
 
   let worktreeId = $derived(chat?.session.worktreeId ?? null);
   $effect(() => {
@@ -103,11 +99,12 @@
   });
 </script>
 
-<!-- Its start and its end as the right panel's head has them, 16 and 8 px in; a chat's, where the
-     island is wider than the transcript's column (748 with its 24 px sides), on the column's ends: the
-     account's mark over the first letter of the transcript, the menu's icon over its last. -->
+<!-- On the ends of the transcript's column (748 with its 24 px sides, narrower with the island): the
+     account's mark over the first letter of the transcript or the new chat's card, the menu's icon
+     over its last. Under the panel that floats over it the menu stands 8 px from the panel's edge. -->
 <Bar
-  inset={chat && !layout.floating ? 'transcript' : 'panel'}
+  inset="transcript"
+  style={under > 0 ? '--bar-end: 8px' : undefined}
   {over}
   data-header
   data-chat-head={chat?.session.id ?? 'new'}

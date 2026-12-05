@@ -19,7 +19,7 @@
         },
         row: {
           // A row of a card, a plain line elsewhere.
-          root: 'flex min-w-0 items-center gap-[11px] text-muted in-data-card:min-h-[38px] in-data-card:px-[13px]',
+          root: 'flex min-w-0 items-center gap-[11px] text-muted in-data-card:min-h-[38px] in-data-card:px-[var(--row-x,13px)]',
           text: 'min-w-0 truncate',
         },
       },

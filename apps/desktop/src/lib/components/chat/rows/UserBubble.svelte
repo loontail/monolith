@@ -122,7 +122,8 @@
                 {...props}
                 {...tip}
                 class={[
-                  'max-w-[78%] rounded-xl bg-selected px-[15px] py-[9px] @max-[420px]/chat:max-w-[86%]',
+                  // 40 on one line of 20, 10 over and under it.
+                  'max-w-[78%] rounded-xl bg-selected px-3.5 py-2.5 leading-5 @max-[420px]/chat:max-w-[86%]',
                   item.pending && 'opacity-60',
                 ]}
                 tabindex="-1"
@@ -137,7 +138,7 @@
                     !all && 'overflow-hidden',
                     cut && !all && 'cut',
                   ]}
-                  style={all ? undefined : `max-height: ${LINES * 1.5}em`}
+                  style={all ? undefined : `max-height: ${LINES * 1.25}rem`}
                 >
                   {item.text}
                 </div>

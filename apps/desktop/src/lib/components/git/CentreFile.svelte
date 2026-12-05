@@ -341,14 +341,13 @@
           {/if}
         {/if}
       </div>
-      <!-- Its cross ends as far from the right edge as the name starts from the left: the button goes
-           out by its own room around the cross (the cross is 8 of the icon's 16). -->
+      <!-- A ghost icon at a head's end: its button 8 px from the edge, under the graph's Find. -->
       <IconButton
         label={t('git.diff.back')}
         keys={['Esc']}
         icon={X}
         iconSize={16}
-        class="-mr-[11px]"
+        class="-mr-2.5"
         onclick={onclose}
       />
     </Bar>

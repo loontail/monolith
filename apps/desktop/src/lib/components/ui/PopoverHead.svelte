@@ -1,7 +1,9 @@
 <script lang="ts">
   // The head of a step of a popover: its name, the way back, and what else belongs to the step. A
   // name at the right gives way before the step's own. Its way back stands 6 px into the panel's 10
-  // (4 under glass, where the panel has no border and its padding is 4): 4 round, 6 under glass.
+  // (4 under glass, where the panel has no border and its padding is 4): 4 round, 6 under glass. It
+  // is as high as the field under it is less its 4 px, and its chevron and name stand where the
+  // rows' icons and words do: the chevron centred in a 16 px place, the name 10 after it.
   import { i18n } from '$lib/i18n/index.svelte';
   import { ChevronLeft } from './icons';
   import CutText from './CutText.svelte';
@@ -13,17 +15,17 @@
   const t = i18n.t;
 </script>
 
-<div class="mb-1 flex h-8 shrink-0 items-center px-0.5 glass:px-0">
+<div class="mb-1 flex h-[30px] shrink-0 items-center px-0.5 glass:px-0">
   {#if onback}
     <Pressable
       class={[
-        'flex h-[30px] min-w-0 items-center gap-2 rounded-xs pr-2.5 pl-1.5 over:bg-hover glass:rounded-sm glass:pl-2',
+        'flex h-[30px] min-w-0 items-center gap-2.5 rounded-xs pr-2.5 pl-1.5 over:bg-hover glass:rounded-sm glass:pl-2',
         right && 'max-w-[60%] shrink-0',
       ]}
       aria-label={`${t('ui.back')}: ${title}`}
       onclick={onback}
     >
-      <ChevronLeft size={14} class="shrink-0" />
+      <span class="grid size-4 shrink-0 place-items-center"><ChevronLeft size={14} /></span>
       <CutText text={title} tip class="font-semibold" />
     </Pressable>
   {:else}

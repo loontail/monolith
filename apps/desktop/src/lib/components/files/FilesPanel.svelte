@@ -317,7 +317,7 @@
     <!-- Its folder is being found: the field stands where it will, and the tree's room under it, so
          nothing moves when they come. -->
     <div class="mb-1.5 shrink-0" inert aria-hidden="true" data-files-waiting>
-      <SearchField placeholder={t('find.placeholder')} tabindex={-1} />
+      <SearchField placeholder={t('find.placeholder')} lead={14} tabindex={-1} />
     </div>
     <div class="min-h-0 flex-1"></div>
   {/if}

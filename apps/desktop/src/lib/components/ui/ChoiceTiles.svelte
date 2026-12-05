@@ -45,9 +45,11 @@
           why={item.why}
           class={cn(
             'min-w-0 rounded-md border border-line text-left transition-colors select-none over:border-line-strong aria-checked:border-fg aria-checked:over:border-fg forced-colors:aria-checked:outline forced-colors:aria-checked:outline-2 forced-colors:aria-checked:outline-[Highlight] glass-tile',
+            // 10 px round a picture, 14 and 12 round words, from the tile's edge: under glass its
+            // border goes and the padding takes the pixel.
             item.preview
-              ? 'grid gap-2 px-2 pt-2 pb-2.5 glass:px-[9px] glass:pt-[9px] glass:pb-[11px]'
-              : 'flex items-center gap-3 px-3 py-2.5 glass:px-[13px] glass:py-[11px]',
+              ? 'grid gap-2 p-[9px] glass:p-2.5'
+              : 'flex items-center gap-3 px-[13px] py-[11px] glass:px-3.5 glass:py-3',
           )}
         >
           {#if item.preview}
@@ -64,10 +66,11 @@
           {:else if Icon}
             <Icon size={20} class="shrink-0" />
           {/if}
-          <span class="grid min-w-0 flex-1">
+          <!-- Lines of whole pixels: every tile of a row as high, its edges on the pixel grid. -->
+          <span class="grid min-w-0 flex-1 leading-5">
             <CutText text={item.label} tip />
             {#if item.detail}
-              <CutText text={item.detail} tip class="text-label leading-[1.35] text-faint" />
+              <CutText text={item.detail} tip class="text-label leading-[18px] text-faint" />
             {/if}
           </span>
         </RadioItem>

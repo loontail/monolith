@@ -88,7 +88,8 @@ export const scenes = {
   // The line strip and the rows of the drawn diff (2.7).
   ...ref('gitd', {
     sizes: {
-      'git-linebar': { h: 39, pad: '6px 14px' },
+      // Its words on the diff's numbers, 18 px in; its last button 16 from the end.
+      'git-linebar': { h: 39, pad: '6px 16px 6px 18px' },
       'a row of the diff': {
         at: '[data-git-tab] [data-git-diff] [data-diff]',
         h: 21,
@@ -112,10 +113,10 @@ export const scenes = {
     await pause(page, 500);
     same('pairs', await page.locator('[data-git-diff] [role="option"]').count(), 9);
   }),
-  // The column of a 1280 px window keeps the name whole and the folders that fit, the first ones
-  // given way to "…".
+  // The graph's place in a 1350 px window, beside the right column, with its pills of Blame and
+  // History: the name whole and the folders that fit, the first ones given way to "…".
   'git-diff-folders': tab('', async (page) => {
-    await page.setViewportSize({ width: 1280, height: 820 });
+    await page.setViewportSize({ width: 1350, height: 820 });
     await open(page, 'tab', 'session.rs');
     await pause(page, 300);
     const folders = await page
@@ -353,7 +354,7 @@ export const scenes = {
     await rows.nth(1).click();
     const git = page.locator('[data-center-view="git"]:not([inert]) [data-git-tab]');
     await git.locator(`[data-git-row="${id}"][aria-selected="true"]`).waitFor({ timeout: 10_000 });
-    await git.locator(`[data-git-details="${id}"]`).waitFor({ timeout: 10_000 });
+    await page.locator(`aside[data-panel="commit"] [data-git-details="${id}"]`).waitFor({ timeout: 10_000 });
     same('a file in place of the graph', await git.locator('[data-git-file]').count(), 0);
     await pause(page, 300);
   }),
@@ -373,14 +374,14 @@ export const scenes = {
     await page.keyboard.press('Control+Shift+KeyG');
     const git = page.locator('[data-center-view="git"]:not([inert]) [data-git-tab]');
     await git.locator('[data-git-rows] [data-git-row]').nth(1).click();
-    const first = git.locator('[data-git-details] [data-file-row]').first();
+    const first = page.locator('aside[data-panel="commit"] [data-git-details] [data-file-row]').first();
     await first.waitFor({ timeout: 10_000 });
     // `<group> <path>`
     const key = (await first.getAttribute('data-file-row')) ?? '';
     await history(first, key.split('/').pop()?.split(' ').pop() ?? key);
     await page.keyboard.press('Control+Shift+KeyG');
     await git.locator('[data-git-rows] [data-git-row]', { hasText: 'Add a resize test' }).click();
-    const gone = git.locator('[data-git-details] [data-file-row="staged src/lib.rs"]');
+    const gone = page.locator('aside[data-panel="commit"] [data-git-details] [data-file-row="staged src/lib.rs"]');
     await gone.waitFor({ timeout: 10_000 });
     await gone.click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'File history', exact: true }).click();
@@ -391,7 +392,7 @@ export const scenes = {
     const id = await rows.nth(1).getAttribute('data-git-history-row');
     await rows.nth(1).click();
     await git.locator(`[data-git-row="${id}"][aria-selected="true"]`).waitFor({ timeout: 10_000 });
-    await git.locator(`[data-git-details="${id}"]`).waitFor({ timeout: 10_000 });
+    await page.locator(`aside[data-panel="commit"] [data-git-details="${id}"]`).waitFor({ timeout: 10_000 });
     same('a file in place of the graph', await git.locator('[data-git-file]').count(), 0);
     await pause(page, 300);
   }),
@@ -432,7 +433,9 @@ export const scenes = {
   }),
   // The merge tool with nothing picked: A and B over the output, whose three conflicts are holes. In
   // the Git tab of this window it is narrow: its bar says "1 of 3", and the file's name is whole.
+  // At the reference's window: in the graph's place beside the right column the name is whole.
   'git-merge-tool': tab('git-conflict', async (page) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
     await openTool(page, 'session.rs');
     same('where it is', await page.locator('[data-merge-position]').innerText(), '1 of 3');
     same('the name', await page.locator('[data-merge-file]').evaluate((n) => n.scrollWidth <= n.clientWidth), true);
@@ -575,6 +578,8 @@ export const scenes = {
     ].map(([suffix, look]) => [
       `git-diff-code${suffix}`,
       tab(['git-diff-code', look].filter(Boolean).join(','), async (page, { shot }) => {
+        // At the reference's window, where the graph's place has Unified and Split in its head.
+        await page.setViewportSize({ width: 1440, height: 900 });
         await open(page, 'tab', 'session.rs');
         const diff = page.locator('[data-git-diff]');
         await diff.locator('.syn-keyword').first().waitFor({ timeout: 10_000 });

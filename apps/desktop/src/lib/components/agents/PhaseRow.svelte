@@ -66,13 +66,17 @@
   const SEP = ' · ';
   const TONE = { now: 'font-semibold text-fg', plain: 'font-medium', quiet: 'text-muted' } as const;
 
+  /** Its sides, an ItemRow's (`--row-side`): the tree's lines hang from them (TreeLines). */
+  const SIDES = '[--row-side:var(--row-x,13px)] glass:[--row-side:var(--row-x,14px)]';
+
   let node = $derived(level === 0);
   let root = $derived(
     node
-      ? 'relative flex min-w-0 gap-[13px] px-[13px] pt-[7px] pb-[9px] text-row text-fg'
-      : 'relative flex h-[34px] min-w-0 items-center gap-[11px] pr-[13px] text-row text-nav',
+      ? `relative flex min-w-0 gap-2.5 px-(--row-side) pt-[7px] pb-[9px] text-row text-fg ${SIDES}`
+      : `relative flex h-[34px] min-w-0 items-center gap-2.5 pr-(--row-side) text-row text-nav ${SIDES}`,
   );
-  let pad = $derived(node ? undefined : `padding-left: ${46 + 33 * (level - 1)}px`);
+  // A phase's mark on the words of the row it hangs off, a level 26 px on (KidRow's).
+  let pad = $derived(node ? undefined : `padding-left: calc(var(--row-side) + ${26 * level}px)`);
 </script>
 
 {#if onclick}
@@ -136,7 +140,10 @@
       <CutText text={value} tip class="max-w-[50%] shrink-0 text-muted tabular-nums" />
     {/if}
     {#if hasKids}
-      <span class="rail top-[calc(50%+9px)] bottom-0" style:left="{20 + 33 * level}px" aria-hidden="true"
+      <span
+        class="rail top-[calc(50%+9px)] bottom-0"
+        style:left="calc(var(--row-side) + {7 + 26 * level}px)"
+        aria-hidden="true"
       ></span>
     {/if}
   {/if}
@@ -146,7 +153,7 @@
   /* The tree's line (TreeLines): under the middle of the mark it leaves. */
   .rail {
     position: absolute;
-    left: 20px;
+    left: calc(var(--row-side) + 7px);
     width: 2px;
     background: var(--line-strong);
     pointer-events: none;

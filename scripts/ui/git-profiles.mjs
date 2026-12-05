@@ -29,10 +29,11 @@ const PAGE = {
     w: 28,
     h: 28,
   },
+  // Two lines of 18, 9 px over and under them.
   "a host row": {
     at: '[data-card] > [data-measure="host-row"]:first-child',
     w: 516,
-    h: 59,
+    h: 54,
   },
   "a host's logo": {
     at: '[data-measure="host-row"] [data-host-logo]',
@@ -48,17 +49,19 @@ const DIALOG = {
   "the dialog": {
     at: '[role="dialog"][data-connect-host]',
     w: 480,
-    h: 317.5,
+    h: 319.5,
     radius: 14,
   },
+  // 12 px over and under its logo, 14 at its sides.
   "a tile": {
     at: '[data-measure="host-tiles"] [role="radio"]',
-    h: 48,
+    h: 50,
     radius: 8,
   },
 };
 const PICKER = {
-  "identity-chip": { h: 26, radius: 3 },
+  // 4 px into the card's 8: 4 round.
+  "identity-chip": { h: 26, radius: 4 },
   "the ring of the chip": {
     at: '[data-measure="identity-chip"] [data-identity]',
     w: 20,
@@ -67,13 +70,14 @@ const PICKER = {
   "the menu": { at: '[data-overlay="menu"]', w: 322, radius: 10 },
   "a profile of the menu": {
     at: '[data-overlay="menu"] [role="menuitemradio"]',
-    h: 50.1,
+    h: 50,
     radius: 6,
   },
+  // The menu's place for a mark.
   "a ring of the menu": {
     at: '[data-overlay="menu"] [role="menuitemradio"] [data-identity]',
-    w: 24,
-    h: 24,
+    w: 20,
+    h: 20,
   },
 };
 
@@ -84,13 +88,14 @@ const PROJECT = {
     w: 18,
     h: 18,
   },
+  // A setting of one line is 40 whatever ends it; of two, 9 px round its lines of 20 and 18.
   "the row of the commits": {
     at: '[data-settings-group="git-profile"] [data-setting-row="git-profile"]',
-    h: 48,
+    h: 40,
   },
   "a row of a new worktree": {
     at: '[data-settings-group="worktree"] [data-setting-row="copy-files"]',
-    h: 62,
+    h: 56,
   },
 };
 

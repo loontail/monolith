@@ -110,7 +110,7 @@
 
 {#if empty}
   <div class="p-2 pt-[calc(var(--head-room,0px)+8px)]" data-agents-state="empty">
-    <p class="px-2.5 py-2 text-muted">{t('agents.empty')}</p>
+    <p class="px-2 py-2 text-muted">{t('agents.empty')}</p>
   </div>
 {:else}
   <PanelBody {onkeydown} {@attach scrollEdge} data-agents-list>
@@ -273,7 +273,7 @@
 {#snippet more(onclick: (event: MouseEvent) => void)}
   <Pressable
     inset
-    class="flex min-h-[38px] w-full items-center px-[13px] text-left text-muted over:bg-hover over:text-fg"
+    class="flex min-h-9 w-full items-center px-[var(--row-x,13px)] text-left text-muted over:bg-hover over:text-fg glass:px-[var(--row-x,14px)]"
     {onclick}
     data-agents-all
   >

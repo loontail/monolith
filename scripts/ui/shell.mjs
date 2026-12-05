@@ -79,8 +79,8 @@ const PLUS = {
   'a row of the + menu': { ...PLUS_ROW, w: 192 },
 };
 const PLUS_FILE = {
-  'plus-menu': { w: 330, h: 329, radius: 10 },
-  'plus-field': { w: 318, h: 34, radius: 6 },
+  'plus-menu': { w: 330, h: 327, radius: 10 },
+  'plus-field': { w: 322, h: 34, radius: 6 },
   'a row of the + menu': { ...PLUS_ROW, w: 322 },
 };
 // A repository's row has a second line where it says what is wrong with it.
@@ -428,7 +428,8 @@ export const scenes = {
         bar.x,
       );
     const titles = await startOf('[data-chat-row] [data-chat-status]');
-    same('New chat’s words', await startOf('[data-side-row="new"]'), [43]);
+    // 10 px after its icon, as every row's words are.
+    same('New chat’s words', await startOf('[data-side-row="new"]'), [44]);
     same('the groups’ names', await startOf('[data-side-label]'), [18, 18]);
     same('every chat’s title', titles, titles.map(() => 18));
     const marked = await page.locator(`${side} [data-chat-row][data-chat-mark]`).count();
@@ -458,7 +459,8 @@ export const scenes = {
         const account = row.querySelector('[data-account-avatar]')?.getBoundingClientRect();
         return mark && account ? Math.round(account.left - mark.left) : null;
       }),
-      22,
+      // A 16 px status, then 8 px, as trailing items are apart.
+      24,
     );
     await page.mouse.move(0, 0);
   }),
@@ -972,7 +974,7 @@ export const scenes = {
     const head = await box(page, '[data-tab-head]');
     same('New chat at the head', await page.locator('[data-tab-head]').getAttribute('data-tab-id'), 'new');
     const icon = await box(page, '[data-tab-head] svg.lucide-message-square-plus');
-    same('its icon where a document has its own', Math.round(icon.x - head.x), 16);
+    same('its icon where a document has its own', Math.round(icon.x - head.x), 12);
     same('its name', (await page.locator('[data-tab-head] [data-tab-name]').innerText()).trim(), 'New chat');
     same('no close mark', await page.locator('[data-tab-head] [data-tab-close]').count(), 0);
     await page.locator('[data-tab-head]').screenshot({
@@ -1018,7 +1020,8 @@ export const scenes = {
       same('folded', await page.locator('[data-side-bar]').count(), 0);
       const toggle = await box(page, 'header [data-side-toggle]');
       const head = await box(page, '[data-tab-head]');
-      same('right after the toggle', Math.round(head.x - (toggle.x + toggle.width)), 6);
+      // As far as items in a head are apart.
+      same('right after the toggle', Math.round(head.x - (toggle.x + toggle.width)), 8);
       await page.locator('[data-tab-head]').hover();
       await pause(page, 700);
       same(
@@ -1290,10 +1293,11 @@ export const scenes = {
       const island = await box(page, MAIN);
       const chatHead = await box(page, '[data-chat-head]');
       const menu = await box(page, '[data-chat-head] [data-chat-menu-button]');
+      // The menu's glyph over the end of the transcript's column, 24 px in: the button 17 px in.
       same(
         'the head at the island’s top, its menu at its end',
         [Math.round(chatHead.y - island.y), Math.round(chatHead.height), Math.round(island.x + island.width - menu.x - menu.width)],
-        [0, 44, 8],
+        [0, 44, 17],
       );
       const head = await box(page, '[data-tab-head]');
       if (head.width < 119.5) throw new Error(`the head tab is ${head.width} px`);
@@ -1497,14 +1501,16 @@ export const scenes = {
     same('without a panel', await box(page, button), before);
     await press(page, 'Control+Alt+KeyB');
     same('Ctrl+Alt+B', await page.locator('[data-panel]').getAttribute('data-panel'), 'context');
-    // Git has none; a command that opens one goes to a tab that has.
+    // Git has the column too, its own record (Changes at first), the buttons where they were; a
+    // command that opens a pane opens it there.
     await press(page, 'Control+Shift+KeyG');
-    same('beside Git', await page.locator('[data-panel]').count(), 0);
+    same('beside Git', await page.locator('aside[data-panel]').getAttribute('data-panel'), 'changes');
+    same('the button beside Git', await box(page, button), before);
     await press(page, 'Control+Shift+KeyE');
     same(
-      'a panel from Git',
-      [await activeTab(page), await page.locator('[data-panel]').getAttribute('data-panel')],
-      ['chat', 'files'],
+      'a panel in Git',
+      [await activeTab(page), await page.locator('aside[data-panel]').getAttribute('data-panel')],
+      ['git:atlas', 'files'],
     );
   }),
   // The right panel is the row's last island: a rounded sheet of its own beside the view's, as high,

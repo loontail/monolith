@@ -8,17 +8,21 @@
 
   let { level, bars, last }: TreeLinesProps = $props();
 
-  /** The line of a level hangs under the middle of its parent's mark. */
-  const x = (of: number) => 20 + 33 * (of - 1);
+  /**
+   * The line of a level hangs under the middle of its parent's mark: the first under the mark of the
+   * row the tree hangs off (its side, `--row-side`, and half the mark's 16 less half the line's 2),
+   * each next 26 px on, where a row's mark stands on its parent's words.
+   */
+  const x = (of: number) => `calc(var(--row-side, 13px) + ${7 + 26 * (of - 1)}px)`;
 </script>
 
 <!-- No box of its own: in a row the gap would count it. -->
 <span class="contents" aria-hidden="true">
   {#each bars as bar, i (i)}
-    {#if bar}<span class="bar" style:left="{x(i + 1)}px"></span>{/if}
+    {#if bar}<span class="bar" style:left={x(i + 1)}></span>{/if}
   {/each}
-  <span class="corner" style:left="{x(level)}px"></span>
-  {#if !last}<span class="bar" style:left="{x(level)}px"></span>{/if}
+  <span class="corner" style:left={x(level)}></span>
+  {#if !last}<span class="bar" style:left={x(level)}></span>{/if}
 </span>
 
 <style>
@@ -30,11 +34,11 @@
     background: var(--tree-line, var(--line-strong));
     pointer-events: none;
   }
-  /* To the child's mark (26 px on, a 16 px box whose ring starts 2 px in), less 3. */
+  /* To the child's mark (19 px on, a 16 px box whose ring starts 2 px in), less 3. */
   .corner {
     position: absolute;
     top: 0;
-    width: 25px;
+    width: 18px;
     height: 17px;
     border: solid var(--tree-line, var(--line-strong));
     border-width: 0 0 2px 2px;

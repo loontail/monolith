@@ -13,8 +13,9 @@
 export const PRIMITIVE_SIZES = {
   'button-lg': { h: 40, radius: 8 },
   'button-md': { h: 32, radius: 8 },
-  'button-sm': { h: 26, radius: 8 },
-  'button-strip': { h: 30, radius: 8 },
+  // Their words 10 from their edges in either look (under glass the padding takes the border's pixel).
+  'button-sm': { h: 26, radius: 8, pad: '0px 10px' },
+  'button-strip': { h: 30, radius: 8, pad: '0px 10px' },
   'button-chip': { h: 30, radius: 8 },
   // A pill that starts with a round mark, 4 px from its edge (under glass it has no border: its
   // padding takes the pixel).
@@ -52,9 +53,11 @@ export const PRIMITIVE_SIZES = {
   toggle: { w: 24, h: 22, radius: 4 },
   textarea: { h: 84, radius: 8 },
   'textarea-rows': { radius: 8 },
-  // The composer (the Glass section's, in every place and state): its card 16 round.
+  // The composer (the Glass section's, in every place and state): its card 16 round, the rail of its
+  // plates under it 28 high.
   composer: { min: 300 },
   'composer-field': { radius: 16 },
+  'composer-rail': { h: 28 },
   'mark-working': { w: 12, h: 12, inner: 'span' },
   'mark-needsYou': { w: 8, h: 8, inner: 'span' },
   'mark-result': { w: 8, h: 8, inner: 'span' },
@@ -129,13 +132,15 @@ export const PRIMITIVE_SIZES = {
 
 /**
  * The same controls with the words the reference draws on them, and the widths measured there; a
- * pixel off where the icons' even sizes changed them (16 in a chip, 12 in a ref, 12 for a chevron).
+ * pixel off where the icons' even sizes changed them (16 in a chip, 12 in a ref, 12 for a chevron),
+ * and where a button's words stand 10 from its edges and 6 from its icon (a small one's 2 wider, a
+ * gap a pixel narrower).
  */
 export const DRAWN_SIZES = {
-  'drawn-account-chip': { w: 205, h: 26, text: true },
+  'drawn-account-chip': { w: 204, h: 26, text: true },
   'drawn-chat-menu': { w: 30, h: 30 },
   'drawn-panel-button': { w: 30, h: 30 },
-  'drawn-stop-all': { w: 62.5, h: 26, text: true },
+  'drawn-stop-all': { w: 64.6, h: 26, text: true },
   'drawn-project': { w: 84, h: 30, text: true },
   'drawn-new-account': { w: 159.6, h: 30, text: true },
   // The composer's row of plates (round two, 11 C; stage four, 24 C): the model with its level and
@@ -148,30 +153,30 @@ export const DRAWN_SIZES = {
   'drawn-stop': { w: 32, h: 32, radius: 17 },
   'drawn-send': { w: 32, h: 32, radius: 17 },
   // Its keys as two caps after its words.
-  'drawn-allow': { w: 169.2, h: 32, text: true },
+  'drawn-allow': { w: 168.2, h: 32, text: true },
   'drawn-always': { w: 113.3, h: 32, text: true },
   'drawn-deny': { w: 56.3, h: 32, text: true },
   'drawn-branch': { w: 86.6, h: 26, text: true },
-  'drawn-pull': { w: 40.1, h: 26, text: true },
-  'drawn-push': { w: 47, h: 26, text: true },
+  'drawn-pull': { w: 42.1, h: 26, text: true },
+  'drawn-push': { w: 49.1, h: 26, text: true },
   'drawn-profile': { w: 114.9, h: 26, text: true },
   'drawn-amend': { w: 15, h: 15, inner: '[data-box]' },
   'drawn-commit': { w: 335, h: 32 },
   'drawn-remember': { w: 15, h: 15, inner: '[data-box]' },
-  'drawn-block': { w: 51.6, h: 30, text: true },
-  'drawn-allow-strip': { w: 50.6, h: 30, text: true },
+  'drawn-block': { w: 53.6, h: 30, text: true },
+  'drawn-allow-strip': { w: 52.6, h: 30, text: true },
   'drawn-switch-off': { w: 34, h: 20 },
   'drawn-switch-on': { w: 34, h: 20 },
-  'drawn-select': { w: 85.8, h: 26, text: true },
-  'drawn-select-font': { w: 103, h: 26, text: true },
+  'drawn-select': { w: 87.8, h: 26, text: true },
+  'drawn-select-font': { w: 105, h: 26, text: true },
   'drawn-segmented': { w: 176.2, h: 30, text: true },
   'drawn-segmented-two': { w: 127.1, h: 30, text: true },
-  // 10 px in the reference's markup, 8 in its text.
-  'drawn-themes': { h: 140.25, inner: '[role="radio"]', radius: 8, text: true },
-  'drawn-tiles': { w: 193, h: 42.25, inner: '[role="radio"]', radius: 8, text: true },
+  // A picture tile is 10 px round its picture and name; a tile of words 12 over and under them.
+  'drawn-themes': { h: 140, inner: '[role="radio"]', radius: 8, text: true },
+  'drawn-tiles': { w: 193, h: 44, inner: '[role="radio"]', radius: 8, text: true },
   'drawn-name': { w: 200, h: 32 },
   // A host's logo and its name, as high as any tile of an icon.
-  'drawn-hosts': { w: 233, h: 42.25, inner: '[role="radio"]', radius: 8, lines: true },
+  'drawn-hosts': { w: 233, h: 44, inner: '[role="radio"]', radius: 8, lines: true },
   'drawn-chips': { w: 141, h: 22, text: true, edges: 6 },
   // A ref's mark stands 5 px in; after the name where the branch is, a computer here and a cloud on
   // its remote. HEAD's branch is in bold, with a check before its name.
@@ -194,21 +199,23 @@ export const ROW_SIZES = {
   'a page card’s label': { at: '[data-measure="card-page"] > :first-child', h: 30 },
   'a settings card’s label': { at: '[data-measure="card-settings"] > :first-child', h: 20, lines: true },
   'a folding card’s label': { at: '[data-measure="fold"] > :first-child', h: 26 },
-  'row-two': { h: 56, lines: true, pad: '9px 13px' },
-  'row-one': { h: 38, pad: '9px 13px' },
-  'row-compact': { h: 38, pad: '0px 13px' },
-  kid: { h: 34, pad: '0px 13px 0px 46px' },
-  'kid-2': { h: 34, pad: '0px 13px 0px 79px' },
-  // The middle of a mark stands 54 px in, and 33 more for every level; the line of the next level
-  // hangs under it.
-  'a kid’s mark': { at: '[data-measure="kid"] [data-mark]', w: 16, of: '[data-measure="kid"]', x: 46 },
-  'a kid’s name': { at: '[data-measure="kid"] .truncate.flex-1', of: '[data-measure="kid"]', x: 73 },
-  'a mark of the second level': { at: '[data-measure="kid-2"] [data-mark]', w: 16, of: '[data-measure="kid-2"]', x: 79 },
+  // A card's rows: their words 14 px in (under glass the card has no border: the padding takes the
+  // pixel), 10 past a mark; a name's line of 20 over a second of 18; one line 36 high.
+  'row-two': { h: 56, lines: true, pad: '9px 14px' },
+  'row-one': { h: 36, pad: '8px 14px' },
+  'row-compact': { h: 36, pad: '0px 14px' },
+  kid: { h: 34, pad: '0px 14px 0px 40px' },
+  'kid-2': { h: 34, pad: '0px 14px 0px 66px' },
+  // A kid's mark stands on the words of the row above it, 26 px on for every level; the line of the
+  // next level hangs under its middle.
+  'a kid’s mark': { at: '[data-measure="kid"] [data-mark]', w: 16, of: '[data-measure="kid"]', x: 40 },
+  'a kid’s name': { at: '[data-measure="kid"] .truncate.flex-1', of: '[data-measure="kid"]', x: 66 },
+  'a mark of the second level': { at: '[data-measure="kid-2"] [data-mark]', w: 16, of: '[data-measure="kid-2"]', x: 66 },
   // Its corner runs to 3 px before the child's mark (TreeLines).
-  'a line of the second level': { at: '[data-measure="kid-2"] .corner', of: '[data-measure="kid-2"]', w: 25, x: 53 },
+  'a line of the second level': { at: '[data-measure="kid-2"] .corner', of: '[data-measure="kid-2"]', w: 18, x: 47 },
   detail: { pad: '11px 13px 12px' },
   'file-row': { h: 38, pad: '0px 4px 0px 0px' },
-  'a file’s letter': { at: '[data-measure="file-row"] [role="img"]', of: '[data-measure="file-row"]', x: 13 },
+  'a file’s letter': { at: '[data-measure="file-row"] [role="img"]', of: '[data-measure="file-row"]', x: 14 },
   'a file’s action': { at: '[data-measure="file-row"] > :last-child', of: '[data-measure="file-row"]', w: 30, right: 4 },
   'file-row-plain': { h: 38, pad: '0px' },
   'a file’s counts': {
@@ -221,12 +228,15 @@ export const ROW_SIZES = {
   'bar-row': { h: 36, pad: '0px 13px' },
   'log-row': { pad: '7px 13px' },
   'state-row': { h: 38, pad: '0px 13px' },
-  setting: { h: 42, lines: true, pad: '11px 14px' },
-  'setting-select': { h: 49, pad: '11px 14px' },
-  'setting-two': { h: 62, lines: true, pad: '11px 14px' },
-  'setting-icon': { h: 53, pad: '11px 14px' },
-  'add-row': { h: 43, lines: true, pad: '11px 14px' },
-  nav: { h: 30, radius: 6, pad: '0px 10px' },
+  // A setting of one line is 40 whatever ends it, 41 with the line over it; of two lines, 9 px round
+  // its lines of 20 and 18.
+  setting: { h: 40, lines: true, pad: '5px 14px' },
+  'setting-select': { h: 41, pad: '5px 14px' },
+  'setting-two': { h: 57, lines: true, pad: '9px 14px' },
+  'setting-icon': { h: 41, pad: '5px 14px' },
+  'add-row': { h: 41, lines: true, pad: '5px 14px' },
+  // What ends it ends 8 px in, where the side bar's marks and counts end.
+  nav: { h: 30, radius: 6, pad: '0px 8px 0px 10px' },
   master: { w: 224, h: 48, radius: 6 },
   'master-add': { w: 224, h: 40, radius: 6 },
   // In the menu it is where the page is narrow: a menu's rows.
@@ -244,19 +254,21 @@ export const ROW_SIZES = {
   'strip-narrow': { w: 358, pad: '8px 12px 8px 18px' },
   'the words of a narrow strip': { at: '[data-measure="strip-narrow"] [id$="-text"]', min: 200 },
   // Under glass a card has no border: its padding takes the pixel, so its words stay where they were.
-  notice: { radius: 8, pad: '11px 11px 11px 15px' },
-  'notice-narrow': { radius: 8, pad: '11px 11px 11px 15px' },
+  // Its icon 16 px in, its last button 8 from the end.
+  notice: { radius: 8, pad: '12px 8px 12px 16px' },
+  'notice-narrow': { radius: 8, pad: '12px 8px 12px 16px' },
   'the words of a narrow notice': { at: '[data-measure="notice-narrow"] .wrap-anywhere', min: 150 },
   // A toast's cross 4 px into its 10.
   'notice-card': { radius: 10, pad: '9px 4px 9px 12px' },
   'status-card': { radius: 12, pad: '13px 11px 13px 15px' },
   'a status card’s bar': { at: '[data-measure="status-card"] [role="progressbar"]', h: 4 },
-  decision: { radius: 14, pad: '17px' },
+  // Its words 18 px in, on the composer's.
+  decision: { radius: 14, pad: '18px' },
   'state-page': { pad: '0px 24px 60px' },
   'state-panel': { pad: '16px' },
   code: { radius: 8 },
   'the code in a block': { at: '[data-measure="code"] pre', pad: '10px 13px' },
-  'a row of a diff': { at: '[data-measure="diff"] [data-diff]', h: 21, lines: true, pad: '0px 18px' },
+  'a row of a diff': { at: '[data-measure="diff"] [data-diff]', h: 21, lines: true, pad: '0px 13px' },
 };
 
 /** Everything the gallery names before a layer is open. */
@@ -272,7 +284,7 @@ export const LAYER_SIZES = {
   },
   acc: {
     'the account menu': { at: '[data-overlay="menu"]', w: 344, h: 271.3, radius: 10, pad: '4px' },
-    'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 50.1, radius: 6 },
+    'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 50, radius: 6 },
     // Its marks are 24, as in every menu; a row of one line stands as high as its mark then.
     'a mark': { at: '[role="menuitemradio"] [data-identity]', w: 24, h: 24 },
     'a row of one line': { at: '[role="menuitemradio"]:not(:has(.text-label))', h: 36, radius: 6 },
@@ -284,22 +296,24 @@ export const LAYER_SIZES = {
     'an action': { at: '[data-overlay="popover"] [role="group"] button', h: 32, radius: 6, pad: '6px 8px' },
   },
   webm: {
-    'the menu of a page': { at: '[data-overlay="menu"]', w: 250, h: 189, radius: 10, pad: '4px' },
+    'the menu of a page': { at: '[data-overlay="menu"]', w: 250, h: 185, radius: 10, pad: '4px' },
     'a row': { at: '[role="menuitem"]:not([aria-label])', h: 32, radius: 6 },
-    'the zoom': { at: '[role="menuitem"][aria-label^="Zoom"]', h: 36, radius: 6 },
+    // A row as high as the others, its buttons 26.
+    'the zoom': { at: '[role="menuitem"][aria-label^="Zoom"]', h: 32, radius: 6 },
   },
-  // Round two, 11 C: the model menu's effort switch, a row of levels on the ground in the menu.
+  // Round two, 11 C: the model menu's effort switch, a row of levels on the ground in the menu,
+  // where its rows stand: 6 round in the panel's 10, its levels 4 in its 6.
   effort: {
     'the model menu': { at: '[data-overlay="menu"]', w: 390, radius: 10, pad: '4px' },
-    'the effort switch': { at: '[data-menu-segments]', h: 32, radius: 8, pad: '2px' },
-    'a level': { at: '[data-menu-segments] [role="menuitemradio"]', h: 28, radius: 6 },
+    'the effort switch': { at: '[data-menu-segments]', h: 32, radius: 6, pad: '2px' },
+    'a level': { at: '[data-menu-segments] [role="menuitemradio"]', h: 28, radius: 4 },
   },
   action: {
     'a menu': { at: '[data-overlay="menu"]', radius: 10, pad: '4px' },
     'a row of two lines': { at: '[role="menuitem"]:has(.text-label.text-error)', h: 50.1 },
   },
   plusf: {
-    'the popover': { at: '[data-overlay="popover"]', w: 330, h: 329, radius: 10, pad: '4px' },
+    'the popover': { at: '[data-overlay="popover"]', w: 330, h: 327, radius: 10, pad: '4px' },
     'its field': { at: '[data-overlay="popover"] [role="combobox"]', h: 34 },
     'a row': { at: '[data-pick-row]:not(:last-child)', h: 32, radius: 6 },
   },
@@ -334,7 +348,7 @@ export const LAYER_SIZES = {
 /** What a `Select` of three accounts opens, with a row at the end that links another. */
 export const MENU_SIZES = {
   'the menu': { at: '[data-overlay="menu"]', radius: 10 },
-  'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 50.1, radius: 6 },
+  'a row of two lines': { at: '[role="menuitemradio"]:has(.text-label)', h: 50, radius: 6 },
   // The marks of accounts and Git profiles beside their two lines.
   'its mark': { at: '[role="menuitemradio"]:has(.text-label) [data-identity]', w: 24, h: 24 },
   'a row of one line': { at: '[role="menuitemradio"]:not(:has(.text-label))', h: 32, radius: 6 },
@@ -407,7 +421,7 @@ export function checkSizes(page, sizes, { tolerance = 1, words = true, complete 
 }
 
 /**
- * What of the composer's row stands outside its box (Send and Stop never leave): the
+ * What of the composer's card and rail stands outside its box (Send and Stop never leave): the
  * names of Send, Stop, the context figure and the chips that run out of a composer on screen.
  * @param {import('playwright-core').Page} page
  * @returns {Promise<string[]>}

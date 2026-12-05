@@ -39,8 +39,9 @@ const SIZES = {
   'tool-row': {
     at: `${page_} [data-tool-row]`,
     w: 748,
-    h: 53,
-    pad: '11px 14px',
+    h: 40,
+    lines: true,
+    pad: '5px 14px',
   },
   'a tools card': { at: `${page_} [data-card]`, w: 748, radius: 8 },
   'the account': { at: `${page_} [data-account-select]`, h: 26, radius: 8 },

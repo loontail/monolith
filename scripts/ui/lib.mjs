@@ -98,14 +98,14 @@ export const openSearch = async (page, text = '') => {
   await pause(page);
 };
 /**
- * Search's "Check out a branch" in the Git tab: the branches' list opens at the refs' filter, which
- * this gives back (what the list hangs from).
+ * Search's "Check out a branch" in the Git tab: the branches' list opens under the refs' filter's box,
+ * which this gives back (what the list hangs from).
  */
 export const openBranches = async (page) => {
   await openSearch(page, 'Check out a branch');
   await page.keyboard.press('Enter');
   await page.locator('[data-git-branches]').waitFor();
-  return page.locator('[data-git-tab] [data-git-refs] input');
+  return page.locator('[data-git-tab] [data-git-refs] [data-field-box]');
 };
 export const openSettings = async (page, section) => {
   // Once the window is there it hears keys.
@@ -189,12 +189,12 @@ export const openFirstChat = async (page, nth = 0) => {
   await pause(page);
 };
 /**
- * A view of the right panel (`agents`, `changes`, `files`, `context`), by its button in the frame
- * row, and a page of it by name, picked in the menu its head names the page with (Context:
- * `Loaded`, `Log`, `Session`).
+ * A view of the right panel (`agents`, `changes`, `files`, `context`; beside Git also `commit`,
+ * Commit details), by its button in the frame row, and a page of it by name, picked in the menu its
+ * head names the page with (Context: `Loaded`, `Log`, `Session`).
  */
 export const openPanel = async (page, id, inner) => {
-  const panel = page.locator('[data-panel]');
+  const panel = page.locator('aside[data-panel]');
   const open = (await panel.count()) > 0 ? await panel.getAttribute('data-panel') : null;
   // The frame row's buttons: the one on screen.
   if (open !== id) await page.locator(`[data-panel-button="${id}"]:visible`).first().click();

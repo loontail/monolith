@@ -2,7 +2,8 @@
   // The refs of a checkout: a filter over groups of branches, pull requests, worktrees, stashes and
   // tags, each under its heading. An island card of its own, as the Files panel: its filter a glass
   // head over the groups that scroll under it, opaque at rest and frost once they have scrolled. A
-  // click selects and the graph goes there; a double click or Enter does what the row is for. A group
+  // click selects, the graph goes there and the right column shows it (the arrows only select); a
+  // double click or Enter does what the row is for. A group
   // is so high at most and scrolls on its own; it draws its first rows, and more as its end comes into
   // sight or the keys go there. A filter no name matches offers to search the commits for it (Find).
   import { tick } from 'svelte';
@@ -27,7 +28,7 @@
   import type { RepoState } from '$lib/git/repo.svelte';
   import { focusKeyOf } from '$lib/git/solo';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
-  import { app } from '$lib/stores';
+  import { app, layout } from '$lib/stores';
   import RefMenu from './RefMenu.svelte';
   import RefRow from './RefRow.svelte';
   import RefsCreate from './RefsCreate.svelte';
@@ -111,7 +112,11 @@
     stashes: 'git.ref.stashes',
     tags: 'git.ref.tags',
   });
-  function select(row: Row) {
+  /**
+   * The graph goes to the row's commit, or its stash; `show`: a click or Enter, which shows it in the
+   * right column too, opened if it was closed (the arrows only select).
+   */
+  function select(row: Row, show = false) {
     cursor = row.key;
     if (row.kind === 'stash') repo.select({ kind: 'stash', oid: row.stash.oid }, row.key);
     else {
@@ -119,6 +124,7 @@
       if (id !== null) repo.show(id, row.key);
     }
     if (repo.centre) repo.centre = null;
+    if (show && repo.ref === row.key) layout.showColumn('commit');
   }
 
   /** The other worktree a local branch's row is checked out in. */
@@ -145,7 +151,7 @@
   function press(row: Row) {
     list?.focus({ preventScroll: true });
     if (row.kind === 'prsLoading') return;
-    if (!acts(row)) return select(row);
+    if (!acts(row)) return select(row, true);
     cursor = row.key;
     if (row.kind === 'pr') openPr(projectId, repo.detail?.remotes ?? [], row.pr);
     else if (row.kind === 'addRemote') gitDialogs.open({ kind: 'addRemote', repo });
@@ -272,7 +278,7 @@
 
 <!-- An island, a pane: its filter is its glass head, over the groups that scroll under it. -->
 <div
-  class="relative flex min-h-0 w-(--git-refs,228px) shrink-0 flex-col overflow-hidden surface-sheet @max-[860px]/content:hidden"
+  class="relative flex min-h-0 w-(--git-refs,228px) shrink-0 flex-col overflow-hidden surface-sheet @max-[528px]/git:hidden"
   data-measure="git-refs"
   data-git-refs
   data-island
@@ -283,6 +289,8 @@
       bind:ref={field}
       bind:value={filter}
       placeholder={t('git.ref.filter')}
+      lead={14}
+      inset={10}
       class="min-w-0 flex-1"
       onkeydown={onfilterkey}
     />
@@ -315,6 +323,7 @@
               aria-label={t('git.ref.list')}
               aria-activedescendant={idOf(rows[at])}
               data-row-ring
+              data-panel-drives
               class="refs shrink-0 rounded-sm focus-inset"
               {onkeydown}
               {oncontextmenucapture}
@@ -322,15 +331,17 @@
               {#each drawn as { group, count, rows: shown, all } (group.id)}
                 {@const Icon = ICONS[group.id]}
                 <div role="group" aria-labelledby="{uid}-{group.id}" data-ref-group={group.id}>
+                  <!-- Its icon over the rows' words, 20 px in, its name 8 after it; 38 high, so the rows
+                       under it start on whole pixels. -->
                   <div
                     id="{uid}-{group.id}"
-                    class="flex items-center gap-2 px-1 pt-3 pb-1.5 text-row font-semibold"
+                    class="flex items-center gap-2 pt-3 pr-1 pb-1.5 pl-2.5 text-row leading-5 font-semibold"
                   >
                     <Icon size={14} class="shrink-0" />
                     <CutText text={t(labels[group.id])} />
                   </div>
                   <div
-                    class="grid max-h-[252px] grid-cols-[minmax(0,1fr)] gap-px overflow-y-auto"
+                    class="grid max-h-[276px] grid-cols-[minmax(0,1fr)] gap-0.5 overflow-y-auto"
                     data-ref-tile={group.id}
                   >
                     {#each shown as row (row.key)}
@@ -370,11 +381,11 @@
       </ContextMenu.Root>
       <!-- Under the list box, which holds options only. -->
       {#if groups.length === 0}
-        <p class="px-1 pt-3 text-row text-faint" role="status">{t('git.ref.nothing')}</p>
+        <p class="pt-3 pl-2.5 text-row text-faint" role="status">{t('git.ref.nothing')}</p>
         {#if filter.trim() !== ''}
           <div class="mt-2">
             <Pressable
-              class="flex w-full items-center gap-2 rounded-sm px-2 py-1 text-left text-row over:bg-hover"
+              class="flex w-full items-center gap-2 rounded-sm px-2.5 py-1 text-left text-row over:bg-hover"
               onclick={searchCommits}
               data-find-search-commits
             >

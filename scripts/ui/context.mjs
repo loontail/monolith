@@ -12,18 +12,19 @@ const PANEL_FRAME = {
 /** The page menu's button in the panel's header. */
 const PAGE_MENU = {
   // Under glass the crumb's border is its padding's pixel.
-  'the page menu': { at: '[data-panel="context"] [data-context-pages]', h: 26, pad: '0px 7px 0px 9px' },
+  'the page menu': { at: '[data-panel="context"] [data-context-pages]', h: 26, pad: '0px 7px 0px 10px' },
 };
 /** What a page of the reference must measure: the frame and the page menu. */
 const FRAME = { ...PANEL_FRAME, ...PAGE_MENU };
 const PANEL = {
   ...FRAME,
-  'a row': { at: '[data-panel="context"] [data-item]', h: 38, pad: '0px 13px' },
+  // A panel's row, 8 px from its edges; the words of a folding card's rows on its label's, 42 px in.
+  'a row': { at: '[data-panel="context"] [data-item]', h: 36, pad: '0px 8px 0px 34px' },
 };
 const DETAIL = {
   'a detail': {
     at: '[data-panel="context"] [data-detail]',
-    pad: '11px 13px 12px',
+    pad: '11px 8px 12px 34px',
   },
   'a button of a detail': {
     at: '[data-panel="context"] [data-detail] [data-server-action]',
@@ -39,16 +40,17 @@ const USAGE = {
   'Compact now': { at: '[data-panel="context"] [data-compact-now]', h: 26 },
   'the bar': { at: '[data-panel="context"] [data-space-bar] [role="meter"]', h: 10, radius: 5 },
   'the mark where it compacts': { at: '[data-panel="context"] [data-space-tick]', w: 2, h: 10 },
-  'a row of the list': { at: '[data-panel="context"] [data-size]', h: 30, pad: '0px 6px' },
+  // Rows of the panel, 8 px from its edges, 8 of their own.
+  'a row of the list': { at: '[data-panel="context"] [data-size]', h: 30, pad: '0px 8px' },
 };
 /** The home with what needs the user: a line of Needs you too. */
 const HOME = {
   ...USAGE,
-  'a line of Needs you': { at: '[data-panel="context"] [data-attention]', h: 38, pad: '0px 6px' },
+  'a line of Needs you': { at: '[data-panel="context"] [data-attention]', h: 38, pad: '0px 8px' },
 };
 const LOG = {
   'the filter': { at: '[data-log-filter] [role="radiogroup"]', h: 22 },
-  'a log row': { at: '[data-log-row]', pad: '7px 13px' },
+  'a log row': { at: '[data-log-row]', pad: '7px 8px' },
   Copy: { at: '[data-log-copy]', h: 26 },
 };
 
