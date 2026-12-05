@@ -118,7 +118,7 @@
   </form>
   {#if gitProfiles.profiles.length > 0}
     <!-- The ring stands in the column of the address: the chip's border and padding go out to the left. -->
-    <div class="-ml-[9px] flex min-w-0" data-clone-profile>
+    <div class="-ml-2.5 flex min-w-0" data-clone-profile>
       <IdentityPicker value={shown} onpick={(id) => (chosen = id)} disabled={progress !== null} />
     </div>
   {/if}
