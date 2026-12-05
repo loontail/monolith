@@ -43,12 +43,12 @@
   {#if plan.phases}
     <CardList label={t('card.workflow.phases')} data-workflow-phases>
       {#each plan.phases as phase, i (i)}
-        <div class="flex min-h-9 items-center px-[13px] py-2 wrap-anywhere glass:px-3.5">
+        <div class="flex min-h-9 items-center px-[13px] py-2 leading-5 wrap-anywhere glass:px-3.5">
           <VisibleText text={phase} />
         </div>
       {/each}
       {#if plan.morePhases > 0}
-        <div class="flex min-h-9 items-center px-[13px] py-2 text-muted glass:px-3.5">
+        <div class="flex min-h-9 items-center px-[13px] py-2 leading-5 text-muted glass:px-3.5">
           {t('card.workflow.phases.more', { count: plan.morePhases })}
         </div>
       {/if}
