@@ -83,7 +83,7 @@ const CHAT = {
 };
 const WORKING = { ...CHAT, stop: { w: 32, h: 32, radius: 17 } };
 
-const NEW_CHAT = "ref,open:working,tabs:git=atlas+new=atlas";
+const NEW_CHAT = "ref,open:working,tabs:git=atlas+new=atlas,column:files";
 
 /** The plate that has the keyboard's focus (`data-chip`), or what else has it. */
 const focusedChip = (page) =>
@@ -1203,8 +1203,8 @@ export const scenes = {
       chats,
     );
   }),
-  // A chat had Agents open: New chat has its own panel, Files, which stays as a file opens from it;
-  // the chat has Agents again.
+  // A chat had Agents open: New chat has no chat for it, Files stands in, also as a file opens from
+  // it; the chat has Agents again.
   "new-files-after-agents": checked(
     "new-files-after-agents",
     working("panel:agents"),
@@ -1349,10 +1349,11 @@ export const scenes = {
         .waitFor();
     },
   ),
-  // Files beside New chat stays beside the chat Send starts: nothing on screen changes.
-  "new-send-keeps-files": checked(
-    "new-send-keeps-files",
-    working("panel:agents,tabs:new=atlas"),
+  // Send keeps the column as it was: Files, which stood in for Agents beside New chat, gives Agents
+  // its place back beside the chat it started.
+  "new-send-column": checked(
+    "new-send-column",
+    working("column:agents,tabs:new=atlas"),
     async (page) => {
       await page.locator('[data-panel="files"]').waitFor();
       await startFromHome(page, "Map the session runtime", 1500);
@@ -1360,7 +1361,7 @@ export const scenes = {
       same(
         "beside the chat",
         await page.locator("[data-panel]").getAttribute("data-panel"),
-        "files",
+        "agents",
       );
     },
   ),

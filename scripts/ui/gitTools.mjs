@@ -9,7 +9,7 @@
 
 import { mock, pause, same } from './lib.mjs';
 
-const TABS = 'ref,open:working,tabs:git=atlas';
+const TABS = 'ref,open:working,tabs:git=atlas,column:changes';
 
 /** A scene of the Git tab, `name` in Dusk and `name-fog` in Fog, whose own pictures say `-fog` too. */
 const both = (name, flags, run) => ({

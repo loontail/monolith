@@ -5,7 +5,7 @@
 
 import { mock, pause, pixel, same } from './lib.mjs';
 
-const TABS = 'ref,open:working,tabs:git=atlas';
+const TABS = 'ref,open:working,tabs:git=atlas,column:changes';
 /** A scene of the Git tab, its rows read. */
 const tab = (flags, run) =>
   mock([TABS, flags].filter(Boolean).join(','), async (page, tools) => {

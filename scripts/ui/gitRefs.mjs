@@ -4,7 +4,7 @@
 
 import { checked, pause } from "./lib.mjs";
 
-const TABS = "ref,open:working,tabs:git=atlas,git-worktree";
+const TABS = "ref,open:working,tabs:git=atlas,git-worktree,column:changes";
 
 const ready = async (page) => {
   await page.locator("[data-git-tab]").waitFor({ timeout: 10_000 });

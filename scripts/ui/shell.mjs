@@ -1463,7 +1463,7 @@ export const scenes = {
     same('an HTML file', (await activeTab(page)).split(':')[0], 'file');
   }),
   // Git on the first press, with nothing of it read, and again after Git could not read it.
-  'git-first-press': checked('git-first-press', 'ref,open:done,git-unreadable', async (page) => {
+  'git-first-press': checked('git-first-press', 'ref,open:done,git-unreadable,column:changes', async (page) => {
     await pause(page, 900);
     await press(page, 'Control+Shift+KeyG');
     same('Ctrl+Shift+G', await activeTab(page), 'git:atlas');

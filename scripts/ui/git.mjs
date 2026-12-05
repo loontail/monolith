@@ -219,7 +219,7 @@ const addRemote = async (page) => {
   await pause(page, 300);
 };
 
-const TABS = 'ref,open:working,tabs:git=atlas';
+const TABS = 'ref,open:working,tabs:git=atlas,column:changes';
 const PANELS = 'ref,open:done,tabs:git=atlas+chat,panel:changes';
 /** A scene of the Git tab. */
 const tab = (flags, run = async () => {}) =>
@@ -2749,7 +2749,9 @@ export const scenes = {
         await page.locator('[data-new-chat] [data-chip="start"]').getAttribute('aria-label'),
         'Starts in: git-hunks',
       );
-      await page.locator('[data-panel-button="changes"]').first().click();
+      // The column is one for every tab: Changes, open beside Git, is there beside New chat too.
+      const changes = page.locator('[data-panel-button="changes"]').first();
+      if ((await changes.getAttribute('aria-pressed')) !== 'true') await changes.click();
       const repository = page.locator('[data-panel="changes"] [data-git-repository]');
       await repository.waitFor();
       await pause(page, 600);

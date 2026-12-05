@@ -859,15 +859,15 @@ export const scenes = {
   ...Object.fromEntries(
     ['', ',theme:light'].map((look, i) => [
       i === 0 ? 'draft-menu' : 'draft-menu-light',
-      mock(`ref,open:working,tabs:git=atlas+new=atlas${look}`, openDraftChip),
+      mock(`ref,open:working,tabs:git=atlas+new=atlas,column:files${look}`, openDraftChip),
     ]),
   ),
-  'draft-signedout': mock('ref,open:working,tabs:git=atlas+new=atlas,acc-signedout', async (page) => {
+  'draft-signedout': mock('ref,open:working,tabs:git=atlas+new=atlas,column:files,acc-signedout', async (page) => {
     await page.locator('[data-draft-account]').waitFor();
     await pause(page, 400);
   }),
   // Send of a signed-out account signs it in: the dialog is named as the card's button is.
-  'draft-sign-in': mock('ref,open:working,tabs:git=atlas+new=atlas,acc-signedout,link-wait', async (page) => {
+  'draft-sign-in': mock('ref,open:working,tabs:git=atlas+new=atlas,column:files,acc-signedout,link-wait', async (page) => {
     await page.locator('[data-draft-account]').waitFor();
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await page.locator('[data-sign-in-again]').waitFor();
@@ -879,7 +879,7 @@ export const scenes = {
     });
   }),
   // Work is at its limit in the reference: picked, the chip says until when; Send still works.
-  'draft-limit': mock('ref,open:working,tabs:git=atlas+new=atlas', async (page) => {
+  'draft-limit': mock('ref,open:working,tabs:git=atlas+new=atlas,column:files', async (page) => {
     await openDraftChip(page);
     await page.locator('[data-overlay="menu"] [role^="menuitem"]', { hasText: 'Claude Work' }).click();
     await page.locator('[data-overlay="menu"]').waitFor({ state: 'detached' });

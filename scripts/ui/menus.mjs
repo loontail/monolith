@@ -111,8 +111,8 @@ async function shootMenu(page, tools, name, opener, panel = PANEL) {
 const DONE = 'ref,open:done';
 /** The rows of the model menu: its models, not the effort's segments. */
 const MODEL_ROWS = `:is(${ROWS}):not([data-menu-segments] *)`;
-const GIT = 'ref,open:working,tabs:git=atlas';
-const NEW_CHAT = 'ref,open:working,tabs:git=atlas+new=atlas';
+const GIT = 'ref,open:working,tabs:git=atlas,column:changes';
+const NEW_CHAT = 'ref,open:working,tabs:git=atlas+new=atlas,column:files';
 const FILES = 'ref,open:done,tabs:git=atlas+chat,panel:files';
 const PAGE = 'ref,open:done,tabs:git=atlas+browser=localhost:5173';
 const FILE = 'ref,open:working,tabs:git=atlas+file=atlas/crates/runtime/src/session.rs';
