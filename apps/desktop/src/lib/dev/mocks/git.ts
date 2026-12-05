@@ -2369,7 +2369,7 @@ export const git: MockArea = {
     'git-repos': 'six repositories in the first project of the picture',
     'git-partial': 'the look through the folder stopped before it found every repository',
     'git-none': 'no repository in the folder',
-    'git-nested': 'the folder is no repository and holds four in its subfolders',
+    'git-nested': 'the folder is no repository and holds five in its subfolders',
     'git-nested=one': 'the folder is no repository and holds one in a subfolder',
     'git-foreign': 'the folder belongs to another Windows user',
     'git-trusted-folder': 'a folder of another Windows user in the project is trusted for Monolith’s git',
