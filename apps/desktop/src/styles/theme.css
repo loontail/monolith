@@ -1559,6 +1559,33 @@
     background-color: var(--fill-disabled);
     box-shadow: inset 0 0 0 1px var(--rim);
   }
+  /* The chosen segment's plate drawn by the groove where `slidingPlate` (components/ui/slide.ts) says
+     the segment stands, sliding to the next one chosen; the segment draws none of its own then. The
+     segments are positioned, so they are painted after it, over it. */
+  :root[data-glass] &[data-slide] {
+    &::before {
+      content: '';
+      position: absolute;
+      top: var(--plate-y);
+      left: var(--plate-x);
+      width: var(--plate-w);
+      height: var(--plate-h);
+      border-radius: var(--plate-r);
+      background-color: var(--plate-chosen);
+      box-shadow:
+        var(--rim-plate),
+        0 1px 3px var(--rim-drop);
+      /* Its place and width, never a transform: it stays in its groove's layer. */
+      transition-property: left, width;
+      transition-duration: var(--motion-move);
+      transition-timing-function: var(--ease);
+      pointer-events: none;
+    }
+    & .glass-segment[aria-checked='true'] {
+      background-color: transparent;
+      box-shadow: none;
+    }
+  }
 }
 @utility glass-segment {
   :root[data-glass] & {
@@ -1867,6 +1894,11 @@
   }
 }
 
+/* What slides in its place (a switch's bead and its track's fill) takes the time of a move. */
+@utility motion-move {
+  --tw-duration: var(--motion-move);
+  transition-duration: var(--motion-move);
+}
 /* The veils a glass material lays over its ground (the hover's, the press's, a chip's tint) and the
    gloss of the ink are colours of their own, in layers every state of the material keeps: a veil
    that comes or goes fades as the ground and the shadow do, where a layer that came or went would
