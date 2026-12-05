@@ -1,4 +1,4 @@
-// A scroller in a tile says where it has more than it shows: above while it is scrolled from its top,
+// A scroller in a section says where it has more than it shows: above while it is scrolled from its top,
 // below while its end is out of sight, neither at an end it is at; it looks again as it scrolls.
 
 import { afterEach, describe, expect, it } from 'vitest';

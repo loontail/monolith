@@ -447,7 +447,7 @@ function atlas(now: number): Repo {
       '',
       'Refs #412',
     ].join('\n');
-  // A commit of 40 files in deep folders: its files' tile reaches the island's foot and scrolls.
+  // A commit of 40 files in deep folders: its files' section reaches the island's foot and scrolls.
   const hashes = commits.find((c) => c.subject === 'One hash function everywhere');
   if (hashes) {
     const places = [
