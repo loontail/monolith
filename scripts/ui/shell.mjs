@@ -1109,6 +1109,8 @@ export const scenes = {
       await page.mouse.move(to.x + to.width / 2 + 60, to.y + 15, { steps: 12 });
       // Dragged, the tab is lifted: the plate with the far shadow, never the well of a press.
       same('the tab dragged is lifted', await dragged(), [ids[3]]);
+      // Its shadow rises as a pressed control's changes (`--motion-press`): read once it has.
+      await pause(page, 200);
       const lifted = await page.evaluate((id) => {
         const tab = [...document.querySelectorAll('[data-tab-id]')].find((el) => el.dataset.tabId === id);
         return tab ? [getComputedStyle(tab).boxShadow, getComputedStyle(tab, '::before').boxShadow] : [];
