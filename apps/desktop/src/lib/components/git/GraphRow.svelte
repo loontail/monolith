@@ -245,11 +245,15 @@
 </div>
 
 <style>
-  /* Its ground: the surface, chosen a step off it; under the pointer a veil. */
+  /* Its ground: the surface, chosen a step off it; under the pointer a veil, a colour (theme.css
+     `--row-veil`) in a layer it keeps at rest, so it fades in and out and its cells over the ground
+     (the refs, the lanes' faded edges) fade with it. Chosen, the veil goes at once (theme.css). */
   .row {
     --row-ground: var(--surface);
     --row-veil: transparent;
     position: relative;
+    background-image: linear-gradient(var(--row-veil), var(--row-veil));
+    transition-property: color, background-color, border-color, box-shadow, --row-veil;
   }
   .picked {
     --row-ground: var(--graph-selected);
@@ -275,7 +279,6 @@
   }
   .row:not(.picked):hover {
     --row-veil: var(--hover);
-    background-image: linear-gradient(var(--row-veil), var(--row-veil));
   }
   /* Under glass, the islands' fainter veil: never a dimmer copy of the band. */
   :global(:root[data-glass]) .row:not(.picked):hover {

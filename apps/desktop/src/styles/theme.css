@@ -1983,6 +1983,13 @@
   inherits: false;
   initial-value: transparent;
 }
+/* The veil of a row of the Git graph under the pointer (GraphRow), which its cells over the row's
+   ground (the refs, the lanes' faded edges) take from it as it fades. */
+@property --row-veil {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
 
 /* Pressed goes down in the press's time, whatever the utility says that moves; up again in the
    hover's. What is chosen, current, lit or open comes at once and goes in the hover's time: a list's
