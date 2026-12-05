@@ -1497,14 +1497,16 @@ export const scenes = {
     same('without a panel', await box(page, button), before);
     await press(page, 'Control+Alt+KeyB');
     same('Ctrl+Alt+B', await page.locator('[data-panel]').getAttribute('data-panel'), 'context');
-    // Git has none; a command that opens one goes to a tab that has.
+    // Git has the column too, its own record (Changes at first), the buttons where they were; a
+    // command that opens a pane opens it there.
     await press(page, 'Control+Shift+KeyG');
-    same('beside Git', await page.locator('[data-panel]').count(), 0);
+    same('beside Git', await page.locator('aside[data-panel]').getAttribute('data-panel'), 'changes');
+    same('the button beside Git', await box(page, button), before);
     await press(page, 'Control+Shift+KeyE');
     same(
-      'a panel from Git',
-      [await activeTab(page), await page.locator('[data-panel]').getAttribute('data-panel')],
-      ['chat', 'files'],
+      'a panel in Git',
+      [await activeTab(page), await page.locator('aside[data-panel]').getAttribute('data-panel')],
+      ['git:atlas', 'files'],
     );
   }),
   // The right panel is the row's last island: a rounded sheet of its own beside the view's, as high,

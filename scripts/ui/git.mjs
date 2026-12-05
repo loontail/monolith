@@ -2,7 +2,7 @@
 // reference has them, every state and dialog that is not drawn there, a walk with the keys, and how long
 // a large history takes.
 
-import { checked, mock, openBranches, pause, pixel, ref } from './lib.mjs';
+import { checked, mock, openBranches, openSearch, pause, pixel, ref } from './lib.mjs';
 
 // ---- What Git measures, as the reference does ----
 
@@ -23,42 +23,53 @@ const COUNTS = {
     pad: '0px 4px 0px 13px',
   },
 };
-// The commit button: its action, then 4 px and its outlined 32 px chevron.
-// The message's card has no border under glass: its ring is inside it.
-const COMMIT = { 'git-message': { w: 336, h: 92 }, 'git-commit': { w: 299, h: 32, radius: 8 } };
-// The panel's Pull and Push are icons among its 26 px controls.
+// The right column's head beside a chat and beside Git, Changes' and Commit details' alike: 44 on
+// the column's width, its name 16 px in, its ⋯ (always there, off while there is nothing to act on)
+// 8 px from its end.
+const HEAD = {
+  'the column’s head': {
+    at: 'aside[data-panel] [data-measure="panel-header"]',
+    w: 392,
+    h: 44,
+    pad: '0px 8px 0px 16px',
+  },
+};
+// The Changes window, one in every place: its head glass over the lists, which keep its 44 free over
+// their 14; no row of repository, branch, Pull or Push under it (the repository is the head's, after
+// its name). The commit button: its action, then 4 px and its outlined 32 px chevron; the message's
+// card has no border under glass (its ring is inside it).
+const COMMIT = { 'git-message': { w: 364, h: 92 }, 'git-commit': { w: 327, h: 32, radius: 8 } };
 const PANEL = {
-  'git-pane': { w: 391, pad: '14px 14px 0px' },
-  'git-px-top': { w: 391, h: 34, pad: '8px 14px 0px 5px' },
-  'git-panel-tool': { h: 26, radius: 8 },
+  ...HEAD,
+  'git-pane': { w: 392, pad: '58px 14px 0px' },
   // No card round the rows (the panel's groups are held by their headings): they take its width.
   'git-file': { ...FILE, w: 364 },
   ...LETTER,
   ...COUNTS,
-  'git-message': { w: 364, h: 92 },
-  'git-commit': { w: 327, h: 32, radius: 8 },
+  ...COMMIT,
 };
-// Three pane heads of 44, each its pane's: the refs' filter, the graph's tools, what the commit
-// column shows. The graph's is in its island's flow, 8 px in at its sides; its tools 30 high and 8
-// round, an icon alone 30 wide, one with its name 8 px in before the icon and 10 after the words, the
-// one that is due a 30 px button with words. The commit column's head ends in its ghost ⋯, 8 px in.
-// How wide the graph's pane is is the sheet's: not measured here.
+// The tab's two pane heads of 44, each its pane's: the refs' filter, the graph's tools, the right
+// column's beside them on one line. The graph's is in its island's flow, 8 px in at its sides; its
+// tools 30 high and 8 round, an icon alone 30 wide, one with its name 8 px in before the icon and 10
+// after the words, the one that is due a 30 px button with words. How wide the graph's pane is is the
+// sheet's: not measured here.
 const TOOLBAR = {
   'git-toolbar': { h: 44, pad: '0px 8px' },
-  'git-column-head': { w: 364, h: 44, pad: '0px 8px 0px 16px' },
   'git-tool': { w: 30, h: 30, radius: 8 },
   'git-tool-word': { h: 30, radius: 8, pad: '0px 10px 0px 8px' },
   'git-due': { h: 30, radius: 8 },
 };
 /** The head where nothing is due to sync: no button with words of that to measure. */
 const IDLE = Object.fromEntries(Object.entries(TOOLBAR).filter(([name]) => name !== 'git-due'));
+// At 1440 the refs give the graph the width its head keeps its words at: 200, the graph 576, the
+// column 392.
 const COLUMNS = {
-  'git-refs': { w: 228 },
-  'git-refs-head': { w: 227, h: 44, pad: '0px 10px' },
+  'git-refs': { w: 200 },
+  'git-refs-head': { w: 200, h: 44, pad: '0px 10px' },
   // In its card, no tile round a group: a row is the list's width less its sides, round as the side
   // bar's rows.
-  'git-ref': { w: 208, h: 28, radius: 6 },
-  'git-commits': { w: 364 },
+  'git-ref': { w: 180, h: 28, radius: 6 },
+  'the graph’s island': { at: '[data-git-graph-island]', w: 576 },
 };
 // Each column pads its own content: the rows have none of their own. Over them the table's ruled
 // head, each column's name 8 px in.
@@ -67,15 +78,8 @@ const GRAPH = {
   'git-graph-head': { h: 28 },
   'a column’s name': { at: '[data-git-graph-head] [data-column="message"]', pad: '0px 8px' },
 };
-const PANE = {
-  // It runs under the commit pane's glass head, keeping its 44 free over its 14.
-  'git-pane': { w: 363, pad: '58px 14px 0px' },
-  'git-file': { ...FILE, w: 336 },
-  ...LETTER,
-  ...COUNTS,
-  ...COMMIT,
-};
-const TAB = { ...TOOLBAR, ...COLUMNS, ...GRAPH, ...PANE };
+/** Beside the tab on Changes, as beside a chat. */
+const TAB = { ...TOOLBAR, ...COLUMNS, ...GRAPH, ...PANEL };
 
 // ---- Helpers ----
 
@@ -99,6 +103,12 @@ const drafted =
     await pause(page, 200);
     await then(page);
   };
+/** A command of the command bar, by its name. */
+const command = async (page, name) => {
+  await openSearch(page, name);
+  await page.getByRole('option', { name: new RegExp(`^${name}(?![\\p{L}])`, 'u') }).first().click();
+  await pause(page, 300);
+};
 /** A tool of the graph's head. */
 const tool = (page, id) => page.locator(`[data-git-toolbar] [data-git-tool="${id}"]`);
 /** The number a tool of the graph's head says it brings or sends, without its arrow. */
@@ -295,7 +305,7 @@ export const scenes = {
   ...ref('chr', {
     flags: 'git-repos',
     run: drafted('panel', async (page) => {
-      await page.locator('[data-git-panel-top] [data-git-repository]').click();
+      await page.locator('[data-git-repo-crumb="picker"]').click();
       await page.locator('[role="menu"]').waitFor();
       // The pointer leaves the button, as in the picture.
       await page.mouse.move(700, 600);
@@ -331,18 +341,21 @@ export const scenes = {
     },
     sizes: TAB,
   }),
+  // A commit clicked: Commit details in the right column, its button lit.
   ...ref('gitc', {
     run: async (page) => {
       await settled(page);
       await row(page, 1).click();
-      await page.locator('[data-git-details] [data-file-row]').first().waitFor();
+      await page.locator('aside[data-panel="commit"] [data-git-details] [data-file-row]').first().waitFor();
       await pause(page, 300);
     },
     sizes: {
       ...TOOLBAR,
       ...COLUMNS,
       ...GRAPH,
-      'git-file': { w: 336, h: 38, pad: '0px' },
+      ...HEAD,
+      'git-commits': { w: 392 },
+      'git-file': { w: 364, h: 38, pad: '0px' },
       ...LETTER,
       'a file’s counts': {
         at: '[data-measure="git-file"] .whitespace-nowrap',
@@ -350,7 +363,6 @@ export const scenes = {
         right: 14,
       },
       // The head ends in More actions, an icon 8 px from its edge; the hash to copy after the title.
-      'git-column-head': { ...TOOLBAR['git-column-head'], pad: '0px 8px 0px 16px' },
       'the hash chip': { at: '[data-git-column-head] [data-git-hash]', h: 24, radius: 6, pad: '0px 6px' },
       // Who: the author's face beside two lines; then the facts, each a row of 24 with its name.
       'the author’s mark': { at: '[data-git-who] > [data-identity]', w: 32, h: 32 },
@@ -366,14 +378,14 @@ export const scenes = {
       await pause(page, 300);
     }),
     // Over a file in the graph's place the tools are the same head of 44 in the pane's flow.
-    sizes: { ...TOOLBAR, ...COLUMNS, ...PANE },
+    sizes: { ...TOOLBAR, ...COLUMNS, ...PANEL },
   }),
   ...ref('gitst', {
     run: async (page) => {
       await settled(page);
       await page.locator('[data-git-pane="tab"]').getByRole('button', { name: 'Stage all', exact: true }).click();
       await pause(page, 300);
-      const box = page.locator('[data-git-tab] textarea[data-git-message]');
+      const box = page.locator('[data-git-pane="tab"] textarea[data-git-message]');
       await box.fill('Clamp terminal resize');
       await box.blur();
       await pause(page, 200);
@@ -386,10 +398,10 @@ export const scenes = {
       await settled(page);
       await pick(page, 'docs-site');
     },
-    // No changes: nothing in the head after its title, which keeps 16 px at its end.
+    // No changes: the head's ⋯ stays, off.
     sizes: {
       ...IDLE,
-      'git-column-head': { ...TOOLBAR['git-column-head'], pad: '0px 16px' },
+      ...HEAD,
       ...COLUMNS,
       ...GRAPH,
       ...COMMIT,
@@ -409,12 +421,20 @@ export const scenes = {
     STATES.filter((state) => state !== 'none'),
     (state) => panel(`git-${state}`),
   ),
-  // Outside a repository there is no Changes panel, nor its button.
+  // Without any repository there is no Changes panel, nor its button.
   'git-panel-state-none': checked('git-panel-state-none', `${PANELS},git-none`, async (page) => {
     await page.locator('[data-panel-button="files"]').first().waitFor({ timeout: 10_000 });
     await pause(page, 700);
     if ((await page.locator('[data-panel-button="changes"], [data-panel="changes"]').count()) > 0)
       throw new Error('the Changes panel shows outside a repository');
+  }),
+  // A folder that is no repository but holds some in its subfolders has it, on the first of them,
+  // its name a picker of the others.
+  'git-panel-state-nested': checked('git-panel-state-nested', `${PANELS},git-nested`, async (page) => {
+    await page.locator('aside[data-panel="changes"] [data-git-pane="panel"]').waitFor({ timeout: 10_000 });
+    await pause(page, 700);
+    same('its button', await page.locator('[data-panel-button="changes"]').count(), 1);
+    same('the repository', (await page.locator('[data-git-repo-crumb="picker"]').innerText()).trim(), 'core');
   }),
   'git-unborn': tab('git-unborn'),
   'git-detached': tab('git-detached'),
@@ -523,9 +543,11 @@ export const scenes = {
     await page.locator('[data-git-card] [data-git-strip="done"]').waitFor({ timeout: 5000 });
     await pause(page, 200);
   }),
+  // The Changes window has no Pull of its own: Pull from the command bar runs, and the window says so
+  // at its top.
   'git-running-panel': panel('git-running,git-behind', async (page) => {
-    await page.locator('[data-git-panel-tool="pull"]').click();
-    await page.locator('[data-git-strip="running"]').waitFor({ timeout: 5000 });
+    await command(page, 'Pull');
+    await page.locator('aside[data-panel] [data-git-strip="running"]').waitFor({ timeout: 5000 });
     await pause(page, 300);
   }),
   // A file of the panel opens beside the chat; the panel stays, with the row selected (2.1).
@@ -726,16 +748,20 @@ export const scenes = {
     await page.getByPlaceholder('Filter').fill('no such ref');
     await pause(page, 300);
   }),
-  // The edges of the refs and of the commit column move, each pane's head with it, and are kept.
+  // The edges of the refs and of the right column move, each pane's head with it, and are kept.
   'git-resize': tab('', async (page) => {
-    // The reference's window: the columns as the content gives them are 228 and 364 px.
+    // The reference's window: the refs and the column as the content gives them are 200 and 392 px.
     await page.setViewportSize({ width: 1440, height: 900 });
     await ready(page);
     await pause(page, 300);
     const width = (selector) =>
       page.locator(selector).first().evaluate((el) => Math.round(el.getBoundingClientRect().width));
+    const edges = {
+      refs: page.locator('[data-git-edge="refs"]'),
+      column: page.getByRole('separator', { name: 'Width of the panel', exact: true }),
+    };
     const drag = async (edge, dx) => {
-      const box = await page.locator(`[data-git-edge="${edge}"]`).boundingBox();
+      const box = await edges[edge].boundingBox();
       const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
       await page.mouse.move(x, y);
       await page.mouse.down();
@@ -745,27 +771,31 @@ export const scenes = {
     };
     await drag('refs', 100);
     await drag('column', -80);
-    same('the refs', await width('[data-measure="git-refs"]'), 328);
-    same('the column', await width('[data-measure="git-commits"]'), 444);
-    same('the refs’ head', await width('[data-measure="git-refs-head"]'), 328);
+    same('the refs', await width('[data-measure="git-refs"]'), 300);
+    same('the column', await width('aside[data-panel]'), 472);
+    same('the refs’ head', await width('[data-measure="git-refs-head"]'), 300);
     // An island has no line of its own: its head is as wide as it.
-    same('the column’s head', await width('[data-measure="git-column-head"]'), 444);
-    const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('monolith.layout') ?? 'null')?.panes);
-    same('kept', kept, { gitRefs: 328, gitColumn: 444 });
+    same('the column’s head', await width('aside[data-panel] [data-measure="panel-header"]'), 472);
+    const kept = await page.evaluate(() => {
+      const layout = JSON.parse(localStorage.getItem('monolith.layout') ?? 'null');
+      return [layout?.panes, layout?.panelWidth];
+    });
+    same('kept', kept, [{ gitRefs: 300 }, 472]);
     // The graph keeps its room: the refs go no further than it leaves (each column an island of
     // its own, 8 px of the frame between).
     await drag('refs', 400);
     same('the graph at its least', await width('[data-git-graph-island]'), 360);
     // A double click puts an edge back where the window has it.
-    await page.locator('[data-git-edge="column"]').dblclick();
+    await edges.column.dblclick();
     await pause(page, 400);
-    same('the column put back', await width('[data-measure="git-commits"]'), 364);
-    // A wide window gives the column a fifth of its content: 445 of the 2224 px at 2480.
+    same('the column put back', await width('aside[data-panel]'), 392);
+    // A wide window gives the column a fifth of its content: 445 of the 2224 px at 2480, beside a
+    // chat as beside Git.
     await page.setViewportSize({ width: 2480, height: 1484 });
     await pause(page, 400);
-    same('the content at 2480', await width('[data-git-tab]'), 2224);
-    same('the column of a wide window', await width('[data-measure="git-commits"]'), 445);
-    same('its head', await width('[data-measure="git-column-head"]'), 445);
+    same('the content at 2480', await width('[data-measure="main"]') + 8 + (await width('aside[data-panel]')), 2224);
+    same('the column of a wide window', await width('aside[data-panel]'), 445);
+    same('its head', await width('aside[data-panel] [data-measure="panel-header"]'), 445);
   }),
   // The edge between the two sides of a split diff moves and is kept; a double click puts it back.
   'git-diff-split-edge': tab('', async (page, { shot }) => {
@@ -1200,7 +1230,12 @@ export const scenes = {
   'git-find-date-narrow': tab('git-history', async (page, tools) => {
     await tools.resize(900, 560);
     await pause(page, 400);
-    await findOpen(page);
+    // From the keys: a click on a row would open the right column, which floats here.
+    await settled(page);
+    await page.locator('[data-git-rows]').focus();
+    await press(page, 'Control+KeyF');
+    await page.locator('[data-find-strip]').waitFor();
+    await pause(page, 300);
     const menu = await chipMenu(page, 'date');
     const box = await menu.boundingBox();
     const chip = await page.locator('[data-find-chip="date"]').boundingBox();
@@ -1381,16 +1416,20 @@ export const scenes = {
     await pause(page, 600);
     same('the text', await page.locator('input[data-find-text]').inputValue(), 'resize');
   }),
-  // Each pane owns its head, 44 each side by side: the refs' filter, the graph's tools, what the
-  // commit pane shows; their tops on one line and their words and icons on one middle. The graph's
+  // Each pane owns its head, 44 each side by side: the refs' filter, the graph's tools, and beside the
+  // tab the right column's, Commit details' with a commit clicked; their tops on one line and their
+  // words and icons on one middle. The graph's
   // stands in its island's flow at its top, across it: no plate, no rim, no frost, and no line at rest
   // (none of them has one); what is under it starts at its foot. The two splits run from the top of
   // the tab to its foot, no head across them.
   'git-heads': tab('', async (page) => {
     await settled(page);
+    await row(page, 1).click();
+    await page.locator('aside[data-panel="commit"] [data-git-column-head]').waitFor();
+    await pause(page, 300);
     const box = (selector) => page.locator(selector).first().boundingBox();
     const heads = await Promise.all(
-      ['[data-measure="git-refs-head"]', '[data-git-toolbar]', '[data-git-column-head]'].map(box),
+      ['[data-measure="git-refs-head"]', '[data-git-toolbar]', 'aside[data-panel] [data-git-column-head]'].map(box),
     );
     same('one height', heads.map((h) => Math.round(h.height)), [44, 44, 44]);
     same('one top', new Set(heads.map((h) => Math.round(h.y))).size, 1);
@@ -1426,7 +1465,7 @@ export const scenes = {
     const tab = await box('[data-git-tab]');
     for (const [name, selector] of [
       ['the refs', '[data-measure="git-refs"]'],
-      ['the commit pane', '[data-measure="git-commits"]'],
+      ['the right column', 'aside[data-panel]'],
     ]) {
       const pane = await box(selector);
       same(`${name} from the top`, Math.round(pane.y), Math.round(tab.y));
@@ -1437,12 +1476,18 @@ export const scenes = {
       .evaluateAll((all) => all.map((el) => getComputedStyle(el).boxShadow));
     same('no lines at rest', lines.every((l) => l === 'none'), true);
   }),
-  // Under 860 px the refs hide: the branch's switcher leads the graph's head, 8 px in, its name alone
-  // (Pull and Push carry the counts), and opens the list of branches under it (shot
-  // `git-narrow-branches`).
+  // Where the tab is under 528 px the refs hide: the branch's switcher leads the graph's head, 8 px in,
+  // its name alone (Pull and Push carry the counts), and opens the list of branches under it (shot
+  // `git-narrow-branches`). At 900 x 560 the tab has the refs while the right column is closed; the
+  // column floats open beside the graph, which gives it room, and the refs give way.
   'git-narrow': mock(`${TABS},narrow`, async (page, tools) => {
     await pause(page, 1200);
     const branch = page.locator('[data-git-toolbar] [data-git-branch]');
+    same('the refs while the column is closed', await page.locator('[data-git-refs]').isVisible(), true);
+    same('no switcher then', await branch.isVisible(), false);
+    await page.locator('[data-panel-button="changes"]').click();
+    await page.locator('aside[data-panel="changes"][data-panel-floating]').waitFor();
+    await pause(page, 400);
     same('the refs are hidden', await page.locator('[data-git-refs]').isVisible(), false);
     same('the switcher shows', await branch.isVisible(), true);
     same('it says', await words(page, '[data-git-toolbar] [data-git-branch]'), 'main');
@@ -1469,6 +1514,9 @@ export const scenes = {
         if (!flags) await page.setViewportSize({ width: 1000, height: 700 });
         await page.locator('[data-git-tab]').waitFor({ timeout: 10_000 });
         await pause(page, 1200);
+        // At 900 x 560 the right column floats, closed: open, the tab gives it room.
+        if (flags) await page.locator('[data-panel-button="changes"]').click();
+        await pause(page, 400);
         const head = page.locator('[data-git-toolbar]');
         const picker = head.locator('[data-git-repository]');
         const branch = head.locator('[data-git-branch]');
@@ -1828,8 +1876,8 @@ export const scenes = {
     }),
   ),
   'git-fail-panel': panel('git-error:hookFailed,git-behind', async (page) => {
-    await page.locator('[data-git-panel-tool="pull"]').click();
-    await page.locator('[data-git-strip="failed"]').waitFor({ timeout: 5000 });
+    await command(page, 'Pull');
+    await page.locator('aside[data-panel] [data-git-strip="failed"]').waitFor({ timeout: 5000 });
     await pause(page, 200);
   }),
   ...each('git-need', NEEDS, (kind) =>
@@ -1864,8 +1912,8 @@ export const scenes = {
     await pause(page, 600);
   }),
   'git-output': tab('git-error:hookFailed', async (page) => {
-    await page.locator('[data-git-tab] textarea[data-git-message]').fill('Update the README');
-    await page.locator('[data-git-tab] [data-git-commit]').click();
+    await page.locator('[data-git-pane="tab"] textarea[data-git-message]').fill('Update the README');
+    await page.locator('[data-git-pane="tab"] [data-git-commit]').click();
     await page.locator('[data-git-strip="failed"]').waitFor();
     await page.getByRole('button', { name: 'Show output' }).click();
     await page.locator('[data-git-output]').waitFor();
@@ -2724,7 +2772,7 @@ export const scenes = {
   'git-controls': tab('', async (page) => {
     const texts = (selector) => page.locator(selector).allInnerTexts();
     const names = async (group) =>
-      (await texts(`[data-git-tab] [data-git-files="${group}"] [data-file-row] button:first-child`)).map(
+      (await texts(`[data-git-pane="tab"] [data-git-files="${group}"] [data-file-row] button:first-child`)).map(
         (text) => text.split('\n')[1],
       );
     await ready(page);
@@ -2734,14 +2782,14 @@ export const scenes = {
     await pause(page, 300);
     await page.locator('[data-git-pane="tab"]').getByRole('button', { name: 'Unstage all' }).click();
     await pause(page, 300);
-    same('nothing staged', await page.locator('[data-git-tab] [data-git-files="Staged"]').count(), 0);
-    same('Commit is off', await page.locator('[data-git-tab] [data-git-commit]').getAttribute('aria-disabled'), 'true');
+    same('nothing staged', await page.locator('[data-git-pane="tab"] [data-git-files="Staged"]').count(), 0);
+    same('Commit is off', await page.locator('[data-git-pane="tab"] [data-git-commit]').getAttribute('aria-disabled'), 'true');
     await page.locator('[data-git-pane="tab"]').getByRole('button', { name: 'Stage all', exact: true }).click();
     await pause(page, 300);
     // A commit empties the box and stands first in the graph: a clean work tree has no row of its
     // own over HEAD.
     const changes = async () => (await row(page, 0).innerText()).startsWith('Uncommitted changes');
-    const box = page.locator('[data-git-tab] textarea[data-git-message]');
+    const box = page.locator('[data-git-pane="tab"] textarea[data-git-message]');
     await box.fill('Commit from the scene');
     await box.press('Control+Enter');
     await pause(page, 600);
@@ -2784,13 +2832,15 @@ export const scenes = {
     same('Push still acts', await tool(page, 'push').getAttribute('aria-disabled'), null);
   }),
   'git-keys': tab('', async (page) => {
+    // The right column beside the tab, whatever pane it shows, is `gitColumn`.
     const focus = () =>
       page.evaluate(() => {
         const el = document.activeElement;
-        const part = el?.closest('[data-git-refs], [data-git-graph], [data-git-file], [data-git-column]');
+        if (el?.closest('aside[data-panel]')) return 'gitColumn';
+        const part = el?.closest('[data-git-refs], [data-git-graph], [data-git-file]');
         return (
           el?.dataset.gitTool ??
-          Object.keys(part?.dataset ?? {}).find((k) => /^git(Refs|Graph|File|Column)$/u.test(k)) ??
+          Object.keys(part?.dataset ?? {}).find((k) => /^git(Refs|Graph|File)$/u.test(k)) ??
           'nowhere'
         );
       });
@@ -2806,14 +2856,21 @@ export const scenes = {
     same('Home', await selected(), 'work');
     await press(page, 'End');
     same('the last commit', (await page.locator('[data-git-details] h2').innerText()) === 'Accounts per chat', true);
+    const last = await selected();
     await press(page, 'Enter');
     same('Enter goes to the column', await focus(), 'gitColumn');
+    // Esc in the column goes back to the graph's rows, the commit still selected; there Esc goes
+    // back to the first row.
+    await press(page, 'Escape');
+    same('Esc goes back to the rows', [await selected(), await focus()], [last, 'gitGraph']);
     await press(page, 'Escape');
     same('Esc goes to the first row', [await selected(), await focus()], ['work', 'gitGraph']);
     await press(page, 'F6');
     same('F6', await focus(), 'gitColumn');
     await press(page, 'F6');
-    same('F6 again', await focus(), 'gitRefs');
+    same('F6 in the column goes to the graph', await focus(), 'gitGraph');
+    await press(page, 'Shift+F6');
+    same('Shift+F6 to the refs', await focus(), 'gitRefs');
     await press(page, 'ArrowDown', 'ArrowDown');
     same('a ref selects its commit', (await selected()).length, 40);
     await page.keyboard.type('tag');
@@ -2834,11 +2891,15 @@ export const scenes = {
     await page.locator('[data-git-files="Changes"] [data-file-row] button').first().focus();
     await press(page, 'Enter');
     await page.locator('[data-git-diff]').waitFor();
+    // Esc in the right column goes to what stands in the graph's place, the file; there it goes back
+    // to the graph.
+    await press(page, 'Escape');
+    same('Esc to the file', [await page.locator('[data-git-diff]').count(), await focus()], [1, 'gitFile']);
     await press(page, 'Escape');
     same('back to the graph', await page.locator('[data-git-rows]').count(), 1);
     // The graph's head is one Tab stop, the arrows from tool to tool, Home and End to its ends: Fetch
     // first, Find last. Before it the refs (where the head has no repository to pick); after it the
-    // edges of the columns, each once, then the rows, then the commit column.
+    // edges of the columns, each once, then the rows, then the right column's edge and the column.
     await tool(page, 'fetch').focus();
     await press(page, 'ArrowRight');
     same('the next tool', await focus(), 'pull');
@@ -2863,8 +2924,9 @@ export const scenes = {
           if (el?.hasAttribute('data-column-resize')) return `edge ${el.getAttribute('data-column-resize')}`;
           const gap = el?.closest('[data-git-edge]')?.getAttribute('data-git-edge');
           if (gap) return `gap ${gap}`;
+          if (el?.closest('[data-island-gap]')) return 'gap column';
           if (el?.closest('[data-git-rows]')) return 'rows';
-          if (el?.closest('[data-git-column]')) return 'gitColumn';
+          if (el?.closest('aside[data-panel]')) return 'gitColumn';
           return el?.outerHTML.slice(0, 80) ?? 'nowhere';
         }),
       );
@@ -2874,7 +2936,7 @@ export const scenes = {
     same('each edge once', new Set(edges).size, edges.length);
     const headed = (await page.locator('[data-git-graph-head]').count()) > 0;
     same(
-      'then the rows, the commit column’s edge and the column',
+      'then the rows, the right column’s edge and the column',
       stops,
       headed ? [...edges, 'rows', 'gap column', 'gitColumn'] : ['rows', ...edges, 'gap column', 'gitColumn'],
     );

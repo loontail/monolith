@@ -60,26 +60,37 @@ const listed = (page) =>
   page.locator('[data-git-commits]:not([data-git-commits="0"])').waitFor({ timeout: 20_000 });
 
 export const scenes = {
-  // A commit picked: the column keeps what it showed, a line along its top, until the commit is read.
+  // A commit picked over the uncommitted changes: the right column turns to Commit details, whose
+  // head says what comes and whose body has nothing to show yet, its one spinner in the middle. Another
+  // commit picked there: the column keeps what it showed, a line along its top, until it is read.
   'loaders:commit': checked('loaders:commit', GIT, async (page, { shot }) => {
     await listed(page);
     await pause(page, 1500);
     await page.locator('[data-git-rows] [role="option"]').nth(3).click();
     await pause(page, 400);
-    same('loaders while the commit is read', await loaders(page), []);
-    same('the column while the commit is read', await kept(page, '[data-git-column]', '[data-git-pane]'), {
-      part: 1,
-      line: true,
-    });
-    await shot('loaders-commit-reading');
+    const first = await loaders(page);
+    same(
+      'Commit details before its first read: one spinner in the middle, no words',
+      first.every((l) => l.at === 'ASIDE' && l.words === '' && l.off !== null && l.off <= 1) && first.length <= 1,
+      true,
+    );
+    same('its head says what comes', await page.locator('aside[data-panel="commit"] [data-git-column-head]').count(), 1);
+    await shot('loaders-commit-first');
     await pause(page, 1000);
     same('the column once the commit is read', await kept(page, '[data-git-column]', '[data-git-details]'), {
       part: 1,
       line: false,
     });
-    // Picked again: at once.
     await page.locator('[data-git-rows] [role="option"]').nth(5).click();
+    await pause(page, 400);
+    same('loaders while another commit is read', await loaders(page), []);
+    same('the column while another commit is read', await kept(page, '[data-git-column]', '[data-git-details]'), {
+      part: 1,
+      line: true,
+    });
+    await shot('loaders-commit-reading');
     await pause(page, 1000);
+    // Picked again: at once.
     await page.locator('[data-git-rows] [role="option"]').nth(3).click();
     await pause(page, 250);
     same('the column of a commit read before', await loaders(page), []);
@@ -99,7 +110,7 @@ export const scenes = {
     same('the rows scrolled', top > 0, true);
     await page.locator('[data-git-rows] [role="option"]').nth(9).click();
     await pause(page, 1200);
-    const file = page.locator('[data-git-column] [data-file-row]').first();
+    const file = page.locator('aside[data-panel="commit"] [data-file-row]').first();
     await file.click();
     await pause(page, 450);
     same('loaders while the diff is read', await loaders(page), []);
@@ -123,6 +134,9 @@ export const scenes = {
       },
       { graph: 0, coming: 0, diff: 1 },
     );
+    // Esc in the right column goes to the file in the graph's place; there it goes back.
+    await page.keyboard.press('Escape');
+    await pause(page, 200);
     await page.keyboard.press('Escape');
     await pause(page, 300);
     same('the graph back where it was', await rows.evaluate((el) => el.scrollTop), top);
@@ -132,12 +146,12 @@ export const scenes = {
     same('a diff read before: in the graph’s place', await rows.count(), 0);
   }),
 
-  // Another file while a diff shows: that diff stays, its header with it, a line along its top,
-  // until the other's is read; then the other at once.
+  // Another file of the Changes window while a diff shows: that diff stays, its header with it, a
+  // line along its top, until the other's is read; then the other at once.
   'loaders:diff-switch': checked('loaders:diff-switch', GIT, async (page, { shot }) => {
     await listed(page);
     await pause(page, 1500);
-    const rows = page.locator('[data-git-column] [data-file-row]');
+    const rows = page.locator('[data-git-pane="tab"] [data-file-row]');
     await rows.first().click();
     await page.locator('[data-git-diff-rows]').waitFor({ timeout: 10_000 });
     const first = await page.locator('[data-git-file]').getAttribute('data-git-file');

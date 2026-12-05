@@ -189,12 +189,12 @@ export const openFirstChat = async (page, nth = 0) => {
   await pause(page);
 };
 /**
- * A view of the right panel (`agents`, `changes`, `files`, `context`), by its button in the frame
- * row, and a page of it by name, picked in the menu its head names the page with (Context:
- * `Loaded`, `Log`, `Session`).
+ * A view of the right panel (`agents`, `changes`, `files`, `context`; beside Git also `commit`,
+ * Commit details), by its button in the frame row, and a page of it by name, picked in the menu its
+ * head names the page with (Context: `Loaded`, `Log`, `Session`).
  */
 export const openPanel = async (page, id, inner) => {
-  const panel = page.locator('[data-panel]');
+  const panel = page.locator('aside[data-panel]');
   const open = (await panel.count()) > 0 ? await panel.getAttribute('data-panel') : null;
   // The frame row's buttons: the one on screen.
   if (open !== id) await page.locator(`[data-panel-button="${id}"]:visible`).first().click();

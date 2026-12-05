@@ -1,9 +1,10 @@
 // Scenes of the Git tab's tools: the graph's head, 44 px at the top of its island, in its flow, every
 // tool in it in groups parted by air (Fetch Pull Push | Branch Stash Pop | Undo Redo | Find). How many
-// say their names is measured by the head's room (`data-tier`, 0 to 6): at 2480 every one, at 1440
-// all but Fetch, Undo, Redo and Find, at 1280 Stash, Pop and the due one, at 1100 the due one alone;
-// in the smallest window the tools it has no room for are in its menu; nothing ever runs past the
-// head's end. Find opens a row under the head; Push with nothing to push
+// say their names is measured by the head's room (`data-tier`, 0 to 6), beside the right column open
+// on Changes: at 2480 every one, at 1440 all but Fetch, Undo, Redo and Find, at 1280 the due one
+// alone, at 1100 (the refs gone, the branch's switcher in the head) the due one by its count; in the
+// smallest window, the column floating open beside the graph, the tools it has no room for are in
+// its menu; nothing ever runs past the head's end. Find opens a row under the head; Push with nothing to push
 // is a tool that acts; the due one is quieter while a Commit can run. Each in Dusk and in Fog.
 
 import { mock, pause, same } from './lib.mjs';
@@ -53,8 +54,8 @@ const said = (page) =>
 const WIDTHS = [
   [2480, 1484, 0],
   [1440, 900, 1],
-  [1280, 800, 2],
-  [1100, 800, 3],
+  [1280, 800, 3],
+  [1100, 800, 4],
 ];
 
 export const scenes = {
@@ -63,8 +64,8 @@ export const scenes = {
       same(`${width}: the tier`, await sized(page, tools, width, height), tier);
       same(`${width}: nothing past the head’s end`, await overflow(page), { scrolls: false, past: 0 });
       const now = await said(page);
-      // The due one keeps its word and count through tier 3.
-      same(`${width}: Push, due`, now.push, 'Push ↑2');
+      // The due one keeps its word and count through tier 3, its count after.
+      same(`${width}: Push, due`, now.push, tier <= 3 ? 'Push ↑2' : '2');
       if (tier <= 2) same(`${width}: Stash and Pop say so`, [now.stash, now.pop], ['Stash', 'Pop']);
       if (tier === 0) same(`${width}: every name`, Object.values(now).filter((w) => w === '').length, 0);
       if (tier === 1) same(`${width}: icons`, ['fetch', 'undo', 'redo', 'find'].map((t) => now[t]), ['', '', '', '']);
@@ -72,8 +73,13 @@ export const scenes = {
         same(`${width}: only the due one has words`, Object.entries(now).filter(([, w]) => w !== '').map(([t]) => t), ['push']);
       await tools.shot(`git-tools-tiers-${width}`);
     }
-    // The smallest window: what has no room is in the head's menu, the due one and Find stay.
-    same('900: past tier 4', (await sized(page, tools, 900, 560)) > 4, true);
+    // The smallest window: the column floats there, closed, the refs beside the graph; open, the tab
+    // gives it room, the refs give way, and what has no room is in the head's menu, the due one and
+    // Find stay.
+    same('900: the column closed', (await sized(page, tools, 900, 560)) <= 3, true);
+    await page.locator('[data-panel-button="changes"]').click();
+    await pause(page, 600);
+    same('900: open, past tier 4', Number(await head(page).getAttribute('data-tier')) > 4, true);
     same('900: nothing past the head’s end', await overflow(page), { scrolls: false, past: 0 });
     const narrow = await said(page);
     same('900: the due one, the menu, Find', ['push', 'more', 'find'].every((t) => t in narrow), true);
