@@ -94,6 +94,7 @@ export const git = area(['git.'], {
   'git.commit.optionsOn': 'Commit options, on: {on}',
   'git.commit.button': 'The button',
   'git.commit.into': 'Staged changes into {branch}',
+  'git.commit.intoRepo': 'Staged changes into {repo} · {branch}',
   'git.commit.thenPush': 'Then push to {to}',
   'git.commit.thenPushAny': 'Then push',
   'git.commit.thenPublish': 'Then publish the repository',
