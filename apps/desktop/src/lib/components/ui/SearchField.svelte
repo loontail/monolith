@@ -1,7 +1,8 @@
 <script lang="ts">
   // A field that finds: panels (30 px), popovers (34 px) and the first row of
   // Search (48 px, with a line under it and no border). The clear button stands there while there is
-  // something to clear and it may be; `FieldToggle`s after it.
+  // something to clear and it may be; `FieldToggle`s after it, 2 apart, the last as far from the end
+  // as from the top.
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import { Search, X } from './icons';
@@ -15,6 +16,7 @@
     value = $bindable(''),
     placeholder,
     size = 'md',
+    lead: leadWidth,
     toggles,
     busy = false,
     invalid = false,
@@ -25,6 +27,8 @@
   }: SearchFieldProps = $props();
 
   let bar = $derived(size === 'bar');
+  /** Where it heads a list, the rows' place for their icons, px: its glyph centred in one as wide. */
+  let lead = $derived(bar ? undefined : (leadWidth ?? (size === 'pop' ? 16 : undefined)));
 
   function clear(): void {
     value = '';
@@ -44,18 +48,26 @@
   {placeholder}
   aria-label={rest['aria-label'] ?? placeholder}
   class={cn(
-    'pr-1',
-    // In a panel, 4 px into its 10: 6 round. As a bar its words start where the rows' under it do,
-    // and a line from edge to edge closes it (under glass the rim's, from ring to ring).
+    'pr-1 glass:pr-1',
+    // Over a list its glyph stands where the rows' icons do, 8 from its edge (the border's pixel
+    // in it), and its words where theirs do: 10 after the place, 9 after a tree's 14.
+    lead !== undefined && ['pl-[7px] glass:pl-2', lead === 14 ? 'gap-[9px]' : 'gap-2.5'],
+    // In a panel, 4 px into its 10: 6 round. As a bar its glyph and its words stand where the rows'
+    // icons and words under it do, and a line from edge to edge closes it (under glass the rim's,
+    // from ring to ring, the pixel in from each edge its padding's).
     size === 'pop' && 'h-[34px] rounded-sm',
     bar &&
-      'h-12 gap-1.5 rounded-none border-x-0 border-t-0 border-line pr-3 pl-4 has-[input:focus]:border-line keys:has-[input:focus]:border-line glass:mx-px glass:w-auto glass:border-b-rim glass:pr-3 glass:pl-[15px]',
+      'h-12 gap-2.5 rounded-none border-x-0 border-t-0 border-line pr-3 pl-[18px] has-[input:focus]:border-line keys:has-[input:focus]:border-line glass:mx-px glass:w-auto glass:border-b-rim glass:pr-3 glass:pl-[17px]',
     className,
   )}
 >
   {#snippet leading()}
     <span
-      class={cn('grid shrink-0 place-items-center', bar ? 'size-[18px] text-muted' : 'size-3.5 text-faint')}
+      class={cn(
+        'grid shrink-0 place-items-center',
+        bar ? 'size-4 text-muted' : 'h-3.5 text-faint',
+        !bar && (lead === 20 ? 'w-5' : lead === 16 ? 'w-4' : 'w-3.5'),
+      )}
     >
       {#if busy}<Spinner />{:else}<Search size={bar ? 16 : 14} />{/if}
     </span>
@@ -68,7 +80,6 @@
         icon={X}
         size="xs"
         corner="2xs"
-        class="mx-0.5"
         onclick={clear}
       />
     {/if}

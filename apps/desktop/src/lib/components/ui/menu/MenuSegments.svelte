@@ -8,11 +8,14 @@
   // and its tooltip says why; with `why` the whole row is so. Lit, it keeps its faded words, as a row
   // of a menu that is off does. Under forced colours the current one is the system's highlight, as a
   // chosen segment is (the colour of what is off where it cannot be had), so an outline is where the
-  // pointer or the keys are alone. A pick closes the menu, as a pick does.
+  // pointer or the keys are alone. A pick closes the menu, as a pick does. Its track stands where the
+  // rows do, as wide and as high as one of them (under glass 6 round in the panel's 10, its segments
+  // 4 in its 6).
   import { DropdownMenu } from 'bits-ui';
   import { fromKey, toKey } from '../choice';
   import { tipProps } from '../tip';
   import type { MenuSegmentsProps } from '../types';
+  import { ROW_GAP } from './look';
   import { menuOf } from './state';
 
   let { value, label, items, hint, why, onchange }: MenuSegmentsProps<V> = $props();
@@ -108,7 +111,7 @@
       bind:this={row}
       aria-label={label}
       aria-labelledby={label ? undefined : labelledby}
-      class="mx-1 mt-0.5 flex shrink-0 gap-px rounded-md bg-ground p-0.5 glass-groove"
+      class={['flex shrink-0 gap-px rounded-md bg-ground p-0.5 glass:rounded-sm glass-groove', ROW_GAP]}
       data-menu-segments
       data-disabled={why ? '' : undefined}
       onkeydown={keydown}
@@ -126,7 +129,7 @@
             <div
               {...itemProps}
               {...reason(why ?? item.why, item.value)}
-              class="grid h-7 min-w-0 flex-auto place-items-center rounded-sm px-[7px] text-label whitespace-nowrap text-muted transition-colors focus-visible:outline-none aria-checked:bg-selected aria-checked:text-fg aria-checked:inset-ring aria-checked:inset-ring-line-strong data-why:text-disabled [&[data-highlighted]:not([aria-checked=true]):is(:hover,:focus-visible)]:bg-hover [&[data-highlighted]:not([aria-checked=true]):not([data-why]):is(:hover,:focus-visible)]:text-fg [&[aria-checked=true][data-highlighted]:focus-visible]:veil-hover forced-colors:aria-checked:bg-[Highlight] forced-colors:aria-checked:text-[HighlightText] forced-colors:aria-checked:forced-color-adjust-none forced-colors:data-why:aria-checked:bg-[GrayText] forced-colors:data-why:aria-checked:text-[Canvas] forced-colors:data-highlighted:outline forced-colors:data-highlighted:outline-[Highlight] glass-segment"
+              class="grid h-7 min-w-0 flex-auto place-items-center rounded-sm px-[7px] glass:rounded-xs text-label whitespace-nowrap text-muted transition-colors focus-visible:outline-none aria-checked:bg-selected aria-checked:text-fg aria-checked:inset-ring aria-checked:inset-ring-line-strong data-why:text-disabled [&[data-highlighted]:not([aria-checked=true]):is(:hover,:focus-visible)]:bg-hover [&[data-highlighted]:not([aria-checked=true]):not([data-why]):is(:hover,:focus-visible)]:text-fg [&[aria-checked=true][data-highlighted]:focus-visible]:veil-hover forced-colors:aria-checked:bg-[Highlight] forced-colors:aria-checked:text-[HighlightText] forced-colors:aria-checked:forced-color-adjust-none forced-colors:data-why:aria-checked:bg-[GrayText] forced-colors:data-why:aria-checked:text-[Canvas] forced-colors:data-highlighted:outline forced-colors:data-highlighted:outline-[Highlight] glass-segment"
             >
               {item.label}
             </div>

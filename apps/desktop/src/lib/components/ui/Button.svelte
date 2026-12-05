@@ -12,9 +12,9 @@
       size: {
         /** The one action a dialog is about, across its width ("Sign in with GitHub"). */
         lg: 'h-10 gap-2 px-4 text-base leading-none font-medium glass:px-[17px]',
-        md: 'h-8 gap-[7px] px-[11px] text-base leading-none font-medium glass:px-3',
-        sm: 'h-[26px] gap-[7px] px-2 text-label leading-none font-medium glass:px-[9px]',
-        strip: 'h-[30px] gap-[7px] px-2 text-label leading-none font-medium glass:px-[9px]',
+        md: 'h-8 gap-1.5 px-[11px] text-base leading-none font-medium glass:px-3',
+        sm: 'h-[26px] gap-1.5 px-[9px] text-label leading-none font-medium glass:px-2.5',
+        strip: 'h-[30px] gap-1.5 px-[9px] text-label leading-none font-medium glass:px-2.5',
         chip: 'h-[30px] gap-1.5 px-1.5 text-base leading-none font-normal glass:px-[7px]',
       },
       variant: {

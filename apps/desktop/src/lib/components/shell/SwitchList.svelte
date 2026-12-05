@@ -164,7 +164,7 @@
 {/snippet}
 
 <PickList.Root label={t('shell.side.projects')} bind:value={query} {control} current={shown} {onkeydown}>
-  <PickList.Field placeholder={t('shell.side.findProject')} class="mx-0.5 mb-1.5 w-auto shrink-0" />
+  <PickList.Field placeholder={t('shell.side.findProject')} lead={20} />
   <ContextMenu.Root bind:open={menuOpen}>
     <ContextMenu.Trigger>
       {#snippet child({ props })}

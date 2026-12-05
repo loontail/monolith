@@ -231,6 +231,7 @@
   >
     <span class={['min-w-0', tip.lines && 'whitespace-pre-line']}>{tip.text}</span>
     {#if tip.note}<span class="shrink-0 text-faint">{tip.note}</span>{/if}
-    {#if tip.keys.length > 0}<Keys keys={tip.keys} size="sm" />{/if}
+    <!-- Its caps are 2 px higher than its line: they reach into its padding, and it keeps a line's height. -->
+    {#if tip.keys.length > 0}<Keys keys={tip.keys} size="sm" class="-my-px" />{/if}
   </div>
 {/if}
