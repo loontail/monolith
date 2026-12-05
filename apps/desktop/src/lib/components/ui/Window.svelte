@@ -103,7 +103,8 @@
               data-on-frame
               style:width={navWidth === undefined ? undefined : `${navWidth}px`}
             >
-              <div class="shrink-0 px-2.5 pt-0.5 pb-4 text-title leading-normal">{title}</div>
+              <!-- 44 high in every text size, so the rows under it stand on whole pixels. -->
+              <div class="shrink-0 px-2.5 pt-0.5 pb-4 text-title leading-[26px]">{title}</div>
               {@render nav()}
             </div>
             {@render navEdge?.()}

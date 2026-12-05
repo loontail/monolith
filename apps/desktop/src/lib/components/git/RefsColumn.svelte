@@ -331,10 +331,11 @@
               {#each drawn as { group, count, rows: shown, all } (group.id)}
                 {@const Icon = ICONS[group.id]}
                 <div role="group" aria-labelledby="{uid}-{group.id}" data-ref-group={group.id}>
-                  <!-- Its icon over the rows' words, 20 px in, its name 8 after it. -->
+                  <!-- Its icon over the rows' words, 20 px in, its name 8 after it; 38 high, so the rows
+                       under it start on whole pixels. -->
                   <div
                     id="{uid}-{group.id}"
-                    class="flex items-center gap-2 pt-3 pr-1 pb-1.5 pl-2.5 text-row font-semibold"
+                    class="flex items-center gap-2 pt-3 pr-1 pb-1.5 pl-2.5 text-row leading-5 font-semibold"
                   >
                     <Icon size={14} class="shrink-0" />
                     <CutText text={t(labels[group.id])} />

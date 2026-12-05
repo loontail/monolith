@@ -17,7 +17,8 @@
         // The label starts at the card's edge; a ghost button's words end there, its border and
         // padding out.
         page: { root: 'gap-2', head: 'min-h-[30px] gap-[9px]', action: '-mr-2.5' },
-        settings: { root: 'gap-2', head: 'min-h-5 gap-2', action: '-mr-2.5' },
+        // Its label's line 20 px, so the card under it stands on whole pixels.
+        settings: { root: 'gap-2', head: 'min-h-5 gap-2 leading-5', action: '-mr-2.5' },
       },
       tone: { strong: { name: 'font-semibold' }, plain: { name: 'font-normal' } },
       folds: { true: { head: 'pl-0' } },
