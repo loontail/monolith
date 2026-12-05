@@ -125,7 +125,7 @@ export const scenes = {
         after.tools.every((t, i) => near(t.x, before.tools[i].x) && near(t.y, before.tools[i].y)),
         true,
       );
-      same(`${width}: from the head’s side`, near(after.strip.x, after.head.x + 8), true);
+      same(`${width}: to the head’s end, under Find`, near(after.strip.x + after.strip.w, after.head.x + after.head.w - 8), true);
       same(`${width}: at most 720`, after.strip.w <= 720.5, true);
       same(`${width}: Find latched`, await tool(page, 'find').getAttribute('aria-pressed'), 'true');
       await page.keyboard.type('resize');

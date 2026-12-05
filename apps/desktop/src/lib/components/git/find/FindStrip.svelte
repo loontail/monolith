@@ -1,6 +1,6 @@
 <script lang="ts">
   // Find in the Git tab: a row under the graph's head (GitToolbar), the island's width, its content at
-  // most 720 px from its left, in two rows. Above, the text field across the whole content (the
+  // most 720 px at its right end, under Find, which ends the head, in two rows. Above, the text field across the whole content (the
   // messages, hashes and authors, as typed; Aa and .*). Below, a chip for each filter (Author, Date,
   // Branch, which is Solo), each with the menu that sets it, and Clear; at the row's right end where
   // the selected commit is among those kept with the previous and the next, Only matches (the rest
@@ -93,11 +93,11 @@
   }
 </script>
 
-<!-- The row: the head's sides, 6 px under it. -->
+<!-- The row: the head's sides, 6 px under it; its content at its right end, under Find. -->
 <div class="shrink-0 px-2 pb-1.5" data-git-find>
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Esc of every control in it) -->
   <div
-    class="@container/find grid max-w-[720px] min-w-0 gap-0.5"
+    class="@container/find ml-auto grid max-w-[720px] min-w-0 gap-0.5"
     role="search"
     aria-label={t('git.find.title', { repo: visibleText(name) })}
     {onkeydown}
