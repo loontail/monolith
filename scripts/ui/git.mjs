@@ -1205,7 +1205,7 @@ export const scenes = {
     const box = await menu.boundingBox();
     const chip = await page.locator('[data-find-chip="date"]').boundingBox();
     same('inside the window', box.x >= 8 && box.x + box.width <= 892 && box.y + box.height <= 552, true);
-    same('under its chip', Math.abs(box.y - (chip.y + chip.height) - 4) <= 1, true);
+    same('under its chip', Math.abs(box.y - (chip.y + chip.height) - 6) <= 1, true);
   }),
   'git-find-branch': tab('', async (page) => {
     await findOpen(page);

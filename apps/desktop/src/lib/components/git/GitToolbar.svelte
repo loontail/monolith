@@ -140,7 +140,7 @@
       {@const kind = worktree ? t('git.worktree') : t('git.repository')}
       <!-- Short of room, its icon alone; its name in its tooltip. -->
       {@const alone = repo !== null && bare}
-      <RepoMenu {projectId} where="tab" offset={7} alignOffset={0}>
+      <RepoMenu {projectId} where="tab" offset={6} alignOffset={0}>
         {#snippet trigger({ props })}
           <Tip text="{kind}: {visibleText(name)}">
             {#snippet children({ props: tip })}
@@ -264,7 +264,7 @@
               />
             {/snippet}
           </Menu.Trigger>
-          <Menu.Content width={240} align="start" offset={7} label={t('git.tool.more')}>
+          <Menu.Content width={240} align="start" label={t('git.tool.more')}>
             {#each menu as tool (tool)}
               {@const state = tools?.[tool]}
               <Menu.Item

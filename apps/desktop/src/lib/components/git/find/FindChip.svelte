@@ -89,7 +89,7 @@
       />
     {/if}
   </span>
-  <Popover.Content {label} {width} data-find-menu={id}>
+  <Popover.Content {label} {width} offset={6} data-find-menu={id}>
     {@render children()}
   </Popover.Content>
 </Popover.Root>
