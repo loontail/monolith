@@ -18,7 +18,7 @@
   import { Island, IslandGap, LateLine, Steady } from '$lib/components/ui';
   import { git } from '$lib/git';
   import type { LocalRef } from '$lib/git/api';
-  import { gitColumns, REFS_SHOWN } from '$lib/git/columns';
+  import { GRAPH_UNDER, gitColumns, REFS_SHOWN } from '$lib/git/columns';
   import { dayOf } from '$lib/days';
   import { minute } from '$lib/git/minute.svelte';
   import { scopeOf } from '$lib/git/solo';
@@ -120,11 +120,23 @@
 
   let root = $state<HTMLElement>();
   /**
-   * The tab's own width: the content's less the right panel docked beside it. Until it is measured,
+   * The tab's whole width: the content's less the right panel docked beside it. Until it is measured,
    * the content's.
    */
   let measured = $state(0);
-  let own = $derived(measured > 0 ? measured : layout.contentWidth);
+  let whole = $derived(measured > 0 ? measured : layout.contentWidth);
+  /**
+   * Where the right panel floats open over the tab (the content too narrow for it docked), the room
+   * the tab leaves it at its right: the graph ends beside it instead of under it, and the refs give
+   * way. A panel dragged wider than that leaves the graph its floor and covers the rest.
+   */
+  let under = $derived(
+    visible && layout.floats && layout.panelShown !== null
+      ? Math.max(0, Math.min(layout.panelSize + ISLAND_GAP, whole - GRAPH_UNDER))
+      : 0,
+  );
+  /** The tab's own width: what its panes have. */
+  let own = $derived(whole - under);
   /** The refs show where the tab has room for them (as `@max-[528px]/git` hides them). */
   let refsShown = $derived(own >= REFS_SHOWN);
   let widths = $derived(gitColumns(own, layout.contentWidth, { refs: layout.paneWidth('gitRefs') }));
@@ -132,7 +144,7 @@
   // right panel beside the tab is the shell's.
   $effect(() => {
     if (!visible || !repo) return;
-    return islands.claim({ left: refsShown ? widths.refs + ISLAND_GAP : 0, right: 0 });
+    return islands.claim({ left: refsShown ? widths.refs + ISLAND_GAP : 0, right: under });
   });
   /** The edge let go where the tab would put it is not kept: the refs follow the window again. */
   const keep = (width: number) => layout.setPaneWidth('gitRefs', width === widths.refsAuto ? null : width);
@@ -237,6 +249,7 @@
   bind:this={root}
   bind:clientWidth={measured}
   class="@container/git flex h-full min-h-0 flex-col"
+  style:padding-right={under > 0 ? `${under}px` : undefined}
   style:--git-refs="{widths.refs}px"
   data-git-tab={projectId}
   data-own-esc

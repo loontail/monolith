@@ -7,6 +7,8 @@ import { PANES } from '$lib/stores/layout.svelte';
 
 /** The graph's least width beside the refs. */
 export const GRAPH_MIN = 360;
+/** The graph's least width beside the right panel floating open over the tab, its tools folded. */
+export const GRAPH_UNDER = 200;
 /**
  * The graph's width that keeps every word of its head of tools: in wide content the refs take only
  * what the tab has beyond it, from 200 up to their own width.

@@ -9,6 +9,7 @@ import { git } from '$lib/git';
 import { openCommit } from '$lib/git/open';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { gitUi } from '$lib/git/ui.svelte';
+import { islands } from '$lib/layout/island.svelte';
 import { gitId } from '$lib/layout/strip';
 import { layout } from '$lib/stores';
 import { DEFAULT_GIT_PANEL } from '$lib/stores/layout.svelte';
@@ -45,6 +46,7 @@ afterEach(async () => {
   await cleanup();
   layout.forceClose([gitId(ATLAS)]);
   layout.gitPanel = DEFAULT_GIT_PANEL;
+  layout.panelWidth = null;
   layout.contentWidth = 0;
 });
 
@@ -300,6 +302,22 @@ describe('the keys', () => {
     expect(pane()).toBe('commit');
     await click('#outside');
     expect(pane()).toBeNull();
+  });
+
+  it('a floating column open over the tab has its place beside the graph, the refs giving way', async () => {
+    // 900 x 560 with the side bar: the refs and the graph while the column is closed.
+    layout.contentWidth = 644;
+    await opened(null);
+    const tab = $('[data-git-tab]');
+    expect([layout.floats, tab.style.paddingRight, islands.main]).toEqual([true, '', { left: 208, right: 0 }]);
+    await click(row(commits()[0] ?? ''));
+    expect([pane(), tab.style.paddingRight, islands.main]).toEqual(['commit', '400px', { left: 0, right: 400 }]);
+    // Dragged as wide as it goes, it leaves the graph its floor.
+    layout.setPanelWidth(640);
+    await settle();
+    expect(tab.style.paddingRight).toBe('444px');
+    await click('#outside');
+    expect([pane(), tab.style.paddingRight, islands.main]).toEqual([null, '', { left: 208, right: 0 }]);
   });
 
   it('F6 goes from the graph to the column and back; Esc in the column to the graph', async () => {
