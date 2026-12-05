@@ -309,10 +309,18 @@ describe('the keys', () => {
     layout.contentWidth = 644;
     await opened(null);
     const tab = $('[data-git-tab]');
-    expect([layout.floats, tab.style.paddingRight, islands.main]).toEqual([true, '', { left: 208, right: 0 }]);
+    expect([layout.floats, tab.style.paddingRight, islands.main]).toEqual([
+      true,
+      '',
+      { left: 208, right: 0 },
+    ]);
     await click(row(commits()[0] ?? ''));
     // The column leaves the graph its 260 and the frame's 8: 376 wide, the tab 384 short of its right.
-    expect([pane(), tab.style.paddingRight, islands.main]).toEqual(['commit', '384px', { left: 0, right: 384 }]);
+    expect([pane(), tab.style.paddingRight, islands.main]).toEqual([
+      'commit',
+      '384px',
+      { left: 0, right: 384 },
+    ]);
     // Nothing of the tab is under it: a click on the graph's head keeps it.
     await click('[data-git-toolbar]');
     expect(pane()).toBe('commit');
@@ -327,7 +335,9 @@ describe('the keys', () => {
   it('Esc in the column goes to a file standing in the graph’s place, and there back to the graph', async () => {
     await opened('changes');
     repo.open({ kind: 'unstaged', path: 'crates/runtime/src/session.rs', from: null });
-    await vi.waitFor(() => expect(document.querySelector('[data-column-return]:not([data-git-rows])')).not.toBeNull());
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-column-return]:not([data-git-rows])')).not.toBeNull(),
+    );
     $('aside[data-panel="changes"] [data-git-panel-more]').focus();
     await press('Escape');
     expect(document.activeElement?.closest('[data-git-file]')).not.toBeNull();
