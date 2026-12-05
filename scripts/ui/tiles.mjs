@@ -302,6 +302,21 @@ export const scenes = {
     await shot(await themed(page, 'tiles-keys-action'));
     same('its ring inside it', await keysRing(page), { extra: true, offset: '-2px' });
   }),
+  // Several commits: as far from their facts to their tile as a commit's author is from its facts.
+  ...both('git-tiles-several', TABS, async (page) => {
+    await gitReady(page);
+    const pick = (subject) => page.locator('[data-git-rows] [data-git-row]', { hasText: subject });
+    await pick('Stage by hunk in the Git panel').click();
+    await pause(page, 200);
+    await pick('Commit box keeps the draft').click({ modifiers: ['Control'] });
+    const pane = `${COLUMN} [data-git-several]`;
+    await page.locator(`${pane} [data-git-files] [data-file-row]`).first().waitFor({ timeout: 10_000 });
+    await page.mouse.move(700, 880);
+    await pause(page, 400);
+    const facts = await box(page, `${pane} [data-git-several-facts]`, COLUMN);
+    const tile = await box(page, `${pane} [data-tile]`, COLUMN);
+    near('its facts over its tile', tile.y - (facts.y + facts.h), 14);
+  }),
   ...both('ctx-loaded-tiles', 'demo,ext,open:m1,panel:context=loaded', async (page, { shot }) => {
     const panel = '[data-panel="context"]';
     await page.locator(`${panel} [data-group]`).first().waitFor({ timeout: 10_000 });
