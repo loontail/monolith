@@ -11,13 +11,15 @@
   // it, but on what drives it (`data-panel-drives`: Git's graph rows and refs, the whole Git tab
   // while it gives the column room beside its graph) and on the tabs. Every pane is an
   // island, Files too: under glass a card with the islands' rim, their light along its top and their
-  // shadow on the frame. The floating one slides in from the window's edge and back out past it as it
-  // closes (moved, never faded: a frost under a parent fading sees nothing); a pane chosen in place of
-  // another comes up in its place briefly. It is a pane (`data-pane`): its views' scrollers attach `scrollEdge`, which
+  // shadow on the frame. The floating one slides in from the window's edge as it opens (not as a tab
+  // or the window turns an open column into one) and back out past it as it closes (moved, never
+  // faded: a frost under a parent fading sees nothing); a pane chosen in place of another comes up in
+  // its place briefly. It is a pane (`data-pane`): its views' scrollers attach `scrollEdge`, which
   // closes what passes under its head with a hairline. Over a view that is one scroller right under it
   // (Agents, Context) the head is glass: it stands over the scroller, which runs to the column's top
   // under it (`over` in the registry). Esc goes back to the pane's button, beside Git to the graph's
   // rows; F6 there goes round Git's parts as in the tab.
+  import { untrack } from 'svelte';
   import type { TransitionConfig } from 'svelte/transition';
   import { Bar, CutText, IslandGap, ResizeHandle, Tip } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -37,6 +39,20 @@
   let context = $derived(panelContext());
   let panel = $derived(columnEntry(layout.panelShown));
   let place = $derived(layout.place);
+
+  /**
+   * It came floating just now and slides in (`float-in`) until it stands: once, as it opens. An open
+   * column that comes to float (a tab or the window changed under it, the column being one for every
+   * tab) is there already.
+   */
+  let arriving = $state(untrack(() => floating));
+  function arrived(event: AnimationEvent): void {
+    if (event.target === root && event.animationName === 'float-in') arriving = false;
+  }
+  // Docked before its slide ended (the tab changed under it), it stands already.
+  $effect(() => {
+    if (!floating) arriving = false;
+  });
 
   /** The floating column slides out past the window's edge as it closes; one beside the view goes at once. */
   function slideOut(_: Element, { floating }: { floating: boolean }): TransitionConfig {
@@ -155,8 +171,9 @@
     class={cn(
       'flex shrink-0 flex-col overflow-hidden',
       floating
-        ? 'absolute inset-y-0 right-0 z-float rounded-lg border border-line-strong surface-ground shadow-pop float-in'
+        ? 'absolute inset-y-0 right-0 z-float rounded-lg border border-line-strong surface-ground shadow-pop'
         : 'relative surface-sheet',
+      floating && arriving && 'float-in',
     )}
     style:width="{width}px"
     data-measure="panel"
@@ -167,6 +184,7 @@
     data-pane
     data-own-esc
     {onkeydown}
+    onanimationend={arrived}
   >
     {#if floating}{@render edge('absolute inset-y-0 left-0')}{/if}
     {#if !panel.ownHead}

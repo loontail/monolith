@@ -361,13 +361,28 @@ export const scenes = {
   // ---- Narrow windows ----
 
   // 1000 x 700: Git's content keeps room for the graph beside the column, which docks; a chat's
-  // floats there, as in every window under 1100. Closed in the chat, it is closed in Git too.
+  // floats there, as in every window under 1100, and back from Git it is not slid in again. Closed in
+  // the chat, it is closed in Git too.
   ...both('rc-narrow-1000', `${CHAT},panel:changes`, async (page, tools) => {
     await sized(page, tools, 1000, 700);
     await chatOpened(page);
     same('a chat’s floats', await page.locator('aside[data-panel][data-panel-floating]').count(), 1);
     await away(page, 500, 2);
     await tools.shot('rc-narrow-1000-chat');
+    // To Git, where it docks, and back: it was open all along and stands where it stood at once,
+    // without sliding in from the window's edge again.
+    const over = await box(page, 'aside[data-panel]');
+    await page.locator('[data-tab-strip] [role="tab"][data-tab-id^="git"]').click();
+    await rows(page).nth(3).waitFor();
+    await pause(page, 400);
+    same('carried to Git, docked', [await pane(page), await page.locator('aside[data-panel][data-panel-floating]').count()], ['changes', 0]);
+    await page.locator('[data-tab-strip] [role="tab"]:not([data-tab-id^="git"])').first().click();
+    await page.locator('aside[data-panel][data-panel-floating]').waitFor();
+    same(
+      'back over the chat, where it stood',
+      [Math.round((await box(page, 'aside[data-panel]')).x), await page.locator('aside[data-panel].float-in').count()],
+      [Math.round(over.x), 0],
+    );
     await page.locator('[data-chat-view]').first().click({ position: { x: 120, y: 200 } });
     await pause(page, 400);
     same('a click outside closes it', await pane(page), null);
