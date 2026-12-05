@@ -1,13 +1,13 @@
 <script lang="ts">
-  // The Git tab's right pane, an island of its own beside the graph's (`island`), else, very
-  // narrow, under the graph in its island: the uncommitted changes, a commit, several or a stash, as
-  // the graph and the refs select it, under a head that says which ("Changes", "Commit", "Stash", "3
+  // Commit details, the Git tab's pane in the right panel: a commit, several or a stash, as the graph
+  // and the refs select them, under a head of its own that says which ("Commit", "Stash", "3
   // commits") and ends in what can be done with it: a commit's hash to copy after the title, a
-  // stash's Apply and Pop, and More actions (⋯), the menu the graph's row has on a right click. What
-  // it showed stays while a commit, a stash or the files of several picked are read, and they take
-  // its place at once, from the top (Steady). Its head shows a line at its foot while what is under
-  // it is scrolled (`scrollEdge`).
-  import { Bar, Button, CopyButton, Held, IconButton, Island, Menu, Steady } from '$lib/components/ui';
+  // stash's Apply and Pop, and More actions (⋯), the menu the graph's row has on a right click. The
+  // uncommitted changes are the Changes panel's: while they are selected it draws nothing. What it
+  // showed stays while a commit, a stash or the files of several picked are read, and they take its
+  // place at once, from the top (Steady); before anything showed, its head says what comes. Its head
+  // shows a line at its foot while what is under it is scrolled (`scrollEdge`).
+  import { Bar, Button, CopyButton, Held, IconButton, Menu, Steady } from '$lib/components/ui';
   import { ArchiveRestore, Ellipsis, Pop } from '$lib/components/ui/icons';
   import { stashKey } from '$lib/git/refs';
   import type { RepoState, Selection } from '$lib/git/repo.svelte';
@@ -19,27 +19,23 @@
   import CommitsSummary, { readSeveral, severalRead } from './CommitsSummary.svelte';
   import RefMenu from './RefMenu.svelte';
   import StashDetails from './StashDetails.svelte';
-  import WorkingPane from './WorkingPane.svelte';
-  import WorkMenu from './WorkMenu.svelte';
 
-  let {
-    projectId,
-    repo,
-    island = false,
-  }: {
-    projectId: string;
-    repo: RepoState;
-    /** It is an island of its own beside the graph's (else a pane under the graph in its island). */
-    island?: boolean;
-  } = $props();
+  let { projectId, repo }: { projectId: string; repo: RepoState } = $props();
   const t = i18n.t;
 
-  /** What the column shows: the selection, once what it shows of it was read. */
-  const shown = new Held<{ repo: RepoState; selection: Selection }>(() => {
-    const selection = repo.selection;
+  /** A commit, several or a stash: what the pane shows of a selection. */
+  type Picked = Exclude<Selection, { kind: 'work' }>;
+  /** What is selected, unless it is the uncommitted changes. */
+  let asked = $derived<Picked | null>(repo.selection.kind === 'work' ? null : repo.selection);
+  /**
+   * What the pane shows: the selection, once what it shows of it was read; nothing at once while the
+   * uncommitted changes are selected, so a commit picked after them does not bring back an older one.
+   */
+  const shown = new Held<{ repo: RepoState; selection: Picked | null }>(() => {
+    const selection = asked;
+    if (selection === null) return { repo, selection };
     if (selection.kind === 'commits') return severalRead(repo, selection.ids) ? { repo, selection } : null;
-    const id = selection.kind === 'commit' ? selection.id : selection.kind === 'stash' ? selection.oid : null;
-    if (id === null) return { repo, selection };
+    const id = selection.kind === 'commit' ? selection.id : selection.oid;
     // A stash that is gone says so at once.
     if (selection.kind === 'stash' && !repo.refs?.stashes.some((s) => s.oid === id))
       return { repo, selection };
@@ -53,7 +49,14 @@
     else if (selection.kind === 'commits') readSeveral(repo, selection.ids);
   });
 
-  let selection = $derived(shown.value?.selection ?? null);
+  /**
+   * What the head is of: what shows, else what is on its way. What shows is read over the changes
+   * too, though nothing is drawn of it then, so that it is nothing after them.
+   */
+  let selection = $derived.by(() => {
+    const held = shown.value?.selection;
+    return asked === null ? null : (held ?? asked);
+  });
   let title = $derived.by(() => {
     switch (selection?.kind) {
       case 'commit':
@@ -63,7 +66,7 @@
       case 'commits':
         return t('git.several.title', { n: selection.ids.length });
       default:
-        return t('git.files.changes');
+        return '';
     }
   });
   /** The stash shown, while the checkout has it. */
@@ -75,106 +78,86 @@
   /** A stash is brought back with nothing unfinished; while Git writes the index it waits. */
   let stashWhy = $derived(repo.detail?.op ? unfinishedWhy(repo.detail.op) : undefined);
   let stashBusy = $derived(repo.busy('index'));
-  /** The changes' menu has something only while there are changes. */
-  let changed = $derived(repo.groups.changes.length + repo.groups.staged.length > 0);
   let more = $state(false);
-  let menu = $derived(
-    selection === null || selection.kind === 'work' ? changed : selection.kind !== 'stash' || stash !== null,
-  );
+  /** A stash that is gone has nothing to do. */
+  let menu = $derived(selection !== null && (selection.kind !== 'stash' || stash !== null));
 </script>
 
-{#snippet pane()}
-  <!-- Over what it shows, each a scroller that keeps its height free at its top (a glass head). Its
-       content ends 16 px in; More actions, an icon, 8 (`ends`). -->
-  <Bar inset="panel" ends over {title} data-measure="git-column-head" data-git-column-head>
-    {#if selection?.kind === 'commit'}
-      {@const id = selection.id}
-      <!-- The hash to copy: the value is the button's name, what a click does its tooltip. -->
-      <CopyButton text={id} label={t('git.details.copyHash')} mark chip class="shrink-0" data-git-hash>
-        <span class="font-mono text-code">{id.slice(0, 7)}</span>
-      </CopyButton>
-    {/if}
-    <span class="min-w-0 flex-1"></span>
-    {#if stash}
-      {@const oid = stash.oid}
-      <Button
-        variant="outline"
-        size="strip"
-        icon={ArchiveRestore}
-        why={stashWhy}
-        disabled={stashBusy}
-        onclick={() => void repo.act({ op: 'stashApply', oid })}
-        data-git-stash-act="apply"
-      >
-        {t('git.stash.apply')}
-      </Button>
-      <Button
-        variant="primary"
-        size="strip"
-        icon={Pop}
-        why={stashWhy}
-        disabled={stashBusy}
-        onclick={() => void repo.act({ op: 'stashPop', oid })}
-        data-git-stash-act="pop"
-      >
-        {t('git.stash.pop')}
-      </Button>
-    {/if}
-    {#if menu}
-      <!-- The same menu as the graph's row has on a right click. -->
-      <Menu.Root kind="action" bind:open={more}>
-        <Menu.Trigger>
-          {#snippet child({ props })}
-            <IconButton {...props} label={t('git.column.more')} icon={Ellipsis} data-git-column-more />
-          {/snippet}
-        </Menu.Trigger>
-        <Menu.Content align="end" label={t('git.column.more')}>
-          {#if selection?.kind === 'commit'}
-            <CommitMenu {projectId} {repo} id={selection.id} />
-          {:else if selection?.kind === 'commits'}
-            <CommitsMenu {repo} ids={selection.ids} />
-          {:else if stash}
-            <!-- At the stash's row of the graph: the refs' keys are not said, they are not here. -->
-            <RefMenu
-              {projectId}
-              {repo}
-              row={{ kind: 'stash', key: stashKey(stash.oid), label: stash.message, stash }}
-              at={stash.oid}
-            />
-          {:else}
-            <WorkMenu {repo} />
-          {/if}
-        </Menu.Content>
-      </Menu.Root>
-    {/if}
-  </Bar>
-  <Steady of={shown}>
-    {#snippet children({ repo: at, selection })}
+<!-- The panel's view, under no head of the panel's: its own head says what it shows. -->
+<div class="relative flex min-h-0 flex-1 flex-col" data-measure="git-commits" data-git-column data-pane>
+  {#if selection !== null}
+    <!-- Over what it shows, each a scroller that keeps its height free at its top (a glass head). Its
+         content ends 16 px in; More actions, an icon, 8 (`ends`). -->
+    <Bar inset="panel" ends over {title} data-measure="panel-header" data-git-column-head>
       {#if selection.kind === 'commit'}
-        {#key selection.id}<CommitDetails {projectId} repo={at} id={selection.id} />{/key}
-      {:else if selection.kind === 'commits'}
-        <CommitsSummary {projectId} repo={at} ids={selection.ids} />
-      {:else if selection.kind === 'stash'}
-        {#key selection.oid}<StashDetails {projectId} repo={at} oid={selection.oid} />{/key}
-      {:else}
-        <WorkingPane {projectId} repo={at} where="tab" />
+        {@const id = selection.id}
+        <!-- The hash to copy: the value is the button's name, what a click does its tooltip. -->
+        <CopyButton text={id} label={t('git.details.copyHash')} mark chip class="shrink-0" data-git-hash>
+          <span class="font-mono text-code">{id.slice(0, 7)}</span>
+        </CopyButton>
       {/if}
-    {/snippet}
-  </Steady>
-{/snippet}
-
-{#if island}
-  <Island class="w-(--git-column,364px) shrink-0" data-measure="git-commits" data-git-column data-pane>
-    {@render pane()}
-  </Island>
-{:else}
-  <!-- Under the graph in its island, a line between them. -->
-  <div
-    class="relative flex h-[45%] min-h-0 w-full shrink-0 flex-col border-t border-line"
-    data-measure="git-commits"
-    data-git-column
-    data-pane
-  >
-    {@render pane()}
-  </div>
-{/if}
+      <span class="min-w-0 flex-1"></span>
+      {#if stash}
+        {@const oid = stash.oid}
+        <Button
+          variant="outline"
+          size="strip"
+          icon={ArchiveRestore}
+          why={stashWhy}
+          disabled={stashBusy}
+          onclick={() => void repo.act({ op: 'stashApply', oid })}
+          data-git-stash-act="apply"
+        >
+          {t('git.stash.apply')}
+        </Button>
+        <Button
+          variant="primary"
+          size="strip"
+          icon={Pop}
+          why={stashWhy}
+          disabled={stashBusy}
+          onclick={() => void repo.act({ op: 'stashPop', oid })}
+          data-git-stash-act="pop"
+        >
+          {t('git.stash.pop')}
+        </Button>
+      {/if}
+      {#if menu}
+        <!-- The same menu as the graph's row has on a right click. -->
+        <Menu.Root kind="action" bind:open={more}>
+          <Menu.Trigger>
+            {#snippet child({ props })}
+              <IconButton {...props} label={t('git.column.more')} icon={Ellipsis} data-git-column-more />
+            {/snippet}
+          </Menu.Trigger>
+          <Menu.Content align="end" label={t('git.column.more')}>
+            {#if selection.kind === 'commit'}
+              <CommitMenu {projectId} {repo} id={selection.id} />
+            {:else if selection.kind === 'commits'}
+              <CommitsMenu {repo} ids={selection.ids} />
+            {:else if stash}
+              <!-- At the stash's row of the graph: the refs' keys are not said, they are not here. -->
+              <RefMenu
+                {projectId}
+                {repo}
+                row={{ kind: 'stash', key: stashKey(stash.oid), label: stash.message, stash }}
+                at={stash.oid}
+              />
+            {/if}
+          </Menu.Content>
+        </Menu.Root>
+      {/if}
+    </Bar>
+    <Steady of={shown}>
+      {#snippet children({ repo: at, selection })}
+        {#if selection?.kind === 'commit'}
+          {#key selection.id}<CommitDetails {projectId} repo={at} id={selection.id} />{/key}
+        {:else if selection?.kind === 'commits'}
+          <CommitsSummary {projectId} repo={at} ids={selection.ids} />
+        {:else if selection?.kind === 'stash'}
+          {#key selection.oid}<StashDetails {projectId} repo={at} oid={selection.oid} />{/key}
+        {/if}
+      {/snippet}
+    </Steady>
+  {/if}
+</div>

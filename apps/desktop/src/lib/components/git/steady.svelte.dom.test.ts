@@ -1,7 +1,7 @@
 // The Git views keep what they show while the next is read: a commit, a stash or several commits
 // picked, a file opened in the graph's place, another file's diff, another file's history, the
 // commits Find keeps and another checkout leave what showed on screen, as it was, until the next is
-// here, and then show the next at once.
+// here, and then show the next at once. Commit details shows nothing over the uncommitted changes.
 
 import { flushSync, mount, unmount, type Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -122,23 +122,32 @@ describe('the commit column', () => {
     expect(one('[data-git-column] [data-steady]').dataset.steady).toBe('ready');
   });
 
-  it('keeps the uncommitted changes while the first commit picked is read', async () => {
+  it('shows nothing over the uncommitted changes, and the first commit picked under its head as it is read', async () => {
     repo.select({ kind: 'work' });
     show(CommitColumn, { projectId: ATLAS, repo });
     await settle();
-    expect(all('[data-git-pane="tab"]')).toHaveLength(1);
+    expect([all('[data-git-pane]').length, all('[data-git-column-head]').length]).toEqual([0, 0]);
     const slow = gate('gitCommitView');
     const id = unread();
     repo.select({ kind: 'commit', id });
     await settle();
-    expect([all('[data-git-pane="tab"]').length, all('[data-git-details]').length, loaders()]).toEqual([
-      1, 0, 0,
-    ]);
+    // Its head says what comes; under it nothing yet, no wait drawn.
+    expect(one('[data-git-column-head] [data-git-hash]').textContent?.trim()).toBe(id.slice(0, 7));
+    expect([all('[data-git-details]').length, loaders()]).toEqual([0, 0]);
+    expect(one('[data-git-column] [data-steady]').dataset.steady).toBe('pending');
     await slow.open();
-    expect([all('[data-git-pane="tab"]').length, one('[data-git-details]').dataset.gitDetails]).toEqual([
-      0,
-      id,
-    ]);
+    expect(one('[data-git-details]').dataset.gitDetails).toBe(id);
+    // A commit shown, then the changes, then one not read yet: the first does not come back.
+    repo.select({ kind: 'work' });
+    await settle();
+    const again = gate('gitCommitView');
+    const next = unread();
+    repo.select({ kind: 'commit', id: next });
+    await settle();
+    expect(again.waiting).toBe(1);
+    expect(all('[data-git-details]')).toHaveLength(0);
+    await again.open();
+    expect(one('[data-git-details]').dataset.gitDetails).toBe(next);
   });
 
   it('keeps several commits while one more is read, and a commit while several are', async () => {

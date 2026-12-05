@@ -171,12 +171,12 @@ describe('the branch popup', () => {
 describe('the commit pane’s head with nothing to do', () => {
   const title = () => $('[data-git-column-head] [data-cut-text]').textContent?.trim();
 
-  it('has no menu over no changes', async () => {
+  it('has no head over the uncommitted changes: they are the Changes panel’s', async () => {
     const repo = await atlas('ref,git-clean');
     show(CommitColumn, { projectId: ATLAS, repo });
     repo.select({ kind: 'work' });
-    await vi.waitFor(() => expect(title()).toBe('Changes'));
-    expect(document.querySelector('[data-git-column-more]')).toBeNull();
+    await settle();
+    expect(document.querySelector('[data-git-column-head], [data-git-column-more]')).toBeNull();
   });
 
   it('has no actions over a stash that is gone, and says so', async () => {
