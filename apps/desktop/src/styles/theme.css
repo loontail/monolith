@@ -381,6 +381,47 @@
     box-shadow: inset 0 0 0 1px var(--line-strong);
     color: var(--fg-disabled);
   }
+  /* Several chosen one under another (`data-join`: the row above it is chosen too, `top`, the one
+     under it, `bottom`) are one plate: square where they meet; under glass the edge is drawn a pixel
+     past each side it shares and cut off there, so no line, light or shadow stands between them. */
+  &[data-join~='top'] {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+  &[data-join~='bottom'] {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+  :root[data-glass] &[data-join] {
+    position: relative;
+    box-shadow: none;
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      box-shadow: var(--chosen-edge);
+      pointer-events: none;
+    }
+  }
+  :root[data-glass] &[data-join='top'] {
+    clip-path: inset(0 -8px -8px);
+    &::after {
+      top: -1px;
+    }
+  }
+  :root[data-glass] &[data-join='bottom'] {
+    clip-path: inset(-8px -8px 0);
+    &::after {
+      bottom: -1px;
+    }
+  }
+  :root[data-glass] &[data-join='top bottom'] {
+    clip-path: inset(0 -8px);
+    &::after {
+      inset: -1px 0;
+    }
+  }
 }
 /* The same for a row that runs from side to side of its list (a band): its light and the rim along
    its top and foot, no line down its sides; off, the strong line there alone. */
