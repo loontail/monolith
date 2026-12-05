@@ -8,7 +8,7 @@
 </script>
 
 <div
-  class="flex min-h-[39px] min-w-0 shrink-0 flex-wrap items-center justify-end-safe gap-2 border-b border-line surface-card px-3.5 py-1.5"
+  class="flex min-h-[39px] min-w-0 shrink-0 flex-wrap items-center justify-end-safe gap-2 border-b border-line surface-card py-1.5 pr-4 pl-[18px]"
   data-measure="git-linebar"
   data-git-linebar
 >
