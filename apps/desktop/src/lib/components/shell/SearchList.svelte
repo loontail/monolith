@@ -13,6 +13,7 @@
     Spinner,
     StateMark,
     CutText,
+    Tip,
     type CutPart,
   } from '$lib/components/ui';
   import { FileSearch, MessageSquare } from '$lib/components/ui/icons';
@@ -267,17 +268,23 @@
 {#snippet facts(chat: SessionListItem)}
   {#if chat.session.archived}<span>{t('shell.search.archived')}</span>{/if}
   <CutText text={projectName(chat)} tip class="max-w-[160px]" />
-  <!-- Its account's letter on the row under the pointer or the keys, as in the side bar: at rest it
-       takes no room and is only read out. -->
-  <AccountAvatar
-    letter={accountLetter(chat.profileLabel)}
-    color={chat.profileColor}
-    {...signOf(accounts.view(chat.session.profileId))}
-    size={16}
-    label={chat.profileLabel}
-    class="tucked [[data-pick-row]:hover_&]:untucked [[data-pick-row][aria-selected=true]_&]:untucked"
-    data-account-avatar={chat.session.profileId}
-  />
+  <!-- Its account's letter on the row under the pointer or the keys, as in the side bar. Its room is
+       every row's, unseen at rest, so the facts before it stand on one right line and stay there as
+       the light moves; the account is read out as words, seen or not. -->
+  <span class="sr-only">{chat.profileLabel}</span>
+  <Tip text={chat.profileLabel} names>
+    {#snippet children({ props: tip })}
+      <AccountAvatar
+        letter={accountLetter(chat.profileLabel)}
+        color={chat.profileColor}
+        {...signOf(accounts.view(chat.session.profileId))}
+        size={16}
+        {...tip}
+        class="invisible [[data-pick-row]:hover_&]:visible [[data-pick-row][aria-selected=true]_&]:visible"
+        data-account-avatar={chat.session.profileId}
+      />
+    {/snippet}
+  </Tip>
 {/snippet}
 
 {#snippet state(chat: SessionListItem)}
