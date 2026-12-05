@@ -64,14 +64,7 @@
       </Pressable>
     {/snippet}
   </Popover.Trigger>
-  <Popover.Content
-    width={344}
-    pad="info"
-    offset={8}
-    label={name}
-    data-measure="file-popover"
-    data-file-popover
-  >
+  <Popover.Content width={344} pad="info" label={name} data-measure="file-popover" data-file-popover>
     <div class={['flex gap-3', viewed ? 'pb-3.5' : 'pb-1']}>
       <FileTypeIcon {name} size={16} class="mt-0.5" />
       <div class="min-w-0 flex-1">

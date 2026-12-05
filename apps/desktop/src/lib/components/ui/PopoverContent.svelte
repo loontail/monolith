@@ -15,7 +15,7 @@
     pad = 'list',
     side = 'bottom',
     align = 'start',
-    offset = 4,
+    offset = 6,
     alignOffset = 0,
     label,
     initialFocus = 'first',

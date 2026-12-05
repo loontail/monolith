@@ -184,7 +184,6 @@
   </Popover.Trigger>
   <Popover.Content
     width={WIDTH[step]}
-    offset={6}
     label={t('shell.plus.open')}
     data-measure="plus-menu"
     data-plus-step={step}
