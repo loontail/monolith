@@ -288,10 +288,12 @@
               <GitToolbar {projectId} {repo} />
               {#if !filed && repo.find.shown}<FindStrip {projectId} {repo} />{/if}
               {#if repo.centre}
+                <!-- Once it shows, Esc in the right column comes back to it, as to the graph. -->
                 <div
                   class={filed ? 'contents' : 'invisible absolute inset-x-0 top-11 bottom-0 flex flex-col'}
                   inert={!filed || undefined}
                   data-git-file-coming={filed ? undefined : ''}
+                  data-column-return={filed ? '' : undefined}
                 >
                   <CentreFile
                     {projectId}

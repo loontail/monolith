@@ -47,10 +47,15 @@
   /** An edge let go where the content would put it is not kept: the column follows the window again. */
   const keep = (to: number) => layout.setPanelWidth(to === auto ? null : to);
 
-  /** Where the focus goes back to from the column in Git: the graph's rows, in the tab on screen. */
+  /**
+   * Where the focus goes back to from the column in Git, in the tab on screen: the graph's rows, or
+   * the first control of a file standing in their place.
+   */
   function returnPlace(): HTMLElement | null {
     const all = document.querySelectorAll<HTMLElement>('[data-column-return]');
-    return [...all].find((el) => !el.closest('[inert]')) ?? null;
+    const place = [...all].find((el) => !el.closest('[inert]'));
+    if (!place || place.tabIndex >= 0) return place ?? null;
+    return place.querySelector<HTMLElement>('[tabindex="0"], button:not(:disabled), textarea');
   }
 
   // Esc goes back to the pane's button, beside Git to the graph, and closes a floating column; it

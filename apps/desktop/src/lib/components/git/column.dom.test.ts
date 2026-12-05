@@ -324,6 +324,17 @@ describe('the keys', () => {
     expect([pane(), tab.style.paddingRight, islands.main]).toEqual([null, '', { left: 208, right: 0 }]);
   });
 
+  it('Esc in the column goes to a file standing in the graph’s place, and there back to the graph', async () => {
+    await opened('changes');
+    repo.open({ kind: 'unstaged', path: 'crates/runtime/src/session.rs', from: null });
+    await vi.waitFor(() => expect(document.querySelector('[data-column-return]:not([data-git-rows])')).not.toBeNull());
+    $('aside[data-panel="changes"] [data-git-panel-more]').focus();
+    await press('Escape');
+    expect(document.activeElement?.closest('[data-git-file]')).not.toBeNull();
+    await press('Escape');
+    expect([repo.centre, document.activeElement]).toEqual([null, rows()]);
+  });
+
   it('F6 goes from the graph to the column and back; Esc in the column to the graph', async () => {
     await opened('changes');
     await click(row(commits()[0] ?? ''));
