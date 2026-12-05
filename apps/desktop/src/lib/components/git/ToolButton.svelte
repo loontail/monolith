@@ -94,16 +94,20 @@
   });
   /**
    * Its box in a head, one button whatever it says, so that one the head names or not as its room
-   * changes keeps its place in the focus and under the pointer: with its name the icon 8 px in, the
-   * words 10 px from its end, 6 between; an icon alone 30 square; an icon and a number 6 and 8 in.
+   * changes keeps its place in the focus and under the pointer: 32 high and 6 round, as the first
+   * and the last stand in the island's corners (`Bar` `tools`); with its name the icon 8 px in, the
+   * words 10 px from its end, 6 between; an icon alone 32 square; an icon and a number 6 and 8 in.
    * Under glass it has no border and its padding takes the pixel.
    */
   let box = $derived(
-    named
-      ? 'gap-1.5 pr-[9px] pl-[7px] glass:pr-2.5 glass:pl-2'
-      : (counted && counted.n > 0) || badge > 0
-        ? 'gap-1 pr-[7px] pl-[5px] glass:pr-2 glass:pl-1.5'
-        : 'w-[30px] px-0 glass:px-0',
+    cn(
+      'h-8',
+      named
+        ? 'gap-1.5 pr-[9px] pl-[7px] glass:pr-2.5 glass:pl-2'
+        : (counted && counted.n > 0) || badge > 0
+          ? 'gap-1 pr-[7px] pl-[5px] glass:pr-2 glass:pl-1.5'
+          : 'w-8 px-0 glass:px-0',
+    ),
   );
 
   function press(event: MouseEvent & { currentTarget: HTMLButtonElement }) {
@@ -144,6 +148,7 @@
       {...shared}
       variant={word?.look ?? 'ghost'}
       size="strip"
+      corner="sm"
       pressed={word ? undefined : on}
       leading={glyph}
       class={cn(box, className)}

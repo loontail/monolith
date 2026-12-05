@@ -35,10 +35,10 @@ async function sized(page, tools, width, height) {
   await pause(page, 600);
   return Number(await head(page).getAttribute('data-tier'));
 }
-/** What stands past the head's end: its tools' right edges against its own, less its 8 px side. */
+/** What stands past the head's end: its tools' right edges against its own, less its 6 px side. */
 const overflow = (page) =>
   head(page).evaluate((bar) => {
-    const end = bar.getBoundingClientRect().right - 8;
+    const end = bar.getBoundingClientRect().right - 6;
     const past = [...bar.querySelectorAll('button')]
       .filter((b) => b.offsetParent !== null)
       .map((b) => b.getBoundingClientRect().right - end)
@@ -131,7 +131,7 @@ export const scenes = {
         after.tools.every((t, i) => near(t.x, before.tools[i].x) && near(t.y, before.tools[i].y)),
         true,
       );
-      same(`${width}: to the head’s end, under Find`, near(after.strip.x + after.strip.w, after.head.x + after.head.w - 8), true);
+      same(`${width}: to the head’s end, under Find`, near(after.strip.x + after.strip.w, after.head.x + after.head.w - 6), true);
       same(`${width}: at most 720`, after.strip.w <= 720.5, true);
       same(`${width}: Find latched`, await tool(page, 'find').getAttribute('aria-pressed'), 'true');
       await page.keyboard.type('resize');

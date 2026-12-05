@@ -205,7 +205,7 @@ export interface CopyButtonProps extends Omit<
   /** Its name and tooltip, what it copies: "Copy command"; `ui.copy` without one. */
   label?: string;
   /** IconButton's sizes; with words, `sm` or `md`. */
-  size?: 'xs' | 'sm' | 'md';
+  size?: 'xs' | 'sm' | 'md' | 'lg';
   /** The label in words, on a button of this look. */
   words?: 'ghost' | 'outline' | 'quiet';
   /** Where its tooltips go; `false`: only the one after a click, under it. */
@@ -484,8 +484,8 @@ export interface SearchFieldProps extends Omit<
   ref?: HTMLInputElement | null;
   value?: string;
   placeholder: string;
-  /** 30, 34 (popovers), 48 px over the whole width (Search). */
-  size?: 'md' | 'pop' | 'bar';
+  /** 30, 32 (an island's head, in its corner), 34 (popovers), 48 px over the whole width (Search). */
+  size?: 'md' | 'head' | 'pop' | 'bar';
   /**
    * The width of the place its glyph is centred in, px, where it heads a list whose rows have their
    * icons in a place of that width: 8 from its edge and as far from its words as they are from
@@ -495,7 +495,7 @@ export interface SearchFieldProps extends Omit<
   lead?: 14 | 16 | 20;
   /**
    * With `lead`, how far in its glyph stands, px: 8 as a menu's rows, 10 over group heads whose
-   * icons stand 10 in and their words 8 after them (Git's refs).
+   * icons stand 10 into the rows' plates and their words 8 after them (Git's refs).
    */
   inset?: 8 | 10;
   /** `FieldToggle`s: Aa, ab, .* */
@@ -1575,9 +1575,10 @@ export interface StickyFootProps extends Plain {
 export interface BarProps extends Plain {
   inset: 'chat' | 'file' | 'panel' | 'browser' | 'transcript' | 'tools';
   /**
-   * What is seen ends 16 px from its right edge: a chip's edge or a word; where a ghost icon ends it
-   * (`data-icon-button="ghost"`, or a group of them marked `data-bar-icons`), its button 8 px in, so
-   * its glyph is.
+   * What is seen ends 16 px from its right edge: a chip's edge or a word. Where a ghost icon ends it
+   * (`data-icon-button="ghost"`, or a group of them marked `data-bar-icons`), or a ghost with words
+   * marked `data-bar-end`, that button stands in its island's corner, 6 px from its end as from its
+   * top: 32 high (`size="lg"`) and 6 round (`corner="sm"`).
    */
   ends?: boolean;
   /**

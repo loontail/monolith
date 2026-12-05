@@ -50,7 +50,15 @@
 <Menu.Root kind="action" bind:open>
   <Menu.Trigger>
     {#snippet child({ props })}
-      <IconButton {...props} bind:ref={button} label={t('git.ref.create')} icon={Plus} data-git-refs-create />
+      <IconButton
+        {...props}
+        bind:ref={button}
+        label={t('git.ref.create')}
+        icon={Plus}
+        size="lg"
+        corner="sm"
+        data-git-refs-create
+      />
     {/snippet}
   </Menu.Trigger>
   <Menu.Content width={240} align="start" label={t('git.ref.create')}>

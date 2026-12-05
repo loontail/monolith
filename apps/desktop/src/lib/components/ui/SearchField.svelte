@@ -1,8 +1,8 @@
 <script lang="ts">
-  // A field that finds: panels (30 px), popovers (34 px) and the first row of
-  // Search (48 px, with a line under it and no border). The clear button stands there while there is
-  // something to clear and it may be; `FieldToggle`s after it, 2 apart, the last as far from the end
-  // as from the top.
+  // A field that finds: panels (30 px), an island's head (32 px, in its corner), popovers (34 px) and
+  // the first row of Search (48 px, with a line under it and no border). The clear button stands there
+  // while there is something to clear and it may be, as far from the end as from the top; `FieldToggle`s
+  // after it, 2 apart, the last as far from the end as from the top.
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import { Search, X } from './icons';
@@ -49,7 +49,16 @@
   {placeholder}
   aria-label={rest['aria-label'] ?? placeholder}
   class={cn(
-    'pr-1 glass:pr-1',
+    // The clear button's 20 px 5 from the end of a field of 30 (8 round: it is 3), 6 of one of 32 and
+    // 7 of one of 34 (as far as the corner's radius or past it: its own 3); the toggles' 22 px 4 from
+    // it. Outside glass the border's pixel is in it.
+    toggles
+      ? 'pr-1 glass:pr-1'
+      : size === 'pop'
+        ? 'pr-1.5 glass:pr-[7px]'
+        : size === 'head'
+          ? 'pr-[5px] glass:pr-1.5'
+          : 'pr-1 glass:pr-[5px]',
     // Over a list its glyph stands where the rows' icons do, 8 from its edge (the border's pixel
     // in it), and its words where theirs do: 10 after the place, 9 after a tree's 14. Over group
     // heads whose icons stand 10 in, its glyph does too, its words 8 after it as theirs.
@@ -61,6 +70,9 @@
     // icons and words under it do, and a line from edge to edge closes it (under glass the rim's,
     // from ring to ring, the pixel in from each edge its padding's).
     size === 'pop' && 'h-[34px] rounded-sm',
+    // In an island's head, in its corner: 6 from its top, its foot and its end (44 = 6 + 32 + 6), its
+    // island's 12 less 6 round.
+    size === 'head' && 'h-8 rounded-sm',
     bar &&
       'h-12 gap-2.5 rounded-none border-x-0 border-t-0 border-line pr-3 pl-[18px] has-[input:focus]:border-line keys:has-[input:focus]:border-line glass:mx-px glass:w-auto glass:border-b-rim glass:pr-3 glass:pl-[17px]',
     className,

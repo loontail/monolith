@@ -144,7 +144,7 @@
                 {...props}
                 {...tip}
                 class={[
-                  'flex h-[30px] min-w-0 shrink items-center gap-1.5 rounded-md px-2 text-muted over:bg-hover over:text-fg aria-expanded:bg-hover aria-expanded:text-fg @max-[528px]/git:px-[7px] glass-ghost glass-open',
+                  'flex h-8 min-w-0 shrink items-center gap-1.5 rounded-sm px-2 text-muted over:bg-hover over:text-fg aria-expanded:bg-hover aria-expanded:text-fg @max-[528px]/git:px-[7px] glass-ghost glass-open',
                   alone && 'px-[7px]',
                 ]}
                 aria-label="{kind}: {name}"
@@ -175,7 +175,7 @@
     {#if repo}
       <!-- Only while the refs are hidden: then nothing else in the tab switches the branch. -->
       <Pressable
-        class="hidden h-[30px] max-w-[220px] min-w-[80px] shrink items-center gap-1.5 rounded-md pr-1.5 pl-2 over:bg-hover aria-expanded:bg-hover @max-[528px]/git:flex glass-ghost glass-open"
+        class="hidden h-8 max-w-[220px] min-w-[80px] shrink items-center gap-1.5 rounded-sm pr-1.5 pl-2 over:bg-hover aria-expanded:bg-hover @max-[528px]/git:flex glass-ghost glass-open"
         aria-haspopup="dialog"
         aria-expanded={gitUi.branches === repo.id}
         aria-label="{t('git.branch')}: {visibleText(repo.head?.label ?? '')}"
@@ -251,6 +251,8 @@
                 bind:ref={more}
                 label={t('git.tool.more')}
                 icon={Ellipsis}
+                size="lg"
+                corner="sm"
                 class="shrink-0"
                 data-git-tool="more"
               />

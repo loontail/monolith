@@ -26,13 +26,19 @@ const COUNTS = {
 };
 // The right column's head beside a chat and beside Git, Changes' and Commit details' alike: 44 on
 // the column's width, its name 16 px in, its ⋯ (always there, off while there is nothing to act on)
-// 8 px from its end.
+// in the column's corner, 6 px from its end as from its top: 32 high and 6 round (12 less 6).
 const HEAD = {
   'the column’s head': {
     at: 'aside[data-panel] [data-measure="panel-header"]',
     w: 392,
     h: 44,
-    pad: '0px 8px 0px 16px',
+    pad: '0px 6px 0px 16px',
+  },
+  'its ⋯': {
+    at: 'aside[data-panel] [data-measure="panel-header"] :is([data-git-panel-more], [data-git-column-more])',
+    w: 32,
+    h: 32,
+    radius: 6,
   },
 };
 // The Changes window, one in every place: its head glass over the lists, which keep its 44 free over
@@ -51,15 +57,16 @@ const PANEL = {
   ...COMMIT,
 };
 // The tab's two pane heads of 44, each its pane's: the refs' filter, the graph's tools, the right
-// column's beside them on one line. The graph's is in its island's flow, 8 px in at its sides; its
-// tools 30 high and 8 round, an icon alone 30 wide, one with its name 8 px in before the icon and 10
-// after the words, the one that is due a 30 px button with words. How wide the graph's pane is is the
+// column's beside them on one line. The graph's is in its island's flow; its first and last tools
+// stand in the island's corners, 6 px from its sides as from its top: tools 32 high and 6 round (the
+// island's 12 less 6), an icon alone 32 wide, one with its name 8 px in before the icon and 10 after
+// the words, the one that is due a 32 px button with words. How wide the graph's pane is is the
 // sheet's: not measured here.
 const TOOLBAR = {
-  'git-toolbar': { h: 44, pad: '0px 8px' },
-  'git-tool': { w: 30, h: 30, radius: 8 },
-  'git-tool-word': { h: 30, radius: 8, pad: '0px 10px 0px 8px' },
-  'git-due': { h: 30, radius: 8 },
+  'git-toolbar': { h: 44, pad: '0px 6px' },
+  'git-tool': { w: 32, h: 32, radius: 6 },
+  'git-tool-word': { h: 32, radius: 6, pad: '0px 10px 0px 8px' },
+  'git-due': { h: 32, radius: 6 },
 };
 /** The head where nothing is due to sync: no button with words of that to measure. */
 const IDLE = Object.fromEntries(Object.entries(TOOLBAR).filter(([name]) => name !== 'git-due'));
@@ -67,12 +74,17 @@ const IDLE = Object.fromEntries(Object.entries(TOOLBAR).filter(([name]) => name 
 // column 392.
 const COLUMNS = {
   'git-refs': { w: 200 },
-  'git-refs-head': { w: 200, h: 44, pad: '0px 10px' },
-  // In its card, no tile round a group: a row is the list's width less its sides, as high and round
-  // as the side bar's rows.
-  'git-ref': { w: 180, h: 30, radius: 6 },
-  // Each group's icon stands where the rows' words start.
-  'a group’s icon': { at: '[data-git-refs] [data-ref-group] > [id] > svg', of: '[data-git-refs]', x: 20 },
+  // The filter and its + in the card's top corners: 6 px from its sides as from its top, 32 high and
+  // 6 round (the card's 12 less 6).
+  'git-refs-head': { w: 200, h: 44, pad: '0px 6px' },
+  'the filter': { at: '[data-git-refs] [data-pane-head] [data-field-box]', h: 32, radius: 6 },
+  'the +': { at: '[data-git-refs-create]', w: 32, h: 32, radius: 6 },
+  // In its card, no tile round a group: a row is the list's width less its sides of 6, as high and
+  // round as the side bar's rows, and as round as the card's corners less 6 at the list's end.
+  'git-ref': { w: 188, h: 30, radius: 6 },
+  // Each group's icon stands where the rows' words start, and the filter's glyph: 16 px in.
+  'a group’s icon': { at: '[data-git-refs] [data-ref-group] > [id] > svg', of: '[data-git-refs]', x: 16 },
+  'the filter’s glyph': { at: '[data-git-refs] [data-pane-head] [data-field-box] svg', of: '[data-git-refs]', x: 16 },
   'the graph’s island': { at: '[data-git-graph-island]', w: 576 },
 };
 // Each column pads its own content: the rows have none of their own. Over them the table's ruled
@@ -369,7 +381,7 @@ export const scenes = {
         of: '[data-measure="git-file"]',
         right: 8,
       },
-      // The head ends in More actions, an icon 8 px from its edge; the hash to copy after the title.
+      // The head ends in More actions, an icon in the column's corner; the hash to copy after the title.
       'the hash chip': { at: '[data-git-column-head] [data-git-hash]', h: 24, radius: 6, pad: '0px 6px' },
       // Who: the author's face beside two lines; then the facts, each a row of 24 with its name.
       'the author’s mark': { at: '[data-git-who] > [data-identity]', w: 32, h: 32 },
@@ -1500,7 +1512,7 @@ export const scenes = {
     same('it says', await words(page, '[data-git-toolbar] [data-git-branch]'), 'main');
     same('Push carries the count', await count(page, 'push'), '2');
     const head = await page.locator('[data-git-toolbar]').boundingBox();
-    same('it leads the head', Math.round((await branch.boundingBox()).x - head.x), 8);
+    same('it leads the head', Math.round((await branch.boundingBox()).x - head.x), 6);
     await branch.click();
     await page.locator('[data-git-branches]').first().waitFor();
     await pause(page, 300);

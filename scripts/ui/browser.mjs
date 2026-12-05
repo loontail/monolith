@@ -35,20 +35,22 @@ async function manage(page) {
 const BAR = {
   'browser-bar': { h: 44 },
   'browser-field': { h: 32, radius: 8 },
+  // 32 high and 6 round, the first and the last in the island's corners, 6 px from its ends as from
+  // its top.
   'a button of the bar': {
     at: '[data-browser-bar] > button:not([data-browser-identity])',
-    w: 30,
-    h: 30,
-    radius: 8,
+    w: 32,
+    h: 32,
+    radius: 6,
   },
 };
-const IDENTITY = { 'browser-identity': { h: 30, radius: 8 } };
+const IDENTITY = { 'browser-identity': { h: 32, radius: 6 } };
 const SITE_BUTTON = {
   'the site button': { at: '[data-browser-site]', w: 26, h: 24, radius: 4 },
 };
 const LIST = {
   // As wide as the address field, in the bar on the sheet beside the side bar of 248.
-  'browser-list': { w: 871.1, radius: 10 },
+  'browser-list': { w: 869.1, radius: 10 },
   'a row of the list': {
     at: '[data-browser-list] [data-pick-row]',
     h: 32,

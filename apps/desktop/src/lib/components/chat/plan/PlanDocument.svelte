@@ -51,8 +51,16 @@
     <CutText text={chatTitle(chat)} class="shrink-[999] text-muted" />
     {#snippet end()}
       {#if plan}
-        <CopyButton text={plan.text} data-plan-copy />
-        <IconButton label={t('card.doc.save')} icon={Download} onclick={() => void save()} data-plan-save />
+        <!-- 32 high and 6 round, Save in the island's corner (`Bar` `ends`). -->
+        <CopyButton text={plan.text} size="lg" class="rounded-sm" data-plan-copy />
+        <IconButton
+          label={t('card.doc.save')}
+          icon={Download}
+          size="lg"
+          corner="sm"
+          onclick={() => void save()}
+          data-plan-save
+        />
       {/if}
     {/snippet}
   </HeaderBar>

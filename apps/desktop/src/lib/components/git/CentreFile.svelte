@@ -341,13 +341,16 @@
           {/if}
         {/if}
       </div>
-      <!-- A ghost icon at a head's end: its button 8 px from the edge, under the graph's Find. -->
+      <!-- A ghost icon at a head's end, in the island's corner under the graph's Find: 6 px from the
+           edge as from the top, 32 high and 6 round. -->
       <IconButton
         label={t('git.diff.back')}
         keys={['Esc']}
         icon={X}
         iconSize={16}
-        class="-mr-2.5"
+        size="lg"
+        corner="sm"
+        class="-mr-3"
         onclick={onclose}
       />
     </Bar>
