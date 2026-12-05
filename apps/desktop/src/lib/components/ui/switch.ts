@@ -28,7 +28,7 @@ export function switchTrack(on: boolean): string {
  */
 export function switchThumb(on: boolean): string {
   return cn(
-    'absolute top-px left-px grid size-4 place-items-center rounded-full transition-transform motion-move glass:top-0.5 glass:left-0.5 glass-bead',
+    'absolute top-px left-px grid size-4 place-items-center rounded-full transition-[translate,background-color,box-shadow] motion-move glass:top-0.5 glass:left-0.5 glass-bead',
     on
       ? 'translate-x-3.5 bg-on-primary forced-colors:bg-[HighlightText] forced-colors:[:is(:disabled,[data-why])_&]:bg-[Canvas]'
       : 'bg-muted [--spinner-head:var(--control)] [--spinner-track:var(--fg-faint)] forced-colors:bg-fg forced-colors:[:is(:disabled,[data-why])_&]:bg-[GrayText]',
