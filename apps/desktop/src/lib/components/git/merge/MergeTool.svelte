@@ -443,14 +443,16 @@
       </Button>
     {/if}
     {#if header}
-      <!-- Close stands last, as in the header of every file in place of the graph: its cross ends as
-           far from the right edge as the name starts from the left. -->
+      <!-- Close stands last, as in the header of every file in place of the graph: in the island's
+           corner, 6 px from the edge as from the top, 32 high and 6 round. -->
       <IconButton
         label={t('git.diff.back')}
         keys={['Esc']}
         icon={X}
         iconSize={16}
-        class="-mr-[11px]"
+        size="lg"
+        corner="sm"
+        class="-mr-3"
         onclick={() => onclose?.()}
       />
     {/if}

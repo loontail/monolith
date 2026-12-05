@@ -155,12 +155,12 @@
 {/snippet}
 
 {#if row.kind === 'label'}
-  <div class="flex h-7 items-center pl-2 text-label font-semibold text-muted" data-find-label={row.label}>
+  <div class="flex h-7 items-center pl-2.5 text-label font-semibold text-muted" data-find-label={row.label}>
     {t(row.label === 'names' ? 'find.names' : 'find.text')}
   </div>
 {:else if row.kind === 'name'}
   {@const parts = splitPath(row.item.path)}
-  <div class="flex h-7 items-center gap-[9px] pr-2 pl-2 text-row text-nav" data-find-name={row.item.path}>
+  <div class="flex h-7 items-center gap-[9px] pr-2.5 pl-2.5 text-row text-nav" data-find-name={row.item.path}>
     <FileTypeIcon name={parts.name} />
     <CutParts
       parts={nameParts(parts.name, row.item.positions, parts.dir.length).map((part) => ({
@@ -173,11 +173,11 @@
     {#if letter}<StatusLetter status={LETTER[letter]} />{/if}
   </div>
 {:else if row.kind === 'more'}
-  <div class="flex h-7 items-center pl-8 text-row text-muted" data-find-more>{t('find.more')}</div>
+  <div class="flex h-7 items-center pl-[34px] text-row text-muted" data-find-more>{t('find.more')}</div>
 {:else if row.kind === 'file'}
   {@const parts = splitPath(row.file.path)}
   {@const Chevron = row.open ? ChevronDown : ChevronRight}
-  <div class="flex h-7 items-center gap-[9px] pr-1 pl-2 text-row text-nav" data-find-file={row.file.path}>
+  <div class="flex h-7 items-center gap-[9px] pr-1.5 pl-2.5 text-row text-nav" data-find-file={row.file.path}>
     <Chevron size={14} class="shrink-0 text-muted" />
     <FileTypeIcon name={parts.name} />
     <CutText text={visibleText(parts.name)} tip class="text-fg" />
@@ -193,7 +193,7 @@
   {@const context = row.kind === 'context'}
   <div
     class={cn(
-      'flex h-6 items-center gap-2.5 pr-1 pl-2 font-mono text-code whitespace-pre',
+      'flex h-6 items-center gap-2.5 pr-1.5 pl-2.5 font-mono text-code whitespace-pre',
       context ? 'text-faint' : 'text-nav',
     )}
     data-find-line={context ? undefined : row.line.line}
@@ -215,7 +215,7 @@
   <div class="h-2" aria-hidden="true"></div>
 {:else if row.kind === 'note' && note}
   <div
-    class="flex h-7 items-center gap-2 pr-1 pl-2 text-label text-muted"
+    class="flex h-7 items-center gap-2 pr-1.5 pl-2.5 text-label text-muted"
     data-find-note={row.note satisfies NoteKind}
   >
     <CutText text={note.text} tip />

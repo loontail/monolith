@@ -44,7 +44,7 @@ describe('the Files panel’s head', () => {
     const heads = all('[data-files-panel] [data-pane-head]');
     expect(heads).toHaveLength(1);
     expect(heads[0]?.parentElement).toBe(pane);
-    expect(heads[0]?.className).toMatch(/(?:^|\s)-mx-2(?:\s|$)/);
+    expect(heads[0]?.className).toMatch(/(?:^|\s)-mx-1\.5(?:\s|$)/);
     expect(heads[0]?.querySelector('input')).toBeTruthy();
     const tree = one('[data-file-tree] [role="tree"]');
     scroll(tree, 40);

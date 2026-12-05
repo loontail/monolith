@@ -8,10 +8,12 @@ import { chatBox, findInChat, mock, openStep, openWork, pause, ref, showWhole, s
 
 /** What the screen `files` measures (the reference's markup). */
 const PANEL = '[data-files-panel]';
+// The rows stand 6 px into the panel, 6 round as its 12 less 6 where the list ends; the field over
+// them as well. Their chevrons and the field's glyph 16 px in, the rows' own 10 into them.
 const FILES = {
   'the field of the Files panel': {
     at: `${PANEL} [data-measure="find-field"]`,
-    w: 375,
+    w: 379,
     h: 30,
     radius: 8,
   },
@@ -22,8 +24,9 @@ const FILES = {
   },
   'a top row of the tree': {
     at: `${PANEL} [data-measure="tree-row"][aria-level="1"]`,
-    pad: '0px 8px',
+    pad: '0px 10px',
   },
+  'the field’s glyph': { at: `${PANEL} [data-measure="find-field"] svg`, of: PANEL, x: 16 },
 };
 /** The folders the picture shows open. */
 const DRAWN = [

@@ -89,8 +89,11 @@ export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
     | 'crumb'
     | 'words'
     | 'link';
-  /** `lg`: the one action a dialog is about, across its width. */
-  size?: 'lg' | 'md' | 'sm' | 'strip' | 'chip';
+  /**
+   * `lg`: the one action a dialog is about, across its width; `head`: a strip's words, 32 high, in an
+   * island's head of 44.
+   */
+  size?: 'lg' | 'md' | 'sm' | 'strip' | 'head' | 'chip';
   /**
    * Before the label. A running button has its spinner there; without an icon or a mark it stands in
    * the chevron's place, or over the words. The width stays.
@@ -205,7 +208,9 @@ export interface CopyButtonProps extends Omit<
   /** Its name and tooltip, what it copies: "Copy command"; `ui.copy` without one. */
   label?: string;
   /** IconButton's sizes; with words, `sm` or `md`. */
-  size?: 'xs' | 'sm' | 'md';
+  size?: 'xs' | 'sm' | 'md' | 'lg';
+  /** Without words, in a box's corner: IconButton's `corner`, the box's radius less the inset. */
+  corner?: '2xs' | 'xs' | 'sm' | 'md';
   /** The label in words, on a button of this look. */
   words?: 'ghost' | 'outline' | 'quiet';
   /** Where its tooltips go; `false`: only the one after a click, under it. */
@@ -484,8 +489,8 @@ export interface SearchFieldProps extends Omit<
   ref?: HTMLInputElement | null;
   value?: string;
   placeholder: string;
-  /** 30, 34 (popovers), 48 px over the whole width (Search). */
-  size?: 'md' | 'pop' | 'bar';
+  /** 30, 32 (an island's head, in its corner), 34 (popovers), 48 px over the whole width (Search). */
+  size?: 'md' | 'head' | 'pop' | 'bar';
   /**
    * The width of the place its glyph is centred in, px, where it heads a list whose rows have their
    * icons in a place of that width: 8 from its edge and as far from its words as they are from
@@ -494,10 +499,15 @@ export interface SearchFieldProps extends Omit<
    */
   lead?: 14 | 16 | 20;
   /**
-   * With `lead`, how far in its glyph stands, px: 8 as a menu's rows, 10 over group heads whose
-   * icons stand 10 in and their words 8 after them (Git's refs).
+   * With `lead`, how far in its glyph stands, px: 8 as a menu's rows, 10 over rows whose own padding
+   * is 10 (Git's refs, the Files panel's tree).
    */
   inset?: 8 | 10;
+  /**
+   * With `lead`, px from its glyph's place to its words, as the rows' from their icon's: 10, 9 after
+   * a tree's 14, 8 with `inset` 10 (Git's refs' group heads).
+   */
+  gap?: 8 | 9 | 10;
   /** `FieldToggle`s: Aa, ab, .* */
   toggles?: Snippet;
   busy?: boolean;
@@ -714,8 +724,8 @@ export interface StatusLetterProps extends Root {
 export interface KeysProps extends Root {
   /** One cap each: `['Ctrl', 'Shift', 'G']`. */
   keys: readonly string[];
-  /** `md` on a row of its own; `sm` beside words (a menu row, a tooltip, a button, a line). */
-  size?: 'md' | 'sm';
+  /** `md` on a row of its own; `sm` beside words (a menu row, a button, a line); `xs` in a tooltip. */
+  size?: 'md' | 'sm' | 'xs';
   /** `muted` where they only add to a row's name; `inherit` in the colour of the words around them. */
   tone?: 'plain' | 'muted' | 'inherit';
 }
@@ -1536,6 +1546,11 @@ export interface TreeRowProps extends Plain {
    * its own (the card rounds it where it meets the card's), what ends it as far in as a list's counts.
    */
   flush?: boolean;
+  /**
+   * How far in its chevron and what ends it stand, px: 8; 10 where its rows stand 6 into an island
+   * of 12, round by its 12 less 6 at the list's end (the Files panel), so they stay on its lines.
+   */
+  inset?: 8 | 10;
   selected?: boolean;
   /** It has the tree's focus, where that is not the document's. */
   focused?: boolean;
@@ -1575,9 +1590,10 @@ export interface StickyFootProps extends Plain {
 export interface BarProps extends Plain {
   inset: 'chat' | 'file' | 'panel' | 'browser' | 'transcript' | 'tools';
   /**
-   * What is seen ends 16 px from its right edge: a chip's edge or a word; where a ghost icon ends it
-   * (`data-icon-button="ghost"`, or a group of them marked `data-bar-icons`), its button 8 px in, so
-   * its glyph is.
+   * What is seen ends 16 px from its right edge: a chip's edge or a word. Where a ghost icon ends it
+   * (`data-icon-button="ghost"`, or a group of them marked `data-bar-icons`), or a ghost with words
+   * marked `data-bar-end`, that button stands in its island's corner, 6 px from its end as from its
+   * top: 32 high (`size="lg"`) and 6 round (`corner="sm"`).
    */
   ends?: boolean;
   /**

@@ -1,7 +1,8 @@
 <script lang="ts">
-  // A tab's close mark: a 20 px square with a 12 px cross, pressed within 24 px, for the pointer only;
-  // 3 round. It ends 8 px before a strip tab's end, so its cross ends 12 px in, where a name without
-  // one ends (3 px before a terminal tab's).
+  // A tab's close mark: a 20 px circle with a 12 px cross, pressed within 24 px, for the pointer only.
+  // It stands in its tab's corner, as far from its end as from its top and foot: 6 in a strip tab of
+  // 32, 3 in a terminal tab of 26; a circle fits there, where a square's corners would have to be the
+  // tab's 8 less that.
   // Quiet at rest (the faint colour at 60 %), muted on the tab under the pointer or on screen
   // (`group/tab` and its `aria-selected`), on its own fill under the pointer. With unsaved edits a
   // 7 px dot stands in the cross's place until the pointer is over the tab. A tab is one control to
@@ -20,7 +21,7 @@
   {...rest}
   aria-hidden="true"
   class={cn(
-    'relative inline-grid size-5 shrink-0 place-items-center rounded-2xs text-faint opacity-60 transition-[color,background-color,opacity] select-none hit-area group-hover/tab:text-muted group-hover/tab:opacity-100 group-aria-selected/tab:text-muted group-aria-selected/tab:opacity-100 hover:bg-hover hover:text-fg active:veil-pressed',
+    'relative inline-grid size-5 shrink-0 place-items-center rounded-full text-faint opacity-60 transition-[color,background-color,opacity] select-none hit-area group-hover/tab:text-muted group-hover/tab:opacity-100 group-aria-selected/tab:text-muted group-aria-selected/tab:opacity-100 hover:bg-hover hover:text-fg active:veil-pressed',
     className,
   )}
   onpointerdown={(e) => e.stopPropagation()}

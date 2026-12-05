@@ -49,10 +49,14 @@ describe('what stands inset in a box with round corners', () => {
     expect(source('menu/look.ts')).toMatch(/menuPanel =[^;]*\bglass:p-1\b/u);
     expect(source('menu/look.ts')).toMatch(/rowBox = '[^']*\brounded-sm\b/u);
     expect(radius('sm')).toBe(radius('pop') - 4);
-    // A segment, 2 px into its groove.
+    // A segment, 2 px into its groove; in a settings row the groove 6 round, its segments 4.
     expect(source('Segmented.svelte')).toMatch(/'h-\[30px\] rounded-md p-0\.5'/u);
-    expect(source('Segmented.svelte')).toMatch(/'px-\[11px\] text-label leading-5 rounded-sm'/u);
+    expect(source('Segmented.svelte')).toMatch(/'h-6 rounded-sm p-0\.5'/u);
+    expect(source('Segmented.svelte')).toMatch(
+      /'px-\[11px\] text-label leading-5', inRow \? 'relative hit-area rounded-xs' : 'rounded-sm'/u,
+    );
     expect(radius('sm')).toBe(radius('md') - 2);
+    expect(radius('xs')).toBe(radius('sm') - 2);
     // The composer's plates, 8 px into its card.
     expect(source('Plate.svelte')).toMatch(/'[^']*\brounded-md\b[^']*glass-plate'/u);
     expect(radius('md')).toBe(radius('float') - 8);

@@ -169,9 +169,9 @@
         // Where even it does not fit, it takes the room there is (TabStrip). The head is the chat's
         // only title (it has no header), so it has the room a title renamed in it has.
         editing || head ? 'max-w-[320px]' : active ? 'max-w-(--tab-fit)' : 'max-w-[200px]',
-        // Its icon starts 12 px in (`pl-3`); the close mark's square ends 8 px before the tab's other
-        // edge, its cross 12, where the name ends without one.
-        closable ? 'pr-2' : 'pr-3',
+        // Its icon starts 12 px in (`pl-3`); the close mark stands in the tab's corner, 6 px before
+        // its other edge as under its top (TabClose), its cross 10; the name ends 12 px in without one.
+        closable ? 'pr-1.5' : 'pr-3',
       )}
       ondblclick={tab.kind === 'chat' ? rename : undefined}
       {@attach inlinePlace}
@@ -199,8 +199,9 @@
       {:else}
         <Icon size={16} class="shrink-0" />
       {/if}
+      <!-- It takes the room there is, so the close mark stays at the tab's end. -->
       <span
-        class="flex min-w-0 items-center gap-2"
+        class="flex min-w-0 flex-1 items-center gap-2"
         data-tab-name
         {...tab.kind === 'chat' ? { 'data-chat-title': '' } : {}}
       >

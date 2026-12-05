@@ -269,7 +269,7 @@ describe('a tab', () => {
       const mark = tab(id).querySelector('[data-tab-close]') as HTMLElement;
       expect([...mark.classList].filter((name) => name.includes('hidden'))).toEqual([]);
       expect(mark.previousElementSibling?.hasAttribute('data-tab-name')).toBe(true);
-      expect(tab(id).classList).toContain('pr-2');
+      expect(tab(id).classList).toContain('pr-1.5');
     }
     expect(tab('chat').classList).toContain('pr-3');
     expect(close?.classList).toContain('text-faint');

@@ -15,6 +15,8 @@
         md: 'h-8 gap-1.5 px-[11px] text-base leading-none font-medium glass:px-3',
         sm: 'h-[26px] gap-1.5 px-[9px] text-label leading-none font-medium glass:px-2.5',
         strip: 'h-[30px] gap-1.5 px-[9px] text-label leading-none font-medium glass:px-2.5',
+        /** In an island's head of 44, in its corner: 6 from its top and foot (`Bar`). */
+        head: 'h-8 gap-1.5 px-[9px] text-label leading-none font-medium glass:px-2.5',
         chip: 'h-[30px] gap-1.5 px-1.5 text-base leading-none font-normal glass:px-[7px]',
       },
       variant: {
@@ -75,13 +77,13 @@
     defaultVariants: { steady: false },
   });
 
-  const ICON = { lg: 16, md: 16, sm: 14, strip: 14, chip: 16 } as const;
+  const ICON = { lg: 16, md: 16, sm: 14, strip: 14, head: 14, chip: 16 } as const;
 </script>
 
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { cn } from '$lib/utils';
-  import { dialogFoot } from './around';
+  import { dialogFoot, inSettingRow } from './around';
   import { ChevronDown } from './icons';
   import Keys from './Keys.svelte';
   import { ariaKeys } from './press';
@@ -117,6 +119,9 @@
   const foot = dialogFoot();
   let waits = $derived(why !== undefined && why !== '');
   let keys = $derived(foot && (waits || disabled === true) ? undefined : hint);
+  // In a settings row it is 24 high and 6 round: the last stands in the card's corner (`SettingRow`).
+  const row = inSettingRow();
+  let inRow = $derived(row && size !== 'lg' && variant !== 'link');
 </script>
 
 <Pressable
@@ -125,8 +130,13 @@
   {why}
   {disabled}
   aria-keyshortcuts={ariaKeys(keys?.split(' '))}
+  data-row-control={inRow ? '' : undefined}
   {...rest}
-  class={cn(look({ size, variant, full, pill, steady, corner, tight }), className)}
+  class={cn(
+    look({ size, variant, full, pill, steady, corner, tight }),
+    inRow && (pill ? 'h-6' : 'h-6 rounded-sm'),
+    className,
+  )}
 >
   {#if Icon}
     {#if busy}{@render spinner(ICON[size])}{:else}<Icon size={ICON[size]} class="shrink-0" />{/if}

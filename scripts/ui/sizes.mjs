@@ -24,7 +24,7 @@ export const PRIMITIVE_SIZES = {
   'icon-sm': { w: 26, h: 26, radius: 6 },
   'icon-md': { w: 30, h: 30, radius: 8 },
   'icon-lg': { w: 32, h: 32, radius: 8 },
-  'tab-close': { w: 20, h: 20, radius: 3 },
+  'tab-close': { w: 20, h: 20, radius: 10 },
   'panel-button': { w: 30, h: 30, radius: 8 },
   // The frame's row, and an island set into the frame.
   'frame-row': { h: 44 },
@@ -229,11 +229,12 @@ export const ROW_SIZES = {
   'log-row': { pad: '7px 13px' },
   'state-row': { h: 38, pad: '0px 13px' },
   // A setting of one line is 40 whatever ends it, 41 with the line over it; of two lines, 9 px round
-  // its lines of 20 and 18.
-  setting: { h: 40, lines: true, pad: '5px 14px' },
-  'setting-select': { h: 41, pad: '5px 14px' },
-  'setting-two': { h: 57, lines: true, pad: '9px 14px' },
-  'setting-icon': { h: 41, pad: '5px 14px' },
+  // its lines of 20 and 18. Its words 14 in; the last control at its end 8 from its edge, as far as
+  // from the row's top and foot, a switch 10.
+  setting: { h: 40, lines: true, pad: '5px 10px 5px 14px' },
+  'setting-select': { h: 41, pad: '5px 8px 5px 14px' },
+  'setting-two': { h: 57, lines: true, pad: '9px 10px 9px 14px' },
+  'setting-icon': { h: 41, pad: '5px 8px 5px 14px' },
   'add-row': { h: 41, lines: true, pad: '5px 14px' },
   // What ends it ends 8 px in, where the side bar's marks and counts end.
   nav: { h: 30, radius: 6, pad: '0px 8px 0px 10px' },
@@ -254,9 +255,9 @@ export const ROW_SIZES = {
   'strip-narrow': { w: 358, pad: '8px 12px 8px 18px' },
   'the words of a narrow strip': { at: '[data-measure="strip-narrow"] [id$="-text"]', min: 200 },
   // Under glass a card has no border: its padding takes the pixel, so its words stay where they were.
-  // Its icon 16 px in, its last button 8 from the end.
-  notice: { radius: 8, pad: '12px 8px 12px 16px' },
-  'notice-narrow': { radius: 8, pad: '12px 8px 12px 16px' },
+  // Its icon 16 px in, its last button as far from the end as from the top and the foot, 12.
+  notice: { radius: 8, pad: '12px 12px 12px 16px' },
+  'notice-narrow': { radius: 8, pad: '12px 12px 12px 16px' },
   'the words of a narrow notice': { at: '[data-measure="notice-narrow"] .wrap-anywhere', min: 150 },
   // A toast's cross 4 px into its 10.
   'notice-card': { radius: 10, pad: '9px 4px 9px 12px' },

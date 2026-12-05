@@ -80,7 +80,7 @@
     <Bar inset="panel" title="Context" />
   </div>
   <div class="overflow-hidden rounded-md border border-line">
-    <Bar inset="browser"><IconButton label="Close" icon={X} /></Bar>
+    <Bar inset="browser"><IconButton label="Close" icon={X} size="lg" corner="sm" /></Bar>
   </div>
 </div>
 <!-- The tabs' foot line closes the box: its sides end on it. -->

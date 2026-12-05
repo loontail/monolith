@@ -437,7 +437,8 @@
   <!-- One card, the app's main field: a field's edge, which lights while the text has the focus, not
        while a button of it has. A drag: the edge dashed, the hover tint, and "Drop to attach" in
        place of the text. Under glass it floats over the transcript, the denser frost with a field's
-       ring (theme.css `glass-composer`), 16 round; Attach (8 round) and Send stand 8 px in. -->
+       ring (theme.css `glass-composer`), 16 round; Attach and Send, 32 each, stand 8 px from its
+       side and its foot in its corners, Attach 8 round (16 less 8), Send round. -->
   <div
     bind:this={field}
     class={cn(
@@ -456,7 +457,14 @@
       <div
         class={[
           'grid min-w-0 gap-2.5 px-[17px] glass:px-[18px]',
-          tall ? 'pt-3.5 pb-2 glass:pt-[15px]' : 'pt-3 pb-1.5 glass:pt-[13px]',
+          tall ? 'pb-2' : 'pb-1.5',
+          // Its files over the text are plates in the card's top corner: as far from its top as
+          // from its side, not a line's 13.
+          files.length > 0
+            ? 'pt-[17px] glass:pt-[18px]'
+            : tall
+              ? 'pt-3.5 glass:pt-[15px]'
+              : 'pt-3 glass:pt-[13px]',
           dragging && 'opacity-0',
         ]}
       >
@@ -468,7 +476,7 @@
       <FilePick accept={ACCEPT} multiple onpick={(picked) => void attach(picked)}>
         {#snippet children({ open })}
           <IconButton
-            size="sm"
+            size="lg"
             label={t('composer.attach')}
             icon={Paperclip}
             {disabled}

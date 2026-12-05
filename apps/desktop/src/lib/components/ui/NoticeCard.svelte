@@ -59,5 +59,13 @@
       </Button>
     {/if}
   </span>
-  <IconButton label={t('ui.close')} icon={X} size="sm" tip={false} onclick={onclose} />
+  <!-- In the toast's corner, whatever its height: 4 from its top as from its end, 6 round (10 less 4). -->
+  <IconButton
+    label={t('ui.close')}
+    icon={X}
+    size="sm"
+    tip={false}
+    class="-my-[5px] self-start"
+    onclick={onclose}
+  />
 </div>

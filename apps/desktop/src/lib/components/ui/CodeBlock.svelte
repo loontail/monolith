@@ -12,10 +12,11 @@
 </script>
 
 <div class={cn('overflow-hidden rounded-md border border-line surface-card', className)} {...rest}>
-  <div class="flex h-[30px] items-center gap-2 pr-0.5 pl-[13px]">
+  <div class="flex h-[30px] items-center gap-2 pr-[3px] pl-[13px]">
     <CutText text={language ?? ''} tip class="flex-1 text-label text-muted" />
-    <!-- 3 px into the card's 8: 4 round, never more than the 5 that leaves. -->
-    <CopyButton text={code} size="sm" tip="left" class="rounded-xs" />
+    <!-- In the card's corner: 24, 4 from its top as from its end (the border's pixel in it), 4 round
+         (its 8 less 4). -->
+    <CopyButton text={code} size="sm" tip="left" class="size-6 rounded-xs" />
   </div>
   <pre
     class="overflow-x-auto px-[13px] py-2.5 font-mono text-code text-fg select-text focus-inset"

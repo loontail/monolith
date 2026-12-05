@@ -50,6 +50,8 @@
         {...props}
         label={t('browser.bar.more')}
         icon={Ellipsis}
+        size="lg"
+        corner="sm"
         tip={false}
         active={open}
         steady

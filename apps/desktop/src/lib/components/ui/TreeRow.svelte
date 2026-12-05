@@ -39,6 +39,7 @@
     status = null,
     plain = false,
     flush = false,
+    inset = 8,
     selected = false,
     focused = false,
     ignored = false,
@@ -73,7 +74,7 @@
   data-drop={drop ?? undefined}
   class={cn(
     'focus-inset flex h-7 min-w-0 items-center gap-[9px] text-row select-none row-press',
-    flush ? 'pr-3.5' : 'rounded-sm pr-2',
+    flush ? 'pr-3.5' : inset === 10 ? 'rounded-sm pr-2.5' : 'rounded-sm pr-2',
     selected ? (flush ? 'band-chosen' : 'row-chosen') : 'row-hover',
     !selected && drop === 'inside' && 'bg-hover',
     drop === 'target' && 'ring-1 ring-edge ring-inset',
@@ -82,7 +83,7 @@
     color,
     className,
   )}
-  style="padding-left: {8 + 15 * depth}px"
+  style="padding-left: {inset + 15 * depth}px"
   {...rest}
 >
   <!-- The chevron and the icon in the row's own colour, not in its status's. -->

@@ -166,8 +166,10 @@
   }
 </script>
 
+<!-- A tile at the row's start: 24 high, as the controls at its end, 8 from the card's edge as they
+     are (its padding out), 6 round. -->
 {#snippet keyMark()}
-  <span class="grid size-[26px] shrink-0 place-items-center bg-selected text-muted" style:border-radius="7px">
+  <span class="-ml-1.5 grid size-6 shrink-0 place-items-center rounded-sm bg-selected text-muted">
     <KeyRound size={14} />
   </span>
 {/snippet}

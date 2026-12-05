@@ -94,7 +94,7 @@
 </script>
 
 <!-- The row: the head's sides, 6 px under it; its content at its right end, under Find. -->
-<div class="shrink-0 px-2 pb-1.5" data-git-find>
+<div class="shrink-0 px-1.5 pb-1.5" data-git-find>
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Esc of every control in it) -->
   <div
     class="@container/find ml-auto grid max-w-[720px] min-w-0 gap-0.5"

@@ -82,7 +82,8 @@ const PICKER = {
 };
 
 const PROJECT = {
-  "profile-select": { h: 26, radius: 8 },
+  // A settings row's control, 24 high and 6 round (`inSettingRow`).
+  "profile-select": { h: 24, radius: 6 },
   "the ring of the select": {
     at: '[data-measure="profile-select"] [data-identity]',
     w: 18,

@@ -145,7 +145,15 @@
         />
       {/if}
       {#if onpage}
-        <IconButton size="sm" icon={Globe} label={t('browser.openFile')} onclick={onpage} data-file-page />
+        <!-- Where it ends the head it stands in the island's corner (`Bar` `ends`): 32 high, 6 round. -->
+        <IconButton
+          size="lg"
+          corner="sm"
+          icon={Globe}
+          label={t('browser.openFile')}
+          onclick={onpage}
+          data-file-page
+        />
       {/if}
       {#if shown.length > (one ? 1 : 0)}
         <Chips

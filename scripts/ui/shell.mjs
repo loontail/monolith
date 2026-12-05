@@ -39,8 +39,8 @@ const pickRepo = async (page, key) => {
 const SIDE_BAR = {
   'title-left': { w: 248, h: 44 },
   'side-bar': { w: 248, h: 900 },
-  // As wide as the rows under it.
-  'side-switch': { w: 232, h: 40, radius: 8 },
+  // As wide as the rows under it; 14 round, its square 6 in from its side, top and foot (8 round).
+  'side-switch': { w: 232, h: 40, radius: 14, pad: '0px 8px 0px 6px' },
   'side-row': { w: 232, h: 30, radius: 6 },
 };
 const TITLE = {
@@ -383,8 +383,9 @@ export const scenes = {
       },
       { band: 8, list: 14, group: 12, settings: 8, level: 0 },
     );
-    // The switcher under the band, level with the island's top edge, as wide as the rows under it and
-    // its square where their icons stand; the name over the branch.
+    // The switcher under the band, level with the island's top edge, as wide as the rows under it; its
+    // square in its 14 round corner, 6 in from its side as from its top and foot, 4 px before the
+    // rows' icons; the name over the branch.
     const square = await at('[data-side-row="project"] [data-project-mark]');
     const icon = await at('[data-side-row="new"] svg');
     same(
@@ -397,7 +398,7 @@ export const scenes = {
         width: Math.round(head.width),
         square: Math.round(square.x - icon.x),
       },
-      { top: 0, level: 0, height: 40, left: 8, width: 232, square: 0 },
+      { top: 0, level: 0, height: 40, left: 8, width: 232, square: -4 },
     );
     const name = await at('[data-side-row="project"] [data-project-name]');
     const branch = await at('[data-side-row="project"] [data-project-branch]');
@@ -1134,16 +1135,16 @@ export const scenes = {
       await pause(page, 900);
       const room = (selector) => page.locator(selector).evaluate((el) => getComputedStyle(el).paddingRight);
       const git = '[data-tab-kind="git"]';
-      same('the room of the tab on screen', await room('[data-tab-docs] [aria-selected="true"]'), '8px');
-      same('the room of one behind it', await room(git), '8px');
+      same('the room of the tab on screen', await room('[data-tab-docs] [aria-selected="true"]'), '6px');
+      same('the room of one behind it', await room(git), '6px');
       same('the room of the chat, which never closes', await room('[data-tab-head]'), '12px');
       same('the chat has no mark', await page.locator('[data-tab-head] [data-tab-close]').count(), 0);
-      /** The mark is at the tab's end, the name 6 px before it. */
+      /** The mark is in the tab's corner, 6 px from its end as from its top; the name 6 px before it. */
       const ends = async (selector, when) => {
         const tab = await box(page, selector);
         const mark = await box(page, `${selector} [data-tab-close]`);
         const name = await box(page, `${selector} [data-tab-name]`);
-        if (Math.round(tab.x + tab.width - mark.x - mark.width) !== 8)
+        if (Math.round(tab.x + tab.width - mark.x - mark.width) !== 6 || Math.round(mark.y - tab.y) !== 6)
           throw new Error(`${when}: the mark ends at ${mark.x + mark.width}, the tab at ${tab.x + tab.width}`);
         if (name.x + name.width > mark.x - 6 + 0.5)
           throw new Error(`${when}: the name ends at ${name.x + name.width}, the mark starts at ${mark.x}`);

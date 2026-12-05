@@ -238,8 +238,9 @@
     class="flex h-[560px] w-[392px] flex-col overflow-hidden rounded-lg border border-line surface-ground"
     data-panel="work"
   >
-    <Bar inset="panel" title="Agents">
-      <Button variant="ghost" size="sm">Stop all</Button>
+    <Bar inset="panel" title="Agents" ends>
+      <span class="flex-1"></span>
+      <Button variant="ghost" size="head" corner="sm" data-bar-end>Stop all</Button>
     </Bar>
     <PanelBody>
       <CardList label="Working" hint="tokens">

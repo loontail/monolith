@@ -223,15 +223,15 @@
 <!-- The list's head in the Files panel's pane (FilesPanel): what scrolls under it ends on its line,
      which runs from the panel's edge to the window's. -->
 {#snippet head(title: string, detail?: string)}
-  <div class="-mx-2 flex shrink-0 flex-col px-2" data-pane-head>
+  <div class="-mx-1.5 flex shrink-0 flex-col px-1.5" data-pane-head>
     <Pressable
-      class="flex h-[30px] w-full shrink-0 items-center gap-[9px] rounded-sm pl-2 text-row text-muted over:bg-hover"
+      class="flex h-[30px] w-full shrink-0 items-center gap-[9px] rounded-sm pl-2.5 text-row text-muted over:bg-hover"
       onclick={onback}
       data-list-back
     >
       <ChevronLeft size={14} />{t('list.all')}
     </Pressable>
-    <h2 class="flex min-w-0 shrink-0 items-baseline gap-2 px-2 pt-1.5 pb-2 text-title">
+    <h2 class="flex min-w-0 shrink-0 items-baseline gap-2 px-2.5 pt-1.5 pb-2 text-title">
       <span class="shrink-0">{title}</span>
       {#if detail}
         <CutText text={visibleText(detail)} tip class="font-mono text-code font-normal text-faint" />
@@ -246,7 +246,7 @@
   {@const letter = absolute === null || marks.empty ? null : marks.letter(absolute)}
   <Pressable
     inset
-    class="flex h-7 w-full items-center gap-[9px] rounded-sm pr-2 pl-2 text-left text-row text-nav over:bg-hover"
+    class="flex h-7 w-full items-center gap-[9px] rounded-sm pr-2.5 pl-2.5 text-left text-row text-nav over:bg-hover"
     aria-expanded={open}
     onclick={() => (folded[key] = open)}
   >
@@ -280,7 +280,7 @@
           {#snippet child({ props })}
             <div
               {...props}
-              class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-2.5"
+              class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-1.5"
               role="list"
               {@attach scrollEdge}
               data-problems
@@ -297,7 +297,7 @@
                           <Pressable
                             {...tip}
                             inset
-                            class="flex min-h-7 w-full items-start gap-[9px] rounded-sm py-1 pr-2 pl-[31px] text-left text-row text-nav over:bg-hover"
+                            class="flex min-h-7 w-full items-start gap-[9px] rounded-sm py-1 pr-2.5 pl-[33px] text-left text-row text-nav over:bg-hover"
                             onclick={() => void openProblem(file, item)}
                             oncontextmenu={() => (menuFor = { file, item })}
                             data-problem={item.severity}
@@ -365,7 +365,7 @@
     <EmptyState text={t('list.noReferences')} />
   {:else}
     <div
-      class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-2.5"
+      class="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-1.5"
       role="list"
       {@attach scrollEdge}
       data-references
@@ -384,7 +384,7 @@
               {@const text = lineText(group.key, item)}
               <Pressable
                 inset
-                class="flex h-6 w-full items-center gap-2.5 rounded-sm pr-2 pl-2 text-left font-mono text-code whitespace-pre text-nav over:bg-hover"
+                class="flex h-6 w-full items-center gap-2.5 rounded-sm pr-2.5 pl-2.5 text-left font-mono text-code whitespace-pre text-nav over:bg-hover"
                 onclick={() => openReference(item, false)}
                 ondblclick={() => openReference(item, true)}
                 data-reference={item.line}

@@ -14,14 +14,17 @@
         // `--bar-end` from it where something stands over the column's end.
         transcript:
           'gap-2 pr-[calc(max(0px,(100%_-_748px)/2)_+_var(--bar-end,17px))] pl-[calc(max(0px,(100%_-_748px)/2)_+_20px)]',
-        browser: 'gap-0.5 px-2.5',
-        // A head of tools (Git's graph's): its buttons 8 px from its ends.
-        tools: 'px-2',
+        // A head of controls at its ends (a browser's, Git's refs' and graph's tools, an archive's
+        // filter): they stand in its island's top corners, as far from its end as from its top and
+        // foot, 6 (44 = 6 + 32 + 6), each 32 high and 6 round (the island's 12 less 6).
+        browser: 'gap-0.5 px-1.5',
+        tools: 'px-1.5',
       },
-      // A worded control at its end stands 16 px from it, a ghost icon button 8 (its glyph about 15),
-      // also as the last of a panel's actions.
+      // A worded control at its end stands 16 px from it. A ghost icon button there, also as the last
+      // of a panel's actions, or a ghost with words that marks itself `data-bar-end`, stands in its
+      // island's corner: 6 from its end as from its top and foot, 32 high and 6 round (its glyph 14 in).
       ends: {
-        true: 'pr-4 has-[>[data-icon-button=ghost]:last-child]:pr-2 has-[>[data-bar-icons]:last-child]:pr-2 has-[>[data-panel-actions]>[data-icon-button=ghost]:last-child]:pr-2',
+        true: 'pr-4 has-[>[data-icon-button=ghost]:last-child]:pr-1.5 has-[>[data-bar-icons]:last-child]:pr-1.5 has-[>[data-panel-actions]>[data-icon-button=ghost]:last-child]:pr-1.5 has-[>[data-bar-end]:last-child]:pr-1.5 has-[>[data-panel-actions]>[data-bar-end]:last-child]:pr-1.5',
       },
     },
   });

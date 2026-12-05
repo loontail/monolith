@@ -219,7 +219,9 @@
     bind:this={box}
     role="tooltip"
     class={[
-      'pointer-events-none fixed z-tip inline-flex w-max max-w-80 items-center gap-2 rounded-md border border-line-strong surface-card fill-mode-forwards px-2 py-1 text-caption leading-4 break-words text-fg shadow-tip frost',
+      'pointer-events-none fixed z-tip inline-flex w-max max-w-80 items-center gap-2 rounded-md border border-line-strong surface-card fill-mode-forwards py-1 pl-2 text-caption leading-4 break-words text-fg shadow-tip frost',
+      // Its last cap in its corner, as far from its end as from its top and foot.
+      tip.keys.length > 0 ? 'pr-1' : 'pr-2',
       shown ? !still && 'animate-in fade-in-0' : 'animate-out fade-out-0',
       !at && 'invisible',
     ]}
@@ -231,7 +233,7 @@
   >
     <span class={['min-w-0', tip.lines && 'whitespace-pre-line']}>{tip.text}</span>
     {#if tip.note}<span class="shrink-0 text-faint">{tip.note}</span>{/if}
-    <!-- Its caps are 2 px higher than its line: they reach into its padding, and it keeps a line's height. -->
-    {#if tip.keys.length > 0}<Keys keys={tip.keys} size="sm" class="-my-px" />{/if}
+    <!-- Its caps are as high as its line: it keeps a line's height. -->
+    {#if tip.keys.length > 0}<Keys keys={tip.keys} size="xs" />{/if}
   </div>
 {/if}

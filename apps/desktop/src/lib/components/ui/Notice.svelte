@@ -28,8 +28,9 @@
   {role}
   data-notice
   class={cn(
-    // Its icon 16 px in, its last button 8 from the end; under glass its padding takes the border's pixel.
-    'flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2 rounded-md border border-line surface-card py-[11px] pr-[7px] pl-[15px] glass-card glass:py-3 glass:pr-2 glass:pl-4',
+    // Its icon 16 px in, its last button as far from the end as from the top and the foot, 12; under
+    // glass its padding takes the border's pixel.
+    'flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2 rounded-md border border-line surface-card py-[11px] pr-[11px] pl-[15px] glass-card glass:py-3 glass:pr-3 glass:pl-4',
     className,
   )}
   {...rest}

@@ -289,6 +289,7 @@
       bind:ref={field}
       bind:value={filter}
       placeholder={t('git.ref.filter')}
+      size="head"
       lead={14}
       inset={10}
       class="min-w-0 flex-1"
@@ -297,7 +298,7 @@
     <RefsCreate {projectId} {repo} />
   </Bar>
   <div
-    class="flex min-h-0 flex-1 scroll-pt-(--head-room) flex-col overflow-y-auto px-2.5 pt-(--head-room) pb-2.5"
+    class="flex min-h-0 flex-1 scroll-pt-(--head-room) flex-col overflow-y-auto px-1.5 pt-(--head-room) pb-1.5"
     data-git-refs-scroll
     {@attach scrollEdge}
   >
@@ -331,7 +332,7 @@
               {#each drawn as { group, count, rows: shown, all } (group.id)}
                 {@const Icon = ICONS[group.id]}
                 <div role="group" aria-labelledby="{uid}-{group.id}" data-ref-group={group.id}>
-                  <!-- Its icon over the rows' words, 20 px in, its name 8 after it; 38 high, so the rows
+                  <!-- Its icon over the rows' words, 16 px in, its name 8 after it; 38 high, so the rows
                        under it start on whole pixels. -->
                   <div
                     id="{uid}-{group.id}"

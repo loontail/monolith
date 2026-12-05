@@ -52,7 +52,8 @@
             {...props}
             {...tip}
             variant="ghost"
-            size="strip"
+            size="head"
+            corner="sm"
             chevron
             steady
             class="max-w-[170px] min-w-0"

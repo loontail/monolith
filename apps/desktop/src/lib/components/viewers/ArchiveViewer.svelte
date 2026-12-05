@@ -994,6 +994,7 @@
           {#if listing}
             <SearchField
               bind:value={filter}
+              size="head"
               placeholder={t('preview.archive.filter', { name })}
               aria-label={t('preview.archive.filter', { name })}
               onclear={() => (filter = '')}

@@ -48,6 +48,8 @@
     <IconButton
       icon={SquareArrowOutUpRight}
       label={t('git.panel.openIn', { name })}
+      size="lg"
+      corner="sm"
       onclick={open}
       data-git-panel-open
     />
@@ -59,6 +61,8 @@
           {...props}
           icon={Ellipsis}
           label={t('git.column.more')}
+          size="lg"
+          corner="sm"
           why={changed ? undefined : t('git.panel.noChanges')}
           data-git-panel-more
         />

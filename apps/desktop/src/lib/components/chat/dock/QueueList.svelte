@@ -59,8 +59,10 @@
         {@const off = !sessions.available || item.withdrawing !== null}
         <!-- Under glass the card's ring is see-through and lies over its rows: a row stands a pixel
              in from each side, so the line over it ends on the ring, and its padding gives the pixel
-             back: its icon 14 px from the card's edge, its last button 8, in both looks. -->
-        <div class="flex h-9 items-center gap-3 pr-[7px] pl-[13px] glass:mx-px" data-queue-row>
+             back: its icon 14 px from the card's edge, in both looks. Its buttons are 26 in a row of
+             36: the last stands 5 from the card's end as from the row's top and foot, in the card's
+             corner on the first and the last row, 4 round (no more than the card's 10 less 5). -->
+        <div class="flex h-9 items-center gap-3 pr-1 pl-[13px] glass:mx-px" data-queue-row>
           <Clock size={16} class="shrink-0 text-faint" />
           <span class="-ml-0.5 shrink-0 text-caption text-faint">{t('queue.queued')}</span>
           <VisibleCut text={item.text} class="flex-1 select-text" />
@@ -71,6 +73,7 @@
                 label={t('queue.edit')}
                 icon={Pen}
                 size="sm"
+                corner="xs"
                 busy={item.withdrawing === 'takeBack' && removing !== item.key}
                 disabled={off}
                 data-queue-edit
@@ -80,6 +83,7 @@
                 label={t('queue.sendNow')}
                 icon={ArrowUp}
                 size="sm"
+                corner="xs"
                 busy={item.withdrawing === 'sendNow'}
                 disabled={off}
                 data-queue-send
@@ -92,6 +96,7 @@
                 label={t('queue.remove')}
                 icon={X}
                 size="sm"
+                corner="xs"
                 busy={item.withdrawing === 'takeBack' && removing === item.key}
                 disabled={off}
                 data-queue-remove
