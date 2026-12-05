@@ -10,7 +10,7 @@
   import { conflictsText, opSubject, opTitle } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
 
-  /** `class`: where it stands in what holds it (on a panel's 16 px line among tiles). */
+  /** `class`: where it stands in what holds it (on a panel's 16 px line among sections). */
   let { repo, class: className }: { repo: RepoState; class?: string } = $props();
   const t = i18n.t;
 

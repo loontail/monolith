@@ -8,6 +8,7 @@ import Code from './Code.svelte';
 import Drawn from './Drawn.svelte';
 import Fields from './Fields.svelte';
 import Glass from './Glass.svelte';
+import GroupSections from './GroupSections.svelte';
 import Icons from './Icons.svelte';
 import Marks from './Marks.svelte';
 import Messages from './Messages.svelte';
@@ -15,7 +16,6 @@ import Overlays from './Overlays.svelte';
 import Panels from './Panels.svelte';
 import Rows from './Rows.svelte';
 import Surfaces from './Surfaces.svelte';
-import Tiles from './Tiles.svelte';
 import Words from './Words.svelte';
 
 export const SECTIONS: readonly { name: string; component: Component }[] = [
@@ -30,7 +30,7 @@ export const SECTIONS: readonly { name: string; component: Component }[] = [
   { name: 'Text and lines', component: Words },
   { name: 'Icons', component: Icons },
   { name: 'Panels as drawn', component: Panels },
-  { name: 'Tiles', component: Tiles },
+  { name: 'Sections of rows', component: GroupSections },
   { name: 'Cards and rows', component: Cards },
   { name: 'States and messages', component: Messages },
   { name: 'Bars, code and diffs', component: Code },

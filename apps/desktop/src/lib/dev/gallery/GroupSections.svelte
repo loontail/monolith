@@ -1,9 +1,9 @@
 <script lang="ts">
-  // DEV ONLY: a panel's body of tiles, 392 px wide, as a column of the sheet: a group of rows as
+  // DEV ONLY: a panel's body of sections, 392 px wide, as a column of the sheet: a group of rows as
   // Git's refs have it (a branch chosen, one under the pointer, one at the keys' ring, one pressed),
-  // a long group capped and scrolled to its middle (it fades at both ends), a group of files with a
-  // ghost with words in its head's corner, and a folded group, its head alone. scripts/ui/design.mjs
-  // forces the pointer's states (`data-force`).
+  // a long group capped and scrolled to its middle (it fades at both ends, short of the line under
+  // it), a group of files with a ghost with words at its head's end, and a folded group, its head
+  // alone; a line between each two. scripts/ui/design.mjs forces the pointer's states (`data-force`).
   import type { Attachment } from 'svelte/attachments';
   import {
     Bar,
@@ -50,11 +50,11 @@
 
 <aside
   class="relative flex h-[760px] w-[392px] flex-col overflow-hidden rounded-lg border border-line surface-ground"
-  data-gallery-tiles
+  data-gallery-sections
 >
-  <Bar inset="panel" title="Tiles" />
-  <PanelBody tiles>
-    <div class="group-tile" data-tile data-gallery-tile="rows">
+  <Bar inset="panel" title="Sections" />
+  <PanelBody sections>
+    <div class="group-section" data-group-section data-gallery-section="rows">
       {@render head(Branch, 'Local', '5')}
       <div class="mt-0.5 grid gap-0.5" role="listbox" aria-label="Local">
         {#each BRANCHES as branch (branch.name)}
@@ -63,7 +63,7 @@
             tabindex="-1"
             aria-selected={branch.state === 'chosen'}
             class={cn(
-              'flex min-h-[30px] items-center rounded-xs px-2 text-row select-none row-press',
+              'flex min-h-[30px] items-center rounded-sm px-2 text-row select-none row-press',
               branch.state === 'chosen' ? 'row-chosen text-fg' : 'row-hover text-nav over:text-fg',
               branch.state === 'keys' && 'focus-cursor',
               branch.name === 'main' && 'font-semibold text-fg',
@@ -80,18 +80,18 @@
         {/each}
       </div>
     </div>
-    <div class="group-tile" data-tile data-gallery-tile="capped">
+    <div class="group-section" data-group-section data-gallery-section="capped">
       {@render head(Tag, 'Tags', '24')}
       <div class="mt-0.5 grid max-h-[271px] gap-0.5 overflow-y-auto" {@attach scrollFade} {@attach middle}>
         {#each TAGS as tag (tag)}
-          <div class="flex min-h-[30px] items-center rounded-xs px-2 text-row text-nav row-hover">{tag}</div>
+          <div class="flex min-h-[30px] items-center rounded-sm px-2 text-row text-nav row-hover">{tag}</div>
         {/each}
       </div>
     </div>
-    <CardList label="Not staged" data-gallery-tile="files">
+    <CardList label="Not staged" data-gallery-section="files">
       {#snippet beside()}<span class="tabular-nums">2</span>{/snippet}
       {#snippet action()}
-        <Button variant="ghost" size="strip" corner="xs" class="px-[7px] glass:px-2">Stage all</Button>
+        <Button variant="ghost" size="strip" corner="sm" class="px-[7px] glass:px-2">Stage all</Button>
       {/snippet}
       <FileRow
         status="M"
@@ -112,7 +112,7 @@
         onclick={nothing}
       />
     </CardList>
-    <CardList label="Instructions" fold bind:open={instructions} data-gallery-tile="folded">
+    <CardList label="Instructions" fold bind:open={instructions} data-gallery-section="folded">
       <ItemRow size="compact" title="CLAUDE.md" onclick={nothing} />
     </CardList>
   </PanelBody>

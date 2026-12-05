@@ -56,17 +56,17 @@
   let at = $derived(rows.findIndex((r) => r.key === (cursor ?? repo.ref)));
   const idOf = (row: Row | undefined) => (row ? `${uid}-${rows.indexOf(row)}` : undefined);
 
-  /** Rows a tile draws at first, and how many more each time its end comes near. */
+  /** Rows a group draws at first, and how many more each time its end comes near. */
   const STEP = 40;
   /** How near, px. */
   const NEAR = 160;
-  /** What each tile was asked to draw beyond its first rows, for what is typed now. */
+  /** What each group was asked to draw beyond its first rows, for what is typed now. */
   let asked = $state.raw<{ filter: string; counts: Partial<Record<GroupId, number>> }>({
     filter: '',
     counts: {},
   });
   const countOf = (id: GroupId) => (asked.filter === filter ? (asked.counts[id] ?? STEP) : STEP);
-  /** The rows each tile draws: the row the keys are at, or the selected one, among them. */
+  /** The rows each group draws: the row the keys are at, or the selected one, among them. */
   let drawn = $derived(
     groups.map((group) => {
       const here = group.rows.findIndex((r) => r.key === rows[at]?.key);
@@ -79,7 +79,7 @@
     asked = { filter, counts: { ...counts, [id]: count + STEP } };
   }
   /**
-   * After a tile's drawn rows: asks for more once it is near the foot of the tile, and again after
+   * After a group's drawn rows: asks for more once it is near the foot of its rows, and again after
    * each step while it still is (`count` gives a new one).
    */
   const nearEnd =
@@ -310,8 +310,8 @@
     />
     <RefsCreate {projectId} {repo} />
   </Bar>
-  <!-- Its groups are tiles, 6 px from its sides and under its head, 8 apart, the last 6 over its
-       foot. -->
+  <!-- Its groups are sections on its ground, 6 px from its sides and under its head, a line between
+       two (theme.css), the last 6 over its foot. -->
   <div
     class="flex min-h-0 flex-1 scroll-pt-[calc(var(--head-room)+6px)] flex-col overflow-y-auto px-1.5 pt-[calc(var(--head-room)+6px)] pb-1.5"
     data-git-refs-scroll
@@ -347,13 +347,13 @@
               {#each drawn as { group, count, rows: shown, all } (group.id)}
                 {@const Icon = ICONS[group.id]}
                 {@const counted = figureOf(group)}
-                <!-- A tile: its head inside it, 30 high, its icon over the rows' words, 16 px in from
-                     the island, its name 8 after it, how many 8 after that. -->
+                <!-- A section: its head over its rows, 30 high, its icon over the rows' words, 16 px in
+                     from the island, its name 8 after it, how many 8 after that. -->
                 <div
                   role="group"
                   aria-labelledby="{uid}-{group.id}"
-                  class="group-tile"
-                  data-tile
+                  class="group-section"
+                  data-group-section
                   data-ref-group={group.id}
                 >
                   <div
@@ -369,10 +369,11 @@
                     {/if}
                   </div>
                   <!-- Its rows 2 px under its head, 2 apart; a long one shows eight and half of the
-                       ninth and scrolls on its own, fading out where it has more. -->
+                       ninth and scrolls on its own, fading out where it has more, short of the line
+                       under it. -->
                   <div
                     class="mt-0.5 grid max-h-[271px] grid-cols-[minmax(0,1fr)] gap-0.5 overflow-y-auto"
-                    data-ref-tile={group.id}
+                    data-ref-rows={group.id}
                     {@attach scrollFade}
                   >
                     {#each shown as row (row.key)}

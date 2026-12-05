@@ -79,7 +79,7 @@ export * as Menu from './menu/menu';
 export * as PickList from './pick-list-parts';
 export * as Popover from './popover-parts';
 export { PickControl, type PickOptions } from './pick.svelte';
-export { setLayerRoot, tiled } from './around';
+export { sectioned, setLayerRoot } from './around';
 
 export { default as ConfirmDialog } from './ConfirmDialog.svelte';
 export { default as Dialog } from './Dialog.svelte';

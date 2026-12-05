@@ -1,8 +1,9 @@
-// A scroller inside a tile fades out where it has more to show: at its top while rows scrolled away
-// above it (under the tile's head), at its foot while more are below. It carries `data-fade`, and
-// `data-more-above` and `data-more-below` while those hold; styles/theme.css draws the fades. At an
-// end there is none: the last row stands 2 px over the tile's foot, which says it is the end. It
-// looks again as it scrolls and as it or its rows change their size (rows that come later).
+// A scroller inside a section of rows fades out where it has more to show: at its top while rows
+// scrolled away above it (under the section's head), at its foot while more are below. It carries
+// `data-fade`, and `data-more-above` and `data-more-below` while those hold; styles/theme.css draws
+// the fades. At an end there is none: the last row stands 2 px over the section's foot, which says it
+// is the end. It looks again as it scrolls and as it or its rows change their size (rows that come
+// later).
 
 import type { Attachment } from 'svelte/attachments';
 

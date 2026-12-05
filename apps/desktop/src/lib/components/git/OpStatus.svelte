@@ -36,7 +36,7 @@
     repo: RepoState;
     /** `card`: the Git tab's, in the corner of the graph; `notice`: the panel's, in its column. */
     look: 'card' | 'notice';
-    /** Where it stands in what holds it (the notice on a panel's 16 px line among tiles). */
+    /** Where it stands in what holds it (the notice on a panel's 16 px line among sections). */
     class?: string;
   }
 

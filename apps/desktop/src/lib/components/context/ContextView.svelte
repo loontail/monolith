@@ -146,10 +146,10 @@
         {onkeydown}
       >
         {#if log}<LogFilter bind:value={filter} bind:height={band} />{/if}
-        <!-- Loaded's groups are tiles; Session and Log are each one list that is the page. -->
+        <!-- Loaded's groups are sections; Session and Log are each one list that is the page. -->
         <PanelBody
           bind:ref={body}
-          tiles={page === 'loaded'}
+          sections={page === 'loaded'}
           class={log ? '-mt-(--head-room)' : undefined}
           data-context-page={page}
         >

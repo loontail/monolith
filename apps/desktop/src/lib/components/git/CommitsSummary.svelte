@@ -138,10 +138,10 @@
   });
 </script>
 
-<PanelBody tiles data-git-scroll data-git-several={n} {@attach scrollEdge}>
+<PanelBody sections data-git-scroll data-git-several={n} {@attach scrollEdge}>
   <!-- How many they are is the pane's head's. On the column's ground, on its 16 px line, as far under
-       the head as a commit's subject and 14 px over their tile, as a commit's author over its facts;
-       then their files'. -->
+       the head as a commit's subject and 14 px over their section, as a commit's author over its
+       facts; then their files', a line between the two. -->
   <div class="mx-2.5 pt-2 pb-1.5">
     <p class="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-label text-muted" data-git-several-facts>
       {#if on}
@@ -176,7 +176,7 @@
     {#each rows as c (c.id)}
       <Pressable
         inset
-        class="flex min-h-[34px] w-full min-w-0 items-center gap-2.5 rounded-xs px-[var(--row-x,13px)] text-left text-row row-hover row-press"
+        class="flex min-h-[34px] w-full min-w-0 items-center gap-2.5 rounded-sm px-[var(--row-x,13px)] text-left text-row row-hover row-press"
         onclick={() => repo.show(c.id)}
         data-git-several-row={c.id}
       >

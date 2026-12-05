@@ -499,29 +499,16 @@
   }
 }
 
-/* A group of rows in an island (a tile: Git's refs, a commit's facts and files, a panel's labelled
-   lists): the tile's tone, a step off the island's, no ring and no shadow, its light along its top in
-   Dusk. It stands 6 px in from the island's sides, so it is 6 round (the island's 12 less 6), and its
-   rows 2 px in from its own, 4 round (`theme.css` below). Opaque, it is the ground of the scrollers in
-   it, which keeps their words at the system's sharpest rendering; its chosen tone is the list's. */
-@utility group-tile {
+/* A group of rows in an island (a section: Git's refs, a commit's facts and files, a panel's labelled
+   lists) on the island's own ground, no box of its own: 6 px in from the island's sides, its rows 2 px
+   in from it, so they reach 8 px from the island's edges and keep 8 of their own (`--row-x`), their
+   words on the panel's 16 px line. A section after another is parted from it by a line from the
+   island's ring to its ring (`data-group-section` below). It carries `data-group-section`. */
+@utility group-section {
+  position: relative;
   display: flex;
   flex-direction: column;
   padding: 2px;
-  border-radius: var(--radius-sm);
-  background-color: var(--tile);
-  box-shadow: var(--tile-edge);
-  --surface: var(--tile);
-  --selected: var(--selected-ground);
-  @media (forced-colors: active) {
-    border: 1px solid CanvasText;
-    padding: 1px;
-  }
-  @media (prefers-contrast: more) {
-    box-shadow:
-      var(--tile-edge),
-      inset 0 0 0 1px var(--line);
-  }
 }
 
 /* A link: words that open something (a page, a setting, more of what is shown), in the link's
@@ -883,19 +870,19 @@
   }
 }
 
-/* The rows of a card that is no card: in a tile (`group-tile`), and in a panel that has no tiles (the
-   Session and Log pages of Context, each one list that is the page). Its rows have no line between
-   them and keep 8 px of their own (`--row-x`): the tile stands 6 px in from the island's sides and its
-   rows 2 px in from the tile's, or the rows reach 8 px from the island's edges, so their first glyph
-   stands on the panel's line, 16 px in, as the Files tree's does. Lit or chosen, a row is a plate, not
-   a band that would end in the air: in a tile 4 round (its 6 less the 2 px it stands in), as a
-   button at a row's end is (the radius of the row it sits on); elsewhere 6, and the button an icon
-   button's own 8. Several chosen one under another are one plate, its edge drawn a pixel past each
-   side they share and cut off there. A card that is a field (it holds a bare text area) keeps its
-   edge. */
+/* No cards inside the panels and Git's commit column: the rows of a section (`group-section`), and of
+   a panel that has no sections (the Session and Log pages of Context, each one list that is the page),
+   stand on the island's own tone (what paints `--surface` in it, a scroller, paints that). Its rows
+   have no line between them and keep 8 px of their own (`--row-x`): the section stands 6 px in from the
+   island's sides and its rows 2 px in from it, or the rows reach 8 px from the island's edges, so
+   their first glyph stands on the panel's line, 16 px in, as the Files tree's does; a button at a
+   row's end is in no card's corner, so it keeps an icon button's radius. Lit or chosen, a row is a
+   plate 6 round there, not a band that would end in the air; several chosen one under another are
+   one plate, its edge drawn a pixel past each side they share and cut off there. A card that is a
+   field (it holds a bare text area) keeps its edge. */
 :is(
   :is([data-panel], [data-git-column]) [data-card]:not(:has(textarea[data-bare])),
-  [data-tile] [data-card]
+  [data-group-section] [data-card]
 ) {
   --row-x: 8px;
   border-width: 0;
@@ -903,10 +890,10 @@
   background: transparent;
   overflow: visible;
   & :is(.row-hover, .band-chosen) {
-    border-radius: var(--plate-radius, var(--radius-sm));
+    border-radius: var(--radius-sm);
   }
   & [data-row-action] {
-    border-radius: var(--row-action-radius, var(--radius-md));
+    border-radius: var(--radius-md);
   }
   & .band-chosen:has(+ .band-chosen) {
     border-bottom-left-radius: 0;
@@ -922,8 +909,8 @@
     border-bottom-right-radius: 0;
   }
   & .band-chosen + [data-attached].surface-detail {
-    border-bottom-left-radius: var(--plate-radius, var(--radius-sm));
-    border-bottom-right-radius: var(--plate-radius, var(--radius-sm));
+    border-bottom-left-radius: var(--radius-sm);
+    border-bottom-right-radius: var(--radius-sm);
   }
   :root[data-glass] & .band-chosen:not(:is(:disabled, [aria-disabled='true'], [data-why])) {
     box-shadow: var(--chosen-edge);
@@ -968,48 +955,42 @@
    scrolls several times slower. */
 :is([data-panel], [data-git-column]) [data-card]:not(:has(textarea[data-bare])) > * + *,
 :is([data-panel], [data-git-column]) [data-card]:not(:has(textarea[data-bare])) [role='grid'] > * + *,
-[data-tile] [data-card] > * + *,
-[data-tile] [data-card] [role='grid'] > * + * {
+[data-group-section] [data-card] > * + *,
+[data-group-section] [data-card] [role='grid'] > * + * {
   border-top-width: 0;
 }
-/* In a panel without tiles the rows stand on the island's own tone (what paints `--surface` in it, a
-   scroller, paints that), 8 px from its edges: the card reaches past the panel's 16 px line by 8. */
-:is([data-panel], [data-git-column]) [data-card]:not(:has(textarea[data-bare])):not([data-tile] *) {
+/* In a panel without sections the rows reach 8 px from the island's edges: the card reaches past the
+   panel's 16 px line by 8. */
+:is([data-panel], [data-git-column]) [data-card]:not(:has(textarea[data-bare])):not([data-group-section] *) {
   --surface: inherit;
   margin-inline: -8px;
 }
-/* In a tile what is lit, chosen or pressed in it is 4 round, a row's ring and the buttons on it too.
-   Over the radius a utility gives (`rounded-sm`), and square where chosen rows meet (`data-join`). */
-[data-tile] {
-  --plate-radius: var(--radius-xs);
-  --row-action-radius: var(--radius-xs);
-  /* A row's unfolded part in it stands a step off the tile, not the island (`--tile-detail`). */
-  --detail: var(--tile-detail);
-  /* Its rows' card has no ground of its own: the tile's is theirs and their scrollers'. */
-  & [data-card] {
-    --surface: var(--tile);
-  }
-  & :is(.row-hover, .row-chosen, .band-chosen, [data-row-open]),
-  & [data-row-action] {
-    border-radius: var(--radius-xs);
-  }
-  & .row-chosen[data-join~='top'] {
-    border-top-left-radius: 0;
-    border-top-right-radius: 0;
-  }
-  & .row-chosen[data-join~='bottom'] {
-    border-bottom-left-radius: 0;
-    border-bottom-right-radius: 0;
-  }
+/* A section after another one (loose words may stand between them) is parted from it by a line of the
+   island's, from its ring on one side to its ring on the other (the section stands 6 px in from
+   each), as even under the last rows over it as over the head under it: the body's 8 px between the
+   two and 5 more, 6 over the line and 6 under it. In a wrapper of no box of its own (`contents`, a
+   context menu's trigger) the first section counts as one of the body's. The line is a border, so
+   forced colours draw it. Flat selectors whose subject is the section, so no other element is
+   matched against them. */
+[data-group-section] ~ [data-group-section],
+[data-group-section] ~ .contents > [data-group-section]:first-child {
+  margin-top: 5px;
 }
-:root[data-glass] [data-tile] [data-card]::after {
-  content: none;
+[data-group-section] ~ [data-group-section]::before,
+[data-group-section] ~ .contents > [data-group-section]:first-child::before {
+  content: '';
+  position: absolute;
+  inset-inline: -6px;
+  top: -7px;
+  border-top: 1px solid var(--line);
+  pointer-events: none;
 }
 
-/* A scroller in a tile fades out where it has more to show (`scrollFade`): its top under the tile's
-   head while rows scrolled away above, its foot while more are below. At an end there is no fade: the
-   last row stands 2 px above the tile's foot, which says it is the end. The keys never park a row
-   under a fade. Its scroll bar is drawn on the overlay, which the mask does not touch. */
+/* A scroller in a section fades out where it has more to show (`scrollFade`): its top under the
+   section's head while rows scrolled away above, its foot while more are below, short of the line
+   under it. At an end there is no fade: the last row stands 2 px above the section's foot, which says
+   it is the end. The keys never park a row under a fade. Its scroll bar is drawn on the overlay,
+   which the mask does not touch. */
 [data-fade] {
   scroll-padding-block: 20px 28px;
   &:is([data-more-above], [data-more-below]) {
@@ -1147,7 +1128,9 @@
 :root[data-glass][data-keys] [data-card]:has(textarea[data-bare]:focus)::after {
   box-shadow: var(--focus-ring);
 }
-:root[data-glass] :is([data-panel], [data-git-column]) [data-card]:not(:has(textarea[data-bare]))::after {
+:root[data-glass]
+  :is([data-panel], [data-git-column], [data-group-section])
+  [data-card]:not(:has(textarea[data-bare]))::after {
   content: none;
 }
 

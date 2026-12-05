@@ -1,8 +1,8 @@
 <script lang="ts">
-  // Context, Loaded: what the chat's CLI has loaded, group by group, each a tile, with the
-  // state of each thing and one detail open at a time; then "Manage tools". A chat that does not
-  // run keeps what it last knew, and says nothing of its process: it starts with the next message.
-  // While it starts, a line says so.
+  // Context, Loaded: what the chat's CLI has loaded, group by group, each a section, a line between
+  // two, with the state of each thing and one detail open at a time; then "Manage tools". A chat that
+  // does not run keeps what it last knew, and says nothing of its process: it starts with the next
+  // message. While it starts, a line says so.
   import {
     Button,
     CardList,
@@ -219,7 +219,7 @@
   {/each}
   {#if skills.length > SKILLS_SHOWN && !part.showAll}
     <Pressable
-      class="focus-inset flex h-9 w-full items-center rounded-xs pr-[var(--row-x,13px)] pl-[34px] text-left text-muted over:bg-hover"
+      class="focus-inset flex h-9 w-full items-center rounded-sm pr-[var(--row-x,13px)] pl-[34px] text-left text-muted over:bg-hover"
       onclick={showAllSkills}
       data-show-all
     >
@@ -371,7 +371,7 @@
   )}
 </CardList>
 
-<!-- Loose under the tiles, the last of the page: its plate in the panel's corner, 6 from its edge as
+<!-- Loose under the sections, the last of the page: its plate in the panel's corner, 6 from its edge as
      from its foot (the body's), 6 round (12 less 6), its words on the panel's 16 px line. -->
 <Button variant="ghost" size="sm" corner="sm" class="self-start" onclick={manage} data-manage-tools>
   {t('ctx.manage')}

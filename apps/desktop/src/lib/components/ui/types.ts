@@ -1331,10 +1331,11 @@ export interface CardListProps extends Plain {
    */
   fill?: number;
   /**
-   * It is a tile (`group-tile`): its head inside it, over its rows. By default where it stands in a
-   * panel's body with tiles (`PanelBody` `tiles`).
+   * It is a section (`group-section`): its head inside it, over its rows, on the island's ground, a
+   * line between it and a section before it. By default where it stands in a panel's body with
+   * sections (`PanelBody` `sections`).
    */
-  tile?: boolean;
+  section?: boolean;
   density?: 'panel' | 'page' | 'settings';
   children: Snippet;
 }
@@ -1586,12 +1587,12 @@ export interface TreeRowProps extends Plain {
 
 export interface PanelBodyProps extends Plain {
   ref?: HTMLElement | null;
-  /** Its labelled groups of rows are tiles (`CardList`), 6 px from its sides, 8 apart. */
-  tiles?: boolean;
+  /** Its labelled groups of rows are sections (`CardList`), 6 px from its sides, a line between two. */
+  sections?: boolean;
   children: Snippet;
 }
 
-export interface PageBodyProps extends Omit<PanelBodyProps, 'tiles'> {
+export interface PageBodyProps extends Omit<PanelBodyProps, 'sections'> {
   /** Of its column, px. */
   width: number;
 }

@@ -1,4 +1,4 @@
-// The Git views' parts in a DOM: the Changes window opens the Git tab of what it shows; the tiles of
+// The Git views' parts in a DOM: the Changes window opens the Git tab of what it shows; the groups of
 // the refs and the branch popup draw their rows as they are needed; a long card of files with
 // something under it scrolls on its own; the commit pane's head offers nothing over a stash that is
 // gone.
@@ -63,8 +63,8 @@ describe('the Changes window’s header', () => {
   });
 });
 
-describe('the tiles of the refs', () => {
-  const drawn = (tile: string) => all(`[data-ref-tile="${tile}"] [data-ref-row]`).length;
+describe('the groups of the refs', () => {
+  const drawn = (group: string) => all(`[data-ref-rows="${group}"] [data-ref-row]`).length;
 
   async function many(): Promise<RepoState> {
     const repo = await atlas('ref,git-refs-many');
@@ -78,7 +78,7 @@ describe('the tiles of the refs', () => {
     await many();
     expect([drawn('local'), drawn('remote'), drawn('tags')]).toEqual([40, 40, 40]);
     expect(drawn('stashes')).toBe(1);
-    expect(all('[data-ref-tile]').every((tile) => tile.classList.contains('overflow-y-auto'))).toBe(true);
+    expect(all('[data-ref-rows]').every((rows) => rows.classList.contains('overflow-y-auto'))).toBe(true);
     // All tags are not drawn yet: what the core did not list is said under the last one.
     expect(document.body.textContent).not.toContain('More tags are not listed');
   });

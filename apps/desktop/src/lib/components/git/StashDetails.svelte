@@ -1,9 +1,9 @@
 <script lang="ts">
-  // A stash: its message on the column's ground, then its facts, a tile of rows as a commit's are,
+  // A stash: its message on the column's ground, then its facts, a section of rows as a commit's are,
   // each its icon in one column: the branch and the commit it was made on (the commit a link to it in
-  // the graph), and when it was made. Then its files, the next tile. What can be done with it (Pop,
-  // Apply, and the rest in its menu) is in the pane's head, in one place however many files there
-  // are.
+  // the graph), and when it was made. Then its files, the next section, a line between the two. What
+  // can be done with it (Pop, Apply, and the rest in its menu) is in the pane's head, in one place
+  // however many files there are.
   import {
     CutText,
     EmptyState,
@@ -58,7 +58,7 @@
   </Tip>
 {/snippet}
 
-<PanelBody tiles data-git-scroll data-git-stash={oid} {@attach scrollEdge}>
+<PanelBody sections data-git-scroll data-git-stash={oid} {@attach scrollEdge}>
   {#if !stash}
     <EmptyState scale="row" text={t('git.stash.gone')} class="mx-2.5" />
   {:else}
@@ -69,8 +69,9 @@
         {visibleText(made.message)}
       </h2>
     </div>
-    <!-- Its facts, a tile: rows of 30, 2 px in and 2 apart, each its icon on the panel's 16 px line. -->
-    <div class="group-tile gap-0.5 text-row text-fg" data-tile data-git-tile="facts" data-git-facts>
+    <!-- Its facts, a section: rows of 30, 2 px in and 2 apart, each its icon on the panel's 16 px
+         line. -->
+    <div class="group-section gap-0.5 text-row text-fg" data-group-section data-git-facts>
       {#if made.branch !== null || made.base}
         <div class="flex h-[30px] min-w-0 items-center gap-2 px-2" data-git-fact="on">
           {@render icon(Branch, t('git.stash.on'))}

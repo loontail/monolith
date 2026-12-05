@@ -113,7 +113,7 @@
     <p class="px-2 py-2 text-muted">{t('agents.empty')}</p>
   </div>
 {:else}
-  <PanelBody tiles {onkeydown} {@attach scrollEdge} data-agents-list>
+  <PanelBody sections {onkeydown} {@attach scrollEdge} data-agents-list>
     {#if view.working.length > 0}
       <CardList label={t('agents.working')} data-agents-group="working">
         {#each view.working as root (root.key)}

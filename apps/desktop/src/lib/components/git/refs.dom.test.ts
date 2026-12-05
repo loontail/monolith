@@ -1,6 +1,7 @@
-// The refs of a checkout in a DOM: each group a tile, how many it holds beside its name ("401+" where
-// git lists no more tags), none beside a group that holds only a row of how it stands (Add a remote,
-// the pull requests loading), and a long group fading where it has more than it shows.
+// The refs of a checkout in a DOM: each group a section, a line between two, how many it holds beside
+// its name ("401+" where git lists no more tags), none beside a group that holds only a row of how it
+// stands (Add a remote, the pull requests loading), and a long group fading where it has more than it
+// shows.
 
 import type { Component } from 'svelte';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -8,7 +9,7 @@ import { installDevMocks } from '$lib/dev/mocks';
 import { ATLAS } from '$lib/dev/mocks/reference';
 import { git } from '$lib/git';
 import type { RepoState } from '$lib/git/repo.svelte';
-import { $, all, cleanup, settle, show } from '../ui/dom';
+import { $, AFTER_SECTION, all, cleanup, settle, show } from '../ui/dom';
 import RefsOf from './RefsColumn.svelte';
 
 const RefsColumn = RefsOf as unknown as Component<Record<string, unknown>>;
@@ -37,9 +38,11 @@ const count = (group: string) =>
   document.querySelector(`[data-ref-group="${group}"] [data-ref-count]`)?.textContent?.trim() ?? null;
 
 describe('the refs’ groups', () => {
-  it('are tiles, each with how many it holds beside its name', async () => {
+  it('are sections, a line between two, each with how many it holds beside its name', async () => {
     const repo = await refsOf('ref');
-    expect(all('[data-ref-group]').every((g) => g.hasAttribute('data-tile'))).toBe(true);
+    const groups = all('[data-ref-group]');
+    expect(groups.every((g) => g.hasAttribute('data-group-section'))).toBe(true);
+    expect(groups.map((g) => g.matches(AFTER_SECTION))).toEqual(groups.map((_, i) => i > 0));
     expect(count('local')).toBe(String(repo.refs?.locals.length));
     expect(count('remote')).toBe(String(repo.refs?.remotes.flatMap((r) => r.branches).length));
     expect(count('tags')).toBe(String(repo.refs?.tags.length));
@@ -53,15 +56,15 @@ describe('the refs’ groups', () => {
     const tall = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (
       this: HTMLElement,
     ) {
-      return this.matches('[data-ref-tile]') ? 4000 : 0;
+      return this.matches('[data-ref-rows]') ? 4000 : 0;
     });
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) {
-      return this.matches('[data-ref-tile]') ? 271 : 0;
+      return this.matches('[data-ref-rows]') ? 271 : 0;
     });
     const repo = await refsOf('ref,git-refs-many');
     tall.mockRestore();
     expect(count('tags')).toBe(`${repo.refs?.tags.length}+`);
-    const local = $('[data-ref-tile="local"]');
+    const local = $('[data-ref-rows="local"]');
     expect(local.hasAttribute('data-fade')).toBe(true);
     expect([local.hasAttribute('data-more-above'), local.hasAttribute('data-more-below')]).toEqual([
       false,

@@ -1,7 +1,7 @@
 // The commit pane in a DOM: a commit from its subject down (its body of six lines that flow, a list's
-// items hanging, git's conflicts by how many files; who with whom and when; its facts, a tile: its
-// hash, what a merge took in and where, its parents, the names at it; its files, the next tile), the co-authors'
-// trailers not twice, the author's picture from the host, its files as a list with their folders or
+// items hanging, git's conflicts by how many files; who with whom and when; its facts, a section: its
+// hash, what a merge took in and where, its parents, the names at it; its files, the next section, a
+// line between the two), the co-authors' trailers not twice, the author's picture from the host, its files as a list with their folders or
 // as their tree, the choice kept for every commit, the tree's keys; several commits with what they
 // are on, by whom, their files together and what their menu offers; a stash's facts.
 
@@ -12,7 +12,7 @@ import { ATLAS } from '$lib/dev/mocks/reference';
 import { git, setFilesTree } from '$lib/git';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { gitUi } from '$lib/git/ui.svelte';
-import { $, all, cleanup, press, settle, show } from '../ui/dom';
+import { $, AFTER_SECTION, all, cleanup, press, settle, show } from '../ui/dom';
 import DetailsOf from './CommitDetails.svelte';
 import SummaryOf from './CommitsSummary.svelte';
 import StashOf from './StashDetails.svelte';
@@ -54,7 +54,7 @@ async function details(subject: string) {
 }
 
 describe('a commit', () => {
-  it('reads from its subject down: its body, who and when, then its facts’ tile and its files’', async () => {
+  it('reads from its subject down: its body, who and when, then its facts and its files, a line between', async () => {
     await details('Portability audit and plan');
     const order = [
       '[data-git-details] h2',
@@ -66,15 +66,18 @@ describe('a commit', () => {
     for (const [a, b] of order.slice(1).map((el, i) => [order[i], el] as const))
       expect((a?.compareDocumentPosition(b as Node) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect($('[data-git-details] h2').className).toContain('text-subject');
-    // What it says and who wrote it on the column's ground; its facts and its files each a tile, and
-    // no line between them.
-    expect($('[data-git-who]').closest('[data-tile]')).toBeNull();
-    expect($('[data-git-facts]').hasAttribute('data-tile')).toBe(true);
-    expect($('[data-git-files]').hasAttribute('data-tile')).toBe(true);
+    // What it says and who wrote it on the column's ground, no section; its facts and its files each a
+    // section on the same ground, the line between them theme.css's (none over the facts), no rule
+    // of their own.
+    expect($('[data-git-who]').closest('[data-group-section]')).toBeNull();
+    expect($('[data-git-facts]').hasAttribute('data-group-section')).toBe(true);
+    expect($('[data-git-files]').hasAttribute('data-group-section')).toBe(true);
     expect($('[data-git-facts]').nextElementSibling?.contains($('[data-git-files]'))).toBe(true);
+    expect($('[data-git-facts]').matches(AFTER_SECTION)).toBe(false);
+    expect($('[data-git-files]').matches(AFTER_SECTION)).toBe(true);
     expect(all('[data-git-details] hr, [data-git-rule]')).toHaveLength(0);
     expect($('[data-git-files]').nextElementSibling).toBeNull();
-    expect($('[data-git-details]').dataset.panelBody).toBe('tiles');
+    expect($('[data-git-details]').dataset.panelBody).toBe('sections');
   });
 
   it('says who wrote it with whom on one line, when on the next, and its body leaves out their trailers', async () => {
@@ -152,7 +155,7 @@ describe('a commit', () => {
     expect(words('[data-git-co-authors]')).toBe('Kim');
   });
 
-  it('has its facts in a tile: its whole hash to copy, its parent by its hash and subject, the names at it', async () => {
+  it('has its facts in a section: its whole hash to copy, its parent by its hash and subject, the names at it', async () => {
     await details('Clamp terminal resize to the runtime limits');
     const id = commit('Clamp terminal resize to the runtime limits');
     const facts = () => all('[data-git-facts] [data-git-fact]');
@@ -344,7 +347,7 @@ describe('several commits', () => {
 });
 
 describe('a stash', () => {
-  it('has where and when it was made in a tile, then its files’; what it does is the head’s', async () => {
+  it('has where and when it was made in a section, then its files’; what it does is the head’s', async () => {
     await vi.waitFor(() => expect(repo.refs?.stashes.length).toBeGreaterThan(0));
     const stash = repo.refs?.stashes.find((s) => s.branch !== null && s.base);
     if (!stash?.base || stash.branch === null) throw new Error('no stash');
@@ -357,7 +360,7 @@ describe('a stash', () => {
       'On',
       'Made',
     ]);
-    expect($('[data-git-facts]').hasAttribute('data-tile')).toBe(true);
+    expect($('[data-git-facts]').hasAttribute('data-group-section')).toBe(true);
     expect(words('[data-git-stash-on]')).toBe(`${stash.branch} at ${stash.base.slice(0, 7)}`);
     expect(words('[data-git-stash-made]')).toMatch(/^.+ ago · \d{1,2} [A-Z][a-z]{2,3} \d{4}, \d{2}:\d{2}$/u);
     await vi.waitFor(() => expect(all('[data-git-stash] [data-file-row]').length).toBeGreaterThan(0));
@@ -365,6 +368,7 @@ describe('a stash', () => {
     expect($('[data-git-facts]').nextElementSibling?.contains($('[data-git-stash] [data-git-files]'))).toBe(
       true,
     );
+    expect($('[data-git-stash] [data-git-files]').matches(AFTER_SECTION)).toBe(true);
     // No actions of its own: Pop, Apply and its menu stand in the pane's head.
     expect(
       all('[data-git-stash] [data-git-stash-act], [data-git-stash] button[data-icon-button]'),

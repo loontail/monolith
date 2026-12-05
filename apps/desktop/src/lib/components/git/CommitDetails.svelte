@@ -1,12 +1,13 @@
 <script lang="ts">
   // A commit, from what it says to what it changed. Its subject (for a merge what its subject says
   // past the names, "Merge branch 'x': what it brought", where it says more) and its body, then who
-  // wrote it (with whom) and when, on the column's ground. Under them its facts, a tile (`group-tile`)
-  // of rows, each its icon in one column: its whole hash (the short part bright, the rest faint) to
-  // copy; for a merge what it took in and where ("task/x into main", a remote's branch by a cloud, a
-  // name no branch has now faint, a commit's hash where none is known; an octopus by how many) and how
-  // many commits came; each parent by its hash and subject, a click shows it; and the names that point
-  // at it, whole. Then its files, the next tile, as a list or a tree. Its menu is in the pane's head.
+  // wrote it (with whom) and when, on the column's ground. Under them its facts, a section
+  // (`group-section`) of rows on the same ground, each its icon in one column: its whole hash (the
+  // short part bright, the rest faint) to copy; for a merge what it took in and where ("task/x into
+  // main", a remote's branch by a cloud, a name no branch has now faint, a commit's hash where none is
+  // known; an octopus by how many) and how many commits came; each parent by its hash and subject, a
+  // click shows it; and the names that point at it, whole. Then its files, the next section, a line
+  // between the two, as a list or a tree. Its menu is in the pane's head.
   // Until it is read the column keeps what it showed; what the graph's row has (subject, author,
   // parents) shows at once. The author has, under the pointer or the keys, Filter by them (Find), and
   // the committer in the name's tooltip.
@@ -194,12 +195,12 @@
   </span>
 {/snippet}
 
-<!-- A parent: its hash and its subject, a row that shows it. Its keys' ring inside it, as a file's:
-     2 px in from the tile, one outside it would lie on the tile's edge. -->
+<!-- A parent: its hash and its subject, a row that shows it, a plate as a file's. Its keys' ring
+     inside it, as a file's. -->
 {#snippet parent(oid: string, subject: string)}
   <Pressable
     inset
-    class="flex h-[30px] w-full min-w-0 items-center gap-2 rounded-xs px-2 text-left row-hover row-press"
+    class="flex h-[30px] w-full min-w-0 items-center gap-2 rounded-sm px-2 text-left row-hover row-press"
     onclick={() => repo.show(oid)}
     data-git-parent={oid}
   >
@@ -247,12 +248,12 @@
   </span>
 {/snippet}
 
-<PanelBody tiles data-git-scroll data-git-details={id} {@attach scrollEdge}>
+<PanelBody sections data-git-scroll data-git-details={id} {@attach scrollEdge}>
   {#if gone}
     <EmptyState scale="row" text={t('git.details.gone')} class="mx-2.5" />
   {:else}
     <!-- What it says and who wrote it, on the column's ground: its words on the panel's 16 px line, as
-         far under the head as before there were tiles; 14 px over its facts. -->
+         far under the head as a panel's first words; 14 px over its facts. -->
     <div class="mx-2.5 flex flex-col pt-2 pb-1.5" data-git-message>
       <h2 class="text-subject wrap-anywhere text-fg select-text" data-git-subject>{visibleText(title)}</h2>
       {#if body !== '' || parts.comments !== ''}
@@ -329,9 +330,9 @@
         </div>
       {/if}
     </div>
-    <!-- Its facts, a tile: rows of 30, 2 px in and 2 apart, each its icon on the panel's 16 px line and
-         its words 8 after it, no names of the facts. -->
-    <div class="group-tile gap-0.5 text-row" data-tile data-git-tile="facts" data-git-facts>
+    <!-- Its facts, a section: rows of 30, 2 px in and 2 apart, each its icon on the panel's 16 px line
+         and its words 8 after it, no names of the facts. -->
+    <div class="group-section gap-0.5 text-row" data-group-section data-git-facts>
       <!-- Its whole hash, the short part bright, to copy: the button 5 px in from the row's end and
            top, further than the row is round, so it keeps its own corners; its icon ends on the
            column's 16 px line. -->

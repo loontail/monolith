@@ -55,9 +55,9 @@
   /** The rows of a card that stay in sight over the commit block, or all of them where fewer. */
   const LEAST = 2;
   /**
-   * Stage all, Unstage all: a ghost with words that fills its tile's head row, 30 high and 4 round, 2 px
-   * from the tile's top and end; its words 8 px in (the border's pixel in that at rest), so they end
-   * on the panel's 16 px line.
+   * Stage all, Unstage all: a ghost with words that fills its section's head row, 30 high, 2 px from
+   * the section's top and end, a plate as its rows are, 6 round; its words 8 px in (the border's pixel
+   * in that at rest), so they end on the panel's 16 px line.
    */
   const HEAD_GHOST = 'px-[7px] glass:px-2';
   /** Above the commit block a group's head and two rows (38 px) show whole, or it scrolls with them. */
@@ -372,10 +372,11 @@
   <span class="tabular-nums" data-git-files-count>{cut ? t('git.files.countMore', { n }) : n}</span>
 {/snippet}
 
-<!-- Its lists are tiles; what says how it stands and the commit block stand loose, on its 16 px line. -->
+<!-- Its lists are sections, a line between two; what says how it stands and the commit block stand
+     loose, on its 16 px line. -->
 <PanelBody
   bind:ref={body}
-  tiles
+  sections
   data-git-scroll
   data-git-pane={where}
   data-measure="git-pane"
@@ -448,7 +449,7 @@
                   <Button
                     variant="ghost"
                     size="strip"
-                    corner="xs"
+                    corner="sm"
                     class={HEAD_GHOST}
                     onclick={() => void moveAll(() => repo.stageAll(), t('git.files.staged'))}
                     data-git-head
@@ -479,7 +480,7 @@
                   <Button
                     variant="ghost"
                     size="strip"
-                    corner="xs"
+                    corner="sm"
                     class={HEAD_GHOST}
                     onclick={() => void moveAll(() => repo.unstageAll(), t('git.files.changes'))}
                     data-git-head

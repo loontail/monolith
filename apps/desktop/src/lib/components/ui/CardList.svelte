@@ -24,16 +24,16 @@
       folds: { true: { head: 'pl-0' } },
       // What stands beside the label gives way to it: the label stays whole.
       beside: { true: { name: 'shrink-0' } },
-      // A tile (`group-tile`): its head the tile's first row, 30 high inside its 2 px, the label on
-      // the panel's 16 px line; a ghost with words at its end fills that row's height, its words
-      // ending on the same line from the other side (`-mr-2` here, 8 px of its own); a control that is
-      // a well (the list or tree of a commit's files) makes it 34, 6 px from the tile's top and end
-      // and as round as it is. Its rows stand 2 px under it; its folded label alone is the tile.
-      tile: {
+      // A section (`group-section`): its head the section's first row, 30 high inside its 2 px, the
+      // label on the panel's 16 px line; a ghost with words at its end fills that row's height, a
+      // plate as its rows are, its words ending on the same line from the other side (`-mr-2` here,
+      // 8 px of its own); a control that is a well (the list or tree of a commit's files) makes it 34,
+      // 6 px from the section's top and end. Its rows stand 2 px under it; folded, its label alone.
+      section: {
         true: {
-          root: 'group-tile gap-0',
+          root: 'group-section gap-0',
           head: 'h-[30px] gap-2 px-2 leading-5 has-[[role=radiogroup]]:h-[34px]',
-          fold: 'h-[30px] min-h-0 rounded-xs pl-2',
+          fold: 'h-[30px] min-h-0 pl-2',
           action: 'has-[>.glass-ghost]:-mr-2 has-[>.glass-ghost]:self-stretch has-[[role=radiogroup]]:-mr-1',
           card: 'mt-0.5',
         },
@@ -52,9 +52,10 @@
       },
     },
     compoundVariants: [
-      // A tile's fold is its head's first 2 px in: the button, 4 round, starts where the rows do, its
-      // chevron in a 16 px slot on the 16 px line and the label where the rows' words are.
-      { tile: true, folds: true, class: { head: 'pl-0 pr-2' } },
+      // A section's fold is its head's first 2 px in: the button, a plate as its rows are, starts
+      // where they do, its chevron in a 16 px slot on the 16 px line and the label where the rows'
+      // words are.
+      { section: true, folds: true, class: { head: 'pl-0 pr-2' } },
     ],
   });
 </script>
@@ -71,12 +72,13 @@
   // rows, or all of them where they take less: there the panel it stands in scrolls instead. What
   // scrolled out of it at its top ends on a line there, as what passes under a pane's head does.
   //
-  // In a panel's body with tiles (`PanelBody` `tiles`) it is a tile: its label, its figures and its
-  // action inside it, over its rows, which have no card of their own; one that fills scrolls under
-  // its head and fades out where it has more (`scrollFade`), no line. A card that is a field (a
-  // commit message) is no tile (`tile={false}`).
+  // In a panel's body with sections (`PanelBody` `sections`) it is a section on the island's ground:
+  // its label, its figures and its action over its rows, which have no card of their own, a line
+  // between it and a section before it; one that fills scrolls under its head and fades out where it
+  // has more (`scrollFade`), no line. A card that is a field (a commit message) is no section
+  // (`section={false}`).
   import { cn } from '$lib/utils';
-  import { setTiles, tiled } from './around';
+  import { sectioned, setSections } from './around';
   import CutText from './CutText.svelte';
   import { ChevronRight } from './icons';
   import Pressable from './Pressable.svelte';
@@ -98,7 +100,7 @@
     mark,
     busy = false,
     fill,
-    tile = tiled(),
+    section = sectioned(),
     density = 'panel',
     class: className,
     children,
@@ -106,8 +108,8 @@
   }: CardListProps = $props();
 
   const id = $props.id();
-  // Nothing in a group of rows is a tile again.
-  setTiles(false);
+  // Nothing in a group of rows is a section again.
+  setSections(false);
 
   let s = $derived(
     look({
@@ -116,7 +118,7 @@
       folds: fold,
       beside: Boolean(beside),
       fills: fill !== undefined,
-      tile,
+      section,
     }),
   );
 
@@ -134,9 +136,9 @@
     const box = root;
     const rows = fill;
     if (!box || rows === undefined) return;
-    const fades = tile;
+    const fades = section;
     let scroller: HTMLElement | null = null;
-    /** The end of the fade of a tile's scroller. */
+    /** The end of the fade of a section's scroller. */
     let unfade: (() => void) | undefined;
     const sizes = new ResizeObserver(() => look());
     const turned = () => (scrolled = (scroller?.scrollTop ?? 0) > 0);
@@ -148,7 +150,7 @@
         unfade?.();
         scroller = found;
         scroller?.addEventListener('scroll', turned, { passive: true });
-        // In a tile what it has past its ends fades out under the head and at the foot.
+        // In a section what it has past its ends fades out under the head and at the foot.
         const stop = fades && found ? scrollFade(found) : undefined;
         unfade = typeof stop === 'function' ? stop : undefined;
         turned();
@@ -170,7 +172,7 @@
 
   /**
    * What stands over the scroller, `rows` px of what it holds (all where that is less), what is under
-   * it: a tile's foot too.
+   * it: a section's foot too.
    */
   function leastOf(box: HTMLElement, scroller: HTMLElement, rows: number): number {
     const card = scroller.parentElement;
@@ -191,7 +193,7 @@
   class={cn(s.root(), className)}
   style:min-height={least === null ? undefined : `${least}px`}
   aria-labelledby={label ? id : undefined}
-  data-tile={tile || undefined}
+  data-group-section={section || undefined}
   {...rest}
 >
   {#if label}
@@ -232,7 +234,7 @@
     <div
       id="{id}-card"
       data-card
-      data-rows-scrolled={(fill !== undefined && scrolled && !tile) || undefined}
+      data-rows-scrolled={(fill !== undefined && scrolled && !section) || undefined}
       class={s.card()}
     >
       {@render children()}
