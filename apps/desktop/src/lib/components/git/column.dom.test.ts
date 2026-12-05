@@ -1,5 +1,5 @@
-// The right column beside the Git tab: what a click and the keys on the graph and the refs do to it,
-// what its buttons do with what the graph selects, and where Esc, F6 and Enter take the focus.
+// The right column beside the Git tab: what a click and the keys on the graph and the refs lay over
+// it, what its buttons do with what the graph selects, and where Esc, F6 and Enter take the focus.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,7 +12,7 @@ import { gitUi } from '$lib/git/ui.svelte';
 import { islands } from '$lib/layout/island.svelte';
 import { gitId } from '$lib/layout/strip';
 import { layout } from '$lib/stores';
-import { DEFAULT_GIT_PANEL } from '$lib/stores/layout.svelte';
+import { DEFAULT_COLUMN } from '$lib/stores/layout.svelte';
 import { runAction } from '../shell/actions';
 import { $, all, cleanup, click, press, settle, show } from '../ui/dom';
 import Harness from './fixtures/GitColumn.svelte';
@@ -45,7 +45,7 @@ beforeEach(async () => {
 afterEach(async () => {
   await cleanup();
   layout.forceClose([gitId(ATLAS)]);
-  layout.gitPanel = DEFAULT_GIT_PANEL;
+  layout.column = DEFAULT_COLUMN;
   layout.panelWidth = null;
   layout.contentWidth = 0;
 });
@@ -57,13 +57,17 @@ function adjacent(): [string, string] {
   return [all[at]?.id ?? '', all[at + 1]?.id ?? ''];
 }
 
-/** The Git tab on screen with the column as `start` leaves it (null: closed; 'as left': untouched). */
+/**
+ * The Git tab on screen with the column as `start` leaves it: the user's panel, Commit details laid
+ * over it, or closed (null); 'as left': untouched.
+ */
 async function opened(start: 'changes' | 'commit' | 'files' | null | 'as left' = 'changes'): Promise<void> {
   show(GitColumn, {});
   await vi.waitFor(() => expect(document.querySelector('[data-git-rows] [data-git-row]')).not.toBeNull());
   await settle();
   if (start === null) layout.closePanel();
-  else if (start !== 'as left') layout.showColumn(start);
+  else if (start === 'commit') layout.showColumn(start);
+  else if (start !== 'as left') layout.openPanel(start);
   await settle();
 }
 
@@ -199,29 +203,34 @@ describe('the column’s buttons', () => {
     expect(pane()).toBe('changes');
   });
 
-  it('Commit details with the uncommitted changes selected selects HEAD’s commit, closed or not', async () => {
+  it('Commit details asked for with the uncommitted changes selected selects HEAD’s commit, closed or not', async () => {
     const head = repo.head?.oid;
     for (const start of [null, 'changes', 'files'] as const) {
       await opened(start);
       expect(repo.selection).toEqual({ kind: 'work' });
-      layout.togglePanel('commit');
+      // Its command.
+      layout.openPanel('commit');
       await settle();
       expect([pane(), repo.selection], String(start)).toEqual(['commit', { kind: 'commit', id: head }]);
-      layout.togglePanel('commit');
+      // Closed, the column is as it was before it: closed.
+      layout.closePanel();
       await settle();
       expect(pane()).toBeNull();
       await cleanup();
       repo.select({ kind: 'work' });
     }
-    // Ctrl+Alt+B too, and the command.
-    await opened('commit');
-    expect(repo.selection).toEqual({ kind: 'commit', id: head });
-    layout.closePanel();
-    repo.select({ kind: 'work' });
-    await settle();
+  });
+
+  it('Ctrl+Alt+B closes Commit details with the column, and opens the user’s own panel', async () => {
+    const [first] = commits();
+    await opened('files');
+    await click(row(first ?? ''));
     runAction('rightSide');
     await settle();
-    expect([pane(), repo.selection]).toEqual(['commit', { kind: 'commit', id: head }]);
+    expect([pane(), layout.column]).toEqual([null, { id: 'files', open: false }]);
+    runAction('rightSide');
+    await settle();
+    expect([pane(), repo.selection]).toEqual(['files', { kind: 'commit', id: first }]);
   });
 
   it('has no Commit details before the first commit, nor where the tab cannot read its checkout', async () => {
@@ -275,15 +284,55 @@ describe('where the column comes from', () => {
     await settle();
     expect([repo.selection, pane()]).toEqual([{ kind: 'commit', id }, 'commit']);
     await cleanup();
-    // A tab that mounts aimed at it shows it; one that mounts on its own is on Changes.
-    layout.gitPanel = { id: 'changes', open: false };
+    // A tab that mounts aimed at it shows it; one that mounts on its own shows the user's column.
+    layout.column = { id: 'changes', open: false };
+    layout.forceClose([gitId(ATLAS)]);
+    layout.openGit(ATLAS);
     repo.show(id);
     gitUi.aimed = repo.id;
     await opened('as left');
     expect(pane()).toBe('commit');
     await cleanup();
+    layout.forceClose([gitId(ATLAS)]);
+    layout.openGit(ATLAS);
     await opened('as left');
-    expect([repo.selection, layout.gitPanel.id, pane()]).toEqual([{ kind: 'work' }, 'changes', 'changes']);
+    expect([repo.selection, pane()]).toEqual([{ kind: 'work' }, null]);
+  });
+
+  it('a file clicked in Files beside Git comes on screen with Files beside it, and stays', async () => {
+    // Changes picked beside a file before: the column is one, Files picked in Git is what stays.
+    const readme = {
+      id: 'file:atlas|readme.md',
+      kind: 'file',
+      title: 'README.md',
+      projectId: ATLAS,
+    } as const;
+    layout.open(readme);
+    layout.openPanel('changes');
+    layout.openGit(ATLAS);
+    await opened('files');
+    const file = await vi.waitFor(() => $('aside[data-panel="files"] [data-file-row="Cargo.toml"]'));
+    await click(file);
+    await settle();
+    const opened_ = layout.active;
+    expect([opened_.kind, opened_.title, pane(), lit()]).toEqual(['file', 'Cargo.toml', 'files', ['files']]);
+    await settle();
+    expect(layout.active.id).toBe(opened_.id);
+    layout.forceClose([opened_.id, readme.id]);
+  });
+
+  it('leaving Git takes away what the graph laid over the column: back there the user’s shows', async () => {
+    await opened('files');
+    await click(row(commits()[0] ?? ''));
+    expect([pane(), lit()]).toEqual(['commit', []]);
+    // A file of the project, beside which the Git tab's GitTab of the harness stays out of sight.
+    layout.open({ id: 'file:atlas|readme.md', kind: 'file', title: 'README.md', projectId: ATLAS });
+    await settle();
+    expect(pane()).toBe('files');
+    layout.openGit(ATLAS);
+    await settle();
+    expect([pane(), lit(), repo.selection.kind]).toEqual(['files', ['files'], 'commit']);
+    layout.forceClose(['file:atlas|readme.md']);
   });
 });
 

@@ -7,9 +7,8 @@ import { CHAT_TAB, gitId, INBOX_TAB, MAX_TABS, NEW_TAB, targetId } from '$lib/la
 import { chat, project } from '$lib/testing';
 import { AppStore, type AppApi, type Lists } from './app.svelte';
 import {
+  DEFAULT_COLUMN,
   DEFAULT_CONTEXT,
-  DEFAULT_GIT_PANEL,
-  DEFAULT_NEW_PANEL,
   GIT_DOCKS_FROM,
   LAYOUT_KEY,
   LayoutStore,
@@ -598,41 +597,88 @@ describe('the project in view', () => {
   });
 });
 
-describe('the right panel', () => {
+describe('the right column', () => {
   it('opens, switches and closes on its button, and Ctrl+Alt+B brings the last one back', () => {
     const { store } = make();
     store.showChat('m1', 'p1');
+    expect([store.column, store.panelShown]).toEqual([DEFAULT_COLUMN, null]);
     store.togglePanel('files');
     expect(store.panelShown).toBe('files');
     store.togglePanel('changes');
     expect(store.panelShown).toBe('changes');
     store.togglePanel('changes');
-    expect(store.panelShown).toBeNull();
+    expect([store.panelShown, store.column]).toEqual([null, { id: 'changes', open: false }]);
     store.toggleLastPanel();
     expect(store.panelShown).toBe('changes');
     store.toggleLastPanel();
-    expect(store.panel).toBeNull();
+    expect(store.panelShown).toBeNull();
   });
 
-  it('is off where it has nothing to be about, and comes back with it', () => {
+  it('is one for every tab: switching tabs changes neither its panel nor whether it is open', () => {
     const { store } = make();
+    store.showChat('m1', 'p1');
+    store.openGit('p1');
+    // A file opened from Files beside Git: the file comes on screen with Files beside it.
+    store.togglePanel('files');
+    store.open(file('a.rs'));
+    expect([store.active.id, store.panelShown]).toEqual([file('a.rs').id, 'files']);
+    for (const go of [() => store.activate(CHAT_TAB), () => store.openGit('p1'), () => store.showNew()]) {
+      go();
+      expect(store.panelShown, store.active.id).toBe('files');
+    }
+    // Closed anywhere, it is closed everywhere.
+    store.togglePanel('files');
+    for (const go of [
+      () => store.showChat('m1', 'p1'),
+      () => store.openGit('p1'),
+      () => store.activate(file('a.rs').id),
+    ]) {
+      go();
+      expect(store.panelShown, store.active.id).toBeNull();
+    }
+    store.toggleLastPanel();
+    store.openGit('p1');
+    expect(store.panelShown).toBe('files');
+  });
+
+  it('shows Files in place of a panel that has nothing to be about, and the pick comes back with it', () => {
+    const { store } = make();
+    store.showChat('m1', 'p1');
+    store.openPanel('context');
+    // New chat has no chat: Files stands in, lit, and the pick stays.
+    store.showNew();
+    expect([store.panelShown, store.panelToggled, store.column]).toEqual([
+      'files',
+      'files',
+      { id: 'context', open: true },
+    ]);
+    expect(['agents', 'changes', 'files', 'context'].filter((id) => store.fits(id as never))).toEqual([
+      'changes',
+      'files',
+    ]);
+    store.showChat('m1', 'p1');
+    expect(store.panelShown).toBe('context');
+    // Changes outside every repository: the same, and back once there is one.
     let off = true;
     store.panelOff = (id) => off && id === 'changes';
-    store.showChat('m1', 'p1');
     store.togglePanel('changes');
-    expect([store.available('changes'), store.panelShown]).toEqual([false, null]);
-    store.openPanel('changes');
-    expect(store.panelShown).toBeNull();
+    expect(store.panelShown).toBe('context');
     off = false;
     store.togglePanel('changes');
-    expect(store.panelShown).toBe('changes');
-    // Off again: it does not show, Ctrl+Alt+B opens nothing in its place, and it is back with it.
     off = true;
-    expect(store.panelShown).toBeNull();
+    expect([store.available('changes'), store.panelShown, store.column.id]).toEqual([
+      false,
+      'files',
+      'changes',
+    ]);
+    // Its stand-in closes as a lit button does, and Ctrl+Alt+B brings it again.
+    store.togglePanel('files');
+    expect([store.panelShown, store.column]).toEqual([null, { id: 'changes', open: false }]);
     store.toggleLastPanel();
-    expect(store.panelShown).toBeNull();
+    expect(store.panelShown).toBe('files');
     off = false;
     expect(store.panelShown).toBe('changes');
+    store.panelOff = null;
   });
 
   it('never shows beside a page or the Inbox, and is there again after them', () => {
@@ -644,69 +690,13 @@ describe('the right panel', () => {
       expect([store.place, store.panelShown, store.fits('agents')]).toEqual([null, null, false]);
       store.toggleLastPanel();
       store.togglePanel('files');
-      expect(store.panel).toBe('agents');
+      expect(store.column).toEqual({ id: 'agents', open: true });
     }
     store.showChat('m1', 'p1');
     expect(store.panelShown).toBe('agents');
   });
 
-  it('has a panel of its own while New chat is the head: Files at first, beside every tab', () => {
-    const { store } = make();
-    expect(store.panelShown).toBe('files');
-    expect(['agents', 'changes', 'files', 'context'].filter((id) => store.fits(id as never))).toEqual([
-      'changes',
-      'files',
-    ]);
-    store.showChat('m1', 'p1');
-    store.openPanel('agents');
-    store.showNew();
-    expect(store.panelShown).toBe('files');
-    // A file opened from it: the panel stays, and still the project's ones only fit.
-    store.open(file('a.rs'));
-    expect([store.active.id, store.panelShown]).toEqual([file('a.rs').id, 'files']);
-    expect(store.fits('agents')).toBe(false);
-    store.togglePanel('changes');
-    expect(store.panelShown).toBe('changes');
-    // The chat's own panel is as it was left.
-    store.showChat('m1', 'p1');
-    expect(store.panelShown).toBe('agents');
-    expect(store.fits('agents')).toBe(true);
-    store.showNew();
-    expect(store.panelShown).toBe('changes');
-  });
-
-  it("closed beside New chat, stays closed there, and the chat's stays open", () => {
-    const storage = memory();
-    const { store } = make(storage);
-    store.showChat('m1', 'p1');
-    store.openPanel('context');
-    store.showNew();
-    store.togglePanel('files');
-    expect(store.panelShown).toBeNull();
-    expect(store.panelToggled).toBe('files');
-    store.showChat('m1', 'p1');
-    expect(store.panelShown).toBe('context');
-    store.flush();
-    const again = make(storage).store;
-    expect(again.panelShown).toBe('context');
-    again.showNew();
-    expect(again.panelShown).toBeNull();
-    // Ctrl+Alt+B opens it again there, the way it was.
-    again.toggleLastPanel();
-    expect(again.panelShown).toBe('files');
-    again.closePanel();
-    expect([again.panelShown, again.panel]).toEqual([null, 'context']);
-    // A record from before New chat had a panel of its own: it shows Files there.
-    const old = memory({ [LAYOUT_KEY]: JSON.stringify({ panel: null, lastPanel: 'agents' }) });
-    const earlier = make(old).store;
-    expect(earlier.panelShown).toBe('files');
-    // Nothing for it to show without a project.
-    const none = new LayoutStore({ storage: null });
-    none.restore({ sessions: [], projects: [] });
-    expect([none.active.kind, none.panelShown]).toEqual(['new', null]);
-  });
-
-  it("a chat's panel asked for beside New chat changes nothing, the chats' panel neither", () => {
+  it('asked for where it cannot show, a panel changes nothing', () => {
     const { store } = make();
     store.open(file('a.rs'));
     store.showNew();
@@ -714,15 +704,21 @@ describe('the right panel', () => {
     store.openPanel('context', { page: 'log' });
     expect([store.active.id, store.panelShown]).toEqual([NEW_TAB, 'changes']);
     expect(store.takePanelFocus('context')).toBeNull();
-    store.showChat('m1', 'p1');
-    expect(store.panelShown).toBeNull();
     expect(store.context.page).toBe('home');
-    // A project's panel asked for from a tab without panels: New chat comes on screen with it.
-    store.showNew();
+    // A project's panel asked for from a tab without the column: New chat comes on screen with it.
     store.showInbox();
     store.openPanel('files', { find: 'resize' });
     expect([store.active.id, store.panelShown]).toEqual([NEW_TAB, 'files']);
     expect(store.takePanelFocus('files')).toEqual({ find: 'resize' });
+    // Without a project nothing can show, and nothing changes.
+    const none = new LayoutStore({ storage: null });
+    none.restore({ sessions: [], projects: [] });
+    expect(none.fits('files')).toBe(false);
+    none.togglePanel('files');
+    none.toggleLastPanel();
+    none.openPanel('changes');
+    none.closePanel();
+    expect([none.column, none.panelShown]).toEqual([DEFAULT_COLUMN, null]);
   });
 
   it('a command opens one where the user is: in Git in Git; from a page the last tab with the column comes first', () => {
@@ -732,8 +728,6 @@ describe('the right panel', () => {
     store.openGit('p1');
     store.openPanel('files', { find: 'resize' });
     expect([store.active.id, store.place, store.panelShown]).toEqual([gitId('p1'), 'git', 'files']);
-    // The chats' own record is as it was.
-    expect(store.panel).toBeNull();
     // What it was asked for is taken once, by its own panel.
     expect(store.takePanelFocus('context')).toBeNull();
     expect(store.takePanelFocus('files')).toEqual({ find: 'resize' });
@@ -749,19 +743,19 @@ describe('the right panel', () => {
     store.openGit('p1');
     store.showInbox();
     store.openPanel('agents');
-    expect([store.active.id, store.panelShown, store.panel]).toEqual([gitId('p1'), 'agents', 'context']);
+    expect([store.active.id, store.panelShown]).toEqual([gitId('p1'), 'agents']);
   });
 
-  it('in a narrow window New chat has its buttons only; what the user opens there stays', () => {
+  it('in a narrow window floats only when asked for, and a click outside it gives way', () => {
     const { store } = make();
-    // Where the panel would float over the page it does not open by itself.
+    store.showChat('m1', 'p1');
     store.floating = true;
-    expect([store.panelShown, store.fits('files'), store.fits('changes')]).toEqual([null, true, true]);
+    expect([store.panelShown, store.fits('files')]).toEqual([null, true]);
     store.togglePanel('files');
-    expect(store.panelShown).toBe('files');
-    // A click outside the floating panel: it gives way, and shows by itself again with room.
+    expect([store.panelShown, store.floats]).toEqual(['files', true]);
+    // A click outside: it gives way, and shows by itself again where it has room.
     store.closePanel();
-    expect([store.panelShown, store.newPanel.open]).toEqual([null, null]);
+    expect([store.panelShown, store.column.open]).toEqual([null, null]);
     store.floating = false;
     expect(store.panelShown).toBe('files');
     // The user's own close stays, the window wide or narrow.
@@ -769,137 +763,93 @@ describe('the right panel', () => {
     store.floating = true;
     store.floating = false;
     expect(store.panelShown).toBeNull();
-    // So does an open: the panel floats then.
+    // So does an open: it floats then.
     store.toggleLastPanel();
     store.floating = true;
     expect(store.panelShown).toBe('files');
-    // The chats' panel is as it was.
-    store.showChat('m1', 'p1');
-    expect(store.panelShown).toBeNull();
   });
 
-  it('Send keeps what stands beside New chat beside its chat, nothing else', () => {
+  it('Send keeps the column as it was beside New chat', () => {
     const { store } = make();
-    store.showChat('m1', 'p1');
-    store.openPanel('agents');
-    store.showNew();
-    store.open(file('a.rs'));
-    store.activate(NEW_TAB);
-    expect(store.panelShown).toBe('files');
+    store.togglePanel('changes');
     store.startChat('fresh', 'p1');
-    expect([store.chatId, store.active.kind, store.panelShown]).toEqual(['fresh', 'chat', 'files']);
-    store.showChat('m1', 'p1');
-    expect(store.panelShown).toBe('files');
-    // Closed beside New chat: no panel beside its chat either.
+    expect([store.chatId, store.active.kind, store.panelShown]).toEqual(['fresh', 'chat', 'changes']);
     store.showNew();
-    store.togglePanel('files');
+    store.togglePanel('changes');
     store.startChat('next', 'p1');
     expect(store.panelShown).toBeNull();
-    expect(store.lastPanel).toBe('files');
-    // A narrow window: Files did not open by itself, and nothing floats over the new chat.
-    const narrow = make().store;
-    narrow.showChat('m1', 'p1');
-    narrow.openPanel('agents');
-    narrow.floating = true;
-    narrow.showNew();
-    expect(narrow.panelShown).toBeNull();
-    narrow.startChat('fresh', 'p1');
-    expect([narrow.panelShown, narrow.lastPanel]).toEqual([null, 'agents']);
-  });
-
-  it('without a project nothing in New chat changes its panel', () => {
-    const none = new LayoutStore({ storage: null });
-    none.restore({ sessions: [], projects: [] });
-    expect(none.fits('files')).toBe(false);
-    none.togglePanel('files');
-    none.toggleLastPanel();
-    none.openPanel('changes');
-    none.closePanel();
-    expect([none.newPanel, none.panelShown]).toEqual([DEFAULT_NEW_PANEL, null]);
   });
 });
 
-describe('the column beside Git', () => {
-  it('keeps a record of its own: Changes at first, open where it docks, none of the others changed', () => {
+describe('Git’s graph over the column', () => {
+  it('lays the selection’s pane over the user’s while Git shows; back in Git the user’s is there', () => {
     const { store } = make();
     store.showChat('m1', 'p1');
-    store.openPanel('agents');
+    store.openPanel('files');
     store.openGit('p1');
-    expect([store.place, store.gitPanel, store.panelShown]).toEqual(['git', DEFAULT_GIT_PANEL, 'changes']);
-    store.togglePanel('files');
-    expect([store.panelShown, store.panel]).toEqual(['files', 'agents']);
-    store.togglePanel('files');
-    expect([store.panelShown, store.gitPanel]).toEqual([null, { id: 'files', open: false }]);
-    store.showChat('m1', 'p1');
-    expect(store.panelShown).toBe('agents');
-    store.togglePanel('agents');
-    store.activate(gitId('p1'));
-    expect(store.panelShown).toBeNull();
-    // Ctrl+Alt+B brings back Git's own last pane.
-    store.toggleLastPanel();
-    expect([store.panelShown, store.panelToggled, store.panel]).toEqual(['files', 'files', null]);
-    store.showNew();
-    expect(store.panelShown).toBe('files');
-    expect(store.newPanel).toEqual(DEFAULT_NEW_PANEL);
-  });
-
-  it('shows the pane of a pressed button, closes on the lit one, and has its extra only there', () => {
-    const { store } = make();
-    store.showChat('m1', 'p1');
-    expect([store.available('commit'), store.fits('commit')]).toEqual([false, false]);
-    store.togglePanel('commit');
-    store.openPanel('commit');
+    expect([store.place, store.panelShown]).toEqual(['git', 'files']);
     store.showColumn('commit');
-    expect([store.panelShown, store.panel]).toEqual([null, null]);
-    store.openGit('p1');
-    expect(
-      ['commit', 'agents', 'changes', 'files', 'context'].filter((id) => store.fits(id as never)),
-    ).toEqual(['commit', 'agents', 'changes', 'files', 'context']);
-    store.togglePanel('commit');
-    expect(store.panelShown).toBe('commit');
-    store.togglePanel('changes');
-    expect(store.panelShown).toBe('changes');
-    store.togglePanel('changes');
-    expect(store.panelShown).toBeNull();
-    // Off where it has nothing to be about: its button goes, and Ctrl+Alt+B opens Changes instead.
-    store.togglePanel('commit');
-    store.togglePanel('commit');
-    store.panelOff = (id) => id === 'commit';
-    expect([store.fits('commit'), store.panelShown]).toEqual([false, null]);
-    store.toggleLastPanel();
-    expect(store.panelShown).toBe('changes');
-    store.panelOff = null;
-  });
-
-  it('hides Agents and Context while New chat is the head, as beside New chat', () => {
-    const { store } = make();
-    store.openGit('p1');
-    expect(store.chatId).toBeNull();
-    expect(
-      ['commit', 'agents', 'changes', 'files', 'context'].filter((id) => store.fits(id as never)),
-    ).toEqual(['commit', 'changes', 'files']);
-    store.togglePanel('agents');
-    store.openPanel('context');
-    expect(store.panelShown).toBe('changes');
-    store.showChat('m1', 'p1');
-    store.activate(gitId('p1'));
-    store.togglePanel('context');
-    expect(store.panelShown).toBe('context');
-  });
-
-  it('shows what is picked, and follows the selection only while it shows the selection’s own pane', () => {
-    const { store } = make();
-    store.showChat('m1', 'p1');
-    store.openGit('p1');
-    store.togglePanel('changes');
-    // A click: it opens on the pane.
-    store.showColumn('commit');
-    expect([store.panelShown, store.gitPanel.open]).toEqual(['commit', true]);
+    expect([store.panelShown, store.panelToggled, store.column]).toEqual([
+      'commit',
+      'commit',
+      { id: 'files', open: true },
+    ]);
     store.showColumn('changes');
-    expect(store.panelShown).toBe('changes');
+    expect([store.panelShown, store.column.id]).toEqual(['changes', 'files']);
+    store.showColumn('commit');
+    store.activate(CHAT_TAB);
+    expect(store.panelShown).toBe('files');
+    store.openGit('p1');
+    expect(store.panelShown).toBe('files');
+  });
+
+  it('a press on a panel’s button takes it away: that panel shows, or the lit one closes the column', () => {
+    const { store } = make();
+    store.showChat('m1', 'p1');
+    store.openPanel('changes');
+    store.openGit('p1');
+    store.showColumn('commit');
+    store.togglePanel('changes');
+    expect([store.panelShown, store.column]).toEqual(['changes', { id: 'changes', open: true }]);
+    store.showColumn('commit');
+    store.togglePanel('files');
+    expect([store.panelShown, store.column]).toEqual(['files', { id: 'files', open: true }]);
+    store.showColumn('changes');
+    store.togglePanel('changes');
+    expect([store.panelShown, store.column]).toEqual([null, { id: 'files', open: false }]);
+  });
+
+  it('laid over a closed column opens it there alone; closing it leaves the column closed', () => {
+    const { store } = make();
+    store.showChat('m1', 'p1');
+    store.openGit('p1');
+    expect(store.panelShown).toBeNull();
+    store.showColumn('commit');
+    expect([store.panelShown, store.column.open]).toEqual(['commit', false]);
+    store.activate(CHAT_TAB);
+    expect(store.panelShown).toBeNull();
+    store.openGit('p1');
+    store.showColumn('commit');
+    store.toggleLastPanel();
+    expect([store.panelShown, store.column.open]).toEqual([null, false]);
+    // Ctrl+Alt+B opens the user's own.
+    store.toggleLastPanel();
+    expect(store.panelShown).toBe('files');
+    // A command lays Commit details as a click does.
+    store.openPanel('commit');
+    expect([store.panelShown, store.column]).toEqual(['commit', { id: 'files', open: true }]);
+    store.closePanel();
+    expect([store.panelShown, store.column.open]).toEqual([null, false]);
+  });
+
+  it('follows the selection only while it shows the selection’s own pane', () => {
+    const { store } = make();
+    store.showChat('m1', 'p1');
+    store.openPanel('changes');
+    store.openGit('p1');
     // The keys: it was mirroring, it follows.
     store.followColumn('changes', 'commit');
-    expect(store.panelShown).toBe('commit');
+    expect([store.panelShown, store.column.id]).toEqual(['commit', 'changes']);
     store.followColumn('commit', 'changes');
     expect(store.panelShown).toBe('changes');
     // On another pane, or closed, it stays as it is.
@@ -913,78 +863,78 @@ describe('the column beside Git', () => {
     store.showChat('m1', 'p1');
     store.openPanel('agents');
     store.followColumn('agents', 'changes');
+    store.showColumn('changes');
     expect(store.panelShown).toBe('agents');
+  });
+
+  it('has its extra only in Git, and Agents and Context only with a chat at the head', () => {
+    const { store } = make();
+    store.showChat('m1', 'p1');
+    store.openPanel('agents');
+    expect([store.available('commit'), store.fits('commit')]).toEqual([false, false]);
+    store.togglePanel('commit');
+    store.openPanel('commit');
+    store.showColumn('commit');
+    expect(store.panelShown).toBe('agents');
+    store.showNew();
+    store.openGit('p1');
+    expect(store.chatId).toBeNull();
+    expect(
+      ['commit', 'agents', 'changes', 'files', 'context'].filter((id) => store.fits(id as never)),
+    ).toEqual(['commit', 'changes', 'files']);
+    expect([store.panelShown, store.column.id]).toEqual(['files', 'agents']);
+    // Off where it has nothing to be about: the user's column shows.
+    store.panelOff = (id) => id === 'commit';
+    store.showColumn('commit');
+    expect([store.fits('commit'), store.panelShown]).toEqual([false, 'files']);
+    store.panelOff = null;
   });
 
   it('floats where the content has no room for it beside the graph, and gives way there', () => {
     const { store } = make();
     store.showChat('m1', 'p1');
+    store.openPanel('changes');
     store.openGit('p1');
     store.floating = true;
     store.contentWidth = 900;
     expect([GIT_DOCKS_FROM, store.floats, store.panelShown]).toEqual([708, false, 'changes']);
+    store.closePanel();
     store.contentWidth = 707;
     expect([store.floats, store.panelShown]).toEqual([true, null]);
-    // A click on a row opens it; a click outside closes it to open again where it docks.
+    // A click on a row floats its pane open; a click outside closes it, the column as it was.
     store.showColumn('commit');
-    expect([store.panelShown, store.gitPanel.open]).toEqual(['commit', true]);
-    store.closePanel();
-    expect([store.panelShown, store.gitPanel.open]).toEqual([null, null]);
-    store.contentWidth = 708;
     expect(store.panelShown).toBe('commit');
-    // Closed where it docks it stays closed.
     store.closePanel();
-    expect(store.gitPanel.open).toBe(false);
-    store.contentWidth = 600;
-    store.contentWidth = 1200;
-    expect(store.panelShown).toBeNull();
+    expect([store.panelShown, store.column.open]).toEqual([null, false]);
+    // A button opens the user's: closed by a click outside it gives way, to show again where it docks.
+    store.togglePanel('changes');
+    store.closePanel();
+    expect([store.panelShown, store.column.open]).toEqual([null, null]);
+    store.contentWidth = 708;
+    expect(store.panelShown).toBe('changes');
     // The chats' column floats by the window's width.
     store.activate(CHAT_TAB);
-    expect(store.floats).toBe(true);
+    expect([store.floats, store.panelShown]).toEqual([true, null]);
     store.floating = false;
-    expect(store.floats).toBe(false);
+    expect([store.floats, store.panelShown]).toEqual([false, 'changes']);
   });
 
-  it('comes back from a reload with its own pane, Commit details as Changes', () => {
+  it('is never stored: a reload brings the user’s column back', () => {
     const storage = memory();
     const { store } = make(storage);
     store.showChat('m1', 'p1');
+    store.openPanel('files');
     store.openGit('p1');
-    store.togglePanel('commit');
+    store.showColumn('commit');
     store.flush();
     const again = make(storage).store;
-    expect([again.active.id, again.gitPanel, again.panelShown]).toEqual([
+    expect([again.active.id, again.column, again.panelShown]).toEqual([
       gitId('p1'),
-      { id: 'changes', open: null },
-      'changes',
+      { id: 'files', open: true },
+      'files',
     ]);
-    again.togglePanel('changes');
-    again.flush();
-    expect(make(storage).store.gitPanel).toEqual({ id: 'changes', open: false });
-    for (const gitPanel of [{ id: 'todos', open: true }, 'files', { id: 7 }, null]) {
-      const raw = memory({ [LAYOUT_KEY]: JSON.stringify({ gitPanel }) });
-      expect(make(raw).store.gitPanel, JSON.stringify(gitPanel)).toEqual(DEFAULT_GIT_PANEL);
-    }
-    const files = memory({ [LAYOUT_KEY]: JSON.stringify({ gitPanel: { id: 'files', open: 'yes' } }) });
-    expect(make(files).store.gitPanel).toEqual({ id: 'files', open: null });
-    // The chats' panels never take one of Git's own.
-    const chats = memory({ [LAYOUT_KEY]: JSON.stringify({ panel: 'commit', lastPanel: 'commit' }) });
-    expect([make(chats).store.panel, make(chats).store.lastPanel]).toEqual([null, 'agents']);
     store.forget();
-    expect(store.gitPanel).toEqual(DEFAULT_GIT_PANEL);
-  });
-
-  it('a Git tab that opens on the uncommitted changes turns Commit details into Changes', () => {
-    const { store } = make();
-    store.showChat('m1', 'p1');
-    store.openGit('p1');
-    store.togglePanel('commit');
-    store.togglePanel('commit');
-    store.gitPanelAtWork();
-    expect(store.gitPanel).toEqual({ id: 'changes', open: false });
-    store.togglePanel('files');
-    store.gitPanelAtWork();
-    expect(store.gitPanel.id).toBe('files');
+    expect([store.column, store.panelShown]).toEqual([DEFAULT_COLUMN, null]);
   });
 });
 
@@ -1103,7 +1053,12 @@ describe('storage', () => {
 
     const again = new LayoutStore({ storage });
     // The places are there before the app has loaded: nothing jumps.
-    expect(again).toMatchObject({ sideBar: false, panel: 'context', panelWidth: 500, terminalHeight: 300 });
+    expect(again).toMatchObject({
+      sideBar: false,
+      column: { id: 'context', open: true },
+      panelWidth: 500,
+      terminalHeight: 300,
+    });
     expect(again.split).toBe(true);
     // The open groups stay; the page does not: the panel opens on its home.
     expect(again.context).toEqual({ page: 'home', open: ['mcp'] });
@@ -1325,7 +1280,7 @@ describe('storage', () => {
     for (const raw of ['', 'null', '[]', '7', '{"open":7,"panel":"todos","context":{"tab":1}}']) {
       const store = make(memory({ [LAYOUT_KEY]: raw })).store;
       expect(ids(store)).toEqual([NEW_TAB]);
-      expect(store.panel).toBeNull();
+      expect(store.column).toEqual(DEFAULT_COLUMN);
       expect(store.context.page).toBe(DEFAULT_CONTEXT.page);
       expect(store.panelWidth).toBeNull();
     }
@@ -1334,6 +1289,24 @@ describe('storage', () => {
     expect(store.terminalHeight).toBe(120);
     store.setPanelWidth(1);
     expect(store.panelWidth).toBe(PANEL_WIDTH.min);
+  });
+
+  it('reads the column as it was left, and once what an earlier version stored of it', () => {
+    const read = (record: unknown) => make(memory({ [LAYOUT_KEY]: JSON.stringify(record) })).store.column;
+    expect(read({ column: { id: 'changes', open: null } })).toEqual({ id: 'changes', open: null });
+    for (const column of [{ id: 'todos', open: true }, { id: 'commit', open: true }, 'files', 7, { id: 7 }])
+      expect(read({ column }), JSON.stringify(column)).toEqual(DEFAULT_COLUMN);
+    expect(read({ column: { id: 'agents', open: 'yes' } })).toEqual({ id: 'agents', open: false });
+    // Before it was one: the chats' panel, open; closed there, their last one, open where it docks.
+    expect(read({ panel: 'context', lastPanel: 'agents', gitPanel: { id: 'files', open: true } })).toEqual({
+      id: 'context',
+      open: true,
+    });
+    expect(read({ panel: null, lastPanel: 'changes', newPanel: { id: 'files', open: true } })).toEqual({
+      id: 'changes',
+      open: null,
+    });
+    expect(read({ panel: 'commit', lastPanel: 'commit' })).toEqual(DEFAULT_COLUMN);
   });
 
   it('keeps the widths the user gave the parts of views, in their bounds, until one is put back', () => {
@@ -1408,8 +1381,8 @@ describe('storage', () => {
       active: s.active.id,
       chatId: s.chatId,
       sideBar: s.sideBar,
-      panel: s.panel,
-      lastPanel: s.lastPanel,
+      column: s.column,
+      shown: s.panelShown,
       focus: s.panelFocus('context'),
       width: s.panelWidth,
       terminal: [s.terminalOpen, s.terminalHeight],
@@ -1480,12 +1453,12 @@ describe('a start that could not read', () => {
     follow();
     expect(ids(store)).toEqual([...TABS, INBOX_TAB]);
     expect(store.allTabs.map((t) => t.id)).toEqual([...TABS.slice(1), file('b.rs', 'p2').id]);
-    expect(store.panel).toBe('files');
+    expect(store.column).toEqual({ id: 'files', open: true });
     vi.advanceTimersByTime(SAVE_MS);
     const kept = JSON.parse(storage.map.get(LAYOUT_KEY) ?? 'null') as {
       projectTabs: { sets: { chatId: string; open: unknown[] }[] };
     };
-    expect(kept).toMatchObject({ sideBar: false, panel: 'files' });
+    expect(kept).toMatchObject({ sideBar: false, column: { id: 'files', open: true } });
     expect(kept.projectTabs.sets[0]?.chatId).toBe('m1');
     expect(kept.projectTabs.sets[0]?.open).toHaveLength(2);
     // A read that fails later takes nothing away.

@@ -48,9 +48,9 @@
   const t = i18n.t;
 
   let projectId = $derived(tab.projectId ?? '');
-  // A tab that opens shows the graph with the uncommitted changes selected and Changes in the right
-  // column, unless the click that opened it asked for a commit or a file of it: a commit or a stash
-  // it asked for shows in Commit details.
+  // A tab that opens shows the graph with the uncommitted changes selected and the right column as
+  // the user left it, unless the click that opened it asked for a commit or a file of it: a commit or
+  // a stash it asked for shows in Commit details.
   untrack(() => {
     const opened = git.shown(tab.projectId ?? '', 'tab');
     const aimed = opened !== null && gitUi.aimed === opened.id;
@@ -59,7 +59,6 @@
       opened.centre = null;
     }
     if (aimed && paneOf(opened.selection) === 'commit') layout.showColumn('commit');
-    else layout.gitPanelAtWork();
     gitUi.aimed = null;
   });
   $effect(() => {
@@ -77,10 +76,11 @@
   });
   /** The column's pane of what the graph selected when it was last seen. */
   let paneSeen: 'changes' | 'commit' | null = null;
-  // What the graph selects by itself (the keys, Find, a commit made, another checkout) changes the
-  // right column's pane only while it shows the selection's own one; a click shows it (GraphView,
-  // RefsColumn). Commit details never shows the uncommitted changes: shown with them selected (its
-  // button, Ctrl+Alt+B) it selects HEAD's commit, and before the first commit it is Changes.
+  // A click on a row lays its pane over the right column (GraphView, RefsColumn: layout.showColumn);
+  // what the graph selects by itself (the keys, Find, a commit made, another checkout) changes the
+  // column's pane only while it shows the selection's own one. Commit details never shows the
+  // uncommitted changes: asked for with them selected (its command) it selects HEAD's commit, and
+  // before the first commit it is Changes.
   $effect(() => {
     const now = repo ? paneOf(repo.selection) : null;
     const shown = layout.panelShown;
