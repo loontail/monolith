@@ -14,11 +14,14 @@
 <script lang="ts">
   // The history of a checkout: the uncommitted changes when there are some, then every commit the
   // names reach, with its lanes, and each stash at the commit it was made on. Rows are drawn as they
-  // are seen; older commits are read on the way down, and new ones leave the view where it is. It has
-  // no head row: the edges between its columns run its whole height and show under the pointer
-  // (`ColumnEdges`), and resize them; lanes wider than their column scroll in it, the table does not,
-  // and a row's node cut out of it stands pinned at its edge. Scrolled, its pane's head closes it
-  // with a line (`scrollEdge`).
+  // are seen; older commits are read on the way down, and new ones leave the view where it is. A
+  // table: its ruled head names the columns (Branch or tag, Graph, Message, Author, When, Hash; who
+  // and the hash only where the message keeps its room beside them) and its edges resize them, with
+  // the keys too; a rule at the right edge of every column but the last runs on from the head's foot
+  // to the list's, the list's own ground, so it never scrolls, and a chosen row covers it. The same
+  // edges over the rows are the pointer's (`ColumnEdges`). Lanes wider than their column scroll in
+  // it, the table does not, and a row's node cut out of it stands pinned at its edge. The head's lines
+  // close the list at its top, scrolled or not.
   // Find leaves every row where it is: the rows it keeps (its conditions, the branches in Solo or
   // not hidden, its strip says which) look as ever, the found words of a message marked, and the
   // rest lose their colour (`tonesOf`: their lines grey, a line between kept commits whole). A branch
@@ -32,17 +35,26 @@
   import {
     Button,
     ColumnEdges,
+    ColumnHeads,
     ColumnWidths,
     ContextMenu,
     ErrorState,
     LoadingState,
-    scrollEdge,
+    Spinner,
   } from '$lib/components/ui';
   import type { StashRef, Tip } from '$lib/git/api';
   import { marksOf } from '$lib/git/find';
   import { hiddenView } from '$lib/git/graph/hidden';
   import type { CellRow } from '$lib/git/graph/layout';
-  import { GRAPH_COLUMNS, graphFit, laneInView, lanesOf, lanesWidth, ROW } from '$lib/git/graph/paths';
+  import {
+    GRAPH_COLUMNS,
+    graphFit,
+    laneInView,
+    lanesOf,
+    lanesWidth,
+    refsFit,
+    ROW,
+  } from '$lib/git/graph/paths';
   import { AHEAD } from '$lib/git/graph/store.svelte';
   import { tonesOf } from '$lib/git/graph/tones';
   import { minute } from '$lib/git/minute.svelte';
@@ -64,20 +76,16 @@
     projectId,
     repo,
     visible,
-    headroom = 0,
   }: {
     projectId: string;
     repo: RepoState;
     visible: boolean;
-    /**
-     * Px kept free over the first row for what floats over the list's top (Git's tools): the rows
-     * scroll under it, and the keys never leave the chosen one there.
-     */
-    headroom?: number;
   } = $props();
   const t = i18n.t;
   const uid = $props.id();
   const OVER = 8;
+  /** A rule of the table, drawn as the list's ground. */
+  const RULE = 'linear-gradient(var(--line), var(--line))';
   /** The rows whose lanes the Graph column fits until it is dragged: a tall window's. */
   const FIT_ROWS = 40;
 
@@ -136,7 +144,25 @@
 
   // ---- The columns ----
 
-  const columns = new ColumnWidths('git.graph', GRAPH_COLUMNS);
+  const columns = new ColumnWidths('git.table', GRAPH_COLUMNS);
+  /** The columns' names, as the head shows them: each over its cells' words. */
+  let heads = $derived([
+    { id: 'refs', label: t('git.graph.refs'), class: 'justify-end px-2' },
+    { id: 'graph', label: t('git.graph.graph'), class: 'gap-1.5 px-2' },
+    { id: 'message', label: t('git.graph.message'), class: 'px-2' },
+    { id: 'author', label: t('git.graph.author'), class: 'px-2' },
+    { id: 'when', label: t('git.graph.when'), class: 'justify-end px-2' },
+    { id: 'hash', label: t('git.graph.hash'), class: 'px-2' },
+  ]);
+  /**
+   * Where the rules stand, px from the table's left: on the last pixel of every column it shows but
+   * the last, whose edge is the island's.
+   */
+  let rules = $derived.by(() => {
+    const shown = GRAPH_COLUMNS.filter((c) => c.fill || columns.width(c.id) > 0);
+    let x = 0;
+    return shown.slice(0, -1).map((c) => (x += columns.width(c.id)) - 1);
+  });
   /** Lanes of the widest row: of the kept commits' own layout under Hide. */
   let laneCount = $derived(hidden ? hidden.lanes : graph.lanes);
   let lanes = $derived(lanesWidth(laneCount));
@@ -184,6 +210,18 @@
     }
     const index = graph.indexOf(id);
     return index < 0 ? -1 : index + lead;
+  }
+  /** The row is chosen: the keys' row where a row is chosen, or one of several commits selected. */
+  function pickedAt(row: number): boolean {
+    if (row < 0 || row >= total || gapAt(row) !== null) return false;
+    const commit = commitAt(row);
+    return (onRow && row === at) || (commit !== undefined && several.has(commit.id));
+  }
+  /** Which of its sides a chosen row shares with a chosen row next to it: one band runs over them. */
+  function joinAt(row: number): 'top' | 'bottom' | 'top bottom' | undefined {
+    if (!pickedAt(row)) return undefined;
+    const sides = [pickedAt(row - 1) && 'top', pickedAt(row + 1) && 'bottom'].filter(Boolean);
+    return sides.length > 0 ? (sides.join(' ') as 'top' | 'bottom' | 'top bottom') : undefined;
   }
   /** The commits a row stands for when it is a run of hidden ones; null. */
   function gapAt(row: number): number | null {
@@ -274,7 +312,7 @@
   /** The rows wholly in view, above the card. */
   function inView(): { first: number; last: number } {
     const top = box?.scrollTop ?? 0;
-    const room = Math.max(ROW, (box?.clientHeight ?? 0) - under - headroom);
+    const room = Math.max(ROW, (box?.clientHeight ?? 0) - under);
     return { first: Math.ceil(top / ROW), last: Math.floor((top + room) / ROW) - 1 };
   }
   /** The first commit Find keeps that is in view; null: none is. */
@@ -343,21 +381,69 @@
     return row < lead ? first : hidden ? hidden.cells[row - lead] : graph.cells[row - lead];
   }
 
-  // Until it is dragged, the Graph column is as wide as the lanes of the checkout's first rows (as
-  // many as a tall window shows) once its first commits came, and stays so: scrolling never moves the
-  // message. Lanes wider than it scroll sideways in it.
-  let fitted = $state.raw<{ repo: string; lanes: number } | null>(null);
+  // Until it is dragged, the Graph column is as wide as the lanes of the first rows shown (as many as
+  // a tall window shows), up to its share of the table (`graphFit`). It fits them again once the
+  // first commits came, for another checkout, and as Find's Only matches, Hide and Solo change which
+  // rows stand; with the table's width, its share. Never as the rows scroll: the message does not
+  // move while one reads down the history. Lanes wider than it scroll sideways in it.
+  let fitted = $state.raw<{ of: readonly unknown[]; lanes: number } | null>(null);
   $effect(() => {
-    if (graph.commits.length === 0 || fitted?.repo === repo.id) return;
+    // What the rows shown are of: the checkout, and what Only matches keeps of it (Find's answer,
+    // the branches in Solo or hidden, the runs shown again), none of which more rows read change.
+    const of = [repo.id, ...(hidden ? [lit, repo.focus, find.opened] : [])];
+    if (graph.commits.length === 0) return;
+    if (fitted && fitted.of.length === of.length && fitted.of.every((v, i) => v === of[i])) return;
     const first = untrack(() => Array.from({ length: Math.min(total, FIT_ROWS) }, (_, row) => cellAt(row)));
-    fitted = { repo: repo.id, lanes: lanesOf(first.filter((cell) => cell !== undefined)) };
+    fitted = { of, lanes: lanesOf(first.filter((cell) => cell !== undefined)) };
+  });
+  // Not before the table is laid out: its share of no room is none.
+  $effect(() => {
+    if (fitted && columns.room > 0) columns.prefer('graph', graphFit(fitted.lanes, columns.room));
+  });
+
+  // So the Branch or tag column, to the widest names of the same rows (`refsFit`), measured once the
+  // names are read and the rows drawn and seen, and again as fonts come in; on the same turns, never
+  // as the rows scroll nor as names come and go, so the table does not move while one works in it.
+  let named = $state.raw<{ of: object; fonts: number; widest: number } | null>(null);
+  let fontsIn = $state(0);
+  $effect(() => {
+    const fonts = typeof document === 'undefined' ? undefined : document.fonts;
+    const loaded = () => fontsIn++;
+    fonts?.addEventListener?.('loadingdone', loaded);
+    return () => fonts?.removeEventListener?.('loadingdone', loaded);
   });
   $effect(() => {
-    if (fitted) {
-      const [spare, kept] = [columns.spare('graph'), columns.spare('graph', true)];
-      columns.prefer('graph', graphFit(fitted.lanes, columns.room, spare, kept));
-    }
+    const [of, fonts] = [fitted, fontsIn];
+    if (!of || !repo.refs || !visible || columns.room === 0) return;
+    if (named?.of === of && named.fonts === fonts) return;
+    void [from, to, tips];
+    const frame = requestAnimationFrame(() => {
+      const widest = widestNames();
+      if (widest !== null) named = { of, fonts, widest };
+    });
+    return () => cancelAnimationFrame(frame);
   });
+  $effect(() => {
+    if (named && columns.room > 0) columns.prefer('refs', refsFit(named.widest, columns.room));
+  });
+  /**
+   * The widest names of the first rows shown, whole (a row's pill as wide as its name needs, and the
+   * count of its other names), px; null while none of those rows is drawn.
+   */
+  function widestNames(): number | null {
+    let widest: number | null = null;
+    for (let row = 0; row < Math.min(total, FIT_ROWS); row++) {
+      const drawn = document.getElementById(idOf(row));
+      if (!drawn) continue;
+      widest ??= 0;
+      const names = drawn.querySelector<HTMLElement>('[data-git-names]');
+      if (!names) continue;
+      const name = names.querySelector<HTMLElement>('[data-cut-text]');
+      const unseen = name ? Math.max(0, name.scrollWidth - name.clientWidth) : 0;
+      widest = Math.max(widest, names.getBoundingClientRect().width + unseen);
+    }
+    return widest;
+  }
 
   $effect(() => {
     // Under Hide, the commit of the last row on screen; read on while git keeps commits not read yet.
@@ -465,10 +551,9 @@
   function see(row: number, middle = false, clear = 0) {
     if (!box) return;
     seeLane(row);
-    // The list's padding is what floats over its top (`headroom`): a row at the scroll's top stands
-    // under it, so the room is what is left between it and the card.
+    // The room is what is left between the list's top and the card.
     const top = row * ROW;
-    const room = Math.max(ROW, box.clientHeight - under - headroom);
+    const room = Math.max(ROW, box.clientHeight - under);
     const edge = Math.min(clear, Math.max(0, (room - ROW) / 2));
     if (top >= box.scrollTop + edge && top + ROW <= box.scrollTop + room - edge) return;
     if (clear > 0) middle = true;
@@ -674,6 +759,13 @@
   data-git-graph
   data-git-commits={graph.commits.length}
 >
+  <ColumnHeads {columns} {heads} ruled data-git-graph-head data-measure="git-graph-head">
+    {#snippet cell(id)}
+      {#if id === 'graph' && graph.busy && graph.state === 'ready'}
+        <span class="grid shrink-0 place-items-center" data-git-graph-busy><Spinner /></span>
+      {/if}
+    {/snippet}
+  </ColumnHeads>
   <!-- The edges stand over the list's box, not in it: they do not scroll with the rows. -->
   <div
     class={['relative flex min-h-0 flex-col', graph.commits.length > 0 ? 'flex-1' : 'shrink-0']}
@@ -690,9 +782,10 @@
             bind:clientHeight={height}
             bind:clientWidth={columns.room}
             class={['min-h-0 overflow-y-auto focus-inset', graph.commits.length > 0 ? 'flex-1' : 'shrink-0']}
-            style:padding-top={headroom ? `${headroom}px` : undefined}
-            style:scroll-padding-top={headroom ? `${headroom}px` : undefined}
-            {@attach scrollEdge}
+            style:background-image={rules.map(() => RULE).join(', ') || undefined}
+            style:background-position={rules.map((x) => `${x}px 0`).join(', ') || undefined}
+            style:background-size="1px 100%"
+            style:background-repeat="no-repeat"
             role="listbox"
             tabindex="0"
             aria-label={t('git.graph.list')}
@@ -733,7 +826,8 @@
                       lanes={laneCount}
                       tips={commit && !commit.stash ? tips.get(commit.id) : undefined}
                       {remotes}
-                      selected={(onRow && row === at) || (commit !== null && several.has(commit.id))}
+                      selected={pickedAt(row)}
+                      data-join={joinAt(row)}
                       marks={commit && !commit.stash && keptAt(row) ? marksAt(commit.subject) : undefined}
                       off={!keptAt(row)}
                       tones={tones?.at(row)}
@@ -778,15 +872,7 @@
         {/if}
       </ContextMenu.Content>
     </ContextMenu.Root>
-    <ColumnEdges
-      {columns}
-      heads={[
-        { id: 'refs', label: t('git.graph.refs') },
-        { id: 'graph', label: t('git.graph.graph') },
-        { id: 'message', label: t('git.graph.message') },
-        { id: 'when', label: t('git.graph.when') },
-      ]}
-    />
+    <ColumnEdges {columns} {heads} keys={false} />
     <GraphScroll
       left={columns.width('refs')}
       width={columns.width('graph')}

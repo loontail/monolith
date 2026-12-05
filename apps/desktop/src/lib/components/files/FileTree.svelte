@@ -837,6 +837,17 @@
     !!marked && path.toLowerCase().startsWith(`${marked.toLowerCase()}/`);
   const isDragged = (path: string): boolean =>
     !!drag?.active && drag.paths.some((p) => movedPath(path, p, p) !== null);
+  /** The row at `at` in the list is chosen: selected, or the folder marked as the drop place. */
+  const chosenAt = (at: number): boolean => {
+    const row = rows[at];
+    return row?.kind === 'entry' && (tree.selected.has(row.path) || marked === row.path);
+  };
+  /** Which of its sides a chosen row shares with a chosen row next to it: one plate runs over them. */
+  function joinAt(at: number): 'top' | 'bottom' | 'top bottom' | undefined {
+    if (!chosenAt(at)) return undefined;
+    const sides = [chosenAt(at - 1) && 'top', chosenAt(at + 1) && 'bottom'].filter(Boolean);
+    return sides.length > 0 ? (sides.join(' ') as 'top' | 'bottom' | 'top bottom') : undefined;
+  }
   let dragLabel = $derived(
     !drag
       ? ''
@@ -1177,7 +1188,7 @@
   );
 </script>
 
-{#snippet rowView(row: Row)}
+{#snippet rowView(row: Row, at: number)}
   {#if row.kind === 'note'}
     <div
       class="flex h-7 items-center gap-[9px] pr-2 text-row text-muted"
@@ -1232,6 +1243,7 @@
           name={entry.name}
           {status}
           selected={tree.selected.has(row.path) || marked === row.path}
+          data-join={joinAt(at)}
           drop={marked === row.path
             ? 'target'
             : isDragged(row.path)
@@ -1337,7 +1349,7 @@
             <div class="relative" style:height="{rows.length * ROW}px">
               {#each shown as { row, at } (row.path)}
                 <div class="absolute inset-x-0" style:top="{at * ROW}px">
-                  {@render rowView(row)}
+                  {@render rowView(row, at)}
                 </div>
               {/each}
             </div>

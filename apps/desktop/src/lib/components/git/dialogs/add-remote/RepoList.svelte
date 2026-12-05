@@ -197,8 +197,8 @@
         : t('git.addRemote.where', { login: visibleText(word(listed)), host: listed.host.name }))}
   <Pressable
     class={cn(
-      'flex min-h-[44px] w-full min-w-0 items-center gap-2.5 px-3 py-[5px] text-left text-row focus-inset',
-      on ? 'bg-selected over:bg-selected' : remote === null && 'over:bg-hover',
+      'flex min-h-[44px] w-full min-w-0 items-center gap-2.5 px-3 py-[5px] text-left text-row focus-inset row-press',
+      on ? 'band-chosen' : remote === null && 'over:bg-hover',
     )}
     pressed={on}
     why={remote === null ? undefined : t('git.addRemote.already', { remote: visibleText(remote) })}

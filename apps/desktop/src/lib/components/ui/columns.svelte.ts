@@ -1,8 +1,10 @@
 // The columns of a table whose head resizes them (`ColumnHeads`). Each column has its width, the one
-// it was dragged to or, until then, its own. A table may have one column that fills what the others
-// leave: too narrow, it takes from the others, in their order of giving way, first down to what each
-// keeps, then down to their least (one that may go goes then), before the one that fills goes under
-// its own least, so that it never scrolls sideways. A table without one is as wide as its columns.
+// it was dragged to or, until then, its own. A column may stand only in a table that has a room of
+// its own for it (`from`): narrower, it is left out, dragged or not. A table may have one column that
+// fills what the others leave: too narrow, it takes from the others, in their order of giving way,
+// first down to what each keeps, then down to their least (one that may go goes then), before the one
+// that fills goes under its own least, so that it never scrolls sideways. A table without one is as
+// wide as its columns.
 // What was dragged is kept per table as one record in a store, the webview's storage by default
 // (never a setting, never sent anywhere); two views of one table share it.
 
@@ -26,6 +28,11 @@ export interface ColumnSpec {
   readonly keep?: number;
   /** Too narrow a table leaves it out (0 px) rather than keep it at its least. */
   readonly drop?: boolean;
+  /**
+   * Px: a table narrower than this leaves it out (0 px, no head, no edge), dragged or not, before
+   * anything gives way; from this width on it stands.
+   */
+  readonly from?: number;
 }
 
 /** The record in the webview's storage. */
@@ -138,6 +145,8 @@ if (typeof window !== 'undefined') window.addEventListener('pagehide', () => col
 const clamp = (n: number, lo: number, hi: number) => Math.round(Math.min(hi, Math.max(lo, n)));
 /** What a column keeps before it gives in its turn: without `keep`, all it has. */
 const keeps = (spec: ColumnSpec) => (spec.keep === undefined ? Infinity : Math.max(spec.min, spec.keep));
+/** The table is wide enough for the column to stand in it. */
+const fits = (spec: ColumnSpec, room: number) => spec.from === undefined || room >= spec.from;
 
 /** A view of a table: the widths its columns have in the room it has. */
 export class ColumnWidths {
@@ -198,6 +207,7 @@ export class ColumnWidths {
     let fill: ColumnSpec | undefined;
     for (const spec of this.#specs) {
       if (spec.fill) fill = spec;
+      else if (!fits(spec, room)) out[spec.id] = 0;
       else out[spec.id] = clamp(dragged[spec.id] ?? this.initial(spec.id), spec.min, spec.max);
     }
     if (!fill) return out;
@@ -207,7 +217,9 @@ export class ColumnWidths {
       return out;
     }
     let short = fill.min - (room - fixed());
-    const giving = this.#specs.filter((s) => !s.fill).sort((a, b) => (a.give ?? 0) - (b.give ?? 0));
+    const giving = this.#specs
+      .filter((s) => !s.fill && fits(s, room))
+      .sort((a, b) => (a.give ?? 0) - (b.give ?? 0));
     // First each down to what it keeps, then each down to its least, or out.
     const gave: [ColumnSpec, number][] = [];
     for (const spec of giving) {
@@ -235,26 +247,6 @@ export class ColumnWidths {
     }
     out[fill.id] = Math.max(0, room - fixed());
     return out;
-  }
-
-  /**
-   * The room a column may take while the others keep their widths (`kept`: once they give down to
-   * what they keep): the table's, less their widths and the least of the one that fills. 0 until
-   * it is laid out.
-   */
-  spare(id: string, kept = false): number {
-    if (this.room <= 0) return 0;
-    const dragged = this.#store.of(this.#table);
-    let others = 0;
-    for (const spec of this.#specs) {
-      if (spec.id === id) continue;
-      if (spec.fill) others += spec.min;
-      else {
-        const width = clamp(dragged[spec.id] ?? this.initial(spec.id), spec.min, spec.max);
-        others += kept ? Math.min(width, keeps(spec)) : width;
-      }
-    }
-    return Math.max(0, this.room - others);
   }
 
   width(id: string): number {

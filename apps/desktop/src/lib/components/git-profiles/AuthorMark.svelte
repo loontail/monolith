@@ -14,7 +14,7 @@
   interface Props {
     name: string;
     email: string;
-    size?: 16 | 20 | 22 | 28;
+    size?: 16 | 20 | 22 | 28 | 32;
     /** Its name stands beside it: no tooltip of its own. */
     bare?: boolean;
     /** The repository (its id) whose host's picture of the author it holds. */

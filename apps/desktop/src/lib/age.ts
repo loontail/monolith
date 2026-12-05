@@ -1,7 +1,7 @@
 // How long ago something was, in as few letters as a column of a list has:
-// the graph, the refs, stashes and Blame say it the same way.
+// the graph, the refs, stashes and Blame say it the same way. And when, as a date.
 
-import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+import { i18n, type Locale, type MessageKey } from '$lib/i18n/index.svelte';
 
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
@@ -49,4 +49,26 @@ const full = new Intl.DateTimeFormat(undefined, {
 /** The local date, time and zone. */
 export function fullTime(at: number): string {
   return full.format(at);
+}
+
+/** How the app's language writes a date and a time: its English with the day first and 24 hours. */
+const DATES: Readonly<Record<Locale, string>> = { en: 'en-GB' };
+const mediums = new Map<string, Intl.DateTimeFormat>();
+
+/** The local date and time to the minute, as the app's language writes them: "24 Nov 2026, 19:18". */
+export function mediumTime(at: number): string {
+  const locale = DATES[i18n.locale];
+  let medium = mediums.get(locale);
+  if (!medium) {
+    medium = new Intl.DateTimeFormat(locale, {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+    mediums.set(locale, medium);
+  }
+  return medium.format(at);
 }

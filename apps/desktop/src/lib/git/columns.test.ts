@@ -20,6 +20,18 @@ describe('the Git tab’s columns', () => {
     expect(at(650)).toEqual([200, 650 - GRAPH_MIN]);
   });
 
+  it('gives the commit column a fifth of wide content, from its width at 1440 up to 480', () => {
+    const auto = (width: number) => gitColumns(width, AS_IT_COMES).columnAuto;
+    expect([1100, 1440, 1820].map(auto)).toEqual([364, 364, 364]);
+    expect(auto(1900)).toBe(380);
+    // A 2480 window's content.
+    expect(auto(2240)).toBe(448);
+    expect(gitColumns(2240, AS_IT_COMES).column).toBe(448);
+    expect([2400, 3840].map(auto)).toEqual([480, 480]);
+    // Under 1100 as before.
+    expect([1099, 700, 699].map(auto)).toEqual([320, 320, 300]);
+  });
+
   it('as the user left them, in their bounds', () => {
     const c = gitColumns(1600, { refs: 300, column: 9000 });
     expect([c.refs, c.column]).toEqual([300, PANES.gitColumn.max]);

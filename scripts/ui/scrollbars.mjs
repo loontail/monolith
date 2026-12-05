@@ -2,7 +2,8 @@
 // whether its content overflows or not. A bar is not there at rest; it comes, wide, while the pointer
 // is in the strip along a box's edge, and thin while the wheel scrolls the box, and goes about a
 // second after; dragging its thumb scrolls the box, and a press beside the thumb pages it. In the
-// boxes that matter: a long chat, the side bar's chats, the Files tree, the editor, Settings, a menu.
+// boxes that matter: a long chat, the side bar's chats, the Files tree, the editor, Settings, a menu,
+// Git's graph.
 //
 //   node scripts/ui-snapshot.mjs --launch=http://127.0.0.1:<vite>/ --scenario=scroll-bars:*
 
@@ -168,6 +169,7 @@ const LONG_CHAT = 'ref,chat-long,open:done';
 const FILES = 'ref,open:done,tabs:git=atlas+chat,panel:files';
 const FILE = 'ref,open:working,tabs:git=atlas+file=atlas/crates/runtime/src/session.rs';
 const GIT = 'ref,open:working,tabs:git=atlas,git-refs-many';
+const GIT_LONG = 'ref,open:working,tabs:git=atlas,git-history';
 
 export const scenes = {
   'scroll-bars:chat': checked('scroll-bars:chat', LONG_CHAT, async (page, { resize }) => {
@@ -231,6 +233,27 @@ export const scenes = {
     await noRoom(page, 'a menu');
     await behaves(page, 'the branches', '[data-overlay="popover"]');
     same('the menu is still open', await page.locator('[data-overlay="popover"]').count(), 1);
+  }),
+  // The graph's rows run from its scroller's top, its head of tools standing over it in the island's
+  // flow: its track starts there, nothing over the box to keep out of.
+  'scroll-bars:graph': checked('scroll-bars:graph', GIT_LONG, async (page, { resize }) => {
+    await resize(1440, 700);
+    await page.locator('[data-git-rows] [data-git-row]').nth(3).waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    const rows = page.locator('[data-git-rows]');
+    same(
+      'the graph: nothing kept free at its top',
+      await rows.evaluate((el) => [getComputedStyle(el).paddingTop, getComputedStyle(el).scrollPaddingTop]),
+      ['0px', 'auto'],
+    );
+    await behaves(page, 'the graph', '[data-git-rows]');
+    await rows.evaluate((el) => (el.scrollTop = 0));
+    const r = await rows.boundingBox();
+    await page.mouse.move(r.x + r.width - BAND / 2, r.y + r.height / 2);
+    await pause(page, 300);
+    const [bar] = (await bars(page)).filter((b) => b.axis === 'y' && Math.abs(b.right - Math.round(r.x + r.width)) <= 1);
+    if (!bar) throw new Error('the graph: no bar in its strip');
+    same('the graph: its thumb from its top', Math.round(bar.thumb.y - bar.thumb.h / 2 - r.y) <= 4, true);
   }),
   // Under a dialog, a box's bar is not drawn: what covers its box covers its bar.
   'scroll-bars:covered': checked('scroll-bars:covered', LONG_CHAT, async (page, { resize }) => {

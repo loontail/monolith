@@ -98,11 +98,13 @@
   />
 {/snippet}
 
+<!-- Chosen, the chosen plate, as a file of the Files tree beside it: its list stands inside the
+     pane's sides, so a band would end in the air. -->
 <div
   class={cn(
-    'group/row flex h-[38px] min-w-0 items-center',
+    'group/row flex h-[38px] min-w-0 items-center rounded-sm',
     pad.row,
-    selected ? 'bg-selected' : 'hover:bg-hover',
+    selected ? 'row-chosen' : 'row-hover',
     className,
   )}
   {...rest}

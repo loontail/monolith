@@ -299,8 +299,8 @@ async function frostProblems(page) {
 const forcedProblems = (page) =>
   page.evaluate(() => {
     const found = [];
-    const look = (el, words = false) => {
-      const style = getComputedStyle(el);
+    const look = (el, words = false, part = null) => {
+      const style = getComputedStyle(el, part);
       return `${style.backgroundColor} ${style.backgroundImage} ${style.boxShadow} ${style.outlineStyle}${words ? ` ${style.color}` : ''}`;
     };
     const differ = (what, a, b, words = false) => {
@@ -334,6 +334,41 @@ const forcedProblems = (page) =>
         const [rest, focus, drag] = place.querySelectorAll('[data-composer-card]');
         differ(`${theme}, ${place.dataset.glassContext}: the composer at rest and focused`, rest, focus);
         differ(`${theme}, ${place.dataset.glassContext}: the composer at rest and with a file over it`, rest, drag);
+      }
+      // The rows that say what one is on, on each ground: each state told from the next, the chosen
+      // one the same under the pointer, one that is off not a plate, the keys' ring on a plate on its
+      // rim's pixel.
+      for (const place of half.querySelectorAll('[data-rows-ground]')) {
+        const at = `${theme}, rows ${place.dataset.rowsGround}`;
+        for (const kind of ['page', 'chat', 'branch', 'file', 'band', 'tab']) {
+          const row = (state) => {
+            const el = place.querySelector(`[data-row-kind="${kind}"][data-row-state="${state}"]`);
+            return kind === 'tab' ? el?.querySelector('[role="tab"]') : el;
+          };
+          if (!row('rest')) {
+            if (kind !== 'tab' || place.dataset.rowsGround === 'frame') found.push(`${at}: no ${kind} row`);
+            continue;
+          }
+          // A tab is lit under the pointer, and sinks, on the plate its box draws behind it.
+          const seen = (el) => el && `${look(el)} ${kind === 'tab' ? look(el, false, '::before') : ''}`;
+          const apart = (a, b) => {
+            const [x, y] = [row(a), row(b)];
+            if (!x || !y) found.push(`${at}: ${kind} ${a} or ${b} not on the page`);
+            else if (seen(x) === seen(y)) found.push(`${at}: ${kind} ${a} and ${b} look the same`);
+          };
+          apart('rest', 'hover');
+          apart('hover', 'chosen');
+          apart('rest', 'pressed');
+          apart('hover', 'pressed');
+          apart('chosen', 'pressed');
+          if (seen(row('chosen')) !== seen(row('chosen-hover'))) found.push(`${at}: ${kind} chosen changes under the pointer`);
+          // The tab on screen keeps its plate pressed: pressing it changes nothing.
+          if (kind === 'tab' && seen(row('chosen')) !== seen(row('chosen-pressed'))) found.push(`${at}: the tab on screen changes pressed`);
+          if (row('chosen-off')) differ(`${at}: ${kind} chosen, on and off`, row('chosen'), row('chosen-off'), true);
+          const keys = row('chosen-keys');
+          const offset = keys && getComputedStyle(keys).outlineOffset;
+          if (keys && kind !== 'band' && offset !== '-1px') found.push(`${at}: ${kind} chosen with the keys' ring at ${offset}, not on its rim`);
+        }
       }
       const buttons = section('Buttons');
       for (const material of ['glass-ghost', 'glass-plate']) {

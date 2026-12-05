@@ -1,6 +1,7 @@
 // The Git views' parts in a DOM: the Changes panel opens the Git tab of what it shows; the tiles of
 // the refs and the branch popup draw their rows as they are needed; a long card of files with
-// something under it scrolls on its own.
+// something under it scrolls on its own; the commit pane's head offers nothing where there is
+// nothing to do.
 
 import type { Component } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -13,6 +14,7 @@ import { layout } from '$lib/stores';
 import { $, all, cleanup, click, press, settle, show } from '../ui/dom';
 import MenuOf from './BranchMenu.svelte';
 import FilesOf from './FileList.svelte';
+import ColumnOf from './CommitColumn.svelte';
 import ActionsOf from './panel/ChangesActions.svelte';
 import RefsOf from './RefsColumn.svelte';
 import PaneOf from './WorkingPane.svelte';
@@ -20,6 +22,7 @@ import PaneOf from './WorkingPane.svelte';
 type View = Component<Record<string, unknown>>;
 const BranchMenu = MenuOf as unknown as View;
 const ChangesActions = ActionsOf as unknown as View;
+const CommitColumn = ColumnOf as unknown as View;
 const FileList = FilesOf as unknown as View;
 const RefsColumn = RefsOf as unknown as View;
 const WorkingPane = PaneOf as unknown as View;
@@ -162,5 +165,27 @@ describe('the branch popup', () => {
     expect(drawn()).toEqual({ local: locals, remote: remotes });
     expect(locals + remotes).toBeGreaterThan(300);
     expect(all('[data-git-branches-more]')).toHaveLength(0);
+  });
+});
+
+describe('the commit pane’s head with nothing to do', () => {
+  const title = () => $('[data-git-column-head] [data-cut-text]').textContent?.trim();
+
+  it('has no menu over no changes', async () => {
+    const repo = await atlas('ref,git-clean');
+    show(CommitColumn, { projectId: ATLAS, repo });
+    repo.select({ kind: 'work' });
+    await vi.waitFor(() => expect(title()).toBe('Changes'));
+    expect(document.querySelector('[data-git-column-more]')).toBeNull();
+  });
+
+  it('has no actions over a stash that is gone, and says so', async () => {
+    const repo = await atlas();
+    await repo.needRefs();
+    show(CommitColumn, { projectId: ATLAS, repo });
+    repo.select({ kind: 'stash', oid: 'f'.repeat(40) });
+    await vi.waitFor(() => expect(title()).toBe('Stash'));
+    expect(all('[data-git-column-head] button')).toHaveLength(0);
+    expect($('[data-git-column]').textContent).toContain('This stash is no longer here');
   });
 });

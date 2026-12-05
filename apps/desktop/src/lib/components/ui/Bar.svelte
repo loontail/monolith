@@ -14,6 +14,8 @@
         transcript:
           'gap-2 pr-[max(8px,calc((100%_-_748px)/2_+_17px))] pl-[max(16px,calc((100%_-_748px)/2_+_21px))]',
         browser: 'gap-0.5 px-2.5',
+        // A head of tools (Git's graph's): its buttons 8 px from its ends.
+        tools: 'px-2',
       },
       ends: {
         true: 'pr-4 has-[>[data-icon-button=ghost]:last-child]:pr-2 has-[>[data-bar-icons]:last-child]:pr-2',
@@ -30,7 +32,6 @@
   // in empty space. One `over` its pane's scroller stands over its top (the glass head, styles/
   // theme.css): opaque at rest, so its words keep the sharpest text, and frost while what scrolled
   // under it is seen through; the scroller keeps the head's height free at its top (`--head-room`).
-  // One that `float`s is a plate of tools over its pane's scroller (Git's), at its top right.
   import { cn } from '$lib/utils';
   import CutText from './CutText.svelte';
   import type { BarProps } from './types';
@@ -40,7 +41,6 @@
     ends = false,
     line = false,
     over = false,
-    float = false,
     gap,
     title,
     subtitle,
@@ -51,22 +51,11 @@
 </script>
 
 <div
-  class={cn(
-    look({ inset, ends }),
-    over && 'absolute inset-x-0 top-0 z-sticky',
-    // A plate of tools over its pane's scroller, at its top right: 34 high, its buttons 2 px in, 8
-    // round in its 10, groups parted by air (under glass the denser frost with the rim); what wraps
-    // under its tools (Git's Find) 2 px under them. It floats over what the scroller holds, the
-    // handles of its columns' edges too, which run under it and would take its presses.
-    float &&
-      'absolute top-2 right-2 z-float h-[34px] max-w-[calc(100%-16px)] gap-x-2 gap-y-0.5 rounded-pop border border-line-strong surface-card p-px shadow-float frost-plate glass:p-0.5',
-    className,
-  )}
-  style={gap === undefined || float ? undefined : `gap: ${gap}px`}
+  class={cn(look({ inset, ends }), over && 'absolute inset-x-0 top-0 z-sticky', className)}
+  style={gap === undefined ? undefined : `gap: ${gap}px`}
   data-pane-head
   data-line={line ? '' : undefined}
   data-over={over ? '' : undefined}
-  data-float={float ? '' : undefined}
   {...rest}
 >
   {#if title !== undefined}

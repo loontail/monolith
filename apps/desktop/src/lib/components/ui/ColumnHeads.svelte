@@ -1,23 +1,28 @@
 <script lang="ts">
   // The head of a table whose columns are resized (`ColumnWidths`): the names, and between two
   // columns an edge that is dragged, or moved with the arrows; a double click forgets the drag. The
-  // edge shows its line only under the pointer, while dragged and with the keys on it: no short line
-  // stands between the names at rest. The edge after the column that fills sizes the one after it. A
-  // column the table left out has no head. Without a head row: ColumnEdges.
+  // edge after the column that fills sizes the one after it. A column the table left out has no head
+  // and no edge. Plain, the edge shows its line only under the pointer, while dragged and with the
+  // keys on it. `ruled`: a table's head drawn as one, a line along its top and its foot and a rule at
+  // the right edge of every column but the last, from the one line to the other (the table carries
+  // them on down its rows); the edge's line lies on its rule, a step stronger under the pointer and
+  // while dragged. Without a head row: ColumnEdges.
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import CutText from './CutText.svelte';
   import ResizeHandle from './ResizeHandle.svelte';
   import type { ColumnHeadsProps } from './types';
 
-  let { columns, heads, cell, class: className, ...rest }: ColumnHeadsProps = $props();
+  let { columns, heads, cell, ruled = false, class: className, ...rest }: ColumnHeadsProps = $props();
   const t = i18n.t;
 
   const specOf = (id: string) => columns.specs.find((s) => s.id === id);
+  /** The heads of the columns the table shows. */
+  let shown = $derived(heads.filter((h) => specOf(h.id)?.fill || columns.width(h.id) > 0));
   /** The column the line after head `i` sizes, and whether it stands after the line. */
   function sized(i: number): { id: string; label: string; reverse: boolean } | null {
-    const here = heads[i];
-    const next = heads[i + 1];
+    const here = shown[i];
+    const next = shown[i + 1];
     if (!here || !next) return null;
     if (!specOf(here.id)?.fill) return { id: here.id, label: here.label, reverse: false };
     return specOf(next.id)?.fill ? null : { id: next.id, label: next.label, reverse: true };
@@ -26,34 +31,80 @@
 
 <div
   {...rest}
-  class={cn('flex h-8 shrink-0 items-center border-b border-line text-label text-faint', className)}
+  class={cn(
+    'flex shrink-0 items-center',
+    ruled
+      ? 'ruled h-7 text-caption font-medium text-muted'
+      : 'h-8 border-b border-line text-label text-faint',
+    className,
+  )}
   data-column-heads
+  data-ruled={ruled ? '' : undefined}
 >
-  {#each heads as head, i (head.id)}
+  {#each shown as head, i (head.id)}
     {@const fill = specOf(head.id)?.fill ?? false}
     {@const line = sized(i)}
-    {#if fill || columns.width(head.id) > 0}<span
-        class={cn('relative flex h-full min-w-0 items-center', fill ? 'flex-1' : 'shrink-0', head.class)}
-        style:width={fill ? undefined : `${columns.width(head.id)}px`}
-        data-column={head.id}
-      >
-        <CutText text={head.label} tip />
-        {@render cell?.(head.id)}
-        {#if line && columns.width(line.id) > 0}
-          <ResizeHandle
-            axis="x"
-            class="absolute inset-y-0 -right-[3px]"
-            value={columns.width(line.id)}
-            min={specOf(line.id)?.min ?? 0}
-            max={columns.most(line.id)}
-            default={columns.initial(line.id)}
-            reverse={line.reverse}
-            label={t('ui.columns.width', { column: line.label })}
-            onchange={(width) => columns.set(line.id, width)}
-            onreset={() => columns.reset(line.id)}
-            data-column-resize={line.id}
-          />
-        {/if}
-      </span>{/if}
+    <span
+      class={cn(
+        'relative flex h-full min-w-0 items-center',
+        fill ? 'flex-1' : 'shrink-0',
+        ruled && i < shown.length - 1 && 'rule',
+        head.class,
+      )}
+      style:width={fill ? undefined : `${columns.width(head.id)}px`}
+      data-column={head.id}
+    >
+      <CutText text={head.label} tip class="min-w-0" />
+      {@render cell?.(head.id)}
+      {#if line}
+        <!-- Ruled, its line (the middle of its 7 px) lies on the column's rule. -->
+        <ResizeHandle
+          axis="x"
+          class={ruled ? 'absolute inset-y-0 -right-[3px] w-[7px]' : 'absolute inset-y-0 -right-[3px]'}
+          value={columns.width(line.id)}
+          min={specOf(line.id)?.min ?? 0}
+          max={columns.most(line.id)}
+          default={columns.initial(line.id)}
+          reverse={line.reverse}
+          label={t('ui.columns.width', { column: line.label })}
+          onchange={(width) => columns.set(line.id, width)}
+          onreset={() => columns.reset(line.id)}
+          data-column-resize={line.id}
+        />
+      {/if}
+    </span>
   {/each}
 </div>
+
+<style>
+  /* The table's ground, its top and foot lines inside it, edge to edge. */
+  .ruled {
+    background-color: var(--surface);
+    box-shadow:
+      inset 0 1px 0 var(--line),
+      inset 0 -1px 0 var(--line);
+  }
+  /* The rule at a column's right edge, from the top line to the foot line, under its edge. */
+  .rule::after {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    right: 0;
+    width: 1px;
+    background-color: var(--line);
+    pointer-events: none;
+  }
+  /* Under the pointer and while dragged, the edge's line on the rule takes the edge's colour. */
+  .ruled :global([data-column-resize]:is(:hover, [data-dragging]) > span) {
+    background-color: var(--edge);
+  }
+  @media (forced-colors: active) {
+    .ruled {
+      border-block: 1px solid GrayText;
+    }
+    .rule::after {
+      forced-color-adjust: none;
+      background-color: GrayText;
+    }
+  }
+</style>

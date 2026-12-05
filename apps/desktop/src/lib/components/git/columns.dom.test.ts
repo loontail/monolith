@@ -1,13 +1,18 @@
 // The widths a table's head was dragged to come back at the next start: the graph and a file's
 // history read them from the webview's storage as they are first drawn, from inside the values
-// derived of them.
+// derived of them. The graph's table is `git.table`: what was dragged of its columns before it had
+// a head row (`git.graph`) is forgotten.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // As the app finds the storage at its start: before anything reads it.
 vi.hoisted(() => {
-  const tables = { 'git.graph': { refs: 100, graph: 90 }, 'git.history': { refs: 110, graph: 70 } };
+  const tables = {
+    'git.graph': { refs: 200, graph: 400 },
+    'git.table': { refs: 100, graph: 90 },
+    'git.history': { refs: 110, graph: 70 },
+  };
   localStorage.setItem('monolith.columns', JSON.stringify({ v: 1, tables }));
 });
 
@@ -43,11 +48,12 @@ const widths = (root: HTMLElement) =>
   );
 
 describe('the widths that were dragged', () => {
-  it('are the graph’s columns’ at the start', async () => {
+  it('are the graph’s columns’ at the start, of its table, not of the one before its head row', async () => {
     show(GraphView, { projectId: ATLAS, repo, visible: true });
     await settle();
     expect(widths($('[data-git-graph]'))).toMatchObject({ refs: 100, graph: 90 });
-    expect(all('[data-column="refs"]')[0]?.style.width).toBe('100px');
+    expect(all('[data-git-graph-head] [data-column="refs"]')[0]?.style.width).toBe('100px');
+    expect(all('[data-column-edges] [data-column="refs"]')[0]?.style.width).toBe('100px');
   });
 
   it('are a file history’s columns’ at the start (one it does not have any more is passed over)', async () => {
@@ -55,6 +61,12 @@ describe('the widths that were dragged', () => {
     await settle();
     expect(all('[data-git-history-row]').length).toBeGreaterThan(0);
     expect(widths($('[data-git-history]'))).toMatchObject({ graph: 70 });
-    expect(widths($('[data-git-history]'))).not.toHaveProperty('refs');
+    // Its columns are the lanes, the message and when: not the names, who or the hash.
+    expect(Object.keys(widths($('[data-git-history]'))).sort()).toEqual(['graph', 'message', 'when']);
+    expect(all('[data-git-history-head] [data-column]').map((c) => c.dataset.column)).toEqual([
+      'graph',
+      'message',
+      'when',
+    ]);
   });
 });

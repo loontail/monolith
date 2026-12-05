@@ -255,7 +255,7 @@
                         {...tipped}
                         {...props}
                         aria-label={name}
-                        class="flex h-10 w-full min-w-0 items-center gap-2.5 rounded-md pr-2 pl-2.5 text-left over:bg-hover aria-expanded:bg-selected"
+                        class="flex h-10 w-full min-w-0 items-center gap-2.5 rounded-md pr-2 pl-2.5 text-left over:bg-hover row-press row-latched"
                         onclick={(event) => onclick(event, props.onclick as Handler<MouseEvent>)}
                         onkeydown={(event) => onkeydown(event, props.onkeydown as Handler<KeyboardEvent>)}
                         {ondblclick}

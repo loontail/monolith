@@ -181,7 +181,7 @@ describe('the base rules', () => {
     }
     const tab = components.find((f) => f.path.endsWith('shell/Tab.svelte'))?.text ?? '';
     expect(tab).toMatch(
-      /:global\(:root\[data-glass\]\) \.tab\[data-on\]::before \{\s*box-shadow: var\(--rim-island\);/u,
+      /:global\(:root\[data-glass\]\) \.tab\[data-on\]::before \{\s*box-shadow: var\(--rim-plate\);/u,
     );
     // The window is opaque and the frame the app's own: nothing lets the desktop through, and nothing
     // changes as the window loses the focus.
@@ -217,7 +217,7 @@ describe('tooltips', () => {
 });
 
 describe('a selected row', () => {
-  // `over:` is the primitives' hover.
+  // `over:` is the primitives' hover; `row-hover` an island row's.
   it('has no hover tint (2.4): the tint is the other branch, or the selection holds under the pointer', () => {
     // Every list of classes that can both select and tint: cn(…) and class={[…]}, to its own end.
     const lists = components.flatMap(({ path, text }) =>
@@ -231,15 +231,18 @@ describe('a selected row', () => {
           return { path, list: text.slice(from, at) };
         })
         .filter(
-          ({ list }) => /(?<![:\w-])bg-selected(?![/\w-])/.test(list) && list.includes('over:bg-hover'),
+          ({ list }) =>
+            /(?<![:\w-])(?:bg-selected|row-chosen|band-chosen)(?![/\w-])/.test(list) &&
+            /over:bg-hover|(?<![:\w-])row-hover(?![\w-])/.test(list),
         ),
     );
     expect(lists.length).toBeGreaterThan(5);
-    const tinted = lists.filter(
-      ({ list }) =>
-        !list.includes('over:bg-selected') &&
-        !/\?\s*'[^']*bg-selected[^']*'\s*:\s*'[^']*over:bg-hover/.test(list),
-    );
+    // The tint in the other branch: `chosen ? '<chosen>' : '…over:bg-hover'` (or `row-hover`), the
+    // chosen branch maybe a choice of its own (`(band ? 'band-chosen' : 'row-chosen')`), the other a
+    // condition.
+    const branch =
+      /\?\s*(?:'[^']*(?:bg-selected|row-chosen|band-chosen)[^']*'|\([^()]*(?:row|band)-chosen[^()]*\))\s*:\s*[^'?:]*'[^']*(?:over:bg-hover|row-hover)/;
+    const tinted = lists.filter(({ list }) => !list.includes('over:bg-selected') && !branch.test(list));
     expect(tinted.map((t) => t.path)).toEqual([]);
   });
 });
@@ -432,7 +435,8 @@ describe('what the styles define', () => {
     const text = [...sources, ...pages].map((f) => f.text).join('\n');
     const tokens = [...style('tokens.css').matchAll(/(?<![\w-])--([a-z0-9-]+):/g)].map((m) => m[1] as string);
     // The lanes, their soft grounds, blame's steps and the terminal's sixteen are built from a number.
-    // `bg-(--field)` is a use too, and so is a token JavaScript reads by its name: from lib/palette.ts
+    // `bg-(--field)` is a use too, as is one with a fallback (`var(--name, …)`), and so is a token
+    // JavaScript reads by its name: from lib/palette.ts
     // (the terminal's selection), or the 3D scene's from the model page (src-viewers/model/tones.ts).
     const tones = pages.find((f) => f.path.endsWith('model/tones.ts'))?.text ?? '';
     const read = new Set([
@@ -444,6 +448,7 @@ describe('what the styles define', () => {
         (n) =>
           !/^(?:lane-\d+(?:-soft)?|ansi-\d+|blame-heat-\d+)$/.test(n) &&
           !text.includes(`(--${n})`) &&
+          !text.includes(`(--${n},`) &&
           !read.has(n),
       ),
     ).toEqual([]);
@@ -557,13 +562,11 @@ describe('what floats over a scroller', () => {
     expect(transcript).toMatch(/scroll-pb-\[calc\(var\(--dock-room,0px\)\+16px\)\]/u);
     expect(transcript).toMatch(/pb-\[calc\(var\(--dock-room,0px\)\+16px\)\]/u);
     expect(transcript).toMatch(/scroll-pt-\(--head-room\)/u);
-    // Git's tools float over the graph, which keeps their plate's height as drawn (Find in it or not)
-    // and 8 over and 4 under it free over its first row (46 without Find).
-    expect(file('git/GitTab.svelte')).toMatch(/bind:height=\{plate\}/u);
-    expect(file('git/GitTab.svelte')).toMatch(/headroom=\{8 \+ plate \+ 4\}/u);
-    expect(file('git/GraphView.svelte')).toMatch(
-      /style:scroll-padding-top=\{headroom \? `\$\{headroom\}px` : undefined\}/u,
-    );
+    // Git's tools are the graph's head in its island's flow: nothing floats over the graph's rows,
+    // which keep nothing free over the first one.
+    expect(file('git/GitTab.svelte')).not.toMatch(/headroom|bind:height|float/u);
+    expect(file('git/GraphView.svelte')).not.toMatch(/headroom|padding-top/u);
+    expect(file('ui/Bar.svelte')).not.toMatch(/float/u);
   });
 
   it('has no backdrop filter but the frost’s, the denser frost’s, a scrim’s and a glass head’s', () => {

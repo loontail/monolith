@@ -90,12 +90,16 @@ describe('a row', () => {
     ];
     for (const html of rows) {
       expect(tag(html)['aria-current']).toBeTruthy();
-      expect(classes(html)).toContain('bg-selected');
+      // The chosen plate (or band) under glass, the surface's chosen tone without it.
+      expect(
+        classes(html).some((c) => c === 'row-chosen' || c === 'band-chosen' || c === 'bg-selected'),
+      ).toBe(true);
       expect(classes(html)).not.toContain('over:bg-hover');
+      expect(classes(html)).not.toContain('row-hover');
     }
     const file = show(FileRow, { status: 'M', name: 'a.rs', selected: true, onclick: nothing });
     expect(tag(file, '<button')['aria-current']).toBe('true');
-    expect(classes(file)).not.toContain('hover:bg-hover');
+    expect(classes(file)).not.toContain('row-hover');
   });
 
   it('that cannot be used says why and stays reachable', () => {

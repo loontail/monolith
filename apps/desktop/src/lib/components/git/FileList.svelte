@@ -77,6 +77,17 @@
   let to = $state(40);
   let windowed = $derived(entries.length > WHOLE);
   let shown = $derived(windowed ? entries.slice(from, to) : entries);
+  /** Which of its sides the chosen file `i` of those shown shares with a chosen one next to it. */
+  function joinAt(i: number): 'top' | 'bottom' | 'top bottom' | undefined {
+    const at = (windowed ? from : 0) + i;
+    const chosen = (n: number) => {
+      const entry = entries[n];
+      return entry !== undefined && selected(entry);
+    };
+    if (!chosen(at)) return undefined;
+    const sides = [chosen(at - 1) && 'top', chosen(at + 1) && 'bottom'].filter(Boolean);
+    return sides.length > 0 ? (sides.join(' ') as 'top' | 'bottom' | 'top bottom') : undefined;
+  }
 
   $effect(() => {
     if (!windowed || !box) return;
@@ -157,6 +168,7 @@
             removed={entry.removed}
             binary={entry.binary}
             selected={selected(entry)}
+            data-join={joinAt(i)}
             label={row.label}
             tab={first && i === 0 ? 0 : -1}
             action={action?.(entry)}

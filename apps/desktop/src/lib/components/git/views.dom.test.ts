@@ -382,7 +382,11 @@ describe('a file in the centre (2.7)', () => {
     await settle();
     expect(all('[data-git-history-row]')).toHaveLength(200);
     // The names of branches and tags are the graph's.
-    expect(all('[data-column]').map((c) => c.dataset.column)).toEqual(['graph', 'message', 'when']);
+    expect(all('[data-git-history-head] [data-column]').map((c) => c.dataset.column)).toEqual([
+      'graph',
+      'message',
+      'when',
+    ]);
     await click(all('button').find((b) => b.textContent?.trim() === 'Show more') as HTMLElement);
     await settle();
     // The rows stay, and the failure says so under them.

@@ -8,10 +8,9 @@ const sheet = readFileSync(new URL('../../../styles/theme.css', import.meta.url)
 
 describe('the foot line of a pane’s head', () => {
   it('is drawn for a `line` bar, and in a scrolled or split pane, over what scrolls under it', () => {
-    // Not by a plate of tools that floats over the pane (`float`): what scrolls runs on under it.
     expect(sheet).toMatch(
       new RegExp(
-        String.raw`\[data-pane-head\]\[data-line\],\s+\[data-pane\]:is\(\[data-scrolled\], \[data-split\]\) \[data-pane-head\]:not\(\[data-float\]\) \{` +
+        String.raw`\[data-pane-head\]\[data-line\],\s+\[data-pane\]:is\(\[data-scrolled\], \[data-split\]\) \[data-pane-head\] \{` +
           String.raw`\s+box-shadow: 0 1px 0 var\(--line\);`,
       ),
     );

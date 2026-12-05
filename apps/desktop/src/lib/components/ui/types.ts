@@ -208,6 +208,11 @@ export interface CopyButtonProps extends Omit<
   children?: Snippet;
   /** With `children`: a Copy icon after the value, a check for a moment after a click. */
   mark?: boolean;
+  /**
+   * With `children`: the value in a chip of 24, quiet, a plate under the pointer as a ghost button
+   * has (a commit's hash in a head), not words underlined.
+   */
+  chip?: boolean;
 }
 
 export interface PanelButtonProps extends Omit<RootButton, 'onclick'> {
@@ -598,7 +603,7 @@ export interface ProfileRingProps extends Root {
    * take the hue their address has; `color` and `picture` stand aside.
    */
   author?: string | null;
-  size?: 16 | 18 | 20 | 22 | 24 | 28 | 44;
+  size?: 16 | 18 | 20 | 22 | 24 | 28 | 32 | 44;
   label?: string;
 }
 
@@ -1543,7 +1548,7 @@ export interface StickyFootProps extends Plain {
 }
 
 export interface BarProps extends Plain {
-  inset: 'chat' | 'file' | 'panel' | 'browser' | 'transcript';
+  inset: 'chat' | 'file' | 'panel' | 'browser' | 'transcript' | 'tools';
   /**
    * What is seen ends 16 px from its right edge: a chip's edge or a word; where a ghost icon ends it
    * (`data-icon-button="ghost"`, or a group of them marked `data-bar-icons`), its button 8 px in, so
@@ -1561,11 +1566,6 @@ export interface BarProps extends Plain {
    * there (`--head-room`): opaque at rest, frost while something scrolled under it.
    */
   over?: boolean;
-  /**
-   * A plate of tools that floats over its pane's scroller at its top right (Git's tools): the
-   * scroller keeps 46 px free at its top, so its first row stands under the plate's foot.
-   */
-  float?: boolean;
   gap?: number;
   title?: string;
   subtitle?: string;
@@ -1593,6 +1593,11 @@ export interface ColumnHeadsProps extends Root {
   heads: readonly { id: string; label: string; class?: string }[];
   /** More in a column's head, after its name. */
   cell?: Snippet<[id: string]>;
+  /**
+   * A table's head drawn as one: lines along its top and foot, a rule at the right edge of every
+   * column but the last. Its look only.
+   */
+  ruled?: boolean;
 }
 
 export interface ColumnEdgesProps extends Root {
@@ -1600,6 +1605,11 @@ export interface ColumnEdgesProps extends Root {
   columns: ColumnWidths;
   /** Each column's name, in the order they stand, as ColumnHeads takes them: it names an edge. */
   heads: readonly { id: string; label: string; class?: string }[];
+  /**
+   * Its edges take the keys (a Tab stop each); false: the pointer's only, where a head row over the
+   * table has the same edges for the keys.
+   */
+  keys?: boolean;
 }
 
 export interface ResizeHandleProps extends Omit<Plain, 'onchange'> {

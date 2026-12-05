@@ -960,7 +960,11 @@ describe('Diff, Blame and History of a file', () => {
     const { tab, doc } = await tabOf('src/a.rs');
     mountOf(FileLog, { tab, doc, visible: true, mode: 'history' });
     await vi.waitFor(() => expect(all('[data-git-history-row]')).toHaveLength(2));
-    expect(all('[data-column]').map((c) => c.dataset.column)).toEqual(['graph', 'message', 'when']);
+    expect(all('[data-git-history-head] [data-column]').map((c) => c.dataset.column)).toEqual([
+      'graph',
+      'message',
+      'when',
+    ]);
     expect(document.querySelector('[data-ref], [data-ref-more]')).toBeNull();
     // A click opens the commit selected in the graph, with its details beside it.
     await click(all('[data-git-history-row]')[0] as HTMLElement);

@@ -2,7 +2,8 @@
   // Every Copy button of the app. What it copies goes on the clipboard on the user's click, and the
   // button says what came of it where it is: its icon is a check for a moment, and a tooltip at it
   // says "Copied" (or that the clipboard could not be used) by itself, wherever the pointer is and
-  // also after Enter or Space (`flashTip`); a screen reader hears it once. Menu rows that copy are no
+  // also after Enter or Space (`flashTip`); a screen reader hears it once. A value shown in its place
+  // is words underlined under the pointer, or a quiet chip that is a plate then (`chip`). Menu rows that copy are no
   // buttons: `copyText` ($lib/workspace/external) says it with a notice.
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
@@ -22,6 +23,7 @@
     words,
     tip = 'bottom',
     mark = false,
+    chip = false,
     class: className,
     children,
     ...rest
@@ -84,7 +86,10 @@
     {...described}
     {...rest}
     class={cn(
-      'inline-flex max-w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-xs text-left decoration-1 underline-offset-3 over:underline',
+      'inline-flex max-w-full min-w-0 cursor-pointer items-center text-left',
+      chip
+        ? 'h-6 gap-1 rounded-sm px-1.5 text-muted transition-colors over:bg-hover over:text-fg down:veil-pressed glass-ghost'
+        : 'gap-1.5 rounded-xs decoration-1 underline-offset-3 over:underline',
       className,
     )}
     onclick={() => void click()}
@@ -92,7 +97,7 @@
     {@render children()}
     {#if mark}
       {@const Mark = copied ? Check : Copy}
-      <Mark size={14} class="shrink-0 text-muted" aria-hidden="true" />
+      <Mark size={14} class={['shrink-0', chip ? 'text-faint' : 'text-muted']} aria-hidden="true" />
     {/if}
   </Pressable>
 {:else if words}

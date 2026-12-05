@@ -86,6 +86,10 @@
   --text-row--line-height: 1.5;
   --text-base: var(--fs-base);
   --text-base--line-height: 1.5;
+  --text-subject: var(--fs-subject);
+  --text-subject--line-height: 1.35;
+  --text-subject--font-weight: 600;
+  --text-subject--letter-spacing: -0.005em;
   --text-title: var(--fs-title);
   --text-title--line-height: 1.3;
   --text-title--font-weight: 600;
@@ -167,8 +171,8 @@
 }
 /* The main window's frame round its islands (AppShell). Under glass it is the app's drawing over
    its tone (lib/frame.ts: a grain under soft light, the glow of the project in view), the same in an
-   active window and an inactive one, and a row chosen on it or under the pointer is a piece of the
-   sheet the drawing shows through a little. */
+   active window and an inactive one; a row chosen on it is the chosen plate, one under the pointer a
+   faint veil of the light (Dusk) or the ink (Fog), never the chosen tone. */
 @utility surface-window {
   --surface: var(--frame);
   background-color: var(--surface);
@@ -180,15 +184,9 @@
     --hover-frame: var(--hover-frame-glass);
   }
 }
-/* A list one walks through that stands on the window's frame beside the side bar, as the side bar
-   does (Git's branches): no ground of its own, the frame's chosen row and pointer. */
-@utility on-frame {
-  --selected: var(--selected-frame);
-  --hover: var(--hover-frame);
-}
-/* A tab or a side bar's row under the pointer on the frame: a step of the way to the tone choosing
-   gives it, never away from it, so the chosen one stays the stronger in both themes (in Dusk the
-   window's own hover, a lighter veil, would stand out over a chosen piece of the darker sheet). */
+/* A tab or a side bar's row under the pointer on the frame where no glass is drawn (forced colours):
+   a step of the way to the tone choosing gives it, never away from it, so the chosen one stays the
+   stronger. Under glass `surface-window` sets the frame's faint veil in its place. */
 :root,
 [data-theme] {
   --hover-frame: color-mix(in srgb, var(--frame), var(--selected-frame) 45%);
@@ -358,6 +356,124 @@
 /* The press of the main button, over its fill: a veil of its own, dark where the fill is light. */
 @utility veil-pressed-primary {
   background-image: linear-gradient(var(--primary-pressed), var(--primary-pressed));
+}
+
+/* What one is on in a list (the page, the chat, the branch, the file, the tab of a terminal): its
+   surface's chosen tone; under glass the chosen segment's plate, lighter than what it stands on,
+   ringed, lit along its top and raised a little. On the frame its quiet words are the text's own
+   where the frame's glow would dim them, and the ring of the keys takes the rim's own pixel, one line
+   round it. One that is off has no plate: the strong line round it, its words those of what is off. */
+@utility row-chosen {
+  background-color: var(--selected);
+  :root[data-glass] & {
+    background-color: var(--chosen-fill, var(--selected));
+    box-shadow: var(--chosen-edge);
+  }
+  :root[data-glass] [data-on-frame] & {
+    --fg-muted: var(--quiet-on-plate);
+    --fg-faint: var(--quiet-on-plate);
+  }
+  :root[data-glass][data-keys] &:is(:focus-visible, [data-cursor], .focus-cursor) {
+    outline-offset: -1px;
+  }
+  :root[data-glass] &:is(:disabled, [aria-disabled='true'], [data-why]) {
+    background-color: transparent;
+    box-shadow: inset 0 0 0 1px var(--line-strong);
+    color: var(--fg-disabled);
+  }
+  /* Several chosen one under another (`data-join`: the row above it is chosen too, `top`, the one
+     under it, `bottom`) are one plate: square where they meet; under glass the edge is drawn a pixel
+     past each side it shares and cut off there, so no line, light or shadow stands between them. */
+  &[data-join~='top'] {
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+  &[data-join~='bottom'] {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+  :root[data-glass] &[data-join] {
+    position: relative;
+    box-shadow: none;
+    &::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      box-shadow: var(--chosen-edge);
+      pointer-events: none;
+    }
+  }
+  :root[data-glass] &[data-join='top'] {
+    clip-path: inset(0 -8px -8px);
+    &::after {
+      top: -1px;
+    }
+  }
+  :root[data-glass] &[data-join='bottom'] {
+    clip-path: inset(-8px -8px 0);
+    &::after {
+      bottom: -1px;
+    }
+  }
+  :root[data-glass] &[data-join='top bottom'] {
+    clip-path: inset(0 -8px);
+    &::after {
+      inset: -1px 0;
+    }
+  }
+}
+/* The same for a row that runs from side to side of its list (a band): its light and the rim along
+   its top and foot, no line down its sides; off, the strong line there alone. */
+@utility band-chosen {
+  background-color: var(--selected);
+  :root[data-glass] & {
+    background-color: var(--chosen-fill, var(--selected));
+    box-shadow: var(--band-edge);
+  }
+  :root[data-glass] &:is(:disabled, [aria-disabled='true'], [data-why]) {
+    background-color: transparent;
+    box-shadow:
+      inset 0 1px 0 var(--line-strong),
+      inset 0 -1px 0 var(--line-strong);
+    color: var(--fg-disabled);
+  }
+}
+/* A row of an island under the pointer (a file, a branch, a commit's file, a server): the surface's
+   veil; under glass a fainter one (`--hover-row`), so it never reads as a dimmer copy of the chosen
+   plate next to it, in Fog the ink's, away from the white. On frost the frost's own veil. */
+@utility row-hover {
+  &:hover:not(:disabled, [aria-disabled='true']) {
+    background-color: var(--hover);
+    :root[data-glass] & {
+      background-color: var(--hover-row);
+    }
+  }
+}
+/* A row pressed sinks into a well, chosen or not; not one that is off, nor while a button in it (or
+   what is pressed without a role, a tab's close mark) is the one pressed. */
+@utility row-press {
+  :root[data-glass]
+    &:active:not(
+      :disabled,
+      [aria-disabled='true'],
+      [data-why],
+      :has(:is(button, [role='button'], [data-press]):active)
+    ) {
+    background-color: var(--well);
+    background-image: linear-gradient(var(--sunk-veil), var(--sunk-veil));
+    box-shadow: var(--glass-sink);
+  }
+}
+/* A row whose list is open (the project switcher): the well with its ring, as a ghost latched in. */
+@utility row-latched {
+  :root[data-glass] &[aria-expanded='true'] {
+    background-color: var(--well);
+    background-image: linear-gradient(var(--sunk-veil), var(--sunk-veil));
+    box-shadow:
+      var(--glass-sink),
+      inset 0 0 0 1px var(--rim);
+  }
 }
 
 /* A link: words that open something (a page, a setting, more of what is shown), in the link's
@@ -610,10 +726,9 @@
   /* A pane's head (`Bar`) has no line at rest. What passes under it ends on a 1 px line at its foot,
      from split to split: while its pane is scrolled (`scrollEdge`) or split into columns under it
      (`data-split`), and always for a bar over a view that is always split (`line`). The line stands
-     over the pane's content; under forced colours, where shadows go, it is a border. A plate of
-     tools that floats over the pane (`data-float`) has none: what scrolls runs on under it. */
+     over the pane's content; under forced colours, where shadows go, it is a border. */
   [data-pane-head][data-line],
-  [data-pane]:is([data-scrolled], [data-split]) [data-pane-head]:not([data-float]) {
+  [data-pane]:is([data-scrolled], [data-split]) [data-pane-head] {
     box-shadow: 0 1px 0 var(--line);
     @media (forced-colors: active) {
       border-bottom: 1px solid var(--line);
@@ -731,10 +846,11 @@
    it on themselves. Nothing has an outer ring (`ring-*`, `0 0 0 1px`): it would lie outside the box,
    on the ground, and part from the fill at a fractional scale.
    The islands are opaque, so their scrollers' words keep the system's sharpest rendering (above),
-   each with a soft shadow on the frame, the tab on screen the same, smaller. The words on the frame
-   are a step stronger (`data-on-frame`: the side bar, the title row, Git's branches), a state's too:
-   its drawing glows lighter or darker than its tone. */
+   each with a soft shadow on the frame; the tab on screen is the chosen plate (`Tab.svelte`). The
+   words on the frame are a step stronger (`data-on-frame`: the side bar, the title row, the Settings
+   window's menu), a state's too: its drawing glows lighter or darker than its tone. */
 :root[data-glass] [data-on-frame] {
+  --chosen-fill: var(--chosen-frame);
   --fg-nav: var(--fg);
   --fg-faint: var(--fg-muted);
   --ok-text: var(--ok-text-frame);
@@ -1467,6 +1583,7 @@
     --fg-faint: var(--fg-muted);
     --fg-nav: var(--fg);
     --hover: var(--hover-glass);
+    --hover-row: var(--hover-glass);
     border-width: 0;
     background-color: var(--card);
     box-shadow: var(--rim-plate), var(--tw-shadow, 0 0 transparent);

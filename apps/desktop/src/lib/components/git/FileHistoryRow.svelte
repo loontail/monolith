@@ -87,7 +87,11 @@
   <span class="shrink-0 overflow-hidden" style:width="var(--col-when)">
     <Tip text={fullTime(row.at)}>
       {#snippet children({ props })}
-        <CutText {...props} text={shortAge(row.at, minute.now)} class="px-2 text-faint tabular-nums" />
+        <CutText
+          {...props}
+          text={shortAge(row.at, minute.now)}
+          class="px-2 text-right text-faint tabular-nums"
+        />
       {/snippet}
     </Tip>
   </span>
