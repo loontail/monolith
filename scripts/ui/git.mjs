@@ -51,8 +51,9 @@ const TOOLBAR = {
 const COLUMNS = {
   'git-refs': { w: 228 },
   'git-refs-head': { w: 227, h: 44, pad: '0px 10px' },
-  // On the frame, no tile round a group: a row is the list's width less its sides.
-  'git-ref': { w: 208, h: 28, radius: 3 },
+  // On the frame, no tile round a group: a row is the list's width less its sides, round as the side
+  // bar's rows.
+  'git-ref': { w: 208, h: 28, radius: 6 },
   'git-commits': { w: 364 },
 };
 // Each column pads its own content: the rows have none of their own. No head row over them.
