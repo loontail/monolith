@@ -111,5 +111,6 @@
 </CardList>
 
 {#if lines.length > 0}
-  <CopyButton text={written} words="ghost" size="sm" class="self-start" data-log-copy />
+  <!-- Its icon on the panel's line, its padding out. -->
+  <CopyButton text={written} words="ghost" size="sm" class="-ml-2.5 self-start" data-log-copy />
 {/if}
