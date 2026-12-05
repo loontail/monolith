@@ -51,6 +51,11 @@
         },
       },
     },
+    compoundVariants: [
+      // A tile's fold is its head's first 2 px in: the button, 4 round, starts where the rows do, its
+      // chevron in a 16 px slot on the 16 px line and the label where the rows' words are.
+      { tile: true, folds: true, class: { head: 'pl-0 pr-2' } },
+    ],
   });
 </script>
 

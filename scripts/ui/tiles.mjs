@@ -278,6 +278,41 @@ export const scenes = {
     const tiles = await boxes(page, `${panel} [data-group][data-tile]`, panel);
     same('every group a tile', tiles.length >= 5, true);
     for (const t of tiles) near('a tile’s x', t.x, 6);
+    // A group's fold: its chevron's 16 px slot on the 16 px line, its label where its rows' words are.
+    const heads = await page.evaluate((sel) => {
+      const base = document.querySelector(sel)?.getBoundingClientRect();
+      const textX = (el) => {
+        const walk = el && document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let n = walk?.nextNode(); n; n = walk.nextNode()) {
+          if ((n.textContent ?? '').trim() === '') continue;
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          const rect = [...range.getClientRects()].find((r) => r.width > 0);
+          if (rect) return rect.left - (base?.left ?? 0);
+        }
+        return null;
+      };
+      return [...document.querySelectorAll(`${sel} [data-group][data-tile]`)].flatMap((group) => {
+        const fold = group.querySelector(':scope > :first-child [aria-expanded]');
+        const slot = fold?.firstElementChild?.getBoundingClientRect();
+        if (!fold || !slot) return [];
+        return [
+          {
+            slot: slot.left - (base?.left ?? 0),
+            label: textX(fold.querySelector('[data-cut-text]')),
+            words: textX(group.querySelector(':scope > [data-card] > [data-item]')),
+          },
+        ];
+      });
+    }, panel);
+    same('groups that fold', heads.length >= 5, true);
+    for (const head of heads) {
+      near('a fold’s chevron', head.slot, 16);
+      near('its label', head.label ?? 0, 42);
+    }
+    const open = heads.filter((head) => head.words !== null);
+    same('a group open', open.length > 0, true);
+    for (const head of open) near('its rows’ words, as its label', head.words, head.label);
     const manage = await box(page, `${panel} [data-manage-tools]`, panel);
     near('Manage tools from the side', manage.x, 6);
     near('Manage tools’ radius', manage.radius, 6);
