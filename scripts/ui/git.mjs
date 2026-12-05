@@ -345,12 +345,13 @@ export const scenes = {
       ...TOOLBAR,
       ...COLUMNS,
       ...GRAPH,
-      'git-file': { w: 336, h: 38, pad: '0px' },
+      // The column's rows reach 8 px from its edges: their counts end on its line, 16 px in.
+      'git-file': { w: 348, h: 38, pad: '0px' },
       ...LETTER,
       'a file’s counts': {
         at: '[data-measure="git-file"] .whitespace-nowrap',
         of: '[data-measure="git-file"]',
-        right: 14,
+        right: 8,
       },
       // The head ends in More actions, an icon 8 px from its edge; the hash to copy after the title.
       'git-column-head': { ...TOOLBAR['git-column-head'], pad: '0px 8px 0px 16px' },
