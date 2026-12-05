@@ -521,8 +521,9 @@ describe('the Git tab as a row of islands', () => {
     expect(root.className).toContain('@container/git');
     expect(root.style.getPropertyValue('--git-column')).toBe('');
     // The graph's is the main one: the terminal stands in its foot, from the refs to the tab's end.
+    // The refs are as wide as the tab beside the docked column gives them, open or not: 200 here.
     expect(graph.hasAttribute('data-island-main')).toBe(true);
-    expect(islands.main).toEqual({ left: 228 + 8, right: 0 });
+    expect(islands.main).toEqual({ left: 200 + 8, right: 0 });
     // Gone, the tab gives the main island's place back.
     await cleanup();
     expect(islands.main).toEqual({ left: 0, right: 0 });

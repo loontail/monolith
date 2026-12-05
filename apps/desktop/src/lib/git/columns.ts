@@ -1,4 +1,5 @@
-// How wide the Git tab's refs are: as the user left them, else as the tab's own width gives them.
+// How wide the Git tab's refs are: as the user left them, else as the tab's width beside the right
+// column gives them.
 // The graph beside them keeps its least width, and where the tab is too narrow for both the refs are
 // not shown (the toolbar's branch switcher stands in for them). Pure.
 
@@ -28,17 +29,27 @@ export interface GitColumns {
 
 /**
  * `own`: the width of the tab, `content`: of the content column, either 0 before it is known;
- * `wanted`: the width the user left the refs at, if any.
+ * `wanted`: the width the user left the refs at, if any; `beside`: the tab's width beside the right
+ * column docked, open or not (`own` where it floats), which their own width is taken from, so the
+ * column opening and closing moves only the graph's right edge.
  */
-export function gitColumns(own: number, content: number, wanted: { refs: number | null }): GitColumns {
+export function gitColumns(
+  own: number,
+  content: number,
+  wanted: { refs: number | null },
+  beside = own,
+): GitColumns {
   const { min, max, default: widest } = PANES.gitRefs;
   const within = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
   const known = own > 0;
-  const refsAuto = !known
+  const given = !known
     ? widest
     : content > 0 && content < NARROW_CONTENT
       ? REFS_NARROW
-      : within(own - ISLAND_GAP - GRAPH_WORDED, REFS_NARROW, widest);
+      : within(beside - ISLAND_GAP - GRAPH_WORDED, REFS_NARROW, widest);
+  // Beside the open column they leave the graph its least width, and keep that width with it closed;
+  // where they are not shown beside it open, they take what the closed column leaves them.
+  const refsAuto = known && beside >= REFS_SHOWN ? Math.min(given, beside - ISLAND_GAP - GRAPH_MIN) : given;
   let refs = within(wanted.refs ?? refsAuto, min, max);
   if (!known) return { refs, refsMax: max, refsAuto };
   const room = own - ISLAND_GAP - GRAPH_MIN;

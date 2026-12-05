@@ -23,7 +23,7 @@
   import { minute } from '$lib/git/minute.svelte';
   import { scopeOf } from '$lib/git/solo';
   import { headCommit, paneOf } from '$lib/git/pane';
-  import { closeOverView, roomOverView } from '../shell/panel';
+  import { besideColumn, closeOverView, roomOverView } from '../shell/panel';
   import { OnScreen } from '$lib/git/onScreen.svelte';
   import { checkOut } from '$lib/git/open';
   import { undoable } from '$lib/git/tools';
@@ -138,7 +138,12 @@
   let own = $derived(whole - under);
   /** The refs show where the tab has room for them (as `@max-[528px]/git` hides them). */
   let refsShown = $derived(own >= REFS_SHOWN);
-  let widths = $derived(gitColumns(own, layout.contentWidth, { refs: layout.paneWidth('gitRefs') }));
+  /**
+   * The tab's width beside the column docked, whether it is open or not: the refs' own width comes
+   * from it, so opening or closing the column widens only the graph, never moves the refs' edge.
+   */
+  let beside = $derived(Math.min(own, besideColumn() || own));
+  let widths = $derived(gitColumns(own, layout.contentWidth, { refs: layout.paneWidth('gitRefs') }, beside));
   // The graph's island is the main one, where the terminal stands, while the tab shows its panes; the
   // right panel beside the tab is the shell's.
   $effect(() => {

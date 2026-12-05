@@ -59,6 +59,15 @@ export function roomOverView(): number {
 }
 
 /**
+ * The width the content leaves a view beside the column docked, whether it is open or not; the
+ * content's where the column stands over the view instead, 0 before the content is measured.
+ */
+export function besideColumn(): number {
+  const content = layout.contentWidth;
+  return content === 0 || layout.floats ? content : content - layout.panelSize - ISLAND_GAP;
+}
+
+/**
  * Esc in a view the column stands over (where it has no room beside it): the column closes first.
  * False where it stands beside the view, or is closed.
  */
