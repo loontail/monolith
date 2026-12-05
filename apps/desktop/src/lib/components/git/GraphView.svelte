@@ -32,6 +32,7 @@
   // arrows of Find go from one to the next, each selected and brought into view. Under Find's Only
   // matches only the kept commits and the uncommitted changes stand, each run of the rest one row
   // that says how many and shows them again, grey, on a click.
+  // Where Find's window would come over the chosen row, the rows step down under it.
   // Back from a file that stood in its place, the rows are where they were; another checkout starts
   // at its top. A click on a row, or Enter, shows what is selected in the right column, opened if it
   // was closed (Enter takes the focus there); the keys only select. The rows drive the column: a
@@ -555,21 +556,28 @@
     const rows = Math.max(total, keptHeight) * ROW + under;
     return over > 0 ? over + Math.max(rows, height) : rows;
   });
-  // The window coming or going moves nothing: the list scrolls by the room it gives or takes. One
-  // that was there when the rows came stands over their room from the first: the first row under it.
+  // The window coming or going moves nothing: the list scrolls by the room it gives or takes. But
+  // where it would come over the chosen row (wholly in view till then), the rows step down by that
+  // room, the chosen one under it. One that was there when the rows came stands over their room from
+  // the first: the first row under it.
   let overWas: number | null = untrack(() => (find.shown ? null : 0));
   $effect(() => {
     const now = over;
     untrack(() => {
-      const by = now - (overWas ?? now);
+      const was = overWas ?? now;
+      const by = now - was;
       if (overWas !== null || now > 0) overWas = now;
       if (by === 0) return;
+      // Where the chosen row stands from the box's top.
+      const from = box?.scrollTop ?? scrollTop;
+      const y = was + at * ROW - from;
+      const covered = by > 0 && onRow && y >= was && y + ROW <= height - under && y < now;
       // Once the list has its new height: the rows are drawn in a part of the tree that comes after.
-      const at = scrollTop;
       void tick().then(() => {
         if (!box) return;
-        box.scrollTop = Math.max(0, at + by);
+        box.scrollTop = covered ? from : Math.max(0, from + by);
         scrollTop = box.scrollTop;
+        if (covered) see(at);
       });
     });
   });

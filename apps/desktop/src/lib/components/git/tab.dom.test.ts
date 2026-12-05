@@ -1310,6 +1310,20 @@ describe('where Find takes the graph', () => {
   }
   /** The id of the row whose message says `text`. */
   const idOf = (text: string) => repo.graph.commits.find((c) => c.subject.startsWith(text))?.id;
+  /** Find's window `high` px high, the air round it 8 above and 8 under: the room over the rows. */
+  function windowOf(high: number): number {
+    const offset = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        return this.matches('[data-find-window]') ? high : (offset?.get?.call(this) ?? 0);
+      },
+    });
+    onTestFinished(() => {
+      if (offset) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', offset);
+    });
+    return 8 + high + 8;
+  }
   async function search(author: string, email: string) {
     const refs = repo.refs;
     if (!refs) throw new Error('no refs');
@@ -1357,6 +1371,32 @@ describe('where Find takes the graph', () => {
     // Closed as the tab closes it: the next search is read anew.
     repo.find.close();
     repo.find.follow([]);
+  });
+
+  it('opens over the rows, which stay where the chosen one is clear of it, and step down where it would cover it', async () => {
+    const over = windowOf(66);
+    const box = await graphOf(10);
+    const rowOf = (id: string | undefined) =>
+      all('[data-git-rows] [data-git-row]').findIndex((r) => r.dataset.gitRow === id);
+    // The fifth commit chosen, below where the window comes: the list scrolls by its room.
+    const fifth = repo.graph.commits[4]?.id;
+    repo.select({ kind: 'commit', id: fifth ?? '' });
+    await settle();
+    expect(rowOf(fifth) * 32).toBeGreaterThanOrEqual(over);
+    repo.find.open();
+    await settle();
+    expect(box.scrollTop).toBe(over);
+    repo.find.close();
+    await settle();
+    expect(box.scrollTop).toBe(0);
+    // The newest commit chosen, under where it comes: the rows step down, it under the window.
+    const newest = repo.graph.commits[0]?.id;
+    repo.select({ kind: 'commit', id: newest ?? '' });
+    await settle();
+    expect(rowOf(newest) * 32).toBeLessThan(over);
+    repo.find.open();
+    await settle();
+    expect(box.scrollTop).toBe(0);
   });
 
   it('stays where it is when a row Find keeps is in view, and else goes to the first one', async () => {

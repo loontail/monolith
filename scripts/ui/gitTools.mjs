@@ -94,10 +94,11 @@ export const scenes = {
   }),
 
   // Find opens a window of its own: the floating plate (10 round), 8 px from the top and the right of
-  // the graph's rows, under the table's head, 416 wide (480 over a graph of 720 or more); nothing
-  // moves, the head's tools neither. Its controls
-  // of 30 stand 2 px in and are 8 round, each in its corner as far from both edges. A match comes
-  // under it, never behind it; Esc closes it, the rows where they were and the focus back on them.
+  // the graph's rows, under the table's head, 416 wide (480 over a graph of 720 or more); the head's
+  // tools do not move, nor the rows where the chosen one is clear of it; where it would come over the
+  // chosen row, the rows step down and the chosen one stands under it. Its controls of 30 stand 2 px
+  // in and are 8 round, each in its corner as far from both edges. A match comes under it, never
+  // behind it; Esc closes it, the rows where they were and the focus back on them.
   ...both('git-find-window', '', async (page, tools) => {
     for (const [width, height] of [
       [1440, 900],
@@ -120,20 +121,36 @@ export const scenes = {
           };
         });
       const near = (a, b) => Math.abs(a - b) <= 0.5;
+      const opened = async () => {
+        await page.mouse.move(5, 5);
+        await page.keyboard.press('Control+KeyF');
+        await page.locator('[data-find-window]').waitFor();
+        await pause(page, 400);
+      };
+      // A row clear of where it comes: nothing moves.
+      await page.locator('[data-git-rows] [data-git-row]').nth(5).click();
+      const clear = await boxes();
+      await opened();
+      const stayed = await boxes();
+      same(`${width}: the rows did not move`, near(stayed.first.y, clear.first.y), true);
+      same(`${width}: nor the chosen one`, near(stayed.chosen.y, clear.chosen.y), true);
+      same(`${width}: the chosen one clear of it`, stayed.chosen.y >= stayed.plate.bottom, true);
+      await page.keyboard.press('Escape');
+      await pause(page, 300);
+      // The first row, where it comes: the rows step down, the chosen one under it.
       await page.locator('[data-git-rows] [data-git-row]').first().click();
-      await page.mouse.move(5, 5);
       const before = await boxes();
-      await page.keyboard.press('Control+KeyF');
-      await page.locator('[data-find-window]').waitFor();
-      await pause(page, 400);
+      await opened();
       const after = await boxes();
+      same(`${width}: the chosen one under it`, after.chosen.y >= after.plate.bottom, true);
+      same(`${width}: the rows stepped down`, after.first.y > before.first.y, true);
+      await page.mouse.move(5, 5);
       same(`${width}: 8 from the rows' top`, near(after.plate.y, after.rows.y + 8), true);
       same(`${width}: 8 from their right`, near(after.plate.right, after.rows.right - 8), true);
       // Over the 1440's graph 416, its Only matches an eye; over the 2480's 480, in words.
       same(`${width}: its width`, Math.round(after.plate.w), width === 1440 ? 416 : 480);
       const only = await page.locator('[data-find-only]').boundingBox();
       same(`${width}: Only matches, its eye alone or in words`, Math.round(only.width) === 30, width === 1440);
-      same(`${width}: the rows did not move`, near(after.first.y, before.first.y), true);
       same(
         `${width}: no tool moved`,
         after.tools.every((t, i) => near(t.x, before.tools[i].x) && near(t.y, before.tools[i].y)),
