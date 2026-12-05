@@ -23,7 +23,7 @@ import { WINDOW } from "./reference.mjs";
 
 const PANEL = '[data-panel="agents"]';
 const LIST = {
-  // Each group a tile, its label the tile's first row, 30 high.
+  // Each group a section, its label its first row, 30 high.
   "a card’s label": {
     at: `${PANEL} [data-agents-group="working"] > :first-child`,
     h: 30,

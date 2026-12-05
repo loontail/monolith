@@ -42,14 +42,14 @@ const HEAD = {
   },
 };
 // The Changes window, one in every place: its head glass over the lists, which keep its 44 free over
-// their 6 and stand 6 px in at their sides, each a tile; no row of repository, branch, Pull or Push under it (the
-// repository is the head's, after its name). The commit button: its action, then 4 px and its
+// their 6 and stand 6 px in at their sides, each a section, a line between two; no row of repository,
+// branch, Pull or Push under it (the repository is the head's, after its name). The commit button: its action, then 4 px and its
 // outlined 32 px chevron; the message's card has no border under glass (its ring is inside it).
 const COMMIT = { 'git-message': { w: 360, h: 92 }, 'git-commit': { w: 324, h: 32, radius: 8 } };
 const PANEL = {
   ...HEAD,
   'git-pane': { w: 392, pad: '50px 6px 0px' },
-  // Each group a tile 6 px from the panel's edges, its rows 2 px in: they reach 8 px from its edges.
+  // Each group a section 6 px from the panel's edges, its rows 2 px in: they reach 8 px from its edges.
   'git-file': { ...FILE, w: 376 },
   ...LETTER,
   ...COUNTS,
@@ -78,9 +78,9 @@ const COLUMNS = {
   'git-refs-head': { w: 200, h: 44, pad: '0px 6px' },
   'the filter': { at: '[data-git-refs] [data-pane-head] [data-field-box]', h: 32, radius: 6 },
   'the +': { at: '[data-git-refs-create]', w: 32, h: 32, radius: 6 },
-  // Each group a tile 6 px from the card's sides, its rows 2 px in: a row is the list's width less
-  // 8 a side, as high as the side bar's rows, and as round as the tile less 2.
-  'git-ref': { w: 184, h: 30, radius: 4 },
+  // Each group a section 6 px from the card's sides, its rows 2 px in: a row is the list's width less
+  // 8 a side, as high and as round as the side bar's rows.
+  'git-ref': { w: 184, h: 30, radius: 6 },
   // Each group's icon stands where the rows' words start, and the filter's glyph: 16 px in.
   'a group’s icon': { at: '[data-git-refs] [data-ref-group] > [id] > svg', of: '[data-git-refs]', x: 16 },
   'the filter’s glyph': { at: '[data-git-refs] [data-pane-head] [data-field-box] svg', of: '[data-git-refs]', x: 16 },
@@ -380,10 +380,10 @@ export const scenes = {
         of: '[data-measure="git-file"]',
         right: 8,
       },
-      // Who: the author's face beside two lines; then the facts, a tile 6 px from the column's sides
-      // and 6 round, each fact a row of 30 2 px in, its icon on the column's 16 px line.
+      // Who: the author's face beside two lines; then the facts, a section 6 px from the column's sides
+      // with no box of its own, each fact a row of 30 2 px in, its icon on the column's 16 px line.
       'the author’s mark': { at: '[data-git-who] > [data-identity]', w: 32, h: 32 },
-      'the facts': { at: '[data-git-facts]', w: 380, radius: 6, pad: '2px' },
+      'the facts': { at: '[data-git-facts]', w: 380, radius: 0, pad: '2px' },
       'a fact': { at: '[data-git-facts] [data-git-fact="hash"]', h: 30 },
       'a fact’s icon': { at: '[data-git-fact="hash"] [role="img"]', of: 'aside[data-panel="commit"]', x: 16 },
     },
@@ -703,19 +703,19 @@ export const scenes = {
       }),
     ]),
   ),
-  // Long lists of refs: every tile is so high at most and scrolls on its own; it draws its first rows,
-  // and more as its end comes into sight.
+  // Long lists of refs: every group's rows are so high at most and scroll on their own; they draw
+  // their first rows, and more as their end comes into sight.
   'git-refs-many': tab('git-refs-many', async (page) => {
     await ready(page);
-    const tile = (id) => page.locator(`[data-ref-tile="${id}"]`);
+    const rowsOf = (id) => page.locator(`[data-ref-rows="${id}"]`);
     const facts = (id) =>
-      tile(id).evaluate((el) => ({
+      rowsOf(id).evaluate((el) => ({
         high: el.getBoundingClientRect().height <= 276,
         rows: el.querySelectorAll('[data-ref-row]').length,
       }));
     same('Local at first', await facts('local'), { high: true, rows: 40 });
     same('Tags at first', await facts('tags'), { high: true, rows: 40 });
-    await tile('local').evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await rowsOf('local').evaluate((el) => (el.scrollTop = el.scrollHeight));
     await pause(page, 400);
     same('Local after its end came near', (await facts('local')).rows, 80);
     // The keys draw the rows they go to.
@@ -724,7 +724,7 @@ export const scenes = {
     same('Tags at the last one', (await facts('tags')).rows, 401);
     same('the last tag is seen', await page.locator('[data-ref-row="tag v0.3.399"]').isVisible(), true);
     await page.getByText('More tags are not listed').waitFor();
-    await tile('local').evaluate((el) => (el.scrollTop = 0));
+    await rowsOf('local').evaluate((el) => (el.scrollTop = 0));
     await page.locator('[data-git-refs]').evaluate((el) => (el.scrollTop = 0));
     await pause(page, 300);
   }),
@@ -2102,15 +2102,24 @@ export const scenes = {
     same('no hash in the head', await page.locator('[data-git-column-head] [data-git-hash]').count(), 0);
     same('its whole hash in its facts', await page.locator('[data-git-facts] [data-git-sha]').count(), 1);
     same('against', await words(page, '[data-git-files-against]'), 'Against main before the merge');
-    // No line: its facts and its files are each a tile, 8 px apart, 6 from the column's sides.
+    // Its facts and its files are each a section, 6 from the column's sides, a line between them 6 px
+    // under the one and 6 over the other (theme.css draws it, no rule of their own).
     const [column, facts, files] = await Promise.all(
       ['[data-git-column]', '[data-git-facts]', '[data-git-details] [data-git-files]'].map((at) =>
         page.locator(at).boundingBox(),
       ),
     );
-    same('no line', await page.locator('[data-git-details] hr, [data-git-rule]').count(), 0);
+    same('no rule', await page.locator('[data-git-details] hr, [data-git-rule]').count(), 0);
     same('the facts from the side', Math.round(facts.x - column.x), 6);
-    same('the files 8 under them', Math.round(files.y - facts.y - facts.height), 8);
+    same('the files 13 under them', Math.round(files.y - facts.y - facts.height), 13);
+    same(
+      'the line between, from the column’s one edge to the other',
+      await page.locator('[data-git-details] [data-git-files]').evaluate((el) => {
+        const line = getComputedStyle(el, '::before');
+        return [line.left, line.right, line.top, line.borderTopWidth];
+      }),
+      ['-6px', '-6px', '-7px', '1px'],
+    );
     const pane = await page.locator('[data-git-details]').boundingBox();
     same('room under the files', (pane?.y ?? 0) + (pane?.height ?? 0) - (files?.y ?? 0) - (files?.height ?? 0) > 100, true);
     // The author's Filter takes no room until the pointer is on the line: "with" follows the name.
@@ -2165,11 +2174,11 @@ export const scenes = {
     same('every row shows', await scrolls(list), false);
     same('the column does not scroll', await scrolls(pane), false);
     await tools.shot('git-details-merge-agent-tall');
-    // 1280 × 820: the files' tile ends 6 px over the column's foot and its rows scroll in it.
+    // 1280 × 820: the files' section ends 6 px over the column's foot and its rows scroll in it.
     await tools.resize(1280, 820);
     await pause(page, 300);
     const mid = { card: await pane.locator('[data-git-files]').boundingBox(), box: await pane.boundingBox() };
-    same('the tile reaches the foot', Math.round(mid.box.y + mid.box.height - mid.card.y - mid.card.height), 6);
+    same('the files reach the foot', Math.round(mid.box.y + mid.box.height - mid.card.y - mid.card.height), 6);
     same('its rows scroll', await scrolls(list), true);
     same('the column does not', await scrolls(pane), false);
     await tools.shot('git-details-merge-agent-mid');
