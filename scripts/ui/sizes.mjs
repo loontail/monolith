@@ -284,9 +284,10 @@ export const LAYER_SIZES = {
     'an action': { at: '[data-overlay="popover"] [role="group"] button', h: 32, radius: 6, pad: '6px 8px' },
   },
   webm: {
-    'the menu of a page': { at: '[data-overlay="menu"]', w: 250, h: 189, radius: 10, pad: '4px' },
+    'the menu of a page': { at: '[data-overlay="menu"]', w: 250, h: 185, radius: 10, pad: '4px' },
     'a row': { at: '[role="menuitem"]:not([aria-label])', h: 32, radius: 6 },
-    'the zoom': { at: '[role="menuitem"][aria-label^="Zoom"]', h: 36, radius: 6 },
+    // A row as high as the others, its buttons 26.
+    'the zoom': { at: '[role="menuitem"][aria-label^="Zoom"]', h: 32, radius: 6 },
   },
   // Round two, 11 C: the model menu's effort switch, a row of levels on the ground in the menu,
   // where its rows stand: 6 round in the panel's 10, its levels 4 in its 6.

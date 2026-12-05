@@ -1,6 +1,8 @@
 <script lang="ts">
   // A value that goes up and down while the menu stays open (the browser's zoom). On the row, Left
-  // and Right step, and Enter puts the value back where that is offered.
+  // and Right step, and Enter puts the value back where that is offered. A row as high as a menu's,
+  // its buttons 3 px from its end and edges (4 round in its 6), so their glyphs end where the keys of
+  // the rows do.
   import { DropdownMenu } from 'bits-ui';
   import CutText from '../CutText.svelte';
   import { Minus, Plus } from '../icons';
@@ -50,7 +52,7 @@
       {...props}
       bind:this={row}
       class={[
-        'flex h-9 items-center gap-0.5 rounded-sm pr-[3px] pl-2 select-none focus-visible:outline-none [&[data-highlighted]:is(:hover,:focus-visible)]:bg-hover forced-colors:data-highlighted:outline forced-colors:data-highlighted:outline-[Highlight]',
+        'flex h-8 items-center gap-0.5 rounded-sm pr-[3px] pl-2 select-none focus-visible:outline-none [&[data-highlighted]:is(:hover,:focus-visible)]:bg-hover forced-colors:data-highlighted:outline forced-colors:data-highlighted:outline-[Highlight]',
         ROW_GAP,
         disabled && 'disabled-ink',
       ]}
@@ -60,7 +62,7 @@
       {@render step(less, Minus, onless)}
       {#if reset}
         <Pressable
-          class="h-[30px] w-[46px] rounded-sm text-center tabular-nums over:bg-hover"
+          class="h-[26px] w-[46px] rounded-xs text-center tabular-nums over:bg-hover"
           tabindex={-1}
           aria-label="{value}, {reset.label}"
           {disabled}
@@ -77,5 +79,5 @@
 </DropdownMenu.Item>
 
 {#snippet step(name: string, icon: IconComponent, run: () => void)}
-  <IconButton label={name} {icon} iconSize={16} tip={false} tabindex={-1} {disabled} {...own(run)} />
+  <IconButton label={name} {icon} size="sm" corner="xs" tip={false} tabindex={-1} {disabled} {...own(run)} />
 {/snippet}
