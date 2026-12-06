@@ -36,15 +36,22 @@
 // this process already has keep precedence. Tools are taken from PATH only, never from the
 // current folder.
 //
-// Usage: node scripts/check.mjs [--only <steps>] [--skip <steps>] [--fast] [--list]
+// Usage: node scripts/check.mjs [--only <steps>] [--skip <steps>] [--fast] [--changed[=<base>]] [--list]
 //
 // <steps> is a comma- or space-separated list of step names. --fast skips cargo-test, deny,
 // js-test and script-test. --list prints the steps and exits.
+//
+// --changed[=<base>] is the loop while working (<base> main by default): each step takes only
+// what changed since the merge base of HEAD and <base>, committed or not, untracked files too
+// (scripts/lib/changed.mjs says what reaches which step: the changed crates with -p, the changed
+// files of the app for its lint, `vitest related`, the script tests that read a changed file);
+// a step none of whose inputs changed is SKIP. The full gate, without it, runs before a merge.
 
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { changedFiles, existsIn, planChanged, rustIndex, rustSources, scriptImports, workspaceCrates } from './lib/changed.mjs';
 import { claudeInvocationKind, parseJsonOutput, SANDBOX_PROFILE_ID, childEnvironment } from './lib/dev-env.mjs';
 import { selectClaudeExecutable } from './lib/dev-claude.mjs';
 import { assertScratchWorkingDirectory, devProfilePaths, initializeDevProfile, repoRoot, scratchRoot } from './lib/dev-paths.mjs';
@@ -52,7 +59,7 @@ import { appendPath, runCaptured, runEchoed, which } from './lib/dev-process.mjs
 import { userDefaultEnvironment } from './lib/user-env.mjs';
 import { isMainModule } from './lib/main-module.mjs';
 
-const USAGE = 'Usage: node scripts/check.mjs [--only <steps>] [--skip <steps>] [--fast] [--list]';
+const USAGE = 'Usage: node scripts/check.mjs [--only <steps>] [--skip <steps>] [--fast] [--changed[=<base>]] [--list]';
 
 /** The steps in order: name, whether --fast keeps it, and the command it stands for. */
 export const STEPS = [
@@ -75,9 +82,9 @@ const NAMES = STEPS.map((s) => s.name);
 
 export class UsageError extends Error {}
 
-/** The options of an argument list: { only, skip, fast, list, help }. */
+/** The options of an argument list: { only, skip, fast, changed, list, help }; `changed` is the base or null. */
 export function parseArguments(argv) {
-  const options = { only: [], skip: [], fast: false, list: false, help: false };
+  const options = { only: [], skip: [], fast: false, changed: null, list: false, help: false };
   for (let i = 0; i < argv.length; ) {
     const a = argv[i];
     if (a === '--') {
@@ -102,6 +109,12 @@ export function parseArguments(argv) {
         count += 1;
       }
       if (count === 0) throw new UsageError(`${flag} needs one or more step names.`);
+      continue;
+    }
+    if (flag === '--changed') {
+      options.changed = eq > 0 ? a.slice(eq + 1) : 'main';
+      if (options.changed === '') throw new UsageError('--changed= needs a branch or commit.');
+      i += 1;
       continue;
     }
     if (a === '--fast') options.fast = true;
@@ -148,24 +161,81 @@ async function runTool(name, args, missing) {
   return r.status === 0 ? result('PASS') : result('FAIL', `${name} exited with ${r.status}`);
 }
 
-const runNode = (args) => runEchoed(process.execPath, args, { cwd: repoRoot });
+const runNode = (args, cwd = repoRoot) => runEchoed(process.execPath, args, { cwd });
 
-function desktopScripts() {
-  const manifest = JSON.parse(readFileSync(join(repoRoot, 'apps', 'desktop', 'package.json'), 'utf8'));
+function packageScripts(dir) {
+  const manifest = JSON.parse(readFileSync(join(repoRoot, dir, 'package.json'), 'utf8'));
   return manifest.scripts ?? {};
 }
 
-function runDesktopScript(name) {
-  if (!(name in desktopScripts())) return result('FAIL', `apps/desktop has no '${name}' script`);
-  return runTool('pnpm', ['-C', 'apps/desktop', name]);
+function runPackageScript(dir, name) {
+  if (!(name in packageScripts(dir))) return result('FAIL', `${dir} has no '${name}' script`);
+  return runTool('pnpm', ['-C', dir, name]);
 }
 
-async function cargoTest() {
+const runDesktopScript = (name) => runPackageScript('apps/desktop', name);
+
+/** Runs a node program in `dir` (no shell between, so no cmd.exe and its limits on Windows). */
+async function nodeIn(dir, program, args) {
+  const r = await runNode([program, ...args], join(repoRoot, dir));
+  return r.status === 0 ? result('PASS') : result('FAIL', `${basename(program)} exited with ${r.status}`);
+}
+
+/** A program of a package that `dir` depends on, by that package's `bin`. */
+function packageBin(dir, name) {
+  const home = join(repoRoot, dir, 'node_modules', name);
+  const { bin } = JSON.parse(readFileSync(join(home, 'package.json'), 'utf8'));
+  return join(home, typeof bin === 'string' ? bin : bin[name]);
+}
+
+/** Windows takes a command line of 32 767 characters at most: a longer list runs the whole step. */
+const tooLong = (files) => files.reduce((n, f) => n + f.length + 3, 0) > 24_000;
+
+/** A step run in parts: the first part that did not pass, else PASS. */
+const worst = (parts) => parts.find((p) => p.status !== 'PASS') ?? result('PASS');
+
+/** cargo's packages for a scope of --changed (none: the workspace). */
+const packages = (scope) => (scope === undefined || scope.crates === 'all' ? ['--workspace'] : scope.crates.flatMap((c) => ['-p', c]));
+const DESKTOP_CRATE = 'monolith-desktop';
+
+async function cargoTest(scope) {
   // build.rs embeds apps/desktop/src-viewers/dist and the desktop tests check what it holds.
   // Built first: a missing or stale dist/ would be tested as if it were this source.
-  const pages = await runTool('pnpm', ['-C', 'apps/desktop/src-viewers', 'build']);
-  if (pages.status !== 'PASS') return result('FAIL', `viewer pages: ${pages.detail}`);
-  return runTool('cargo', ['test', '--workspace']);
+  if (scope === undefined || scope.crates === 'all' || scope.crates.includes(DESKTOP_CRATE)) {
+    const pages = await runTool('pnpm', ['-C', 'apps/desktop/src-viewers', 'build']);
+    if (pages.status !== 'PASS') return result('FAIL', `viewer pages: ${pages.detail}`);
+  }
+  return runTool('cargo', ['test', ...packages(scope)]);
+}
+
+function lint(scope) {
+  if (scope === undefined || scope.all || tooLong(scope.files)) return runDesktopScript('lint');
+  // The app's lint (apps/desktop/scripts/lint.mjs, `pnpm lint`) on the changed files.
+  return nodeIn('apps/desktop', join(repoRoot, 'apps', 'desktop', 'scripts', 'lint.mjs'), scope.files);
+}
+
+async function svelteCheck(scope) {
+  if (scope === undefined) return runDesktopScript('check');
+  const parts = [];
+  // --incremental keeps svelte2tsx's output and TypeScript's build info in .svelte-kit/ between
+  // runs: the same diagnostics, a few times faster once warm.
+  if (scope.app) parts.push(await runTool('pnpm', ['-C', 'apps/desktop', 'check:app', '--incremental']));
+  if (scope.viewers) parts.push(await runPackageScript('apps/desktop/src-viewers', 'check'));
+  return worst(parts);
+}
+
+async function jsTest(scope) {
+  if (scope === undefined) return runDesktopScript('test');
+  const parts = [];
+  for (const [dir, part] of [
+    ['apps/desktop', scope.app],
+    ['apps/desktop/src-viewers', scope.viewers],
+  ]) {
+    if (!part) continue;
+    const all = part.all || tooLong(part.files);
+    parts.push(await nodeIn(dir, packageBin(dir, 'vitest'), all ? ['run'] : ['related', '--run', '--passWithNoTests', ...part.files]));
+  }
+  return worst(parts);
 }
 
 async function deny() {
@@ -180,13 +250,14 @@ async function deny() {
   return result('FAIL', `cargo deny check exited with ${r.status}`);
 }
 
-async function crossClippy() {
-  const r = await runNode([join(repoRoot, 'scripts', 'cross-clippy.mjs')]);
+async function crossClippy(scope) {
+  const args = scope === undefined ? [] : [...packages(scope), '--all-targets', '--', '-D', 'warnings'];
+  const r = await runNode([join(repoRoot, 'scripts', 'cross-clippy.mjs'), ...args]);
   return r.status === 0 ? result('PASS') : result('FAIL', `cross-clippy.mjs exited with ${r.status}`);
 }
 
-async function scriptTest() {
-  const r = await runNode(['--test', 'scripts/*.test.mjs']);
+async function scriptTest(scope) {
+  const r = await runNode(['--test', ...(scope === undefined ? ['scripts/*.test.mjs'] : scope.files)]);
   return r.status === 0 ? result('PASS') : result('FAIL', `node --test exited with ${r.status}`);
 }
 
@@ -197,9 +268,10 @@ async function npmLicenses() {
   return r.status === 0 ? result('PASS') : result('FAIL', `check-npm-licenses.mjs exited with ${r.status}`);
 }
 
-function gitleaks() {
+function gitleaks(scope) {
   // --config explicitly: a GITLEAKS_CONFIG variable would otherwise replace the repository's rules.
-  const args = ['git', '--redact', '--no-banner', '--config', join(repoRoot, '.gitleaks.toml'), '.'];
+  const range = scope === undefined ? [] : [`--log-opts=${scope.range}`];
+  const args = ['git', '--redact', '--no-banner', '--config', join(repoRoot, '.gitleaks.toml'), ...range, '.'];
   const install = process.platform === 'win32' ? 'winget install Gitleaks.Gitleaks' : 'brew install gitleaks';
   return runTool('gitleaks', args, `gitleaks is not installed; install it, e.g. ${install}`);
 }
@@ -248,22 +320,44 @@ async function pluginValidate() {
   return result('PASS', `claude ${selected.version}`);
 }
 
+/** Each step, given its scope under --changed (planChanged) or nothing for the whole of it. */
 const RUN = {
-  fmt: () => runTool('cargo', ['fmt', '--all', '--check']),
-  clippy: () => runTool('cargo', ['clippy', '--workspace', '--all-targets', '--', '-D', 'warnings']),
+  fmt: (scope) => runTool('cargo', ['fmt', ...(scope === undefined || scope.crates === 'all' ? ['--all'] : packages(scope)), '--check']),
+  clippy: (scope) => runTool('cargo', ['clippy', ...packages(scope), '--all-targets', '--', '-D', 'warnings']),
   'cross-clippy': crossClippy,
   'cargo-test': cargoTest,
-  deny,
-  lint: () => runDesktopScript('lint'),
-  'svelte-check': () => runDesktopScript('check'),
-  'js-test': () => runDesktopScript('test'),
+  deny: () => deny(),
+  lint,
+  'svelte-check': svelteCheck,
+  'js-test': jsTest,
   'script-test': scriptTest,
-  'npm-licenses': npmLicenses,
+  'npm-licenses': () => npmLicenses(),
   gitleaks,
-  'scan-sensitive': scanSensitive,
-  'cli-drift': cliDrift,
-  'plugin-validate': pluginValidate,
+  'scan-sensitive': () => scanSensitive(),
+  'cli-drift': () => cliDrift(),
+  'plugin-validate': () => pluginValidate(),
 };
+
+/** What --changed runs (planChanged) for the changes since the merge base with `base`. */
+function changedPlan(base) {
+  const git = which('git');
+  if (!git) throw new UsageError('--changed needs git on PATH.');
+  const run = (args) => {
+    const r = runCaptured(git, args, { cwd: repoRoot });
+    if (r.status !== 0) throw new UsageError(`git ${args.join(' ')}: ${r.stderr.trim() || `exited with ${r.status}`}`);
+    return r.stdout;
+  };
+  const changes = changedFiles(base, run);
+  const crates = workspaceCrates(repoRoot);
+  const plan = planChanged({
+    ...changes,
+    exists: existsIn(repoRoot),
+    crates,
+    rustIndex: () => rustIndex(rustSources(repoRoot, crates)),
+    scripts: scriptImports(repoRoot),
+  });
+  return { ...changes, plan };
+}
 
 /** Appends the PATH of the user's own environment to this process's (see the header). */
 async function updatePathFromUserEnvironment() {
@@ -303,15 +397,31 @@ async function main(argv) {
   }
   await updatePathFromUserEnvironment();
   const { selected, notRun } = selectSteps(options);
+  let changed = null;
+  if (options.changed !== null) {
+    try {
+      changed = changedPlan(options.changed);
+    } catch (e) {
+      if (!(e instanceof UsageError)) throw e;
+      console.error(`check: ${e.message}`);
+      return 2;
+    }
+    const { files, mergeBase, commits } = changed;
+    console.log(cyan(`==> --changed: ${files.length} file(s) since ${options.changed} (merge base ${mergeBase.slice(0, 10)}, ${commits} commit(s) over it)`));
+    for (const file of files.slice(0, 40)) console.log(`    ${file}`);
+    if (files.length > 40) console.log(`    … and ${files.length - 40} more`);
+  }
   const results = [];
   const started = performance.now();
   for (const [index, step] of selected.entries()) {
+    const scope = changed?.plan[step.name];
     console.log('');
-    console.log(cyan(`==> [${index + 1}/${selected.length}] ${step.name}: ${step.command}`));
+    const what = changed === null ? step.command : scope ? scope.why : 'nothing of it changed';
+    console.log(cyan(`==> [${index + 1}/${selected.length}] ${step.name}: ${what}`));
     const at = performance.now();
     let outcome;
     try {
-      outcome = await RUN[step.name]();
+      outcome = changed !== null && !scope ? result('SKIP', 'none of its inputs changed') : await RUN[step.name](scope ?? undefined);
     } catch (e) {
       outcome = result('FAIL', `error: ${e.message}`);
     }
