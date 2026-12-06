@@ -2079,8 +2079,8 @@ export const scenes = {
     same('no Delete for it', await page.getByRole('menuitem', { name: 'Delete' }).count(), 0);
   }),
   // A merge's details: its Merged fact says what it took in and where and how many commits came, its
-  // parents are its two hashes, its own is the head's; one line between the facts and the files, from
-  // ring to ring; the files say what they are against. Few files: the card is as high as they are,
+  // parents are its two hashes, its own is the head's; one line between the facts and the files, on the
+  // words' line; the files say what they are against. Few files: the card is as high as they are,
   // free room under it.
   'git-details-merge': tab('', async (page, tools) => {
     await ready(page);
@@ -2113,12 +2113,12 @@ export const scenes = {
     same('the facts from the side', Math.round(facts.x - column.x), 6);
     same('the files 13 under them', Math.round(files.y - facts.y - facts.height), 13);
     same(
-      'the line between, from the column’s one edge to the other',
+      'the line between, 16 px in from the column’s one side to 16 px before the other',
       await page.locator('[data-git-details] [data-git-files]').evaluate((el) => {
         const line = getComputedStyle(el, '::before');
         return [line.left, line.right, line.top, line.borderTopWidth];
       }),
-      ['-6px', '-6px', '-7px', '1px'],
+      ['10px', '10px', '-7px', '1px'],
     );
     const pane = await page.locator('[data-git-details]').boundingBox();
     same('room under the files', (pane?.y ?? 0) + (pane?.height ?? 0) - (files?.y ?? 0) - (files?.height ?? 0) > 100, true);
