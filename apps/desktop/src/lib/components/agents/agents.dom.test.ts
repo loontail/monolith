@@ -789,6 +789,12 @@ describe('"Stop all"', () => {
       'Read the manifests',
       'npm run dev',
     ]);
+    // A command line in the code's font, as in the panel's list.
+    expect(all('[data-stop-all-rows] > *').map((r) => r.querySelector('.mono') !== null)).toEqual([
+      false,
+      false,
+      true,
+    ]);
     expect(calls).toEqual([]);
     await press('Escape');
     expect(document.querySelector('[data-stop-all]')).toBeNull();
