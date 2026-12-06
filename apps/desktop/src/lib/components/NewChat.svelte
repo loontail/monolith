@@ -348,9 +348,11 @@
        frame's switcher say what a title would. -->
   <div bind:this={stage} class="relative isolate flex min-h-0 flex-1 flex-col" data-new-stage>
     <GlyphField {hole} />
+    <!-- Clear: the field shows through it (an island's scrollers paint its tone, theme.css). -->
     <div
       class="relative flex min-h-0 flex-1 flex-col overflow-y-auto px-6 @max-[420px]/chat:px-4"
       onscroll={measureHole}
+      data-ground-clear
     >
       <!-- One group, its centre 30 px over the middle: the heading and the card as wide as a chat's
            composer. -->
