@@ -1,7 +1,9 @@
 // Scenes of what opens over the page: every
-// layer of the gallery in both themes with its sizes, a walk through them with keys and pointer, and
-// what a long diff costs. A part of scripts/ui/design.mjs.
+// layer of the gallery in both themes with its sizes and its corners (scripts/lib/corners.mjs), a
+// walk through them with keys and pointer, and what a long diff costs. A part of
+// scripts/ui/design.mjs.
 
+import { offCorners } from '../lib/corners.mjs';
 import { hiddenFocus, lowContrast } from '../lib/ui-checks.mjs';
 import { readNames } from './names.mjs';
 import { checkFit, checkSizes, GALLERY_SIZES, LAYER_SIZES } from './sizes.mjs';
@@ -60,7 +62,7 @@ async function open(page, opener, name) {
 
 /**
  * One layer, open, with the sizes that the reference draws: everything in it has a name and is read,
- * nothing runs out of it.
+ * nothing runs out of it, what stands in its corners is one curve with them.
  */
 const layer = (name, theme) => async (page, tools) => {
   const opener = await openLayers(page, tools, theme);
@@ -69,12 +71,14 @@ const layer = (name, theme) => async (page, tools) => {
   await page.evaluate(() => {
     const el = [...document.querySelectorAll('[data-overlay]:not([data-overlay="notice"])')].at(-1);
     (el.querySelector('[role="dialog"], [role="alertdialog"]') ?? el).dataset.narrow = '';
+    el.dataset.corners = '';
   });
   const problems = [
     ...(await checkSizes(page, { ...GALLERY_SIZES, ...LAYER_SIZES[name] }, { complete: true })),
     ...(await checkFit(page)),
     ...(await lowContrast(page)),
     ...(await readNames(page)).problems,
+    ...(await offCorners(page, '[data-corners]')),
   ];
   const box = await page.evaluate(() => {
     const el = [...document.querySelectorAll('[data-overlay]:not([data-overlay="notice"])')].at(-1);

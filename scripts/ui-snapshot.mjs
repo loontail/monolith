@@ -20,6 +20,8 @@
 //       the ref: scenes; with --launch also one picture per screen in compare/)
 //   ... --out=<folder>   (instead of target/ui)   ... --contrast   (lists text under 4.5:1)
 //   ... --focus   (lists controls whose keyboard focus cannot be seen)
+//   ... --corners   (fails on corners that are not concentric with their box's, scripts/lib/corners.mjs;
+//       always on a screen of the reference)
 //   ... --a11y   (fails on what axe-core finds of serious or critical impact)
 //   ... --media=forced-colors[-light|-dark],reduced-motion,contrast-more   (every capture under
 //       these media features: Windows high contrast, with Windows light or dark; less motion;
@@ -53,6 +55,7 @@ import { createRequire } from 'node:module';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_CDP_PORT, portFrom } from './lib/dev-ports.mjs';
+import { offCorners } from './lib/corners.mjs';
 import { buildUi, serve } from './lib/ui-build.mjs';
 import { axeFindings, hiddenFocus, lowContrast, moving, smallText } from './lib/ui-checks.mjs';
 import { fileName, shootCompare, writeCompare } from './ui/compare.mjs';
@@ -84,6 +87,7 @@ const against = option('against');
 const lookFlags = option('look');
 const checkContrast = args.includes('--contrast');
 const checkFocus = args.includes('--focus');
+const checkCorners = args.includes('--corners');
 /** axe-core's engine, read once (a devDependency of the desktop app). */
 const axeSource = args.includes('--a11y') ? readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8') : null;
 
@@ -406,6 +410,7 @@ try {
     }
     if (sizes) fail(name, 'sizes', await checkSizes(page, sizes));
     fail(name, 'text under 12 px', await smallText(page));
+    if (ref || checkCorners) fail(name, 'corners not concentric with their box', await offCorners(page));
     fail(name, 'reduced motion', moved);
     if (checkContrast)
       for (const line of await lowContrast(page)) console.log(`ui-snapshot: contrast ${name}: ${line}`);
