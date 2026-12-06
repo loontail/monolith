@@ -23,10 +23,6 @@ export function formatCost(usd: number | null): string {
   return usd < 100 ? `$${usd.toFixed(2)}` : `$${Math.round(usd)}`;
 }
 
-export function formatClock(ts: number): string {
-  return new Date(ts).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-}
-
 /** Local midnight of `ts`, as a day's number (the length of a day does not matter). */
 const dayOf = (ts: number): number => {
   const d = new Date(ts);
@@ -35,6 +31,15 @@ const dayOf = (ts: number): number => {
 const TIME = { hour: '2-digit', minute: '2-digit' } as const;
 
 const time = (ts: number): string => new Date(ts).toLocaleTimeString('en-GB', TIME);
+
+/**
+ * A time as the clock says it, "19:42": as every other time of the chat, not the system's format
+ * (the UI is English; a 12-hour system would say "07:42 PM" beside the chat's "19:42").
+ */
+export function formatClock(ts: number): string {
+  return time(ts);
+}
+
 /** "Dec 24" */
 const date = (ts: number): string =>
   new Date(ts).toLocaleDateString('en-US', { day: 'numeric', month: 'short' });

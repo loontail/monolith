@@ -13,6 +13,7 @@ export const accounts = area(['account.', 'link.account.', 'limit.', 'continue.'
   'account.settings': 'Account settings',
   'account.chip': 'Account: {account}',
   'account.chipState': 'Account: {account}, {state}',
+  'account.chipPlan': 'Account: {account}, {plan}',
   'account.removed': 'Removed',
   'account.signedOut': 'Signed out',
   'account.signingIn': 'Signing in',

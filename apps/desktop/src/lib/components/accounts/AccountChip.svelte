@@ -58,10 +58,13 @@
     return condition && shown ? condition : null;
   });
   let noteText = $derived(note && 'text' in note ? note.text : null);
+  // Its name holds the words it shows: what is left, or the plan.
   let name = $derived(
     noteText !== null
       ? t('account.chipState', { account: label, state: noteText })
-      : t('account.chip', { account: label }),
+      : view?.plan
+        ? t('account.chipPlan', { account: label, plan: view.plan.label })
+        : t('account.chip', { account: label }),
   );
 
   // The words follow the clock while they are on screen.

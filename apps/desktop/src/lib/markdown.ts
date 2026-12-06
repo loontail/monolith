@@ -30,6 +30,8 @@ export interface ListItem {
   blocks: Block[];
 }
 
+export type ColumnAlign = 'left' | 'center' | 'right' | null;
+
 export type Block =
   | { t: 'heading'; level: 1 | 2 | 3 | 4; children: Inline[] }
   | { t: 'p'; children: Inline[] }
@@ -38,7 +40,8 @@ export type Block =
   | { t: 'code'; lang: string | null; text: string; partial?: boolean }
   | { t: 'quote'; blocks: Block[] }
   | { t: 'hr' }
-  | { t: 'table'; header: Inline[][]; rows: Inline[][][] }
+  /** `align`: each column's, as its delimiter row says (`:--`, `:-:`, `--:`); null: the default. */
+  | { t: 'table'; header: Inline[][]; rows: Inline[][][]; align?: ColumnAlign[] }
   /** A display formula on lines of its own (`$$…$$`, `\[…\]`). */
   | { t: 'math'; tex: string }
   /** Raw HTML and anything unknown: shown as plain text. */
@@ -216,6 +219,7 @@ function blocks(tokens: readonly Token[]): Block[] {
           t: 'table',
           header: table.header.map((cell) => inline(cell.tokens)),
           rows: table.rows.map((row) => row.map((cell) => inline(cell.tokens))),
+          align: table.align,
         });
         break;
       }

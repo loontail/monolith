@@ -17,12 +17,15 @@
       key: task.taskId,
       title: task.title || task.workflowName || task.subagentType || t('activity.untitled'),
     }));
+    // A job without words of its own says what it is, as Archive's question does: not a bare time.
     for (const job of asked.jobs)
       out.push({
         key: `job:${job.id}`,
         title:
           job.humanSchedule ??
-          (job.nextFireAt === null ? t('activity.untitled') : formatClock(job.nextFireAt)),
+          (job.nextFireAt === null
+            ? t('lifecycle.work.schedule')
+            : t('lifecycle.work.scheduleAt', { time: formatClock(job.nextFireAt) })),
       });
     return out;
   });
