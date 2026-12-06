@@ -37,3 +37,23 @@ export const scrollEdge: Attachment<HTMLElement> = (el) => {
     mark(pane, el, false);
   };
 };
+
+/** The attribute a scroller carries while it is scrolled sideways, away from its start. */
+export const SCROLLED_X = 'data-scrolled-x';
+
+/**
+ * On a scroller: it carries `data-scrolled-x` while it is scrolled sideways away from its start, so
+ * a gutter at its start (the numbers of the lines, `data-gutter`) hides what passes under it only
+ * then (theme.css): clear, it is nothing to paint again for every frame of a scroll down.
+ */
+export const sideScroll: Attachment<HTMLElement> = (el) => {
+  // An attribute set to what it is already changes nothing: the styles are read again only when the
+  // scroller leaves its start or comes back to it.
+  const look = () => el.toggleAttribute(SCROLLED_X, el.scrollLeft !== 0);
+  look();
+  el.addEventListener('scroll', look, { passive: true });
+  return () => {
+    el.removeEventListener('scroll', look);
+    el.removeAttribute(SCROLLED_X);
+  };
+};

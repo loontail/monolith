@@ -7,7 +7,7 @@
   // (the open-files store's watcher) is indexed again, at the same place or at the end with Follow.
   // JSON Lines read here too.
   import { untrack } from 'svelte';
-  import { IconButton, Input, scrollStop } from '$lib/components/ui';
+  import { IconButton, Input, scrollStop, sideScroll } from '$lib/components/ui';
   import { ArrowDownToLine, TextWrap } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { look } from '$lib/theme.svelte';
@@ -230,6 +230,7 @@
         bind:clientWidth={width}
         class="absolute inset-0 overflow-auto font-mono text-code select-text focus-inset"
         {@attach scrollStop}
+        {@attach sideScroll}
         {onscroll}
       >
         <div class={cn('relative', wrap ? 'w-full' : 'min-w-full')} style:height="{layout.height + ROOM}px">
@@ -249,6 +250,7 @@
               <span
                 class="sticky left-0 shrink-0 surface-ground pr-4 text-right text-faint tabular-nums select-none"
                 style:width="{gutter}px"
+                data-gutter
               >
                 {i + 1}
               </span>

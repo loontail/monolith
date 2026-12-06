@@ -993,6 +993,30 @@ describe('the drawn frame', () => {
     }
   });
 
+  // A well that moves with what scrolls (a command's output in the chat) paints no picture fixed to
+  // the window, which would be painted again for every frame of a scroll: its veil over the pane's
+  // frost makes the well's own tone over the drawing, to a level, as much of the drawing showing
+  // through; where the pane's sheen shows through it too (the top third of the window), a few levels
+  // lighter.
+  it('lays a well that scrolls over the pane in the tone of a well drawn on the frame', () => {
+    for (const theme of DRAWN_THEMES) {
+      const side = rgb(TOKENS[theme].side);
+      const [, veil] = translucent(theme, 'well-on-pane');
+      const through = (1 - share(theme, 'well-cover')) / (1 - share(theme, 'pane-cover'));
+      expect(veil, theme).toBeCloseTo(1 - through, 3);
+      for (const glow of glows(theme))
+        for (let y = 0; y <= H; y += 60)
+          for (let x = 0; x <= W; x += 120) {
+            const drawn = mix(at(theme, rgb(glow), x, y), side, share(theme, 'well-cover'));
+            const laid = over(SHEETS[theme]['well-on-pane'] as string, pane(theme, rgb(glow), x, y));
+            const off = Math.max(
+              ...[0, 1, 2].map((i) => Math.abs((laid[i] as number) - (drawn[i] as number))),
+            );
+            expect(off, `${theme}, light ${glow}, at ${x}, ${y}`).toBeLessThanOrEqual(y >= 0.35 * H ? 1 : 5);
+          }
+    }
+  });
+
   // The frame's own words are the title row's (its tabs; the corner holds the side bar's button and
   // the system's); the side bar's stand on its pane.
   it('keeps its words 7:1 and its quiet words 4.5:1 on their worst spot, for every project’s colour', () => {

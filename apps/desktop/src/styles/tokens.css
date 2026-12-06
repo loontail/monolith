@@ -276,6 +276,9 @@
   /* A button that is off under glass: half a plate, never lighter than one that acts, as lighter is
      raised here. */
   --plate-off: rgb(231 226 218 / 2.5%);
+  /* The sheen of a plate at rest and under the pointer (theme.css `glass-plate`): white over its top
+     half, fading out to its middle; gone while it is pressed, latched on or off. */
+  --plate-sheen: rgb(255 255 255 / 5%);
   /* Frost (menus, popovers, tooltips, dialogs): the card at 70 %, a clear step denser than the frost
      of the panes under it, the page under it blurred and clamped by contrast and brightness, so
      bright content (paper, a picture) folds into a band its words read on (7:1 and 4.5:1 over
@@ -309,6 +312,10 @@
   --pane-sheen: rgb(255 255 255 / 4%);
   --side-pane: rgb(32 30 27 / 62%);
   --well-cover: 88%;
+  /* A well that moves with what scrolls (a command's output in the chat): a veil over the pane's
+     frost that makes the same tone as the well's own veil over the drawing (palette.test.ts), as
+     much of the drawing showing through: 1 - (100% - well-cover) / (100% - pane-cover) of it. */
+  --well-on-pane: rgb(26 24 20 / 62.5%);
   /* What stands in a pane is a veil over its frost, not a tone of its own: a card (a tool's card in
      the chat, a group of settings, a field that is a card), the unfolded part of a row, fainter, and
      the user's message, a plate of the light. */
@@ -506,6 +513,8 @@
   --graph-selected: #ffffff;
   /* Here a plate is white: the ground of what is off, a grey under it, is the step down already. */
   --plate-off: var(--fill-disabled);
+  /* A white plate has no sheen to show. */
+  --plate-sheen: transparent;
   /* No clamp of brightness: in Fog it would clip light content to white and lose its hue. */
   --frost-cover: 80%;
   --frost-filter: blur(28px) saturate(1.6);
@@ -526,6 +535,7 @@
   --pane-sheen: rgb(255 255 255 / 45%);
   --side-pane: rgb(249 246 242 / 62%);
   --well-cover: 88%;
+  --well-on-pane: rgb(233 225 216 / 40%);
   /* A card in a pane is a veil of white, the unfolded part of a row and the user's message veils of
      the ink. */
   --card-veil: rgb(255 255 255 / 72%);
@@ -563,14 +573,15 @@
      veil of the ground, and the frame's drawing under it, on the frame's tone, every layer fixed to
      the window, so each part of a pane lines up with the rest of it and with the frame round it. A
      blur of a smooth drawing is the drawing: no backdrop filter, and the pane stays opaque to the
-     engine, its words in the sharpest text. Six layers, blended as `--pane-blend` says. */
+     engine. Only what stands still on the window paints it: what scrolls is clear over it. Six
+     layers, blended as `--pane-blend` says. */
   --pane-veil: color-mix(in srgb, var(--ground) var(--pane-cover), transparent);
   --pane-paint:
     linear-gradient(180deg, var(--pane-sheen), transparent 35%),
     linear-gradient(var(--pane-veil), var(--pane-veil)), var(--frame-drawing);
   --pane-blend: normal, normal, soft-light, normal, normal, normal;
-  /* The same under a card's veil (a scroller in a card in a pane), and a well's: its own tone's
-     denser veil over the drawing. */
+  /* The same under a card's veil (what stays in place in a card in a pane while the rest scrolls
+     under it), and a well's: its own tone's denser veil over the drawing. */
   --card-paint: linear-gradient(var(--card-veil), var(--card-veil)), var(--pane-paint);
   --card-blend: normal, var(--pane-blend);
   --well-veil: color-mix(in srgb, var(--side) var(--well-cover), transparent);
@@ -799,10 +810,12 @@
     /* A spinner's track (and an avatar's ring of work) on the line's tone, not the strong line's:
        that one comes up close to the ink of the head, which has no hue to stand apart by. */
     --spinner-track: var(--line);
-    /* Glass: every rim of the line's tone and unlit, what floats opaque on the card's tone, the
-       scrim of a dialog the plain one. Plates and wells keep their veils; edges are stronger. */
+    /* Glass: every rim of the line's tone and unlit, a plate without its sheen, what floats opaque
+       on the card's tone, the scrim of a dialog the plain one. Plates and wells keep their veils;
+       edges are stronger. */
     --rim: var(--line);
     --rim-light: transparent;
+    --plate-sheen: transparent;
     --frost: var(--card);
     --frost-plate: var(--card);
     --frost-filter: none;
@@ -814,11 +827,12 @@
     /* The frost is the card here, and the edges are strong already. */
     --edge-frost: var(--edge);
     --edge-frost-focus: var(--edge-focus);
-    /* Every pane its ground, opaque, the side bar's too; a card in one its own tone. */
+    /* Every pane its ground, opaque, the side bar's too; a well and a card in one its own tone. */
     --pane-cover: 100%;
     --pane-sheen: transparent;
     --side-pane: var(--ground);
     --well-cover: 100%;
+    --well-on-pane: var(--side);
     --card-veil: var(--card);
   }
 
@@ -848,6 +862,7 @@
     --pane-sheen: transparent;
     --side-pane: var(--ground);
     --well-cover: 100%;
+    --well-on-pane: var(--side);
     --card-veil: var(--card);
   }
 }

@@ -138,7 +138,7 @@ export { default as DiffRows } from './DiffRows.svelte';
 
 export { ColumnStore, ColumnWidths, ruledGround, type ColumnSpec } from './columns.svelte';
 export { scrollStop } from './scroll';
-export { scrollEdge } from './scrollEdge';
+export { scrollEdge, sideScroll } from './scrollEdge';
 export { scrollFade } from './scrollFade';
 export { focusInstead } from './focus';
 export { fullText } from './text';
