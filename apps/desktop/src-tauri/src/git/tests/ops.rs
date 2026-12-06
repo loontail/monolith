@@ -1212,6 +1212,42 @@ fn a_branch_checked_out_here_that_moved_meanwhile_is_not_taken_forward() {
     assert_eq!((f.git(&f.repo, &["branch", "--show-current"]), subject), ("development".into(), "meanwhile".into()));
 }
 
+/// Fast-forward of the branch checked out here goes forward from where it was read only: a commit
+/// made on it meanwhile (an agent's, in the same folder) stays on it, and nothing moves.
+#[test]
+fn a_fast_forward_of_the_branch_here_that_moved_meanwhile_is_not_taken() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    behind_its_remote(&f);
+    f.git(&f.repo, &["switch", "-q", "development"]);
+    // A change of the file the remote's commits change is in the way of the move.
+    f.write("src/lib.rs", "mine\n");
+    let op = GitOp::BranchForward { name: "development".into() };
+    let asked = need(f.op(&id, op.clone()));
+    assert!(matches!(&asked, OpNeed::Overwritten { files, .. } if files == &["src/lib.rs"]), "{asked:?}");
+    // While the changes are put aside, a commit lands on the branch.
+    f.runs.hold_command(Some("stash"));
+    let before = f.runs.held();
+    let result = std::thread::scope(|s| {
+        let carried = s.spawn(|| f.answer(&id, op.clone(), OpAnswer::Carry));
+        let until = std::time::Instant::now() + Duration::from_secs(30);
+        while f.runs.held() == before {
+            assert!(std::time::Instant::now() < until, "the stash never began");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        f.git(&f.repo, &["commit", "-q", "--allow-empty", "-m", "meanwhile"]);
+        f.runs.hold_command(None);
+        carried.join().unwrap()
+    });
+    let failure = failed(result);
+    assert_eq!(
+        (failure.code.as_str(), failure.line.as_str()),
+        ("failed", "development moved meanwhile; nothing changed")
+    );
+    let subject = f.git(&f.repo, &["log", "-1", "--format=%s", "refs/heads/development"]);
+    assert_eq!((f.git(&f.repo, &["branch", "--show-current"]), subject), ("development".into(), "meanwhile".into()));
+}
+
 /// A file that holds an AI sign-in stays out of the stash of the changes in the way: that is told,
 /// over what became of the branch.
 #[test]

@@ -1131,6 +1131,13 @@ fn branch_forward(ctx: &Ctx<'_>, name: &str, answer: Answers<'_>) -> Res {
     let before = ctx.head()?;
     if before.branch.as_deref() == Some(name) {
         return carried(ctx, answer, name, || {
+            // `reset --keep` moves whatever HEAD is on, from wherever it is: a commit made or a
+            // switch since the branch was read is never taken off or moved.
+            let now = ctx.head()?;
+            if now != before || now.oid.as_deref() != Some(at.as_str()) {
+                let line = format!("{name} moved meanwhile; nothing changed");
+                return Err(Fail::Code { code: FailureCode::Failed, files: Vec::new(), line });
+            }
             let blocked = ctx.run(true, |r| ctx.git().keep_move(&ctx.o.checkout, &to, r))?;
             if !blocked.is_empty() {
                 return in_the_way(ctx, answer, blocked);
