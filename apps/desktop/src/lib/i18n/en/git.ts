@@ -281,7 +281,9 @@ export const git = area(['git.'], {
   'git.graph.hiddenRun': '{n} hidden: show them',
   'git.graph.hiddenShowRun': 'Show',
   'git.graph.hiddenOlder': '{n} older commits hidden',
+  'git.graph.hiddenOlder.one': '1 older commit hidden',
   'git.graph.hiddenShow': 'Show them',
+  'git.graph.hiddenShow.one': 'Show it',
 
   // Find: the strip on top of the graph, its chips and their menus, and what opens it.
   'git.find.tool': 'Find',
