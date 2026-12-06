@@ -32,6 +32,7 @@
     win,
   } from '$lib/stores';
   import { followGlass, type GlassFollow } from '$lib/glass';
+  import { followPress } from '$lib/pressLight';
   import { followFrame } from './projectInView.svelte';
   import { applyLook } from '$lib/theme.svelte';
   import { cn } from '$lib/utils';
@@ -66,6 +67,7 @@
 
   onMount(() => {
     glass = followGlass(document.documentElement);
+    const stopPress = followPress(document.documentElement);
     const stopFrame = followFrame(document.documentElement);
     void start();
     settings.load().catch(() => {
@@ -91,6 +93,7 @@
       window.removeEventListener('pagehide', onPageHide);
       stopWindow();
       stopKeys();
+      stopPress();
       glass?.stop();
       stopFrame();
       attention.stop();
