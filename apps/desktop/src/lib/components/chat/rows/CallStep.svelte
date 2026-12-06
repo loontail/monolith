@@ -265,7 +265,7 @@
     </span>
     <Tip text={opens && onToggle ? '' : tip} lines>
       {#snippet children({ props })}
-        <span {...props} id="{id}-words" class="flex min-w-0 items-center gap-2.5">
+        <span {...props} id="{id}-words" class="flex min-w-0 items-baseline gap-2.5">
           <span class={cn('shrink-0', mark === 'working' ? 'shimmer' : 'text-fg')}>{words.word}</span>
           {#if words.target}
             <VisibleCut
