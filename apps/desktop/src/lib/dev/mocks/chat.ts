@@ -425,8 +425,10 @@ function respond(s: MockSession, text: string, slow = false): void {
  * Try again).
  */
 let inputAt = Number.NEGATIVE_INFINITY;
+let hearing = false;
 function hearInput(): void {
-  if (typeof window === 'undefined') return;
+  if (hearing || typeof window === 'undefined') return;
+  hearing = true;
   const heard = (event: Event) => {
     if (event.isTrusted) inputAt = performance.now();
   };
@@ -457,7 +459,6 @@ export const chat: MockArea = {
     const f = world.flags;
     const now = world.now;
     const byId = (id: string) => world.chat(id);
-    if (f.has('attach-failed')) hearInput();
 
     const catalog = !f.has('no-catalog');
     const m1 = world.session(byId('m1'));
@@ -732,8 +733,11 @@ export const chat: MockArea = {
         const s = world.sessions.get(sessionId);
         if (!s) return ok(false);
         const first = world.flags.has('ref') ? 'working' : 'm1';
-        if (world.flags.has('attach-failed') && sessionId === first && !askedAgain())
-          return fail('storage', 'database is locked', 'storage');
+        if (world.flags.has('attach-failed') && sessionId === first) {
+          // Heard from the first read on, the start's, before any of the user's clicks.
+          hearInput();
+          if (!askedAgain()) return fail('storage', 'database is locked', 'storage');
+        }
         // The stored events are being read, and the read does not end.
         if (world.flags.has('attach-slow') && world.flags.has('ref') && sessionId === 'working')
           return new Promise(() => {});
