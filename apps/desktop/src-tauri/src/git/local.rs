@@ -866,14 +866,21 @@ fn refuse_kept(all: &Changes) -> Result<(), Fail> {
 
 /// The changes `stash` put aside for `out` come back. What stopped on conflicts keeps them for
 /// its end, when git brings them back however it ends (`waits_with`); what does not fit back
-/// waits in the stash, and the note says so.
+/// waits in the stash, and the note says so. What only tells how it went (what became of a
+/// branch) yields to the files that stayed out.
 fn brought_back(ctx: &Ctx<'_>, stash: Option<String>, out: Res, kept: Vec<String>) -> Res {
     let back = stash.and_then(|oid| match in_progress(ctx) {
         Ok(Some(_)) => waits_with(ctx, &oid),
         _ => popped(ctx, &oid),
     });
     match out {
-        Ok(Outcome::Done { note: own }) => Ok(Outcome::Done { note: back.or(own).or(kept_out(kept)) }),
+        Ok(Outcome::Done { note: own }) => {
+            let (own, told) = match own {
+                Some(told @ OpNote::Tracking { .. }) => (None, Some(told)),
+                own => (own, None),
+            };
+            Ok(Outcome::Done { note: back.or(own).or(kept_out(kept)).or(told) })
+        }
         other => other,
     }
 }

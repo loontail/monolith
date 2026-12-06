@@ -1211,3 +1211,20 @@ fn a_branch_checked_out_here_that_moved_meanwhile_is_not_taken_forward() {
     let subject = f.git(&f.repo, &["log", "-1", "--format=%s", "refs/heads/development"]);
     assert_eq!((f.git(&f.repo, &["branch", "--show-current"]), subject), ("development".into(), "meanwhile".into()));
 }
+
+/// A file that holds an AI sign-in stays out of the stash of the changes in the way: that is told,
+/// over what became of the branch.
+#[test]
+fn what_stays_out_of_the_stash_is_told_over_what_became_of_the_branch() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let (_, tip) = behind_its_remote(&f);
+    f.write("src/lib.rs", "mine\n");
+    f.write(".credentials.json", "{}");
+    let op = from_origin("development");
+    let asked = need(f.op(&id, op.clone()));
+    assert!(matches!(&asked, OpNeed::Overwritten { files, .. } if files == &["src/lib.rs"]), "{asked:?}");
+    let (_, note) = done(f.answer(&id, op, OpAnswer::Stash));
+    assert_eq!(note, Some(OpNote::KeptOut { files: vec![".credentials.json".into()] }));
+    assert_eq!((f.head(), read(&f, ".credentials.json")), (tip, "{}".into()));
+}
