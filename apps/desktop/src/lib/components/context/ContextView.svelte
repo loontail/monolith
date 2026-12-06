@@ -137,7 +137,7 @@
   {#snippet children({ chat })}
     {#if !chat}
       <!-- Under the panel's glass head, as its pages stand. -->
-      <EmptyState text={t('shell.panel.noChat')} class="pt-[calc(var(--head-room,0px)+16px)]" />
+      <div class="pt-(--head-room)"><EmptyState text={t('shell.panel.noChat')} /></div>
     {:else}
       <!-- svelte-ignore a11y_no_static_element_interactions (Esc of whatever is inside) -->
       <div

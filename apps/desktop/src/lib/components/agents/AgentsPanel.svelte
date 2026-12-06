@@ -21,7 +21,7 @@
       {/key}
     {:else}
       <!-- Under the panel's glass head, as its list stands. -->
-      <EmptyState text={t('shell.panel.noChat')} class="pt-[calc(var(--head-room,0px)+16px)]" />
+      <div class="pt-(--head-room)"><EmptyState text={t('shell.panel.noChat')} /></div>
     {/if}
   {/snippet}
 </Steady>
