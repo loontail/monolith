@@ -470,7 +470,7 @@
                   <IconButton
                     variant="primary"
                     size="lg"
-                    round
+                    corner="nested"
                     icon={ArrowUp}
                     label={t('home.send')}
                     tip="top"

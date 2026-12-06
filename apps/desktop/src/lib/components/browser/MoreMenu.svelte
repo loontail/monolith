@@ -51,7 +51,7 @@
         label={t('browser.bar.more')}
         icon={Ellipsis}
         size="lg"
-        corner="sm"
+        corner="nested"
         tip={false}
         active={open}
         steady

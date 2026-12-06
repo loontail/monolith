@@ -35,16 +35,16 @@ async function manage(page) {
 const BAR = {
   'browser-bar': { h: 44 },
   'browser-field': { h: 32, radius: 8 },
-  // 32 high and 6 round, the first and the last in the island's corners, 6 px from its ends as from
-  // its top.
+  // 32 high, the first and the last in the island's corners, 6 px from its ends as from its top: the
+  // island's 14 less 6 round, all of them.
   'a button of the bar': {
     at: '[data-browser-bar] > button:not([data-browser-identity])',
     w: 32,
     h: 32,
-    radius: 6,
+    radius: 8,
   },
 };
-const IDENTITY = { 'browser-identity': { h: 32, radius: 6 } };
+const IDENTITY = { 'browser-identity': { h: 32, radius: 8 } };
 const SITE_BUTTON = {
   'the site button': { at: '[data-browser-site]', w: 26, h: 24, radius: 4 },
 };

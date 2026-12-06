@@ -105,17 +105,17 @@
   {#if selection !== null}
     <!-- Over what it shows, each a scroller that keeps its height free at its top (a glass head). Its
          content ends 16 px in; More actions, an icon, in its corner (`ends`): 6 from its end and top,
-         32 high and 6 round, as the buttons before it. -->
+         32 high and the island's 14 less 6 round, as the buttons before it. -->
     <Bar inset="panel" ends over {title} data-measure="panel-header" data-git-column-head>
       <span class="min-w-0 flex-1"></span>
       {#if stash}
         {@const oid = stash.oid}
-        <!-- As the graph's head names its tools: a ghost Apply and the filled Pop, 32 high and 6 round,
+        <!-- As the graph's head names its tools: a ghost Apply and the filled Pop, 32 high and 8 round,
              each its 16 px icon 8 px in, its words 10 from its end, 6 between. -->
         <Button
           variant="ghost"
           size="head"
-          corner="sm"
+          corner="nested"
           leading={applyIcon}
           why={stashWhy}
           disabled={stashBusy}
@@ -128,7 +128,7 @@
         <Button
           variant="primary"
           size="head"
-          corner="sm"
+          corner="nested"
           leading={popIcon}
           why={stashWhy}
           disabled={stashBusy}
@@ -149,7 +149,7 @@
                 label={t('git.column.more')}
                 icon={Ellipsis}
                 size="lg"
-                corner="sm"
+                corner="nested"
                 data-git-column-more
               />
             {/snippet}

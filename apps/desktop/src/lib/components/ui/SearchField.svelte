@@ -53,9 +53,9 @@
   {placeholder}
   aria-label={rest['aria-label'] ?? placeholder}
   class={cn(
-    // The clear button's 20 px 5 from the end of a field of 30 (8 round: it is 3), 6 of one of 32 and
-    // 7 of one of 34 (as far as the corner's radius or past it: its own 3); the toggles' 22 px 4 from
-    // it. Outside glass the border's pixel is in it.
+    // The clear button's 20 px 5 from the end of a field of 30 (8 round: it is 3), 6 of one of 32 (8
+    // round: 2, so the scale's least, 3) and 7 of one of 34 (6 round: past its corner, its own 3); the
+    // toggles' 22 px 4 from it. Outside glass the border's pixel is in it.
     toggles
       ? 'pr-1 glass:pr-1'
       : size === 'pop'
@@ -71,9 +71,9 @@
     // icons and words under it do, and a line from edge to edge closes it (under glass the rim's,
     // from ring to ring, the pixel in from each edge its padding's).
     size === 'pop' && 'h-[34px] rounded-sm',
-    // In an island's head, in its corner: 6 from its top, its foot and its end (44 = 6 + 32 + 6), 6
-    // round, no rounder than its island's 14 less 6.
-    size === 'head' && 'h-8 rounded-sm',
+    // In an island's head, in its corner: 6 from its top, its foot and its end (44 = 6 + 32 + 6), its
+    // island's 14 less 6 round (`Bar`'s `nested-1.5`).
+    size === 'head' && 'h-8 rounded-nested',
     bar &&
       'h-12 gap-2.5 rounded-none border-x-0 border-t-0 border-line pr-3 pl-[18px] has-[input:focus]:border-line keys:has-[input:focus]:border-line glass:mx-px glass:w-auto glass:border-b-rim glass:pr-3 glass:pl-[17px]',
     className,

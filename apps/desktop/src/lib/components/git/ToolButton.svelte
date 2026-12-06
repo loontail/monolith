@@ -94,7 +94,7 @@
   });
   /**
    * Its box in a head, one button whatever it says, so that one the head names or not as its room
-   * changes keeps its place in the focus and under the pointer: 32 high and 6 round, as the first
+   * changes keeps its place in the focus and under the pointer: 32 high and 8 round, as the first
    * and the last stand in the island's corners (`Bar` `tools`); with its name the icon 8 px in, the
    * words 10 px from its end, 6 between; an icon alone 32 square; an icon and a number 6 and 8 in.
    * Under glass it has no border and its padding takes the pixel.
@@ -145,7 +145,7 @@
       {...shared}
       variant={word?.look ?? 'ghost'}
       size="head"
-      corner="sm"
+      corner="nested"
       pressed={word ? undefined : on}
       leading={glyph}
       class={cn(box, className)}

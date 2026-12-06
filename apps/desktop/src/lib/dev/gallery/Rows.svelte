@@ -89,11 +89,12 @@
         </div>
       {:else}
         <div class="rounded-md surface-window p-3">
-          <Island class="p-3">
+          <!-- Its wells and cards 6 px in: the island's 14 less 6 round. -->
+          <Island class="p-1.5 nested-1.5">
             {#if ground.key === 'side'}
-              <div class="rounded-md surface-side p-2">{@render grid()}</div>
+              <div class="rounded-nested surface-side p-2">{@render grid()}</div>
             {:else if ground.key === 'card'}
-              <div class="rounded-lg surface-card p-2 glass-card">{@render grid()}</div>
+              <div class="rounded-nested surface-card p-2 glass-card">{@render grid()}</div>
             {:else}
               {@render grid()}
             {/if}

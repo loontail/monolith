@@ -217,7 +217,7 @@
       aria-label={editing ? undefined : name}
       aria-keyshortcuts={closable && !editing ? 'Delete' : undefined}
       class={cn(
-        'tab group/tab relative flex h-8 items-center gap-2 self-center rounded-md pl-3 font-medium whitespace-nowrap focus-inset select-none',
+        'tab group/tab relative flex h-8 items-center gap-2 self-center rounded-md pl-3 font-medium whitespace-nowrap focus-inset select-none corner-md nested-1.5',
         active ? 'text-fg' : 'text-muted hover:text-fg',
         // What it keeps (`least`, KEEPS): the head on screen 120 px, room for a good part of the
         // chat's title; the documents' row gives way first, four times as readily (TabStrip), the
@@ -230,7 +230,8 @@
         // only title (it has no header), so it has the room a title renamed in it has.
         editing || head ? 'max-w-[320px]' : active ? 'max-w-(--tab-fit)' : 'max-w-[200px]',
         // Its icon starts 12 px in (`pl-3`); the close mark stands in the tab's corner, 6 px before
-        // its other edge as under its top (TabClose), its cross 10; the name ends 12 px in without one.
+        // its other edge as under its top (TabClose, its 8 less those 6: `nested-1.5`), its cross 10;
+        // the name ends 12 px in without one.
         closable ? 'pr-1.5' : 'pr-3',
       )}
       style:min-width="{least}px"

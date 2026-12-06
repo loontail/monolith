@@ -452,14 +452,14 @@
     {/if}
     {#if header}
       <!-- Close stands last, as in the header of every file in place of the graph: in the island's
-           corner, 6 px from the edge as from the top, 32 high and 6 round. -->
+           corner, 6 px from the edge as from the top, 32 high and the island's 14 less 6 round. -->
       <IconButton
         label={t('git.diff.back')}
         keys={['Esc']}
         icon={X}
         iconSize={16}
         size="lg"
-        corner="sm"
+        corner="nested"
         class="-mr-3"
         onclick={() => onclose?.()}
       />

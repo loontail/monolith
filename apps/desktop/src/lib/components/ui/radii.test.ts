@@ -68,4 +68,36 @@ describe('what stands inset in a box with round corners', () => {
     // A floating plate's buttons: 8 in its 10, 2 px in.
     expect(radius('md')).toBe(radius('pop') - 2);
   });
+
+  it('takes it from its place where a box holds things in its corners', () => {
+    // The box says its radius, what places them their inset; they take the box's radius less it,
+    // never under the scale's least (theme.css).
+    expect(theme).toMatch(/--radius-nested: var\(--nested\);/u);
+    expect(theme).toMatch(/@utility corner-\* \{\s*--corner: --value\(--radius-\*\);/u);
+    expect(theme).toMatch(
+      /@utility nested-\* \{\s*--nested: max\(var\(--radius-2xs\), calc\(var\(--corner\) - var\(--spacing\) \* --value\(number\)\)\);/u,
+    );
+    expect(theme).toMatch(/@utility surface-sheet \{[^}]*--corner: var\(--radius-lg\);/u);
+    for (const file of ['IconButton.svelte', 'Button.svelte'])
+      expect(source(file)).toMatch(/nested: 'rounded-nested'/u);
+    // A pane's head: its controls 6 px into the island's corners, so 8.
+    expect(source('Bar.svelte')).toMatch(/base: '[^']*\bnested-1\.5\b/u);
+    expect(source('SearchField.svelte')).toMatch(/size === 'head' && 'h-8 rounded-nested'/u);
+    expect(radius('lg') - 6).toBe(radius('md'));
+    // A tab's close mark 6 px into it; a row's action 4 px into it: the least, 3.
+    expect(source('TabClose.svelte')).toMatch(/\brounded-nested\b/u);
+    expect(source('FileRow.svelte')).toMatch(/'[^']*\brounded-sm corner-sm nested-1\b/u);
+    expect(Math.max(radius('2xs'), radius('md') - 6, radius('sm') - 4)).toBe(radius('2xs'));
+    // The side bar's pane: its rows, the switcher too, 8 px in, so 6.
+    const side = readFileSync(new URL('../shell/SideBar.svelte', import.meta.url), 'utf8');
+    expect(side).toMatch(/rounded-lg pt-2 corner-lg nested-2" data-side-pane/u);
+    const project = readFileSync(new URL('../shell/ProjectSwitch.svelte', import.meta.url), 'utf8');
+    expect(project.match(/\brounded-nested\b/gu)).toHaveLength(2);
+    expect(radius('lg') - 8).toBe(radius('sm'));
+    // The composer's card: Attach, Stop and Send 8 px into its 16, so 8.
+    const box = readFileSync(new URL('../composer/PromptBox.svelte', import.meta.url), 'utf8');
+    expect(box).toMatch(/rounded-float [^']*\bcorner-float\b/u);
+    expect(box).toMatch(/pb-2 [^"]*\bnested-2\b[^"]*" data-composer-row/u);
+    expect(radius('float') - 8).toBe(radius('md'));
+  });
 });

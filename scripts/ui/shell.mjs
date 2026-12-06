@@ -40,8 +40,9 @@ const pickRepo = async (page, key) => {
 const SIDE_BAR = {
   'title-left': { w: 256, h: 44 },
   'side-bar': { w: 256, h: 900 },
-  // As wide as the rows under it; 14 round, its square 6 in from its side, top and foot (8 round).
-  'side-switch': { w: 224, h: 40, radius: 14, pad: '0px 8px 0px 6px' },
+  // As wide as the rows under it and as round, 8 px into the pane's 14; its square 6 in from its
+  // side, top and foot (8 round, its own: as far in as the row's corner reaches).
+  'side-switch': { w: 224, h: 40, radius: 6, pad: '0px 8px 0px 6px' },
   'side-row': { w: 224, h: 30, radius: 6 },
 };
 const TITLE = {

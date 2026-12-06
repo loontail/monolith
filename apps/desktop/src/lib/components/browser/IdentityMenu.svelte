@@ -53,7 +53,7 @@
             {...tip}
             variant="ghost"
             size="head"
-            corner="sm"
+            corner="nested"
             chevron
             steady
             class="max-w-[170px] min-w-0"

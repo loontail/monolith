@@ -66,8 +66,9 @@
   bind:ref={button}
   class={cn(
     // 24 high, as a settings row's controls are, so it stands 8 from the card's end as from the row's
-    // top and foot (`SettingRow`); its caps 2 px under its top, 4 round (its 6 less 2).
-    'inline-flex h-6 min-w-0 shrink-0 items-center rounded-sm border px-[3px]',
+    // top and foot (`SettingRow`); its caps in its corners, 2 px from its ends as from its top and
+    // foot, 4 round (its 6 less 2).
+    'inline-flex h-6 min-w-0 shrink-0 items-center rounded-sm border px-px',
     recording ? 'border-line-strong' : 'border-transparent over:bg-hover',
   )}
   aria-label={t('settings.keys.label', {
@@ -80,10 +81,10 @@
   onclick={() => (recording ? onend() : onbegin())}
 >
   {#if recording}
-    <span class="px-1 text-label text-muted" aria-live="polite">{t('settings.keys.press')}</span>
+    <span class="px-1.5 text-label text-muted" aria-live="polite">{t('settings.keys.press')}</span>
   {:else if caps.length > 0}
     <Keys keys={caps} />
   {:else}
-    <span class="px-1 text-label text-muted">{t('settings.keys.none')}</span>
+    <span class="px-1.5 text-label text-muted">{t('settings.keys.none')}</span>
   {/if}
 </Pressable>

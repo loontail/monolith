@@ -159,8 +159,10 @@
       />
     </div>
 
-    <!-- The pane: its rows 8 px in from its edges, the switcher 8 px under its top. -->
-    <div class="mx-2 mb-2 flex min-h-0 flex-1 flex-col rounded-lg pt-2" data-side-pane>
+    <!-- The pane: its rows 8 px in from its edges, the switcher 8 px under its top, Settings 8 px over
+         its foot; each row, the switcher too, its 14 less those 8 (`rounded-nested`), one curve with
+         its corners. -->
+    <div class="mx-2 mb-2 flex min-h-0 flex-1 flex-col rounded-lg pt-2 corner-lg nested-2" data-side-pane>
       {#if !app.loaded}
         <div class="flex h-10 shrink-0 items-center px-4.5"><LoadingState scale="row" /></div>
       {:else if noCore()}
@@ -193,6 +195,7 @@
       <div class="mt-2 flex shrink-0 flex-col gap-0.5 px-2 first:mt-0">
         {#if app.loaded && !noCore() && app.lists !== null && app.projects.length === 0}
           <NavRow
+            corner="nested"
             icon={Plus}
             label={t('shell.side.addProject')}
             onclick={() => void addProject()}
@@ -200,6 +203,7 @@
           />
         {:else if shown}
           <NavRow
+            corner="nested"
             icon={SquarePen}
             label={t('shell.tab.new')}
             keys={keymap.caps('newChat').join(' ') || undefined}
@@ -210,6 +214,7 @@
           />
         {/if}
         <NavRow
+          corner="nested"
           icon={Search}
           label={t('shell.key.search')}
           keys={keymap.caps('search').join(' ') || undefined}
@@ -217,6 +222,7 @@
           data-side-row="search"
         />
         <NavRow
+          corner="nested"
           icon={Inbox}
           label={t('shell.side.inbox')}
           aria-label={inboxName}
@@ -241,6 +247,7 @@
       </div>
       <div class="shrink-0 px-2 pt-1.5 pb-2">
         <NavRow
+          corner="nested"
           icon={Sliders}
           label={t('shell.side.settings')}
           onclick={() => ui.openSettings()}

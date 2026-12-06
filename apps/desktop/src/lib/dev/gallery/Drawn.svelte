@@ -108,8 +108,11 @@
 
 <Row name="new, composer">
   <span class="grid gap-1.5">
-    <span class="flex items-end gap-1 rounded-xl border border-edge surface-card p-[7px]">
-      <IconButton label="Attach" icon={Paperclip} />
+    <!-- As the composer's card: its buttons 8 px in, its 16 less those 8 round. -->
+    <span
+      class="flex items-end gap-1 rounded-float border border-edge surface-card p-[7px] corner-float nested-2"
+    >
+      <IconButton label="Attach" icon={Paperclip} size="lg" corner="nested" />
       <span class="w-60"></span>
       <IconButton
         label="Stop"
@@ -117,10 +120,17 @@
         iconSize={14}
         size="lg"
         variant="outline"
-        round
+        corner="nested"
         data-measure="drawn-stop"
       />
-      <IconButton label="Send" icon={ArrowUp} size="lg" variant="primary" round data-measure="drawn-send" />
+      <IconButton
+        label="Send"
+        icon={ArrowUp}
+        size="lg"
+        variant="primary"
+        corner="nested"
+        data-measure="drawn-send"
+      />
     </span>
     <span class="flex flex-wrap items-center gap-1">
       <Button variant="outline" size="chip" icon={Folder} chevron data-measure="drawn-project">atlas</Button>

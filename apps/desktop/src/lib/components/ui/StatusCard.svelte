@@ -49,8 +49,8 @@
     // denser frost, so what moves under it never smudges its words; one among the notices is a
     // toast as they are (NoticeCard): the light frost, 10 round, in the side bar's tone there.
     notice
-      ? ['rounded-pop frost', ground && 'glass:[--frost:var(--frost-ground)]']
-      : 'rounded-lg frost-plate',
+      ? ['rounded-pop corner-pop nested-1 frost', ground && 'glass:[--frost:var(--frost-ground)]']
+      : 'rounded-lg corner-lg nested-2 frost-plate',
     className,
   )}
   {...rest}
@@ -76,15 +76,16 @@
     </div>
     {#if onclose}
       <!-- A cross that closes says so itself; one that does something else (Cancel) says what. It
-           stands 9 px into the card's 12: 3 round; among the notices in its corner, 4 px from its
-           top as from its end into its 10, as a toast's cross does, over theirs. -->
+           stands in the card's corner, 8 px from its top as from its end into its 14; among the
+           notices 4 px into its 10, as a toast's cross does, over theirs: the card's radius less
+           that (`nested-*`). -->
       <IconButton
         label={closeLabel ?? t('ui.close')}
         icon={X}
         size="sm"
         tip={closeLabel ? 'top' : false}
-        corner={notice ? undefined : '2xs'}
-        class={notice ? '-mt-[9px] -mb-[5px] -mr-[7px]' : '-my-[5px] -mr-0.5'}
+        corner="nested"
+        class={notice ? '-mt-[9px] -mb-[5px] -mr-[7px]' : '-my-[5px] -mr-[3px]'}
         disabled={closeOff}
         onclick={onclose}
       />

@@ -66,8 +66,11 @@
       pill: { true: 'rounded-full pr-2.5 pl-[3px] glass:pr-[11px] glass:pl-1' },
       /** A ghost one keeps its look at rest while its menu is open. */
       steady: { true: '', false: '' },
-      /** Inset in a box's corner: the box's radius less the inset. */
-      corner: { '2xs': 'rounded-2xs', xs: 'rounded-xs', sm: 'rounded-sm' },
+      /**
+       * Inset in a box's corner: the box's radius less the inset; `nested` takes it from where it stands
+       * (theme.css `nested-*`: a pane's head).
+       */
+      corner: { '2xs': 'rounded-2xs', xs: 'rounded-xs', sm: 'rounded-sm', nested: 'rounded-nested' },
       /** Its words end 8 px before its end (the border's pixel in it), not its size's 10. */
       tight: { true: 'pr-[7px] glass:pr-2' },
     },

@@ -438,11 +438,12 @@
        while a button of it has. A drag: the edge dashed, the hover tint, and "Drop to attach" in
        place of the text. Under glass it floats over the transcript, the denser frost with a field's
        ring (theme.css `glass-composer`), 16 round; Attach and Send, 32 each, stand 8 px from its
-       side and its foot in its corners, Attach 8 round (16 less 8), Send round. -->
+       side and its foot in its corners, its 16 less those 8 round (`nested-2`), Stop beside Send as
+       Send. -->
   <div
     bind:this={field}
     class={cn(
-      'relative min-w-0 rounded-float border border-edge surface-card transition-colors glass-composer',
+      'relative min-w-0 rounded-float border border-edge surface-card transition-colors corner-float glass-composer',
       dragging
         ? 'border-dashed veil-hover'
         : 'has-[textarea:focus]:border-edge-focus keys:has-[textarea:focus]:border-focus',
@@ -472,7 +473,7 @@
       </div>
       {#if dragging}{@render drop()}{/if}
     </div>
-    <div class="flex min-w-0 items-center gap-1 pr-2 pb-2 pl-[9px] glass:pl-2" data-composer-row>
+    <div class="flex min-w-0 items-center gap-1 pr-2 pb-2 pl-[9px] nested-2 glass:pl-2" data-composer-row>
       <FilePick accept={ACCEPT} multiple onpick={(picked) => void attach(picked)}>
         {#snippet children({ open })}
           <IconButton
@@ -480,7 +481,7 @@
             label={t('composer.attach')}
             icon={Paperclip}
             {disabled}
-            corner="md"
+            corner="nested"
             tip="top"
             onclick={open}
             data-attach

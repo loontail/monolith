@@ -145,10 +145,11 @@
         />
       {/if}
       {#if onpage}
-        <!-- Where it ends the head it stands in the island's corner (`Bar` `ends`): 32 high, 6 round. -->
+        <!-- Where it ends the head it stands in the island's corner (`Bar` `ends`): 32 high, the
+             island's 14 less 6 round. -->
         <IconButton
           size="lg"
-          corner="sm"
+          corner="nested"
           icon={Globe}
           label={t('browser.openFile')}
           onclick={onpage}

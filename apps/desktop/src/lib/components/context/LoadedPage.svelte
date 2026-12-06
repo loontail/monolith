@@ -372,7 +372,15 @@
 </CardList>
 
 <!-- Loose under the sections, the last of the page: its plate in the panel's corner, 6 from its edge as
-     from its foot (the body's), 6 round (12 less 6), its words on the panel's 16 px line. -->
-<Button variant="ghost" size="sm" corner="sm" class="self-start" onclick={manage} data-manage-tools>
+     from its foot (the body's), the island's 14 less those 6 round (`nested-1.5`), its words on the
+     panel's 16 px line. -->
+<Button
+  variant="ghost"
+  size="sm"
+  corner="nested"
+  class="self-start nested-1.5"
+  onclick={manage}
+  data-manage-tools
+>
   {t('ctx.manage')}
 </Button>

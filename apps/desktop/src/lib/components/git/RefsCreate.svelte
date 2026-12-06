@@ -56,7 +56,7 @@
         label={t('git.ref.create')}
         icon={Plus}
         size="lg"
-        corner="sm"
+        corner="nested"
         data-git-refs-create
       />
     {/snippet}

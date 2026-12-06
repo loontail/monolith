@@ -114,9 +114,10 @@ export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
   steady?: boolean;
   /**
    * Where it stands in a corner of a rounded box: the box's radius less its inset there, so its
-   * corners follow the box's (`2xs` 3 px, `xs` 4, `sm` 6).
+   * corners follow the box's (`2xs` 3 px, `xs` 4, `sm` 6; `nested` as its place says, theme.css
+   * `nested-*`: in a pane's head, the island's 14 less the 6 it stands in).
    */
-  corner?: '2xs' | 'xs' | 'sm';
+  corner?: '2xs' | 'xs' | 'sm' | 'nested';
   /**
    * 8 px after its words, not its size's 10: a ghost whose words end on the line of what stands over
    * them while its box runs on to an edge 8 px past it (the context figure under Send, its box at
@@ -172,7 +173,7 @@ export interface IconButtonProps extends Omit<PressableProps, 'inset' | 'pressed
   active?: boolean;
   /** A ghost one has no ground while its menu is open; `active` says that it is (the browser's bar, webm). */
   steady?: boolean;
-  /** A circle (the composer's Send and Stop, the chat's "to the end"). */
+  /** A circle (the chat's "to the end"). */
   round?: boolean;
   /**
    * An outlined one over what is not its ground (a picture, the transcript's words): its own opaque
@@ -181,9 +182,10 @@ export interface IconButtonProps extends Omit<PressableProps, 'inset' | 'pressed
   solid?: boolean;
   /**
    * Where it stands in a corner of a rounded box: the box's radius less its inset there, so its
-   * corners follow the box's (`2xs` 3 px, `xs` 4, `sm` 6, `md` 8).
+   * corners follow the box's (`2xs` 3 px, `xs` 4, `sm` 6, `md` 8; `nested` as its place says,
+   * theme.css `nested-*`: a pane's head, the composer's row, a tab, a row with actions).
    */
-  corner?: '2xs' | 'xs' | 'sm' | 'md';
+  corner?: '2xs' | 'xs' | 'sm' | 'md' | 'nested';
   /**
    * Inside a field or a row (a field's clear, a row's action): its veils only, never a plate under
    * glass. The 20 px one always is.
@@ -210,7 +212,7 @@ export interface CopyButtonProps extends Omit<
   /** IconButton's sizes; with words, `sm` or `md`. */
   size?: 'xs' | 'sm' | 'md' | 'lg';
   /** Without words, in a box's corner: IconButton's `corner`, the box's radius less the inset. */
-  corner?: '2xs' | 'xs' | 'sm' | 'md';
+  corner?: '2xs' | 'xs' | 'sm' | 'md' | 'nested';
   /** The label in words, on a button of this look. */
   words?: 'ghost' | 'outline' | 'quiet';
   /** Where its tooltips go; `false`: only the one after a click, under it. */
@@ -1511,6 +1513,8 @@ export interface NavRowProps extends Plain {
   /** Px from the row's left edge to its first thing. */
   indent?: number;
   tone?: 'nav' | 'muted' | 'faint' | 'error';
+  /** In a box's corners: its radius less the inset there, as the place says (`nested`). */
+  corner?: 'nested';
   why?: string;
   onclick: (event: MouseEvent) => void;
 }
@@ -1529,7 +1533,7 @@ export interface PageRowProps extends Omit<PressableProps, 'children' | 'class' 
   class?: string;
 }
 
-export interface MasterRowProps extends Omit<NavRowProps, 'indent' | 'keys' | 'count'> {
+export interface MasterRowProps extends Omit<NavRowProps, 'indent' | 'keys' | 'count' | 'corner'> {
   detail?: string;
   /** The last row, which adds one. */
   add?: boolean;
@@ -1607,7 +1611,7 @@ export interface BarProps extends Plain {
    * What is seen ends 16 px from its right edge: a chip's edge or a word. Where a ghost icon ends it
    * (`data-icon-button="ghost"`, or a group of them marked `data-bar-icons`), or a ghost with words
    * marked `data-bar-end`, that button stands in its island's corner, 6 px from its end as from its
-   * top: 32 high (`size="lg"`) and 6 round (`corner="sm"`).
+   * top: 32 high (`size="lg"`) and the island's 14 less those 6 round (`corner="nested"`).
    */
   ends?: boolean;
   /**

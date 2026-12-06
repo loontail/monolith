@@ -342,14 +342,14 @@
         {/if}
       </div>
       <!-- A ghost icon at a head's end, in the island's corner under the graph's Find: 6 px from the
-           edge as from the top, 32 high and 6 round. -->
+           edge as from the top, 32 high and the island's 14 less 6 round. -->
       <IconButton
         label={t('git.diff.back')}
         keys={['Esc']}
         icon={X}
         iconSize={16}
         size="lg"
-        corner="sm"
+        corner="nested"
         class="-mr-3"
         onclick={onclose}
       />

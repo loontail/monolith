@@ -102,8 +102,11 @@
     [reason ? `${title} — ${reason}` : titleCut ? title : '', item.profileLabel].filter(Boolean).join('\n'),
   );
 
-  /** The tile's room, as a button and while it is renamed: the title where the name of its group starts (18 px into the side bar). */
-  const box = 'flex h-[30px] w-full min-w-0 items-center rounded-sm pr-2 pl-2.5 text-left';
+  /**
+   * The tile's room, as a button and while it is renamed: the title where the name of its group starts
+   * (18 px into the side bar); 8 px into the pane, its corners the pane's less those 8.
+   */
+  const box = 'flex h-[30px] w-full min-w-0 items-center rounded-nested pr-2 pl-2.5 text-left';
 
   let menuOpen = $state(false);
   let hover = $state(false);
