@@ -58,10 +58,11 @@
     return condition && shown ? condition : null;
   });
   let noteText = $derived(note && 'text' in note ? note.text : null);
+  /** The words after the name, as the chip shows them: what is left of the plan, else the plan. */
+  let after = $derived(note ? noteText : (view?.plan?.label ?? null));
+  // Its name holds the words it shows (WCAG 2.5.3): a voice that says them finds it.
   let name = $derived(
-    noteText !== null
-      ? t('account.chipState', { account: label, state: noteText })
-      : t('account.chip', { account: label }),
+    after !== null ? t('account.chipState', { account: label, state: after }) : t('account.chip', { account: label }),
   );
 
   // The words follow the clock while they are on screen.
