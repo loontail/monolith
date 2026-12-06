@@ -13,7 +13,8 @@
 //                      .cargo/ or the toolchain's settings changed)
 //   lint               the changed files of apps/desktop; all of it when what the lint itself
 //                      reads changed (configs, rules, the design system's stylesheets)
-//   svelte-check       the app when its sources changed, the viewers when theirs did
+//   svelte-check       the app when its sources changed (svelte-check --incremental), the viewers
+//                      when theirs did
 //   js-test            vitest related to the changed files, per project; all of a project's tests
 //                      when its config or the dependencies changed
 //   script-test        the script tests that changed, import a changed script, or name a changed

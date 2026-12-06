@@ -217,7 +217,9 @@ function lint(scope) {
 async function svelteCheck(scope) {
   if (scope === undefined) return runDesktopScript('check');
   const parts = [];
-  if (scope.app) parts.push(await runDesktopScript('check:app'));
+  // --incremental keeps svelte2tsx's output and TypeScript's build info in .svelte-kit/ between
+  // runs: the same diagnostics, a few times faster once warm.
+  if (scope.app) parts.push(await runTool('pnpm', ['-C', 'apps/desktop', 'check:app', '--incremental']));
   if (scope.viewers) parts.push(await runPackageScript('apps/desktop/src-viewers', 'check'));
   return worst(parts);
 }
