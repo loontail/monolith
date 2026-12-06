@@ -6,9 +6,10 @@
   // menu's edge may move (`navEdge`, `navWidth`). It appears
   // without motion; the close button, Esc and a click outside close it, and a dialog over it closes
   // first, alone. Menus and popovers close when it opens. Under glass it is the light frost with its
-  // rim (theme.css `frost`), 20 round, over a light scrim; its menu's words stand on the frost as the
-  // side bar's on the frame, a step stronger, and its pages on an opaque island 8 px in, 12 round, so
-  // the two corners are one curve apart and the pages keep the sharpest text.
+  // rim (theme.css `frost`), 22 round, over a light scrim; its menu's words stand on the frost as the
+  // side bar's on the frame, a step stronger, and its pages on an island 8 px in (a pane of the
+  // frame's frost, opaque to the engine), 14 round, so the two corners are one curve apart and the
+  // pages keep the sharpest text.
   import { Dialog, mergeProps } from 'bits-ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { overlay, overlays } from '$lib/overlays.svelte';
@@ -35,8 +36,8 @@
   }: WindowProps = $props();
 
   const t = i18n.t;
-  /** Its corners, px: its page's island's 12 and the 8 px it stands in. */
-  const RADIUS = 20;
+  /** Its corners, px: its page's island's 14 and the 8 px it stands in. */
+  const RADIUS = 22;
   setModal();
 
   let content = $state<HTMLElement | null>(null);
@@ -123,14 +124,14 @@
                   data-pane-head
                   data-over
                 ></div>
-                <!-- The last stop of the Tab key. A cross that closes says so itself: no tooltip. 9 px
-                     into the island's 12 from its top and its end: 3 round. -->
+                <!-- The last stop of the Tab key. A cross that closes says so itself: no tooltip. 10 px
+                     into the island's 14 from its top and its end: 4 round. -->
                 <IconButton
                   label={closeLabel ?? t('ui.close')}
                   icon={X}
                   tip={false}
-                  corner="2xs"
-                  class="absolute top-[9px] right-[9px] z-bar"
+                  corner="xs"
+                  class="absolute top-[10px] right-[10px] z-bar"
                   onclick={() => onclose('button')}
                   data-window-close
                 />

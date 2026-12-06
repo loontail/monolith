@@ -35,6 +35,17 @@ export interface ColumnSpec {
   readonly from?: number;
 }
 
+/**
+ * The rules a ruled table (`ColumnHeads` `ruled`) carries on down its rows, as the ground of its list
+ * (`--rules` on an element with `data-ruled-rows`, theme.css): one layer of 1 px lines of the line's
+ * colour, each at a px from the list's left. Under glass theme.css lays it over the pane's frost.
+ */
+export function ruledGround(at: readonly number[]): string {
+  if (at.length === 0) return 'none';
+  const lines = at.map((x) => `transparent ${x}px, var(--line) ${x}px ${x + 1}px, transparent ${x + 1}px`);
+  return `linear-gradient(to right, ${lines.join(', ')})`;
+}
+
 /** The record in the webview's storage. */
 export const COLUMNS_KEY = 'monolith.columns';
 /** Changes are written together this long after the last one. */

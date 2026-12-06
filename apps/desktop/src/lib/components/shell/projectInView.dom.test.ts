@@ -4,9 +4,10 @@
 
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { frameGlow, tintFrame } from '$lib/frame';
+import { FRAME_LIGHT, frameGlow, tintFrame } from '$lib/frame';
 import { followGlass } from '$lib/glass';
 import { identityMark, IDENTITY_COLORS } from '$lib/identity';
+import { parseHex, type Rgb, toOklch } from '$lib/palette';
 import { projectColor } from '$lib/projects/look';
 import { app, layout, ui } from '$lib/stores';
 import { project } from '$lib/testing';
@@ -36,11 +37,19 @@ afterEach(() => {
 });
 
 describe('the glow of a colour', () => {
-  it('is its deep tone in Dusk and its tile’s light pastel in Fog, for every colour of the palette', () => {
+  it('is the hue of its deep tone at one lightness by theme, its chroma capped, for every colour of the palette', () => {
     for (const { value } of IDENTITY_COLORS) {
-      const mark = identityMark(value);
-      expect(frameGlow(value)).toEqual({ dark: mark.edge, light: mark.tile.light.from });
-      expect(frameGlow(value.toUpperCase())).toEqual(frameGlow(value));
+      const [, chroma, hue] = toOklch(parseHex(identityMark(value).edge) as Rgb);
+      const glow = frameGlow(value);
+      for (const theme of ['dark', 'light'] as const) {
+        const [l, c, h] = toOklch(parseHex(glow?.[theme] ?? '') as Rgb);
+        const { lightness, chroma: most } = FRAME_LIGHT[theme];
+        expect(l, `${value} (${theme})`).toBeCloseTo(lightness, 2);
+        // A whole channel moves the chroma by a little; a hue of a grey says nothing.
+        expect(c, `${value} (${theme})`).toBeLessThanOrEqual(Math.min(chroma, most) + 0.004);
+        if (c > 0.02) expect(Math.abs(((h - hue + 540) % 360) - 180), `${value} (${theme})`).toBeLessThan(4);
+      }
+      expect(frameGlow(value.toUpperCase())).toEqual(glow);
     }
   });
 

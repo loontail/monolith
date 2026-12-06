@@ -58,7 +58,7 @@ describe('the window’s start script', () => {
       theme: 'light',
       textSize: 'large',
       codeFont: codeFamily('consolas'),
-      ground: expect.stringMatching(/^(#e6e1dc|rgb\(230, 225, 220\))$/u),
+      ground: expect.stringMatching(/^(#e3dfda|rgb\(227, 223, 218\))$/u),
     });
   });
 
@@ -66,7 +66,7 @@ describe('the window’s start script', () => {
     start(DUSK);
     expect(put()).toMatchObject({
       theme: 'dark',
-      ground: expect.stringMatching(/^(#312e2b|rgb\(49, 46, 43\))$/u),
+      ground: expect.stringMatching(/^(#2c2a27|rgb\(44, 42, 39\))$/u),
     });
     expect(root().dataset.palette).toBeUndefined();
   });

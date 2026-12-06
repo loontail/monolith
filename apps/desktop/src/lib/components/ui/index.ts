@@ -136,7 +136,7 @@ export { default as CodeBlock } from './CodeBlock.svelte';
 export { default as DiffRow } from './DiffRow.svelte';
 export { default as DiffRows } from './DiffRows.svelte';
 
-export { ColumnStore, ColumnWidths, type ColumnSpec } from './columns.svelte';
+export { ColumnStore, ColumnWidths, ruledGround, type ColumnSpec } from './columns.svelte';
 export { scrollStop } from './scroll';
 export { scrollEdge } from './scrollEdge';
 export { scrollFade } from './scrollFade';
