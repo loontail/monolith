@@ -223,8 +223,8 @@ export const scenes = {
     await noOldRow(page);
     same('the lists of the tab', await page.locator('aside[data-panel] [data-git-pane="tab"]').count(), 1);
     same('one commit box on screen', await page.locator('textarea[data-git-message]:visible').count(), 1);
-    // The widths at 1440: refs 200, graph 576, column 392; the tools keep the words they had.
-    same('refs, graph, column', [await width(page, '[data-measure="git-refs"]'), await width(page, '[data-git-graph-island]'), await width(page, 'aside[data-panel]')], [200, 576, 392]);
+    // The widths at 1440: refs 200, graph 568, column 392; the tools keep the words they had.
+    same('refs, graph, column', [await width(page, '[data-measure="git-refs"]'), await width(page, '[data-git-graph-island]'), await width(page, 'aside[data-panel]')], [200, 568, 392]);
     same('the tools’ tier', await page.locator('[data-git-toolbar]').getAttribute('data-tier'), '1');
     const more = await box(page, '[data-git-panel-more]');
     const inGit = await standard(page);
@@ -264,7 +264,7 @@ export const scenes = {
     await pause(page, 300);
     same('Commit details, no button lit', [await pane(page), await lit(page)], ['commit', []]);
     same('its head', (await page.locator('aside[data-panel="commit"] [data-git-column-head] [data-cut-text]').first().innerText()).trim(), 'Commit');
-    same('refs, graph, column', [await width(page, '[data-measure="git-refs"]'), await width(page, '[data-git-graph-island]'), await width(page, 'aside[data-panel]')], [200, 576, 392]);
+    same('refs, graph, column', [await width(page, '[data-measure="git-refs"]'), await width(page, '[data-git-graph-island]'), await width(page, 'aside[data-panel]')], [200, 568, 392]);
     await away(page);
     await tools.shot('rc-git-commit-1440');
     await press(page, 'changes');

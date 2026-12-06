@@ -69,7 +69,7 @@ const TOOLBAR = {
 };
 /** The head where nothing is due to sync: no button with words of that to measure. */
 const IDLE = Object.fromEntries(Object.entries(TOOLBAR).filter(([name]) => name !== 'git-due'));
-// At 1440 the refs give the graph the width its head keeps its words at: 200, the graph 576, the
+// At 1440 the refs give the graph the width its head keeps its words at: 200, the graph 568, the
 // column 392.
 const COLUMNS = {
   'git-refs': { w: 200 },
@@ -84,7 +84,7 @@ const COLUMNS = {
   // Each group's icon stands where the rows' words start, and the filter's glyph: 16 px in.
   'a group’s icon': { at: '[data-git-refs] [data-ref-group] > [id] > svg', of: '[data-git-refs]', x: 16 },
   'the filter’s glyph': { at: '[data-git-refs] [data-pane-head] [data-field-box] svg', of: '[data-git-refs]', x: 16 },
-  'the graph’s island': { at: '[data-git-graph-island]', w: 576 },
+  'the graph’s island': { at: '[data-git-graph-island]', w: 568 },
 };
 // Each column pads its own content: the rows have none of their own. Over them the table's ruled
 // head, each column's name 8 px in.

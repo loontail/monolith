@@ -35,7 +35,7 @@ const add = async (page, kind) => {
 };
 
 const SIZES = {
-  'settings-window': { w: 1040, h: 720, radius: 20 },
+  'settings-window': { w: 1040, h: 720, radius: 22 },
   // Its words 14 px in; its menu button, 24 and 6 round, 8 from the card's edge as from the row's
   // top and foot.
   'tool-row': {

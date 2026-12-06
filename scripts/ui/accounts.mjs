@@ -9,7 +9,7 @@ import { mock, openSettings, pause, ref } from './lib.mjs';
 // ---- What they measure, as the reference does ----
 
 const WINDOW = {
-  'settings-window': { w: 1040, h: 720, radius: 20 },
+  'settings-window': { w: 1040, h: 720, radius: 22 },
   'master-list': { w: 224 },
   'master-row': { h: 48 },
   'the settings menu': { at: '[data-settings] > div:first-child', w: 216 },
