@@ -118,7 +118,11 @@ describe('a language’s row', () => {
     expect(seen(failed('install'))).toEqual(['Not installed: disk full', 'tryAgain', null]);
     expect(seen(failed('install', installed))).toEqual(['Not installed: disk full', 'tryAgain', true]);
     expect(seen(failed('switch', installed))).toEqual(['Not saved: disk full', null, true]);
-    expect(seen(failed('remove', { ...installed, on: false }))).toEqual(['Not removed: disk full', 'remove', false]);
+    expect(seen(failed('remove', { ...installed, on: false }))).toEqual([
+      'Not removed: disk full',
+      'remove',
+      false,
+    ]);
     expect(failed('switch', installed).detail?.tone).toBe('error');
   });
 

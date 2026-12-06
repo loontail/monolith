@@ -18,7 +18,11 @@ describe('how long ago and when', () => {
 
   it('writes the whole date in the app’s language too, not the system’s: no AM or PM', () => {
     // The zone's name is the machine's.
-    expect(fullTime(new Date(2026, 10, 24, 19, 18, 42).getTime())).toMatch(/^Tuesday, 24 November 2026 at 19:18:42 \S+$/);
-    expect(fullTime(new Date(2025, 0, 3, 7, 5).getTime())).toMatch(/^Friday, 3 January 2025 at 07:05:00 \S+$/);
+    expect(fullTime(new Date(2026, 10, 24, 19, 18, 42).getTime())).toMatch(
+      /^Tuesday, 24 November 2026 at 19:18:42 \S+$/,
+    );
+    expect(fullTime(new Date(2025, 0, 3, 7, 5).getTime())).toMatch(
+      /^Friday, 3 January 2025 at 07:05:00 \S+$/,
+    );
   });
 });

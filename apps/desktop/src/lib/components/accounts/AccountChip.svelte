@@ -62,7 +62,9 @@
   let after = $derived(note ? noteText : (view?.plan?.label ?? null));
   // Its name holds the words it shows (WCAG 2.5.3): a voice that says them finds it.
   let name = $derived(
-    after !== null ? t('account.chipState', { account: label, state: after }) : t('account.chip', { account: label }),
+    after !== null
+      ? t('account.chipState', { account: label, state: after })
+      : t('account.chip', { account: label }),
   );
 
   // The words follow the clock while they are on screen.

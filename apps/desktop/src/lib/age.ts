@@ -66,5 +66,11 @@ export function fullTime(at: number): string {
 
 /** The local date and time to the minute, as the app's language writes them: "24 Nov 2026, 19:18". */
 export function mediumTime(at: number): string {
-  return dated(at, 'medium', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return dated(at, 'medium', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }
