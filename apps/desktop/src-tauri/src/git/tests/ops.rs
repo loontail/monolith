@@ -1170,3 +1170,44 @@ fn a_hook_that_fails_after_the_checkout_is_told_and_undo_takes_the_branch_back()
     assert_eq!((branch(), at("development")), ("main".into(), base));
     assert_eq!(d.redo.map(|r| r.kind).as_deref(), Some("switch"));
 }
+
+/// Checked out here, the branch goes forward from where it was read only: a commit made on it
+/// meanwhile (an agent's, in the same folder) stays on it, and nothing moves.
+#[test]
+fn a_branch_checked_out_here_that_moved_meanwhile_is_not_taken_forward() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    behind_its_remote(&f);
+    // The remote branch adds a file; a new file of that name is in the way.
+    f.git(&f.repo, &["switch", "-q", "--detach", "origin/development"]);
+    f.write("added.txt", "theirs\n");
+    let tip = f.commit(&f.repo, "added");
+    f.git(&f.repo, &["update-ref", "refs/remotes/origin/development", &tip]);
+    f.git(&f.repo, &["switch", "-q", "development"]);
+    f.write("added.txt", "mine\n");
+    let op = from_origin("development");
+    let asked = need(f.op(&id, op.clone()));
+    assert!(matches!(&asked, OpNeed::Overwritten { untracked, .. } if untracked == &["added.txt"]), "{asked:?}");
+    // While the changes are put aside, a commit lands on the branch.
+    f.runs.hold_command(Some("stash"));
+    let before = f.runs.held();
+    let result = std::thread::scope(|s| {
+        let carried = s.spawn(|| f.answer(&id, op.clone(), OpAnswer::Carry));
+        let until = std::time::Instant::now() + Duration::from_secs(30);
+        while f.runs.held() == before {
+            assert!(std::time::Instant::now() < until, "the stash never began");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        std::fs::remove_file(f.repo.join("added.txt")).unwrap();
+        f.git(&f.repo, &["commit", "-q", "--allow-empty", "-m", "meanwhile"]);
+        f.runs.hold_command(None);
+        carried.join().unwrap()
+    });
+    let failure = failed(result);
+    assert_eq!(
+        (failure.code.as_str(), failure.line.as_str()),
+        ("failed", "development moved meanwhile; nothing changed")
+    );
+    let subject = f.git(&f.repo, &["log", "-1", "--format=%s", "refs/heads/development"]);
+    assert_eq!((f.git(&f.repo, &["branch", "--show-current"]), subject), ("development".into(), "meanwhile".into()));
+}

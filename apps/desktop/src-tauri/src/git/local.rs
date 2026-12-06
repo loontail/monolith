@@ -1012,7 +1012,14 @@ fn switch_remote(ctx: &Ctx<'_>, remote: &str, name: &str, answer: Answers<'_>) -
             ctx.record(Kind::Switch, &Entry::moved(name, before.clone(), ctx.head()?));
             noted(note(true, false, 0, 0, None))
         }),
-        Tracking::Forward { to, .. } if !switched => carried(ctx, answer, name, || {
+        Tracking::Forward { at, to } if !switched => carried(ctx, answer, name, || {
+            // `reset --keep` moves whatever HEAD is on, from wherever it is: a commit made or a
+            // switch since the branch was read is never taken off or moved.
+            let now = ctx.head()?;
+            if now != before || now.oid.as_deref() != Some(at.as_str()) {
+                let line = format!("{name} moved meanwhile; nothing changed");
+                return Err(Fail::Code { code: FailureCode::Failed, files: Vec::new(), line });
+            }
             let blocked = ctx.run(true, |r| git.keep_move(&ctx.o.checkout, &to, r))?;
             if !blocked.is_empty() {
                 return in_the_way(ctx, answer, blocked);
