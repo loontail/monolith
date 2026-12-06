@@ -570,23 +570,37 @@
     radial-gradient(70% 80% at 100% 100%, var(--frame-counter), transparent),
     linear-gradient(color-mix(in srgb, var(--frame-glow) var(--frame-glow-wash), transparent), transparent);
   /* A pane's frost, precomposited (theme.css, under glass): the sheen of the light from the top, the
-     veil of the ground, and the frame's drawing under it, on the frame's tone, every layer fixed to
-     the window, so each part of a pane lines up with the rest of it and with the frame round it. A
+     veil of the ground, and the frame's drawing under it, on the frame's tone, every layer where the
+     window has it, so each part of a pane lines up with the rest of it and with the frame round it. A
      blur of a smooth drawing is the drawing: no backdrop filter, and the pane stays opaque to the
      engine. Only what stands still on the window paints it: what scrolls is clear over it. Six
-     layers, blended as `--pane-blend` says. */
+     layers, blended as `--pane-blend` says, as large and repeated as `--pane-size` and
+     `--pane-repeat` say. */
   --pane-veil: color-mix(in srgb, var(--ground) var(--pane-cover), transparent);
   --pane-paint:
     linear-gradient(180deg, var(--pane-sheen), transparent 35%),
     linear-gradient(var(--pane-veil), var(--pane-veil)), var(--frame-drawing);
   --pane-blend: normal, normal, soft-light, normal, normal, normal;
+  /* The drawing's layers as the frame holds them: its grain tiled from the window's top left corner,
+     its light, counter-light and wash as large as the window from there. An element that paints them
+     stands them at its own place on the window (`--frost-x`, `--frost-y`: lib/frost.ts), not fixed
+     to the window: Chromium would take every scroll of the window for one the main thread repaints.
+     The sheen is as large as the window too, a veil as large as the element. */
+  --drawing-size: auto, 100vw 100vh, 100vw 100vh, 100vw 100vh;
+  --drawing-repeat: repeat, no-repeat, no-repeat, no-repeat;
+  --pane-size: 100vw 100vh, auto, var(--drawing-size);
+  --pane-repeat: no-repeat, repeat, var(--drawing-repeat);
   /* The same under a card's veil (what stays in place in a card in a pane while the rest scrolls
      under it), and a well's: its own tone's denser veil over the drawing. */
   --card-paint: linear-gradient(var(--card-veil), var(--card-veil)), var(--pane-paint);
   --card-blend: normal, var(--pane-blend);
+  --card-size: auto, var(--pane-size);
+  --card-repeat: repeat, var(--pane-repeat);
   --well-veil: color-mix(in srgb, var(--side) var(--well-cover), transparent);
   --well-paint: linear-gradient(var(--well-veil), var(--well-veil)), var(--frame-drawing);
   --well-blend: normal, soft-light, normal, normal, normal;
+  --well-size: auto, var(--drawing-size);
+  --well-repeat: repeat, var(--drawing-repeat);
   /* Glass: a row chosen on the frame, the chosen plate (`--chosen-frame`); a tab pressed there, a
      third of that plate under the light of the press (a row pressed takes the same of its own). */
   --selected-frame-glass: var(--chosen-frame);

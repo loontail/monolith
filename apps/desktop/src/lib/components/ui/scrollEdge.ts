@@ -6,6 +6,7 @@
 // head splits into columns.
 
 import type { Attachment } from 'svelte/attachments';
+import { placeFrost } from '$lib/frost';
 
 /** The attribute a pane carries while a scroller in it is scrolled. */
 export const SCROLLED = 'data-scrolled';
@@ -41,19 +42,62 @@ export const scrollEdge: Attachment<HTMLElement> = (el) => {
 /** The attribute a scroller carries while it is scrolled sideways, away from its start. */
 export const SCROLLED_X = 'data-scrolled-x';
 
+/** The gutters of a scroller: the editor's, and the numbers of a viewer's or a card's lines. */
+const GUTTERS = ':scope > .cm-gutters, [data-gutter]';
+
 /**
  * On a scroller: it carries `data-scrolled-x` while it is scrolled sideways away from its start, so
  * a gutter at its start (the numbers of the lines, `data-gutter`) hides what passes under it only
- * then (theme.css): clear, it is nothing to paint again for every frame of a scroll down.
+ * then (theme.css): clear, it is nothing to paint again for every frame of a scroll down. Meanwhile
+ * its gutters, which move with their rows, are placed on the window (lib/frost.ts), so their frost
+ * stands where the pane's does: at the frame after it or a scroller round it scrolls, its size
+ * changes or its rows do.
  */
 export const sideScroll: Attachment<HTMLElement> = (el) => {
+  const doc = el.ownerDocument;
+  const win = window;
+  let frame = 0;
+  const place = () => {
+    frame = 0;
+    for (const gutter of el.querySelectorAll<HTMLElement>(GUTTERS)) placeFrost(gutter);
+  };
+  const soon = () => {
+    if (!frame) frame = win.requestAnimationFrame(place);
+  };
+  const onScroll = (event: Event) => {
+    if (event.target === doc || (event.target instanceof Node && event.target.contains(el))) soon();
+  };
+  const sizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(soon);
+  const rows = typeof MutationObserver === 'undefined' ? null : new MutationObserver(soon);
+  /** Follows the gutters' place while it is scrolled sideways, and stops when it is back. */
+  const follow = (away: boolean) => {
+    if (away) {
+      doc.addEventListener('scroll', onScroll, { capture: true, passive: true });
+      sizes?.observe(el);
+      rows?.observe(el, { childList: true, subtree: true });
+      soon();
+      return;
+    }
+    doc.removeEventListener('scroll', onScroll, { capture: true });
+    sizes?.disconnect();
+    rows?.disconnect();
+    if (frame) win.cancelAnimationFrame(frame);
+    frame = 0;
+  };
   // An attribute set to what it is already changes nothing: the styles are read again only when the
   // scroller leaves its start or comes back to it.
-  const look = () => el.toggleAttribute(SCROLLED_X, el.scrollLeft !== 0);
+  const look = () => {
+    const away = el.scrollLeft !== 0;
+    if (away !== el.hasAttribute(SCROLLED_X)) {
+      el.toggleAttribute(SCROLLED_X, away);
+      follow(away);
+    }
+  };
   look();
   el.addEventListener('scroll', look, { passive: true });
   return () => {
     el.removeEventListener('scroll', look);
+    follow(false);
     el.removeAttribute(SCROLLED_X);
   };
 };

@@ -132,6 +132,13 @@
   let least = $state<number | null>(null);
   /** Of one that fills: its rows are scrolled away from their top. */
   let scrolled = $state(false);
+  // Of one that fills: its scroller, and the least it does not shrink past, read only once a layout
+  // is done (a size observer's report), never right after its rows change: a long list that draws
+  // the rows that are seen changes them at every few px of a scroll, and reading a layout then makes
+  // the browser do it at once, for each change. What it is made of is watched for a change of size:
+  // what stands over the scroller (its head, a note), what is in it (its rows, whose box keeps its
+  // size while the rows drawn in it change) and what stands under it. Whether its rows are scrolled
+  // is read once a frame.
   $effect(() => {
     const box = root;
     const rows = fill;
@@ -140,12 +147,26 @@
     let scroller: HTMLElement | null = null;
     /** The end of the fade of a section's scroller. */
     let unfade: (() => void) | undefined;
-    const sizes = new ResizeObserver(() => look());
-    const turned = () => (scrolled = (scroller?.scrollTop ?? 0) > 0);
-    function look() {
-      const found = box?.querySelector<HTMLElement>(':scope > [data-card] > [data-fill]') ?? null;
+    /** What over, in and under the scroller is watched for its size. */
+    let watched = new Set<Element>();
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      scrolled = (scroller?.scrollTop ?? 0) > 0;
+      least = scroller ? leastOf(box, scroller, rows) : null;
+    };
+    const sizes = new ResizeObserver(() => {
+      least = scroller ? leastOf(box, scroller, rows) : null;
+    });
+    const turned = () => {
+      frame ||= requestAnimationFrame(() => {
+        frame = 0;
+        scrolled = (scroller?.scrollTop ?? 0) > 0;
+      });
+    };
+    const watch = () => {
+      const found = box.querySelector<HTMLElement>(':scope > [data-card] > [data-fill]');
       if (found !== scroller) {
-        sizes.disconnect();
         scroller?.removeEventListener('scroll', turned);
         unfade?.();
         scroller = found;
@@ -153,18 +174,31 @@
         // In a section what it has past its ends fades out under the head and at the foot.
         const stop = fades && found ? scrollFade(found) : undefined;
         unfade = typeof stop === 'function' ? stop : undefined;
-        turned();
-        // Its rows change their height (more of them, a folder folded): so does the least.
-        for (const kid of found?.children ?? []) sizes.observe(kid);
       }
-      least = box && scroller ? leastOf(box, scroller, rows ?? 0) : null;
-    }
-    const kids = new MutationObserver(look);
+      const card = scroller?.parentElement ?? null;
+      const parts = scroller ? [...box.children, ...(card?.children ?? []), ...scroller.children] : [];
+      const now = new Set(parts.filter((part) => part !== card && part !== scroller));
+      for (const part of watched) if (!now.has(part)) sizes.unobserve(part);
+      for (const part of now) if (!watched.has(part)) sizes.observe(part);
+      watched = now;
+      // With nothing to watch it is read once, at the next frame.
+      if (watched.size === 0) {
+        if (frame) cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(measure);
+      } else turned();
+    };
+    // Only a change of what it is made of finds it again: the card, the scroller, their neighbours
+    // or the scroller's own children, not the rows deeper in it.
+    const kids = new MutationObserver((records) => {
+      if (records.some((r) => r.target === box || r.target === scroller || r.target.parentNode === box))
+        watch();
+    });
     kids.observe(box, { childList: true, subtree: true });
-    look();
+    watch();
     return () => {
       sizes.disconnect();
       kids.disconnect();
+      if (frame) cancelAnimationFrame(frame);
       scroller?.removeEventListener('scroll', turned);
       unfade?.();
     };

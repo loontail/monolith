@@ -9,7 +9,7 @@
 //   node scripts/scroll-bench.mjs --url=<label>=http://127.0.0.1:<port>/ [--url=<label>=<url> ...]
 //        [--runs=3] [--cases=chat,graph,files,file,changes,diff] [--scale=1] [--theme=dark|light]
 //        [--distance=3000] [--speed=1500] [--css=<label>=<file>] [--arg=<Chromium switch> ...]
-//        [--out=<folder>] [--traces]
+//        [--category=<trace category> ...] [--out=<folder>] [--traces]
 //   node scripts/scroll-bench.mjs --table=<result.json>   (the table of a result written before)
 //
 // Several --url are measured in turn, run by run, so that what else the machine does falls on all
@@ -18,8 +18,9 @@
 // under it, for every frame of a scroll; at 1.5 and up it composites every scroller; both are worth
 // a run. --css lays a stylesheet over one target's pages, to try a change without a build; --arg
 // passes a switch to Edge (`--disable-gpu-rasterization`: a machine that rasters on its processor).
-// --traces keeps each run's trace beside the result (target/scroll-bench). Nothing is sent anywhere
-// but the dev server.
+// --category records one more trace category (`disabled-by-default-cc.debug.scheduler`: the
+// compositor's scheduler, frame by frame). --traces keeps each run's trace beside the result
+// (target/scroll-bench). Nothing is sent anywhere but the dev server.
 //
 // The views: the chat's transcript with a turn of 2,000 steps opened and its commands' outputs (wells)
 // shown, the Git graph of 20,000 commits, the Files tree with a folder of 1,500 files opened, a file
@@ -29,10 +30,20 @@
 // Per run (from the gesture's first scroll to its end): whether the scroller is repainted on scroll
 // (Chromium's "Repaints on scroll"), presented frames and those drawn without the main thread's
 // update for them, dropped frames, Chromium's janky frames (ScrollJankV4) and the vsyncs they
-// missed, intervals between frames drawn (p50, p95, longest), the main thread's busy time and its
-// paint, the images painted (each layer of a ground's picture too), the tiles rastered and their
-// time, the GPU's raster and main thread time, and how many elements that move in the scroller paint
-// a picture fixed to the window.
+// missed, intervals between frames drawn (p50, p95, longest), the frames the main thread ran and
+// the scroll events it dispatched, the frames the compositor drew waiting for new content, the main
+// thread's busy time and its paint, the images painted (each layer of a ground's picture too), the
+// tiles rastered and their time, the GPU's raster and main thread time, and how many elements of the
+// window paint a picture fixed to it.
+//
+// A frame drawn waiting for new content is the sign of a scroll Chromium takes for one the main
+// thread must repaint: one picture fixed to the window that Chromium cannot composite (more than one
+// layer, round corners, a shadow, or any at all under 150 %, where text keeps its colour fringes)
+// marks every scroller of the window so (Blink's UpdateGlobalMainThreadRepaintReasonsForScroll).
+// Then the compositor prefers the main thread's new content to smoothness (cc's RenewTreePriority:
+// NEW_CONTENT_TAKES_PRIORITY, high resolution required to draw): it asks the main thread for a frame
+// at every vsync and waits for it, so the main thread runs about twice the frames and scroll events
+// of a scroll the compositor leads, and each of its frames that overruns the vsync makes one late.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -242,6 +253,7 @@ export function measure(events) {
   const jank = own.filter((e) => e.name === 'ScrollJankV4' && e.ph === 'b').map((e) => e.args?.scroll_jank_v4 ?? {});
   const main = own.filter((e) => thread(e) === 'CrRendererMain');
   const workers = own.filter((e) => thread(e).startsWith('ThreadPool') || thread(e).startsWith('CompositorTileWorker'));
+  const drawn = own.filter((e) => e.name === 'LayerTreeHostImpl::CalculateRenderPasses' && e.ph === 'X');
   return {
     ms: (to - from) / 1000,
     vsync,
@@ -258,6 +270,10 @@ export function measure(events) {
     longest: sorted.at(-1) ?? 0,
     // Intervals of two vsyncs and more: a frame that was not there in time.
     long: intervals.filter((ms) => vsync > 0 && ms > vsync * 1.5).length,
+    mainFrames: main.filter((e) => e.name === 'ProxyMain::BeginMainFrame' && e.ph === 'X').length,
+    scrollEvents: main.filter((e) => e.name === 'EventDispatch' && e.args?.data?.type === 'scroll').length,
+    // Frames the compositor drew while it required new content (high resolution) to draw.
+    newContent: drawn.filter((e) => e.args?.RequiresHighResToDraw === true).length,
     mainBusy: time(main.filter((e) => e.name === 'RunTask' && e.ph === 'X')),
     paint: time(main.filter((e) => e.name === 'Blink.Paint.UpdateTime')),
     paintImages: main.filter((e) => e.name === 'PaintImage').length,
@@ -282,6 +298,9 @@ const SHOWN = [
   ['p95', 'frame interval p95, ms', 1],
   ['longest', 'longest interval, ms', 1],
   ['long', 'intervals over 1.5 vsync', 0],
+  ['mainFrames', 'main thread frames', 0],
+  ['scrollEvents', 'scroll events', 0],
+  ['newContent', 'frames drawn waiting for new content', 0],
   ['mainBusy', 'main thread busy, ms', 0],
   ['paint', 'paint, ms', 1],
   ['paintImages', 'images painted (a fixed ground’s layers too)', 0],
@@ -289,7 +308,7 @@ const SHOWN = [
   ['raster', 'raster (renderer), ms', 0],
   ['gpuRaster', 'raster (GPU), ms', 0],
   ['gpuBusy', 'GPU main thread busy, ms', 0],
-  ['fixedMoving', 'fixed backgrounds that move in it', 0],
+  ['fixed', 'pictures fixed to the window', 0],
 ];
 
 const written = (value, how) => (Number.isFinite(value) ? value.toFixed(how) : '-');
@@ -461,21 +480,24 @@ async function main() {
             const x = Math.round(box.x + box.width / 2);
             const y = Math.round(box.y + box.height / 2);
             await page.mouse.move(x, y);
-            // What paints a picture fixed to the window and moves as it scrolls (the scroller's own
-            // ground stays): Chromium paints each again for every frame of a scroll.
-            const fixedMoving = await scroller.evaluate(
-              (box) =>
-                [...box.querySelectorAll('*')].filter((el) => {
-                  const style = getComputedStyle(el);
-                  return style.backgroundAttachment.includes('fixed') && style.backgroundImage !== 'none';
-                }).length,
+            // What in the window paints a picture fixed to it, a pseudo-element too: one that Chromium
+            // cannot composite makes every scroll of the window one the main thread repaints.
+            const fixed = await page.evaluate(
+              () =>
+                [...document.querySelectorAll('*')].flatMap((el) =>
+                  [null, '::before', '::after'].filter((pseudo) => {
+                    const style = getComputedStyle(el, pseudo);
+                    if (pseudo && style.content === 'none') return false;
+                    return style.backgroundAttachment.includes('fixed') && style.backgroundImage !== 'none';
+                  }),
+                ).length,
             );
             // Settled: what loads lazily has come, nothing animates.
             await page.waitForTimeout(800);
             const repaints = await repaintsOnScroll(page, view.scroller);
             await page.waitForTimeout(200);
             const cdp = await context.newCDPSession(page);
-            await browser.startTracing(page, { categories: CATEGORIES });
+            await browser.startTracing(page, { categories: [...CATEGORIES, ...options('category')] });
             await page.evaluate(() => console.timeStamp('scroll-bench:start'));
             await cdp.send('Input.synthesizeScrollGesture', {
               x,
@@ -490,12 +512,13 @@ async function main() {
             const moved = (await scroller.evaluate((el) => el.scrollTop)) - start;
             if (moved < distance * 0.9) throw new Error(`it scrolled ${moved} px of ${distance}`);
             const events = JSON.parse(trace.toString()).traceEvents;
-            const measures = { repaints, ...measure(events), fixedMoving, moved };
+            const measures = { repaints, ...measure(events), fixed, moved };
             if (keepTraces) writeFileSync(join(out, `${target.label}-${name}-${scale}x-run${run}.json`), trace);
             ((result.measures[target.label] ??= {})[name] ??= []).push(measures);
             console.log(
               `scroll-bench: ${target.label} ${name} run ${run}: ${measures.frames} frames, ${measures.dropped} dropped, ` +
                 `${measures.janky} janky, p95 ${measures.p95.toFixed(1)} ms, ` +
+                `${measures.mainFrames} main frames, ${measures.newContent} waiting for new content, ` +
                 `${measures.repaints ? 'repaints on scroll' : 'composited'}, ` +
                 `${measures.tiles} tiles, GPU raster ${measures.gpuRaster.toFixed(0)} ms`,
             );
