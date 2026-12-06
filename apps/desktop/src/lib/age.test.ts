@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { longAge, mediumTime, MINUTE, shortAge } from './age';
+import { fullTime, longAge, mediumTime, MINUTE, shortAge } from './age';
 
 describe('how long ago and when', () => {
   const now = new Date(2026, 10, 24, 19, 30).getTime();
@@ -14,5 +14,11 @@ describe('how long ago and when', () => {
     expect(mediumTime(new Date(2026, 10, 24, 19, 18, 42).getTime())).toBe('24 Nov 2026, 19:18');
     expect(mediumTime(new Date(2025, 0, 3, 7, 5).getTime())).toBe('3 Jan 2025, 07:05');
     expect(mediumTime(new Date(2026, 5, 1, 0, 0).getTime())).toBe('1 Jun 2026, 00:00');
+  });
+
+  it('writes the whole date in the app’s language too, not the system’s: no AM or PM', () => {
+    // The zone's name is the machine's.
+    expect(fullTime(new Date(2026, 10, 24, 19, 18, 42).getTime())).toMatch(/^Tuesday, 24 November 2026 at 19:18:42 \S+$/);
+    expect(fullTime(new Date(2025, 0, 3, 7, 5).getTime())).toMatch(/^Friday, 3 January 2025 at 07:05:00 \S+$/);
   });
 });
