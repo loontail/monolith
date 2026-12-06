@@ -57,22 +57,18 @@ afterEach(async () => {
 });
 
 describe('the strip', () => {
-  it('has the head first, a short line 8 px after it, then the project’s documents, which scroll', async () => {
-    // The line, 20 high in the row's middle; the documents' row keeps 8 px inside it at both ends:
-    // the room after the line, and a plate's room.
+  it('has the head first, then the project’s documents as far from it as from each other, which scroll', async () => {
+    // No line between them: the documents' row keeps the gap between two tabs inside it at its
+    // start, which holds a plate's ring.
     const docs = $('[data-tab-docs]');
-    const line = tab('chat').nextElementSibling as HTMLElement;
-    expect([line.dataset.tabDivider, line.getAttribute('aria-hidden'), line.nextElementSibling]).toEqual([
-      '',
-      'true',
-      docs,
-    ]);
-    expect(line.classList).toContain('ml-2');
-    expect(docs.classList).toContain('pl-2');
-    // Its end has room of its own only while a document is on screen, for that tab's ring.
-    expect(docs.classList).not.toContain('pr-2');
+    expect(tab('chat').nextElementSibling).toBe(docs);
+    expect(docs.classList).toContain('gap-0.5');
+    expect(docs.classList).toContain('pl-0.5');
+    // Its end keeps 8 px whichever tab is on screen: room for a plate's ring, and what follows the
+    // row stays where it is as a document comes on screen.
+    expect(docs.classList).toContain('pr-2');
     expect(docs.classList).toContain('overflow-hidden');
-    expect(all('[data-tab-strip] .bg-line')).toHaveLength(1);
+    expect(all('[data-tab-strip] .bg-line')).toHaveLength(0);
     expect(all('[data-tab-docs] [role="tab"]').map((el) => el.dataset.tabId)).toEqual(['git:p1', A]);
     // Every tab is of one weight, a plate 32 high in the middle of the row, its four corners round; a
     // document up to 200 px, the head, the chat's one title, up to 320 (as while it is renamed).
@@ -85,16 +81,18 @@ describe('the strip', () => {
       expect(tab(id).classList).toContain('self-center');
       expect(tab(id).classList).toContain('rounded-md');
     }
-    // The head on screen keeps 120 px; another document 96, three letters and the ellipsis.
-    expect(tab('chat').classList).toContain('min-w-[120px]');
-    expect(tab(A).classList).toContain('min-w-[96px]');
-    // Behind a document on screen the head gives way first, down to 88; that document keeps 112.
+    // The head on screen gives way as a document does (what each keeps: below); behind a document on
+    // screen the head gives way first, and that document never does: the strip fits it to its room.
+    expect([tab('chat').classList.contains('shrink'), tab(A).classList.contains('shrink')]).toEqual([
+      true,
+      true,
+    ]);
     layout.activate(A);
     await settle();
-    expect(tab('chat').classList).toContain('min-w-[88px]');
-    expect(tab(A).classList).toContain('min-w-[112px]');
-    expect(tab('git:p1').classList).toContain('min-w-[96px]');
-    expect($('[data-tab-docs]').classList).toContain('min-w-32');
+    expect(tab('chat').classList).toContain('shrink-[8]');
+    expect(tab(A).classList).toContain('shrink-0');
+    expect(tab('git:p1').classList).toContain('shrink');
+    expect($('[data-tab-docs]').classList).toContain('min-w-[122px]');
     layout.forceClose(['git:p1', A]);
     await settle();
     expect(all('[data-tab-docs]')).toHaveLength(0);
@@ -118,6 +116,45 @@ describe('the strip', () => {
     }
     layout.setSideBar(true);
     await settle();
+  });
+
+  it('keeps no tab wider than what it shows: what each keeps where the room is short is no more', async () => {
+    // The page lays a name out at 7 px a letter, a tab's own room beside it 48 px, with a close mark
+    // 68; happy-dom lays nothing out.
+    const own = (el: Element | null) => (el?.querySelector('[data-tab-close]') ? 68 : 48);
+    vi.spyOn(Range.prototype, 'getBoundingClientRect').mockImplementation(function (this: Range) {
+      return new DOMRect(0, 0, 7 * (this.startContainer.textContent?.length ?? 0), 16);
+    });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.matches('[data-tab-name]'))
+        return new DOMRect(0, 0, 300 - own(this.closest('[data-tab-id]')), 20);
+      return new DOMRect(0, 0, this.matches('[data-tab-id]') ? 300 : 0, 32);
+    });
+    try {
+      await cleanup();
+      openFile('b.c');
+      layout.activate('chat');
+      show(TabStrip, {});
+      await settle();
+      const B = targetId('file', target('b.c'));
+      const least = () => Object.fromEntries(tabs().map((el) => [el.dataset.tabId, el.style.minWidth]));
+      // The chat's long title on screen: 120 of it; a document 96, the short one all of its 89.
+      expect(least()).toEqual({ chat: '120px', 'git:p1': '96px', [A]: '96px', [B]: '89px' });
+      // Behind a document on screen the head keeps 88; that one keeps nothing of its own (TabStrip
+      // fits it), and is as wide on screen as behind.
+      layout.activate(B);
+      await settle();
+      expect(least()).toEqual({ chat: '88px', 'git:p1': '96px', [A]: '96px', [B]: '0px' });
+      // New chat, all of whose name is 104: as wide on screen as behind a document.
+      layout.showNew();
+      await settle();
+      expect(least().new).toBe('104px');
+      layout.activate(A);
+      await settle();
+      expect(least().new).toBe('88px');
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });
 
@@ -445,8 +482,8 @@ describe('too many tabs', () => {
     let room = 152;
     const width = () => (fitted() ? Number.parseFloat(fitted()) : 200);
     let scrolled = 0;
-    // The row keeps 8 px at each end for the joins of a tab there.
-    const whole = () => 8 + 86 + width() + 8;
+    // The row keeps the gap between two tabs at its start, 8 px at its end for a plate's ring.
+    const whole = () => 2 + 86 + width() + 8;
     Object.defineProperties(list, {
       offsetLeft: { get: () => 0, configurable: true },
       clientWidth: { get: () => room, configurable: true },
@@ -458,8 +495,8 @@ describe('too many tabs', () => {
       },
     });
     for (const [id, left, size] of [
-      ['git:p1', 8, () => 84],
-      [A, 94, width],
+      ['git:p1', 2, () => 84],
+      [A, 88, width],
     ] as const) {
       const el = tab(id);
       Object.defineProperty(el, 'offsetLeft', { get: () => left, configurable: true });
@@ -476,7 +513,7 @@ describe('too many tabs', () => {
     // The room less its joins and the fade on its left, where the Git tab is: whole, its right join
     // at the room's end.
     expect(fitted()).toBe('112px');
-    expect(scrolled).toBe(94 + 112 + 8 - 152);
+    expect(scrolled).toBe(88 + 112 + 8 - 152);
     expect(tab(A).className).toContain('max-w-(--tab-fit)');
     // The Git tab's mark is all of it that would show: it is not there to be pressed.
     expect([hidden('git:p1'), hidden(A)]).toEqual([true, false]);

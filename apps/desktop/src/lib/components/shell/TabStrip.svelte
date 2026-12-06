@@ -1,13 +1,15 @@
 <script lang="ts">
   // The tab strip: the project's set on screen, in the frame row, the tab on screen a plate on the
   // frame (Tab). First its head, the chat on screen or the project's New chat, which never scrolls,
-  // where the islands under it start while the side bar shows; 8 px of space; then the project's
-  // documents (files, Git, pages, plans) and Inbox while it shows, which shrink, then scroll, an edge
-  // with tabs beyond it fading. Their row keeps 8 px inside its scroll box at its start, and at its
-  // end while one of them is on screen, so the ring and shadow of a plate at an end are never cut, and
-  // a fade starts beyond them. Where the frame row is short of room the strip gives way
-  // first, down to its least width (the head's 120 px on screen, else 88 and the document on screen
-  // at 112, "+N", the +): no tab on screen is left with a letter or two of its name.
+  // where the islands under it start while the side bar shows; then, no line between them and as
+  // far from it as any two tabs are from each other, the project's documents (files, Git, pages,
+  // plans) and Inbox while it shows, which shrink, then scroll, an edge with tabs beyond it fading.
+  // Their row keeps that gap inside its scroll box at its start, room for a plate's ring, and 8 px at
+  // its end, so the ring and shadow of a plate at an end are never cut, a fade starts beyond them, and
+  // what follows stands in one place whichever tab is on screen. Where the frame row is short of room
+  // the strip gives way first, down to its least width (the head's 120 px on screen, else 88 and the
+  // document on screen at 112, "+N", the +): no tab on screen is left with a letter or two of its
+  // name. No tab is wider than what it shows (Tab), on screen as behind another.
   // "+N" says how many are out of view and lists all documents; the + menu comes last. A drag moves a
   // document, a middle click closes it, a right click opens its menu; one tab stop, the arrows move
   // along the whole strip. The document on screen keeps its width and stays in view with its room;
@@ -28,7 +30,7 @@
   import { filePath, foldersOf } from './paths';
   import PlusMenu from './PlusMenu.svelte';
   import { TABS, tabTitle } from './registry';
-  import Tab from './Tab.svelte';
+  import Tab, { KEEPS } from './Tab.svelte';
 
   const t = i18n.t;
 
@@ -90,34 +92,34 @@
 
   /** How wide an edge fades that has tabs beyond it, px. */
   const FADE_PX = 24;
-  /** The narrowest the document on screen gets (Tab's `min-w-[112px]`). */
+  /** The narrowest `fit` makes the document on screen, px; one narrower by itself stays so. */
   const MIN_SHOWN_PX = 112;
-  /** The room at each side of a plate (Tab) for its ring and shadow, which the documents' row keeps inside it, px. */
+  /**
+   * The room after a plate (Tab) for its ring and shadow, which the documents' row keeps inside its
+   * end, and around one the strip brings into view, px.
+   */
   const PLATE_ROOM_PX = 8;
   /**
-   * The head's least width on screen and behind a document on screen (Tab's `min-w-[120px]` and
-   * `min-w-[88px]`), and the +'s (PlusMenu).
+   * The documents' row's room at its start: the gap between two tabs (its `gap-0.5`), so the head and
+   * the first document stand as far apart as any two tabs; a plate's ring fits in it, px.
    */
-  const MIN_HEAD_PX = 120;
-  const MIN_HEAD_BEHIND_PX = 88;
+  const START_PX = 2;
+  /** The +'s width (PlusMenu), px. */
   const PLUS_PX = 26;
   /** The room between "+N" and the + (its `mr-2`), as between items in a head, px. */
   const MORE_GAP_PX = 8;
-  /** The line between the head and the documents with the room before it (its `ml-2`), px. */
-  const DIVIDER_PX = 9;
 
   /** "+N"'s width, while it shows (the room after it aside). */
   let moreWidth = $state(0);
   /**
-   * The strip's least width: the head's, the line after it, the documents' row's (a document on
-   * screen with its room, else the row's two ends), "+N" and the +. The frame row gives up its strip first, down to this
-   * (`shrink-[1000]`).
+   * The strip's least width: the head's (what it keeps on screen or behind a document on screen, Tab;
+   * a shorter head leaves the documents that much more), the documents' row's (its two ends, with a
+   * document on screen between them), "+N" and the + (8 px after the head where no documents follow
+   * it). The frame row gives up its strip first, down to this (`shrink-[1000]`).
    */
   let least = $derived(
-    (docOnScreen ? MIN_HEAD_BEHIND_PX : MIN_HEAD_PX) +
-      (docs.length === 0
-        ? PLATE_ROOM_PX
-        : DIVIDER_PX + (docOnScreen ? MIN_SHOWN_PX + 2 * PLATE_ROOM_PX : PLATE_ROOM_PX)) +
+    (docOnScreen ? KEEPS.headBehind : KEEPS.head) +
+      (docs.length === 0 ? PLATE_ROOM_PX : START_PX + PLATE_ROOM_PX + (docOnScreen ? MIN_SHOWN_PX : 0)) +
       (hidden > 0 ? moreWidth + MORE_GAP_PX : 0) +
       PLUS_PX,
   );
@@ -165,10 +167,14 @@
    */
   function fit(tab: HTMLElement): void {
     if (!list) return;
-    const sides = (tab.previousElementSibling ? 1 : 0) + (tab.nextElementSibling ? 1 : 0);
+    // What it keeps beside it: the row's start, or its room and a fade; its room, and a fade.
+    const beside =
+      (tab.previousElementSibling ? PLATE_ROOM_PX + FADE_PX : START_PX) +
+      PLATE_ROOM_PX +
+      (tab.nextElementSibling ? FADE_PX : 0);
     list.style.removeProperty('--tab-fit');
     for (let i = 0; i < 12 && list.scrollWidth > list.clientWidth; i++) {
-      const most = Math.max(MIN_SHOWN_PX, Math.floor(list.clientWidth - 2 * PLATE_ROOM_PX - FADE_PX * sides));
+      const most = Math.max(MIN_SHOWN_PX, Math.floor(list.clientWidth - beside));
       if (tab.offsetWidth <= most) return;
       list.style.setProperty('--tab-fit', `${most}px`);
       if (most === MIN_SHOWN_PX) return;
@@ -228,8 +234,9 @@
     const shown = element(active);
     if (shown && list.contains(shown)) fit(shown);
     // The tab with its room, which the row's ends keep.
-    const left = tab.offsetLeft - list.offsetLeft - PLATE_ROOM_PX;
-    const right = left + tab.offsetWidth + 2 * PLATE_ROOM_PX;
+    const start = tab.offsetLeft - list.offsetLeft;
+    const left = Math.max(0, start - PLATE_ROOM_PX);
+    const right = start + tab.offsetWidth + PLATE_ROOM_PX;
     const room = list.clientWidth;
     const sides = (left > 0 ? 1 : 0) + (right < list.scrollWidth ? 1 : 0);
     const fade = sides === 0 ? 0 : Math.max(0, Math.min(FADE_PX, (room - (right - left)) / sides));
@@ -414,22 +421,21 @@
         >
           <Tab tab={head} active={head.id === layout.active.id} stop={head.id === stop} />
           {#if docs.length > 0}
-            <!-- The head, a short line 8 px after it (the row's own room, which holds a plate's
-                 ring), then what the project has open, 8 px after the line. -->
-            <span class="ml-2 h-5 w-px shrink-0 self-center bg-line" aria-hidden="true" data-tab-divider
-            ></span>
+            <!-- The head, then what the project has open, as far from it as two tabs are from each
+                 other: the row's own room at its start, which holds a plate's ring; 8 px at its end,
+                 whichever tab is on screen, so "+N" and the + never move as one comes on screen. -->
             <div
               bind:this={list}
               role="none"
               class={cn(
                 // The width of the document on screen, unless `fit` narrows it.
-                'flex shrink-[4] items-stretch gap-0.5 overflow-hidden pl-2 [--tab-fit:200px]',
+                'flex shrink-[4] items-stretch gap-0.5 overflow-hidden pr-2 pl-0.5 [--tab-fit:200px]',
                 // Four times as readily as the head on screen (a factor under 1 would leave the head
                 // alone short of the room); a head behind a document on screen gives way twice as
-                // readily as they do. A document on screen keeps the room of its least width and its
-                // room, the one at its right in the row's 8 px end. Behind the head they scroll away,
-                // the row's end no room of its own.
-                docOnScreen ? 'min-w-32 pr-2' : 'min-w-0',
+                // readily as they do. A document on screen keeps the room of its least width between
+                // the row's ends (2 + 112 + 8). Behind the head they scroll away, the row down to its
+                // ends.
+                docOnScreen ? 'min-w-[122px]' : 'min-w-0',
                 beyond.left && 'mask-l-from-[calc(100%-24px)]',
                 beyond.right && 'mask-r-from-[calc(100%-24px)]',
               )}

@@ -49,9 +49,10 @@ const TITLE = {
   'title-terminal': { w: 30, h: 30, radius: 8 },
   'window-control': { w: 46, h: 44 },
   // A tab is a plate of 32 in the middle of the row, its four corners round, the one on screen as
-  // the others, joined to no island. The head keeps 120 px on screen (`frame-narrow`).
+  // the others, joined to no island. The head is as wide as what it shows (`tabs-steady`) and keeps
+  // 120 px of a longer title where the row is short (`frame-narrow`).
   tab: { at: '[data-measure="tab"][aria-selected="false"]', h: 32, radius: 8 },
-  'tab-head': { min: 120, radius: 8 },
+  'tab-head': { h: 32, radius: 8 },
   'the tab on screen': { at: '[data-tab-strip] [role="tab"][aria-selected="true"]', h: 32, radius: 8 },
   'tab-plus': { w: 26, h: 26, radius: 6 },
 };
@@ -124,6 +125,19 @@ export const focus = (page) =>
     if (panelButton) return `panel ${panelButton}`;
     return el?.getAttribute('aria-label') ?? el?.tagName ?? '';
   });
+/** The room a tab's name has beyond its words, px: none at all, as a tab is never wider than what it shows. */
+const spare = (page, selector) =>
+  page.locator(selector).evaluate((tab) => {
+    const name = tab.querySelector('[data-tab-name]');
+    const texts = [...name.querySelectorAll(':scope > [data-cut-text]')];
+    const range = document.createRange();
+    let words = 8 * Math.max(0, texts.length - 1);
+    for (const text of texts) {
+      range.selectNodeContents(text);
+      words += range.getBoundingClientRect().width;
+    }
+    return name.getBoundingClientRect().width - words;
+  });
 export const box = async (page, selector) => {
   const at = await page.locator(selector).first().boundingBox();
   if (!at) throw new Error(`${selector} is not on the page`);
@@ -164,7 +178,8 @@ async function heads(page, out, ids) {
     const head = page.locator('[data-tab-head]');
     same(`${id}: the head`, await head.getAttribute('data-tab-id'), 'chat');
     const width = Math.round((await box(page, '[data-tab-head]')).width);
-    same(`${id}: a tab of 120 to 320 px`, width >= 120 && width <= 320, true);
+    same(`${id}: a tab of up to 320 px`, width <= 320, true);
+    same(`${id}: no wider than its title`, (await spare(page, '[data-tab-head]')) < 0.5, true);
     // Its title, which its tooltip says whole.
     same(
       `${id}: its title`,
@@ -977,6 +992,7 @@ export const scenes = {
     const icon = await box(page, '[data-tab-head] svg.lucide-message-square-plus');
     same('its icon where a document has its own', Math.round(icon.x - head.x), 12);
     same('its name', (await page.locator('[data-tab-head] [data-tab-name]').innerText()).trim(), 'New chat');
+    same('no wider than its name', (await spare(page, '[data-tab-head]')) < 0.5, true);
     same('no close mark', await page.locator('[data-tab-head] [data-tab-close]').count(), 0);
     await page.locator('[data-tab-head]').screenshot({
       path: out('tabs-heads-new.png'),
@@ -991,6 +1007,78 @@ export const scenes = {
     same('the title', (await page.locator('[data-tab-head] [data-tab-name]').innerText()).trim(), 'Map the session runtime');
     same('whole', await page.locator('[data-tab-head] [data-cut]').count(), 0);
   }),
+  // At the narrowest window the head cuts each chat's title at its room's end as it switches between
+  // them: what the last title left (its room, what canvas widths missed) never cuts the next shorter.
+  'tabs-head-cut': checked(
+    'tabs-head-cut',
+    'ref,open:done,tabs:git=atlas+file=atlas/Cargo.toml+file=atlas/README.md+browser=localhost:5173+chat,narrow',
+    async (page) => {
+      await pause(page, 900);
+      for (const id of ['working', 'done', 'decide', 'sketch', 'done']) {
+        await page.locator(`[data-side-list] [data-chat-row="${id}"]`).click();
+        await pause(page, 400);
+        // The room left after the ellipsis is less than the next letter would take.
+        const left = await page.locator('[data-tab-head] [data-cut-text]').evaluate((text) => {
+          const mark = text.querySelector('.mark');
+          const hidden = text.querySelector('.hidden-part')?.firstChild;
+          if (!mark || !hidden) return null;
+          const range = document.createRange();
+          range.setStart(hidden, 0);
+          range.setEnd(hidden, 1);
+          const next = range.getBoundingClientRect().width;
+          const ellipsis = getComputedStyle(mark, '::before');
+          const probe = document.createElement('canvas').getContext('2d');
+          probe.font = `${ellipsis.fontWeight} ${ellipsis.fontSize} ${ellipsis.fontFamily}`;
+          const end = mark.getBoundingClientRect().left + probe.measureText('…').width;
+          return text.getBoundingClientRect().right - end < next ? 'at its end' : `${text.getBoundingClientRect().right - end} px short`;
+        });
+        same(`${id}: the title cut`, left, 'at its end');
+      }
+    },
+  ),
+  // A tab is as wide as what it shows, on screen as behind another: a document brought on screen, or
+  // the head switched between a chat and New chat, widens nothing and moves no other tab, nor the +.
+  'tabs-steady': checked(
+    'tabs-steady',
+    'ref,open:done,tabs:git=atlas+file=atlas/Cargo.toml+file=atlas/crates/pty/src/lib.rs+chat',
+    async (page) => {
+      await pause(page, 900);
+      /** Each tab's place and width, and the +'s place, to a tenth of a px. */
+      const strip = () =>
+        page.locator('[data-tab-strip] [role="tab"], [data-measure="tab-plus"]').evaluateAll((all) =>
+          all.map((el) => {
+            const at = el.getBoundingClientRect();
+            return `${el.dataset.tabKind ?? 'plus'} ${at.x.toFixed(1)}+${at.width.toFixed(1)}`;
+          }),
+        );
+      const docs = page.locator('[data-tab-docs] [role="tab"]');
+      const count = await docs.count();
+      // No line after the head: the first document stands as far from it as from the next one.
+      const [chat, first, second] = await page
+        .locator('[data-tab-strip] [role="tab"]')
+        .evaluateAll((all) => all.slice(0, 3).map((el) => el.getBoundingClientRect()).map((b) => [b.x, b.right]));
+      same(
+        'the gaps after the head and after the first document',
+        [Math.round(first[0] - chat[1]), Math.round(second[0] - first[1])],
+        [2, 2],
+      );
+      same('no line', await page.locator('[data-tab-strip] .bg-line, [data-tab-divider]').count(), 0);
+      for (const head of ['the chat', 'New chat']) {
+        const rest = await strip();
+        same(`${head}: no wider than its name`, (await spare(page, '[data-tab-head]')) < 0.5, true);
+        for (let i = 0; i < count; i++) {
+          await docs.nth(i).click();
+          await pause(page, 300);
+          same(`${head}, the document ${i + 1} on screen`, await strip(), rest);
+        }
+        await page.locator('[data-tab-head]').click();
+        await pause(page, 300);
+        same(`${head} on screen again`, await strip(), rest);
+        await page.locator('[data-side-row="new"]').click();
+        await pause(page, 500);
+      }
+    },
+  ),
   // The head names the chat: with the side bar open, a chat on screen and the project's documents
   // after it; folded, a document in front and the pointer on the head, its tooltip names the chat
   // and says what it does.
@@ -1003,7 +1091,8 @@ export const scenes = {
       await pause(page, 500);
       same('the chat on screen', await activeTab(page), 'chat');
       const width = Math.round((await box(page, '[data-tab-head]')).width);
-      same('a tab of 120 to 320 px', width >= 120 && width <= 320, true);
+      same('a tab of up to 320 px', width <= 320, true);
+      same('no wider than its title', (await spare(page, '[data-tab-head]')) < 0.5, true);
       same(
         'its status in the icon\u2019s place',
         await page.locator('[data-tab-head] [data-mark]').getAttribute('data-mark'),
