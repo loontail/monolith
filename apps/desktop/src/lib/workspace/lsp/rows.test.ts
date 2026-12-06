@@ -115,10 +115,10 @@ describe('a language’s row', () => {
   it('says what went wrong, and what can be done', () => {
     const failed = (what: 'install' | 'switch' | 'remove', over: Partial<LspLanguage> = {}) =>
       row(language('css', over), { failures: { css: { what, reason: 'disk full' } } });
-    expect(seen(failed('install'))).toEqual(['disk full', 'tryAgain', null]);
-    expect(seen(failed('install', installed))).toEqual(['disk full', 'tryAgain', true]);
+    expect(seen(failed('install'))).toEqual(['Not installed: disk full', 'tryAgain', null]);
+    expect(seen(failed('install', installed))).toEqual(['Not installed: disk full', 'tryAgain', true]);
     expect(seen(failed('switch', installed))).toEqual(['Not saved: disk full', null, true]);
-    expect(seen(failed('remove', { ...installed, on: false }))).toEqual(['disk full', 'remove', false]);
+    expect(seen(failed('remove', { ...installed, on: false }))).toEqual(['Not removed: disk full', 'remove', false]);
     expect(failed('switch', installed).detail?.tone).toBe('error');
   });
 

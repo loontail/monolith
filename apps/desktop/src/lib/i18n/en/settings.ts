@@ -189,6 +189,9 @@ export const settings = area(['settings.'], {
   'settings.editor.update': 'Update',
   'settings.editor.remove': 'Remove',
   'settings.editor.howTo': 'How to install',
+  // What a language's install or removal came to, the core's reason after it.
+  'settings.editor.notInstalled': 'Not installed: {reason}',
+  'settings.editor.notRemoved': 'Not removed: {reason}',
   // "Install: Python"
   'settings.editor.of': '{action}: {language}',
   'settings.editor.needs': 'Needs {program}',
