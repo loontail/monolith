@@ -312,6 +312,8 @@ export const showWhole = async (page, kind, text) => {
 };
 /** Opens every folded line of work of the conversation on screen, the last first. */
 export const openWork = async (page) => {
+  // Once its rows are there: a chat still being read has no lines yet.
+  await page.locator('[role="log"][aria-label="Conversation"] [data-key]').first().waitFor();
   const lines = page.locator('[role="log"][aria-label="Conversation"] [data-work-line][aria-expanded="false"]');
   for (let n = await lines.count(); n > 0; n--) {
     await lines.last().click();
