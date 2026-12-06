@@ -1015,10 +1015,13 @@
    the same layer, and a scroller is a layer of its own: without a ground of its own its words are
    grey-smoothed, and under glass the page under it is not opaque either. Not in the panel that
    floats (the acrylic) nor in a menu, and not one that floats over the content (the graph's strip
-   of its sideways scroll bar, the chat's dock: its queue scrolls on the frost of its plate). */
+   of its sideways scroll bar, the chat's dock: its queue scrolls on the frost of its plate), nor
+   one over a drawing of the island's own that shows through it (`data-ground-clear`: New chat's
+   field of signs). */
 [data-island]:not([data-panel-floating])
   :is(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .overflow-y-scroll, .cm-scroller):not(
     .z-sticky,
+    [data-ground-clear],
     [data-overlay],
     [data-overlay] *,
     [data-dock-plate] *

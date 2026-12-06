@@ -47,6 +47,7 @@
     key: node.key,
     mark: 'working',
     title: node.type === 'agent' ? agentTitle(node, t) : commandTitle(node),
+    mono: node.type === 'command' && node.command !== null,
   });
 
   function ask(): void {

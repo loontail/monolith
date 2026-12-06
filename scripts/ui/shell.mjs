@@ -1420,10 +1420,11 @@ export const scenes = {
     const panel = await box(page, '[data-panel]');
     same('the menu before the panel', Math.round(panel.x - (menu.x + menu.width)), 8);
   }),
-  // In Fog the islands' ring runs round all four edges of each: the frame row and the side bar have no
-  // ground of their own over their top and left ones. The tab on screen is the chosen plate with a ring
-  // of its own, all round (on the plate its box draws behind it), and a short shadow, and joins no
-  // island: the island under it keeps its clean top edge, the frame between the two.
+  // In Fog the islands' ring runs round all four edges of each, inside its box (no outer ring): its
+  // light along its top row, against the darker frame, and the ring's ink on the other three; the
+  // frame row and the side bar paint nothing over them. The tab on screen is the chosen plate with a
+  // ring of its own, inside it too, and a short shadow, and joins no island: the island under it keeps
+  // its lit top row, the frame between the two.
   'frame-ring': checked('frame-ring', 'ref,open:working,tabs:git=atlas+chat,theme:light', async (page) => {
     await pause(page, 900);
     const sheet = await box(page, MAIN);
@@ -1442,16 +1443,23 @@ export const scenes = {
     same('the plate in the row’s middle', [Math.round(tab.y), Math.round(tab.height)], [6, 32]);
     const middle = sheet.x + sheet.width / 2;
     const frame = await pixel(page, middle, 4);
-    const ringed = async (where, x, y) => {
+    const island = await pixel(page, middle, sheet.y + 10);
+    const lit = async (where, x, y) => {
       const at = await pixel(page, x, y);
-      if (!at.every((c, i) => c < frame[i] - 8)) throw new Error(`${where}: ${at}, the frame's ${frame}`);
+      if (!at.every((c, i) => c >= island[i] && c > frame[i] + 8))
+        throw new Error(`${where}: ${at}, the island's ${island}, the frame's ${frame}`);
     };
-    await ringed('over its top edge', middle, sheet.y - 1);
-    await ringed('left of its left edge', sheet.x - 1, sheet.y + 300);
-    await ringed('right of its right edge', sheet.x + sheet.width, sheet.y + 300);
-    await ringed('under its foot', middle, sheet.y + sheet.height);
-    await ringed('over the island under the tab', tab.x + tab.width / 2, sheet.y - 1);
-    await ringed('round the plate', tab.x - 1, tab.y + tab.height / 2);
+    const inked = async (where, x, y, fill = island) => {
+      const at = await pixel(page, x, y);
+      if (!at.every((c, i) => c < fill[i] - 8)) throw new Error(`${where}: ${at}, its fill's ${fill}`);
+    };
+    await lit('its top row', middle, sheet.y);
+    await inked('its left column', sheet.x, sheet.y + 300);
+    await inked('its right column', sheet.x + sheet.width - 1, sheet.y + 300);
+    await inked('its foot row', middle, sheet.y + sheet.height - 1);
+    await lit('its top row under the tab', tab.x + tab.width / 2, sheet.y);
+    const plate = await pixel(page, tab.x + 2, tab.y + tab.height / 2);
+    await inked('the plate’s left column', tab.x, tab.y + tab.height / 2, plate);
     near('between the plate and the island', await pixel(page, tab.x + tab.width / 2, sheet.y - 3), frame);
   }),
   // A problem's strip is an island over the row, in the islands' tone, as the tab on screen is.
