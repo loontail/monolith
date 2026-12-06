@@ -27,17 +27,18 @@
   import ToolButton from './ToolButton.svelte';
   import {
     cancelOf,
+    capsOfTool,
     folded,
     GROUP_GAP,
     HISTORY,
     HOLDS,
     ICONS,
-    KEYS,
     keysOf,
     LABELS,
     MAKE,
     named,
     pressTool,
+    primaryCaps,
     PUBLISH,
     roving,
     runningOf,
@@ -227,7 +228,7 @@
                   icon={ICONS[tool]}
                   label={t(LABELS[tool])}
                   tip={state?.tip ?? ''}
-                  keys={KEYS[tool]}
+                  keys={capsOfTool(tool)}
                   word={isDue ? { look, count: countOf(tool) } : undefined}
                   words={named(tool, tier, isDue)}
                   count={isDue ? undefined : countOf(tool)}
@@ -286,7 +287,7 @@
           tip={filtered > 0
             ? t('git.find.filteredTip', { what: summaryOf(repo.find.conditions, repo.focus) })
             : t('git.find.toolTip')}
-          keys={['Ctrl', 'F']}
+          keys={primaryCaps('KeyF')}
           words={named('find', tier, false)}
           on={repo.find.shown}
           badge={filtered}

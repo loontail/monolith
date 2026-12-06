@@ -45,6 +45,7 @@
   import ImageDiff from './ImageDiff.svelte';
   import LineStrip from './LineStrip.svelte';
   import SubmoduleDiff from './SubmoduleDiff.svelte';
+  import { primaryCaps } from './toolbar';
 
   interface Props {
     repoId: string;
@@ -844,7 +845,7 @@
             {/if}
             <ContextMenu.Item
               icon={Copy}
-              keys="Ctrl C"
+              keys={primaryCaps('KeyC').join(' ')}
               onselect={() => void copyText(textOf(unchanged === null ? doc.these() : [unchanged]))}
             >
               {t('git.lines.copy')}
