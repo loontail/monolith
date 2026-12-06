@@ -153,7 +153,9 @@ describe('names and addresses as they are typed', () => {
   });
 
   it('spells a path in a folder as the folder is spelt', () => {
-    expect(pathIn('C:\\src\\atlas', 'crates/pty/src/lib.rs')).toBe('C:\\src\\atlas\\crates\\pty\\src\\lib.rs');
+    expect(pathIn('C:\\src\\atlas', 'crates/pty/src/lib.rs')).toBe(
+      'C:\\src\\atlas\\crates\\pty\\src\\lib.rs',
+    );
     expect(pathIn('C:\\', 'atlas')).toBe('C:\\atlas');
     expect(pathIn('/Users/<user>/src/atlas/', 'crates/pty/src/lib.rs')).toBe(
       '/Users/<user>/src/atlas/crates/pty/src/lib.rs',

@@ -21,6 +21,8 @@ describe('how long ago and when', () => {
     expect(fullTime(new Date(2026, 10, 24, 19, 18, 1).getTime())).toMatch(
       /^Tuesday,? 24 November 2026 at 19:18:01 \S/u,
     );
-    expect(fullTime(new Date(2025, 0, 3, 7, 5, 9).getTime())).toMatch(/^Friday,? 3 January 2025 at 07:05:09 /u);
+    expect(fullTime(new Date(2025, 0, 3, 7, 5, 9).getTime())).toMatch(
+      /^Friday,? 3 January 2025 at 07:05:09 /u,
+    );
   });
 });
