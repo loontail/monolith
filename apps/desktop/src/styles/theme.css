@@ -968,9 +968,9 @@
 /* A section after another one (loose words may stand between them) is parted from it by a line of the
    list's, not of the island's frame: it starts where the words start, 16 px in, and ends 16 px before
    the other side (the section stands 6 px in from each, so 10 more), as even under the last rows over
-   it as over the head under it: the body's 8 px between the
-   two and 5 more, 6 over the line and 6 under it. In a wrapper of no box of its own (`contents`, a
-   context menu's trigger) the first section counts as one of the body's. The line is a border, so
+   it as over the head under it: the body's 8 px between the two and 5 more, 6 over the line and 6
+   under it. In a wrapper of no box of its own (`contents`, a context menu's trigger) the first section
+   counts as one of the body's. The line is a border, so
    forced colours draw it. Flat selectors whose subject is the section, so no other element is
    matched against them. */
 [data-group-section] ~ [data-group-section],
