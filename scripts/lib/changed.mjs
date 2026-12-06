@@ -1,7 +1,7 @@
 // What `node scripts/check.mjs --changed` runs: the files changed since the merge base with a
 // branch (committed since then, staged, unstaged and untracked), and for each step of the gate
 // what of it those files reach. `planChanged` decides on plain lists; the readers below
-// (changedFiles, workspaceCrates, rustIndex, scriptImports) give it what the repository holds.
+// (changedFiles, workspaceCrates, rustSources, scriptImports) give it what the repository holds.
 //
 //   fmt                the crates with a changed .rs file
 //   clippy,            the crates with a changed file
