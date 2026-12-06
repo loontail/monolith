@@ -1,0 +1,347 @@
+// What `node scripts/check.mjs --changed` runs: the files changed since the merge base with a
+// branch (committed since then, staged, unstaged and untracked), and for each step of the gate
+// what of it those files reach. `planChanged` decides on plain lists; the readers below
+// (changedFiles, workspaceCrates, rustIndex, scriptImports) give it what the repository holds.
+//
+//   fmt                the crates with a changed .rs file
+//   clippy,            the crates with a changed file
+//   cross-clippy
+//   cargo-test         those crates, the crates whose Rust code names a changed file outside them
+//                      (include_str!, a path a test reads, fixtures/<folder>), and the desktop
+//                      crate when the viewer pages changed (its build embeds them)
+//                      (the three: the whole workspace when Cargo.lock, the root Cargo.toml,
+//                      .cargo/ or the toolchain's settings changed)
+//   lint               the changed files of apps/desktop; all of it when what the lint itself
+//                      reads changed (configs, rules, the design system's stylesheets)
+//   svelte-check       the app when its sources changed, the viewers when theirs did
+//   js-test            vitest related to the changed files, per project; all of a project's tests
+//                      when its config or the dependencies changed
+//   script-test        the script tests that changed, import a changed script, or name a changed
+//                      file in quotes
+//   deny, npm-licenses, cli-drift, plugin-validate
+//                      only when their inputs changed (manifests, lockfiles, deny.toml,
+//                      fixtures/claude, plugins/claude-bridge)
+//   gitleaks           the commits since the merge base (the pre-commit hook scans what is staged)
+//   scan-sensitive     always: it reads every tracked file in about a second
+
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, posix } from 'node:path';
+
+/** Files whose change reaches every crate; the first ones every crate's formatting too. */
+const RUST_FORMAT = ['rustfmt.toml', '.rustfmt.toml', 'rust-toolchain.toml'];
+const RUST_WIDE = [...RUST_FORMAT, 'Cargo.toml', 'Cargo.lock', 'clippy.toml', '.clippy.toml', '.cargo/'];
+/** Folders another crate's build embeds: the desktop crate's build.rs takes the built viewer pages. */
+const EMBEDS = [['apps/desktop/src-viewers/', 'apps/desktop/src-tauri']];
+
+const APP = 'apps/desktop/';
+const VIEWERS = 'apps/desktop/src-viewers/';
+const TAURI = 'apps/desktop/src-tauri/';
+/** What the lint reads besides the files it checks: with one of these changed it checks everything. */
+const LINT_INPUTS = [
+  'pnpm-lock.yaml',
+  '.editorconfig',
+  'apps/desktop/package.json',
+  'apps/desktop/eslint.config.js',
+  'apps/desktop/eslint-rules/',
+  'apps/desktop/.prettierrc',
+  'apps/desktop/.prettierignore',
+  'apps/desktop/svelte.config.js',
+  'apps/desktop/tsconfig.json',
+  'apps/desktop/scripts/lint.mjs',
+  // The design system monolith/ui-tokens asks (eslint-rules/tailwind.js).
+  'apps/desktop/src/app.css',
+  'apps/desktop/src/styles/',
+];
+/** What all tests of a vitest project read: with one of these changed, all of them run. */
+const APP_TEST_INPUTS = ['pnpm-lock.yaml', 'apps/desktop/package.json', 'apps/desktop/vite.config.js', 'apps/desktop/svelte.config.js', 'apps/desktop/tsconfig.json'];
+const VIEWER_TEST_INPUTS = [
+  'pnpm-lock.yaml',
+  'apps/desktop/src-viewers/package.json',
+  'apps/desktop/src-viewers/vitest.config.ts',
+  'apps/desktop/src-viewers/tsconfig.json',
+  'apps/desktop/src-viewers/scripts/',
+];
+/** What svelte-check reads. */
+const TYPED = /\.(?:ts|js|mjs|cjs|svelte|json)$/;
+const NPM_INPUTS = ['pnpm-lock.yaml', 'pnpm-workspace.yaml', 'deny.toml', 'scripts/check-npm-licenses.mjs'];
+
+/** True when `file` is one of `entries` (an entry ending in / names a folder). */
+const isAmong = (file, entries) => entries.some((e) => (e.endsWith('/') ? file.startsWith(e) : file === e));
+const sorted = (items) => [...new Set(items)].sort();
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * The crate of a file: the workspace crate whose folder holds it (the deepest), or null.
+ * `crates` is [{ name, dir }], `dir` from the root with forward slashes.
+ */
+export function crateOf(file, crates) {
+  let best = null;
+  for (const crate of crates) {
+    if (file.startsWith(`${crate.dir}/`) && (best === null || crate.dir.length > best.dir.length)) best = crate;
+  }
+  return best;
+}
+
+/**
+ * What the crates' Rust code names outside itself. `paths` maps a file name to the string literals
+ * that end in it, as { crate, tail }: the literal's folders and name without a leading `.`/`..`
+ * ("../src/lib/identity.ts" -> src/lib/identity.ts, "lib/keys/actions.ts", "tokens.css").
+ * `fixtures` maps a folder of fixtures/ to the crates naming `fixtures/<folder>` anywhere, comments
+ * too: the tests find their recordings through helpers. `texts` maps a crate's name to its code.
+ */
+export function rustIndex(texts) {
+  const paths = new Map();
+  const fixtures = new Map();
+  for (const [crate, text] of texts) {
+    for (const [, literal] of text.matchAll(/"([^"\n]*)"/g)) {
+      const parts = literal.split('/');
+      while (parts.length > 0 && ['', '.', '..'].includes(parts[0])) parts.shift();
+      const name = parts.at(-1);
+      if (!name || !/^[\w.@+-]+\.[\w]+$/.test(name) || parts.some((p) => !/^[\w.@+()[\]-]+$/.test(p))) continue;
+      const list = paths.get(name) ?? paths.set(name, []).get(name);
+      list.push({ crate, tail: parts.join('/') });
+    }
+    for (const [, folder] of text.matchAll(/\bfixtures\/([\w.-]+)/g)) (fixtures.get(folder) ?? fixtures.set(folder, new Set()).get(folder)).add(crate);
+  }
+  return { paths, fixtures };
+}
+
+/**
+ * The crates whose Rust code reads `file` (outside every crate), by `rustIndex`: a literal whose
+ * folders and name end the file's path, or the file's folder of fixtures/.
+ */
+export function readersOf(file, index) {
+  const readers = [];
+  for (const { crate, tail } of index.paths.get(posix.basename(file)) ?? []) {
+    if (file === tail || file.endsWith(`/${tail}`)) readers.push(crate);
+  }
+  const folder = /^fixtures\/([^/]+)\//.exec(file)?.[1];
+  if (folder) readers.push(...(index.fixtures.get(folder) ?? []));
+  return sorted(readers);
+}
+
+/**
+ * The scope of the cargo steps: { fmt, build, test }, each null (nothing to do), 'all' or the
+ * sorted crate names. `build` is clippy's and cross-clippy's. `index()` is asked only when a
+ * changed file is outside every crate.
+ */
+export function rustScope(files, crates, index) {
+  const fmt = [];
+  const build = [];
+  const test = [];
+  let all = false;
+  let allFormat = false;
+  let known = null;
+  for (const file of files) {
+    if (isAmong(file, RUST_WIDE)) {
+      all = true;
+      allFormat ||= RUST_FORMAT.includes(file);
+      continue;
+    }
+    const crate = crateOf(file, crates);
+    if (crate) {
+      build.push(crate.name);
+      if (file.endsWith('.rs')) fmt.push(crate.name);
+      continue;
+    }
+    for (const [prefix, dir] of EMBEDS) {
+      const embedding = crates.find((c) => c.dir === dir);
+      if (embedding && file.startsWith(prefix)) test.push(embedding.name);
+    }
+    known ??= index();
+    test.push(...readersOf(file, known));
+  }
+  const scope = (names, whole) => (whole ? 'all' : names.length > 0 ? sorted(names) : null);
+  return { fmt: scope(fmt, allFormat), build: scope(build, all), test: scope([...build, ...test], all) };
+}
+
+/** The relative imports of a script's source (`from './x.mjs'`, `import('./x.mjs')`), as written. */
+export function importsOf(source) {
+  return [...source.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])(\.{1,2}\/[^'"]+)\1/g)].map((m) => m[2]);
+}
+
+/** Every file `starts` reach through `graph` (file -> the files it imports), themselves included. */
+export function reachable(starts, graph) {
+  const seen = new Set();
+  const stack = [...starts];
+  while (stack.length > 0) {
+    const file = stack.pop();
+    if (seen.has(file)) continue;
+    seen.add(file);
+    stack.push(...(graph.get(file) ?? []));
+  }
+  return seen;
+}
+
+/**
+ * The script tests to run: those changed, those that import a changed script (through any number
+ * of scripts), and those that name a changed file elsewhere by its file name in quotes. `graph`
+ * maps each script (path from the root) to the paths it imports; `texts` each test to its source.
+ */
+export function relatedScriptTests(files, graph, texts) {
+  const names = files.filter((f) => !f.startsWith('scripts/')).map((f) => new RegExp(`["'\`/]${escape(posix.basename(f))}["'\`]`));
+  const tests = [];
+  for (const test of graph.keys()) {
+    if (!/^scripts\/[^/]+\.test\.mjs$/.test(test)) continue;
+    const reached = reachable([test], graph);
+    const text = texts.get(test) ?? '';
+    if (files.some((f) => reached.has(f)) || names.some((r) => r.test(text))) tests.push(test);
+  }
+  return sorted(tests);
+}
+
+/**
+ * For each step of the gate, what --changed runs: null when none of its inputs changed, else
+ * { why, ... } with the step's scope.
+ *   files      the changed paths (from the root, forward slashes)
+ *   exists     whether a path is still there
+ *   crates     the workspace crates [{ name, dir }]
+ *   rustIndex  () => rustIndex(...): asked only when a changed file is outside every crate
+ *   scripts    { graph, texts } (scriptImports)
+ *   mergeBase  the merge base's commit, and `commits` how many HEAD has over it
+ */
+export function planChanged({ files, exists = () => true, crates, rustIndex: index, scripts, mergeBase, commits }) {
+  const present = files.filter((f) => exists(f));
+  const plan = {};
+
+  const rust = rustScope(files, crates, index);
+  const crateWhy = (scope) => (scope === 'all' ? 'the workspace' : scope.join(', '));
+  plan.fmt = rust.fmt && { why: crateWhy(rust.fmt), crates: rust.fmt };
+  plan.clippy = rust.build && { why: crateWhy(rust.build), crates: rust.build };
+  plan['cross-clippy'] = plan.clippy;
+  plan['cargo-test'] = rust.test && { why: crateWhy(rust.test), crates: rust.test };
+  plan.deny = files.some((f) => f === 'Cargo.lock' || f === 'deny.toml' || posix.basename(f) === 'Cargo.toml') ? { why: 'Cargo.lock, deny.toml or a manifest changed' } : null;
+
+  const inApp = (f) => f.startsWith(APP) && !f.startsWith(TAURI);
+  const lintAll = files.find((f) => isAmong(f, LINT_INPUTS));
+  const linted = present.filter(inApp);
+  if (lintAll) plan.lint = { why: `everything (${lintAll} changed)`, all: true };
+  else plan.lint = linted.length > 0 ? { why: plural(linted.length, 'file'), files: linted.map((f) => f.slice(APP.length)) } : null;
+
+  const appTyped = files.some((f) => f === 'pnpm-lock.yaml' || (inApp(f) && !f.startsWith(VIEWERS) && TYPED.test(f)));
+  const viewersTyped = files.some((f) => f === 'pnpm-lock.yaml' || (f.startsWith(VIEWERS) && !f.startsWith(`${VIEWERS}dist/`)));
+  plan['svelte-check'] =
+    appTyped || viewersTyped
+      ? { why: [appTyped && 'the app', viewersTyped && 'the viewers'].filter(Boolean).join(' and '), app: appTyped, viewers: viewersTyped }
+      : null;
+
+  const project = (inputs, root, candidates) => {
+    const whole = files.find((f) => isAmong(f, inputs));
+    if (whole) return { why: `all (${whole} changed)`, all: true };
+    if (candidates.length === 0) return null;
+    return { why: `related to ${plural(candidates.length, 'file')}`, files: candidates.map((f) => posix.relative(root, f)) };
+  };
+  // The app's tests also import fixtures/, and its Vite config the scripts it names.
+  const viteInputs = scripts ? [...reachable(['apps/desktop/vite.config.js'], scripts.graph)] : [];
+  const app = project(
+    [...APP_TEST_INPUTS, ...viteInputs],
+    'apps/desktop',
+    present.filter((f) => (inApp(f) && !f.startsWith(VIEWERS)) || f.startsWith('fixtures/')),
+  );
+  const viewers = project(VIEWER_TEST_INPUTS, 'apps/desktop/src-viewers', present.filter((f) => f.startsWith(VIEWERS)));
+  plan['js-test'] =
+    app || viewers ? { why: [app && `app ${app.why}`, viewers && `viewers ${viewers.why}`].filter(Boolean).join('; '), app, viewers } : null;
+
+  const scriptTests = scripts ? relatedScriptTests(files, scripts.graph, scripts.texts).filter((t) => exists(t)) : [];
+  plan['script-test'] = scriptTests.length > 0 ? { why: plural(scriptTests.length, 'test file'), files: scriptTests } : null;
+
+  plan['npm-licenses'] = files.some((f) => posix.basename(f) === 'package.json' || NPM_INPUTS.includes(f)) ? { why: 'a manifest, a lockfile or deny.toml changed' } : null;
+  plan.gitleaks = commits > 0 ? { why: plural(commits, 'commit'), range: `${mergeBase}..HEAD` } : null;
+  plan['scan-sensitive'] = files.length > 0 ? { why: 'every tracked file' } : null;
+  plan['cli-drift'] = files.some((f) => f.startsWith('fixtures/claude/') || f === 'scripts/cli-strings.mjs') ? { why: 'fixtures/claude or cli-strings.mjs changed' } : null;
+  plan['plugin-validate'] = files.some((f) => f.startsWith('plugins/claude-bridge/')) ? { why: 'plugins/claude-bridge changed' } : null;
+  return plan;
+}
+
+// --- the repository ------------------------------------------------------------------------
+
+const nulList = (text) => text.split('\0').filter(Boolean);
+
+/**
+ * The files changed since the merge base of HEAD and `base`, and the commits over it:
+ * { mergeBase, files, commits }. `git(args)` runs git in the root and returns its stdout or throws.
+ */
+export function changedFiles(base, git) {
+  const mergeBase = git(['merge-base', 'HEAD', base]).trim();
+  const files = sorted([
+    ...nulList(git(['diff', '--name-only', '--no-renames', '-z', mergeBase, '--'])),
+    ...nulList(git(['ls-files', '--others', '--exclude-standard', '-z'])),
+  ]);
+  const commits = Number(git(['rev-list', '--count', `${mergeBase}..HEAD`]).trim());
+  return { mergeBase, files, commits };
+}
+
+/** The workspace crates [{ name, dir }]: the root Cargo.toml's members, a `dir/*` one each folder with a Cargo.toml. */
+export function workspaceCrates(root) {
+  const manifest = readFileSync(join(root, 'Cargo.toml'), 'utf8');
+  const members = /^\s*members\s*=\s*\[([^\]]*)\]/m.exec(manifest)?.[1] ?? '';
+  const dirs = [];
+  for (const [, member] of members.matchAll(/"([^"]+)"/g)) {
+    if (!member.endsWith('/*')) {
+      dirs.push(member);
+      continue;
+    }
+    const parent = member.slice(0, -2);
+    for (const entry of readdirSync(join(root, parent), { withFileTypes: true })) {
+      if (entry.isDirectory() && existsSync(join(root, parent, entry.name, 'Cargo.toml'))) dirs.push(`${parent}/${entry.name}`);
+    }
+  }
+  return dirs.map((dir) => {
+    const text = readFileSync(join(root, dir, 'Cargo.toml'), 'utf8');
+    return { name: /^\s*name\s*=\s*"([^"]+)"/m.exec(text)?.[1] ?? posix.basename(dir), dir };
+  });
+}
+
+function filesBelow(dir, keep, out = []) {
+  if (!existsSync(dir)) return out;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === 'target' || entry.name === 'node_modules' || entry.name.startsWith('.')) continue;
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) filesBelow(path, keep, out);
+    else if (keep(entry.name)) out.push(path);
+  }
+  return out;
+}
+
+/** Each crate's Rust code and manifest as one text: crate name -> text. */
+export function rustTexts(root, crates) {
+  const texts = new Map();
+  for (const crate of crates) {
+    const dir = join(root, crate.dir);
+    const files = [join(dir, 'Cargo.toml'), ...filesBelow(dir, (name) => name.endsWith('.rs'))];
+    texts.set(crate.name, files.map((f) => readFileSync(f, 'utf8')).join('\n'));
+  }
+  return texts;
+}
+
+/** The scripts' import graph (path -> the paths it imports, from the root) and the tests' texts. */
+export function scriptImports(root) {
+  const graph = new Map();
+  const texts = new Map();
+  const add = (file) => {
+    const source = readFileSync(join(root, file), 'utf8');
+    const from = posix.dirname(file);
+    graph.set(
+      file,
+      importsOf(source).map((spec) => posix.normalize(posix.join(from, spec))),
+    );
+    return source;
+  };
+  for (const path of filesBelow(join(root, 'scripts'), (name) => name.endsWith('.mjs'))) {
+    const file = posix.join('scripts', posix.relative(join(root, 'scripts').replaceAll('\\', '/'), path.replaceAll('\\', '/')));
+    const source = add(file);
+    if (file.endsWith('.test.mjs')) texts.set(file, source);
+  }
+  if (existsSync(join(root, 'apps', 'desktop', 'vite.config.js'))) add('apps/desktop/vite.config.js');
+  return { graph, texts };
+}
+
+/** Whether a path from the root is a file that is there. */
+export const existsIn = (root) => (file) => {
+  try {
+    return statSync(join(root, file)).isFile();
+  } catch {
+    return false;
+  }
+};
