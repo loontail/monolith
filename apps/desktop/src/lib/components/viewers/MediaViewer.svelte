@@ -490,7 +490,7 @@
                 {...props}
                 size="strip"
                 variant="ghost"
-                aria-label={t('preview.media.speed')}
+                aria-label={t('preview.media.speedIs', { speed: speedText(rate) })}
                 data-media-speed
               >
                 {speedText(rate)}

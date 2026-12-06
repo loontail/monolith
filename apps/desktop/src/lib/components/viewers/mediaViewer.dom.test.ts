@@ -65,7 +65,7 @@ describe('the player', () => {
     expect(labels()).toEqual([
       'Play',
       'Volume',
-      'Speed',
+      'Speed: 1×',
       'Loop',
       'Size of the picture: Fit',
       'About the file',
@@ -80,7 +80,7 @@ describe('the player', () => {
   it('a sound has neither Fit nor full screen', async () => {
     show(MediaViewer as unknown as Component<Record<string, unknown>>, props('docs/theme.ogg', 'audio'));
     await settle();
-    expect(labels()).toEqual(['Play', 'Volume', 'Speed', 'Loop', 'About the file']);
+    expect(labels()).toEqual(['Play', 'Volume', 'Speed: 1×', 'Loop', 'About the file']);
     expect($('[data-media-meta]').textContent?.trim()).toBe('Ogg audio · 17.5 MB');
   });
 
