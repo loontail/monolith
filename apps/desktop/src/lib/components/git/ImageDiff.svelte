@@ -5,7 +5,7 @@
   // address. An SVG is a picture: its scripts never run. Another picture's change keeps the pictures
   // that show until its own are read, then shows them in their place.
   import { onDestroy, tick } from 'svelte';
-  import { EmptyState, ErrorState, LoadingState } from '$lib/components/ui';
+  import { CutText, EmptyState, ErrorState, LoadingState } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
   import { formatBytes } from '$lib/chat/composer';
   import { git } from '$lib/git';
@@ -164,6 +164,8 @@
 
   const facts = (i: 0 | 1, shown: Shown) =>
     [natural[i], shown.size === null ? '' : formatBytes(shown.size)].filter(Boolean).join(', ');
+  /** Which picture a side is: the old one on the left, the new one on the right. */
+  const sideName = (i: number) => t(i === 0 ? 'git.diff.imageOld' : 'git.diff.imageNew');
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col overflow-auto p-[18px]" data-git-image>
@@ -187,16 +189,22 @@
             >
               <img
                 src={shown.url}
-                alt={visibleText(pictured)}
+                alt={t('git.diff.imageAlt', { file: visibleText(pictured), side: sideName(i) })}
                 class="max-h-full max-w-full object-contain"
                 onload={(e) => onload(i === 0 ? 0 : 1, e.currentTarget as HTMLImageElement)}
               />
             </div>
-            <figcaption class="text-label text-muted tabular-nums">
-              {facts(i === 0 ? 0 : 1, shown)}
+            <!-- Which picture it is, then its size: the two sides are told apart in words too. -->
+            <figcaption class="flex min-w-0 gap-1 text-label text-muted tabular-nums">
+              <span class="shrink-0 font-medium text-fg">{sideName(i)}</span>
+              {#if facts(i === 0 ? 0 : 1, shown)}
+                <span aria-hidden="true">·</span>
+                <CutText text={facts(i === 0 ? 0 : 1, shown)} tip />
+              {/if}
             </figcaption>
           {:else}
             <div class="flex-1 rounded-md border border-dashed border-line"></div>
+            <figcaption class="text-label font-medium text-faint">{sideName(i)}</figcaption>
           {/if}
         </figure>
       {/each}

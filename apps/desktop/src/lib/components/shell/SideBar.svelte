@@ -170,7 +170,7 @@
         <div class="shrink-0 px-4.5 py-1" data-side-failed>
           <ErrorState
             scale="row"
-            class="flex-wrap"
+            wrap
             text={t('shell.side.failed')}
             actions={[{ label: t('ui.tryAgain'), busy: app.loading, onclick: () => void readAgain() }]}
           />

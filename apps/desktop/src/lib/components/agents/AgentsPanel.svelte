@@ -20,7 +20,8 @@
         <AgentsBody {chat} />
       {/key}
     {:else}
-      <EmptyState text={t('shell.panel.noChat')} />
+      <!-- Under the panel's glass head, as its list stands. -->
+      <div class="pt-(--head-room)"><EmptyState text={t('shell.panel.noChat')} /></div>
     {/if}
   {/snippet}
 </Steady>

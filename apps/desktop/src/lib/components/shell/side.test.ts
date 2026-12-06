@@ -428,7 +428,8 @@ describe('the side bar', () => {
     expect(all(html, 'data-rail-project')).toEqual([]);
     const head = row(html, 'project');
     expect(all(head, 'data-project-head')).toEqual(['p1']);
-    expect(head).toContain('aria-label="atlas"');
+    // Named by what it shows: its name, and its count (its line is not read yet).
+    expect(head).toContain('aria-label="atlas, 1 chat in another project needs you"');
     expect(head).toContain('aria-haspopup="dialog"');
     expect(head).toContain('data-letters="A"');
     expect(head).toContain('aria-label="1 chat in another project needs you"');

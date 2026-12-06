@@ -35,40 +35,42 @@ export function longAge(at: number, now: number): string {
   return now - at >= MINUTE ? i18n.t('git.age.ago', { age }) : age;
 }
 
-const full = new Intl.DateTimeFormat(undefined, {
-  weekday: 'long',
-  year: 'numeric',
-  month: 'long',
-  day: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  timeZoneName: 'short',
-});
-
-/** The local date, time and zone. */
-export function fullTime(at: number): string {
-  return full.format(at);
-}
-
 /** How the app's language writes a date and a time: its English with the day first and 24 hours. */
 const DATES: Readonly<Record<Locale, string>> = { en: 'en-GB' };
-const mediums = new Map<string, Intl.DateTimeFormat>();
+const formats = new Map<string, Intl.DateTimeFormat>();
+
+/** A date and a time as the app's language writes them (not the system's), its format made once. */
+function dated(at: number, kind: 'full' | 'medium', options: Intl.DateTimeFormatOptions): string {
+  const locale = DATES[i18n.locale];
+  let format = formats.get(`${kind} ${locale}`);
+  if (!format) {
+    format = new Intl.DateTimeFormat(locale, { ...options, hourCycle: 'h23' });
+    formats.set(`${kind} ${locale}`, format);
+  }
+  return format.format(at);
+}
+
+/** The local date, time and zone: "Tuesday, 24 November 2026 at 19:18:42 GMT+2". */
+export function fullTime(at: number): string {
+  return dated(at, 'full', {
+    weekday: 'long',
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    timeZoneName: 'short',
+  });
+}
 
 /** The local date and time to the minute, as the app's language writes them: "24 Nov 2026, 19:18". */
 export function mediumTime(at: number): string {
-  const locale = DATES[i18n.locale];
-  let medium = mediums.get(locale);
-  if (!medium) {
-    medium = new Intl.DateTimeFormat(locale, {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      hourCycle: 'h23',
-    });
-    mediums.set(locale, medium);
-  }
-  return medium.format(at);
+  return dated(at, 'medium', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }

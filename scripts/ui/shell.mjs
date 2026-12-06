@@ -50,9 +50,10 @@ const TITLE = {
   'title-terminal': { w: 30, h: 30, radius: 8 },
   'window-control': { w: 46, h: 44 },
   // A tab is a plate of 32 in the middle of the row, its four corners round, the one on screen as
-  // the others, joined to no island. The head keeps 120 px on screen (`frame-narrow`).
+  // the others, joined to no island. The head is as wide as what it shows (`tabs-steady`) and keeps
+  // 120 px of a longer title where the row is short (`frame-narrow`).
   tab: { at: '[data-measure="tab"][aria-selected="false"]', h: 32, radius: 8 },
-  'tab-head': { min: 120, radius: 8 },
+  'tab-head': { h: 32, radius: 8 },
   'the tab on screen': { at: '[data-tab-strip] [role="tab"][aria-selected="true"]', h: 32, radius: 8 },
   'tab-plus': { w: 26, h: 26, radius: 6 },
 };
@@ -125,6 +126,19 @@ export const focus = (page) =>
     if (panelButton) return `panel ${panelButton}`;
     return el?.getAttribute('aria-label') ?? el?.tagName ?? '';
   });
+/** The room a tab's name has beyond its words, px: none at all, as a tab is never wider than what it shows. */
+const spare = (page, selector) =>
+  page.locator(selector).evaluate((tab) => {
+    const name = tab.querySelector('[data-tab-name]');
+    const texts = [...name.querySelectorAll(':scope > [data-cut-text]')];
+    const range = document.createRange();
+    let words = 8 * Math.max(0, texts.length - 1);
+    for (const text of texts) {
+      range.selectNodeContents(text);
+      words += range.getBoundingClientRect().width;
+    }
+    return name.getBoundingClientRect().width - words;
+  });
 export const box = async (page, selector) => {
   const at = await page.locator(selector).first().boundingBox();
   if (!at) throw new Error(`${selector} is not on the page`);
@@ -165,7 +179,8 @@ async function heads(page, out, ids) {
     const head = page.locator('[data-tab-head]');
     same(`${id}: the head`, await head.getAttribute('data-tab-id'), 'chat');
     const width = Math.round((await box(page, '[data-tab-head]')).width);
-    same(`${id}: a tab of 120 to 320 px`, width >= 120 && width <= 320, true);
+    same(`${id}: a tab of up to 320 px`, width <= 320, true);
+    same(`${id}: no wider than its title`, (await spare(page, '[data-tab-head]')) < 0.5, true);
     // Its title, which its tooltip says whole.
     same(
       `${id}: its title`,
@@ -994,6 +1009,7 @@ export const scenes = {
     const icon = await box(page, '[data-tab-head] svg.lucide-message-square-plus');
     same('its icon where a document has its own', Math.round(icon.x - head.x), 12);
     same('its name', (await page.locator('[data-tab-head] [data-tab-name]').innerText()).trim(), 'New chat');
+    same('no wider than its name', (await spare(page, '[data-tab-head]')) < 0.5, true);
     same('no close mark', await page.locator('[data-tab-head] [data-tab-close]').count(), 0);
     await page.locator('[data-tab-head]').screenshot({
       path: out('tabs-heads-new.png'),
@@ -1008,6 +1024,78 @@ export const scenes = {
     same('the title', (await page.locator('[data-tab-head] [data-tab-name]').innerText()).trim(), 'Map the session runtime');
     same('whole', await page.locator('[data-tab-head] [data-cut]').count(), 0);
   }),
+  // At the narrowest window the head cuts each chat's title at its room's end as it switches between
+  // them: what the last title left (its room, what canvas widths missed) never cuts the next shorter.
+  'tabs-head-cut': checked(
+    'tabs-head-cut',
+    'ref,open:done,tabs:git=atlas+file=atlas/Cargo.toml+file=atlas/README.md+browser=localhost:5173+chat,narrow',
+    async (page) => {
+      await pause(page, 900);
+      for (const id of ['working', 'done', 'decide', 'sketch', 'done']) {
+        await page.locator(`[data-side-list] [data-chat-row="${id}"]`).click();
+        await pause(page, 400);
+        // The room left after the ellipsis is less than the next letter would take.
+        const left = await page.locator('[data-tab-head] [data-cut-text]').evaluate((text) => {
+          const mark = text.querySelector('.mark');
+          const hidden = text.querySelector('.hidden-part')?.firstChild;
+          if (!mark || !hidden) return null;
+          const range = document.createRange();
+          range.setStart(hidden, 0);
+          range.setEnd(hidden, 1);
+          const next = range.getBoundingClientRect().width;
+          const ellipsis = getComputedStyle(mark, '::before');
+          const probe = document.createElement('canvas').getContext('2d');
+          probe.font = `${ellipsis.fontWeight} ${ellipsis.fontSize} ${ellipsis.fontFamily}`;
+          const end = mark.getBoundingClientRect().left + probe.measureText('…').width;
+          return text.getBoundingClientRect().right - end < next ? 'at its end' : `${text.getBoundingClientRect().right - end} px short`;
+        });
+        same(`${id}: the title cut`, left, 'at its end');
+      }
+    },
+  ),
+  // A tab is as wide as what it shows, on screen as behind another: a document brought on screen, or
+  // the head switched between a chat and New chat, widens nothing and moves no other tab, nor the +.
+  'tabs-steady': checked(
+    'tabs-steady',
+    'ref,open:done,tabs:git=atlas+file=atlas/Cargo.toml+file=atlas/crates/pty/src/lib.rs+chat',
+    async (page) => {
+      await pause(page, 900);
+      /** Each tab's place and width, and the +'s place, to a tenth of a px. */
+      const strip = () =>
+        page.locator('[data-tab-strip] [role="tab"], [data-measure="tab-plus"]').evaluateAll((all) =>
+          all.map((el) => {
+            const at = el.getBoundingClientRect();
+            return `${el.dataset.tabKind ?? 'plus'} ${at.x.toFixed(1)}+${at.width.toFixed(1)}`;
+          }),
+        );
+      const docs = page.locator('[data-tab-docs] [role="tab"]');
+      const count = await docs.count();
+      // No line after the head: the first document stands as far from it as from the next one.
+      const [chat, first, second] = await page
+        .locator('[data-tab-strip] [role="tab"]')
+        .evaluateAll((all) => all.slice(0, 3).map((el) => el.getBoundingClientRect()).map((b) => [b.x, b.right]));
+      same(
+        'the gaps after the head and after the first document',
+        [Math.round(first[0] - chat[1]), Math.round(second[0] - first[1])],
+        [2, 2],
+      );
+      same('no line', await page.locator('[data-tab-strip] .bg-line, [data-tab-divider]').count(), 0);
+      for (const head of ['the chat', 'New chat']) {
+        const rest = await strip();
+        same(`${head}: no wider than its name`, (await spare(page, '[data-tab-head]')) < 0.5, true);
+        for (let i = 0; i < count; i++) {
+          await docs.nth(i).click();
+          await pause(page, 300);
+          same(`${head}, the document ${i + 1} on screen`, await strip(), rest);
+        }
+        await page.locator('[data-tab-head]').click();
+        await pause(page, 300);
+        same(`${head} on screen again`, await strip(), rest);
+        await page.locator('[data-side-row="new"]').click();
+        await pause(page, 500);
+      }
+    },
+  ),
   // The head names the chat: with the side bar open, a chat on screen and the project's documents
   // after it; folded, a document in front and the pointer on the head, its tooltip names the chat
   // and says what it does.
@@ -1020,7 +1108,8 @@ export const scenes = {
       await pause(page, 500);
       same('the chat on screen', await activeTab(page), 'chat');
       const width = Math.round((await box(page, '[data-tab-head]')).width);
-      same('a tab of 120 to 320 px', width >= 120 && width <= 320, true);
+      same('a tab of up to 320 px', width <= 320, true);
+      same('no wider than its title', (await spare(page, '[data-tab-head]')) < 0.5, true);
       same(
         'its status in the icon\u2019s place',
         await page.locator('[data-tab-head] [data-mark]').getAttribute('data-mark'),
@@ -1348,12 +1437,12 @@ export const scenes = {
     const panel = await box(page, '[data-panel]');
     same('the menu before the panel', Math.round(panel.x - (menu.x + menu.width)), 8);
   }),
-  // In Fog an island's edge runs round all four of its sides: its frost is lighter than the frame all
-  // round (the frame row and the side bar's pane have no ground of their own over its top and left
-  // edges: the frame stands between the side bar's pane and it), its top edge lit, its ring along the
-  // others. The tab on screen is the chosen plate with a ring of its own, all round (on the plate its
-  // box draws behind it), and a short shadow, and joins no island: the island under it keeps its clean
-  // top edge, the frame between the two.
+  // In Fog the islands' ring runs round all four edges of each, inside its box (no outer ring): its
+  // light along its top row, against the darker frame, and the ring's ink on the other three; the
+  // frame row and the side bar paint nothing over them. Each island's frost is lighter than the frame
+  // all round it, and the frame stands between the side bar's pane and the island. The tab on screen
+  // is the chosen plate with a ring of its own, inside it too, and a short shadow, and joins no
+  // island: the island under it keeps its lit top row, the frame between the two.
   'frame-ring': checked('frame-ring', 'ref,open:working,tabs:git=atlas+chat,theme:light', async (page) => {
     await pause(page, 900);
     const sheet = await box(page, MAIN);
@@ -1370,6 +1459,26 @@ export const scenes = {
       [true, true],
     );
     same('the plate in the row’s middle', [Math.round(tab.y), Math.round(tab.height)], [6, 32]);
+    const middle = sheet.x + sheet.width / 2;
+    const frame = await pixel(page, middle, 4);
+    const island = await pixel(page, middle, sheet.y + 10);
+    const lit = async (where, x, y) => {
+      const at = await pixel(page, x, y);
+      if (!at.every((c, i) => c >= island[i] && c > frame[i] + 8))
+        throw new Error(`${where}: ${at}, the island's ${island}, the frame's ${frame}`);
+    };
+    const inked = async (where, x, y, fill = island) => {
+      const at = await pixel(page, x, y);
+      if (!at.every((c, i) => c < fill[i] - 8)) throw new Error(`${where}: ${at}, its fill's ${fill}`);
+    };
+    await lit('its top row', middle, sheet.y);
+    await inked('its left column', sheet.x, sheet.y + 300);
+    await inked('its right column', sheet.x + sheet.width - 1, sheet.y + 300);
+    await inked('its foot row', middle, sheet.y + sheet.height - 1);
+    await lit('its top row under the tab', tab.x + tab.width / 2, sheet.y);
+    const plate = await pixel(page, tab.x + 2, tab.y + tab.height / 2);
+    await inked('the plate’s left column', tab.x, tab.y + tab.height / 2, plate);
+    near('between the plate and the island', await pixel(page, tab.x + tab.width / 2, sheet.y - 3), frame);
     /** The pixel at `light` is lighter than the one at `dark`, a step of 1.05:1 and more. */
     const above = async (where, light, dark) => {
       const [l, d] = await Promise.all([pixel(page, ...light), pixel(page, ...dark)]);
@@ -1378,21 +1487,14 @@ export const scenes = {
     };
     const [left, top] = [Math.round(sheet.x), Math.round(sheet.y)];
     const [right, foot] = [Math.round(sheet.x + sheet.width) - 1, Math.round(sheet.y + sheet.height) - 1];
-    const [middle, side] = [Math.round(sheet.x + sheet.width / 2), top + 300];
-    // The frost 3 px in from each edge, the frame 3 px out.
-    await above('the frost over the frame, at its top', [middle, top + 3], [middle, top - 3]);
+    const [across, side] = [Math.round(middle), top + 300];
+    // The frost 3 px in from each edge over the frame 3 px out, and the side bar's pane over the frame
+    // between it and the island.
+    await above('the frost over the frame, at its top', [across, top + 3], [across, top - 3]);
     await above('at its left', [left + 3, side], [left - 3, side]);
     await above('at its right', [right - 3, side], [right + 3, side]);
-    await above('at its foot', [middle, foot - 3], [middle, foot + 3]);
-    await above('under the tab', [Math.round(tab.x + tab.width / 2), top + 3], [Math.round(tab.x + tab.width / 2), top - 3]);
-    // Its top edge lit, its ring darker than its frost along the others.
-    await above('its top edge lit', [middle, top], [middle, top - 3]);
-    await above('its ring at its left', [left + 3, side], [left, side]);
-    await above('its ring at its right', [right - 3, side], [right, side]);
-    await above('its ring at its foot', [middle, foot - 3], [middle, foot]);
-    // The frame between the side bar's pane and the island.
+    await above('at its foot', [across, foot - 3], [across, foot + 3]);
     await above('the side bar’s pane over the frame', [left - 12, side], [left - 4, side]);
-    near('between the plate and the island', await pixel(page, tab.x + tab.width / 2, sheet.y - 3), await pixel(page, tab.x + tab.width / 2, 2));
   }),
   // A problem's strip is an island over the row, in the islands' tone, as the tab on screen is.
   'problem-tab': problemTab('problem-tab', ''),

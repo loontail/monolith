@@ -248,7 +248,7 @@
       case 'running':
         return runText(strip.run.op, repo);
       case 'done':
-        return visibleText(doneText(strip.op, strip.before));
+        return visibleText(doneText(strip.op, strip.before, strip.note));
       default:
         return strip ? wordsOf(strip) : '';
     }

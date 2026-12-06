@@ -1,9 +1,13 @@
 <script lang="ts" module>
-  /** A row of what stops: its mark, its title, and where it is (the Inbox names the project). */
+  /**
+   * A row of what stops: its mark, its title (a command line in the code's font, as the panel's row
+   * shows it), and where it is (the Inbox names the project).
+   */
   export interface StopRow {
     key: string;
     mark: MarkState;
     title: string;
+    mono?: boolean;
     place?: string;
   }
 </script>
@@ -64,7 +68,7 @@
   <CardList>
     <div class="max-h-[280px] overflow-y-auto [&>*+*]:border-t [&>*+*]:border-line" data-stop-all-rows>
       {#each rows as row (row.key)}
-        <ItemRow size="compact" mark={row.mark} title={row.title} value={row.place} />
+        <ItemRow size="compact" mark={row.mark} title={row.title} mono={row.mono} value={row.place} />
       {/each}
     </div>
   </CardList>

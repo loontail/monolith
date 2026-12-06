@@ -32,6 +32,7 @@ import type {
   LocalRef_Serialize,
   OpEvent_Deserialize,
   OpNeed_Serialize,
+  OpNote_Serialize,
   OpResult_Serialize,
   PrList_Serialize,
   RangeView_Serialize,
@@ -154,6 +155,7 @@ export type DiscardFile = DiscardFile_Deserialize;
 export type ResolveHow = ResolveHow_Deserialize;
 export type OpEvent = OpEvent_Deserialize;
 export type OpNeed = OpNeed_Serialize;
+export type OpNote = OpNote_Serialize;
 export type OpResult = OpResult_Serialize;
 export type GitFailure = GitFailure_Serialize;
 export type RemoteHosts = RemoteHosts_Serialize;
@@ -194,7 +196,6 @@ export type {
   MergeText,
   NewRemote,
   OpAnswer,
-  OpNote,
   ParentRef,
   Picks,
   PrItem,

@@ -33,7 +33,7 @@ export const ui = area(['ui.'], {
   'ui.media.zoomIn': 'Zoom in',
   'ui.media.zoomOut': 'Zoom out',
   'ui.media.fit': 'Fit',
-  'ui.media.actual': 'Actual size',
+  'ui.media.actualFrom': '{percent}, actual size',
   // A file of the tree with edits that are not on disk, and a folder with changed files in it.
   'ui.unsaved': 'Unsaved',
   // The line between two columns of a table's head, which resizes one (`ColumnHeads`).

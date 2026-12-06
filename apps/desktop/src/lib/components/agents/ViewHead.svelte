@@ -56,8 +56,9 @@
     {/snippet}
   </Tip>
   {#if marked}
-    <p class="flex min-w-0 items-center gap-1.5 text-muted" data-agent-state>
-      <span class="-ml-0.5 flex shrink-0">{@render mark?.()}</span>
+    <!-- Words that wrap (a failure's reason) keep the mark on their first line, as the rows' marks. -->
+    <p class="flex min-w-0 items-start gap-1.5 text-muted" data-agent-state>
+      <span class="-ml-0.5 flex h-5 shrink-0 items-center">{@render mark?.()}</span>
       <span class="min-w-0 wrap-anywhere">{standing}</span>
     </p>
   {/if}

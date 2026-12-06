@@ -24,7 +24,7 @@ test('the steps, in order, with cross-clippy beside clippy', () => {
 });
 
 test('--only, --skip, --fast and --list', () => {
-  assert.deepEqual(parseArguments(['--only', 'fmt,lint', 'gitleaks', '--fast']), { only: ['fmt', 'lint', 'gitleaks'], skip: [], fast: true, list: false, help: false });
+  assert.deepEqual(parseArguments(['--only', 'fmt,lint', 'gitleaks', '--fast']), { only: ['fmt', 'lint', 'gitleaks'], skip: [], fast: true, changed: null, list: false, help: false });
   assert.deepEqual(parseArguments(['--skip=deny', '--list']).skip, ['deny']);
   assert.deepEqual(parseArguments(['--', '--only', 'FMT']).only, ['fmt']);
   assert.throws(() => parseArguments(['--only', 'nope']), UsageError);
@@ -36,6 +36,15 @@ test('--only, --skip, --fast and --list', () => {
   assert.deepEqual(fast.notRun, ['cargo-test (--fast)', 'deny (--fast)', 'js-test (--fast)', 'script-test (--fast)', 'gitleaks (--skip)']);
   const only = selectSteps(parseArguments(['--only', 'cli-drift,fmt']));
   assert.deepEqual(only.selected.map((s) => s.name), ['fmt', 'cli-drift']);
+});
+
+test('--changed takes main, or the base after =, and keeps the other options', () => {
+  assert.equal(parseArguments(['--changed']).changed, 'main');
+  assert.equal(parseArguments(['--changed=origin/main', '--skip', 'cross-clippy']).changed, 'origin/main');
+  assert.throws(() => parseArguments(['--changed', 'lint']), /Unknown argument 'lint'/, 'a base needs =');
+  assert.throws(() => parseArguments(['--changed=']), UsageError);
+  const changed = selectSteps(parseArguments(['--changed', '--fast']));
+  assert.ok(!changed.selected.some((s) => s.name === 'cargo-test'), '--fast still leaves its steps out');
 });
 
 test('--list prints every step and exits 0; a usage error exits 2', () => {

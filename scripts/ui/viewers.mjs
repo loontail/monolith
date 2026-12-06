@@ -3,7 +3,7 @@
 // file from a code span of the chat's answer, waits for its viewer, and measures the floating bar where
 // the viewer has one: the floating plate of tools, 34 high, radius 10, 8 px over the bottom of the
 // viewer. The viewer frames (PDF, EPUB chapters, static HTML, 3D) need the core's viewer origin, so
-// here they show their states. The player plays the mocks' own video and tune from data addresses.
+// here they show their states. The player plays the mocks' own video and tune from blob addresses.
 // An HTML file previews without the browser only where the engine shows no pages (`browser-off`). A
 // file no viewer reads (CAD, bytes of no known kind, a document that needs a password) says so on the
 // one page of a file that cannot be shown, and its last action is Show in Explorer (Show in Finder

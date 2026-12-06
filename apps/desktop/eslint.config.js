@@ -32,12 +32,20 @@ export default defineConfig(
     files: ['**/*.svelte', '**/*.svelte.ts'],
     languageOptions: {
       parserOptions: {
-        projectService: true,
         extraFileExtensions: ['.svelte'],
         parser: ts.parser,
         svelteConfig,
       },
     },
+  },
+  {
+    // Type information, for the components only. There svelte/no-unused-props says nothing
+    // without it, svelte/require-store-reactive-access finds stores by it, and no-undef knows the
+    // DOM's types from it. In a .ts or .svelte.ts file no rule here needs it (no-undef is off for
+    // TypeScript; svelte/no-navigation-without-resolve would only let a value typed as a resolved
+    // path through), and building it is most of the lint's time.
+    files: ['**/*.svelte'],
+    languageOptions: { parserOptions: { projectService: true } },
   },
   {
     files: ['*.config.js', 'scripts/**/*.mjs', 'src-viewers/scripts/**/*.mjs'],

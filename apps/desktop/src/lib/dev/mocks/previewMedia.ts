@@ -1,7 +1,8 @@
-// DEV ONLY. What the player plays in the dev mocks, as data addresses (the real app serves files
-// through `monolith-fs`): six seconds of a drawn landscape (WebM, VP8, 320 × 180, recorded by
-// MediaRecorder in Edge from a canvas that drew it; no camera, no person, no sound), and a short tune
-// written here as WAVE. Placeholders only.
+// DEV ONLY. What the player plays in the dev mocks (the real app serves files through `monolith-fs`):
+// six seconds of a drawn landscape (WebM, VP8, 320 × 180, recorded by MediaRecorder in Edge from a
+// canvas that drew it; no camera, no person, no sound), and a short tune written here as WAVE.
+// Placeholders only. The player gets them as blob addresses: the policy the dev server sends is the
+// shipped one, which loads no media from `data:`.
 
 /** The landscape's bytes. */
 export const LANDSCAPE_BYTES = 28975;
@@ -12,11 +13,9 @@ const LANDSCAPE =
 const RATE = 8000;
 const SECONDS = 3;
 export const TUNE_BYTES = 44 + RATE * SECONDS;
-let tune: string | null = null;
 
-/** Five notes, each fading out: a WAVE file as a data address, made once. */
+/** Five notes, each fading out: a WAVE file as a data address. */
 function tuneUrl(): string {
-  if (tune) return tune;
   const bytes = new Uint8Array(TUNE_BYTES);
   const view = new DataView(bytes.buffer);
   const text = (at: number, s: string) => [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
@@ -42,13 +41,28 @@ function tuneUrl(): string {
   }
   let binary = '';
   for (const b of bytes) binary += String.fromCharCode(b);
-  tune = `data:audio/wav;base64,${btoa(binary)}`;
-  return tune;
+  return `data:audio/wav;base64,${btoa(binary)}`;
 }
 
-/** The data address of a mock video or sound; null for other files. */
+/** Blob addresses of the mocks by name, made once each. */
+const blobs = new Map<string, string>();
+
+/** The bytes of a data address under a blob address, which the page's policy lets a player load. */
+function asBlob(name: string, data: () => string): string {
+  let url = blobs.get(name);
+  if (!url) {
+    const address = data();
+    const type = address.slice('data:'.length, address.indexOf(';'));
+    const bytes = Uint8Array.from(atob(address.slice(address.indexOf(',') + 1)), (c) => c.charCodeAt(0));
+    url = URL.createObjectURL(new Blob([bytes], { type }));
+    blobs.set(name, url);
+  }
+  return url;
+}
+
+/** The blob address of a mock video or sound; null for other files. */
 export function mockMediaUrl(path: string): string | null {
-  if (path.endsWith('/intro.mp4')) return LANDSCAPE;
-  if (path.endsWith('/theme.wav')) return tuneUrl();
+  if (path.endsWith('/intro.mp4')) return asBlob('landscape', () => LANDSCAPE);
+  if (path.endsWith('/theme.wav')) return asBlob('tune', tuneUrl);
   return null;
 }

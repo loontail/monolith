@@ -103,7 +103,7 @@
         {:else}
           <!-- Its name, whole in its tooltip while it is cut. -->
           <span
-            class="inline-flex h-[26px] max-w-[260px] items-center gap-1.5 rounded-md bg-selected px-2 text-label"
+            class="inline-flex h-[26px] max-w-[260px] items-center gap-1.5 rounded-md bg-selected px-2 text-label forced-colors:outline forced-colors:-outline-offset-1"
           >
             <FileTypeIcon name={a.name} size={14} />
             <CutText text={a.name} tip class="max-w-[220px]" />
@@ -124,8 +124,9 @@
                 {...tip}
                 class={[
                   // 40 on one line of 20, 10 over and under it. Under glass a plate of the light over
-                  // the pane's frost.
-                  'max-w-[78%] rounded-xl bg-selected px-3.5 py-2.5 leading-5 glass:[--selected:var(--message-veil)] @max-[420px]/chat:max-w-[86%]',
+                  // the pane's frost; forced colours take its ground: a line round it keeps it a message
+                  // of its own.
+                  'max-w-[78%] rounded-xl bg-selected px-3.5 py-2.5 leading-5 glass:[--selected:var(--message-veil)] forced-colors:outline forced-colors:-outline-offset-1 @max-[420px]/chat:max-w-[86%]',
                   item.pending && 'opacity-60',
                 ]}
                 tabindex="-1"

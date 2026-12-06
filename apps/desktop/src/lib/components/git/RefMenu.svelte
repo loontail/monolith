@@ -41,7 +41,14 @@
   import { visibleText } from '$lib/cards/visibleText';
   import { git, gitDialogs } from '$lib/git';
   import { reaches } from '$lib/git/graph/reach';
-  import { checkOut, folderTarget, openPr, openWorktree, showInExplorer } from '$lib/git/open';
+  import {
+    checkOut,
+    checkOutRemote,
+    folderTarget,
+    openPr,
+    openWorktree,
+    showInExplorer,
+  } from '$lib/git/open';
   import type { RefRow } from '$lib/git/refs';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { focusKeyOf, hideOf, soloOf, withoutOf } from '$lib/git/solo';
@@ -274,7 +281,7 @@
   <ContextMenu.Item
     icon={LogIn}
     keys={key('Enter')}
-    onselect={() => repo.switchTo({ kind: 'remote', remote, name })}
+    onselect={() => checkOutRemote(projectId, repo, remote, name)}
   >
     {t('git.menu.checkOut')}
   </ContextMenu.Item>

@@ -52,6 +52,17 @@ export function cloneName(address: string): string {
   return name.replace(/\.git$/iu, '');
 }
 
+/**
+ * A path in `folder` (`rel` by `/` or `\`), spelt as the folder is: with `/` where the folder has no
+ * `\` (macOS), else with `\` (Windows).
+ */
+export function pathIn(folder: string, rel: string): string {
+  const parts = rel.split(/[\\/]/u).filter(Boolean);
+  if (parts.length === 0) return folder;
+  const separator = folder.includes('/') && !folder.includes('\\') ? '/' : '\\';
+  return `${folder.replace(/[\\/]+$/u, '')}${separator}${parts.join(separator)}`;
+}
+
 /** A new repository's name on a host: what the hosts take in common (`crates/monolith-hosts/src/create.rs`). */
 export function validRepoName(name: string): boolean {
   return (

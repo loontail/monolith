@@ -80,7 +80,7 @@
         <thead>
           <tr>
             {#each block.header as cell, c (c)}
-              <th><Inlines nodes={cell} /></th>
+              <th style:text-align={block.align?.[c] ?? undefined}><Inlines nodes={cell} /></th>
             {/each}
           </tr>
         </thead>
@@ -88,7 +88,7 @@
           {#each block.rows as row, r (r)}
             <tr>
               {#each row as cell, c (c)}
-                <td>
+                <td style:text-align={block.align?.[c] ?? undefined}>
                   <Inlines nodes={cell} />{@render mark(
                     end && r === block.rows.length - 1 && c === row.length - 1,
                   )}

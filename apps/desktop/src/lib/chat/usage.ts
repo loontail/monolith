@@ -1,6 +1,7 @@
 // Context usage as the UI shows it: how much context is left and the effort cap.
 
 import { EFFORTS, type EffectiveSettings, type Effort } from '$lib/runtime/types';
+import { formatClock } from './format';
 
 /**
  * What is left of the context from this share on: the composer shows it and the
@@ -45,10 +46,8 @@ export function effortGap(
   return { kind: rank(applied) < rank(picked) ? 'capped' : 'differs', level: applied };
 }
 
-/** A time within a day as its clock time, a later one with its weekday. */
+/** A time within a day as its clock time, "19:42", a later one with its weekday, "Wed 19:42". */
 export function formatWhen(ts: number, now: number): string {
-  const d = new Date(ts);
-  if (Math.abs(ts - now) < 20 * 3_600_000)
-    return d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-  return d.toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  if (Math.abs(ts - now) < 20 * 3_600_000) return formatClock(ts);
+  return `${new Date(ts).toLocaleDateString('en-GB', { weekday: 'short' })} ${formatClock(ts)}`;
 }

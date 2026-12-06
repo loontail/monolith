@@ -107,6 +107,17 @@
   let problem = $state<string | null>(null);
   let saving = $state(false);
 
+  /** The count's words: chats of the other projects that need the user. */
+  let othersLabel = $derived(
+    others === 1 ? t('shell.side.othersOne') : t('shell.side.others', { count: others }),
+  );
+  /** Its name says what it shows, its two lines and its count: voice control finds it by them. */
+  let spoken = $derived(
+    [name, problem ?? branch ?? (listed ? folder : null), others > 0 ? othersLabel : null]
+      .filter((part) => !!part)
+      .join(', '),
+  );
+
   function rename(): void {
     if (renaming !== null) return;
     open = false;
@@ -199,11 +210,7 @@
 {#snippet end()}
   <!-- Trailing items stand 8 apart, closer than the mark's 10 to the lines. -->
   <span class="flex shrink-0 items-center gap-2">
-    <CountBadge
-      value={others}
-      label={others === 1 ? t('shell.side.othersOne') : t('shell.side.others', { count: others })}
-      data-switch-others
-    />
+    <CountBadge value={others} label={othersLabel} data-switch-others />
     <span class="flex shrink-0 text-muted" data-switch-sign>
       <ChevronsUpDown size={16} />
     </span>
@@ -258,7 +265,7 @@
                       <Pressable
                         {...tipped}
                         {...props}
-                        aria-label={name}
+                        aria-label={spoken}
                         class="flex h-10 w-full min-w-0 items-center gap-2.5 rounded-xl pr-2 pl-1.5 text-left over:bg-hover row-press row-latched"
                         onclick={(event) => onclick(event, props.onclick as Handler<MouseEvent>)}
                         onkeydown={(event) => onkeydown(event, props.onkeydown as Handler<KeyboardEvent>)}

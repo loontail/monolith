@@ -89,8 +89,12 @@ function say(
   const there = view.state !== 'notInstalled';
   const failure = facts.failures[view.id];
   if (failure) {
-    const text =
-      failure.what === 'switch' ? t('settings.state.notSaved', { reason: failure.reason }) : failure.reason;
+    const said: Readonly<Record<typeof failure.what, MessageKey>> = {
+      install: 'settings.editor.notInstalled',
+      switch: 'settings.state.notSaved',
+      remove: 'settings.editor.notRemoved',
+    };
+    const text = t(said[failure.what], { reason: failure.reason });
     const again: Readonly<Record<typeof failure.what, RowButton | null>> = {
       install: 'tryAgain',
       switch: null,

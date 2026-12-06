@@ -68,6 +68,9 @@ export default defineConfig(() => ({
   // Two kinds of tests: most render to a string or touch no component; `*.dom.test.ts` mount
   // components in a DOM, with Svelte's client build (the `browser` condition).
   test: {
+    // Each file still runs in a worker of its own: a thread starts faster than a process. Files
+    // keep their isolation; without it the motion tests see another file's settings.
+    pool: 'threads',
     projects: [
       {
         extends: true,

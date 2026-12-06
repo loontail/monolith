@@ -8,10 +8,14 @@ import type { RunningOp } from './ops.svelte';
 /** How long the card says that an operation went well, ms. */
 export const DONE_MS = 4000;
 
-/** An operation the card showed running went well; the state before it, for what it says. */
+/**
+ * An operation the card showed running went well; the state before it and what the core said of
+ * it, for what it says.
+ */
 export interface Done {
   readonly op: GitOp;
   readonly before: RepoDetail | null;
+  readonly note?: OpNote | null;
 }
 
 export type StripState =

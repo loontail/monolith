@@ -21,6 +21,7 @@ import type { RepoState } from '$lib/git/repo.svelte';
 import type { Tool } from '$lib/git/tools';
 import { gitUi } from '$lib/git/ui.svelte';
 import type { MessageKey } from '$lib/i18n/index.svelte';
+import { capsOf, type Chord } from '$lib/keys/chord';
 
 export const ICONS = {
   undo: Undo2,
@@ -96,7 +97,7 @@ export function folded(tier: Tier, sync: readonly Tool[], due: Tool | null): rea
 export const GROUP_GAP = 12;
 
 /** The keys of a tool in a menu's words: "Ctrl Z". */
-export const keysOf = (tool: Tool): string | undefined => KEYS[tool]?.join(' ');
+export const keysOf = (tool: Tool): string | undefined => capsOfTool(tool)?.join(' ');
 
 /**
  * On the head: the first tier, from 0 up, at which what it holds fits its width, each at its natural
@@ -153,10 +154,20 @@ export const HOLDS: Readonly<Record<Tool, OpClass>> = {
   pop: 'index',
 };
 
-export const KEYS: Partial<Record<Tool, readonly string[]>> = {
-  undo: ['Ctrl', 'Z'],
-  redo: ['Ctrl', 'Shift', 'Z'],
+/** The chords of the tools that have keys (the Git tab's own: Ctrl, or ⌘ on macOS). */
+const CHORDS: Partial<Record<Tool, Chord>> = {
+  undo: { ctrl: true, alt: false, shift: false, code: 'KeyZ' },
+  redo: { ctrl: true, alt: false, shift: true, code: 'KeyZ' },
 };
+
+/** The caps of a tool's keys, as the system spells them: "Ctrl Z", on macOS "⌘ Z". */
+export function capsOfTool(tool: Tool): string[] | undefined {
+  const chord = CHORDS[tool];
+  return chord ? capsOf(chord) : undefined;
+}
+
+/** The caps of the primary modifier (Ctrl, ⌘ on macOS) with a key (`KeyF`, `Enter`). */
+export const primaryCaps = (code: string): string[] => capsOf({ ctrl: true, alt: false, shift: false, code });
 
 /** The operation of the tool that runs now. */
 export function runningOf(repo: RepoState | null, tool: Tool): RunningOp | null {

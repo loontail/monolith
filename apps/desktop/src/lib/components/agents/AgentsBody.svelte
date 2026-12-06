@@ -124,12 +124,15 @@
 
 <div bind:this={root} class="flex min-h-0 flex-1 flex-col" data-agents={id}>
   {#if failed}
-    <ErrorState
-      title={t('agents.failed')}
-      text={failed.message}
-      actions={[{ label: t('ui.tryAgain'), onclick: () => void sessions.reload(id) }]}
-      data-agents-state="error"
-    />
+    <!-- Under the panel's glass head, as its list stands. -->
+    <div class="pt-(--head-room)">
+      <ErrorState
+        title={t('agents.failed')}
+        text={failed.message}
+        actions={[{ label: t('ui.tryAgain'), onclick: () => void sessions.reload(id) }]}
+        data-agents-state="error"
+      />
+    </div>
   {:else if loading || !view || !session}
     <LoadingState data-agents-state="loading" />
   {:else if open?.type === 'agent'}

@@ -41,13 +41,18 @@ export class ShownChat<C extends ChatOf> implements SteadyOf<{ chat: C | null }>
     });
   }
 
-  /** The chat that shows: the one shown last while the one asked for is read, else the asked one. */
+  /**
+   * The chat that shows: the one shown last while the one asked for is read, else the asked one.
+   * Where no chat showed before (none was open yet, as before the window's chats were read), the
+   * one asked for shows at once with its own wait: "no chat" is not held over a chat being read.
+   */
   get value(): { chat: C | null } {
-    return this.#held.value ?? { chat: this.#asked() };
+    const held = this.#held.value;
+    return held?.chat ? held : { chat: this.#asked() };
   }
 
   /** Another chat than the one that shows is read. */
   get pending(): boolean {
-    return this.#held.value !== undefined && this.#held.pending;
+    return !!this.#held.value?.chat && this.#held.pending;
   }
 }

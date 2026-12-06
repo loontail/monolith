@@ -751,7 +751,8 @@ export const scenes = {
     await menu.locator('[data-pick-row]').first().waitFor();
     const rows = () => menu.locator('[data-pick-row]').count();
     same('at first', await rows(), 40);
-    const list = menu.locator('[role="listbox"]');
+    // What scrolls in the list box: the row that makes a branch stands under it.
+    const list = menu.locator('[role="listbox"] [data-pick-scroll]');
     await list.evaluate((el) => (el.scrollTop = el.scrollHeight));
     await pause(page, 400);
     same('after its end came near', (await rows()) >= 80, true);
