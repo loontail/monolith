@@ -159,7 +159,7 @@ export const settings = area(['settings.'], {
   'settings.projects.worktree.editCopy': 'Edit the files new worktrees copy',
   'settings.projects.worktree.editRun': 'Edit the command new worktrees run',
   'settings.projects.worktree.notRead': 'New worktree',
-  'settings.projects.copy.notRelative': 'Not a relative path: {pattern}',
+  'settings.projects.copy.notRelative': 'Not a path in the project: {pattern}',
   'settings.projects.copy.protected': 'Protected file name: {pattern}',
   'settings.projects.copy.tooMany': 'At most {count} patterns',
   'settings.projects.copy.invalid': 'Not a pattern: {pattern}',

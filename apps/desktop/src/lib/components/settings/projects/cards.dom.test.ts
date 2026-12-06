@@ -265,7 +265,7 @@ describe('the card "New worktree"', () => {
     const field = (await there('[data-copy-files]')) as HTMLTextAreaElement;
     expect(field.value).toBe('.env');
     await typeIn(field, '.env\n../secrets/.env');
-    expect(document.body.textContent).toContain('Not a relative path: ../secrets/.env');
+    expect(document.body.textContent).toContain('Not a path in the project: ../secrets/.env');
     expect(button(dialog(), 'Save').hasAttribute('disabled')).toBe(true);
     await typeIn(field, '.env\n\nconfig/local.json  ');
     field.focus();
