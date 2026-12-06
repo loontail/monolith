@@ -413,11 +413,14 @@ export const scenes = {
   "chat-bg-stop": mock(
     "demo,bg-agent,bg-long,bg-turn,open:m1",
     async (page) => {
-      await pause(page, 1800);
+      const log = page.locator('[role="log"][aria-label="Conversation"]');
+      // The new turn came and thinks.
+      await log
+        .getByText("Also check whether the reconnect test is flaky.")
+        .waitFor({ timeout: 10_000 });
+      await pause(page, 400);
       // In its margin, under the chat's head, which stands over its top.
-      await page
-        .locator('[role="log"][aria-label="Conversation"]')
-        .click({ position: { x: 20, y: 80 } });
+      await log.click({ position: { x: 20, y: 80 } });
       await page.keyboard.press("Control+Period");
       await pause(page, 500);
     },
