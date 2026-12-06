@@ -18,6 +18,20 @@ pub(crate) fn zeros(hex: usize) -> String {
     "0".repeat(hex)
 }
 
+/// What checking out a remote branch does with the local branch of its name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Tracking {
+    /// There is none: it is made, following the remote branch.
+    Make,
+    /// It has nothing the remote branch has not: it goes forward from `at` to `to`, where the
+    /// remote branch is.
+    Forward { at: String, to: String },
+    /// It stays where it is. `ahead`, `behind`: the commits it has that the remote branch has not,
+    /// and the other way round; `follows`: the other branch it follows (`upstream/main`);
+    /// `elsewhere`: it is checked out in another worktree.
+    Stay { ahead: u32, behind: u32, follows: Option<String>, elsewhere: bool },
+}
+
 impl Git {
     /// Whether `name` is a valid new branch name (`check-ref-format --branch`).
     pub fn valid_branch_name(&self, dir: &Path, name: &str) -> Result<bool, GitError> {
@@ -121,6 +135,39 @@ impl Git {
         }
         let args = ["switch", "--progress", "-c", branch, "--track", &full];
         self.write_locked(dir, &args, None, run).map(|_| true)
+    }
+
+    /// What checking out `branch` of `remote` does with the local branch of that name: it is made
+    /// where there is none, goes forward where that loses nothing, and else stays where it is.
+    pub fn tracking(&self, dir: &Path, remote: &str, branch: &str) -> Result<Tracking, GitError> {
+        if !plain_ref_name(remote) || !plain_ref_name(branch) {
+            return Err(GitError::Invalid("not a valid name".into()));
+        }
+        let full = format!("refs/remotes/{remote}/{branch}");
+        let Some(to) = self.ref_oid(dir, &full)? else {
+            return Err(gone(&format!("there is no branch {remote}/{branch}")));
+        };
+        let local = format!("refs/heads/{branch}");
+        let format = "--format=%(refname)%00%(objectname)%00%(upstream)%00%(worktreepath)";
+        let listed = self.read(dir, &["for-each-ref", format, &local])?;
+        let listed = String::from_utf8_lossy(&listed).into_owned();
+        let of = |line: &str| {
+            let mut fields = line.split('\0').map(str::to_string);
+            Some((fields.next()?, fields.next()?, fields.next()?, fields.next()?))
+        };
+        let found = listed.lines().filter_map(of).find(|(name, ..)| *name == local);
+        let Some((_, at, upstream, worktree)) = found else { return Ok(Tracking::Make) };
+        // Checked out here it moves with HEAD; in another worktree never under that worktree.
+        let elsewhere = !worktree.is_empty() && self.current_branch(dir)?.as_deref() != Some(branch);
+        let follows = Some(upstream).filter(|u| !u.is_empty() && *u != full).map(|u| {
+            let short = u.strip_prefix("refs/remotes/").or_else(|| u.strip_prefix("refs/heads/"));
+            short.map_or_else(|| u.clone(), str::to_string)
+        });
+        let (ahead, behind) = self.apart(dir, &at, &to)?;
+        if ahead == 0 && behind > 0 && follows.is_none() && !elsewhere {
+            return Ok(Tracking::Forward { at, to });
+        }
+        Ok(Tracking::Stay { ahead, behind, follows, elsewhere })
     }
 
     /// Makes a branch at a commit and switches to it. It follows none.
@@ -424,6 +471,65 @@ mod tests {
         assert_eq!(git.full_ref(&repo, "origin/topic").unwrap().as_deref(), Some("refs/remotes/origin/topic"));
         assert_eq!(git.full_ref(&repo, "origin").unwrap(), None, "a folder of refs is none");
         assert!(git.full_ref(&repo, "-x").is_err());
+    }
+
+    #[test]
+    fn a_remote_branch_takes_the_local_one_of_its_name_forward_only_where_that_loses_nothing() {
+        use crate::branch::Tracking;
+        let Some(git) = git() else { return };
+        let tmp = crate::testing::tempdir();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        let c0 = head(&git, &repo);
+        git_ok(&git, &repo, &["commit", "-q", "--allow-empty", "-m", "c1"]);
+        let c1 = head(&git, &repo);
+        git_ok(&git, &repo, &["commit", "-q", "--allow-empty", "-m", "c2"]);
+        let c2 = head(&git, &repo);
+        git_ok(&git, &repo, &["remote", "add", "origin", "https://host.example/o/r.git"]);
+        git_ok(&git, &repo, &["remote", "add", "fork", "https://host.example/me/r.git"]);
+        // Each local branch at `at`, its namesake of origin at `there`, followed or not.
+        let pair = |name: &str, at: &str, there: &str, follows: Option<&str>| {
+            git_ok(&git, &repo, &["update-ref", &format!("refs/remotes/origin/{name}"), there]);
+            git_ok(&git, &repo, &["branch", "-q", "--no-track", name, at]);
+            if let Some(up) = follows {
+                git_ok(&git, &repo, &["branch", "-q", &format!("--set-upstream-to={up}"), name]);
+            }
+        };
+        pair("behind", &c0, &c2, Some("origin/behind"));
+        pair("even", &c2, &c2, Some("origin/even"));
+        pair("ahead", &c2, &c0, Some("origin/ahead"));
+        pair("loose", &c0, &c2, None);
+        git_ok(&git, &repo, &["update-ref", "refs/remotes/fork/other", &c0]);
+        pair("other", &c0, &c2, Some("fork/other"));
+        let own = git_ok(&git, &repo, &["commit-tree", "-p", &c1, "-m", "own", &format!("{c1}^{{tree}}")]);
+        pair("apart", &own, &c2, Some("origin/apart"));
+        pair("busy", &c0, &c2, Some("origin/busy"));
+        let wt = tmp.path().join("busy-wt");
+        git_ok(&git, &repo, &["worktree", "add", "-q", &wt.display().to_string(), "busy"]);
+        git_ok(&git, &repo, &["update-ref", "refs/remotes/origin/new", &c2]);
+
+        let of = |name: &str| git.tracking(&repo, "origin", name).unwrap();
+        let stay = |ahead, behind, follows: Option<&str>, elsewhere| Tracking::Stay {
+            ahead,
+            behind,
+            follows: follows.map(str::to_string),
+            elsewhere,
+        };
+        assert_eq!(of("new"), Tracking::Make);
+        assert_eq!(of("behind"), Tracking::Forward { at: c0.clone(), to: c2.clone() });
+        // Following nothing, it goes forward too: it follows nothing else.
+        assert_eq!(of("loose"), Tracking::Forward { at: c0.clone(), to: c2.clone() });
+        assert_eq!(of("even"), stay(0, 0, None, false));
+        assert_eq!(of("ahead"), stay(2, 0, None, false));
+        assert_eq!(of("apart"), stay(1, 1, None, false));
+        assert_eq!(of("other"), stay(0, 2, Some("fork/other"), false));
+        assert_eq!(of("busy"), stay(0, 2, None, true));
+        // Checked out here it goes forward with HEAD.
+        git_ok(&git, &repo, &["switch", "-q", "behind"]);
+        assert_eq!(of("behind"), Tracking::Forward { at: c0.clone(), to: c2.clone() });
+        assert_eq!(git.tracking(&repo, "origin", "nope").unwrap_err().code(), "gone");
+        assert_eq!(git.tracking(&repo, "-x", "behind").unwrap_err().code(), "invalid");
+        assert_eq!(git.apart(&repo, &own, &c2).unwrap(), (1, 1));
+        assert!(git.apart(&repo, "main", &c2).is_err(), "commit ids only");
     }
 
     #[test]

@@ -1564,6 +1564,21 @@ pub enum OpNote {
     Draft {
         message: String,
     },
+    /// A remote branch was checked out as the local branch of its name, `branch`.
+    Tracking {
+        branch: String,
+        /// HEAD went to it: it was not checked out here.
+        switched: bool,
+        /// It was made, following the remote branch.
+        made: bool,
+        /// It went forward to the remote branch.
+        forwarded: bool,
+        /// The commits it has that the remote branch has not, and the other way round.
+        ahead: u32,
+        behind: u32,
+        /// The other branch it follows (`upstream/main`): it stayed where it was.
+        follows: Option<String>,
+    },
 }
 
 /// A failed operation.
@@ -1806,6 +1821,20 @@ mod tests {
                 ]
             ),
             ["carryConflict", "autostashConflict", "keptOut", "submodules", "stopped"]
+        );
+        let tracking = OpNote::Tracking {
+            branch: "dev".into(),
+            switched: true,
+            made: false,
+            forwarded: true,
+            ahead: 0,
+            behind: 0,
+            follows: None,
+        };
+        assert_eq!(
+            value(&tracking),
+            json!({ "kind": "tracking", "branch": "dev", "switched": true, "made": false, "forwarded": true,
+                "ahead": 0, "behind": 0, "follows": null })
         );
         assert_eq!(
             value(&OpEvent::Started { id: 3, cancellable: true }),

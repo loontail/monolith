@@ -178,6 +178,31 @@ describe('a branch checked out in a worktree whose folder is gone', () => {
   });
 });
 
+describe('a remote branch', () => {
+  it('is checked out on a double click as its local branch, brought up to it, and the card says so', async () => {
+    onTestFinished(repo.look('tab'));
+    await repo.needRefs();
+    const there = repo.refs?.remotes[0]?.branches.find((b) => b.name === 'main')?.oid;
+    const older = repo.refs?.tags.find((t) => t.name === 'v0.4.0')?.oid ?? '';
+    // main behind origin/main, with nothing of its own, and another branch checked out.
+    await repo.act({ op: 'reset', commit: older, mode: 'soft' });
+    await repo.act({ op: 'switch', to: { kind: 'local', name: 'task/usage-ring' } });
+    await repo.refresh();
+    await repo.needRefs();
+    const main = repo.refs?.locals.find((b) => b.name === 'main');
+    expect([main?.ahead, (main?.behind ?? 0) > 0]).toEqual([0, true]);
+    show(RefsColumn, { projectId: ATLAS, repo });
+    show(OpStatusView, { projectId: ATLAS, repo, look: 'card' });
+    await settle();
+    $('[data-ref-row="remote origin/main"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    await vi.waitFor(() => expect([repo.head?.branch, repo.head?.oid]).toEqual(['main', there]));
+    await settle();
+    expect($('[data-git-card] [data-git-strip]').textContent).toContain(
+      'Switched to main and fast-forwarded it to origin/main',
+    );
+  });
+});
+
 describe('a branch that is not checked out', () => {
   /** Opens a ref row's menu; the names of its items. */
   async function menuOf(key: string): Promise<string[]> {

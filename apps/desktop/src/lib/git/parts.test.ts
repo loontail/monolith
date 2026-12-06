@@ -7,7 +7,7 @@ import { gitProfiles } from '$lib/git-profiles';
 import type { GitProfileView } from '$lib/git-profiles/contract';
 import { git as strings } from '$lib/i18n/en/git';
 import { i18n } from '$lib/i18n/index.svelte';
-import type { GitFailure, GitOp, RepoDetail } from './api';
+import type { GitFailure, GitOp, OpNote, RepoDetail } from './api';
 import { groupsOf, letterOf, withMoves } from './changes';
 import { change, refsView, repoBrief, repoDetail, repoIdentity, repoView } from './fake';
 import { refGroups } from './refs';
@@ -228,6 +228,47 @@ describe('the strip: one thing at a time, the most pressing first (2.9)', () => 
     expect(doneText({ op: 'fetch', remote: 'origin' }, null)).toBe('Fetched origin');
     expect(doneText({ op: 'squash', commits: ['a', 'b', 'c'], message: '' } as GitOp, null)).toBe(
       'Squashed 3 commits',
+    );
+  });
+
+  it('names the local branch a remote one was checked out as, and what became of it', () => {
+    const op: GitOp = { op: 'switch', to: { kind: 'remote', remote: 'origin', name: 'development' } };
+    const note = (over: Partial<Extract<OpNote, { kind: 'tracking' }>> = {}): OpNote => ({
+      kind: 'tracking',
+      branch: 'development',
+      switched: true,
+      made: false,
+      forwarded: false,
+      ahead: 0,
+      behind: 0,
+      follows: null,
+      ...over,
+    });
+    const said = (over: Partial<Extract<OpNote, { kind: 'tracking' }>>) => doneText(op, null, note(over));
+    expect(said({ forwarded: true })).toBe(
+      'Switched to development and fast-forwarded it to origin/development',
+    );
+    expect(said({ forwarded: true, switched: false })).toBe(
+      'Fast-forwarded development to origin/development',
+    );
+    expect(said({ made: true })).toBe('Switched to development, a new branch tracking origin/development');
+    expect(said({})).toBe('Switched to development, in sync with origin/development');
+    expect(said({ switched: false })).toBe('development is in sync with origin/development');
+    // Commits of its own: it stays where it is, and says how far apart the two are.
+    expect(said({ ahead: 2 })).toBe('Switched to development, 2 to push to origin/development');
+    expect(said({ ahead: 2, behind: 107 })).toBe(
+      'Switched to development, 2 to push to origin/development, 107 to pull',
+    );
+    expect(said({ ahead: 1, behind: 3, switched: false })).toBe(
+      'development has 1 to push to origin/development, 3 to pull',
+    );
+    expect(said({ behind: 5, follows: 'upstream/development' })).toBe(
+      'Switched to development, which tracks upstream/development',
+    );
+    // Without the core's word, the local branch; never the remote one as if it were checked out.
+    expect(doneText(op, null)).toBe('Switched to development');
+    expect(doneText({ op: 'switch', to: { kind: 'local', name: 'main' } }, null, note())).toBe(
+      'Switched to main',
     );
   });
 });

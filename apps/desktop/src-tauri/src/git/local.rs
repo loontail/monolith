@@ -6,6 +6,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use monolith_core::workspace::{FileVersion, FsErrorCode, SaveEncoding};
+use monolith_git::branch::Tracking;
 use monolith_git::commit::NewCommit;
 use monolith_git::conflicts::Conflict;
 use monolith_git::diff::Source;
@@ -865,14 +866,21 @@ fn refuse_kept(all: &Changes) -> Result<(), Fail> {
 
 /// The changes `stash` put aside for `out` come back. What stopped on conflicts keeps them for
 /// its end, when git brings them back however it ends (`waits_with`); what does not fit back
-/// waits in the stash, and the note says so.
+/// waits in the stash, and the note says so. What only tells how it went (what became of a
+/// branch) yields to the files that stayed out.
 fn brought_back(ctx: &Ctx<'_>, stash: Option<String>, out: Res, kept: Vec<String>) -> Res {
     let back = stash.and_then(|oid| match in_progress(ctx) {
         Ok(Some(_)) => waits_with(ctx, &oid),
         _ => popped(ctx, &oid),
     });
     match out {
-        Ok(Outcome::Done { note: own }) => Ok(Outcome::Done { note: back.or(own).or(kept_out(kept)) }),
+        Ok(Outcome::Done { note: own }) => {
+            let (own, told) = match own {
+                Some(told @ OpNote::Tracking { .. }) => (None, Some(told)),
+                own => (own, None),
+            };
+            Ok(Outcome::Done { note: back.or(own).or(kept_out(kept)).or(told) })
+        }
         other => other,
     }
 }
@@ -953,6 +961,9 @@ fn in_the_way(ctx: &Ctx<'_>, answers: Answers<'_>, paths: Vec<String>) -> Res {
 }
 
 pub(super) fn switch(ctx: &Ctx<'_>, to: &SwitchTarget, answer: Answers<'_>) -> Res {
+    if let SwitchTarget::Remote { remote, name } = to {
+        return switch_remote(ctx, remote, name, answer);
+    }
     let before = ctx.head()?;
     let (git, dir) = (ctx.git(), ctx.dir());
     let label = match to {
@@ -968,9 +979,9 @@ pub(super) fn switch(ctx: &Ctx<'_>, to: &SwitchTarget, answer: Answers<'_>) -> R
     carried(ctx, answer, &label, || {
         ctx.run(true, |r| match to {
             SwitchTarget::Local { name } => git.switch_branch(dir, name, r),
-            SwitchTarget::Remote { remote, name } => git.switch_tracking(dir, remote, name, r).map(drop),
             SwitchTarget::Commit { id } => git.switch_detached(dir, id, r),
             SwitchTarget::Tag { .. } => git.switch_detached(dir, tag.as_deref().unwrap_or_default(), r),
+            SwitchTarget::Remote { .. } => Err(GitError::Invalid("a remote branch goes as a local one".into())),
             SwitchTarget::Pr { .. } => Err(GitError::Invalid("a pull request is fetched first".into())),
         })?;
         let after = ctx.head()?;
@@ -979,6 +990,86 @@ pub(super) fn switch(ctx: &Ctx<'_>, to: &SwitchTarget, answer: Answers<'_>) -> R
         }
         done()
     })
+}
+
+/// A remote branch is checked out as the local branch of its name, made where there is none. One
+/// that has nothing the remote branch has not goes there too: before HEAD goes to it, so that the
+/// files are written once, or with HEAD where it is checked out here. One with commits of its own,
+/// one that follows another branch and one checked out in another worktree stay where they are.
+/// Undo takes it back in one step; the note says what became of the branch.
+fn switch_remote(ctx: &Ctx<'_>, remote: &str, name: &str, answer: Answers<'_>) -> Res {
+    let (git, dir) = (ctx.git(), ctx.dir());
+    let before = ctx.head()?;
+    let switched = before.branch.as_deref() != Some(name);
+    let note = |made, forwarded, ahead, behind, follows| {
+        let branch = name.to_string();
+        Some(OpNote::Tracking { branch, switched, made, forwarded, ahead, behind, follows })
+    };
+    let plan = git.tracking(dir, remote, name)?;
+    if matches!(plan, Tracking::Forward { .. }) {
+        // A reset or a branch moved under it would end it without a word.
+        match in_progress(ctx)? {
+            Some(InProgress::Bisect) | None => {}
+            Some(state) => return Err(unfinished(&state).into()),
+        }
+    }
+    match plan {
+        Tracking::Make => carried(ctx, answer, name, || {
+            ctx.run(true, |r| git.switch_tracking(dir, remote, name, r))?;
+            ctx.record(Kind::Switch, &Entry::moved(name, before.clone(), ctx.head()?));
+            noted(note(true, false, 0, 0, None))
+        }),
+        Tracking::Forward { at, to } if !switched => carried(ctx, answer, name, || {
+            // `reset --keep` moves whatever HEAD is on, from wherever it is: a commit made or a
+            // switch since the branch was read is never taken off or moved.
+            let now = ctx.head()?;
+            if now != before || now.oid.as_deref() != Some(at.as_str()) {
+                let line = format!("{name} moved meanwhile; nothing changed");
+                return Err(Fail::Code { code: FailureCode::Failed, files: Vec::new(), line });
+            }
+            let blocked = ctx.run(true, |r| git.keep_move(&ctx.o.checkout, &to, r))?;
+            if !blocked.is_empty() {
+                return in_the_way(ctx, answer, blocked);
+            }
+            ctx.record(Kind::Merge, &Entry::moved(format!("{remote}/{name}"), before.clone(), ctx.head()?));
+            noted(note(false, true, 0, 0, None))
+        }),
+        Tracking::Forward { at, to } => carried(ctx, answer, name, || {
+            let full = format!("refs/heads/{name}");
+            let record = |after: Head| {
+                let mut entry = Entry::moved(name, before.clone(), after);
+                entry.refs = vec![RefMove { name: full.clone(), before: Some(at.clone()), after: Some(to.clone()) }];
+                ctx.record(Kind::Switch, &entry);
+            };
+            ctx.run(false, |r| git.put_ref(dir, &full, &to, Some(&at), r))?;
+            let went = ctx.run(true, |r| git.switch_branch(dir, name, r));
+            let after = ctx.head();
+            if let Err(e) = went {
+                match after {
+                    // HEAD did not get there: the branch goes back, and nothing changed.
+                    Ok(h) if h.branch.as_deref() != Some(name) => {
+                        if let Err(again) = ctx.rescue(|r| git.put_ref(dir, &full, &at, Some(&to), r)) {
+                            tracing::warn!(code = again.code(), "a branch went forward and HEAD did not follow");
+                        }
+                    }
+                    // It got there and what ran after it failed (a hook) or was cancelled: that is
+                    // told, and Undo takes both back.
+                    Ok(h) => record(h),
+                    // Where HEAD is is not known: nothing more is touched.
+                    Err(_) => {}
+                }
+                return Err(e.into());
+            }
+            record(after?);
+            noted(note(false, true, 0, 0, None))
+        }),
+        Tracking::Stay { ahead, behind, follows, .. } if !switched => noted(note(false, false, ahead, behind, follows)),
+        Tracking::Stay { ahead, behind, follows, .. } => carried(ctx, answer, name, || {
+            ctx.run(true, |r| git.switch_branch(dir, name, r))?;
+            ctx.record(Kind::Switch, &Entry::moved(name, before.clone(), ctx.head()?));
+            noted(note(false, false, ahead, behind, follows))
+        }),
+    }
 }
 
 fn branch_create(ctx: &Ctx<'_>, name: &str, start: Option<&str>, switch: bool, answer: Answers<'_>) -> Res {

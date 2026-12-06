@@ -668,12 +668,23 @@ pub fn step(
                 (None, None) => Ok(()),
             })?;
         }
+        // A branch the switch took forward goes back after HEAD left it, and forward again before
+        // HEAD goes to it: never under HEAD.
+        Kind::Switch if undo => {
+            run(&mut |r| go_to(git, dir, to, r))?;
+            move_refs(git, dir, &e.refs, true, run)?;
+        }
         Kind::Switch => {
-            run(&mut |r| match (&to.branch, &to.oid) {
-                (Some(branch), _) => git.switch_branch(dir, branch, r),
-                (None, Some(oid)) => git.switch_detached(dir, oid, r),
-                (None, None) => Err(GitError::Invalid("nowhere to go".into())),
-            })?;
+            move_refs(git, dir, &e.refs, false, run)?;
+            if let Err(err) = run(&mut |r| go_to(git, dir, to, r)) {
+                if !e.refs.is_empty()
+                    && git.head_of(dir).is_ok_and(|now| now == *from)
+                    && let Err(again) = move_refs(git, dir, &e.refs, true, rescue)
+                {
+                    tracing::warn!(code = again.code(), "a branch went forward again and HEAD did not follow");
+                }
+                return Err(err.into());
+            }
         }
         Kind::BranchCreate => {
             let made = e.refs.first().ok_or_else(|| GitError::Invalid("no branch".into()))?;
@@ -685,11 +696,7 @@ pub fn step(
                 run(&mut |r| git.delete_ref(dir, &made.name, &start, r))?;
             } else if undo {
                 run(&mut |r| {
-                    match (&to.branch, &to.oid) {
-                        (Some(branch), _) => git.switch_branch(dir, branch, r)?,
-                        (None, Some(oid)) => git.switch_detached(dir, oid, r)?,
-                        (None, None) => return Err(GitError::Invalid("nowhere to go".into())),
-                    }
+                    go_to(git, dir, to, r)?;
                     git.delete_ref(dir, &made.name, &start, r)
                 })?;
             } else if switched {
@@ -717,16 +724,7 @@ pub fn step(
             let (a, b) = if undo { (short(new), short(old)) } else { (short(old), short(new)) };
             run(&mut |r| git.branch_rename(dir, &a, &b, r))?;
         }
-        Kind::Forward | Kind::TagCreate | Kind::TagDelete => {
-            for m in &e.refs {
-                let (now_at, then) = (pick(&m.after, &m.before), pick(&m.before, &m.after));
-                run(&mut |r| match (&then, &now_at) {
-                    (Some(then), now_at) => git.put_ref(dir, &m.name, then, now_at.as_deref(), r),
-                    (None, Some(now_at)) => git.delete_ref(dir, &m.name, now_at, r),
-                    (None, None) => Ok(()),
-                })?;
-            }
-        }
+        Kind::Forward | Kind::TagCreate | Kind::TagDelete => move_refs(git, dir, &e.refs, undo, run)?,
         Kind::Merge | Kind::Pull | Kind::Rebase | Kind::CherryPick | Kind::Revert | Kind::Squash => {
             let oid = to.oid.clone().ok_or_else(|| GitError::Invalid("no commit".into()))?;
             let mut blocked = Vec::new();
@@ -818,6 +816,29 @@ pub fn step(
 }
 
 fn drop_bool(_: bool) {}
+
+/// HEAD goes where `head` was: to its branch, else to its commit.
+fn go_to(git: &Git, dir: &std::path::Path, head: &Head, r: &monolith_git::WriteRun<'_>) -> Result<(), GitError> {
+    match (&head.branch, &head.oid) {
+        (Some(branch), _) => git.switch_branch(dir, branch, r),
+        (None, Some(oid)) => git.switch_detached(dir, oid, r),
+        (None, None) => Err(GitError::Invalid("nowhere to go".into())),
+    }
+}
+
+/// The refs an entry moved go where they were before it (`back`), or where it left them; each
+/// only from where the other side has it.
+fn move_refs(git: &Git, dir: &std::path::Path, refs: &[RefMove], back: bool, run: &Runner<'_>) -> Result<(), GitError> {
+    for m in refs {
+        let (now_at, then) = if back { (&m.after, &m.before) } else { (&m.before, &m.after) };
+        run(&mut |r| match (then, now_at) {
+            (Some(then), now_at) => git.put_ref(dir, &m.name, then, now_at.as_deref(), r),
+            (None, Some(now_at)) => git.delete_ref(dir, &m.name, now_at, r),
+            (None, None) => Ok(()),
+        })?;
+    }
+    Ok(())
+}
 
 /// Undo of a hard reset, never with `--hard`: HEAD goes back with `reset --keep`, which takes
 /// along every file that differs between the two commits and that nobody changed since (also

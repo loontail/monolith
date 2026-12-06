@@ -301,8 +301,21 @@ impl Git {
         if !plain_rev(other) || other.contains("..") {
             return Err(GitError::Invalid("not a ref".into()));
         }
-        let range = format!("HEAD...{other}");
-        let args = ["rev-list", "--left-right", "--count", "--end-of-options", &range, "--"];
+        self.left_right(dir, &format!("HEAD...{other}"))
+    }
+
+    /// Commits of `ours` that `theirs` does not have, and the other way round.
+    pub fn apart(&self, dir: &Path, ours: &str, theirs: &str) -> Result<(u32, u32), GitError> {
+        if !is_commit_id(ours) || !is_commit_id(theirs) {
+            return Err(GitError::Invalid("not commit ids".into()));
+        }
+        let range = format!("{ours}...{theirs}");
+        self.left_right(dir, &range)?.ok_or_else(|| crate::branch::gone(&range))
+    }
+
+    /// The two counts of a symmetric range; `None` where git knows no side of it.
+    fn left_right(&self, dir: &Path, range: &str) -> Result<Option<(u32, u32)>, GitError> {
+        let args = ["rev-list", "--left-right", "--count", "--end-of-options", range, "--"];
         let out = self.run(dir, &args, Kind::Read)?;
         if !out.success() {
             return Ok(None);

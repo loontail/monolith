@@ -1033,3 +1033,198 @@ fn a_branch_of_a_worktree_whose_folder_is_gone_is_refused_with_why_until_it_is_f
     assert_eq!(d.brief.head.branch.as_deref(), Some("development"));
     assert_eq!(f.git(&platform, &["branch", "--show-current"]), "development");
 }
+
+/// What checking out `origin/<name>` says of the local branch of that name.
+fn tracking(branch: &str, switched: bool, forwarded: bool, ahead: u32, behind: u32) -> Option<OpNote> {
+    let (branch, made, follows) = (branch.to_string(), false, None);
+    Some(OpNote::Tracking { branch, switched, made, forwarded, ahead, behind, follows })
+}
+
+fn from_origin(name: &str) -> GitOp {
+    GitOp::Switch { to: SwitchTarget::Remote { remote: "origin".into(), name: name.into() } }
+}
+
+/// `development` three commits behind `origin/development`, which it follows, and `main` checked
+/// out; the commits change `src/lib.rs`. Where `development` was, and where its remote is.
+fn behind_its_remote(f: &Fixture) -> (String, String) {
+    let base = f.head();
+    f.git(&f.repo, &["remote", "add", "origin", "https://host.example/o/r.git"]);
+    f.git(&f.repo, &["switch", "-q", "-c", "development"]);
+    for i in 0..3 {
+        f.write("src/lib.rs", &format!("pub fn f{i}() {{}}\n"));
+        f.commit(&f.repo, &format!("dev {i}"));
+    }
+    let tip = f.head();
+    f.git(&f.repo, &["update-ref", "refs/remotes/origin/development", &tip]);
+    f.git(&f.repo, &["branch", "-q", "--set-upstream-to=origin/development"]);
+    f.git(&f.repo, &["switch", "-q", "main"]);
+    f.git(&f.repo, &["branch", "-q", "-f", "development", &base]);
+    (base, tip)
+}
+
+/// The user's double click on `origin/development` with `development` behind it: the branch goes
+/// there before HEAD does, and Undo takes both back in one step. Changes in the way are asked
+/// about before anything moved.
+#[test]
+fn a_remote_branch_is_checked_out_as_the_local_one_brought_up_to_it() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let (base, tip) = behind_its_remote(&f);
+    let at = |name: &str| f.git(&f.repo, &["rev-parse", name]);
+    let branch = || f.git(&f.repo, &["branch", "--show-current"]);
+    f.write("src/lib.rs", "mine\n");
+    let asked = need(f.op(&id, from_origin("development")));
+    assert!(matches!(&asked, OpNeed::Overwritten { files, .. } if files == &["src/lib.rs"]), "{asked:?}");
+    assert_eq!((branch(), at("development")), ("main".into(), base.clone()), "nothing moved");
+    f.git(&f.repo, &["restore", "src/lib.rs"]);
+    f.write("notes.md", "n\n");
+
+    let (d, note) = done(f.op(&id, from_origin("development")));
+    assert_eq!(note, tracking("development", true, true, 0, 0));
+    assert_eq!((branch(), at("HEAD"), d.brief.behind), ("development".into(), tip.clone(), 0));
+    assert_eq!((read(&f, "src/lib.rs"), read(&f, "notes.md")), ("pub fn f2() {}\n".into(), "n\n".into()));
+    let undo = d.undo.unwrap();
+    assert_eq!((undo.kind.as_str(), undo.label.as_str(), d.undo_off), ("switch", "development", None));
+    done(f.op(&id, GitOp::Undo));
+    assert_eq!((branch(), at("development"), at("HEAD")), ("main".into(), base.clone(), base.clone()));
+    assert_eq!(read(&f, "src/lib.rs"), "pub fn f() {}\n");
+    done(f.op(&id, GitOp::Redo));
+    assert_eq!((branch(), at("HEAD")), ("development".into(), tip.clone()));
+    done(f.op(&id, GitOp::Undo));
+    assert_eq!((branch(), at("development")), ("main".into(), base));
+    assert_eq!(read(&f, "notes.md"), "n\n");
+}
+
+/// Checked out here it goes forward with HEAD; with commits of its own it is checked out where it
+/// is and the note counts them; checked out in another worktree it is not touched; and where there
+/// is none, it is made.
+#[test]
+fn a_local_branch_goes_forward_to_its_remote_only_where_that_loses_nothing() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let (base, tip) = behind_its_remote(&f);
+    let at = |name: &str| f.git(&f.repo, &["rev-parse", name]);
+    let branch = || f.git(&f.repo, &["branch", "--show-current"]);
+
+    f.git(&f.repo, &["switch", "-q", "development"]);
+    let (d, note) = done(f.op(&id, from_origin("development")));
+    assert_eq!(note, tracking("development", false, true, 0, 0));
+    assert_eq!((at("HEAD"), d.undo.map(|u| u.kind)), (tip.clone(), Some("merge".to_string())));
+    done(f.op(&id, GitOp::Undo));
+    assert_eq!((branch(), at("HEAD")), ("development".into(), base.clone()));
+
+    // A commit of its own: checked out, never moved.
+    f.write("own.txt", "own\n");
+    let own = f.commit(&f.repo, "own");
+    f.git(&f.repo, &["switch", "-q", "main"]);
+    let (_, note) = done(f.op(&id, from_origin("development")));
+    assert_eq!(note, tracking("development", true, false, 1, 3));
+    assert_eq!((branch(), at("HEAD")), ("development".into(), own.clone()));
+    let (_, note) = done(f.op(&id, from_origin("development")));
+    assert_eq!(note, tracking("development", false, false, 1, 3), "here it stays as well");
+    assert_eq!(at("HEAD"), own);
+
+    // In another worktree: git refuses, and the branch stays where it is.
+    f.git(&f.repo, &["switch", "-q", "main"]);
+    f.git(&f.repo, &["branch", "-q", "-f", "development", &base]);
+    let wt = f.tmp.path().join("dev-wt");
+    f.git(&f.repo, &["worktree", "add", "-q", wt.to_str().unwrap(), "development"]);
+    assert_eq!(failed(f.op(&id, from_origin("development"))).code, "checkedOutElsewhere");
+    assert_eq!((branch(), at("development")), ("main".into(), base));
+    f.git(&f.repo, &["worktree", "remove", wt.to_str().unwrap()]);
+
+    // None of that name: it is made, following the remote branch.
+    f.git(&f.repo, &["update-ref", "refs/remotes/origin/topic", &tip]);
+    let (_, note) = done(f.op(&id, from_origin("topic")));
+    let made = OpNote::Tracking {
+        branch: "topic".into(),
+        switched: true,
+        made: true,
+        forwarded: false,
+        ahead: 0,
+        behind: 0,
+        follows: None,
+    };
+    assert_eq!(note, Some(made));
+    assert_eq!((branch(), at("HEAD")), ("topic".into(), tip));
+    assert_eq!(f.git(&f.repo, &["config", "branch.topic.merge"]), "refs/heads/topic");
+}
+
+/// A hook that fails once HEAD is on the branch the switch took forward (Git LFS's, without
+/// git-lfs): the failure is told, as any switch's is, and Undo takes the branch back with HEAD.
+#[test]
+fn a_hook_that_fails_after_the_checkout_is_told_and_undo_takes_the_branch_back() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let (base, tip) = behind_its_remote(&f);
+    let at = |name: &str| f.git(&f.repo, &["rev-parse", name]);
+    let branch = || f.git(&f.repo, &["branch", "--show-current"]);
+    f.trust();
+    let hook = f.repo.join(".git/hooks/post-checkout");
+    let lfs = "This repository is configured for Git LFS but 'git-lfs' was not found on your path.";
+    write_program(&hook, &format!("#!/bin/sh\necho \"{lfs}\" >&2\nexit 2\n"));
+    assert_eq!(failed(f.op(&id, from_origin("development"))).code, "lfsMissing");
+    assert_eq!((branch(), at("development")), ("development".into(), tip));
+    std::fs::remove_file(&hook).unwrap();
+    let (d, _) = done(f.op(&id, GitOp::Undo));
+    assert_eq!((branch(), at("development")), ("main".into(), base));
+    assert_eq!(d.redo.map(|r| r.kind).as_deref(), Some("switch"));
+}
+
+/// Checked out here, the branch goes forward from where it was read only: a commit made on it
+/// meanwhile (an agent's, in the same folder) stays on it, and nothing moves.
+#[test]
+fn a_branch_checked_out_here_that_moved_meanwhile_is_not_taken_forward() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    behind_its_remote(&f);
+    // The remote branch adds a file; a new file of that name is in the way.
+    f.git(&f.repo, &["switch", "-q", "--detach", "origin/development"]);
+    f.write("added.txt", "theirs\n");
+    let tip = f.commit(&f.repo, "added");
+    f.git(&f.repo, &["update-ref", "refs/remotes/origin/development", &tip]);
+    f.git(&f.repo, &["switch", "-q", "development"]);
+    f.write("added.txt", "mine\n");
+    let op = from_origin("development");
+    let asked = need(f.op(&id, op.clone()));
+    assert!(matches!(&asked, OpNeed::Overwritten { untracked, .. } if untracked == &["added.txt"]), "{asked:?}");
+    // While the changes are put aside, a commit lands on the branch.
+    f.runs.hold_command(Some("stash"));
+    let before = f.runs.held();
+    let result = std::thread::scope(|s| {
+        let carried = s.spawn(|| f.answer(&id, op.clone(), OpAnswer::Carry));
+        let until = std::time::Instant::now() + Duration::from_secs(30);
+        while f.runs.held() == before {
+            assert!(std::time::Instant::now() < until, "the stash never began");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        std::fs::remove_file(f.repo.join("added.txt")).unwrap();
+        f.git(&f.repo, &["commit", "-q", "--allow-empty", "-m", "meanwhile"]);
+        f.runs.hold_command(None);
+        carried.join().unwrap()
+    });
+    let failure = failed(result);
+    assert_eq!(
+        (failure.code.as_str(), failure.line.as_str()),
+        ("failed", "development moved meanwhile; nothing changed")
+    );
+    let subject = f.git(&f.repo, &["log", "-1", "--format=%s", "refs/heads/development"]);
+    assert_eq!((f.git(&f.repo, &["branch", "--show-current"]), subject), ("development".into(), "meanwhile".into()));
+}
+
+/// A file that holds an AI sign-in stays out of the stash of the changes in the way: that is told,
+/// over what became of the branch.
+#[test]
+fn what_stays_out_of_the_stash_is_told_over_what_became_of_the_branch() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let (_, tip) = behind_its_remote(&f);
+    f.write("src/lib.rs", "mine\n");
+    f.write(".credentials.json", "{}");
+    let op = from_origin("development");
+    let asked = need(f.op(&id, op.clone()));
+    assert!(matches!(&asked, OpNeed::Overwritten { files, .. } if files == &["src/lib.rs"]), "{asked:?}");
+    let (_, note) = done(f.answer(&id, op, OpAnswer::Stash));
+    assert_eq!(note, Some(OpNote::KeptOut { files: vec![".credentials.json".into()] }));
+    assert_eq!((f.head(), read(&f, ".credentials.json")), (tip, "{}".into()));
+}

@@ -145,6 +145,14 @@ const CASES: &[Case] = &[
     ("switch", "switch", |_, _| GitOp::Switch { to: SwitchTarget::Local { name: "side".into() } }),
     ("switch to a commit", "switch", |f, _| GitOp::Switch { to: SwitchTarget::Commit { id: oid(f, "HEAD~1") } }),
     ("switch to a tag", "switch", |_, _| GitOp::Switch { to: SwitchTarget::Tag { name: "v1".into() } }),
+    ("switch to a remote branch the local one goes forward to", "switch", |f, _| {
+        f.git(&f.repo, &["update-ref", "refs/remotes/origin/behind", &oid(f, "side")]);
+        GitOp::Switch { to: SwitchTarget::Remote { remote: "origin".into(), name: "behind".into() } }
+    }),
+    ("forward to a remote branch where it is checked out", "merge", |f, _| {
+        f.git(&f.repo, &["update-ref", "refs/remotes/origin/main", &oid(f, "side")]);
+        GitOp::Switch { to: SwitchTarget::Remote { remote: "origin".into(), name: "main".into() } }
+    }),
     ("branch", "branchCreate", |_, _| GitOp::BranchCreate { name: "made".into(), start: None, switch: true }),
     ("branch elsewhere", "branchCreate", |f, _| GitOp::BranchCreate {
         name: "made".into(),

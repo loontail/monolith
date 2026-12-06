@@ -222,15 +222,26 @@ export function checkOut(projectId: ProjectId, repo: RepoState, branch: string):
 }
 
 /**
+ * Checking out a remote branch: as the local branch of its name, which the core makes where there
+ * is none and brings up to the remote one where that loses no commit. Where that branch is checked
+ * out in another worktree that can be shown, that worktree opens: the branch is never moved under
+ * it.
+ */
+export function checkOutRemote(projectId: ProjectId, repo: RepoState, remote: string, name: string): void {
+  const elsewhere = worktreeWith(repo, name);
+  if (elsewhere) openWorktree(projectId, elsewhere);
+  else repo.switchTo({ kind: 'remote', remote, name });
+}
+
+/**
  * What a double click on a branch or a worktree does, among the refs and in the graph: a branch is
- * checked out (a remote one as the local branch that follows it), one checked out in another
- * worktree goes to that worktree, as a worktree does. HEAD's branch and the rest: nothing.
+ * checked out (a remote one as the local branch of its name), one checked out in another worktree
+ * goes to that worktree, as a worktree does. HEAD's branch and the rest: nothing.
  */
 export function openRef(projectId: ProjectId, repo: RepoState, row: RefRow): void {
   if (row.kind === 'local') {
     if (!row.branch.current) checkOut(projectId, repo, row.branch.name);
-  } else if (row.kind === 'remote')
-    repo.switchTo({ kind: 'remote', remote: row.remote, name: row.branch.name });
+  } else if (row.kind === 'remote') checkOutRemote(projectId, repo, row.remote, row.branch.name);
   else if (row.kind === 'worktree') openWorktree(projectId, row.worktree);
 }
 
