@@ -6898,7 +6898,10 @@ export type OpNeed_Serialize = ({ kind: "programs"; items: RepoProgram[] }) & { 
 } & RemovalCheck_Serialize;
 
 /**  What a finished operation left to say. */
-export type OpNote = 
+export type OpNote = OpNote_Serialize | OpNote_Deserialize;
+
+/**  What a finished operation left to say. */
+export type OpNote_Deserialize = 
 /**  Changes that were brought along did not fit back: they wait in a stash. */
 { kind: "carryConflict" } | { kind: "autostashConflict" } | 
 /**  Files that hold an AI sign-in stayed out. */
@@ -6906,13 +6909,48 @@ export type OpNote =
 /**  It stopped on conflicts. */
 { kind: "stopped" } | 
 /**  An undone commit's message, for an empty draft. */
-{ kind: "draft"; message: string };
+{ kind: "draft"; message: string } | 
+/**  A remote branch was checked out as the local branch of its name, `branch`. */
+{ kind: "tracking"; branch: string; 
+/**  HEAD went to it: it was not checked out here. */
+switched: boolean; 
+/**  It was made, following the remote branch. */
+made: boolean; 
+/**  It went forward to the remote branch. */
+forwarded: boolean; 
+/**  The commits it has that the remote branch has not, and the other way round. */
+ahead: number; behind: number; 
+/**  The other branch it follows (`upstream/main`): it stayed where it was. */
+follows?: string | null };
+
+/**  What a finished operation left to say. */
+export type OpNote_Serialize = 
+/**  Changes that were brought along did not fit back: they wait in a stash. */
+{ kind: "carryConflict" } | { kind: "autostashConflict" } | 
+/**  Files that hold an AI sign-in stayed out. */
+{ kind: "keptOut"; files: string[] } | { kind: "submodules"; paths: string[] } | 
+/**  It stopped on conflicts. */
+{ kind: "stopped" } | 
+/**  An undone commit's message, for an empty draft. */
+{ kind: "draft"; message: string } | 
+/**  A remote branch was checked out as the local branch of its name, `branch`. */
+{ kind: "tracking"; branch: string; 
+/**  HEAD went to it: it was not checked out here. */
+switched: boolean; 
+/**  It was made, following the remote branch. */
+made: boolean; 
+/**  It went forward to the remote branch. */
+forwarded: boolean; 
+/**  The commits it has that the remote branch has not, and the other way round. */
+ahead: number; behind: number; 
+/**  The other branch it follows (`upstream/main`): it stayed where it was. */
+follows: string | null };
 
 export type OpResult = OpResult_Serialize | OpResult_Deserialize;
 
-export type OpResult_Deserialize = { kind: "done"; detail: RepoDetail_Deserialize; refsMoved: boolean; note?: OpNote | null } | { kind: "need"; need: OpNeed_Deserialize } | { kind: "failed"; failure: GitFailure_Deserialize; detail?: RepoDetail_Deserialize | null } | { kind: "cancelled"; detail: RepoDetail_Deserialize };
+export type OpResult_Deserialize = { kind: "done"; detail: RepoDetail_Deserialize; refsMoved: boolean; note?: OpNote_Deserialize | null } | { kind: "need"; need: OpNeed_Deserialize } | { kind: "failed"; failure: GitFailure_Deserialize; detail?: RepoDetail_Deserialize | null } | { kind: "cancelled"; detail: RepoDetail_Deserialize };
 
-export type OpResult_Serialize = { kind: "done"; detail: RepoDetail_Serialize; refsMoved: boolean; note: OpNote | null } | { kind: "need"; need: OpNeed_Serialize } | { kind: "failed"; failure: GitFailure_Serialize; detail: RepoDetail_Serialize | null } | { kind: "cancelled"; detail: RepoDetail_Serialize };
+export type OpResult_Serialize = { kind: "done"; detail: RepoDetail_Serialize; refsMoved: boolean; note: OpNote_Serialize | null } | { kind: "need"; need: OpNeed_Serialize } | { kind: "failed"; failure: GitFailure_Serialize; detail: RepoDetail_Serialize | null } | { kind: "cancelled"; detail: RepoDetail_Serialize };
 
 /**  Emitted (event name `open-inbox`) when the user picked Inbox in the tray menu. */
 export type OpenInbox = null;
