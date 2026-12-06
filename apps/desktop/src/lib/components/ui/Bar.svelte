@@ -16,7 +16,7 @@
           'gap-2 pr-[calc(max(0px,(100%_-_748px)/2)_+_var(--bar-end,17px))] pl-[calc(max(0px,(100%_-_748px)/2)_+_20px)]',
         // A head of controls at its ends (a browser's, Git's refs' and graph's tools, an archive's
         // filter): they stand in its island's top corners, as far from its end as from its top and
-        // foot, 6 (44 = 6 + 32 + 6), each 32 high and 6 round (the island's 12 less 6).
+        // foot, 6 (44 = 6 + 32 + 6), each 32 high and 6 round (no rounder than the island's 14 less 6).
         browser: 'gap-0.5 px-1.5',
         tools: 'px-1.5',
       },
