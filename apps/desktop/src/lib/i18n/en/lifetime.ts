@@ -33,7 +33,7 @@ export const lifetime = area(['lifetime.', 'notify.', 'quit.'], {
   'quit.update.stopping': 'Restarting…',
   'quit.update.failed': 'Monolith did not restart: {reason}',
   'quit.newChat': 'New chat',
-  'quit.works': 'Works',
+  'quit.works': 'Working',
   'quit.needsYou': 'Needs you',
   'quit.more': '+{count}',
   'quit.background': 'Background work',

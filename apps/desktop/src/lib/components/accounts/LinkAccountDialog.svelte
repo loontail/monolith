@@ -136,8 +136,9 @@
           />
         {/snippet}
       </Field>
-      <!-- The look it is linked in: its mark, changed at its pencil. -->
-      <div class="grid justify-items-start gap-1.5" data-link-look>
+      <!-- The look it is linked in: its mark, changed at its pencil. The pencil stands 5 px past the
+           mark's corner; the body's own room under it is for a ring only. -->
+      <div class="grid justify-items-start gap-1.5 pb-[5px]" data-link-look>
         <span class="text-label font-medium text-muted">{t('mark.glyphs')}</span>
         <MarkEdit
           label={t('mark.editor.changeOf', { name: link.label.trim() || t('mark.glyphs') })}

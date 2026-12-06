@@ -21,6 +21,7 @@ export const previews = area(['preview.', 'paths.', 'attachDoc.'], {
   'preview.media.volume': 'Volume',
   'preview.media.mute': 'Mute',
   'preview.media.speed': 'Speed',
+  'preview.media.speedIs': 'Speed: {speed}',
   'preview.media.loop': 'Loop',
   'preview.media.fit': 'Fit',
   'preview.media.sizeIs': 'Size of the picture: {size}',

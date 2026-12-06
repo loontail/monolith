@@ -425,7 +425,7 @@
                 />
                 <Pressable
                   class="h-[30px] min-w-[52px] rounded-md px-1.5 text-label text-muted tabular-nums over:bg-hover over:text-fg"
-                  aria-label={t('ui.media.actual')}
+                  aria-label={t('ui.media.actualFrom', { percent })}
                   disabled={!natural}
                   onclick={() => zoomTo(1)}
                   data-media-zoom

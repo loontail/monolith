@@ -159,7 +159,7 @@ export const settings = area(['settings.'], {
   'settings.projects.worktree.editCopy': 'Edit the files new worktrees copy',
   'settings.projects.worktree.editRun': 'Edit the command new worktrees run',
   'settings.projects.worktree.notRead': 'New worktree',
-  'settings.projects.copy.notRelative': 'Not a relative path: {pattern}',
+  'settings.projects.copy.notRelative': 'Not a path in the project: {pattern}',
   'settings.projects.copy.protected': 'Protected file name: {pattern}',
   'settings.projects.copy.tooMany': 'At most {count} patterns',
   'settings.projects.copy.invalid': 'Not a pattern: {pattern}',
@@ -189,6 +189,9 @@ export const settings = area(['settings.'], {
   'settings.editor.update': 'Update',
   'settings.editor.remove': 'Remove',
   'settings.editor.howTo': 'How to install',
+  // What a language's install or removal came to, the core's reason after it.
+  'settings.editor.notInstalled': 'Not installed: {reason}',
+  'settings.editor.notRemoved': 'Not removed: {reason}',
   // "Install: Python"
   'settings.editor.of': '{action}: {language}',
   'settings.editor.needs': 'Needs {program}',

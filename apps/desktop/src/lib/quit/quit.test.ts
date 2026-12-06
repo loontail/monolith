@@ -173,7 +173,7 @@ describe('a chat’s row in the dialog', () => {
   it('says the others in words', () => {
     expect(
       (['needsYou', 'works', 'background', 'watcher'] as const).map((kind) => text({ kind } as Reason)),
-    ).toEqual(['Needs you', 'Works', 'Background work', 'A watcher']);
+    ).toEqual(['Needs you', 'Working', 'Background work', 'A watcher']);
   });
 });
 
