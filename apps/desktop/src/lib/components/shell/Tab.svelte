@@ -1,6 +1,18 @@
+<script module lang="ts">
+  /**
+   * The least a tab keeps where the strip is short of room, px (TabStrip counts on these): the head on
+   * screen room for a good part of the chat's title; behind a document on screen less, so that one
+   * keeps its own (TabStrip fits it to its room, 112 at least); any other document three letters and
+   * the ellipsis. A tab whose whole name takes less keeps all of it and no more.
+   */
+  export const KEEPS = { head: 120, headBehind: 88, doc: 96 } as const;
+</script>
+
 <script lang="ts">
-  // One tab of the strip, up to 200 px (the document on screen less where the strip's room is
-  // narrower: `--tab-fit`, TabStrip), 32 px high in the middle of the frame row. The one on screen is
+  // One tab of the strip, as wide as its icon, its name and its close mark take and never wider, on
+  // screen as behind another: up to 200 px (the head 320; the document on screen less where the
+  // strip's room is narrower: `--tab-fit`, TabStrip), what it keeps where the strip is short of room
+  // (`KEEPS`) no more than all of it. 32 px high in the middle of the frame row. The one on screen is
   // a plate on the frame, its four corners round, joined to no island (they stand on the frame under
   // the row, each with its own clean top edge): under glass the chosen plate, lighter than the frame,
   // as a chosen segment; without it the islands' tone, in Fog their ring and soft shadow, under forced
@@ -130,6 +142,56 @@
     event.preventDefault();
     rename();
   }
+
+  // ---- Its width ----
+
+  /**
+   * Its width with the whole of its name, px, null until the page has laid it out: what it keeps is
+   * never more, so a tab whose name is short is as wide as it, and coming on screen widens nothing.
+   */
+  let whole = $state<number | null>(null);
+  /** What it keeps of its own (KEEPS); the document on screen none: TabStrip fits it to its room. */
+  let keeps = $derived<number>(head ? (active ? KEEPS.head : KEEPS.headBehind) : active ? 0 : KEEPS.doc);
+  let least = $derived(Math.min(keeps, whole ?? keeps));
+
+  /**
+   * Its own room beside its name (its padding, its icon, its close mark) and the name's words whole,
+   * which a cut text keeps on its line unseen (CutText), so this holds however the tab is cut or
+   * stretched.
+   */
+  function measure(): void {
+    const room = el?.querySelector<HTMLElement>('[data-tab-name]');
+    if (!el || !room || editing) return;
+    const texts = room.querySelectorAll<HTMLElement>(':scope > [data-cut-text]');
+    const gap = Number.parseFloat(getComputedStyle(room).columnGap) || 0;
+    let words = gap * Math.max(0, texts.length - 1);
+    const range = document.createRange();
+    for (const text of texts) {
+      range.selectNodeContents(text);
+      words += range.getBoundingClientRect().width;
+    }
+    // Exactly as the page lays it out (in 64ths of a px), so the tab keeps that width to the 64th.
+    whole = el.getBoundingClientRect().width - room.getBoundingClientRect().width + words;
+  }
+
+  // What it shows changed: measured again before the page is painted. A font that loads or another
+  // text size changes the boxes of its words: measured a frame later, so what it keeps changes in
+  // that frame's layout, not under the observers of this one's.
+  $effect(() => {
+    void [title, hint, closable];
+    if (!el || editing) return;
+    measure();
+    let frame = 0;
+    const sizes = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    });
+    for (const text of el.querySelectorAll('[data-tab-name] > [data-cut-text]')) sizes.observe(text);
+    return () => {
+      cancelAnimationFrame(frame);
+      sizes.disconnect();
+    };
+  });
 </script>
 
 <svelte:window onkeydown={onwindowkeydown} />
@@ -154,18 +216,13 @@
       class={cn(
         'tab group/tab relative flex h-8 items-center gap-2 self-center rounded-md pl-3 font-medium whitespace-nowrap focus-inset select-none',
         active ? 'text-fg' : 'text-muted hover:text-fg',
-        // The head on screen keeps 120 px, room for a good part of the chat's title; the documents'
-        // row gives way first, four times as readily (TabStrip), the head alone once that row is at
-        // its least. Behind a document on screen the head gives way first, down to 88 px, so that
-        // one keeps 112 (a few letters of its name). Any other document keeps 96, three letters and
-        // the ellipsis at least: with less room it goes beyond the row's edge, into "+N".
-        head
-          ? active
-            ? 'min-w-[120px] shrink'
-            : 'min-w-[88px] shrink-[8]'
-          : active
-            ? 'min-w-[112px] shrink-0'
-            : 'min-w-[96px] shrink',
+        // What it keeps (`least`, KEEPS): the head on screen 120 px, room for a good part of the
+        // chat's title; the documents' row gives way first, four times as readily (TabStrip), the
+        // head alone once that row is at its least. Behind a document on screen the head gives way
+        // first, down to 88 px, so that one keeps 112 (a few letters of its name; it never shrinks,
+        // TabStrip fits it). Any other document keeps 96, three letters and the ellipsis at least:
+        // with less room it goes beyond the row's edge, into "+N".
+        head ? (active ? 'shrink' : 'shrink-[8]') : active ? 'shrink-0' : 'shrink',
         // Where even it does not fit, it takes the room there is (TabStrip). The head is the chat's
         // only title (it has no header), so it has the room a title renamed in it has.
         editing || head ? 'max-w-[320px]' : active ? 'max-w-(--tab-fit)' : 'max-w-[200px]',
@@ -173,6 +230,7 @@
         // its other edge as under its top (TabClose), its cross 10; the name ends 12 px in without one.
         closable ? 'pr-1.5' : 'pr-3',
       )}
+      style:min-width="{least}px"
       ondblclick={tab.kind === 'chat' ? rename : undefined}
       {@attach inlinePlace}
       data-measure={head ? 'tab-head' : 'tab'}

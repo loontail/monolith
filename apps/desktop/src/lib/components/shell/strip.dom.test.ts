@@ -80,15 +80,17 @@ describe('the strip', () => {
       expect(tab(id).classList).toContain('self-center');
       expect(tab(id).classList).toContain('rounded-md');
     }
-    // The head on screen keeps 120 px; another document 96, three letters and the ellipsis.
-    expect(tab('chat').classList).toContain('min-w-[120px]');
-    expect(tab(A).classList).toContain('min-w-[96px]');
-    // Behind a document on screen the head gives way first, down to 88; that document keeps 112.
+    // The head on screen gives way as a document does (what each keeps: below); behind a document on
+    // screen the head gives way first, and that document never does: the strip fits it to its room.
+    expect([tab('chat').classList.contains('shrink'), tab(A).classList.contains('shrink')]).toEqual([
+      true,
+      true,
+    ]);
     layout.activate(A);
     await settle();
-    expect(tab('chat').classList).toContain('min-w-[88px]');
-    expect(tab(A).classList).toContain('min-w-[112px]');
-    expect(tab('git:p1').classList).toContain('min-w-[96px]');
+    expect(tab('chat').classList).toContain('shrink-[8]');
+    expect(tab(A).classList).toContain('shrink-0');
+    expect(tab('git:p1').classList).toContain('shrink');
     expect($('[data-tab-docs]').classList).toContain('min-w-[122px]');
     layout.forceClose(['git:p1', A]);
     await settle();
@@ -113,6 +115,45 @@ describe('the strip', () => {
     }
     layout.setSideBar(true);
     await settle();
+  });
+
+  it('keeps no tab wider than what it shows: what each keeps where the room is short is no more', async () => {
+    // The page lays a name out at 7 px a letter, a tab's own room beside it 48 px, with a close mark
+    // 68; happy-dom lays nothing out.
+    const own = (el: Element | null) => (el?.querySelector('[data-tab-close]') ? 68 : 48);
+    vi.spyOn(Range.prototype, 'getBoundingClientRect').mockImplementation(function (this: Range) {
+      return new DOMRect(0, 0, 7 * (this.startContainer.textContent?.length ?? 0), 16);
+    });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.matches('[data-tab-name]'))
+        return new DOMRect(0, 0, 300 - own(this.closest('[data-tab-id]')), 20);
+      return new DOMRect(0, 0, this.matches('[data-tab-id]') ? 300 : 0, 32);
+    });
+    try {
+      await cleanup();
+      openFile('b.c');
+      layout.activate('chat');
+      show(TabStrip, {});
+      await settle();
+      const B = targetId('file', target('b.c'));
+      const least = () => Object.fromEntries(tabs().map((el) => [el.dataset.tabId, el.style.minWidth]));
+      // The chat's long title on screen: 120 of it; a document 96, the short one all of its 89.
+      expect(least()).toEqual({ chat: '120px', 'git:p1': '96px', [A]: '96px', [B]: '89px' });
+      // Behind a document on screen the head keeps 88; that one keeps nothing of its own (TabStrip
+      // fits it), and is as wide on screen as behind.
+      layout.activate(B);
+      await settle();
+      expect(least()).toEqual({ chat: '88px', 'git:p1': '96px', [A]: '96px', [B]: '0px' });
+      // New chat, all of whose name is 104: as wide on screen as behind a document.
+      layout.showNew();
+      await settle();
+      expect(least().new).toBe('104px');
+      layout.activate(A);
+      await settle();
+      expect(least().new).toBe('88px');
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });
 

@@ -8,7 +8,8 @@
   // its end while one of them is on screen, so the ring and shadow of a plate at an end are never cut,
   // and a fade starts beyond them. Where the frame row is short of room the strip gives way
   // first, down to its least width (the head's 120 px on screen, else 88 and the document on screen
-  // at 112, "+N", the +): no tab on screen is left with a letter or two of its name.
+  // at 112, "+N", the +): no tab on screen is left with a letter or two of its name. No tab is wider
+  // than what it shows (Tab), on screen as behind another.
   // "+N" says how many are out of view and lists all documents; the + menu comes last. A drag moves a
   // document, a middle click closes it, a right click opens its menu; one tab stop, the arrows move
   // along the whole strip. The document on screen keeps its width and stays in view with its room;
@@ -29,7 +30,7 @@
   import { filePath, foldersOf } from './paths';
   import PlusMenu from './PlusMenu.svelte';
   import { TABS, tabTitle } from './registry';
-  import Tab from './Tab.svelte';
+  import Tab, { KEEPS } from './Tab.svelte';
 
   const t = i18n.t;
 
@@ -91,7 +92,7 @@
 
   /** How wide an edge fades that has tabs beyond it, px. */
   const FADE_PX = 24;
-  /** The narrowest the document on screen gets (Tab's `min-w-[112px]`). */
+  /** The narrowest `fit` makes the document on screen, px; one narrower by itself stays so. */
   const MIN_SHOWN_PX = 112;
   /**
    * The room after a plate (Tab) for its ring and shadow, which the documents' row keeps inside its
@@ -103,12 +104,7 @@
    * the first document stand as far apart as any two tabs; a plate's ring fits in it, px.
    */
   const START_PX = 2;
-  /**
-   * The head's least width on screen and behind a document on screen (Tab's `min-w-[120px]` and
-   * `min-w-[88px]`), and the +'s (PlusMenu).
-   */
-  const MIN_HEAD_PX = 120;
-  const MIN_HEAD_BEHIND_PX = 88;
+  /** The +'s width (PlusMenu), px. */
   const PLUS_PX = 26;
   /** The room between "+N" and the + (its `mr-2`), as between items in a head, px. */
   const MORE_GAP_PX = 8;
@@ -116,12 +112,13 @@
   /** "+N"'s width, while it shows (the room after it aside). */
   let moreWidth = $state(0);
   /**
-   * The strip's least width: the head's, the documents' row's (a document on screen with its room,
-   * else the row's start), "+N" and the + (8 px after the head where no documents follow it). The
-   * frame row gives up its strip first, down to this (`shrink-[1000]`).
+   * The strip's least width: the head's (what it keeps on screen or behind a document on screen, Tab;
+   * a shorter head leaves the documents that much more), the documents' row's (a document on screen
+   * with its room, else the row's start), "+N" and the + (8 px after the head where no documents
+   * follow it). The frame row gives up its strip first, down to this (`shrink-[1000]`).
    */
   let least = $derived(
-    (docOnScreen ? MIN_HEAD_BEHIND_PX : MIN_HEAD_PX) +
+    (docOnScreen ? KEEPS.headBehind : KEEPS.head) +
       (docs.length === 0 ? PLATE_ROOM_PX : START_PX + (docOnScreen ? MIN_SHOWN_PX + PLATE_ROOM_PX : 0)) +
       (hidden > 0 ? moreWidth + MORE_GAP_PX : 0) +
       PLUS_PX,
