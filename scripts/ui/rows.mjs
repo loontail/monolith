@@ -7,9 +7,9 @@
 // read back from the screen: under the pointer a step from rest, chosen a step more, pressed lit (a
 // share of the chosen plate under the light of the press, which stands in its middle when the press
 // is forced), between rest and chosen, the words 4.5:1 on each. `rows-press` (`-light` in Fog)
-// presses a row, tabs and glass buttons with the mouse and pulls each toward its sides: lit, its light
-// following the pointer, its stretch never cut by a list, the tab strip or a head, let go past the
-// cancel distance (lib/pressLight.ts).
+// presses rows, tabs and glass buttons with the mouse and pulls each toward its sides: lit, its light
+// following the pointer, its stretch never cut by a list, the tab strip or a head nor covering the
+// tab, button or row beside it, let go past the cancel distance (lib/pressLight.ts).
 
 import { checked, pause } from './lib.mjs';
 
@@ -299,12 +299,52 @@ const held = (page, selector, nth) =>
     });
 
 /**
+ * The controls beside the `nth` element `selector` finds: on each side the nearest within 24 px, a
+ * control being on a side where the two share more than a px across it; with the gap to it and its
+ * name. Found over the whole page, not as lib/pressLight.ts looks for them.
+ */
+const beside = (page, selector, nth) =>
+  page
+    .locator(selector)
+    .nth(nth)
+    .evaluate((el) => {
+      const controls =
+        'button, a[href], input, select, textarea, summary, [role="button"], [role="link"], [role="tab"], [role="checkbox"], [role="switch"], [role="radio"], [role="menuitem"], [role="option"], [role="treeitem"], [role="row"], [data-press], .row-press, .glass-field, .glass-groove';
+      const r = el.getBoundingClientRect();
+      const sides = {};
+      const keep = (side, gap, c) => {
+        if (gap < 24 && !(sides[side]?.gap <= gap))
+          sides[side] = { gap, what: c.getAttribute('aria-label') || c.textContent.trim().slice(0, 30) || c.tagName };
+      };
+      for (const c of document.querySelectorAll(controls)) {
+        if (c === el || c.contains(el) || el.contains(c)) continue;
+        const o = c.getBoundingClientRect();
+        if (o.width === 0 && o.height === 0) continue;
+        const down = Math.min(r.bottom, o.bottom) - Math.max(r.top, o.top);
+        const along = Math.min(r.right, o.right) - Math.max(r.left, o.left);
+        if (down > 1 && along <= 1) {
+          if (o.left + o.right > r.left + r.right) keep('right', o.left - r.right, c);
+          else keep('left', r.left - o.right, c);
+        } else if (along > 1 && down <= 1) {
+          if (o.top + o.bottom > r.top + r.bottom) keep('bottom', o.top - r.bottom, c);
+          else keep('top', r.top - o.bottom, c);
+        }
+      }
+      return sides;
+    });
+
+/**
  * Each control pressed and pulled: its flags, what it is (the `nth` of them, from the end when under
- * 0), and which ways it is pulled (a tab pulled along its strip is dragged instead).
+ * 0), and which ways it is pulled from its middle: `x` along its row and `y` across it, 30 px and more
+ * past its edges. A tab pulled along its strip is dragged instead: `nudge` presses it 2 px in from
+ * each end and pulls it 5 px out, short of a drag (TabStrip's 6 px). A tab, a button of a toolbar,
+ * the strip's head, rows 2 px apart (the side bar) and flush (Agents).
  */
 const PRESSES = {
   'side-row': ['open:done,tabs:git=atlas+chat', '[data-chat-row="sketch"]', 0, 'xy'],
+  'agent-row': ['open:working,tabs:git=atlas+chat,panel:agents', '[data-agent-row]', 1, 'xy'],
   tab: [TABS, '[role="tab"]:not([data-on])', 1, 'y'],
+  'tab-nudged': [TABS, '[role="tab"]:not([data-on])', 1, 'nudge'],
   'tab-last': [TABS, '[data-tab-docs] [role="tab"]', -1, 'y'],
   'tab-head': [TABS, '[data-tab-head]', 0, 'xy'],
   'git-tool': ['open:working,tabs:git=atlas,column:changes', '[data-git-tool]', 1, 'xy'],
@@ -313,8 +353,10 @@ const PRESSES = {
 
 /**
  * A press held and pulled toward each side within the cancel distance: lit, its light following the
- * pointer, its plate never drawn further past an ancestor that clips it than at rest; past the cancel
- * distance its light goes out; let go, it rests again within a second. Each held one is captured.
+ * pointer, its plate never drawn further past an ancestor that clips it than at rest, nor further than
+ * halfway to a control beside it (none toward one it touches); past the cancel distance its light goes
+ * out; let go, it rests again within a second. Each held one is captured pulled down
+ * (`<scene>-<what>.png`) and along its row (`-side`).
  */
 const press = (name, light) =>
   checked(name, light ? 'ref,theme:light' : 'ref', async (page, { resize, out }) => {
@@ -328,61 +370,94 @@ const press = (name, light) =>
       try {
         if (count === 0) throw new Error(`no ${selector}`);
         const rest = await held(page, selector, nth);
+        const near = await beside(page, selector, nth);
         const b = await page.locator(selector).nth(nth).boundingBox();
-        const [cx, cy] = [b.x + b.width / 2, b.y + b.height / 2];
-        await page.mouse.move(cx, cy);
-        await page.mouse.down();
-        await pause(page, 300);
-        const down = await held(page, selector, nth);
-        if (!down.held) throw new Error('not held when pressed');
-        if (!down.lit) throw new Error('not lit when pressed');
-        const pulls = [
-          ...(ways.includes('x')
+        // Where it is pressed, px in from its left, and where it is pulled from there.
+        const holds =
+          ways === 'nudge'
             ? [
-                [b.width / 2 + 36, 0],
-                [-b.width / 2 - 36, 0],
+                [b.width - 2, [[5, 0]]],
+                [2, [[-5, 0]]],
               ]
-            : []),
-          [0, b.height / 2 + 30],
-          [0, -b.height / 2 - 30],
-        ];
-        for (const [dx, dy] of pulls) {
-          const [x, y] = inside(cx + dx, cy + dy);
-          await page.mouse.move(x, y, { steps: 4 });
-          await pause(page, 260);
-          const now = await held(page, selector, nth);
-          const at = `pulled to ${Math.round(x - cx)},${Math.round(y - cy)}`;
-          if (now.off) throw new Error(`let go ${at}, within the cancel distance`);
-          if (!now.lit) throw new Error(`not lit ${at}`);
-          if (x !== cx && now.x === down.x) throw new Error(`the light stays where it was ${at}`);
-          if (y !== cy && now.y === down.y) throw new Error(`the light stays where it was ${at}`);
-          for (const clip of now.clips) {
-            const past = (box) => ({
-              left: clip.left - box.left,
-              right: box.right - clip.right,
-              top: clip.top - box.top,
-              bottom: box.bottom - clip.bottom,
-            });
-            const [was, is] = [past(rest.box), past(now.box)];
-            for (const side of ['left', 'right', 'top', 'bottom'])
-              if (Number.isFinite(is[side]) && is[side] > Math.max(0, was[side]) + 0.5)
-                throw new Error(`cut by ${clip.what} at its ${side} (${is[side].toFixed(1)} px) ${at}`);
+            : [
+                [
+                  b.width / 2,
+                  [
+                    ...(ways.includes('x')
+                      ? [
+                          [b.width / 2 + 36, 0],
+                          [-b.width / 2 - 36, 0],
+                        ]
+                      : []),
+                    [0, b.height / 2 + 30],
+                    [0, -b.height / 2 - 30],
+                  ],
+                ],
+              ];
+        for (const [from, pulls] of holds) {
+          const [cx, cy] = [b.x + from, b.y + b.height / 2];
+          await page.mouse.move(cx, cy);
+          await page.mouse.down();
+          await pause(page, 300);
+          const down = await held(page, selector, nth);
+          if (!down.held) throw new Error('not held when pressed');
+          if (!down.lit) throw new Error('not lit when pressed');
+          for (const [dx, dy] of pulls) {
+            const [x, y] = inside(cx + dx, cy + dy);
+            await page.mouse.move(x, y, { steps: 4 });
+            await pause(page, 260);
+            const now = await held(page, selector, nth);
+            const at = `pulled to ${Math.round(x - cx)},${Math.round(y - cy)}`;
+            if (now.off) throw new Error(`let go ${at}, within the cancel distance`);
+            if (!now.lit) throw new Error(`not lit ${at}`);
+            if (x !== cx && now.x === down.x) throw new Error(`the light stays where it was ${at}`);
+            if (y !== cy && now.y === down.y) throw new Error(`the light stays where it was ${at}`);
+            for (const clip of now.clips) {
+              const past = (box) => ({
+                left: clip.left - box.left,
+                right: box.right - clip.right,
+                top: clip.top - box.top,
+                bottom: box.bottom - clip.bottom,
+              });
+              const [was, is] = [past(rest.box), past(now.box)];
+              for (const side of ['left', 'right', 'top', 'bottom'])
+                if (Number.isFinite(is[side]) && is[side] > Math.max(0, was[side]) + 0.5)
+                  throw new Error(`cut by ${clip.what} at its ${side} (${is[side].toFixed(1)} px) ${at}`);
+            }
+            // How far each edge is drawn out from where it rests.
+            const reach = {
+              left: rest.box.left - now.box.left,
+              right: now.box.right - rest.box.right,
+              top: rest.box.top - now.box.top,
+              bottom: now.box.bottom - rest.box.bottom,
+            };
+            for (const [side, { gap, what: other }] of Object.entries(near))
+              if (reach[side] > Math.max(0, gap / 2) + 0.1)
+                throw new Error(
+                  `${reach[side] > gap ? 'covers' : 'past halfway to'} ${other} at its ${side} (${reach[side].toFixed(1)} px out, ${gap.toFixed(1)} px from it) ${at}`,
+                );
+            const shot = dy > 0 ? `${name}-${what}.png` : dx > 0 ? `${name}-${what}-side.png` : null;
+            if (shot)
+              await page.screenshot({
+                path: out(shot),
+                clip: {
+                  x: Math.max(0, b.x - 48),
+                  y: Math.max(0, b.y - 16),
+                  width: b.width + 96,
+                  height: b.height + 48,
+                },
+              });
           }
-          if (dy > 0)
-            await page.screenshot({
-              path: out(`${name}-${what}.png`),
-              clip: { x: Math.max(0, b.x - 24), y: Math.max(0, b.y - 16), width: b.width + 48, height: b.height + 48 },
-            });
+          // Past the cancel distance its light goes out; let go there, nothing is pressed.
+          await page.mouse.move(...inside(cx, cy + b.height / 2 + 90), { steps: 4 });
+          await pause(page, 120);
+          const away = await held(page, selector, nth);
+          if (!away.off || away.lit) throw new Error('still lit past the cancel distance');
+          await page.mouse.up();
+          await pause(page, 900);
+          const after = await held(page, selector, nth);
+          if (after.held || after.transform !== '') throw new Error('still held a moment after it was let go');
         }
-        // Past the cancel distance its light goes out; let go there, nothing is pressed.
-        await page.mouse.move(...inside(cx, cy + b.height / 2 + 90), { steps: 4 });
-        await pause(page, 120);
-        const away = await held(page, selector, nth);
-        if (!away.off || away.lit) throw new Error('still lit past the cancel distance');
-        await page.mouse.up();
-        await pause(page, 900);
-        const after = await held(page, selector, nth);
-        if (after.held || after.transform !== '') throw new Error('still held a moment after it was let go');
       } catch (e) {
         failed.push(`${what}: ${String(e?.message ?? e).split('\n')[0]}`);
       }

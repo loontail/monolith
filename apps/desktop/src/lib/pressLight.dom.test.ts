@@ -1,6 +1,7 @@
 // What a press does to the page: what it holds and when it lets go, the light's place and the
-// stretch written on the element held, never past what clips it, nothing under forced colours (no
-// glass), nothing stretched with less motion, nothing for what is pressed inside a plate.
+// stretch written on the element held, never past what clips it nor halfway to the control beside
+// it (found in a few looks in a long list), nothing under forced colours (no glass), nothing
+// stretched with less motion, nothing for what is pressed inside a plate.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { followPress, HELD_ATTRIBUTE, HELD_OFF_ATTRIBUTE } from './pressLight';
@@ -139,6 +140,109 @@ describe('a press', () => {
     window.dispatchEvent(pointer('pointermove', 120, 260));
     play(16, 60);
     expect(edges(row, { left: 8, top: 200, width: 232, height: 30 }).bottom).toBeLessThanOrEqual(230.01);
+  });
+
+  it('pulled along its strip, stretches a tab no further than halfway to the next one', () => {
+    follow();
+    document.body.innerHTML = `
+      <div data-strip>
+        <div class="tab" data-tab-id="head" role="tab">New chat</div>
+        <div data-docs style="overflow: hidden">
+          <div class="tab" data-tab-id="a" role="tab">.editorconfig</div><div class="tab" data-tab-id="b" role="tab">README.md</div>
+        </div>
+      </div>`;
+    const $ = (selector: string) => document.querySelector(selector) as HTMLElement;
+    const head = $('[data-tab-id="head"]');
+    place($('[data-strip]'), 256, 0, 600, 44);
+    place(head, 256, 6, 204, 32);
+    place($('[data-docs]'), 460, 6, 300, 32);
+    place($('[data-tab-id="a"]'), 462, 6, 100, 32);
+    place($('[data-tab-id="b"]'), 564, 6, 100, 32);
+    const box = { left: 256, top: 6, width: 204, height: 32 };
+    head.dispatchEvent(pointer('pointerdown', 358, 22));
+    window.dispatchEvent(pointer('pointermove', 500, 22));
+    play(16, 60);
+    const right = edges(head, box);
+    // 2 px from the next tab: 1 px out at most, however far it is pulled.
+    expect(right.right).toBeGreaterThan(460.5);
+    expect(right.right).toBeLessThanOrEqual(461.01);
+    // The light follows the pointer past its edge.
+    expect(Number.parseFloat(head.style.getPropertyValue('--press-x'))).toBeGreaterThan(204);
+    // Nothing beside it to its left: it reaches out there.
+    window.dispatchEvent(pointer('pointermove', 216, 22));
+    play(16, 60);
+    expect(edges(head, box).left).toBeLessThan(256 - 4);
+  });
+
+  it('does not grow toward a row it touches (rows flush in a list), and grows along it', () => {
+    follow();
+    list.innerHTML = [1, 2, 3]
+      .map((n) => `<button class="row-press" data-n="${n}">Row ${n}</button>`)
+      .join('');
+    const rows = [...list.querySelectorAll<HTMLElement>('[data-n]')];
+    place(list, 0, 100, 248, 400);
+    rows.forEach((r, i) => place(r, 8, 200 + 28 * i, 232, 28));
+    const middle = rows[1] as HTMLElement;
+    const box = { left: 8, top: 228, width: 232, height: 28 };
+    middle.dispatchEvent(pointer('pointerdown', 124, 242));
+    for (const y of [242 + 40, 242 - 40]) {
+      window.dispatchEvent(pointer('pointermove', 124, y));
+      play(16, 60);
+      const now = edges(middle, box);
+      expect(now.top).toBeGreaterThanOrEqual(228 - 0.01);
+      expect(now.bottom).toBeLessThanOrEqual(256 + 0.01);
+      expect(now.left).toBeLessThan(8 - 0.5);
+      expect(now.right).toBeGreaterThan(240 + 0.5);
+    }
+  });
+
+  it('keeps clear of the buttons beside it in a box of nothing (`display: contents`)', () => {
+    follow();
+    document.body.innerHTML = `
+      <div data-head>
+        <button class="glass-ghost" data-fetch>Fetch</button>
+        <div style="display: contents"><button class="glass-ghost" data-pull>Pull</button><button class="glass-ghost" data-push>Push</button></div>
+      </div>`;
+    const $ = (selector: string) => document.querySelector(selector) as HTMLElement;
+    const pull = $('[data-pull]');
+    place($('[data-head]'), 400, 40, 400, 52);
+    place($('[data-fetch]'), 470, 50, 32, 32);
+    place(pull, 504, 50, 62, 32);
+    place($('[data-push]'), 570, 50, 94, 32);
+    const box = { left: 504, top: 50, width: 62, height: 32 };
+    pull.dispatchEvent(pointer('pointerdown', 535, 66));
+    window.dispatchEvent(pointer('pointermove', 600, 66));
+    play(16, 60);
+    expect(edges(pull, box).right).toBeLessThanOrEqual(568.01);
+    window.dispatchEvent(pointer('pointermove', 470, 66));
+    play(16, 60);
+    expect(edges(pull, box).left).toBeGreaterThanOrEqual(503 - 0.01);
+  });
+
+  it('looks at the rows next to it in a long list, not at all of them', () => {
+    follow();
+    list.innerHTML = Array.from(
+      { length: 400 },
+      (_, n) => `<div class="row-press" data-n="${n}">Row ${n}</div>`,
+    ).join('');
+    place(list, 0, 100, 248, 28 * 400);
+    let looked = 0;
+    list.querySelectorAll<HTMLElement>('[data-n]').forEach((r, i) => {
+      const at = DOMRect.fromRect({ x: 8, y: 100 + 28 * i, width: 232, height: 28 });
+      r.getBoundingClientRect = () => {
+        looked++;
+        return at;
+      };
+    });
+    const middle = list.querySelector('[data-n="200"]') as HTMLElement;
+    middle.dispatchEvent(pointer('pointerdown', 124, 100 + 28 * 200 + 14));
+    expect(middle.hasAttribute(HELD_ATTRIBUTE)).toBe(true);
+    expect(looked).toBeLessThan(10);
+    window.dispatchEvent(pointer('pointermove', 124, 100 + 28 * 201 + 20));
+    play(16, 60);
+    expect(
+      edges(middle, { left: 8, top: 100 + 28 * 200, width: 232, height: 28 }).bottom,
+    ).toBeLessThanOrEqual(100 + 28 * 201 + 0.01);
   });
 
   it('lets the light go out past the cancel distance, and comes back within it', () => {

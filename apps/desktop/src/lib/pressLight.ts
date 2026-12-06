@@ -5,7 +5,10 @@
 //   - the plate grows a touch and reaches toward the pointer like a rubber band: the edge nearer the
 //     pointer reaches out, the far one stays, the other axis gives a little; inside the plate the
 //     pull is small, outside it ever slower toward its limit. No edge goes past the room before an
-//     ancestor that clips it (a scrolling list, the tab strip, a head), so nothing is cut;
+//     ancestor that clips it (a scrolling list, the tab strip, a head), so nothing is cut, nor
+//     further than halfway to the control beside it on that side (the next tab, a button of its
+//     toolbar, the row above or below), so it never covers one; toward one it touches (rows flush in
+//     a list) it does not grow at all;
 //   - dragged further away than the cancel distance, the plate goes back and its light out
 //     (`data-held-off`; letting go there does not click, as nowhere off the element); back within
 //     it, the press comes back.
@@ -103,8 +106,17 @@ export interface Sides {
  * infinite on one it does not. */
 export type Clip = Sides;
 
-/** How far each edge of `box` may reach before one of `clips` cuts it: whole px, never under 0. */
-export function roomIn(box: Box, clips: readonly Clip[]): Sides {
+/** How far two boxes may run into each other and still stand side by side, px: rows laid out flush
+ * meet within a fraction of a px. */
+const TOUCH = 1;
+
+/**
+ * How far each edge of `box` may reach: not past where one of `clips` cuts it, nor past halfway to the
+ * nearest of `beside` (the controls around it) on that side, so two that reach toward each other
+ * meet in the middle; none toward one it touches. One of `beside` is on a side where the two share
+ * more than a px across it; one off a corner, or over the box, stands on none. Whole px, never under 0.
+ */
+export function roomIn(box: Box, clips: readonly Clip[], beside: readonly Box[] = []): Sides {
   let [left, top, right, bottom] = [-Infinity, -Infinity, Infinity, Infinity];
   for (const clip of clips) {
     left = Math.max(left, clip.left);
@@ -112,12 +124,26 @@ export function roomIn(box: Box, clips: readonly Clip[]): Sides {
     right = Math.min(right, clip.right);
     bottom = Math.min(bottom, clip.bottom);
   }
+  const [l, t, r, b] = [box.left, box.top, box.left + box.width, box.top + box.height];
+  for (const other of beside) {
+    const [ol, ot, or, ob] = [other.left, other.top, other.left + other.width, other.top + other.height];
+    // What the two share down a side, and along the top or the foot.
+    const down = Math.min(b, ob) - Math.max(t, ot);
+    const along = Math.min(r, or) - Math.max(l, ol);
+    if (down > TOUCH && along <= TOUCH) {
+      if (ol + or > l + r) right = Math.min(right, (r + ol) / 2);
+      else left = Math.max(left, (or + l) / 2);
+    } else if (along > TOUCH && down <= TOUCH) {
+      if (ot + ob > t + b) bottom = Math.min(bottom, (b + ot) / 2);
+      else top = Math.max(top, (ob + t) / 2);
+    }
+  }
   const room = (n: number): number => Math.max(0, Math.floor(n));
   return {
-    left: room(box.left - left),
-    top: room(box.top - top),
-    right: room(right - (box.left + box.width)),
-    bottom: room(bottom - (box.top + box.height)),
+    left: room(l - left),
+    top: room(t - top),
+    right: room(right - r),
+    bottom: room(bottom - b),
   };
 }
 
@@ -191,6 +217,70 @@ function pressedBy(target: EventTarget | null): HTMLElement | null {
   return inner !== null && inner !== el && el.contains(inner) ? null : el;
 }
 
+/** What stands beside a plate as a control of its own, which its stretch keeps clear of: a field and
+ * a segmented control by their rims, not by what they hold. */
+const CONTROL = `${PRESSED}, ${INNER}, summary, [role="tab"], [role="option"], [role="treeitem"], [role="row"], [role="radio"], [role="menuitemcheckbox"], [role="menuitemradio"], .glass-field, .glass-groove`;
+
+/** How far from a plate a control can stand and still be in the way of its stretch, px across and
+ * down: twice the most an edge reaches out (its growth and its pull) and a px, so the whole px
+ * halfway (`roomIn`) is past it. */
+export const besideReach = (kind: Kind): [number, number] => [
+  2 * (kind.grow[0] + kind.reach[0] + TOUCH),
+  2 * (kind.grow[1] + kind.reach[1] + TOUCH),
+];
+
+/** A parent of more children than this is a long list: what is in it is laid out in its order. */
+const LONG = 24;
+
+/**
+ * The boxes of the controls around `el` (its box `box`, without what this module does to it) within
+ * `far` px across and down. They are looked for outward from it: each ancestor's other children, the
+ * nearest first, and in each one that comes within `far`, what is in it, from its end nearest `el`;
+ * a control is one (what is in it is its own), a box clear of `far` is passed over and, in a long
+ * list, ends the look that way. Up to the first ancestor whose box holds all of `far`: a press looks
+ * at a few dozen boxes, however long its list.
+ */
+function besideOf(el: Element, box: Box, far: readonly [number, number]): Box[] {
+  const near = {
+    left: box.left - far[0],
+    top: box.top - far[1],
+    right: box.left + box.width + far[0],
+    bottom: box.top + box.height + far[1],
+  };
+  const found: Box[] = [];
+  // Whether `node` comes within `far`: one that is no box (`display: contents`) does, and what is in
+  // it speaks for it; one with no size is not drawn, nor is what is in it.
+  const look = (node: Element, forward: boolean): boolean => {
+    const r = node.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) {
+      if (getComputedStyle(node).display === 'contents') inside(node, forward);
+      return true;
+    }
+    if (r.right <= near.left || r.left >= near.right || r.bottom <= near.top || r.top >= near.bottom)
+      return false;
+    if (node.matches(CONTROL)) found.push({ left: r.left, top: r.top, width: r.width, height: r.height });
+    else inside(node, forward);
+    return true;
+  };
+  // Siblings from `first` on, one way.
+  const run = (first: Element | null, forward: boolean, long: boolean): void => {
+    for (let c = first; c; c = forward ? c.nextElementSibling : c.previousElementSibling)
+      if (!look(c, forward) && long) return;
+  };
+  const inside = (node: Element, forward: boolean): void =>
+    run(forward ? node.firstElementChild : node.lastElementChild, forward, node.childElementCount > LONG);
+  const root = el.ownerDocument.documentElement;
+  for (let at: Element = el, p = el.parentElement; p; at = p, p = p.parentElement) {
+    const long = p.childElementCount > LONG;
+    run(at.previousElementSibling, false, long);
+    run(at.nextElementSibling, true, long);
+    if (p === root) break;
+    const b = p.getBoundingClientRect();
+    if (b.left <= near.left && b.top <= near.top && b.right >= near.right && b.bottom >= near.bottom) break;
+  }
+  return found;
+}
+
 /** An `overflow` that clips. */
 const CLIPS = new Set(['hidden', 'clip', 'scroll', 'auto']);
 
@@ -214,6 +304,10 @@ function clipsOf(el: Element): Clip[] {
   }
   return clips;
 }
+
+/** The room of `el`'s edges at `box`: before what clips it and halfway to the controls beside it. */
+const roomOf = (el: Element, box: Box, kind: Kind): Sides =>
+  roomIn(box, clipsOf(el), besideOf(el, box, besideReach(kind)));
 
 /** What is measured of a plate without the transform this module puts on it. */
 interface Measure {
@@ -401,7 +495,7 @@ export function followPress(
     if (s.stretch && !stretch) el.style.removeProperty('transform');
     Object.assign(s, { box: m.box, origin: m.origin, held: true, stretch, drawn: '' });
     if (stretch) {
-      s.room = roomIn(m.box, clipsOf(el));
+      s.room = roomOf(el, m.box, s.kind);
       // Over its neighbours while it reaches out, where it stands on a layer of its own already.
       if (!s.raised && el.style.zIndex === '' && getComputedStyle(el).position !== 'static') {
         el.style.zIndex = '3';
@@ -429,7 +523,7 @@ export function followPress(
     if (!held) return;
     const m = measure(held.el);
     held.box = m.box;
-    if (held.stretch) held.room = roomIn(m.box, clipsOf(held.el));
+    if (held.stretch) held.room = roomOf(held.el, m.box, held.kind);
     aim(held);
     run();
   };

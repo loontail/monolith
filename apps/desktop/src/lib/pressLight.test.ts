@@ -1,10 +1,12 @@
-// The arithmetic of a press: the rubber band's pull, the room before what clips, the edges and the
-// transform that puts them there, where the light stands, when the press is let go, the springs.
+// The arithmetic of a press: the rubber band's pull, the room before what clips and beside other
+// controls, the edges and the transform that puts them there, where the light stands, when the press
+// is let go, the springs.
 
 import { describe, expect, it } from 'vitest';
 import {
   advance,
   atRest,
+  besideReach,
   edgesOf,
   HELD,
   KINDS,
@@ -71,6 +73,63 @@ describe('the room before what clips', () => {
       right: 0,
       bottom: 0,
     });
+  });
+});
+
+describe('the room beside other controls', () => {
+  it('is half the gap to the nearest control on each side, whole px', () => {
+    const beside = [
+      // 4 px to its left, 2 to its right (sharing 20 px down its side), another one further on.
+      { left: 60, top: 50, width: 36, height: 30 },
+      { left: 302, top: 56, width: 40, height: 20 },
+      { left: 310, top: 50, width: 40, height: 30 },
+      // 6 px above, 7 below.
+      { left: 100, top: 20, width: 200, height: 24 },
+      { left: 120, top: 87, width: 30, height: 20 },
+    ];
+    expect(roomIn(BOX, [], beside)).toEqual({ left: 2, top: 3, right: 1, bottom: 3 });
+  });
+
+  it('is none toward a control it touches (rows flush in a list) or runs into by less than a px', () => {
+    const above = { left: 100, top: 20, width: 200, height: 30 };
+    const below = { left: 100, top: 79.6, width: 200, height: 30 };
+    expect(roomIn(BOX, [], [above, below])).toEqual({ left: Infinity, top: 0, right: Infinity, bottom: 0 });
+  });
+
+  it('is the room before what clips, where that is less than halfway', () => {
+    const list = { ...NONE, left: 99, right: 400 };
+    const right = { left: 310, top: 50, width: 40, height: 30 };
+    expect(roomIn(BOX, [list], [right])).toEqual({ left: 1, top: Infinity, right: 5, bottom: Infinity });
+  });
+
+  it('is not bounded by a control off a corner, nor by one over the plate', () => {
+    const beside = [
+      { left: 301, top: 81, width: 20, height: 20 },
+      // Sharing half a px down its side: off its corner still.
+      { left: 302, top: 79.5, width: 20, height: 20 },
+      { left: 280, top: 55, width: 40, height: 20 },
+    ];
+    expect(roomIn(BOX, [], beside)).toEqual(OPEN);
+  });
+
+  it('is not bounded by a control as far as `besideReach` or further: the press looks no further', () => {
+    for (const kind of Object.values(KINDS)) {
+      const [across, down] = besideReach(kind);
+      const beside = [
+        { left: 300 + across, top: 50, width: 20, height: 30 },
+        { left: 100 - across - 20, top: 50, width: 20, height: 30 },
+        { left: 100, top: 80 + down, width: 200, height: 20 },
+        { left: 100, top: 50 - down - 20, width: 200, height: 20 },
+      ];
+      // An edge reaches out less than its growth and its whole reach, however far it is pulled.
+      for (const [ex, ey] of [
+        [kind.reach[0], 0],
+        [-kind.reach[0], 0],
+        [0, kind.reach[1]],
+        [0, -kind.reach[1]],
+      ] as const)
+        expect(edgesOf(ex, ey, 1, kind, roomIn(BOX, [], beside))).toEqual(edgesOf(ex, ey, 1, kind, OPEN));
+    }
   });
 });
 
