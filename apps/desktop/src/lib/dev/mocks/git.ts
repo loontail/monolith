@@ -649,6 +649,37 @@ function conflict(repo: Repo): void {
   repo.content.pending = "Merge branch 'task/git-hunks'";
 }
 
+/**
+ * A large app's changes: 349 files not staged and 5 staged, every eleventh new; one of each group
+ * with a long name deep in its folders.
+ */
+function splitFiles(): ChangeEntry[] {
+  const DEEP = 'apps/storefront/src/features/billing/components/invoices/details/line-items';
+  const files = Array.from({ length: 349 }, (_, i) =>
+    change(
+      `apps/storefront/src/screens/screen_${String(i).padStart(3, '0')}.tsx`,
+      i % 11 === 0 ? 'A' : 'M',
+      i % 30,
+      i % 9,
+      {
+        untracked: i % 11 === 0,
+      },
+    ),
+  );
+  files.splice(2, 1, change(`${DEEP}/InvoiceLineItemDiscountBreakdownTooltipContent.tsx`, 'M', 48, 12));
+  const staged = [
+    'package.json',
+    'pnpm-lock.yaml',
+    'apps/storefront/src/app.tsx',
+    'apps/storefront/src/routes.ts',
+  ].map((path, i) => change(path, 'M', 4 + i, i, { group: 'staged' }));
+  return [
+    ...files,
+    ...staged,
+    change(`${DEEP}/InvoiceLineItemDiscountBreakdownTooltip.test.tsx`, 'A', 120, 0, { group: 'staged' }),
+  ];
+}
+
 function rebase(repo: Repo): void {
   conflict(repo);
   repo.content.op = {
@@ -1022,6 +1053,7 @@ class MockGit {
           },
         ),
       );
+    if (on('git-split')) main.content.files = splitFiles();
     if (on('git-lanes')) {
       main.content.commits = octopus(this.#now, 14);
       main.content.head = main.content.commits[0]?.id ?? null;
@@ -2508,6 +2540,7 @@ export const git: MockArea = {
     'git-history': 'the atlas has 32 months of history before its last two days, some days without commits',
     'git-lanes': 'an octopus merge of fourteen branches: more lanes than their column has room for',
     'git-many': '3 000 changed files',
+    'git-split': '349 files not staged and 5 staged, as in a large app; some of long names in deep folders',
     'git-worktree': 'the open chat runs in a worktree',
     'git-worktree-crowd': 'with git-worktree: every chat runs in it, and a tag stands at its branch’s commit',
     'git-worktree-gone': 'the folder of the worktree that has task/portability is gone (git still counts it)',
