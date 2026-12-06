@@ -196,9 +196,12 @@
 
 <svelte:window onkeydown={onwindowkeydown} />
 
-<!-- Its name, the hint after it giving way first; each cut with its ellipsis against its words. -->
+<!-- Its name, the hint after it giving way first; each cut with its ellipsis against its words. A
+     new name (the head going to another chat) is a text of its own, cut against the room it has,
+     never by what the last one left (its room, what canvas widths missed there): no ellipsis for a
+     frame, nor one before the room's end. -->
 {#snippet named()}
-  <CutText text={title} />
+  {#key title}<CutText text={title} />{/key}
   {#if hint}<CutText text={hint} class="shrink-[999] text-faint" />{/if}
 {/snippet}
 

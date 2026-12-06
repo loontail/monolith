@@ -1007,6 +1007,35 @@ export const scenes = {
     same('the title', (await page.locator('[data-tab-head] [data-tab-name]').innerText()).trim(), 'Map the session runtime');
     same('whole', await page.locator('[data-tab-head] [data-cut]').count(), 0);
   }),
+  // At the narrowest window the head cuts each chat's title at its room's end as it switches between
+  // them: what the last title left (its room, what canvas widths missed) never cuts the next shorter.
+  'tabs-head-cut': checked(
+    'tabs-head-cut',
+    'ref,open:done,tabs:git=atlas+file=atlas/Cargo.toml+file=atlas/README.md+browser=localhost:5173+chat,narrow',
+    async (page) => {
+      await pause(page, 900);
+      for (const id of ['working', 'done', 'decide', 'sketch', 'done']) {
+        await page.locator(`[data-side-list] [data-chat-row="${id}"]`).click();
+        await pause(page, 400);
+        // The room left after the ellipsis is less than the next letter would take.
+        const left = await page.locator('[data-tab-head] [data-cut-text]').evaluate((text) => {
+          const mark = text.querySelector('.mark');
+          const hidden = text.querySelector('.hidden-part')?.firstChild;
+          if (!mark || !hidden) return null;
+          const range = document.createRange();
+          range.setStart(hidden, 0);
+          range.setEnd(hidden, 1);
+          const next = range.getBoundingClientRect().width;
+          const ellipsis = getComputedStyle(mark, '::before');
+          const probe = document.createElement('canvas').getContext('2d');
+          probe.font = `${ellipsis.fontWeight} ${ellipsis.fontSize} ${ellipsis.fontFamily}`;
+          const end = mark.getBoundingClientRect().left + probe.measureText('…').width;
+          return text.getBoundingClientRect().right - end < next ? 'at its end' : `${text.getBoundingClientRect().right - end} px short`;
+        });
+        same(`${id}: the title cut`, left, 'at its end');
+      }
+    },
+  ),
   // A tab is as wide as what it shows, on screen as behind another: a document brought on screen, or
   // the head switched between a chat and New chat, widens nothing and moves no other tab, nor the +.
   'tabs-steady': checked(
