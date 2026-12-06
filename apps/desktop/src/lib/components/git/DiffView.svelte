@@ -511,6 +511,16 @@
         doc.pickBlock();
         break;
       }
+      case ctrl && !event.shiftKey && !event.altKey && event.code === 'KeyC': {
+        // As the menu's Copy: the picked lines, else the current run. Words the pointer selected in
+        // the lines are the browser's to copy.
+        const selection = document.getSelection();
+        if (selection && !selection.isCollapsed && scroller?.contains(selection.anchorNode)) return;
+        const these = doc.these();
+        if (these.length === 0) return;
+        void copyText(textOf(these));
+        break;
+      }
       case event.key === 'Enter' && plain: {
         const row = rows[here];
         if (row?.kind === 'fold') unfold(row);

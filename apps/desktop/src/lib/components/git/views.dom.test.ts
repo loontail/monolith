@@ -234,6 +234,25 @@ describe('a diff (2.4, 2.7)', () => {
     expect(items.map((i) => i.replace(/ Ctrl C| Del/u, ''))).toEqual(['Stage 1 line', 'Copy', 'Discard']);
   });
 
+  it('copies the picked lines with Ctrl+C, as its menu says', async () => {
+    await withApi({ gitDiff: () => ok(drawn()) });
+    show(DiffView, { repoId: REPO_ID, source: SOURCE, tools: 'strip' });
+    await settle();
+    const copied: string[] = [];
+    vi.stubGlobal('navigator', {
+      ...navigator,
+      clipboard: { writeText: (words: string) => Promise.resolve(void copied.push(words)) },
+    });
+    $('[role="listbox"]').focus();
+    await press('ArrowDown');
+    await press(' ');
+    const picked = $('[role="option"][aria-selected="true"]').textContent ?? '';
+    await press('c', { code: 'KeyC', ctrlKey: true });
+    expect(copied).toHaveLength(1);
+    expect(picked).toContain(copied[0]?.trim());
+    vi.unstubAllGlobals();
+  });
+
   it('picks the line of the half that was clicked in Split', async () => {
     await withApi({ gitDiff: () => ok(drawn()) });
     show(DiffView, { repoId: REPO_ID, source: SOURCE, layout: 'split', tools: 'strip' });
