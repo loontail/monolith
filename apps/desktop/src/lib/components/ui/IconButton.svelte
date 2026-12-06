@@ -2,10 +2,10 @@
   import { tv } from './tv';
 
   // A button that is an icon. The 20 px one, a tab's close mark, is pressed
-  // within 24 px. Under glass a ghost is a plate under the pointer only and sunk while it is on, an
-  // outlined one a plate, the main one lit ink (theme.css `glass-*`); its border goes there. One
-  // inside a field or a row (`flat`) stays flat: a plate with a rim in a 30 px field would be an
-  // object on an object.
+  // within 24 px. Under glass a ghost is a plate under the pointer only and the chosen plate while
+  // it is on, an outlined one a plate, the main one lit ink (theme.css `glass-*`); its border goes
+  // there. One inside a field or a row (`flat`) stays flat: a plate with a rim in a 30 px field
+  // would be an object on an object.
   export const iconButton = tv({
     base: 'inline-grid shrink-0 place-items-center border border-transparent select-none transition-colors glass:border-0',
     variants: {

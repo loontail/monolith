@@ -162,7 +162,7 @@ const glassProblems = (page) =>
     const name = (el) =>
       `${el.closest('[data-gallery] > [data-theme]')?.getAttribute('data-theme')}, ${el.closest('[aria-label]')?.getAttribute('aria-label') ?? ''}: ${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 24)}`;
     const MATERIALS =
-      '.glass-plate, .glass-ghost, .glass-ink, .glass-danger, .glass-ghost-danger, .glass-soft-danger, .glass-ok, .glass-field, .glass-select, .glass-well, .glass-ink-well, .glass-bead, .glass-chip, .glass-tile, .glass-card, .glass-sunk, .glass-composer, .frost, .frost-plate, [data-card]';
+      '.glass-plate, .glass-ghost, .glass-ink, .glass-danger, .glass-ghost-danger, .glass-soft-danger, .glass-ok, .glass-field, .glass-select, .glass-well, .glass-ink-well, .glass-bead, .glass-chip, .glass-tile, .glass-card, .glass-latched, .glass-composer, .frost, .frost-plate, [data-card]';
     for (const el of document.querySelectorAll(`[data-gallery] :is(${MATERIALS})`)) {
       if (el.getClientRects().length === 0) continue;
       const style = getComputedStyle(el);
@@ -410,8 +410,16 @@ const forcedProblems = (page) =>
           apart('hover', 'pressed');
           apart('chosen', 'pressed');
           if (seen(row('chosen')) !== seen(row('chosen-hover'))) found.push(`${at}: ${kind} chosen changes under the pointer`);
-          // The tab on screen keeps its plate pressed: pressing it changes nothing.
-          if (kind === 'tab' && seen(row('chosen')) !== seen(row('chosen-pressed'))) found.push(`${at}: the tab on screen changes pressed`);
+          // The tab on screen keeps its plate pressed, as pressing it changes nothing: only the light of
+          // the press comes over it.
+          const plate = (el) => {
+            const [own, before] = [getComputedStyle(el), getComputedStyle(el, '::before')];
+            return `${own.backgroundColor} ${own.boxShadow} ${before.backgroundColor} ${before.boxShadow}`;
+          };
+          if (kind === 'tab' && row('chosen') && row('chosen-pressed')) {
+            if (plate(row('chosen')) !== plate(row('chosen-pressed'))) found.push(`${at}: the tab on screen changes pressed`);
+            if (seen(row('chosen')) === seen(row('chosen-pressed'))) found.push(`${at}: the tab on screen pressed has no light`);
+          }
           if (row('chosen-off')) differ(`${at}: ${kind} chosen, on and off`, row('chosen'), row('chosen-off'), true);
           const keys = row('chosen-keys');
           const offset = keys && getComputedStyle(keys).outlineOffset;
