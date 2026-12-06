@@ -276,6 +276,9 @@
   /* A button that is off under glass: half a plate, never lighter than one that acts, as lighter is
      raised here. */
   --plate-off: rgb(231 226 218 / 2.5%);
+  /* The sheen of a plate at rest and under the pointer (theme.css `glass-plate`): white over its top
+     half, fading out to its middle; gone while it is pressed, latched on or off. */
+  --plate-sheen: rgb(255 255 255 / 5%);
   /* Frost (menus, popovers, tooltips, dialogs): the card at 70 %, a clear step denser than the frost
      of the panes under it, the page under it blurred and clamped by contrast and brightness, so
      bright content (paper, a picture) folds into a band its words read on (7:1 and 4.5:1 over
@@ -510,6 +513,8 @@
   --graph-selected: #ffffff;
   /* Here a plate is white: the ground of what is off, a grey under it, is the step down already. */
   --plate-off: var(--fill-disabled);
+  /* A white plate has no sheen to show. */
+  --plate-sheen: transparent;
   /* No clamp of brightness: in Fog it would clip light content to white and lose its hue. */
   --frost-cover: 80%;
   --frost-filter: blur(28px) saturate(1.6);
@@ -805,10 +810,12 @@
     /* A spinner's track (and an avatar's ring of work) on the line's tone, not the strong line's:
        that one comes up close to the ink of the head, which has no hue to stand apart by. */
     --spinner-track: var(--line);
-    /* Glass: every rim of the line's tone and unlit, what floats opaque on the card's tone, the
-       scrim of a dialog the plain one. Plates and wells keep their veils; edges are stronger. */
+    /* Glass: every rim of the line's tone and unlit, a plate without its sheen, what floats opaque
+       on the card's tone, the scrim of a dialog the plain one. Plates and wells keep their veils;
+       edges are stronger. */
     --rim: var(--line);
     --rim-light: transparent;
+    --plate-sheen: transparent;
     --frost: var(--card);
     --frost-plate: var(--card);
     --frost-filter: none;

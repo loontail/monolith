@@ -234,11 +234,13 @@ const glassProblems = (page) =>
   });
 
 /**
- * What stands fades from one state to the next, its shadows too: a list of shadows changes over the
- * transition only where each shadow both lists have is inset in both or in neither (the shorter list
- * is filled out with nothing of the longer one's kind); else it snaps at once. Each glass material in
- * the gallery that can be pressed, in both halves, at rest, under the pointer and pressed, read with
- * no transition running.
+ * What stands fades from one state to the next, its shadows and its layers too: a list of shadows
+ * changes over the transition only where each shadow both lists have is inset in both or in neither
+ * (the shorter list is filled out with nothing of the longer one's kind); else it snaps at once. Its
+ * background's layers fade only as their colours (registered properties) do, so every state keeps
+ * the same layers in the same order: one that comes, goes or changes its kind snaps. Each glass
+ * material in the gallery that can be pressed, in both halves, at rest, under the pointer and
+ * pressed, read with no transition running.
  */
 async function fadeProblems(page) {
   const MATERIALS =
@@ -254,10 +256,27 @@ async function fadeProblems(page) {
     page.evaluate((selector) => {
       const name = (el) =>
         `${el.closest('[data-gallery] > [data-theme]')?.getAttribute('data-theme')}, ${el.className.match(/\bglass-[a-z-]+/)?.[0]}: ${(el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 24)}`;
+      /** The kinds of a list's items, `linear-gradient` or `url`: split at the commas outside brackets. */
+      const kinds = (value) => {
+        const items = [];
+        let depth = 0;
+        let start = 0;
+        for (let i = 0; i < value.length; i++) {
+          if (value[i] === '(') depth++;
+          else if (value[i] === ')') depth--;
+          else if (value[i] === ',' && depth === 0) {
+            items.push(value.slice(start, i));
+            start = i + 1;
+          }
+        }
+        items.push(value.slice(start));
+        return items.map((item) => item.trim().match(/^[a-z-]+/)?.[0] ?? item.trim());
+      };
       return [...document.querySelectorAll(selector)].map((el) => {
-        const value = getComputedStyle(el).boxShadow;
+        const style = getComputedStyle(el);
+        const value = style.boxShadow;
         const insets = value === 'none' ? [] : value.split(/,(?![^(]*\))/).map((s) => /\binset\b/.test(s));
-        return { name: name(el), shown: el.getClientRects().length > 0, insets };
+        return { name: name(el), shown: el.getClientRects().length > 0, insets, layers: kinds(style.backgroundImage).join(' ') };
       });
     }, selector);
   const force = async (forcedPseudoClasses) => {
@@ -276,6 +295,10 @@ async function fadeProblems(page) {
     if (!el.shown) return;
     if (snaps(el.insets, over[i].insets)) found.push(`${el.name}: its shadows snap under the pointer`);
     if (snaps(over[i].insets, down[i].insets)) found.push(`${el.name}: its shadows snap pressed`);
+    if (el.layers !== over[i].layers)
+      found.push(`${el.name}: its layers change under the pointer (${el.layers} to ${over[i].layers})`);
+    if (over[i].layers !== down[i].layers)
+      found.push(`${el.name}: its layers change pressed (${over[i].layers} to ${down[i].layers})`);
   });
   if (rest.length === 0) found.push('no glass material to press in the gallery');
   return found;

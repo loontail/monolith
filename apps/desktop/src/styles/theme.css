@@ -1433,35 +1433,41 @@
    the pointer lights it, and pressed again the light comes over that plate. One that is off is half
    a plate, never lighter than one that acts (`--plate-off`), with its ring only: seen as a button,
    not taken for one that acts; latched on as well, the ground of what is off in the strong line, as
-   a box that is on and off has. A running one stays as it is. */
+   a box that is on and off has. A running one stays as it is. At rest and under the pointer the
+   light lies on its top half too, a sheen (`--plate-sheen`, Dusk's), which a press, a latch and
+   being off take away: a colour of its own in the last of its layers, which every state keeps, so it
+   fades as the veils do. */
 @utility glass-plate {
   :root[data-glass] & {
+    --sheen: var(--plate-sheen);
     border-width: 0;
     background-color: var(--plate);
     background-image:
       var(--press-lit), linear-gradient(var(--veil), var(--veil)),
-      linear-gradient(var(--veil-under), var(--veil-under));
+      linear-gradient(var(--veil-under), var(--veil-under)), linear-gradient(var(--sheen), transparent 55%);
     /* Its shadows in every state of one shape (tokens.css `--sinks-off`). */
     box-shadow: var(--sinks-off), var(--rim-plate), var(--glass-raise);
-    transition-property: color, background-color, box-shadow, --veil, --veil-under, --press-glow;
+    transition-property: color, background-color, box-shadow, --veil, --veil-under, --press-glow, --sheen;
     &:hover:not(:disabled, [aria-disabled='true']),
     &[aria-expanded='true'] {
       --veil: var(--hover);
       background-color: var(--plate);
       background-image:
         var(--press-lit), linear-gradient(var(--veil), var(--veil)),
-        linear-gradient(var(--veil-under), var(--veil-under));
+        linear-gradient(var(--veil-under), var(--veil-under)), linear-gradient(var(--sheen), transparent 55%);
       box-shadow: var(--sinks-off), var(--rim-plate), var(--glass-lift);
     }
     &:active:not(:disabled, [aria-disabled='true'], [data-why], [data-held-off]) {
       --veil: transparent;
       --press-glow: var(--press-light);
+      --sheen: transparent;
       background-image:
         var(--press-lit), linear-gradient(var(--veil), var(--veil)),
-        linear-gradient(var(--veil-under), var(--veil-under));
+        linear-gradient(var(--veil-under), var(--veil-under)), linear-gradient(var(--sheen), transparent 55%);
       box-shadow: var(--sinks-off), var(--rim-plate), var(--glass-lift);
     }
     &[aria-pressed='true']:not(:disabled, [data-why]) {
+      --sheen: transparent;
       background-color: var(--plate-chosen);
       box-shadow: var(--sinks-off), var(--rim-plate), var(--glass-raise);
     }
@@ -1472,6 +1478,7 @@
     &:is(:disabled, [data-why]) {
       --veil: transparent;
       --veil-under: transparent;
+      --sheen: transparent;
       background-color: var(--plate-off);
       box-shadow: var(--sinks-off), var(--sunk-rim), var(--drops-off);
     }
@@ -2306,6 +2313,13 @@
   initial-value: transparent;
 }
 @property --gloss {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+/* A plate's sheen (`glass-plate`, tokens.css `--plate-sheen`): gone while it is pressed, latched on
+   or off, fading out and back as its veils do. */
+@property --sheen {
   syntax: '<color>';
   inherits: false;
   initial-value: transparent;
