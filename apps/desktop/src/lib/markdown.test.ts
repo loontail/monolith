@@ -60,6 +60,11 @@ describe('markdown for plan cards', () => {
     expect(blocks[3]).toEqual({ t: 'code', lang: 'ts', text: 'let a = 1 < 2;' });
   });
 
+  it('keeps how a table aligns its columns', () => {
+    const [table] = parseMarkdown('| File | Kind | Lines |\n|---|:-:|--:|\n| a.rs | Rust | 212 |');
+    expect(table).toMatchObject({ t: 'table', align: [null, 'center', 'right'] });
+  });
+
   it('decodes the entities marked leaves in text', () => {
     expect(decodeEntities('a &amp; b &lt;c&gt; &quot;d&quot; &#39;e&#39; &nbsp;')).toBe(
       'a & b <c> "d" \'e\'  ',
