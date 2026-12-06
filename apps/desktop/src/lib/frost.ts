@@ -178,8 +178,11 @@ export function anchorFrost(root: HTMLElement): () => void {
         });
 
   /** Whether what changed holds one of the placed. */
-  const holds = (target: EventTarget | null) =>
-    target instanceof Node && [...places.keys()].some((el) => target.contains(el));
+  const holds = (target: EventTarget | null): boolean => {
+    if (!(target instanceof Node)) return false;
+    for (const el of places.keys()) if (target.contains(el)) return true;
+    return false;
+  };
   const onScroll = (event: Event) => {
     if (event.target === doc || holds(event.target)) soon();
   };

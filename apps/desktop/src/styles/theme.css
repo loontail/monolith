@@ -1143,8 +1143,8 @@
    behind it and stays where it is. The frost stands where the window has it: painted by a scroller,
    or by what moves in one, it would be painted again for every frame of a scroll; and a scroller with
    a picture of its own is not composited under 150 %, where text over an opaque ground keeps its
-   colour fringes, so it is painted and rastered again for every frame instead. So every scroller here is clear and
-   composited at every scale (`will-change: scroll-position`; its words are grey-smoothed then, as on
+   colour fringes, so it is painted and rastered again for every frame instead. So every scroller here
+   is clear and composited at every scale (`will-change: scroll-position`; its words are grey-smoothed then, as on
    any frost and as at 150 % anyway); what moves in it takes a veil over the frost (a well
    `--well-on-pane`, a card its own), a view of the ground's tone on the pane's own ground is clear,
    a gutter hides what passes under it only while something does (below), and what sticks to a
@@ -2120,8 +2120,9 @@
     background-image: linear-gradient(to top, var(--surface) 46px, transparent);
   }
 }
-/* Under glass that ground is the pane's frost, the rows fading into it by a mask: over the dock's whole
-   box, whose place on the window it takes (lib/frost.ts), clear over its fade's height. */
+/* Under glass that ground is the pane's frost, the rows fading into it by a mask: the frost covers the
+   dock's whole box, whose place on the window it takes (lib/frost.ts), the mask clear above the fade's
+   36 px (66 with the rail). */
 :root[data-glass] [data-dock-float] > [data-dock]::before {
   top: 0;
   height: auto;
