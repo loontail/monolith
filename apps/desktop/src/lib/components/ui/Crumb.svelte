@@ -1,9 +1,10 @@
 <script lang="ts">
   // A step of a head's path (`Crumbs`): the separator before it, unless it is the first, then its
-  // name. Nothing stands round a name but its words, a link's too, so the separator's own room, the
-  // same on its two sides, is the whole distance from the ink of the words before it to its own and
-  // from its own to this step's: it stands as far from the one as from the other (scripts/ui/
-  // crumbs.mjs measures it where it shows). A step that does something (an `onclick`, or a picker's
+  // name. Nothing stands round a name but its words, a link's too: between the ink of the words
+  // before the separator and its own, and between its own and this step's, there is its room, the
+  // same on its two sides, and the blank of the glyphs next to it, which the row evens out by moving
+  // it (crumbs.ts), so it stands as far from the one as from the other (scripts/ui/crumbs.mjs
+  // measures it where it shows). A step that does something (an `onclick`, or a picker's
   // `chevron` with its trigger's props) is a quiet link: its words in the quiet colour, in the text's
   // with an underline under the pointer, pressed and while what it opens is open; no plate, so nothing
   // round the words moves; its focus ring round them, and a press within 24 px of height. A chevron
