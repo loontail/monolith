@@ -48,6 +48,7 @@
     details,
     actions = [],
     live = true,
+    wrap = false,
     class: className,
     ...rest
   }: StateViewProps & { of: 'empty' | 'error' } = $props();
@@ -66,10 +67,17 @@
   }
 </script>
 
-<div {...rest} {role} data-state-view={of} class={cn(s.root(), className)}>
+<div {...rest} {role} data-state-view={of} class={cn(s.root(), wrap && 'flex-wrap', className)}>
   {#if title}<div class={s.title()}>{title}</div>{/if}
   {#if words}
-    <div class={cn(s.text(), of === 'error' && scale === 'row' && 'text-error')} use:fullText>
+    <div
+      class={cn(
+        s.text(),
+        of === 'error' && scale === 'row' && 'text-error',
+        wrap && 'whitespace-normal text-pretty wrap-anywhere',
+      )}
+      use:fullText
+    >
       {@render say()}
     </div>
   {/if}
