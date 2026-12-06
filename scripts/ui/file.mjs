@@ -130,7 +130,7 @@ export const scenes = {
     same('its items', await items(page), ['position', 'indent', 'encoding', 'breaks', 'language', 'server', 'wrap', 'spaces']);
     same('its words', await words(page), ['Ln 1, Col 1', 'Spaces: 4', 'UTF-8', 'LF', 'Rust', 'rust-analyzer', '', '']);
     const box = await page.locator('[data-file-status]').boundingBox();
-    if (Math.round(box?.height ?? 0) !== 27) throw new Error(`the status line is ${box?.height} px high`);
+    if (Math.round(box?.height ?? 0) !== 35) throw new Error(`the status line is ${box?.height} px high`);
     await page.locator('[data-status="wrap"]').click();
     await page.locator('[data-file-tab] .cm-lineWrapping').waitFor();
     await page.mouse.move(700, 400);

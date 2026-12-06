@@ -68,10 +68,13 @@
   let languageOpen = $state(false);
   let serverOpen = $state(false);
 
-  /** An item: lit under the pointer, on a ground of its own while its choice is open or it is on. */
+  /**
+   * An item: lit under the pointer, on a ground of its own while its choice is open or it is on; as
+   * round as the first and the last, in the island's corners (`nested-1.5` on the line).
+   */
   const item = (on: boolean, more?: string) =>
     cn(
-      'inline-flex h-[22px] shrink-0 items-center gap-1.5 rounded-xs px-1.5',
+      'inline-flex h-[22px] shrink-0 items-center gap-1.5 rounded-nested px-1.5',
       on ? 'row-chosen text-fg' : 'over:bg-hover over:text-fg',
       more,
     );
@@ -232,24 +235,26 @@
   </PickList.Root>
 {/snippet}
 
-<!-- Its first words and its last mark stand 16 px from the edges, as the header's name does over it. -->
+<!-- Its first and last items stand in the island's foot corners, 6 px from its ends as from its foot
+     (35 = 1 + 6 + 22 + 6), the island's 14 less 6 round, as the head's controls over it; its first
+     words 16 px from the edge and its last mark 15, as the header's name and its last icon. -->
 <div
   bind:this={line}
   bind:clientWidth={width}
-  class="flex h-[27px] shrink-0 items-center gap-0.5 border-t border-line pr-[11px] pl-2.5 text-caption whitespace-nowrap text-muted"
+  class="flex h-[35px] shrink-0 items-center gap-0.5 border-t border-line px-1.5 text-caption whitespace-nowrap text-muted nested-1.5"
   role="group"
   aria-label={t('file.status.label')}
   data-file-status
 >
   {#if unsaved}
-    <CutText text={positionText(doc.cursor)} class="px-1.5" data-status="position" />
+    <CutText text={positionText(doc.cursor)} class="pr-1.5 pl-2.5" data-status="position" />
   {:else}
     <Tip text={t('file.status.goTo')} keys={keymap.caps('goToLine')} side="top">
       {#snippet children({ props })}
         <Pressable
           {...props}
           inset
-          class={item(false, 'min-w-0 shrink')}
+          class={item(false, 'min-w-0 shrink pl-2.5')}
           aria-label={fact(t('file.status.position'), positionText(doc.cursor))}
           onclick={() => runAction('goToLine')}
           data-status="position"
@@ -523,7 +528,7 @@
         {...props}
         inset
         pressed={wrap}
-        class={item(wrap, 'w-6 justify-center px-0')}
+        class={item(wrap, 'w-8 justify-center px-0')}
         aria-label={t('file.status.wrap')}
         onclick={() => void settings.set('editor.wrapLines', !wrap)}
         data-status="wrap"
@@ -538,7 +543,7 @@
         {...props}
         inset
         pressed={spaces}
-        class={item(spaces, 'w-6 justify-center px-0')}
+        class={item(spaces, 'w-8 justify-center px-0')}
         aria-label={t('file.status.showSpaces')}
         onclick={() => void settings.set('editor.showSpaces', !spaces)}
         data-status="spaces"
