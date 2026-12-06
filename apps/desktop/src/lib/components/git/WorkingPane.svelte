@@ -3,10 +3,11 @@
   // is not staged and what is as cards, and the commit at the foot. A conflict's row has its ways out
   // where it is pointed at: the merge tool, either side whole, and Mark resolved once its text has no
   // conflict markers left. The Changes panel and the Git tab's column are the
-  // same pane. The cards share the room over the commit block, each down to its head and two rows,
-  // and scroll on their own: a long list of changes never pushes what is staged away, and no card goes
-  // under the commit block. Where even that leaves too little room, the block scrolls with them.
-  import { tick } from 'svelte';
+  // same pane. The lists share the room over the commit block, which stays at the pane's foot: each
+  // scrolls on its own, the pane does not. Where they all fit, each is as high as what it holds; where
+  // they do not, the edge over the last one (Not staged over Staged) shares the room of the two, as
+  // far as it trades rows between them, its place kept for every checkout (`listRoom`).
+  import { tick, untrack } from 'svelte';
   import {
     Button,
     ContextMenu,
@@ -14,6 +15,7 @@
     ErrorState,
     LoadingState,
     PanelBody,
+    ResizeHandle,
     scrollEdge,
     StickyFoot,
   } from '$lib/components/ui';
@@ -29,12 +31,14 @@
   } from '$lib/components/ui/icons';
   import type { ChangeEntry } from '$lib/git/api';
   import { entryKey, liveSource, sameSource, sourceOf } from '$lib/git/changes';
+  import { listRoom, shareOf } from '$lib/git/listRoom';
   import { changedFile, closeDiff, diffShown, openAtChange, openDiff } from '$lib/git/open';
   import { PaneSelection } from '$lib/git/pane.svelte';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { layout } from '$lib/stores';
   import { openFile as openTab } from '$lib/workspace/open';
-  import CommitBlock from './CommitBlock.svelte';
+  import CommitBlock, { MESSAGE } from './CommitBlock.svelte';
   import FileList, { FILE_ROW } from './FileList.svelte';
   import FileMenu from './FileMenu.svelte';
   import OpBanner from './OpBanner.svelte';
@@ -52,51 +56,102 @@
 
   let lists = $state<HTMLElement>();
   let body = $state<HTMLElement | null>(null);
-  /** The rows of a card that stay in sight over the commit block, or all of them where fewer. */
-  const LEAST = 2;
   /**
    * Stage all, Unstage all: a ghost with words that fills its section's head row, 30 high, 2 px from
    * the section's top and end, a plate as its rows are, 6 round; its words 8 px in (the border's pixel
    * in that at rest), so they end on the panel's 16 px line.
    */
   const HEAD_GHOST = 'px-[7px] glass:px-2';
-  /** Above the commit block a group's head and two rows (38 px) show whole, or it scrolls with them. */
-  const ROOM = 132;
-  let short = $state(false);
   let groups = $derived(repo.groups);
+
+  // ---- The room of the lists ----
+
+  type Kind = 'conflicts' | 'changes' | 'staged';
+  /** The lists there are, in their order. */
+  let kinds = $derived(
+    (['conflicts', 'changes', 'staged'] as const).filter((kind) => groups[kind].length > 0),
+  );
+  let lengths = $derived(kinds.map((kind) => groups[kind].length));
+  const LABELS = {
+    conflicts: 'git.files.conflicts',
+    changes: 'git.files.notStaged',
+    staged: 'git.files.staged',
+  } as const;
+  const sum = (all: readonly number[]) => all.reduce((a, b) => a + b, 0);
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.5;
+  /**
+   * What the lists' box measures once a layout is done (a size observer's report): its height, the
+   * space between the lists, what each has besides its rows (its head, its padding, the line of the
+   * files not listed), and the message's height under it. Null while the box is not laid out.
+   */
+  let measured = $state.raw<{ box: number; between: number; chromes: number[]; message: number } | null>(
+    null,
+  );
+  let known = $derived(measured !== null && measured.chromes.length === kinds.length ? measured : null);
+  let plan = $derived.by(() => {
+    if (!known) return null;
+    const { chromes } = known;
+    const room = lengths.map((rows, i) => ({ chrome: chromes[i] ?? 0, rows }));
+    return listRoom(known.box - known.between, room, layout.paneWidth('changesSplit'), FILE_ROW);
+  });
+  const heightOf = (kind: Kind): number | undefined => plan?.heights[kinds.indexOf(kind)];
+  /** The lists' heads and the space between them: less than that the box never is. */
+  let heads = $derived(known ? sum(known.chromes) + known.between : 0);
+  /**
+   * The message grows only while the lists keep a row each in sight over it: as high as the box and
+   * it are together, less that.
+   */
+  let most = $derived.by(() => {
+    if (!known) return MESSAGE.max;
+    const keep = heads + sum(lengths.map((rows) => Math.min(rows, 1) * FILE_ROW));
+    return Math.min(MESSAGE.max, Math.max(MESSAGE.min, known.box + known.message - keep));
+  });
+  /** Not even the lists' heads fit over the commit block: the pane scrolls, the block with it. */
+  let short = $state(false);
   $effect(() => {
+    const box = lists;
     const pane = body;
-    const foot = pane?.querySelector<HTMLElement>(':scope > [data-foot]');
-    // The cards there are.
-    void [groups, lists];
-    if (!pane || !foot) return;
-    // Not even one card's head and two rows over it, or the cards could not shrink enough (sticky or
-    // not, the block takes the same room). A head over the pane takes its height off the room.
+    // The lists there are, and the line of the files not listed under the last.
+    void [kinds, more];
+    if (!pane) return;
+    const sections = [...(box?.querySelectorAll<HTMLElement>(':scope > [data-git-files]') ?? [])];
+    const scroller = (section: HTMLElement) => section.querySelector<HTMLElement>('[data-git-capped]');
+    const foot = pane.querySelector<HTMLElement>(':scope > [data-foot]');
     const look = () => {
-      whole(pane);
-      const head = parseFloat(getComputedStyle(pane).getPropertyValue('--head-room')) || 0;
-      short =
-        pane.clientHeight < foot.offsetHeight + ROOM + head || pane.scrollHeight > pane.clientHeight + 1;
+      const over = pane.scrollHeight > pane.clientHeight + 1;
+      if (over !== untrack(() => short)) short = over;
+      if (!box) return;
+      const height = box.getBoundingClientRect().height;
+      if (height <= 0) {
+        measured = null;
+        return;
+      }
+      const rects = sections.map((section) => section.getBoundingClientRect());
+      let between = 0;
+      for (let i = 1; i < rects.length; i++) between += (rects[i]?.top ?? 0) - (rects[i - 1]?.bottom ?? 0);
+      const chromes = sections.map(
+        (section, i) => (rects[i]?.height ?? 0) - (scroller(section)?.getBoundingClientRect().height ?? 0),
+      );
+      const message =
+        foot?.querySelector('textarea[data-git-message]')?.getBoundingClientRect().height ?? MESSAGE.min;
+      const was = untrack(() => measured);
+      const same =
+        was !== null &&
+        near(was.box, height) &&
+        near(was.between, between) &&
+        near(was.message, message) &&
+        was.chromes.length === chromes.length &&
+        was.chromes.every((chrome, i) => near(chrome, chromes[i] ?? 0));
+      if (!same) measured = { box: height, between, chromes, message };
     };
+    // The box for the room it has, each list and its rows' scroller for what it has besides them;
+    // the pane and the commit block for what is left of the pane.
     const sizes = new ResizeObserver(look);
-    sizes.observe(pane);
-    sizes.observe(foot);
-    for (const card of lists?.children ?? []) sizes.observe(card);
+    for (const part of [box, pane, foot, ...sections, ...sections.map(scroller)])
+      if (part) sizes.observe(part);
     look();
     return () => sizes.disconnect();
   });
-  /**
-   * A card that scrolls on its own shows its rows whole: as high as the room gives it, down to a
-   * whole row, the rest air under it rather than the top of the next row. All are measured as the
-   * room gives them before any is cut, so one cut first leaves the others no more than theirs.
-   */
-  function whole(pane: HTMLElement): void {
-    const capped = [...pane.querySelectorAll<HTMLElement>('[data-git-capped]')];
-    for (const el of capped) el.style.maxHeight = '';
-    const given = capped.map((el) => ({ el, height: el.clientHeight, all: el.scrollHeight }));
-    for (const { el, height, all } of given)
-      if (all > height) el.style.maxHeight = `${Math.floor(height / FILE_ROW) * FILE_ROW}px`;
-  }
   let order = $derived([...groups.conflicts, ...groups.changes, ...groups.staged]);
   let empty = $derived(order.length === 0);
   let more = $derived(repo.detail?.truncated ? t('git.files.more') : undefined);
@@ -372,6 +427,34 @@
   <span class="tabular-nums" data-git-files-count>{cut ? t('git.files.countMore', { n }) : n}</span>
 {/snippet}
 
+<!-- The edge over the last list, where it has rows to trade: on the line between the two, the 13 px
+     between them its own to take hold of (the gap over it given back: it takes no room), its line as
+     long as theirs. The arrows move it a row. -->
+{#snippet edge()}
+  {#if plan?.edge}
+    {@const at = plan.edge}
+    {@const over = kinds[kinds.length - 2]}
+    <div class="relative -mt-2 h-0 shrink-0">
+      <div class="absolute inset-x-2.5 top-0 h-[13px]">
+        <ResizeHandle
+          axis="y"
+          class="h-full"
+          label={t('git.files.height', { name: over ? t(LABELS[over]) : '' })}
+          value={at.value}
+          min={at.min}
+          max={at.max}
+          default={at.initial}
+          step={FILE_ROW}
+          onchange={(height) => layout.setPaneWidth('changesSplit', shareOf(height, at.room), false)}
+          onend={(height) => layout.setPaneWidth('changesSplit', shareOf(height, at.room))}
+          onreset={() => layout.setPaneWidth('changesSplit', null)}
+          data-git-lists-edge
+        />
+      </div>
+    </div>
+  {/if}
+{/snippet}
+
 <!-- Its lists are sections, a line between two; what says how it stands and the commit block stand
      loose, on its 16 px line. -->
 <PanelBody
@@ -399,11 +482,14 @@
     <ContextMenu.Root>
       <ContextMenu.Trigger>
         {#snippet child({ props })}
-          <!-- No box of its own: the cards are the pane's, to share its room. -->
+          <!-- The room over the commit block, which the lists share (`plan`); what they leave stays
+               empty under them. It keeps their heads: where even those do not fit, the pane scrolls. -->
           <div
             {...props}
             bind:this={lists}
-            class="contents"
+            class="flex min-h-0 flex-1 flex-col gap-2"
+            style:min-height={heads > 0 ? `${heads}px` : undefined}
+            data-git-lists
             {oncontextmenucapture}
             {onkeydown}
             {onfocusin}
@@ -419,7 +505,8 @@
                 ondblclick={edit}
                 multiple
                 first
-                fill={LEAST}
+                fill={0}
+                height={heightOf('conflicts')}
               >
                 {#snippet beside()}
                   <span class="flex items-center gap-1 text-label text-error" data-git-conflict-mark>
@@ -429,6 +516,7 @@
               </FileList>
             {/if}
             {#if groups.changes.length > 0}
+              {#if kinds.at(-1) === 'changes'}{@render edge()}{/if}
               <!-- Scripts and tests know it by its old name, Changes. -->
               <FileList
                 label={t('git.files.notStaged')}
@@ -442,7 +530,8 @@
                 multiple
                 {more}
                 first={groups.conflicts.length === 0}
-                fill={LEAST}
+                fill={0}
+                height={heightOf('changes')}
               >
                 {#snippet beside()}{@render count(groups.changes.length, more !== undefined)}{/snippet}
                 {#snippet head()}
@@ -460,6 +549,7 @@
               </FileList>
             {/if}
             {#if groups.staged.length > 0}
+              {@render edge()}
               <FileList
                 label={t('git.files.staged')}
                 entries={groups.staged}
@@ -471,7 +561,8 @@
                 multiple
                 more={groups.changes.length === 0 ? more : undefined}
                 first={groups.conflicts.length === 0 && groups.changes.length === 0}
-                fill={LEAST}
+                fill={0}
+                height={heightOf('staged')}
               >
                 {#snippet beside()}
                   {@render count(groups.staged.length, more !== undefined && groups.changes.length === 0)}
@@ -499,6 +590,6 @@
     </ContextMenu.Root>
   {/if}
   <StickyFoot class={short ? 'static mx-2.5' : 'mx-2.5'}>
-    <CommitBlock {projectId} {repo} />
+    <CommitBlock {projectId} {repo} {most} />
   </StickyFoot>
 </PanelBody>

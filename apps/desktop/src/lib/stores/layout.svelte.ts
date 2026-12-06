@@ -171,8 +171,8 @@ export interface PaneBounds {
 /**
  * The parts of views whose edge the user moves: the Git tab's refs, the menu of Settings and the list
  * of its pages that have one, a preview's tree or contents, the Hex viewer's facts, the two sides of
- * Compare and of a split diff, a notebook's HTML output and the chat beside a page. A part never
- * moved has no width here and takes the one its view gives it.
+ * Compare and of a split diff, a notebook's HTML output, the chat beside a page and the lists of
+ * Changes. A part never moved has no width here and takes the one its view gives it.
  */
 export const PANES = {
   gitRefs: { min: 160, max: 480, default: 228 },
@@ -192,6 +192,9 @@ export const PANES = {
   notebookHtml: { min: 200, max: 800, default: 450 },
   // The chat's share of the content beside a page, per mille; its own is CHAT_SHARE's.
   chatBeside: { min: 250, max: 750, default: 420 },
+  // The share of the room of the Changes pane's last two lists (Not staged and Staged) that the one
+  // over their edge takes, per mille; each keeps its least rows of its own (ui/git/listRoom.ts).
+  changesSplit: { min: 1, max: 999, default: 500 },
 } as const satisfies Record<string, PaneBounds>;
 export type PaneId = keyof typeof PANES;
 const PANE_IDS = Object.keys(PANES) as PaneId[];

@@ -359,39 +359,46 @@ describe('several commits', () => {
 });
 
 describe('the commit block', () => {
-  it('stays at the foot of a tall column and scrolls with the files of a short one', async () => {
-    const tall = await measured(800);
+  it('stays at the foot of the pane, tall or short, and scrolls with the lists only where not even their heads fit', async () => {
+    const tall = await measured(800, 800);
     expect(tall.classList.contains('sticky')).toBe(true);
     await cleanup();
-    const short = await measured(250);
-    expect(short.classList.contains('static')).toBe(true);
+    // The lists give way: a short pane holds all it has.
+    const short = await measured(250, 250);
+    expect(short.classList.contains('sticky')).toBe(true);
+    await cleanup();
+    const cramped = await measured(250, 420);
+    expect(cramped.classList.contains('static')).toBe(true);
   });
 });
 
-/** The commit block of a tab's pane `height` high, the block 215 high (the drawn one). */
-async function measured(height: number): Promise<HTMLElement> {
-  const client = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
-  const offset = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
-  Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
-    configurable: true,
-    get(this: HTMLElement) {
-      return this.matches('[data-git-pane]') ? height : (client?.get?.call(this) ?? 0);
-    },
-  });
-  Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
-    configurable: true,
-    get(this: HTMLElement) {
-      return this.matches('[data-foot]') ? 215 : (offset?.get?.call(this) ?? 0);
-    },
-  });
+/** The commit block of a tab's pane `height` high, what it holds `whole` high. */
+async function measured(height: number, whole: number): Promise<HTMLElement> {
+  const stop = [paneSize('clientHeight', height), paneSize('scrollHeight', whole)];
   try {
     show(WorkingPane, { projectId: ATLAS, repo, where: 'tab' });
     await settle();
     return $('[data-git-pane="tab"] > [data-foot]');
   } finally {
-    if (client) Object.defineProperty(HTMLElement.prototype, 'clientHeight', client);
-    if (offset) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', offset);
+    for (const back of stop) back();
   }
+}
+
+/** The pane's `name` is `value`, every other element's as it was; gives back what puts it back. */
+function paneSize(name: 'clientHeight' | 'scrollHeight', value: number): () => void {
+  const at = HTMLElement.prototype;
+  const own = Object.getOwnPropertyDescriptor(at, name);
+  const inherited = own ?? Object.getOwnPropertyDescriptor(Element.prototype, name);
+  Object.defineProperty(at, name, {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.matches('[data-git-pane]') ? value : ((inherited?.get?.call(this) as number) ?? 0);
+    },
+  });
+  return () => {
+    if (own) Object.defineProperty(at, name, own);
+    else Reflect.deleteProperty(at, name);
+  };
 }
 
 describe('the graph', () => {

@@ -1,3 +1,8 @@
+<script lang="ts" module>
+  /** The message's height, px: it grows with what is typed from the least to the most. */
+  export const MESSAGE = { min: 70, max: 218 } as const;
+</script>
+
 <script lang="ts">
   // The commit at the foot of a pane: its message, who it is made as, and the commit button. Its
   // menu chooses what the button does, Commit or Commit and push (kept for the checkout), and
@@ -29,7 +34,16 @@
   import { commitState } from './commitState';
   import { primaryCaps } from './toolbar';
 
-  let { projectId, repo }: { projectId: string; repo: RepoState } = $props();
+  let {
+    projectId,
+    repo,
+    most = MESSAGE.max,
+  }: {
+    projectId: string;
+    repo: RepoState;
+    /** How high the message grows at most, px: less where the lists over the block need the room. */
+    most?: number;
+  } = $props();
   const t = i18n.t;
   /** What runs it from the message: Ctrl+Enter, ⌘ Enter on macOS (the box takes either). */
   const keys = primaryCaps('Enter');
@@ -154,14 +168,14 @@
         bind:ref={box}
         bind:value={() => repo.draft, (text) => (repo.draft = text)}
         bare
-        minHeight={70}
-        maxHeight={218}
+        minHeight={MESSAGE.min}
+        maxHeight={most}
         placeholder={t('git.commit.message')}
         {onkeydown}
         data-git-message
       />
     {:else}
-      <Textarea value={given} bare readonly minHeight={70} maxHeight={218} data-git-message />
+      <Textarea value={given} bare readonly minHeight={MESSAGE.min} maxHeight={most} data-git-message />
     {/if}
   </label>
   <div bind:this={foot} class="flex min-h-[37px] items-center gap-1 py-[5px] pr-[13px] pl-1">

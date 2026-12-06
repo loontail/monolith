@@ -43,6 +43,8 @@ export const git = area(['git.'], {
   'git.files.tree': 'Tree',
   'git.files.stageAll': 'Stage all',
   'git.files.unstageAll': 'Unstage all',
+  // The edge between the last two lists of the pane, named by the list over it.
+  'git.files.height': 'Height of {name}',
   'git.files.stage': 'Stage',
   'git.files.unstage': 'Unstage',
   'git.files.resolved': 'Mark resolved',

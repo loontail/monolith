@@ -6,7 +6,8 @@
 <script lang="ts">
   // A card of changed files: the groups of a pane, the files of a
   // commit or a stash. A long one draws the rows that are seen; one that fills is as high as the panel
-  // lets it be, down to so many rows, and scrolls on its own (`fill`). The arrows go from row to row,
+  // lets it be, down to so many rows, or as its pane gives it (`height`), and scrolls on its own
+  // (`fill`). The arrows go from row to row,
   // also into the next list of the pane. A grid (a list box's option cannot hold buttons): each row
   // says whether it is selected and has the file's full name, and holds its buttons in its cells.
   import type { Snippet } from 'svelte';
@@ -48,6 +49,11 @@
      * fewer), and scrolls on its own (`CardList`).
      */
     fill?: number;
+    /**
+     * With `fill`: its height, px, where its pane shares the room among its lists itself (its head and
+     * whole rows, `listRoom`).
+     */
+    height?: number;
   }
 
   let {
@@ -66,6 +72,7 @@
     first = false,
     multiple = false,
     fill,
+    height,
   }: Props = $props();
 
   /** More rows than these are drawn as they are seen. */
@@ -131,6 +138,7 @@
   {note}
   action={head}
   fill={fill === undefined ? undefined : fill * FILE_ROW}
+  style={height === undefined ? undefined : `height: ${height}px`}
   data-git-files={group}
 >
   {#if fill !== undefined}
