@@ -419,10 +419,21 @@ function respond(s: MockSession, text: string, slow = false): void {
 }
 
 /**
- * How often m1's attach failed in a world (`attach-failed`): for the view that opens the chat and
- * for the start, which attaches what still runs. Reload then works.
+ * `attach-failed`: m1's events (with ref: the working chat's) cannot be read until the user asks
+ * again. The reads the views make on their own fail (the start's, the chat's column's, its
+ * panels', however many of them there are); one within a second of a click or a key works (Retry,
+ * Try again).
  */
-const failures = new WeakMap<object, number>();
+let inputAt = Number.NEGATIVE_INFINITY;
+function hearInput(): void {
+  if (typeof window === 'undefined') return;
+  const heard = (event: Event) => {
+    if (event.isTrusted) inputAt = performance.now();
+  };
+  window.addEventListener('pointerdown', heard, true);
+  window.addEventListener('keydown', heard, true);
+}
+const askedAgain = (): boolean => performance.now() - inputAt < 1000;
 
 export const chat: MockArea = {
   flags: {
@@ -439,13 +450,14 @@ export const chat: MockArea = {
       'm1 thinks, writes a file and runs a long command when opened (its line of work counts what it wrote)',
     perf: 'm1: long history plus a fast, endless stream (rAF budget)',
     'attach-failed':
-      "m1's events (with ref: the working chat's) cannot be read at first (CU-20: the tail offers Reload)",
+      "m1's events (with ref: the working chat's) cannot be read until a click asks again (CU-20: the tail offers Reload)",
     'attach-slow': "with ref: the working chat's stored events never finish coming (it reads them)",
   },
   seed: (world) => {
     const f = world.flags;
     const now = world.now;
     const byId = (id: string) => world.chat(id);
+    if (f.has('attach-failed')) hearInput();
 
     const catalog = !f.has('no-catalog');
     const m1 = world.session(byId('m1'));
@@ -719,12 +731,9 @@ export const chat: MockArea = {
       attachEvents: async (sessionId, afterSeq, onEvents) => {
         const s = world.sessions.get(sessionId);
         if (!s) return ok(false);
-        const failed = failures.get(world) ?? 0;
         const first = world.flags.has('ref') ? 'working' : 'm1';
-        if (world.flags.has('attach-failed') && sessionId === first && failed < 2) {
-          failures.set(world, failed + 1);
+        if (world.flags.has('attach-failed') && sessionId === first && !askedAgain())
           return fail('storage', 'database is locked', 'storage');
-        }
         // The stored events are being read, and the read does not end.
         if (world.flags.has('attach-slow') && world.flags.has('ref') && sessionId === 'working')
           return new Promise(() => {});
