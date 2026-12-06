@@ -46,7 +46,6 @@
     'outline',
     'danger',
     'ghostDanger',
-    'crumb',
     'words',
     'link',
   ];

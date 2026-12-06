@@ -20,7 +20,7 @@ const CRUMBS = ['docs', 'ai', 'modules', 'packages'].map((name, i, names) => ({
 
 beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-    const width = WIDTHS[this.dataset.ruler ?? ''] ?? 0;
+    const width = WIDTHS[this.hasAttribute('data-crumb-sep') ? 'step' : (this.dataset.ruler ?? '')] ?? 0;
     return { width, height: 0, x: 0, y: 0, top: 0, left: 0, right: width, bottom: 0, toJSON: () => ({}) };
   });
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {

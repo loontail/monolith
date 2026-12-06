@@ -72,9 +72,9 @@ export interface SpinnerProps {
 export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
   /**
    * `select`: the button of a select (`Select`, and the selects built on `Menu`); `softDanger`: the
-   * answer of a dialog that loses something; `crumb`: the page of a view named in its header, which
-   * opens the menu of its pages; `words`: a control that reads as words (a chat's account), its plate
-   * under the pointer only; `ok`: what was just done, for a moment.
+   * answer of a dialog that loses something; `words`: a control that reads as words (a chat's
+   * account), its plate under the pointer only; `ok`: what was just done, for a moment. A step of a
+   * head's path ("Context / Overview") is a `Crumb`.
    */
   variant?:
     | 'primary'
@@ -86,7 +86,6 @@ export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
     | 'softDanger'
     | 'ghostDanger'
     | 'ok'
-    | 'crumb'
     | 'words'
     | 'link';
   /**

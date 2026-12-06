@@ -615,7 +615,7 @@ describe('a file in the centre (2.7)', () => {
     const needs: Record<string, number> = { name: 65, more: 12, step: 14, crumb: 40 };
     let room = 300;
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      const width = needs[this.dataset.ruler ?? ''] ?? 0;
+      const width = needs[this.hasAttribute('data-crumb-sep') ? 'step' : (this.dataset.ruler ?? '')] ?? 0;
       return { width, height: 0, x: 0, y: 0, top: 0, left: 0, right: width, bottom: 0, toJSON: () => ({}) };
     });
     // A column of 500 px, under the 520 that once left the folders out whatever their room.
