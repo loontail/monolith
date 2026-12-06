@@ -352,6 +352,15 @@ describe('a picture (2.7)', () => {
     await settle();
     expect(reads).toBe(4);
     expect(all('[data-git-image-side] img')).toHaveLength(2);
+    // The sides are told apart: in their captions and their pictures' names.
+    expect(all('[data-git-image-side] figcaption').map((c) => c.textContent?.split('·')[0]?.trim())).toEqual([
+      'Before',
+      'After',
+    ]);
+    expect(all('[data-git-image-side] img').map((i) => i.getAttribute('alt'))).toEqual([
+      'logo.png, Before',
+      'logo.png, After',
+    ]);
   });
 
   it('says that pictures are too large only when they are', async () => {
