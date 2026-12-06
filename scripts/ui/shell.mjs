@@ -1053,6 +1053,16 @@ export const scenes = {
         );
       const docs = page.locator('[data-tab-docs] [role="tab"]');
       const count = await docs.count();
+      // No line after the head: the first document stands as far from it as from the next one.
+      const [chat, first, second] = await page
+        .locator('[data-tab-strip] [role="tab"]')
+        .evaluateAll((all) => all.slice(0, 3).map((el) => el.getBoundingClientRect()).map((b) => [b.x, b.right]));
+      same(
+        'the gaps after the head and after the first document',
+        [Math.round(first[0] - chat[1]), Math.round(second[0] - first[1])],
+        [2, 2],
+      );
+      same('no line', await page.locator('[data-tab-strip] .bg-line, [data-tab-divider]').count(), 0);
       for (const head of ['the chat', 'New chat']) {
         const rest = await strip();
         same(`${head}: no wider than its name`, (await spare(page, '[data-tab-head]')) < 0.5, true);
