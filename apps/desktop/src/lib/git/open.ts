@@ -25,6 +25,7 @@ import { HEAD_SOURCE, type DiffSourceKind, type TabSource } from './projects.sve
 import type { RefRow } from './refs';
 import type { CentreMode, RepoState } from './repo.svelte';
 import { git } from './index';
+import { pathIn } from './names';
 import { gitUi } from './ui.svelte';
 import { pageOnHost } from './urls';
 
@@ -383,6 +384,5 @@ export async function showInExplorer(target: TabTarget): Promise<void> {
   if (root) await reveal(root, target.path);
 }
 
-/** The whole path of a file of a checkout, as Windows spells it. */
-export const fullPath = (view: RepoView, path: string): string =>
-  `${view.path.replace(/[\\/]+$/u, '')}\\${path.replaceAll('/', '\\')}`.replace(/\\+$/u, '');
+/** The whole path of a file of a checkout, as the system spells it (as the checkout's path is). */
+export const fullPath = (view: RepoView, path: string): string => pathIn(view.path, path);

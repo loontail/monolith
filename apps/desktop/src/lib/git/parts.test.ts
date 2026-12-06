@@ -11,7 +11,7 @@ import type { GitFailure, GitOp, RepoDetail } from './api';
 import { groupsOf, letterOf, withMoves } from './changes';
 import { change, refsView, repoBrief, repoDetail, repoIdentity, repoView } from './fake';
 import { refGroups } from './refs';
-import { addressProblem, cloneName, dashed, isPlainHttp, validName } from './names';
+import { addressProblem, cloneName, dashed, isPlainHttp, pathIn, validName } from './names';
 import { GIT_KEY, GitStorage, SAVE_MS } from './storage';
 import { stripOf } from './strip';
 import { doneText, FAILURES, failureCode, failureText, overwriteText, runText } from './words';
@@ -150,6 +150,16 @@ describe('names and addresses as they are typed', () => {
     expect(isPlainHttp('https://host/x')).toBe(false);
     expect(cloneName('https://github.com/sreed/atlas.git/')).toBe('atlas');
     expect(cloneName('git@github.com:sreed/billing-sdk')).toBe('billing-sdk');
+  });
+
+  it('spells a path in a folder as the folder is spelt', () => {
+    expect(pathIn('C:\\src\\atlas', 'crates/pty/src/lib.rs')).toBe('C:\\src\\atlas\\crates\\pty\\src\\lib.rs');
+    expect(pathIn('C:\\', 'atlas')).toBe('C:\\atlas');
+    expect(pathIn('/Users/<user>/src/atlas/', 'crates/pty/src/lib.rs')).toBe(
+      '/Users/<user>/src/atlas/crates/pty/src/lib.rs',
+    );
+    expect(pathIn('/', 'atlas')).toBe('/atlas');
+    expect(pathIn('/Users/<user>/src/atlas', '')).toBe('/Users/<user>/src/atlas');
   });
 });
 
