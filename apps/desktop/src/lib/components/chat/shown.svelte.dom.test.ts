@@ -126,6 +126,28 @@ describe('another chat', () => {
     expect(all('[data-agents], [data-context-page]')).toHaveLength(0);
   });
 
+  it('shows the first chat at once with its own wait where no chat showed before', async () => {
+    const context = $state<PanelContext>({ projectId: null, chat: null, session: null });
+    show(AgentsPanel, { context });
+    await settle();
+    expect(one('[data-state-view="empty"]').textContent).toContain('No chat is open.');
+    const slow = gate();
+    context.chat = item(CHAT.invoice);
+    await settle();
+    expect(slow.waiting).toBeGreaterThan(0);
+    // "No chat" is not held over a chat being read.
+    expect(all('[data-state-view="empty"]')).toHaveLength(0);
+    expect([one('[data-agents]').dataset.agents, all('[data-steady="pending"]').length]).toEqual([
+      CHAT.invoice,
+      0,
+    ]);
+    expect(all('[data-agents-state="loading"]')).toHaveLength(1);
+    await slow.open();
+    context.session = sessions.get(CHAT.invoice) ?? null;
+    await settle();
+    expect(all('[data-agents-state="loading"]')).toHaveLength(0);
+  });
+
   it('leaves the Agents panel’s “Stop all” of the chat whose list stays until the other is read', async () => {
     await read(CHAT.working);
     const context = $state<PanelContext>({
