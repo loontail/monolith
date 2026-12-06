@@ -6,10 +6,10 @@
   // plans) and Inbox while it shows, which shrink, then scroll, an edge with tabs beyond it fading.
   // Their row keeps that gap inside its scroll box at its start, room for a plate's ring, and 8 px at
   // its end, so the ring and shadow of a plate at an end are never cut, a fade starts beyond them, and
-  // what follows stands in one place whichever tab is on screen. Where the frame row is short of room the strip gives way
-  // first, down to its least width (the head's 120 px on screen, else 88 and the document on screen
-  // at 112, "+N", the +): no tab on screen is left with a letter or two of its name. No tab is wider
-  // than what it shows (Tab), on screen as behind another.
+  // what follows stands in one place whichever tab is on screen. Where the frame row is short of room
+  // the strip gives way first, down to its least width (the head's 120 px on screen, else 88 and the
+  // document on screen at 112, "+N", the +): no tab on screen is left with a letter or two of its
+  // name. No tab is wider than what it shows (Tab), on screen as behind another.
   // "+N" says how many are out of view and lists all documents; the + menu comes last. A drag moves a
   // document, a middle click closes it, a right click opens its menu; one tab stop, the arrows move
   // along the whole strip. The document on screen keeps its width and stays in view with its room;
