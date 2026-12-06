@@ -64,8 +64,9 @@ describe('the strip', () => {
     expect(tab('chat').nextElementSibling).toBe(docs);
     expect(docs.classList).toContain('gap-0.5');
     expect(docs.classList).toContain('pl-0.5');
-    // Its end has room of its own only while a document is on screen, for that tab's ring.
-    expect(docs.classList).not.toContain('pr-2');
+    // Its end keeps 8 px whichever tab is on screen: room for a plate's ring, and what follows the
+    // row stays where it is as a document comes on screen.
+    expect(docs.classList).toContain('pr-2');
     expect(docs.classList).toContain('overflow-hidden');
     expect(all('[data-tab-strip] .bg-line')).toHaveLength(0);
     expect(all('[data-tab-docs] [role="tab"]').map((el) => el.dataset.tabId)).toEqual(['git:p1', A]);

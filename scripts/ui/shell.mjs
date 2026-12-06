@@ -1008,18 +1008,18 @@ export const scenes = {
     same('whole', await page.locator('[data-tab-head] [data-cut]').count(), 0);
   }),
   // A tab is as wide as what it shows, on screen as behind another: a document brought on screen, or
-  // the head switched between a chat and New chat, widens nothing and moves no other tab.
+  // the head switched between a chat and New chat, widens nothing and moves no other tab, nor the +.
   'tabs-steady': checked(
     'tabs-steady',
     'ref,open:done,tabs:git=atlas+file=atlas/Cargo.toml+file=atlas/crates/pty/src/lib.rs+chat',
     async (page) => {
       await pause(page, 900);
-      /** Each tab's place and width, to a tenth of a px. */
+      /** Each tab's place and width, and the +'s place, to a tenth of a px. */
       const strip = () =>
-        page.locator('[data-tab-strip] [role="tab"]').evaluateAll((all) =>
+        page.locator('[data-tab-strip] [role="tab"], [data-measure="tab-plus"]').evaluateAll((all) =>
           all.map((el) => {
             const at = el.getBoundingClientRect();
-            return `${el.dataset.tabKind} ${at.x.toFixed(1)}+${at.width.toFixed(1)}`;
+            return `${el.dataset.tabKind ?? 'plus'} ${at.x.toFixed(1)}+${at.width.toFixed(1)}`;
           }),
         );
       const docs = page.locator('[data-tab-docs] [role="tab"]');
