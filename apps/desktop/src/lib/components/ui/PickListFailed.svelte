@@ -1,8 +1,10 @@
 <script lang="ts">
-  // The rows could not be read: the reason, and a row that reads them again. A list box holds
-  // options only: the reason is one that cannot be chosen (no key or pointer stops on it), and the
-  // row that reads again is described by it, so the keys hear why.
+  // The rows could not be read: the reason, and a row that reads them again, its sign where the
+  // other rows have theirs. A list box holds options only: the reason is one that cannot be chosen
+  // (no key or pointer stops on it), and the row that reads again is described by it, so the keys
+  // hear why.
   import { i18n } from '$lib/i18n/index.svelte';
+  import { RotateCw } from './icons';
   import PickListItem from './PickListItem.svelte';
   import type { PickFailedProps } from './types';
 
@@ -23,4 +25,4 @@
 >
   {text}
 </div>
-<PickListItem {value} label={t('ui.tryAgain')} describedby="{id}-why" onselect={onretry} />
+<PickListItem {value} icon={RotateCw} label={t('ui.tryAgain')} describedby="{id}-why" onselect={onretry} />
