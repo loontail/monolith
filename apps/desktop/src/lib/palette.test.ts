@@ -682,7 +682,7 @@ describe('contrast', () => {
   // blends into what it stands on, and the steps of text and depth stay apart. The sheet is the one
   // glass draws, where no light falls on it (`sheet`).
   it.each(DRAWN_THEMES)('the key pairs of %s stand where they were chosen', (theme) => {
-    const t = { ...SHEETS[theme], sheet: toHex(sheet(theme)) };
+    const t: Record<string, string> = { ...SHEETS[theme], sheet: toHex(sheet(theme)) };
     const of = (a: string, b: string) => contrast(rgb(t[a] as string), rgb(t[b] as string));
     const distance = (a: string, b: string) => {
       const [x, y] = [oklab(t[a] as string), oklab(t[b] as string)];
