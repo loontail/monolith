@@ -232,10 +232,17 @@
   .alone[data-kind='tag'] {
     border-radius: 10px;
   }
-  /* The row's own ground (the graph's, a chosen row's) with its veil under the pointer. */
+  /* The row's own ground: what it lays over the surface (its veil under the pointer, the chosen plate),
+     under glass over the pane's tone, its frost's veil over the frame's. */
   .grounded {
-    background-color: var(--row-ground, var(--surface));
+    background-color: var(--surface);
     background-image: linear-gradient(var(--row-veil, transparent), var(--row-veil, transparent));
+  }
+  :global(:root[data-glass]) .grounded {
+    background-color: var(--frame);
+    background-image:
+      linear-gradient(var(--row-veil, transparent), var(--row-veil, transparent)),
+      linear-gradient(var(--pane-veil), var(--pane-veil));
   }
   .more {
     display: inline-flex;

@@ -36,9 +36,10 @@ export interface ColumnSpec {
 }
 
 /**
- * The rules a ruled table (`ColumnHeads` `ruled`) carries on down its rows, as the ground of its list
- * (`--rules` on an element with `data-ruled-rows`, theme.css): one layer of 1 px lines of the line's
- * colour, each at a px from the list's left. Under glass theme.css lays it over the pane's frost.
+ * The rules a ruled table (`ColumnHeads` `ruled`) carries on down its rows: one layer of 1 px lines
+ * of the line's colour, each at a px from the list's left. The ground of its list (`--rules` on an
+ * element with `data-ruled-rows`, theme.css; under glass over the pane's frost), or a layer under its
+ * rows that leaves out the chosen ones, so that their band reads whole (the Git graph's).
  */
 export function ruledGround(at: readonly number[]): string {
   if (at.length === 0) return 'none';

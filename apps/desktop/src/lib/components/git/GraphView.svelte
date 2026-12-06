@@ -18,10 +18,10 @@
   // table: its ruled head names the columns (Branch or tag, Graph, Message, Author, When; who only
   // where the message keeps its room beside it) and its edges resize them, with
   // the keys too; a rule at the right edge of every column but the last runs on from the head's foot
-  // to the list's, the list's own ground, so it never scrolls, and a chosen row covers it. The same
-  // edges over the rows are the pointer's (`ColumnEdges`). Lanes wider than their column scroll in
-  // it, the table does not, and a row's node cut out of it stands pinned at its edge. The head's lines
-  // close the list at its top, scrolled or not.
+  // to the island's, under the rows, but not through a chosen row: its band, a plate one sees the
+  // pane through, reads whole. The same edges over the rows are the pointer's (`ColumnEdges`). Lanes
+  // wider than their column scroll in it, the table does not, and a row's node cut out of it stands
+  // pinned at its edge. The head's lines close the list at its top, scrolled or not.
   // Find leaves every row where it is: its window floats over the rows' top right corner, and while
   // it stands the rows have as much room above them, so that it moves nothing and the first of them
   // can still be scrolled out from under it, and a row brought into view comes under it, never behind
@@ -226,6 +226,29 @@
     const commit = commitAt(row);
     return (onRow && row === at) || (commit !== undefined && several.has(commit.id));
   }
+  /**
+   * Where the table's rules stand down the list, px from its top: from the top to its foot, but in
+   * the runs of chosen rows. `to` null: on to the foot.
+   */
+  let ruled = $derived.by(() => {
+    const chosen = [...several].map(rowOf);
+    if (onRow) chosen.push(at);
+    const rows = [...new Set(chosen)].filter((row) => pickedAt(row)).sort((a, b) => a - b);
+    const spans: { from: number; to: number | null }[] = [];
+    let from = 0;
+    for (const [i, row] of rows.entries()) {
+      // A row under the last one goes on with its run.
+      if (i > 0 && rows[i - 1] === row - 1) {
+        from = over + (row + 1) * ROW;
+        continue;
+      }
+      const top = over + row * ROW;
+      if (top > from) spans.push({ from, to: top });
+      from = top + ROW;
+    }
+    spans.push({ from, to: null });
+    return spans;
+  });
   /** Which of its sides a chosen row shares with a chosen row next to it: one band runs over them. */
   function joinAt(row: number): 'top' | 'bottom' | 'top bottom' | undefined {
     if (!pickedAt(row)) return undefined;
@@ -896,7 +919,6 @@
             bind:clientHeight={height}
             bind:clientWidth={columns.room}
             class={['min-h-0 overflow-y-auto focus-inset', graph.commits.length > 0 ? 'flex-1' : 'shrink-0']}
-            style:--rules={ruledGround(rules)}
             role="listbox"
             tabindex="0"
             aria-label={t('git.graph.list')}
@@ -907,13 +929,28 @@
             {onmousedown}
             {oncontextmenucapture}
             data-git-rows
-            data-ruled-rows
             data-panel-drives
             data-column-return
             data-git-several={several.size || undefined}
             data-no-scroll-bar={roomOnly || undefined}
           >
-            <div class="relative" style:height="{listHeight}px">
+            <!-- Once it fills the box, as high as the box at least, so that the rules reach the
+                 island's foot. -->
+            <div
+              class="relative"
+              style:height="{graph.commits.length > 0 ? Math.max(listHeight, height) : listHeight}px"
+            >
+              {#each ruled as span (span.from)}
+                <div
+                  class="pointer-events-none absolute inset-x-0"
+                  style:top="{span.from}px"
+                  style:height={span.to === null ? undefined : `${span.to - span.from}px`}
+                  style:bottom={span.to === null ? '0' : undefined}
+                  style:background-image={ruledGround(rules)}
+                  aria-hidden="true"
+                  data-git-rules
+                ></div>
+              {/each}
               <div class="absolute inset-x-0" style:top="{over + from * ROW}px">
                 {#each shown as row (row < lead ? 'work' : (commitAt(row)?.id ?? `gap ${row}`))}
                   {@const commit = commitAt(row) ?? null}

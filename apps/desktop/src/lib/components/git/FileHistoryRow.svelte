@@ -98,9 +98,11 @@
 </div>
 
 <style>
-  /* The row the arrows went to, and one under the pointer: a veil, which the lanes' edges take too. */
+  /* The row the arrows went to, and one under the pointer: a veil, under glass the pane's lists' own. */
   .row:is(.active, :hover) {
-    --row-veil: var(--hover);
-    background-color: var(--row-veil);
+    background-color: var(--hover);
+  }
+  :global(:root[data-glass]) .row:is(.active, :hover) {
+    background-color: var(--hover-row);
   }
 </style>

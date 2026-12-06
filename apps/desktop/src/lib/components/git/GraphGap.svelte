@@ -1,8 +1,8 @@
 <script lang="ts">
   // A run of commits Find's Only matches hides, as one row of the graph: how many, and the lines
   // that pass them (fading out at an edge of their column they go on past), quieter, each as its
-  // tone says (`tonesOf`). It is no commit and cannot be selected; a click shows the run again,
-  // grey (Show, under the pointer).
+  // tone says (`tonesOf`). It is no commit and cannot be selected; under the pointer it has the rows'
+  // veil (`row-hover`) and says Show, and a click shows the run again, grey.
   import { CutText } from '$lib/components/ui';
   import { ChevronsUpDown } from '$lib/components/ui/icons';
   import type { CellRow } from '$lib/git/graph/layout';
@@ -43,16 +43,17 @@
   tabindex="-1"
   aria-selected="false"
   aria-label={t('git.graph.hiddenRun', { n: count.toLocaleString('en') })}
-  class="run flex h-8 min-w-0 cursor-pointer items-center text-label text-faint select-none"
+  class="run flex h-8 min-w-0 cursor-pointer items-center text-label text-faint select-none row-hover"
   onclick={onshow}
   data-git-gap={count}
 >
   <span class="shrink-0" style:width="var(--col-refs)"></span>
   <span class="relative h-full shrink-0 overflow-hidden" style:width="var(--col-graph)">
-    <span class="lanes absolute inset-y-0 left-0" style:width="{width}px">
-      <LaneLines pieces={cells.pieces} {tones} {top} {width} work={false} faint />
-    </span>
-    <LaneEdges {...pastEdges(shift, width, room)} />
+    <LaneEdges {...pastEdges(shift, width, room)}>
+      <span class="lanes absolute inset-y-0 left-0" style:width="{width}px">
+        <LaneLines pieces={cells.pieces} {tones} {top} {width} work={false} faint />
+      </span>
+    </LaneEdges>
   </span>
   <span class="flex min-w-0 flex-1 items-center gap-1.5 px-2" aria-hidden="true">
     <ChevronsUpDown size={12} class="shrink-0" />
@@ -72,14 +73,6 @@
     color: var(--link);
     text-decoration: underline;
     text-underline-offset: 2px;
-  }
-  /* Its veil fades in and out, the lanes' faded edges with it (`--row-veil`, GraphRow). */
-  .run {
-    transition-property: color, background-color, border-color, box-shadow, --row-veil;
-  }
-  .run:hover {
-    --row-veil: var(--hover);
-    background: var(--hover);
   }
   .run:hover .show {
     display: inline;
