@@ -414,9 +414,10 @@ export const scenes = {
     "demo,bg-agent,bg-long,bg-turn,open:m1",
     async (page) => {
       await pause(page, 1800);
+      // In its margin, under the chat's head, which stands over its top.
       await page
         .locator('[role="log"][aria-label="Conversation"]')
-        .click({ position: { x: 20, y: 20 } });
+        .click({ position: { x: 20, y: 80 } });
       await page.keyboard.press("Control+Period");
       await pause(page, 500);
     },
