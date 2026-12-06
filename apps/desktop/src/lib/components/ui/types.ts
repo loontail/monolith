@@ -1766,6 +1766,8 @@ export interface StateViewProps extends Plain {
   actions?: readonly { label: string; busy?: boolean; why?: string; onclick: () => void }[];
   /** False: it repeats a state beside it that is told already, so it is no live region. */
   live?: boolean;
+  /** A row in a narrow column: its words wrap, never cut, and its actions go under them. */
+  wrap?: boolean;
 }
 
 export interface NoticeProps extends Plain {

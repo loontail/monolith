@@ -27,17 +27,21 @@
 >
   {#if project}
     {@const editor = projectEditor(project, app.projects, projectMeta)}
-    {#key project.id}
-      <IconEditor
-        {...editor}
-        flat
-        onsave={async (look) => {
-          const wrong = await editor.onsave(look);
-          if (!wrong) close();
-          return wrong;
-        }}
-        oncancel={close}
-      />
-    {/key}
+    <!-- In the middle: the glass draws the panel's rim without a border, so its room is 2 px wider
+         than the editor. -->
+    <div class="flex justify-center">
+      {#key project.id}
+        <IconEditor
+          {...editor}
+          flat
+          onsave={async (look) => {
+            const wrong = await editor.onsave(look);
+            if (!wrong) close();
+            return wrong;
+          }}
+          oncancel={close}
+        />
+      {/key}
+    </div>
   {/if}
 </Dialog>
