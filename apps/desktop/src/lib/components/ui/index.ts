@@ -104,6 +104,8 @@ export { default as TreeLines } from './TreeLines.svelte';
 export { default as TreeRow } from './TreeRow.svelte';
 
 export { default as Bar } from './Bar.svelte';
+export { default as Crumb } from './Crumb.svelte';
+export { default as Crumbs } from './Crumbs.svelte';
 export { default as ColumnEdges } from './ColumnEdges.svelte';
 export { default as ColumnHeads } from './ColumnHeads.svelte';
 export { default as Island } from './Island.svelte';

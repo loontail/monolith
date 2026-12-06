@@ -1627,6 +1627,28 @@ export interface BarProps extends Plain {
   children?: Snippet;
 }
 
+export interface CrumbsProps extends Plain {
+  children: Snippet;
+}
+
+/** What goes to its button where it is a link, to its words where it is not. */
+export interface CrumbProps extends Root {
+  ref?: HTMLButtonElement | null;
+  /**
+   * The separator before it, none before the first step: `/` between a view and what it shows
+   * ("Changes / atlas", "Context / Loaded"), `›` between the steps of a path ("crates › runtime").
+   */
+  sep?: '/' | '›';
+  /** Its name, cut at its end where the row is short of room. */
+  text: string;
+  /** Plain words in the text's colour: the step a path ends on. Else, and a link always, quiet. */
+  current?: boolean;
+  /** Before its name: a worktree's sign. */
+  icon?: IconComponent;
+  /** It opens a picker, whose trigger's props it takes: a chevron after its name. */
+  chevron?: boolean;
+}
+
 export interface TabsProps<V extends string> extends Root {
   value?: V;
   label: string;
