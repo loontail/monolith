@@ -13,14 +13,13 @@
     default: initial,
     label,
     reverse = false,
+    step = 16,
     onchange,
     onend,
     onreset,
     class: className,
     ...rest
   }: ResizeHandleProps = $props();
-
-  const STEP = 16;
 
   let drag = $state<{ at: number; from: number } | null>(null);
 
@@ -60,9 +59,9 @@
     const more = axis === 'x' ? 'ArrowRight' : 'ArrowDown';
     const next =
       e.key === less
-        ? value - sign * STEP
+        ? value - sign * step
         : e.key === more
-          ? value + sign * STEP
+          ? value + sign * step
           : e.key === 'Home'
             ? min
             : e.key === 'End'
