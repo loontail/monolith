@@ -136,7 +136,8 @@
 <Steady of={shown} scale="panel">
   {#snippet children({ chat })}
     {#if !chat}
-      <EmptyState text={t('shell.panel.noChat')} />
+      <!-- Under the panel's glass head, as its pages stand. -->
+      <EmptyState text={t('shell.panel.noChat')} class="pt-[calc(var(--head-room,0px)+16px)]" />
     {:else}
       <!-- svelte-ignore a11y_no_static_element_interactions (Esc of whatever is inside) -->
       <div
