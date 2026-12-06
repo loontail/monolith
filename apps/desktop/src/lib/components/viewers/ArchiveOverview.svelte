@@ -4,7 +4,7 @@
   // the folder, entries that unpack to far more than they take up, entries with a password, links)
   // and the README it carries, rendered; a new version's README stays until the next one is read.
   import { untrack } from 'svelte';
-  import { CutText, Latest } from '$lib/components/ui';
+  import { CutText, Latest, scrollStop } from '$lib/components/ui';
   import { formatBytes } from '$lib/chat/composer';
   import { formatDateTime } from '$lib/chat/format';
   import Markdown from '$lib/components/markdown/Markdown.svelte';
@@ -76,7 +76,7 @@
   ]);
 </script>
 
-<div class="min-h-0 flex-1 overflow-auto focus-inset" data-archive-overview>
+<div class="min-h-0 flex-1 overflow-auto focus-inset" {@attach scrollStop} data-archive-overview>
   <div class="mx-auto grid max-w-[600px] gap-5 px-8 py-8">
     <div class="flex items-center gap-3">
       <FileTypeIcon {name} class="size-6" />
