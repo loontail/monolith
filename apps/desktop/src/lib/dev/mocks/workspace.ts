@@ -1126,6 +1126,7 @@ export const workspace: MockArea = {
     'find-large': 'find in files skips the .log files as too large',
     'find-many': 'the reference project has a trace of 25,000 lines that match "resize"',
     'file-deep': 'the reference project has a file with a long name four folders down (its header gives way)',
+    'files-many': 'the reference project has a folder of 1,500 files (a long tree)',
     'find-perf': 'find in files streams 20,000 lines in 2,000 files, as the core does on 200,000 files',
     'archive-slow': 'archive operations take about ten seconds (their card shows how far they are)',
     'archive-fails': 'archive operations fail (another program holds a file)',
@@ -1146,6 +1147,10 @@ export const workspace: MockArea = {
       );
     if (atlas && world.flags.has('file-deep'))
       atlas[`${DEEP_FOLDER}/hermes-booking-calendar-integration.md`] = '# Booking calendar\n\nPlaceholder.\n';
+    if (atlas && world.flags.has('files-many')) {
+      atlas.fixtures = null;
+      for (let i = 1; i <= 1_500; i++) atlas[`fixtures/frame_${String(i).padStart(4, '0')}.json`] = '{}\n';
+    }
   },
   workspace: workspaceApi,
 };
