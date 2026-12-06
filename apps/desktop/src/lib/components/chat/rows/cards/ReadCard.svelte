@@ -14,7 +14,7 @@
   // box that scrolls. The lines its box shows come at once, the rest a piece a frame, so a long one
   // never takes a frame of its own and the box is as high from the start. The file's name opens it
   // at the first line shown.
-  import { scrollStop } from '$lib/components/ui';
+  import { scrollStop, sideScroll } from '$lib/components/ui';
   import type { Run } from '$lib/chat/highlight';
   import { EXCERPT_LINES, readExcerpt, type ReadFacts } from '$lib/chat/cards';
   import { baseName } from '$lib/chat/tools';
@@ -94,11 +94,13 @@
   <div
     class="max-h-[420px] overflow-auto py-1.5 font-mono text-code select-text focus-inset"
     {@attach scrollStop}
+    {@attach sideScroll}
   >
     {#each shown as line, i (line.n)}
       <div class="flex w-max min-w-full">
         <span
           class="sticky left-0 w-12 shrink-0 surface-own pr-3 text-right text-faint tabular-nums select-none"
+          data-gutter
         >
           {line.n}
         </span>

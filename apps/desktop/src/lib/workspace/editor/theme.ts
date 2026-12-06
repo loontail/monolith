@@ -5,6 +5,7 @@ import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/lang
 import { type Extension, Prec, RangeSetBuilder } from '@codemirror/state';
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view';
 import { highlightTree, tags } from '@lezer/highlight';
+import { sideScroll } from '$lib/components/ui/scrollEdge';
 import { lookNow } from '$lib/theme.svelte';
 
 /**
@@ -130,7 +131,7 @@ const FOLD_ICON_PX = 16;
 const NUMBERS_PX = 24;
 
 /** Text, numbers and colours: the editor's and those of the two sides of Compare. */
-export const textTheme = EditorView.theme({
+const textLook = EditorView.theme({
   '&': {
     height: '100%',
     color: 'var(--fg)',
@@ -160,6 +161,19 @@ export const textTheme = EditorView.theme({
   },
   '.cm-lineNumbers .cm-gutterElement': { padding: '0', minWidth: `${NUMBERS_PX}px`, textAlign: 'right' },
 });
+
+/**
+ * The scroller carries `data-scrolled-x` while it is scrolled sideways (`sideScroll`): only then do
+ * the gutters paint the pane's frost over the text that passes under them (theme.css); at its start
+ * they are clear, nothing to paint again for every frame of a scroll down.
+ */
+const sideScrolled = ViewPlugin.define((view) => {
+  const stop = sideScroll(view.scrollDOM);
+  return { destroy: () => stop?.() };
+});
+
+/** The text's look, and its gutters' ground as the scroller stands. */
+export const textTheme: Extension = [textLook, sideScrolled];
 
 /** The mark that closes a dialog of CodeMirror's (a new name). */
 const closeMark = (state = '') => `.cm-dialog-close${state}`;
