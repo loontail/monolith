@@ -1,7 +1,7 @@
 <script lang="ts">
   // One of the buttons that open the panels on the right. Its mark belongs
   // to the panel's content: something works there, or wants the user. Under glass a ghost: a plate
-  // under the pointer, sunk while its panel is open.
+  // under the pointer, the chosen plate while its panel is open, as the tab on screen.
   import { i18n } from '$lib/i18n/index.svelte';
   import { cn } from '$lib/utils';
   import Pressable from './Pressable.svelte';

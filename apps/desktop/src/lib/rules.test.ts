@@ -139,6 +139,38 @@ describe('the base rules', () => {
     expect(hits(components, /\[animation-duration:/g)).toEqual([]);
   });
 
+  it('light a press and never sink it: a well is a well’s, and what draws the light has it', () => {
+    const tab = readFileSync(join(src, 'lib', 'components', 'shell', 'Tab.svelte'), 'utf8');
+    const utilities = [...theme.matchAll(/@utility ([\w-]+) \{([\s\S]*?)\n\}/g)].map(([, name, body]) => ({
+      name: name as string,
+      body: body as string,
+    }));
+    // A well is what takes input or holds a choice (a switch's track, a box, a groove), never what
+    // is pressed or latched on: no veil of what is pressed in, no sunk ink.
+    const wells = utilities.filter(({ body }) =>
+      /var\(--(?:well|glass-sink|well-edge|well-rim)\)/.test(body),
+    );
+    expect(wells.map(({ name }) => name).sort()).toEqual(['glass-groove', 'glass-well']);
+    for (const sheet of [theme, tab])
+      expect(sheet).not.toMatch(/--sunk-veil|--ink-sink|var\(--well\)\s*;\s*box-shadow: var\(--glass-sink\)/);
+    // The light's layer is declared on every material that draws it (an undeclared one would void
+    // the material's whole ground), and moves as the veils do.
+    const declared = /:root\[data-glass\]\s*:is\(([^)]*)\) \{\s*--press-lit:/.exec(theme)?.[1] ?? '';
+    const lit = new Set([...declared.matchAll(/\.([\w-]+)/g)].map((m) => m[1]));
+    expect(theme).toMatch(/:root\[data-glass\] \.row-press \{\s*--press-lit:/);
+    lit.add('row-press');
+    const drawn = utilities.filter(({ body }) => body.includes('var(--press-lit)'));
+    expect(drawn.map(({ name }) => name)).toEqual(
+      expect.arrayContaining(['row-press', 'glass-plate', 'glass-ghost']),
+    );
+    for (const { name, body } of drawn) {
+      expect(lit.has(name), `${name} draws the light without declaring it`).toBe(true);
+      const moves = /transition-property:([^;]*);/.exec(body)?.[1];
+      if (moves !== undefined) expect(moves, `${name} moves no light`).toContain('--press-glow');
+    }
+    expect(theme).toMatch(/@property --press-glow \{\s*syntax: '<color>';\s*inherits: false;/);
+  });
+
   it('give the scrollers of an island its tone, so their words keep ClearType over glass too', () => {
     // WebView2 draws subpixel text only over a ground opaque in the same layer, and a scroller is a
     // layer of its own: the transcript, the graph and the code paint the island's tone themselves.

@@ -237,13 +237,12 @@
   /* The narrow window's floating panel on the chat to its left. */
   --drop-panel: -12px 0 28px -16px var(--drop-far);
   /* A control as a veil over whatever it stands on (the frame, an island, a card, frost): a well
-     sunk into it, the shade under a well's top edge (and of what is pressed in), a plate raised out of
-     it, the chosen segment's plate on its well; a row lit on frost. */
+     sunk into it, the shade under a well's top edge, a plate raised out of it, the chosen segment's
+     plate on its well; a row lit on frost. */
   --well: rgb(0 0 0 / 22%);
   --well-shade: rgb(0 0 0 / 45%);
-  /* What lies over the well of what is pressed or latched in: nothing here, where the light veil of
-     what is pressed would lift it above the ground it sinks into. */
-  --sunk-veil: transparent;
+  /* The light of a press, from where the pointer pressed (theme.css `--press-glow`): the text's own. */
+  --press-light: rgb(231 226 218 / 34%);
   /* The ring of a well inside the frost, which may stand over paper or a picture, and under the
      pointer: a step stronger than elsewhere. */
   --edge-frost: var(--edge-focus);
@@ -460,8 +459,9 @@
   /* A plate in Fog is barely lighter than the paper: it stands by its ring, light and shadow. */
   --well: rgb(34 27 22 / 5%);
   --well-shade: rgb(60 40 20 / 12%);
-  /* Here the veil of what is pressed deepens the well; the frost's wells keep the common ring. */
-  --sunk-veil: var(--pressed);
+  /* The light of a press: white, as the plate it spreads into. */
+  --press-light: rgb(255 255 255 / 95%);
+  /* The frost's wells keep the common ring. */
   --edge-frost: var(--edge);
   --edge-frost-focus: var(--edge-focus);
   --plate: rgb(255 255 255 / 72%);
@@ -517,8 +517,10 @@
       transparent
     ),
     linear-gradient(color-mix(in srgb, var(--frame-glow) var(--frame-glow-wash), transparent), transparent);
-  /* Glass: a row chosen on the frame, the chosen plate (`--chosen-frame`). */
+  /* Glass: a row chosen on the frame, the chosen plate (`--chosen-frame`); a tab pressed there, a
+     third of that plate under the light of the press (a row pressed takes the same of its own). */
   --selected-frame-glass: var(--chosen-frame);
+  --press-frame: color-mix(in srgb, var(--chosen-frame) 33%, transparent);
   /* Glass: the edge of what one is on, the chosen segment's: a ring lit along its top and a short
      shadow under it; of a row that runs from side to side of its list (a band), its light and a line
      along its top and foot alone (`--band-rule`), no line down its sides. */
@@ -575,17 +577,18 @@
   --glass-tip: 0 1px 3px var(--rim-drop), 0 6px 16px -6px var(--drop-far);
   --depth-pop: 0 12px 30px -10px var(--drop-far), 0 2px 6px -2px var(--rim-drop);
   --depth-window: 0 24px 56px -16px var(--drop-far), 0 3px 10px -3px var(--rim-drop);
-  /* Sunk: a well, what is pressed in; the main action pressed; a switch's track that is on. */
+  /* What is pressed, lifted a little higher than under the pointer (a row, a tab). */
+  --press-lift: 0 3px 10px var(--rim-drop);
+  /* Sunk: a well; a switch's track that is on. */
   --glass-sink: inset 0 1px 2px var(--well-shade);
   /* What stands keeps one shape of shadows in every state, so that each fades into the next: a
      shadow inset in one state where the next casts one would snap at once. First two sinks, then
-     its ring with the light along it (`--lit-*`), then its drops: at rest and lifted no sink
-     (`--sinks-off`); sunk its ring unlit (`--sunk-rim`) and no drop (`--drops-off`). */
+     its ring with the light along it (`--lit-*`), then its drops: no sink (`--sinks-off`); off, its
+     ring unlit (`--sunk-rim`) and no drop (`--drops-off`). */
   --sink-off: inset 0 0 #0000;
   --sinks-off: var(--sink-off), var(--sink-off);
   --drops-off: 0 0 #0000, 0 0 #0000;
   --sunk-rim: var(--lit-over-off), inset 0 0 0 1px var(--rim), var(--lit-under-off);
-  --ink-sink: inset 0 1px 3px rgb(0 0 0 / 30%);
   --ink-well: inset 0 1px 2px rgb(0 0 0 / 22%);
   /* Frost: what floats over the app (`--frost`), and what floats over moving content in it, denser
      (`--frost-plate`); the scrim's own blur. */
@@ -655,16 +658,19 @@
   --code-font: 'Geist Mono Variable', 'Cascadia Mono', Consolas, ui-monospace, monospace;
 
   /* Motion. What answers the pointer changes its colours, veils and shadows in `--motion-hover`, and
-     pressed goes down in `--motion-press`, coming up again in the hover's time; what slides in its
-     place (a switch's bead, a segment's plate, a chevron that turns) takes `--motion-move`. What
-     floats over the app (a menu, a popover, a tooltip, a dialog, a toast, the command bar) comes in
-     `--motion-enter` from where it hangs and goes in `--motion-exit`; the right column and the panel
-     that floats come and go in `--motion-panel`. What comes decelerates into place (`--ease`), what
-     goes accelerates away (`--ease-exit`). Text in an island is never faded or moved at rest: its
-     colours change, the frost over it moves. theme.css applies these; lib/motion.ts repeats the ones
-     Svelte's transitions need, and less motion ends them all at once. */
+     its press's light comes in `--motion-press`, going again in the hover's time; what the pointer
+     chose becomes chosen as that light spreads into its plate, in `--motion-pick` (what the keys
+     choose is chosen at once); what slides in its place (a switch's bead, a segment's plate, a
+     chevron that turns) takes `--motion-move`. What floats over the app (a menu, a popover, a
+     tooltip, a dialog, a toast, the command bar) comes in `--motion-enter` from where it hangs and
+     goes in `--motion-exit`; the right column and the panel that floats come and go in
+     `--motion-panel`. What comes decelerates into place (`--ease`), what goes accelerates away
+     (`--ease-exit`). Text in an island is never faded or moved at rest: its colours change, the frost
+     over it moves. theme.css applies these; lib/motion.ts repeats the ones Svelte's transitions need,
+     and less motion ends them all at once. */
   --motion-hover: 100ms;
-  --motion-press: 70ms;
+  --motion-press: 90ms;
+  --motion-pick: 220ms;
   --motion-move: 180ms;
   --motion-enter: 180ms;
   --motion-exit: 120ms;

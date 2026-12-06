@@ -865,15 +865,32 @@ describe('the drawn frame', () => {
     const t = TOKENS[theme];
     return named in t ? t[named as keyof Tokens] : glassToken(theme, named);
   };
-  /** A row on the frame at a spot: at rest, under the pointer, chosen (its plate) and pressed (a well). */
-  function rowStates(theme: Theme, spot: Rgb): Record<'rest' | 'hover' | 'chosen' | 'pressed', Rgb> {
-    const well = over(glassToken(theme, 'well'), spot);
-    const sunk = glassToken(theme, 'sunk-veil');
+  /** How much of the chosen plate a row and a tab pressed take (theme.css `row-press`, tokens.css
+   * `--press-frame`, which Tab.svelte's press takes). */
+  const shareIn = (file: string, pattern: RegExp): number =>
+    Number(pattern.exec(readFileSync(new URL(file, import.meta.url), 'utf8'))?.[1]) / 100;
+  const PRESSED_SHARE = shareIn(
+    '../styles/theme.css',
+    /--press-light\);\s*background-color: color-mix\(in srgb, var\(--chosen-fill, var\(--selected\)\) (\d+)%, transparent\);/u,
+  );
+  const PRESSED_TAB_SHARE = shareIn(
+    '../styles/tokens.css',
+    /--press-frame: color-mix\(in srgb, var\(--chosen-frame\) (\d+)%, transparent\);/u,
+  );
+  /**
+   * A row on the frame at a spot: at rest, under the pointer, chosen (its plate), pressed (a share of
+   * that plate, theme.css `row-press`) and pressed where the light of the press is at its brightest,
+   * under the pointer.
+   */
+  function rowStates(theme: Theme, spot: Rgb): Record<'rest' | 'hover' | 'chosen' | 'pressed' | 'lit', Rgb> {
+    const chosen = over(glassToken(theme, 'chosen-frame'), spot);
+    const pressed = mix(spot, chosen, PRESSED_SHARE);
     return {
       rest: spot,
       hover: over(glassToken(theme, 'hover-frame-glass'), spot),
-      chosen: over(glassToken(theme, 'chosen-frame'), spot),
-      pressed: sunk === 'transparent' ? well : over(sunk, well),
+      chosen,
+      pressed,
+      lit: over(glassToken(theme, 'press-light'), pressed),
     };
   }
 
@@ -905,17 +922,24 @@ describe('the drawn frame', () => {
 
   // Where its rows stand (the side bar's, the tabs): one under the pointer is a faint veil (of the
   // light in Dusk, of the ink in Fog, darker), the one chosen a plate lighter than the frame (the
-  // chosen segment's), one pressed a well. Their words read on the worst spot of their region, the
-  // quiet ones on the plate in their own colour there (`--quiet-on-plate`); the three are told apart
-  // wherever they stand.
+  // chosen segment's), one pressed a third of that plate with the light of the press over it, never
+  // darker than the frame. Their words read on the worst spot of their region, the quiet ones on the
+  // plate in their own colour there (`--quiet-on-plate`); the states are told apart wherever they
+  // stand. Under the pointer, for as long as the press, the light at its brightest lifts Dusk's ground
+  // toward the words: there they keep 3:1 (Fog's light is white, under dark words).
   it('keeps its rows apart and their words 4.5:1 under the pointer, chosen and pressed, for every glow', () => {
+    expect(PRESSED_SHARE).toBeGreaterThan(0);
+    expect(PRESSED_TAB_SHARE, 'a tab pressed takes what a row does').toBe(PRESSED_SHARE);
+    expect(readFileSync(new URL('./components/shell/Tab.svelte', import.meta.url), 'utf8')).toContain(
+      'background-color: var(--press-frame);',
+    );
     for (const theme of DRAWN_THEMES) {
       const t = TOKENS[theme];
       const quiet = glassToken(theme, 'quiet-on-plate');
       for (const [where, region] of Object.entries(ROWS))
         for (const glow of glows(theme)) {
           const { lightest, darkest } = extremes(theme, rgb(glow), region);
-          const worst = rowStates(theme, theme === 'dark' ? lightest : darkest);
+          const { lit, ...worst } = rowStates(theme, theme === 'dark' ? lightest : darkest);
           const what = `${where} (${theme}, glow ${glow})`;
           expectReadable(t.fg, worst, 4.5, `words ${what}`);
           expectReadable(
@@ -925,6 +949,7 @@ describe('the drawn frame', () => {
             `quiet words ${what}`,
           );
           expectReadable(quiet, { chosen: worst.chosen }, 4.5, `quiet words on the plate ${what}`);
+          expectReadable(t.fg, { lit }, 3, `words under the light of a press ${what}`);
           for (const spot of [lightest, darkest]) {
             const rows = rowStates(theme, spot);
             if (theme === 'dark') {
@@ -935,6 +960,10 @@ describe('the drawn frame', () => {
               expect(luminance(rows.chosen), `chosen ${what}`).toBeGreaterThan(luminance(rows.rest));
               expect(contrast(rows.chosen, rows.hover), `chosen ${what}`).toBeGreaterThanOrEqual(1.3);
             }
+            // Pressed it is lit, a step on the way to the chosen plate, never sunk under the frame.
+            expect(luminance(rows.pressed), `pressed ${what}`).toBeGreaterThan(luminance(rows.rest));
+            expect(luminance(rows.pressed), `pressed ${what}`).toBeLessThan(luminance(rows.chosen));
+            expect(luminance(rows.lit), `the light ${what}`).toBeGreaterThan(luminance(rows.pressed));
           }
         }
     }
