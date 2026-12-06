@@ -502,8 +502,8 @@
 /* A group of rows in an island (a section: Git's refs, a commit's facts and files, a panel's labelled
    lists) on the island's own ground, no box of its own: 6 px in from the island's sides, its rows 2 px
    in from it, so they reach 8 px from the island's edges and keep 8 of their own (`--row-x`), their
-   words on the panel's 16 px line. A section after another is parted from it by a line from the
-   island's ring to its ring (`data-group-section` below). It carries `data-group-section`. */
+   words on the panel's 16 px line. A section after another is parted from it by a line on the words'
+   line, 16 px in from each side (`data-group-section` below). It carries `data-group-section`. */
 @utility group-section {
   position: relative;
   display: flex;
@@ -966,8 +966,9 @@
   margin-inline: -8px;
 }
 /* A section after another one (loose words may stand between them) is parted from it by a line of the
-   island's, from its ring on one side to its ring on the other (the section stands 6 px in from
-   each), as even under the last rows over it as over the head under it: the body's 8 px between the
+   list's, not of the island's frame: it starts where the words start, 16 px in, and ends 16 px before
+   the other side (the section stands 6 px in from each, so 10 more), as even under the last rows over
+   it as over the head under it: the body's 8 px between the
    two and 5 more, 6 over the line and 6 under it. In a wrapper of no box of its own (`contents`, a
    context menu's trigger) the first section counts as one of the body's. The line is a border, so
    forced colours draw it. Flat selectors whose subject is the section, so no other element is
@@ -980,7 +981,7 @@
 [data-group-section] ~ .contents > [data-group-section]:first-child::before {
   content: '';
   position: absolute;
-  inset-inline: -6px;
+  inset-inline: 10px;
   top: -7px;
   border-top: 1px solid var(--line);
   pointer-events: none;
