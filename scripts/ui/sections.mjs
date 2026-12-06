@@ -1,7 +1,7 @@
 // Scenes of the sections: a labelled group of rows in a panel or in Git's refs is a section on the
 // island's ground, 6 px from its sides and 6 under its glass head, its rows 2 px in, so 8 from the
-// island's edges and 6 round, their words on the island's 16 px line; between two sections a line from
-// the island's ring to its ring, 6 px under the one and 6 over the other. Git's refs and a commit's
+// island's edges and 6 round, their words on the island's 16 px line; between two sections a line on
+// that line, 16 px in from each side, 6 px under the one and 6 over the other. Git's refs and a commit's
 // facts and files, a commit's body that flows, a file's folder cut right after its name, the states of
 // a row in a section, and the panels with sections (Changes, Context's Loaded, Agents). Each in Dusk
 // and in Fog (`-fog`); a commit at 2480 too.
@@ -84,7 +84,22 @@ const linesOver = (page, selector, of) =>
         const r = el.getBoundingClientRect();
         const top = r.top + parseFloat(line.top);
         const before = all[i - 1]?.getBoundingClientRect();
+        // Where the section's words start: the leftmost of its words and icons that show (a head's
+        // icon or chevron stands on the words' line too).
+        let words = null;
+        const at = (box) => {
+          if (box && box.width > 0) words = Math.min(words ?? Infinity, box.left - (base?.left ?? 0));
+        };
+        const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let t = walk.nextNode(); t; t = walk.nextNode()) {
+          if (!t.textContent.trim()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(t);
+          at(range.getClientRects()[0]);
+        }
+        for (const icon of el.querySelectorAll('svg')) at(icon.getBoundingClientRect());
         return {
+          words,
           x: r.left + parseFloat(line.left) - (base?.left ?? 0),
           right: (base?.right ?? 0) - (r.right - parseFloat(line.right)),
           under: before ? top - before.bottom : null,
@@ -97,15 +112,21 @@ const linesOver = (page, selector, of) =>
     },
     [selector, of],
   );
-/** Over each section but the first, a line from the island's one edge to the other, 6 px off each. */
+/**
+ * Over each section but the first, a line on the words' line: from 16 px in from the island's one side
+ * to 16 px before the other, 6 px off each section, where the section's words start.
+ */
 async function linesBetween(page, selector, of) {
   const lines = await linesOver(page, selector, of);
   same('sections', lines.length > 1, true);
   same('none over the first', lines[0], null);
   for (const line of lines.slice(1)) {
     if (!line) throw new Error(`${selector}: a section after another draws no line over it`);
-    near('the line from the island’s side', line.x, 0);
-    near('and to its end', line.right, 0);
+    near('the line 16 px in from the island’s side', line.x, 16);
+    near('and 16 px before its end', line.right, 16);
+    // An icon's box may stand a pixel inside its 16 px slot (a fold's chevron is 14 in 16).
+    if (line.words !== null && Math.abs(line.x - line.words) > 1)
+      throw new Error(`the line where the words start: ${line.x.toFixed(2)}, not ${line.words.toFixed(2)}`);
     near('the line under a section', line.under ?? 0, 6);
     near('and over the next', line.over, 6);
     same('one pixel', line.thick, 1);
