@@ -33,18 +33,19 @@ const pickRepo = async (page, key) => {
 
 // ---- What the shell measures, as the reference does ----
 
-// One column of the window's height on the frame: its band with the toggle, the project's switcher
-// in its own row under it (its square, the name over the branch), and the rows under that. Folded,
-// it is gone.
+// One column of the window's height on the frame: its band with the toggle, and under it its own
+// pane, 8 px in from the frame's edges as the islands stand: the project's switcher in its own row at
+// its head (its square, the name over the branch), and the rows under that, 8 px in from the pane's
+// edges. Folded, it is gone.
 const SIDE_BAR = {
-  'title-left': { w: 248, h: 44 },
-  'side-bar': { w: 248, h: 900 },
+  'title-left': { w: 256, h: 44 },
+  'side-bar': { w: 256, h: 900 },
   // As wide as the rows under it; 14 round, its square 6 in from its side, top and foot (8 round).
-  'side-switch': { w: 232, h: 40, radius: 14, pad: '0px 8px 0px 6px' },
-  'side-row': { w: 232, h: 30, radius: 6 },
+  'side-switch': { w: 224, h: 40, radius: 14, pad: '0px 8px 0px 6px' },
+  'side-row': { w: 224, h: 30, radius: 6 },
 };
 const TITLE = {
-  'title-bar': { w: 1192, h: 44 },
+  'title-bar': { w: 1184, h: 44 },
   'title-toggle': { w: 30, h: 30, radius: 8 },
   'title-terminal': { w: 30, h: 30, radius: 8 },
   'window-control': { w: 46, h: 44 },
@@ -57,7 +58,7 @@ const TITLE = {
   'tab-plus': { w: 26, h: 26, radius: 6 },
 };
 /** The row of islands, set into the frame: flush with the side bar, 8 px from the window's other edges. */
-const SHEET = { content: { w: 1184, h: 848 } };
+const SHEET = { content: { w: 1176, h: 848 } };
 /** The main island on screen: the view's one, or the one the terminal stands in. */
 const MAIN = '[data-island-main]:visible';
 const WINDOW = { ...TITLE, ...SIDE_BAR, ...SHEET };
@@ -273,6 +274,12 @@ const near = (what, at, want, by = 6) => {
   if (at.some((c, i) => Math.abs(c - want[i]) > by)) throw new Error(`${what}: ${at}, not ${want}`);
 };
 
+/** A colour's relative luminance, 0 to 1, as WCAG measures it. */
+const luminance = (rgb) => {
+  const linear = (v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2]);
+};
+
 export const scenes = {
   ...ref('work', { sizes: { ...WINDOW, ...BUTTONS, ...PANEL } }),
   ...ref('plus', { sizes: { ...WINDOW, ...BUTTONS, ...PLUS } }),
@@ -357,18 +364,19 @@ export const scenes = {
       await inside('a file, narrow');
       await page.locator('header [data-side-toggle]').click();
       await inside('with the side bar');
-      same('the island flush with the side bar', Math.round((await sheet()).x), 248);
+      same('the island flush with the side bar', Math.round((await sheet()).x), 256);
       await page.locator('[data-tab-head]').click();
       await headed('a chat, narrow, with the side bar');
     },
   ),
   'side-marks': mock('sidebar-states,unseen:m3', (page) => pause(page, 500)),
-  // The rhythm of the side bar: the switcher's two lines in their own row right under the band, its
-  // square where the rows' icons stand; more room between its blocks and its groups than inside them
-  // (8 under the switcher, 14 over the list, 12 over a group's name after another group, Settings 8 over the window's foot, level
-  // with the sheet's), a group's name nearer its rows than what is over it, and every chat's title
-  // where its group's name starts, with a status or without (a status follows the title, before the
-  // account).
+  // The rhythm of the side bar: its pane right under the band, level with the islands' top and foot
+  // edges and 8 px in from the window's left; the switcher's two lines in their own row at the
+  // pane's head, its square where the rows' icons stand; more room between its blocks and its groups
+  // than inside them (8 under the switcher, 14 over the list, 12 over a group's name after another
+  // group, Settings 8 over the pane's foot), a group's name nearer its rows than what is over it, and
+  // every chat's title where its group's name starts, with a status or without (a status follows the
+  // title, before the account).
   'side-rhythm': checked('side-rhythm', 'ref,open:done', async (page) => {
     await pause(page, 900);
     const side = '[data-side-bar]';
@@ -376,6 +384,7 @@ export const scenes = {
     const bar = await box(page, side);
     const gap = (over, under) => Math.round(under.y - (over.y + over.height));
     const band = await at('[data-measure="title-left"]');
+    const pane = await at('[data-side-pane]');
     const head = await at('[data-measure="side-switch"]');
     const first = await at('[data-side-row="new"]');
     const inbox = await at('[data-side-row="inbox"]');
@@ -388,32 +397,40 @@ export const scenes = {
     const lastPinned = rows.filter((r) => r.y < chats.y).at(-1);
     const sheet = await box(page, MAIN);
     same(
+      'the pane under the band, level with the islands, 8 px in from the frame’s edges',
+      {
+        top: gap(band, pane),
+        level: [Math.round(pane.y - sheet.y), Math.round(pane.y + pane.height - (sheet.y + sheet.height))],
+        sides: [Math.round(pane.x - bar.x), Math.round(bar.x + bar.width - (pane.x + pane.width))],
+        foot: Math.round(bar.y + bar.height - (pane.y + pane.height)),
+      },
+      { top: 0, level: [0, 0], sides: [8, 8], foot: 8 },
+    );
+    same(
       'the room between the blocks',
       {
         band: gap(head, first),
         list: gap(inbox, pinned),
         group: lastPinned ? gap(lastPinned, chats) : null,
-        settings: Math.round(bar.y + bar.height - (settings.y + settings.height)),
-        level: Math.round(sheet.y + sheet.height - (settings.y + settings.height)),
+        settings: Math.round(pane.y + pane.height - (settings.y + settings.height)),
       },
-      { band: 8, list: 14, group: 12, settings: 8, level: 0 },
+      { band: 8, list: 14, group: 12, settings: 8 },
     );
-    // The switcher under the band, level with the island's top edge, as wide as the rows under it; its
+    // The switcher at the pane's head, 8 px in from its top and sides as the rows under it are; its
     // square in its 14 round corner, 6 in from its side as from its top and foot, 4 px before the
     // rows' icons; the name over the branch.
     const square = await at('[data-side-row="project"] [data-project-mark]');
     const icon = await at('[data-side-row="new"] svg');
     same(
-      'the switcher under the band',
+      'the switcher at the pane’s head',
       {
-        top: Math.round(head.y - (band.y + band.height)),
-        level: Math.round(head.y - sheet.y),
+        top: Math.round(head.y - pane.y),
         height: Math.round(head.height),
-        left: Math.round(head.x - bar.x),
+        left: Math.round(head.x - pane.x),
         width: Math.round(head.width),
         square: Math.round(square.x - icon.x),
       },
-      { top: 0, level: 0, height: 40, left: 8, width: 232, square: -4 },
+      { top: 8, height: 40, left: 8, width: 224, square: -4 },
     );
     const name = await at('[data-side-row="project"] [data-project-name]');
     const branch = await at('[data-side-row="project"] [data-project-branch]');
@@ -428,7 +445,7 @@ export const scenes = {
       { under, gap: firstChat ? gap(chats, firstChat) : null },
       { under: '4px', gap: 2 },
     );
-    /** Where a row's words start, px from the side bar's edge. */
+    /** Where a row's words start, px from the edge of the side bar's pane. */
     const startOf = (selector) =>
       page.locator(`${side} ${selector}`).evaluateAll(
         (all, left) =>
@@ -441,7 +458,7 @@ export const scenes = {
             if (text) range.selectNodeContents(text);
             return Math.round(range.getBoundingClientRect().x - left);
           }),
-        bar.x,
+        pane.x,
       );
     const titles = await startOf('[data-chat-row] [data-chat-status]');
     // 10 px after its icon, as every row's words are.
@@ -499,9 +516,9 @@ export const scenes = {
     await pause(page, 400);
   }),
   // The switcher on macOS (the window as WKWebView names it): the traffic lights take the band's
-  // left before the toggle, and the switcher keeps its own whole row under the band, as on Windows
-  // (before): the square, the name over the branch, the count of the other projects' waiting chats
-  // and the sign that it opens a list.
+  // left before the toggle, and the switcher keeps its own whole row at the head of the side bar's
+  // pane under the band, as on Windows (before): the square, the name over the branch, the count of
+  // the other projects' waiting chats and the sign that it opens a list.
   'side-switch-mac': checked('side-switch-mac', 'ref,open:working,tabs:git=atlas+chat', async (page) => {
     await pause(page, 900);
     const switcher = '[data-side-row="project"]';
@@ -517,7 +534,7 @@ export const scenes = {
         count: await page.locator(`${switcher} [data-switch-others]`).isVisible(),
       };
     };
-    const want = { under: 0, row: [8, 232], sign: true, count: true };
+    const want = { under: 8, row: [16, 224], sign: true, count: true };
     same('Windows: the switcher’s own row', await whole(), want);
     // The scenes after it are Windows' again: the page's own name comes back before their reload.
     const own = await page.evaluate(() => navigator.userAgent);
@@ -1422,9 +1439,10 @@ export const scenes = {
   }),
   // In Fog the islands' ring runs round all four edges of each, inside its box (no outer ring): its
   // light along its top row, against the darker frame, and the ring's ink on the other three; the
-  // frame row and the side bar paint nothing over them. The tab on screen is the chosen plate with a
-  // ring of its own, inside it too, and a short shadow, and joins no island: the island under it keeps
-  // its lit top row, the frame between the two.
+  // frame row and the side bar paint nothing over them. Each island's frost is lighter than the frame
+  // all round it, and the frame stands between the side bar's pane and the island. The tab on screen
+  // is the chosen plate with a ring of its own, inside it too, and a short shadow, and joins no
+  // island: the island under it keeps its lit top row, the frame between the two.
   'frame-ring': checked('frame-ring', 'ref,open:working,tabs:git=atlas+chat,theme:light', async (page) => {
     await pause(page, 900);
     const sheet = await box(page, MAIN);
@@ -1461,6 +1479,22 @@ export const scenes = {
     const plate = await pixel(page, tab.x + 2, tab.y + tab.height / 2);
     await inked('the plate’s left column', tab.x, tab.y + tab.height / 2, plate);
     near('between the plate and the island', await pixel(page, tab.x + tab.width / 2, sheet.y - 3), frame);
+    /** The pixel at `light` is lighter than the one at `dark`, a step of 1.05:1 and more. */
+    const above = async (where, light, dark) => {
+      const [l, d] = await Promise.all([pixel(page, ...light), pixel(page, ...dark)]);
+      const step = (luminance(l) + 0.05) / (luminance(d) + 0.05);
+      if (step < 1.05) throw new Error(`${where}: ${l} over ${d}, ${step.toFixed(3)}:1`);
+    };
+    const [left, top] = [Math.round(sheet.x), Math.round(sheet.y)];
+    const [right, foot] = [Math.round(sheet.x + sheet.width) - 1, Math.round(sheet.y + sheet.height) - 1];
+    const [across, side] = [Math.round(middle), top + 300];
+    // The frost 3 px in from each edge over the frame 3 px out, and the side bar's pane over the frame
+    // between it and the island.
+    await above('the frost over the frame, at its top', [across, top + 3], [across, top - 3]);
+    await above('at its left', [left + 3, side], [left - 3, side]);
+    await above('at its right', [right - 3, side], [right + 3, side]);
+    await above('at its foot', [across, foot - 3], [across, foot + 3]);
+    await above('the side bar’s pane over the frame', [left - 12, side], [left - 4, side]);
   }),
   // A problem's strip is an island over the row, in the islands' tone, as the tab on screen is.
   'problem-tab': problemTab('problem-tab', ''),

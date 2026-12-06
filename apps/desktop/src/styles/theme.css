@@ -121,15 +121,16 @@
   --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 8px;
-  --radius-lg: 12px;
+  /* A pane on the frame: an island, the side bar's. */
+  --radius-lg: 14px;
   /* A menu's or a popover's panel, a toast, and a bar that floats over a view: its rows' 6 and the
      4 px they stand in, its buttons' 8 and the 2 px they stand in. */
   --radius-pop: 10px;
   --radius-xl: 14px;
   /* What floats over a chat or the app with rows 6 px in (the composer, the command bar). */
   --radius-float: 16px;
-  /* The Settings window: its page's island 12 and the 8 px it stands in. */
-  --radius-window: 20px;
+  /* The Settings window: its page's island 14 and the 8 px it stands in. */
+  --radius-window: 22px;
 
   /* Outer shadows. Under glass a material puts its rim (inset) before them, so the ring is drawn
      inside the box and the shadow outside it. */
@@ -175,16 +176,17 @@
   --selected: var(--selected-frame);
 }
 /* The main window's frame round its islands (AppShell). Under glass it is the app's drawing over
-   its tone (lib/frame.ts: a grain under soft light, the glow of the project in view), the same in an
-   active window and an inactive one; a row chosen on it is the chosen plate, one under the pointer a
-   faint veil of the light (Dusk) or the ink (Fog), never the chosen tone. */
+   its tone (lib/frame.ts: a grain under soft light, the light of the project in view, the warm
+   counter-light), the same in an active window and an inactive one; a row chosen on it is the chosen
+   plate, one under the pointer a faint veil of the light (Dusk) or the ink (Fog), never the chosen
+   tone. */
 @utility surface-window {
   --surface: var(--frame);
   background-color: var(--surface);
   --selected: var(--selected-frame);
   :root[data-glass] & {
     background-image: var(--frame-drawing);
-    background-blend-mode: soft-light, normal, normal;
+    background-blend-mode: soft-light, normal, normal, normal;
     --selected-frame: var(--selected-frame-glass);
     --hover-frame: var(--hover-frame-glass);
   }
@@ -1028,6 +1030,11 @@
   ) {
   background-color: var(--surface);
 }
+/* A ruled table (ColumnHeads `ruled`) carries its rules on down its rows: the list's ground draws
+   them (`ruledGround`, columns.svelte.ts), in place while the rows scroll. */
+[data-ruled-rows] {
+  background-image: var(--rules, none);
+}
 
 /* Glass (lib/glass.ts), drawn always but under forced colours, where the system's colours rule and
    every element keeps the border it has. Under it every glass edge is one technique: two inset
@@ -1041,10 +1048,11 @@
    carries the ring on an `::after` laid over its content; a control, a plate and what floats carry
    it on themselves. Nothing has an outer ring (`ring-*`, `0 0 0 1px`): it would lie outside the box,
    on the ground, and part from the fill at a fractional scale.
-   The islands are opaque, so their scrollers' words keep the system's sharpest rendering (above),
-   each with a soft shadow on the frame; the tab on screen is the chosen plate (`Tab.svelte`). The
-   words on the frame are a step stronger (`data-on-frame`: the side bar, the title row, the Settings
-   window's menu), a state's too: its drawing glows lighter or darker than its tone. */
+   The islands are panes of matte frost drawn ahead, opaque to the engine, so their scrollers' words
+   keep the system's sharpest rendering (above, and below), each with a soft shadow on the frame; the
+   tab on screen is the chosen plate (`Tab.svelte`). The words on the frame are a step stronger
+   (`data-on-frame`: the side bar, the title row, the Settings window's menu), a state's too: its
+   drawing glows lighter or darker than its tone. */
 :root[data-glass] [data-on-frame] {
   --chosen-fill: var(--chosen-frame);
   --fg-nav: var(--fg);
@@ -1056,19 +1064,160 @@
 :root[data-glass] [data-island]:not([data-panel-floating]) {
   box-shadow: var(--drop-island);
 }
-/* The rim is see-through, so it lies on a ring of the island's own tone: a line that runs from edge
-   to edge under it (a head's foot, a status strip, a split) ends in the rim's colour, not in a
-   brighter dot where the rim crosses it. */
+/* An island is a pane of matte frost the frame's light glows through (tokens.css `--pane-paint`: the
+   frame's drawing under a veil of the ground, fixed to the window), so is everything in it that
+   paints the island's own tone, or it would stand out as a band of a flat tone: its scrollers (their
+   ground keeps their words sharp, above), a pane's head over its scroller at rest, what stays in
+   place while the rest scrolls under it (`surface-own`), a view of the ground's tone, a table's ruled
+   head, the code editor and its gutters and panels. Not what floats over the content (the dock's
+   plates, the floating plates, a tip), a field on its plate, a scroller over a drawing of the
+   island's own (`data-ground-clear`), nor a window's close band, which is clear at rest. In an
+   overlay (the Settings window) the scrollers stay clear over its page. */
+:root[data-glass] [data-island]:not([data-panel-floating]),
+:root[data-glass]
+  [data-island]:not([data-panel-floating])
+  :is(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .overflow-y-scroll, .cm-scroller):not(
+    .z-sticky,
+    [data-ground-clear],
+    [data-overlay],
+    [data-overlay] *,
+    [data-dock-plate] *
+  ),
+:root[data-glass]
+  [data-island]:not([data-panel-floating])
+  :is(
+    [data-pane-head][data-over],
+    .surface-own,
+    .surface-ground,
+    [data-column-heads][data-ruled],
+    .cm-editor,
+    .cm-gutters,
+    .cm-panels
+  ):not(
+    .glass-field,
+    .frost,
+    .frost-plate,
+    .z-tip,
+    [data-panel-floating] *,
+    [data-dock-plate] *,
+    .frost-plate *,
+    [data-pane-head].pointer-events-none
+  ) {
+  background-color: var(--frame);
+  background-image: var(--pane-paint);
+  background-attachment: fixed;
+  background-position: 0 0;
+  background-size: auto;
+  background-repeat: repeat;
+  background-blend-mode: var(--pane-blend);
+}
+/* The rows of a ruled table (the Git graph, a file's history) draw the rules of their columns over
+   it (`--rules`, above), in place while the rows scroll. */
+:root[data-glass] [data-island]:not([data-panel-floating]) [data-ruled-rows].overflow-y-auto {
+  background-image: var(--rules, none), var(--pane-paint);
+  background-attachment: scroll, fixed, fixed, fixed, fixed, fixed, fixed;
+  background-blend-mode: normal, var(--pane-blend);
+}
+/* A well sunk into a pane (the terminal, a viewer's side list, a command's output): the denser veil
+   of the well's own tone over the frame's drawing, and so a scroller in it. Not in what floats. */
+:root[data-glass] [data-island]:not([data-panel-floating]) .surface-side:not([data-overlay] *, .frost *) {
+  background-color: var(--frame);
+  background-image: var(--well-paint);
+  background-attachment: fixed;
+  background-blend-mode: var(--well-blend);
+}
+:root[data-glass]
+  [data-island]:not([data-panel-floating])
+  .surface-side:not([data-overlay] *, .frost *)
+  :is(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .overflow-y-scroll, .surface-own):not(
+    .z-sticky,
+    [data-overlay] *,
+    [data-dock-plate] *
+  ) {
+  background-image: var(--well-paint);
+  background-blend-mode: var(--well-blend);
+}
+/* A card in a pane (a tool's card in the chat, a group of settings, a field that is a card) is a veil
+   of the light with its ring, the frost seen through it; a scroller in it, the same veil over the
+   pane's paint. Not the cards of the panels and Git's column, which are no box (their rows stand on
+   the island's own ground), nor what floats over the content (the composer, the dock's plates, a
+   sticky head, a tip, a plate over words), nor a decision, which stays opaque. */
+:root[data-glass]
+  [data-island]
+  .surface-card:not(
+    :is([data-panel], [data-git-column], [data-group-section]) [data-card]:not(:has(textarea[data-bare])),
+    .glass-composer,
+    .glass-decision,
+    .glass-solid,
+    .frost,
+    .frost-plate,
+    [data-dock-plate] *,
+    .z-sticky,
+    .z-tip
+  ) {
+  background-color: var(--card-veil);
+}
+:root[data-glass]
+  [data-island]:not([data-panel-floating])
+  .surface-card:not(
+    :is([data-panel], [data-git-column], [data-group-section]) [data-card]:not(:has(textarea[data-bare])),
+    .glass-composer,
+    .glass-decision,
+    .glass-solid,
+    .frost,
+    .frost-plate,
+    [data-dock-plate] *
+  )
+  :is(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .overflow-y-scroll, .surface-own):not(
+    .z-sticky,
+    [data-overlay] *,
+    [data-dock-plate] *
+  ) {
+  background-image: var(--card-paint);
+  background-blend-mode: var(--card-blend);
+}
+/* The unfolded part of a row in a pane: a fainter veil. */
+:root[data-glass] [data-island] .surface-detail {
+  background-color: var(--detail-veil);
+}
+/* What one is on in a pane is a plate of the light, which the light under the frost lights in turn:
+   its quietest words there are the secondary's, as on frost, and a state's or a change's words a
+   step lighter, as on the frame. */
+:root[data-glass] [data-island] :is(.row-chosen, .band-chosen) {
+  --fg-faint: var(--fg-muted);
+  --ok-text: var(--ok-text-frame);
+  --error-text: var(--error-text-frame);
+  --info-text: var(--info-text-frame);
+  --change-add: var(--ok-text-frame);
+  --change-del: var(--error-text-frame);
+  --change-mod: var(--change-mod-frame);
+}
+/* The rim lies on the pane itself, lit along its top: a ring of a flat tone under it would draw a
+   dark outline round the frost. */
 :root[data-glass] [data-island]::after {
   content: '';
   position: absolute;
   inset: 0;
   z-index: 25;
   border-radius: inherit;
-  box-shadow:
-    var(--rim-island),
-    inset 0 0 0 1px var(--surface);
+  box-shadow: var(--rim-island);
   pointer-events: none;
+}
+/* The side bar's own pane (SideBar, `data-side-pane`), from the islands' top edge to 8 px over the
+   window's foot and 8 px in from the frame's edges, as the islands stand: thinner frost than theirs,
+   a veil of its tone over the frame's drawing (it is navigation: the side bar's rows keep the frame's
+   states), the same sheen of the light from the top, rim and shadow. Under forced colours it is
+   outlined, as the islands are. */
+:root[data-glass] [data-side-pane] {
+  background-color: var(--side-pane);
+  background-image: linear-gradient(180deg, var(--pane-sheen), transparent 35%);
+  background-attachment: fixed;
+  box-shadow: var(--rim-island), var(--drop-island);
+}
+@media (forced-colors: active) {
+  [data-side-pane] {
+    outline: 1px solid CanvasText;
+  }
 }
 
 /* The panel that floats over a narrow window: an island over the chat, the floating frost, its rim
@@ -1842,6 +1991,17 @@
     background-image: linear-gradient(to top, var(--surface) 46px, transparent);
   }
 }
+/* Under glass that ground is the pane's frost, the rows fading into it by a mask. */
+:root[data-glass] [data-dock-float] > [data-dock]::before {
+  background-color: var(--frame);
+  background-image: var(--pane-paint);
+  background-attachment: fixed;
+  background-blend-mode: var(--pane-blend);
+  mask-image: linear-gradient(to top, black 16px, transparent);
+}
+:root[data-glass] [data-dock-float] > [data-dock]:has([data-composer-rail])::before {
+  mask-image: linear-gradient(to top, black 46px, transparent);
+}
 
 /* The dock's own plates (`data-dock-plate`: its notices, its queue, its goal, the bar in the
    composer's place) float over the transcript as the composer does: the denser frost, 10 round,
@@ -1881,11 +2041,12 @@
 
 /* What floats over the app (B, the light frost): a menu, a popover, a pick list, a tooltip, a toast, a
    dialog, the Settings window, the command bar. The card's tone not quite covering the page blurred
-   under it, clamped, so its words read over white and black alike (their faintest step up to muted);
-   its rim lit along its top on itself, its shadow (`shadow-pop`, `shadow-window`, `shadow-float`)
-   after it. A row lit on it is lit by `--hover-glass`. Over the live browser page, or where the
-   engine has no backdrop filter, it is the card itself. Its words are grey-smoothed on Windows: no
-   ground under them is opaque. */
+   under it, clamped, so its words read over white and black alike (their faintest step up to muted),
+   a clear step denser than the panes' frost under it, the light on its top a sheen; its rim lit along
+   its top on itself, its shadow (`shadow-pop`, `shadow-window`, `shadow-float`) after it. A row lit on
+   it is lit by `--hover-glass`. Over the live browser page, or where the engine has no backdrop
+   filter, it is the card itself. Its words are grey-smoothed on Windows: no ground under them is
+   opaque. */
 @utility frost {
   :root[data-glass] & {
     --fg-faint: var(--fg-muted);
@@ -1898,6 +2059,7 @@
   }
   :root[data-glass]:not([data-pane-live]) & {
     background-color: var(--frost);
+    background-image: linear-gradient(180deg, var(--frost-specular), transparent 30%);
     backdrop-filter: var(--frost-filter);
   }
   :root[data-glass][data-pane-live] & {

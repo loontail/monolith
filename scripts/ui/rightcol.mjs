@@ -223,8 +223,8 @@ export const scenes = {
     await noOldRow(page);
     same('the lists of the tab', await page.locator('aside[data-panel] [data-git-pane="tab"]').count(), 1);
     same('one commit box on screen', await page.locator('textarea[data-git-message]:visible').count(), 1);
-    // The widths at 1440: refs 200, graph 576, column 392; the tools keep the words they had.
-    same('refs, graph, column', [await width(page, '[data-measure="git-refs"]'), await width(page, '[data-git-graph-island]'), await width(page, 'aside[data-panel]')], [200, 576, 392]);
+    // The widths at 1440: refs 200, graph 568, column 392; the tools keep the words they had.
+    same('refs, graph, column', [await width(page, '[data-measure="git-refs"]'), await width(page, '[data-git-graph-island]'), await width(page, 'aside[data-panel]')], [200, 568, 392]);
     same('the tools’ tier', await page.locator('[data-git-toolbar]').getAttribute('data-tier'), '1');
     const more = await box(page, '[data-git-panel-more]');
     const inGit = await standard(page);
@@ -264,7 +264,7 @@ export const scenes = {
     await pause(page, 300);
     same('Commit details, no button lit', [await pane(page), await lit(page)], ['commit', []]);
     same('its head', (await page.locator('aside[data-panel="commit"] [data-git-column-head] [data-cut-text]').first().innerText()).trim(), 'Commit');
-    same('refs, graph, column', [await width(page, '[data-measure="git-refs"]'), await width(page, '[data-git-graph-island]'), await width(page, 'aside[data-panel]')], [200, 576, 392]);
+    same('refs, graph, column', [await width(page, '[data-measure="git-refs"]'), await width(page, '[data-git-graph-island]'), await width(page, 'aside[data-panel]')], [200, 568, 392]);
     await away(page);
     await tools.shot('rc-git-commit-1440');
     await press(page, 'changes');
@@ -408,7 +408,9 @@ export const scenes = {
     await gitOpened(page);
     same('closed at first', await pane(page), null);
     same('the refs while it is closed', await page.locator('[data-measure="git-refs"]:visible').count(), 1);
-    await commitRow(page).click();
+    // On its message: at 900 with the side bar the row's middle is the Graph column's edge, whose
+    // handle would take the click.
+    await commitRow(page).locator('[data-git-subject]').click();
     await page.locator('aside[data-panel="commit"] [data-git-details]').waitFor();
     await pause(page, 400);
     same('it floats open', await page.locator('aside[data-panel="commit"][data-panel-floating]').count(), 1);
@@ -418,7 +420,7 @@ export const scenes = {
     same('the branch’s switcher in the graph’s head', await page.locator('[data-git-toolbar] [data-git-branch]:visible').count(), 1);
     await away(page, 450, 2);
     await tools.shot('rc-narrow-900-commit');
-    await commitRow(page, 1).click();
+    await commitRow(page, 1).locator('[data-git-subject]').click();
     await pause(page, 400);
     same('a row keeps it', await pane(page), 'commit');
     await page.locator('[data-drag-gap]').click();

@@ -47,6 +47,7 @@
     ContextMenu,
     ErrorState,
     LoadingState,
+    ruledGround,
     Spinner,
   } from '$lib/components/ui';
   import type { StashRef, Tip } from '$lib/git/api';
@@ -94,8 +95,6 @@
   const t = i18n.t;
   const uid = $props.id();
   const OVER = 8;
-  /** A rule of the table, drawn as the list's ground. */
-  const RULE = 'linear-gradient(var(--line), var(--line))';
   /** The rows whose lanes the Graph column fits until it is dragged: a tall window's. */
   const FIT_ROWS = 40;
 
@@ -897,10 +896,7 @@
             bind:clientHeight={height}
             bind:clientWidth={columns.room}
             class={['min-h-0 overflow-y-auto focus-inset', graph.commits.length > 0 ? 'flex-1' : 'shrink-0']}
-            style:background-image={rules.map(() => RULE).join(', ') || undefined}
-            style:background-position={rules.map((x) => `${x}px 0`).join(', ') || undefined}
-            style:background-size="1px 100%"
-            style:background-repeat="no-repeat"
+            style:--rules={ruledGround(rules)}
             role="listbox"
             tabindex="0"
             aria-label={t('git.graph.list')}
@@ -911,6 +907,7 @@
             {onmousedown}
             {oncontextmenucapture}
             data-git-rows
+            data-ruled-rows
             data-panel-drives
             data-column-return
             data-git-several={several.size || undefined}

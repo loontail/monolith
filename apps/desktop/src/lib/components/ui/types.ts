@@ -1560,7 +1560,7 @@ export interface TreeRowProps extends Plain {
   flush?: boolean;
   /**
    * How far in its chevron and what ends it stand, px: 8; 10 where its rows stand 6 into an island
-   * of 12, round by its 12 less 6 at the list's end (the Files panel), so they stay on its lines.
+   * of 14, 6 round at the list's end (no rounder than its 14 less 6; the Files panel), so they stay on its lines.
    */
   inset?: 8 | 10;
   selected?: boolean;

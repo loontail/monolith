@@ -28,7 +28,7 @@ export const PRIMITIVE_SIZES = {
   'panel-button': { w: 30, h: 30, radius: 8 },
   // The frame's row, and an island set into the frame.
   'frame-row': { h: 44 },
-  island: { radius: 12 },
+  island: { radius: 14 },
   'spinner-9': { w: 9, h: 9, inner: 'span' },
   'spinner-12': { w: 12, h: 12, inner: 'span' },
   'spinner-16': { w: 16, h: 16, inner: 'span' },
@@ -261,7 +261,7 @@ export const ROW_SIZES = {
   'the words of a narrow notice': { at: '[data-measure="notice-narrow"] .wrap-anywhere', min: 150 },
   // A toast's cross 4 px into its 10.
   'notice-card': { radius: 10, pad: '9px 4px 9px 12px' },
-  'status-card': { radius: 12, pad: '13px 11px 13px 15px' },
+  'status-card': { radius: 14, pad: '13px 11px 13px 15px' },
   'a status card’s bar': { at: '[data-measure="status-card"] [role="progressbar"]', h: 4 },
   // Its words 18 px in, on the composer's.
   decision: { radius: 14, pad: '18px' },
@@ -336,7 +336,7 @@ export const LAYER_SIZES = {
   names: { 'a menu of long names': { at: '[data-overlay="menu"]', w: 230, radius: 10 } },
   info: { 'a popover of long words': { at: '[data-overlay="popover"]', w: 330, radius: 10, pad: '14px' } },
   search: { 'the search': { at: '[data-overlay="dialog"] [role="dialog"]', w: 640, radius: 16 } },
-  set: { window: { w: 1040, h: 720, radius: 20 } },
+  set: { window: { w: 1040, h: 720, radius: 22 } },
   media: {
     'a picture as large as it is': { at: '[data-overlay="dialog"] img[data-media-image]', w: 480, h: 300, radius: 6 },
     // The floating plate of tools: 10 round, its 30 px buttons and 56 px pictures 2 px in.

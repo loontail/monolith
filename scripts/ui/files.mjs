@@ -8,7 +8,7 @@ import { chatBox, findInChat, mock, openStep, openWork, pause, ref, showWhole, s
 
 /** What the screen `files` measures (the reference's markup). */
 const PANEL = '[data-files-panel]';
-// The rows stand 6 px into the panel, 6 round as its 12 less 6 where the list ends; the field over
+// The rows stand 6 px into the panel, 6 round where the list ends (no rounder than its 14 less 6); the field over
 // them as well. Their chevrons and the field's glyph 16 px in, the rows' own 10 into them.
 const FILES = {
   'the field of the Files panel': {

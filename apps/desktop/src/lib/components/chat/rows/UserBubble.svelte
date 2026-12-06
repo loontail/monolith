@@ -1,6 +1,7 @@
 <script lang="ts">
-  // The user's message: a quiet surface at the right, its files above it. A long one is cut until it
-  // is asked for. What became of it stands under it: not sent, or dropped by Stop.
+  // The user's message: a quiet surface at the right (under glass a plate of the light), its files
+  // above it. A long one is cut until it is asked for. What became of it stands under it: not sent,
+  // or dropped by Stop.
   import { tick } from 'svelte';
   import { Button, ContextMenu, CutText, focusInstead, Pressable, Tip } from '$lib/components/ui';
   import { Copy, FileTypeIcon, GitFork } from '$lib/components/ui/icons';
@@ -122,9 +123,10 @@
                 {...props}
                 {...tip}
                 class={[
-                  // 40 on one line of 20, 10 over and under it. Forced colours take its ground: a
-                  // line round it keeps it a message of its own.
-                  'max-w-[78%] rounded-xl bg-selected px-3.5 py-2.5 leading-5 forced-colors:outline forced-colors:-outline-offset-1 @max-[420px]/chat:max-w-[86%]',
+                  // 40 on one line of 20, 10 over and under it. Under glass a plate of the light over
+                  // the pane's frost; forced colours take its ground: a line round it keeps it a message
+                  // of its own.
+                  'max-w-[78%] rounded-xl bg-selected px-3.5 py-2.5 leading-5 glass:[--selected:var(--message-veil)] forced-colors:outline forced-colors:-outline-offset-1 @max-[420px]/chat:max-w-[86%]',
                   item.pending && 'opacity-60',
                 ]}
                 tabindex="-1"

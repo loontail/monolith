@@ -8,16 +8,16 @@ import { checked, mock, openSettings, pause, ref, same } from "./lib.mjs";
 // ---- What the window measures, as the reference does ----
 
 const WINDOW = {
-  "settings-window": { w: 1040, h: 720, radius: 20 },
+  "settings-window": { w: 1040, h: 720, radius: 22 },
   // A side bar's row: what would end it ends 8 px in.
   "settings-nav-row": { w: 195, h: 30, radius: 6, pad: "0px 8px 0px 10px" },
   "the settings menu": { at: "[data-settings] > div:first-child", w: 216 },
-  // 9 px into the page island's 12: 3 round.
+  // 10 px into the page island's 14: 4 round.
   "the close button": {
     at: '[data-settings] button[aria-label^="Close"]',
     w: 30,
     h: 30,
-    radius: 3,
+    radius: 4,
   },
 };
 const ROWS = {

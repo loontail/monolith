@@ -15,6 +15,7 @@
     ErrorState,
     EmptyState,
     LoadingState,
+    ruledGround,
   } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
   import { gitApi, type GitError, type HistoryRow } from '$lib/git/api';
@@ -42,8 +43,6 @@
   const uid = $props.id();
   /** Of the graph's columns, the lanes, the message and when. */
   const COLUMNS = GRAPH_COLUMNS.filter((c) => ['graph', 'message', 'when'].includes(c.id));
-  /** A rule of the table, drawn as the list's ground. */
-  const RULE = 'linear-gradient(var(--line), var(--line))';
   /**
    * Px the lanes stand in from the Graph column's left edge: with their own 8 to the first mark, the
    * marks and the column's name start 18 px in, on the text line of the head over the table.
@@ -205,10 +204,8 @@
       bind:this={pane}
       bind:clientWidth={columns.room}
       class="min-h-0 flex-1 overflow-y-auto"
-      style:background-image={rows.length > 0 ? rules.map(() => RULE).join(', ') || undefined : undefined}
-      style:background-position={rules.map((x) => `${x}px 0`).join(', ') || undefined}
-      style:background-size="1px 100%"
-      style:background-repeat="no-repeat"
+      style:--rules={ruledGround(rows.length > 0 ? rules : [])}
+      data-ruled-rows
     >
       {#if error && rows.length === 0}
         <div class="px-[18px] py-2.5">

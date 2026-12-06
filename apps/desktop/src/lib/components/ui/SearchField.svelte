@@ -71,8 +71,8 @@
     // icons and words under it do, and a line from edge to edge closes it (under glass the rim's,
     // from ring to ring, the pixel in from each edge its padding's).
     size === 'pop' && 'h-[34px] rounded-sm',
-    // In an island's head, in its corner: 6 from its top, its foot and its end (44 = 6 + 32 + 6), its
-    // island's 12 less 6 round.
+    // In an island's head, in its corner: 6 from its top, its foot and its end (44 = 6 + 32 + 6), 6
+    // round, no rounder than its island's 14 less 6.
     size === 'head' && 'h-8 rounded-sm',
     bar &&
       'h-12 gap-2.5 rounded-none border-x-0 border-t-0 border-line pr-3 pl-[18px] has-[input:focus]:border-line keys:has-[input:focus]:border-line glass:mx-px glass:w-auto glass:border-b-rim glass:pr-3 glass:pl-[17px]',

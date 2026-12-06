@@ -25,7 +25,7 @@ const expectState = async (page, row, want) => {
 };
 
 const SIZES = {
-  'settings-window': { w: 1040, h: 720, radius: 20 },
+  'settings-window': { w: 1040, h: 720, radius: 22 },
   // Its words 14 px in; its remove button, 24 and 6 round, 8 from the card's edge as from the row's
   // top and foot.
   'rule-row': { w: 748, h: 40, pad: '5px 8px 5px 14px' },

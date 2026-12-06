@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { HUES } from './git/graph/layout';
-import { frameGlow } from './frame';
+import { FRAME_LIGHT, frameGlow } from './frame';
 import { AVATAR_COLORS, IDENTITY_COLORS } from './identity';
 import {
   ANSI,
@@ -106,6 +106,15 @@ function graphRows(t: Tokens): Record<'ground' | 'groundHover' | 'selected', Rgb
   const ground = rgb(t.ground);
   const selected = luminance(ground) > 0.5 ? rgb('#ffffff') : mix(ground, rgb(t.fg), 0.1);
   return { ground, groundHover: over(t.hover, ground), selected };
+}
+
+/**
+ * The sheet as glass draws it where no light falls on it: the veil of the ground over the frame's
+ * tone (tokens.css `--pane-paint`), what an island's rows, lines and controls stand on there.
+ */
+function sheet(theme: Theme): Rgb {
+  const t = TOKENS[theme];
+  return mix(rgb(t.frame), rgb(t.ground), Number.parseFloat(SHEETS[theme]['pane-cover'] as string) / 100);
 }
 
 /** A control's ground, at rest and under the pointer: its words are `fg`, `nav`, `muted` or a state's. */
@@ -595,7 +604,9 @@ describe('contrast', () => {
       expect(step, theme).toBeGreaterThanOrEqual(1.2);
       expect(step, theme).toBeLessThanOrEqual(1.4);
       expect(step, theme).toBeGreaterThan(contrast(frameHover, frame));
-      expect(contrast(rgb(t.card), frame), `a field on the frame (${theme})`).toBeGreaterThanOrEqual(1.05);
+      // A field on the frame is a plate there, seen by its edge as on every ground.
+      const field = over(SHEETS[theme].plate as string, frame);
+      expect(contrast(rgb(t.edge), field), `a field on the frame (${theme})`).toBeGreaterThanOrEqual(1.6);
       // In Dusk the frame is the lighter of the two, in Fog the darker.
       expect(luminance(frame) > luminance(rgb(t.ground)), theme).toBe(theme === 'dark');
     }
@@ -617,10 +628,11 @@ describe('contrast', () => {
     }
   });
 
-  // Under glass a row chosen in an island is its surface's own tone in Dusk and white in Fog; a band
-  // of them is told by the line along its top and foot, which on paper only the strong line's keeps
-  // seen, against the paper and against the white. One under the pointer is a fainter veil than what
-  // tells the chosen one, never a dimmer copy of it: in Fog it goes the other way, darker.
+  // Under glass a row chosen in an island is a plate of the light over the sheet's frost in Dusk and
+  // nearly white in Fog, with the plate's ring and drop; a band of them is told by the line along its
+  // top and foot, which on paper only the strong line's keeps seen, against the paper and against the
+  // white. One under the pointer is a fainter veil than what tells the chosen one, never a dimmer copy
+  // of it: in Fog it goes the other way, darker.
   it('under glass a row chosen in an island stands out more than one under the pointer, a band by its line', () => {
     const token = (theme: Theme, name: string): string => {
       const value = SHEETS[theme][name] as string;
@@ -628,14 +640,13 @@ describe('contrast', () => {
       return named ? token(theme, named) : value;
     };
     for (const theme of DRAWN_THEMES) {
-      const t = TOKENS[theme];
-      const ground = rgb(t.ground);
-      const chosen = theme === 'dark' ? rgb(t['selected-ground']) : rgb(token(theme, 'chosen-fill'));
+      const ground = sheet(theme);
+      const chosen = over(token(theme, 'chosen-fill'), ground);
       const hover = over(token(theme, 'hover-row'), ground);
       const rule = over(token(theme, 'band-rule'), ground);
       const step = contrast(hover, ground);
       expect(step, `${theme}: under the pointer`).toBeGreaterThanOrEqual(1.04);
-      expect(step, `${theme}: under the pointer`).toBeLessThan(1.1);
+      expect(step, `${theme}: under the pointer`).toBeLessThan(1.15);
       if (theme === 'light') {
         expect(contrast(rule, ground), 'a band’s line on paper').toBeGreaterThanOrEqual(1.5);
         expect(
@@ -668,43 +679,44 @@ describe('contrast', () => {
   });
 
   // The key pairs of each theme, each with the least (or the range) it was chosen for: nothing
-  // blends into what it stands on, and the steps of text and depth stay apart.
+  // blends into what it stands on, and the steps of text and depth stay apart. The sheet is the one
+  // glass draws, where no light falls on it (`sheet`).
   it.each(DRAWN_THEMES)('the key pairs of %s stand where they were chosen', (theme) => {
-    const t = SHEETS[theme];
+    const t: Record<string, string> = { ...SHEETS[theme], sheet: toHex(sheet(theme)) };
     const of = (a: string, b: string) => contrast(rgb(t[a] as string), rgb(t[b] as string));
     const distance = (a: string, b: string) => {
       const [x, y] = [oklab(t[a] as string), oklab(t[b] as string)];
       return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) * 10;
     };
-    const lanes = LANES[theme].map((lane) => contrast(rgb(lane), rgb(t.ground as string)));
+    const lanes = LANES[theme].map((lane) => contrast(rgb(lane), rgb(t.sheet)));
     const pairs: [string, number, number, number?][] = [
-      ['fg on ground', of('fg', 'ground'), 12],
+      ['fg on the sheet', of('fg', 'sheet'), 12],
       ['muted on side', of('fg-muted', 'side'), 6],
       ['faint on side', of('fg-faint', 'side'), 4.5],
       ['muted to faint', of('fg-muted', 'fg-faint'), 1.3],
       ['faint on a selected row', of('fg-faint', 'selected-side'), 4.5],
-      ['card to ground', of('card', 'ground'), 1.05],
-      ['a composer plate to ground', of('control', 'ground'), 1.2],
+      ['card to the sheet', of('card', 'sheet'), 1.05],
+      ['a composer plate to the sheet', of('control', 'sheet'), 1.2],
       ['a quiet button to card', of('control', 'card'), 1.15],
       ['a selected row to side', of('selected-side', 'side'), 1.2],
-      ['a selected graph row to ground', of('selected-ground', 'ground'), 1.18],
+      ['a selected graph row to the sheet', of('selected-ground', 'sheet'), 1.18],
       ['line to card', of('line', 'card'), 1.15, 1.5],
-      ['strong line to ground', of('line-strong', 'ground'), 1.45, 1.7],
+      ['strong line to the sheet', of('line-strong', 'sheet'), 1.45, 1.7],
       ['a field’s edge to card', of('edge', 'card'), 1.8, 2.25],
-      ['a field’s edge to ground', of('edge', 'ground'), 2, 2.25],
+      ['a field’s edge to the sheet', of('edge', 'sheet'), 2, 2.25],
       ['a focused field’s edge to card', of('edge-focus', 'card'), 2.6, 3.1],
-      ['a focused field’s edge to ground', of('edge-focus', 'ground'), 2.75, 3.1],
-      ['the ring of the keys to ground', of('focus', 'ground'), 5, 7],
+      ['a focused field’s edge to the sheet', of('edge-focus', 'sheet'), 2.75, 3.1],
+      ['the ring of the keys to the sheet', of('focus', 'sheet'), 5, 7],
       ['a disabled button to card', of('fill-disabled', 'card'), 1.08, 1.35],
-      ['a disabled button to ground', of('fill-disabled', 'ground'), 1.15, 1.45],
+      ['a disabled button to the sheet', of('fill-disabled', 'sheet'), 1.15, 1.45],
       ['its words', of('fg-disabled', 'fill-disabled'), 2.4, 3.3],
       ['amber words on side', of('attention-text', 'side'), 4.5],
       ['amber words on their ground', of('attention-text', 'attention-soft'), 4.5],
       ['the letter M on card', of('change-mod', 'card'), 4.5],
       ['words on an added row', of('fg', 'diff-add'), 10],
-      ['an added row to ground', of('diff-add', 'ground'), 1.1],
+      ['an added row to the sheet', of('diff-add', 'sheet'), 1.1],
       ['an added row from a removed one (ΔE/10)', distance('diff-add', 'diff-del'), 0.6],
-      ['the faintest graph line to ground', Math.min(...lanes), 3],
+      ['the faintest graph line to the sheet', Math.min(...lanes), 3],
     ];
     const off = pairs
       .filter(([, value, least, most]) => value < least || (most !== undefined && value > most))
@@ -806,56 +818,110 @@ describe('contrast', () => {
   });
 });
 
-// The frame the app draws (lib/frame.ts): its tone, the glow of the project in view from the top
-// left with its wash from the top, and a grain under soft light. Its words are measured where the
-// drawing is nearest their own tone, on a 12 px grid over a window of 1440 x 900, with the grain at
-// its peak there (soft light moves a tone by about a third of the grain's opacity at most): in Dusk
-// the brightest spot, in Fog the darkest, for the glow of every colour of the palette and the stone's
-// own. On glass the frame's words are a step stronger (theme.css, `data-on-frame`): its rows in the
-// text's colour, its quiet words in the secondary's.
+// The frame the app draws (lib/frame.ts): its tone, the light of the project in view from the top
+// left with its wash from the top, the warm counter-light from the bottom right, and a grain under
+// soft light; every pane on it (an island, the side bar's) is frost the drawing glows through, a veil
+// of its own tone over it with a sheen of the light from the top. Words are measured where they stand
+// (the title row's on the frame, the side bar's on its pane, an island's on its pane), where the
+// drawing is nearest their own tone, on a grid over a window of 1440 x 900, with the grain at its peak
+// there (soft light moves a tone by about a third of the grain's opacity at most): in Dusk the
+// brightest spot, in Fog the darkest, for the light of every colour of the palette and the stone's
+// own. On glass the words on the frame and the side bar's are a step stronger (theme.css,
+// `data-on-frame`): its rows in the text's colour, its quiet words in the secondary's.
 describe('the drawn frame', () => {
   const [W, H, STEP] = [1440, 900, 12];
   const share = (theme: Theme, name: string) => Number.parseFloat(SHEETS[theme][name] as string) / 100;
   const grain = (theme: Theme) =>
     Number(/0 0 0 0 ([.\d]+)'/u.exec(SHEETS[theme]['frame-grain'] as string)?.[1] ?? Number.NaN);
-  /** The glow of every colour a project can have, and the stone's own. */
+  /** The light of every colour a project can have, and the stone's own. */
   const glows = (theme: Theme) => [
     ...IDENTITY_COLORS.map(({ value }) => frameGlow(value)?.[theme] as string),
     SHEETS[theme]['frame-glow-none'] as string,
   ];
+  /** A colour of a theme with a share of its own (`rgb(r g b / n%)`): the colour and the share. */
+  function translucent(theme: Theme, name: string): [Rgb, number] {
+    const m = /^rgb\((\d+) (\d+) (\d+) \/ ([0-9.]+)%\)$/u.exec(SHEETS[theme][name] as string);
+    if (!m) throw new Error(`--${name} (${theme}) is no colour with a share`);
+    return [[Number(m[1]), Number(m[2]), Number(m[3])], Number(m[4]) / 100];
+  }
   /** The drawing's tone at a point, as `--frame-drawing` composes it over the frame's tone. */
   function at(theme: Theme, glow: Rgb, x: number, y: number): Rgb {
     const [peak, mid] = [share(theme, 'frame-glow-peak'), share(theme, 'frame-glow-mid')];
     const wash = share(theme, 'frame-glow-wash') * (1 - y / H);
     const d = Math.hypot(x / (0.95 * W), y / (1.2 * H));
     const glowAt = d <= 0.35 ? peak + ((mid - peak) * d) / 0.35 : d >= 1 ? 0 : mid * (1 - (d - 0.35) / 0.65);
-    return mix(mix(rgb(TOKENS[theme].frame), glow, wash), glow, glowAt);
+    const [counter, most] = translucent(theme, 'frame-counter');
+    const c = Math.hypot((W - x) / (0.7 * W), (H - y) / (0.8 * H));
+    const counterAt = c >= 1 ? 0 : most * (1 - c);
+    return mix(mix(mix(rgb(TOKENS[theme].frame), glow, wash), counter, counterAt), glow, glowAt);
   }
-  /** Where the drawing is looked at: the whole window; where the side bar's rows stand, and the tabs. */
+  /** The sheen of the light over every pane at a height: from the window's top, gone at 35 %. */
+  function sheen(theme: Theme, tone: Rgb, y: number): Rgb {
+    const [white, most] = translucent(theme, 'pane-sheen');
+    return mix(tone, white, most * Math.max(0, 1 - y / (0.35 * H)));
+  }
+  /** An island's frost at a point: the drawing under the veil of the ground, the sheen over both. */
+  function pane(theme: Theme, glow: Rgb, x: number, y: number): Rgb {
+    return sheen(theme, mix(at(theme, glow, x, y), rgb(TOKENS[theme].ground), share(theme, 'pane-cover')), y);
+  }
+  /** The side bar's pane at a point: the veil of its own tone over the drawing, the sheen over both. */
+  function sidePane(theme: Theme, glow: Rgb, x: number, y: number): Rgb {
+    const [tone, cover] = translucent(theme, 'side-pane');
+    return sheen(theme, mix(at(theme, glow, x, y), tone, cover), y);
+  }
+  /**
+   * Where the drawing is looked at, and what stands there: the frame itself, or a pane on it, which
+   * lets through as much of the drawing's grain as of the rest of it.
+   */
   interface Region {
     readonly x: readonly [number, number];
     readonly y: readonly [number, number];
     readonly step: number;
+    readonly on?: (theme: Theme, glow: Rgb, x: number, y: number) => Rgb;
+    readonly through?: (theme: Theme) => number;
   }
   const WINDOW: Region = { x: [0, W], y: [0, H], step: STEP };
+  const sideThrough = (theme: Theme) => 1 - translucent(theme, 'side-pane')[1];
+  /** Where rows stand: the side bar's on its pane, 8 px in from its edges; the tabs on the frame. */
   const ROWS: Readonly<Record<'side' | 'tabs', Region>> = {
-    side: { x: [8, 240], y: [52, H], step: 4 },
+    side: { x: [16, 240], y: [52, H - 16], step: 4, on: sidePane, through: sideThrough },
     tabs: { x: [256, W], y: [6, 38], step: 4 },
   };
   /** The side bar's list of chats, under its rows to go to: where a state's words stand in a row. */
-  const LIST: Region = { x: [8, 240], y: [200, H], step: 4 };
-  /** The lightest and the darkest spot of the drawing in a region, each with the grain at its peak. */
+  const LIST: Region = { x: [16, 240], y: [200, H - 16], step: 4, on: sidePane, through: sideThrough };
+  /**
+   * Where an island's words stand: anywhere in the islands' row (with the side bar folded, from 8 px
+   * in), within the 16 px a pane keeps round its words from its sides and the 12 over its head's.
+   */
+  const ISLANDS: Region = {
+    x: [24, W - 24],
+    y: [56, H - 20],
+    step: STEP,
+    on: pane,
+    through: (theme) => 1 - share(theme, 'pane-cover'),
+  };
+  /** What `extremes` found already, by region, theme and light: the tests ask again and again. */
+  const found = new Map<Region, Map<string, { lightest: Rgb; darkest: Rgb }>>();
+  /** The lightest and the darkest spot of a region, each with the grain at its peak. */
   function extremes(theme: Theme, glow: Rgb, region: Region = WINDOW): { lightest: Rgb; darkest: Rgb } {
-    let [lightest, darkest] = [rgb(TOKENS[theme].frame), rgb(TOKENS[theme].frame)];
-    if (region !== WINDOW) lightest = darkest = at(theme, glow, region.x[0], region.y[0]);
+    const known = found.get(region) ?? new Map<string, { lightest: Rgb; darkest: Rgb }>();
+    found.set(region, known);
+    const key = `${theme} ${glow.join()}`;
+    const hit = known.get(key);
+    if (hit) return hit;
+    const tone = region.on ?? at;
+    let lightest = tone(theme, glow, region.x[0], region.y[0]);
+    let darkest = lightest;
     for (let y = region.y[0]; y <= region.y[1]; y += region.step)
       for (let x = region.x[0]; x <= region.x[1]; x += region.step) {
-        const tone = at(theme, glow, x, y);
-        if (luminance(tone) > luminance(lightest)) lightest = tone;
-        if (luminance(tone) < luminance(darkest)) darkest = tone;
+        const here = tone(theme, glow, x, y);
+        if (luminance(here) > luminance(lightest)) lightest = here;
+        if (luminance(here) < luminance(darkest)) darkest = here;
       }
-    const g = grain(theme) / 3;
-    return { lightest: mix(lightest, [255, 255, 255], g), darkest: mix(darkest, [0, 0, 0], g) };
+    const g = (grain(theme) / 3) * (region.through?.(theme) ?? 1);
+    const out = { lightest: mix(lightest, [255, 255, 255], g), darkest: mix(darkest, [0, 0, 0], g) };
+    known.set(key, out);
+    return out;
   }
   /** A glass token of a theme, as a colour `over` composes (`var(--name)` resolved in the theme). */
   const glassToken = (theme: Theme, name: string): string => {
@@ -877,37 +943,111 @@ describe('the drawn frame', () => {
     };
   }
 
-  it('is drawn as measured here: the glow from the top left, its wash from the top, the grain over both', () => {
+  it('is drawn as measured here: the light from the top left over the counter-light, its wash, the grain over all', () => {
     expect(DERIVED['frame-drawing']).toMatch(
-      /^var\(--frame-grain\),\s*radial-gradient\(\s*95% 120% at 0% 0%,\s*color-mix\(in srgb, var\(--frame-glow\) var\(--frame-glow-peak\), transparent\),\s*color-mix\(in srgb, var\(--frame-glow\) var\(--frame-glow-mid\), transparent\) 35%,\s*transparent\s*\),\s*linear-gradient\(color-mix\(in srgb, var\(--frame-glow\) var\(--frame-glow-wash\), transparent\), transparent\)$/u,
+      /^var\(--frame-grain\),\s*radial-gradient\(\s*95% 120% at 0% 0%,\s*color-mix\(in srgb, var\(--frame-glow\) var\(--frame-glow-peak\), transparent\),\s*color-mix\(in srgb, var\(--frame-glow\) var\(--frame-glow-mid\), transparent\) 35%,\s*transparent\s*\),\s*radial-gradient\(70% 80% at 100% 100%, var\(--frame-counter\), transparent\),\s*linear-gradient\(color-mix\(in srgb, var\(--frame-glow\) var\(--frame-glow-wash\), transparent\), transparent\)$/u,
     );
+    // A pane: the sheen over the veil of the ground over the drawing; the grain's layer under soft light.
+    expect(DERIVED['pane-paint']).toMatch(
+      /^linear-gradient\(180deg, var\(--pane-sheen\), transparent 35%\),\s*linear-gradient\(var\(--pane-veil\), var\(--pane-veil\)\),\s*var\(--frame-drawing\)$/u,
+    );
+    expect(DERIVED['pane-veil']).toBe('color-mix(in srgb, var(--ground) var(--pane-cover), transparent)');
+    expect(DERIVED['pane-blend']).toBe('normal, normal, soft-light, normal, normal, normal');
     for (const theme of DRAWN_THEMES) {
-      // A third of the way out the glow is a little over half its peak.
-      expect(share(theme, 'frame-glow-mid')).toBeCloseTo(share(theme, 'frame-glow-peak') * 0.55, 4);
+      // A third of the way out the light is near two thirds of its peak.
+      const reach = share(theme, 'frame-glow-mid') / share(theme, 'frame-glow-peak');
+      expect(reach, theme).toBeGreaterThanOrEqual(0.6);
+      expect(reach, theme).toBeLessThanOrEqual(0.65);
       expect(grain(theme)).toBeGreaterThan(0);
       expect(grain(theme)).toBeLessThanOrEqual(0.1);
       expect(SHEETS[theme]['frame-glow']).toBe(`var(--project-${theme}, var(--frame-glow-none))`);
+      // Every light, a project's and the stone's own, at the theme's one lightness, its chroma capped.
+      const { lightness, chroma } = FRAME_LIGHT[theme];
+      for (const glow of glows(theme)) {
+        const [l, c] = toOklch(rgb(glow));
+        expect(l, `${glow} (${theme})`).toBeCloseTo(lightness, 2);
+        expect(c, `${glow} (${theme})`).toBeLessThanOrEqual(chroma + 0.004);
+      }
+      // The panes let the light through, the side bar's thinner; what floats over them is frost of
+      // the card's tone at least as dense, with its sheen and a deeper shadow.
+      expect(share(theme, 'pane-cover'), theme).toBeLessThan(1);
+      expect(translucent(theme, 'side-pane')[1], theme).toBeLessThan(share(theme, 'pane-cover'));
+      expect(share(theme, 'frost-cover'), theme).toBeGreaterThanOrEqual(share(theme, 'pane-cover'));
     }
   });
 
-  it('keeps its words 7:1 and its quiet words 4.5:1 on its worst spot, for every project’s colour', () => {
+  // The frame's own words are the title row's (its tabs; the corner holds the side bar's button and
+  // the system's); the side bar's stand on its pane.
+  it('keeps its words 7:1 and its quiet words 4.5:1 on their worst spot, for every project’s colour', () => {
     for (const theme of DRAWN_THEMES) {
       const t = TOKENS[theme];
       for (const glow of glows(theme)) {
-        const { lightest, darkest } = extremes(theme, rgb(glow));
-        // Dusk's words are light: the lighter spot is the worse; Fog's the darker.
-        const frame = theme === 'dark' ? lightest : darkest;
-        expectReadable(t.fg, { frame }, 7, `rows (${theme}, glow ${glow})`);
-        expectReadable(t['fg-muted'], { frame }, 4.5, `quiet words (${theme}, glow ${glow})`);
+        for (const [where, region] of Object.entries(ROWS)) {
+          const { lightest, darkest } = extremes(theme, rgb(glow), region);
+          // Dusk's words are light: the lighter spot is the worse; Fog's the darker.
+          const worst = theme === 'dark' ? lightest : darkest;
+          expectReadable(t.fg, { [where]: worst }, 7, `rows (${theme}, glow ${glow})`);
+          expectReadable(t['fg-muted'], { [where]: worst }, 4.5, `quiet words (${theme}, glow ${glow})`);
+        }
       }
     }
   });
 
-  // Where its rows stand (the side bar's, the tabs): one under the pointer is a faint veil (of the
-  // light in Dusk, of the ink in Fog, darker), the one chosen a plate lighter than the frame (the
-  // chosen segment's), one pressed a well. Their words read on the worst spot of their region, the
-  // quiet ones on the plate in their own colour there (`--quiet-on-plate`); the three are told apart
-  // wherever they stand.
+  // An island's words stand on its frost wherever it is lit: at rest, under the pointer, on a card
+  // and on the plate of what one is on, where the light under it lifts its quietest words to the
+  // secondary's and a state's or a change's words to their frame's, a step lighter (theme.css).
+  it('keeps the words of an island 7:1 and its quietest 4.5:1 on its worst spot, for every project’s colour', () => {
+    const sheet = readFileSync(new URL('../styles/theme.css', import.meta.url), 'utf8');
+    const lifted =
+      /:root\[data-glass\] \[data-island\] :is\(\.row-chosen, \.band-chosen\) \{([^}]*)\}/u.exec(
+        sheet,
+      )?.[1] ?? '';
+    /** What a word is drawn in on the chosen plate: the token it is lifted to there, or its own. */
+    const onPlate: Record<string, string> = {};
+    for (const [, name, to] of lifted.matchAll(/--([a-z-]+): var\(--([a-z-]+)\);/gu))
+      onPlate[name as string] = to as string;
+    expect(onPlate['fg-faint']).toBe('fg-muted');
+    const STATES = [
+      'attention-text',
+      'ok-text',
+      'error-text',
+      'info-text',
+      'change-mod',
+      'change-add',
+      'change-del',
+    ] as const;
+    for (const theme of DRAWN_THEMES) {
+      const t = TOKENS[theme];
+      const plate = (name: string) => {
+        const to = onPlate[name];
+        return to === undefined
+          ? (t[name as keyof Tokens] as string)
+          : ((SHEETS[theme][to] ?? t[to as keyof Tokens]) as string);
+      };
+      for (const glow of glows(theme)) {
+        const { lightest, darkest } = extremes(theme, rgb(glow), ISLANDS);
+        const spot = theme === 'dark' ? lightest : darkest;
+        const on = {
+          rest: spot,
+          hover: over(glassToken(theme, 'hover-row'), spot),
+          card: over(glassToken(theme, 'card-veil'), spot),
+        };
+        const chosen = { chosen: over(glassToken(theme, 'chosen-fill'), spot) };
+        const what = `(${theme}, glow ${glow})`;
+        expectReadable(t.fg, { ...on, ...chosen }, 7, `words ${what}`);
+        for (const name of ['fg-nav', 'fg-muted', 'fg-faint', ...STATES] as const) {
+          expectReadable(t[name], on, 4.5, `${name} ${what}`);
+          expectReadable(plate(name), chosen, 4.5, `${name} on the plate ${what}`);
+        }
+      }
+    }
+  });
+
+  // Where its rows stand (the side bar's on its pane, the tabs on the frame): one under the pointer
+  // is a faint veil (of the light in Dusk, of the ink in Fog, darker), the one chosen a plate lighter
+  // than what it stands on (the chosen segment's), one pressed a well. Their words read on the worst
+  // spot of their region, the quiet ones on the plate in their own colour there (`--quiet-on-plate`);
+  // the three are told apart wherever they stand.
   it('keeps its rows apart and their words 4.5:1 under the pointer, chosen and pressed, for every glow', () => {
     for (const theme of DRAWN_THEMES) {
       const t = TOKENS[theme];
@@ -933,7 +1073,10 @@ describe('the drawn frame', () => {
             } else {
               expect(luminance(rows.hover), `hover ${what}`).toBeLessThan(luminance(rows.rest));
               expect(luminance(rows.chosen), `chosen ${what}`).toBeGreaterThan(luminance(rows.rest));
-              expect(contrast(rows.chosen, rows.hover), `chosen ${what}`).toBeGreaterThanOrEqual(1.3);
+              // On the side bar's pane, near white, the white plate is told from a row under the
+              // pointer by its ring and shadow as much as by its tone, as a chosen row on paper is.
+              const least = where === 'side' ? 1.15 : 1.3;
+              expect(contrast(rows.chosen, rows.hover), `chosen ${what}`).toBeGreaterThanOrEqual(least);
             }
           }
         }
@@ -941,7 +1084,8 @@ describe('the drawn frame', () => {
   });
 
   // The frame says how things stand in a state's words (the side bar, a project that is missing): on
-  // the frame they are its frame's (theme.css, `data-on-frame`), of the state's own hue.
+  // the frame and the side bar's pane they are its frame's (theme.css, `data-on-frame`), of the
+  // state's own hue.
   it('keeps a state’s words 4.5:1 on its worst spot, at rest and under the pointer, for every glow', () => {
     const STATES = ['ok', 'error', 'info'] as const;
     const sheet = readFileSync(new URL('../styles/theme.css', import.meta.url), 'utf8');
@@ -953,21 +1097,28 @@ describe('the drawn frame', () => {
         ...STATES.map((state) => SHEETS[theme][`${state}-text-frame`] as string),
         t['attention-text'],
       ];
-      for (const state of STATES) {
-        const [own, framed] = [t[`${state}-text`], SHEETS[theme][`${state}-text-frame`] as string];
+      // The letter M lifted on a chosen plate in a pane (theme.css) as a state's words are.
+      const lifts = [
+        ...STATES.map((state) => [`${state}-text`, `${state}-text-frame`] as const),
+        ['change-mod', 'change-mod-frame'] as const,
+      ];
+      for (const [name, lifted] of lifts) {
+        const [own, framed] = [t[name], SHEETS[theme][lifted] as string];
         // The state's own hue, never darker in Dusk; in Fog, where the glow only lightens, the same.
-        expect(Math.abs(toOklch(rgb(framed))[2] - toOklch(rgb(own))[2]), `${state} (${theme})`).toBeLessThan(
+        expect(Math.abs(toOklch(rgb(framed))[2] - toOklch(rgb(own))[2]), `${name} (${theme})`).toBeLessThan(
           3,
         );
-        if (theme === 'light') expect(framed, state).toBe(own);
-        else expect(luminance(rgb(framed)), state).toBeGreaterThanOrEqual(luminance(rgb(own)));
+        if (theme === 'light') expect(framed, name).toBe(own);
+        else expect(luminance(rgb(framed)), name).toBeGreaterThanOrEqual(luminance(rgb(own)));
       }
       for (const glow of glows(theme)) {
-        const { lightest, darkest } = extremes(theme, rgb(glow));
-        for (const color of words)
-          expectReadable(color, { lightest, darkest }, 4.5, `${color} (${theme}, glow ${glow})`);
-        // Under the pointer a state is said in words by one row on the frame: a project of the side
-        // bar's list that is missing, in red.
+        for (const region of Object.values(ROWS)) {
+          const { lightest, darkest } = extremes(theme, rgb(glow), region);
+          for (const color of words)
+            expectReadable(color, { lightest, darkest }, 4.5, `${color} (${theme}, glow ${glow})`);
+        }
+        // Under the pointer a state is said in words by one row of the side bar: a project of its
+        // list that is missing, in red.
         const rows = extremes(theme, rgb(glow), LIST);
         const lit = {
           lightest: rowStates(theme, rows.lightest).hover,
@@ -979,15 +1130,39 @@ describe('the drawn frame', () => {
     }
   });
 
-  it('stays a step apart from its islands everywhere', () => {
+  // An island's frost is the drawing under a veil: at every point it stands a step off the frame
+  // round it, darker in Dusk, lighter in Fog, a step less under the sheen of the light along the
+  // panes' top, where their lit rim marks their edge; the side bar's thinner pane a step less still,
+  // told by its rim and shadow too.
+  it('stays a step apart from its panes everywhere', () => {
+    const SHEEN = 0.35 * H;
     for (const theme of DRAWN_THEMES) {
       for (const glow of glows(theme)) {
-        const { lightest, darkest } = extremes(theme, rgb(glow));
-        // The islands are darker than the frame in Dusk, lighter in Fog.
-        const nearest = theme === 'dark' ? darkest : lightest;
-        expect(contrast(nearest, rgb(TOKENS[theme].ground)), `${theme}, glow ${glow}`).toBeGreaterThanOrEqual(
-          1.1,
-        );
+        const light = rgb(glow);
+        let [island, lit, side] = [
+          Number.POSITIVE_INFINITY,
+          Number.POSITIVE_INFINITY,
+          Number.POSITIVE_INFINITY,
+        ];
+        let across = 0;
+        for (let y = 44; y <= H - 8; y += 2 * STEP)
+          for (let x = 8; x <= W - 8; x += 2 * STEP) {
+            const frame = at(theme, light, x, y);
+            const own = pane(theme, light, x, y);
+            // The panes are darker than the frame in Dusk, lighter in Fog.
+            if (luminance(own) < luminance(frame) !== (theme === 'dark')) across++;
+            if (y < SHEEN) lit = Math.min(lit, contrast(frame, own));
+            else island = Math.min(island, contrast(frame, own));
+            // The side bar's pane stands in its own column, 8 px in from the window's left.
+            if (x > 248) continue;
+            const thin = sidePane(theme, light, x, y);
+            if (luminance(thin) < luminance(frame) !== (theme === 'dark')) across++;
+            side = Math.min(side, contrast(frame, thin));
+          }
+        expect(across, `panes on the wrong side of the frame (${theme}, glow ${glow})`).toBe(0);
+        expect(island, `islands (${theme}, glow ${glow})`).toBeGreaterThanOrEqual(1.1);
+        expect(lit, `islands under the sheen (${theme}, glow ${glow})`).toBeGreaterThanOrEqual(1.08);
+        expect(side, `the side bar (${theme}, glow ${glow})`).toBeGreaterThanOrEqual(1.05);
       }
     }
   });

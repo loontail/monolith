@@ -49,7 +49,7 @@ const SITE_BUTTON = {
   'the site button': { at: '[data-browser-site]', w: 26, h: 24, radius: 4 },
 };
 const LIST = {
-  // As wide as the address field, in the bar on the sheet beside the side bar of 248.
+  // As wide as the address field, in the bar on the sheet beside the side bar of 256.
   'browser-list': { w: 869.1, radius: 10 },
   'a row of the list': {
     at: '[data-browser-list] [data-pick-row]',
@@ -94,7 +94,7 @@ const PROFILES = {
 };
 
 const SETTINGS = {
-  'settings-window': { w: 1040, h: 720, radius: 20 },
+  'settings-window': { w: 1040, h: 720, radius: 22 },
   'setting-switch': { w: 34, h: 20 },
   'a settings card': {
     at: '[data-settings-page] [data-card]',
@@ -106,11 +106,11 @@ const LINK = {
   'the link dialog': { at: '[data-link-dialog]', w: 420, radius: 14 },
   'its address': { at: '[data-link-address]', h: 36, radius: 8 },
 };
-/** Beside the chat: 42 % of the content column, the sheet's 1184 px in the pictures. */
+/** Beside the chat: 42 % of the content column, the sheet's 1176 px in the pictures. */
 const BESIDE = {
   'the chat beside the page': {
     at: '[data-center-view="chat"]:not([inert])',
-    w: 497,
+    w: 494,
   },
 };
 
@@ -394,12 +394,12 @@ export const scenes = {
     'browser-beside-edge',
     'ref,open:done,tabs:git=atlas+browser=localhost:5173,split',
     async (page, { shot }) => {
-      // The reference's window: the sheet's content is 1184 px wide.
+      // The reference's window: the sheet's content is 1176 px wide.
       await page.setViewportSize({ width: 1440, height: 900 });
       await arrived(page);
       const chat = page.locator('[data-center-view="chat"]:not([inert])');
       const wide = async () => Math.round((await chat.boundingBox()).width);
-      same('the chat at first', await wide(), 497);
+      same('the chat at first', await wide(), 494);
       const edge = await page.locator('[data-beside-edge]').boundingBox();
       // On the chat's side of the edge: the page is a window of its own over its slot.
       const [x, y] = [edge.x + 1, edge.y + edge.height / 2];
@@ -413,7 +413,7 @@ export const scenes = {
       const moved = await page.locator('[data-beside-edge]').boundingBox();
       await page.mouse.dblclick(moved.x + 1, y);
       await pause(page, 400);
-      same('the chat put back', await wide(), 497);
+      same('the chat put back', await wide(), 494);
     },
   ),
   // An address longer than the field beside the chat: the rest of it gives way
