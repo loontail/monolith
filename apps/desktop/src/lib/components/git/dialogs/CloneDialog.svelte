@@ -7,7 +7,7 @@
   import { git, gitOps } from '$lib/git';
   import { gitProfiles } from '$lib/git-profiles';
   import type { GitFailure } from '$lib/git/api';
-  import { addressProblem, cloneName } from '$lib/git/names';
+  import { addressProblem, cloneName, pathIn } from '$lib/git/names';
   import { Progress } from '$lib/git/ops.svelte';
   import { failureText } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -67,7 +67,7 @@
   });
   let into = $derived.by(() => {
     if (empty === null || !valid) return null;
-    return empty ? folder : `${folder.replace(/[\\/]+$/u, '')}\\${cloneName(address)}`;
+    return empty ? folder : pathIn(folder, cloneName(address));
   });
 
   let phase = $derived(

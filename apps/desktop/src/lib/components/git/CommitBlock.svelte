@@ -23,12 +23,16 @@
   import { gitUi } from '$lib/git/ui.svelte';
   import { doneText, runText } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { isMac } from '$lib/platform';
   import IdentityPicker from '../git-profiles/IdentityPicker.svelte';
   import { keepsClear } from '../shell/notices';
   import { commitState } from './commitState';
+  import { primaryCaps } from './toolbar';
 
   let { projectId, repo }: { projectId: string; repo: RepoState } = $props();
   const t = i18n.t;
+  /** What runs it from the message: Ctrl+Enter, ⌘ Enter on macOS (the box takes either). */
+  const keys = primaryCaps('Enter');
 
   let box = $state<HTMLTextAreaElement | null>(null);
   let foot = $state<HTMLElement | null>(null);
@@ -194,10 +198,10 @@
   tip={waits.why === undefined
     ? { text: repo.pushes ? then : into, note: repo.skipHooks ? t('git.commit.skipHooksTip') : undefined }
     : undefined}
-  keys={waits.why === undefined ? ['Ctrl', 'Enter'] : undefined}
+  keys={waits.why === undefined ? keys : undefined}
   more={marks.length > 0 ? t('git.commit.optionsOn', { on: marks.join(', ') }) : t('git.commit.options')}
   marked={marks.length > 0}
-  aria-keyshortcuts="Control+Enter"
+  aria-keyshortcuts={isMac() ? 'Meta+Enter' : 'Control+Enter'}
   onclick={commit}
   data-measure="git-commit"
   data-git-commit
@@ -208,7 +212,7 @@
       <Menu.Label>
         <span class="flex items-center justify-between gap-2">
           <span>{t('git.commit.button')}</span>
-          <Keys keys={['Ctrl', 'Enter']} size="sm" tone="inherit" aria-hidden="true" />
+          <Keys {keys} size="sm" tone="inherit" aria-hidden="true" />
         </span>
       </Menu.Label>
       <Menu.Picks

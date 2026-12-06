@@ -35,25 +35,34 @@ export function longAge(at: number, now: number): string {
   return now - at >= MINUTE ? i18n.t('git.age.ago', { age }) : age;
 }
 
-const full = new Intl.DateTimeFormat(undefined, {
-  weekday: 'long',
-  year: 'numeric',
-  month: 'long',
-  day: 'numeric',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  timeZoneName: 'short',
-});
-
-/** The local date, time and zone. */
-export function fullTime(at: number): string {
-  return full.format(at);
-}
-
 /** How the app's language writes a date and a time: its English with the day first and 24 hours. */
 const DATES: Readonly<Record<Locale, string>> = { en: 'en-GB' };
+const fulls = new Map<string, Intl.DateTimeFormat>();
 const mediums = new Map<string, Intl.DateTimeFormat>();
+
+/**
+ * The local date, time and zone, as the app's language writes them (not the system's, which may be
+ * another language or another clock): "Tuesday, 24 November 2026 at 19:18:01 EET".
+ */
+export function fullTime(at: number): string {
+  const locale = DATES[i18n.locale];
+  let full = fulls.get(locale);
+  if (!full) {
+    full = new Intl.DateTimeFormat(locale, {
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+      timeZoneName: 'short',
+    });
+    fulls.set(locale, full);
+  }
+  return full.format(at);
+}
 
 /** The local date and time to the minute, as the app's language writes them: "24 Nov 2026, 19:18". */
 export function mediumTime(at: number): string {

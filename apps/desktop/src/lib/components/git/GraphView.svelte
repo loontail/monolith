@@ -1004,10 +1004,14 @@
       class="flex h-8 shrink-0 items-center gap-1 border-t border-line px-3.5 text-label text-faint"
       data-git-hidden-older
     >
-      <span class="tabular-nums">{t('git.graph.hiddenOlder', { n: older.toLocaleString('en') })}</span>
+      <span class="tabular-nums">
+        {older === 1
+          ? t('git.graph.hiddenOlder.one')
+          : t('git.graph.hiddenOlder', { n: older.toLocaleString('en') })}
+      </span>
       <span aria-hidden="true">·</span>
       <Button variant="link" size="sm" onclick={() => (find.hide = false)}>
-        {t('git.graph.hiddenShow')}
+        {t(older === 1 ? 'git.graph.hiddenShow.one' : 'git.graph.hiddenShow')}
       </Button>
     </div>
   {/if}

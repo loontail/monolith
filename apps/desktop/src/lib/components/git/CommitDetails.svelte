@@ -277,9 +277,10 @@
                 {/snippet}
               </Tip>
               <!-- It takes its room only under the pointer or the keys, as a file row's Edit does:
-                   out of sight it is there, so Tab reaches it. -->
+                   out of sight it is there, so Tab reaches it. With the keys' focus its ring stands
+                   outside it, so the room no longer cuts what is past its edges. -->
               <span
-                class="-ml-1.5 flex w-0 shrink-0 overflow-hidden group-hover:ml-0 group-hover:w-auto group-has-focus-visible:ml-0 group-has-focus-visible:w-auto"
+                class="-ml-1.5 flex w-0 shrink-0 overflow-hidden group-hover:ml-0 group-hover:w-auto group-has-focus-visible:ml-0 group-has-focus-visible:w-auto group-has-focus-visible:overflow-visible"
                 data-find-by-author-room
               >
                 <IconButton

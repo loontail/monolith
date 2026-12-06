@@ -281,7 +281,9 @@ export const git = area(['git.'], {
   'git.graph.hiddenRun': '{n} hidden: show them',
   'git.graph.hiddenShowRun': 'Show',
   'git.graph.hiddenOlder': '{n} older commits hidden',
+  'git.graph.hiddenOlder.one': '1 older commit hidden',
   'git.graph.hiddenShow': 'Show them',
+  'git.graph.hiddenShow.one': 'Show it',
 
   // Find: the strip on top of the graph, its chips and their menus, and what opens it.
   'git.find.tool': 'Find',
@@ -420,6 +422,9 @@ export const git = area(['git.'], {
   'git.diff.showUnchanged': 'Show unchanged lines',
   'git.diff.hideUnchanged': 'Hide unchanged lines',
   'git.diff.imageTooLarge': 'These pictures are too large to show.',
+  'git.diff.imageOld': 'Before',
+  'git.diff.imageNew': 'After',
+  'git.diff.imageAlt': '{file}, {side}',
   'git.diff.layout': 'Layout',
   'git.diff.unified': 'Unified',
   'git.diff.split': 'Split',
