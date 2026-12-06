@@ -129,7 +129,11 @@
         {:else}
           <ItemRow icon={step.icon}>
             {#snippet title()}
-              <span class={step.id === 'program' ? 'text-attention' : undefined}>{step.missing}</span>
+              <!-- What is wrong with the program can be long (a path, the system's words): it wraps
+                   rather than being cut. -->
+              <span class={step.id === 'program' ? 'text-attention whitespace-normal wrap-anywhere' : undefined}>
+                {step.missing}
+              </span>
             {/snippet}
             {#snippet trailing()}
               <Button
