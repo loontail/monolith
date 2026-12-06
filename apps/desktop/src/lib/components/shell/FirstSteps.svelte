@@ -131,7 +131,9 @@
             {#snippet title()}
               <!-- What is wrong with the program can be long (a path, the system's words): it wraps
                    rather than being cut. -->
-              <span class={step.id === 'program' ? 'text-attention whitespace-normal wrap-anywhere' : undefined}>
+              <span
+                class={step.id === 'program' ? 'text-attention whitespace-normal wrap-anywhere' : undefined}
+              >
                 {step.missing}
               </span>
             {/snippet}
