@@ -593,10 +593,12 @@ export class RepoState implements OpTarget {
   ended(run: RunningOp, result: OpResult): void {
     this.#ends++;
     // What it says is of the state it began in ("Pushed 2 commits"); one that stopped on conflicts
-    // did not go well.
+    // did not go well. What became of the local branch a remote one was checked out as is said
+    // however fast it went.
     const before = this.detail;
-    if (result.kind === 'done' && run.slow && result.note?.kind !== 'stopped')
-      this.#told({ op: run.op, before });
+    const note = result.kind === 'done' ? result.note : null;
+    if (result.kind === 'done' && (run.slow || note?.kind === 'tracking') && note?.kind !== 'stopped')
+      this.#told({ op: run.op, before, note });
     this.running = this.running.filter((r) => r !== run);
     const held = [...this.#held];
     const last = this.running.length === 0;

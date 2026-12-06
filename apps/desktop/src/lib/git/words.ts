@@ -12,6 +12,7 @@ import type {
   HostKind,
   InProgress,
   LocalRef,
+  OpNote,
   PrItemState,
   RemoteView,
   RepoDetail,
@@ -439,8 +440,11 @@ export function overwriteText(op: GitOp, repo: Pick<RepoState, 'detail'>, count:
   return count === 1 ? t('git.dialog.overwrite.one', { what }) : t('git.dialog.overwrite', { what, count });
 }
 
-/** What the card says of an operation that ran and went well, of the state it began in. */
-export function doneText(op: GitOp, before: RepoDetail | null): string {
+/**
+ * What the card says of an operation that ran and went well, of the state it began in and what the
+ * core said of it (`note`).
+ */
+export function doneText(op: GitOp, before: RepoDetail | null, note: OpNote | null = null): string {
   const upstream = before?.upstream?.name ?? before?.push?.name ?? '';
   const to = before?.push?.name ?? '';
   switch (op.op) {
@@ -484,6 +488,7 @@ export function doneText(op: GitOp, before: RepoDetail | null): string {
         remote: op.to.remote,
       });
     case 'switch':
+      if (op.to.kind === 'remote') return trackingText(`${op.to.remote}/${op.to.name}`, op.to.name, note);
       return t('git.done.switch', { to: switchName(op.to) });
     case 'branchCreate':
     case 'branchRename':
@@ -554,6 +559,27 @@ export function doneText(op: GitOp, before: RepoDetail | null): string {
     case 'allowLongPaths':
       return t('git.done.other');
   }
+}
+
+/**
+ * A remote branch checked out: the local branch it went as, and what became of it ("Switched to
+ * development and fast-forwarded it to origin/development"). Without the core's note, the branch.
+ */
+function trackingText(remote: string, name: string, note: OpNote | null): string {
+  if (note?.kind !== 'tracking') return t('git.done.switch', { to: name });
+  const { branch, switched, ahead, behind, follows } = note;
+  const words = { branch, remote, ahead, behind, upstream: follows ?? '' };
+  const key = ((): MessageKey => {
+    if (note.made) return 'git.done.tracking.made';
+    if (note.forwarded) return switched ? 'git.done.tracking.switchForward' : 'git.done.tracking.forward';
+    if (follows !== null) return switched ? 'git.done.tracking.switchFollows' : 'git.done.tracking.follows';
+    if (ahead > 0 && behind > 0)
+      return switched ? 'git.done.tracking.switchApart' : 'git.done.tracking.apart';
+    if (ahead > 0) return switched ? 'git.done.tracking.switchAhead' : 'git.done.tracking.ahead';
+    if (behind > 0) return switched ? 'git.done.tracking.switchBehind' : 'git.done.tracking.behind';
+    return switched ? 'git.done.tracking.switchEven' : 'git.done.tracking.even';
+  })();
+  return t(key, words);
 }
 
 function switchName(to: Extract<GitOp, { op: 'switch' }>['to']): string {
