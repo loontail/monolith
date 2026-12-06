@@ -8,10 +8,13 @@ const CONTENT = ['.katex', '[data-docx-page]', '[data-font-sample]', '[data-site
 
 /**
  * Every kind of visible text: one entry per element kind and look, with its size and, where its
- * ground is a plain colour, its contrast.
+ * ground is a plain colour, its contrast; where its ground is drawn (a gradient: the frame, the
+ * frost of a pane, a veil at rest), the ink and the boxes of its lines (`places`, the first few of the
+ * kind), whose ground `drawnContrast` reads off the screen.
  * @param {import('playwright-core').Page} page
  * @returns {Promise<{ px: number, kind: string, tag: string, cls: string, text: string, count: number,
- *   contrast: { ratio: number, ink: string, ground: string } | null }[]>}
+ *   contrast: { ratio: number, ink: string, ground: string } | null,
+ *   places?: { ink: number[], boxes: { x: number, y: number, width: number, height: number }[] }[] }[]>}
  */
 function readTexts(page) {
   return page.evaluate((content) => {
@@ -45,13 +48,18 @@ function readTexts(page) {
       return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
     };
     const hex = (c) => `#${c.slice(0, 3).map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
-    /** The colour behind an element; null where a picture or a gradient is. Opacity counts. */
+    /** A ground the page draws (a gradient or an image under the text): read off the screen. */
+    const DRAWN = 'drawn';
+    /**
+     * The colour behind an element; `DRAWN` where a drawing is (the frame, a pane's frost, a veil at
+     * rest), null where a picture is. Opacity counts.
+     */
     const behind = (el) => {
       const layers = [];
       for (let e = el; e; e = e.parentElement) {
         const style = getComputedStyle(e);
-        if (style.backgroundImage !== 'none') return null;
         if (e.tagName === 'IFRAME' || e.tagName === 'IMG' || e.tagName === 'CANVAS') return null;
+        if (style.backgroundImage !== 'none') return DRAWN;
         const color = parse(style.backgroundColor);
         if (color[3] > 0) layers.push(color);
         if (color[3] === 1) break;
@@ -68,42 +76,124 @@ function readTexts(page) {
     // xterm.js keeps its own contrast; box drawings and dim text have their own rules there.
     const plain = `${content}, .xterm, [disabled], [aria-disabled="true"], [data-disabled], [inert], .shimmer, .sr-only`;
 
-    /** The contrast of text drawn with `style` on `el`; null where it does not count. */
+    /**
+     * The contrast of text drawn with `style` on `el`; `{ ink }` (its colour as it is shown, with
+     * its share) where its ground is drawn; null where it does not count.
+     */
     const contrastOf = (el, style, pseudo) => {
       const box = el.getClientRects()[0];
       if (!box || box.width < 2 || box.height < 2 || el.closest(plain)) return null;
       let ground = behind(el);
       if (!ground) return null;
       const own = pseudo ? parse(style.backgroundColor) : null;
-      if (own && own[3] > 0) ground = over(own, ground);
+      if (own && own[3] > 0 && ground !== DRAWN) ground = over(own, ground);
       const shownAs = opacityOf(el) * (pseudo ? Number(style.opacity) : 1);
       if (shownAs < 0.1) return null; // shown on hover only
       const ink = [...parse(style.color)];
       if (ink[3] < 0.1) return null; // the address field under its own drawing of the address
       ink[3] *= shownAs;
+      if (ground === DRAWN) return { ink };
       const shown = over(ink, ground);
       return { ratio: ratioOf(shown, ground), ink: hex(shown), ground: hex(ground) };
     };
 
+    /** A kind's places read off the screen: enough to find its worst, few enough to stay quick. */
+    const PLACES = 24;
     const seen = new Map();
-    const note = (el, style, text, pseudo = '') => {
+    const note = (el, style, text, pseudo = '', node = null) => {
       if (text.trim() === '' || el.closest(content)) return;
       if (style.visibility === 'hidden' || style.display === 'none') return;
       const px = parseFloat(style.fontSize);
-      const contrast = contrastOf(el, style, pseudo.startsWith('::before') || pseudo.startsWith('::after'));
+      const found = contrastOf(el, style, pseudo.startsWith('::before') || pseudo.startsWith('::after'));
+      const contrast = found && 'ratio' in found ? found : null;
       const tag = `${el.tagName.toLowerCase()}${pseudo}`;
       const cls = [...el.classList].join('.');
-      const key = `${px} ${tag}.${cls} ${contrast ? `${contrast.ink} ${contrast.ground}` : ''}`;
-      const have = seen.get(key);
+      const drawn = found && !contrast ? `drawn ${found.ink.join(',')}` : '';
+      const key = `${px} ${tag}.${cls} ${contrast ? `${contrast.ink} ${contrast.ground}` : drawn}`;
+      let have = seen.get(key);
       if (have) have.count++;
-      else seen.set(key, { px, kind: `${tag}.${cls}`, tag, cls, text: text.trim().slice(0, 40), count: 1, contrast });
+      else {
+        have = { px, kind: `${tag}.${cls}`, tag, cls, text: text.trim().slice(0, 40), count: 1, contrast };
+        seen.set(key, have);
+      }
+      if (!drawn || (have.places ??= []).length >= PLACES) return;
+      // The boxes of its lines: the text's own where it is a node, else the middle of the element's
+      // (a pseudo-element's letter stands in the middle of its box, which may be round).
+      let rects = [];
+      if (node) {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        rects = [...range.getClientRects()].map((r) => ({ x: r.x, y: r.y, width: r.width, height: r.height }));
+      } else
+        rects = [...el.getClientRects()].map((r) => ({
+          x: r.x + r.width / 4,
+          y: r.y + r.height / 4,
+          width: r.width / 2,
+          height: r.height / 2,
+        }));
+      // Only what is seen of it: its part inside what clips it (a scroller it ran out of), not
+      // clipped away (a word tucked out of sight) nor under what floats over it (a menu, a window and
+      // its scrim, a frosted head over a scroller). What the pointer passes through (a tip) is taken
+      // as seen.
+      const view = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+      for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) {
+        const s = getComputedStyle(e);
+        if (s.display === 'contents') continue;
+        const b = e.getBoundingClientRect();
+        if (s.overflowX !== 'visible') {
+          view.left = Math.max(view.left, b.left + e.clientLeft);
+          view.right = Math.min(view.right, b.left + e.clientLeft + e.clientWidth);
+        }
+        if (s.overflowY !== 'visible') {
+          view.top = Math.max(view.top, b.top + e.clientTop);
+          view.bottom = Math.min(view.bottom, b.top + e.clientTop + e.clientHeight);
+        }
+      }
+      const through = style.pointerEvents === 'none';
+      const seenAt = (x, y) => {
+        const hit = document.elementFromPoint(x, y);
+        return hit !== null && (hit === el || el.contains(hit));
+      };
+      /**
+       * The part of a line's box that is seen, by points along its middle 4 px apart (nine at most):
+       * the longest run of them, to its box's ends where it reaches them, else to its last point.
+       */
+      const seenOf = (r) => {
+        if (through) return r;
+        const count = Math.max(2, Math.min(9, Math.floor(r.width / 4)));
+        const xs = Array.from({ length: count }, (_, i) => r.x + 1 + ((r.width - 2) * i) / (count - 1));
+        const seen = xs.map((x) => seenAt(x, r.y + r.height / 2));
+        let [best, from] = [null, -1];
+        for (let i = 0; i <= xs.length; i++) {
+          if (i < xs.length && seen[i]) {
+            if (from < 0) from = i;
+            continue;
+          }
+          if (from >= 0 && (!best || i - from > best[1] - best[0])) best = [from, i];
+          from = -1;
+        }
+        if (!best) return null;
+        const left = best[0] === 0 ? r.x : xs[best[0]];
+        const right = best[1] === xs.length ? r.x + r.width : xs[best[1] - 1];
+        return { x: left, y: r.y, width: right - left, height: r.height };
+      };
+      const boxes = rects
+        .map((r) => {
+          const [left, top] = [Math.max(r.x, view.left), Math.max(r.y, view.top)];
+          const [right, bottom] = [Math.min(r.x + r.width, view.right), Math.min(r.y + r.height, view.bottom)];
+          return { x: left, y: top, width: right - left, height: bottom - top };
+        })
+        .filter((r) => r.width >= 2 && r.height >= 2)
+        .map(seenOf)
+        .filter((r) => r !== null && r.width >= 2);
+      if (boxes.length) have.places.push({ ink: found.ink, boxes, text: text.trim().slice(0, 40) });
     };
 
     const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
       const el = n.parentElement;
       if (!el || !n.nodeValue?.trim() || /^(SCRIPT|STYLE|NOSCRIPT)$/.test(el.tagName)) continue;
-      if (el.getClientRects().length > 0) note(el, getComputedStyle(el), n.nodeValue);
+      if (el.getClientRects().length > 0) note(el, getComputedStyle(el), n.nodeValue, '', n);
     }
     for (const el of document.body.querySelectorAll('*')) {
       if (el.getClientRects().length === 0) continue;
@@ -150,13 +240,113 @@ export async function smallText(page) {
 }
 
 /**
+ * The contrast of text on a drawn ground, read off the screen: the page drawn once more with every
+ * word, icon and caret clear (and nothing moving, so nothing fades back in while it is read), the
+ * ground under each line of the text taken pixel by pixel. A line's ground is the tone the text
+ * reads worst on, all but its farthest twentieth (a hairline or a ring crossing the line's box is
+ * not its ground). Sets each entry's `contrast` to its worst place.
+ * @param {import('playwright-core').Page} page
+ * @param {{ places: { ink: number[], boxes: object[], text: string }[], contrast: object | null }[]} entries
+ */
+async function drawnContrast(page, entries) {
+  const clear = `*, ::before, ::after, ::placeholder, ::marker { color: transparent !important;
+    -webkit-text-fill-color: transparent !important; text-shadow: none !important;
+    caret-color: transparent !important; text-decoration-color: transparent !important; }`;
+  const still = '*, ::before, ::after { transition: none !important; animation-play-state: paused !important; }';
+  await page.evaluate(
+    ([a, b]) => {
+      for (const [id, css] of [
+        ['ui-check-still', a],
+        ['ui-check-clear', b],
+      ]) {
+        const style = document.createElement('style');
+        style.id = id;
+        style.textContent = css;
+        document.head.append(style);
+      }
+      void document.body.offsetHeight;
+    },
+    [still, clear],
+  );
+  let shot;
+  try {
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    shot = (await page.screenshot({ animations: 'disabled' })).toString('base64');
+  } finally {
+    // The words come back at once: their colour changes while nothing moves, then motion returns.
+    await page.evaluate(() => {
+      document.getElementById('ui-check-clear')?.remove();
+      void getComputedStyle(document.body).color;
+      void document.body.offsetHeight;
+      document.getElementById('ui-check-still')?.remove();
+    });
+  }
+  const found = await page.evaluate(
+    async ([data, all]) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const scale = image.width / innerWidth;
+      const canvas = new OffscreenCanvas(image.width, image.height);
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      context.drawImage(image, 0, 0);
+      const pixels = context.getImageData(0, 0, image.width, image.height).data;
+      const lum = (c) => {
+        const [r, g, b] = c.map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const ratioOf = (a, b) => {
+        const [x, y] = [lum(a), lum(b)];
+        return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+      };
+      const hex = (c) => `#${c.slice(0, 3).map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+      return all.map((places) => {
+        let worst = null;
+        for (const { ink, boxes } of places) {
+          const reads = [];
+          for (const box of boxes) {
+            const [left, top] = [Math.max(0, box.x), Math.max(0, box.y)];
+            const [right, bottom] = [Math.min(innerWidth, box.x + box.width), Math.min(innerHeight, box.y + box.height)];
+            const step = Math.max(1, Math.min((right - left) / 24, (bottom - top) / 6));
+            for (let y = top + step / 2; y < bottom; y += step)
+              for (let x = left + step / 2; x < right; x += step) {
+                const at = (Math.floor(y * scale) * image.width + Math.floor(x * scale)) * 4;
+                const ground = [pixels[at], pixels[at + 1], pixels[at + 2]];
+                const shown = [0, 1, 2].map((i) => ink[i] * ink[3] + ground[i] * (1 - ink[3]));
+                reads.push({ ratio: ratioOf(shown, ground), ink: shown, ground });
+              }
+          }
+          if (reads.length === 0) continue;
+          reads.sort((a, b) => a.ratio - b.ratio);
+          const line = reads[Math.floor(reads.length / 20)];
+          if (!worst || line.ratio < worst.ratio) worst = line;
+        }
+        return worst && { ratio: worst.ratio, ink: hex(worst.ink), ground: hex(worst.ground) };
+      });
+    },
+    [shot, entries.map((e) => e.places)],
+  );
+  entries.forEach((entry, i) => {
+    if (found[i]) entry.contrast = found[i];
+  });
+}
+
+/**
  * Text under 4.5:1 against the colours painted behind it, at most one line per pair of colours
- * and kind of element. Disabled controls, text over pictures and gradients are left out.
+ * and kind of element: a plain ground as its colours say, a drawn one (the frame, a pane's frost, a
+ * veil) as the screen shows it (`drawnContrast`). Disabled controls and text over pictures are left
+ * out.
  * @param {import('playwright-core').Page} page
  * @returns {Promise<string[]>}
  */
 export async function lowContrast(page) {
-  const low = (await readTexts(page)).filter((t) => t.contrast && t.contrast.ratio < 4.495);
+  const texts = await readTexts(page);
+  const drawn = texts.filter((t) => !t.contrast && t.places?.length);
+  // Under forced colours the system draws the words in its own colour, which no style clears, and
+  // the drawings are gone: what is left of them is a picture's, left out as ever.
+  const forced = await page.evaluate(() => matchMedia('(forced-colors: active)').matches);
+  if (drawn.length && !forced) await drawnContrast(page, drawn);
+  const low = texts.filter((t) => t.contrast && t.contrast.ratio < 4.495);
   return grouped(low, (t) => `${t.contrast.ink} on ${t.contrast.ground} ${t.tag}`).map(
     (t) =>
       `${t.contrast.ratio.toFixed(2)} ${t.contrast.ink} on ${t.contrast.ground} ${t.tag} "${t.text}" ` +
