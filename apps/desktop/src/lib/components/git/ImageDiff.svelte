@@ -5,7 +5,7 @@
   // address. An SVG is a picture: its scripts never run. Another picture's change keeps the pictures
   // that show until its own are read, then shows them in their place.
   import { onDestroy, tick } from 'svelte';
-  import { EmptyState, ErrorState, LoadingState } from '$lib/components/ui';
+  import { CutText, EmptyState, ErrorState, LoadingState } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
   import { formatBytes } from '$lib/chat/composer';
   import { git } from '$lib/git';
@@ -199,7 +199,7 @@
               <span class="shrink-0 font-medium text-fg">{sideName(i)}</span>
               {#if facts(i === 0 ? 0 : 1, shown)}
                 <span aria-hidden="true">·</span>
-                <span class="truncate">{facts(i === 0 ? 0 : 1, shown)}</span>
+                <CutText text={facts(i === 0 ? 0 : 1, shown)} tip />
               {/if}
             </figcaption>
           {:else}
