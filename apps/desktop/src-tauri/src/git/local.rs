@@ -1022,19 +1022,31 @@ fn switch_remote(ctx: &Ctx<'_>, remote: &str, name: &str, answer: Answers<'_>) -
         }),
         Tracking::Forward { at, to } => carried(ctx, answer, name, || {
             let full = format!("refs/heads/{name}");
+            let record = |after: Head| {
+                let mut entry = Entry::moved(name, before.clone(), after);
+                entry.refs = vec![RefMove { name: full.clone(), before: Some(at.clone()), after: Some(to.clone()) }];
+                ctx.record(Kind::Switch, &entry);
+            };
             ctx.run(false, |r| git.put_ref(dir, &full, &to, Some(&at), r))?;
-            if let Err(e) = ctx.run(true, |r| git.switch_branch(dir, name, r)) {
-                // HEAD did not get there: the branch goes back, and nothing changed.
-                if !ctx.head().is_ok_and(|h| h.branch.as_deref() == Some(name)) {
-                    if let Err(again) = ctx.rescue(|r| git.put_ref(dir, &full, &at, Some(&to), r)) {
-                        tracing::warn!(code = again.code(), "a branch went forward and HEAD did not follow");
+            let went = ctx.run(true, |r| git.switch_branch(dir, name, r));
+            let after = ctx.head();
+            if let Err(e) = went {
+                match after {
+                    // HEAD did not get there: the branch goes back, and nothing changed.
+                    Ok(h) if h.branch.as_deref() != Some(name) => {
+                        if let Err(again) = ctx.rescue(|r| git.put_ref(dir, &full, &at, Some(&to), r)) {
+                            tracing::warn!(code = again.code(), "a branch went forward and HEAD did not follow");
+                        }
                     }
-                    return Err(e.into());
+                    // It got there and what ran after it failed (a hook) or was cancelled: that is
+                    // told, and Undo takes both back.
+                    Ok(h) => record(h),
+                    // Where HEAD is is not known: nothing more is touched.
+                    Err(_) => {}
                 }
+                return Err(e.into());
             }
-            let mut entry = Entry::moved(name, before.clone(), ctx.head()?);
-            entry.refs = vec![RefMove { name: full, before: Some(at.clone()), after: Some(to.clone()) }];
-            ctx.record(Kind::Switch, &entry);
+            record(after?);
             noted(note(false, true, 0, 0, None))
         }),
         Tracking::Stay { ahead, behind, follows, .. } if !switched => noted(note(false, false, ahead, behind, follows)),

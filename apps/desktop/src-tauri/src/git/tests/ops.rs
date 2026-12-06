@@ -1149,3 +1149,24 @@ fn a_local_branch_goes_forward_to_its_remote_only_where_that_loses_nothing() {
     assert_eq!((branch(), at("HEAD")), ("topic".into(), tip));
     assert_eq!(f.git(&f.repo, &["config", "branch.topic.merge"]), "refs/heads/topic");
 }
+
+/// A hook that fails once HEAD is on the branch the switch took forward (Git LFS's, without
+/// git-lfs): the failure is told, as any switch's is, and Undo takes the branch back with HEAD.
+#[test]
+fn a_hook_that_fails_after_the_checkout_is_told_and_undo_takes_the_branch_back() {
+    let Some(f) = fixture() else { return };
+    let id = f.root_id();
+    let (base, tip) = behind_its_remote(&f);
+    let at = |name: &str| f.git(&f.repo, &["rev-parse", name]);
+    let branch = || f.git(&f.repo, &["branch", "--show-current"]);
+    f.trust();
+    let hook = f.repo.join(".git/hooks/post-checkout");
+    let lfs = "This repository is configured for Git LFS but 'git-lfs' was not found on your path.";
+    write_program(&hook, &format!("#!/bin/sh\necho \"{lfs}\" >&2\nexit 2\n"));
+    assert_eq!(failed(f.op(&id, from_origin("development"))).code, "lfsMissing");
+    assert_eq!((branch(), at("development")), ("development".into(), tip));
+    std::fs::remove_file(&hook).unwrap();
+    let (d, _) = done(f.op(&id, GitOp::Undo));
+    assert_eq!((branch(), at("development")), ("main".into(), base));
+    assert_eq!(d.redo.map(|r| r.kind).as_deref(), Some("switch"));
+}
