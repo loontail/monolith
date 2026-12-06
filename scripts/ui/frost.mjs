@@ -1,40 +1,52 @@
-// Scenes of the panes' frost while their content scrolls (theme.css): nothing that moves as a scroller
-// scrolls paints a picture fixed to the window, which Chromium and WebKit paint again for every frame
-// of a scroll; every scroller of a pane is clear and composited, at 100 % too, and a well in the
-// chat is its veil over the frost. The long views of the reference's world, each scrolled a little:
-// the chat with its commands' outputs open, a file of 25,000 lines in the editor, the Git graph and
-// a long folder in the Files tree. scripts/scroll-bench.mjs measures what they cost.
+// Scenes of the panes' frost while their content scrolls (theme.css): nothing in the window paints a
+// picture fixed to it (one Chromium cannot composite makes every scroll of the window one the main
+// thread repaints and the compositor waits for); what paints the frame's drawing stands it at its
+// own place on the window (lib/frost.ts), after a scroll too, so nothing that moves paints it; every
+// scroller of a pane is clear and composited, at 100 % too, and a well in the chat is its veil over
+// the frost. The long views of the reference's world, each scrolled a little: the chat with its
+// commands' outputs open, a file of 25,000 lines in the editor, the Git graph and a long folder in
+// the Files tree. scripts/scroll-bench.mjs measures what they cost.
 
 import { checked, pause, same } from './lib.mjs';
 
 const LOG = '[role="log"][aria-label="Conversation"]';
 
-/**
- * What in the islands paints a picture fixed to the window and moves as a scroller scrolls: the
- * scroller's own picture, or one of what is in it, but for what sticks to its top or foot (it stands
- * still on the window) and a gutter while its scroller is scrolled sideways.
- */
-const moving = (page) =>
+/** What in the window paints a picture fixed to it, a pseudo-element too. */
+const fixedPictures = (page) =>
   page.evaluate(() => {
-    const scrolls = (el) => {
-      const style = getComputedStyle(el);
-      return /auto|scroll/.test(`${style.overflowX} ${style.overflowY}`);
-    };
     const found = [];
-    for (const el of document.querySelectorAll('[data-island], [data-island] *')) {
-      const style = getComputedStyle(el);
-      if (!style.backgroundAttachment.includes('fixed') || style.backgroundImage === 'none') continue;
-      const sticks = style.position === 'sticky' && (style.top !== 'auto' || style.bottom !== 'auto');
-      let inside = scrolls(el);
-      for (let up = el.parentElement; up && !inside; up = up.parentElement) {
-        if (up.hasAttribute('data-island')) break;
-        inside = scrolls(up);
+    for (const el of document.querySelectorAll('*'))
+      for (const pseudo of [null, '::before', '::after']) {
+        const style = getComputedStyle(el, pseudo);
+        if (pseudo && style.content === 'none') continue;
+        if (!style.backgroundAttachment.includes('fixed') || style.backgroundImage === 'none') continue;
+        found.push(`${el.tagName.toLowerCase()}${pseudo ?? ''}.${[...el.classList].join('.')}`);
       }
-      if (!inside || sticks || el.closest('[data-scrolled-x]')) continue;
-      const name = [el.tagName.toLowerCase(), ...[...el.classList].filter((c) => /surface|cm-|overflow/.test(c))];
-      found.push(`${name.join('.')} ${[...el.attributes].map((a) => a.name).filter((n) => n.startsWith('data-')).join(' ')}`);
-    }
     return [...new Set(found)];
+  });
+
+/**
+ * What paints the frame's drawing (its grain) or the panes' sheen but not where it stands on the
+ * window: its place (`--frost-x`, `--frost-y`) more than half a pixel off its box, as one that moved
+ * with a scroller would be.
+ */
+const misplaced = (page) =>
+  page.evaluate(() => {
+    const found = [];
+    for (const el of document.querySelectorAll('[data-island], [data-island] *, [data-side-pane]'))
+      for (const pseudo of [null, '::before']) {
+        const style = getComputedStyle(el, pseudo);
+        if (pseudo && style.content === 'none') continue;
+        const paints = style.backgroundImage.includes('feTurbulence') || el.hasAttribute('data-side-pane');
+        const box = el.getBoundingClientRect();
+        if (!paints || box.width === 0 || box.height === 0) continue;
+        const x = parseFloat(style.getPropertyValue('--frost-x'));
+        const y = parseFloat(style.getPropertyValue('--frost-y'));
+        if (Math.abs(x - box.left) <= 0.5 && Math.abs(y - box.top) <= 0.5) continue;
+        const name = [el.tagName.toLowerCase(), ...[...el.classList].filter((c) => /surface|cm-|overflow/.test(c))];
+        found.push(`${name.join('.')}${pseudo ?? ''} at ${box.left},${box.top}, placed at ${x},${y}`);
+      }
+    return found;
   });
 
 /**
@@ -60,14 +72,18 @@ async function scrollSome(page, selector) {
   await pause(page, 300);
 }
 
-/** A view checked: its scroller composited and clear, nothing moving in it painted fixed. */
+/**
+ * A view checked: its scroller composited and clear, nothing in the window painted fixed to it, and
+ * what paints the frame's drawing where it stands after the scroll.
+ */
 const still = (name, flags, scroller, prepare) =>
   checked(name, flags, async (page) => {
     await prepare(page);
     await page.locator(scroller).first().waitFor({ timeout: 20_000 });
     await scrollSome(page, scroller);
     same(`${name}: its scroller`, await composited(page, scroller), 'scroll-position, rgba(0, 0, 0, 0)');
-    same(`${name}: what moves in a scroller painted fixed to the window`, await moving(page), []);
+    same(`${name}: pictures fixed to the window`, await fixedPictures(page), []);
+    same(`${name}: the frame's drawing painted off its place`, await misplaced(page), []);
   });
 
 export const scenes = {

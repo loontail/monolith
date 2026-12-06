@@ -1086,14 +1086,30 @@
 :root[data-glass] [data-island]:not([data-panel-floating]) {
   box-shadow: var(--drop-island);
 }
+/* Where an element that paints the frame's drawing stands on the window: px from the window's top left
+   corner to its border box (lib/frost.ts, which writes them), so it paints each layer where the frame
+   has it. Each element its own: they are not inherited. */
+@property --frost-x {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@property --frost-y {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
 /* An island is a pane of matte frost the frame's light glows through (tokens.css `--pane-paint`: the
-   frame's drawing under a veil of the ground, fixed to the window), so is what in it paints the
-   island's own tone and stands still on the window, or it would stand out as a band of a flat tone:
-   a pane's head over its scroller at rest, what stays in place while the rest scrolls under it
-   (`surface-own`: a foot stuck over a list's rows), a view of the ground's tone, a table's ruled
-   head, the code editor and its panels. Not what floats over the content (the dock's plates, the
-   floating plates, a tip), a field on its plate, nor a window's close band, which is clear at rest;
-   a gutter is drawn below. What scrolls is clear (below). */
+   frame's drawing under a veil of the ground, each layer where the window has it), so is what in it
+   paints the island's own tone and stands still on the window, or it would stand out as a band of a
+   flat tone: a pane's head over its scroller at rest, what stays in place while the rest scrolls
+   under it (`surface-own`: a foot stuck over a list's rows), a view of the ground's tone, a table's
+   ruled head, the code editor and its panels. Not what floats over the content (the dock's plates,
+   the floating plates, a tip), a field on its plate, nor a window's close band, which is clear at
+   rest; a gutter is drawn below. What scrolls is clear (below). Not a picture fixed to the window:
+   one that Chromium cannot composite (more than one layer, round corners, a shadow, any at all under
+   150 %) makes every scroll of the window one the main thread repaints and the compositor waits
+   for, so each element stands the layers at its own place (`--frost-x`, `--frost-y`). */
 :root[data-glass] [data-island]:not([data-panel-floating]),
 :root[data-glass]
   [data-island]:not([data-panel-floating])
@@ -1117,17 +1133,17 @@
   ) {
   background-color: var(--frame);
   background-image: var(--pane-paint);
-  background-attachment: fixed;
-  background-position: 0 0;
-  background-size: auto;
-  background-repeat: repeat;
+  background-origin: border-box;
+  background-position: calc(-1 * var(--frost-x)) calc(-1 * var(--frost-y));
+  background-size: var(--pane-size);
+  background-repeat: var(--pane-repeat);
   background-blend-mode: var(--pane-blend);
 }
 /* What scrolls in a pane is clear: the pane's frost (or the well's or the card's it scrolls in) is
-   behind it and stays where it is. A picture fixed to the window is painted again for every frame of
-   a scroll on the scroller that has it and on all that moves in it; and a scroller with a picture of
-   its own is not composited under 150 %, where text over an opaque ground keeps its colour fringes,
-   so it is painted and rastered again for every frame instead. So every scroller here is clear and
+   behind it and stays where it is. The frost stands where the window has it: painted by a scroller,
+   or by what moves in one, it would be painted again for every frame of a scroll; and a scroller with
+   a picture of its own is not composited under 150 %, where text over an opaque ground keeps its
+   colour fringes, so it is painted and rastered again for every frame instead. So every scroller here is clear and
    composited at every scale (`will-change: scroll-position`; its words are grey-smoothed then, as on
    any frost and as at 150 % anyway); what moves in it takes a veil over the frost (a well
    `--well-on-pane`, a card its own), a view of the ground's tone on the pane's own ground is clear,
@@ -1169,7 +1185,8 @@
 /* A gutter that stays at the start of what scrolls sideways (the editor's numbers, a viewer's, a
    table's first column: `.cm-gutters`, `data-gutter`) and moves with its rows: clear while its
    scroller is at its start, nothing passing under it; scrolled sideways (`data-scrolled-x`,
-   `sideScroll`) the frost of the pane, or of the card it is in, which hides the text under it. */
+   `sideScroll`, which places it as it moves) the frost of the pane, or of the card it is in, which
+   hides the text under it. */
 :root[data-glass] [data-island] :is(.cm-gutters, [data-gutter]) {
   background-color: transparent;
   background-image: none;
@@ -1177,11 +1194,16 @@
 :root[data-glass] [data-island]:not([data-panel-floating]) [data-scrolled-x] :is(.cm-gutters, [data-gutter]) {
   background-color: var(--frame);
   background-image: var(--pane-paint);
-  background-attachment: fixed;
+  background-origin: border-box;
+  background-position: calc(-1 * var(--frost-x)) calc(-1 * var(--frost-y));
+  background-size: var(--pane-size);
+  background-repeat: var(--pane-repeat);
   background-blend-mode: var(--pane-blend);
 }
 :root[data-glass] [data-island]:not([data-panel-floating]) .surface-card [data-scrolled-x] [data-gutter] {
   background-image: var(--card-paint);
+  background-size: var(--card-size);
+  background-repeat: var(--card-repeat);
   background-blend-mode: var(--card-blend);
 }
 /* A well sunk into a pane (the terminal, a viewer's side list): the denser veil of the well's own
@@ -1191,7 +1213,10 @@
 :root[data-glass] [data-island]:not([data-panel-floating]) .surface-side:not([data-overlay] *, .frost *) {
   background-color: var(--frame);
   background-image: var(--well-paint);
-  background-attachment: fixed;
+  background-origin: border-box;
+  background-position: calc(-1 * var(--frost-x)) calc(-1 * var(--frost-y));
+  background-size: var(--well-size);
+  background-repeat: var(--well-repeat);
   background-blend-mode: var(--well-blend);
 }
 :root[data-glass]
@@ -1199,6 +1224,8 @@
   .surface-side:not([data-overlay] *, .frost *)
   .surface-own:not(.z-sticky, [data-overlay] *, [data-dock-plate] *, [data-gutter]) {
   background-image: var(--well-paint);
+  background-size: var(--well-size);
+  background-repeat: var(--well-repeat);
   background-blend-mode: var(--well-blend);
 }
 :root[data-glass]
@@ -1242,6 +1269,8 @@
   )
   .surface-own:not(.z-sticky, [data-overlay] *, [data-dock-plate] *, [data-gutter]) {
   background-image: var(--card-paint);
+  background-size: var(--card-size);
+  background-repeat: var(--card-repeat);
   background-blend-mode: var(--card-blend);
 }
 /* The unfolded part of a row in a pane: a fainter veil. */
@@ -1279,7 +1308,10 @@
 :root[data-glass] [data-side-pane] {
   background-color: var(--side-pane);
   background-image: linear-gradient(180deg, var(--pane-sheen), transparent 35%);
-  background-attachment: fixed;
+  background-origin: border-box;
+  background-position: calc(-1 * var(--frost-x)) calc(-1 * var(--frost-y));
+  background-size: 100vw 100vh;
+  background-repeat: no-repeat;
   box-shadow: var(--rim-island), var(--drop-island);
 }
 @media (forced-colors: active) {
@@ -2088,16 +2120,24 @@
     background-image: linear-gradient(to top, var(--surface) 46px, transparent);
   }
 }
-/* Under glass that ground is the pane's frost, the rows fading into it by a mask. */
+/* Under glass that ground is the pane's frost, the rows fading into it by a mask: over the dock's whole
+   box, whose place on the window it takes (lib/frost.ts), clear over its fade's height. */
 :root[data-glass] [data-dock-float] > [data-dock]::before {
+  top: 0;
+  height: auto;
+  --frost-x: inherit;
+  --frost-y: inherit;
   background-color: var(--frame);
   background-image: var(--pane-paint);
-  background-attachment: fixed;
+  background-origin: border-box;
+  background-position: calc(-1 * var(--frost-x)) calc(-1 * var(--frost-y));
+  background-size: var(--pane-size);
+  background-repeat: var(--pane-repeat);
   background-blend-mode: var(--pane-blend);
-  mask-image: linear-gradient(to top, black 16px, transparent);
+  mask-image: linear-gradient(to top, black 16px, transparent 36px);
 }
 :root[data-glass] [data-dock-float] > [data-dock]:has([data-composer-rail])::before {
-  mask-image: linear-gradient(to top, black 46px, transparent);
+  mask-image: linear-gradient(to top, black 46px, transparent 66px);
 }
 
 /* The dock's own plates (`data-dock-plate`: its notices, its queue, its goal, the bar in the
