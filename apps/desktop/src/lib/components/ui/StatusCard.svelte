@@ -51,6 +51,8 @@
     notice
       ? ['rounded-pop corner-pop nested-1 frost', ground && 'glass:[--frost:var(--frost-ground)]']
       : 'rounded-lg corner-lg nested-2 frost-plate',
+    // Its cross in the top corner stays out of the foot's (8 + 26 + 14): one line is no shorter.
+    onclose && !notice && 'min-h-12',
     className,
   )}
   {...rest}

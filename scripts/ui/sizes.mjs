@@ -246,7 +246,8 @@ export const ROW_SIZES = {
   'master-menu': { w: 252, h: 32, radius: 6, pad: '6px 8px' },
   'master-menu-add': { w: 252, h: 32, radius: 6, pad: '6px 8px' },
   tree: { h: 28, pad: '0px 8px' },
-  header: { h: 44, pad: '0px 12px 0px 22px' },
+  // Its last ghost in the pane's corner, 6 px from its end as from its top and foot.
+  header: { h: 44, pad: '0px 6px 0px 22px' },
   tabs: { h: 41, pad: '0px 6px' },
   // A tab of the window's strip, as the gallery's rows on glass draw it.
   tab: { h: 32, radius: 8 },

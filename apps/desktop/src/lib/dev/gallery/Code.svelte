@@ -48,16 +48,17 @@
   const CODE = 'fn size_for(cols: u16, rows: u16) -> (u16, u16) {\n    (cols.min(1000), rows.min(500))\n}';
 </script>
 
-<!-- Pane heads, each in a box of its own as on its pane: no line at rest; `line` for a head over a view
-     that is always split, whose line meets the box's edges. -->
+<!-- Pane heads, each in a box of its own as round as its pane: no line at rest; `line` for a head over a
+     view that is always split, whose line meets the box's edges; what stands in its corners the pane's
+     radius less its inset. -->
 <div class="grid gap-2">
-  <div class="overflow-hidden rounded-md border border-line">
-    <Bar inset="chat" title="Clamp terminal resize" data-measure="header">
+  <div class="overflow-hidden rounded-lg border border-line corner-lg">
+    <Bar inset="chat" ends title="Clamp terminal resize" data-measure="header">
       <span class="flex-1"></span>
-      <IconButton label="More" icon={Ellipsis} />
+      <IconButton label="More" icon={Ellipsis} size="lg" corner="nested" />
     </Bar>
   </div>
-  <div class="overflow-hidden rounded-md border border-line">
+  <div class="overflow-hidden rounded-lg border border-line corner-lg">
     <Bar inset="file" line title="session.rs" subtitle="crates/runtime/src">
       <span class="flex-1"></span>
       <Chips
@@ -76,11 +77,11 @@
       <div class="flex-1"></div>
     </div>
   </div>
-  <div class="overflow-hidden rounded-md border border-line">
+  <div class="overflow-hidden rounded-lg border border-line corner-lg">
     <Bar inset="panel" title="Context" />
   </div>
-  <div class="overflow-hidden rounded-md border border-line">
-    <Bar inset="browser"><IconButton label="Close" icon={X} size="lg" corner="sm" /></Bar>
+  <div class="overflow-hidden rounded-lg border border-line corner-lg">
+    <Bar inset="browser"><IconButton label="Close" icon={X} size="lg" corner="nested" /></Bar>
   </div>
 </div>
 <!-- The tabs' foot line closes the box: its sides end on it. -->
