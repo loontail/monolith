@@ -366,11 +366,13 @@ export const scenes = {
     await field.waitFor();
     await pause(page, 200);
     same('the title as a field', await field.evaluate(look), before);
+    // Under glass a small field's plate round the text, its padding taken back by its margins, so the
+    // title stays where it stood (InlineInput); its ring is its focus, no outline.
     const box = await field.evaluate((el) => {
       const s = getComputedStyle(el);
-      return [s.backgroundColor, s.borderTopWidth, s.outlineStyle, s.paddingLeft];
+      return [s.backgroundColor !== 'rgba(0, 0, 0, 0)', s.borderTopWidth, s.outlineStyle, s.paddingLeft, s.marginLeft];
     });
-    same('the field’s box', box, ['rgba(0, 0, 0, 0)', '0px', 'none', '0px']);
+    same('the field’s box', box, [true, '0px', 'none', '5px', '-5px']);
     const caret = await field.evaluate((el) => [el.selectionStart, el.selectionEnd, el.value.length]);
     same('what is selected', [caret[0], caret[1]], [0, caret[2]]);
     // A press in the tab beside the title keeps the edit, the caret back at the end.
