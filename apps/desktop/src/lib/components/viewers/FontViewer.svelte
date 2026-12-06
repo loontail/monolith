@@ -6,7 +6,7 @@
   // new version on disk is loaded again, its glyphs taking the old ones' place once they are in. A
   // font inside an archive is loaded from its bytes.
   import { onDestroy } from 'svelte';
-  import { Button, CutText, ErrorState, Input, LoadingState, Slider, Tip } from '$lib/components/ui';
+  import { Button, CutText, Input, LoadingState, Slider, Tip } from '$lib/components/ui';
   import type { FontPreview } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
   import { fileUrl, workspace } from '$lib/workspace';
@@ -172,7 +172,7 @@
             <h2 class="text-page text-fg">{face.fullName ?? face.family ?? target.path.split('/').pop()}</h2>
             {#if loaded === 'refused'}
               <!-- A line under the title, where the sample would be: not a panel's padded block. -->
-              <ErrorState class="mt-2 p-0" text={t('preview.font.refused')} />
+              <p class="mt-2 text-muted" role="status" data-font-refused>{t('preview.font.refused')}</p>
             {:else if loaded === 'loading'}
               <LoadingState />
             {:else}
