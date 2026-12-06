@@ -925,6 +925,8 @@ class MockGit {
   #outputs = new Map<number, string>();
   /** `git-graph-cut` cut its page off. */
   #cut = false;
+  /** What the operation that runs leaves to say, as the core's note. */
+  #said: OpNote | null = null;
 
   constructor(world: MockWorld) {
     this.#world = world;
@@ -1627,6 +1629,7 @@ class MockGit {
     const before = structuredClone(repo.content);
     const asked = this.#ask(repo, op, answer);
     if (asked) return { kind: 'need', need: asked };
+    this.#said = null;
     const step = this.#apply(repo, op);
     // As the core does, an undone commit's message comes back for the draft.
     const undone = step === 'undo' && repo.undo.at(-1)?.kind === 'commit' ? this.#message(repo) : null;
@@ -1635,8 +1638,49 @@ class MockGit {
       repo.undo.push({ ...step, before });
       repo.redo = [];
     }
-    const note: OpNote | null = undone === null ? null : { kind: 'draft', message: undone };
+    const note: OpNote | null = undone === null ? this.#said : { kind: 'draft', message: undone };
     return { kind: 'done', detail: this.detail(repo), refsMoved: true, note };
+  }
+
+  /**
+   * A remote branch checked out, as the core does it: as the local branch of its name, made where
+   * there is none, and brought up to the remote one where it has nothing of its own and tracks that
+   * one or none. What became of it is the operation's note.
+   */
+  #tracking(c: Content, remote: string, name: string): Omit<Step, 'before'> | null {
+    const there = c.remoteBranches.find((b) => b.remote === remote && b.name === name);
+    if (!there) return null;
+    const full = `${remote}/${name}`;
+    const switched = c.branch !== name;
+    const said = (
+      made: boolean,
+      forwarded: boolean,
+      ahead = 0,
+      behind = 0,
+      follows: string | null = null,
+    ) => {
+      this.#said = { kind: 'tracking', branch: name, switched, made, forwarded, ahead, behind, follows };
+    };
+    let local = c.locals.find((b) => b.name === name);
+    let forwarded = false;
+    if (!local) {
+      local = { name, oid: there.oid, upstream: full, worktree: null };
+      c.locals.push(local);
+      said(true, false);
+    } else {
+      const ahead = this.#count(c, local.oid, there.oid);
+      const behind = this.#count(c, there.oid, local.oid);
+      const follows = local.upstream !== null && local.upstream !== full ? local.upstream : null;
+      forwarded = ahead === 0 && behind > 0 && follows === null;
+      if (forwarded) {
+        local.oid = there.oid;
+        said(false, true);
+      } else said(false, false, ahead, behind, follows);
+    }
+    c.branch = name;
+    c.head = local.oid;
+    if (switched) return { kind: 'switch', label: name };
+    return forwarded ? { kind: 'merge', label: full } : null;
   }
 
   /** The message of the commit HEAD is at. */
@@ -1882,12 +1926,8 @@ class MockGit {
       }
       case 'switch': {
         const { to } = op;
-        if (to.kind === 'local' || to.kind === 'remote') {
-          const known = c.locals.find((b) => b.name === to.name);
-          if (!known && to.kind === 'remote') {
-            const at = c.remoteBranches.find((b) => b.name === to.name)?.oid ?? '';
-            c.locals.push({ name: to.name, oid: at, upstream: `${to.remote}/${to.name}`, worktree: null });
-          }
+        if (to.kind === 'remote') return this.#tracking(c, to.remote, to.name);
+        if (to.kind === 'local') {
           c.branch = to.name;
           c.head = c.locals.find((b) => b.name === to.name)?.oid ?? c.head;
         } else {
