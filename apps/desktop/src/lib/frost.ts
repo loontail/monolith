@@ -70,7 +70,7 @@ export function placeFrost(el: HTMLElement): void {
  */
 export function anchorFrost(root: HTMLElement): () => void {
   const doc = root.ownerDocument;
-  const view = doc.defaultView;
+  const win = window;
   const sheet = doc.createElement('style');
   sheet.setAttribute('data-frost-places', '');
   doc.head.append(sheet);
@@ -139,8 +139,8 @@ export function anchorFrost(root: HTMLElement): () => void {
 
   /** Reads the places again at the next frame, and starts watching what came. */
   function soon(): void {
-    if (frame || !view) return;
-    frame = view.requestAnimationFrame(() => {
+    if (frame) return;
+    frame = win.requestAnimationFrame(() => {
       frame = 0;
       for (const el of coming.splice(0)) if (watched.has(el)) sizes?.observe(el);
       place();
@@ -200,7 +200,7 @@ export function anchorFrost(root: HTMLElement): () => void {
   doc.addEventListener('animationend', onSettle, { capture: true, passive: true });
 
   return () => {
-    if (frame) view?.cancelAnimationFrame(frame);
+    if (frame) win.cancelAnimationFrame(frame);
     kids?.disconnect();
     sizes?.disconnect();
     doc.removeEventListener('scroll', onScroll, { capture: true });

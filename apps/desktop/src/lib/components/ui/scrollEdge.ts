@@ -55,14 +55,14 @@ const GUTTERS = ':scope > .cm-gutters, [data-gutter]';
  */
 export const sideScroll: Attachment<HTMLElement> = (el) => {
   const doc = el.ownerDocument;
-  const view = doc.defaultView;
+  const win = window;
   let frame = 0;
   const place = () => {
     frame = 0;
     for (const gutter of el.querySelectorAll<HTMLElement>(GUTTERS)) placeFrost(gutter);
   };
   const soon = () => {
-    if (!frame && view) frame = view.requestAnimationFrame(place);
+    if (!frame) frame = win.requestAnimationFrame(place);
   };
   const onScroll = (event: Event) => {
     if (event.target === doc || (event.target instanceof Node && event.target.contains(el))) soon();
@@ -81,7 +81,7 @@ export const sideScroll: Attachment<HTMLElement> = (el) => {
     doc.removeEventListener('scroll', onScroll, { capture: true });
     sizes?.disconnect();
     rows?.disconnect();
-    if (frame) view?.cancelAnimationFrame(frame);
+    if (frame) win.cancelAnimationFrame(frame);
     frame = 0;
   };
   // An attribute set to what it is already changes nothing: the styles are read again only when the
