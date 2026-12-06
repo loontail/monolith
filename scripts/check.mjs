@@ -51,7 +51,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { changedFiles, existsIn, planChanged, rustIndex, rustTexts, scriptImports, workspaceCrates } from './lib/changed.mjs';
+import { changedFiles, existsIn, planChanged, rustIndex, rustSources, scriptImports, workspaceCrates } from './lib/changed.mjs';
 import { claudeInvocationKind, parseJsonOutput, SANDBOX_PROFILE_ID, childEnvironment } from './lib/dev-env.mjs';
 import { selectClaudeExecutable } from './lib/dev-claude.mjs';
 import { assertScratchWorkingDirectory, devProfilePaths, initializeDevProfile, repoRoot, scratchRoot } from './lib/dev-paths.mjs';
@@ -351,7 +351,7 @@ function changedPlan(base) {
     ...changes,
     exists: existsIn(repoRoot),
     crates,
-    rustIndex: () => rustIndex(rustTexts(repoRoot, crates)),
+    rustIndex: () => rustIndex(rustSources(repoRoot, crates)),
     scripts: scriptImports(repoRoot),
   });
   return { ...changes, plan };

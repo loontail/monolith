@@ -26,13 +26,27 @@ const CRATES = [
   { name: 'monolith-adapter-claude', dir: 'crates/monolith-adapter-claude' },
   { name: 'monolith-desktop', dir: 'apps/desktop/src-tauri' },
 ];
-const INDEX = rustIndex(
-  new Map([
-    ['monolith-desktop', 'let ui = include_str!("../../src/lib/identity.ts");\nlet html = ui("app.html");\nread("src/other/x.ts");'],
-    ['monolith-adapter-claude', 'Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/lib/dev-env.mjs")\n//! the newest fixtures/claude/<version>/stream'],
-    ['monolith-git', 'f.write("README.md", "# readme\\n");'],
-  ]),
-);
+const INDEX = rustIndex([
+  {
+    crate: 'monolith-desktop',
+    dir: 'apps/desktop/src-tauri',
+    file: 'apps/desktop/src-tauri/src/accounts.rs',
+    text: 'let ui = include_str!("../../src/lib/identity.ts");\nlet bindings = concat!(env!("CARGO_MANIFEST_DIR"), "/../src/lib/ipc/bindings.ts");',
+  },
+  {
+    crate: 'monolith-desktop',
+    dir: 'apps/desktop/src-tauri',
+    file: 'apps/desktop/src-tauri/src/look.rs',
+    text: 'fn ui(f: &str) -> String { read(root().join("../src").join(f)) }\nlet html = ui("app.html");\nlet css = ui("styles/tokens.css");',
+  },
+  {
+    crate: 'monolith-adapter-claude',
+    dir: 'crates/monolith-adapter-claude',
+    file: 'crates/monolith-adapter-claude/src/plugin.rs',
+    text: 'Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/lib/dev-env.mjs")\n//! the newest fixtures/claude/<version>/stream',
+  },
+  { crate: 'monolith-git', dir: 'crates/monolith-git', file: 'crates/monolith-git/tests/ops.rs', text: 'f.write("README.md", "# readme\\n"); f.write("../x/CLAUDE.md", "");' },
+]);
 const NO_SCRIPTS = { graph: new Map(), texts: new Map() };
 
 /** The plan for `files`, with the crates and index above unless given. */
@@ -54,14 +68,17 @@ test('a file belongs to the deepest crate that holds it', () => {
   assert.equal(crateOf('crates/monolith-core-extra/x.rs', nested), null);
 });
 
-test('a crate reads what a string of its code ends in, and the fixtures folders it names', () => {
-  assert.deepEqual(readersOf('apps/desktop/src/lib/identity.ts', INDEX), ['monolith-desktop']);
-  assert.deepEqual(readersOf('apps/desktop/src/app.html', INDEX), ['monolith-desktop'], 'a bare name is read through a helper');
-  assert.deepEqual(readersOf('apps/desktop/src/lib/other/x.ts', INDEX), [], 'the folders of the string must end the path too');
+test('a crate reads the paths its strings lead to outside it, and the fixtures folders it names', () => {
+  assert.deepEqual(readersOf('apps/desktop/src/lib/identity.ts', INDEX), ['monolith-desktop'], 'include_str! from its source file');
+  assert.deepEqual(readersOf('apps/desktop/src/lib/ipc/bindings.ts', INDEX), ['monolith-desktop'], 'after CARGO_MANIFEST_DIR');
+  assert.deepEqual(readersOf('apps/desktop/src/app.html', INDEX), ['monolith-desktop'], 'a name joined to a folder it reaches');
+  assert.deepEqual(readersOf('apps/desktop/src/styles/tokens.css', INDEX), ['monolith-desktop']);
+  assert.deepEqual(readersOf('apps/desktop/src/lib/other/app.html', INDEX), [], 'only where the folder leads');
   assert.deepEqual(readersOf('scripts/lib/dev-env.mjs', INDEX), ['monolith-adapter-claude']);
   assert.deepEqual(readersOf('fixtures/claude/2.1.331/stream/b1-main.ndjson', INDEX), ['monolith-adapter-claude']);
   assert.deepEqual(readersOf('fixtures/unicode/hidden-chars.json', INDEX), []);
-  assert.deepEqual(readersOf('README.md', INDEX), ['monolith-git'], 'a name a test writes is taken as read: more, never less');
+  assert.deepEqual(readersOf('README.md', INDEX), [], 'a name a test writes in its own folder is no read of the repository');
+  assert.deepEqual(readersOf('CLAUDE.md', INDEX), []);
 });
 
 test('the cargo steps take the changed crates, the whole workspace for its shared files', () => {

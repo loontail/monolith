@@ -83,42 +83,52 @@ export function crateOf(file, crates) {
   return best;
 }
 
-/**
- * What the crates' Rust code names outside itself. `paths` maps a file name to the string literals
- * that end in it, as { crate, tail }: the literal's folders and name without a leading `.`/`..`
- * ("../src/lib/identity.ts" -> src/lib/identity.ts, "lib/keys/actions.ts", "tokens.css").
- * `fixtures` maps a folder of fixtures/ to the crates naming `fixtures/<folder>` anywhere, comments
- * too: the tests find their recordings through helpers. `texts` maps a crate's name to its code.
- */
-export function rustIndex(texts) {
-  const paths = new Map();
-  const fixtures = new Map();
-  for (const [crate, text] of texts) {
-    for (const [, literal] of text.matchAll(/"([^"\n]*)"/g)) {
-      const parts = literal.split('/');
-      while (parts.length > 0 && ['', '.', '..'].includes(parts[0])) parts.shift();
-      const name = parts.at(-1);
-      if (!name || !/^[\w.@+-]+\.[\w]+$/.test(name) || parts.some((p) => !/^[\w.@+()[\]-]+$/.test(p))) continue;
-      const list = paths.get(name) ?? paths.set(name, []).get(name);
-      list.push({ crate, tail: parts.join('/') });
-    }
-    for (const [, folder] of text.matchAll(/\bfixtures\/([\w.-]+)/g)) (fixtures.get(folder) ?? fixtures.set(folder, new Set()).get(folder)).add(crate);
-  }
-  return { paths, fixtures };
-}
+const PATH_PART = /^[\w.@+()[\]-]+$/;
+const add = (map, key, value) => (map.get(key) ?? map.set(key, new Set()).get(key)).add(value);
 
 /**
- * The crates whose Rust code reads `file` (outside every crate), by `rustIndex`: a literal whose
- * folders and name end the file's path, or the file's folder of fixtures/.
+ * What the crates' Rust code reads outside itself, from its string literals. A literal that leaves
+ * its folder ("../../src/lib/identity.ts" in include_str!, "/../src/lib/ipc/bindings.ts" after
+ * CARGO_MANIFEST_DIR, a join("../src")) is a path from the crate's folder or from its source
+ * file's: both are taken. A folder reached that way joins the crate's other paths
+ * (join("../src").join("styles/tokens.css"), "app.html"). `reads` maps each path so found (from the
+ * root) to the crates that name it; `fixtures` a folder of fixtures/ to the crates naming
+ * `fixtures/<folder>` anywhere, comments too: the tests find their recordings through helpers.
+ * Walks of whole folders of other crates (source scans) are left to the full gate.
+ * `sources` is [{ crate, dir, file, text }]: the crate's name and folder, a source file, its text.
  */
-export function readersOf(file, index) {
-  const readers = [];
-  for (const { crate, tail } of index.paths.get(posix.basename(file)) ?? []) {
-    if (file === tail || file.endsWith(`/${tail}`)) readers.push(crate);
+export function rustIndex(sources) {
+  const reads = new Map();
+  const fixtures = new Map();
+  const outside = new Map();
+  const relative = new Map();
+  for (const { crate, dir, file, text } of sources) {
+    for (const [, literal] of text.matchAll(/"([^"\n]*)"/g)) {
+      const path = literal.replace(/^\/(?=\.\.\/)/, '');
+      const parts = path.split('/');
+      if (parts.length === 0 || parts.some((p) => !PATH_PART.test(p))) continue;
+      if (parts[0] === '..') {
+        for (const from of [dir, posix.dirname(file)]) {
+          const at = posix.normalize(posix.join(from, path));
+          if (at === '..' || at.startsWith('../')) continue;
+          if (/\.\w+$/.test(parts.at(-1))) add(reads, at, crate);
+          // A folder above the crate ("../..") holds every path: no folder to join names to.
+          else if (at !== '.' && !`${dir}/`.startsWith(`${at}/`)) add(outside, crate, at);
+        }
+      } else if (!parts.includes('..') && /\.\w+$/.test(parts.at(-1))) add(relative, crate, path);
+    }
+    for (const [, folder] of text.matchAll(/\bfixtures\/([\w.-]+)/g)) add(fixtures, folder, crate);
   }
+  for (const [crate, folders] of outside) {
+    for (const folder of folders) for (const path of relative.get(crate) ?? []) add(reads, posix.join(folder, path), crate);
+  }
+  return { reads, fixtures };
+}
+
+/** The crates whose Rust code reads `file` (outside every crate), by `rustIndex`. */
+export function readersOf(file, index) {
   const folder = /^fixtures\/([^/]+)\//.exec(file)?.[1];
-  if (folder) readers.push(...(index.fixtures.get(folder) ?? []));
-  return sorted(readers);
+  return sorted([...(index.reads.get(file) ?? []), ...((folder && index.fixtures.get(folder)) ?? [])]);
 }
 
 /**
@@ -304,36 +314,38 @@ function filesBelow(dir, keep, out = []) {
   return out;
 }
 
-/** Each crate's Rust code and manifest as one text: crate name -> text. */
-export function rustTexts(root, crates) {
-  const texts = new Map();
+const fromRoot = (root, path) => posix.relative(root.replaceAll('\\', '/'), path.replaceAll('\\', '/'));
+
+/** The crates' Rust code and manifests, for rustIndex: [{ crate, dir, file, text }]. */
+export function rustSources(root, crates) {
+  const sources = [];
   for (const crate of crates) {
     const dir = join(root, crate.dir);
-    const files = [join(dir, 'Cargo.toml'), ...filesBelow(dir, (name) => name.endsWith('.rs'))];
-    texts.set(crate.name, files.map((f) => readFileSync(f, 'utf8')).join('\n'));
+    for (const path of [join(dir, 'Cargo.toml'), ...filesBelow(dir, (name) => name.endsWith('.rs'))]) {
+      sources.push({ crate: crate.name, dir: crate.dir, file: fromRoot(root, path), text: readFileSync(path, 'utf8') });
+    }
   }
-  return texts;
+  return sources;
 }
 
 /** The scripts' import graph (path -> the paths it imports, from the root) and the tests' texts. */
 export function scriptImports(root) {
   const graph = new Map();
   const texts = new Map();
-  const add = (file) => {
+  const read = (file) => {
     const source = readFileSync(join(root, file), 'utf8');
-    const from = posix.dirname(file);
     graph.set(
       file,
-      importsOf(source).map((spec) => posix.normalize(posix.join(from, spec))),
+      importsOf(source).map((spec) => posix.normalize(posix.join(posix.dirname(file), spec))),
     );
     return source;
   };
   for (const path of filesBelow(join(root, 'scripts'), (name) => name.endsWith('.mjs'))) {
-    const file = posix.join('scripts', posix.relative(join(root, 'scripts').replaceAll('\\', '/'), path.replaceAll('\\', '/')));
-    const source = add(file);
+    const file = fromRoot(root, path);
+    const source = read(file);
     if (file.endsWith('.test.mjs')) texts.set(file, source);
   }
-  if (existsSync(join(root, 'apps', 'desktop', 'vite.config.js'))) add('apps/desktop/vite.config.js');
+  if (existsSync(join(root, 'apps', 'desktop', 'vite.config.js'))) read('apps/desktop/vite.config.js');
   return { graph, texts };
 }
 
