@@ -171,7 +171,8 @@
           <div class="mx-auto max-w-[920px] px-8 pt-6 pb-8">
             <h2 class="text-page text-fg">{face.fullName ?? face.family ?? target.path.split('/').pop()}</h2>
             {#if loaded === 'refused'}
-              <ErrorState text={t('preview.font.refused')} />
+              <!-- A line under the title, where the sample would be: not a panel's padded block. -->
+              <ErrorState class="mt-2 p-0" text={t('preview.font.refused')} />
             {:else if loaded === 'loading'}
               <LoadingState />
             {:else}
