@@ -356,6 +356,20 @@ describe('files', () => {
     });
   });
 
+  it('come after what is known as the text is typed, as what was written in the chats does', async () => {
+    // A command matches at once; the messages and the files come from the core a moment later and
+    // stand under it, so its row stays where it is, lit, and Enter runs it.
+    index = { 'root-p1': ['src/inbox.rs'] };
+    hits = [hit('c2')];
+    await open('inbox');
+    expect(groups()).toEqual(['Commands', 'Chats', 'Files']);
+    expect(rows()).toEqual(['command:inbox', 'message:c2', 'file:C:\\src\\p1|src/inbox.rs', 'find']);
+    expect(on()).toBe('command:inbox');
+    // A title that matches brings its chats first.
+    await type('clamp');
+    expect(groups()[0]).toBe('Chats');
+  });
+
   it('the last row finds the text in the files', async () => {
     index = { 'root-p1': ['src/resize.rs'] };
     await open('resize', 'files');
