@@ -1367,7 +1367,7 @@
     {/if}
     {#if marked === ''}
       <div
-        class="pointer-events-none absolute inset-0 rounded-md ring-1 ring-edge ring-inset"
+        class="pointer-events-none absolute inset-x-0 top-0 bottom-1.5 nested-1.5 rounded-nested ring-1 ring-edge ring-inset"
         aria-hidden="true"
         data-drop-top
       ></div>
