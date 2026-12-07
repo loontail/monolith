@@ -45,6 +45,9 @@
           why={item.why}
           class={cn(
             'min-w-0 rounded-md border border-line text-left select-none over:border-line-strong aria-checked:border-fg aria-checked:over:border-fg forced-colors:aria-checked:outline forced-colors:aria-checked:outline-2 forced-colors:aria-checked:outline-[Highlight] glass-tile',
+            // Chosen but not to be changed now: its ring as dim as its words, not one that looks
+            // like the focus's.
+            'aria-checked:disabled:border-disabled aria-checked:aria-disabled:border-disabled forced-colors:aria-checked:disabled:outline-[GrayText] forced-colors:aria-checked:aria-disabled:outline-[GrayText]',
             // 10 px round a picture, 14 and 12 round words, from the tile's edge: under glass its
             // border goes and the padding takes the pixel.
             item.preview

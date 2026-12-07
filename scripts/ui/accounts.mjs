@@ -647,7 +647,19 @@ export const scenes = {
 
   // ---- Linking ----
   ...accounts('link-starting', ',link-wait', (page) => signIn(page, 150)),
-  ...accounts('link-browser', ',link-wait', (page) => signIn(page, 700)),
+  // While the sign-in waits the chosen tile cannot be changed: its ring is as dim as its words, not
+  // one that looks like the focus's.
+  ...accounts('link-browser', ',link-wait', async (page) => {
+    await signIn(page, 700);
+    await expectThat(page, 'the chosen tile, dim', () => {
+      const tile = document.querySelector('[data-link-account] [role="radio"][aria-checked="true"]');
+      if (!tile) return 'no chosen tile';
+      const look = getComputedStyle(tile);
+      const ring = document.documentElement.hasAttribute('data-glass') ? look.boxShadow : look.borderColor;
+      const dim = tile.matches(':disabled, [aria-disabled="true"]');
+      return (dim && ring.includes(look.color)) || `${dim ? 'off' : 'on'}, ring ${ring}, words ${look.color}`;
+    });
+  }),
   // After 20 s other ways are offered; the question is read whole in the 480 dialog.
   ...accounts('link-slow', ',link-wait', async (page) => {
     await signIn(page, 0);
