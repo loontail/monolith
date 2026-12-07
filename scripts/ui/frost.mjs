@@ -28,12 +28,13 @@ const fixedPictures = (page) =>
 /**
  * What paints the frame's drawing (its grain) or the panes' sheen but not where it stands on the
  * window: its place (`--frost-x`, `--frost-y`) more than half a pixel off its box, as one that moved
- * with a scroller would be.
+ * with a scroller would be. A view kept behind another tab paints nothing and is not placed.
  */
 const misplaced = (page) =>
   page.evaluate(() => {
     const found = [];
-    for (const el of document.querySelectorAll('[data-island], [data-island] *, [data-side-pane]'))
+    for (const el of document.querySelectorAll('[data-island], [data-island] *, [data-side-pane]')) {
+      if (el.closest('[data-tab-view][inert]')) continue;
       for (const pseudo of [null, '::before']) {
         const style = getComputedStyle(el, pseudo);
         if (pseudo && style.content === 'none') continue;
@@ -46,6 +47,7 @@ const misplaced = (page) =>
         const name = [el.tagName.toLowerCase(), ...[...el.classList].filter((c) => /surface|cm-|overflow/.test(c))];
         found.push(`${name.join('.')}${pseudo ?? ''} at ${box.left},${box.top}, placed at ${x},${y}`);
       }
+    }
     return found;
   });
 
