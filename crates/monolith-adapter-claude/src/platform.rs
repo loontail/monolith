@@ -1,7 +1,6 @@
 //! OS helpers: the protected folders of Monolith's data, a file opened as itself (no link
-//! followed, one name only, or with which file it is and its count of names), where an open file
-//! really is and the free space of a volume; on Windows also the `CREATE_UNICODE_ENVIRONMENT`
-//! block and argument quoting.
+//! followed, one name only) and where an open file really is; on Windows also the
+//! `CREATE_UNICODE_ENVIRONMENT` block and argument quoting.
 //!
 //! Protected folder, Windows (the dev scripts apply it too: scripts/lib/windows.mjs
 //! ensureProtectedDacl): exactly two allow entries, the current user's SID and SYSTEM, each
@@ -113,43 +112,7 @@ pub enum OpenedFile {
 /// regular file with more than one name counts as a link: a hard link has no reparse attribute
 /// and no link mode, yet its bytes may be a credential file's.
 pub fn open_plain_file(path: &Path) -> io::Result<OpenedFile> {
-    Ok(match open_file_as_itself(path)? {
-        OpenedAsItself::File { file, len, names: 1, .. } => OpenedFile::Plain { file, len },
-        OpenedAsItself::File { .. } => OpenedFile::HardLinked,
-        OpenedAsItself::Link => OpenedFile::Link,
-        OpenedAsItself::NotFile => OpenedFile::NotFile,
-    })
-}
-
-/// Which file a handle reached: the same for every name of one file, another for any other file
-/// (the volume's serial number and the file's index on Windows, the device and inode elsewhere).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
-pub struct FileId {
-    pub volume: u64,
-    pub index: u64,
-}
-
-/// What [`open_file_as_itself`] found at a name.
-#[derive(Debug)]
-pub enum OpenedAsItself {
-    /// A regular file, opened for reading as [`OpenedFile::Plain`] is, whatever its count of
-    /// names: the caller decides what another name means.
-    File { file: std::fs::File, len: u64, id: FileId, names: u64 },
-    /// A link or another reparse point at the name.
-    Link,
-    /// A folder or a device.
-    NotFile,
-}
-
-/// [`open_plain_file`] without its one-name rule: the file at `path` opened as it is, with which
-/// file it is and how many names it has, all as the open handle says.
-pub fn open_file_as_itself(path: &Path) -> io::Result<OpenedAsItself> {
-    imp::open_file_as_itself(path)
-}
-
-/// The bytes this user may still write to the volume that holds `dir` (quotas count).
-pub fn available_space(dir: &Path) -> io::Result<u64> {
-    imp::available_space(dir)
+    imp::open_plain_file(path)
 }
 
 /// Where an open file really is: the full path of what the handle reached, links and folder
@@ -251,7 +214,7 @@ mod imp {
     use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
     use windows::core::{BOOL, PCWSTR, PWSTR};
 
-    use super::{DaclEntry, DaclInfo, FileId, OpenedAsItself};
+    use super::{DaclEntry, DaclInfo, OpenedFile};
 
     const ACCESS_ALLOWED_ACE_TYPE: u8 = 0;
     const ACCESS_DENIED_ACE_TYPE: u8 = 1;
@@ -429,7 +392,7 @@ mod imp {
         Ok(())
     }
 
-    pub fn open_file_as_itself(path: &Path) -> io::Result<OpenedAsItself> {
+    pub fn open_plain_file(path: &Path) -> io::Result<OpenedFile> {
         use std::os::windows::fs::OpenOptionsExt;
         use std::os::windows::io::AsRawHandle;
 
@@ -447,29 +410,16 @@ mod imp {
         // SAFETY: the handle is open for the call and `info` is a valid out pointer.
         unsafe { GetFileInformationByHandle(HANDLE(file.as_raw_handle()), &mut info) }.map_err(os_err)?;
         if info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0 {
-            return Ok(OpenedAsItself::Link);
+            return Ok(OpenedFile::Link);
         }
         if info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY.0 != 0 {
-            return Ok(OpenedAsItself::NotFile);
+            return Ok(OpenedFile::NotFile);
+        }
+        if info.nNumberOfLinks != 1 {
+            return Ok(OpenedFile::HardLinked);
         }
         let len = (u64::from(info.nFileSizeHigh) << 32) | u64::from(info.nFileSizeLow);
-        // NTFS's index carries a sequence number too: a file made later under a freed index is
-        // another one.
-        let id = FileId {
-            volume: u64::from(info.dwVolumeSerialNumber),
-            index: (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow),
-        };
-        Ok(OpenedAsItself::File { file, len, id, names: u64::from(info.nNumberOfLinks) })
-    }
-
-    pub fn available_space(dir: &Path) -> io::Result<u64> {
-        use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
-
-        let name = wide(dir);
-        let mut free = 0u64;
-        // SAFETY: `name` is NUL-terminated and `free` is a valid out pointer for the call.
-        unsafe { GetDiskFreeSpaceExW(PCWSTR(name.as_ptr()), Some(&mut free), None, None) }.map_err(os_err)?;
-        Ok(free)
+        Ok(OpenedFile::Plain { file, len })
     }
 
     pub fn final_path(file: &std::fs::File) -> io::Result<std::path::PathBuf> {
@@ -510,7 +460,7 @@ mod imp {
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
     use std::path::Path;
 
-    use super::{DaclInfo, FileId, OpenedAsItself};
+    use super::{DaclInfo, OpenedFile};
 
     /// The mode of a protected folder: read, write and search for its owner, nothing for anyone
     /// else.
@@ -565,36 +515,22 @@ mod imp {
     /// `O_NOFOLLOW`: a symbolic link at the name fails the open (`ELOOP`) instead of being
     /// followed. `O_NONBLOCK` keeps a FIFO at the name from holding the open up; it changes
     /// nothing for a regular file. Then the open descriptor decides.
-    pub fn open_file_as_itself(path: &Path) -> io::Result<OpenedAsItself> {
+    pub fn open_plain_file(path: &Path) -> io::Result<OpenedFile> {
         let opened =
             std::fs::OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK).open(path);
         let file = match opened {
             Ok(file) => file,
-            Err(e) if e.raw_os_error() == Some(libc::ELOOP) => return Ok(OpenedAsItself::Link),
+            Err(e) if e.raw_os_error() == Some(libc::ELOOP) => return Ok(OpenedFile::Link),
             Err(e) => return Err(e),
         };
         let meta = file.metadata()?;
         if !meta.file_type().is_file() {
-            return Ok(OpenedAsItself::NotFile);
+            return Ok(OpenedFile::NotFile);
         }
-        let id = FileId { volume: meta.dev(), index: meta.ino() };
-        Ok(OpenedAsItself::File { len: meta.len(), id, names: meta.nlink(), file })
-    }
-
-    // `fsblkcnt_t` and `c_ulong` are 32 bits wide on some systems and 64 on others: the
-    // conversions widen where needed and are no-ops elsewhere.
-    #[allow(clippy::useless_conversion)]
-    pub fn available_space(dir: &Path) -> io::Result<u64> {
-        let name = std::ffi::CString::new(dir.as_os_str().as_encoded_bytes())
-            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "a path with a NUL byte"))?;
-        // SAFETY: an all-zero `statvfs` is a valid value of the plain C struct.
-        let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
-        // SAFETY: `name` is NUL-terminated and `stat` is a valid out pointer for the call.
-        if unsafe { libc::statvfs(name.as_ptr(), &mut stat) } != 0 {
-            return Err(io::Error::last_os_error());
+        if meta.nlink() != 1 {
+            return Ok(OpenedFile::HardLinked);
         }
-        // The blocks an unprivileged user may still take, in fragments (the unit of f_bavail).
-        Ok(u64::from(stat.f_bavail).saturating_mul(u64::from(stat.f_frsize)))
+        Ok(OpenedFile::Plain { len: meta.len(), file })
     }
 
     /// The kernel's own name of the descriptor (`F_GETPATH`), links resolved.
@@ -634,7 +570,7 @@ mod imp {
     use std::io;
     use std::path::Path;
 
-    use super::{DaclInfo, OpenedAsItself};
+    use super::{DaclInfo, OpenedFile};
 
     fn unsupported() -> io::Error {
         io::Error::new(io::ErrorKind::Unsupported, "not supported on this system")
@@ -652,10 +588,7 @@ mod imp {
     pub fn protect_directory(_: &Path) -> io::Result<()> {
         Err(unsupported())
     }
-    pub fn open_file_as_itself(_: &Path) -> io::Result<OpenedAsItself> {
-        Err(unsupported())
-    }
-    pub fn available_space(_: &Path) -> io::Result<u64> {
+    pub fn open_plain_file(_: &Path) -> io::Result<OpenedFile> {
         Err(unsupported())
     }
     pub fn final_path(_: &std::fs::File) -> io::Result<std::path::PathBuf> {
@@ -767,31 +700,6 @@ mod tests {
         std::fs::hard_link(&file, &second).unwrap();
         assert!(matches!(open_plain_file(&file).unwrap(), OpenedFile::HardLinked));
         assert!(open_plain_file(&tmp.path().join("missing")).is_err());
-    }
-
-    #[test]
-    fn every_name_of_a_file_tells_the_same_file_and_its_count_of_names() {
-        let tmp = tempfile::tempdir().unwrap();
-        let first = tmp.path().join("first.txt");
-        std::fs::write(&first, "hello").unwrap();
-        let other = tmp.path().join("other.txt");
-        std::fs::write(&other, "hello").unwrap();
-        let second = tmp.path().join("second.txt");
-        std::fs::hard_link(&first, &second).unwrap();
-        let opened = |path: &Path| match open_file_as_itself(path).unwrap() {
-            OpenedAsItself::File { len, id, names, .. } => (len, id, names),
-            other => panic!("{other:?}"),
-        };
-        let (len, id, names) = opened(&first);
-        assert_eq!((len, names), (5, 2));
-        assert_eq!(opened(&second), (5, id, 2), "one file under two names");
-        assert_ne!(opened(&other).1, id, "the same bytes are another file");
-        assert_eq!(opened(&other).2, 1);
-        assert!(matches!(open_plain_file(&first).unwrap(), OpenedFile::HardLinked));
-        assert!(matches!(open_plain_file(&other).unwrap(), OpenedFile::Plain { len: 5, .. }));
-        assert!(matches!(open_file_as_itself(tmp.path()).unwrap(), OpenedAsItself::NotFile));
-        assert!(available_space(tmp.path()).unwrap() > 0);
-        assert!(available_space(&tmp.path().join("missing")).is_err());
     }
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]

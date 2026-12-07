@@ -203,10 +203,7 @@ export const continueIn: MockArea = {
             return fail('continueStale', 'something changed; check again');
           }
           if (world.flags.has('cont-failed'))
-            return fail(
-              'stageFailed',
-              'not enough free space on the disk: the copy takes 30 MiB and 1 GiB stays free, 900 MiB are free',
-            );
+            return fail('stageFailed', 'the transcript is larger than 512 MiB');
           // A pending move goes back first, on the same click; back to its source that is all.
           if (pendingOf(world, chat)) {
             const seq = undoMove(world, chat);
