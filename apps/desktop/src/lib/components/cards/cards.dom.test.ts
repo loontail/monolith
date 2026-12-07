@@ -8,7 +8,14 @@
 import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, press, settle, show, trusted } from '$lib/components/ui/dom';
-import { elicitationUrlCard, hiddenCard, permissionCard, planCard, questionCard } from '$lib/dev/mocks/cards';
+import {
+  elicitationCard,
+  elicitationUrlCard,
+  hiddenCard,
+  permissionCard,
+  planCard,
+  questionCard,
+} from '$lib/dev/mocks/cards';
 import { i18n } from '$lib/i18n/index.svelte';
 import { notConnected, runtime, useRuntime } from '$lib/runtime';
 import type {
@@ -526,6 +533,21 @@ describe('a plan', { timeout: 20_000 }, () => {
     expect(answers().map((a) => a.optionId)).toEqual(['approve', 'approve']);
     expect(send).toHaveBeenCalledTimes(1);
     expect(send.mock.calls[0]?.[1]).toMatchObject({ text: 'Start with the ring buffer' });
+  });
+});
+
+describe('a server’s form', { timeout: 20_000 }, () => {
+  it('rings each required field that is empty, a choice as an input, once Submit is pressed', async () => {
+    open(elicitationCard('s1', NOW));
+    show(Dock, { id: 's1' });
+    await settled();
+    const choice = () => $('[data-field="repo"] [data-select]');
+    expect(choice().getAttribute('aria-invalid')).toBeNull();
+    await trusted('[data-card-allow]');
+    await settle();
+    expect(answer).not.toHaveBeenCalled();
+    expect(choice().getAttribute('aria-invalid')).toBe('true');
+    expect($('[data-field="title"] input').getAttribute('aria-invalid')).toBe('true');
   });
 });
 

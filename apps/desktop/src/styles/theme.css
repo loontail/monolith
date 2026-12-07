@@ -1881,6 +1881,14 @@
       background-color: var(--plate);
       box-shadow: var(--edge-focus-ring), var(--glass-seat);
     }
+    /* One that says what is wrong keeps a field's red ring (glass-field), its menu open too. */
+    &[aria-invalid='true'] {
+      box-shadow:
+        var(--lit-over),
+        inset 0 0 0 1px var(--error-text),
+        var(--lit-under),
+        var(--glass-seat);
+    }
     /* Its ring of one shape with the lit one's (tokens.css `--lit-*-off`). */
     &:is(:disabled, [data-why]) {
       background-color: var(--plate-disabled);
@@ -2148,6 +2156,17 @@
   &:has([data-composer-rail])::before {
     height: 66px;
     background-image: linear-gradient(to top, var(--surface) 46px, transparent);
+  }
+}
+/* Forced colours drop a gradient's paint: the ground is the system's own there, faded by a mask, so
+   no row passes under the rail's plates either. */
+@media (forced-colors: active) {
+  [data-dock-float] > [data-dock]::before {
+    background-color: Canvas;
+    mask-image: linear-gradient(to top, black 16px, transparent);
+  }
+  [data-dock-float] > [data-dock]:has([data-composer-rail])::before {
+    mask-image: linear-gradient(to top, black 46px, transparent);
   }
 }
 /* Under glass that ground is the pane's frost, the rows fading into it by a mask: the frost covers the

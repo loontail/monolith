@@ -760,6 +760,21 @@ export const scenes = {
     await resize(900, 560);
     await pause(page, 600);
   }),
+  // Forced colours drop the gradient the dock's ground is painted with: the rail's plates still stand
+  // on a ground of the system's colour, never over the rows passing under them.
+  'chat-dock-forced': checked('chat-dock-forced', 'demo,open:m1', async (page) => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    await openWork(page);
+    await pause(page, 400);
+    const ground = await page
+      .locator('[data-dock-float] > [data-dock]')
+      .evaluate((dock) => {
+        const s = getComputedStyle(dock, '::before');
+        // A colour with no alpha of its own is opaque ("rgb(…)").
+        return { painted: s.backgroundColor.startsWith('rgb('), faded: s.maskImage !== 'none' };
+      });
+    same('the ground under the rail', ground, { painted: true, faded: true });
+  }),
 
   // The chat menu, renaming, and what its items do.
   'chat-menu': mock('demo,open:m1', async (page) => {
