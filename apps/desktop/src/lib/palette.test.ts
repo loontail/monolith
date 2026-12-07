@@ -99,13 +99,16 @@ function frames(t: Tokens): Record<'frame' | 'frameHover', Rgb> {
 }
 
 /**
- * The rows of the Git tab's graph on its ground (the sheet): at rest, hovered and chosen (in Dusk a
- * tenth of the text's colour over it, in Fog white).
+ * The rows of the Git tab's graph on the pane's frost (`sheet`): at rest, under the pointer (the
+ * veil of a row in an island) and chosen (the chosen plate), as glass draws them.
  */
-function graphRows(t: Tokens): Record<'ground' | 'groundHover' | 'selected', Rgb> {
-  const ground = rgb(t.ground);
-  const selected = luminance(ground) > 0.5 ? rgb('#ffffff') : mix(ground, rgb(t.fg), 0.1);
-  return { ground, groundHover: over(t.hover, ground), selected };
+function graphRows(theme: Theme): Record<'ground' | 'groundHover' | 'selected', Rgb> {
+  const ground = sheet(theme);
+  return {
+    ground,
+    groundHover: over(SHEETS[theme]['hover-row'] as string, ground),
+    selected: over(SHEETS[theme]['chosen-fill'] as string, ground),
+  };
 }
 
 /**
@@ -395,9 +398,8 @@ describe('contrast', () => {
   it('lanes, refs and avatars read', () => {
     const ink = rgb(REF_INK);
     for (const theme of DRAWN_THEMES) {
-      const t = TOKENS[theme];
-      // A file's history and the Git tab's graph both stand on the sheet.
-      const rows = graphRows(t);
+      // A file's history and the Git tab's graph both stand on the pane's frost.
+      const rows = graphRows(theme);
       // Lines and rings, no text: 3:1 on every row they cross.
       for (const lane of LANES[theme]) expectReadable(lane, rows, 3, `lane ${lane} (${theme})`);
       for (const color of Object.values(REFS[theme]))
@@ -407,33 +409,34 @@ describe('contrast', () => {
   });
 
   it("the graph's rows: a chosen one keeps its pills, and its words read", () => {
-    // The sheet mixes what the arithmetic here does.
-    expect(SHEETS.dark['graph-selected']).toBe('color-mix(in srgb, var(--fg) 10%, var(--ground))');
-    expect(SHEETS.light['graph-selected']).toBe('#ffffff');
     for (const theme of DRAWN_THEMES) {
       const t = TOKENS[theme];
-      const rows = graphRows(t);
-      // The names' pills on a chosen row stand out more than on a list's selection on the sheet.
+      const rows = graphRows(theme);
+      // The names' pills on the chosen plate stand out as on a list's selection on the sheet.
       const local = rgb(REFS[theme].local);
-      expect(contrast(local, rows.selected), theme).toBeGreaterThan(
+      expect(contrast(local, rows.selected), theme).toBeGreaterThanOrEqual(
         contrast(local, rgb(t['selected-ground'])),
       );
       expect(contrast(rgb(t.edge), rows.selected), theme).toBeGreaterThanOrEqual(1.4);
-      // Every row's words: the message and the when.
+      // Every row's words: the message and the when, which is the secondary's on the chosen plate
+      // in an island (theme.css).
+      const { selected, ...others } = rows;
       expectReadable(t.fg, rows, 7, `fg (${theme})`);
-      expectReadable(t['fg-faint'], rows, 4.5, `faint (${theme})`);
+      expectReadable(t['fg-faint'], others, 4.5, `faint (${theme})`);
+      expectReadable(t['fg-muted'], { selected }, 4.5, `muted (${theme})`);
     }
   });
 
   it('what Find does not keep is grey: seen on every row, far under any line, a grey of no hue', () => {
     for (const theme of DRAWN_THEMES) {
       const t = TOKENS[theme];
-      const rows = graphRows(t);
+      const rows = graphRows(theme);
       const off = rgb(t['lane-off']);
-      // On the row one is on, lighter in Dusk, a little less: it is told by its own band there too.
+      // On the row one is on, the chosen plate, lighter in Dusk, a little less: it is told by its
+      // own band there too.
       const { selected, ...others } = rows;
       expectReadable(t['lane-off'], others, 2, `lane-off (${theme})`);
-      expectReadable(t['lane-off'], { selected }, 1.8, `lane-off (${theme})`);
+      expectReadable(t['lane-off'], { selected }, 1.7, `lane-off (${theme})`);
       for (const lane of LANES[theme])
         for (const [name, ground] of Object.entries(rows))
           expect(contrast(rgb(lane), ground), `${lane} over lane-off on ${name} (${theme})`).toBeGreaterThan(

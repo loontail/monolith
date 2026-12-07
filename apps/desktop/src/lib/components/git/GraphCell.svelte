@@ -4,13 +4,14 @@
   // picture their address makes (`IdentityPicture`; the user's own profile's, in its colour, for any
   // address of it), a merge as a hollow ring of its line's colour, a stash as a box, the uncommitted
   // changes as a dashed ring. The marks stand on the lines with no gap, so a line between two commits
-  // is seen whole; the selected row's mark has a ring of the text's colour, parted from it by the row's
-  // ground (`--row-ground`, set by the row; else the surface). Lanes wider than the column move with
-  // the column's scroll (`--graph-x`, and `shift` for the node); at an edge they go on past, the lines
-  // fade out under it and a node cut out of the column, or under the edge, stands pinned there with a
-  // short line of its lane's colour on the side it is, moving with its lane until it gets there. A
-  // commit with names has a thin line of its colour from the column's left edge to its node, under
-  // the lanes and over a left edge's fade, going on from the names' cell (`RefLink`, GraphRefs).
+  // is seen whole; the selected row's mark has a ring of the text's colour, 2 px off it. The lines
+  // stop at the mark's edge, or at the ring's, and nothing is painted inside: a hollow mark and the
+  // gap inside the ring show the row's own ground, whatever it is (`LaneEdges`). Lanes wider than the
+  // column move with the column's scroll (`--graph-x`, and `shift` for the node); at an edge they go
+  // on past, the lines fade out under it and a node cut out of the column, or under the edge, stands
+  // pinned there with a short line of its lane's colour on the side it is, moving with its lane until
+  // it gets there. A commit with names has a thin line of its colour from the column's left edge to
+  // its node's edge, under the lanes, going on from the names' cell (`RefLink`, GraphRefs).
   // A row Find does not keep (`off`) loses its colour: its node, ring and line from the names grey,
   // the author's picture in greys; each line as its tone says (`tonesOf`): in its colour, grey, or
   // turning from one to the other along its stroke. Every grey is solid: crossing lines make no blots.
@@ -19,7 +20,7 @@
   import { visibleText } from '$lib/cards/visibleText';
   import { gitProfiles } from '$lib/git-profiles';
   import type { Piece } from '$lib/git/graph/layout';
-  import { EDGE, laneColor, lanesWidth, nodeAt, pastEdges, ROW, type GraphNode } from '$lib/git/graph/paths';
+  import { laneColor, lanesWidth, nodeAt, pastEdges, ROW, type GraphNode } from '$lib/git/graph/paths';
   import type { Tone } from '$lib/git/graph/tones';
   import { identityColor } from '$lib/identity';
   import LaneEdges from './LaneEdges.svelte';
@@ -89,6 +90,19 @@
   let place = $derived(nodeAt(lane, shift, room, past));
   let x = $derived(place.at);
   let color = $derived(off ? OFF : laneColor(hue));
+  /**
+   * How far from the node's middle the lines stop, px: the outer edge of its mark (a ring's stroke
+   * 2 px wide about its radius), or of the ring a selected one has, 2 px off it.
+   */
+  let hole = $derived(
+    (node.kind === 'merge'
+      ? MERGE + 1
+      : node.kind === 'work'
+        ? WORK + 1
+        : node.kind === 'stash'
+          ? STASH / 2
+          : AUTHOR / 2) + (selected ? GAP + RING : 0),
+  );
 
   /** A host's picture that could not be shown: the made one stands instead. */
   let broken = $state<string | null>(null);
@@ -106,20 +120,16 @@
 </script>
 
 <span class="cell absolute inset-0 overflow-hidden" data-git-lanes-cell>
-  {#if named}
-    <!-- From the column's left edge (or the end of its part over the left edge's fade) to the node,
-         under the lanes: the parts abut, so none is drawn over another. -->
-    {@const from = past.left ? Math.min(EDGE, x) : 0}
-    {#if x > from}<RefLink {color} {off} left={from} width={x - from} />{/if}
+  {#if named && x > hole}
+    <!-- From the column's left edge to the node's edge, under the lanes: where they fade out under
+         the left edge it goes on, seen. -->
+    <RefLink {color} {off} left={0} width={x - hole} />
   {/if}
-  <span class="lanes absolute inset-y-0 left-0" style:width="{width}px">
-    <LaneLines {pieces} {tones} {top} {width} {work} />
-  </span>
-  <LaneEdges {...past} />
-  {#if named && past.left}
-    <!-- The line from the names goes on over the left edge's fade, under the node and its line. -->
-    <RefLink {color} {off} left={0} width={Math.min(EDGE, x)} />
-  {/if}
+  <LaneEdges {...past} hole={{ at: x, r: hole }}>
+    <span class="lanes absolute inset-y-0 left-0" style:width="{width}px">
+      <LaneLines {pieces} {tones} {top} {width} {work} />
+    </span>
+  </LaneEdges>
   {#if node.kind === 'merge' || node.kind === 'work'}
     {@const r = node.kind === 'merge' ? MERGE : WORK}
     <svg
@@ -131,7 +141,6 @@
       aria-hidden="true"
     >
       {#if selected}
-        <circle class="gap" cx={ROW / 2} cy={ROW / 2} r={r + 1 + GAP / 2} />
         <circle class="ring" cx={ROW / 2} cy={ROW / 2} r={r + 1 + GAP + RING / 2} data-git-ring />
       {/if}
       <circle
@@ -184,10 +193,6 @@
 </span>
 
 <style>
-  /* The gap round a mark is of the row's own ground: the selected row's, or the graph's. */
-  .cell {
-    --gap: var(--row-ground, var(--surface));
-  }
   .lanes {
     transform: translateX(var(--graph-x, 0px));
   }
@@ -195,18 +200,14 @@
     position: absolute;
     top: 0;
   }
+  /* Hollow: the lines stop at its edge, the row's ground is seen inside. */
   .merge,
   .work {
-    fill: var(--gap);
+    fill: none;
     stroke-width: 2px;
   }
   .work {
     stroke-dasharray: 3 2;
-  }
-  .gap {
-    fill: none;
-    stroke: var(--gap);
-    stroke-width: 2px;
   }
   .ring {
     fill: none;
@@ -224,7 +225,6 @@
     height: 20px;
     border: 2px solid;
     border-radius: 9999px;
-    background-color: var(--gap);
     user-select: none;
   }
   .avatar img {
@@ -233,7 +233,7 @@
     border-radius: 9999px;
     object-fit: cover;
   }
-  /* An author Find does not keep: their picture in greys, quieter, on the ring's own ground. */
+  /* An author Find does not keep: their picture in greys, quieter, on the row's own ground. */
   .avatar.off > :global(*) {
     filter: grayscale(1);
     opacity: 0.5;
@@ -244,12 +244,11 @@
     height: 18px;
     border: 1.5px dashed;
     border-radius: 5px;
-    background-color: var(--gap);
   }
+  /* The selected mark's ring, the row's ground between the two. */
   .chosen {
-    box-shadow:
-      0 0 0 2px var(--gap),
-      0 0 0 3.5px var(--fg);
+    outline: 1.5px solid var(--fg);
+    outline-offset: 2px;
   }
   /* A pinned node's line, at the edge on the side its lane is. */
   .bar {
@@ -279,10 +278,6 @@
     .mark.off {
       stroke: GrayText !important;
       border-color: GrayText !important;
-    }
-    .merge,
-    .work {
-      fill: Canvas !important;
     }
     .bar {
       forced-color-adjust: none;

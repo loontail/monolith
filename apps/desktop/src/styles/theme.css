@@ -2365,8 +2365,9 @@
   inherits: false;
   initial-value: transparent;
 }
-/* The veil of a row of the Git graph under the pointer (GraphRow), which its cells over the row's
-   ground (the refs, the lanes' faded edges) take from it as it fades. */
+/* What a row of the Git graph lays over its ground (GraphRow: its veil under the pointer, the chosen
+   plate), which what of it stands over the lanes on a ground of its own (a name shown whole) takes
+   from it as it fades. */
 @property --row-veil {
   syntax: '<color>';
   inherits: true;

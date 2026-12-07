@@ -5,9 +5,11 @@
   // head says (`--col-<id>`); one the table leaves out is 0 px. A row Find does not
   // keep (`off`: its conditions, the branches in Solo or not hidden) loses its colour: its words are
   // the disabled ones, its pills grey outlines, its node and lines grey (GraphCell); a kept one looks
-  // as ever, the words Find found in its message marked. A chosen row is a step off its ground, and
-  // nothing more: no colour of its own; the count of the other names and a grey pill take a firmer
-  // edge there. Its ground is `--row-ground` for the marks in its lanes.
+  // as ever, the words Find found in its message marked. A chosen row is what one is on in a list that
+  // runs from side to side of its pane (`band-chosen`: under glass the chosen plate over the pane's
+  // frost, a line along its top and foot), and nothing more: no colour of its own; the count of the
+  // other names and a grey pill take a firmer edge there. One under the pointer has the veil of the
+  // pane's other lists (`row-hover`).
   import type { HTMLAttributes } from 'svelte/elements';
   import { CutParts, CutText, Tip } from '$lib/components/ui';
   import { TriangleAlert } from '$lib/components/ui/icons';
@@ -137,7 +139,7 @@
   class={cn(
     // A click selects it, a double click on a pill checks out: neither selects its words.
     'row flex h-8 min-w-0 items-center text-row select-none',
-    selected && 'picked',
+    selected ? 'band-chosen' : 'row-hover',
   )}
   {onclick}
   data-git-row={commit?.id ?? 'work'}
@@ -237,47 +239,42 @@
 </div>
 
 <style>
-  /* Its ground: the surface, chosen a step off it; under the pointer a veil, a colour (theme.css
-     `--row-veil`) in a layer it keeps at rest, so it fades in and out and its cells over the ground
-     (the refs, the lanes' faded edges) fade with it. Chosen, the veil goes at once (theme.css). */
+  /* Its ground is what it stands on: clear at rest, a veil under the pointer, the chosen plate chosen
+     (`row-hover`, `band-chosen`); what of it stands over the lanes on a ground of its own (a name shown
+     whole, GraphRefs) lays the same over the pane's tone: `--row-veil`, which fades as the row's. */
   .row {
-    --row-ground: var(--surface);
     --row-veil: transparent;
     position: relative;
-    background-image: linear-gradient(var(--row-veil), var(--row-veil));
     transition-property: color, background-color, border-color, box-shadow, --row-veil;
   }
-  .picked {
-    --row-ground: var(--graph-selected);
-    background-color: var(--row-ground);
+  .row:hover {
+    --row-veil: var(--hover);
   }
-  /* Under glass the chosen row is a band across the graph: its light and the rim along its top and
-     foot, no line down its sides. Its ground stays opaque, so the lanes keep their cut-outs. */
-  :global(:root[data-glass]) .picked {
-    box-shadow: var(--band-edge);
+  .row[aria-selected='true'] {
+    --row-veil: var(--selected);
+  }
+  :global(:root[data-glass]) .row:hover {
+    --row-veil: var(--hover-row);
+  }
+  :global(:root[data-glass]) .row[aria-selected='true'] {
+    --row-veil: var(--chosen-fill);
   }
   /* Several chosen one under another are one band: no lines where they meet (`data-join`). */
-  :global(:root[data-glass]) .picked[data-join='top'] {
+  :global(:root[data-glass]) .row[data-join='top'] {
     box-shadow: inset 0 -1px 0 var(--band-rule);
   }
-  :global(:root[data-glass]) .picked[data-join='bottom'] {
+  :global(:root[data-glass]) .row[data-join='bottom'] {
     box-shadow:
       var(--lit-over),
       inset 0 1px 0 var(--band-rule),
       var(--lit-under);
   }
-  :global(:root[data-glass]) .picked[data-join='top bottom'] {
+  :global(:root[data-glass]) .row[data-join='top bottom'] {
     box-shadow: none;
   }
-  .row:not(.picked):hover {
-    --row-veil: var(--hover);
-  }
-  /* Under glass, the islands' fainter veil: never a dimmer copy of the band. */
-  :global(:root[data-glass]) .row:not(.picked):hover {
-    --row-veil: var(--hover-row);
-  }
-  /* The count of the other names, and a grey pill, keep their edge on a ground off the surface. */
-  .picked :global([data-git-refs-cell] > span:first-child :is([data-ref-more], [data-ref][data-tone='off'])) {
+  /* The count of the other names, and a grey pill, keep their edge on the chosen plate. */
+  .row[aria-selected='true']
+    :global([data-git-refs-cell] > span:first-child :is([data-ref-more], [data-ref][data-tone='off'])) {
     border-color: var(--edge);
   }
   /* A word Find found: the find colour of the editor under it. */
@@ -292,7 +289,7 @@
       color: MarkText;
     }
     /* Grounds are the system's there: a chosen row keeps a bar at its left edge in its colour. */
-    .row.picked::before {
+    .row[aria-selected='true']::before {
       content: '';
       position: absolute;
       inset-block: 0;
@@ -303,7 +300,7 @@
       pointer-events: none;
     }
   }
-  /* The lanes and their fade end a pixel short of their column's edge: the table's rule stands there. */
+  /* The lanes and their edges end a pixel short of their column's edge: the table's rule stands there. */
   [data-git-graph-cell] > :global([data-git-lanes-cell]) {
     right: 1px;
   }

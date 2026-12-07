@@ -222,4 +222,110 @@ export const scenes = {
     await pause(page, 600);
     same('all again', await graphWidth(), all);
   }),
+  // A chosen row is the chosen plate over the pane's frost, which the frame's light glows through:
+  // under the light of each hue a project's colour may have (lib/frame.ts: one lightness and chroma
+  // per theme) and under none, in Dusk and in Fog, its words read 4.5:1 as the page paints them, the
+  // lines crossing it 3:1, and the room of the lanes' edge shows the row's own ground, as just past
+  // the column's rule, chosen or not. A row under the pointer has the veil of a row in a pane.
+  ...Object.fromEntries(
+    [
+      ['git-table-chosen-light', '', 'oklch(0.48 0.09 H)'],
+      ['git-table-chosen-light-fog', ',theme:light', 'oklch(0.93 0.05 H)'],
+    ].map(([name, flags, light]) => [
+      name,
+      tab(`git-lanes${flags}`, async (page, { shot }) => {
+        const rows = page.locator('[data-git-rows] [data-git-row]');
+        // Three branches' lines cross the row of the first of them.
+        await rows.nth(3).click();
+        await page.mouse.move(5, 5);
+        await unfloat(page);
+        await pause(page, 400);
+        const chosen = rows.nth(3);
+        same('chosen', await chosen.getAttribute('aria-selected'), 'true');
+        const edge = await head(page)
+          .locator('[data-column="graph"]')
+          .evaluate((el) => Math.round(el.getBoundingClientRect().right));
+        for (const hue of [null, ...Array.from({ length: 12 }, (_, i) => i * 30)]) {
+          await page.evaluate(
+            ([dark, light]) => {
+              const root = document.documentElement.style;
+              for (const [name, value] of [
+                ['--project-dark', dark],
+                ['--project-light', light],
+              ])
+                if (value) root.setProperty(name, value);
+                else root.removeProperty(name);
+            },
+            hue === null ? [null, null] : [light.replace('H', hue), light.replace('H', hue)],
+          );
+          await pause(page, 150);
+          const what = hue === null ? 'no light' : `the light of hue ${hue}`;
+          const box = await chosen.boundingBox();
+          if (!box) throw new Error('no chosen row');
+          // The band where nothing stands on it: over the words, at the message's start.
+          const band = await pixel(page, edge + 3, box.y + 3);
+          const inks = await chosen.evaluate((row) => {
+            const rgb = (css) => css.match(/\d+(\.\d+)?/gu).slice(0, 3).map(Number);
+            // The message and the when; the names stand on their pills' own grounds.
+            const words = [...row.querySelectorAll('[data-cut-text]')].filter(
+              (el) => el.textContent?.trim() && !el.closest('[data-git-refs-cell]'),
+            );
+            const lines = [...row.querySelectorAll('[data-git-lanes] path')];
+            return {
+              words: words.map((el) => [el.textContent.trim(), rgb(getComputedStyle(el).color)]),
+              lines: lines.map((el) => rgb(getComputedStyle(el).stroke)),
+            };
+          });
+          if (inks.words.length < 2 || inks.lines.length < 3) throw new Error(`${what}: ${JSON.stringify(inks)}`);
+          for (const [text, ink] of inks.words)
+            if (contrast(ink, band) < 4.5)
+              throw new Error(`${what}: "${text}" ${contrast(ink, band).toFixed(2)}:1 on the band rgb(${band})`);
+          for (const ink of inks.lines)
+            if (contrast(ink, band) < 3)
+              throw new Error(`${what}: a line rgb(${ink}) ${contrast(ink, band).toFixed(2)}:1 on the band`);
+          const least = (inks) => Math.min(...inks.map((ink) => contrast(ink, band))).toFixed(2);
+          console.log(
+            `    ${name}, ${what}: the band rgb(${band}), words ${least(inks.words.map(([, ink]) => ink))}, lines ${least(inks.lines)}`,
+          );
+          for (const [where, n] of [
+            ['chosen', 3],
+            ['at rest', 6],
+          ]) {
+            const at = await rows.nth(n).boundingBox();
+            const [inside, past] = [await pixel(page, edge - 14, at.y + 3), await pixel(page, edge + 3, at.y + 3)];
+            if (!near3(inside, past))
+              throw new Error(`${what}, ${where}: the edge's room rgb(${inside}), past the rule rgb(${past})`);
+          }
+          if (hue === null || hue === 210) await shot(`${name}-${hue ?? 'none'}`);
+        }
+        // Under the pointer: the veil of a row in a pane, the chosen one as it is.
+        await rows.nth(6).hover();
+        await pause(page, 300);
+        const veils = await rows.evaluateAll((all) => {
+          const probe = all[0].appendChild(document.createElement('span'));
+          probe.style.color = 'var(--hover-row)';
+          const veil = getComputedStyle(probe).color;
+          probe.style.color = 'var(--chosen-fill)';
+          const plate = getComputedStyle(probe).color;
+          probe.remove();
+          const ground = (n) => getComputedStyle(all[n]).backgroundColor;
+          return [ground(6) === veil, ground(3) === plate];
+        });
+        same('the veil under the pointer, the chosen plate', veils, [true, true]);
+      }),
+    ]),
+  ),
+};
+
+/** The two colours are one but for the pane's grain (three steps apart at most). */
+const near3 = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 3);
+const linear = (v) => {
+  const s = v / 255;
+  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+};
+const luminance = ([r, g, b]) => 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+/** WCAG's contrast of two colours, [r, g, b] each. */
+const contrast = (a, b) => {
+  const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+  return (x + 0.05) / (y + 0.05);
 };

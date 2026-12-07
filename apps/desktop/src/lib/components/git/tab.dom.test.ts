@@ -687,19 +687,20 @@ describe('a pill of several names', () => {
     show(GraphRow, props([side]));
     const [names, lanes] = all('[data-git-ref-link]');
     expect(names?.closest('[data-git-refs-cell]')).not.toBeNull();
-    // From the column's edge to the third lane's node, before the lanes are drawn over it.
-    expect([lanes?.style.left, lanes?.style.width]).toEqual(['0px', '60px']);
+    // From the column's edge to the edge of the third lane's node (60 px, its mark 10 round), before
+    // the lanes are drawn over it.
+    expect([lanes?.style.left, lanes?.style.width]).toEqual(['0px', '50px']);
     expect(lanes?.nextElementSibling?.querySelector('[data-git-lanes]')).not.toBeNull();
     // Both parts one colour, one width, one height: no seam where the columns meet.
     const look = (el: HTMLElement | undefined) =>
       [el?.style.backgroundColor, el?.style.top, el?.style.height, el?.tagName].join(' ');
     expect(look(names)).toBe('var(--lane-3) 15px 1px SPAN');
     expect(look(lanes)).toBe(look(names));
-    // Scrolled past the left edge, its part over the fade is the same again.
+    // Scrolled past the left edge, one part still: the lines fade out over it there.
     await cleanup();
     show(GraphRow, props([side], { shift: 10, graphWidth: 60, lanes: 6 }));
     const parts = all('[data-git-ref-link]');
-    expect(parts).toHaveLength(3);
+    expect(parts).toHaveLength(2);
     expect(new Set(parts.map(look)).size).toBe(1);
     // Off what Find keeps, grey all the way; under forced colours the system's grey, as its node.
     await cleanup();
@@ -971,12 +972,29 @@ describe('a row of the graph', () => {
   const node = (id: string) => $(`[data-git-row="${id}"] [data-git-node]`);
   const bars = (id: string) => all(`[data-git-row="${id}"] [data-git-lanes-cell] .bar`);
 
-  it('chosen, is a step off its ground and has no colour of its own', () => {
+  it('chosen, is the chosen band of a list and has no colour of its own; else the veil of a row', () => {
     row('chosen', 2, { selected: true });
+    row('rest', 2);
     const chosen = $('[data-git-row="chosen"]');
     expect(chosen.getAttribute('aria-selected')).toBe('true');
-    expect(chosen.classList.contains('picked')).toBe(true);
+    expect(chosen.classList.contains('band-chosen')).toBe(true);
+    expect(chosen.classList.contains('row-hover')).toBe(false);
     expect(chosen.style.getPropertyValue('--row-lane')).toBe('');
+    expect($('[data-git-row="rest"]').classList.contains('row-hover')).toBe(true);
+  });
+
+  it('stops the lines at its mark, and at the ring a chosen one has: inside it nothing is painted', () => {
+    row('rest', 2, { lanes: 3 });
+    row('chosen', 2, { lanes: 3, selected: true });
+    const clip = (id: string) =>
+      $(`[data-git-row="${id}"] [data-git-lanes-shown]`).style.getPropertyValue('clip-path');
+    // On lane 2, 60 px in: its mark 10 round, its ring 2 px off it and 1.5 wide.
+    expect(clip('rest')).toContain('M50 16a10 10 0 1 0 20 0a10 10 0 1 0 -20 0Z');
+    expect(clip('chosen')).toContain('M46.5 16a13.5 13.5 0 1 0 27 0a13.5 13.5 0 1 0 -27 0Z');
+    // The lanes fit their column: nothing to fade, no mask.
+    expect($('[data-git-row="rest"] [data-git-lanes-shown]').style.getPropertyValue('mask-image')).toBe('');
+    // The ring is an outline, so the gap inside it is clear.
+    expect($('[data-git-row="chosen"] [data-git-node]').classList.contains('chosen')).toBe(true);
   });
 
   it('pins a node the column cuts out at the edge it is past, with its line, and has it on its lane once there', () => {
@@ -995,34 +1013,37 @@ describe('a row of the graph', () => {
     ]);
     expect(bars('back')).toHaveLength(0);
     expect([node('left').dataset.gitPinned, node('left').style.left]).toEqual(['left', `${19 - 10}px`]);
-    // The lanes' lines fade under both edges they go on past.
-    expect(all('[data-git-row="left"] [data-git-lanes-cell] .edge')).toHaveLength(2);
-    expect(all('[data-git-row="cut"] [data-git-lanes-cell] .edge')).toHaveLength(1);
+    // The lanes' lines fade out under both edges they go on past: a mask, no ground laid over them.
+    const past = (id: string) => $(`[data-git-row="${id}"] [data-git-lanes-shown]`).dataset.gitPast;
+    expect([past('left'), past('cut'), past('seen')]).toEqual(['left right', 'right', 'right']);
+    expect($('[data-git-row="left"] [data-git-lanes-shown]').style.getPropertyValue('mask-image')).toContain(
+      'linear-gradient(to right, transparent 26px, black 36px, black calc(100% - 36px), transparent calc(100% - 26px))',
+    );
   });
 
   it('pins nothing where the lanes fit their column', () => {
     row('fits', 2, { lanes: 3 });
     expect(node('fits').dataset.gitPinned).toBeUndefined();
-    expect(all('[data-git-row="fits"] .edge, [data-git-row="fits"] .bar')).toEqual([]);
+    expect($('[data-git-row="fits"] [data-git-lanes-shown]').dataset.gitPast).toBeUndefined();
+    expect(all('[data-git-row="fits"] .bar')).toEqual([]);
   });
 
   it('runs the line from its names to its node where it stands, pinned or on its lane', () => {
     const tips = (id: string) => [{ oid: id, kind: 'local', name: id, full: `refs/heads/${id}` }];
     row('cut', 8, { tips: tips('cut') });
     row('back', 8, { shift: 120, tips: tips('back') });
-    /** Its parts in the Graph column, from where to where: under the lanes, over the left edge's fade. */
+    /** Its part in the Graph column, from where to where: under the lanes, to the node's edge. */
     const parts = (id: string) =>
       all(`[data-git-row="${id}"] [data-git-lanes-cell] [data-git-ref-link]`).map(
         (l) => `${l.style.left}+${l.style.width}`,
       );
-    // To the node where it stands: pinned 19 px from the column's right edge, or on lane 8 (192 px)
-    // scrolled by 120; scrolled, the part over the left edge's fade (36 px) first, the rest under the
-    // lanes after it, never one over the other.
-    expect(parts('cut')).toEqual([`0px+${196 - 19}px`]);
-    expect(parts('back')).toEqual([`36px+${192 - 120 - 36}px`, '0px+36px']);
-    // A node pinned in the edge's room: only over the fade, as far as the node.
+    // To the edge of the node (its mark 10 round) where it stands: pinned 19 px from the column's
+    // right edge, or on lane 8 (192 px) scrolled by 120, the lines fading out over it at the left.
+    expect(parts('cut')).toEqual([`0px+${196 - 19 - 10}px`]);
+    expect(parts('back')).toEqual([`0px+${192 - 120 - 10}px`]);
+    // A node pinned in the edge's room: as far as the node.
     row('pinned', 0, { shift: 120, tips: tips('pinned') });
-    expect(parts('pinned')).toEqual(['0px+19px']);
+    expect(parts('pinned')).toEqual([`0px+${19 - 10}px`]);
   });
 
   it("stands a cut outlined name, shown whole over the lanes, on the row's ground", async () => {

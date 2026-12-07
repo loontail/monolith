@@ -1671,6 +1671,19 @@ export const scenes = {
     );
     same('one under the other', new Set(xs).size, 1);
     same('in the column', xs[0] <= column.x + column.width, true);
+    // What is seen in the edge's room is the row's own ground: in a row at rest the pane's frost, as
+    // just past the column's rule, and in the chosen one its band; never a tone laid over the lines.
+    const edge = Math.round(column.x + column.width);
+    for (const [what, n] of [
+      ['at rest', 5],
+      ['chosen', 0],
+    ]) {
+      const box = await row(page, n).boundingBox();
+      if (!box) throw new Error(`no row ${n}`);
+      const [inside, past] = [await pixel(page, edge - 14, box.y + 3), await pixel(page, edge + 3, box.y + 3)];
+      if (inside.some((v, i) => Math.abs(v - (past[i] ?? 0)) > 3))
+        throw new Error(`the edge's room ${what}: rgb(${inside}), past the rule rgb(${past})`);
+    }
     await shot('pinned');
     const left = async () => (await row(page, 1).locator('[data-git-lanes]').boundingBox())?.x ?? 0;
     const before = await left();
@@ -1819,9 +1832,9 @@ export const scenes = {
     await pause(page, 300);
     same('the names back', (await columnWidth('refs')) >= 112, true);
   }),
-  // Chosen rows are a light step off the graph's ground with a bar of their line's colour at their
-  // left edge: a local branch's pill and a remote's, in their line's colour, keep their contrast; one
-  // of them kept by Find too.
+  // Chosen rows are the chosen plate over the pane's frost, as a chosen row of any list in a pane:
+  // a local branch's pill and a remote's, in their line's colour, keep their contrast; one of them
+  // kept by Find too.
   'git-chosen': tab('', async (page, { shot }) => {
     await settled(page);
     const at = (name) =>
@@ -1832,27 +1845,34 @@ export const scenes = {
     await page.keyboard.up('Control');
     await page.mouse.move(5, 5);
     await pause(page, 300);
-    // A chosen row is its ground, a step off the sheet's, and nothing more: no bar of its line's colour.
+    // A chosen row is the chosen plate (`band-chosen`), and nothing more: no bar of its line's colour.
     const chosen = await page
       .locator('[data-git-rows] [data-git-row][aria-selected="true"]')
       .evaluateAll((rows) =>
-        rows.map((r) => ({
-          bar: getComputedStyle(r, '::before').content !== 'none',
-          ground: getComputedStyle(r).backgroundColor,
-        })),
+        rows.map((r) => {
+          const probe = r.appendChild(document.createElement('span'));
+          probe.style.color = 'var(--chosen-fill)';
+          const plate = getComputedStyle(probe).color;
+          probe.remove();
+          return {
+            bar: getComputedStyle(r, '::before').content !== 'none',
+            plate: getComputedStyle(r).backgroundColor === plate,
+          };
+        }),
       );
-    const sheet = await page.locator('[data-git-tab]').evaluate((el) => getComputedStyle(el).backgroundColor);
     same('two chosen', chosen.length, 2);
     same('no bar', chosen.map((c) => c.bar), [false, false]);
-    same('their ground', chosen.every((c) => c.ground !== sheet && c.ground !== 'rgba(0, 0, 0, 0)'), true);
-    // Its ground covers the table's rules: the band reads whole, as the pixel beside each rule.
+    same('the chosen plate', chosen.map((c) => c.plate), [true, true]);
+    // The table's rules stop at it: the band reads whole, as the pixel beside each rule (the pane's
+    // grain shows through it, a step either way).
     const band = await page.locator('[data-git-rows] [data-git-row][aria-selected="true"]').first().boundingBox();
     const edges = await page
       .locator('[data-git-graph-head] > [data-column]')
       .evaluateAll((all) => all.slice(0, -1).map((el) => Math.round(el.getBoundingClientRect().right) - 1));
     for (const x of edges) {
       const [on, beside] = [await pixel(page, x, band.y + 6), await pixel(page, x - 3, band.y + 6)];
-      same(`the band whole at ${x}`, on, beside);
+      if (on.some((v, i) => Math.abs(v - (beside[i] ?? 0)) > 2))
+        throw new Error(`the band at ${x}: rgb(${on}), beside it rgb(${beside})`);
     }
     await shot('git-chosen-1-pills');
     await findOpen(page);

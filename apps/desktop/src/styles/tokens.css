@@ -181,7 +181,7 @@
   --lane-8-soft: #413a44;
   --lane-9-soft: #45382d;
   /* What the graph's rows Find does not keep draw of their lines and nodes: one calm grey, solid,
-     seen on the graph's ground (2:1 and more, chosen too) and far under any line. */
+     seen on the graph's ground (2:1 and more, on the chosen plate 1.7) and far under any line. */
   --lane-off: #5c5a58;
   /* Words on a line's own colour: the pill of the branch that is checked out. */
   --on-lane: #1a1815;
@@ -269,10 +269,6 @@
   --chosen-fill: rgb(231 226 218 / 12%);
   --band-rule: var(--rim);
   --hover-row: rgb(231 226 218 / 5%);
-  /* A row chosen in the graph, on its ground (the sheet): a share of the text's colour over it,
-     opaque, so the lanes keep their cut-outs, and lighter than a list's selection, so the pills on it
-     keep their contrast. */
-  --graph-selected: color-mix(in srgb, var(--fg) 10%, var(--ground));
   /* A button that is off under glass: half a plate, never lighter than one that acts, as lighter is
      raised here. */
   --plate-off: rgb(231 226 218 / 2.5%);
@@ -510,7 +506,6 @@
   --chosen-fill: rgb(255 255 255 / 90%);
   --band-rule: var(--line-strong);
   --hover-row: rgb(34 27 22 / 4%);
-  --graph-selected: #ffffff;
   /* Here a plate is white: the ground of what is off, a grey under it, is the step down already. */
   --plate-off: var(--fill-disabled);
   /* A white plate has no sheen to show. */
