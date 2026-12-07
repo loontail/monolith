@@ -7,8 +7,9 @@
   // no room for words, its icon and its count. Pull and Push keep their count when not due as well:
   // after their name ("Pull ↓1"), or beside their icon, whose arrow says which way ("⤓ 1"). While its
   // operation runs a spinner stands in the icon's place and a click stops it. A count of another kind
-  // (Find's conditions) is a pill after the icon or the name (`badge`). No colour says that something
-  // is due.
+  // (Find's conditions) is a pill over the icon's top right corner (`badge`), so that it comes and
+  // goes with no change of the button's width, nor of the head's. No colour says that something is
+  // due.
   import type { HTMLButtonAttributes } from 'svelte/elements';
   import { Button, Spinner, Tip, type IconComponent } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -41,7 +42,7 @@
     why?: string;
     disabled?: boolean;
     running?: boolean;
-    /** A count after the icon or the name, in a pill; none at 0. */
+    /** A count over the icon's corner, in a pill; none at 0. */
     badge?: number;
     /** What it opens is open: it is latched on. */
     on?: boolean;
@@ -102,7 +103,7 @@
   let box = $derived(
     named
       ? 'gap-1.5 pr-[9px] pl-[7px] glass:pr-2.5 glass:pl-2'
-      : (counted && counted.n > 0) || badge > 0
+      : counted && counted.n > 0
         ? 'gap-1 pr-[7px] pl-[5px] glass:pr-2 glass:pl-1.5'
         : 'w-8 px-0 glass:px-0',
   );
@@ -115,8 +116,9 @@
 </script>
 
 {#snippet glyph()}
-  <span class="grid size-4 shrink-0 place-items-center">
+  <span class="glyph relative grid size-4 shrink-0 place-items-center" data-badged={badge > 0 || undefined}>
     {#if running}<Spinner />{:else}<Icon size={16} />{/if}
+    {#if badge > 0}<span class="badge tabular-nums" aria-hidden="true" data-git-tool-badge>{badge}</span>{/if}
   </span>
 {/snippet}
 
@@ -133,7 +135,6 @@
 {#snippet after()}
   {#if named}<span>{label}</span>{/if}
   {@render number(counted)}
-  {#if badge > 0}<span class="badge tabular-nums" aria-hidden="true" data-git-tool-badge>{badge}</span>{/if}
 {/snippet}
 
 <Tip text={says.text} note={says.note} keys={cancels ? undefined : keys} off={why !== undefined && !running}>
@@ -159,19 +160,28 @@
 </Tip>
 
 <style>
-  /* Find's count after its icon or its name: a pill of the words' ground on their colour. */
+  /* Find's count over its icon's top right corner, 14 high, its middle 2 px under the icon's top at
+     its right edge: a pill of the words' ground on their colour, out of the flow; the icon under it
+     cut round it, 2 px clear, so the two read apart. */
+  .glyph[data-badged] > :global(svg) {
+    mask-image: radial-gradient(circle at 16px 2px, transparent 9px, black 9.5px);
+  }
   .badge {
+    position: absolute;
+    top: -5px;
+    left: 9px;
     display: inline-grid;
     place-items: center;
-    min-width: 16px;
-    height: 16px;
-    padding: 0 5px;
-    border-radius: 8px;
+    min-width: 14px;
+    height: 14px;
+    padding: 0 4px;
+    border-radius: 7px;
     background: var(--fg);
     color: var(--ground);
     font-size: var(--fs-caption);
     font-weight: 600;
-    line-height: 16px;
+    line-height: 14px;
+    pointer-events: none;
   }
   @media (forced-colors: active) {
     .badge {

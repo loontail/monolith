@@ -93,12 +93,13 @@ export const scenes = {
     same('2480 again', await sized(page, tools, 2480, 1484), 0);
   }),
 
-  // Find opens a popup of its own: the floating plate (10 round at its four corners), 6 px under the
-  // table's head and 6 px in from the rows' right, where the head's Find ends, 420 wide; the head's
-  // tools do not move, nor the rows, wherever the chosen one is, nor do they get room over them: the
-  // list is as high as its rows. The wheel over it scrolls them. Its controls of 26 stand 4 px in and
-  // are 6 round, each in its corner as far from both edges. A match it steps to comes under it, never
-  // behind it; Esc closes it, the rows where they were and the focus back on them.
+  // Find opens a popup of its own: the lifted plate (10 round at its four corners, as high as a row),
+  // 4 px under the table's head and 6 px in from the rows' right, where the head's Find ends, 420
+  // wide; the head's tools do not move, nor the rows, wherever the chosen one is: the list gets the
+  // room of the whole rows it covers above them and is scrolled by it. The wheel over it scrolls
+  // them. Its controls of 24 stand 4 px in and are 6 round, each in its corner as far from both
+  // edges. A match it steps to comes under it, never behind it, the rows by whole rows; Esc closes
+  // it, the rows where they were and the focus back on them.
   ...both('git-find-window', '', async (page, tools) => {
     for (const [width, height] of [
       [1440, 900],
@@ -117,7 +118,8 @@ export const scenes = {
             find: box(head?.querySelector('[data-git-tool="find"]')),
             heads: box(document.querySelector('[data-git-graph-head]')),
             rows: box(document.querySelector('[data-git-rows]')),
-            list: document.querySelector('[data-git-rows] > div')?.style.height ?? '',
+            list: parseFloat(document.querySelector('[data-git-rows] > div')?.style.height ?? '0'),
+            scrolled: document.querySelector('[data-git-rows]')?.scrollTop ?? 0,
             first: box(document.querySelector('[data-git-rows] [data-git-row]')),
             plate: box(document.querySelector('[data-find-window]')),
             chosen: box(document.querySelector('[data-git-rows] [data-git-row][aria-selected="true"]')),
@@ -138,14 +140,15 @@ export const scenes = {
         const after = await boxes();
         same(`${width}: the rows did not move (${n})`, near(after.first.y, before.first.y), true);
         same(`${width}: nor the chosen one (${n})`, near(after.chosen.y, before.chosen.y), true);
-        same(`${width}: no room over them (${n})`, after.list, before.list);
+        same(`${width}: scrolled by the room over them (${n})`, after.scrolled - before.scrolled, after.list - before.list);
         await page.keyboard.press('Escape');
         await pause(page, 300);
       }
       const before = await boxes();
       await opened();
       const after = await boxes();
-      same(`${width}: 6 under the heads' line`, near(after.plate.y, after.heads.bottom + 6), true);
+      same(`${width}: 4 under the heads' line`, near(after.plate.y, after.heads.bottom + 4), true);
+      same(`${width}: as high as a row`, Math.round(after.plate.h), 32);
       same(`${width}: 6 in from the rows' right`, near(after.plate.right, after.rows.right - 6), true);
       same(`${width}: its right edge under Find's`, near(after.plate.right, after.find.right), true);
       same(`${width}: its width`, Math.round(after.plate.w), 420);
@@ -190,7 +193,7 @@ export const scenes = {
       });
       same(`${width}: the plate`, corners.plate, '10px');
       for (const name of ['field', 'close', 'fieldFoot', 'closeFoot'])
-        same(`${width}: the ${name} in its corner`, corners[name].map((v) => (typeof v === 'number' ? Math.round(v) : v)), [4, 4, 26, '6px']);
+        same(`${width}: the ${name} in its corner`, corners[name].map((v) => (typeof v === 'number' ? Math.round(v) : v)), [4, 4, 24, '6px']);
       await page.keyboard.type('resize');
       await pause(page, 700);
       await page.keyboard.press('Enter');
@@ -198,6 +201,7 @@ export const scenes = {
       const found = await boxes();
       same(`${width}: a match chosen`, found.chosen !== null, true);
       same(`${width}: under the plate, not behind it`, found.chosen.y >= found.plate.bottom, true);
+      same(`${width}: the rows by whole rows`, found.scrolled % 32, 0);
       await tools.shot(`git-find-window-${width}`);
       same(`${width}: the tier while Find filters`, Number(await head(page).getAttribute('data-tier')) <= 2, true);
       await page.keyboard.press('Escape');

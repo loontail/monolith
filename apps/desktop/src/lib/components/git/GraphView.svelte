@@ -22,10 +22,13 @@
   // pane through, reads whole. The same edges over the rows are the pointer's (`ColumnEdges`). Lanes
   // wider than their column scroll in it, the table does not, and a row's node cut out of it stands
   // pinned at its edge. The head's lines close the list at its top, scrolled or not.
-  // Find leaves every row where it is: its window is a popup over the rows' top right corner, which
-  // keeps no room over them and moves none of them as it comes and goes; a row the keys or Find bring
-  // into view comes under it, never behind it, as far as the rows can scroll. The rows it keeps (its
-  // conditions, the branches in Solo or not hidden, its window says which)
+  // Find leaves every row where it is: its window is a popup over the rows' top right corner, and
+  // while it stands the list has room above its first row as tall as the whole rows the window
+  // covers (VS Code's room on top), which the list is scrolled by as the window comes and goes, so
+  // that no row moves. A row the keys or Find bring into view comes to the first whole row under the
+  // window, the first rows too, the rows scrolled by whole rows so that their edges stand on the
+  // heads' line. The rows it keeps (its conditions, the branches in Solo or not hidden, its window
+  // says which; a stash, whose subject is not what its words find, only where it has none)
   // look as ever, the found words of a message marked, and the rest lose their colour (`tonesOf`:
   // their lines grey, a line between kept commits whole). A branch picked in Solo brings its tip into
   // view; any other change of Find, where no kept row is in view, goes to the first one; F3 and the
@@ -184,9 +187,9 @@
   let total = $derived((hidden ? hidden.rows.length : graph.commits.length) + lead);
   /** While the rows are read again from the top, the list keeps the height it had. */
   let keptHeight = $derived(hidden ? 0 : graph.kept + lead);
-  // The rows in the box, under Find's window too.
-  let from = $derived.by(() => Math.max(0, Math.floor(scrollTop / ROW) - OVER));
-  let to = $derived.by(() => Math.min(total, Math.ceil((scrollTop + height) / ROW) + OVER));
+  // The rows in the box: under Find's window too (`over`, the room above the rows while it stands).
+  let from = $derived.by(() => Math.max(0, Math.floor((scrollTop - over) / ROW) - OVER));
+  let to = $derived.by(() => Math.min(total, Math.ceil((scrollTop - over + height) / ROW) + OVER));
   let shown = $derived(Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i));
   let tips = $derived(tipsByCommit(repo.refs?.tips ?? []));
   let remotes = $derived(repo.refs?.remotes.map((r) => r.name) ?? []);
@@ -237,10 +240,10 @@
     for (const [i, row] of rows.entries()) {
       // A row under the last one goes on with its run.
       if (i > 0 && rows[i - 1] === row - 1) {
-        from = (row + 1) * ROW;
+        from = over + (row + 1) * ROW;
         continue;
       }
-      const top = row * ROW;
+      const top = over + row * ROW;
       if (top > from) spans.push({ from, to: top });
       from = top + ROW;
     }
@@ -268,11 +271,16 @@
 
   /** The rows Find keeps: what its conditions keep of what Solo or Hide does; null: no filter. */
   let kept = $derived(keptOf(lit, focused, rows));
-  /** Find keeps the row (every row while nothing filters); a run of hidden commits it does not. */
+  /**
+   * Find keeps the row (every row while nothing filters); a run of hidden commits it does not. A
+   * stash, never counted nor stepped to, not while Find has words: what they find in it is git's
+   * subject of it, not the words it shows.
+   */
   function keptAt(row: number): boolean {
     if (!kept) return true;
     if (row < lead) return kept.work;
     const commit = commitAt(row);
+    if (commit?.stash && lit && find.conditions.text.trim() !== '') return false;
     return commit !== undefined && kept.has(commit);
   }
   /**
@@ -312,8 +320,8 @@
   // A new search, once the tab shows, goes to the first commit it keeps where none it keeps is in
   // view; else the view stays, and the selected commit too where the search keeps it, or the first
   // kept one in view is selected. In view is in the list's box, under Find's window too: the one it
-  // stays on or selects there comes out from under the window, where the rows can scroll so far.
-  // Not again when the tab is seen again, nor when the same search is read again.
+  // stays on or selects there comes out from under the window. Not again when the tab is seen
+  // again, nor when the same search is read again.
   let searched = untrack(() => ({ of: find, n: find.searched }));
   $effect(() => {
     const n = find.searched;
@@ -327,7 +335,7 @@
       const stays = onRow && repo.selection.kind === 'commit' && keptAt(at);
       if (!stays) select(here);
       const row = stays ? at : here;
-      if (row >= shown.first && row <= shown.last) see(row);
+      if (row >= shown.first && row <= shown.last) see(row, false, 0, true);
     });
   });
   // A branch put in Solo brings its tip into view; any other change of the branches, where no row
@@ -349,8 +357,9 @@
    * the ones under the window too.
    */
   function inView(whole = false): { first: number; last: number } {
-    const top = (box?.scrollTop ?? 0) + (whole ? 0 : cover);
-    const room = Math.max(ROW, (box?.clientHeight ?? 0) - under - (whole ? 0 : cover));
+    // The rows stand `over` lower in the list: its scroll is where the room under the window starts.
+    const top = (box?.scrollTop ?? 0) - (whole ? over : 0);
+    const room = Math.max(ROW, (box?.clientHeight ?? 0) - under - (whole ? 0 : over));
     return { first: Math.ceil(top / ROW), last: Math.floor((top + room) / ROW) - 1 };
   }
   /** The first commit Find keeps that is in view (`whole`: as `inView`); null: none is. */
@@ -558,24 +567,58 @@
 
   // ---- Find's window, over the rows' top ----
 
-  /** Between the rows' top (the heads' line) and Find's window, px, as from the box's right. */
-  const FIND_TOP = 6;
+  /** Between the rows' top (the heads' line) and Find's window, px. */
+  const FIND_TOP = 4;
+  /** Between the box's right and Find's window, px: where the head's Find ends. */
+  const FIND_SIDE = 6;
   /** Find's window's width, px: VS Code's; over a narrower graph the graph's less 6 px each side. */
   const FIND_WIDTH = 420;
   /**
    * Find's window's width under which its field has too little room for its words beside the count
-   * and Aa and .*, px: they go to a second row.
+   * and Aa and .*, px: those go to its Filters menu.
    */
   const FIND_ONE_ROW = 360;
   /** Find's window's height, px; 0 while it is not there. */
   let findHeight = $state(0);
   /**
-   * While Find's window stands over the rows' top, how far down it covers them, px: its 6 px, itself
-   * and the air under it. A row the keys or Find bring into view comes under that.
+   * While Find's window stands over the rows' top, the room above the first row, px: the whole rows
+   * the window and the least air under it cover. A row the keys or Find bring into view comes under
+   * that, the first rows too.
    */
-  let cover = $derived(find.shown && findHeight > 0 ? FIND_TOP + findHeight + CLEAR : 0);
-  /** The list's height, px: the rows, and the room under them for the card. */
-  let listHeight = $derived(Math.max(total, keptHeight) * ROW + under);
+  let over = $derived(
+    find.shown && findHeight > 0 ? Math.ceil((FIND_TOP + findHeight + CLEAR) / ROW) * ROW : 0,
+  );
+  /** The rows' height, px, and the room under them for the card. */
+  let rowsHeight = $derived(Math.max(total, keptHeight) * ROW + under);
+  /**
+   * The list's height, px: the rows; with Find's window, the room above them too and never less than
+   * the box, so that the list can always scroll by that room.
+   */
+  let listHeight = $derived(over > 0 ? over + Math.max(rowsHeight, height) : rowsHeight);
+  /**
+   * The rows all fit under Find's window: what the list scrolls by is that room alone, nothing more
+   * to show, and it has no bar (lib/scrollbars.ts).
+   */
+  let roomOnly = $derived(over > 0 && rowsHeight <= height);
+  // The window coming or going moves no row: the list scrolls by the room it gives or takes. One that
+  // was there when the rows came stands over their room from the first: the first row under it.
+  let overWas: number | null = untrack(() => (find.shown ? null : 0));
+  $effect(() => {
+    const now = over;
+    untrack(() => {
+      const was = overWas ?? now;
+      if (overWas !== null || now > 0) overWas = now;
+      const by = now - was;
+      if (by === 0) return;
+      const from = box?.scrollTop ?? scrollTop;
+      // Once the list has its new height: the rows are drawn in a part of the tree that comes after.
+      void tick().then(() => {
+        if (!box) return;
+        box.scrollTop = Math.max(0, from + by);
+        scrollTop = box.scrollTop;
+      });
+    });
+  });
   $effect(() => {
     // Its words and bar change as it runs; its size is watched for that.
     void repo.card?.kind;
@@ -605,21 +648,33 @@
 
   /**
    * A row comes into view, under Find's window and above the card where they are, and its node into
-   * the Graph column; `clear`: px it keeps off the edges, or it comes to the middle. The first rows,
-   * which the list cannot scroll down from under the window, stay where they are.
+   * the Graph column; `clear`: px it keeps off the edges, or it comes to the middle. Under Find's
+   * window the rows go by whole rows: a row's edge stands on the heads' line, and the bits of rows
+   * beside the window are their margins, no words cut; where Find went to it (`settle`, its steps
+   * and a new search) one in view already settles them so too.
    */
-  function see(row: number, middle = false, clear = 0) {
+  function see(row: number, middle = false, clear = 0, settle = middle) {
     if (!box) return;
     seeLane(row);
-    // The room is what is left between Find's window and the card: it starts `cover` under the
-    // list's scroll.
-    const top = row * ROW - cover;
-    const room = Math.max(ROW, box.clientHeight - under - cover);
+    // The room is what is left between Find's window and the card. The rows stand `over` lower in
+    // the list, as its top is under the window: the list's scroll is where its room starts.
+    const top = row * ROW;
+    const room = Math.max(ROW, box.clientHeight - under - over);
     const edge = Math.min(clear, Math.max(0, (room - ROW) / 2));
-    if (top >= box.scrollTop + edge && top + ROW <= box.scrollTop + room - edge) return;
+    const fits = (at: number) => at >= 0 && top >= at + edge && top + ROW <= at + room - edge;
+    if (fits(box.scrollTop)) {
+      // In view already: under Find's window the rows settle on the nearest whole row that keeps it.
+      if (over === 0 || !settle || box.scrollTop % ROW === 0) return;
+      const near = Math.round(box.scrollTop / ROW) * ROW;
+      const other = near > box.scrollTop ? near - ROW : near + ROW;
+      const to = [near, other].find(fits);
+      if (to !== undefined) box.scrollTop = to;
+      return;
+    }
     if (clear > 0) middle = true;
-    if (middle) box.scrollTop = Math.max(0, top - room / 2 + ROW / 2);
-    else box.scrollTop = Math.max(0, top < box.scrollTop ? top : top + ROW - room);
+    let to = middle ? top - room / 2 + ROW / 2 : top < box.scrollTop ? top : top + ROW - room;
+    if (over > 0) to = (middle ? Math.round(to / ROW) : Math.ceil(to / ROW)) * ROW;
+    box.scrollTop = Math.max(0, to);
   }
 
   /** The lanes scroll sideways so that a row's node is in their column. */
@@ -866,7 +921,7 @@
       <FindWindow
         {projectId}
         {repo}
-        narrow={columns.room > 0 && Math.min(FIND_WIDTH, columns.room - 2 * FIND_TOP) < FIND_ONE_ROW}
+        narrow={columns.room > 0 && Math.min(FIND_WIDTH, columns.room - 2 * FIND_SIDE) < FIND_ONE_ROW}
         rows={box}
         bind:height={findHeight}
       />
@@ -895,6 +950,7 @@
             data-panel-drives
             data-column-return
             data-git-several={several.size || undefined}
+            data-no-scroll-bar={roomOnly || undefined}
           >
             <!-- Once it fills the box, as high as the box at least, so that the rules reach the
                  island's foot. -->
@@ -913,7 +969,7 @@
                   data-git-rules
                 ></div>
               {/each}
-              <div class="absolute inset-x-0" style:top="{from * ROW}px">
+              <div class="absolute inset-x-0" style:top="{over + from * ROW}px">
                 {#each shown as row (row < lead ? 'work' : (commitAt(row)?.id ?? `gap ${row}`))}
                   {@const commit = commitAt(row) ?? null}
                   {@const cell = cellAt(row)}

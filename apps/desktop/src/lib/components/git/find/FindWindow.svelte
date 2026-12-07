@@ -1,22 +1,26 @@
 <script lang="ts">
   // Find in the Git tab: a popup over the graph's rows, as VS Code's find widget is, never a part of
-  // the table: the app's floating plate (10 round, its rim and the floating shadow, as its own menus)
-  // standing 6 px under the column heads' line and 6 px in from the rows' right edge, where the
-  // head's Find button ends. It keeps no room over the rows and moves none of them, nor paints over
-  // one: it floats over them, and the wheel over it scrolls them (`GraphView` brings a match it steps
-  // to out from under it). One row, everything in it 26 high, 4 px in from its edges on every side
-  // and 2 apart: the text field (6 round), where the selected commit is among those kept at its end
-  // before Aa and .* (22, 4 round, 2 px into it); the previous and the next (off while nothing
-  // filters); Filters, latched while a filter is set, whose menu sets Author, Date, Branch (Solo)
-  // and Only matches and clears them; × that closes it with everything it filters by. 420 wide, as
+  // the table: a plate lifted over them (`frost-lifted`: a step off every tone a row takes, chosen or
+  // lit, its rim lit along its top and a deep shadow; 10 round) standing 4 px under the column heads'
+  // line and 6 px in from the rows' right edge, where the head's Find button ends, as high as a row.
+  // It moves none of the rows, nor paints over one: it floats over them (the list has room above its
+  // first row while it stands, `GraphView`, which brings a match it steps to out from under it), and
+  // the wheel over it scrolls them. One row, everything in it 24 high, 4 px in from its edges on
+  // every side and 2 apart: the text field (6 round), where the selected commit is among those kept
+  // at its end before Aa and .* (20, 4 round, 2 px into it); the previous and the next (off while
+  // nothing filters); Filters, whose menu sets Author, Date, Branch (Solo) and Only matches and
+  // clears them; × that closes it with everything it filters by. What is on (Aa, .*, Filters while a
+  // filter is set) has the tint of the ink and its ring, which the pointer never gives. 420 wide, as
   // VS Code's; over a graph too narrow for that and its 6 px on each side, as wide as the graph less
   // them; where even its field has too little room for its words beside the count and the toggles
-  // (`narrow`), Aa and .* stand in a second row. It comes and goes as a menu does, growing out of its
-  // corner nearest the head's Find (top right) and fading, in 120 ms. It stays while the graph is
-  // clicked, and the graph follows at once. Keys: Enter and Shift+Enter in the field go to the next
-  // and the previous (F3 and Shift+F3 in the whole tab, GitTab), Alt+C and Alt+R (⌥⌘C and ⌥⌘R on
-  // macOS) switch Aa and .*, Esc closes it and gives the focus back to where it was before it last
-  // came into the window (else to the rows).
+  // (`narrow`), Aa and .* are the first rows of the Filters menu, its button lit while one is on. Its
+  // field's words are the long ones where they fit beside the count, else "Find". It comes and goes
+  // as a menu does, growing out of its corner nearest the head's Find (top right) and fading, in
+  // 120 ms. It stays while the graph is clicked, and the graph follows at once. Keys: Enter and
+  // Shift+Enter in the field go to the next and the previous (F3 and Shift+F3 in the whole tab,
+  // GitTab), Alt+C and Alt+R (⌥⌘C and ⌥⌘R on macOS) switch Aa and .*, in it and in its Filters menu,
+  // Esc closes it and gives the focus back to where it was before it last came into the window (else
+  // to the rows).
   import { onMount, tick, untrack } from 'svelte';
   import type { TransitionConfig } from 'svelte/transition';
   import { ErrorState, FieldToggle, IconButton, Input, Popover, Tip } from '$lib/components/ui';
@@ -57,7 +61,7 @@
   }: {
     projectId: string;
     repo: RepoState;
-    /** Over a graph too narrow for the field's words beside the count, Aa and .*: those in a second row. */
+    /** Over a graph too narrow for the field's words beside the count, Aa and .*: those in Filters. */
     narrow?: boolean;
     /** The rows' scroll box it stands over: the wheel over it scrolls them. */
     rows?: HTMLElement;
@@ -90,6 +94,17 @@
   let nothing = $derived(find.lit !== null && find.lit.size === 0);
   /** A filter is set: Author, Date, Branch, or Only matches is on. */
   let filtered = $derived(c.authors.length > 0 || c.when.kind !== 'any' || repo.focus !== null || find.hide);
+  /** What the Filters menu has on: its filters, and (narrow) Aa and .*, which stand in it then. */
+  let latched = $derived(filtered || (narrow && (c.cased || c.regex)));
+  let latchedWords = $derived(
+    [
+      filtersWords(c, repo.focus, find.hide),
+      narrow && c.cased ? t('git.find.case') : '',
+      narrow && c.regex ? t('git.find.regex') : '',
+    ]
+      .filter((words) => words !== '')
+      .join(' · '),
+  );
   /** Branch's tooltip: what Solo is while none is chosen, every name where the row shows one. */
   let branchTip = $derived(
     repo.focus === null
@@ -116,6 +131,23 @@
     { id: 'regex', on: c.regex, icon: Regex, label: t('git.find.regex'), keys: capsOf(chord('KeyR')) },
   ]);
   const flip = (id: string, on: boolean) => find.set(id === 'case' ? { cased: on } : { regex: on });
+
+  /**
+   * The field's words: the long ones while they fit beside what stands at its end (the count, Aa and
+   * .*), else the short one.
+   */
+  let longWords = $state(0);
+  let room = $state(0);
+  $effect(() => {
+    const input = field;
+    if (!input || typeof ResizeObserver === 'undefined') return;
+    const sizes = new ResizeObserver(() => (room = input.clientWidth));
+    sizes.observe(input);
+    return () => sizes.disconnect();
+  });
+  let placeholder = $derived(
+    room > 0 && longWords > 0 && room < longWords ? t('git.find.tool') : t('git.find.text'),
+  );
 
   /**
    * What had the focus when it opened, or when the focus last came into it from elsewhere in the
@@ -199,12 +231,20 @@
     find.hide = false;
   }
 
-  function onkeydown(event: KeyboardEvent) {
-    if (event.defaultPrevented) return;
-    if (event.key === 'Escape') close();
-    else if (toggleKeys(event, 'KeyC')) find.set({ cased: !c.cased });
+  /** Alt+C and Alt+R: Aa and .* switch; false: neither was pressed. */
+  function switchKeys(event: KeyboardEvent): boolean {
+    if (toggleKeys(event, 'KeyC')) find.set({ cased: !c.cased });
     else if (toggleKeys(event, 'KeyR')) find.set({ regex: !c.regex });
-    else return;
+    else return false;
+    event.preventDefault();
+    event.stopPropagation();
+    return true;
+  }
+
+  function onkeydown(event: KeyboardEvent) {
+    if (event.defaultPrevented || switchKeys(event)) return;
+    if (event.key !== 'Escape') return;
+    close();
     event.preventDefault();
     event.stopPropagation();
   }
@@ -216,33 +256,6 @@
   }
 </script>
 
-<!-- Aa and .*: in the field, or (narrow) a row of their own under it, as high as the buttons. -->
-{#snippet toggles(inField: boolean)}
-  {#each switches as toggle (toggle.id)}
-    {#if inField}
-      <FieldToggle
-        pressed={toggle.on}
-        icon={toggle.icon}
-        label={toggle.label}
-        keys={toggle.keys}
-        onchange={(on) => flip(toggle.id, on)}
-        data-find-toggle={toggle.id}
-      />
-    {:else}
-      <IconButton
-        variant="toggle"
-        size="sm"
-        active={toggle.on}
-        icon={toggle.icon}
-        label={toggle.label}
-        keys={toggle.keys}
-        onclick={() => flip(toggle.id, !toggle.on)}
-        data-find-toggle={toggle.id}
-      />
-    {/if}
-  {/each}
-{/snippet}
-
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Esc and Alt+C, Alt+R of every control in it) -->
 <div
   bind:this={root}
@@ -250,7 +263,7 @@
   {@attach passWheel}
   in:pop={{ going: false }}
   out:pop={{ going: true }}
-  class="absolute top-1.5 right-1.5 z-float flex w-[420px] max-w-[calc(100%-12px)] origin-top-right flex-col gap-0.5 rounded-pop border border-line-strong surface-card p-[3px] shadow-float frost-plate glass:p-1"
+  class="absolute top-1 right-1.5 z-float flex w-[420px] max-w-[calc(100%-12px)] origin-top-right flex-col gap-0.5 rounded-pop border border-line-strong p-[3px] frost-lifted glass:p-1"
   role="search"
   aria-label={t('git.find.title', { repo: visibleText(name) })}
   {onkeydown}
@@ -259,13 +272,21 @@
   data-find-window
   data-find-narrow={narrow || undefined}
 >
+  <!-- The long words' width, in the field's type: they stand where they fit. -->
+  <span
+    class="pointer-events-none invisible absolute text-row whitespace-pre"
+    aria-hidden="true"
+    bind:offsetWidth={longWords}
+  >
+    {t('git.find.text')}
+  </span>
   <div class="flex min-w-0 items-center gap-0.5" data-find-top>
     <!-- The words 9 px in, as a field's of 26; at the end the count, 6 px before Aa. -->
     <Input
       bind:ref={field}
       bind:value={() => c.text, (text) => find.set({ text })}
-      size="xs"
-      placeholder={count !== '' || narrow ? t('git.find.tool') : t('git.find.text')}
+      size="row"
+      {placeholder}
       aria-label={t('git.find.text')}
       invalid={nothing && c.text.trim() !== ''}
       class="min-w-0 flex-1"
@@ -288,7 +309,20 @@
           {/each}
           <span class="col-start-1 row-start-1" role="status" data-find-count>{count}</span>
         </span>
-        {#if !narrow}{@render toggles(true)}{/if}
+        {#if !narrow}
+          {#each switches as toggle (toggle.id)}
+            <FieldToggle
+              pressed={toggle.on}
+              icon={toggle.icon}
+              label={toggle.label}
+              keys={toggle.keys}
+              onchange={(on) => flip(toggle.id, on)}
+              size="sm"
+              tint
+              data-find-toggle={toggle.id}
+            />
+          {/each}
+        {/if}
       {/snippet}
     </Input>
     <span class="contents" data-find-steps>
@@ -296,7 +330,7 @@
         label={t('git.find.previous')}
         keys={['Shift', 'Enter']}
         icon={ArrowUp}
-        size="sm"
+        size="row"
         disabled={!steps || nothing}
         onclick={() => find.step(-1)}
         data-find-previous
@@ -305,7 +339,7 @@
         label={t('git.find.next')}
         keys={['Enter']}
         icon={ArrowDown}
-        size="sm"
+        size="row"
         disabled={!steps || nothing}
         onclick={() => find.step(1)}
         data-find-next
@@ -316,13 +350,11 @@
         {#snippet child({ props })}
           <IconButton
             {...props}
-            label={filtered
-              ? t('git.find.filtersOf', { what: filtersWords(c, repo.focus, find.hide) })
-              : t('git.find.filters')}
+            label={latched ? t('git.find.filtersOf', { what: latchedWords }) : t('git.find.filters')}
             icon={ListFilter}
-            size="sm"
-            variant={filtered ? 'toggle' : 'ghost'}
-            active={filtered || undefined}
+            size="row"
+            variant="switch"
+            active={latched || undefined}
             data-find-filters-button
           />
         {/snippet}
@@ -335,8 +367,27 @@
         align="end"
         offset={6}
         over={() => root?.getBoundingClientRect() ?? new DOMRect()}
+        onkeydown={switchKeys}
         data-find-filters
       >
+        <!-- Narrow, Aa and .* first: switches, as Only matches is. -->
+        {#if narrow}
+          {#each switches as toggle (toggle.id)}
+            <Tip text={toggle.label} keys={toggle.keys} side="left">
+              {#snippet children({ props })}
+                <Popover.Action
+                  {...props}
+                  icon={toggle.icon}
+                  label={toggle.label}
+                  on={toggle.on}
+                  onclick={() => flip(toggle.id, !toggle.on)}
+                  data-find-toggle={toggle.id}
+                />
+              {/snippet}
+            </Tip>
+          {/each}
+          <Popover.Line />
+        {/if}
         <!-- A row's tooltip says what it does not: the names "Kim +2" leaves out, what Branch is. -->
         <FindChip
           id="author"
@@ -400,14 +451,11 @@
       label={t('git.find.close')}
       keys={['Esc']}
       icon={X}
-      size="sm"
+      size="row"
       onclick={close}
       data-find-close
     />
   </div>
-  {#if narrow}
-    <div class="flex min-w-0 items-center gap-0.5" data-find-toggles>{@render toggles(false)}</div>
-  {/if}
   {#if find.error}
     <div class="px-2 py-1">
       <ErrorState scale="row" text={t('git.find.failed', { reason: find.error.message })} />

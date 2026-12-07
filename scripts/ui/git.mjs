@@ -919,8 +919,8 @@ export const scenes = {
     await pause(page, 700);
     same('marked', await page.locator('[data-git-subject] mark').count(), 2);
     same('kept', await page.locator('[data-git-row]:not([data-git-off]):not([data-git-stash-row])').count(), 2);
-    // The stash between them, which git's filter never judges, is kept with them.
-    same('the stash between them', await page.locator('[data-git-row][data-git-stash-row]:not([data-git-off])').count(), 1);
+    // The stash between them is not kept with them: its words are not what was found, nor counted.
+    same('the stash between them', await page.locator('[data-git-row][data-git-stash-row]:not([data-git-off])').count(), 0);
     same('how many', (await page.locator('[data-find-count]').textContent()).trim(), '1 of 2');
     await press(page, 'Enter');
     same('where', (await page.locator('[data-find-count]').textContent()).trim(), '2 of 2');
@@ -1313,10 +1313,11 @@ export const scenes = {
     );
   }),
   // One row, as VS Code's: the field with the count at its end before Aa and .*, then ↑ ↓, Filters
-  // and ×, every control 26 high and 4 px in from the plate (10 round) on every side, 2 apart. The
-  // plate stands 6 px under the heads' line and 6 px in from the rows' right, where the head's Find
-  // ends, 420 wide, or the graph's width less 6 each side; over the narrowest graph (the right column
-  // open beside it in a small window), Aa and .* in a second row. It keeps its height as it types.
+  // and ×, every control 24 high and 4 px in from the plate (10 round) on every side, 2 apart: the
+  // plate as high as a row. It stands 4 px under the heads' line and 6 px in from the rows' right,
+  // where the head's Find ends, 420 wide, or the graph's width less 6 each side; over the narrowest
+  // graph (the right column open beside it in a small window), Aa and .* are the first rows of its
+  // Filters menu, and it is one row still. It keeps its height as it types.
   'git-find-row': tab('', async (page, tools) => {
     const boxes = () =>
       page.evaluate(() => {
@@ -1339,16 +1340,16 @@ export const scenes = {
       });
     const near = (a, b) => Math.abs(a - b) <= 1;
     const middle = (b) => (b.top + b.bottom) / 2;
-    /** Whatever the width: 6 under the heads' line and in from the rows' right, under Find. */
-    const holds = (b, where, rows = 1) => {
-      same(`${where}, 6 under the heads' line`, near(b.plate.top, b.head.bottom + 6), true);
+    /** Whatever the width: 4 under the heads' line, 6 in from the rows' right, under Find. */
+    const holds = (b, where) => {
+      same(`${where}, 4 under the heads' line`, near(b.plate.top, b.head.bottom + 4), true);
       same(`${where}, 6 in from the rows' right`, near(b.plate.right, b.rows.right - 6), true);
       same(`${where}, its right edge under Find's`, near(b.plate.right, b.tool.right), true);
       same(`${where}, the field 4 in`, [b.field.left - b.plate.left, b.field.top - b.plate.top].map(Math.round), [4, 4]);
       same(`${where}, × 4 in`, [b.plate.right - b.close.right, b.close.top - b.plate.top].map(Math.round), [4, 4]);
-      same(`${where}, every control 26`, [b.field, b.previous, b.filters, b.close].map((c) => Math.round(c.height)), [26, 26, 26, 26]);
+      same(`${where}, every control 24`, [b.field, b.previous, b.filters, b.close].map((c) => Math.round(c.height)), [24, 24, 24, 24]);
       same(`${where}, one line`, [b.previous, b.filters, b.close].every((c) => near(middle(c), middle(b.field))), true);
-      same(`${where}, its rows`, Math.round(b.plate.height), rows === 1 ? 34 : 62);
+      same(`${where}, as high as a row`, Math.round(b.plate.height), 32);
     };
     await tools.resize(1600, 900);
     await findOpen(page);
@@ -1376,10 +1377,19 @@ export const scenes = {
     await page.locator('[data-panel-button="changes"]').click();
     await pause(page, 600);
     b = await boxes();
-    holds(b, 'narrow', 2);
+    holds(b, 'narrow');
     same('narrow, the graph’s width less 12', near(b.plate.width, b.rows.right - b.rows.left - 12), true);
-    same('narrow, Aa and .* under the field', b.toggle.top >= b.field.bottom, true);
+    same('narrow, no Aa nor .* on it', b.toggle, null);
+    await filtersOpen(page);
+    same(
+      'narrow, Aa and .* first in Filters',
+      await page
+        .locator('[data-find-filters] button')
+        .evaluateAll((all) => all.slice(0, 3).map((b) => b.dataset.findToggle ?? b.dataset.findChip)),
+      ['case', 'regex', 'author'],
+    );
     await tools.shot('git-find-row-3-narrow');
+    await filtersClose(page);
     const before = b.plate.height;
     await page.locator('input[data-find-text]').click();
     await page.keyboard.type('r');
