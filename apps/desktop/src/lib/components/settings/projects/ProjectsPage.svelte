@@ -119,13 +119,7 @@
 >
   {#snippet mark(project: ProjectItem, size: 24 | 28)}
     {@const look = projectMeta.look(project)}
-    <ProjectMark
-      glyph={look.glyph}
-      letters={look.letters}
-      color={look.color}
-      emoji={look.emoji}
-      {size}
-    />
+    <ProjectMark glyph={look.glyph} letters={look.letters} color={look.color} emoji={look.emoji} {size} />
   {/snippet}
 
   {#snippet detail(project)}
