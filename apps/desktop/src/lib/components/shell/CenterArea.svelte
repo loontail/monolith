@@ -54,6 +54,9 @@
     if (layout.beside) return islands.claim({ left: column + ISLAND_GAP, right: 0 });
   });
 
+  /** A view kept behind another tab: unseen, untouched, and skipped by the engine. */
+  const HIDDEN = 'pointer-events-none invisible [content-visibility:hidden]';
+
   /** On screen: the active tab, and the chat beside a page. */
   const visible = (tab: TabRef): boolean =>
     tab.id === layout.active.id || (tab.kind === 'chat' && layout.beside);
@@ -70,13 +73,16 @@
   {#each mounted as tab (tab.id)}
     {@const on = visible(tab)}
     {@const View = TABS[tab.kind].view}
-    <!-- A hidden view keeps its layout (invisible, not display:none), so a chat's windowed list
-         keeps its measures and its scroll; inert keeps keys and focus out of it. It is the panel of
-         its tab in the strip, not a region beside the view it holds, which has the same name. -->
+    <!-- A hidden view is skipped (invisible, and `content-visibility: hidden`: no style, layout or
+         paint of it while another tab shows, at every step of a resize too) but not taken down, as
+         display:none would: it keeps what it was laid out as and its scroll, so a chat's windowed
+         list keeps its measures. Inert keeps keys and focus out of it, and frost.ts reads nothing
+         in it. It is the panel of its tab in the strip, not a region beside the view it holds,
+         which has the same name. -->
     {#if TABS[tab.kind].islands}
       <div
         role="tabpanel"
-        class={cn('absolute inset-0', !on && 'pointer-events-none invisible')}
+        class={cn('absolute inset-0', !on && HIDDEN)}
         inert={!on}
         aria-hidden={!on}
         aria-label={tabLabel(tab)}
@@ -93,7 +99,7 @@
         split={tab.kind === 'file'}
         shown={on}
         role="tabpanel"
-        class={cn('absolute inset-0', !on && 'pointer-events-none invisible')}
+        class={cn('absolute inset-0', !on && HIDDEN)}
         style={on ? place(tab) : undefined}
         inert={!on}
         aria-hidden={!on}

@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { TabKind, TabRef } from '$lib/layout/strip';
+import centre from './CenterArea.svelte?raw';
 import { KeptViews } from './kept';
 import { KEPT_VIEWS, TABS } from './registry';
 
@@ -100,5 +101,15 @@ describe('kept views', () => {
       'new',
       'chat',
     ]);
+  });
+});
+
+describe('a kept view while another tab shows', () => {
+  it('is skipped by the engine (no style, layout or paint), but kept as it was laid out', () => {
+    // Both kinds of view panel take the same classes and are inert; `display: none` would take
+    // their layout and their scroll down with them.
+    expect(centre).toMatch(/const HIDDEN = '[^']*\binvisible\b[^']*\[content-visibility:hidden\][^']*'/u);
+    expect(centre.match(/class=\{cn\('absolute inset-0', !on && HIDDEN\)\}/gu)).toHaveLength(2);
+    expect(centre.match(/inert=\{!on\}/gu)).toHaveLength(2);
   });
 });
