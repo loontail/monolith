@@ -266,7 +266,8 @@ export const scenes = {
       const label = open?.querySelector(":scope > div > :first-child");
       const again = open?.querySelector("[data-host-again]");
       if (!label || !again) return "no label or no Sign in again";
-      const words = again.getBoundingClientRect().x + parseFloat(getComputedStyle(again).paddingLeft);
+      const style = getComputedStyle(again);
+      const words = again.getBoundingClientRect().x + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
       const off = Math.round(words - label.getBoundingClientRect().x);
       return off === 0 || `its words ${off} px off the labels'`;
     });

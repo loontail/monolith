@@ -310,11 +310,11 @@
     {/if}
     {#if failed}<p class="pb-1 text-label text-error" role="alert">{failed}</p>{/if}
     <div class="flex items-center gap-2 pt-2">
-      <!-- Its words on the labels' column: the ghost's own padding stands out before it. -->
+      <!-- Its words on the labels' column: the ghost's border and padding (10 px in either look) stand out before it. -->
       <Button
         variant="ghost"
         size="sm"
-        class="-ml-[9px] glass:-ml-2.5"
+        class="-ml-2.5"
         {disabled}
         onclick={() => gitProfiles.againHost(host)}
         data-host-again
