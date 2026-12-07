@@ -76,7 +76,8 @@
     const run = pushRun ?? commitRun;
     if (run) return t('git.commit.running', { what: runText(run.op, repo) });
     if (repo.sending === 'push') return t('git.commit.pushing');
-    if (repo.sending === 'commit') return t('git.commit.running', { what: t('git.run.commit') });
+    if (repo.sending === 'commit')
+      return t('git.commit.running', { what: t(repo.amend ? 'git.run.amend' : 'git.run.commit') });
     if (repo.sent) return doneText(repo.sent.op, repo.sent.before);
     // A merge's commit that the button pushes after it says so too.
     if (finishes && (proceeds || !repo.pushes)) return finishes;

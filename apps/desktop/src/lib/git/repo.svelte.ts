@@ -802,10 +802,10 @@ export class RepoState implements OpTarget {
     this.#sent(null);
     try {
       const before = this.detail;
-      const message = this.draft;
+      const { draft: message, amend } = this;
       if (!(await this.commit(skipHooks))) return;
       if (!pushes || this.detail?.remotes.length === 0) {
-        this.#sent({ op: { op: 'commit', message, amend: false, skipHooks: false }, before });
+        this.#sent({ op: { op: 'commit', message, amend, skipHooks: false }, before });
         if (pushes) this.publish();
         return;
       }
