@@ -53,8 +53,10 @@ describe('the look of an account', () => {
     show(LinkAccountDialog, {});
     link.open();
     await vi.waitFor(() => expect(all('[data-link-look] [data-mark-pen]')).toHaveLength(1));
-    // The letter of the name in the colour it would get next.
+    // The letter of the name in the colour it would get next, as large as every mark with the
+    // corner pencil: its 22 px hide a smaller one.
     expect(mark('[data-link-look]').dataset.letters).toBe(accountLetter(link.label));
+    expect(mark('[data-link-look]').style.width).toBe('44px');
     expect(link.look.color).toBe(AVATAR_COLORS[2]);
     await openEditor('[data-link-look]');
     await click(tab('Glyphs'));

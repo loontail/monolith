@@ -141,8 +141,8 @@ export const settings = area(['settings.'], {
   'settings.projects.remove.stays': 'The folder and its files stay.',
   'settings.projects.remove.chats': 'Its {count} chats are removed from Monolith.',
   'settings.projects.remove.chatsOne': 'Its chat is removed from Monolith.',
-  'settings.projects.remove.running': '{count} chats are running',
-  'settings.projects.remove.runningOne': 'A chat is running',
+  'settings.projects.remove.running': '{count} chats are running. Stop them, then remove the project.',
+  'settings.projects.remove.runningOne': 'A chat is running. Stop it, then remove the project.',
   // Its cards of other areas.
   'settings.projects.git': 'Git profile',
   'settings.projects.git.commits': 'Commits',

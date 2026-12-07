@@ -81,6 +81,9 @@
   let refused = $state<string | null>(null);
   let making = $state(false);
   let now = $state(Date.now());
+  let formEl = $state<HTMLFormElement | null>(null);
+  /** The keys went where the dialog is typed in, this opening. */
+  let placed = false;
 
   /** A profile has an integration that can list what it reaches. */
   const lists = () =>
@@ -172,6 +175,34 @@
   });
   /** Another profile's list is read: the one that shows stays, with its line. */
   let shownList = $derived({ value: listing.value, pending: listing.pending && !!listing.value?.model });
+
+  // The keys start where the dialog is typed in, not on its tabs, where letters do nothing: the
+  // list's search once the list shows (it comes later than the dialog), else the address. Once an
+  // opening, and only from the tabs, where the dialog puts them: a place the user chose stays.
+  $effect(() => {
+    if (!open) {
+      placed = false;
+      return;
+    }
+    void tab;
+    void shownList.value;
+    placeKeys(10);
+  });
+
+  function placeKeys(frames: number): void {
+    const field = formEl?.querySelector<HTMLElement>('[data-remote-search], [data-git-address]');
+    const dialog = formEl?.closest<HTMLElement>('[role="dialog"]');
+    if (placed || !field || !dialog) return;
+    const at = document.activeElement;
+    // The dialog gives the keys to its first control a frame after it shows.
+    if (!dialog.contains(at)) {
+      if (frames > 0) requestAnimationFrame(() => placeKeys(frames - 1));
+      return;
+    }
+    placed = true;
+    if (at === dialog || formEl?.querySelector('[data-clone-tabs]')?.contains(at))
+      field.focus({ preventScroll: true });
+  }
 
   /** The repository's name, as a folder's: the picked one's, or the address's. */
   let repoName = $derived(tab === 'list' ? (picked?.repo.name ?? '') : cloneName(address));
@@ -359,7 +390,7 @@
   onclose={() => void cancel()}
   data-clone-project
 >
-  <form id={form} class="grid gap-3.5" onsubmit={clone}>
+  <form bind:this={formEl} id={form} class="grid gap-3.5" onsubmit={clone}>
     <div class="flex min-w-0 items-center gap-2.5" data-clone-head>
       <Segmented
         value={tab}

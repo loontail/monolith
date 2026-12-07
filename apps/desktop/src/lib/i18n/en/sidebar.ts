@@ -39,6 +39,7 @@ export const sidebar = area(['project.'], {
   'project.new.create': 'Create',
   'project.new.typeName': 'Type a name',
   'project.new.choosePlace': 'Choose a folder',
+  'project.new.notCreated': 'Not created: {reason}',
   'project.new.nameBad': 'A folder name cannot hold \\ / : * ? " < > | or end with a dot or a space',
   'project.clone.title': 'Clone a repository',
   'project.clone.lead': 'Into a new folder, added as a project.',

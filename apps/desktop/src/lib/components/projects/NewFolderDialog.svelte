@@ -32,7 +32,10 @@
   });
 
   let typed = $derived(name.trim());
-  let problem = $derived(failed ?? folderNameProblem(typed, t));
+  /** The core's words of a refusal stand after the dialog's own, as the other refusals do. */
+  let problem = $derived(
+    failed !== null ? t('project.new.notCreated', { reason: failed }) : folderNameProblem(typed, t),
+  );
   let ready = $derived(typed !== '' && place !== '' && folderNameProblem(typed, t) === null);
   /** What Create waits for, where the name has no problem to say instead. */
   let waits = $derived(
@@ -99,7 +102,7 @@
       path={place ? visibleText(place) : ''}
       empty={t('project.new.nowhere')}
       choose={t('project.new.choose')}
-      hint={place && typed && folderNameProblem(typed, t) === null
+      hint={place && typed && problem === null
         ? t('project.new.makes', { path: visibleText(inFolder(place, typed)) })
         : undefined}
       disabled={busy || projects.busy}
