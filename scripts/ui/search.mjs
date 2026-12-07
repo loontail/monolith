@@ -257,9 +257,22 @@ export const scenes = {
   }),
 
   // ---- Notices ----
+  // "Archived …" on several lines in the side bar: its sign stands in the middle of the first.
   ...both('notices', 'ref,open:done', async (page) => {
     await pause(page, 900);
     await fromMenu(page, 'Archive');
+    const sign = await page.locator('[data-notices="side"] [data-notice]').first().evaluate((card) => {
+      const words = card.querySelector('[data-notice-text]');
+      const svg = card.querySelector('[data-notice-sign] svg');
+      if (!words || !svg) return null;
+      const line = parseFloat(getComputedStyle(words).lineHeight);
+      const [w, s] = [words.getBoundingClientRect(), svg.getBoundingClientRect()];
+      return {
+        lines: Math.round(w.height / line) > 1,
+        first: Math.abs(s.top + s.height / 2 - (w.top + line / 2)) <= 1.5,
+      };
+    });
+    same('the sign on the first of its lines', sign, { lines: true, first: true });
   }),
   ...both('notices-bare', 'ref,open:done,bare', async (page) => {
     await pause(page, 900);

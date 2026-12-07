@@ -33,7 +33,7 @@
   role={failed ? 'alert' : 'status'}
   data-overlay="notice"
   class={cn(
-    'flex min-w-0 items-center gap-2.5 rounded-pop border py-[9px] pr-1.5 pl-3 text-row shadow-float frost glass:pr-1',
+    'flex min-w-0 items-baseline gap-2.5 rounded-pop border py-[9px] pr-1.5 pl-3 text-row shadow-float frost glass:pr-1',
     ground ? 'surface-ground glass:[--frost:var(--frost-ground)]' : 'surface-card',
     failed ? 'border-line-strong' : 'border-line',
     className,
@@ -41,7 +41,12 @@
   {...rest}
   {@attach overlay('notice', RADIUS)}
 >
-  <Icon size={16} class={cn('shrink-0', toneText[tone])} />
+  <!-- On the words' first line, however many they take: a line of theirs, which stands on their first
+       baseline (the card aligns its parts by it, the words where an action beside them centres
+       them), its sign in the line's middle. -->
+  <span class="shrink-0" data-notice-sign>
+    <Icon size={16} class={cn('inline', toneText[tone])} />
+  </span>
   <!-- The action's label stands 18 px beside the words while they keep 8rem, else under them in line
        with theirs (a ghost hung by its padding); words break between themselves, a word only where it
        is longer than the line. -->
