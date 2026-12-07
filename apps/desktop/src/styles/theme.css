@@ -148,8 +148,8 @@
   --ease-standard: var(--ease);
   --default-transition-duration: var(--motion-hover);
   --default-transition-timing-function: var(--ease);
-  /* The colours `transition-colors` moves take in the veils (`--veil`, below) and the light of a
-     press (`--press-glow`), colours as well. */
+  /* The colours `transition-colors` moves take in the veils (`--veil`, below) and the light under
+     the pointer (`--press-glow`), colours as well. */
   --transition-property-colors:
     color, background-color, border-color, outline-color, text-decoration-color, fill, stroke,
     --tw-gradient-from, --tw-gradient-via, --tw-gradient-to, --veil, --veil-under, --press-glow;
