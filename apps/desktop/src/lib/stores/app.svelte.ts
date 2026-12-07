@@ -64,6 +64,16 @@ export class AppStore {
 
   readonly #api: AppApi;
   #tellKnown: () => void = () => {};
+  /** How many reads of the chats were asked, and which one's answer shows. */
+  #reads = 0;
+  #taken = 0;
+  /**
+   * The rows of chats that started since the list was read (`provisional`), with the first read
+   * asked after each came: until that read answers, an answer without them keeps them.
+   */
+  // Bookkeeping, never rendered: the rows are in `sessions`.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  readonly #started = new Map<string, { item: SessionListItem; read: number }>();
 
   constructor(api: AppApi) {
     this.#api = api;
@@ -76,13 +86,14 @@ export class AppStore {
 
   async load(): Promise<void> {
     this.loading = true;
+    const read = ++this.#reads;
     const [info, sessions, projects] = await Promise.all([
       ask(() => this.#api.appInfo()),
       ask(() => this.#api.listSessions(true)),
       ask(() => this.#api.projectsList()),
     ]);
     if (info?.status === 'ok') this.info = info.data;
-    this.#takeSessions(sessions);
+    this.#takeSessions(sessions, read);
     this.#takeProjects(projects);
     this.unreachable = [info, sessions, projects].includes(null);
     this.loading = false;
@@ -96,15 +107,26 @@ export class AppStore {
   }
 
   async reloadSessions(): Promise<void> {
+    const read = ++this.#reads;
     const sessions = await ask(() => this.#api.listSessions(true));
-    this.#takeSessions(sessions);
+    this.#takeSessions(sessions, read);
     this.unreachable = sessions === null;
   }
 
-  /** A read that failed keeps the list there was. */
-  #takeSessions(answer: Answer<SessionListItem[]>): void {
-    if (answer?.status !== 'ok') return;
-    this.sessions = answer.data;
+  /**
+   * A read that failed keeps the list there was. A chat that started after the read was asked is not
+   * in its answer: its row stays until a read asked after it answers.
+   */
+  #takeSessions(answer: Answer<SessionListItem[]>, read: number): void {
+    // An answer older than the one that showed has nothing newer.
+    if (answer?.status !== 'ok' || read < this.#taken) return;
+    this.#taken = read;
+    let list = answer.data;
+    for (const [id, started] of this.#started) {
+      if (read >= started.read) this.#started.delete(id);
+      else if (!list.some((s) => s.session.id === id)) list = [started.item, ...list];
+    }
+    this.sessions = list;
     this.chatsRead = true;
     if (this.projectsRead) this.#tellKnown();
   }
@@ -157,8 +179,20 @@ export class AppStore {
     this.sessions = this.sessions.with(index, next);
   }
 
+  /**
+   * A chat that just started, which the list read before it does not have: it stands first until
+   * the list is read again, which brings the core's own row.
+   */
+  provisional(item: SessionListItem): void {
+    const id = item.session.id;
+    if (this.sessions.some((s) => s.session.id === id)) return;
+    this.#started.set(id, { item, read: this.#reads + 1 });
+    this.sessions = [item, ...this.sessions];
+  }
+
   /** A deleted chat leaves the list. */
   removeSession(id: string): void {
+    this.#started.delete(id);
     this.sessions = this.sessions.filter((s) => s.session.id !== id);
   }
 

@@ -56,7 +56,7 @@ import { BypassStore, SessionBypass } from './bypass.svelte';
 import { CardsStore, SessionCards, type CardEntry } from './cards.svelte';
 import { ContextStore, SessionContext } from './context.svelte';
 import { ExtensionsStore, SessionExtensions } from './extensions.svelte';
-import { HomeStore, type StartRequest } from './home.svelte';
+import { HomeStore, titleFrom, type StartRequest } from './home.svelte';
 import { OptionsStore, SessionOptions } from './options.svelte';
 import { UsageStore } from './usage.svelte';
 import { SessionView } from './view.svelte';
@@ -264,6 +264,11 @@ export interface SessionHooks {
   titleOf?(id: SessionId): string;
   /** A new chat started and its first message went out. */
   started?(): void;
+  /**
+   * A chat just started from `request` and the list does not have it yet: it stands in the list
+   * until the list is read again, so its view shows at once.
+   */
+  listed?(id: SessionId, request: StartRequest): void;
   /** A live turn finished with an answer (the sidebar marks it until the chat is opened). */
   resultArrived?(id: SessionId): void;
   /**
@@ -1319,15 +1324,8 @@ export class SessionsStore {
    */
   #untitled(session: LiveSession, text: string): void {
     if (session.title || (this.#hooks.titleOf?.(session.id) ?? 'x') !== '') return;
-    const line =
-      text
-        .split(/\r?\n/u)
-        .find((l) => l.trim() !== '')
-        ?.trim() ?? '';
-    if (!line) return;
-    // As the core cuts it (sessions/lifecycle.rs `title_from`).
-    const chars = [...line.replace(/\p{Cc}/gu, '')];
-    const title = chars.slice(0, 80).join('') + ([...line].length > 80 ? '…' : '');
+    const title = titleFrom(text);
+    if (!title) return;
     session.title = title;
     this.#hooks.patchSession(session.id, { title });
   }

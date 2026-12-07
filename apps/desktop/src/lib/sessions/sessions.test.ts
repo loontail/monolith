@@ -389,13 +389,57 @@ describe('SessionsStore', () => {
     const live = store.get('s1');
     expect(live?.state).toBe('starting');
     expect(live?.timeline.items[0]).toMatchObject({ kind: 'user', text: 'fix the build' });
-    // A new chat has nothing stored to read: a refused first message leaves no "Loading…".
-    expect(live?.loaded).toBe(true);
-    expect(h.reloadSessions).toHaveBeenCalled();
+    // A new chat has nothing stored to read and no card: a refused first message leaves no "Loading…".
+    expect([live?.loaded, live?.cardsKnown]).toEqual([true, true]);
     expect(onStarted).toHaveBeenCalledWith('s1');
+    // The list is read again once the message went.
+    await settle();
+    expect(h.reloadSessions).toHaveBeenCalled();
     // An empty text starts nothing.
     expect(await store.start(request('   '))).toBeNull();
     expect(rt.sessions.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the new chat as soon as it exists, its message in it, while the CLI starts', async () => {
+    let answer: (result: Result<ChatSendResult>) => void = () => {};
+    const send = vi.fn(() => new Promise<Result<ChatSendResult>>((done) => (answer = done)));
+    const { rt } = runtime({ send });
+    const h = { ...hooks(), listed: vi.fn(), started: vi.fn() };
+    const onStarted = vi.fn();
+    const store = new SessionsStore(() => rt, h, noFrames);
+    const asked = request('fix the build\nand the tests', { onStarted });
+    expect(await store.start(asked)).toBe('s1');
+    // The chat's row stands in the list and its view comes, the message in it, its send on its way.
+    expect(h.listed).toHaveBeenCalledWith('s1', asked);
+    expect(onStarted).toHaveBeenCalledWith('s1');
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(store.get('s1')?.timeline.items[0]).toMatchObject({
+      kind: 'user',
+      text: 'fix the build\nand the tests',
+    });
+    expect(store.starting).toBe(false);
+    await settle();
+    expect([h.reloadSessions, h.started].map((f) => f.mock.calls.length)).toEqual([0, 0]);
+    answer(ok({ queued: false, held: false, reason: null, itemId: 'u1' }));
+    await settle();
+    expect([h.reloadSessions, h.started].map((f) => f.mock.calls.length)).toEqual([1, 1]);
+  });
+
+  it('keeps a refused first message in its chat: the notice there, the text back in its draft', async () => {
+    const { rt } = runtime({ send: vi.fn(async () => refused('notSignedIn', 'no sign-in')) });
+    const onStarted = vi.fn();
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    expect(await store.start(request('fix the build', { onStarted }))).toBe('s1');
+    await settle();
+    const live = store.get('s1');
+    expect(onStarted).toHaveBeenCalledWith('s1');
+    expect([live?.refusal?.code, live?.draft, live?.timeline.items.length]).toEqual([
+      'notSignedIn',
+      'fix the build',
+      0,
+    ]);
+    // New chat's own line says nothing: the chat it started says it.
+    expect(store.startError).toBeNull();
   });
 
   it('keeps a refused start as the reason, with no chat', async () => {

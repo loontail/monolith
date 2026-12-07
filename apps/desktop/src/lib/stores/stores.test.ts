@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ProjectPlace, IpcError, ProjectItem } from '$lib/ipc/client';
+import type { ProjectPlace, IpcError, ProjectItem, SessionListItem } from '$lib/ipc/client';
 import { chat, project } from '$lib/testing';
 import { AppStore, type AppApi } from './app.svelte';
 import { LayoutStore } from './layout.svelte';
@@ -121,6 +121,39 @@ describe('AppStore', () => {
     expect([store.sessions === list, store.chat('c1')?.openInteractions]).toEqual([false, 1]);
     store.patchSession('c1', { status: { state: 'blocked', kind: 'question' } });
     expect(store.chat('c1')?.session.status).toEqual({ state: 'blocked', kind: 'question' });
+  });
+
+  it('lists a chat that just started until a read asked after it answers', async () => {
+    const api = appApi([project('p1')]);
+    const answers: ((list: SessionListItem[]) => void)[] = [];
+    api.listSessions = () =>
+      new Promise((done) => answers.push((data) => done({ status: 'ok', data: data as never })));
+    const store = new AppStore(api);
+    store.sessions = [chat('old', 'p1')];
+    const ids = () => store.sessions.map((s) => s.session.id);
+    // A read asked before the chat started, and the chat's row.
+    const before = store.reloadSessions();
+    store.provisional(chat('new', 'p1'));
+    store.provisional(chat('new', 'p1', { title: 'twice' }));
+    expect(ids()).toEqual(['new', 'old']);
+    expect(store.chat('new')?.session.title).toBe('Chat new');
+    // That read's answer does not have it: its row stays.
+    answers.shift()?.([chat('old', 'p1')]);
+    await before;
+    expect(ids()).toEqual(['new', 'old']);
+    // A read asked after it has it, its own row; an older read's answer after that changes nothing.
+    const older = store.reloadSessions();
+    const newer = store.reloadSessions();
+    answers.pop()?.([chat('new', 'p1', { title: 'fix the build' }), chat('old', 'p1')]);
+    await newer;
+    answers.pop()?.([chat('old', 'p1')]);
+    await older;
+    expect([ids(), store.chat('new')?.session.title]).toEqual([['new', 'old'], 'fix the build']);
+    // From then on the core's list says: a chat gone from it is gone.
+    const gone = store.reloadSessions();
+    answers.pop()?.([chat('old', 'p1')]);
+    await gone;
+    expect(ids()).toEqual(['old']);
   });
 });
 
