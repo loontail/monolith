@@ -152,6 +152,32 @@ describe('what closes a dialog', () => {
     expect(seen).toEqual(['esc', 'outside']);
   });
 
+  it('is no click outside once something was typed into it: what was typed stays', async () => {
+    show(Settling, { log, kind: 'form' });
+    await click('#opener');
+    const name = $('#name') as HTMLInputElement;
+    name.value = 'notes';
+    name.dispatchEvent(new Event('input', { bubbles: true }));
+    await click($('[data-overlay="dialog"]'));
+    expect(seen).toEqual([]);
+    expect(all('[role="dialog"]')).toHaveLength(1);
+    expect(name.value).toBe('notes');
+    await press('Escape');
+    expect(seen).toEqual(['esc']);
+    // Opened again, with nothing typed yet, a click outside closes it.
+    await click('#opener');
+    await click($('[data-overlay="dialog"]'));
+    expect(seen).toEqual(['esc', 'outside']);
+  });
+
+  it('as the command bar is a click outside whatever was typed', async () => {
+    show(Settling, { log, kind: 'top' });
+    await click('#opener');
+    $('[role="dialog"] p').dispatchEvent(new Event('input', { bubbles: true }));
+    await click($('[data-overlay="dialog"]'));
+    expect(seen).toEqual(['outside']);
+  });
+
   it('of an alert is not a click outside', async () => {
     show(Settling, { log, kind: 'alert' });
     await click('#opener');

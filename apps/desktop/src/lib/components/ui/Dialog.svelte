@@ -4,8 +4,10 @@
   // the whole time, `scrim-fade`): a card with its title, a line under it that says what it is about,
   // and a close mark in the corner; the content, labels over their fields; at the foot Cancel, then
   // the action. The parent decides when it closes: Esc, a click outside and the close mark ask for it
-  // (`onclose`), and none of them does while it is `busy`. It comes in `--motion-dialog`; going, it
-  // takes no click, and one meant for the app under it reaches the app. The buttons are the caller's; with
+  // (`onclose`), and none of them does while it is `busy`. Once something was typed into it, a click
+  // outside asks nothing: the card only gives a little, and what was typed stays (Esc, Cancel and the
+  // close mark are the ways out). It comes in `--motion-dialog`; going, it takes no click, and one
+  // meant for the app under it reaches the app. The buttons are the caller's; with
   // `settleMs` the action takes a single click of the user, and only once the dialog was on screen
   // that long (`gate.armed`, `gate.takes(event)`). Where what it asks about arrives or changes while
   // it is open, the caller names it (`settleOn`), and the action settles again from there. Menus and
@@ -16,6 +18,7 @@
   import { untrack } from 'svelte';
   import { Gate } from '$lib/gate.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { moveMs } from '$lib/motion';
   import { overlay, overlays } from '$lib/overlays.svelte';
   import { cn } from '$lib/utils';
   import { setModal } from './around';
@@ -100,12 +103,15 @@
 
   /** Px from the window's top where a steady dialog stays; null while it is centred. */
   let top = $state<number | null>(null);
+  /** The user typed into it, or changed a field, since it opened. */
+  let typed = false;
 
   // Before its content is there: a field in it takes the focus as soon as it is, and what floats over
   // the page would float over it, and hear Esc after it.
   $effect.pre(() => {
     if (!open) return;
     back = openers();
+    typed = false;
     overlays.closeFloating();
   });
 
@@ -194,7 +200,18 @@
     e.preventDefault();
     // A notice over the dialog is no click outside it.
     if (e.target instanceof Element && e.target.closest('[data-overlay="notice"]')) return;
-    if (kind === 'dialog' && !busy) onclose('outside');
+    if (kind !== 'dialog' || busy) return;
+    // A stray click beside a form does not throw away what was typed into it; the command bar,
+    // which is only looked through, goes.
+    if (typed && placement === 'centre') nudge();
+    else onclose('outside');
+  }
+
+  /** The card gives a little where the click is no way out. */
+  function nudge(): void {
+    const ms = moveMs();
+    if (ms === 0 || !content || typeof content.animate !== 'function') return;
+    content.animate([{ scale: 1 }, { scale: 1.012 }, { scale: 1 }], { duration: ms, easing: 'ease-out' });
   }
 </script>
 
@@ -220,7 +237,7 @@
       >
         {#snippet child({ props })}
           <div
-            {...mergeProps(props, rest)}
+            {...mergeProps(props, rest, { oninput: () => (typed = true) })}
             role={kind === 'alert' ? 'alertdialog' : 'dialog'}
             aria-busy={busy ? 'true' : undefined}
             class={cn(panel({ size, placement: sign ? 'band' : placement }), className)}
