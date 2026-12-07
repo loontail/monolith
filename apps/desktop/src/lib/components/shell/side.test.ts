@@ -294,16 +294,18 @@ describe('the side bar', () => {
       chat('w', 'p1', working, 2),
     ];
     const html = show();
-    const reason = (id: string) =>
-      textOf(row(html, `chat:${id}`).match(/data-chat-reason[^>]*>(.*?)<\/span>/u)?.[1] ?? '');
-    // Its cards are not read here: what it asks stands in general words.
-    expect(reason('n')).toBe('Needs you');
-    expect(reason('i')).toBe('Interrupted: Monolith closed during its turn');
-    expect(row(html, 'chat:w')).not.toContain('data-chat-reason');
-    // Unseen on the line, which stays one line: a screen reader reads it with the title, and the
-    // tooltip shows it after the title.
-    expect(row(html, 'chat:n')).toMatch(/class="sr-only" data-chat-reason/u);
+    // Its cards are not read here: what it asks stands in general words, the words of its status.
+    // The tooltip shows them after the title; the tile's name says them once, the status's name,
+    // with no words beside the title that say them again.
+    const interrupted = 'Interrupted: Monolith closed during its turn';
     expect(row(html, 'chat:n')).toContain('data-tip="Chat n — Needs you');
+    expect(row(html, 'chat:i')).toContain(`data-tip="Chat i — ${interrupted}`);
+    for (const id of ['n', 'i', 'w']) expect(row(html, `chat:${id}`)).not.toContain('data-chat-reason');
+    const named = (id: string, words: string) =>
+      row(html, `chat:${id}`)
+        .replace(/(?:data-tip|aria-description)="[^"]*"/gu, '')
+        .split(words).length - 1;
+    expect([named('n', 'Needs you'), named('i', interrupted)]).toEqual([1, 1]);
     for (const id of ['n', 'i', 'w']) expect(row(html, `chat:${id}`)).toContain('h-[30px]');
     // Its title alone: the tile says no time.
     expect(textOf(row(html, 'chat:w'))).toBe('Chat w');
