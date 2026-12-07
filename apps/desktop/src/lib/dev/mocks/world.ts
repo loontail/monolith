@@ -17,7 +17,9 @@ import type {
   SessionId,
   SessionStatus,
 } from '$lib/runtime/types';
+import { currentOs, type Os } from '$lib/platform';
 import { DEFAULT_OPTIONS } from '$lib/runtime/types';
+import { onOs } from './osPaths';
 import { composeRuntime, later, type MockArea } from './registry';
 import type { MockEvent, Script } from './script';
 import type { MockChat } from './sidebar';
@@ -353,16 +355,27 @@ export class MockWorld {
   /** The worktrees whose first chat answered `setup`, in turn, until the terminal starts it. */
   readonly setupsDue: string[] = [];
   #nextId = 1;
+  /**
+   * The OS the world pretends to be: the core's (`os-mac`, `os-linux`), else the webview's. The
+   * areas write Windows' paths; the ports put in place have this OS's (`paths`).
+   */
+  readonly os: Os;
 
   constructor(
     flags: Set<string>,
     readonly areas: readonly MockArea[],
   ) {
     this.flags = flags;
+    this.os = flags.has('os-mac') ? 'macos' : flags.has('os-linux') ? 'linux' : currentOs();
     for (const area of areas) area.init?.(this);
     if (flags.has('empty')) return;
     if (flags.has('ref')) for (const area of areas) area.reference?.(this);
     else for (const area of areas) area.seed?.(this);
+  }
+
+  /** A port with the paths of the world's OS (osPaths.ts): what is put in place for the page. */
+  paths<T>(port: T): T {
+    return onOs(port, this.os);
   }
 
   /** A fresh number for new ids (accounts, chats, live messages). */

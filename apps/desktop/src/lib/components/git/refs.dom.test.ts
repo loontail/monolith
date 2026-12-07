@@ -7,6 +7,7 @@ import type { Component } from 'svelte';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { installDevMocks } from '$lib/dev/mocks';
 import { ATLAS } from '$lib/dev/mocks/reference';
+import { DAY } from '$lib/age';
 import { git } from '$lib/git';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { $, AFTER_SECTION, all, cleanup, settle, show } from '../ui/dom';
@@ -82,5 +83,25 @@ describe('the refs’ groups', () => {
     await refsOf('ref,git-prs:signin');
     await vi.waitFor(() => expect(all('[data-ref-group="prs"] [data-ref-row="prsSignIn"]')).toHaveLength(1));
     expect(count('prs')).toBeNull();
+  });
+});
+
+describe('a stash’s row', () => {
+  it('says how old it is, quietly, so two with the same message are told apart', async () => {
+    const repo = await refsOf('ref');
+    const refs = repo.refs;
+    const first = refs?.stashes[0];
+    if (!refs || !first) throw new Error('no stash');
+    const older = { ...first, index: 1, oid: 'b'.repeat(40), at: first.at - 3 * DAY };
+    repo.refs = { ...refs, stashes: [first, older] };
+    await settle();
+    const rows = all('[data-ref-group="stashes"] [data-ref-row^="stash"]');
+    expect(rows.map((r) => r.querySelector('[data-cut-text]')?.textContent)).toEqual([
+      'WIP on main',
+      'WIP on main',
+    ]);
+    const ages = rows.map((r) => r.querySelector<HTMLElement>('[data-ref-age]'));
+    expect(ages.map((a) => a?.textContent?.trim())).toEqual(['2 h', '3 d']);
+    expect(ages.every((a) => a?.classList.contains('text-faint'))).toBe(true);
   });
 });

@@ -310,7 +310,15 @@
     {/if}
     {#if failed}<p class="pb-1 text-label text-error" role="alert">{failed}</p>{/if}
     <div class="flex items-center gap-2 pt-2">
-      <Button variant="ghost" size="sm" {disabled} onclick={() => gitProfiles.againHost(host)}>
+      <!-- Its words on the labels' column: the ghost's border and padding (10 px in either look) stand out before it. -->
+      <Button
+        variant="ghost"
+        size="sm"
+        class="-ml-2.5"
+        {disabled}
+        onclick={() => gitProfiles.againHost(host)}
+        data-host-again
+      >
         {again}
       </Button>
       {#if ssh && keyId}

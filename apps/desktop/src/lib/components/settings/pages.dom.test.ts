@@ -2,14 +2,16 @@
 // what a page asks of the core, and that nothing changes, is installed or is removed without
 // the user's click on the control that says so.
 
+import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { installDevMocks } from '$lib/dev/mocks';
-import { api, bindings, useApi, type Api } from '$lib/ipc/client';
+import { api, bindings, useApi, type Api, type ProjectItem } from '$lib/ipc/client';
 import { lspPort, useLspPort, type LspPort } from '$lib/lsp/port';
 import { runtime } from '$lib/runtime';
-import { app, cli, keymap, lsp, projects, sessions, settings, ui } from '$lib/stores';
+import { app, cli, keymap, lsp, projectMeta, projects, sessions, settings, ui } from '$lib/stores';
 import RemoveProjectDialog from '../RemoveProjectDialog.svelte';
 import TrustDialog from '../chat/TrustDialog.svelte';
+import { ProjectMark } from '../ui';
 import { $, all, cleanup, click, press, settle, show, trusted } from '../ui/dom';
 import { SETTINGS } from './sections';
 import SettingsWindow from './SettingsWindow.svelte';
@@ -109,6 +111,29 @@ describe('Projects', () => {
     const has = (el: HTMLElement, name: string) => el.className.split(/\s+/u).includes(name);
     expect([has(list, 'border-r'), has(list, 'pt-[22px]')]).toEqual([false, true]);
     expect(split.querySelector(':scope > [data-island-view] [data-master="wide"]')).toBeTruthy();
+  });
+
+  it('draws each project with its own mark, as the switcher does, not a folder', async () => {
+    await openProjects();
+    const rows = all('[data-master] [role="tab"][data-item]');
+    expect(rows.map((r) => r.dataset.item)).toEqual(app.projects.map((p) => p.id));
+    const looks = new Set<string>();
+    for (const r of rows) {
+      const project = app.projects.find((p) => p.id === r.dataset.item) as ProjectItem;
+      const marks = r.querySelectorAll<HTMLElement>('.project-mark');
+      expect(marks, project.id).toHaveLength(1);
+      // Where the folder icon stood, and nothing else drawn beside it.
+      expect(r.querySelectorAll('svg:not(.project-mark svg)'), project.id).toHaveLength(0);
+      // The project's own look, as a mark of it draws it.
+      const own = document.createElement('div');
+      const drawn = mount(ProjectMark, { target: own, props: { ...projectMeta.look(project), size: 28 } });
+      flushSync();
+      expect(marks[0]?.outerHTML, project.id).toBe(own.innerHTML);
+      looks.add(own.innerHTML);
+      await unmount(drawn);
+    }
+    // Not one picture for all.
+    expect(looks.size).toBeGreaterThan(1);
   });
 
   it('stops trusting only by the dialog’s button, and the row follows', async () => {

@@ -18,6 +18,7 @@ import {
   piecePath,
   PIN,
   refsFit,
+  REFS_LEAST,
   rowStrokes,
 } from './paths';
 
@@ -655,10 +656,14 @@ describe('the paths of a row (5.4)', () => {
     // Who stands from its width on.
     expect([lay(979)[3], lay(980)[3]]).toEqual([0, 140]);
     // Narrower, the names give down to what they keep, then when goes (the names have back what it
-    // leaves over), then the lanes narrow, then the names give the rest.
+    // leaves over), then the lanes narrow, then the names give down to their least, where a pill
+    // keeps the first letters of its name; the message gives the rest.
     expect(lay(560)).toEqual([138, 168, 190, 0, 64]);
     expect(lay(500)).toEqual([140, 150, 210, 0, 0]);
-    expect(lay(320)).toEqual([74, 56, 190, 0, 0]);
+    expect(lay(340)).toEqual([94, 56, 190, 0, 0]);
+    expect(lay(320)).toEqual([88, 56, 176, 0, 0]);
+    // Beside Commit details in a 900 px window.
+    expect(lay(272, 3)).toEqual([88, 56, 128, 0, 0]);
     // Few lanes leave the message the rest.
     expect(lay(575, 3)).toEqual([140, 76, 295, 0, 64]);
     for (let room = 300; room <= 2000; room += 1) {
@@ -668,8 +673,10 @@ describe('the paths of a row (5.4)', () => {
       expect(when === 0 || (when >= 60 && when <= 64), String(room)).toBe(true);
       // Who not under its width.
       if (room < 980) expect(author, String(room)).toBe(0);
-      // The names give under what they keep only once the lanes are at their least.
+      // The names give under what they keep only once the lanes are at their least, and never
+      // under their own least.
       if (refs < 112) expect(graph, String(room)).toBe(56);
+      expect(refs, String(room)).toBeGreaterThanOrEqual(REFS_LEAST);
       // Never wider than nine lanes, nor than 30 % of the table.
       expect(graph, String(room)).toBeLessThanOrEqual(Math.max(56, Math.min(208, Math.round(0.3 * room))));
       expect(message, String(room)).toBeGreaterThanOrEqual(Math.min(190, room - refs - graph));

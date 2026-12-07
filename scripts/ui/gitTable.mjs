@@ -162,6 +162,24 @@ export const scenes = {
       }),
     ]),
   ),
+  // At 900 x 560 beside Commit details the table is 272 px: the names keep their least, 88, where
+  // every row's first pill keeps the first letters of its name; the message gives the rest.
+  'git-table-narrow-names': tab('narrow', async (page) => {
+    const rows = page.locator('[data-git-rows] [data-git-row]');
+    await rows.nth(3).locator('[data-git-subject]').click();
+    await page.locator('[data-git-column-head]').waitFor({ timeout: 5000 });
+    await page.mouse.move(5, 5);
+    await pause(page, 800);
+    const widths = Object.fromEntries((await heads(page)).map((h) => [h.id, Math.round(h.width)]));
+    same('the columns', widths, { refs: 88, graph: 56, message: 128 });
+    const letters = await page
+      .locator('[data-git-rows] [data-git-names]')
+      .evaluateAll((all) =>
+        all.map((el) => Math.round(el.querySelector('[data-cut-text]')?.getBoundingClientRect().width ?? 0)),
+      );
+    if (letters.length < 4 || letters.some((w) => w < 12))
+      throw new Error(`a pill without a letter of its name: ${letters.join(', ')} px`);
+  }),
   // The Graph column is as wide as the lanes the first rows show, up to nine of them and 30 % of
   // the table: fifteen lanes take 208 px at most, the rest scroll in it, the nodes they cut out
   // pinned at its right edge. Read down the history it keeps its width; Only matches fits it again
@@ -182,6 +200,22 @@ export const scenes = {
       same(`pinned at the right at ${width}`, (await page.locator('[data-git-rows] [data-git-pinned="right"]').count()) > 3, true);
       await shot(`git-graph-fit-${width}`);
     }
+  }),
+  // A merge that adds a lane to the first rows fits the column to it again: no lane is left pinned
+  // at its edge.
+  'git-graph-fit-grows': tab('', async (page) => {
+    const graphWidth = () =>
+      head(page)
+        .locator('[data-column="graph"]')
+        .evaluate((el) => Math.round(el.getBoundingClientRect().width));
+    same('as wide as its three lanes', await graphWidth(), 76);
+    await page.locator('[data-ref-row="local task/usage-ring"]').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Merge into main' }).click();
+    await page.locator('[data-git-rows] [data-git-row]').filter({ hasText: 'Merge task/usage-ring' }).first().waitFor();
+    await page.mouse.move(5, 5);
+    await pause(page, 600);
+    same('as wide as its four lanes', await graphWidth(), 98);
+    same('none pinned', await page.locator('[data-git-rows] [data-git-pinned]').count(), 0);
   }),
   'git-graph-fit-scrolled': tab('git-history', async (page) => {
     const graphWidth = () =>

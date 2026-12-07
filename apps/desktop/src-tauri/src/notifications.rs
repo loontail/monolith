@@ -697,15 +697,21 @@ pub(crate) fn limit_reset(app: &AppHandle, event: &LimitReset) -> bool {
     show(app, &attention, &text, &tag, Group::Limit, target).is_ok()
 }
 
-/// Says where the app is when its window went to the tray. Returns whether Windows showed it: while
-/// its notifications are off, nobody saw it.
+/// The note of `tray_note`, naming where the icon stands: the tray, or the menu bar on a Mac
+/// (`mac`), which has no tray.
+pub(crate) fn tray_text(mac: bool) -> ToastText {
+    let place = if mac { "the menu bar" } else { "the tray" };
+    ToastText { title: "Monolith keeps working".to_string(), body: format!("Open or quit it from {place}.") }
+}
+
+/// Says where the app is when its window went to the tray. Returns whether the system showed it:
+/// while its notifications are off, nobody saw it.
 pub(crate) fn tray_note(app: &AppHandle) -> bool {
     if notifications_state(app) != Ok(NotificationsState::On) {
         return false;
     }
     let attention = Arc::clone(&app.state::<Arc<Attention>>());
-    let text =
-        ToastText { title: "Monolith keeps working".to_string(), body: "Open or quit it from the tray.".to_string() };
+    let text = tray_text(cfg!(target_os = "macos"));
     show(app, &attention, &text, &tag_of("tray"), Group::Tray, Target::Window).is_ok()
 }
 
@@ -843,6 +849,14 @@ mod tests {
     use super::*;
 
     const NAMED: ChatName<'static> = ChatName { title: "Release notes", renamed: true, project: "monolith" };
+
+    /// A Mac has no tray: the note names the menu bar there, the tray elsewhere.
+    #[test]
+    fn the_tray_note_names_the_menu_bar_on_a_mac() {
+        assert_eq!(tray_text(true).body, "Open or quit it from the menu bar.");
+        assert_eq!(tray_text(false).body, "Open or quit it from the tray.");
+        assert_eq!(tray_text(true).title, tray_text(false).title);
+    }
 
     /// The text carries no command, path or prompt text, only the
     /// chat's name and the tool.

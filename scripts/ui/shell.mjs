@@ -326,9 +326,10 @@ export const scenes = {
     same('no side bar', await page.locator('[data-side-bar]').count(), 0);
     same('the toggle in the title bar', await page.locator('header [data-side-toggle]').count(), 1);
   }),
-  // Folded or not, wide or narrow: a head's first thing (a file's path, a chat's account) stands 16 px
-  // in from its island's edge, the head at the island's top; a chat's transcript starts under its
-  // head.
+  // Folded or not, wide or narrow: a file's head's first thing (its path) stands 18 px in from its
+  // island's edge, over the editor's gutter, the head at the island's top. A chat's head is glass over
+  // its transcript, which runs under it to the island's top; its account's mark stands over the
+  // column's first letter (the chip a pill's 4 px before it), wide or narrow.
   'header-under-tabs': checked(
     'header-under-tabs',
     'ref,open:done,bare,tabs:file=atlas/crates/runtime/src/session.rs+chat',
@@ -341,7 +342,7 @@ export const scenes = {
           .locator('[data-measure="header"]:visible')
           .first()
           .evaluate((el) => el.firstElementChild.getBoundingClientRect().x);
-        same(`${what}: 16 px in from the island`, Math.round(first - (await sheet()).x), 16);
+        same(`${what}: 18 px in from the island, on the gutter`, Math.round(first - (await sheet()).x), 18);
       };
       const headed = async (what) => {
         await pause(page, 400);
@@ -350,10 +351,19 @@ export const scenes = {
         const chip = await box(page, `${chat} [data-chat-head] [data-account-chip]`);
         const log = await box(page, `${chat} [role="log"]`);
         const island = await sheet();
+        // The column's first letter: a row's start past its own padding.
+        const letter = await page.locator(`${chat} [role="log"] [data-key]`).first().evaluate((row) => {
+          return row.getBoundingClientRect().x + parseFloat(getComputedStyle(row).paddingLeft);
+        });
         same(
-          `${what}: its head at the island's top, its account 16 px in, the transcript under it`,
-          [Math.round(head.y - island.y), Math.round(chip.x - island.x), Math.round(log.y - (head.y + head.height))],
-          [0, 16, 0],
+          `${what}: its head at the island's top and over the transcript, which runs under it to the island's top, its account's mark over the column's first letter`,
+          [
+            Math.round(head.y - island.y),
+            await page.locator(`${chat} [data-chat-head]`).getAttribute('data-over'),
+            Math.round(log.y - island.y),
+            Math.round(letter - (chip.x + 4)),
+          ],
+          [0, '', 0, 0],
         );
       };
       same('no side bar', await page.locator('[data-side-bar]').count(), 0);

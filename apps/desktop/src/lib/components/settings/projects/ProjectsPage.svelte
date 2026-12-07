@@ -4,20 +4,19 @@
 </script>
 
 <script lang="ts">
-  // Settings, Projects: the projects by name, and what is
-  // kept about the chosen one. Add project is the switcher's Open a folder…: the system's folder
-  // picker, then the new project's card (AddedProjectDialog, over this window too). Another project
-  // leaves the page that shows until the other's folder, repositories and worktree setup are read,
-  // so its cards come in one step.
+  // Settings, Projects: the projects by name, each with its own mark as the switcher draws it, and
+  // what is kept about the chosen one. Add project is the switcher's Open a folder…: the system's
+  // folder picker, then the new project's card (AddedProjectDialog, over this window too). Another
+  // project leaves the page that shows until the other's folder, repositories and worktree setup are
+  // read, so its cards come in one step.
   import { onMount, untrack } from 'svelte';
-  import { Button } from '$lib/components/ui';
-  import { Folder } from '$lib/components/ui/icons';
+  import { Button, ProjectMark } from '$lib/components/ui';
   import { projectRepos } from '$lib/git-profiles';
   import { i18n } from '$lib/i18n/index.svelte';
   import type { ProjectItem } from '$lib/ipc/client';
   import { projectFacts, projectHas } from '$lib/settings/index';
   import type { SettingsFocus } from '$lib/settings/sections';
-  import { app, layout, projects, projectSettings, ui, worktreeSetup } from '$lib/stores';
+  import { app, layout, projectMeta, projects, projectSettings, ui, worktreeSetup } from '$lib/stores';
   import MasterDetail from '../MasterDetail.svelte';
   import ProjectDetail from './ProjectDetail.svelte';
 
@@ -110,7 +109,6 @@
   add={{ label: t('settings.projects.add'), run: () => void add(), busy: projects.busy }}
   item={(project) => ({
     label: project.name,
-    icon: Folder,
     ...(project.missing ? { tone: 'faint' as const } : {}),
   })}
   loading={!app.projectsRead && (app.loading || rereading)}
@@ -119,6 +117,11 @@
   {ready}
   {read}
 >
+  {#snippet mark(project: ProjectItem, size: 24 | 28)}
+    {@const look = projectMeta.look(project)}
+    <ProjectMark glyph={look.glyph} letters={look.letters} color={look.color} emoji={look.emoji} {size} />
+  {/snippet}
+
   {#snippet detail(project)}
     <!-- Only the chosen project's page is renamed (F2 on its row): not the one that stays meanwhile.
          By its id, which a list read again leaves as it was. -->

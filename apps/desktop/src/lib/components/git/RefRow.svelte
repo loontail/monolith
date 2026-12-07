@@ -1,12 +1,14 @@
 <script lang="ts">
   // One row of the refs: its name (the branch checked out bold, a check after it), and at the right
   // how many commits there are to push or pull, where it is checked out (the chats that work there,
-  // as beside its pill in the graph), or how a pull request stands; a branch in Solo or hidden in the
-  // graph has that mark last.
+  // as beside its pill in the graph), how a pull request stands, or how old a stash is; a branch in
+  // Solo or hidden in the graph has that mark last.
   import { CutText, Spinner, Tip } from '$lib/components/ui';
   import { Check, EyeOff, Focus, FolderGit2, Lock, Plus } from '$lib/components/ui/icons';
+  import { fullTime, shortAge } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
   import type { WorktreeRef } from '$lib/git/api';
+  import { minute } from '$lib/git/minute.svelte';
   import { worktreeName, type RefRow } from '$lib/git/refs';
   import { PR_STATES } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -52,6 +54,10 @@
   let warns = $derived(row.kind === 'prsFailed' || row.kind === 'prsSignIn');
   let state = $derived(row.kind === 'pr' ? PR_STATES[row.pr.state] : null);
   const TONES = { info: 'text-info', ok: 'text-ok', error: 'text-error', faint: 'text-faint' };
+  // A stash's age goes on.
+  $effect(() => {
+    if (row.kind === 'stash') return minute.follow();
+  });
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events (its list has the keys) -->
@@ -143,6 +149,15 @@
   {:else if row.kind === 'pr' && state}
     {#if row.upstream}<span class="shrink-0 text-label text-faint">{t('git.pr.upstream')}</span>{/if}
     <span class={cn('shrink-0 text-label', TONES[state.tone])}>{t(state.text)}</span>
+  {:else if row.kind === 'stash'}
+    <!-- How old it is, quietly: two stashes with the same message are told apart. -->
+    <Tip text={fullTime(row.stash.at)}>
+      {#snippet children({ props })}
+        <span {...props} class="shrink-0 text-label text-faint tabular-nums" data-ref-age>
+          {shortAge(row.stash.at, minute.now)}
+        </span>
+      {/snippet}
+    </Tip>
   {:else if row.kind === 'worktree'}
     {#if row.worktree.missing}
       <span class="shrink-0 text-label text-faint">{t('git.ref.missing')}</span>

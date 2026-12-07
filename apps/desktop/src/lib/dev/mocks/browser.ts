@@ -933,7 +933,7 @@ export const browserMocks: MockArea = {
   init: (world) => {
     // The mocks' own tests have no document.
     if (typeof document === 'undefined') return;
-    useBrowserPort(mockPort(world));
+    useBrowserPort(world.paths(mockPort(world)));
     const flags = world.flags;
     // The reference's world opens its pages itself (`tabs:browser=...`).
     if (flags.has('ref')) return;

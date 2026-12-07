@@ -3,9 +3,10 @@
 // advance on a timer (the simulated network). Nothing here fetches. Paths use placeholders. With
 // `ref` there are the languages the picture lists, Rust, TypeScript and Svelte have their servers,
 // and a host in memory runs them: it answers `initialize` (never with `lang-starting`), reports
-// problems (`lang-problems`: the ones drawn in session.rs) and finds references to the word at the
-// caret in the files opened on it. `lang-local` puts the servers' programs into the project's folder,
-// so they wait for the user's Review.
+// problems (`lang-problems`: the ones drawn in session.rs), finds references to the word at the
+// caret in the files opened on it, and hovers and completes the items those files declare as
+// rust-analyzer does (its replies' shape). `lang-local` puts the servers' programs into the project's
+// folder, so they wait for the user's Review.
 
 import type { LspLanguage, LspOverview, LspPort, LspProgress } from '$lib/lsp/port';
 import { useLspPort } from '$lib/lsp/port';
@@ -384,15 +385,216 @@ function problemsOf(text: string): unknown[] {
 
 /** The word at a place of a text. */
 function wordAt(text: string, at: Place): string {
+  return wordAround(text, at).word;
+}
+
+/** The word at a place of a text, and where it starts and ends on its line. */
+function wordAround(text: string, at: Place): { word: string; start: number; end: number } {
   const line = text.split(/\r\n|\r|\n/u)[at.line] ?? '';
   const left = /\w*$/u.exec(line.slice(0, at.character))?.[0] ?? '';
   const right = /^\w*/u.exec(line.slice(at.character))?.[0] ?? '';
-  return left + right;
+  return { word: left + right, start: at.character - left.length, end: at.character + right.length };
 }
 
-/** A host in memory: the installed server of a language starts, reports and finds references. */
+/** What a text declares at a line's start, as a server reads its items. */
+interface Declared {
+  name: string;
+  keyword: string;
+  /** Its line without the body or the `;`, as a hover shows it: `pub fn size_for(cols: u16, rows: u16) -> (u16, u16)`. */
+  signature: string;
+  /** Its `///` lines over it, Markdown. */
+  docs: string;
+}
+
+const DECLARATION =
+  /^\s*(?:pub(?:\([^)]*\))?\s+|export\s+)?(?:async\s+)?(fn|function|struct|class|enum|trait|interface|type|const|static|mod)\s+(\w+)/u;
+
+function declarations(text: string): Declared[] {
+  const lines = text.split(/\r\n|\r|\n/u);
+  const out: Declared[] = [];
+  lines.forEach((line, i) => {
+    const m = DECLARATION.exec(line);
+    if (!m?.[1] || !m[2]) return;
+    const docs: string[] = [];
+    for (let j = i - 1; j >= 0; j--) {
+      const above = lines[j]?.trim() ?? '';
+      if (above.startsWith('#[')) continue;
+      if (!above.startsWith('///')) break;
+      docs.unshift(above.replace(/^\/\/\/ ?/u, ''));
+    }
+    const signature = line
+      .trim()
+      .replace(/\s*\{\s*$/u, '')
+      .replace(/;\s*$/u, '');
+    out.push({ name: m[2], keyword: m[1], signature, docs: docs.join('\n') });
+  });
+  return out;
+}
+
+/** The module of a Rust file as rust-analyzer names it over a hover: `atlas_runtime::session`. */
+function modulePath(uri: string): string {
+  const parts = decodeURIComponent(uri).split('/');
+  const src = parts.lastIndexOf('src');
+  const dir = parts[src - 1] ?? '';
+  // The mock world's crates are named `<workspace>-<folder>` (atlas-bridge, atlas-pty).
+  const crate = parts[src - 2] === 'crates' ? `${parts[src - 3] ?? ''}-${dir}` : dir;
+  const file = (parts.at(-1) ?? '').replace(/\.rs$/u, '');
+  const module = ['lib', 'main', 'mod'].includes(file) ? [] : [file];
+  return [crate.replaceAll('-', '_'), ...module].join('::');
+}
+
+/** A Rust file's or another's, as the server of `language` reads it. */
+const serves = (language: string, uri: string): boolean => (language === 'rust') === uri.endsWith('.rs');
+
+/**
+ * `textDocument/hover` as rust-analyzer answers it: the item's module, its signature, a rule and its
+ * docs, in Markdown, over the word's range; null where the word declares nothing the server read.
+ * Other languages' servers give the signature and the docs.
+ */
+function hoverOf(language: string, texts: ReadonlyMap<string, string>, uri: string, at: Place): unknown {
+  const { word, start, end } = wordAround(texts.get(uri) ?? '', at);
+  if (!word) return null;
+  const found = [...texts]
+    .filter(([u]) => serves(language, u))
+    .flatMap(([u, text]) => declarations(text).map((d) => ({ uri: u, d })))
+    .find(({ d }) => d.name === word);
+  if (!found) return null;
+  const fence = language === 'rust' ? 'rust' : 'typescript';
+  const blocks = [
+    ...(language === 'rust' ? [`\`\`\`rust\n${modulePath(found.uri)}\n\`\`\``] : []),
+    `\`\`\`${fence}\n${found.d.signature}\n\`\`\``,
+    ...(found.d.docs ? ['---', found.d.docs] : []),
+  ];
+  return {
+    contents: { kind: 'markdown', value: blocks.join('\n\n') },
+    range: { start: { line: at.line, character: start }, end: { line: at.line, character: end } },
+  };
+}
+
+/** The parameters of a function's signature: each name and type, `self`'s its own (`&self`). */
+function parameters(signature: string): { name: string; type: string }[] {
+  const open = signature.indexOf('(');
+  if (open < 0) return [];
+  let depth = 0;
+  let close = open;
+  for (let i = open; i < signature.length; i++) {
+    if ('(<['.includes(signature[i] ?? '')) depth++;
+    if (')>]'.includes(signature[i] ?? '') && signature[i - 1] !== '-') depth--;
+    if (depth === 0) {
+      close = i;
+      break;
+    }
+  }
+  const out: { name: string; type: string }[] = [];
+  let part = '';
+  depth = 0;
+  for (const c of `${signature.slice(open + 1, close)},`) {
+    if ('(<['.includes(c)) depth++;
+    if (')>]'.includes(c)) depth--;
+    if (c === ',' && depth === 0) {
+      const [name = '', ...type] = part.split(':');
+      const self = /^&?(mut )?self$/u.test(name.trim());
+      if (name.trim())
+        out.push({ name: self ? 'self' : name.trim(), type: self ? name.trim() : type.join(':').trim() });
+      part = '';
+    } else part += c;
+  }
+  return out;
+}
+
+/** The CompletionItemKind of a declaration: Function, Method, Struct, Class, Enum, Interface, Constant, Module. */
+function kindOf(d: Declared): number {
+  if (d.keyword === 'fn' || d.keyword === 'function')
+    return /\(\s*&?(mut )?self\b/u.test(d.signature) ? 2 : 3;
+  const kinds: Record<string, number> = {
+    struct: 22,
+    class: 7,
+    enum: 13,
+    trait: 8,
+    interface: 8,
+    type: 22,
+    const: 21,
+    static: 21,
+    mod: 9,
+  };
+  return kinds[d.keyword] ?? 6;
+}
+
+/** Whether `name` has the letters typed, in their order (rust-analyzer's fuzzy match). */
+const matches = (typed: string, name: string): boolean => {
+  let at = 0;
+  for (const c of name.toLowerCase()) if (c === typed[at]?.toLowerCase()) at++;
+  return at === typed.length;
+};
+
+/**
+ * `textDocument/completion` as rust-analyzer answers it: the items the server read whose names have
+ * the letters typed before the caret, a function's as a snippet of its parameters (`size_for(…)`,
+ * `fn(u16, u16) -> (u16, u16)`), each replacing what was typed, the list incomplete (asked again
+ * as one types). Other languages' servers answer the same way here.
+ */
+function completionsOf(
+  language: string,
+  texts: ReadonlyMap<string, string>,
+  uri: string,
+  at: Place,
+): unknown {
+  const line = (texts.get(uri) ?? '').split(/\r\n|\r|\n/u)[at.line] ?? '';
+  const typed = /\w*$/u.exec(line.slice(0, at.character))?.[0] ?? '';
+  const range = { start: { line: at.line, character: at.character - typed.length }, end: at };
+  const seen = new Set<string>();
+  const items: unknown[] = [];
+  for (const [u, text] of texts) {
+    if (!serves(language, u)) continue;
+    for (const d of declarations(text)) {
+      if (seen.has(d.name) || !matches(typed, d.name)) continue;
+      seen.add(d.name);
+      const kind = kindOf(d);
+      const fn = kind === 2 || kind === 3;
+      const all = fn ? parameters(d.signature) : [];
+      // The detail has `self`'s type (`fn(&self, u32)`); the snippet fills in the rest.
+      const params = all.filter((p) => p.name !== 'self');
+      const returns = /\)\s*->\s*(.+)$/u.exec(d.signature)?.[1]?.trim();
+      const typeOf = /:\s*([^=]+?)\s*(=|$)/u.exec(d.signature.slice(d.signature.indexOf(d.name)))?.[1];
+      items.push({
+        label: fn ? `${d.name}(${params.length > 0 ? '…' : ''})` : d.name,
+        kind,
+        ...(fn
+          ? { detail: `fn(${all.map((p) => p.type).join(', ')})${returns ? ` -> ${returns}` : ''}` }
+          : typeOf && (d.keyword === 'const' || d.keyword === 'static')
+            ? { detail: typeOf }
+            : {}),
+        ...(d.docs ? { documentation: { kind: 'markdown', value: d.docs } } : {}),
+        // More relevant first: the names that start with what was typed.
+        sortText: typed && d.name.startsWith(typed) ? 'ffffffef' : 'fffffff0',
+        filterText: d.name,
+        textEdit: {
+          range,
+          newText: fn ? `${d.name}(${params.map((p, i) => `\${${i + 1}:${p.name}}`).join(', ')})$0` : d.name,
+        },
+        ...(fn ? { insertTextFormat: 2 } : {}),
+      });
+    }
+  }
+  return { isIncomplete: true, items };
+}
+
+/** What a language's server says it triggers completion on (rust-analyzer's, typescript-language-server's). */
+const TRIGGERS: Readonly<Record<string, readonly string[]>> = {
+  rust: [':', '.', "'", '('],
+  typescript: ['.', '"', "'", '/', '@', '<'],
+  javascript: ['.', '"', "'", '/', '@', '<'],
+  svelte: ['.', '"', "'", '`', '/', '@', '<', '#'],
+};
+
+/**
+ * A host in memory: the installed server of a language starts, reports, finds references, hovers
+ * and completes.
+ */
 function host(world: MockWorld, languages: Languages): LspHostPort {
   const receivers = new Map<string, (body: ArrayBuffer) => void>();
+  /** The language each running server serves, by host. */
+  const languageOf = new Map<string, string>();
   /** The text of each file a host has open, by URI. */
   const texts = new Map<string, string>();
   /** Fingerprints the user reviewed and started, by folder. */
@@ -460,6 +662,7 @@ function host(world: MockWorld, languages: Languages): LspHostPort {
       if (found.needsConfirm) return fail('confirmationNeeded', 'review the program first');
       const hostId = `lsp-${world.nextId()}`;
       receivers.set(hostId, onMessage);
+      languageOf.set(hostId, language);
       if (world.flags.has('lang-crashed')) later(50, () => onEvent({ kind: 'exited', code: 101 }));
       return ok({ hostId, launch: found.launch, attached: false });
     },
@@ -484,18 +687,31 @@ function host(world: MockWorld, languages: Languages): LspHostPort {
       }
       if (m.id === undefined || !m.method) return ok(null);
       if (m.method === 'initialize' && world.flags.has('lang-starting')) return ok(null);
+      const language = languageOf.get(hostId) ?? '';
+      const position = m.params?.position as Place;
       let result: unknown = null;
       if (m.method === 'initialize')
-        result = { capabilities: { textDocumentSync: 1, referencesProvider: true, hoverProvider: false } };
+        result = {
+          capabilities: {
+            textDocumentSync: 1,
+            referencesProvider: true,
+            hoverProvider: true,
+            completionProvider: { triggerCharacters: [...(TRIGGERS[language] ?? [])] },
+          },
+        };
       else if (m.method === 'textDocument/references' && doc.uri) {
-        const word = wordAt(texts.get(doc.uri) ?? '', m.params?.position as Place);
+        const word = wordAt(texts.get(doc.uri) ?? '', position);
         result = [...texts].flatMap(([uri, text]) => places(text, word).map((range) => ({ uri, range })));
-      }
+      } else if (m.method === 'textDocument/hover' && doc.uri)
+        result = hoverOf(language, texts, doc.uri, position);
+      else if (m.method === 'textDocument/completion' && doc.uri)
+        result = completionsOf(language, texts, doc.uri, position);
       send(hostId, { id: m.id, result });
       return ok(null);
     },
     stop: async (hostId) => {
       receivers.delete(hostId);
+      languageOf.delete(hostId);
       return ok(null);
     },
     output: async () => ok(''),
@@ -520,7 +736,7 @@ export const lsp: MockArea = {
   },
   init: (world) => {
     const languages = new Languages(world);
-    useLspPort(port(world, languages));
-    if (world.flags.has('ref')) useHostPort(host(world, languages));
+    useLspPort(world.paths(port(world, languages)));
+    if (world.flags.has('ref')) useHostPort(world.paths(host(world, languages)));
   },
 };
