@@ -147,6 +147,15 @@ describe('the card of a new project', () => {
 });
 
 describe('Clone a repository', () => {
+  it('starts the keys where it is typed in: the list’s search, not its tabs', async () => {
+    const near = app.projects[0];
+    if (!near) throw new Error('no project');
+    await openClone(near.id, 'list');
+    const inSearch = () => document.activeElement?.matches('input[data-remote-search]') ?? false;
+    await until(inSearch);
+    expect(inSearch()).toBe(true);
+  });
+
   it('makes the folder named as the repository, clones into it, then shows its card', async () => {
     const near = app.projects[0];
     if (!near) throw new Error('no project');
