@@ -19,6 +19,7 @@
   import type { TransitionConfig } from 'svelte/transition';
   import { NoticeCard } from '$lib/components/ui';
   import { Ban, Check } from '$lib/components/ui/icons';
+  import { i18n } from '$lib/i18n/index.svelte';
   import { ease, EASE_EXIT, moveMs, outMs } from '$lib/motion';
   import { overlays } from '$lib/overlays.svelte';
   import { layout, notices, updates } from '$lib/stores';
@@ -80,11 +81,10 @@
     const here = cards.indexOf(holder);
     const staying = (el: Element) => !(el instanceof HTMLElement && 'leaving' in el.dataset);
     const next = cards.slice(here + 1).find(staying) ?? cards.slice(0, here).reverse().find(staying);
-    const cross = next?.querySelector<HTMLElement>('[data-overlay="notice"] > button');
-    if (cross) {
-      cross.focus({ preventScroll: true });
-      return;
-    }
+    // A notice's cross and the update's alike say Close; one that cannot be pressed now takes none.
+    const cross = next?.querySelector<HTMLElement>(`button[aria-label="${CSS.escape(i18n.t('ui.close'))}"]`);
+    cross?.focus({ preventScroll: true });
+    if (cross && document.activeElement === cross) return;
     // The card still stands while it goes: its cross lets go, and the view takes the keys.
     at.blur();
     focusInto(layout.active.id);

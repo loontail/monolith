@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, settle, show } from '$lib/components/ui/dom';
 import { overlays } from '$lib/overlays.svelte';
-import { layout, notices } from '$lib/stores';
+import { layout, notices, updates } from '$lib/stores';
 import { NOTICE_MS } from '$lib/stores/notices.svelte';
 import Settling from '../ui/fixtures/Settling.svelte';
 import Notices from './Notices.svelte';
@@ -124,6 +124,26 @@ describe('a notice', () => {
     await click(cross('Second failed') as HTMLElement);
     expect(notices.items).toEqual([]);
     expect(document.activeElement?.closest('[data-notices]') ?? null).toBeNull();
+  });
+
+  it('closed from the keys before the update’s card, hands them to its cross', async () => {
+    notices.push('error', 'Archive failed');
+    updates.state = { kind: 'available', version: '0.2.0' };
+    try {
+      show(Notices, { place: 'side' });
+      await settle();
+      const cross = document.querySelector<HTMLElement>('[data-notice] button[aria-label="Close"]');
+      if (!cross) throw new Error('no cross');
+      cross.focus();
+      await click(cross);
+      expect(notices.items).toEqual([]);
+      const update = document.querySelector('[data-update-notice] button[aria-label="Close"]');
+      expect(update).not.toBeNull();
+      expect(document.activeElement).toBe(update);
+    } finally {
+      updates.state = { kind: 'none' };
+      updates.closed = null;
+    }
   });
 
   it('runs its action and goes', async () => {
