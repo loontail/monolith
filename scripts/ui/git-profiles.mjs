@@ -257,9 +257,19 @@ export const scenes = {
   }),
 
   // ---- Settings › Git profiles: the states of 2.1 ----
+  // An open host: Sign in again's words start on the labels' column, as the rows' labels over it do.
   "sgp-open": mock(SETTINGS, async (p) => {
     await ready(p);
     await openHost(p, "github.com");
+    await expectThat(p, "Sign in again on the labels' column", () => {
+      const open = document.querySelector("[data-host-open]");
+      const label = open?.querySelector(":scope > div > :first-child");
+      const again = open?.querySelector("[data-host-again]");
+      if (!label || !again) return "no label or no Sign in again";
+      const words = again.getBoundingClientRect().x + parseFloat(getComputedStyle(again).paddingLeft);
+      const off = Math.round(words - label.getBoundingClientRect().x);
+      return off === 0 || `its words ${off} px off the labels'`;
+    });
   }),
   "sgp-open-ssh-free": mock(SETTINGS, async (p) => {
     await ready(p);
