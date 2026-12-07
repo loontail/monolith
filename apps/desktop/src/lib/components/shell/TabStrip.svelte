@@ -317,6 +317,12 @@
 
   function onpointermove(event: PointerEvent): void {
     if (!drag) return;
+    // The button came up beyond the strip, which did not hear it: that press is over, and the
+    // pointer coming back moves no tab.
+    if ((event.buttons & 1) === 0) {
+      onlostpointercapture();
+      return;
+    }
     if (!drag.moved) {
       if (Math.abs(event.clientX - drag.x) < DRAG_PX) return;
       drag.moved = true;

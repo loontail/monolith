@@ -325,6 +325,17 @@ describe('a tab', () => {
     expect(ids()).toEqual(['chat', A]);
   });
 
+  it('pressed and let go beyond the strip, is not lifted by the pointer coming back over it', async () => {
+    const pointer = (type: string, x: number, buttons: number) =>
+      new PointerEvent(type, { bubbles: true, button: 0, buttons, isPrimary: true, clientX: x, clientY: 20 });
+    tab(A).dispatchEvent(pointer('pointerdown', 300, 1));
+    // Its button comes up under the strip, where the strip does not hear it.
+    document.body.dispatchEvent(pointer('pointerup', 300, 0));
+    tab('git:p1').dispatchEvent(pointer('pointermove', 100, 0));
+    await settle();
+    expect(all('[data-dragging]')).toHaveLength(0);
+  });
+
   it('says that its file is not saved, and stays until the user has answered', async () => {
     layout.openUntitled('p1');
     const doc = files.open(layout.tabs.find((t) => t.id === 'file:untitled:1') as TabRef);
