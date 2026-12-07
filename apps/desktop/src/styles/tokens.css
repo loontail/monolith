@@ -917,3 +917,33 @@
     --card-veil: var(--card);
   }
 }
+
+/* The system's reduced transparency (Windows: Transparency effects off; macOS's Reduce transparency
+   where the engine tells it, which WebKit does not yet): the glass stands opaque, as with more
+   contrast asked for. What floats is the card's tone and blurs nothing, a dialog's scrim is the plain
+   one, every pane is its own ground, a well and a card in one their own tones; the frame keeps its
+   drawing, and the rims, lines and words their strength. */
+@media (prefers-reduced-transparency: reduce) {
+  :root,
+  [data-theme] {
+    --frost-cover: 100%;
+    --frost: var(--card);
+    --frost-plate: var(--card);
+    --frost-filter: none;
+    --frost-plate-filter: none;
+    --frost-lifted: var(--lifted);
+    --frost-lifted-filter: none;
+    --frost-head-cover: 100%;
+    --frost-head-filter: none;
+    --scrim-glass: var(--scrim);
+    --scrim-blur: none;
+    --edge-frost: var(--edge);
+    --edge-frost-focus: var(--edge-focus);
+    --pane-cover: 100%;
+    --pane-sheen: transparent;
+    --side-pane: var(--ground);
+    --well-cover: 100%;
+    --well-on-pane: var(--side);
+    --card-veil: var(--card);
+  }
+}
