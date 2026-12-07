@@ -357,7 +357,10 @@ describe('a finished turn', () => {
     const t = timeline(
       user('go'),
       ev('toolCallStarted', { toolUseId: 'b1', name: 'Bash', kind: 'bash', input: { command: 'rm x' } }),
-      ev('toolCallFailed', { toolUseId: 'b1', error: 'The user doesn’t want to proceed with this tool use.' }),
+      ev('toolCallFailed', {
+        toolUseId: 'b1',
+        error: 'The user doesn’t want to proceed with this tool use.',
+      }),
       text('m1', 'Stopped there.'),
       done(),
     );
