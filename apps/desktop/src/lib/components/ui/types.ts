@@ -1534,6 +1534,7 @@ export interface NavRowProps extends Plain {
   keys?: string;
   /** Only the Inbox counts. */
   count?: number;
+  /** It is the place on screen; a row that says so at all (false too) is chosen on the press. */
   selected?: boolean;
   /** Px from the row's left edge to its first thing. */
   indent?: number;

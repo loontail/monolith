@@ -10,8 +10,9 @@
   // title. Under the pointer ⋯, its menu (Pin is there), stands before the account, over the status,
   // which comes back once the pointer leaves; the list's right click opens the same menu. A double click on the tile, F2 or
   // Rename of its menu rename the chat in place: the title itself takes the caret (ChatTitleField),
-  // and the tile is no button while it does. A click opens the chat to write in, as Search does: its
-  // composer, or the card in its place, takes the keys. An archived chat's tile is quieter.
+  // and the tile is no button while it does. The mouse opens the chat as its button goes down
+  // (`press-pick.ts`; a touch and the keys on the click), to write in, as Search does: its composer,
+  // or the card in its place, takes the keys. An archived chat's tile is quieter.
   import { signOf } from '$lib/identity';
   import { tick, untrack } from 'svelte';
   import { askText } from '$lib/agents/words';
@@ -26,6 +27,7 @@
     inlinePlace,
     Menu,
     Pressable,
+    pressPick,
     StateMark,
     Tip,
   } from '$lib/components/ui';
@@ -246,7 +248,7 @@
             'row-press',
             selected ? 'row-chosen text-fg' : 'text-nav over:bg-hover over:text-fg',
           )}
-          onclick={open}
+          {...pressPick(open)}
           ondblclick={rename}
           {onkeydown}
           data-side-row={row.id}

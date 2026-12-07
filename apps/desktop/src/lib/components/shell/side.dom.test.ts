@@ -505,9 +505,22 @@ describe('a tile’s menu', () => {
     // The tile has the keys back, and no ⋯ for it: that focus was the rename's, not the user's.
     await settle();
     expect(document.querySelector('[data-chat-actions]')).toBeNull();
-    // A double click, and Esc keeps the old title.
-    $('[data-chat-row="a"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    // A double click of the mouse: its first press opens the chat, the second press and the clicks
+    // open nothing more, the double click renames; Esc keeps the old title.
+    const opened = vi.spyOn(ui, 'openChat');
+    const a = $('[data-chat-row="a"]');
+    for (const detail of [1, 2]) {
+      a.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' }),
+      );
+      a.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerType: 'mouse' }));
+      a.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+    }
+    a.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, detail: 2 }));
     await settle();
+    expect(layout.chatId).toBe('a');
+    expect(opened.mock.calls.map(([id]) => id)).toEqual(['a', 'a']);
+    opened.mockRestore();
     expect(field()?.value).toBe('Alpha');
     await press('Escape');
     expect([field(), renamed.mock.calls.length]).toEqual([null, 1]);
@@ -565,6 +578,32 @@ describe('the Inbox', () => {
     // Its row again keeps the page.
     await click('[data-side-row="inbox"]');
     expect(layout.active.kind).toBe('inbox');
+  });
+
+  it('its row and New chat are gone to as the mouse’s button goes down; Search and Settings on the click', async () => {
+    show(SideBar, {});
+    await settle();
+    const down = (row: string) =>
+      $(`[data-side-row="${row}"]`).dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' }),
+      );
+    down('inbox');
+    await settle();
+    expect(layout.active.kind).toBe('inbox');
+    down('new');
+    await settle();
+    expect(layout.active.kind).toBe('new');
+    const search = vi.spyOn(ui, 'openSearch');
+    const settings = vi.spyOn(ui, 'openSettings');
+    down('search');
+    down('settings');
+    await settle();
+    expect([search.mock.calls.length, settings.mock.calls.length]).toEqual([0, 0]);
+    await click('[data-side-row="search"]');
+    expect(search).toHaveBeenCalledTimes(1);
+    search.mockRestore();
+    settings.mockRestore();
+    ui.closeSearch();
   });
 
   it('a chat a limit stopped is red on its tile, saying until when and nothing more', async () => {
@@ -682,6 +721,35 @@ describe('what the side bar opens to write in', () => {
         await settle();
         expect([layout.chatId, layout.active.kind]).toEqual(['b', 'chat']);
         expect(document.activeElement).toBe(box);
+      },
+      'b',
+    );
+  });
+
+  it('a chat pressed with the mouse opens as the button goes down, its composer taking the keys; the click does nothing more', async () => {
+    app.sessions = [chat('a', 'p1', {}, 2), chat('b', 'p1', {}, 1)];
+    await withView(
+      'chat',
+      async (box) => {
+        show(SideBar, {});
+        await settle();
+        const opened = vi.spyOn(ui, 'openChat');
+        const row = $('[data-chat-row="b"]');
+        const down = new PointerEvent('pointerdown', {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          pointerType: 'mouse',
+        });
+        row.dispatchEvent(down);
+        await settle();
+        expect(down.defaultPrevented).toBe(true);
+        expect([layout.chatId, layout.active.kind]).toEqual(['b', 'chat']);
+        expect(document.activeElement).toBe(box);
+        row.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+        await settle();
+        expect(opened).toHaveBeenCalledTimes(1);
+        opened.mockRestore();
       },
       'b',
     );

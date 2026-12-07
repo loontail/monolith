@@ -21,13 +21,18 @@
 </script>
 
 <script lang="ts">
-  // A place to go to: the rows of the side bar and of the settings menu. Its keys are no part of the
-  // row: its tooltip says its name and them, and a screen reader hears them (`aria-keyshortcuts`).
-  // What ends it (a count) ends 8 px in, where the chats' marks and the switcher's sign end.
+  // A place to go to: the rows of the side bar and of the settings menu. One that can be the chosen
+  // place (it says whether it is, `selected`: New chat, Inbox, a page of Settings) is chosen as the
+  // mouse's button goes down, as a tab is (`press-pick.ts`; a touch and the keys on the click); one
+  // that only does something (Search, Add project, Settings) does it on the click, as a button does.
+  // Its keys are no part of the row: its tooltip says its name and them, and a screen reader hears
+  // them (`aria-keyshortcuts`). What ends it (a count) ends 8 px in, where the chats' marks and the
+  // switcher's sign end.
   import { cn } from '$lib/utils';
   import CountBadge from './CountBadge.svelte';
   import CutText from './CutText.svelte';
   import { ariaKeys } from './press';
+  import { pressPick } from './press-pick';
   import Pressable from './Pressable.svelte';
   import StateMark from './StateMark.svelte';
   import { tipProps } from './tip';
@@ -46,25 +51,29 @@
     trailing,
     keys,
     count,
-    selected = false,
+    selected,
     indent,
     tone = 'nav',
     corner,
     class: className,
+    onclick,
     ...rest
   }: NavRowProps = $props();
 
   let caps = $derived(keys?.split(' '));
+  /** A place that can be the chosen one is chosen on the press. */
+  let handlers = $derived(selected === undefined ? { onclick } : pressPick(onclick));
 </script>
 
 <Pressable
   inset
   aria-current={selected ? 'page' : undefined}
   aria-keyshortcuts={ariaKeys(caps)}
-  class={cn(look({ size: 'nav', tone, selected, corner }), className)}
+  class={cn(look({ size: 'nav', tone, selected: selected === true, corner }), className)}
   style={indent === undefined ? undefined : `padding-left: ${indent}px`}
   {...caps ? tipProps({ text: label, keys: caps }) : {}}
   {...rest}
+  {...handlers}
 >
   {#if leading}
     <span class="flex shrink-0">{@render leading()}</span>

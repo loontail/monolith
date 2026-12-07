@@ -136,6 +136,33 @@ describe('the window', () => {
     expect(document.activeElement?.getAttribute('role')).toBe('switch');
   });
 
+  it('switches as the mouse’s button goes down, the focus on the tab, and its click does nothing more', async () => {
+    await page('general');
+    const pick = (event: Event) => {
+      $('[data-section="keyboard"]').dispatchEvent(event);
+      return event;
+    };
+    const down = pick(
+      new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' }),
+    );
+    await settle();
+    expect([section(), document.activeElement?.getAttribute('data-section')]).toEqual([
+      'keyboard',
+      'keyboard',
+    ]);
+    expect(down.defaultPrevented).toBe(true);
+    // Its click is that press's: the page shown meanwhile stays.
+    ui.showSection('general');
+    await settle();
+    pick(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    await settle();
+    expect(section()).toBe('general');
+    // The click of a key does switch.
+    pick(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }));
+    await settle();
+    expect(section()).toBe('keyboard');
+  });
+
   it('closes on Esc, the close button and a click outside, and gives the focus back', async () => {
     await page('general');
     await press('Escape');
@@ -945,6 +972,22 @@ describe('a list and the thing chosen in it', () => {
     expect($('[role="tabpanel"]').contains(document.activeElement)).toBe(true);
     await click($('[data-master-add]'));
     expect(seen.at(-1)).toBe('add');
+  });
+
+  it('chooses a thing as the mouse’s button goes down, the row that adds on the click', async () => {
+    show(Things, { log, things: THINGS });
+    await settle();
+    const down = () =>
+      new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' });
+    tabs()[2]?.dispatchEvent(down());
+    await settle();
+    expect([$('[data-detail-head] h3').textContent, document.activeElement]).toEqual(['Gamma', tabs()[2]]);
+    tabs()[2]?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    await settle();
+    expect(seen).toEqual(['select c']);
+    $('[data-master-add]').dispatchEvent(down());
+    await settle();
+    expect(seen).toEqual(['select c']);
   });
 
   it('renames in place with F2: Enter saves, Esc keeps the old name, what is wrong stands below', async () => {

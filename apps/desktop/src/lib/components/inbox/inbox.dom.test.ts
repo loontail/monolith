@@ -303,6 +303,28 @@ describe('the Inbox', () => {
     expect(all('[data-inbox-group]').map((el) => el.dataset.inboxGroup)).toEqual(['needsYou', 'running']);
   });
 
+  it('opens a row’s chat as the mouse’s button goes down; its click opens nothing more, a key’s does', async () => {
+    const ids = await inbox();
+    const opened = vi.spyOn(ui, 'openChat');
+    const row = $(`[data-inbox-run="${ids.turn}"]`);
+    const down = new PointerEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      pointerType: 'mouse',
+    });
+    row.dispatchEvent(down);
+    await settle();
+    expect([layout.chatId, down.defaultPrevented]).toEqual([ids.turn, true]);
+    row.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    await settle();
+    expect(opened).toHaveBeenCalledTimes(1);
+    row.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }));
+    await settle();
+    expect(opened).toHaveBeenCalledTimes(2);
+    opened.mockRestore();
+  });
+
   it('opens the chat of an agent with that agent in the Agents panel', async () => {
     const ids = await inbox();
     await click('[data-inbox-agent="a1"]');

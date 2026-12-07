@@ -9,7 +9,8 @@
   // groups always show. Then, while they have chats, "Stopped" (failed, cut, stopped at a limit: what
   // stopped it, and the project) and "Finished, not read" (an answer the user has not opened yet),
   // the most recent first; a click opens the chat. The side bar's Inbox row opens this page. Rows are
-  // buttons: Up and Down move between them, Enter opens one.
+  // buttons: Up and Down move between them, Enter opens one; the mouse opens one as its button goes
+  // down (`press-pick.ts`), a touch on the click.
   import { signOf } from '$lib/identity';
   import { tick } from 'svelte';
   import { agentTitle, askText, type AskLine } from '$lib/agents/words';
@@ -37,6 +38,7 @@
     KidRow,
     LoadingState,
     PageBody,
+    pressPick,
     Tip,
   } from '$lib/components/ui';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
@@ -248,7 +250,7 @@
           <ItemRow
             mark="needsYou"
             detail={chatTitle(row.chat)}
-            onclick={() => openWaiting(row)}
+            {...pressPick(() => openWaiting(row))}
             class="group/inbox"
             data-inbox-row={row.chat.session.id}
           >
@@ -288,7 +290,7 @@
             detail={plainTitle(row.project)}
             value={kTokens(row.tokens)}
             hasKids={row.agents.length > 0}
-            onclick={() => ui.openChat(chatId, row.chat.session.projectId)}
+            {...pressPick(() => ui.openChat(chatId, row.chat.session.projectId))}
             class="group/inbox"
             data-inbox-run={chatId}
           >
@@ -302,7 +304,7 @@
                   title={agentTitle(node, t)}
                   value={node.stopping ? t('agents.now.stopping') : kTokens(node.tokens)}
                   last={i === row.agents.length - 1}
-                  onclick={() => ui.openAgents(chatId, [node.key])}
+                  {...pressPick(() => ui.openAgents(chatId, [node.key]))}
                   data-inbox-agent={node.key}
                 />
               {/each}
@@ -352,7 +354,7 @@
     {mark}
     title={chatTitle(chat)}
     detail={lines.filter(Boolean).join(' · ')}
-    onclick={() => ui.openChat(chat.session.id, chat.session.projectId)}
+    {...pressPick(() => ui.openChat(chat.session.id, chat.session.projectId))}
     class="group/inbox"
     data-inbox-chat={chat.session.id}
   >
