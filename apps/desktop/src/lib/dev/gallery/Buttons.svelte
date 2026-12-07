@@ -1,5 +1,6 @@
 <script lang="ts">
-  // DEV ONLY: buttons in every look, size and state; the split button and Find's chips too.
+  // DEV ONLY: buttons in every look, size and state; the split button and the rows of Find's
+  // Filters too.
   import FindChip from '$lib/components/git/find/FindChip.svelte';
   import {
     AccountAvatar,
@@ -34,6 +35,7 @@
     SplitView,
     Stop,
     Trash2,
+    User,
     X,
   } from '$lib/components/ui/icons';
   import { ACCOUNTS } from './colors';
@@ -159,11 +161,11 @@
   {/each}
 </Row>
 
-<!-- Find's chips: empty, set, and each under the pointer. -->
-<Row name="find chips">
+<!-- The rows of Find's Filters: empty, set, and each under the pointer. -->
+<Row name="find filters">
   {#each [{ value: '' }, { value: 'Kim' }, { value: '', force: 'hover' }, { value: 'Kim', force: 'hover' }] as chip, i (i)}
-    <span class="flex" data-force={chip.force} data-force-on="[data-find-chip]">
-      <FindChip id="author-{i}" label="Author" value={chip.value} onclear={() => undefined}>
+    <span class="flex w-[232px] flex-col" data-force={chip.force} data-force-on="[data-find-chip]">
+      <FindChip id="author-{i}" icon={User} label="Author" value={chip.value} onclear={() => undefined}>
         <span>Authors</span>
       </FindChip>
     </span>
