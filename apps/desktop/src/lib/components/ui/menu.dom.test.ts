@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { $, all, cleanup, click, focused, press, settle, show, trusted } from './dom';
 import Menus from './fixtures/Menus.svelte';
 import { SUB_OPEN_DELAY } from './menu/place';
+import TipLayer from './TipLayer.svelte';
 
 let seen: string[] = [];
 const log = (what: string) => void seen.push(what);
@@ -136,6 +137,7 @@ describe('a menu that picks', () => {
   });
 
   it('keeps a row that cannot be picked reachable, says why, and stays open', async () => {
+    show(TipLayer, {});
     show(Menus, { log });
     await click('#pick');
     const off = row('Claude Client');
@@ -143,6 +145,8 @@ describe('a menu that picks', () => {
     expect(off.getAttribute('aria-description')).toBe('Off for Claude Work chats');
     await click(off);
     expect(all('[role="menu"]')).toHaveLength(1);
+    // The click says the reason at the row, at once.
+    expect($('[role="tooltip"][data-state="open"]').textContent.trim()).toBe('Off for Claude Work chats');
     await click(row('Claude Shared'));
     expect(row('Claude Shared').getAttribute('aria-busy')).toBe('true');
     expect(all('[role="menu"]')).toHaveLength(1);

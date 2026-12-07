@@ -27,6 +27,7 @@ import {
   type Choice,
 } from '.';
 import { PanelAgents, Plus } from './icons';
+import TipLayer from './TipLayer.svelte';
 
 let mounted: Record<string, unknown>[] = [];
 afterEach(async () => {
@@ -119,6 +120,47 @@ describe('a button that cannot be used for a reason', () => {
     // Keys that do not use it are its group's: arrows still move.
     key(button, 'ArrowRight');
     expect(onkeydown).toHaveBeenCalledTimes(1);
+  });
+
+  it('says its reason where it is when it is used: its tooltip at once, and once to a reader', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    try {
+      show(TipLayer, {});
+      const root = show(Pressable, { why: 'No remote', children: words('Push') });
+      const button = one(root, 'button');
+      const tooltip = () =>
+        document.querySelector('[role="tooltip"][data-state="open"]')?.textContent.trim() ?? null;
+      const said = () => document.querySelector('[role="status"][data-said]')?.textContent ?? null;
+      // The press puts away what was open; the click says the reason.
+      button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }));
+      flushSync();
+      click(button);
+      expect(tooltip()).toBe('No remote');
+      expect(said()).toBe('');
+      vi.advanceTimersByTime(100);
+      expect(said()).toBe('No remote');
+      vi.advanceTimersByTime(2400);
+      flushSync();
+      expect(tooltip()).toBeNull();
+      // Its key says it again, to a reader too.
+      key(button, 'Enter');
+      expect(tooltip()).toBe('No remote');
+      expect(said()).toBe('');
+      vi.advanceTimersByTime(100);
+      expect(said()).toBe('No remote');
+      // Inside a modal dialog a reader hears only the dialog: the words are said there.
+      const dialog = document.createElement('div');
+      dialog.setAttribute('aria-modal', 'true');
+      document.body.append(dialog);
+      const props = { why: 'It needs a name', children: words('Create') };
+      mounted.push(mount(Pressable as Component<Record<string, unknown>>, { target: dialog, props }));
+      flushSync();
+      click(one(dialog, 'button'));
+      vi.advanceTimersByTime(100);
+      expect(dialog.querySelector('[data-said]')?.textContent).toBe('It needs a name');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('that would open something does not open it with an arrow either', () => {
