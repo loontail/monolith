@@ -710,6 +710,6 @@ export const tools: MockArea = {
     'stools-sign-in-fails': 'a server’s sign-in ends with exit code 1',
   },
   init: (world) => {
-    useToolsPort(port(world));
+    useToolsPort(world.paths(port(world)));
   },
 };

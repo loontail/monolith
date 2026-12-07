@@ -2566,15 +2566,17 @@ export const git: MockArea = {
     if (!world.flags.has('ref')) {
       // No repository is read here; the worktree flags' project has one (dev/mocks/worktrees.ts).
       useGitApi(
-        fakeGitApi({
-          gitRepos: (project) =>
-            ok({
-              folder: { state: repositoryProject(world, project) ? 'ok' : 'none' },
-              repos: [],
-              scanning: false,
-              partial: false,
-            }),
-        }),
+        world.paths(
+          fakeGitApi({
+            gitRepos: (project) =>
+              ok({
+                folder: { state: repositoryProject(world, project) ? 'ok' : 'none' },
+                repos: [],
+                scanning: false,
+                partial: false,
+              }),
+          }),
+        ),
       );
       return;
     }
@@ -2588,7 +2590,7 @@ export const git: MockArea = {
       gitRepos: (project, rescan) =>
         project === ATLAS || mock.elsewhere.has(project) ? api.gitRepos(project, rescan) : none(),
     };
-    useGitApi(world.flags.has('slow') ? slowly(git) : git);
+    useGitApi(world.paths(world.flags.has('slow') ? slowly(git) : git));
   },
   reference: (world) => {
     if (world.flags.has('git-worktree')) {

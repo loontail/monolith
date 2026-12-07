@@ -174,9 +174,9 @@ export async function installDevMocks(scenario: string): Promise<void> {
     ui.unseen.clear();
   }
   const world = new MockWorld(flags, Object.values(MOCK_AREAS));
-  useApi(world.api());
-  useRuntime(world.runtime());
-  useWorkspace(world.workspace());
+  useApi(world.paths(world.api()));
+  useRuntime(world.paths(world.runtime()));
+  useWorkspace(world.paths(world.workspace()));
   // Mock images as data addresses (the real app serves monolith-fs ones).
   useFileUrls(mockFileUrls);
   if (flags.has('bare')) layout.setSideBar(false);

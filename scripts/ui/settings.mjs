@@ -958,6 +958,23 @@ export const scenes = {
       );
     });
   }),
+  // A Mac's world has a Mac's paths: the accounts' folders, the projects' and the program's, with
+  // no drive, AppData or .exe in what the pages say.
+  ...Object.fromEntries(
+    ["aiAccounts", "projects", "gitProfiles", "about"].map((section) => [
+      `settings-mac-paths-${section}`,
+      at(section, ",os-mac", async (page) => {
+        await pause(page, 600);
+        await expectThat(page, "a Mac's paths", () => {
+          const words = document.querySelector("[data-settings]")?.innerText ?? "";
+          const windows = words.match(/[A-Z]:\\|AppData|Program Files|\.exe\b/u);
+          return windows ? `it says ${windows[0]}` : true;
+        });
+        if (section === "projects")
+          same("atlas's folder", await page.locator("[data-detail-head]").innerText().then((t) => t.includes("/Users/<user>/src/atlas")), true);
+      }),
+    ]),
+  ),
   "settings-project-many-narrow": mock(
     "ref,open:working,settings:projects,narrow,proj-many",
     async (page) => {

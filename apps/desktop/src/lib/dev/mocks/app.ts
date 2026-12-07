@@ -23,7 +23,8 @@ export const app: MockArea = {
         // The picture's window is the one people have.
         debug: !world.flags.has('ref'),
         dataRoot: 'C:\\Users\\<user>\\AppData\\Local\\Monolith-dev\\mock',
-        home: world.flags.has('os-mac') ? '/Users/<user>' : 'C:\\Users\\<user>',
+        // As every path of the mocks, the world's OS has it (osPaths.ts).
+        home: 'C:\\Users\\<user>',
         storage:
           world.flags.has('settings-memory') || world.flags.has('storage-failed') ? 'memory' : 'database',
         warnings: world.flags.has('problems')
@@ -40,11 +41,12 @@ export const app: MockArea = {
                 : []),
             ],
         build: {
-          target: world.flags.has('os-mac')
-            ? 'aarch64-apple-darwin'
-            : world.flags.has('os-linux')
-              ? 'x86_64-unknown-linux-gnu'
-              : 'x86_64-pc-windows-msvc',
+          target:
+            world.os === 'macos'
+              ? 'aarch64-apple-darwin'
+              : world.os === 'linux'
+                ? 'x86_64-unknown-linux-gnu'
+                : 'x86_64-pc-windows-msvc',
           profile: 'debug',
           tauriVersion: '2.12.5',
           webviewVersion: null,

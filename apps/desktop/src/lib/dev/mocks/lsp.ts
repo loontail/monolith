@@ -736,7 +736,7 @@ export const lsp: MockArea = {
   },
   init: (world) => {
     const languages = new Languages(world);
-    useLspPort(port(world, languages));
-    if (world.flags.has('ref')) useHostPort(host(world, languages));
+    useLspPort(world.paths(port(world, languages)));
+    if (world.flags.has('ref')) useHostPort(world.paths(host(world, languages)));
   },
 };
