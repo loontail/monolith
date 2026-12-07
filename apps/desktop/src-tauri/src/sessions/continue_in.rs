@@ -6,8 +6,9 @@
 //!   the dialog says (the conversation is sent again, plan and organization lines, a model the
 //!   target does not offer), with a token of what it saw.
 //! - `session_continue(sessionId, target, token)` (the dialog's Continue): the organization gate,
-//!   the target's sign-in, program and policy, the source quiet, then the conversation copied into
-//!   the target's own folder (`monolith_adapter_claude::stage`), the chat's pictures and options
+//!   the target's sign-in, program and policy, the source quiet, then the conversation staged in
+//!   the target's own folder (its transcript copied, the files beside it hard-linked:
+//!   `monolith_adapter_claude::stage`), the chat's pictures and options
 //!   carried over, and in one store transaction the row's new account with its `accountMoved`
 //!   event. Nothing is launched and nothing is written to a CLI: the user's next message launches
 //!   `--resume <source> --fork-session --session-id <assigned>` in the target's folder.
@@ -893,7 +894,10 @@ fn do_move(
         else {
             return Err(fail(&record, refused("stageFailed", "an account has no folder")));
         };
-        let staged = stage_conversation(by, &src, &dst, conversation, |planned| {
+        // What earlier moves of this chat linked may be among the source's files.
+        let copies = load_copies(rt, &id);
+        let known: Vec<&Staged> = copies.iter().map(|c| &c.staged).collect();
+        let staged = stage_conversation(by, &src, &dst, conversation, &known, |planned| {
             record.planned = Some(planned.clone());
             save_record(rt, &id, &record).map_err(|e| StageError::Io(e.message))
         });
@@ -963,16 +967,18 @@ fn do_move(
 }
 
 /// The one way a conversation is copied into another account's folder: on the user's click (the
-/// dialog's Continue, or the first message after it). `record` keeps what it is about to write.
+/// dialog's Continue, or the first message after it). `known`: the chat's earlier stagings, whose
+/// links may be among the source's files. `record` keeps what it is about to write.
 fn stage_conversation(
     by: &UserAction,
     source: &Path,
     target: &Path,
     id: &str,
+    known: &[&Staged],
     record: impl FnOnce(&Planned) -> Result<(), StageError>,
 ) -> Result<Staged, StageError> {
     tracing::info!(by = by.command(), "copying a conversation into another account's folder");
-    stage::stage_recorded(source, target, id, record)
+    stage::stage_recorded(source, target, id, known, record)
 }
 
 pub(crate) fn stage_refusal(e: &StageError) -> CommandError {
@@ -1244,14 +1250,18 @@ pub(super) fn ensure_staged(rt: &Runtime, by: &UserAction, id: &SessionId) -> Re
         return Err(refused("noTranscript", "Claude Code no longer has this conversation"));
     };
     // Copied again: the old copy goes first, and what a copy cut short left.
-    if let Some(old) = record.staged.take() {
-        stage::unstage(&dst, &old);
+    let old = record.staged.take();
+    if let Some(old) = &old {
+        stage::unstage(&dst, old);
     }
     if let Some(planned) = record.planned.take() {
         stage::discard(Some(&src), &dst, &planned);
     }
     save_record(rt, id, &record)?;
-    let staged = stage_conversation(by, &src, &dst, &source, |planned| {
+    // A name the old copy kept (the CLI wrote to it) may still be a second name of the source's.
+    let copies = load_copies(rt, id);
+    let known: Vec<&Staged> = copies.iter().map(|c| &c.staged).chain(old.as_ref()).collect();
+    let staged = stage_conversation(by, &src, &dst, &source, &known, |planned| {
         record.planned = Some(planned.clone());
         save_record(rt, id, &record).map_err(|e| StageError::Io(e.message))
     })
@@ -2085,7 +2095,7 @@ mod tests {
         std::fs::create_dir_all(&pictures).unwrap();
         // What the copy wrote; what it made was never recorded.
         let mut planned = None;
-        stage::stage_recorded(&src, &dst, V1, |p| {
+        stage::stage_recorded(&src, &dst, V1, &[], |p| {
             planned = Some(p.clone());
             Ok(())
         })
