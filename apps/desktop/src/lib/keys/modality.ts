@@ -33,6 +33,15 @@ const typedIn = (el: Element | null): boolean =>
   (el?.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], .cm-content') ??
     null) !== null;
 
+/**
+ * A key that `followModality` does not count moved the focus (Esc out of a field or back to a list, an
+ * arrow from a field into its list): its ring shows where it went, after a click there too. Called
+ * before the focus moves.
+ */
+export function keysMoveFocus(root: HTMLElement = document.documentElement): void {
+  root.toggleAttribute(KEYS_ATTRIBUTE, true);
+}
+
 /** Whether the key may move the focus from where it is: in a field only Tab and F6 do. */
 export function movesFocus(event: KeyboardEvent): boolean {
   if (event.ctrlKey || event.altKey || event.metaKey || !MOVES.has(event.key)) return false;

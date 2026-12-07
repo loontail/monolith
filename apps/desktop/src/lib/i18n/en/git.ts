@@ -738,7 +738,7 @@ export const git = area(['git.'], {
   'git.menu.prune': 'Prune {remote}',
   'git.menu.addRemote': 'Add a remote',
   'git.menu.editAddress': 'Edit address',
-  'git.menu.remove': 'Remove',
+  'git.menu.remove': 'Remove…',
   'git.menu.open': 'Open',
   'git.menu.mergeTool': 'Open in merge tool',
   'git.menu.openOutside': 'Open in system browser',

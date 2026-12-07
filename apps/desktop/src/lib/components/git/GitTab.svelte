@@ -39,6 +39,7 @@
   import OpStatus from './OpStatus.svelte';
   import RefsColumn from './RefsColumn.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { keysMoveFocus } from '$lib/keys/modality';
   import { ISLAND_GAP, islands } from '$lib/layout/island.svelte';
   import { layout } from '$lib/stores';
   import { GIT_GRAPH_LEAST, PANES } from '$lib/stores/layout.svelte';
@@ -200,8 +201,10 @@
       repo.find.step(event.shiftKey ? -1 : 1);
     else if (inField(event)) return;
     else if (event.key === 'Escape') {
-      // The right column standing over the graph gives way first.
+      // The right column standing over the graph gives way first. The key moved the focus: the
+      // rows' ring shows, after a click too.
       if (!closeOverView() && !repo.back()) return;
+      keysMoveFocus();
       void tick().then(() => root?.querySelector<HTMLElement>('[data-git-rows]')?.focus());
     } else if (ctrl && event.code === 'KeyZ') {
       if (event.shiftKey) redo();

@@ -117,7 +117,7 @@ export const settings = area(['settings.'], {
   'settings.projects.none': 'No project yet',
   'settings.projects.open': 'Open folder',
   'settings.projects.rename': 'Rename',
-  'settings.projects.removeItem': 'Remove',
+  'settings.projects.removeItem': 'Remove…',
   'settings.projects.name.empty': 'Enter a name',
   'settings.projects.name.long': 'At most {count} characters',
   'settings.projects.missing': 'The folder was moved or deleted',

@@ -1442,6 +1442,13 @@
         inset 0 0 0 2px var(--fg),
         var(--lit-under-off);
     }
+    /* Chosen but not to be changed now: the ring as dim as its words. */
+    &[aria-checked='true']:is(:disabled, [aria-disabled='true']) {
+      box-shadow:
+        var(--lit-over-off),
+        inset 0 0 0 2px var(--fg-disabled),
+        var(--lit-under-off);
+    }
   }
 }
 

@@ -43,6 +43,8 @@ export const tools = area(['tools.'], {
   'tools.menu.update': 'Update',
   'tools.menu.edit': 'Edit',
   'tools.menu.remove': 'Remove',
+  // In a menu: it asks first.
+  'tools.menu.removeItem': 'Remove…',
   'tools.menu.accountSettings': 'Open account settings',
 
   'tools.remove.title': 'Remove {name}?',

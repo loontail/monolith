@@ -1155,7 +1155,7 @@ export const scenes = {
     const remove = page.getByRole('alertdialog').getByRole('button', { name: 'Remove', exact: true });
     const askRemoval = async () => {
       await row.click({ button: 'right' });
-      await page.getByRole('menuitem', { name: 'Remove', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Remove…', exact: true }).click();
       await ask.locator('[data-worktree-check]').first().waitFor({ timeout: 20_000 });
       await pause(page, 600);
     };

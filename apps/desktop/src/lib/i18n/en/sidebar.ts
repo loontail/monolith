@@ -8,7 +8,7 @@ export const sidebar = area(['project.'], {
   'project.reveal': 'Open in Explorer',
   'project.rename': 'Rename',
   'project.renameLabel': 'Project name',
-  'project.remove': 'Remove from Monolith',
+  'project.remove': 'Remove from Monolith…',
   'project.alreadyAdded': '“{name}” is already in your projects.',
   'project.error.picker': 'The folder picker could not open: {message}',
   'project.error.add': 'The folder could not be added: {message}',

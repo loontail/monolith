@@ -1489,6 +1489,31 @@ export const scenes = {
     await pause(page, 600);
     same('the text', await page.locator('input[data-find-text]').inputValue(), 'resize');
   }),
+  // Tab from the refs' filter past its + to the list, no row at the cursor yet: the list's own ring is
+  // round in the island's corners, its radius the island's less the list's inset.
+  'git-refs-ring': tab('', async (page) => {
+    await settled(page);
+    await page.locator('[data-git-refs] input').click();
+    await press(page, 'Tab', 'Tab');
+    const ring = await page.evaluate(() => {
+      const list = document.activeElement;
+      const island = list?.closest('[data-island]');
+      if (!list || !island) return null;
+      const radius = (el) => parseFloat(getComputedStyle(el).borderTopLeftRadius);
+      const inset = list.getBoundingClientRect().left - island.getBoundingClientRect().left;
+      return {
+        role: list.getAttribute('role'),
+        keys: document.documentElement.hasAttribute('data-keys'),
+        radius: radius(list),
+        island: radius(island) - Math.round(inset),
+      };
+    });
+    same(
+      'the list, its ring in the island’s corners',
+      ring && { ...ring, radius: ring.radius === ring.island },
+      { role: 'listbox', keys: true, radius: true, island: 8 },
+    );
+  }),
   // Each pane owns its head, 44 each side by side: the refs' filter, the graph's tools, and beside the
   // tab the right column's, Commit details' with a commit clicked; their tops on one line and their
   // words and icons on one middle. The graph's
@@ -2441,7 +2466,7 @@ export const scenes = {
   }),
   'git-dialog-remove-remote': tab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-group="remote"] > :first-child'));
-    await choose(page, 'Remove');
+    await choose(page, 'Remove…');
   }),
   'git-dialog-rename': tab('', async (page) => {
     await page.locator('[data-ref-row="local task/git-hunks"]').click();
@@ -2848,7 +2873,7 @@ export const scenes = {
   ),
   'git-dialog-remove-worktree': tab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-row^="worktree"][data-ref-row$="portability"]'));
-    await choose(page, 'Remove');
+    await choose(page, 'Remove…');
     await page.locator('[data-worktree-check]').first().waitFor();
     await pause(page, 300);
   }),
@@ -2857,7 +2882,7 @@ export const scenes = {
     const rows = page.locator('[data-ref-row^="worktree"]');
     same('two worktrees', await rows.count(), 2);
     await menuOf(page, page.locator('[data-ref-row^="worktree"][data-ref-row$="git-hunks"]'));
-    await choose(page, 'Remove');
+    await choose(page, 'Remove…');
     await page.locator('[data-worktree-check="outsideSessions"] [role="checkbox"]').click();
     await page.locator('[data-worktree-remove]').waitFor();
     await page.getByRole('button', { name: 'Remove', exact: true }).click();

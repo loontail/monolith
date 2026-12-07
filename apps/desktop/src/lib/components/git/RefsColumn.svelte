@@ -29,6 +29,7 @@
   import type { RepoState } from '$lib/git/repo.svelte';
   import { focusKeyOf } from '$lib/git/solo';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  import { keysMoveFocus } from '$lib/keys/modality';
   import { app, layout } from '$lib/stores';
   import RefMenu from './RefMenu.svelte';
   import RefRow from './RefRow.svelte';
@@ -252,12 +253,16 @@
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      // Cleared, the next Esc goes back to the list, on the row it was at.
+      // Cleared, the next Esc goes back to the list, on the row it was at. These keys move the focus
+      // out of a field: its ring shows where it went, after a click into the field too.
       if (filter !== '') filter = '';
-      else if (list) list.focus();
-      else event.currentTarget.blur();
+      else if (list) {
+        keysMoveFocus();
+        list.focus();
+      } else event.currentTarget.blur();
     } else if (event.key === 'ArrowDown' && rows.length > 0) {
       event.preventDefault();
+      keysMoveFocus();
       list?.focus();
       void go(0);
     } else if (event.key === 'Enter' && rows[0]) {
@@ -311,7 +316,8 @@
     <RefsCreate {projectId} {repo} />
   </Bar>
   <!-- Its groups are sections on its ground, 6 px from its sides and under its head, a line between
-       two (theme.css), the last 6 over its foot. -->
+       two (theme.css), the last 6 over its foot. The list's ring, while no row has it, is round in the
+       island's corners: its 14 less those 6 (`nested-1.5`). -->
   <div
     class="flex min-h-0 flex-1 scroll-pt-[calc(var(--head-room)+6px)] flex-col overflow-y-auto px-1.5 pt-[calc(var(--head-room)+6px)] pb-1.5"
     data-git-refs-scroll
@@ -340,7 +346,7 @@
               aria-activedescendant={idOf(rows[at])}
               data-row-ring
               data-panel-drives
-              class="refs flex shrink-0 flex-col gap-2"
+              class="refs flex shrink-0 flex-col gap-2 rounded-nested nested-1.5"
               {onkeydown}
               {oncontextmenucapture}
             >

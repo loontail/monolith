@@ -601,6 +601,23 @@ export const scenes = {
   'side-clone': checked('side-clone', 'ref,open:done', async (page, { shot }) => {
     await openClone(page);
     await pickRepo(page, 'h-personal-github:atlas-dev/atlas-docs');
+    // The picked row is a plate 6 px in from the list's border on each side, round in its corners:
+    // the list's radius less those 6, never under the least (3).
+    same(
+      'the picked row in the list',
+      await page.locator('[data-remote-list]').evaluate((list) => {
+        const row = list.querySelector('[data-remote-repo][aria-pressed="true"]');
+        if (!row) return null;
+        const [l, r] = [list.getBoundingClientRect(), row.getBoundingClientRect()];
+        const border = parseFloat(getComputedStyle(list).borderLeftWidth);
+        const radius = (el) => parseFloat(getComputedStyle(el).borderTopLeftRadius);
+        return {
+          inset: [Math.round(r.left - l.left - border), Math.round(l.right - border - r.right)],
+          round: radius(row) === Math.max(3, radius(list) - 6),
+        };
+      }),
+      { inset: [6, 6], round: true },
+    );
     same('the name', await page.locator('[data-clone-name]').inputValue(), 'atlas-docs');
     same('where it goes', await page.locator('[data-clone-into]').innerText(), 'C:\\src\\atlas-docs');
     same('Clone', await page.locator('[data-clone-do]').isDisabled(), false);
@@ -678,7 +695,7 @@ export const scenes = {
     await pause(page, 300);
     const pinned = () =>
       page
-        .locator('[data-project-switch] [role="group"]')
+        .locator('[data-project-switch] [role="group"][aria-labelledby]')
         .first()
         .locator('[data-pick-row]')
         .evaluateAll((all) => all.map((el) => el.dataset.value));
@@ -1019,6 +1036,20 @@ export const scenes = {
   }),
   // The head is the chat's one title: at 1440 px beside a document an ordinary title stands whole,
   // with the frame row's room to spare.
+  // At the narrowest window the chat on screen leaves the Git tab a sliver: "+1" counts it, and the
+  // row's fade ends where its room at the end starts, so nothing of the tab shows against "+1".
+  'tabs-narrow-more': checked('tabs-narrow-more', 'ref,open:done,narrow,tabs:git=atlas+chat', async (page) => {
+    await pause(page, 900);
+    same('+1', (await page.locator('[data-tab-overflow]').innerText()).trim(), '+1');
+    const row = await page.locator('[data-tab-docs]').evaluate((el) => {
+      const more = document.querySelector('[data-tab-overflow]')?.getBoundingClientRect();
+      return {
+        apart: more ? Math.round(more.left - el.getBoundingClientRect().right) >= 0 : false,
+        clear: getComputedStyle(el).maskImage.includes('calc(100% - 8px)'),
+      };
+    });
+    same('the row, its end room clear before "+1"', row, { apart: true, clear: true });
+  }),
   'tabs-head-whole': checked('tabs-head-whole', 'ref,open:working,tabs:git=atlas+chat', async (page, { resize }) => {
     await resize(1440, 900);
     await pause(page, 900);

@@ -82,7 +82,7 @@
             {t('tools.menu.update')}
           </Menu.Item>
           <Menu.Item danger onselect={() => void flow.plan({ kind: 'marketplaceRemove', name })}>
-            {t('tools.menu.remove')}
+            {t('tools.menu.removeItem')}
           </Menu.Item>
         {/if}
         <Menu.Item onselect={() => (adding = true)}>{t('tools.plugin.addMarketplace')}</Menu.Item>

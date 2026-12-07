@@ -404,10 +404,17 @@ describe('the keys', () => {
     await click(row(commits()[0] ?? ''));
     expect([layout.floats, pane()]).toEqual([true, 'commit']);
     rows().focus();
+    const root = document.documentElement;
+    root.removeAttribute('data-keys');
     await press('Escape');
     expect([pane(), repo.selection.kind]).toEqual([null, 'commit']);
+    // The key moved the focus to the rows: their ring shows, after the click too.
+    expect([document.activeElement, root.hasAttribute('data-keys')]).toEqual([rows(), true]);
+    root.removeAttribute('data-keys');
     await press('Escape');
     expect(repo.selection).toEqual({ kind: 'work' });
+    expect(root.hasAttribute('data-keys')).toBe(true);
+    root.removeAttribute('data-keys');
     // A click on the rows keeps it open; anywhere else closes it.
     await click(row(commits()[1] ?? ''));
     await click(row(commits()[2] ?? ''));

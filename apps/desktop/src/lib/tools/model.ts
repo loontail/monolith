@@ -30,7 +30,7 @@ const MENU_LABEL: Readonly<Record<ToolMenu, MessageKey>> = {
   options: 'tools.menu.options',
   update: 'tools.menu.update',
   edit: 'tools.menu.edit',
-  remove: 'tools.menu.remove',
+  remove: 'tools.menu.removeItem',
   accountSettings: 'tools.menu.accountSettings',
 };
 
@@ -42,7 +42,9 @@ export function menuLabel(item: ToolMenu): MessageKey {
  * "Options, update, remove issue-kit", "Open account settings: brand"). */
 export function menuName(items: readonly ToolMenu[], name: string, t: Translate): string {
   if (items.length === 1 && items[0] === 'accountSettings') return t('tools.menu.accountOf', { name });
-  const words = items.map((item, i) => (i === 0 ? t(MENU_LABEL[item]) : t(MENU_LABEL[item]).toLowerCase()));
+  // A word of a menu that asks first ends in an ellipsis; the button's name says the word.
+  const word = (item: ToolMenu) => t(MENU_LABEL[item]).replace(/…$/u, '');
+  const words = items.map((item, i) => (i === 0 ? word(item) : word(item).toLowerCase()));
   return t('tools.menu.of', { items: words.join(', '), name });
 }
 

@@ -211,9 +211,11 @@ describe('the switcher', () => {
     await settle();
     await click(head());
     const labels = () =>
-      [...document.querySelectorAll<HTMLElement>('[data-project-switch] [role="group"] > :first-child')].map(
-        (el) => el.textContent?.trim(),
-      );
+      [
+        ...document.querySelectorAll<HTMLElement>(
+          '[data-project-switch] [role="group"][aria-labelledby] > :first-child',
+        ),
+      ].map((el) => el.textContent?.trim());
     // Without a pinned one, no group says "Recent"; no row has buttons of its own.
     expect([labels(), rows()]).toEqual([[], ['p1', 'p2', 'p3', 'add-project', 'new-folder', 'clone']]);
     expect(document.querySelectorAll('[data-project-switch] [data-pick-row] button')).toHaveLength(0);
@@ -221,7 +223,9 @@ describe('the switcher', () => {
     await projectMeta.pin(app.projects, 'p1', true);
     await click(head());
     const groups = () =>
-      [...document.querySelectorAll<HTMLElement>('[data-project-switch] [role="group"]')].map((group) =>
+      [
+        ...document.querySelectorAll<HTMLElement>('[data-project-switch] [role="group"][aria-labelledby]'),
+      ].map((group) =>
         [...group.querySelectorAll<HTMLElement>('[data-pick-row]')].map((el) => el.dataset.value),
       );
     expect([labels(), groups()]).toEqual([
@@ -574,8 +578,10 @@ describe('the Inbox', () => {
     const said = t('mark.limit.until', { time: formatMoment(resetsAt, Date.now()) });
     const tile = $('[data-chat-row="l"]');
     expect(tile.dataset.chatMark).toBe('failed');
+    // Its mark says it, once: no words beside the title say it again (its tooltip shows it).
     expect(tile.querySelector('[data-mark="failed"]')?.getAttribute('aria-label')).toBe(said);
-    expect(tile.querySelector('[data-chat-reason]')?.textContent?.trim()).toBe(said);
+    expect(tile.querySelector('[data-chat-reason]')).toBeNull();
+    expect(tile.dataset.tip?.split('\n')[0]).toBe(`Chat l — ${said}`);
     // The menu of its tile offers no way around the limit.
     const box = $('[data-chat-tile="l"]');
     box.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));

@@ -48,8 +48,10 @@
     {@attach control.mount}
     {@attach focus}
   >
-    <!-- Not a stop of the Tab key: the field or the list itself has the keys. -->
-    <div class="relative min-h-0 flex-1 overflow-y-auto" role="none" tabindex="-1" data-pick-scroll>
+    <!-- Not a stop of the Tab key: the field or the list itself has the keys. A box that can take the
+         focus cannot be none (its role would be dropped, and a list box holds no such box): it is a
+         group of the list box's rows, which has no name, so nothing reads it. -->
+    <div class="relative min-h-0 flex-1 overflow-y-auto" role="group" tabindex="-1" data-pick-scroll>
       {@render children()}
     </div>
     {@render adds()}

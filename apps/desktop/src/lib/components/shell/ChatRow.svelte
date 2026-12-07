@@ -189,8 +189,9 @@
           class={cn('flex-1', strong && 'font-medium text-fg', archived && 'text-faint')}
           data-tile-title
         />
-        <!-- Why, unseen on the line (its tooltip shows it): a screen reader reads it with the title. -->
-        {#if reason}<span class="sr-only" data-chat-reason>{reason}</span>{/if}
+        <!-- Why, unseen on the line (its tooltip shows it): a screen reader reads it with the title,
+             unless the status says it already (a limit, a cut turn: their mark's name is why). -->
+        {#if reason && reason !== name}<span class="sr-only" data-chat-reason>{reason}</span>{/if}
       {/if}
       <span class="flex shrink-0 items-center gap-2">
         {#if status || acting}

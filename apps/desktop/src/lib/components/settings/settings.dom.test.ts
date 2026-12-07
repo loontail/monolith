@@ -469,7 +469,7 @@ describe('AI accounts', () => {
     const rows = all('[data-overlay="menu"] [role="menuitem"], [data-overlay="menu"] [role="separator"]');
     expect(
       rows.map((el) => (el.getAttribute('role') === 'separator' ? '-' : el.textContent?.trim())),
-    ).toEqual(['Rename', 'Open profile folder', 'Sign out', '-', 'Remove']);
+    ).toEqual(['Rename', 'Open profile folder', 'Sign out…', '-', 'Remove…']);
     await press('Escape');
   });
 

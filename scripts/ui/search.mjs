@@ -257,9 +257,22 @@ export const scenes = {
   }),
 
   // ---- Notices ----
+  // "Archived …" on several lines in the side bar: its sign stands in the middle of the first.
   ...both('notices', 'ref,open:done', async (page) => {
     await pause(page, 900);
     await fromMenu(page, 'Archive');
+    const sign = await page.locator('[data-notices="side"] [data-notice]').first().evaluate((card) => {
+      const words = card.querySelector('[data-notice-text]');
+      const svg = card.querySelector('[data-notice-sign] svg');
+      if (!words || !svg) return null;
+      const line = parseFloat(getComputedStyle(words).lineHeight);
+      const [w, s] = [words.getBoundingClientRect(), svg.getBoundingClientRect()];
+      return {
+        lines: Math.round(w.height / line) > 1,
+        first: Math.abs(s.top + s.height / 2 - (w.top + line / 2)) <= 1.5,
+      };
+    });
+    same('the sign on the first of its lines', sign, { lines: true, first: true });
   }),
   ...both('notices-bare', 'ref,open:done,bare', async (page) => {
     await pause(page, 900);
@@ -287,6 +300,14 @@ export const scenes = {
     const list = await box(page, '[data-side-bar] [data-side-row="new"]');
     if (list.y + list.height > stack.y) throw new Error('the notices cover the list');
     await within(page, '[data-notices="side"] > :last-child', '[data-notices="side"]');
+    // The card its box cuts at the top fades out there, as in any scroller with more past an end.
+    same(
+      'the cut card fades',
+      await page
+        .locator('[data-notices="side"]')
+        .evaluate((el) => [el.hasAttribute('data-more-above'), getComputedStyle(el).maskImage !== 'none']),
+      [true, true],
+    );
   }),
   'notices-many-bare': checked('notices-many-bare', 'ref,open:done,bare,narrow,errors:10', async (page) => {
     await pause(page, 1200);

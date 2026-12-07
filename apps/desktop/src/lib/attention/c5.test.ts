@@ -105,7 +105,9 @@ describe('hard constraint 5: notifications, the Inbox and their settings offer n
       const row = tileOf(item, { mark: 'failed' });
       const markup = show(ChatRow, { row, stop: true });
       expect(markup).toContain('data-chat-mark="failed"');
-      expect(textOf(markup)).toContain('Stopped at its limit until');
+      // Its mark's name says until when (once), and its tooltip after its title.
+      expect(markup).toMatch(/role="img" aria-label="Stopped at its limit until [^"]+"/u);
+      expect(markup).toContain('data-tip="Migration — Stopped at its limit until');
       expect(markup).toContain('aria-label="Work"');
       expect(markup).not.toContain('Personal');
       expect(textOf(markup)).not.toMatch(ACCOUNT_ACTIONS);
