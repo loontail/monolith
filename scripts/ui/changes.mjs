@@ -54,6 +54,24 @@ const facts = (page) =>
     };
   }, ROW);
 
+/**
+ * Whether a list's rows fade at their foot, and whether that fade is a quarter of what shows at most
+ * (its length read off a probe as high as it, inside the scroller that has it).
+ */
+const fadeOf = (page, name) =>
+  page.evaluate((name) => {
+    const rows = document.querySelector(`[data-git-files="${name}"] [data-git-capped]`);
+    const probe = document.createElement('div');
+    const was = rows.style.position;
+    rows.style.position = 'relative';
+    probe.style.cssText = 'position: absolute; top: 0; width: 1px; height: var(--fade-bottom, 0px)';
+    rows.append(probe);
+    const fade = probe.getBoundingClientRect().height;
+    probe.remove();
+    rows.style.position = was;
+    return { below: rows.hasAttribute('data-more-below'), most: fade > 0 && fade <= rows.clientHeight / 4 + 0.5 };
+  }, name);
+
 /** Where the user left the edge, as the layout keeps it. */
 const kept = (page) =>
   page.evaluate(() => JSON.parse(localStorage.getItem('monolith.layout') ?? 'null')?.panes?.changesSplit ?? null);
@@ -157,12 +175,14 @@ export const scenes = {
     await away(page);
     await tools.shot('changes-split-tab');
   }),
-  // A merge with conflicts in the narrowest window, under its banner.
+  // A merge with conflicts in the narrowest window, under its banner. A list shows a row there, and
+  // its fade (it has more below) takes a quarter of it at most: the row does not look off.
   ...both('changes-conflicts', `${PANEL},git-conflict,narrow`, async (page, tools) => {
     await ready(page);
     const shown = await facts(page);
     pinned('conflicts', shown);
     same('conflicts', shown.lists.map(([name]) => name), ['Conflicts', 'Staged']);
+    same('the fade of a one-row list', await fadeOf(page, 'Conflicts'), { below: true, most: true });
     await away(page);
     await tools.shot('changes-conflicts');
   }),

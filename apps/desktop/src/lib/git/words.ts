@@ -306,7 +306,7 @@ export function runText(op: GitOp, repo: Pick<RepoState, 'detail'>): string {
     case 'restoreFrom':
       return t('git.run.discard');
     case 'commit':
-      return t('git.run.commit');
+      return t(op.amend ? 'git.run.amend' : 'git.run.commit');
     case 'fetch':
       return op.remote ? t('git.run.fetchOf', { remote: op.remote }) : t('git.run.fetch');
     case 'prune':
@@ -462,7 +462,7 @@ export function doneText(op: GitOp, before: RepoDetail | null, note: OpNote | nu
     case 'restoreFrom':
       return t('git.done.discard');
     case 'commit':
-      return t('git.done.commit');
+      return t(op.amend ? 'git.done.amend' : 'git.done.commit');
     case 'fetch':
       return op.remote ? t('git.done.fetchOf', { remote: op.remote }) : t('git.done.fetch');
     case 'prune':

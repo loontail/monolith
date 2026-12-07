@@ -564,10 +564,20 @@ export const scenes = {
   }),
   // The Changes window has no Pull of its own: Pull from the command bar runs, and the window says so
   // at its top.
+  // The panel's notice of what runs: its phase on a line of its own under it, as the card has it, so
+  // that a phase that changes its length never moves what runs.
   'git-running-panel': panel('git-running,git-behind', async (page) => {
     await command(page, 'Pull');
-    await page.locator('aside[data-panel] [data-git-strip="running"]').waitFor({ timeout: 5000 });
+    const notice = page.locator('aside[data-panel] [data-git-strip="running"]');
+    await notice.waitFor({ timeout: 5000 });
     await pause(page, 300);
+    const phase = notice.locator('[data-git-strip-phase]');
+    same('the phase', ((await phase.textContent()) ?? '').trim(), 'Receiving objects, 45%');
+    same(
+      'under what runs',
+      await phase.evaluate((el) => el.getBoundingClientRect().top >= el.previousElementSibling.getBoundingClientRect().bottom),
+      true,
+    );
   }),
   // A file of the panel opens beside the chat; the panel stays, with the row selected (2.1).
   'git-panel-file': panel('', async (page) => {

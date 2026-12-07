@@ -295,8 +295,12 @@
   {#if strip?.kind === 'failed'}
     <span>{visibleText(failureText(strip.failure, strip.op, repo))}</span>
   {:else if strip?.kind === 'running'}
-    <span>{runText(strip.run.op, repo)}</span>
-    {#if phase(strip.run)}<span class="text-muted">{phase(strip.run)}</span>{/if}
+    <!-- What runs, and under it its phase, as the banner and the card have them: a phase that changes
+         its length as it goes never moves what runs, nor the lists under the notice. -->
+    <span class="block">{runText(strip.run.op, repo)}</span>
+    {#if phase(strip.run)}
+      <span class="mt-0.5 block text-label text-muted" data-git-strip-phase>{phase(strip.run)}</span>
+    {/if}
   {:else if strip}
     <span>{wordsOf(strip)}</span>
   {/if}

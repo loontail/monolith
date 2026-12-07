@@ -515,6 +515,17 @@ describe('the commit (2.1)', () => {
     expect(document.activeElement?.id).toBe('shown-rows');
   });
 
+  it('shows the ring of the row Esc leaves the message for, after a click into the message too', async () => {
+    await pane('panel');
+    const root = document.documentElement;
+    root.removeAttribute('data-keys');
+    ($('textarea[data-git-message]') as HTMLTextAreaElement).focus();
+    await press('Escape');
+    expect(document.activeElement?.closest('[data-file-row]')).not.toBeNull();
+    expect(root.hasAttribute('data-keys')).toBe(true);
+    root.removeAttribute('data-keys');
+  });
+
   it('only chooses in its menu what the button does: nothing runs, and the button says it', async () => {
     const repo = await pane('panel', ORIGIN);
     await click(more());

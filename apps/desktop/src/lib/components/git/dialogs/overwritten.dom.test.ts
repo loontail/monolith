@@ -67,3 +67,29 @@ describe('changes in the way', () => {
     expect(answer).toHaveBeenLastCalledWith({ kind: 'stash' });
   });
 });
+
+describe('what a discard loses', () => {
+  it('lists each file by its name, then its folder, and every one of them a click away', async () => {
+    const asked = {
+      target: { view: { name: 'atlas' }, detail: null, head: null },
+      op: { op: 'discardAll' },
+      need: {
+        kind: 'discard',
+        files: files(11),
+        untracked: ['apps/storefront/src/screens/InvoiceLineItemDiscountBreakdown.test.tsx'],
+        snapshotMissing: [],
+      },
+    } as unknown as Ask;
+    show(AskDialog, { ask: asked, open: true });
+    await settle();
+    expect(all('[data-few-file]').map(text).slice(0, 2)).toEqual([
+      'file1.rs crates/runtime/src',
+      'file2.rs crates/runtime/src',
+    ]);
+    expect(text($('[data-few-more]'))).toBe('4 more');
+    await click('[data-few-more]');
+    expect(all('[data-few-file]').map(text).at(-1)).toBe(
+      'InvoiceLineItemDiscountBreakdown.test.tsx apps/storefront/src/screens',
+    );
+  });
+});

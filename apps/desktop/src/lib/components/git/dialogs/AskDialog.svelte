@@ -192,6 +192,8 @@
     {#if lost}<NameList names={need.subjects} most={5} more={need.more} of="commits" />{/if}
   </ConfirmDialog>
 {:else if need.kind === 'discard'}
+  <!-- The files it loses, as Changes lists them: each its name, then its folder, all of them a click
+       away where there are many. -->
   {@const all = [...need.files, ...need.untracked]}
   <ConfirmDialog
     {open}
@@ -203,7 +205,7 @@
     onconfirm={yes}
     oncancel={dismiss}
   >
-    {#if all.length > 1}<NameList names={all} most={8} />{/if}
+    {#if all.length > 1}<FewFiles paths={all} most={8} />{/if}
     {#if need.snapshotMissing.length > 0}
       <p class="text-attention">{t('git.dialog.discardGone', { files: names(need.snapshotMissing) })}</p>
     {/if}
@@ -244,7 +246,7 @@
     onconfirm={yes}
     oncancel={dismiss}
   >
-    {#if need.files.length > 1}<NameList names={need.files} most={8} />{/if}
+    {#if need.files.length > 1}<FewFiles paths={need.files} most={8} />{/if}
   </ConfirmDialog>
 {:else if need.kind === 'resetHard'}
   <!-- Move the branch here, Discard changes: the files it writes over. -->
@@ -260,7 +262,7 @@
     onconfirm={yes}
     oncancel={dismiss}
   >
-    <NameList names={need.files} most={8} />
+    <FewFiles paths={need.files} most={8} />
   </ConfirmDialog>
 {:else if need.kind === 'worktreeChecks'}
   <!-- The dialog that removes a worktree shows its checks itself; a refusal from elsewhere ends here. -->

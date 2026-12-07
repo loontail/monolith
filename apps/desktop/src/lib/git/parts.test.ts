@@ -229,6 +229,16 @@ describe('the strip: one thing at a time, the most pressing first (2.9)', () => 
     expect(doneText({ op: 'squash', commits: ['a', 'b', 'c'], message: '' } as GitOp, null)).toBe(
       'Squashed 3 commits',
     );
+    // An amend says so while it runs and once it went, a commit as a commit.
+    const commit = (amend: boolean): GitOp => ({ op: 'commit', message: 'Fix', amend, skipHooks: false });
+    expect([runText(commit(false), { detail: null }), doneText(commit(false), null)]).toEqual([
+      'Committing',
+      'Committed',
+    ]);
+    expect([runText(commit(true), { detail: null }), doneText(commit(true), null)]).toEqual([
+      'Amending',
+      'Amended',
+    ]);
   });
 
   it('names the local branch a remote one was checked out as, and what became of it', () => {
