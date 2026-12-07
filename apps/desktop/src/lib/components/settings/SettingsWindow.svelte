@@ -108,7 +108,7 @@
     aria-labelledby="settings-tab-{entry.id}"
     tabindex="-1"
     data-settings-section={entry.id}
-    class="flex min-h-0 flex-1 flex-col focus-inset [&_[data-lit]]:bg-selected"
+    class="flex min-h-0 flex-1 flex-col focus-inset [&_[data-sought]]:bg-selected"
   >
     <Steady of={shown} scale="page">
       {#snippet children({ id, Page, failed: unread })}
