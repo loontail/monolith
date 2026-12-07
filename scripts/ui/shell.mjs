@@ -1171,8 +1171,9 @@ export const scenes = {
       const head = await box(page, '[data-tab-head]');
       // As far as items in a head are apart.
       same('right after the toggle', Math.round(head.x - (toggle.x + toggle.width)), 8);
+      // A tab is a row of a list: its tooltip comes once the pointer rested there 750 ms.
       await page.locator('[data-tab-head]').hover();
-      await pause(page, 700);
+      await pause(page, 950);
       same(
         'its tooltip',
         await page.locator('[role="tooltip"]').innerText(),

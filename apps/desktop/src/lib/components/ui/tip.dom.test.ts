@@ -19,10 +19,12 @@ function element(
   return el;
 }
 
-const pointer = (type: string, target: Element, pointerType = 'mouse') => {
-  target.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType }));
+const pointer = (type: string, target: Element, pointerType = 'mouse', at = { x: 0, y: 0 }) => {
+  target.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType, clientX: at.x, clientY: at.y }));
   flushSync();
 };
+/** The pointer moves to `at` over what it is on. */
+const move = (target: Element, x: number, y: number) => pointer('pointermove', target, 'mouse', { x, y });
 const key = (name: string, target: Element = document.body) => {
   target.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }));
   flushSync();
@@ -49,11 +51,11 @@ afterEach(async () => {
 });
 
 describe('the pointer', () => {
-  it('shows a tooltip after it rested for 300 ms, and hides it once it rests elsewhere', () => {
+  it('shows a tooltip after it rested for 500 ms, and hides it once it rests elsewhere', () => {
     const button = element('button', tipProps({ text: 'Close' }));
     const inside = element('span', {}, button);
     pointer('pointerover', inside);
-    wait(299);
+    wait(499);
     expect(shown()).toBeNull();
     wait(1);
     expect(shown()).toBe('Close');
@@ -64,7 +66,7 @@ describe('the pointer', () => {
     expect(shown()).toBeNull();
     // It fades out for a moment, and is gone.
     expect(document.querySelectorAll('[role="tooltip"]')).toHaveLength(1);
-    wait(120);
+    wait(90);
     expect(document.querySelectorAll('[role="tooltip"]')).toHaveLength(0);
   });
 
@@ -77,11 +79,72 @@ describe('the pointer', () => {
     expect(shown()).toBeNull();
   });
 
+  it('waits for the pointer to rest: moving on the element starts the wait again, a tremble does not', () => {
+    const button = element('button', tipProps({ text: 'Close' }));
+    pointer('pointerover', button, 'mouse', { x: 10, y: 10 });
+    wait(400);
+    move(button, 20, 10);
+    wait(400);
+    expect(shown()).toBeNull();
+    // Three pixels or less is a hand at rest.
+    move(button, 22, 12);
+    wait(99);
+    expect(shown()).toBeNull();
+    wait(1);
+    expect(shown()).toBe('Close');
+    // Open, it stays while the pointer moves on its element.
+    move(button, 40, 10);
+    wait(1000);
+    expect(shown()).toBe('Close');
+  });
+
+  it('waits longer on a row of a list and on what is written in it than on a control in it', () => {
+    const row = element('div', { role: 'option', ...tipProps({ text: 'Fix flaky migration, Work' }) });
+    const words = element('span', tipProps({ text: 'Fix flaky migration' }), row);
+    const menu = element('button', tipProps({ text: 'Chat menu' }), row);
+    const chat = element('button', { class: 'row-press', ...tipProps({ text: 'Billing, Work' }) });
+    for (const [el, text] of [
+      [row, 'Fix flaky migration, Work'],
+      [words, 'Fix flaky migration'],
+      [chat, 'Billing, Work'],
+    ] as const) {
+      pointer('pointerover', el);
+      wait(749);
+      expect(shown(), text).toBeNull();
+      wait(1);
+      expect(shown()).toBe(text);
+      pointer('pointerdown', el);
+      pointer('pointerover', document.body);
+    }
+    pointer('pointerover', menu);
+    wait(500);
+    expect(shown()).toBe('Chat menu');
+  });
+
+  it('starts no run of tooltips with a press or a click: the next one waits for its rest', () => {
+    const one = element('button', tipProps({ text: 'One' }));
+    const two = element('button', tipProps({ text: 'Two' }));
+    pointer('pointerover', one);
+    wait(500);
+    pointer('pointerdown', one);
+    pointer('pointerover', two);
+    expect(shown()).toBeNull();
+    wait(500);
+    expect(shown()).toBe('Two');
+    one.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    flushSync();
+    expect(shown()).toBeNull();
+    pointer('pointerover', one);
+    expect(shown()).toBeNull();
+    wait(500);
+    expect(shown()).toBe('One');
+  });
+
   it('gives the next its place once the pointer rests there, and shows it at once for a moment after', () => {
     const one = element('button', tipProps({ text: 'One' }));
     const two = element('button', tipProps({ text: 'Two' }));
     pointer('pointerover', one);
-    wait(300);
+    wait(500);
     pointer('pointerover', two);
     expect(shown()).toBe('One');
     wait(120);
@@ -106,7 +169,7 @@ describe('the pointer', () => {
     const account = element('span', tipProps({ text: 'Work' }), tile);
     const tooltip = () => document.querySelector<HTMLElement>('[role="tooltip"]');
     pointer('pointerover', menu);
-    wait(300);
+    wait(500);
     const box = tooltip();
     expect([shown(), box?.classList.contains('animate-in')]).toEqual(['Chat menu', true]);
     pointer('pointerover', gap);
@@ -140,7 +203,7 @@ describe('the pointer', () => {
     const button = element('button', tipProps({ text: 'Menu' }));
     const inside = element('span', {}, button);
     pointer('pointerover', button);
-    wait(300);
+    wait(500);
     pointer('pointerdown', button);
     expect(shown()).toBeNull();
     pointer('pointerover', inside);
@@ -149,7 +212,7 @@ describe('the pointer', () => {
     pointer('pointerover', document.body);
     wait(1000);
     pointer('pointerover', button);
-    wait(300);
+    wait(500);
     expect(shown()).toBe('Menu');
   });
 
@@ -157,7 +220,7 @@ describe('the pointer', () => {
     const row = element('div', tipProps({ text: 'Row' }));
     const mark = element('span', tipProps({ text: 'Working' }), row);
     pointer('pointerover', mark);
-    wait(300);
+    wait(500);
     expect(shown()).toBe('Working');
   });
 
@@ -176,7 +239,7 @@ describe('the pointer', () => {
     const keyed = element('button', tipProps({ text: 'Send', keys: ['Enter'] }));
     keyed.textContent = 'Send';
     pointer('pointerover', keyed);
-    wait(300);
+    wait(500);
     expect(shown()).toBe('Send Enter');
     pointer('pointerover', document.body);
     wait(1000);
@@ -189,7 +252,7 @@ describe('the pointer', () => {
     Object.defineProperty(cut, 'scrollWidth', { value: 200 });
     Object.defineProperty(cut, 'clientWidth', { value: 80 });
     pointer('pointerover', cut);
-    wait(300);
+    wait(500);
     expect(shown()).toBe('feature/a-long-branch');
     // A name that is not the element's words is shown.
     pointer('pointerover', document.body);
@@ -197,7 +260,7 @@ describe('the pointer', () => {
     const other = element('span', tipProps({ text: 'Branch main' }));
     other.textContent = 'main';
     pointer('pointerover', other);
-    wait(300);
+    wait(500);
     expect(shown()).toBe('Branch main');
   });
 
@@ -208,13 +271,13 @@ describe('the pointer', () => {
     trigger.focus();
     pointer('pointerover', row);
     row.focus();
-    wait(300);
+    wait(500);
     expect(shown()).toBe('It is signed out');
   });
 });
 
 describe('the keyboard', () => {
-  it('shows it at once where Tab or an arrow moves the focus', () => {
+  it('shows it at once where Tab moves the focus, and none where an arrow moves it in a list', () => {
     const one = element('button', tipProps({ text: 'One' }));
     const two = element('button', tipProps({ text: 'Two' }));
     key('Tab');
@@ -224,10 +287,20 @@ describe('the keyboard', () => {
     key('ArrowRight', one);
     two.focus();
     flushSync();
-    expect(shown()).toBe('Two');
-    two.blur();
+    expect(shown()).toBeNull();
+    key('Tab', two);
+    one.focus();
+    flushSync();
+    expect(shown()).toBe('One');
+    one.blur();
     flushSync();
     expect(shown()).toBeNull();
+    // An arrow to a control that is off says its reason.
+    const off = element('button', { ...tipProps({ text: 'The host refuses it' }), 'data-why': '' });
+    key('ArrowDown', one);
+    off.focus();
+    flushSync();
+    expect(shown()).toBe('The host refuses it');
   });
 
   it('shows none for focus that a closing menu or a dialog hands back', () => {
@@ -269,7 +342,7 @@ describe('the keyboard', () => {
     });
     const list = mount(Tipped, { target: document.body });
     flushSync();
-    key('End');
+    key('Tab');
     document.querySelector<HTMLElement>('[data-name="b"]')?.focus();
     flushSync();
     expect(shown()).toBe('Tip b');
@@ -286,7 +359,7 @@ describe('the keyboard', () => {
     const button = element('button', tipProps({ text: 'Close' }));
     document.addEventListener('keydown', heard, { once: true });
     pointer('pointerover', button);
-    wait(300);
+    wait(500);
     document.removeEventListener('keydown', heard);
     const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
     const bubbled = vi.fn();
@@ -303,7 +376,7 @@ describe('what it says', () => {
   it('has the keys after the words, and is never markup', () => {
     const button = element('button', tipProps({ text: '<b>Search</b>', keys: ['Ctrl', 'K'] }));
     pointer('pointerover', button);
-    wait(300);
+    wait(500);
     expect(shown()).toBe('<b>Search</b> Ctrl K');
     expect(document.querySelectorAll('[role="tooltip"] b')).toHaveLength(0);
     expect(document.querySelectorAll('[role="tooltip"] kbd')).toHaveLength(2);
@@ -312,7 +385,7 @@ describe('what it says', () => {
   it('has its note after the words, fainter', () => {
     const head = element('div', tipProps({ text: 'Map the runtime', note: 'Working' }));
     pointer('pointerover', head);
-    wait(300);
+    wait(500);
     expect(shown()).toBe('Map the runtime Working');
     const parts = [...document.querySelectorAll('[role="tooltip"][data-state="open"] > span')];
     expect(parts.map((el) => [el.textContent, el.classList.contains('text-faint')])).toEqual([
@@ -324,21 +397,21 @@ describe('what it says', () => {
   it('keeps line breaks only where its element asks for them', () => {
     const name = element('button', tipProps({ text: 'one\ntwo' }));
     pointer('pointerover', name);
-    wait(300);
+    wait(500);
     const text = () => document.querySelector('[role="tooltip"][data-state="open"] span') as HTMLElement;
     expect(text().classList.contains('whitespace-pre-line')).toBe(false);
     pointer('pointerover', document.body);
     wait(120);
     const two = element('button', tipProps({ text: 'one\ntwo', lines: true }));
     pointer('pointerover', two);
-    wait(300);
+    wait(500);
     expect(text().classList.contains('whitespace-pre-line')).toBe(true);
   });
 
   it('follows its element, and goes with it', async () => {
     const button = element('button', tipProps({ text: 'Copy' }));
     pointer('pointerover', button);
-    wait(300);
+    wait(500);
     button.setAttribute('data-tip', 'Copied');
     await Promise.resolve();
     await Promise.resolve();
@@ -364,7 +437,7 @@ describe('what it says', () => {
     const button = element('button', tipProps({ text: 'Close' }), list);
     const other = element('div', {});
     pointer('pointerover', button);
-    wait(300);
+    wait(500);
     other.dispatchEvent(new Event('scroll'));
     flushSync();
     expect(shown()).toBe('Close');
@@ -375,7 +448,7 @@ describe('what it says', () => {
     pointer('pointerover', document.body);
     wait(1000);
     pointer('pointerover', button);
-    wait(300);
+    wait(500);
     // The focus of an element is not the window's.
     button.dispatchEvent(new FocusEvent('blur'));
     flushSync();
@@ -407,7 +480,7 @@ describe('a flashed one', () => {
   it('goes sooner with a press or Esc, and takes the place of one that was open', () => {
     const copy = element('button', tipProps({ text: 'Copy' }));
     pointer('pointerover', copy);
-    wait(300);
+    wait(500);
     expect(shown()).toBe('Copy');
     flashTip(copy, 'Copied', 1200);
     flushSync();
