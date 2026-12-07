@@ -2,7 +2,8 @@
   // A run of commits Find's Only matches hides, as one row of the graph: how many, and the lines
   // that pass them (fading out at an edge of their column they go on past), quieter, each as its
   // tone says (`tonesOf`). It is no commit and cannot be selected; under the pointer it has the rows'
-  // veil (`row-hover`) and says Show, and a click shows the run again, grey.
+  // veil (`row-hover`) and says Show, pressed it is pressed as they are (`row-press`), and a click
+  // shows the run again, grey.
   import { CutText } from '$lib/components/ui';
   import { ChevronsUpDown } from '$lib/components/ui/icons';
   import type { CellRow } from '$lib/git/graph/layout';
@@ -43,7 +44,7 @@
   tabindex="-1"
   aria-selected="false"
   aria-label={t('git.graph.hiddenRun', { n: count.toLocaleString('en') })}
-  class="run flex h-8 min-w-0 cursor-pointer items-center text-label text-faint select-none row-hover"
+  class="run flex h-8 min-w-0 cursor-pointer items-center text-label text-faint select-none row-hover row-press"
   onclick={onshow}
   data-git-gap={count}
 >

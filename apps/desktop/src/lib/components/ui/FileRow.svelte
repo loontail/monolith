@@ -128,10 +128,11 @@
 {/snippet}
 
 <!-- Chosen, the chosen plate, as a file of the Files tree beside it: its list stands inside the
-     pane's sides, so a band would end in the air. -->
+     pane's sides, so a band would end in the air. Pressed, it is pressed as every row of a list is
+     (`row-press`), not while its action or an extra one is: its body (`data-row-open`) is the row's own. -->
 <div
   class={cn(
-    'group/row relative flex h-[38px] min-w-0 items-center rounded-sm corner-sm nested-1',
+    'group/row relative flex h-[38px] min-w-0 items-center rounded-sm corner-sm nested-1 row-press',
     pad.row,
     selected ? 'row-chosen' : 'row-hover',
     className,

@@ -142,6 +142,12 @@ describe('a row', () => {
     expect(show(ItemRow, { title: 'One', mark: 'done', onclick: nothing })).not.toContain('spinner');
   });
 
+  it('of a changed file is pressed as every row of a list is, and holds its body as a button of its own', () => {
+    const html = show(FileRow, { status: 'M', name: 'a.rs', added: 1, onclick: nothing });
+    expect(classes(html)).toContain('row-press');
+    expect(tag(html, 'data-row-open')['']).toBe('button');
+  });
+
   it('keeps a file’s counts at its edge, its extra buttons over them under the pointer, nothing moving', () => {
     const edit = { label: 'Edit', icon: Plus, onclick: nothing };
     const plain = show(FileRow, { status: 'M', name: 'a.rs', added: 1, onclick: nothing });

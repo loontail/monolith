@@ -138,8 +138,9 @@
   tabindex="-1"
   aria-selected={selected}
   class={cn(
-    // A click selects it, a double click on a pill checks out: neither selects its words.
-    'row flex h-8 min-w-0 items-center text-row select-none',
+    // A click selects it, a double click on a pill checks out: neither selects its words. Pressed, it
+    // is pressed as every row of a list is; not while a pill in it is.
+    'row flex h-8 min-w-0 items-center text-row select-none row-press',
     selected ? 'band-chosen' : 'row-hover',
   )}
   {...pressPick(onclick)}
@@ -246,7 +247,11 @@
   .row {
     --row-veil: transparent;
     position: relative;
-    transition-property: color, background-color, border-color, box-shadow, --row-veil;
+    /* What every row fades (theme.css, what answers the pointer), its press's light and veils too,
+       and its own veil. */
+    transition-property:
+      color, background-color, border-color, text-decoration-color, box-shadow, --veil, --veil-under,
+      --press-glow, --row-veil;
   }
   .row:hover {
     --row-veil: var(--hover);

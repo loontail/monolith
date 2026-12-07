@@ -60,6 +60,8 @@ describe('the widths that were dragged', () => {
     show(FileHistory, { repoId: repo.id, path: 'src/session.rs', onpick: () => {} });
     await settle();
     expect(all('[data-git-history-row]').length).toBeGreaterThan(0);
+    // Pressed as every row of a list is.
+    expect(all('[data-git-history-row]').every((row) => row.classList.contains('row-press'))).toBe(true);
     expect(widths($('[data-git-history]'))).toMatchObject({ graph: 70 });
     // Its columns are the lanes, the message and when: not the names or who.
     expect(Object.keys(widths($('[data-git-history]'))).sort()).toEqual(['graph', 'message', 'when']);
