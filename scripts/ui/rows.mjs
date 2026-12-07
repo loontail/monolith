@@ -301,6 +301,14 @@ const held = (page, selector, nth) =>
           );
       const [own, before] = [getComputedStyle(el), getComputedStyle(el, '::before')];
       const paint = (s) => `${s.backgroundColor} ${s.backgroundImage} ${s.boxShadow}`;
+      // How strong the light under the pointer is on it (`--press-glow`, a tab's on its `::before`):
+      // the alpha of `rgba(r, g, b, a)`, `color(srgb r g b / a)`, none when clear.
+      const alpha = (c) => {
+        const slash = /\/\s*([\d.]+)(%?)\s*\)$/u.exec(c);
+        if (slash) return Number(slash[1]) / (slash[2] ? 100 : 1);
+        const rgba = /^rgba\([^)]*,\s*([\d.]+)\)$/u.exec(c);
+        return rgba ? Number(rgba[1]) : c === '' || c === 'transparent' ? 0 : 1;
+      };
       return {
         held: el.hasAttribute('data-held'),
         off: el.hasAttribute('data-held-off'),
@@ -310,6 +318,9 @@ const held = (page, selector, nth) =>
         willChange: own.willChange,
         written: ['transform', 'scale', 'translate'].map((p) => el.style.getPropertyValue(p)).join(''),
         lit: lit(own) || lit(before),
+        glow: Math.max(
+          ...[own, before].map((s) => alpha(s.getPropertyValue('--press-glow').trim())),
+        ),
         paint: `${paint(own)} | ${paint(before)}`,
         box: el.getBoundingClientRect().toJSON(),
         size: [el.offsetWidth, el.offsetHeight],
@@ -397,7 +408,7 @@ const press = (name, light) =>
           const down = await held(page, selector, nth);
           if (!down.held) throw new Error('not held when pressed');
           if (!down.layer || down.willChange !== 'transform') throw new Error('no layer of its own when pressed');
-          if (down.lit) throw new Error('lit when pressed');
+          if (down.lit || down.glow > 0) throw new Error('lit when pressed');
           if (Math.abs(down.asked - scale) > 0.0002 || Math.abs(down.scale - scale) > 0.0002)
             throw new Error(`drawn at ${down.scale} (asked ${down.asked}), not ${scale.toFixed(4)} for its size`);
           if (!within(down.box, rest.box)) throw new Error(`past its own box: ${JSON.stringify(down.box)}`);
@@ -589,11 +600,12 @@ const STEPS = {
  * Each control pressed with the clocks held: under the pointer, pressed (0, 35, 70 and 120 ms),
  * dragged past its edge, let go (0, 60, 120, 180, 400 ms), as one strip `<scene>-<what>.png` (run
  * with `--scale=2` for the look of its words). Its press's colours come in the frame it is pressed in,
- * and no light; it goes into itself in 70 ms, by the scale its size asks for, never past it, within
- * its own box, the same dragged; let go it is back in 180 ms without going past its size, and a layer
- * of its own from the press till it is back (its words drawn once). The keys press the Git tool:
- * Space held goes in and comes back as it is let go, Enter goes in for the least time
- * (`<scene>-git-tool-keys.png`). With less motion the colours alone answer.
+ * and the light under the pointer goes out then, to come back as it is let go; it goes into itself in
+ * 70 ms, by the scale its size asks for, never past it, within its own box, the same dragged; let go
+ * it is back in 180 ms without going past its size, and a layer of its own from the press till it is
+ * back (its words drawn once). The keys: Space held on the Git tool goes in and comes back as it is
+ * let go, Enter on a tab goes in for the least time (`<scene>-<what>-keys.png`). With less motion the
+ * colours alone answer.
  */
 const frames = (name, light) =>
   checked(name, light ? 'ref,theme:light' : 'ref', async (page, { resize, out }) => {
@@ -647,6 +659,9 @@ const frames = (name, light) =>
         const s = scaleFor(rest.size);
         check(facts, [
           ['hover', (f) => (f.held || f.layer ? 'pressed before it is' : null)],
+          // The light under the pointer: there before the press, out the frame it is pressed in, back as it is let go.
+          ['hover', (f) => (!(f.glow > 0) ? 'no light under the pointer' : null)],
+          ['down 0', (f) => (f.glow > 0 ? 'its light stays as it is pressed' : null)],
           ['down 0', (f) => (!f.held || !f.layer ? 'not held, or no layer of its own' : null)],
           // Its colours in the frame it is pressed in: as they stand once it is held.
           ['down 0', (f, all) => (f.paint !== all['down 120'].paint ? 'its colours come over time' : null)],
@@ -660,6 +675,7 @@ const frames = (name, light) =>
           ['up 180', (f) => (!near(f.scale, 1) ? `not back in 180 ms: ${f.scale}` : null)],
           ['up 180', (f) => (!f.layer ? 'no layer of its own on its way back' : null)],
           ['up 400', (f) => (f.layer || f.willChange !== 'auto' ? 'still a layer of its own' : null)],
+          ['up 400', (f) => (!(f.glow > 0) ? 'its light under the pointer does not come back' : null)],
         ]);
         for (const [step, f] of Object.entries(facts)) {
           if (!within(f.box, rest.box)) throw new Error(`${step}: past its own box`);
