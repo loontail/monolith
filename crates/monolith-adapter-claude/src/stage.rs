@@ -13,8 +13,8 @@
 //! Rules: regular files only and no reparse point in any component; every file is read through a
 //! handle opened on the name itself (a link is never followed) that names a file with one name
 //! only, so a hard link to an account's credentials is refused like any link; at most 512 MiB for
-//! the transcript and 1 GiB and 5,000 files for the side folders, 3 levels deep; each file goes
-//! through a temporary name in its target folder, flushed, then linked to its name without
+//! the transcript and 1 GiB and 5,000 files for the side folders, [`MAX_DEPTH`] levels deep; each
+//! file goes through a temporary name in its target folder, flushed, then linked to its name without
 //! replacing anything. A target file that is there already with the same bytes counts as staged
 //! (and is not this staging's to remove); with other bytes it is a conflict. Each source file is
 //! hashed while it is copied and again after: a writer meanwhile refuses the copy
@@ -42,8 +42,10 @@ pub const MAX_TRANSCRIPT_BYTES: u64 = 512 << 20;
 /// What the side folders of one conversation may hold in all.
 pub const MAX_SIDE_BYTES: u64 = 1 << 30;
 pub const MAX_SIDE_FILES: usize = 5_000;
-/// How deep below `<id>\` a side file may be (`<id>\tool-results\a\b` is 3).
-pub const MAX_DEPTH: usize = 3;
+/// How deep below `<id>\` a side file may be (`<id>\tool-results\a\b` is 3): the CLI's own cap on
+/// an agent's transcript, `subagents\` and up to four folders (a workflow's agents write
+/// `subagents\workflows\<run>\agent-<agent>.jsonl`).
+pub const MAX_DEPTH: usize = 6;
 /// The folders beside a transcript that belong to it.
 const SIDE_FOLDERS: [&str; 2] = ["subagents", "tool-results"];
 /// How the temporary file of a copy under way starts (`<prefix><pid>-<n>.tmp`).
@@ -261,7 +263,7 @@ fn side_files(folder: &Path, id: &str) -> Result<Vec<(PathBuf, u64)>, StageError
             Some(true) => return Err(StageError::Link(display(&root))),
             Some(false) => plain_dir(&root)?,
         }
-        // (folder, depth below `<id>\`)
+        // (folder, how deep below `<id>\` its entries are)
         let mut stack = vec![(root, 2usize)];
         while let Some((dir, depth)) = stack.pop() {
             let read = std::fs::read_dir(&dir).map_err(|e| StageError::Io(format!("{}: {e}", display(&dir))))?;
@@ -820,11 +822,31 @@ mod tests {
         assert!(tree(&w.b).is_empty(), "nothing was written");
         std::fs::remove_file(folder.join(ID).join("tool-results").join(".credentials.json")).unwrap();
 
-        write(&folder.join(ID).join("tool-results").join("a").join("b").join("deep.txt"), "x");
+        let deepest = ["a", "b", "c", "d"].iter().fold(folder.join(ID).join("tool-results"), |p, n| p.join(n));
+        write(&deepest.join("e").join("deep.txt"), "x");
         let err = stage(&w.a, &w.b, ID).unwrap_err();
         assert!(matches!(err, StageError::TooLarge(_)), "{err}");
-        std::fs::remove_dir_all(folder.join(ID).join("tool-results").join("a")).unwrap();
-        assert!(stage(&w.a, &w.b, ID).is_ok());
+        assert!(tree(&w.b).is_empty(), "nothing was written");
+        std::fs::remove_dir_all(deepest.join("e")).unwrap();
+        write(&deepest.join("deep.txt"), "x");
+        let staged = stage(&w.a, &w.b, ID).unwrap();
+        assert!(staged.files.iter().any(|f| f.rel == format!("{ID}/tool-results/a/b/c/d/deep.txt")));
+    }
+
+    /// A workflow's agents keep their transcripts a run's folder down in `subagents\`.
+    #[test]
+    fn a_workflows_agents_are_copied() {
+        let w = world();
+        let folder = conversation(&w.a);
+        let run = folder.join(ID).join("subagents").join("workflows").join("wf_07f82ecf-159");
+        write(&run.join("agent-a1b2c3d4e5f60718.jsonl"), "{}\n");
+        write(&run.join("agent-a1b2c3d4e5f60718.meta.json"), "{}");
+        stage(&w.a, &w.b, ID).unwrap();
+        let copied = tree(&w.b);
+        for name in ["agent-a1b2c3d4e5f60718.jsonl", "agent-a1b2c3d4e5f60718.meta.json"] {
+            let rel = format!("projects/C--proj/{ID}/subagents/workflows/wf_07f82ecf-159/{name}");
+            assert!(copied.contains(&rel), "{rel} in {copied:?}");
+        }
     }
 
     #[test]
