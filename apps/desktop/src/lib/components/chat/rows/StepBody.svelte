@@ -125,7 +125,8 @@
 {#snippet toggle()}
   <Pressable
     class={cn(
-      'flex h-7 w-full items-center gap-1.5 px-[13px] text-left text-label text-muted over:bg-hover over:text-fg',
+      // Its ring inside: the body's box clips what stands outside it.
+      'flex h-7 w-full items-center gap-1.5 px-[13px] text-left text-label text-muted focus-inset over:bg-hover over:text-fg',
       body.kind === 'terminal' && 'border-b border-line',
     )}
     aria-expanded={whole}
