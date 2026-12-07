@@ -217,10 +217,10 @@
           <Menu.Item onselect={() => void openAccountFolder(id)}>{t('account.openFolder')}</Menu.Item>
         {/if}
         {#if view.signIn !== 'signedOut' && view.signIn !== 'needsSignIn'}
-          <Menu.Item onselect={() => accounts.ask('signOut', id)}>{t('account.signOut')}</Menu.Item>
+          <Menu.Item onselect={() => accounts.ask('signOut', id)}>{t('account.menu.signOut')}</Menu.Item>
         {/if}
         <Menu.Divider />
-        <Menu.Item danger onselect={() => accounts.ask('remove', id)}>{t('account.remove')}</Menu.Item>
+        <Menu.Item danger onselect={() => accounts.ask('remove', id)}>{t('account.menu.remove')}</Menu.Item>
       {/snippet}
     </DetailHead>
 

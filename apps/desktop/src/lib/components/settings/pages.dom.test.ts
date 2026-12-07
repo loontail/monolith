@@ -151,14 +151,14 @@ describe('Projects', () => {
     // A chat whose turn is over holds a background shell: the side bar shows it idle, the core does not.
     core.projectRunning.mockResolvedValueOnce({ status: 'ok', data: 1 });
     await openProjects('web-admin');
-    await projectMenu('Remove');
+    await projectMenu('Remove…');
     let dialog = await there('[data-remove-project]');
     expect(core.projectRunning).toHaveBeenCalledWith('web-admin');
     expect([dialog.textContent?.includes('A chat is running'), buttons(dialog)]).toEqual([true, ['Close']]);
     await click(button(dialog, 'Close'));
     await gone('[data-remove-project]');
     // One starts after the dialog opened: the core refuses, and the dialog says what runs.
-    await projectMenu('Remove');
+    await projectMenu('Remove…');
     dialog = await there('[data-remove-project]');
     expect(buttons(dialog)).toEqual(['Cancel', 'Remove']);
     core.projectRemove.mockResolvedValueOnce({
@@ -172,7 +172,7 @@ describe('Projects', () => {
     await click(button(dialog, 'Close'));
     await gone('[data-remove-project]');
     // Another reason is said, with Try again.
-    await projectMenu('Remove');
+    await projectMenu('Remove…');
     dialog = await there('[data-remove-project]');
     core.projectRemove.mockResolvedValueOnce({
       status: 'error',
@@ -202,7 +202,7 @@ describe('Projects', () => {
 
   it('is removed only by the dialog’s Remove, and never while one of its chats works', async () => {
     await openProjects('loontail-launcher');
-    await projectMenu('Remove');
+    await projectMenu('Remove…');
     const asks = await there('[data-remove-project]');
     expect(asks.textContent).toContain('A chat is running');
     expect(
@@ -211,7 +211,7 @@ describe('Projects', () => {
     await click(button(asks, 'Close'));
     await gone('[data-remove-project]');
     await openProjects('web-admin');
-    await projectMenu('Remove');
+    await projectMenu('Remove…');
     const dialog = await there('[data-remove-project]');
     expect(dialog.textContent).toContain('The folder and its files stay.');
     expect(core.projectRemove).not.toHaveBeenCalled();

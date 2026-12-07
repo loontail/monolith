@@ -2466,7 +2466,7 @@ export const scenes = {
   }),
   'git-dialog-remove-remote': tab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-group="remote"] > :first-child'));
-    await choose(page, 'Remove');
+    await choose(page, 'Remove…');
   }),
   'git-dialog-rename': tab('', async (page) => {
     await page.locator('[data-ref-row="local task/git-hunks"]').click();
@@ -2873,7 +2873,7 @@ export const scenes = {
   ),
   'git-dialog-remove-worktree': tab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-row^="worktree"][data-ref-row$="portability"]'));
-    await choose(page, 'Remove');
+    await choose(page, 'Remove…');
     await page.locator('[data-worktree-check]').first().waitFor();
     await pause(page, 300);
   }),
@@ -2882,7 +2882,7 @@ export const scenes = {
     const rows = page.locator('[data-ref-row^="worktree"]');
     same('two worktrees', await rows.count(), 2);
     await menuOf(page, page.locator('[data-ref-row^="worktree"][data-ref-row$="git-hunks"]'));
-    await choose(page, 'Remove');
+    await choose(page, 'Remove…');
     await page.locator('[data-worktree-check="outsideSessions"] [role="checkbox"]').click();
     await page.locator('[data-worktree-remove]').waitFor();
     await page.getByRole('button', { name: 'Remove', exact: true }).click();

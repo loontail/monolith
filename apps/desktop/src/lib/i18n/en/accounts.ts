@@ -27,6 +27,9 @@ export const accounts = area(['account.', 'link.account.', 'limit.', 'continue.'
   'account.rename': 'Rename',
   'account.signOut': 'Sign out',
   'account.remove': 'Remove',
+  // In the account's menu: each asks first.
+  'account.menu.signOut': 'Sign out…',
+  'account.menu.remove': 'Remove…',
   'account.card.signIn': 'Sign-in',
   'account.card.limits': 'Limits',
   'account.card.program': 'Program',
