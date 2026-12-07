@@ -4,7 +4,8 @@
 // read from a disk; names and paths are made up.
 //
 // With `ref` the project has one repository; `git-repos` adds five. The project billing-api has its own (`tabs`). The flags put it into each state.
-// `git-error:<code>` lets every operation fail that way, `git-need:<kind>` lets the next one ask, and
+// `git-error:<code>` lets every operation fail that way, `git-need:<kind>` lets the next one ask (a
+// `resetHard` only a hard reset, as the core asks it), and
 // `git-prs:<state>` says what the pull requests are like, `git-prompt:<passphrase|pin|host>` has SSH ask that for
 // what reaches a remote, and `git-remotes:<state>` what Add a remote finds (dev/mocks/remotes.ts).
 
@@ -1550,7 +1551,9 @@ class MockGit {
     const id = ++this.#op;
     send({ kind: 'started', id, cancellable: true });
     const { need, error, prompt } = gitMockValues;
-    if (need && answer === null && op.op !== 'stage') {
+    // The core asks resetHard only before a hard reset, whose commit the question names.
+    const asks = need === 'resetHard' ? op.op === 'reset' && op.mode === 'hard' : op.op !== 'stage';
+    if (need && answer === null && asks) {
       const asked = this.#need(need, repo);
       if (asked) return { kind: 'need', need: asked };
     }

@@ -288,7 +288,7 @@ const FAILURES = [
   'protected',
   'failed',
 ];
-// `overwritten` has scenes of its own, of the operations that ask it.
+// `overwritten` and `resetHard` have scenes of their own, of the operations that ask them.
 const NEEDS = [
   'programs',
   'forcePush',
@@ -300,7 +300,6 @@ const NEEDS = [
   'remoteDelete',
   'mergeParent',
   'markers',
-  'resetHard',
 ];
 const STATES = [
   'none',
@@ -1994,6 +1993,21 @@ export const scenes = {
     same('the files shown', await page.locator('[data-few-file]').count(), 3);
     same('the rest', (await page.locator('[data-few-more]').innerText()).trim(), '37 more');
     same('Enter', await page.evaluate(() => document.activeElement?.hasAttribute('data-stash')), true);
+  }),
+  // Discard changes as the core asks it, only before a hard reset: it names the commit the branch
+  // moves to.
+  'git-need-resetHard': checked('git-need-resetHard', `${TABS},git-need:resetHard`, async (page) => {
+    await page.locator('[data-git-tab]').waitFor({ timeout: 10_000 });
+    await pause(page, 700);
+    await menuOf(page, row(page, 3));
+    await page.getByRole('menuitem', { name: 'Move main here' }).hover();
+    await page.getByRole('menuitem', { name: /^Discard changes/ }).click();
+    const ask = page.locator('[role="alertdialog"]');
+    await ask.waitFor({ timeout: 5000 });
+    await pause(page, 600);
+    const text = await ask.innerText();
+    if (!/Moving main to [0-9a-f]{7} writes over what is changed in them\./u.test(text))
+      throw new Error(`the question names no commit: ${text}`);
   }),
   'git-need-overwritten-more': tab('git-need:overwritten', async (page) => {
     await page.locator('[data-ref-row="local task/usage-ring"]').dblclick();
