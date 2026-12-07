@@ -1639,16 +1639,18 @@
 }
 
 /* The main action: ink lit along its top, a gloss fading out above the words' middle, shaded along
-   its foot; it lifts under the pointer, and pressed as well, its gloss as under the pointer. */
+   its foot; it lifts under the pointer, and pressed as well, its gloss as under the pointer, a light
+   of its own from where the pointer pressed it (`--press-lit`, `--press-light-ink`). */
 @utility glass-ink {
   :root[data-glass] & {
     border-width: 0;
     --gloss: var(--ink-gloss);
     background-color: var(--primary);
     background-image:
-      linear-gradient(var(--veil), var(--veil)), linear-gradient(to bottom, var(--gloss), transparent 60%);
+      var(--press-lit), linear-gradient(var(--veil), var(--veil)),
+      linear-gradient(to bottom, var(--gloss), transparent 60%);
     box-shadow: var(--ink-rim), var(--glass-raise-ink);
-    transition-property: color, background-color, box-shadow, --veil, --gloss;
+    transition-property: color, background-color, box-shadow, --veil, --gloss, --press-glow;
     &:hover:not(:disabled, [aria-disabled='true']),
     &[aria-expanded='true'],
     &:active:not(:disabled, [aria-disabled='true'], [data-held-off]) {
@@ -1661,8 +1663,10 @@
     }
     &:active:not(:disabled, [aria-disabled='true'], [data-held-off]) {
       --veil: transparent;
+      --press-glow: var(--press-light-ink);
       background-image:
-        linear-gradient(var(--veil), var(--veil)), linear-gradient(to bottom, var(--gloss), transparent 60%);
+        var(--press-lit), linear-gradient(var(--veil), var(--veil)),
+        linear-gradient(to bottom, var(--gloss), transparent 60%);
     }
     &:is(:disabled, [data-why]) {
       --veil: transparent;
@@ -2423,38 +2427,121 @@
   inherits: true;
   initial-value: transparent;
 }
-/* The light of a press: clear at rest, the press's light (`--press-light`) while pressed, fading in
-   and out as the veils do. It stands where the pointer pressed and follows it while it is held
-   (`--press-x`, `--press-y`, lib/pressLight.ts), in the middle for a press of the keys: a row's and a
-   tab's 120 px round, a button's 60. Each material that is pressed so keeps its layer at rest too. */
+/* The light of a press: clear at rest, the press's light (`--press-glow`: `--press-light`, the main
+   button's `--press-light-ink`, its `--press-tone`) while pressed, fading in and out as the veils do;
+   a button or a tab under the pointer a quarter of it (`data-lit`), so a press raises the light that
+   is there. It stands where the pointer is and follows it (`--press-x`, `--press-y`,
+   lib/pressLight.ts), in the middle for a press of the keys, as light under glass: a soft core there
+   (`--press-core`; on a low plate flattened to its height, `--press-core-y`), over a wider glow drawn
+   a little toward the plate's middle, each fading as light does, not in a straight line (`--press-r`
+   round: a row's and a tab's 120 px, a button's 60). The rim catches it: each edge a glint where the
+   light is along it, as bright as the light is near it (`--press-glint`; `--press-rim-t`, `-b`, `-l`,
+   `-r`). Let go, a soft light blooms from the pointer over the plate and fades (`--press-bloom`).
+   Each material that is pressed so keeps these layers at rest too, clear, so its layers never
+   change with its state. */
 @property --press-glow {
   syntax: '<color>';
   inherits: false;
   initial-value: transparent;
 }
-:root[data-glass] .row-press {
-  --press-lit: radial-gradient(
-    circle 120px at var(--press-x, 50%) var(--press-y, 50%),
-    var(--press-glow),
-    transparent
-  );
-}
 :root[data-glass]
   :is(
+    .row-press,
     .glass-plate,
     .glass-ghost,
     .glass-open,
+    .glass-ink,
     .glass-danger,
     .glass-ghost-danger,
     .glass-soft-danger,
     .glass-chip,
     .glass-solid
-  ) {
-  --press-lit: radial-gradient(
-    circle 60px at var(--press-x, 50%) var(--press-y, 50%),
-    var(--press-glow),
-    transparent
-  );
+  ),
+:root[data-glass] .tab[data-tab-id]::before {
+  --press-tone: var(--press-light);
+  --press-r: 60px;
+  --press-core: calc(var(--press-r) * 0.22);
+  --press-glint-r: calc(var(--press-r) * 0.35);
+  --press-lit:
+    radial-gradient(
+      circle var(--press-bloom-r, 0px) at var(--press-bloom-x, 50%) var(--press-bloom-y, 50%),
+      color-mix(in srgb, var(--press-tone) calc(var(--press-bloom, 0) * 56%), transparent),
+      color-mix(in srgb, var(--press-tone) calc(var(--press-bloom, 0) * 42%), transparent) 45%,
+      color-mix(in srgb, var(--press-tone) calc(var(--press-bloom, 0) * 16%), transparent) 75%,
+      transparent
+    ),
+    radial-gradient(
+      var(--press-glint-r) 2px at var(--press-x, 50%) 0,
+      color-mix(in srgb, var(--press-glint) calc(var(--press-rim-t, 0) * 100%), transparent),
+      transparent
+    ),
+    radial-gradient(
+      var(--press-glint-r) 2px at var(--press-x, 50%) 100%,
+      color-mix(in srgb, var(--press-glint) calc(var(--press-rim-b, 0) * 100%), transparent),
+      transparent
+    ),
+    radial-gradient(
+      2px var(--press-glint-r) at 0 var(--press-y, 50%),
+      color-mix(in srgb, var(--press-glint) calc(var(--press-rim-l, 0) * 100%), transparent),
+      transparent
+    ),
+    radial-gradient(
+      2px var(--press-glint-r) at 100% var(--press-y, 50%),
+      color-mix(in srgb, var(--press-glint) calc(var(--press-rim-r, 0) * 100%), transparent),
+      transparent
+    ),
+    radial-gradient(
+      var(--press-core) var(--press-core-y, var(--press-core)) at var(--press-x, 50%) var(--press-y, 50%),
+      color-mix(in srgb, var(--press-glow) 70%, transparent),
+      color-mix(in srgb, var(--press-glow) 28%, transparent) 45%,
+      transparent
+    ),
+    radial-gradient(
+      circle var(--press-r) at calc(50% + (var(--press-x, 50%) - 50%) * 0.7)
+        calc(50% + (var(--press-y, 50%) - 50%) * 0.7),
+      color-mix(in srgb, var(--press-glow) 40%, transparent),
+      color-mix(in srgb, var(--press-glow) 24%, transparent) 22%,
+      color-mix(in srgb, var(--press-glow) 10%, transparent) 48%,
+      color-mix(in srgb, var(--press-glow) 3%, transparent) 75%,
+      transparent
+    );
+}
+:root[data-glass] .row-press,
+:root[data-glass] .tab[data-tab-id]::before {
+  --press-r: 120px;
+}
+:root[data-glass] .glass-ink {
+  --press-tone: var(--press-light-ink);
+  --press-glint: var(--press-light-ink);
+}
+/* A glass button pressed: its veil the press's shade (`--press-shade`, in Fog), under the light. */
+:root[data-glass]
+  :is(
+    .glass-plate,
+    .glass-ghost,
+    .glass-danger,
+    .glass-ghost-danger,
+    .glass-soft-danger,
+    .glass-chip,
+    .glass-solid
+  ):active:not(:disabled, [aria-disabled='true'], [data-why], [data-held-off]) {
+  --veil: var(--press-shade);
+}
+/* Under the pointer: a quarter of the light, while it is not pressed. */
+:root[data-glass]
+  :is(
+    .glass-plate,
+    .glass-ghost,
+    .glass-open,
+    .glass-ink,
+    .glass-danger,
+    .glass-ghost-danger,
+    .glass-soft-danger,
+    .glass-chip,
+    .glass-solid
+  )[data-lit]:hover:not(:active, :disabled, [aria-disabled='true'], [data-why]),
+:root[data-glass] .tab[data-tab-id][data-lit]:hover:not(:active, [data-dragging])::before {
+  --press-glow: color-mix(in srgb, var(--press-tone) 25%, transparent);
 }
 
 /* Pressed goes down in the press's time, whatever the utility says that moves; up again in the

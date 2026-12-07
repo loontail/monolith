@@ -10,7 +10,11 @@
 // presses rows, tabs and glass buttons with the mouse and pulls each toward its sides: lit, its light
 // following the pointer, its stretch never cut by a list, the tab strip or a head nor covering the
 // tab, button or row beside it, let go past the cancel distance (lib/pressLight.ts).
+// `rows-press-frames` (`-light` in Fog) holds the page's clocks and draws a press frame by frame
+// (a side bar row, a tab, a Git tool, the Commit button; the keys on the Git tool): it gives within its
+// box, blooms as it is let go and rests; with less motion nothing gives or blooms.
 
+import { writeFile } from 'node:fs/promises';
 import { checked, pause } from './lib.mjs';
 
 /** A project's glow, in Dusk and in Fog. */
@@ -18,8 +22,9 @@ const GLOWS = { orchid: ['#913991', '#ffe2ed'], stone: ['#6c6156', '#edebe6'] };
 const TABS =
   'open:working,tabs:git=atlas+file=atlas/crates/runtime/src/session.rs+file=atlas/README.md+browser=localhost:5173+git=atlas';
 
-/** The page anew over the mocks' world with `flags`, in its theme, glowing with `glow`. */
-async function open(page, flags, light, glow) {
+/** The page anew over the mocks' world with `flags`, in its theme, glowing with `glow`; nothing
+ * moves in it but with `moving`. */
+async function open(page, flags, light, glow, moving = false) {
   const url = new URL(page.url());
   url.searchParams.set('devMocks', ['ref', flags, light && 'theme:light'].filter(Boolean).join(','));
   await page.goto(url.href, { waitUntil: 'load' });
@@ -27,7 +32,8 @@ async function open(page, flags, light, glow) {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await page.addStyleTag({
     content: `:root{--project-dark:${glow[0]}!important;--project-light:${glow[1]}!important}
-      *,*::before,*::after{transition:none!important;animation-duration:0s!important;caret-color:transparent!important}`,
+      *,*::before,*::after{caret-color:transparent!important}
+      ${moving ? '' : '*,*::before,*::after{transition:none!important;animation-duration:0s!important}'}`,
   });
   await page.mouse.move(700, 600);
   await pause(page, 700);
@@ -279,13 +285,26 @@ const held = (page, selector, nth) =>
           bottom: y ? top + p.clientHeight : Infinity,
         });
       }
-      // The light: the first stop of the radial layer, not clear.
-      const lit = (style) => {
-        const stop = /radial-gradient\([^,]*,\s*((?:rgba?|color)\([^)]*\))/u.exec(style.backgroundImage)?.[1] ?? '';
-        const n = stop.match(/[\d.]+/g)?.map(Number) ?? [];
-        const alpha = stop.startsWith('rgba') ? n[3] : stop.startsWith('color') ? (n[3] ?? 1) : stop ? 1 : 0;
-        return alpha > 0.05;
+      // The light: a stop of one of its radial layers (theme.css `--press-lit`) that is not clear.
+      const layers = (image) => {
+        const found = [];
+        let [depth, from] = [0, 0];
+        for (let i = 0; i < image.length; i++) {
+          if (image[i] === '(') depth++;
+          else if (image[i] === ')') depth--;
+          else if (image[i] === ',' && depth === 0) [found[found.length], from] = [image.slice(from, i).trim(), i + 1];
+        }
+        return [...found, image.slice(from).trim()];
       };
+      const lit = (style) =>
+        layers(style.backgroundImage)
+          .filter((layer) => layer.startsWith('radial-gradient'))
+          .some((layer) =>
+            [...layer.matchAll(/(rgba?|color)\(([^)]*)\)/gu)].some(([, kind, args]) => {
+              const n = args.match(/-?[\d.]+(?:e-?\d+)?/giu)?.map(Number) ?? [];
+              return (kind === 'rgb' ? 1 : (n[3] ?? 1)) > 0.05;
+            }),
+          );
       return {
         held: el.hasAttribute('data-held'),
         off: el.hasAttribute('data-held-off'),
@@ -466,6 +485,282 @@ const press = (name, light) =>
     if (failed.length > 0) throw new Error(failed.join('\n'));
   });
 
+/**
+ * The page's clocks held: its frames (`requestAnimationFrame`, `performance.now`, which move
+ * lib/pressLight.ts's springs and its bloom) and its CSS transitions (the light's coming and going,
+ * what is chosen) move only by `window.__step(ms)`, in frames of 60 a second; `window.__at()` says
+ * that what the next input starts starts now.
+ */
+const freeze = (page) =>
+  page.evaluate(() => {
+    let t = performance.now();
+    let id = 0;
+    const queue = new Map();
+    const born = new WeakMap();
+    let mark;
+    window.requestAnimationFrame = (frame) => (queue.set(++id, frame), id);
+    window.cancelAnimationFrame = (n) => queue.delete(n);
+    performance.now = () => t;
+    const hold = () => {
+      getComputedStyle(document.documentElement).color;
+      for (const a of document.getAnimations()) {
+        if (!born.has(a)) born.set(a, mark ?? t);
+        a.pause();
+        a.currentTime = Math.max(0, t - born.get(a));
+      }
+      mark = undefined;
+    };
+    window.__at = () => {
+      mark = t;
+    };
+    window.__step = (ms) => {
+      hold();
+      const end = t + ms;
+      do {
+        t = Math.min(end, t + 1000 / 60);
+        const due = [...queue.values()];
+        queue.clear();
+        for (const frame of due) frame(t);
+        hold();
+      } while (t < end);
+    };
+    hold();
+  });
+
+/** Lays `shots` (PNG, base64, of one size) out under their names, `columns` to a row, `scale` device
+ * px a CSS px. */
+const strip = (page, shots, scale, columns = 5) =>
+  page.evaluate(
+    async ({ shots, scale, columns }) => {
+      const images = await Promise.all(
+        shots.map(async ([, data]) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${data}`;
+          await image.decode();
+          return image;
+        }),
+      );
+      const [gap, head] = [8 * scale, 18 * scale];
+      const [w, h] = [images[0].width, images[0].height];
+      const across = Math.min(columns, images.length);
+      const down = Math.ceil(images.length / columns);
+      const width = across * w + gap * (across - 1);
+      const height = down * (head + h) + gap * (down - 1);
+      const canvas = new OffscreenCanvas(width, height);
+      const context = canvas.getContext('2d');
+      context.fillStyle = '#808080';
+      context.fillRect(0, 0, width, height);
+      context.font = `${11 * scale}px system-ui, sans-serif`;
+      context.fillStyle = '#ffffff';
+      images.forEach((image, i) => {
+        const [x, y] = [(i % columns) * (w + gap), Math.floor(i / columns) * (head + h + gap)];
+        context.fillText(shots[i][0], x + 2 * scale, y + 13 * scale);
+        context.drawImage(image, x, y + head);
+      });
+      const blob = await canvas.convertToBlob({ type: 'image/png' });
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      let binary = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      return btoa(binary);
+    },
+    { shots, scale, columns },
+  );
+
+/**
+ * What is pressed frame by frame: its flags, the control, what to do first (the Commit button wants a
+ * message), and where the pointer presses it, is dragged and lets go, each a share of its width
+ * (`x` past 1 is past its edge) and of its height.
+ */
+const FRAMES = {
+  'side-row': ['open:done,tabs:git=atlas+chat', '[data-chat-row="sketch"]', null, [0.3, 0.5], [1.15, 0.9], [0.7, 0.5]],
+  tab: [TABS, '[role="tab"]:not([data-on])', null, [0.4, 0.5], [0.4, 1.7], [0.4, 0.45]],
+  'git-tool': [
+    'open:working,tabs:git=atlas,column:changes',
+    '[data-git-tool]',
+    null,
+    [0.4, 0.45],
+    [1.3, 0.8],
+    [0.6, 0.55],
+  ],
+  commit: [
+    'open:working,tabs:git=atlas,column:changes',
+    '[data-git-pane="tab"] [data-git-commit]',
+    async (page) => {
+      await page.locator('[data-git-rows] [data-git-row]').nth(3).waitFor({ timeout: 10_000 });
+      const box = page.locator('[data-git-pane="tab"] textarea[data-git-message]');
+      await box.fill('Update the README');
+      await box.blur();
+      await pause(page, 300);
+      // Its click commits nothing here: the mocks would commit at once, and the button would say so
+      // instead of showing its press.
+      await page
+        .locator('[data-git-pane="tab"] [data-git-commit]')
+        .evaluate((el) => el.addEventListener('click', (e) => e.stopImmediatePropagation(), { capture: true }));
+    },
+    [0.3, 0.5],
+    [0.95, 1.5],
+    [0.6, 0.5],
+  ],
+};
+
+/** The frames of a press, each `[name, ms after the step before]`: under the pointer, pressed, held
+ * and dragged, let go. */
+const STEPS = {
+  hover: 200,
+  'down 0': 0,
+  'down 60': 60,
+  'down 120': 60,
+  drag: 250,
+  'up 0': 0,
+  'up 60': 60,
+  'up 120': 60,
+  'up 250': 130,
+  'up 400': 150,
+};
+
+/**
+ * Each control pressed with the clocks held: under the pointer, pressed (0, 60 and 120 ms), dragged
+ * past its edge, let go (0, 60, 120, 250, 400 ms), as one strip `<scene>-<what>.png` (run with
+ * `--scale=2` for the look of the light). It gives within its own box when pressed, its light blooms
+ * when let go and is gone by 400 ms, and it rests after. The keys press the Git tool from its middle
+ * (`<scene>-git-tool-keys.png`): Space held lights and gives it, let go it blooms. With less motion a
+ * press lights it and nothing gives or blooms.
+ */
+const frames = (name, light) =>
+  checked(name, light ? 'ref,theme:light' : 'ref', async (page, { resize, out }) => {
+    await resize(1440, 900);
+    const failed = [];
+    const scale = await page.evaluate(() => window.devicePixelRatio);
+    const state = (selector) =>
+      page
+        .locator(selector)
+        .first()
+        .evaluate((el) => ({
+          held: el.hasAttribute('data-held'),
+          lit: el.hasAttribute('data-lit'),
+          // Its light's layers are drawn (theme.css `--press-lit`, valid where it is).
+          layers: [getComputedStyle(el), getComputedStyle(el, '::before')].some((s) =>
+            s.backgroundImage.includes('radial-gradient'),
+          ),
+          bloom: Number(el.style.getPropertyValue('--press-bloom') || 0),
+          x: Number.parseFloat(el.style.getPropertyValue('--press-x')),
+          w: el.offsetWidth,
+          transform: el.style.transform,
+          box: el.getBoundingClientRect().toJSON(),
+        }));
+    // The control pressed, as it is found before the press: what is chosen by it is found otherwise.
+    const selector = '[data-frames-here]';
+    for (const [what, [flags, find, before, down, drag, up]] of Object.entries(FRAMES)) {
+      try {
+        await open(page, flags, light, GLOWS.orchid, true);
+        if (before) await before(page);
+        const control = page.locator(find).first();
+        await control.waitFor({ timeout: 10_000 });
+        await control.evaluate((el) => el.setAttribute('data-frames-here', ''));
+        const b = await control.boundingBox();
+        const pad = 16;
+        const clip = { x: b.x - pad * 2, y: b.y - pad, width: b.width + pad * 4, height: b.height + pad * 2 };
+        const at = ([sx, sy]) => [b.x + b.width * sx, b.y + b.height * sy];
+        await page.mouse.move(b.x + b.width / 2, b.y - 60);
+        await pause(page, 200);
+        await freeze(page);
+        const shots = [];
+        const facts = {};
+        for (const [step, ms] of Object.entries(STEPS)) {
+          await page.evaluate(() => window.__at());
+          if (step === 'hover') await page.mouse.move(...at(down), { steps: 3 });
+          if (step === 'down 0') await page.mouse.down();
+          if (step === 'drag') await page.mouse.move(...at(drag), { steps: 4 });
+          if (step === 'up 0') {
+            await page.mouse.move(...at(up), { steps: 3 });
+            await page.evaluate(() => window.__step(120));
+            await page.evaluate(() => window.__at());
+            await page.mouse.up();
+          }
+          await page.evaluate((n) => window.__step(n), ms);
+          facts[step] = await state(selector);
+          shots.push([step, (await page.screenshot({ clip })).toString('base64')]);
+        }
+        await writeFile(out(`${name}-${what}.png`), Buffer.from(await strip(page, shots, scale), 'base64'));
+        const rest = facts.hover;
+        const inside = (f) =>
+          f.box.left >= rest.box.left - 0.01 &&
+          f.box.right <= rest.box.right + 0.01 &&
+          f.box.top >= rest.box.top - 0.01 &&
+          f.box.bottom <= rest.box.bottom + 0.01;
+        if (!facts['down 120'].held) throw new Error('not held when pressed');
+        if (!facts['down 120'].layers) throw new Error('its light is not drawn when pressed');
+        if (!inside(facts['down 60']) || facts['down 60'].box.width >= rest.box.width - 0.5)
+          throw new Error(`does not give within its box: ${JSON.stringify(facts['down 60'].box)}`);
+        if (!(facts['up 60'].bloom > 0)) throw new Error('no bloom when let go');
+        if (facts['up 400'].bloom !== 0) throw new Error('still blooming 400 ms after it was let go');
+        await page.evaluate(() => window.__step(1000));
+        const after = await state(selector);
+        if (after.held || after.transform !== '') throw new Error('still held a second after it was let go');
+      } catch (e) {
+        failed.push(`${what}: ${String(e?.message ?? e).split('\n')[0]}`);
+      }
+      await page.mouse.up();
+    }
+    // The keys: Space on the Git tool, from its middle.
+    try {
+      const [flags, selector] = FRAMES['git-tool'];
+      await open(page, flags, light, GLOWS.orchid, true);
+      const control = page.locator(selector).first();
+      const b = await control.boundingBox();
+      const clip = { x: b.x - 32, y: b.y - 16, width: b.width + 64, height: b.height + 32 };
+      await control.focus();
+      await page.evaluate(() => document.documentElement.setAttribute('data-keys', ''));
+      await page.mouse.move(b.x + b.width / 2, b.y - 120);
+      await freeze(page);
+      const shots = [];
+      const facts = {};
+      for (const [step, ms] of [
+        ['Space 60', 60],
+        ['Space 120', 60],
+        ['up 0', 0],
+        ['up 120', 120],
+        ['up 250', 130],
+      ]) {
+        await page.evaluate(() => window.__at());
+        if (step === 'Space 60') await page.keyboard.down('Space');
+        if (step === 'up 0') await page.keyboard.up('Space');
+        await page.evaluate((n) => window.__step(n), ms);
+        facts[step] = await state(selector);
+        shots.push([step, (await page.screenshot({ clip })).toString('base64')]);
+      }
+      await writeFile(out(`${name}-git-tool-keys.png`), Buffer.from(await strip(page, shots, scale), 'base64'));
+      const held = facts['Space 120'];
+      if (!held.held) throw new Error('Space does not hold it');
+      if (Math.abs(held.x - b.width / 2) > 1) throw new Error(`the light is not in its middle: ${held.x}`);
+      if (!(facts['up 120'].bloom > 0)) throw new Error('no bloom when Space is let go');
+    } catch (e) {
+      failed.push(`keys: ${String(e?.message ?? e).split('\n')[0]}`);
+    }
+    await page.keyboard.up('Space');
+    // Less motion: lit, nothing gives or blooms.
+    try {
+      const [flags, selector] = FRAMES['side-row'];
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await open(page, flags, light, GLOWS.orchid, true);
+      const b = await page.locator(selector).first().boundingBox();
+      await page.mouse.move(b.x + 40, b.y + b.height / 2);
+      await page.mouse.down();
+      await pause(page, 150);
+      const held = await state(selector);
+      await page.mouse.up();
+      await pause(page, 60);
+      const after = await state(selector);
+      if (!held.held || held.transform !== '') throw new Error(`with less motion it gives: ${held.transform}`);
+      if (after.bloom !== 0) throw new Error('with less motion it blooms');
+    } catch (e) {
+      failed.push(`less motion: ${String(e?.message ?? e).split('\n')[0]}`);
+    }
+    await page.emulateMedia({ reducedMotion: null });
+    await page.mouse.up();
+    if (failed.length > 0) throw new Error(failed.join('\n'));
+  });
+
 const walk = (name, light) =>
   checked(name, light ? 'ref,theme:light' : 'ref', async (page, { resize, out }) => {
     await resize(1440, 900);
@@ -490,4 +785,6 @@ export const scenes = {
   'rows-states-light': walk('rows-states-light', true),
   'rows-press': press('rows-press', false),
   'rows-press-light': press('rows-press-light', true),
+  'rows-press-frames': frames('rows-press-frames', false),
+  'rows-press-frames-light': frames('rows-press-frames-light', true),
 };

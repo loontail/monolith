@@ -298,20 +298,14 @@
   /* Under the pointer, a tab that is not on screen: the frame's own veil as big as the tab
      (`--hover-frame`: under glass a faint one, without it a step of the way to the tone of the one on
      screen). On screen, the same layer draws its edge. It fades as the tab's own colours do, in the
-     press's time going down; the light of its press and its veil are colours in layers it keeps at
-     rest (theme.css `--press-glow`, `--veil`), the light where the pointer is (lib/pressLight.ts). */
+     press's time going down; the light of its press (theme.css `--press-lit`, where the pointer is,
+     lib/pressLight.ts) and its veil are colours in layers it keeps (`--press-glow`, `--veil`). */
   .tab::before {
     content: '';
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    background-image:
-      radial-gradient(
-        circle 120px at var(--press-x, 50%) var(--press-y, 50%),
-        var(--press-glow),
-        transparent
-      ),
-      linear-gradient(var(--veil), var(--veil));
+    background-image: var(--press-lit, none), linear-gradient(var(--veil), var(--veil));
     pointer-events: none;
     transition-property: background-color, box-shadow, --veil, --press-glow;
     transition-duration: var(--motion-hover);

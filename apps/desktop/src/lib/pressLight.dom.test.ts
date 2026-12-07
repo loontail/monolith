@@ -1,10 +1,11 @@
-// What a press does to the page: what it holds and when it lets go, the light's place and the
-// stretch written on the element held, never past what clips it nor halfway to the control beside
-// it (found in a few looks in a long list), nothing under forced colours (no glass), nothing
-// stretched with less motion, nothing for what is pressed inside a plate.
+// What a press does to the page: what it holds and when it lets go, the light's place, its rim's and
+// its bloom's, the give and the stretch written on the element held, never past what clips it nor
+// halfway to the control beside it (found in a few looks in a long list), a press of the keys, the
+// light under the pointer, nothing under forced colours (no glass), nothing given, stretched or
+// bloomed with less motion, nothing for what is pressed inside a plate.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { followPress, HELD_ATTRIBUTE, HELD_OFF_ATTRIBUTE } from './pressLight';
+import { followPress, HELD_ATTRIBUTE, HELD_OFF_ATTRIBUTE, LIT_ATTRIBUTE } from './pressLight';
 
 /** A media feature that does not change. */
 const feature = (matches: boolean) =>
@@ -91,34 +92,195 @@ describe('a press', () => {
     stop = followPress(root(), () => feature(less));
   };
 
-  it('holds what it presses, lights it where the pointer is and stretches it, then lets it go', () => {
+  it('holds what it presses, lights it where the pointer is and gives, then lets it go', () => {
     follow();
     row.dispatchEvent(pointer('pointerdown', 68, 215));
     expect(row.hasAttribute(HELD_ATTRIBUTE)).toBe(true);
     expect(row.style.getPropertyValue('--press-x')).toBe('60.0px');
     expect(row.style.getPropertyValue('--press-y')).toBe('15.0px');
-    play(16, 30);
+    play(16, 5);
     expect(row.style.transform).toMatch(/^translate\(.*\) scale\(.*\)$/u);
-    // It grows while held: taller than it was, and no wider than its list lets it be.
+    // It gives at once, within its own box, by a few hundredths of its size.
     const held = edges(row, { left: 8, top: 200, width: 232, height: 30 });
-    expect(held.bottom - held.top).toBeGreaterThan(30.5);
-    expect(held.left).toBeGreaterThanOrEqual(8 - 0.01);
-    expect(held.right).toBeLessThanOrEqual(240 + 0.01);
+    expect(held.right - held.left).toBeLessThan(232 * 0.985);
+    expect(held.right - held.left).toBeGreaterThan(232 * 0.96);
+    expect(held.bottom - held.top).toBeLessThan(30 - 0.5);
+    expect(held.left).toBeGreaterThanOrEqual(8);
+    expect(held.right).toBeLessThanOrEqual(240);
+    expect(held.top).toBeGreaterThanOrEqual(200);
+    expect(held.bottom).toBeLessThanOrEqual(230);
+    // Its rim takes the light, the more the nearer the light is to an edge.
+    const rim = (side: string) => Number(row.style.getPropertyValue(`--press-rim-${side}`));
+    play(16, 20);
+    expect(rim('l')).toBe(0);
+    expect(rim('t')).toBeGreaterThan(0);
 
     // The light follows the pointer.
     window.dispatchEvent(pointer('pointermove', 128, 222));
     play(16, 40);
     expect(Number.parseFloat(row.style.getPropertyValue('--press-x'))).toBeCloseTo(120, 0);
+    expect(rim('b')).toBeGreaterThan(rim('t'));
 
-    window.dispatchEvent(pointer('pointerup', 128, 222));
-    // Still held while what it chose comes and it springs back.
+    row.dispatchEvent(pointer('pointerup', 128, 222));
+    // Still held while what it chose comes and it springs back; its light blooms from the pointer.
     play(16, 5);
     expect(row.hasAttribute(HELD_ATTRIBUTE)).toBe(true);
+    expect(Number(row.style.getPropertyValue('--press-bloom'))).toBeGreaterThan(0.5);
+    expect(row.style.getPropertyValue('--press-bloom-x')).toBe('120.0px');
     play(16, 200);
     expect(row.hasAttribute(HELD_ATTRIBUTE)).toBe(false);
     expect(row.style.transform).toBe('');
     expect(row.style.getPropertyValue('--press-x')).toBe('');
+    expect(row.style.getPropertyValue('--press-bloom')).toBe('');
     expect(frames).toHaveLength(0);
+  });
+
+  it('springs back a little past its size where it has room, and its bloom spreads and fades', () => {
+    follow();
+    document.body.innerHTML = `<button class="glass-plate" data-plate>Fetch</button>`;
+    const plate = document.querySelector('[data-plate]') as HTMLElement;
+    place(plate, 400, 300, 80, 32);
+    const box = { left: 400, top: 300, width: 80, height: 32 };
+    plate.dispatchEvent(pointer('pointerdown', 440, 316));
+    play(16, 10);
+    plate.dispatchEvent(pointer('pointerup', 440, 316));
+    let widest = 0;
+    const blooms: [number, number][] = [];
+    for (let i = 0; i < 30; i++) {
+      play(16, 1);
+      const now = edges(plate, box);
+      if (plate.style.transform !== '') widest = Math.max(widest, now.right - now.left);
+      const bloom = plate.style.getPropertyValue('--press-bloom');
+      if (bloom !== '')
+        blooms.push([Number(bloom), Number.parseFloat(plate.style.getPropertyValue('--press-bloom-r'))]);
+    }
+    expect(widest).toBeGreaterThan(80.2);
+    expect(widest).toBeLessThan(81.5);
+    // Over its time: it spreads all the while, and fades once it has come up.
+    expect(blooms.length).toBeGreaterThan(14);
+    expect(blooms.length).toBeLessThan(22);
+    for (let i = 1; i < blooms.length; i++)
+      expect(blooms[i]?.[1]).toBeGreaterThanOrEqual(blooms[i - 1]?.[1] ?? Infinity);
+    expect(blooms.at(-1)?.[1]).toBeGreaterThan((blooms[0]?.[1] ?? Infinity) * 2);
+    expect(blooms.at(-1)?.[1]).toBeGreaterThan(Math.hypot(40, 16));
+    expect(blooms.at(-1)?.[0]).toBeLessThan(0.05);
+  });
+
+  it('gives for its least time on a quick click', () => {
+    follow();
+    const box = { left: 8, top: 200, width: 232, height: 30 };
+    row.dispatchEvent(pointer('pointerdown', 120, 215));
+    play(16, 1);
+    row.dispatchEvent(pointer('pointerup', 120, 215));
+    play(16, 3);
+    const quick = edges(row, box);
+    expect(quick.right - quick.left).toBeLessThan(232 * 0.98);
+    // Its bloom waits for the give to be let go.
+    expect(row.style.getPropertyValue('--press-bloom')).toBe('');
+    play(16, 3);
+    expect(Number(row.style.getPropertyValue('--press-bloom'))).toBeGreaterThan(0);
+  });
+
+  it('does not bloom let go off what it pressed, nor past the cancel distance', () => {
+    follow();
+    row.dispatchEvent(pointer('pointerdown', 120, 215));
+    play(16, 5);
+    document.body.dispatchEvent(pointer('pointerup', 120, 245));
+    play(16, 10);
+    expect(row.style.getPropertyValue('--press-bloom')).toBe('');
+    play(16, 200);
+    row.dispatchEvent(pointer('pointerdown', 120, 215));
+    window.dispatchEvent(pointer('pointermove', 120, 230 + 60));
+    row.dispatchEvent(pointer('pointerup', 120, 230 + 60));
+    play(16, 10);
+    expect(row.style.getPropertyValue('--press-bloom')).toBe('');
+  });
+
+  it('is pressed by the keys from its middle: held with Space, at once with Enter', () => {
+    follow();
+    document.body.innerHTML = `<button class="glass-ghost" data-plate>Fetch</button><a class="glass-ghost" href="#a" data-link>Docs</a>`;
+    const plate = document.querySelector('[data-plate]') as HTMLElement;
+    const link = document.querySelector('[data-link]') as HTMLElement;
+    place(plate, 400, 300, 80, 32);
+    place(link, 500, 300, 80, 32);
+    const key = (type: string, key: string, target: HTMLElement) =>
+      target.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true }));
+    key('keydown', ' ', plate);
+    expect(plate.hasAttribute(HELD_ATTRIBUTE)).toBe(true);
+    expect(plate.style.getPropertyValue('--press-x')).toBe('40.0px');
+    expect(plate.style.getPropertyValue('--press-y')).toBe('16.0px');
+    // The pointer moving does not move it.
+    window.dispatchEvent(pointer('pointermove', 700, 600, { buttons: 0 }));
+    play(16, 10);
+    expect(plate.hasAttribute(HELD_ATTRIBUTE)).toBe(true);
+    expect(edges(plate, { left: 400, top: 300, width: 80, height: 32 }).left).toBeGreaterThan(400);
+    key('keyup', ' ', plate);
+    play(16, 2);
+    expect(Number(plate.style.getPropertyValue('--press-bloom'))).toBeGreaterThan(0);
+    expect(plate.style.getPropertyValue('--press-bloom-x')).toBe('40.0px');
+    play(16, 200);
+    expect(plate.hasAttribute(HELD_ATTRIBUTE)).toBe(false);
+
+    key('keydown', 'Enter', link);
+    expect(link.hasAttribute(HELD_ATTRIBUTE)).toBe(true);
+    play(16, 8);
+    expect(Number(link.style.getPropertyValue('--press-bloom'))).toBeGreaterThan(0);
+    play(16, 200);
+    // Space on a link does nothing there, nor a key held down (it repeats), nor one with Ctrl.
+    key('keydown', ' ', link);
+    expect(link.hasAttribute(HELD_ATTRIBUTE)).toBe(false);
+    plate.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true }));
+    plate.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
+    expect(plate.hasAttribute(HELD_ATTRIBUTE)).toBe(false);
+  });
+
+  it('presses nothing for a key on what is in a plate, not the plate', () => {
+    follow();
+    document.body.innerHTML = `<div class="row-press" role="button" tabindex="0" data-row><input data-field /></div>`;
+    const field = document.querySelector('[data-field]') as HTMLElement;
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    expect(document.querySelector(`[${HELD_ATTRIBUTE}]`)).toBeNull();
+  });
+
+  it('lights a button under the pointer, not a row of a list, and lets its light go after it', () => {
+    follow();
+    document.body.innerHTML = `<button class="glass-ghost" data-plate>Fetch</button><button class="row-press" data-row>Row</button>`;
+    const plate = document.querySelector('[data-plate]') as HTMLElement;
+    const other = document.querySelector('[data-row]') as HTMLElement;
+    place(plate, 400, 300, 80, 32);
+    place(other, 400, 400, 200, 28);
+    const move = (target: HTMLElement, x: number, y: number) =>
+      target.dispatchEvent(pointer('pointermove', x, y, { buttons: 0, pointerType: 'mouse' }));
+    move(plate, 420, 310);
+    expect(plate.hasAttribute(LIT_ATTRIBUTE)).toBe(true);
+    expect(plate.style.getPropertyValue('--press-x')).toBe('20.0px');
+    move(plate, 460, 310);
+    play(16, 40);
+    expect(Number.parseFloat(plate.style.getPropertyValue('--press-x'))).toBeCloseTo(60, 0);
+    // Not stretched, nor lit by a press: only the light's place.
+    expect(plate.style.transform).toBe('');
+    expect(plate.hasAttribute(HELD_ATTRIBUTE)).toBe(false);
+    expect(frames).toHaveLength(0);
+    // A press raises the light that is there, then it is lit again under the pointer.
+    plate.dispatchEvent(pointer('pointerdown', 460, 310, { pointerType: 'mouse' }));
+    expect(plate.hasAttribute(HELD_ATTRIBUTE)).toBe(true);
+    plate.dispatchEvent(pointer('pointerup', 460, 310, { pointerType: 'mouse' }));
+    play(16, 200);
+    expect(plate.hasAttribute(HELD_ATTRIBUTE)).toBe(false);
+    expect(plate.hasAttribute(LIT_ATTRIBUTE)).toBe(true);
+    expect(plate.style.transform).toBe('');
+    // Over a row: nothing lit; the button's light goes in the hover's time.
+    move(other, 450, 410);
+    expect(other.hasAttribute(LIT_ATTRIBUTE)).toBe(false);
+    play(16, 3);
+    expect(plate.hasAttribute(LIT_ATTRIBUTE)).toBe(true);
+    play(16, 20);
+    expect(plate.hasAttribute(LIT_ATTRIBUTE)).toBe(false);
+    expect(plate.style.getPropertyValue('--press-x')).toBe('');
+    // A touch lights nothing it does not press.
+    plate.dispatchEvent(pointer('pointermove', 420, 310, { buttons: 0, pointerType: 'touch' }));
+    expect(plate.hasAttribute(LIT_ATTRIBUTE)).toBe(false);
   });
 
   it('reaches toward the pointer dragged past its edge, never past the list that clips it', () => {
@@ -127,8 +289,8 @@ describe('a press', () => {
     window.dispatchEvent(pointer('pointermove', 120, 260));
     play(16, 60);
     const below = edges(row, { left: 8, top: 200, width: 232, height: 30 });
-    expect(below.bottom).toBeGreaterThan(232);
-    expect(below.top).toBeGreaterThan(199);
+    expect(below.bottom).toBeGreaterThan(231);
+    expect(below.top).toBeGreaterThan(200);
     // Its sides stay inside the list.
     expect(below.left).toBeGreaterThanOrEqual(8 - 0.01);
     expect(below.right).toBeLessThanOrEqual(240 + 0.01);
@@ -171,10 +333,10 @@ describe('a press', () => {
     // Nothing beside it to its left: it reaches out there.
     window.dispatchEvent(pointer('pointermove', 216, 22));
     play(16, 60);
-    expect(edges(head, box).left).toBeLessThan(256 - 4);
+    expect(edges(head, box).left).toBeLessThan(256 - 1);
   });
 
-  it('does not grow toward a row it touches (rows flush in a list), and grows along it', () => {
+  it('does not reach toward a row it touches (rows flush in a list), and gives along it', () => {
     follow();
     list.innerHTML = [1, 2, 3]
       .map((n) => `<button class="row-press" data-n="${n}">Row ${n}</button>`)
@@ -191,8 +353,8 @@ describe('a press', () => {
       const now = edges(middle, box);
       expect(now.top).toBeGreaterThanOrEqual(228 - 0.01);
       expect(now.bottom).toBeLessThanOrEqual(256 + 0.01);
-      expect(now.left).toBeLessThan(8 - 0.5);
-      expect(now.right).toBeGreaterThan(240 + 0.5);
+      expect(now.left).toBeGreaterThan(8);
+      expect(now.right).toBeLessThan(240);
     }
   });
 
@@ -293,14 +455,21 @@ describe('a press', () => {
     expect(row.style.cssText).toBe('');
   });
 
-  it('with less motion lights where the pointer is and stretches nothing', () => {
+  it('with less motion lights where the pointer is, and nothing gives, stretches or blooms', () => {
     follow(true);
     row.dispatchEvent(pointer('pointerdown', 120, 215));
-    window.dispatchEvent(pointer('pointermove', 160, 260));
+    window.dispatchEvent(pointer('pointermove', 160, 228));
     play(16, 40);
     expect(row.hasAttribute(HELD_ATTRIBUTE)).toBe(true);
     expect(row.style.transform).toBe('');
     expect(Number.parseFloat(row.style.getPropertyValue('--press-x'))).toBeCloseTo(152, 0);
+    expect(Number(row.style.getPropertyValue('--press-rim-b'))).toBeGreaterThan(0);
+    row.dispatchEvent(pointer('pointerup', 160, 228));
+    for (let i = 0; i < 20; i++) {
+      play(16, 1);
+      expect(row.style.getPropertyValue('--press-bloom')).toBe('');
+      expect(row.style.transform).toBe('');
+    }
   });
 
   it('lets a tab go once it is dragged', () => {
