@@ -1,5 +1,5 @@
 // The edge between two parts of the window (ResizeHandle): the keys move it by
-// 16 px within its limits, Home and End go to the ends, a double click puts it back or asks its
+// 16 px (or its own step) within its limits, Home and End go to the ends, a double click puts it back or asks its
 // owner to; what it says to
 // assistive technology; and that the end of a move is told once, only when something moved.
 
@@ -92,6 +92,15 @@ describe('ResizeHandle', () => {
     const { el, state } = handle({ reverse: true });
     key(el, 'ArrowRight');
     expect(state.value).toBe(284);
+  });
+
+  it('moves by its own step where what it sizes goes in whole rows', () => {
+    const { el, state } = handle({ axis: 'y', step: 38 });
+    key(el, 'ArrowDown');
+    expect(state.value).toBe(338);
+    key(el, 'ArrowUp');
+    key(el, 'ArrowUp');
+    expect(state.value).toBe(262);
   });
 
   it('on a row edge, the arrows up and down move it', () => {

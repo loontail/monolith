@@ -1676,6 +1676,8 @@ export interface ResizeHandleProps extends Omit<Plain, 'onchange'> {
   label: string;
   /** The part it sizes stands after it: dragging towards the start makes it larger. */
   reverse?: boolean;
+  /** How far an arrow moves it, px: 16, or a row of what it sizes where that goes in whole rows. */
+  step?: number;
   onchange?: (value: number) => void;
   /** After a drag, a key or a double click that changed it: the value to keep. */
   onend?: (value: number) => void;
