@@ -1,6 +1,7 @@
 // The tab strip: its tabs, the keys along it, closing, and its
 // menus. Moving a tab and the sizes are scenes (scripts/ui/shell.mjs).
 
+import { tick } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/dom';
 import { targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
@@ -152,6 +153,34 @@ describe('the strip', () => {
       layout.activate(A);
       await settle();
       expect(least().new).toBe('88px');
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('measures a tab whose name changed in the next frame, not in the task that changed it', async () => {
+    const measured = vi.spyOn(Range.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Range,
+    ) {
+      return new DOMRect(0, 0, 7 * (this.startContainer.textContent?.length ?? 0), 16);
+    });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.matches('[data-tab-name]')) return new DOMRect(0, 0, 252, 20);
+      return new DOMRect(0, 0, this.matches('[data-tab-id]') ? 300 : 0, 32);
+    });
+    try {
+      await settle();
+      measured.mockClear();
+      // The chat in the head gets a short title: the task that says so lays nothing out.
+      app.sessions = [chat('c1', 'p1', { title: 'Map' })];
+      await tick();
+      expect(measured).not.toHaveBeenCalled();
+      expect(tab('chat').style.minWidth).not.toBe('69px');
+      // Its next frame measures it, before it is painted: all of its 21 px name and its own 48.
+      await new Promise((frame) => requestAnimationFrame(frame));
+      await tick();
+      expect(measured).toHaveBeenCalled();
+      expect(tab('chat').style.minWidth).toBe('69px');
     } finally {
       vi.restoreAllMocks();
     }

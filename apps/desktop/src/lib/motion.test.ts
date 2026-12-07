@@ -1,10 +1,29 @@
-// Less motion reaches what runs outside the stylesheet: Svelte's transitions and scrolling.
+// Less motion reaches what runs outside the stylesheet: Svelte's transitions and scrolling. The times
+// are the stylesheet's.
 
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { bezier, ease, easeExit, inMs, moveMs, outMs, panelOutMs, scrollBehavior } from './motion';
+import {
+  bezier,
+  ease,
+  easeExit,
+  inMs,
+  moveMs,
+  outMs,
+  panelOutMs,
+  PRESS_IN_MS,
+  PRESS_OUT_MS,
+  scrollBehavior,
+} from './motion';
 
 const preference = vi.hoisted(() => ({ current: false }));
 vi.mock('svelte/motion', () => ({ prefersReducedMotion: preference }));
+
+/** A motion token of styles/tokens.css, ms. */
+const token = (name: string): number => {
+  const sheet = readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8');
+  return Number(new RegExp(`--motion-${name}: (\\d+)ms;`, 'u').exec(sheet)?.[1]);
+};
 
 describe('motion', () => {
   it('takes 180 ms to come and 120 to go', () => {
@@ -16,6 +35,19 @@ describe('motion', () => {
       180,
       'smooth',
     ]);
+  });
+
+  it('takes the stylesheet’s times: what comes, goes, moves, the column that floats, a press', () => {
+    preference.current = false;
+    expect(inMs()).toBe(token('enter'));
+    expect(outMs()).toBe(token('exit'));
+    expect(moveMs()).toBe(token('move'));
+    expect(panelOutMs()).toBe((token('panel') * 3) / 4);
+    expect(PRESS_IN_MS).toBe(token('press-in'));
+    expect(PRESS_OUT_MS).toBe(token('press-out'));
+    // A press goes in quicker than it comes back; its colours come at once.
+    expect(PRESS_IN_MS).toBeLessThan(PRESS_OUT_MS);
+    expect(token('press')).toBe(0);
   });
 
   it('ends at once for a user who prefers less, from the next time something moves', () => {

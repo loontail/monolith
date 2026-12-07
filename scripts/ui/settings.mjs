@@ -310,7 +310,7 @@ export const scenes = {
       const row = document.querySelector('[data-setting-row="checklist"]');
       if (!row?.contains(document.activeElement))
         return `it is on ${document.activeElement?.outerHTML.slice(0, 80)}`;
-      return row.hasAttribute("data-lit") || "it is not lit";
+      return row.hasAttribute("data-sought") || "it is not lit";
     });
   }),
   ...Object.fromEntries(
@@ -690,6 +690,40 @@ export const scenes = {
 
   // Projects.
   ...both("settings-project-menu", "projects", "", (page) => projectMenu(page)),
+  // A ghost button the pointer leaves goes back as anywhere else: the light under the pointer
+  // (`data-lit`) stays on it a moment, and the page paints only the row it was opened at
+  // (`data-sought`) with the chosen tone, never that button.
+  ...both("settings-ghost-left", "projects", "", async (page) => {
+    const more = page
+      .locator("[data-detail-head]")
+      .getByRole("button", { name: "More" });
+    const b = await more.boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 3 });
+    await pause(page, 300);
+    await more.evaluate((el) => {
+      const probe = document.createElement("div");
+      probe.style.backgroundColor = "var(--selected)";
+      el.parentElement.append(probe);
+      const chosen = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      window.__left = { chosen, seen: [], lit: false };
+      const start = performance.now();
+      const look = () => {
+        window.__left.seen.push(getComputedStyle(el).backgroundColor);
+        window.__left.lit ||= el.hasAttribute("data-lit");
+        if (performance.now() - start < 450) requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height + 160, { steps: 2 });
+    await pause(page, 600);
+    await expectThat(page, "the button left fades as anywhere", () => {
+      const { chosen, seen, lit } = window.__left;
+      if (!lit) return "the pointer did not light it";
+      const flashed = seen.filter((tone) => tone === chosen).length;
+      return flashed === 0 || `${flashed} of ${seen.length} frames paint the chosen tone ${chosen}`;
+    });
+  }),
   ...both(
     "settings-project-missing",
     "projects",

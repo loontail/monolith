@@ -246,14 +246,16 @@
      plate on its well; a row lit on frost. */
   --well: rgb(0 0 0 / 22%);
   --well-shade: rgb(0 0 0 / 45%);
-  /* The light of a press, from where the pointer pressed (theme.css `--press-glow`): the text's own;
-     on the main button's light ink a white one, which only lifts its dark words. */
+  /* The light under the pointer, where it is (theme.css `--press-glow`, of which a plate under the
+     pointer takes a share): the text's own; on the main button's light ink a white one, which only
+     lifts its dark words. */
   --press-light: rgb(231 226 218 / 34%);
   --press-light-ink: rgb(255 255 255 / 90%);
-  /* What a plate pressed lays under that light (`--press-shade`), and a ghost under the pointer
-     (`--hover-shade`): nothing here, where the light shows; the main button's light ink takes a warm
-     shade of the ink (`--press-shade-ink`), which its light lifts back where the pointer is. */
-  --press-shade: transparent;
+  /* What a plate pressed lays over it (`--press-shade`, a row and a tab over a share of the chosen
+     plate): a shade a step down from under the pointer, as it goes into itself; the main button's
+     light ink a warm shade of the ink (`--press-shade-ink`). A ghost under the pointer lays nothing
+     (`--hover-shade`). */
+  --press-shade: rgb(0 0 0 / 12%);
   --press-shade-ink: rgb(60 40 20 / 12%);
   --hover-shade: transparent;
   /* The ring of a well inside the frost, which may stand over paper or a picture, and under the
@@ -499,13 +501,12 @@
   /* A plate in Fog is barely lighter than the paper: it stands by its ring, light and shadow. */
   --well: rgb(34 27 22 / 5%);
   --well-shade: rgb(60 40 20 / 12%);
-  /* The light of a press: a warm white, as the plate it spreads into; on the main button's dark ink
+  /* The light under the pointer: a warm white, as the plate it lies on; on the main button's dark ink
      a faint one, under which its white words keep 4.5:1. */
   --press-light: #fffaf4;
   --press-light-ink: rgb(255 240 226 / 26%);
   /* A row, a tab or a glass button is about as white as that light: pressed, it takes a shade of the
-     ink, no lighter than under the pointer, so the light shows where the pointer is and spreads as
-     it is let go. The dark ink is shaded by itself. */
+     ink, no lighter than under the pointer. The dark ink is shaded by itself. */
   --press-shade: rgb(34 27 22 / 11%);
   --press-shade-ink: transparent;
   /* A ghost under the pointer, whose plate is as white: a third of that shade, so the light there is
@@ -622,7 +623,7 @@
   --well-size: auto, var(--drawing-size);
   --well-repeat: repeat, var(--drawing-repeat);
   /* Glass: a row chosen on the frame, the chosen plate (`--chosen-frame`); a tab pressed there, a
-     third of that plate under the light of the press (a row pressed takes the same of its own). */
+     third of that plate under the press's shade (a row pressed takes the same of its own). */
   --selected-frame-glass: var(--chosen-frame);
   --press-frame: color-mix(in srgb, var(--chosen-frame) 33%, transparent);
   /* Glass: the edge of what one is on, the chosen segment's: a ring lit along its top and a short
@@ -766,20 +767,21 @@
 :root {
   --code-font: 'Geist Mono Variable', 'Cascadia Mono', Consolas, ui-monospace, monospace;
 
-  /* Motion. What answers the pointer changes its colours, veils and shadows in `--motion-hover`, and
-     its press's light comes in `--motion-press`, going again in the hover's time; what the pointer
-     chose becomes chosen as that light spreads into its plate, in `--motion-pick` (what the keys
-     choose is chosen at once); what slides in its place (a switch's bead, a segment's plate, a
-     chevron that turns) takes `--motion-move`. What floats over the app (a menu, a popover, a
-     tooltip, a dialog, a toast, the command bar) comes in `--motion-enter` from where it hangs and
-     goes in `--motion-exit`; the right column and the panel that floats come and go in
-     `--motion-panel`. What comes decelerates into place (`--ease`), what goes accelerates away
-     (`--ease-exit`). Text in an island is never faded or moved at rest: its colours change, the frost
-     over it moves. theme.css applies these; lib/motion.ts repeats the ones Svelte's transitions need,
-     and less motion ends them all at once. */
+  /* Motion. What answers the pointer changes its colours, veils and shadows in `--motion-hover`;
+     pressed, its colours change at once (`--motion-press`) and go back in the hover's time, and a
+     plate pressed goes into itself in `--motion-press-in` and comes back in `--motion-press-out`,
+     never past its size; what the pointer or the keys choose is chosen at once; what slides in its
+     place (a switch's bead, a segment's plate, a chevron that turns) takes `--motion-move`. What
+     floats over the app (a menu, a popover, a tooltip, a dialog, a toast, the command bar) comes in
+     `--motion-enter` from where it hangs and goes in `--motion-exit`; the right column and the panel
+     that floats come and go in `--motion-panel`. What comes decelerates into place (`--ease`), what
+     goes accelerates away (`--ease-exit`). Text in an island is never faded or moved at rest: its
+     colours change, the frost over it moves. theme.css applies these; lib/motion.ts repeats the ones
+     Svelte's transitions and the app's timers need, and less motion ends them all at once. */
   --motion-hover: 100ms;
-  --motion-press: 90ms;
-  --motion-pick: 220ms;
+  --motion-press: 0ms;
+  --motion-press-in: 70ms;
+  --motion-press-out: 180ms;
   --motion-move: 180ms;
   --motion-enter: 180ms;
   --motion-exit: 120ms;

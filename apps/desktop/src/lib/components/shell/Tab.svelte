@@ -16,8 +16,8 @@
   // a plate on the frame, its four corners round, joined to no island (they stand on the frame under
   // the row, each with its own clean top edge): under glass the chosen plate, lighter than the frame,
   // as a chosen segment; without it the islands' tone, in Fog their ring and soft shadow, under forced
-  // colours an outline. The others have no ground; under the pointer a faint veil. Pressed, a tab sinks
-  // into a well; dragged, it is lifted. Each has its type's icon, or a mark in the
+  // colours an outline. The others have no ground; under the pointer a faint veil. Pressed, a tab goes
+  // into itself under the press's shade; dragged, it is lifted. Each has its type's icon, or a mark in the
   // icon's place, and its name: the head (the chat on screen, or the project's New chat) the chat's
   // icon and title, its status as its tile in the side bar has it (`TILE_STATUS`: a spinner, amber or
   // red) where the icon is, but a stop at a limit and nothing worse a quiet clock (the chat's card is
@@ -174,14 +174,15 @@
     whole = el.getBoundingClientRect().width - room.getBoundingClientRect().width + words;
   }
 
-  // What it shows changed: measured again before the page is painted. A font that loads or another
-  // text size changes the boxes of its words: measured a frame later, so what it keeps changes in
-  // that frame's layout, not under the observers of this one's.
+  // What it shows changed (a chat opened in the head, a file renamed): measured again at the start of
+  // the next frame, before it is painted, so the click or the key that changed it does not wait for a
+  // layout of its own. A font that loads or another text size changes the boxes of its words:
+  // measured a frame later too, so what it keeps changes in that frame's layout, not under the
+  // observers of this one's.
   $effect(() => {
     void [title, hint, closable];
     if (!el || editing) return;
-    measure();
-    let frame = 0;
+    let frame = requestAnimationFrame(measure);
     const sizes = new ResizeObserver(() => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(measure);
@@ -297,8 +298,8 @@
   }
   /* Under the pointer, a tab that is not on screen: the frame's own veil as big as the tab
      (`--hover-frame`: under glass a faint one, without it a step of the way to the tone of the one on
-     screen). On screen, the same layer draws its edge. It fades as the tab's own colours do, in the
-     press's time going down; the light of its press (theme.css `--press-lit`, where the pointer is,
+     screen). On screen, the same layer draws its edge. It fades as the tab's own colours do, at once
+     going down; the light under the pointer (theme.css `--press-lit`, where the pointer is,
      lib/pressLight.ts) and its veil are colours in layers it keeps (`--press-glow`, `--veil`). */
   .tab::before {
     content: '';
@@ -314,14 +315,11 @@
   .tab:active::before {
     transition-duration: var(--motion-press);
   }
-  /* On screen it is there at once, as what is chosen is, but where the pointer has just let go of
-     it: then its plate comes as the light of the press spreads into it (theme.css `--motion-pick`).
-     Pressed, its light comes in the press's time; it goes in the hover's. */
+  /* On screen it is there at once, as what is chosen is, for the pointer as for the keys; the one on
+     screen before goes in the hover's time, so the two plates never dip together. Pressed, its shade
+     comes at once; it goes in the hover's time. */
   .tab[data-on]:not(:active)::before {
     transition-duration: 0s;
-  }
-  .tab[data-on][data-held]:not(:active)::before {
-    transition-duration: var(--motion-pick);
   }
   .tab:not([data-on]):hover::before {
     background-color: var(--hover-frame);
@@ -337,13 +335,13 @@
     box-shadow: 0 0 0 1px var(--line);
   }
   /* Under glass, the chosen plate on the frame: lighter than it, its ring lit along its top, a short
-     shadow; its quiet words the text's own where the frame's glow would dim them. Pressed, a light
-     comes from where the pointer pressed it over the press's shade (`--press-shade`, in Fog); a tab
-     not on screen takes a faint plate under it, a third of the one it is about to be, seated on the
-     frame (`--press-seat`); the one on screen keeps its plate under the light, as pressing it changes
-     nothing. Not while its close mark is pressed, while it is dragged, nor once the pointer is dragged
-     away from it (`data-held-off`). Dragged, the plate is lifted. The keys' ring on the one on screen
-     takes its rim's own pixel. */
+     shadow; its quiet words the text's own where the frame's glow would dim them. Pressed, it takes
+     the press's shade (`--press-shade`) and goes into itself (theme.css, lib/pressLight.ts); a tab
+     not on screen takes a faint plate under the shade, a third of the one it is about to be, seated
+     on the frame (`--press-seat`); the one on screen keeps its plate under the shade. Not while its
+     close mark is pressed, while it is dragged, nor once the pointer is dragged away from it
+     (`data-held-off`). Dragged, the plate is lifted. The keys' ring on the one on screen takes its
+     rim's own pixel. */
   :global(:root[data-glass]) .tab[data-on] {
     background: var(--chosen-frame);
     box-shadow: 0 1px 3px var(--rim-drop);
@@ -356,7 +354,6 @@
   :global(:root[data-glass])
     .tab:active:not([data-dragging], [data-held-off], :has(:global([data-tab-close]:active)))::before {
     --veil: var(--press-shade);
-    --press-glow: var(--press-light);
   }
   :global(:root[data-glass])
     .tab:not([data-on]):active:not([data-dragging], [data-held-off], :has(:global([data-tab-close]:active))) {

@@ -34,8 +34,8 @@
     );
   });
 
-  // The glass as the window draws it (lib/glass.ts): always, but under forced colours; a press lit
-  // and stretched as there (lib/pressLight.ts).
+  // The glass as the window draws it (lib/glass.ts): always, but under forced colours; a press and the
+  // light under the pointer as there (lib/pressLight.ts).
   $effect(() => {
     const glass = followGlass(document.documentElement);
     const stopPress = followPress(document.documentElement);
