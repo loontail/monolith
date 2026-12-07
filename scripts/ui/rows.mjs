@@ -386,12 +386,19 @@ const press = (name, light) =>
     await resize(1440, 900);
     const failed = [];
     const inside = (x, y) => [Math.min(1439, Math.max(1, x)), Math.min(899, Math.max(1, y))];
-    for (const [what, [flags, selector, at, ways]] of Object.entries(PRESSES)) {
+    for (const [what, [flags, among, at, ways]] of Object.entries(PRESSES)) {
       await open(page, flags, light, GLOWS.orchid);
-      const count = await page.locator(selector).count();
-      const nth = at < 0 ? count + at : at;
+      const count = await page.locator(among).count();
+      // The one pressed, by itself: a press chooses a tab or a row as it goes down (press-pick.ts),
+      // and what `among` finds changes then.
+      if (count > 0)
+        await page
+          .locator(among)
+          .nth(at < 0 ? count + at : at)
+          .evaluate((el) => el.setAttribute('data-press-target', ''));
+      const [selector, nth] = ['[data-press-target]', 0];
       try {
-        if (count === 0) throw new Error(`no ${selector}`);
+        if (count === 0) throw new Error(`no ${among}`);
         const rest = await held(page, selector, nth);
         const near = await beside(page, selector, nth);
         const b = await page.locator(selector).nth(nth).boundingBox();
