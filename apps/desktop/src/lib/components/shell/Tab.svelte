@@ -174,14 +174,15 @@
     whole = el.getBoundingClientRect().width - room.getBoundingClientRect().width + words;
   }
 
-  // What it shows changed: measured again before the page is painted. A font that loads or another
-  // text size changes the boxes of its words: measured a frame later, so what it keeps changes in
-  // that frame's layout, not under the observers of this one's.
+  // What it shows changed (a chat opened in the head, a file renamed): measured again at the start of
+  // the next frame, before it is painted, so the click or the key that changed it does not wait for a
+  // layout of its own. A font that loads or another text size changes the boxes of its words:
+  // measured a frame later too, so what it keeps changes in that frame's layout, not under the
+  // observers of this one's.
   $effect(() => {
     void [title, hint, closable];
     if (!el || editing) return;
-    measure();
-    let frame = 0;
+    let frame = requestAnimationFrame(measure);
     const sizes = new ResizeObserver(() => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(measure);
