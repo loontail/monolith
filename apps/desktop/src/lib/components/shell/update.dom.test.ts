@@ -123,8 +123,11 @@ describe('the update notice', () => {
     await at({ kind: 'available', version: '0.2.0' });
     const close = card()?.querySelector<HTMLElement>('button[aria-label="Close"]');
     if (!close) throw new Error('no cross');
+    close.focus();
     await click(close);
     expect(card()).toBeNull();
+    // Put away from the keys, it lets go of them: they are not left on a card that went.
+    expect(close.contains(document.activeElement)).toBe(false);
     updates.state = { kind: 'downloading', version: '0.2.0', received: 0, total: 100 };
     await settle();
     expect(card()?.dataset.updateNotice).toBe('downloading');

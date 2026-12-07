@@ -9,8 +9,9 @@
   import { Button, StatusCard } from '$lib/components/ui';
   import { CircleAlert, CircleArrowUp } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { updates } from '$lib/stores';
+  import { layout, updates } from '$lib/stores';
   import { canRetry, failureKey } from '$lib/updates/model';
+  import { focusInto } from './focus';
 
   const t = i18n.t;
 
@@ -18,6 +19,15 @@
   let { ground = false }: { ground?: boolean } = $props();
 
   let notice = $derived(updates.notice);
+
+  /** Put away from the keys: they go into the view, not to the page with the card. */
+  function close(): void {
+    const at = document.activeElement;
+    updates.close();
+    if (!(at instanceof HTMLElement) || !at.closest('[data-update-card]')) return;
+    at.blur();
+    focusInto(layout.active.id);
+  }
 </script>
 
 {#snippet restart()}
@@ -43,7 +53,7 @@
     icon={CircleArrowUp}
     title={t(notice.kind === 'available' ? 'update.available' : 'update.ready', { version: notice.version })}
     actions={restart}
-    onclose={() => updates.close()}
+    onclose={close}
     data-update-notice={notice.kind}
   />
 {:else if notice?.kind === 'downloading'}
@@ -54,7 +64,7 @@
     figure={notice.percent === null ? undefined : `${Math.floor(notice.percent)} %`}
     progress={notice.percent}
     progressLabel={t('update.progressLabel')}
-    onclose={() => updates.close()}
+    onclose={close}
     data-update-notice="downloading"
     children={notice.percent === null && notice.received > 0 ? received : undefined}
   />
@@ -74,7 +84,7 @@
     role="alert"
     title={t('update.failed', { version: notice.version })}
     actions={canRetry(notice.code) ? retry : undefined}
-    onclose={() => updates.close()}
+    onclose={close}
     data-update-notice="failed"
   >
     {t(failureKey(notice.code), { reason: notice.message })}
