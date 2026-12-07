@@ -247,11 +247,7 @@
   .row {
     --row-veil: transparent;
     position: relative;
-    /* What every row fades (theme.css, what answers the pointer), its press's light and veils too,
-       and its own veil. */
-    transition-property:
-      color, background-color, border-color, text-decoration-color, box-shadow, --veil, --veil-under,
-      --press-glow, --row-veil;
+    /* What it fades, its own veil too, is the press's rule's (theme.css: it is a `row-press`). */
   }
   .row:hover {
     --row-veil: var(--hover);
