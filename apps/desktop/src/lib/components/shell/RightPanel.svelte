@@ -14,12 +14,13 @@
   // shadow on the frame. The floating one slides in from the window's edge as it opens (not as a tab
   // or the window turns an open column into one) and back out past it as it closes (moved, never
   // faded: a frost under a parent fading sees nothing); a pane chosen in place of another comes up in
-  // its place briefly. It is a pane (`data-pane`): its views' scrollers attach `scrollEdge`, which
-  // closes what passes under its head with a hairline. Over a view that is one scroller right under it
-  // (Agents, Context) the head is glass: it stands over the scroller, which runs to the column's top
-  // under it (`over` in the registry). Esc goes back to the pane's button, beside Git to the graph's
-  // rows; F6 there goes round Git's parts as in the tab.
-  import { untrack } from 'svelte';
+  // its place briefly. A chat beside the row's column as it opens or closes there glides its column
+  // to its new place rather than jump (chat/columnGlide.ts). It is a pane (`data-pane`): its views'
+  // scrollers attach `scrollEdge`, which closes what passes under its head with a hairline. Over a
+  // view that is one scroller right under it (Agents, Context) the head is glass: it stands over the
+  // scroller, which runs to the column's top under it (`over` in the registry). Esc goes back to the
+  // pane's button, beside Git to the graph's rows; F6 there goes round Git's parts as in the tab.
+  import { onMount, untrack } from 'svelte';
   import type { TransitionConfig } from 'svelte/transition';
   import { Bar, Crumbs, CutText, IslandGap, ResizeHandle, Tip } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -28,12 +29,22 @@
   import { easeAway, panelOutMs } from '$lib/motion';
   import { PANEL_WIDTH } from '$lib/stores/layout.svelte';
   import { cn } from '$lib/utils';
+  import { panelMoved } from '../chat/columnGlide';
   import { cycleGit } from '../git/cycle';
   import { focusPanelButton, panelContext } from './panel';
   import { columnEntry } from './registry';
 
   let { floating = false }: { floating?: boolean } = $props();
   const t = i18n.t;
+
+  // Opened or closed in the row of islands (not floating over the view), it moves what stands beside
+  // it: a chat's column glides. A column that comes to float as the window narrows moves nothing.
+  onMount(() => {
+    if (!untrack(() => floating)) panelMoved();
+    return () => {
+      if (!floating) panelMoved();
+    };
+  });
 
   let root: HTMLElement | undefined = $state();
   let context = $derived(panelContext());

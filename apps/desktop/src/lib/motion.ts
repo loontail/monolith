@@ -12,7 +12,9 @@ const IN_MS = 120;
 const OUT_MS = 90;
 /** What moves to its new place takes this time (`--motion-move`). */
 const MOVE_MS = 180;
-/** The column that floats goes in this time: three quarters of the `--motion-panel` it comes in. */
+/** The right column comes and goes in this time (`--motion-panel`); the one that floats goes in
+ * three quarters of it. */
+const PANEL_MS = 240;
 const PANEL_OUT_MS = 180;
 /** A plate pressed goes into itself in this time and comes back in that one (`--motion-press-in`,
  * `--motion-press-out`): lib/pressLight.ts holds a press at least as long as it takes to go in, and
@@ -28,6 +30,8 @@ export const inMs = (): number => (still() ? 0 : IN_MS);
 export const outMs = (): number => (still() ? 0 : OUT_MS);
 /** The same for what moves to its new place. */
 export const moveMs = (): number => (still() ? 0 : MOVE_MS);
+/** The same for the right column, and what moves aside as it comes or goes. */
+export const panelMs = (): number => (still() ? 0 : PANEL_MS);
 /** The same for the column that floats, going. */
 export const panelOutMs = (): number => (still() ? 0 : PANEL_OUT_MS);
 
@@ -53,7 +57,8 @@ export function bezier(x1: number, y1: number, x2: number, y2: number): (t: numb
  * `--ease` and `--ease-exit`. */
 export const ease = bezier(0.2, 0, 0, 1);
 export const easeExit = bezier(0, 0, 0.2, 1);
-/** `--ease-exit` for a Web Animation of the app's own. */
+/** `--ease` and `--ease-exit` for a Web Animation of the app's own. */
+export const EASE = 'cubic-bezier(0.2, 0, 0, 1)';
 export const EASE_EXIT = 'cubic-bezier(0, 0, 0.2, 1)';
 /** What slides away out of sight (the panel that floats) accelerates as it goes. */
 export const easeAway = bezier(0.4, 0, 1, 1);

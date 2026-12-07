@@ -11,6 +11,7 @@
   import CardDock from '../../cards/CardDock.svelte';
   import { arrive } from '../../home/arrival';
   import ChatComposer from '../ChatComposer.svelte';
+  import { glide } from '../columnGlide';
   import ComposerBar, { barOf, type BarKind } from './ComposerBar.svelte';
   import ComposerNotice from './ComposerNotice.svelte';
   import GoalLine from './GoalLine.svelte';
@@ -128,13 +129,15 @@
 </script>
 
 <!-- 16 px under a card, a bar or the composer's rail in the composer's place: the rail's foot on the
-     line of a panel's foot beside it (StickyFoot), whose commit button stands in its corner. -->
+     line of a panel's foot beside it (StickyFoot), whose commit button stands in its corner. It
+     glides with the transcript's column as the right panel opens or closes beside it. -->
 <div
   bind:this={dock}
   class={[
     'pointer-events-auto mx-auto grid w-full max-w-[748px] shrink-0 grid-cols-[minmax(0,1fr)] gap-2 px-6 @max-[420px]/chat:px-4',
     place || bar ? 'pb-4 @max-[420px]/chat:pb-3.5' : 'pb-4',
   ]}
+  {@attach glide}
   data-dock
 >
   <ComposerNotice {chat} {session} {onSignIn} />

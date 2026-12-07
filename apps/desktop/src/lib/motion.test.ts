@@ -6,11 +6,14 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   bezier,
   ease,
+  EASE,
   easeAway,
   easeExit,
+  EASE_EXIT,
   inMs,
   moveMs,
   outMs,
+  panelMs,
   panelOutMs,
   PRESS_IN_MS,
   PRESS_OUT_MS,
@@ -27,12 +30,13 @@ const token = (name: string): number => {
 };
 
 describe('motion', () => {
-  it('takes 120 ms to come and 90 to go', () => {
+  it('takes 120 ms to come and 90 to go, the right column 240', () => {
     preference.current = false;
-    expect([inMs(), outMs(), moveMs(), panelOutMs(), scrollBehavior()]).toEqual([
+    expect([inMs(), outMs(), moveMs(), panelMs(), panelOutMs(), scrollBehavior()]).toEqual([
       120,
       90,
       180,
+      240,
       180,
       'smooth',
     ]);
@@ -53,7 +57,27 @@ describe('motion', () => {
 
   it('ends at once for a user who prefers less, from the next time something moves', () => {
     preference.current = true;
-    expect([inMs(), outMs(), moveMs(), panelOutMs(), scrollBehavior()]).toEqual([0, 0, 0, 0, 'instant']);
+    expect([inMs(), outMs(), moveMs(), panelMs(), panelOutMs(), scrollBehavior()]).toEqual([
+      0,
+      0,
+      0,
+      0,
+      0,
+      'instant',
+    ]);
+  });
+
+  it('repeats the stylesheet’s times and curves', () => {
+    preference.current = false;
+    const tokens = readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8');
+    const token = (name: string) => new RegExp(`--${name}: ([^;]+);`, 'u').exec(tokens)?.[1];
+    expect([
+      token('motion-enter'),
+      token('motion-exit'),
+      token('motion-move'),
+      token('motion-panel'),
+    ]).toEqual([`${inMs()}ms`, `${outMs()}ms`, `${moveMs()}ms`, `${panelMs()}ms`]);
+    expect([token('ease'), token('ease-exit')]).toEqual([EASE, EASE_EXIT]);
   });
 
   it('follows a CSS curve from its start to its end', () => {

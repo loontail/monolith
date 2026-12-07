@@ -17,6 +17,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import type { SessionListItem } from '$lib/ipc/client';
   import { accounts, app, chatTitle, continuing, layout, lineage, sessions, ui } from '$lib/stores';
+  import { glideIn } from './columnGlide';
   import { forkAndFocus } from './focus';
   import { chipView } from '$lib/stores/options.svelte';
   import type { LiveSession } from '$lib/stores/sessions.svelte';
@@ -318,103 +319,106 @@
      last row stands over the dock and the conversation reads as ended, and a row the keys or a
      search bring into view never lands under it. It runs under the chat's head (ChatHead), to the
      island's top, keeping the head's height free over its first row (`--head-room`): the head is
-     frost with a line at its foot while it is scrolled, opaque with none at its top. -->
-<VirtualList
-  bind:this={list}
-  {rows}
-  estimate={estimateRow}
-  label={t('chat.list')}
-  edge
-  class="h-full scroll-pt-(--head-room) scroll-pb-[calc(var(--dock-room,0px)+16px)] pt-[calc(var(--head-room,0px)+20px)] pb-[calc(var(--dock-room,0px)+16px)]"
-  innerClass="mx-auto w-full max-w-[748px] @max-[420px]/chat:max-w-none"
-  rowClass="px-6 @max-[420px]/chat:px-4"
-  start={view.anchor}
-  {onBottomChange}
-  onleave={(anchor) => (view.anchor = anchor)}
-  {onkeydown}
->
-  {#snippet row(r: ViewRow)}
-    <div style:padding-top="{SPACE_PX[r.space]}px">
-      {#if r.kind === 'user'}
-        {@const item = r.item}
-        <UserBubble
-          {item}
-          onFork={forkFrom?.key === r.key ? () => void forkAndFocus(id, item.itemId) : undefined}
-          onRetry={idle && session.timeline.lastUserMessage() === item
-            ? () => void sessions.retry(id)
-            : undefined}
-        />
-      {:else if r.kind === 'injected'}
-        <InjectedMessage item={r.item} />
-      {:else if r.kind === 'origin'}
-        <OriginLine origin={r.origin} />
-      {:else if r.kind === 'work'}
-        {@const work = r.work}
-        <WorkLine
-          {work}
-          {cwd}
-          tokens={session.timeline.output.tokens}
-          {session}
-          movable={work.live ? movable(current) : null}
-          onToggle={() => {
-            list?.keep(r.key);
-            view.open.set(work.id, !work.open);
-          }}
-        />
-      {:else if r.kind === 'thought'}
-        <ThoughtStep item={r.item} first={r.at.first} last={r.at.last} />
-      {:else if r.kind === 'note'}
-        <TextStep
-          item={r.item}
-          first={r.at.first}
-          last={r.at.last}
-          tokens={r.reply ? (session.timeline.replies.get(r.item.messageId) ?? null) : null}
-          onFork={forkOf(r)}
-        />
-      {:else if r.kind === 'step'}
-        <CallStep
-          step={r.step}
-          first={r.at.first}
-          last={r.at.last}
-          {cwd}
-          open={r.open}
-          whole={r.whole}
-          {session}
-          onToggle={() => toggleStep(r)}
-          onWhole={() => toggle(r, [shownKey(r.step.key)])}
-        />
-      {:else if r.kind === 'text'}
-        <AnswerMessage
-          item={r.item}
-          tokens={r.reply ? (session.timeline.replies.get(r.item.messageId) ?? null) : null}
-          last={r.last}
-          onFork={forkOf(r)}
-        />
-      {:else if r.kind === 'withdrawn'}
-        <WithdrawnLine item={r.item} open={r.open} onToggle={() => toggle(r, [r.item.key])} />
-      {:else if r.kind === 'record'}
-        <RecordRow record={r.record} requestId={r.requestId} />
-      {:else if r.kind === 'line'}
-        <TurnLineRow
-          line={r.line}
-          {account}
-          {model}
-          {movedTo}
-          act={r.last && idle ? act : undefined}
-          asked={r.asked}
-          busy={session.pending === 'retry'}
-        />
-      {:else}
-        <ChatDivider
-          divider={r.divider}
-          onOpen={openChat}
-          name={(other) => chatTitle(app.chat(other)) || null}
-          onUndo={idle && backThere && r.divider.kind === 'moved'
-            ? () => void continuing.undo(id)
-            : undefined}
-          undoing={continuing.undoing.has(id)}
-        />
-      {/if}
-    </div>
-  {/snippet}
-</VirtualList>
+     frost with a line at its foot while it is scrolled, opaque with none at its top. The column glides to its new place as the right panel opens or closes beside it
+     (columnGlide.ts); the wrapper draws nothing of its own. -->
+<div class="contents" {@attach glideIn(':scope > [role="log"] > div')}>
+  <VirtualList
+    bind:this={list}
+    {rows}
+    estimate={estimateRow}
+    label={t('chat.list')}
+    edge
+    class="h-full scroll-pt-(--head-room) scroll-pb-[calc(var(--dock-room,0px)+16px)] pt-[calc(var(--head-room,0px)+20px)] pb-[calc(var(--dock-room,0px)+16px)]"
+    innerClass="mx-auto w-full max-w-[748px] @max-[420px]/chat:max-w-none"
+    rowClass="px-6 @max-[420px]/chat:px-4"
+    start={view.anchor}
+    {onBottomChange}
+    onleave={(anchor) => (view.anchor = anchor)}
+    {onkeydown}
+  >
+    {#snippet row(r: ViewRow)}
+      <div style:padding-top="{SPACE_PX[r.space]}px">
+        {#if r.kind === 'user'}
+          {@const item = r.item}
+          <UserBubble
+            {item}
+            onFork={forkFrom?.key === r.key ? () => void forkAndFocus(id, item.itemId) : undefined}
+            onRetry={idle && session.timeline.lastUserMessage() === item
+              ? () => void sessions.retry(id)
+              : undefined}
+          />
+        {:else if r.kind === 'injected'}
+          <InjectedMessage item={r.item} />
+        {:else if r.kind === 'origin'}
+          <OriginLine origin={r.origin} />
+        {:else if r.kind === 'work'}
+          {@const work = r.work}
+          <WorkLine
+            {work}
+            {cwd}
+            tokens={session.timeline.output.tokens}
+            {session}
+            movable={work.live ? movable(current) : null}
+            onToggle={() => {
+              list?.keep(r.key);
+              view.open.set(work.id, !work.open);
+            }}
+          />
+        {:else if r.kind === 'thought'}
+          <ThoughtStep item={r.item} first={r.at.first} last={r.at.last} />
+        {:else if r.kind === 'note'}
+          <TextStep
+            item={r.item}
+            first={r.at.first}
+            last={r.at.last}
+            tokens={r.reply ? (session.timeline.replies.get(r.item.messageId) ?? null) : null}
+            onFork={forkOf(r)}
+          />
+        {:else if r.kind === 'step'}
+          <CallStep
+            step={r.step}
+            first={r.at.first}
+            last={r.at.last}
+            {cwd}
+            open={r.open}
+            whole={r.whole}
+            {session}
+            onToggle={() => toggleStep(r)}
+            onWhole={() => toggle(r, [shownKey(r.step.key)])}
+          />
+        {:else if r.kind === 'text'}
+          <AnswerMessage
+            item={r.item}
+            tokens={r.reply ? (session.timeline.replies.get(r.item.messageId) ?? null) : null}
+            last={r.last}
+            onFork={forkOf(r)}
+          />
+        {:else if r.kind === 'withdrawn'}
+          <WithdrawnLine item={r.item} open={r.open} onToggle={() => toggle(r, [r.item.key])} />
+        {:else if r.kind === 'record'}
+          <RecordRow record={r.record} requestId={r.requestId} />
+        {:else if r.kind === 'line'}
+          <TurnLineRow
+            line={r.line}
+            {account}
+            {model}
+            {movedTo}
+            act={r.last && idle ? act : undefined}
+            asked={r.asked}
+            busy={session.pending === 'retry'}
+          />
+        {:else}
+          <ChatDivider
+            divider={r.divider}
+            onOpen={openChat}
+            name={(other) => chatTitle(app.chat(other)) || null}
+            onUndo={idle && backThere && r.divider.kind === 'moved'
+              ? () => void continuing.undo(id)
+              : undefined}
+            undoing={continuing.undoing.has(id)}
+          />
+        {/if}
+      </div>
+    {/snippet}
+  </VirtualList>
+</div>

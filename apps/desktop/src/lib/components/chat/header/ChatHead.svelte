@@ -21,6 +21,7 @@
   import { accounts, app, layout, sessions, ui, worktrees } from '$lib/stores';
   import { cn } from '$lib/utils';
   import AccountChip from '../../accounts/AccountChip.svelte';
+  import { glide } from '../columnGlide';
   import ChatMenu from './ChatMenu.svelte';
 
   /** `chat`: the chat whose head this is; none: New chat's. */
@@ -101,7 +102,9 @@
 
 <!-- On the ends of the transcript's column (748 with its 24 px sides, narrower with the island): the
      account's mark over the first letter of the transcript or the new chat's card, the menu's icon
-     over its last. Under the panel that floats over it the menu stands 8 px from the panel's edge. -->
+     over its last. Under the panel that floats over it the menu stands 8 px from the panel's edge.
+     Its row glides with the transcript's column as the right panel opens or closes beside it; the
+     head's own ground stays. -->
 <Bar
   inset="transcript"
   style={under > 0 ? '--bar-end: 8px' : undefined}
@@ -110,59 +113,61 @@
   data-chat-head={chat?.session.id ?? 'new'}
   data-measure="chat-head"
 >
-  {#if chat}
-    {@const id = chat.session.id}
-    <AccountChip sessionId={id} />
-    {#if worktree}
-      <Tip
-        text={removed
-          ? t('shell.chat.worktreeRemoved')
-          : narrow
-            ? `${branch}, ${worktree.path}`
-            : worktree.path}
-      >
-        {#snippet children({ props })}
-          <span
-            {...props}
-            bind:this={badge}
-            class={cn(
-              'flex max-w-40 items-center gap-1.5 text-label text-muted',
-              // It gives way after the chip's words.
-              narrow ? 'shrink-0' : 'min-w-0 shrink',
-              removed && 'line-through',
-            )}
-            data-worktree-badge={removed ? 'removed' : 'live'}
-          >
-            <Branch size={14} class="shrink-0" />
-            {#if narrow}
-              <span class="sr-only">{branch}</span>
-            {:else}
-              <span
-                class="grid min-w-0"
-                {@attach (box) => {
-                  named = box.firstElementChild as HTMLElement | null;
-                  return () => (named = null);
-                }}
-              >
-                <CutText text={branch} />
-              </span>
-            {/if}
-          </span>
-        {/snippet}
-      </Tip>
-    {/if}
-    <!-- The room the row has to spare, which the chip's words and the branch's name measure to come
+  <div class="flex min-w-0 flex-1 items-center gap-2 self-stretch" {@attach glide} data-chat-head-row>
+    {#if chat}
+      {@const id = chat.session.id}
+      <AccountChip sessionId={id} />
+      {#if worktree}
+        <Tip
+          text={removed
+            ? t('shell.chat.worktreeRemoved')
+            : narrow
+              ? `${branch}, ${worktree.path}`
+              : worktree.path}
+        >
+          {#snippet children({ props })}
+            <span
+              {...props}
+              bind:this={badge}
+              class={cn(
+                'flex max-w-40 items-center gap-1.5 text-label text-muted',
+                // It gives way after the chip's words.
+                narrow ? 'shrink-0' : 'min-w-0 shrink',
+                removed && 'line-through',
+              )}
+              data-worktree-badge={removed ? 'removed' : 'live'}
+            >
+              <Branch size={14} class="shrink-0" />
+              {#if narrow}
+                <span class="sr-only">{branch}</span>
+              {:else}
+                <span
+                  class="grid min-w-0"
+                  {@attach (box) => {
+                    named = box.firstElementChild as HTMLElement | null;
+                    return () => (named = null);
+                  }}
+                >
+                  <CutText text={branch} />
+                </span>
+              {/if}
+            </span>
+          {/snippet}
+        </Tip>
+      {/if}
+      <!-- The room the row has to spare, which the chip's words and the branch's name measure to come
          back. -->
-    <span class="min-w-2 flex-1" aria-hidden="true" data-header-room></span>
-    <ChatMenu {chat} session={sessions.get(id)} rename={() => tabRename.ask(id)} />
-    {#if under > 0}
-      <!-- Under the floating panel: the menu stands at its edge. -->
-      <span class="shrink-0" style:width="{under}px" aria-hidden="true" data-chat-head-under></span>
+      <span class="min-w-2 flex-1" aria-hidden="true" data-header-room></span>
+      <ChatMenu {chat} session={sessions.get(id)} rename={() => tabRename.ask(id)} />
+      {#if under > 0}
+        <!-- Under the floating panel: the menu stands at its edge. -->
+        <span class="shrink-0" style:width="{under}px" aria-hidden="true" data-chat-head-under></span>
+      {/if}
+    {:else}
+      {#if account}
+        <AccountChip value={account} onpick={(id) => home.pickAccount(id, projectId)} />
+      {/if}
+      <span class="min-w-2 flex-1" aria-hidden="true" data-header-room></span>
     {/if}
-  {:else}
-    {#if account}
-      <AccountChip value={account} onpick={(id) => home.pickAccount(id, projectId)} />
-    {/if}
-    <span class="min-w-2 flex-1" aria-hidden="true" data-header-room></span>
-  {/if}
+  </div>
 </Bar>
