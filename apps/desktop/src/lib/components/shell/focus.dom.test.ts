@@ -228,6 +228,21 @@ describe('the keys of a chat that comes on screen', () => {
     }
   });
 
+  it('keep nothing that is typed while a dialog is over the window', async () => {
+    chatView('', 'old');
+    const dialog = document.createElement('div');
+    dialog.setAttribute('aria-modal', 'true');
+    document.body.append(dialog);
+    focusInto('chat');
+    await settle();
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true }));
+    expect(sessions.get('c1')?.draft ?? '').toBe('');
+    // Closing, it keeps nothing back.
+    dialog.dataset.state = 'closed';
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'b', bubbles: true, cancelable: true }));
+    expect(sessions.get('c1')?.draft).toBe('b');
+  });
+
   it('keep what is typed while New chat comes in its draft', async () => {
     layout.showNew('p1');
     focusInto(layout.active.id);

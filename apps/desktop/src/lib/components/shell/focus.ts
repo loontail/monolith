@@ -88,7 +88,8 @@ export function focusInto(id: string): () => void {
   const kept: string[] = [];
   const onkeydown = (event: KeyboardEvent): void => {
     const tab = layout.tabs.find((other) => other.id === id);
-    const draft = tab && lost() ? draftOf(tab) : null;
+    // A dialog over the window keeps what is typed from the view under it.
+    const draft = tab && lost() && !modalOpen() ? draftOf(tab) : null;
     if (!draft) return;
     const char = typed(event);
     const last = kept.at(-1);
