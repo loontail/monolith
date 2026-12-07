@@ -1,9 +1,10 @@
 <script lang="ts">
   // A changed file: Git's letter, its type's icon, its name and folder, the lines it gained and lost,
   // and one action; `extra` ones before it show on the row that is pointed at or that the keys are
-  // on. Its button is named by what it shows. In a list whose rows are selected (`grid`) the row is a
-  // grid's `row` that says whether it is selected and carries the full name, and the button and the
-  // actions each stand in a `gridcell`: a list box's option cannot hold buttons.
+  // on, over its counts, which give way to them unseen: nothing in the row moves or is cut again. Its
+  // button is named by what it shows. In a list whose rows are selected (`grid`) the row is a grid's
+  // `row` that says whether it is selected and carries the full name, and the button and the actions
+  // each stand in a `gridcell`: a list box's option cannot hold buttons.
   import { cn } from '$lib/utils';
   import CutText from './CutText.svelte';
   import { FileTypeIcon } from './icons';
@@ -38,30 +39,30 @@
   /** The actions shown on the row pointed at. */
   let extras = $derived(extra === undefined ? [] : Array.isArray(extra) ? extra : [extra]);
 
+  /** An action's button, px (`IconButton` `md`). */
+  const BUTTON_PX = 30;
   /**
-   * The extra actions take their room only while the pointer is on the row or the keys brought the
-   * focus into it: the counts stay at the end otherwise, also on a row clicked. Out of sight it has no
-   * width but is there, so Tab reaches it (a button that is not drawn could not take the focus).
+   * The extra actions show only while the pointer is on the row or the keys brought the focus into
+   * it, over its end, right before its action (4 px from the row's end where it has none), as they
+   * would stand in the line: what is under them, the counts, gives way unseen. Unseen they are there,
+   * so Tab reaches them and a screen reader reads them.
    */
-  const revealed =
-    'flex w-0 shrink-0 overflow-hidden group-hover/row:w-auto group-has-focus-visible/row:w-auto';
+  const SHOWN = 'opacity-0 group-hover/row:opacity-100 group-has-focus-visible/row:opacity-100';
+  /** The counts, while the extra actions stand over them. */
+  const UNDER = 'group-hover/row:opacity-0 group-has-focus-visible/row:opacity-0';
   /**
-   * Before a button the counts keep clear of the focus ring, which is drawn inside it; a row whose
-   * only buttons are out of sight keeps its counts where a row without any has them.
+   * The room the counts keep while there are extra actions, px: the words before them end where the
+   * actions start (the counts end 4 px further in than the actions do, after a gap of 10).
    */
-  const SHOWN = 'group-hover/row:pr-1 group-has-focus-visible/row:pr-1';
+  let under = $derived(extras.length * BUTTON_PX - 14);
   /**
    * Its counts end where its words start from the other side: a card's 14, its border's pixel in
    * (none under glass), or the 8 of a card that is no card (a panel's, `--row-x`).
    */
   const END = 'pr-[var(--row-x,13px)] glass:pr-[var(--row-x,14px)]';
-  let pad = $derived(
-    action
-      ? { row: 'pr-1', open: 'pr-1' }
-      : extra
-        ? { row: SHOWN, open: `${END} ${SHOWN}` }
-        : { row: '', open: END },
-  );
+  let pad = $derived(action ? { row: 'pr-1', open: 'pr-1' } : { row: '', open: END });
+  /** Lines gained or lost to say. */
+  let counted = $derived(!binary && !!(added || removed));
 </script>
 
 {#snippet open()}
@@ -90,10 +91,18 @@
           class="flex-[1_1_0%] text-label text-muted"
         />{/if}
     </span>
-    {#if !binary && (added || removed)}
-      <span class="shrink-0 text-label whitespace-nowrap tabular-nums">
-        {#if added}<span class="text-change-add">+{added}</span>{/if}
-        {#if removed}<span class="text-change-del">−{removed}</span>{/if}
+    {#if counted || extras.length > 0}
+      <!-- With extra actions it keeps their room, at the line's end, so they never stand over words. -->
+      <span
+        class={cn(
+          'shrink-0 text-label whitespace-nowrap tabular-nums',
+          extras.length > 0 && ['text-right', UNDER],
+        )}
+        style:min-width={extras.length > 0 ? `${under}px` : undefined}
+        data-row-counts
+      >
+        {#if counted && added}<span class="text-change-add">+{added}</span>{/if}
+        {#if counted && removed}<span class="text-change-del">−{removed}</span>{/if}
       </span>
     {/if}
   </Pressable>
@@ -102,8 +111,7 @@
 {#snippet act(a: NonNullable<FileRowProps['action']>, more = false)}
   <!-- In the row's corner, 4 px from its end as from its top and foot: the row's 6 less those 4, never
        under the scale's least (`nested-1`), so 3, as at a card's corner (5 px into its 8). Its keys'
-       ring is drawn inside it, as the row's is: out of sight its box (`revealed`) cuts off what lies
-       past it. -->
+       ring is drawn inside it, as the row's is. -->
   <IconButton
     label={a.label}
     icon={a.icon}
@@ -123,7 +131,7 @@
      pane's sides, so a band would end in the air. -->
 <div
   class={cn(
-    'group/row flex h-[38px] min-w-0 items-center rounded-sm corner-sm nested-1',
+    'group/row relative flex h-[38px] min-w-0 items-center rounded-sm corner-sm nested-1',
     pad.row,
     selected ? 'row-chosen' : 'row-hover',
     className,
@@ -133,13 +141,28 @@
 >
   {#if grid}
     <div role="gridcell" class="flex h-full min-w-0 flex-1">{@render open()}</div>
-    {#each extras as one (one.label)}
-      <div role="gridcell" class={revealed}>{@render act(one, true)}</div>
-    {/each}
+    {#if extras.length > 0}
+      <div
+        role="none"
+        class={cn('absolute inset-y-0 flex items-center', action ? 'right-[34px]' : 'right-1', SHOWN)}
+        data-row-extras
+      >
+        {#each extras as one (one.label)}
+          <div role="gridcell" class="flex">{@render act(one, true)}</div>
+        {/each}
+      </div>
+    {/if}
     {#if action}<div role="gridcell" class="flex shrink-0">{@render act(action)}</div>{/if}
   {:else}
     {@render open()}
-    {#each extras as one (one.label)}<span class={revealed}>{@render act(one, true)}</span>{/each}
+    {#if extras.length > 0}
+      <span
+        class={cn('absolute inset-y-0 flex items-center', action ? 'right-[34px]' : 'right-1', SHOWN)}
+        data-row-extras
+      >
+        {#each extras as one (one.label)}{@render act(one, true)}{/each}
+      </span>
+    {/if}
     {#if action}{@render act(action)}{/if}
   {/if}
 </div>

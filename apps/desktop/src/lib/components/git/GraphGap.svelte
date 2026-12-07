@@ -67,14 +67,15 @@
   .lanes {
     transform: translateX(var(--graph-x, 0px));
   }
-  /* A link under the pointer: the whole row is pressed. Until then it takes no room after the count. */
+  /* A link under the pointer: the whole row is pressed. Until then it keeps its room after the count,
+     unseen, so the count is not cut again as the pointer comes. */
   .show {
-    display: none;
+    visibility: hidden;
     color: var(--link);
     text-decoration: underline;
     text-underline-offset: 2px;
   }
   .run:hover .show {
-    display: inline;
+    visibility: visible;
   }
 </style>
