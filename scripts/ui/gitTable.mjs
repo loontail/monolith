@@ -201,6 +201,22 @@ export const scenes = {
       await shot(`git-graph-fit-${width}`);
     }
   }),
+  // A merge that adds a lane to the first rows fits the column to it again: no lane is left pinned
+  // at its edge.
+  'git-graph-fit-grows': tab('', async (page) => {
+    const graphWidth = () =>
+      head(page)
+        .locator('[data-column="graph"]')
+        .evaluate((el) => Math.round(el.getBoundingClientRect().width));
+    same('as wide as its three lanes', await graphWidth(), 76);
+    await page.locator('[data-ref-row="local task/usage-ring"]').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Merge into main' }).click();
+    await page.locator('[data-git-rows] [data-git-row]').filter({ hasText: 'Merge task/usage-ring' }).first().waitFor();
+    await page.mouse.move(5, 5);
+    await pause(page, 600);
+    same('as wide as its four lanes', await graphWidth(), 98);
+    same('none pinned', await page.locator('[data-git-rows] [data-git-pinned]').count(), 0);
+  }),
   'git-graph-fit-scrolled': tab('git-history', async (page) => {
     const graphWidth = () =>
       head(page)

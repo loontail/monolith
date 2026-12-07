@@ -424,17 +424,28 @@
   // Until it is dragged, the Graph column is as wide as the lanes of the first rows shown (as many as
   // a tall window shows), up to its share of the table (`graphFit`). It fits them again once the
   // first commits came, for another checkout, and as Find's Only matches, Hide and Solo change which
-  // rows stand; with the table's width, its share. Never as the rows scroll: the message does not
-  // move while one reads down the history. Lanes wider than it scroll sideways in it.
+  // rows stand; with the table's width, its share; and wider once those rows have more lanes (a merge
+  // or a checkout added one), never narrower while one works. Never as the rows scroll: the message
+  // does not move while one reads down the history. Lanes wider than it scroll sideways in it.
   let fitted = $state.raw<{ of: readonly unknown[]; lanes: number } | null>(null);
+  /** The lanes of the first rows shown, which no scroll and no more rows read change. */
+  let firstLanes = $derived(
+    lanesOf(
+      Array.from({ length: Math.min(total, FIT_ROWS) }, (_, row) => cellAt(row)).filter(
+        (cell) => cell !== undefined,
+      ),
+    ),
+  );
   $effect(() => {
     // What the rows shown are of: the checkout, and what Only matches keeps of it (Find's answer,
     // the branches in Solo or hidden, the runs shown again), none of which more rows read change.
     const of = [repo.id, ...(hidden ? [lit, repo.focus, find.opened] : [])];
     if (graph.commits.length === 0) return;
-    if (fitted && fitted.of.length === of.length && fitted.of.every((v, i) => v === of[i])) return;
-    const first = untrack(() => Array.from({ length: Math.min(total, FIT_ROWS) }, (_, row) => cellAt(row)));
-    fitted = { of, lanes: lanesOf(first.filter((cell) => cell !== undefined)) };
+    const lanes = firstLanes;
+    const known = untrack(() => fitted);
+    const same = known !== null && known.of.length === of.length && known.of.every((v, i) => v === of[i]);
+    if (same && lanes <= known.lanes) return;
+    fitted = { of, lanes };
   });
   // Not before the table is laid out: its share of no room is none.
   $effect(() => {
