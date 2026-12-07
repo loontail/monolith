@@ -1,6 +1,7 @@
 // What the window reads when it starts: the core's facts, the cards,
-// the chats that still run after a reload, the unsaved text kept from last time, and how its tabs
-// follow the lists. Reads only.
+// the chats that still run after a reload, the unsaved text kept from last time, the latest chats of
+// the project in view while the user does nothing yet (warm.ts), and how its tabs follow the lists.
+// Reads only.
 
 import { untrack } from 'svelte';
 import { gitProfiles } from '$lib/git-profiles';
@@ -19,6 +20,7 @@ import {
 } from '$lib/stores';
 import { quitFlow } from '$lib/quit';
 import { drafts } from '$lib/workspace/files';
+import { warmChats } from './warm';
 
 /**
  * The window has its tabs: as they were left, or New chat alone when the core did not say which chats
@@ -86,4 +88,6 @@ export async function start(): Promise<void> {
   // After a webview reload the chats that still run are attached, so their cards, marks and
   // finished turns are known without opening them.
   await sessions.attachRunning(app.sessions, layout.chatId);
+  // Until the user acts, the latest chats of the project in view are read ahead.
+  warmChats();
 }

@@ -584,6 +584,14 @@ export class SessionsStore {
   }
 
   /**
+   * The user is about to open a chat (a press on its row, a row of Search highlighted a moment): its
+   * stored events are read now, so it is there when it opens. Reads only; nothing reaches the CLI.
+   */
+  readAhead(id: SessionId): void {
+    if (this.available && this.live.get(id)?.attached !== true) void this.open(id);
+  }
+
+  /**
    * The chats that still run after a webview reload (their stored status is a live one):
    * each is attached as the chat view would attach it, so their cards, background counts
    * and finished turns are known without opening them. One at a

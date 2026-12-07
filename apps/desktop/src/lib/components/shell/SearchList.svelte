@@ -227,6 +227,24 @@
     sessions.reveal(item.session.id, hit);
   }
 
+  // A chat's row highlighted a moment, or pressed, reads the chat's stored events ahead (reads only):
+  // what opens it then finds them read.
+  const AHEAD_MS = 150;
+  /** The chat of a row's value (`chat:<id>`, `message:<id>`); null: no chat's row. */
+  const chatOfRow = (value: string | null | undefined): string | null =>
+    /^(?:chat|message):(.+)$/u.exec(value ?? '')?.[1] ?? null;
+  $effect(() => {
+    const id = chatOfRow(control.active);
+    if (id === null) return;
+    const timer = setTimeout(() => sessions.readAhead(id), AHEAD_MS);
+    return () => clearTimeout(timer);
+  });
+  function readOnPress(event: PointerEvent): void {
+    const row = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-pick-row]') : null;
+    const id = chatOfRow(row?.dataset.value);
+    if (id !== null && event.button === 0) sessions.readAhead(id);
+  }
+
   /** What was written, the words found in it apart. */
   const said = (hit: ChatHit): CutPart[] =>
     hit.parts.map((part) => ({
@@ -327,7 +345,7 @@
     />
     <span class="sr-only" aria-live="polite">{t(SCOPE_LABEL[scope])}</span>
   </div>
-  <PickList.List max={null} inset>
+  <PickList.List max={null} inset onpointerdown={readOnPress}>
     {#if chatsGroup}
       <PickList.Group label={t('shell.search.chats')} strong right={messages.slow ? turning : undefined}>
         {#if !app.chatsRead}
