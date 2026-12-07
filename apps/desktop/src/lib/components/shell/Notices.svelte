@@ -17,7 +17,7 @@
   import { onDestroy, tick } from 'svelte';
   import { flip } from 'svelte/animate';
   import type { TransitionConfig } from 'svelte/transition';
-  import { NoticeCard } from '$lib/components/ui';
+  import { NoticeCard, scrollFade } from '$lib/components/ui';
   import { Ban, Check } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
   import { ease, EASE_EXIT, moveMs, outMs } from '$lib/motion';
@@ -241,7 +241,9 @@
      free. While it scrolls, in the side bar its box reaches the bar's edges and the empty room over
      Settings, which its margins give back (the cards stand where they stood, its scroll bar runs
      beside them); floating, room of its own around the cards would take the pointer from what it
-     lies over. -->
+     lies over. In the side bar, while it scrolls, a card cut at its top or foot fades out there, as
+     in any scroller that has more past an end (`scrollFade`); not floating nor in the Settings window,
+     where the cards' frost blurs what is under them, which a fade's mask would hide from it. -->
 <div
   bind:this={stack}
   {onscroll}
@@ -258,6 +260,7 @@
   style:bottom={floating ? `${spot?.bottom ?? NOTICE_FOOT}px` : undefined}
   style:max-height={floating && spot ? `${spot.max}px` : undefined}
   data-notices={place}
+  {@attach (el) => (place === 'side' ? scrollFade(el) : undefined)}
 >
   {#if here}
     {#each notices.items as notice (notice.id)}

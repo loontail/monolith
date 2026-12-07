@@ -287,6 +287,14 @@ export const scenes = {
     const list = await box(page, '[data-side-bar] [data-side-row="new"]');
     if (list.y + list.height > stack.y) throw new Error('the notices cover the list');
     await within(page, '[data-notices="side"] > :last-child', '[data-notices="side"]');
+    // The card its box cuts at the top fades out there, as in any scroller with more past an end.
+    same(
+      'the cut card fades',
+      await page
+        .locator('[data-notices="side"]')
+        .evaluate((el) => [el.hasAttribute('data-more-above'), getComputedStyle(el).maskImage !== 'none']),
+      [true, true],
+    );
   }),
   'notices-many-bare': checked('notices-many-bare', 'ref,open:done,bare,narrow,errors:10', async (page) => {
     await pause(page, 1200);
