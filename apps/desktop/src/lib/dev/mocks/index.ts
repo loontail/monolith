@@ -1,7 +1,8 @@
 // DEV ONLY: an in-memory core for looking at every state of the window without a CLI
-// (scripts/ui-snapshot.mjs). Loaded only from AppShell inside `if (import.meta.env.DEV)`
-// and only when the page URL carries `?devMocks=<flags>`, so production builds contain none
-// of it (checked by scripts/check-dev-mocks.mjs on the built assets).
+// (scripts/ui-snapshot.mjs). Loaded only inside `if (import.meta.env.DEV)` (the page loads it
+// before the app shows, the app's start puts it in) and only when the page URL carries
+// `?devMocks=<flags>`, so production builds contain none of it (checked by
+// scripts/check-dev-mocks.mjs on the built assets).
 //
 // Flags (comma-separated): each area's `flags` (areas.ts FLAGS lists them all), and the window's
 // own: WINDOW_FLAGS and the ones with a value in VALUES below. Timers here only simulate the CLI's
