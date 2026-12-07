@@ -479,13 +479,14 @@ export const scenes = {
     const marked = await page.locator(`${side} [data-chat-row][data-chat-mark]`).count();
     const plain = await page.locator(`${side} [data-chat-row]:not([data-chat-mark])`).count();
     if (marked === 0 || plain === 0) throw new Error(`${marked} titles with a status, ${plain} without`);
-    // A status stands after its title, in one column at the row's end: at rest the account takes no
-    // room (it is only read out); under the pointer it comes after the status, which moves for it.
+    // A status stands after its title, in one column at the row's end: the account takes no room (at
+    // rest it is only read out); under the pointer it stands over the status, ⋯ before it, over the
+    // title's end, which fades there: nothing in the line moves or is cut again.
     const ends = await page.locator(`${side} [data-chat-row][data-chat-mark]`).evaluateAll((all) =>
       all.map((row) => {
         const title = row.querySelector('[data-tile-title]')?.getBoundingClientRect();
         const mark = row.querySelector('[data-mark]')?.getBoundingClientRect();
-        const account = row.querySelector('[data-account-avatar]');
+        const account = row.querySelector('[data-chat-account]');
         return title && mark && account && title.right <= mark.left && getComputedStyle(account).position === 'absolute'
           ? Math.round(row.getBoundingClientRect().right - mark.right)
           : null;
@@ -494,18 +495,31 @@ export const scenes = {
     same('each status at its row’s end, no account at rest', ends, ends.map(() => ends[0] ?? 0));
     if ((ends[0] ?? 99) > 12) throw new Error(`the status stands ${ends[0]} px from its row's end`);
     const withMark = page.locator(`${side} [data-chat-row][data-chat-mark]`).first();
+    /** The title's and the status's boxes, and where the account stands from the status. */
+    const parts = () =>
+      withMark.evaluate((row) => {
+        const box = (el) => {
+          const b = el?.getBoundingClientRect();
+          return b ? [b.left, b.width, b.top, b.height].map((v) => Math.round(v * 4) / 4) : null;
+        };
+        const mark = row.querySelector('[data-mark]');
+        const account = row.querySelector('[data-account-avatar]')?.getBoundingClientRect();
+        return {
+          title: box(row.querySelector('[data-tile-title]')),
+          mark: box(mark),
+          row: box(row),
+          account: account && mark ? Math.round(account.left - mark.getBoundingClientRect().left) : null,
+        };
+      });
+    const rest = await parts();
     await withMark.hover();
     await pause(page, 200);
-    same(
-      'under the pointer, the account after the status',
-      await withMark.evaluate((row) => {
-        const mark = row.querySelector('[data-mark]')?.getBoundingClientRect();
-        const account = row.querySelector('[data-account-avatar]')?.getBoundingClientRect();
-        return mark && account ? Math.round(account.left - mark.left) : null;
-      }),
-      // A 16 px status, then 8 px, as trailing items are apart.
-      24,
-    );
+    const hovered = await parts();
+    same('under the pointer, the account over the status', hovered.account, 0);
+    same('under the pointer, the title, the status and the row as at rest', { ...hovered, account: 0 }, {
+      ...rest,
+      account: 0,
+    });
     await page.mouse.move(0, 0);
   }),
   // The switcher's list: the pinned projects, then the others by use, each once.

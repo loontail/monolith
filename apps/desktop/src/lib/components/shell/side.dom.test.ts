@@ -5,7 +5,7 @@
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { $, cleanup, click, measureCuts, press, settle, show } from '$lib/components/ui/dom';
+import { $, all, cleanup, click, measureCuts, press, settle, show } from '$lib/components/ui/dom';
 import { formatMoment } from '$lib/chat/format';
 import { commands } from '$lib/ipc/bindings';
 import { i18n } from '$lib/i18n/index.svelte';
@@ -434,7 +434,7 @@ describe('a tile’s menu', () => {
     expect(document.querySelector('[data-chat-actions]')).toBeNull();
   });
 
-  it('stands over the status, which follows the title and goes before the account', async () => {
+  it('stands before the account, which stands over the status that follows the title', async () => {
     app.sessions = [chat('a', 'p1', {}, 2), chat('w', 'p1', { status: { state: 'working' } }, 1)];
     show(SideBar, {});
     await settle();
@@ -448,7 +448,8 @@ describe('a tile’s menu', () => {
     expect(parts('w')).toEqual(['title', 'mark', 'account']);
     expect(parts('a')).toEqual(['title', 'account']);
     expect($('[data-chat-row="a"] [data-tile-title]').previousElementSibling).toBeNull();
-    // Under the pointer ⋯ takes the status's place; the status is still read out.
+    // Under the pointer the account takes the status's place, ⋯ before it; the status is still read
+    // out.
     const tile = $('[data-chat-tile="w"]');
     tile.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
     await settle();
@@ -658,31 +659,62 @@ describe('the Inbox', () => {
     expect($('[data-chat-row="f"]').dataset.tip).toBe('Chat f — Failed\nWork');
   });
 
-  it('shows a tile’s account letter, and gives it room, under the pointer, with the keys in it and while its menu is open', async () => {
-    app.sessions = [chat('a', 'p1', {}, Date.now() - 5 * 60_000)];
+  it('shows a tile’s account letter over the line’s end under the pointer, with the keys in it and while its menu is open, moving nothing', async () => {
+    app.sessions = [
+      chat('a', 'p1', {}, Date.now() - 5 * 60_000),
+      chat('w', 'p1', { status: { state: 'working' } }, Date.now() - 6 * 60_000),
+    ];
     show(SideBar, {});
     await settle();
-    const letter = () => $('[data-chat-tile="a"] [data-account-avatar]');
+    const letter = (id = 'a') => $(`[data-chat-tile="${id}"] [data-chat-account]`);
+    const title = (id = 'a') => $(`[data-chat-tile="${id}"] [data-tile-title]`);
     const tile = $('[data-chat-tile="a"]');
-    // At rest it takes no room, only read out: the status ends the line.
-    expect(letter().classList).toContain('tucked');
-    expect(letter().getAttribute('aria-label')).toBeTruthy();
+    /** What the line holds and how its parts are drawn: none of it may change under the pointer. */
+    const line = (id = 'a') =>
+      [
+        ...$(`[data-chat-row="${id}"]`).querySelectorAll('[data-tile-title] ~ *, [data-tile-title] ~ * *'),
+      ].map((el) => el.getAttribute('class'));
+    // No part of the line: it stands over its end, unseen at rest, read out.
+    expect(letter().classList).toContain('absolute');
+    expect(letter().classList).toContain('opacity-0');
+    expect(letter().querySelector('[data-account-avatar]')?.getAttribute('aria-label')).toBeTruthy();
+    const [rest, restW] = [line(), line('w')];
+    const shown = (id = 'a') => {
+      expect(title(id).className, id).toMatch(/mask-r-from-/u);
+      expect(letter(id).classList, id).not.toContain('opacity-0');
+    };
     tile.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
     await settle();
-    expect(letter().classList).not.toContain('tucked');
+    shown();
+    // The menu's button is no menu until it is asked for.
+    expect(tile.querySelector('[data-chat-menu]')?.getAttribute('aria-haspopup')).toBe('menu');
+    expect(all('[role="menu"]')).toHaveLength(0);
     await click('[data-chat-tile="a"] [data-chat-menu]');
+    expect(all('[role="menu"]')).toHaveLength(1);
     tile.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
     await settle();
     // While its menu is open it stays.
-    expect(letter().classList).not.toContain('tucked');
+    shown();
     await press('Escape');
     // The keys in the tile show it too.
     $('[data-side-row="new"]').focus();
     await settle();
-    expect(letter().classList).toContain('tucked');
+    expect(letter().classList).toContain('opacity-0');
+    expect(title().className).not.toMatch(/mask-r-from-/u);
     $('[data-chat-row="a"]').focus();
     await settle();
-    expect(letter().classList).not.toContain('tucked');
+    shown();
+    // The line of a tile with a status keeps its parts too: the account over the status.
+    const w = $('[data-chat-tile="w"]');
+    w.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+    await settle();
+    shown('w');
+    expect(line('w').map((c) => c?.replace(/\s*opacity-0/u, ''))).toEqual(
+      restW.map((c) => c?.replace(/\s*opacity-0/u, '')),
+    );
+    expect(line().map((c) => c?.replace(/\s*opacity-0/u, ''))).toEqual(
+      rest.map((c) => c?.replace(/\s*opacity-0/u, '')),
+    );
   });
 });
 
