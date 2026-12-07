@@ -1,7 +1,8 @@
 <script lang="ts">
   // The tree of the Files panel: a folder of the project as a lazy, windowed
-  // tree with Git's marks. Folders fold, a click opens a file in its tab and leaves the focus here, a
-  // double click or Enter goes to its text. The file of the active tab shows
+  // tree with Git's marks. The mouse selects a row as its button goes down; folders fold, a click
+  // opens a file in its tab and leaves the focus here, a double click or Enter goes to its text. The
+  // file of the active tab shows
   // (its folders open) while the tree does not have the focus. Links are listed, never followed;
   // protected files are never listed (the core leaves them out). The rows are what the disk lists:
   // git's marks colour them and add none (a deleted file is the Changes panel's), and a row git calls
@@ -25,6 +26,7 @@
   import {
     Button,
     CardList,
+    choosesOnPress,
     ConfirmDialog,
     ContextMenu,
     CutText,
@@ -859,6 +861,10 @@
   );
 
   function onpointerdown(event: PointerEvent, row: Extract<Row, { kind: 'entry' }>): void {
+    // The mouse selects a row as its button goes down, as Explorer and Finder do; its click opens it.
+    // A row of a selection of several stays in it until the click, so the press can drag them all.
+    if (!editing && event.currentTarget instanceof Element && choosesOnPress(event, event.currentTarget))
+      if (!tree.selected.has(row.path)) select(row.path, null);
     if (event.button !== 0 || editing || isViewOnly(row.path)) return;
     dragMoved = false;
     // What agents read as they start, or what is managed, does not move from here.
