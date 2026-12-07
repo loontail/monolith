@@ -24,6 +24,7 @@
   import { layout, notices, updates } from '$lib/stores';
   import { expires, NOTICE_MS, type Notice } from '$lib/stores/notices.svelte';
   import { cn } from '$lib/utils';
+  import { focusInto } from './focus';
   import {
     keepClear,
     NOTICE_EDGE,
@@ -61,6 +62,34 @@
 
   const goes = (notice: Notice) => (card: HTMLElement) =>
     notice.sticky ? undefined : expires(card, () => notices.dismiss(notice.id), NOTICE_MS);
+
+  /**
+   * A card closed (its cross, or its action) while it had the keys hands them on, so they never fall to
+   * the page: to the cross of the card that takes its place, the next newer, else the one before (the
+   * update's too); into the view when it was the last. A card that is going counts for none.
+   */
+  function close(id: number, act = false): void {
+    const at = document.activeElement;
+    const cards = stack ? [...stack.children] : [];
+    const holder = at instanceof HTMLElement ? cards.find((el) => el.contains(at)) : undefined;
+    if (holder instanceof HTMLElement) holder.dataset.leaving = '';
+    if (act) notices.act(id);
+    else notices.dismiss(id);
+    // An action that put the keys somewhere of its own keeps them there.
+    if (!(at instanceof HTMLElement) || !holder || document.activeElement !== at) return;
+    const here = cards.indexOf(holder);
+    const staying = (el: Element) => !(el instanceof HTMLElement && 'leaving' in el.dataset);
+    const next =
+      cards.slice(here + 1).find(staying) ?? cards.slice(0, here).reverse().find(staying);
+    const cross = next?.querySelector<HTMLElement>('[data-overlay="notice"] > button');
+    if (cross) {
+      cross.focus({ preventScroll: true });
+      return;
+    }
+    // The card still stands while it goes: its cross lets go, and the view takes the keys.
+    at.blur();
+    focusInto(layout.active.id);
+  }
 
   /**
    * A card goes as it came, the other way: down 8 px and out, accelerating. The card itself fades,
@@ -239,10 +268,8 @@
         <NoticeCard
           icon={notice.kind === 'error' ? Ban : Check}
           tone={notice.kind === 'error' ? 'error' : 'fg'}
-          action={notice.action
-            ? { label: notice.action.label, onclick: () => notices.act(notice.id) }
-            : undefined}
-          onclose={() => notices.dismiss(notice.id)}
+          action={notice.action ? { label: notice.action.label, onclick: () => close(notice.id, true) } : undefined}
+          onclose={() => close(notice.id)}
           {ground}
           class="animate-in fade-in-0 slide-in-from-bottom-2"
           data-notice={notice.id}

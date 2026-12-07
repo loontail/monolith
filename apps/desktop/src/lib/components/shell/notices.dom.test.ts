@@ -101,6 +101,31 @@ describe('a notice', () => {
     expect(notices.items).toHaveLength(1);
   });
 
+  it('closed from the keys, hands them to the next card’s cross, never to the page', async () => {
+    notices.push('error', 'First failed');
+    notices.push('error', 'Second failed');
+    notices.push('error', 'Third failed');
+    show(Notices, { place: 'side' });
+    await settle();
+    const cross = (text: string) =>
+      cards()
+        .find((el) => el.textContent?.includes(text))
+        ?.querySelector<HTMLElement>('button[aria-label="Close"]') ?? null;
+    // The newest closes: the one before takes its place.
+    cross('Third failed')?.focus();
+    if (cross('Third failed')) await click(cross('Third failed') as HTMLElement);
+    expect(notices.items.map((n) => n.text)).toEqual(['First failed', 'Second failed']);
+    expect(document.activeElement).toBe(cross('Second failed'));
+    // One in the middle: the next newer.
+    cross('First failed')?.focus();
+    await click(cross('First failed') as HTMLElement);
+    expect(document.activeElement).toBe(cross('Second failed'));
+    // The last one lets go of them: they are not left on a card that goes.
+    await click(cross('Second failed') as HTMLElement);
+    expect(notices.items).toEqual([]);
+    expect(document.activeElement?.closest('[data-notices]') ?? null).toBeNull();
+  });
+
   it('runs its action and goes', async () => {
     const run = vi.fn();
     notices.push('info', 'Archived', { action: { label: 'Undo', run } });
