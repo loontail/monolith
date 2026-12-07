@@ -2653,6 +2653,8 @@ export const scenes = {
           await (shape === 'tree' ? file : file.locator('button').first()).click();
           await page.locator('[data-git-file]').waitFor({ timeout: 10_000 });
           same('the file shows', await file.getAttribute('aria-selected'), 'true');
+          // Measured once the click's press is over: a pressed row is drawn smaller till it is back.
+          await page.waitForFunction(() => !document.querySelector('[data-held], [data-press-layer]'));
           const card = await pane.locator('[data-git-files] [data-card]').boundingBox();
           const box = await file.boundingBox();
           same('across the card', [Math.round(box?.x ?? 0), Math.round(box?.width ?? 0)], [
