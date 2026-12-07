@@ -190,6 +190,17 @@ export function reachable(starts, graph) {
  * of scripts), and those that name a changed file elsewhere by its file name in quotes. `graph`
  * maps each script (path from the root) to the paths it imports; `texts` each test to its source.
  */
+/**
+ * The app's tests that read a changed file of the app by its name instead of importing it (a
+ * stylesheet or a table read from disk): `vitest related` follows imports only, so it misses them.
+ * `texts` maps each test (path from the root) to its source.
+ */
+export function namingAppTests(files, texts) {
+  const names = files.filter((f) => f.startsWith(APP)).map((f) => new RegExp(`["'\`/]${escape(posix.basename(f))}["'\`]`));
+  if (names.length === 0) return [];
+  return [...texts.keys()].filter((test) => !files.includes(test) && names.some((r) => r.test(texts.get(test) ?? ''))).sort();
+}
+
 export function relatedScriptTests(files, graph, texts) {
   const names = files.filter((f) => !f.startsWith('scripts/')).map((f) => new RegExp(`["'\`/]${escape(posix.basename(f))}["'\`]`));
   const tests = [];
@@ -210,9 +221,10 @@ export function relatedScriptTests(files, graph, texts) {
  *   crates     the workspace crates [{ name, dir }]
  *   rustIndex  () => rustIndex(...): asked only when a changed file is outside every crate
  *   scripts    { graph, texts } (scriptImports)
+ *   appTests   Map of the app's test files (from the root) to their sources (appTestTexts)
  *   mergeBase  the merge base's commit, and `commits` how many HEAD has over it
  */
-export function planChanged({ files, exists = () => true, crates, rustIndex: index, scripts, mergeBase, commits }) {
+export function planChanged({ files, exists = () => true, crates, rustIndex: index, scripts, appTests, mergeBase, commits }) {
   const present = files.filter((f) => exists(f));
   const plan = {};
 
@@ -248,7 +260,11 @@ export function planChanged({ files, exists = () => true, crates, rustIndex: ind
   const app = project(
     [...APP_TEST_INPUTS, ...viteInputs],
     'apps/desktop',
-    present.filter((f) => (inApp(f) && !f.startsWith(VIEWERS)) || f.startsWith('fixtures/')),
+    sorted([
+      ...present.filter((f) => (inApp(f) && !f.startsWith(VIEWERS)) || f.startsWith('fixtures/')),
+      // Tests that read a changed file by its name (theme.css, tokens.css) rather than import it.
+      ...(appTests ? namingAppTests(present, appTests) : []),
+    ]),
   );
   const viewers = project(VIEWER_TEST_INPUTS, 'apps/desktop/src-viewers', present.filter((f) => f.startsWith(VIEWERS)));
   plan['js-test'] =
@@ -327,6 +343,15 @@ export function rustSources(root, crates) {
     }
   }
   return sources;
+}
+
+/** The app's test files (from the root) and their sources, for namingAppTests. */
+export function appTestTexts(root) {
+  const texts = new Map();
+  for (const path of filesBelow(join(root, 'apps', 'desktop', 'src'), (name) => /.test.ts$/.test(name))) {
+    texts.set(fromRoot(root, path), readFileSync(path, 'utf8'));
+  }
+  return texts;
 }
 
 /** The scripts' import graph (path -> the paths it imports, from the root) and the tests' texts. */

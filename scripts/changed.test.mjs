@@ -13,6 +13,7 @@ import {
   importsOf,
   planChanged,
   readersOf,
+  namingAppTests,
   relatedScriptTests,
   rustIndex,
   rustScope,
@@ -248,4 +249,17 @@ test('the workspace crates and the scripts import graph, read from a repository'
   assert.deepEqual(graph.get('apps/desktop/vite.config.js'), ['scripts/lib/y.mjs']);
   assert.deepEqual([...texts.keys()], ['scripts/a.test.mjs']);
   assert.deepEqual(relatedScriptTests(['scripts/lib/y.mjs'], graph, texts), ['scripts/a.test.mjs']);
+});
+
+test('a stylesheet changed runs the app tests that read it by its name, which vitest related cannot see', () => {
+  const texts = new Map([
+    ['apps/desktop/src/lib/rules.test.ts', "const style = (name) => readFileSync(join(src, 'styles', name)); style('theme.css');"],
+    ['apps/desktop/src/lib/palette.test.ts', "readFileSync(new URL('../styles/tokens.css', import.meta.url))"],
+    ['apps/desktop/src/lib/age.test.ts', "import { fullTime } from './age';"],
+  ]);
+  assert.deepEqual(namingAppTests(['apps/desktop/src/styles/theme.css'], texts), ['apps/desktop/src/lib/rules.test.ts']);
+  assert.deepEqual(namingAppTests(['apps/desktop/src/styles/tokens.css'], texts), ['apps/desktop/src/lib/palette.test.ts']);
+  assert.deepEqual(namingAppTests(['scripts/check.mjs'], texts), []);
+  const made = plan(['apps/desktop/src/styles/theme.css'], { appTests: texts });
+  assert.deepEqual(made['js-test'].app.files, ['src/lib/rules.test.ts', 'src/styles/theme.css']);
 });
