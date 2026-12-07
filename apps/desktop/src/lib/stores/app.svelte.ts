@@ -21,6 +21,22 @@ async function ask<T>(call: () => Promise<T>): Promise<T | null> {
 
 type Answer<T> = { status: 'ok'; data: T } | { status: 'error'; error: { message: string } } | null;
 
+/** The row has every fact of `patch` already (`AppStore.patchSession`). */
+function known(item: SessionListItem, patch: Parameters<AppStore['patchSession']>[1]): boolean {
+  const { status, title, openInteractions, ts, archived, limitStop } = patch;
+  const now = item.session.status;
+  const last = item.lastEventAt ?? null;
+  return (
+    (status === undefined ||
+      (status.state === now.state && JSON.stringify(status) === JSON.stringify(now))) &&
+    (title === undefined || title === '' || title === item.session.title) &&
+    (openInteractions === undefined || openInteractions === item.openInteractions) &&
+    (ts === undefined || (last !== null && ts <= last)) &&
+    (archived === undefined || archived === item.session.archived) &&
+    (limitStop === undefined || limitStop === item.limitStop)
+  );
+}
+
 export class AppStore {
   info = $state<AppInfo | null>(null);
   // The lists are replaced, never changed in place: two thousand chats are plain objects to read.
@@ -107,7 +123,8 @@ export class AppStore {
   /**
    * Live facts of a running chat (status, title, open cards) between list reloads. `ts` is
    * the time of the event behind them: the row's last activity follows it and never moves
-   * back, so opening (replaying) an older chat does not move it up.
+   * back, so opening (replaying) an older chat does not move it up. Facts it has already leave
+   * the list as it is (every view that reads it is spared).
    */
   patchSession(
     id: string,
@@ -124,7 +141,7 @@ export class AppStore {
   ): void {
     const index = this.sessions.findIndex((s) => s.session.id === id);
     const item = this.sessions[index];
-    if (!item) return;
+    if (!item || known(item, patch)) return;
     const session = { ...item.session };
     if (patch.status) session.status = patch.status;
     if (patch.title !== undefined && patch.title !== '') session.title = patch.title;

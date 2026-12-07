@@ -7,6 +7,7 @@ import { notConnected } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
 import type { InteractionRequest, ModelInfo, Result, SessionEvent } from '$lib/runtime/types';
 import { AppStore } from '$lib/stores/app.svelte';
+import { ANSWER_WAIT_MS } from '$lib/stores/cards.svelte';
 import { SessionsStore } from '$lib/stores/sessions.svelte';
 import { chatsByProject } from '$lib/chats';
 
@@ -173,6 +174,80 @@ describe('the replay marker (CU-04)', () => {
     await store.open('s1');
     await settle();
     expect(store.inbox.map((c) => c.request.id)).toEqual(['r1']);
+  });
+
+  it('never closes a card that waits to open it again: its chat knows its card in one step', async () => {
+    const { rt } = runtime(async (onEvents) => {
+      onEvents(deadRun());
+      onEvents([marker(true)]);
+      return ok(true);
+    });
+    let answer: (open: InteractionRequest[]) => void = () => {};
+    rt.interactions.open = vi.fn(
+      () => new Promise<Result<InteractionRequest[]>>((done) => (answer = (open) => done(ok(open)))),
+    );
+    const h = hooks();
+    const store = new SessionsStore(() => rt, h, noFrames);
+    await store.open('s1');
+    const live = store.get('s1');
+    // The replay ended; the runtime has not said yet which cards are open.
+    expect([live?.loaded, live?.cardsKnown, live?.cards[0]?.status]).toEqual([true, false, 'open']);
+    answer([card]);
+    await settle();
+    expect([live?.cardsKnown, live?.cards[0]?.status]).toEqual([true, 'open']);
+    // Its count was never taken down on the way.
+    const counts = h.patchSession.mock.calls.flatMap(([, patch]) =>
+      'openInteractions' in patch ? [patch.openInteractions] : [],
+    );
+    expect(counts).toEqual([1]);
+  });
+
+  it('closes only the cards of the replay the runtime does not have, not one that opened since', async () => {
+    const { rt, emit } = runtime(async (onEvents) => {
+      onEvents(deadRun());
+      onEvents([marker(true)]);
+      return ok(true);
+    });
+    let answer: (open: InteractionRequest[]) => void = () => {};
+    rt.interactions.open = vi.fn(
+      () => new Promise<Result<InteractionRequest[]>>((done) => (answer = (open) => done(ok(open)))),
+    );
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.open('s1');
+    // A live card came after the replay's end, before the runtime's answer.
+    emit([ev('interactionOpened', { request: { ...card, id: 'r2' } as unknown as Value })]);
+    answer([]);
+    await settle();
+    expect(store.get('s1')?.cards.map((c) => [c.request.id, c.status])).toEqual([
+      ['r1', 'sessionEnded'],
+      ['r2', 'open'],
+    ]);
+  });
+
+  it('shows the chat when the runtime is slow to say, and opens its cards again when it does', async () => {
+    vi.useFakeTimers();
+    try {
+      const { rt } = runtime(async (onEvents) => {
+        onEvents(deadRun());
+        onEvents([marker(true)]);
+        return ok(true);
+      });
+      let answer: (open: InteractionRequest[]) => void = () => {};
+      rt.interactions.open = vi.fn(
+        () => new Promise<Result<InteractionRequest[]>>((done) => (answer = (open) => done(ok(open)))),
+      );
+      const store = new SessionsStore(() => rt, hooks(), noFrames);
+      await store.open('s1');
+      const live = store.get('s1');
+      expect(live?.cardsKnown).toBe(false);
+      await vi.advanceTimersByTimeAsync(ANSWER_WAIT_MS);
+      expect([live?.cardsKnown, live?.cards[0]?.status]).toEqual([true, 'sessionEnded']);
+      answer([card]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(live?.cards[0]?.status).toBe('open');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

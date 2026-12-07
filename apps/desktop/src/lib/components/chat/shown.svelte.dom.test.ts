@@ -1,5 +1,6 @@
 // Another chat picked: the chat's column and the Agents and Context panels keep the chat that shows,
-// as it was, while the other's stored events are read, and then show the other in one step.
+// as it was, while the other's stored events are read and its cards are known, and then show the
+// other in one step.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -63,6 +64,8 @@ async function read(id: string): Promise<void> {
 beforeEach(async () => {
   await installDevMocks('ref');
   await app.load();
+  // Each test reads its chats itself.
+  for (const id of [...sessions.live.keys()]) sessions.forget(id);
 });
 afterEach(cleanup);
 
@@ -91,6 +94,48 @@ describe('another chat', () => {
     props.tab = tab(CHAT.done);
     await settle();
     expect(all('[data-chat-view]').map((v) => v.dataset.chatView)).toEqual([CHAT.done]);
+  });
+
+  it('opens a chat that waits for the user straight onto its card, never its composer first', async () => {
+    await read(CHAT.done);
+    const props = $state({ tab: tab(CHAT.done), visible: true });
+    show(ChatTab, props);
+    await settle();
+    // The runtime says which cards are open only when let through.
+    const now = runtime();
+    let answer = () => {};
+    const open: Runtime['interactions']['open'] = async (...args) => {
+      await new Promise<void>((done) => (answer = done));
+      return now.interactions.open(...args);
+    };
+    useRuntime({ ...now, interactions: { ...now.interactions, open } });
+    const seen: string[] = [];
+    const watch = new MutationObserver(() => {
+      const view = document.querySelector(`[data-chat-view="${CHAT.decide}"]`);
+      const has = view?.querySelector('[data-dock] [data-decision]')
+        ? 'card'
+        : view?.querySelector('[data-composer]')
+          ? 'composer'
+          : null;
+      if (has && seen.at(-1) !== has) seen.push(has);
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+    try {
+      props.tab = tab(CHAT.decide);
+      await settle();
+      // Its events are read; its cards are not known yet: the chat that showed stays.
+      expect([sessions.get(CHAT.decide)?.loaded, one('[data-chat-view]').dataset.chatView]).toEqual([
+        true,
+        CHAT.done,
+      ]);
+      answer();
+      await settle();
+      expect(one('[data-chat-view]').dataset.chatView).toBe(CHAT.decide);
+      expect(seen).toEqual(['card']);
+    } finally {
+      watch.disconnect();
+      useRuntime(now);
+    }
   });
 
   it('leaves the Agents and Context panels of the chat that shows until it is read', async () => {

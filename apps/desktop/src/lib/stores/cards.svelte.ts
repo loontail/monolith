@@ -50,6 +50,13 @@ export interface CardDraft {
   feedback: string;
 }
 
+/** How long a chat's view waits for the runtime to say which of its cards are open, ms. */
+export const ANSWER_WAIT_MS = 1000;
+
+/** A card that waits, or whose answer is on its way: what a chat's end closes. */
+const closing = (c: CardEntry): boolean =>
+  c.status === 'open' || c.status === 'sending' || c.closedByAnswer === true;
+
 /** The tool call a card asks about (`payload.toolUseId`), or null. */
 export function cardToolUseId(request: InteractionRequest): string | null {
   const p = request.payload;
@@ -200,6 +207,48 @@ export class CardsStore implements SessionPart {
     for (const request of result.data) this.#open(request);
   }
 
+  /**
+   * A chat's stored events were read, which rebuilt every card of its history: of those the replay
+   * left open, the ones the runtime has open stay open and the others close, in one step once it
+   * answered (a card that waits is never closed and opened again, so its chat never shows the
+   * composer for a moment in its place). Then its dock knows its card (`cardsKnown`). An answer later
+   * than `ANSWER_WAIT_MS` closes them first, and the open ones come back when it comes. A card that
+   * opened since the replay ended stays as its events leave it.
+   */
+  async settle(session: LiveSession): Promise<void> {
+    const replayed = session.cards.filter(closing).map((c) => c.request.id);
+    let closed = false;
+    const close = (open: readonly string[]): void => {
+      if (closed) return;
+      closed = true;
+      // One the runtime has open and that waits as it did stays; any other the replay left closes.
+      const stays = (c: CardEntry) =>
+        open.includes(c.request.id) && (c.status === 'open' || c.status === 'sending');
+      const ending = session.cards.filter((c) => replayed.includes(c.request.id) && !stays(c));
+      this.closeOpen(
+        session,
+        'sessionEnded',
+        true,
+        ending.map((c) => c.request.id),
+      );
+    };
+    const late = setTimeout(() => {
+      close([]);
+      this.#known(session);
+    }, ANSWER_WAIT_MS);
+    const result = await call(() => this.#ctx.rt().interactions.open(session.id));
+    clearTimeout(late);
+    const open = result.status === 'ok' ? result.data : [];
+    close(open.map((request) => request.id));
+    for (const request of open) this.#open(request);
+    this.#known(session);
+  }
+
+  #known(session: LiveSession): void {
+    session.cardsKnown = true;
+    this.syncCount(session);
+  }
+
   #open(request: InteractionRequest): void {
     const session = this.#ctx.ensure(request.sessionId);
     const known = session.cards.find((c) => c.request.id === request.id);
@@ -224,11 +273,11 @@ export class CardsStore implements SessionPart {
     this.syncCount(session);
   }
 
-  closeOpen(session: LiveSession, status: CardStatus, quiet = false): void {
-    const closing = (c: CardEntry) =>
-      c.status === 'open' || c.status === 'sending' || c.closedByAnswer === true;
-    if (!session.cards.some(closing)) return;
-    session.cards = session.cards.map((c) => (closing(c) ? { ...c, status, closedByAnswer: false } : c));
+  /** Closes the chat's open cards, or of them those whose ids are `only`. */
+  closeOpen(session: LiveSession, status: CardStatus, quiet = false, only?: readonly string[]): void {
+    const ends = (c: CardEntry) => closing(c) && (only === undefined || only.includes(c.request.id));
+    if (!session.cards.some(ends)) return;
+    session.cards = session.cards.map((c) => (ends(c) ? { ...c, status, closedByAnswer: false } : c));
     if (!quiet) this.syncCount(session);
   }
 

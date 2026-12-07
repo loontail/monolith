@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ProjectPlace, IpcError, ProjectItem } from '$lib/ipc/client';
-import { project } from '$lib/testing';
+import { chat, project } from '$lib/testing';
 import { AppStore, type AppApi } from './app.svelte';
 import { LayoutStore } from './layout.svelte';
 import { MAX_NOTICES, NoticeStore } from './notices.svelte';
@@ -102,6 +102,25 @@ describe('AppStore', () => {
     await store.reloadProjects();
     expect(store.unreachable).toBe(false);
     expect(store.lists?.projects).toHaveLength(2);
+  });
+
+  it('leaves the list as it is for facts its row has already', () => {
+    const store = new AppStore(appApi());
+    store.sessions = [chat('c1', 'p1', { status: { state: 'blocked', kind: 'permission' } }, 50)];
+    const list = store.sessions;
+    store.patchSession('c1', {
+      status: { state: 'blocked', kind: 'permission' },
+      openInteractions: 0,
+      ts: 40,
+      title: '',
+      archived: false,
+      limitStop: null,
+    });
+    expect(store.sessions).toBe(list);
+    store.patchSession('c1', { openInteractions: 1 });
+    expect([store.sessions === list, store.chat('c1')?.openInteractions]).toEqual([false, 1]);
+    store.patchSession('c1', { status: { state: 'blocked', kind: 'question' } });
+    expect(store.chat('c1')?.session.status).toEqual({ state: 'blocked', kind: 'question' });
   });
 });
 

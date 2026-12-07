@@ -1,18 +1,22 @@
 // The chat a view shows of the one asked for (the chat column, the Agents and Context panels): another
 // chat picked leaves the one that shows on screen, as it was, until the other's stored events are
-// read, and then shows the other whole, in one step. All of them read the same state, so they turn
-// together. Before any chat showed, the one asked for shows at once and says itself that it reads.
+// read and its open cards are known, and then shows the other whole, in one step. All of them read
+// the same state, so they turn together. Before any chat showed, the one asked for shows at once and
+// says itself that it reads.
 
 import { untrack } from 'svelte';
 import { Held, type SteadyOf } from '$lib/components/ui/hold.svelte';
 import type { SessionId } from '$lib/runtime/types';
 import { sessions } from '$lib/stores';
 
-/** A chat's stored events were read, or could not be: its view has what it shows of it. */
+/**
+ * A chat's stored events were read and the runtime said which of its cards are open, or its events
+ * could not be read: its view has what it shows of it, its dock the card that waits.
+ */
 export function chatReady(id: SessionId): boolean {
   if (!sessions.available) return true;
   const session = sessions.get(id);
-  return session !== undefined && (session.loaded || session.attachError !== null);
+  return session !== undefined && ((session.loaded && session.cardsKnown) || session.attachError !== null);
 }
 
 interface ChatOf {

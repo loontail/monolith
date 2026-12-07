@@ -107,6 +107,11 @@ export class LiveSession {
   replaying = false;
   /** Its stored events were read: what the view shows is all there is. */
   loaded = $state(false);
+  /**
+   * Its dock knows whether a card stands in the composer's place: no replay rebuilt its cards, or the
+   * runtime said after it which of them are still open (`CardsStore.settle`).
+   */
+  cardsKnown = $state(true);
   /** The highest stored `seq` seen (a re-attach asks for what came after it). */
   lastSeq = 0;
   /**
@@ -547,6 +552,8 @@ export class SessionsStore {
     const session = this.#ensure(id);
     if (session.attached || !this.available) return;
     session.attached = true;
+    // The replay rebuilds its cards: which are open is known once the runtime said after it.
+    session.cardsKnown = false;
     // The chips show the stored options at once, before a long replay ends.
     void this.options.loadStored(session);
     // A runtime that ends its replay with `replayDone` gets the replay's meaning applied
@@ -559,6 +566,7 @@ export class SessionsStore {
     if (result.status === 'error') {
       session.attached = false;
       session.replaying = false;
+      session.cardsKnown = true;
       session.attachError = result.error;
       return;
     }
@@ -566,9 +574,8 @@ export class SessionsStore {
     if (marker) return;
     session.running = result.data;
     session.loaded = true;
-    // The replay rebuilt every card of the chat's history; the open ones come back below.
-    this.cards.closeOpen(session, 'sessionEnded', true);
-    await this.refreshCards(id);
+    // The replay rebuilt every card of the chat's history; those the runtime has open stay.
+    await this.cards.settle(session);
   }
 
   /**
@@ -615,9 +622,8 @@ export class SessionsStore {
       (session.state === 'starting' || session.state === 'working' || session.state === 'needsYou')
     )
       this.#setState(session, 'exited', null, e.ts);
-    // The replay rebuilt every card of the chat's history; the open ones come back below.
-    this.cards.closeOpen(session, 'sessionEnded');
-    void this.refreshCards(session.id);
+    // The replay rebuilt every card of the chat's history; those the runtime has open stay.
+    void this.cards.settle(session);
   }
 
   /** Enter in the composer: the draft and its attachments go to the CLI. */
