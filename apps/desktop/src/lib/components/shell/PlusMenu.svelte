@@ -2,7 +2,9 @@
   // The + after the last tab, 26 px in the middle of the tabs' box: it opens a file, a project's Git
   // or an empty browser tab. Its steps are in `ui.plus`, so Ctrl+P and Ctrl+Shift+G open it where
   // they lead. Git is the project's in view, never another's: its repository at once, or a step with
-  // its repositories where it has several; the projects are listed only while none is in view.
+  // its repositories where it has several; the projects are listed only while none is in view. Every
+  // step is as wide (that of a file's, whose field and paths need it), so a step that leads to another
+  // changes what the panel holds, never its width, nor where its edge stands near the window's.
   import { Button, CutText, PickList, Popover, Pressable, ProjectMark, Tip } from '$lib/components/ui';
   import { Check, File, Git, Globe, Plus } from '$lib/components/ui/icons';
   import { git } from '$lib/git';
@@ -20,7 +22,8 @@
 
   const t = i18n.t;
 
-  const WIDTH: Readonly<Record<PlusStep, number>> = { root: 200, file: 330, project: 330, git: 300 };
+  /** Px, of every step. */
+  const WIDTH = 330;
 
   /** The project whose files are looked for: the one asked for, else the one in view. */
   let projectId = $derived.by((): ProjectId | null => {
@@ -182,12 +185,7 @@
       </Tip>
     {/snippet}
   </Popover.Trigger>
-  <Popover.Content
-    width={WIDTH[step]}
-    label={t('shell.plus.open')}
-    data-measure="plus-menu"
-    data-plus-step={step}
-  >
+  <Popover.Content width={WIDTH} label={t('shell.plus.open')} data-measure="plus-menu" data-plus-step={step}>
     {#if step === 'root'}
       <PickList.Root label={t('shell.plus.open')} onkeydown={keys}>
         <PickList.List max={null}>

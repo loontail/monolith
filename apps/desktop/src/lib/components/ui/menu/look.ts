@@ -2,17 +2,23 @@
 // panel, its rows, the row at the end that adds something, the words over a group, the line between
 // groups. A menu that opens from a button and the menu of a right click look the same.
 
+import { isMac } from '$lib/platform';
 import { tv } from '../tv';
 
 /**
  * A panel over the page. Its place and scrolling come from what opens it; it grows out of the corner
- * that faces what opened it (its transform origin), and shrinks back there: that corner stays where
- * it stands. `data-quiet`: opened
- * by the pointer, the focused pick is not lit yet. Under glass the light frost with its rim inside its
- * own box (theme.css `frost`): no border, its rows 4 px in, 6 round in its 10.
+ * that faces what opened it (its transform origin), most of the way at once, and fades where it
+ * stands as it goes. `data-instant`: it is there at once, as the system's menus are on the Mac
+ * (`instantMenus`). Going it takes no click: one meant for what is under it reaches that, and a second
+ * click on a row cannot pick it again. `data-quiet`: opened by the pointer, the focused pick is not
+ * lit yet. Under glass the light frost with its rim inside its own box (theme.css `frost`): no border,
+ * its rows 4 px in, 6 round in its 10.
  */
 export const menuPanel =
-  'z-pop min-w-[200px] overflow-x-hidden overflow-y-auto rounded-pop border border-line-strong surface-card p-1.5 text-base text-fg shadow-pop outline-none select-none [--field:var(--ground)] [&[data-quiet]_[data-highlighted]]:bg-transparent data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.97] frost glass:p-1';
+  'z-pop min-w-[200px] overflow-x-hidden overflow-y-auto rounded-pop border border-line-strong surface-card p-1.5 text-base text-fg shadow-pop outline-none select-none [--field:var(--ground)] [&[data-quiet]_[data-highlighted]]:bg-transparent data-[state=closed]:pointer-events-none! data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.985] data-instant:data-[state=open]:animate-none frost glass:p-1';
+
+/** The system's menus on the Mac appear at once: so do the app's there (`data-instant`). */
+export const instantMenus = (): boolean => isMac();
 
 /**
  * 2 px between a row and the row before it: a lit row and the one beside it never touch. Every kind
@@ -50,14 +56,27 @@ export function listPx({ rows, labels = 0, adds = 0 }: { rows: number; labels?: 
 }
 
 /**
+ * A row pressed, at once (theme.css gives what is pressed the press's time): a shade over the light it
+ * is lit by, a step down from it (`--row-pressed`, the frost's; else the app's `--pressed`), never on
+ * one that is off. By what the row's element is: a pick list's option, a row that is a button (a
+ * popover's), the box inside a row's element that draws its ground (the row that adds).
+ */
+export const rowPressed = {
+  option: '[&:active:not([aria-disabled=true])]:[--veil:var(--row-pressed,var(--pressed))]',
+  button: 'down:[--veil:var(--row-pressed,var(--pressed))]',
+  inner:
+    '[background-image:linear-gradient(var(--veil),var(--veil))] group-active:[--veil:var(--row-pressed,var(--pressed))]',
+} as const;
+
+/**
  * A row. `tall` ones have a second line (50 high). The row the keys or the pointer are at is lit, by
  * its ground alone, without a ring: under the pointer, or with the focus of the keys. A menu that
  * opens on its pick by a click lights nothing until one of them comes; the row of a submenu that is
- * open stays lit. A row that is off is all in the colour of what is off; a dimmed one still acts, so
- * its words keep their contrast and only turn muted.
+ * open stays lit. Pressed it is shaded at once (`rowPressed`). A row that is off is all in the colour
+ * of what is off; a dimmed one still acts, so its words keep their contrast and only turn muted.
  */
 export const menuRow = tv({
-  base: `flex w-full items-center text-left text-base ${rowBox} ${ROW_GAP} text-fg focus-visible:outline-none data-disabled:disabled-ink [&[data-highlighted]:is(:hover,:focus-visible)]:bg-hover data-[state=open]:bg-hover data-why:disabled-ink data-dim:text-muted forced-colors:data-highlighted:outline forced-colors:data-highlighted:outline-[Highlight]`,
+  base: `flex w-full items-center text-left text-base ${rowBox} ${ROW_GAP} text-fg focus-visible:outline-none data-disabled:disabled-ink [&[data-highlighted]:is(:hover,:focus-visible)]:bg-hover [&[data-highlighted]:active:not([data-why],[data-disabled],[aria-disabled=true])]:[--veil:var(--row-pressed,var(--pressed))] data-[state=open]:bg-hover data-why:disabled-ink data-dim:text-muted forced-colors:data-highlighted:outline forced-colors:data-highlighted:outline-[Highlight]`,
   variants: {
     tall: { true: 'py-[7px]' },
     danger: { true: 'text-error [&[data-highlighted]:is(:hover,:focus-visible)]:bg-error-soft' },

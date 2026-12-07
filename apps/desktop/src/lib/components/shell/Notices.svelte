@@ -1,18 +1,32 @@
 <script lang="ts" module>
   /** The places of the stack; one of them shows the notices at a time. */
   export type NoticePlaceName = 'side' | 'floating' | 'window';
+
+  /**
+   * What a place has shown, read once as a card comes and never followed: a notice, or the update's
+   * card, that another place shows after it has moved is not new.
+   */
+  const shown = {
+    notices: new Set<number>(),
+    update: false,
+  };
+  /** Where the side bar's cards stand across, px, while the side bar is there. */
+  let sideCards = $state<{ left: number; width: number } | null>(null);
 </script>
 
 <script lang="ts">
   // Outcomes without a place of their own. They stand at the foot of the side bar,
-  // over its list, in the sheet's tone; without a side bar, or while a dialog is open, at the window's foot on the left,
+  // over its list, in the sheet's tone (under the command bar's light scrim they stay there: the
+  // window stays in sight); without a side bar, or while a dialog is open, at the window's foot on the left
+  // (lifted out of the side bar over a dialog, as wide and as far in as they stood there),
   // where they cover neither the composer nor a commit button nor the terminal nor the dialog, and
   // the browser's page makes room (where not even a card has room beside a dialog, they wait unseen
   // until it closes); while the Settings window is open, at the foot of its page. The stack never
   // grows past its place: it scrolls, and a new notice is scrolled to. Floating, they stand 8 px into
   // the island at the window's left edge, as they stand 8 px over its foot (`NOTICE_FOOT`). An info goes after a while that does not pass while the pointer
   // or the focus is on it; an error stays until it is closed. The app's update stands last, nearest Settings, for as
-  // long as there is one (UpdateNotice). A card that goes sinks and fades as it came, and then the
+  // long as there is one (UpdateNotice). A card comes in once, as it is new: one that moves to another
+  // place is there at once. A card that goes sinks and fades as it came, and then the
   // others move into its place (not while it fades: their frost over its words would read as both).
   import { onDestroy, tick } from 'svelte';
   import { flip } from 'svelte/animate';
@@ -48,9 +62,14 @@
   /** More cards came than its place holds: it scrolls them (side and floating). */
   let scrolls = $state(false);
 
-  /** Where they stand now: the Settings window is the sheet; a dialog over all makes them float. */
+  /**
+   * Where they stand now: the Settings window is the sheet; a dialog over all makes them float, but the
+   * command bar (`data-command-bar`), under which the window stays in sight.
+   */
   let host = $derived.by((): NoticePlaceName => {
-    const modal = overlays.list.findLast((o) => o.kind === 'dialog' || o.kind === 'sheet');
+    const modal = overlays.list.findLast(
+      (o) => (o.kind === 'dialog' && !o.el.hasAttribute('data-command-bar')) || o.kind === 'sheet',
+    );
     if (modal) return modal.kind === 'sheet' ? 'window' : 'floating';
     return layout.sideBar ? 'side' : 'floating';
   });
@@ -60,6 +79,40 @@
   let ground = $derived(place === 'side');
   /** The update's card is in the stack. */
   let update = $derived(updates.notice !== null);
+  /** Floating over a dialog, it holds the side bar's cards: they keep their width and their left. */
+  let lifted = $derived(floating && layout.sideBar ? sideCards : null);
+
+  // The side bar tells where its cards stand, whenever its stack changes its size or place.
+  $effect(() => {
+    if (place !== 'side' || !stack) return;
+    const box = stack;
+    const measure = () => {
+      const { left, width } = box.getBoundingClientRect();
+      const style = getComputedStyle(box);
+      const [start, end] = [parseFloat(style.paddingLeft) || 0, parseFloat(style.paddingRight) || 0];
+      if (width > 0) sideCards = { left: left + start, width: width - start - end };
+    };
+    measure();
+    const sizes = new ResizeObserver(measure);
+    sizes.observe(box);
+    window.addEventListener('resize', measure);
+    return () => {
+      sizes.disconnect();
+      window.removeEventListener('resize', measure);
+      sideCards = null;
+    };
+  });
+
+  /** A card in this place: new once, then shown; gone for good once it is dismissed. */
+  const shows = (id: number) => () => {
+    shown.notices.add(id);
+    return () => {
+      if (!notices.items.some((n) => n.id === id)) shown.notices.delete(id);
+    };
+  };
+  $effect(() => {
+    if (!update) shown.update = false;
+  });
 
   const goes = (notice: Notice) => (card: HTMLElement) =>
     notice.sticky ? undefined : expires(card, () => notices.dismiss(notice.id), NOTICE_MS);
@@ -256,7 +309,8 @@
       'mt-auto -mx-2 max-h-[60%] shrink-0 scroll-pb-1.5 px-2 [&:has(>*)]:-mb-1.5 [&:has(>*)]:pb-3.5',
     place === 'window' && 'max-h-[40%] shrink-0 px-[34px] [&:has(>*)]:pt-1.5 [&:has(>*)]:pb-3',
   )}
-  style:width={floating ? `${NOTICE_WIDTH}px` : undefined}
+  style:left={lifted ? `${lifted.left}px` : undefined}
+  style:width={floating ? `${lifted?.width ?? NOTICE_WIDTH}px` : undefined}
   style:bottom={floating ? `${spot?.bottom ?? NOTICE_FOOT}px` : undefined}
   style:max-height={floating && spot ? `${spot.max}px` : undefined}
   data-notices={place}
@@ -271,6 +325,7 @@
         out:leave={{ duration: outMs() }}
         animate:flip={{ delay: outMs(), duration: moveMs(), easing: ease }}
         {@attach goes(notice)}
+        {@attach shows(notice.id)}
       >
         <NoticeCard
           icon={notice.kind === 'error' ? Ban : Check}
@@ -280,7 +335,7 @@
             : undefined}
           onclose={() => close(notice.id)}
           {ground}
-          class="animate-in fade-in-0 slide-in-from-bottom-2"
+          class={shown.notices.has(notice.id) ? undefined : 'animate-in fade-in-0 slide-in-from-bottom-2'}
           data-notice={notice.id}
         >
           {notice.text}
@@ -290,10 +345,11 @@
     {#if update}
       <div
         class={cn(
-          'animate-in fade-in-0 slide-in-from-bottom-2',
+          !shown.update && 'animate-in fade-in-0 slide-in-from-bottom-2',
           place === 'window' && 'w-[320px] max-w-full',
         )}
         data-update-card
+        {@attach () => void (shown.update = true)}
       >
         <UpdateNotice {ground} />
       </div>

@@ -1,13 +1,20 @@
 <script lang="ts">
-  // The one tooltip of the page (tip.ts): over 300 ms of rest on an element that has one, at once
-  // while the last was open a moment ago, and at once when Tab or an arrow moves the focus there.
-  // Focus that a closing menu or dialog hands back opens none. Open, it stays while the pointer only
-  // passes over what lies between it and the next element, then gives way to that element's tooltip
-  // in its place, never going and coming back. It goes with a press, a click, Esc (which still
-  // reaches whatever it closes), a scroll, the window's focus, the pointer resting elsewhere, or the
-  // element. One that an element flashes (`flashTip`: "Copied") opens at once, stays wherever the
-  // pointer goes, and goes by itself after its time. A tooltip that only says what its element shows
-  // whole adds nothing and opens none; one whose element is cut opens to say it whole.
+  // The one tooltip of the page (tip.ts): once the pointer rests on an element that has one, moving
+  // no more than a few pixels, for half a second, on a row of a list (which the pointer crosses on
+  // its way and rests on to click) for three quarters of one; at once when the pointer moves on from
+  // a tooltip it was reading to the next element within a moment, and when Tab moves the focus there
+  // (an arrow inside a list opens only the reason a control there is off: holding one goes down a
+  // list without a tooltip at every row). A press or a click puts it away and starts no such run, so a
+  // click is never followed by tooltips chasing the pointer. Focus that a closing menu or dialog
+  // hands back opens none. Open, it stays while the pointer only passes over what lies between it
+  // and the next element, then gives way to that element's tooltip in its place, never going and
+  // coming back. It goes with a press, a click, Esc (which still reaches whatever it closes), a
+  // scroll, the window's focus, the pointer resting elsewhere, or the element. One that an element
+  // flashes (`flashTip`: "Copied", the reason a control that is off was clicked) opens at once, stays
+  // wherever the pointer goes, and goes by itself after its time; the press on a control that is off
+  // leaves its tooltip free to come again. A tooltip that only says what its element shows whole
+  // adds nothing and opens none; one whose element is cut opens to say it whole. It is an overlay
+  // only while it is open: one fading out is nothing the browser's page makes room for.
   import { onMount } from 'svelte';
   import { on } from 'svelte/events';
   import { outMs } from '$lib/motion';
@@ -16,13 +23,25 @@
   import { FLASH, placeTip, readTip, repeats, type Flash, type TipText } from './tip';
 
   const RADIUS = 8;
-  const REST_MS = 300;
+  /** How long the pointer rests on an element before its tooltip opens. */
+  const REST_MS = 500;
+  /** The same on a row of a list, and on what is written in one. */
+  const ROW_REST_MS = 750;
+  /** A tooltip gave way to the pointer moving on: the next one opens at once for this long. */
   const CALM_MS = 300;
   /** What the pointer is on for less than this, on its way, changes no tooltip that is open. */
   const PASS_MS = 120;
+  /** The pointer rests while it moves no farther than this, px. */
+  const STILL_PX = 3;
   /** A key that moves the focus has done so by then (a frame or two later in windowed lists). */
   const STEP_MS = 150;
-  const STEPS = new Set(['Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
+  /** The keys that move the focus inside a list. */
+  const ARROWS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
+  /** A row of a list; a control of its own in one waits as every control does. */
+  const ROW =
+    '.row-press, .row-hover, [role="tab"], [role="treeitem"], [role="row"], [role="option"], [role^="menuitem"]';
+  const CONTROL =
+    'button, a[href], input, select, textarea, [role="button"], [role="link"], [role="checkbox"], [role="switch"]';
 
   let shown = $state.raw<{ el: HTMLElement; tip: TipText; by: 'pointer' | 'focus' | 'flash' } | null>(null);
   /** What is still on its way out. */
@@ -30,6 +49,7 @@
   /** It took the place of one on screen: it does not fade in again. */
   let still = $state(false);
   let tip = $derived(shown?.tip ?? leaving);
+  let open = $derived(shown !== null);
   let box = $state<HTMLElement | null>(null);
   let at = $state.raw<{ x: number; y: number } | null>(null);
 
@@ -37,13 +57,22 @@
   let under: HTMLElement | null = null;
   let pressed: HTMLElement | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** Where the pointer was when the wait for a tooltip began; moving farther begins it again. */
+  let waitAt: { x: number; y: number } | null = null;
   let left: ReturnType<typeof setTimeout> | undefined;
   let flashed: ReturnType<typeof setTimeout> | undefined;
   let closedAt = Number.NEGATIVE_INFINITY;
-  let steppedAt = Number.NEGATIVE_INFINITY;
+  let tabbedAt = Number.NEGATIVE_INFINITY;
+  let arrowedAt = Number.NEGATIVE_INFINITY;
 
   const tipOf = (target: EventTarget | null): HTMLElement | null =>
     target instanceof Element ? target.closest<HTMLElement>('[data-tip]') : null;
+
+  /** How long the pointer rests on `el` before its tooltip opens. */
+  function restOf(el: HTMLElement): number {
+    const row = el.closest(ROW);
+    return row && (row === el || !el.matches(CONTROL)) ? ROW_REST_MS : REST_MS;
+  }
 
   /** What the element's tooltip says, while it says more than the element shows. */
   const textOf = (el: HTMLElement): TipText | null => {
@@ -51,8 +80,20 @@
     return text && !repeats(el, text) ? text : null;
   };
 
-  function show(el: HTMLElement, by: 'pointer' | 'focus'): void {
+  function stop(): void {
     clearTimeout(timer);
+    waitAt = null;
+  }
+
+  /** The tooltip of `el` once the pointer has rested there, from `from`. */
+  function wait(el: HTMLElement, from: { x: number; y: number }): void {
+    stop();
+    waitAt = from;
+    timer = setTimeout(() => show(el, 'pointer'), restOf(el));
+  }
+
+  function show(el: HTMLElement, by: 'pointer' | 'focus'): void {
+    stop();
     const text = el.isConnected ? textOf(el) : null;
     if (!text) return;
     clearTimeout(left);
@@ -66,16 +107,20 @@
     const el = under;
     const text = el && el !== pressed && el.isConnected ? textOf(el) : null;
     if (el && text) show(el, 'pointer');
-    else hide();
+    else hide(true);
   }
 
-  function hide(): void {
-    clearTimeout(timer);
+  /**
+   * It goes. `moved`: the pointer moved on from it, and the next element's opens at once for a
+   * moment; whatever else ends it (a press, a click, a key, a scroll) leaves the next one to wait.
+   */
+  function hide(moved = false): void {
+    stop();
     clearTimeout(flashed);
+    closedAt = moved && shown?.by === 'pointer' ? performance.now() : Number.NEGATIVE_INFINITY;
     if (!shown) return;
     leaving = shown.tip;
     shown = null;
-    closedAt = performance.now();
     left = setTimeout(() => (leaving = null), outMs());
   }
 
@@ -83,13 +128,13 @@
     const el = event.target;
     if (!(event instanceof CustomEvent) || !(el instanceof HTMLElement) || !el.isConnected) return;
     const { text, side, ms } = event.detail as Flash;
-    clearTimeout(timer);
+    stop();
     clearTimeout(left);
     clearTimeout(flashed);
     still = shown !== null || leaving !== null;
     leaving = null;
     shown = { el, tip: { text, note: '', keys: [], side, lines: false }, by: 'flash' };
-    flashed = setTimeout(hide, ms);
+    flashed = setTimeout(() => hide(), ms);
   }
 
   function onpointerover(event: PointerEvent): void {
@@ -97,7 +142,7 @@
     const el = tipOf(event.target);
     if (el === under) return;
     under = el;
-    clearTimeout(timer);
+    stop();
     if (el !== pressed) pressed = null;
     if (shown?.by === 'pointer') {
       // Back on its element it stays; elsewhere it stays until the pointer rests.
@@ -106,7 +151,14 @@
     }
     if (!el || el === pressed || el === shown?.el) return;
     if (performance.now() - closedAt < CALM_MS) show(el, 'pointer');
-    else timer = setTimeout(() => show(el, 'pointer'), REST_MS);
+    else wait(el, { x: event.clientX, y: event.clientY });
+  }
+
+  /** The pointer moves on the element it waits on: it has not rested yet. */
+  function onpointermove(event: PointerEvent): void {
+    if (!waitAt || !under || event.pointerType === 'touch') return;
+    if (Math.hypot(event.clientX - waitAt.x, event.clientY - waitAt.y) <= STILL_PX) return;
+    wait(under, { x: event.clientX, y: event.clientY });
   }
 
   /** The pointer left the window. */
@@ -114,23 +166,28 @@
     under = null;
     pressed = null;
     if (shown?.by === 'pointer') hide();
-    else clearTimeout(timer);
+    else stop();
   }
 
   function onpointerdown(): void {
-    pressed = under;
+    // A control that is off says its reason on the click (`flashTip`) and may say it again.
+    pressed = under?.hasAttribute('data-why') ? null : under;
     hide();
   }
 
   function onkeydown(event: KeyboardEvent): void {
-    steppedAt = STEPS.has(event.key) ? performance.now() : Number.NEGATIVE_INFINITY;
+    const now = performance.now();
+    tabbedAt = event.key === 'Tab' ? now : Number.NEGATIVE_INFINITY;
+    arrowedAt = ARROWS.has(event.key) ? now : Number.NEGATIVE_INFINITY;
     if (event.key === 'Escape') hide();
   }
 
   function onfocusin(event: FocusEvent): void {
-    if (performance.now() - steppedAt > STEP_MS) return;
-    if (event.target instanceof HTMLElement && event.target.matches('[data-tip]'))
-      show(event.target, 'focus');
+    const el = event.target;
+    if (!(el instanceof HTMLElement) || !el.matches('[data-tip]')) return;
+    const now = performance.now();
+    if (now - tabbedAt <= STEP_MS || (now - arrowedAt <= STEP_MS && el.hasAttribute('data-why')))
+      show(el, 'focus');
   }
 
   function onfocusout(event: FocusEvent): void {
@@ -182,14 +239,16 @@
   });
 
   onMount(() => {
-    const stop = new AbortController();
-    const { signal } = stop;
+    const listening = new AbortController();
+    const { signal } = listening;
     // Before anything that stops an event on its way.
     const first = { capture: true, passive: true, signal };
+    const away = () => hide();
     document.addEventListener('pointerover', onpointerover, first);
+    document.addEventListener('pointermove', onpointermove, first);
     document.addEventListener('pointerdown', onpointerdown, first);
-    document.addEventListener('click', hide, first);
-    document.addEventListener('dragstart', hide, first);
+    document.addEventListener('click', away, first);
+    document.addEventListener('dragstart', away, first);
     document.addEventListener('keydown', onkeydown, first);
     document.addEventListener('scroll', onscroll, first);
     document.addEventListener(FLASH, onflash, { signal });
@@ -201,10 +260,10 @@
     ];
     // These of the page and the window themselves, not of what is in them.
     document.documentElement.addEventListener('pointerleave', onpointerleave, { signal });
-    window.addEventListener('blur', hide, { signal });
-    window.addEventListener('resize', hide, { signal });
+    window.addEventListener('blur', away, { signal });
+    window.addEventListener('resize', away, { signal });
     return () => {
-      stop.abort();
+      listening.abort();
       for (const off of focus) off();
       clearTimeout(timer);
       clearTimeout(left);
@@ -228,7 +287,7 @@
     style:top="{at?.y ?? 0}px"
     data-state={shown ? 'open' : 'closed'}
     data-overlay="tooltip"
-    {@attach overlay('tooltip', RADIUS)}
+    {@attach open ? overlay('tooltip', RADIUS) : undefined}
   >
     <span class={['min-w-0', tip.lines && 'whitespace-pre-line']}>{tip.text}</span>
     {#if tip.note}<span class="shrink-0 text-faint">{tip.note}</span>{/if}

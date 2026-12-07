@@ -166,7 +166,8 @@ describe('the primitives', () => {
 
   it.each(floats)('$name registers itself as what it says it is', ({ text }) => {
     const said = [...text.matchAll(/(?<=\s)data-overlay="([a-z]+)"/g)].map((m) => m[1]);
-    const added = [...text.matchAll(/\{@attach overlay\('([a-z]+)'/g)].map((m) => m[1]);
+    // While it is mounted, or while it is open (`{@attach open ? overlay(…) : undefined}`).
+    const added = [...text.matchAll(/\{@attach (?:\w+ \? )?overlay\('([a-z]+)'/g)].map((m) => m[1]);
     expect(said.length).toBe(1);
     expect(added).toEqual(said);
     // Esc in it is its own; a tooltip and a notice take none.

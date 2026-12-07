@@ -3,13 +3,15 @@
 // (airspace). What floats over the app is in one registry ($lib/overlays.svelte): nothing here watches
 // the document, so a chat that streams beside the page costs the pane nothing.
 //
-// - A menu, a popover or a notice over a live page is seen through a hole in the engine's window: the
-//   page stays live and takes the mouse around it. An engine without holes (`cutouts`) shows a still
-//   picture under menus and popovers instead, and makes a notice's rows the end of the pane.
+// - A menu, a popover, a notice or a tooltip over a live page is seen through a hole in the engine's
+//   window: the page stays live and takes the mouse around it. What is seen so is marked
+//   (`data-over-page`): it is drawn as the page lets it (theme.css `frost`: the card, no motion, no
+//   shadow), and nothing else that floats is. An engine without holes (`cutouts`) shows a still
+//   picture under menus and popovers instead, makes a notice's rows the end of the pane, and leaves
+//   tooltips under the page.
 // - A dialog or the settings window dims the page: a still picture stands in, the window hides.
 // - An element of the app in full screen (a video) that is not the pane's own hides the window: the
 //   tab still counts as shown, and is there again as the element leaves.
-// - Tooltips are nothing to it.
 // - While the picture stands in, the tab still counts as shown: nothing on screen is suspended.
 //
 // Calls are made one at a time and only the last wanted place is sent.
@@ -196,8 +198,9 @@ export class PaneController {
     }
     const box = rectOf(slot);
     const cutouts = this.#options.cutouts();
+    // A tooltip is seen through a hole, or not at all: it never stills the page.
     const over = overlays.list
-      .filter((o) => o.kind !== 'tooltip' && !slot.contains(o.el))
+      .filter((o) => (cutouts || o.kind !== 'tooltip') && !slot.contains(o.el))
       .map((o) => ({ overlay: o, rect: rectOf(o.el) }))
       .filter(({ rect }) => rect.width > 0 && rect.height > 0 && touches(box, rect));
     const still = over.some(({ overlay: o }) => dims(o) || (!cutouts && o.kind !== 'notice'));
@@ -214,8 +217,12 @@ export class PaneController {
     }
     this.#thawSoon();
     if (cutouts) {
-      const holes = holesOf(over.map(({ overlay, rect }) => ({ rect, radius: overlay.radius })));
-      this.#place({ rect: box, tab, holes, shown: tab });
+      const holed = over.slice(0, MAX_HOLES);
+      const holes = holesOf(holed.map(({ overlay, rect }) => ({ rect, radius: overlay.radius })));
+      this.#place(
+        { rect: box, tab, holes, shown: tab },
+        holed.map(({ overlay }) => overlay.el),
+      );
       return;
     }
     // Only notices are left: the pane ends above them.
@@ -295,9 +302,11 @@ export class PaneController {
     this.frozenSize = null;
   }
 
-  #place(place: Place): void {
+  /** `holed`: what is seen through the holes of `place`. */
+  #place(place: Place, holed: readonly HTMLElement[] = []): void {
     this.live = place.rect !== null && place.tab !== null && this.#options.cutouts();
     markLive(this.live);
+    markOver(this.live ? holed : []);
     void this.#send(place);
   }
 
@@ -325,8 +334,20 @@ export class PaneController {
   }
 }
 
-/** Over a live page menus and popovers neither move nor throw a shadow (theme.css). */
+/** The page is live: a panel that may stand over it draws its own ground, not frost (theme.css). */
 function markLive(live: boolean): void {
   if (typeof document === 'undefined') return;
   document.documentElement.toggleAttribute('data-pane-live', live);
+}
+
+/**
+ * What is seen through a hole in the live page neither moves nor throws a shadow, and is the card
+ * itself (theme.css `frost`); what floats elsewhere keeps its motion and its frost. One that was so a
+ * moment ago and is not now (it moved off the page, or went) is let go of, wherever it is.
+ */
+function markOver(holed: readonly HTMLElement[]): void {
+  if (typeof document === 'undefined') return;
+  for (const el of document.querySelectorAll<HTMLElement>('[data-over-page]'))
+    if (!holed.includes(el)) el.removeAttribute('data-over-page');
+  for (const el of holed) if (!el.hasAttribute('data-over-page')) el.setAttribute('data-over-page', '');
 }

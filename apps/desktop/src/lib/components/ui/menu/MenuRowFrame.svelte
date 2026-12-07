@@ -1,8 +1,10 @@
 <script lang="ts">
-  // The element of a row. With a reason why it is off it stays reachable and says the reason.
+  // The element of a row. With a reason why it is off it stays reachable and says the reason: in its
+  // tooltip, and at once when it is clicked or its key is pressed (`flashWhy`), the menu staying open.
+  import { mergeProps } from 'bits-ui';
   import type { Snippet } from 'svelte';
   import { ariaKeys } from '../press';
-  import { tipProps } from '../tip';
+  import { flashWhy, tipProps } from '../tip';
   import { menuRow } from './look';
 
   interface Props {
@@ -45,10 +47,16 @@
         ? { ...tipProps({ text: tip, side: 'right' }), 'aria-description': tip }
         : {},
   );
+  /** The menu's own handlers first; a key of the menu clicks the row too. */
+  let own = $derived(
+    why
+      ? mergeProps(props, { onclick: (e: MouseEvent) => flashWhy(e.currentTarget as HTMLElement, why) })
+      : props,
+  );
 </script>
 
 <div
-  {...props}
+  {...own}
   {...reason}
   aria-busy={busy ? 'true' : undefined}
   data-dim={dim ? '' : undefined}

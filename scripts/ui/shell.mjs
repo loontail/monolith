@@ -76,10 +76,11 @@ const PLUS_ROW = {
   h: 32,
   radius: 6,
 };
-// Under glass a menu has no border, its rim inside it: 10 round, its rows and field 4 px in.
+// Under glass a menu has no border, its rim inside it: 10 round, its rows and field 4 px in. Every
+// step is as wide: a step that leads to another never changes its width.
 const PLUS = {
-  'plus-menu': { w: 200, h: 108, radius: 10 },
-  'a row of the + menu': { ...PLUS_ROW, w: 192 },
+  'plus-menu': { w: 330, h: 108, radius: 10 },
+  'a row of the + menu': { ...PLUS_ROW, w: 322 },
 };
 const PLUS_FILE = {
   'plus-menu': { w: 330, h: 327, radius: 10 },
@@ -88,8 +89,8 @@ const PLUS_FILE = {
 };
 // A repository's row has a second line where it says what is wrong with it.
 const PLUS_GIT = {
-  'plus-menu': { w: 300, radius: 10 },
-  'a row of the + menu': { at: PLUS_ROW.at, radius: PLUS_ROW.radius, w: 292 },
+  'plus-menu': { w: 330, radius: 10 },
+  'a row of the + menu': { at: PLUS_ROW.at, radius: PLUS_ROW.radius, w: 322 },
 };
 
 // ---- A strip with more tabs than fit ----
@@ -1185,8 +1186,9 @@ export const scenes = {
       const head = await box(page, '[data-tab-head]');
       // As far as items in a head are apart.
       same('right after the toggle', Math.round(head.x - (toggle.x + toggle.width)), 8);
+      // A tab is a row of a list: its tooltip comes once the pointer rested there 750 ms.
       await page.locator('[data-tab-head]').hover();
-      await pause(page, 700);
+      await pause(page, 950);
       same(
         'its tooltip',
         await page.locator('[role="tooltip"]').innerText(),

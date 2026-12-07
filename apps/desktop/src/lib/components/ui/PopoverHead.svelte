@@ -3,10 +3,12 @@
   // name at the right gives way before the step's own. Its way back stands 6 px into the panel's 10
   // (4 under glass, where the panel has no border and its padding is 4): 4 round, 6 under glass. It
   // is as high as the field under it is less its 4 px, and its chevron and name stand where the
-  // rows' icons and words do: the chevron centred in a 16 px place, the name 10 after it.
+  // rows' icons and words do: the chevron centred in a 16 px place, the name 10 after it; pressed, it
+  // is shaded at once, as a row is.
   import { i18n } from '$lib/i18n/index.svelte';
   import { ChevronLeft } from './icons';
   import CutText from './CutText.svelte';
+  import { rowPressed } from './menu/look';
   import Pressable from './Pressable.svelte';
   import type { PopoverHeadProps } from './types';
 
@@ -20,6 +22,7 @@
     <Pressable
       class={[
         'flex h-[30px] min-w-0 items-center gap-2.5 rounded-xs pr-2.5 pl-1.5 over:bg-hover glass:rounded-sm glass:pl-2',
+        rowPressed.button,
         right && 'max-w-[60%] shrink-0',
       ]}
       aria-label={`${t('ui.back')}: ${title}`}
