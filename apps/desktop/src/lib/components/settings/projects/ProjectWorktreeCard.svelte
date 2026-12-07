@@ -36,9 +36,10 @@
   }
 </script>
 
-<!-- A second line each: one line, cut with its whole text on hover. -->
+<!-- A second line each: one line, cut with its whole text on hover; the patterns in mono, as their
+     dialog writes them and as the command stands under Run. -->
 {#snippet copies()}
-  <CutText text={visibleText(known?.patterns.join(', ') ?? '')} tip />
+  <CutText text={visibleText(known?.patterns.join(', ') ?? '')} tip class="font-mono" />
 {/snippet}
 {#snippet command()}
   <CutText text={visibleText(known?.run ?? '')} tip class="font-mono" />

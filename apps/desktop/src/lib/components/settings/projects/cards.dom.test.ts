@@ -260,6 +260,9 @@ describe('the card "New worktree"', () => {
     const card = $('[data-settings-group="worktree"]');
     expect(card.textContent).toContain('.env');
     expect(card.textContent).toContain('pnpm install');
+    // The patterns and the command are both in mono, as their dialogs write them.
+    for (const row of ['copy-files', 'run'])
+      expect(all(`[data-setting-row="${row}"] .font-mono`).length, row).toBe(1);
     expect(core.projectWorktreeSet).not.toHaveBeenCalled();
     await click(button('[data-setting-row="copy-files"]', 'Edit the files new worktrees copy'));
     const field = (await there('[data-copy-files]')) as HTMLTextAreaElement;
