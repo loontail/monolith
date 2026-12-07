@@ -1,6 +1,7 @@
 <script lang="ts">
   // A tag at a commit: with a message it is an annotated one. Create waits for a name; Enter in the
   // name presses it.
+  import { visibleText } from '$lib/cards/visibleText';
   import { Button, Dialog, Field, Input, Textarea } from '$lib/components/ui';
   import { validName } from '$lib/git/names';
   import type { RepoState } from '$lib/git/repo.svelte';
@@ -26,6 +27,15 @@
     return repo.refs?.tags.some((tag) => tag.name === text) ? t('git.dialog.takenTag') : null;
   });
   let valid = $derived(name.trim() !== '' && error === null);
+  /** Where the tag goes: opened from the + of the refs it is the selected commit or HEAD, not the row
+   *  right-clicked, so the dialog says which. */
+  let at = $derived.by(() => {
+    const hash = commit.slice(0, 7);
+    const subject = repo.graph.commits[repo.graph.indexOf(commit)]?.subject;
+    return subject
+      ? t('git.dialog.tagAt', { hash, subject: visibleText(subject) })
+      : t('git.dialog.tagAtHash', { hash });
+  });
 
   function submit(event: SubmitEvent) {
     event.preventDefault();
@@ -40,7 +50,7 @@
   }
 </script>
 
-<Dialog {open} title={t('git.dialog.tag')} {onclose}>
+<Dialog {open} title={t('git.dialog.tag')} description={at} {onclose}>
   <form id={form} class="grid gap-3.5" onsubmit={submit}>
     <Field label={t('git.dialog.name')} {error}>
       {#snippet children({ id, describedby, invalid })}
