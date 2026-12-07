@@ -246,8 +246,16 @@
      plate on its well; a row lit on frost. */
   --well: rgb(0 0 0 / 22%);
   --well-shade: rgb(0 0 0 / 45%);
-  /* The light of a press, from where the pointer pressed (theme.css `--press-glow`): the text's own. */
+  /* The light of a press, from where the pointer pressed (theme.css `--press-glow`): the text's own;
+     on the main button's light ink a white one, which only lifts its dark words. */
   --press-light: rgb(231 226 218 / 34%);
+  --press-light-ink: rgb(255 255 255 / 90%);
+  /* What a plate pressed lays under that light (`--press-shade`), and a ghost under the pointer
+     (`--hover-shade`): nothing here, where the light shows; the main button's light ink takes a warm
+     shade of the ink (`--press-shade-ink`), which its light lifts back where the pointer is. */
+  --press-shade: transparent;
+  --press-shade-ink: rgb(60 40 20 / 12%);
+  --hover-shade: transparent;
   /* The ring of a well inside the frost, which may stand over paper or a picture, and under the
      pointer: a step stronger than elsewhere. */
   --edge-frost: var(--edge-focus);
@@ -487,8 +495,18 @@
   /* A plate in Fog is barely lighter than the paper: it stands by its ring, light and shadow. */
   --well: rgb(34 27 22 / 5%);
   --well-shade: rgb(60 40 20 / 12%);
-  /* The light of a press: white, as the plate it spreads into. */
-  --press-light: rgb(255 255 255 / 95%);
+  /* The light of a press: a warm white, as the plate it spreads into; on the main button's dark ink
+     a faint one, under which its white words keep 4.5:1. */
+  --press-light: #fffaf4;
+  --press-light-ink: rgb(255 240 226 / 26%);
+  /* A row, a tab or a glass button is about as white as that light: pressed, it takes a shade of the
+     ink, no lighter than under the pointer, so the light shows where the pointer is and spreads as
+     it is let go. The dark ink is shaded by itself. */
+  --press-shade: rgb(34 27 22 / 11%);
+  --press-shade-ink: transparent;
+  /* A ghost under the pointer, whose plate is as white: a third of that shade, so the light there is
+     seen where the pointer is. */
+  --hover-shade: rgb(34 27 22 / 4%);
   /* The frost's wells keep the common ring. */
   --edge-frost: var(--edge);
   --edge-frost-focus: var(--edge-focus);
@@ -657,8 +675,8 @@
   /* What floats over the frost of the panes casts a deeper, softer shadow than they do. */
   --depth-pop: 0 16px 40px -12px var(--drop-far), 0 2px 6px -2px var(--rim-drop);
   --depth-window: 0 24px 56px -16px var(--drop-far), 0 3px 10px -3px var(--rim-drop);
-  /* What is pressed, lifted a little higher than under the pointer (a row, a tab). */
-  --press-lift: 0 3px 10px var(--rim-drop);
+  /* What is pressed (a row, a tab): seated on what it stands on, a tighter shadow than at rest. */
+  --press-seat: 0 0.5px 1px var(--rim-drop);
   /* Sunk: a well; a switch's track that is on. */
   --glass-sink: inset 0 1px 2px var(--well-shade);
   /* What stands keeps one shape of shadows in every state, so that each fades into the next: a

@@ -153,12 +153,13 @@ describe('the base rules', () => {
     expect(wells.map(({ name }) => name).sort()).toEqual(['glass-groove', 'glass-well']);
     for (const sheet of [theme, tab])
       expect(sheet).not.toMatch(/--sunk-veil|--ink-sink|var\(--well\)\s*;\s*box-shadow: var\(--glass-sink\)/);
-    // The light's layer is declared on every material that draws it (an undeclared one would void
-    // the material's whole ground), and moves as the veils do.
-    const declared = /:root\[data-glass\]\s*:is\(([^)]*)\) \{\s*--press-lit:/.exec(theme)?.[1] ?? '';
+    // The light's layers are declared on every material that draws them (an undeclared one would
+    // void the material's whole ground), at rest too, and move as the veils do.
+    const declared = /(:root\[data-glass\][^{}]*)\{[^{}]*--press-lit:/.exec(theme)?.[1] ?? '';
+    expect(declared).not.toMatch(/:active|data-held|data-lit|:hover/);
     const lit = new Set([...declared.matchAll(/\.([\w-]+)/g)].map((m) => m[1]));
-    expect(theme).toMatch(/:root\[data-glass\] \.row-press \{\s*--press-lit:/);
-    lit.add('row-press');
+    expect(lit).toContain('row-press');
+    expect(tab).toContain('var(--press-lit');
     const drawn = utilities.filter(({ body }) => body.includes('var(--press-lit)'));
     expect(drawn.map(({ name }) => name)).toEqual(
       expect.arrayContaining(['row-press', 'glass-plate', 'glass-ghost']),

@@ -298,20 +298,14 @@
   /* Under the pointer, a tab that is not on screen: the frame's own veil as big as the tab
      (`--hover-frame`: under glass a faint one, without it a step of the way to the tone of the one on
      screen). On screen, the same layer draws its edge. It fades as the tab's own colours do, in the
-     press's time going down; the light of its press and its veil are colours in layers it keeps at
-     rest (theme.css `--press-glow`, `--veil`), the light where the pointer is (lib/pressLight.ts). */
+     press's time going down; the light of its press (theme.css `--press-lit`, where the pointer is,
+     lib/pressLight.ts) and its veil are colours in layers it keeps (`--press-glow`, `--veil`). */
   .tab::before {
     content: '';
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    background-image:
-      radial-gradient(
-        circle 120px at var(--press-x, 50%) var(--press-y, 50%),
-        var(--press-glow),
-        transparent
-      ),
-      linear-gradient(var(--veil), var(--veil));
+    background-image: var(--press-lit, none), linear-gradient(var(--veil), var(--veil));
     pointer-events: none;
     transition-property: background-color, box-shadow, --veil, --press-glow;
     transition-duration: var(--motion-hover);
@@ -344,11 +338,12 @@
   }
   /* Under glass, the chosen plate on the frame: lighter than it, its ring lit along its top, a short
      shadow; its quiet words the text's own where the frame's glow would dim them. Pressed, a light
-     comes from where the pointer pressed it; a tab not on screen takes a faint plate under it, a
-     third of the one it is about to be, and lifts; the one on screen keeps its plate under the light,
-     as pressing it changes nothing. Not while its close mark is pressed, while it is dragged, nor
-     once the pointer is dragged away from it (`data-held-off`). Dragged, the plate is lifted. The
-     keys' ring on the one on screen takes its rim's own pixel. */
+     comes from where the pointer pressed it over the press's shade (`--press-shade`, in Fog); a tab
+     not on screen takes a faint plate under it, a third of the one it is about to be, seated on the
+     frame (`--press-seat`); the one on screen keeps its plate under the light, as pressing it changes
+     nothing. Not while its close mark is pressed, while it is dragged, nor once the pointer is dragged
+     away from it (`data-held-off`). Dragged, the plate is lifted. The keys' ring on the one on screen
+     takes its rim's own pixel. */
   :global(:root[data-glass]) .tab[data-on] {
     background: var(--chosen-frame);
     box-shadow: 0 1px 3px var(--rim-drop);
@@ -360,11 +355,12 @@
   }
   :global(:root[data-glass])
     .tab:active:not([data-dragging], [data-held-off], :has(:global([data-tab-close]:active)))::before {
+    --veil: var(--press-shade);
     --press-glow: var(--press-light);
   }
   :global(:root[data-glass])
     .tab:not([data-on]):active:not([data-dragging], [data-held-off], :has(:global([data-tab-close]:active))) {
-    box-shadow: var(--press-lift);
+    box-shadow: var(--press-seat);
   }
   :global(:root[data-glass])
     .tab:not([data-on]):active:not(
@@ -372,7 +368,6 @@
       [data-held-off],
       :has(:global([data-tab-close]:active))
     )::before {
-    --veil: transparent;
     background-color: var(--press-frame);
   }
   :global(:root[data-glass]) .tab[data-dragging] {

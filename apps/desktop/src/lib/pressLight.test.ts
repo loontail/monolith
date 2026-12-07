@@ -1,19 +1,34 @@
 // The arithmetic of a press: the rubber band's pull, the room before what clips and beside other
-// controls, the edges and the transform that puts them there, where the light stands, when the press
-// is let go, the springs.
+// controls, the give and the spring past its size, the edges and the transform that puts them there,
+// where the light stands, how round it is and how it thins out off the plate, the bloom as it is let
+// go, when the press is let go, the springs.
 
 import { describe, expect, it } from 'vitest';
 import {
   advance,
   atRest,
+  BACK,
   besideReach,
+  BLOOM_MS,
+  bloomAt,
+  bloomOf,
   edgesOf,
+  GIVE,
+  GIVE_PX,
+  giveOf,
   HELD,
   KINDS,
   LET_GO,
   LIGHT,
   lightAt,
+  lightOf,
+  nearOf,
+  ON,
+  OVER_PX,
+  overOf,
   pastCancel,
+  POP,
+  POP_KICK,
   pull,
   roomIn,
   springAt,
@@ -121,36 +136,67 @@ describe('the room beside other controls', () => {
         { left: 100, top: 80 + down, width: 200, height: 20 },
         { left: 100, top: 50 - down - 20, width: 200, height: 20 },
       ];
-      // An edge reaches out less than its growth and its whole reach, however far it is pulled.
-      for (const [ex, ey] of [
-        [kind.reach[0], 0],
-        [-kind.reach[0], 0],
-        [0, kind.reach[1]],
-        [0, -kind.reach[1]],
-      ] as const)
-        expect(edgesOf(ex, ey, 1, kind, roomIn(BOX, [], beside))).toEqual(edgesOf(ex, ey, 1, kind, OPEN));
+      // An edge reaches out less than its whole reach and its give (as it springs back past its size),
+      // however far it is pulled.
+      const give = [GIVE_PX[1], GIVE_PX[1]] as const;
+      for (const g of [1, -1])
+        for (const [ex, ey] of [
+          [kind.reach[0], 0],
+          [-kind.reach[0], 0],
+          [0, kind.reach[1]],
+          [0, -kind.reach[1]],
+        ] as const)
+          expect(edgesOf(ex, ey, g, give, roomIn(BOX, [], beside))).toEqual(edgesOf(ex, ey, g, give, OPEN));
+    }
+  });
+});
+
+describe('the give of a plate held', () => {
+  it('is the kind’s share of its size, half on each side', () => {
+    const [across, down] = giveOf({ width: 100, height: 40 }, KINDS.button);
+    expect(across).toBeCloseTo(1.75, 10);
+    expect(down).toBeCloseTo(0.7, 10);
+  });
+
+  it('is a little at least on a small button, and not much on a long row', () => {
+    expect(giveOf({ width: 24, height: 24 }, KINDS.button)).toEqual([GIVE_PX[0], GIVE_PX[0]]);
+    expect(giveOf({ width: 600, height: 28 }, KINDS.row)).toEqual([GIVE_PX[1], GIVE_PX[0]]);
+  });
+
+  it('is a few hundredths of its size for every kind', () => {
+    for (const kind of Object.values(KINDS)) {
+      expect(kind.give).toBeGreaterThanOrEqual(0.02);
+      expect(kind.give).toBeLessThanOrEqual(0.04);
     }
   });
 });
 
 describe('the edges of a plate held', () => {
-  const kind = KINDS.row;
+  const give = [2, 0.5] as const;
 
-  it('grow evenly while the pointer is in the middle', () => {
-    const edges = edgesOf(0, 0, 1, kind, OPEN);
-    expect(edges).toEqual({ left: 1.5, right: 1.5, top: 0.75, bottom: 0.75 });
+  it('go in evenly while the pointer is in the middle, and nowhere at rest', () => {
+    expect(edgesOf(0, 0, 1, give, OPEN)).toEqual({ left: -2, right: -2, top: -0.5, bottom: -0.5 });
+    expect(edgesOf(0, 0, 0, give, OPEN)).toEqual({ left: 0, right: 0, top: 0, bottom: 0 });
   });
 
-  it('reach out on the pointer’s side, the far one only grown, the other axis giving a little', () => {
-    const edges = edgesOf(4, 0, 1, kind, OPEN);
-    expect(edges.right).toBeCloseTo(5.5, 10);
+  it('go out past the plate’s size by its spring past it, as far on a small plate as on a long one', () => {
+    const edges = edgesOf(0, 0, 0, give, OPEN, 1, [1.5, 1.2]);
     expect(edges.left).toBeCloseTo(1.5, 10);
-    expect(edges.top).toBeCloseTo(0.75 - 0.5, 10);
-    expect(edges.bottom).toBeCloseTo(0.25, 10);
+    expect(edges.top).toBeCloseTo(1.2, 10);
+    // Still giving as it springs out: the two add up.
+    expect(edgesOf(0, 0, 0.5, give, OPEN, 0.5, [1.5, 1.2]).left).toBeCloseTo(-0.25, 10);
+  });
+
+  it('reach out on the pointer’s side, the far one only given, the other axis giving a little', () => {
+    const edges = edgesOf(4, 0, 1, give, OPEN);
+    expect(edges.right).toBeCloseTo(2, 10);
+    expect(edges.left).toBeCloseTo(-2, 10);
+    expect(edges.top).toBeCloseTo(-0.5 - 0.5, 10);
+    expect(edges.bottom).toBeCloseTo(-1, 10);
   });
 
   it('never pass their room', () => {
-    const edges = edgesOf(-4, 2, 1, kind, { left: 2, top: 0, right: 0, bottom: 1 });
+    const edges = edgesOf(-4, 2, -1, give, { left: 2, top: 0, right: 0, bottom: 1 });
     expect(edges.left).toBe(2);
     expect(edges.right).toBe(0);
     expect(edges.top).toBe(0);
@@ -205,6 +251,72 @@ describe('the light', () => {
   });
 });
 
+describe('how round the light is', () => {
+  it('is the kind’s on a plate as long as it, and a little more than a small button', () => {
+    expect(lightOf({ width: 220, height: 30 }, KINDS.row)).toBe(KINDS.row.light);
+    expect(lightOf({ width: 320, height: 32 }, KINDS.ink)).toBe(KINDS.ink.light);
+    expect(lightOf({ width: 32, height: 32 }, KINDS.button)).toBe(40);
+    expect(lightOf({ width: 120, height: 28 }, KINDS.button)).toBe(KINDS.button.light);
+  });
+
+  it('has a wide, soft core on the main button, a narrower one elsewhere', () => {
+    expect(KINDS.ink.core).toBeGreaterThanOrEqual(0.45);
+    for (const kind of [KINDS.row, KINDS.tab, KINDS.button]) expect(kind.core).toBeLessThan(KINDS.ink.core);
+  });
+});
+
+describe('the light dragged off the plate', () => {
+  it('is whole on the plate, thins out off it, and is gone at the cancel distance', () => {
+    expect(nearOf(BOX, 200, 65, 56)).toBe(1);
+    expect(nearOf(BOX, 300, 65, 56)).toBe(1);
+    const half = nearOf(BOX, 300 + 28, 65, 56);
+    expect(half).toBeGreaterThan(0.1);
+    expect(half).toBeLessThan(0.5);
+    expect(nearOf(BOX, 300 + 56, 65, 56)).toBe(0);
+    expect(nearOf(BOX, 300 + 200, 65, 56)).toBe(0);
+    // It thins out as the pointer goes, never back up.
+    let last = 1;
+    for (let d = 0; d <= 56; d += 4) {
+      const n = nearOf(BOX, 200, 80 + d, 56);
+      expect(n).toBeLessThanOrEqual(last);
+      last = n;
+    }
+  });
+});
+
+describe('the bloom', () => {
+  it('starts as round as the core of the light and ends past the plate’s farthest corner', () => {
+    const [from, to] = bloomOf({ width: 200, height: 30 }, 50, 15, KINDS.row);
+    expect(from).toBeCloseTo(KINDS.row.light * KINDS.row.core, 10);
+    expect(to).toBeGreaterThan(Math.hypot(150, 15));
+    // A small plate: it still spreads.
+    const [small, end] = bloomOf({ width: 24, height: 24 }, 12, 12, KINDS.button);
+    expect(end).toBeGreaterThan(small);
+  });
+
+  it('comes up in its first moments, without a jump, then fades as it spreads', () => {
+    expect(bloomAt(0)).toEqual([0, 0]);
+    const at = (t: number) => bloomAt(t) ?? [NaN, NaN];
+    expect(at(BLOOM_MS * 0.06)[0]).toBeGreaterThan(0.5);
+    expect(at(BLOOM_MS * 0.12)[0]).toBeCloseTo(1, 10);
+    let [strength, spread] = at(BLOOM_MS * 0.12);
+    for (let t = BLOOM_MS * 0.2; t < BLOOM_MS; t += BLOOM_MS * 0.1) {
+      const [s, r] = at(t);
+      expect(s).toBeLessThan(strength);
+      expect(r).toBeGreaterThan(spread);
+      [strength, spread] = [s, r];
+    }
+    expect(strength).toBeLessThan(0.02);
+  });
+
+  it('is over in its time, and not before it starts', () => {
+    expect(bloomAt(BLOOM_MS)).toBeNull();
+    expect(bloomAt(-1)).toBeNull();
+    expect(BLOOM_MS).toBeGreaterThanOrEqual(250);
+    expect(BLOOM_MS).toBeLessThanOrEqual(350);
+  });
+});
+
 describe('the cancel distance', () => {
   it('is measured from the plate’s edge, not its middle', () => {
     expect(pastCancel(BOX, 200, 65, 56)).toBe(false);
@@ -238,6 +350,54 @@ describe('the springs', () => {
     expect(t).toBeLessThan(1);
     expect(most).toBeGreaterThan(0.2);
     expect(most).toBeLessThan(1.6);
+  });
+
+  it('let go, comes back from its give at once, barely past it', () => {
+    const { t, most, rested } = settle(BACK, -1, 0);
+    expect(rested).toBe(true);
+    expect(t).toBeLessThan(0.5);
+    expect(most).toBeLessThan(0.03);
+  });
+
+  it('springs past its size once: up to its most in about 60 ms, a small swing back, at rest within a second', () => {
+    const s = springAt(0);
+    s.vel = POP_KICK;
+    let [most, at, least, t] = [0, 0, 0, 0];
+    for (; t < 1; t += 1 / 240) {
+      advance(s, 1 / 240, POP);
+      if (s.v > most) [most, at] = [s.v, t];
+      least = Math.min(least, s.v);
+      if (t > 0.1 && atRest(s)) break;
+    }
+    expect(most).toBeGreaterThan(0.97);
+    expect(most).toBeLessThan(1.03);
+    expect(at).toBeGreaterThan(0.045);
+    expect(at).toBeLessThan(0.08);
+    expect(least).toBeGreaterThan(-0.2);
+    expect(atRest(s)).toBe(true);
+  });
+
+  it('springs past its size by a px or so at most an edge, whatever the plate’s size', () => {
+    expect(overOf({ width: 32, height: 32 })).toEqual([1.28, 1.28]);
+    expect(overOf({ width: 600, height: 28 })).toEqual([OVER_PX[1], 1.12]);
+    expect(overOf({ width: 12, height: 12 })).toEqual([OVER_PX[0], OVER_PX[0]]);
+    expect(OVER_PX[1]).toBeLessThanOrEqual(GIVE_PX[1]);
+  });
+
+  it('pressed, gives at once: most of the way in 60 ms, barely past it', () => {
+    const s = springAt(0);
+    s.to = 1;
+    for (let t = 0; t < 0.06; t += 1 / 120) advance(s, 1 / 120, GIVE);
+    expect(s.v).toBeGreaterThan(0.85);
+    expect(settle(GIVE, 0, 1).most).toBeLessThan(1.03);
+  });
+
+  it('the light of a press comes and goes in about the press’s time, without overshoot', () => {
+    const s = springAt(0);
+    s.to = 1;
+    for (let t = 0; t < 0.12; t += 1 / 120) advance(s, 1 / 120, ON);
+    expect(s.v).toBeGreaterThan(0.9);
+    expect(settle(ON, 0, 1).most).toBeLessThanOrEqual(1.0001);
   });
 
   it('held, follows briskly with little wobble', () => {

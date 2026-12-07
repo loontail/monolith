@@ -948,12 +948,14 @@ describe('the drawn frame', () => {
   );
   /**
    * A row on the frame at a spot: at rest, under the pointer, chosen (its plate), pressed (a share of
-   * that plate, theme.css `row-press`) and pressed where the light of the press is at its brightest,
-   * under the pointer.
+   * that plate under the press's shade, theme.css `row-press`) and pressed where the light of the press
+   * is at its brightest, under the pointer.
    */
   function rowStates(theme: Theme, spot: Rgb): Record<'rest' | 'hover' | 'chosen' | 'pressed' | 'lit', Rgb> {
     const chosen = over(glassToken(theme, 'chosen-frame'), spot);
-    const pressed = mix(spot, chosen, PRESSED_SHARE);
+    const shade = glassToken(theme, 'press-shade');
+    const share = mix(spot, chosen, PRESSED_SHARE);
+    const pressed = shade === 'transparent' ? share : over(shade, share);
     return {
       rest: spot,
       hover: over(glassToken(theme, 'hover-frame-glass'), spot),
@@ -1090,7 +1092,9 @@ describe('the drawn frame', () => {
   // Where its rows stand (the side bar's on its pane, the tabs on the frame): one under the pointer
   // is a faint veil (of the light in Dusk, of the ink in Fog, darker), the one chosen a plate lighter
   // than what it stands on (the chosen segment's), one pressed a third of that plate with the light
-  // of the press over it, never darker than what it stands on. Their words read on the worst spot of
+  // of the press over it: in Dusk never darker than what it stands on, in Fog, whose light is as white
+  // as that plate, under a shade of the ink, no lighter than under the pointer, so the light shows
+  // where the pointer is. Their words read on the worst spot of
   // their region, the quiet ones on the plate in their own colour there (`--quiet-on-plate`); the
   // states are told apart wherever they stand. Under the pointer, for as long as the press, the light
   // at its brightest lifts Dusk's ground toward the words: there they keep 3:1 (Fog's light is white,
@@ -1131,10 +1135,16 @@ describe('the drawn frame', () => {
               const least = where === 'side' ? 1.15 : 1.3;
               expect(contrast(rows.chosen, rows.hover), `chosen ${what}`).toBeGreaterThanOrEqual(least);
             }
-            // Pressed it is lit, a step on the way to the chosen plate, never sunk under the frame.
-            expect(luminance(rows.pressed), `pressed ${what}`).toBeGreaterThan(luminance(rows.rest));
+            // Pressed it is lit, in Dusk a step on the way to the chosen plate, never sunk under the
+            // frame; in Fog shaded, no lighter than under the pointer, its light well above it.
+            if (theme === 'dark')
+              expect(luminance(rows.pressed), `pressed ${what}`).toBeGreaterThan(luminance(rows.rest));
+            else
+              expect(luminance(rows.pressed), `pressed ${what}`).toBeLessThanOrEqual(luminance(rows.hover));
             expect(luminance(rows.pressed), `pressed ${what}`).toBeLessThan(luminance(rows.chosen));
             expect(luminance(rows.lit), `the light ${what}`).toBeGreaterThan(luminance(rows.pressed));
+            if (theme === 'light')
+              expect(contrast(rows.lit, rows.pressed), `the light ${what}`).toBeGreaterThanOrEqual(1.15);
           }
         }
     }
