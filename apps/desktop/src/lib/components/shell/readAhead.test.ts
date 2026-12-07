@@ -84,7 +84,7 @@ describe('reading ahead', () => {
       "import('$lib/katex')",
     ])
       expect(ahead).toContain(part);
-    // After the start has read what it needs.
-    expect(source).toMatch(/await sessions\.attachRunning\([^)]*\);\s*readAhead\(\);\s*\}/u);
+    // After the start has read what it needs, the last thing it does (beside the chats' warm-up).
+    expect(source).toMatch(/await sessions\.attachRunning\([^)]*\);[^}]*\sreadAhead\(\);\s*\}/u);
   });
 });
