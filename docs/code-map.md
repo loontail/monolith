@@ -95,7 +95,7 @@ Where things live and which lists must change together. Shorthand: `app/` = `app
 - Overlays: every floating primitive registers in `ui/overlays.svelte.ts`; `ui/browser/pane.svelte.ts` reads it to cut holes in the native browser window (`ui/overlays.test.ts` pins the set). The scroll bars' layer (`ui/scrollbars.ts`) does not: it draws over the app's own boxes only, cut where anything covers them.
 - Lazy chunks: terminal (`TerminalPlace.svelte`), git views, CodeMirror, katex, three, the file-type icons' table (`ui/components/ui/icons/files/`); `ui/startLoad.test.ts` forbids them in the static graph of `src/routes/+layout.svelte`/`+page.svelte`.
 - i18n: `ui/i18n/en/<area>.ts` built with `area()` (`en/area.ts`), joined in `EN_AREAS` (`en/index.ts`); macOS wording over it `ui/i18n/mac.ts` (`MAC_WORDS`, taken by `translate` on macOS); `areas.test.ts` (longest prefix owns a key), `used.test.ts` (unused keys fail).
-- Attention: `ui/attention/marks.ts`, `ui/attention/inbox.ts`, `ui/stores/attention.svelte.ts` (`sync` → `attention_state`); the Inbox page `ui/components/inbox/InboxView.svelte` (its rows' dots as the side bar's; an account's letter, `data-inbox-account`, under the pointer and with the keys only, as in the side bar and Search's chat rows).
+- Attention: `ui/attention/marks.ts`, `ui/attention/inbox.ts`, `ui/stores/attention.svelte.ts` (`sync` → `attention_state`); the Inbox page `ui/components/inbox/InboxView.svelte` (its rows' dots as the side bar's; an account's letter, `data-inbox-account`, under the pointer and with the keys only, as in the side bar and Search's chat rows, in a room it keeps unseen at rest).
 
 ## Chat UI
 

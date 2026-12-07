@@ -239,15 +239,16 @@ describe('the Inbox', () => {
     expect(calls).toEqual([]);
   });
 
-  it('shows a row’s account letter, with its room, only under the pointer or the keys, its name kept', async () => {
+  it('shows a row’s account letter only under the pointer or the keys, in a room it keeps, its name kept', async () => {
     await inbox();
     const row = $('[data-inbox-row]');
     const account = $('[data-inbox-row] [data-inbox-account]');
-    // At rest out of the line and unseen, but read out: the row's name still says the account.
-    expect(account.className).toMatch(/(?:^|\s)tucked(?:\s|$)/);
-    expect(account.className).toContain('group-hover/inbox:untucked');
-    expect(account.className).toContain('group-focus-visible/inbox:untucked');
-    expect(account.className).not.toMatch(/(?:^|\s)(?:invisible|hidden|opacity-0)(?:\s|$)/);
+    // At rest in its place and unseen, so nothing in the row moves as the pointer comes, but read out:
+    // the row's name still says the account.
+    expect(account.className).toMatch(/(?:^|\s)opacity-0(?:\s|$)/);
+    expect(account.className).toContain('group-hover/inbox:opacity-100');
+    expect(account.className).toContain('group-focus-visible/inbox:opacity-100');
+    expect(account.className).not.toMatch(/(?:^|\s)(?:invisible|hidden|tucked|absolute)(?:\s|$)/);
     expect(row.className).toContain('group/inbox');
     expect(account.querySelector('[role="img"]')?.getAttribute('aria-label')).toBeTruthy();
     expect(all('[data-inbox-account]')).toHaveLength(
