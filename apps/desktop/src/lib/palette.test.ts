@@ -1111,11 +1111,11 @@ describe('the drawn frame', () => {
   // Where its rows stand (the side bar's on its pane, the tabs on the frame): one under the pointer
   // is a faint veil (of the light in Dusk, of the ink in Fog, darker), the one chosen a plate lighter
   // than what it stands on (the chosen segment's), one pressed a third of that plate under the
-  // press's shade: in Dusk never darker than what it stands on, in Fog under a shade of the ink, no
-  // lighter than under the pointer. Their words read on the worst spot of their region, the quiet ones
-  // on the plate in their own colour there (`--quiet-on-plate`); the states are told apart wherever
-  // they stand. Under the pointer its light, where it is, lifts the row a little, and the words keep
-  // 4.5:1 there too.
+  // press's shade (of black in Dusk, of the ink in Fog): no lighter than under the pointer, in Dusk a
+  // step down from it that is seen. Their words read on the worst spot of their region, the quiet
+  // ones on the plate in their own colour there (`--quiet-on-plate`); the states are told apart
+  // wherever they stand. Under the pointer its light, where it is, lifts the row a little, and the
+  // words keep 4.5:1 there too.
   it('keeps its rows apart and their words 4.5:1 under the pointer, chosen and pressed, for every glow', () => {
     expect(PRESSED_SHARE).toBeGreaterThan(0);
     expect(PRESSED_TAB_SHARE, 'a tab pressed takes what a row does').toBe(PRESSED_SHARE);
@@ -1154,17 +1154,45 @@ describe('the drawn frame', () => {
               const least = where === 'side' ? 1.15 : 1.3;
               expect(contrast(rows.chosen, rows.hover), `chosen ${what}`).toBeGreaterThanOrEqual(least);
             }
-            // Pressed, in Dusk a step on the way to the chosen plate, never sunk under the frame; in
-            // Fog shaded, no lighter than under the pointer.
+            // Pressed, no lighter than under the pointer, in Dusk a step down from it that is seen,
+            // and under the chosen plate.
+            expect(luminance(rows.pressed), `pressed ${what}`).toBeLessThanOrEqual(luminance(rows.hover));
             if (theme === 'dark')
-              expect(luminance(rows.pressed), `pressed ${what}`).toBeGreaterThan(luminance(rows.rest));
-            else
-              expect(luminance(rows.pressed), `pressed ${what}`).toBeLessThanOrEqual(luminance(rows.hover));
+              expect(contrast(rows.hover, rows.pressed), `pressed ${what}`).toBeGreaterThanOrEqual(1.05);
             expect(luminance(rows.pressed), `pressed ${what}`).toBeLessThan(luminance(rows.chosen));
             // The light under the pointer lifts the row where it is.
             expect(luminance(rows.lit), `the light ${what}`).toBeGreaterThan(luminance(rows.hover));
           }
         }
+    }
+  });
+
+  // A glass button pressed lays the press's shade over its plate (theme.css): a step down from under
+  // the pointer, where a plate takes the hover's veil and a ghost its plate alone (and in Fog a faint
+  // shade, `--hover-shade`), on every spot of an island, its words reading there.
+  it('presses a glass button a step down from under the pointer, its words 4.5:1, for every glow', () => {
+    for (const theme of DRAWN_THEMES) {
+      const t = TOKENS[theme];
+      const veil = (name: string, ground: Rgb): Rgb => {
+        const token = glassToken(theme, name);
+        return token === 'transparent' ? ground : over(token, ground);
+      };
+      for (const glow of glows(theme)) {
+        const { lightest, darkest } = extremes(theme, rgb(glow), ISLANDS);
+        for (const spot of [lightest, darkest]) {
+          const plate = veil('plate', spot);
+          const pressed = veil('press-shade', plate);
+          const what = `(${theme}, glow ${glow})`;
+          for (const [kind, hover] of [
+            ['plate', veil('hover', plate)],
+            ['ghost', veil('hover-shade', plate)],
+          ] as const) {
+            expect(luminance(pressed), `a ${kind} pressed ${what}`).toBeLessThan(luminance(hover));
+            expect(contrast(hover, pressed), `a ${kind} pressed ${what}`).toBeGreaterThanOrEqual(1.04);
+          }
+          expectReadable(t.fg, { pressed }, 4.5, `words on a button pressed ${what}`);
+        }
+      }
     }
   });
 

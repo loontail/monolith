@@ -251,10 +251,11 @@
      lifts its dark words. */
   --press-light: rgb(231 226 218 / 34%);
   --press-light-ink: rgb(255 255 255 / 90%);
-  /* What a plate pressed lays over it (`--press-shade`), and a ghost under the pointer
-     (`--hover-shade`): nothing here; the main button's light ink takes a warm shade of the ink
-     (`--press-shade-ink`). */
-  --press-shade: transparent;
+  /* What a plate pressed lays over it (`--press-shade`, a row and a tab over a share of the chosen
+     plate): a shade a step down from under the pointer, as it goes into itself; the main button's
+     light ink a warm shade of the ink (`--press-shade-ink`). A ghost under the pointer lays nothing
+     (`--hover-shade`). */
+  --press-shade: rgb(0 0 0 / 12%);
   --press-shade-ink: rgb(60 40 20 / 12%);
   --hover-shade: transparent;
   /* The ring of a well inside the frost, which may stand over paper or a picture, and under the

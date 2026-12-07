@@ -5,7 +5,8 @@
 // (`rows-states-light`). Each picture is a crop at the scale of the run (`--scale=2` for the look of a
 // row's edge), named `<scene>-<glow>-<place>.png`. On the side bar the tones of a row's padding are
 // read back from the screen: under the pointer a step from rest, chosen a step more, pressed (a share
-// of the chosen plate under the press's shade) between rest and chosen, the words 4.5:1 on each.
+// of the chosen plate under the press's shade) a step down from under the pointer, the words 4.5:1
+// on each.
 // `rows-press` (`-light` in Fog) presses rows, tabs and glass buttons with the mouse and pulls each
 // toward its sides: held, a layer of its own, gone into itself by the scale its size asks for within
 // its own box, the same however it is pulled, no light on it, back past the cancel distance, and
@@ -138,8 +139,8 @@ const PLACES = {
       if (step('hover', 'rest') < 1.05) problems.push(`hover/rest ${step('hover', 'rest').toFixed(3)}`);
       if (step('chosen', 'hover') < (light ? 1.25 : 1.15))
         problems.push(`chosen/hover ${step('chosen', 'hover').toFixed(3)}`);
-      if (!darker('rest', 'pressed')) problems.push('a row pressed is not lit over one at rest');
-      if (!darker('pressed', 'chosen')) problems.push('a row pressed is lit past the chosen one');
+      if (!darker('pressed', 'hover')) problems.push('a row pressed is no step down from one under the pointer');
+      if (!darker('pressed', 'chosen')) problems.push('a row pressed is as light as the chosen one');
       if (light ? !darker('hover', 'rest') : darker('hover', 'rest'))
         problems.push(`a row under the pointer goes the wrong way from rest`);
       if (darker('chosen', 'rest')) problems.push('the chosen row is darker than the frame');
