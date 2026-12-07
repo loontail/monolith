@@ -134,8 +134,8 @@
     const to = from + list.clientWidth;
     const left = from > 0;
     const right = to < list.scrollWidth - 1;
-    // Where nothing fades.
-    const clear = { from: from + (left ? FADE_PX : 0), to: to - (right ? FADE_PX : 0) };
+    // Where nothing fades (at the end the fade stands before the row's room there).
+    const clear = { from: from + (left ? FADE_PX : 0), to: to - (right ? FADE_PX + PLATE_ROOM_PX : 0) };
     const shown = untrack(() => layout.active.id);
     let out = 0;
     const marks: string[] = [];
@@ -443,7 +443,9 @@
                 // ends.
                 docOnScreen ? 'min-w-[122px]' : 'min-w-0',
                 beyond.left && 'mask-l-from-[calc(100%-24px)]',
-                beyond.right && 'mask-r-from-[calc(100%-24px)]',
+                // The fade at its end ends where the row's room there starts, which nothing beyond
+                // shows in: "+N" stands as clear of the tabs as the + stands of it.
+                beyond.right && 'mask-r-from-[calc(100%-32px)] mask-r-to-[calc(100%-8px)]',
               )}
               onscroll={edges}
               {onwheel}

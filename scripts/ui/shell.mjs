@@ -1036,6 +1036,20 @@ export const scenes = {
   }),
   // The head is the chat's one title: at 1440 px beside a document an ordinary title stands whole,
   // with the frame row's room to spare.
+  // At the narrowest window the chat on screen leaves the Git tab a sliver: "+1" counts it, and the
+  // row's fade ends where its room at the end starts, so nothing of the tab shows against "+1".
+  'tabs-narrow-more': checked('tabs-narrow-more', 'ref,open:done,narrow,tabs:git=atlas+chat', async (page) => {
+    await pause(page, 900);
+    same('+1', (await page.locator('[data-tab-overflow]').innerText()).trim(), '+1');
+    const row = await page.locator('[data-tab-docs]').evaluate((el) => {
+      const more = document.querySelector('[data-tab-overflow]')?.getBoundingClientRect();
+      return {
+        apart: more ? Math.round(more.left - el.getBoundingClientRect().right) >= 0 : false,
+        clear: getComputedStyle(el).maskImage.includes('calc(100% - 8px)'),
+      };
+    });
+    same('the row, its end room clear before "+1"', row, { apart: true, clear: true });
+  }),
   'tabs-head-whole': checked('tabs-head-whole', 'ref,open:working,tabs:git=atlas+chat', async (page, { resize }) => {
     await resize(1440, 900);
     await pause(page, 900);
