@@ -126,15 +126,17 @@ export const AHEAD: readonly (() => unknown)[] = [
 export function readAhead(parts: readonly (() => unknown)[] = AHEAD, idle = whenIdle): () => void {
   let stop = () => {};
   let stopped = false;
+  const read = async (part: () => unknown): Promise<void> => {
+    try {
+      await part();
+    } catch {
+      // Asked for again where it is used.
+    }
+  };
   const next = (at: number, delay: number): void => {
     const part = parts[at];
     if (stopped || !part) return;
-    stop = idle(() => {
-      void Promise.resolve()
-        .then(part)
-        .catch(() => {})
-        .finally(() => next(at + 1, 0));
-    }, delay);
+    stop = idle(() => void read(part).then(() => next(at + 1, 0)), delay);
   };
   next(0, AHEAD_AFTER_MS);
   return () => {
