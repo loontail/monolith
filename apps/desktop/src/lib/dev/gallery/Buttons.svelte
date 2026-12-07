@@ -337,7 +337,7 @@
         aria-selected={tab.force === undefined}
         aria-label={tab.name}
         aria-keyshortcuts="Delete"
-        class="flex h-[30px] items-center gap-2 rounded-sm bg-selected pr-[5px] pl-[11px] text-fg"
+        class="flex h-[30px] items-center gap-2 rounded-sm bg-selected pr-[5px] pl-[11px] text-fg corner-sm nested-[5px]"
       >
         {tab.name}
         <TabClose onclose={() => closed++} data-measure="tab-close" data-force={tab.force} />

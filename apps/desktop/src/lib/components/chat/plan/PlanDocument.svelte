@@ -51,13 +51,13 @@
     <CutText text={chatTitle(chat)} class="shrink-[999] text-muted" />
     {#snippet end()}
       {#if plan}
-        <!-- 32 high and 6 round, Save in the island's corner (`Bar` `ends`). -->
-        <CopyButton text={plan.text} size="lg" corner="sm" data-plan-copy />
+        <!-- 32 high and the island's 14 less 6 round, Save in the island's corner (`Bar` `ends`). -->
+        <CopyButton text={plan.text} size="lg" corner="nested" data-plan-copy />
         <IconButton
           label={t('card.doc.save')}
           icon={Download}
           size="lg"
-          corner="sm"
+          corner="nested"
           onclick={() => void save()}
           data-plan-save
         />

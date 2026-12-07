@@ -371,8 +371,9 @@
                 {#snippet child({ props })}<Button
                     {...props}
                     variant="ghost"
-                    size="sm"
+                    size="strip"
                     chevron
+                    corner="sm"
                     class="min-w-0 shrink"
                     data-open="project"
                   >
@@ -611,7 +612,7 @@
   onclose={() => closed('esc')}
 >
   {#snippet thumb()}<img src={PICTURE} alt="" class="size-full object-cover" />{/snippet}
-  {#snippet actions()}<IconButton size="sm" label="Copy image" icon={File} onclick={nothing} />{/snippet}
+  {#snippet actions()}<IconButton size="md" label="Copy image" icon={File} onclick={nothing} />{/snippet}
 </MediaViewer>
 
 <Window

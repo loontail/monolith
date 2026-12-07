@@ -112,10 +112,13 @@
   --text-code: var(--fs-code);
   --text-code--line-height: var(--lh-code);
 
-  /* What stands inset in a rounded box within reach of its corner takes the box's radius less the
-     inset, never more: a 24 px button 4 px into a field of 8 is 4 round, a menu's row of 6 stands
-     4 px into its panel of 10. What shares a box's edge shares its radius; what stands further in
-     than the corner's radius keeps its own. */
+  /* What stands inset in a rounded box within reach of its corner, as far from both its edges, takes
+     the box's radius less that inset, never under the scale's least (2xs): one curve with the box's,
+     the gap as wide round the corner as along the edges. A 24 px button 4 px into a field of 8 is 4
+     round, a menu's row of 6 stands 4 px into its panel of 10. What shares a box's edge shares its
+     radius; what stands further in than the corner's radius keeps its own. Where a box holds things
+     in its corners the radius is derived (`rounded-nested`, below), so it follows the box's radius
+     and the inset; scripts/lib/corners.mjs measures it on every screen of the reference. */
   --radius-*: initial;
   --radius-2xs: 3px;
   --radius-xs: 4px;
@@ -131,6 +134,8 @@
   --radius-float: 16px;
   /* The Settings window: its page's island 14 and the 8 px it stands in. */
   --radius-window: 22px;
+  /* What stands in a box's corners: the box's radius less the inset its place gives it (`nested-*`). */
+  --radius-nested: var(--nested);
 
   /* Outer shadows. Under glass a material puts its rim (inset) before them, so the ring is drawn
      inside the box and the shadow outside it. */
@@ -168,6 +173,33 @@
 /* The glass is drawn (lib/glass.ts): always, but under forced colours. A primitive's size under it,
    where its border goes and its padding takes the pixel. */
 @custom-variant glass (:root[data-glass] &);
+
+/* Concentric corners. A rounded box that holds things within reach of its corners says how round it
+   is (`corner-lg`, `corner-float`, ...: `--corner`; every sheet does, `surface-sheet`); what places
+   them says how far in they stand (`nested-1.5` for 6 px, `nested-[3px]`: `--nested`, the box's
+   radius less that inset, never under the scale's least); they take it (`rounded-nested`). So the
+   radius follows the box's and the inset when either changes. An element may place itself
+   (`nested-2.5 rounded-nested`). A box that is itself nested tells its own radius on
+   (`corner-nested`) to an element inside it that places what it holds, never to itself: the two
+   would each ask the other. Registered, so each computes where it is set, and a lone
+   `rounded-nested` falls back to the least radius rather than to a square. */
+@property --corner {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+@property --nested {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 3px;
+}
+@utility corner-* {
+  --corner: --value(--radius-*);
+}
+@utility nested-* {
+  --nested: max(var(--radius-2xs), calc(var(--corner) - var(--spacing) * --value(number)));
+  --nested: max(var(--radius-2xs), calc(var(--corner) - --value([length])));
+}
 
 /* A container that paints a surface: `--selected` depends on the ground it stands on. */
 /* The window's frame (the title row, the side bar): a row chosen on it is a piece of the sheet. */
@@ -207,6 +239,7 @@
   background-color: var(--surface);
   --selected: var(--selected-ground);
   border-radius: var(--radius-lg);
+  --corner: var(--radius-lg);
   box-shadow: var(--depth-sheet);
   @media (forced-colors: active) {
     outline: 1px solid CanvasText;
@@ -900,7 +933,7 @@
    have no line between them and keep 8 px of their own (`--row-x`): the section stands 6 px in from the
    island's sides and its rows 2 px in from it, or the rows reach 8 px from the island's edges, so
    their first glyph stands on the panel's line, 16 px in, as the Files tree's does; a button at a
-   row's end is in no card's corner, so it keeps an icon button's radius. Lit or chosen, a row is a
+   row's end stands in the row's corner (FileRow). Lit or chosen, a row is a
    plate 6 round there, not a band that would end in the air; several chosen one under another are
    one plate, its edge drawn a pixel past each side they share and cut off there. A card that is a
    field (it holds a bare text area) keeps its edge. */
@@ -915,9 +948,6 @@
   overflow: visible;
   & :is(.row-hover, .band-chosen) {
     border-radius: var(--radius-sm);
-  }
-  & [data-row-action] {
-    border-radius: var(--radius-md);
   }
   & .band-chosen:has(+ .band-chosen) {
     border-bottom-left-radius: 0;

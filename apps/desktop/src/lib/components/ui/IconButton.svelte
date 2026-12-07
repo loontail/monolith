@@ -36,12 +36,21 @@
       /** Inside a field or a row: only the veils, never a plate. */
       flat: { true: '', false: '' },
       active: { true: 'text-fg' },
-      /** A circle: the composer's Send and Stop. */
+      /** A circle: the chat's "to the end". */
       round: { true: 'rounded-full' },
       /** No ground while its menu is open. */
       steady: { true: '', false: '' },
-      /** Inset in a box's corner: the box's radius less the inset. */
-      corner: { '2xs': 'rounded-2xs', xs: 'rounded-xs', sm: 'rounded-sm', md: 'rounded-md' },
+      /**
+       * Inset in a box's corner: the box's radius less the inset; `nested` takes it from where it stands
+       * (theme.css `nested-*`: a pane's head, the composer's row, a tab).
+       */
+      corner: {
+        '2xs': 'rounded-2xs',
+        xs: 'rounded-xs',
+        sm: 'rounded-sm',
+        md: 'rounded-md',
+        nested: 'rounded-nested',
+      },
     },
     compoundVariants: [
       { variant: 'ghost', steady: false, class: 'aria-expanded:bg-hover' },

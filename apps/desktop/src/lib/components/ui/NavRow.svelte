@@ -10,6 +10,11 @@
         true: 'row-chosen text-fg',
         false: 'over:bg-hover over:text-fg',
       },
+      /**
+       * In a box that holds its rows in its corners (the side bar's pane): the box's radius less
+       * their inset, as its place says (theme.css `nested-*`).
+       */
+      corner: { nested: 'rounded-nested' },
     },
     compoundVariants: [{ tone: 'error', class: 'over:text-error' }],
   });
@@ -44,6 +49,7 @@
     selected = false,
     indent,
     tone = 'nav',
+    corner,
     class: className,
     ...rest
   }: NavRowProps = $props();
@@ -55,7 +61,7 @@
   inset
   aria-current={selected ? 'page' : undefined}
   aria-keyshortcuts={ariaKeys(caps)}
-  class={cn(look({ size: 'nav', tone, selected }), className)}
+  class={cn(look({ size: 'nav', tone, selected, corner }), className)}
   style={indent === undefined ? undefined : `padding-left: ${indent}px`}
   {...caps ? tipProps({ text: label, keys: caps }) : {}}
   {...rest}

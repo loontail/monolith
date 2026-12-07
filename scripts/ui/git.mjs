@@ -26,7 +26,7 @@ const COUNTS = {
 };
 // The right column's head beside a chat and beside Git, Changes' and Commit details' alike: 44 on
 // the column's width, its name 16 px in, its ⋯ (always there, off while there is nothing to act on)
-// in the column's corner, 6 px from its end as from its top: 32 high and 6 round (no rounder than 14 less 6).
+// in the column's corner, 6 px from its end as from its top: 32 high and 14 less 6 round.
 const HEAD = {
   'the column’s head': {
     at: 'aside[data-panel] [data-measure="panel-header"]',
@@ -38,7 +38,7 @@ const HEAD = {
     at: 'aside[data-panel] [data-measure="panel-header"] :is([data-git-panel-more], [data-git-column-more])',
     w: 32,
     h: 32,
-    radius: 6,
+    radius: 8,
   },
 };
 // The Changes window, one in every place: its head glass over the lists, which keep its 44 free over
@@ -57,15 +57,15 @@ const PANEL = {
 };
 // The tab's two pane heads of 44, each its pane's: the refs' filter, the graph's tools, the right
 // column's beside them on one line. The graph's is in its island's flow; its first and last tools
-// stand in the island's corners, 6 px from its sides as from its top: tools 32 high and 6 round (no
-// rounder than the island's 14 less 6), an icon alone 32 wide, one with its name 8 px in before the icon and 10 after
+// stand in the island's corners, 6 px from its sides as from its top: tools 32 high and the island's
+// 14 less 6 round, an icon alone 32 wide, one with its name 8 px in before the icon and 10 after
 // the words, the one that is due a 32 px button with words. How wide the graph's pane is is the
 // sheet's: not measured here.
 const TOOLBAR = {
   'git-toolbar': { h: 44, pad: '0px 6px' },
-  'git-tool': { w: 32, h: 32, radius: 6 },
-  'git-tool-word': { h: 32, radius: 6, pad: '0px 10px 0px 8px' },
-  'git-due': { h: 32, radius: 6 },
+  'git-tool': { w: 32, h: 32, radius: 8 },
+  'git-tool-word': { h: 32, radius: 8, pad: '0px 10px 0px 8px' },
+  'git-due': { h: 32, radius: 8 },
 };
 /** The head where nothing is due to sync: no button with words of that to measure. */
 const IDLE = Object.fromEntries(Object.entries(TOOLBAR).filter(([name]) => name !== 'git-due'));
@@ -74,10 +74,10 @@ const IDLE = Object.fromEntries(Object.entries(TOOLBAR).filter(([name]) => name 
 const COLUMNS = {
   'git-refs': { w: 200 },
   // The filter and its + in the card's top corners: 6 px from its sides as from its top, 32 high and
-  // 6 round (no rounder than the card's 14 less 6).
+  // the card's 14 less 6 round.
   'git-refs-head': { w: 200, h: 44, pad: '0px 6px' },
-  'the filter': { at: '[data-git-refs] [data-pane-head] [data-field-box]', h: 32, radius: 6 },
-  'the +': { at: '[data-git-refs-create]', w: 32, h: 32, radius: 6 },
+  'the filter': { at: '[data-git-refs] [data-pane-head] [data-field-box]', h: 32, radius: 8 },
+  'the +': { at: '[data-git-refs-create]', w: 32, h: 32, radius: 8 },
   // Each group a section 6 px from the card's sides, its rows 2 px in: a row is the list's width less
   // 8 a side, as high and as round as the side bar's rows.
   'git-ref': { w: 184, h: 30, radius: 6 },

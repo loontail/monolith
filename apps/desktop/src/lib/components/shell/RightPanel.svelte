@@ -171,7 +171,7 @@
     class={cn(
       'flex shrink-0 flex-col overflow-hidden',
       floating
-        ? 'absolute inset-y-0 right-0 z-float rounded-lg border border-line-strong surface-ground shadow-pop'
+        ? 'absolute inset-y-0 right-0 z-float rounded-lg border border-line-strong surface-ground shadow-pop corner-lg'
         : 'relative surface-sheet',
       floating && arriving && 'float-in',
     )}

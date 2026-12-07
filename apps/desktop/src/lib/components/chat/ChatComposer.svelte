@@ -203,7 +203,7 @@
       <IconButton
         variant="outline"
         size="lg"
-        round
+        corner="nested"
         icon={Stop}
         iconSize={14}
         label={now ? t('composer.stopNow') : t('composer.stop')}
@@ -222,7 +222,7 @@
     <IconButton
       variant="primary"
       size="lg"
-      round
+      corner="nested"
       icon={ArrowUp}
       label={session.working ? t('composer.queue') : t('composer.send')}
       tip="top"

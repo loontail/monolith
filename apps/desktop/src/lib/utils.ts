@@ -15,7 +15,7 @@ export const twMergeExtension = {
       text: ['caption', 'label', 'row', 'subject', 'title', 'dialog', 'page', 'hero', 'display', 'code'],
       shadow: ['pop', 'window', 'float', 'tip'],
       // The T-shirt sizes are known by their form; a named radius is not.
-      radius: ['pop', 'float', 'window'],
+      radius: ['pop', 'float', 'window', 'nested'],
     },
     classGroups: {
       'bg-color': [

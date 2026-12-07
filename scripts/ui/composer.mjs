@@ -23,8 +23,8 @@ import { checkComposer } from "./sizes.mjs";
 
 // ---- The reference ----
 
-/** Send and Stop are round: the radius is capped at half the height and the pixel of tolerance. */
-const SEND = { send: { w: 32, h: 32, radius: 17 } };
+/** Send and Stop stand in the card's corner, 8 px into its 16: 8 round. */
+const SEND = { send: { w: 32, h: 32, radius: 8 } };
 /**
  * New chat (24.2 A): one card as wide as a chat's composer in the page's optical centre, 146 high
  * while empty: the task, and at its foot Attach and Send; 6 px under it the rail of plates, 28 high
@@ -53,7 +53,7 @@ const NEW = {
     at: `${IN_NEW} [data-send]`,
     w: 32,
     h: 32,
-    radius: 17,
+    radius: 8,
   },
   "start-plate": { h: 28, radius: 8, text: true },
   "the model plate": {
@@ -81,7 +81,7 @@ const CHAT = {
   "composer-rail": { w: 700, h: 28 },
   composer: { w: 700, h: 113.25 },
 };
-const WORKING = { ...CHAT, stop: { w: 32, h: 32, radius: 17 } };
+const WORKING = { ...CHAT, stop: { w: 32, h: 32, radius: 8 } };
 
 const NEW_CHAT = "ref,open:working,tabs:git=atlas+new=atlas,column:files";
 

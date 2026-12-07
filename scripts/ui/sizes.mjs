@@ -24,7 +24,8 @@ export const PRIMITIVE_SIZES = {
   'icon-sm': { w: 26, h: 26, radius: 6 },
   'icon-md': { w: 30, h: 30, radius: 8 },
   'icon-lg': { w: 32, h: 32, radius: 8 },
-  'tab-close': { w: 20, h: 20, radius: 10 },
+  // In its tab's corner, 5 px into the gallery's tab of 6: the scale's least.
+  'tab-close': { w: 20, h: 20, radius: 3 },
   'panel-button': { w: 30, h: 30, radius: 8 },
   // The frame's row, and an island set into the frame.
   'frame-row': { h: 44 },
@@ -149,9 +150,9 @@ export const DRAWN_SIZES = {
   'drawn-model-ultracode': { w: 226.5, h: 28, radius: 8, text: true },
   'drawn-mode': { w: 84.8, h: 28, radius: 8, text: true },
   'drawn-bypass': { w: 96.7, h: 28, radius: 8, text: true },
-  // Round: the radius is capped at half the height and the pixel of tolerance.
-  'drawn-stop': { w: 32, h: 32, radius: 17 },
-  'drawn-send': { w: 32, h: 32, radius: 17 },
+  // In the card's corner, 8 px into its 16.
+  'drawn-stop': { w: 32, h: 32, radius: 8 },
+  'drawn-send': { w: 32, h: 32, radius: 8 },
   // Its keys as two caps after its words.
   'drawn-allow': { w: 168.2, h: 32, text: true },
   'drawn-always': { w: 113.3, h: 32, text: true },
@@ -245,7 +246,8 @@ export const ROW_SIZES = {
   'master-menu': { w: 252, h: 32, radius: 6, pad: '6px 8px' },
   'master-menu-add': { w: 252, h: 32, radius: 6, pad: '6px 8px' },
   tree: { h: 28, pad: '0px 8px' },
-  header: { h: 44, pad: '0px 12px 0px 22px' },
+  // Its last ghost in the pane's corner, 6 px from its end as from its top and foot.
+  header: { h: 44, pad: '0px 6px 0px 22px' },
   tabs: { h: 41, pad: '0px 6px' },
   // A tab of the window's strip, as the gallery's rows on glass draw it.
   tab: { h: 32, radius: 8 },

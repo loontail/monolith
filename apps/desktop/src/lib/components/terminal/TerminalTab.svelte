@@ -30,7 +30,7 @@
   aria-label={name}
   aria-keyshortcuts="Delete"
   class={cn(
-    'group/tab relative flex h-[26px] max-w-[230px] shrink-0 items-center rounded-md px-[9px] text-label font-medium whitespace-nowrap focus-inset select-none row-press',
+    'group/tab relative flex h-[26px] max-w-[230px] shrink-0 items-center rounded-md px-[9px] text-label font-medium whitespace-nowrap focus-inset select-none row-press corner-md nested-[3px]',
     active ? 'row-chosen text-fg' : 'text-muted hover:bg-hover hover:text-fg',
   )}
   data-measure="terminal-tab"
@@ -41,6 +41,7 @@
   <span class="absolute inset-y-0 right-[9px] left-[9px] flex items-center group-hover/tab:right-[25px]">
     <CutText text={name} tip={long} data-terminal-name />
   </span>
+  <!-- In its corner, 3 px from its end as from its top: the tab's 8 less 3 round (`nested-[3px]`). -->
   <span class="absolute top-[3px] right-[3px] hidden group-hover/tab:block">
     <TabClose {onclose} data-terminal-close />
   </span>

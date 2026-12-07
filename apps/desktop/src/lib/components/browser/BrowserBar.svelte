@@ -1,7 +1,7 @@
 <script lang="ts">
   // The pane's head: back, forward, reload or stop, the address, the page beside the chat, whose
   // sign-ins (not for a file), and More. 44 px, one line, with its foot line always: the page under
-  // it is foreign content that scrolls where the app cannot see it. Its buttons 32 high and 6 round,
+  // it is foreign content that scrolls where the app cannot see it. Its buttons 32 high and 8 round,
   // the first and the last in the island's corners, 6 from its ends as from its top (`Bar`
   // `browser`). Its tooltips open upwards: the page covers what is below.
   import type { Attachment } from 'svelte/attachments';
@@ -51,7 +51,7 @@
     icon={ArrowLeft}
     tip="top"
     size="lg"
-    corner="sm"
+    corner="nested"
     disabled={!info?.canGoBack}
     onclick={() => void browser.history(page.id, 'back')}
   />
@@ -61,7 +61,7 @@
     icon={ArrowRight}
     tip="top"
     size="lg"
-    corner="sm"
+    corner="nested"
     disabled={!info?.canGoForward}
     onclick={() => void browser.history(page.id, 'forward')}
   />
@@ -72,7 +72,7 @@
       icon={X}
       tip="top"
       size="lg"
-      corner="sm"
+      corner="nested"
       onclick={() => void browser.history(page.id, 'stop')}
     />
   {:else}
@@ -82,7 +82,7 @@
       icon={RotateCw}
       tip="top"
       size="lg"
-      corner="sm"
+      corner="nested"
       disabled={blank}
       onclick={() => void browser.history(page.id, 'reload')}
     />
@@ -93,7 +93,7 @@
     icon={SplitView}
     tip="top"
     size="lg"
-    corner="sm"
+    corner="nested"
     active={layout.split && beside === 'on'}
     why={besideWhy}
     onclick={() => layout.setSplit(!layout.split)}

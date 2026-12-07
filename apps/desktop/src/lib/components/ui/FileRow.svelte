@@ -100,14 +100,15 @@
 {/snippet}
 
 {#snippet act(a: NonNullable<FileRowProps['action']>, more = false)}
-  <!-- At a card's corner it stands 5 px into the card's 8: 3 round; in a card that is no card (a
-       panel's or a section's, theme.css) an icon button's own 8. Its keys' ring is drawn inside it,
-       as the row's is: out of sight its box (`revealed`) cuts off what lies past it. -->
+  <!-- In the row's corner, 4 px from its end as from its top and foot: the row's 6 less those 4, never
+       under the scale's least (`nested-1`), so 3, as at a card's corner (5 px into its 8). Its keys'
+       ring is drawn inside it, as the row's is: out of sight its box (`revealed`) cuts off what lies
+       past it. -->
   <IconButton
     label={a.label}
     icon={a.icon}
     iconSize={16}
-    corner="2xs"
+    corner="nested"
     class="focus-inset"
     data-row-action
     tabindex={tab}
@@ -122,7 +123,7 @@
      pane's sides, so a band would end in the air. -->
 <div
   class={cn(
-    'group/row flex h-[38px] min-w-0 items-center rounded-sm',
+    'group/row flex h-[38px] min-w-0 items-center rounded-sm corner-sm nested-1',
     pad.row,
     selected ? 'row-chosen' : 'row-hover',
     className,

@@ -248,9 +248,9 @@
     <IconButton label="Branch" icon={Branch} variant="outline" />
     <IconButton label="Branch" icon={Branch} variant="outline" data-force="hover" />
     <IconButton label="Drop" icon={Trash2} variant="danger" data-force="hover" />
-    <IconButton label="Send" icon={ArrowUp} variant="primary" round />
-    <IconButton label="Send" icon={ArrowUp} variant="primary" round data-force="hover" />
-    <IconButton label="Stop" icon={Stop} variant="primary" round disabled />
+    <IconButton label="Send" icon={ArrowUp} variant="primary" />
+    <IconButton label="Send" icon={ArrowUp} variant="primary" data-force="hover" />
+    <IconButton label="Stop" icon={Stop} variant="primary" disabled />
   </Row>
   <Row name="plates">
     <Plate chevron detail="Extra high">Opus 5.5</Plate>
@@ -482,7 +482,7 @@
       <Plate chevron>Ask first</Plate>
     {/snippet}
     {#snippet end()}
-      <IconButton variant="primary" size="lg" round icon={ArrowUp} label="Send" />
+      <IconButton variant="primary" size="lg" corner="nested" icon={ArrowUp} label="Send" />
     {/snippet}
   </PromptBox>
 {/snippet}

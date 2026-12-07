@@ -140,6 +140,7 @@
                   <ChatRow {row} stop={row.id === stop} held={menuOpen && menuFor?.id === row.id} {onopen} />
                 {:else if row.kind === 'missing'}
                   <NavRow
+                    corner="nested"
                     label={t('shell.side.missing')}
                     tone="error"
                     indent={10}
@@ -152,6 +153,7 @@
                   />
                 {:else if row.kind === 'archived'}
                   <NavRow
+                    corner="nested"
                     icon={Archive}
                     label={t('shell.side.archived')}
                     tone="muted"
