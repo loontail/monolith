@@ -2,6 +2,8 @@
   // DEV ONLY: text, lines, bars and tooltips.
   import {
     CodeText,
+    Crumb,
+    Crumbs,
     CutText,
     Divider,
     fullText,
@@ -11,10 +13,12 @@
     ProgressBar,
     Tip,
   } from '$lib/components/ui';
+  import { FolderGit2 } from '$lib/components/ui/icons';
   import { LONG } from './long';
   import Row from './Row.svelte';
 
   const LINES = Array.from({ length: 8 }, (_, i) => `Line ${i + 1} of eight`);
+  const nothing = () => undefined;
 
   const PATH = 'C:\\src\\atlas\\crates\\runtime\\src\\session\\lifecycle\\resize.rs';
 </script>
@@ -52,6 +56,34 @@
   <CutText text="Run 1111 of 1111111111 done" class="w-[150px] tabular-nums" tip data-cut-sample="digits" />
   <CutText text={PATH} at="start" class="mono w-[230px]" tip data-cut-sample="path" />
   <CutText text="Fits" class="w-[160px]" tip data-cut-sample="fits" />
+</Row>
+<Row name="path">
+  <!-- A head's path: words, a picker at rest, under the pointer, open and with the focus, a path of links. -->
+  <Crumbs>
+    <CutText text="Changes" class="font-semibold" />
+    <Crumb sep="/" text="atlas" />
+  </Crumbs>
+  <Crumbs>
+    <CutText text="Changes" class="font-semibold" />
+    <Crumb sep="/" text="atlas" chevron onclick={nothing} />
+  </Crumbs>
+  <Crumbs>
+    <CutText text="Context" class="font-semibold" />
+    <Crumb sep="/" text="Loaded" chevron onclick={nothing} data-force="hover" />
+  </Crumbs>
+  <Crumbs>
+    <CutText text="Context" class="font-semibold" />
+    <Crumb sep="/" text="Log" chevron onclick={nothing} aria-expanded="true" />
+  </Crumbs>
+  <Crumbs>
+    <CutText text="Changes" class="font-semibold" />
+    <Crumb sep="/" text="git-hunks" icon={FolderGit2} chevron onclick={nothing} data-force="focus-visible" />
+  </Crumbs>
+  <Crumbs>
+    <Crumb text="…" />
+    <Crumb sep="›" text="runtime" onclick={nothing} />
+    <Crumb sep="›" text="src" onclick={nothing} />
+  </Crumbs>
 </Row>
 <Row name="tooltip">
   <Tip text="25 Nov 2026, 19:42:07">

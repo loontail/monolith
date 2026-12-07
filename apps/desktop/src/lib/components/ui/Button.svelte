@@ -47,13 +47,6 @@
         /** What was just done, for a moment (SplitButton's Commit): green words on a soft green ground. */
         ok: 'bg-ok-soft text-ok disabled:text-ok glass-ok',
         /**
-         * A ghost that names the page of a view after its title in a header ("Context / Overview"),
-         * and opens the menu of its pages: its words in the title's colour, its chevron quieter and
-         * nearer to them.
-         */
-        crumb:
-          'gap-[5px] pr-1.5 text-fg over:bg-hover down:veil-pressed aria-expanded:bg-hover [&>svg]:text-muted glass:pr-[7px] glass-ghost glass-open',
-        /**
          * A control that reads as words (a chat's account): the text's colour with no plate at rest,
          * the plate under the pointer and while its menu is open.
          */

@@ -9,10 +9,9 @@ const PANEL_FRAME = {
   panel: { w: 392 },
   'panel-header': { h: 44 },
 };
-/** The page menu's button in the panel's header. */
+/** The page menu's step in the panel's header: a quiet link, its words' line and nothing round them. */
 const PAGE_MENU = {
-  // Under glass the crumb's border is its padding's pixel.
-  'the page menu': { at: '[data-panel="context"] [data-context-pages]', h: 26, pad: '0px 7px 0px 10px' },
+  'the page menu': { at: '[data-panel="context"] [data-context-pages]', h: 20, pad: '0px' },
 };
 /** What a page of the reference must measure: the frame and the page menu. */
 const FRAME = { ...PANEL_FRAME, ...PAGE_MENU };

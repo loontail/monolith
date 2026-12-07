@@ -1,11 +1,12 @@
 <script lang="ts">
-  // The Changes window's repository, after its name in its head ("Changes / atlas"). Beside a chat,
-  // where there is a choice (several repositories, submodules among them, or the chat's worktree
-  // besides the project's), it is a picker that opens the menu of them under it; else, and always
-  // inside Git, whose toolbar has the picker, it is the name as plain text, standing where a picker's
-  // would. Its tooltip names the branch, or what a detached HEAD is at. The name gives way first, down
-  // to a few letters; the head's actions never do.
-  import { Button, CutText, Tip } from '$lib/components/ui';
+  // The Changes window's repository, after its name in its head ("Changes / atlas"), a step of the
+  // head's path (`Crumb`). Beside a chat, where there is a choice (several repositories, submodules
+  // among them, or the chat's worktree besides the project's), it is a picker, a quiet link with a
+  // chevron that opens the menu of them under it; else, and always inside Git, whose toolbar has the
+  // picker, it is the name as plain words, standing where a picker's would. Its tooltip names the
+  // branch, or what a detached HEAD is at. The name gives way first, down to a few letters; the
+  // head's actions never do.
+  import { Crumb, Tip } from '$lib/components/ui';
   import { FolderGit2 } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { git } from '$lib/git';
@@ -41,37 +42,33 @@
 </script>
 
 {#if projectId && (listed || picker)}
-  <span class="-mx-0.5 shrink-0 text-faint" aria-hidden="true">/</span>
+  <!-- Down to a few letters of the name: 28 px of them, beside the picker's chevron and the worktree's
+       sign with their gaps of 4. -->
   {#if picker}
     <RepoMenu {projectId} where="panel" chat={checkout.chat} offset={6} alignOffset={0}>
       {#snippet trigger({ props })}
         <Tip text={tip}>
           {#snippet children({ props: tipProps })}
-            <Button
+            <Crumb
               {...props}
               {...tipProps}
-              variant="crumb"
-              size="sm"
+              sep="/"
+              text={name}
               icon={worktree ? FolderGit2 : undefined}
               chevron
-              class={cn('shrink-[999]', worktree ? 'min-w-[82px]' : 'min-w-[61px]')}
+              class={cn('shrink-[999]', worktree ? 'min-w-[62px]' : 'min-w-11')}
               aria-label="{t('git.repository')}: {name}"
               data-git-repository
               data-git-repo-crumb="picker"
-            >
-              <CutText text={name} />
-            </Button>
+            />
           {/snippet}
         </Tip>
       {/snippet}
     </RepoMenu>
   {:else}
-    <!-- The crumb button's padding, border included, so the name stands where a picker's would. -->
     <Tip text={tip}>
       {#snippet children({ props: tipProps })}
-        <span {...tipProps} class="flex min-w-[48px] shrink-[999] px-2.5" data-git-repo-crumb="plain">
-          <CutText text={name} class="text-label font-medium text-muted" />
-        </span>
+        <Crumb {...tipProps} sep="/" text={name} class="min-w-7 shrink-[999]" data-git-repo-crumb="plain" />
       {/snippet}
     </Tip>
   {/if}

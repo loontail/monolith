@@ -1,9 +1,10 @@
 <script lang="ts">
-  // The Context panel's page, named after the panel in its header ("Context / Overview"), and the
-  // menu of its four pages with the one on screen checked. A pick shows the page (the home where it
-  // was scrolled, another at its top); the focus comes back to this button, or, on the way home, to
-  // the home's row that showed a thing of Loaded. Esc here, as anywhere on a page, goes home.
-  import { Button, Menu, type IconComponent } from '$lib/components/ui';
+  // The Context panel's page, named after the panel in its header ("Context / Overview"), a step of
+  // the header's path that opens the menu of its four pages with the one on screen checked. A pick
+  // shows the page (the home where it was scrolled, another at its top); the focus comes back to this
+  // step, or, on the way home, to the home's row that showed a thing of Loaded. Esc here, as anywhere
+  // on a page, goes home.
+  import { Crumb, Menu, type IconComponent } from '$lib/components/ui';
   import { Gauge, Info, Package, ScrollText } from '$lib/components/ui/icons';
   import { CONTEXT_PAGES, type ContextPage } from '$lib/context/pages';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
@@ -56,13 +57,19 @@
 </script>
 
 {#if context.chat}
-  <span class="-mx-0.5 shrink-0 text-faint" aria-hidden="true">/</span>
   <Menu.Root kind="pick">
     <Menu.Trigger>
       {#snippet child({ props })}
-        <Button bind:ref={button} {...withEsc(props)} variant="crumb" size="sm" chevron data-context-pages>
-          {t(PAGE[page].label)}
-        </Button>
+        <!-- Whole: the panel's name gives way before it. -->
+        <Crumb
+          bind:ref={button}
+          {...withEsc(props)}
+          sep="/"
+          text={t(PAGE[page].label)}
+          chevron
+          class="shrink-0"
+          data-context-pages
+        />
       {/snippet}
     </Menu.Trigger>
     <!-- Under its button, at its left. -->

@@ -21,7 +21,7 @@
   // rows; F6 there goes round Git's parts as in the tab.
   import { untrack } from 'svelte';
   import type { TransitionConfig } from 'svelte/transition';
-  import { Bar, CutText, IslandGap, ResizeHandle, Tip } from '$lib/components/ui';
+  import { Bar, Crumbs, CutText, IslandGap, ResizeHandle, Tip } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
   import { ISLAND_GAP } from '$lib/layout/island.svelte';
@@ -190,12 +190,15 @@
     {#if !panel.ownHead}
       <!-- Over the view where it is one scroller under it (a glass head), else above it. -->
       <Bar inset="panel" ends over={panel.over} data-measure="panel-header">
-        <Tip text={panel.tip?.() ?? ''}>
-          {#snippet children({ props })}
-            <CutText {...props} text={t(panel.label)} class="font-semibold" data-panel-title />
-          {/snippet}
-        </Tip>
-        {#if Page}<Page {context} />{/if}
+        <!-- The pane's name, then the page or thing it shows ("Changes / atlas"), on one baseline. -->
+        <Crumbs>
+          <Tip text={panel.tip?.() ?? ''}>
+            {#snippet children({ props })}
+              <CutText {...props} text={t(panel.label)} class="font-semibold" data-panel-title />
+            {/snippet}
+          </Tip>
+          {#if Page}<Page {context} />{/if}
+        </Crumbs>
         {#if Actions}
           <!-- At the head's end, a gap from what stands before it: the name gives way first. -->
           <span class="ml-auto flex shrink-0" data-panel-actions><Actions {context} /></span>

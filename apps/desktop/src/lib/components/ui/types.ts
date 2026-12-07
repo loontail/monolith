@@ -72,9 +72,9 @@ export interface SpinnerProps {
 export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
   /**
    * `select`: the button of a select (`Select`, and the selects built on `Menu`); `softDanger`: the
-   * answer of a dialog that loses something; `crumb`: the page of a view named in its header, which
-   * opens the menu of its pages; `words`: a control that reads as words (a chat's account), its plate
-   * under the pointer only; `ok`: what was just done, for a moment.
+   * answer of a dialog that loses something; `words`: a control that reads as words (a chat's
+   * account), its plate under the pointer only; `ok`: what was just done, for a moment. A step of a
+   * head's path ("Context / Overview") is a `Crumb`.
    */
   variant?:
     | 'primary'
@@ -86,7 +86,6 @@ export interface ButtonProps extends Omit<PressableProps, 'inset' | 'title'> {
     | 'softDanger'
     | 'ghostDanger'
     | 'ok'
-    | 'crumb'
     | 'words'
     | 'link';
   /**
@@ -1625,6 +1624,28 @@ export interface BarProps extends Plain {
   title?: string;
   subtitle?: string;
   children?: Snippet;
+}
+
+export interface CrumbsProps extends Plain {
+  children: Snippet;
+}
+
+/** What goes to its button where it is a link, to its words where it is not. */
+export interface CrumbProps extends Root {
+  ref?: HTMLButtonElement | null;
+  /**
+   * The separator before it, none before the first step: `/` between a view and what it shows
+   * ("Changes / atlas", "Context / Loaded"), `›` between the steps of a path ("crates › runtime").
+   */
+  sep?: '/' | '›';
+  /** Its name, cut at its end where the row is short of room. */
+  text: string;
+  /** Plain words in the text's colour: the step a path ends on. Else, and a link always, quiet. */
+  current?: boolean;
+  /** Before its name: a worktree's sign. */
+  icon?: IconComponent;
+  /** It opens a picker, whose trigger's props it takes: a chevron after its name. */
+  chevron?: boolean;
 }
 
 export interface TabsProps<V extends string> extends Root {

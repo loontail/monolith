@@ -34,6 +34,8 @@
     ConfirmDialog,
     ContextMenu,
     CopyButton,
+    Crumb,
+    Crumbs,
     CutText,
     EmptyState,
     Handover,
@@ -46,7 +48,7 @@
     TreeRow,
   } from '$lib/components/ui';
   import { visibleText } from '$lib/cards/visibleText';
-  import { ChevronDown, ChevronRight, Download, FileTypeIcon, Link2, Lock } from '$lib/components/ui/icons';
+  import { ChevronDown, Download, FileTypeIcon, Link2, Lock } from '$lib/components/ui/icons';
   import type { ArchiveEdit, ArchiveEntry, ArchiveListing, NewLock } from '$lib/ipc/bindings';
   import { i18n } from '$lib/i18n/index.svelte';
   import { notices } from '$lib/stores';
@@ -1076,16 +1078,12 @@
                   data-archive-entry-head
                 >
                   <FileTypeIcon name={entry.path} />
-                  <span class="flex min-w-0 flex-1 items-center truncate text-muted">
+                  <!-- Its path, the entry's own name last in the text's colour. -->
+                  <Crumbs class="flex-1 overflow-hidden" data-archive-entry-path>
                     {#each crumbs as crumb, i (i)}
-                      {#if i > 0}<ChevronRight
-                          size={12}
-                          class="mx-0.5 shrink-0 text-faint"
-                          aria-hidden="true"
-                        />{/if}
-                      <CutText text={crumb} class={i === crumbs.length - 1 ? 'text-fg' : undefined} />
+                      <Crumb sep={i > 0 ? '›' : undefined} text={crumb} current={i === crumbs.length - 1} />
                     {/each}
-                  </span>
+                  </Crumbs>
                   {#if note}<span class={entry.unsafePath ? 'shrink-0 text-error' : 'shrink-0 text-muted'}>
                       {note}
                     </span>{/if}
