@@ -977,6 +977,8 @@ export const git = area(['git.'], {
   'git.dialog.removeRemoteText': 'Its branches go from the list. Nothing is deleted there.',
   'git.dialog.remove': 'Remove',
   'git.dialog.tag': 'Tag here',
+  'git.dialog.tagAt': 'At {hash} · {subject}',
+  'git.dialog.tagAtHash': 'At {hash}',
   'git.dialog.tagMessage': 'Message',
   'git.dialog.optional': 'Optional',
   'git.dialog.moveLost': 'Moving {branch} to {hash} writes over what is changed in them.',

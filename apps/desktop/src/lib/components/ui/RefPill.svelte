@@ -71,7 +71,7 @@
   /** A mark before the name: the commit's, HEAD's check or the tag's. */
   let lead = $derived(detached || current || kind === 'tag');
   /** What a mark is in where it is not on the pill's own ground: its kind's muted, its line's colour. */
-  let quiet = $derived(tone === 'kind' ? 'text-muted' : tone === 'lane' ? 'mark' : undefined);
+  let quiet = $derived(tone === 'kind' ? 'text-muted' : tone === 'lane' ? 'lane-mark' : undefined);
 </script>
 
 <span
@@ -192,7 +192,9 @@
     background-color: var(--pill-line);
     color: var(--on-lane);
   }
-  .lane :global(.mark) {
+  /* Its own marks only: the ellipsis of a cut name (CutText's `.mark`) keeps the words' colour, which
+     on HEAD's pill, drawn on the line itself, is the one it shows in. */
+  .lane :global(.lane-mark) {
     color: var(--pill-line);
   }
   /* Off what Find keeps: a grey outline, the words and marks of what cannot be used. */

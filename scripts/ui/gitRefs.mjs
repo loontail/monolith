@@ -134,6 +134,37 @@ export const scenes = {
       if (listed < 2) throw new Error(`the list has ${listed} chats`);
     },
   ),
+  // HEAD's pill is drawn on its line's colour: the ellipsis of its cut name is in its words' colour,
+  // not in the line's, where it would not show.
+  "git-refs-head-cut": checked("git-refs-head-cut", TABS, async (page) => {
+    await ready(page);
+    await page.locator('[data-ref-row="local task/usage-ring"]').dblclick();
+    const head = pill(page, "refs/heads/task/usage-ring");
+    await head.locator("[data-cut]").waitFor({ timeout: 5000 });
+    await pause(page, 300);
+    const [words, ellipsis] = await head.evaluate((el) => [
+      getComputedStyle(el).color,
+      getComputedStyle(el.querySelector("[data-cut] .mark"), "::before").color,
+    ]);
+    console.log(`ui-snapshot: git-refs-head-cut: ${JSON.stringify({ words, ellipsis })}`);
+    if (words !== ellipsis) throw new Error(`the ellipsis is ${ellipsis}, the words ${words}`);
+  }),
+  // In the smallest window a branch's menu of a right click stands whole, moved up to fit: its last
+  // rows (Rename, Copy name, Delete) are not hidden under its edge.
+  "git-refs-menu-narrow": checked("git-refs-menu-narrow", `${TABS},narrow`, async (page) => {
+    await ready(page);
+    await page.locator('[data-ref-row="local task/usage-ring"]').click({ button: "right" });
+    const menu = page.locator('[role="menu"]');
+    await menu.waitFor();
+    await pause(page, 400);
+    const fit = await menu.evaluate((el) => ({
+      whole: el.scrollHeight <= el.clientHeight + 1,
+      inside: el.getBoundingClientRect().bottom <= innerHeight && el.getBoundingClientRect().top >= 0,
+    }));
+    console.log(`ui-snapshot: git-refs-menu-narrow: ${JSON.stringify(fit)}`);
+    if (!fit.whole || !fit.inside) throw new Error(`the menu is cut: ${JSON.stringify(fit)}`);
+    if (!(await page.getByRole("menuitem", { name: /^Delete/ }).isVisible())) throw new Error("no Delete in sight");
+  }),
   "git-refs-menu": checked("git-refs-menu", TABS, async (page) => {
     await ready(page);
     await menuOn(page, "refs/heads/task/usage-ring");

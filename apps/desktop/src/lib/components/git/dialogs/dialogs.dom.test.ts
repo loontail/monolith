@@ -1,10 +1,12 @@
 // The dialogs of one field: Rename opens on the name as it is, without
 // saying it is taken, its tooltip saying what it waits for (the foot says nothing); another name
-// that is taken says so, and Rename waits for a new one.
+// that is taken says so, and Rename waits for a new one. A tag says at which commit it goes.
 
 import { flushSync, mount, unmount } from 'svelte';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { RepoState } from '$lib/git/repo.svelte';
 import { $, all, cleanup, settle } from '../../ui/dom';
+import TagDialog from './TagDialog.svelte';
 import TextDialog from './TextDialog.svelte';
 
 let shown: ReturnType<typeof mount> | null = null;
@@ -76,5 +78,34 @@ describe('a rename', () => {
     expect(document.body.textContent).not.toContain('There is already');
     expect(off(action())).toBe(false);
     expect(action().textContent?.replace(/\s+/gu, ' ').trim()).toBe('Rename Enter');
+  });
+});
+
+describe('a tag', () => {
+  const repo = (subject: string | null) =>
+    ({
+      refs: { tags: [] },
+      graph: { commits: subject === null ? [] : [{ subject }], indexOf: () => (subject === null ? -1 : 0) },
+      act: () => {},
+    }) as unknown as RepoState;
+  const tag = (subject: string | null) => {
+    shown = mount(TagDialog, {
+      target: document.body,
+      props: { open: true, repo: repo(subject), commit: '92aa032e0258aaa0', onclose: () => {} },
+    });
+    flushSync();
+  };
+
+  it('says at which commit it goes', async () => {
+    tag('Clamp terminal resize');
+    await settle();
+    expect($('[role="dialog"]').textContent).toContain('At 92aa032 · Clamp terminal resize');
+  });
+
+  it('says its hash alone where the graph has not read it', async () => {
+    tag(null);
+    await settle();
+    expect($('[role="dialog"]').textContent).toContain('At 92aa032');
+    expect($('[role="dialog"]').textContent).not.toContain('·');
   });
 });
