@@ -608,7 +608,7 @@ describe('what floats over a scroller', () => {
     expect(file('ui/Bar.svelte')).not.toMatch(/float/u);
   });
 
-  it('has no backdrop filter but the frost’s, the denser frost’s, a scrim’s and a glass head’s', () => {
+  it('has no backdrop filter but the frost’s, the denser frost’s, a lifted plate’s, a scrim’s and a glass head’s', () => {
     // Anywhere else a blur would cost the words under it ClearType for nothing.
     expect(hits(components, /backdrop-(?:filter|blur)/g)).toEqual([]);
     const outside = ruleChains(theme).filter(
@@ -616,7 +616,7 @@ describe('what floats over a scroller', () => {
         /backdrop-filter/u.test(r.body) &&
         !r.chain.some(
           (s) =>
-            /^@utility (?:frost|frost-plate|scrim-glass|glass-composer)$/u.test(s) ||
+            /^@utility (?:frost|frost-plate|frost-lifted|scrim-glass|glass-composer)$/u.test(s) ||
             /\[data-panel-floating\]|\[data-dock\]|\[data-pane-head\]\[data-over\]/u.test(s),
         ),
     );

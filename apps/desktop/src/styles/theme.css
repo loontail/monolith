@@ -1626,6 +1626,20 @@
     box-shadow: var(--rim-plate), var(--glass-seat);
   }
 }
+/* A switch that is on among ghosts the pointer lights (Find's Aa and .*, its Filters while a filter
+   is set): a chip's tint of the ink and its ring, which no pointer gives, so on is never taken for
+   the pointer over it; under the pointer the veil over them too. Over `glass-ghost` and
+   `glass-latched` whatever their order: one `:not()` more. */
+@utility glass-toggled {
+  :root[data-glass] &[aria-pressed='true']:not(:disabled, [data-why]):not([data-held-off]) {
+    --veil-under: var(--chip-tint);
+    background-color: var(--plate);
+    background-image:
+      var(--press-lit, linear-gradient(transparent, transparent)), linear-gradient(var(--veil), var(--veil)),
+      linear-gradient(var(--veil-under), var(--veil-under));
+    box-shadow: var(--sinks-off), var(--chip-rim), var(--glass-seat);
+  }
+}
 /* A ghost whose menu is open stands as it does under the pointer (unless it keeps its look, steady). */
 @utility glass-open {
   :root[data-glass] &[aria-expanded='true'] {
@@ -2277,6 +2291,33 @@
   @supports not (backdrop-filter: blur(1px)) {
     :root[data-glass]:not([data-pane-live]) & {
       background-color: var(--card);
+    }
+  }
+}
+/* What floats over a list's rows where a chosen or lit row may stand under it (Find over the Git
+   graph): a plate of its own tone, a step lighter than any row's in Dusk and a step off the chosen
+   white in Fog, so it parts from every tone under it; the rim lit along its top and a deep, soft
+   shadow under it. Its frost nearly covers what is under it and takes the colour out of it, so a
+   lane or a pill under it lightens or darkens it and never tints it. A surface of its own: no veil
+   of a card in an island comes over it. */
+@utility frost-lifted {
+  --surface: var(--lifted);
+  background-color: var(--surface);
+  --selected: var(--selected-ground);
+  :root[data-glass] & {
+    --fg-faint: var(--fg-muted);
+    --fg-nav: var(--fg);
+    border-width: 0;
+    background-color: var(--lifted);
+    box-shadow: var(--rim-plate), var(--drop-lifted);
+  }
+  :root[data-glass]:not([data-pane-live]) & {
+    background-color: var(--frost-lifted);
+    backdrop-filter: var(--frost-lifted-filter);
+  }
+  @supports not (backdrop-filter: blur(1px)) {
+    :root[data-glass]:not([data-pane-live]) & {
+      background-color: var(--lifted);
     }
   }
 }

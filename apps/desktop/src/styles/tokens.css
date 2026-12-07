@@ -275,6 +275,10 @@
   /* The sheen of a plate at rest and under the pointer (theme.css `glass-plate`): white over its top
      half, fading out to its middle; gone while it is pressed, latched on or off. */
   --plate-sheen: rgb(255 255 255 / 5%);
+  /* What floats over a list's rows (theme.css `frost-lifted`): lighter than a chosen or lit row, its
+     shadow deep enough to part it from one under it. */
+  --lifted: #47433f;
+  --drop-lifted-far: rgb(0 0 0 / 45%);
   /* Frost (menus, popovers, tooltips, dialogs): the card at 70 %, a clear step denser than the frost
      of the panes under it, the page under it blurred and clamped by contrast and brightness, so
      bright content (paper, a picture) folds into a band its words read on (7:1 and 4.5:1 over
@@ -510,6 +514,9 @@
   --plate-off: var(--fill-disabled);
   /* A white plate has no sheen to show. */
   --plate-sheen: transparent;
+  /* What floats over a list's rows: a step off the white of a chosen row, toward the paper's grey. */
+  --lifted: #f6f3f0;
+  --drop-lifted-far: rgb(60 40 20 / 12%);
   /* No clamp of brightness: in Fog it would clip light content to white and lose its hue. */
   --frost-cover: 80%;
   --frost-filter: blur(28px) saturate(1.6);
@@ -677,6 +684,10 @@
   --frost-ground: color-mix(in srgb, var(--ground) var(--frost-cover), transparent);
   --frost-plate: color-mix(in srgb, var(--card) 86%, transparent);
   --frost-plate-filter: blur(24px) saturate(1.4);
+  /* What floats over a list's rows: denser still, the colours under it taken half out. */
+  --frost-lifted: color-mix(in srgb, var(--lifted) 94%, transparent);
+  --frost-lifted-filter: blur(24px) saturate(0.5);
+  --drop-lifted: 0 1px 2px var(--rim-drop), 0 6px 20px var(--drop-lifted-far);
   /* How much of its pane's tone a head over scrolled content keeps (`--frost-head-filter`). */
   --frost-head-cover: 78%;
   --scrim-blur: blur(6px);
@@ -829,6 +840,8 @@
     --frost-plate: var(--card);
     --frost-filter: none;
     --frost-plate-filter: none;
+    --frost-lifted: var(--lifted);
+    --frost-lifted-filter: none;
     --frost-head-cover: 100%;
     --frost-head-filter: none;
     --scrim-glass: var(--scrim);
@@ -863,6 +876,8 @@
     --frost-plate: var(--card);
     --frost-filter: none;
     --frost-plate-filter: none;
+    --frost-lifted: var(--lifted);
+    --frost-lifted-filter: none;
     --frost-head-cover: 100%;
     --frost-head-filter: none;
     --scrim-glass: var(--scrim);

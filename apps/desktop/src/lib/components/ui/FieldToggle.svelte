@@ -3,7 +3,9 @@
   // sign is drawn, not text: it is no word a speech user would say, and the switch is named by its
   // label (WCAG 2.5.3, axe label-content-name-mismatch); `icon` draws it as an icon of 16 instead of
   // the code font's letters, in the line of the buttons beside the field. Flat in its field: a veil
-  // under the pointer, on a small ground (under glass a small chosen plate, `glass-latched`).
+  // under the pointer, on a small ground (under glass a small chosen plate, `glass-latched`; `tint`,
+  // beside ghosts whose plate is the pointer's, the tint of the ink and its ring, `glass-toggled`).
+  // 22 high, 2 px into a field of 26; `sm` 20, 2 px into one of 24.
   import { mergeProps } from 'bits-ui';
   import { cn } from '$lib/utils';
   import { ariaKeys } from './press';
@@ -18,6 +20,8 @@
     icon: Icon,
     keys,
     onchange,
+    size = 'md',
+    tint = false,
     class: className,
     ...rest
   }: FieldToggleProps = $props();
@@ -35,10 +39,12 @@
   {...tipProps({ text: label, keys })}
   {...mergeProps(rest, { onclick: toggle })}
   class={cn(
-    'relative hit-area inline-grid h-[22px] w-6 shrink-0 place-items-center rounded-xs border border-transparent font-mono text-code leading-none transition-colors select-none before:content-[attr(data-sign)]',
+    'relative hit-area inline-grid shrink-0 place-items-center rounded-xs border border-transparent font-mono text-code leading-none transition-colors select-none before:content-[attr(data-sign)]',
+    size === 'sm' ? 'h-5 w-[22px]' : 'h-[22px] w-6',
     pressed
-      ? 'bg-selected text-fg forced-colors:border-[Highlight] glass-latched'
+      ? 'bg-selected text-fg forced-colors:border-[Highlight]'
       : 'text-muted over:bg-hover over:text-fg down:veil-pressed',
+    pressed && (tint ? 'glass-toggled' : 'glass-latched'),
     Icon && 'before:content-none',
     className,
   )}

@@ -52,7 +52,7 @@
     'link',
   ];
   const SIZES: readonly NonNullable<ButtonProps['size']>[] = ['lg', 'md', 'sm', 'strip', 'chip'];
-  const ICON_SIZES: readonly NonNullable<IconButtonProps['size']>[] = ['xs', 'sm', 'md', 'lg'];
+  const ICON_SIZES: readonly NonNullable<IconButtonProps['size']>[] = ['xs', 'row', 'sm', 'md', 'lg'];
   const PRESSED = 'hover active';
 
   /** The states of a button, forced or as props. */
@@ -223,6 +223,7 @@
     <IconButton label="Close" icon={X} {size} busy />
     <IconButton label="Stop" icon={Stop} {size} variant="outline" />
     <IconButton label="Grid" icon={Grid3x3} {size} variant="toggle" active />
+    <IconButton label="Filters" icon={Grid3x3} {size} variant="switch" active />
     <IconButton label="Search" icon={Search} {size} variant="primary" keys={['Ctrl', 'K']} />
   </Row>
 {/each}

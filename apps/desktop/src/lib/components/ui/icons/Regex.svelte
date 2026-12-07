@@ -1,6 +1,7 @@
 <script lang="ts">
   // A regular expression as VS Code's codicon draws it: lucide's asterisk over a solid dot, where
-  // lucide has a hollow square (at 16 px that square reads as the letter o, the sign as "o*").
+  // lucide has a hollow square (at 16 px that square reads as the letter o, the sign as "o*"). The
+  // dot twice the line, 3 px at 16, so the sign is as light as the icons of lines beside it.
   // Decoration: its control carries the name.
   import { cn } from '$lib/utils';
   import type { IconProps } from './types';
@@ -22,5 +23,5 @@
   class={cn('ui-icon', className)}
 >
   <path d="M17 3v10M12.67 5.5l8.66 5M12.67 10.5l8.66-5" />
-  <rect x="2.6" y="14.6" width="6.8" height="6.8" rx="1.6" fill="currentColor" stroke="none" />
+  <rect x="3.5" y="15.5" width="4.5" height="4.5" rx="1.1" fill="currentColor" stroke="none" />
 </svg>

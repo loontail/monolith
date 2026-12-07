@@ -162,12 +162,14 @@ export interface IconButtonProps extends Omit<PressableProps, 'inset' | 'pressed
   keys?: readonly string[];
   icon: IconComponent;
   iconSize?: number;
-  size?: 'xs' | 'sm' | 'md' | 'lg';
+  /** `row`: 24 square, in a plate as high as a row (Find's over the Git graph). */
+  size?: 'xs' | 'row' | 'sm' | 'md' | 'lg';
   /**
-   * `toggle`: a ghost one with a ground while it is `active`; `danger`: a ghost one that loses
-   * something, red under the pointer.
+   * `toggle`: a ghost one with a ground while it is `active`; `switch`: a ghost one among ghosts
+   * whose plate is the pointer's, while it is `active` the tint of the ink and its ring, which no
+   * pointer gives; `danger`: a ghost one that loses something, red under the pointer.
    */
-  variant?: 'ghost' | 'outline' | 'primary' | 'toggle' | 'danger';
+  variant?: 'ghost' | 'outline' | 'primary' | 'toggle' | 'switch' | 'danger';
   /** On: the icon in `fg`, and `aria-pressed`. */
   active?: boolean;
   /** A ghost one has no ground while its menu is open; `active` says that it is (the browser's bar, webm). */
@@ -460,7 +462,8 @@ export interface FolderFieldProps extends Omit<Root, 'children'> {
 export interface InputProps extends Omit<HTMLInputAttributes, 'size' | 'title' | 'children' | 'value'> {
   ref?: HTMLInputElement | null;
   value?: string;
-  size?: 'md' | 'sm' | 'xs';
+  /** `row`: 24 high, as `xs` else, in a plate as high as a row (Find's over the Git graph). */
+  size?: 'md' | 'sm' | 'xs' | 'row';
   mono?: boolean;
   /**
    * Without a box: in a strip that is the field and shows its focus. `line`: without a box among
@@ -528,6 +531,13 @@ export interface FieldToggleProps extends RootButton {
   icon?: IconComponent;
   keys?: readonly string[];
   onchange?: (pressed: boolean) => void;
+  /** `sm`: 20 high and 22 wide, 2 px into a field of 24 (`Input` `row`). */
+  size?: 'md' | 'sm';
+  /**
+   * Beside ghosts whose plate is the pointer's: on, the tint of the ink and its ring (IconButton's
+   * `switch`), not the chosen plate.
+   */
+  tint?: boolean;
 }
 
 export interface TextareaProps extends Omit<HTMLTextareaAttributes, 'title' | 'children' | 'value'> {
