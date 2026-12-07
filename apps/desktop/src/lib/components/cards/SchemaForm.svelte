@@ -104,7 +104,6 @@
               {id}
               aria-describedby={describedby}
               aria-invalid={invalid ? 'true' : undefined}
-              class={invalid ? 'border-error' : undefined}
               {label}
               width="full"
               placeholder={t('form.choose')}

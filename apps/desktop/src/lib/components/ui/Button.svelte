@@ -33,9 +33,9 @@
         outline:
           'border-line-strong text-fg over:bg-hover down:veil-pressed aria-expanded:bg-hover aria-pressed:bg-selected aria-pressed:over:bg-selected glass-plate',
         // The button of a select: a field among fields, so it has a field's edge, and its
-        // choice is written in 400.
+        // choice is written in 400; red, as a field's, where it says what is wrong (`aria-invalid`).
         select:
-          'border-edge font-normal text-fg over:bg-hover down:veil-pressed aria-expanded:bg-hover glass-select',
+          'border-edge font-normal text-fg over:bg-hover down:veil-pressed aria-expanded:bg-hover aria-invalid:border-error glass-select',
         danger:
           'border-line-strong text-error over:bg-error-soft down:veil-pressed aria-expanded:bg-error-soft [--spinner-head:var(--error-text)] glass-danger',
         /** The answer of a dialog that loses something: red words on a soft red ground. */
