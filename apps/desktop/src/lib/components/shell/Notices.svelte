@@ -79,8 +79,7 @@
     if (!(at instanceof HTMLElement) || !holder || document.activeElement !== at) return;
     const here = cards.indexOf(holder);
     const staying = (el: Element) => !(el instanceof HTMLElement && 'leaving' in el.dataset);
-    const next =
-      cards.slice(here + 1).find(staying) ?? cards.slice(0, here).reverse().find(staying);
+    const next = cards.slice(here + 1).find(staying) ?? cards.slice(0, here).reverse().find(staying);
     const cross = next?.querySelector<HTMLElement>('[data-overlay="notice"] > button');
     if (cross) {
       cross.focus({ preventScroll: true });
@@ -268,7 +267,9 @@
         <NoticeCard
           icon={notice.kind === 'error' ? Ban : Check}
           tone={notice.kind === 'error' ? 'error' : 'fg'}
-          action={notice.action ? { label: notice.action.label, onclick: () => close(notice.id, true) } : undefined}
+          action={notice.action
+            ? { label: notice.action.label, onclick: () => close(notice.id, true) }
+            : undefined}
           onclose={() => close(notice.id)}
           {ground}
           class="animate-in fade-in-0 slide-in-from-bottom-2"
