@@ -13,7 +13,9 @@
 // `rows-press-frames` (`-light` in Fog) holds the page's clocks and draws a press frame by frame
 // (a side bar row, a tab, a Git tool, the Commit button; the keys on the Git tool): it gives within its
 // box, springs past its size and blooms as it is let go and rests; with less motion nothing gives or
-// blooms.
+// blooms. `rows-pick` (`-light` in Fog) clicks a chat of the side bar and a tab and reads the page's
+// frames: what the click chose is chosen whole at once, what was chosen before goes within about
+// 100 ms, and the two never dip together.
 
 import { writeFile } from 'node:fs/promises';
 import { checked, pause } from './lib.mjs';
@@ -775,6 +777,96 @@ const frames = (name, light) =>
     if (failed.length > 0) throw new Error(failed.join('\n'));
   });
 
+/**
+ * What the pointer chooses, each with its flags, what is chosen in its list and how it says so: a
+ * chat of the side bar and a tab.
+ */
+const PICKS = {
+  'side-row': ['open:done,tabs:git=atlas+chat', '[data-side-pane] [data-chat-row]', 'aria-current'],
+  tab: [TABS, '[role="tablist"] [role="tab"][data-tab-id]', 'aria-selected'],
+};
+
+/**
+ * What a click chooses is chosen at once, as what the keys choose is, and what was chosen before goes
+ * in the hover's time: the plate of the one clicked is whole from the frame it is chosen in, never
+ * part of the way, and the one before is gone within about 100 ms, so the two never stand half
+ * chosen together. Read from the page's frames, each tone's alpha, with the transitions running.
+ */
+const pick = (name, light) =>
+  checked(name, light ? 'ref,theme:light' : 'ref', async (page, { resize }) => {
+    await resize(1440, 900);
+    const failed = [];
+    for (const [what, [flags, selector, says]] of Object.entries(PICKS)) {
+      try {
+        await open(page, flags, light, GLOWS.orchid, true);
+        const all = page.locator(selector);
+        const chosen = `[${says}]:not([${says}="false"])`;
+        const before = await page.locator(`${selector}${chosen}`).count();
+        if (before !== 1) throw new Error(`${before} chosen before the click`);
+        // The one to choose: the next after the one chosen.
+        const n = await all.evaluateAll(
+          (els, chosen) => (els.findIndex((el) => el.matches(chosen)) + 1) % els.length,
+          chosen,
+        );
+        await all.nth(n).evaluate((el) => el.setAttribute('data-pick-new', ''));
+        await page.locator(`${selector}${chosen}`).evaluate((el) => el.setAttribute('data-pick-old', ''));
+        await page.evaluate((chosen) => {
+          // The alpha of a computed colour: `rgba(r, g, b, a)`, `color(srgb r g b / a)`, opaque without.
+          const alpha = (el) => {
+            const c = getComputedStyle(el).backgroundColor;
+            const slash = /\/\s*([\d.]+)(%?)\s*\)$/u.exec(c);
+            if (slash) return Number(slash[1]) / (slash[2] ? 100 : 1);
+            const rgba = /^rgba\([^)]*,\s*([\d.]+)\)$/u.exec(c);
+            return rgba ? Number(rgba[1]) : 1;
+          };
+          const [fresh, old] = ['[data-pick-new]', '[data-pick-old]'].map((s) => document.querySelector(s));
+          window.__picks = [];
+          const start = performance.now();
+          const look = () => {
+            window.__picks.push({
+              t: performance.now() - start,
+              chosen: fresh.matches(chosen),
+              left: !old.matches(chosen),
+              fresh: alpha(fresh),
+              old: alpha(old),
+            });
+            if (performance.now() - start < 900) requestAnimationFrame(look);
+          };
+          requestAnimationFrame(look);
+        }, chosen);
+        const b = await all.nth(n).boundingBox();
+        await page.mouse.move(b.x + Math.min(40, b.width / 3), b.y + b.height / 2, { steps: 2 });
+        await pause(page, 150);
+        await page.mouse.down();
+        await pause(page, 90);
+        await page.mouse.up();
+        await pause(page, 750);
+        const frames = await page.evaluate(() => window.__picks);
+        const at = frames.findIndex((f) => f.chosen);
+        if (at < 0) throw new Error('the click chose nothing');
+        const whole = frames.at(-1).fresh;
+        const ramp = frames.slice(at).filter((f) => Math.abs(f.fresh - whole) > 0.004);
+        if (ramp.length > 0)
+          throw new Error(
+            `chosen part of the way: ${ramp
+              .slice(0, 4)
+              .map((f) => `${f.fresh.toFixed(3)} at ${Math.round(f.t - frames[at].t)} ms`)
+              .join(', ')} of ${whole.toFixed(3)}`,
+          );
+        const gone = frames.find((f) => f.t - frames[at].t > 150);
+        const rest = frames.at(-1).old;
+        if (gone && Math.abs(gone.old - rest) > 0.004)
+          throw new Error(`the one chosen before is still there 150 ms on: ${gone.old.toFixed(3)}`);
+        const dips = frames.slice(at).filter((f) => f.fresh + f.old < whole - 0.004);
+        if (dips.length > 0) throw new Error(`the two dip together to ${dips[0].fresh + dips[0].old}`);
+      } catch (e) {
+        failed.push(`${what}: ${String(e?.message ?? e).split('\n')[0]}`);
+      }
+      await page.mouse.up();
+    }
+    if (failed.length > 0) throw new Error(failed.join('\n'));
+  });
+
 const walk = (name, light) =>
   checked(name, light ? 'ref,theme:light' : 'ref', async (page, { resize, out }) => {
     await resize(1440, 900);
@@ -801,4 +893,6 @@ export const scenes = {
   'rows-press-light': press('rows-press-light', true),
   'rows-press-frames': frames('rows-press-frames', false),
   'rows-press-frames-light': frames('rows-press-frames-light', true),
+  'rows-pick': pick('rows-pick', false),
+  'rows-pick-light': pick('rows-pick-light', true),
 };

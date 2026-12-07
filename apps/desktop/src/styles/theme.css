@@ -504,8 +504,8 @@
    pointer while the row is held (lib/pressLight.ts, which stretches the row toward it too), over a
    faint plate, a third of the chosen one it is about to be, under the press's shade (`--press-shade`,
    in Fog), seated on its ground: no rim of its own yet, a shadow tighter than the chosen plate's
-   (`--press-seat`). Let go, the light spreads into the chosen plate, which comes with its rim and
-   its shadow (`--motion-pick`, below). One chosen keeps its plate and its rim under the light, seated
+   (`--press-seat`). Let go, what it chose is chosen at once, its plate with its rim and its shadow
+   (below). One chosen keeps its plate and its rim under the light, seated
    as well; a band keeps its edge. Not one that is off, nor while a button in it (or what is pressed
    without a role, a tab's close mark) is the one pressed, nor once the pointer is dragged away from
    it (`data-held-off`). Under the pointer a faint light where it is (`data-lit`, below). */
@@ -2602,10 +2602,9 @@
 }
 
 /* Pressed goes down in the press's time, whatever the utility says that moves; up again in the
-   hover's. What is chosen, current, lit or open comes at once and goes in the hover's time: a list's
-   cursor the keys move, or a menu's lit row, never trails behind them. What the pointer has just let
-   go of (lib/pressLight.ts holds it, `data-held`, till it springs back) becomes what it chose as its
-   light spreads into the chosen plate, over `--motion-pick`. */
+   hover's. What is chosen, current, lit or open comes at once and goes in the hover's time, for the
+   pointer as for the keys: what a click chose, a list's cursor the keys move or a menu's lit row
+   never trails behind them, and what was chosen before goes as a row the pointer leaves does. */
 :where(
   button,
   summary,
@@ -2637,19 +2636,6 @@
   [aria-haspopup]:is([aria-expanded='true'], [data-state='open'])
 ) {
   transition-duration: 0s;
-}
-:where([data-held]:not(:active)):is(
-  .row-chosen,
-  .band-chosen,
-  [aria-selected='true'],
-  [aria-current]:not([aria-current='false']),
-  [aria-pressed='true']
-) {
-  transition-duration: var(--motion-pick);
-}
-/* Meanwhile (`data-picking`, a row or a tab let go) the row chosen before goes as slowly. */
-:root[data-picking] :where(.row-press:not(:active)) {
-  transition-duration: var(--motion-pick);
 }
 
 /* A new theme or size of the text (lib/theme.svelte.ts) is there at once: for its first frames

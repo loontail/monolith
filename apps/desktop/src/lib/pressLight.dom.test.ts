@@ -1,8 +1,8 @@
 // What a press does to the page: what it holds and when it lets go, the light's place, how gathered
 // and how near it is, its bloom's, the give, the spring past its size and the stretch written on the
 // element held, never past what clips it nor halfway to the control beside it (found in a few looks in
-// a long list), a press of the keys, the light under the pointer, the root while a row let go becomes
-// what was chosen, nothing under forced colours (no glass), nothing given, stretched or bloomed with
+// a long list), a press of the keys, the light under the pointer, nothing on the root as a row let go
+// becomes what was chosen, nothing under forced colours (no glass), nothing given, stretched or bloomed with
 // less motion, nothing for what is pressed inside a plate.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,7 +13,6 @@ import {
   HELD_OFF_ATTRIBUTE,
   LIT_ATTRIBUTE,
   OVER_PX,
-  PICKING_ATTRIBUTE,
 } from './pressLight';
 
 /** A media feature that does not change. */
@@ -132,17 +131,16 @@ describe('a press', () => {
     expect(Number.parseFloat(row.style.getPropertyValue('--press-x'))).toBeCloseTo(120, 0);
 
     row.dispatchEvent(pointer('pointerup', 128, 222));
-    // Still held while what it chose comes and it springs back; its light blooms from the pointer;
-    // meanwhile the root says a row is becoming what was chosen.
+    // Still held while it springs back; its light blooms from the pointer. Nothing marks the root:
+    // what the row chose is chosen at once (theme.css).
     play(16, 5);
     expect(row.hasAttribute(HELD_ATTRIBUTE)).toBe(true);
-    expect(root().hasAttribute(PICKING_ATTRIBUTE)).toBe(true);
+    expect(root().hasAttribute('data-picking')).toBe(false);
     expect(Number(row.style.getPropertyValue('--press-bloom'))).toBeGreaterThan(0.5);
     expect(row.style.getPropertyValue('--press-bloom-x')).toBe('120.0px');
     // The light that gathered under the pointer lets go.
     expect(number('--press-focus')).toBeLessThan(0.6);
     play(16, 200);
-    expect(root().hasAttribute(PICKING_ATTRIBUTE)).toBe(false);
     expect(row.hasAttribute(HELD_ATTRIBUTE)).toBe(false);
     expect(row.style.transform).toBe('');
     expect(row.style.getPropertyValue('--press-x')).toBe('');
@@ -158,10 +156,7 @@ describe('a press', () => {
     const box = { left: 400, top: 300, width: 80, height: 32 };
     plate.dispatchEvent(pointer('pointerdown', 440, 316));
     play(16, 10);
-    expect(root().hasAttribute(PICKING_ATTRIBUTE)).toBe(false);
     plate.dispatchEvent(pointer('pointerup', 440, 316));
-    // A button chooses nothing in a list.
-    expect(root().hasAttribute(PICKING_ATTRIBUTE)).toBe(false);
     let [widest, tallest, after] = [0, 0, Infinity];
     const blooms: [number, number][] = [];
     for (let i = 0; i < 30; i++) {

@@ -314,14 +314,11 @@
   .tab:active::before {
     transition-duration: var(--motion-press);
   }
-  /* On screen it is there at once, as what is chosen is, but where the pointer has just let go of
-     it: then its plate comes as the light of the press spreads into it (theme.css `--motion-pick`).
-     Pressed, its light comes in the press's time; it goes in the hover's. */
+  /* On screen it is there at once, as what is chosen is, for the pointer as for the keys; the one on
+     screen before goes in the hover's time, so the two plates never dip together. Pressed, its light
+     comes in the press's time; it goes in the hover's. */
   .tab[data-on]:not(:active)::before {
     transition-duration: 0s;
-  }
-  .tab[data-on][data-held]:not(:active)::before {
-    transition-duration: var(--motion-pick);
   }
   .tab:not([data-on]):hover::before {
     background-color: var(--hover-frame);

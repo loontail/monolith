@@ -21,10 +21,8 @@
 // its size (damped springs, not curves), and a soft light blooms from the pointer over it and fades
 // (`--press-bloom`, its strength, at `--press-bloom-x`, `-y`, `--press-bloom-r` round); a press
 // shorter than the give's least time keeps its give till then, so a quick click shows it too. Till it
-// rests it keeps `data-held`, so what it chose comes as its light spreads (theme.css `--motion-pick`);
-// a row or a tab so chosen marks the root meanwhile (`data-picking`), so what was chosen before goes
-// as slowly. A press of the keys (Space held, Enter) on a plate that has the focus does the same from
-// its middle. Under the pointer a plate takes a faint light where the pointer is (`data-lit`), which a
+// rests it keeps `data-held`; what it chose is chosen at once (theme.css). A press of the keys (Space
+// held, Enter) on a plate that has the focus does the same from its middle. Under the pointer a plate takes a faint light where the pointer is (`data-lit`), which a
 // press raises. Dragged (`data-dragging`), its press ends. With less motion the light follows and
 // nothing gives, stretches or blooms; under forced colours, where no glass is drawn, nothing happens.
 // One listener on the document hears the presses; frames run only while something is held, lit, or
@@ -319,8 +317,6 @@ export const HELD_ATTRIBUTE = 'data-held';
 export const HELD_OFF_ATTRIBUTE = 'data-held-off';
 /** On a plate lit under the pointer, till its light has gone. */
 export const LIT_ATTRIBUTE = 'data-lit';
-/** On the root while a row or a tab let go becomes what was chosen (theme.css). */
-export const PICKING_ATTRIBUTE = 'data-picking';
 /** What the keys press, its focus on it: Space a button, Enter a link too. */
 const KEYED = 'button, [role="button"], [role="tab"], a[href], [role="link"]';
 const LINK = 'a[href], [role="link"]';
@@ -478,9 +474,8 @@ interface Live {
   hovered: boolean;
   /** The pointer is past the cancel distance while it is held. */
   off: boolean;
-  /** When it was pressed, let go, and left by the pointer (`performance.now()`). */
+  /** When it was pressed, and left by the pointer (`performance.now()`). */
   pressed: number;
-  letGo: number;
   left: number;
   /** When its give is let go: as it is let go, or the give's least time after the press; infinite
    * while it is held. */
@@ -490,8 +485,6 @@ interface Live {
   bloom: readonly [number, number, number, number] | null;
   /** Its spring past its size has been kicked. */
   popped: boolean;
-  /** Let go, it becomes what was chosen in its list (`data-picking`). */
-  picks: boolean;
   /** This module raised it over its neighbours (`z-index`). */
   raised: boolean;
   /** What was written on it last: its transform and the light's. */
@@ -509,9 +502,6 @@ interface Live {
   pop: Spring;
 }
 
-/** How long a plate let go stays held at least, ms: what it chose comes in that time (theme.css
- * `--motion-pick`), its light keeping its place as it fades. */
-const PICK_MS = 260;
 /** The least time a plate gives for, ms: a quick click shows it too. */
 const GIVE_MS = 80;
 /** How long a button's light under the pointer takes to go once the pointer leaves it, ms (the
@@ -573,12 +563,10 @@ export function followPress(
       hovered: false,
       off: false,
       pressed: 0,
-      letGo: 0,
       left: -Infinity,
       release: -Infinity,
       bloom: null,
       popped: false,
-      picks: false,
       raised: false,
       drawn: '',
       ex: springAt(0),
@@ -654,7 +642,7 @@ export function followPress(
     const style = s.el.style;
     if (s.stretch) style.removeProperty('transform');
     if (s.raised) style.removeProperty('z-index');
-    Object.assign(s, { stretch: false, raised: false, back: false, bloom: null, picks: false, drawn: '' });
+    Object.assign(s, { stretch: false, raised: false, back: false, bloom: null, drawn: '' });
     s.el.removeAttribute(HELD_ATTRIBUTE);
     s.el.removeAttribute(HELD_OFF_ATTRIBUTE);
   }
@@ -666,14 +654,6 @@ export function followPress(
     if (hovered === s) hovered = null;
     for (const name of PROPS) s.el.style.removeProperty(name);
     s.el.removeAttribute(LIT_ATTRIBUTE);
-  }
-
-  /** Whether a row or a tab let go is becoming what was chosen (`data-picking` on the root). */
-  function picking(): void {
-    root.toggleAttribute(
-      PICKING_ATTRIBUTE,
-      [...live.values()].some((s) => s.picks),
-    );
   }
 
   function tick(now: number): void {
@@ -702,7 +682,7 @@ export function followPress(
       advance(s.on, dt, ON);
       const still = [s.ex, s.ey, s.g, s.pop, s.lx, s.ly, s.on, s.near].every(atRest);
       const blooming = s.bloom !== null && now - s.release < BLOOM_MS;
-      if (s.back && still && !blooming && now >= s.release && now - s.letGo >= PICK_MS) unpress(s);
+      if (s.back && still && !blooming && now >= s.release) unpress(s);
       if (!s.held && !s.back && !s.hovered && now - s.left >= LIT_MS) {
         rest(s);
         continue;
@@ -711,7 +691,6 @@ export function followPress(
       // Held or lit, and still, it waits for the pointer to move.
       moving ||= !still || s.back || (!s.held && !s.hovered);
     }
-    picking();
     if (moving) frame = win.requestAnimationFrame(tick);
   }
 
@@ -730,17 +709,14 @@ export function followPress(
     const now = win.performance.now();
     s.held = false;
     s.back = true;
-    s.letGo = now;
     s.release = s.off ? now : Math.max(now, s.pressed + GIVE_MS);
     s.bloom =
       click && !s.off && s.motion ? [s.lx.v, s.ly.v, ...bloomOf(s.box, s.lx.v, s.ly.v, s.kind)] : null;
-    s.picks = click && !s.off && s.kind !== KINDS.button && s.kind !== KINDS.ink;
     s.off = false;
     s.el.removeAttribute(HELD_OFF_ATTRIBUTE);
     s.ex.to = 0;
     s.ey.to = 0;
     s.on.to = 0;
-    picking();
     run();
   }
 
@@ -771,7 +747,6 @@ export function followPress(
       release: Infinity,
       bloom: null,
       popped: false,
-      picks: false,
       drawn: '',
     });
     if (stretch) {
@@ -905,6 +880,5 @@ export function followPress(
     if (frame !== 0) win.cancelAnimationFrame(frame);
     frame = 0;
     for (const s of [...live.values()]) rest(s);
-    root.removeAttribute(PICKING_ATTRIBUTE);
   };
 }
