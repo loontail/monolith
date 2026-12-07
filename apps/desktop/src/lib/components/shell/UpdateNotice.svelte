@@ -5,6 +5,7 @@
   // click; the restart asks about busy chats and unsaved files as a quit does. The cross puts it
   // away until the update changes; Settings › About says the same. Among the notices it has their
   // look, a toast's (StatusCard `notice`).
+  import { onDestroy } from 'svelte';
   import { formatBytes } from '$lib/chat/composer';
   import { Button, StatusCard } from '$lib/components/ui';
   import { CircleAlert, CircleArrowUp } from '$lib/components/ui/icons';
@@ -26,8 +27,13 @@
     updates.close();
     if (!(at instanceof HTMLElement) || !at.closest('[data-update-card]')) return;
     at.blur();
-    focusInto(layout.active.id);
+    handing?.();
+    handing = focusInto(layout.active.id);
   }
+
+  /** The keys on their way into the view (focusInto's cancel): they stop looking when this goes. */
+  let handing: (() => void) | undefined;
+  onDestroy(() => handing?.());
 </script>
 
 {#snippet restart()}

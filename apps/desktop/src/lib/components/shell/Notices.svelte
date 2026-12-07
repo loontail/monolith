@@ -14,7 +14,7 @@
   // or the focus is on it; an error stays until it is closed. The app's update stands last, nearest Settings, for as
   // long as there is one (UpdateNotice). A card that goes sinks and fades as it came, and then the
   // others move into its place (not while it fades: their frost over its words would read as both).
-  import { tick } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import { flip } from 'svelte/animate';
   import type { TransitionConfig } from 'svelte/transition';
   import { NoticeCard } from '$lib/components/ui';
@@ -87,8 +87,13 @@
     if (cross && document.activeElement === cross) return;
     // The card still stands while it goes: its cross lets go, and the view takes the keys.
     at.blur();
-    focusInto(layout.active.id);
+    handing?.();
+    handing = focusInto(layout.active.id);
   }
+
+  /** The keys on their way into the view (focusInto's cancel): they stop looking when this goes. */
+  let handing: (() => void) | undefined;
+  onDestroy(() => handing?.());
 
   /**
    * A card goes as it came, the other way: down 8 px and out, accelerating. The card itself fades,
