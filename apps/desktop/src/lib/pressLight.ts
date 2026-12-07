@@ -158,7 +158,10 @@ function pressedBy(target: EventTarget | null): HTMLElement | null {
   const el = target.closest(PRESSED);
   if (!(el instanceof HTMLElement) || el.matches(OFF) || el.closest('[inert]')) return null;
   const inner = target.closest(INNER);
-  return inner !== null && inner !== el && el.contains(inner) ? null : el;
+  // A row whose body is a button of its own (FileRow's `data-row-open`) is pressed as the row.
+  const body =
+    inner !== null && inner.matches('[data-row-open]') && inner.parentElement?.closest(PRESSED) === el;
+  return inner !== null && inner !== el && el.contains(inner) && !body ? null : el;
 }
 
 /** Where `el` stands on the screen. */

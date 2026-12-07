@@ -540,7 +540,7 @@
       [aria-disabled='true'],
       [data-why],
       [data-held-off],
-      :has(:is(button, [role='button'], [data-press]):active)
+      :has(:is(button, [role='button'], [data-press]):not([data-row-open]):active)
     ) {
     --veil: var(--press-shade);
     background-color: color-mix(in srgb, var(--chosen-fill, var(--selected)) 33%, transparent);
@@ -2633,7 +2633,7 @@
    its own (`data-press-layer`): the compositor scales the picture of its words, which are never
    drawn anew at a size between pixels. What moves on any of them is said here, every material's
    alike: its colours, shadows and veils, the light under the pointer, a plate's sheen, the ink's
-   gloss; unlayered, so no utility's list cuts the scale out of it. */
+   gloss, the veil a Git row lays under what stands over its lanes (`--row-veil`); unlayered, so no utility's list cuts the scale out of it. */
 @property --press-s {
   syntax: '<number>';
   inherits: false;
@@ -2656,10 +2656,11 @@
   --scale-time: var(--motion-press-out);
   transition-property:
     scale, color, background-color, border-color, text-decoration-color, box-shadow, --veil, --veil-under,
-    --press-glow, --sheen, --gloss;
+    --press-glow, --sheen, --gloss, --row-veil;
   transition-duration:
     var(--scale-time), var(--tint-time), var(--tint-time), var(--tint-time), var(--tint-time),
-    var(--tint-time), var(--tint-time), var(--tint-time), var(--tint-time), var(--tint-time), var(--tint-time);
+    var(--tint-time), var(--tint-time), var(--tint-time), var(--tint-time), var(--tint-time),
+    var(--tint-time), var(--tint-time);
   transition-timing-function: var(--ease);
 }
 :root[data-glass]

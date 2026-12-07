@@ -340,6 +340,28 @@ describe('a press', () => {
     expect(scale(inner)).toBe('0.9600');
   });
 
+  it('holds the row whose body is a button of its own (FileRow), not that body', () => {
+    follow();
+    document.body.innerHTML = `
+      <div class="row-press" data-row-file>
+        <button data-row-open>crates/runtime/src/session.rs</button><button class="glass-ghost" data-extra>+</button>
+      </div>`;
+    const file = document.querySelector('[data-row-file]') as HTMLElement;
+    place(file, 8, 200, 232, 30);
+    const body = document.querySelector('[data-row-open]') as HTMLElement;
+    body.dispatchEvent(pointer('pointerdown', 40, 215));
+    expect(state(file).held).toBe(true);
+    expect(state(body).held).toBe(false);
+    file.dispatchEvent(pointer('pointerup', 40, 215));
+    pass(300);
+    // An extra action in it is still pressed as itself.
+    const extra = document.querySelector('[data-extra]') as HTMLElement;
+    place(extra, 210, 205, 20, 20);
+    extra.dispatchEvent(pointer('pointerdown', 220, 215));
+    expect(state(extra).held).toBe(true);
+    expect(state(file).held).toBe(false);
+  });
+
   it('holds nothing pressed inside a plate that is no plate of its own (a tab’s close mark)', () => {
     follow();
     document.body.innerHTML = `<div class="tab" data-tab-id="t" role="tab">Notes<span data-press data-close>×</span></div>`;
