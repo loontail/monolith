@@ -1881,6 +1881,14 @@
       background-color: var(--plate);
       box-shadow: var(--edge-focus-ring), var(--glass-seat);
     }
+    /* One that says what is wrong keeps a field's red ring (glass-field), its menu open too. */
+    &[aria-invalid='true'] {
+      box-shadow:
+        var(--lit-over),
+        inset 0 0 0 1px var(--error-text),
+        var(--lit-under),
+        var(--glass-seat);
+    }
     /* Its ring of one shape with the lit one's (tokens.css `--lit-*-off`). */
     &:is(:disabled, [data-why]) {
       background-color: var(--plate-disabled);

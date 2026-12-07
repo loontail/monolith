@@ -99,9 +99,12 @@
       <Field {label} {hint} error={error(field)} data-field={field.key}>
         {#snippet children({ id, describedby, invalid })}
           {#if field.kind === 'choice'}
+            <!-- What is wrong is its ring, as an input's: red, the field's words under it. -->
             <Select
               {id}
               aria-describedby={describedby}
+              aria-invalid={invalid ? 'true' : undefined}
+              class={invalid ? 'border-error' : undefined}
               {label}
               width="full"
               placeholder={t('form.choose')}
