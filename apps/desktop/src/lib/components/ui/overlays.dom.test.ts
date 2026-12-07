@@ -116,6 +116,32 @@ describe('the focus', () => {
     expect(focused()).toBe('context-trigger');
   });
 
+  it('is the popover’s trigger’s as the mouse opens it on the press, and comes back to it', async () => {
+    $('#outside').focus();
+    const trigger = $('#popover-trigger');
+    const down = new PointerEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      pointerType: 'mouse',
+    });
+    trigger.dispatchEvent(down);
+    await settle();
+    // Open as the button went down, as a menu opens; its click opens nothing more.
+    expect([kinds(), down.defaultPrevented]).toEqual([['popover'], true]);
+    trigger.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    await settle();
+    expect(kinds()).toEqual(['popover']);
+    expect($('[data-overlay="popover"]').contains(document.activeElement)).toBe(true);
+    await press('Escape');
+    expect(focused()).toBe('popover-trigger');
+    // ArrowDown opens it from the keys, as a menu's trigger.
+    await press('ArrowDown');
+    expect(kinds()).toEqual(['popover']);
+    await press('Escape');
+    expect(focused()).toBe('popover-trigger');
+  });
+
   it('comes back to the trigger of the popover a dialog was opened from', async () => {
     await click('#popover-trigger');
     await click('#in-popover');

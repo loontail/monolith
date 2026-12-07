@@ -150,12 +150,16 @@ describe('what opens a list', () => {
   }
 
   it('opens as the button goes down and closes on the next press; neither click toggles again', () => {
+    const field = document.createElement('input');
+    document.body.append(field);
+    field.focus();
     const { el, open, toggles } = opener();
-    // Opening, the press places the focus as a menu's button does; closing, it keeps it.
-    expect(press(el)).toBe(false);
-    expect([open(), toggles()]).toEqual([true, 1]);
+    // Opening, it has the focus first, for the popover to give it back there; nothing moves it after.
     expect(press(el)).toBe(true);
-    expect([open(), toggles()]).toEqual([false, 2]);
+    expect([open(), toggles(), document.activeElement]).toEqual([true, 1, el]);
+    field.focus();
+    expect(press(el)).toBe(true);
+    expect([open(), toggles(), document.activeElement]).toEqual([false, 2, field]);
   });
 
   it('opens from the keys on the click and on ArrowDown, and by a touch on the click', () => {

@@ -79,16 +79,17 @@ export const opensByKey = (event: KeyboardEvent): boolean =>
   event.key === 'ArrowDown' && !(event.ctrlKey || event.altKey || event.metaKey || event.shiftKey);
 
 /**
- * The press of what opens a list or a popover (`toggle`): it opens or closes it as it goes down. One
- * that closes it keeps the focus where it is, for the popover to give it back; one that opens it lets
- * the press place the focus, as a menu's button does, and the popover takes it. `open()` says
- * whether it is open once toggled. False where the press is no such press: its click does it.
+ * The press of what opens a list or a popover (`toggle`; `open()` says whether it is open): it opens
+ * or closes it as it goes down. Opening, it gives the focus to what opens it first, as the press would
+ * have given it to a button, so that the popover gives it back there when it closes, on every
+ * platform; nothing moves it after that. False where the press is no such press: its click does it.
  */
 export function pressToggles(event: PointerEvent, toggle: () => void, open: () => boolean): boolean {
   const el = event.currentTarget;
   if (!(el instanceof HTMLElement) || !choosesOnPress(event, el)) return false;
+  event.preventDefault();
+  if (!open()) el.focus({ preventScroll: true });
   toggle();
-  if (!open()) event.preventDefault();
   chosen = el;
   return true;
 }

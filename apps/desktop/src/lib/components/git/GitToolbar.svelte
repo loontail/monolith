@@ -3,7 +3,8 @@
   // file in its place. First where it stands, a path of two steps (`Crumbs`): the repository or
   // worktree it shows, a picker of the project's repositories and that repository's worktrees with
   // New worktree…, then the branch that is checked out, which opens the branch menu (`BranchMenu`,
-  // anchored by GitTab; Alt+B). Then the tools, one toolbar in groups parted by air: the sync tools
+  // anchored by GitTab; Alt+B), both as the mouse's button goes down (ArrowDown opens them from the
+  // keys). Then the tools, one toolbar in groups parted by air: the sync tools
   // (Fetch, Pull, Push, or Publish without a remote), what makes (Branch, Stash, Pop), the history
   // (Undo, Redo), and at its end Filters (the refs in a popover, `RefsFilters`; how many branches are
   // in Solo or hidden in a pill after it) and Find, latched on while its window shows over the graph,
@@ -14,7 +15,7 @@
   // button of its own that can run, so that one main button shows; Pull and Push keep their counts
   // when not due. Short of room the repository's name goes first: the step is its icon alone, its
   // name in its tooltip; the branch keeps about four letters of its own.
-  import { Bar, Crumb, Crumbs, IconButton, Menu, Tip } from '$lib/components/ui';
+  import { Bar, Crumb, Crumbs, IconButton, Menu, pressOpen, Tip } from '$lib/components/ui';
   import { Branch, Ellipsis, Folder, FolderGit2, Git, ListFilter, Search } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { git } from '$lib/git';
@@ -136,6 +137,8 @@
   function branches() {
     if (repo) gitUi.branches = gitUi.branches === repo.id ? null : repo.id;
   }
+  /** The step opens it as the mouse's button goes down, as the repository's menu beside it opens. */
+  const branchesStep = pressOpen(branches, () => repo !== null && gitUi.branches === repo.id);
 
   let kind = $derived(worktree ? t('git.worktree') : t('git.repository'));
 
@@ -187,7 +190,7 @@
             icon={Branch}
             chevron
             current
-            onclick={branches}
+            {...branchesStep}
             class="max-w-[240px] min-w-[60px]"
             aria-haspopup="dialog"
             aria-expanded={gitUi.branches === repo.id}

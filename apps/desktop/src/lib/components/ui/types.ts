@@ -1035,6 +1035,11 @@ export interface PopoverRootProps {
   children: Snippet;
 }
 
+export interface PopoverTriggerProps extends MenuTriggerProps {
+  /** ArrowDown opens it (by default); false where the arrows move along a list it stands in. */
+  arrows?: boolean;
+}
+
 export interface PopoverContentProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title' | 'children'> {
   /** Px, or as wide as what it hangs from. */
   width?: number | 'anchor';
