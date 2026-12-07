@@ -13,9 +13,9 @@
 //! Rules: regular files only and no reparse point in any component; every file is read through a
 //! handle opened on the name itself (a link is never followed) that names a file with one name
 //! only, so a hard link to an account's credentials is refused like any link; at most 512 MiB for
-//! the transcript and 1 GiB and 5,000 files for the side folders, [`MAX_DEPTH`] levels deep; each
-//! file goes through a temporary name in its target folder, flushed, then linked to its name without
-//! replacing anything. A target file that is there already with the same bytes counts as staged
+//! the transcript and [`MAX_SIDE_BYTES`] and [`MAX_SIDE_FILES`] files for the side folders,
+//! [`MAX_DEPTH`] levels deep; each file goes through a temporary name in its target folder,
+//! flushed, then linked to its name without replacing anything. A target file that is there already with the same bytes counts as staged
 //! (and is not this staging's to remove); with other bytes it is a conflict. Each source file is
 //! hashed while it is copied and again after: a writer meanwhile refuses the copy
 //! (`sourceBusy`). Whatever a failed staging made is removed again. [`unstage`] removes only the
@@ -39,9 +39,10 @@ use crate::vendor;
 
 /// The largest transcript a move copies.
 pub const MAX_TRANSCRIPT_BYTES: u64 = 512 << 20;
-/// What the side folders of one conversation may hold in all.
-pub const MAX_SIDE_BYTES: u64 = 1 << 30;
-pub const MAX_SIDE_FILES: usize = 5_000;
+/// What the side folders of one conversation may hold in all. A workflow's agents keep a
+/// transcript each, often tens of MiB: a dozen runs make well over a GiB.
+pub const MAX_SIDE_BYTES: u64 = 16 << 30;
+pub const MAX_SIDE_FILES: usize = 50_000;
 /// How deep below `<id>\` a side file may be (`<id>\tool-results\a\b` is 3): the CLI's own cap on
 /// an agent's transcript, `subagents\` and up to four folders (a workflow's agents write
 /// `subagents\workflows\<run>\agent-<agent>.jsonl`).
@@ -283,9 +284,15 @@ fn side_files(folder: &Path, id: &str) -> Result<Vec<(PathBuf, u64)>, StageError
                     stack.push((path, depth + 1));
                 } else if m.is_file() {
                     total += m.len();
-                    if out.len() >= MAX_SIDE_FILES || total > MAX_SIDE_BYTES {
+                    if out.len() >= MAX_SIDE_FILES {
                         return Err(StageError::TooLarge(format!(
-                            "the conversation's side folders hold more than {MAX_SIDE_FILES} files or 1 GiB"
+                            "the conversation's side folders hold more than {MAX_SIDE_FILES} files"
+                        )));
+                    }
+                    if total > MAX_SIDE_BYTES {
+                        return Err(StageError::TooLarge(format!(
+                            "the conversation's side folders hold more than {} GiB",
+                            MAX_SIDE_BYTES >> 30
                         )));
                     }
                     let rel = path.strip_prefix(folder).map_err(|e| StageError::Io(e.to_string()))?.to_path_buf();
