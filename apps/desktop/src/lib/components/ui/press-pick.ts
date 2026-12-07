@@ -10,7 +10,8 @@
 // (`preventDefault`), which would take it back from where the choice put it (a chat's composer, a
 // file's text). The row of a list whose keys move the focus along it (a tab, an option, a tree's row,
 // a grid's row) takes the focus first, as the press would have given it; a button leaves the focus
-// where it is, for what it opens to place.
+// where it is, for what it opens to place. What opens a popover takes it before the popover opens,
+// so the popover gives it back there.
 
 /** What inside a row is a control of its own: a press there is that control's, not the row's. */
 const INNER =

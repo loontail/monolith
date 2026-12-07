@@ -13,9 +13,9 @@
   // "+N" says how many are out of view and lists all documents; the + menu comes last. The mouse goes
   // to a tab as its button goes down (`press-pick.ts`; a touch and the keys on the click), a drag past
   // a few px moves a document, a middle click closes it, a right click opens its menu; one tab stop,
-  // the arrows move along the whole strip. The document on screen keeps its width and stays in view with its room;
-  // where the room is narrower than it, it is as wide as the room. A tab under a fade shows no close
-  // mark.
+  // the arrows move along the whole strip. The document on screen keeps its width and stays in view
+  // with its room; where the room is narrower than it, it is as wide as the room. A tab under a fade
+  // shows no close mark.
   import { tick, untrack } from 'svelte';
   import {
     ChipButton,

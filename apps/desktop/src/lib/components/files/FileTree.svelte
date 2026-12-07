@@ -2,8 +2,8 @@
   // The tree of the Files panel: a folder of the project as a lazy, windowed
   // tree with Git's marks. The mouse selects a row as its button goes down; folders fold, a click
   // opens a file in its tab and leaves the focus here, a double click or Enter goes to its text. The
-  // file of the active tab shows
-  // (its folders open) while the tree does not have the focus. Links are listed, never followed;
+  // file of the active tab shows (its folders open) while the tree does not have the focus. Links
+  // are listed, never followed;
   // protected files are never listed (the core leaves them out). The rows are what the disk lists:
   // git's marks colour them and add none (a deleted file is the Changes panel's), and a row git calls
   // deleted has its folder read again.

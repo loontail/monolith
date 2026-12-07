@@ -8,11 +8,11 @@
   // title. Under the pointer, with the keys in the tile and while its menu is open, ⋯ (its menu, Pin
   // is there) and the letter of its account stand over the line's end, the account over the status,
   // and the title fades out under them: nothing in the line moves or is cut again (a screen reader
-  // reads the account at rest too). The list's right click opens the same menu. A double click on the
-  // tile, F2 or Rename of its menu rename the chat in place: the title itself takes the caret (ChatTitleField),
-  // and the tile is no button while it does. The mouse opens the chat as its button goes down
-  // (`press-pick.ts`; a touch and the keys on the click), to write in, as Search does: its composer,
-  // or the card in its place, takes the keys. An archived chat's tile is quieter.
+  // reads the account at rest too). The list's right click opens the same menu. A double click on
+  // the tile, F2 or Rename of its menu rename the chat in place: the title itself takes the caret
+  // (ChatTitleField), and the tile is no button while it does. The mouse opens the chat as its
+  // button goes down (`press-pick.ts`; a touch and the keys on the click), to write in, as Search
+  // does: its composer, or the card in its place, takes the keys. An archived chat's tile is quieter.
   import { signOf } from '$lib/identity';
   import { tick, untrack } from 'svelte';
   import { askText } from '$lib/agents/words';
@@ -311,9 +311,9 @@
   {/if}
   <!-- The menu's button, right before the account (8 px before the 16 px account, the tile's 8 px end
        beyond it), over the line's end: under the pointer, while a key is in the tile, while it is
-       open; not while the title is renamed. The menu itself is made when it is asked for (a press of
-       the button, its click, the list's right click is the list's own): a pointer passing down a list
-       of many tiles makes none. -->
+       open; not while the title is renamed. The menu itself is made when it is asked for, by a press
+       of the button or its click (the list's right click opens the list's own): a pointer passing
+       down a list of many tiles makes none. -->
   {#if acting}
     <span class="absolute top-[5px] right-[30px] flex" data-chat-actions>
       {#if armed}
