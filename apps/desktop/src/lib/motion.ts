@@ -1,6 +1,7 @@
 // The time things take to come, go and scroll. Svelte's
 // transitions run as Web Animations, which the reduced-motion rule of styles/theme.css does not
-// reach: they ask here, when they start.
+// reach: they ask here, when they start. A timer that waits for a transition of the stylesheet takes
+// its time from here too.
 
 import { untrack } from 'svelte';
 import { prefersReducedMotion } from 'svelte/motion';
@@ -13,6 +14,11 @@ const OUT_MS = 120;
 const MOVE_MS = 180;
 /** The column that floats goes in this time: three quarters of the `--motion-panel` it comes in. */
 const PANEL_OUT_MS = 180;
+/** A plate pressed goes into itself in this time and comes back in that one (`--motion-press-in`,
+ * `--motion-press-out`): lib/pressLight.ts holds a press at least as long as it takes to go in, and
+ * keeps the plate a layer of its own till it is back. With less motion nothing goes in. */
+export const PRESS_IN_MS = 70;
+export const PRESS_OUT_MS = 180;
 
 const still = (): boolean => untrack(() => prefersReducedMotion.current);
 

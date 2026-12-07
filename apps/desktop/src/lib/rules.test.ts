@@ -7,6 +7,7 @@ import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { TOKENS } from './palette';
+import { PRESSED } from './pressLight';
 
 const src = fileURLToPath(new URL('../', import.meta.url));
 const viewers = fileURLToPath(new URL('../../src-viewers/', import.meta.url));
@@ -139,7 +140,7 @@ describe('the base rules', () => {
     expect(hits(components, /\[animation-duration:/g)).toEqual([]);
   });
 
-  it('light a press and never sink it: a well is a well’s, and what draws the light has it', () => {
+  it('never sink a press nor light it: a well is a well’s, and the light is the pointer’s alone', () => {
     const tab = readFileSync(join(src, 'lib', 'components', 'shell', 'Tab.svelte'), 'utf8');
     const utilities = [...theme.matchAll(/@utility ([\w-]+) \{([\s\S]*?)\n\}/g)].map(([, name, body]) => ({
       name: name as string,
@@ -154,7 +155,7 @@ describe('the base rules', () => {
     for (const sheet of [theme, tab])
       expect(sheet).not.toMatch(/--sunk-veil|--ink-sink|var\(--well\)\s*;\s*box-shadow: var\(--glass-sink\)/);
     // The light's layers are declared on every material that draws them (an undeclared one would
-    // void the material's whole ground), at rest too, and move as the veils do.
+    // void the material's whole ground), at rest too.
     const declared = /(:root\[data-glass\][^{}]*)\{[^{}]*--press-lit:/.exec(theme)?.[1] ?? '';
     expect(declared).not.toMatch(/:active|data-held|data-lit|:hover/);
     const lit = new Set([...declared.matchAll(/\.([\w-]+)/g)].map((m) => m[1]));
@@ -164,12 +165,70 @@ describe('the base rules', () => {
     expect(drawn.map(({ name }) => name)).toEqual(
       expect.arrayContaining(['row-press', 'glass-plate', 'glass-ghost']),
     );
-    for (const { name, body } of drawn) {
+    for (const { name } of drawn)
       expect(lit.has(name), `${name} draws the light without declaring it`).toBe(true);
-      const moves = /transition-property:([^;]*);/.exec(body)?.[1];
-      if (moves !== undefined) expect(moves, `${name} moves no light`).toContain('--press-glow');
-    }
     expect(theme).toMatch(/@property --press-glow \{\s*syntax: '<color>';\s*inherits: false;/);
+    // The light is lit only under the pointer (`data-lit`), never by a press: no bloom, no glow.
+    const glows = ruleChains(theme).filter(({ body }) => /--press-glow:/.test(body));
+    expect(glows.length).toBeGreaterThan(0);
+    for (const { chain } of glows)
+      expect(chain.at(-1), chain.join(' > ')).toMatch(/\[data-lit\]:hover:not\(:active/);
+    expect(tab).not.toMatch(/--press-glow:/);
+    expect(theme).not.toMatch(/--press-(?:bloom|focus|near)\b/);
+  });
+
+  it('press a plate into itself in one rule: by its size, its words a layer of their own, its colours at once', () => {
+    const tokens = readFileSync(join(src, 'styles', 'tokens.css'), 'utf8');
+    const utilities = [...theme.matchAll(/@utility ([\w-]+) \{([\s\S]*?)\n\}/g)].map(([, name, body]) => ({
+      name: name as string,
+      body: body as string,
+    }));
+    const rules = ruleChains(theme);
+    const list = (value: string) => value.split(',').map((s) => s.trim());
+    // What a press goes into is lib/pressLight.ts's, and one rule says what moves on each of them.
+    const own = rules.find(({ body }) => /transition-property:\s*scale,/.test(body));
+    const selector = own?.chain.at(-1) ?? '';
+    const pressed = list(PRESSED);
+    expect(list(/^:root\[data-glass\]\s*:is\(([^)]*)\)$/u.exec(selector)?.[1] ?? '')).toEqual(pressed);
+    const body = own?.body ?? '';
+    const moves = list(/transition-property:([^;]*);/.exec(body)?.[1] ?? '');
+    const times = list(/transition-duration:([^;]*);/.exec(body)?.[1] ?? '');
+    expect(moves).toEqual(
+      expect.arrayContaining([
+        'scale',
+        'background-color',
+        'box-shadow',
+        '--veil',
+        '--veil-under',
+        '--press-glow',
+        '--sheen',
+        '--gloss',
+      ]),
+    );
+    expect(times).toHaveLength(moves.length);
+    expect(times[0]).toBe('var(--scale-time)');
+    expect(new Set(times.slice(1))).toEqual(new Set(['var(--tint-time)']));
+    // No material says what of it moves: its list would be the one that counts no more.
+    for (const name of pressed.map((s) => /^\.([\w-]+)/.exec(s)?.[1]))
+      expect(utilities.find((u) => u.name === name)?.body ?? '', `${name}`).not.toMatch(
+        /transition-property:/,
+      );
+    // Held, by its size, in its time; back in another; a layer of its own till it is back; colours at once.
+    const held = rules.find(({ body }) => /scale: var\(--press-s\);/.test(body));
+    expect(held?.chain.at(-1)).toBe(
+      ':root[data-glass] [data-held][data-press-layer]:not([data-held-off], [data-dragging])',
+    );
+    expect(held?.body).toContain('--scale-time: var(--motion-press-in);');
+    expect(body).toContain('--scale-time: var(--motion-press-out);');
+    expect(
+      rules.filter(({ body }) => /will-change: transform;/.test(body)).map(({ chain }) => chain.at(-1)),
+    ).toEqual([':root[data-glass] [data-press-layer]']);
+    expect(theme).toMatch(
+      /@property --press-s \{\s*syntax: '<number>';\s*inherits: false;\s*initial-value: 1;/,
+    );
+    expect(tokens).toMatch(/--motion-press: 0ms;/);
+    // Nothing else moves or scales what is pressed: no transform on a press, no scale elsewhere.
+    expect(rules.filter(({ body }) => /(?:^|;)\s*scale:/.test(body))).toHaveLength(1);
   });
 
   it('give the scrollers of an island its tone, so their words keep ClearType over glass too', () => {

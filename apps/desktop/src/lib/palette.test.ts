@@ -940,29 +940,48 @@ describe('the drawn frame', () => {
     Number(pattern.exec(readFileSync(new URL(file, import.meta.url), 'utf8'))?.[1]) / 100;
   const PRESSED_SHARE = shareIn(
     '../styles/theme.css',
-    /--press-light\);\s*background-color: color-mix\(in srgb, var\(--chosen-fill, var\(--selected\)\) (\d+)%, transparent\);/u,
+    /--veil: var\(--press-shade\);\s*background-color: color-mix\(in srgb, var\(--chosen-fill, var\(--selected\)\) (\d+)%, transparent\);/u,
   );
   const PRESSED_TAB_SHARE = shareIn(
     '../styles/tokens.css',
     /--press-frame: color-mix\(in srgb, var\(--chosen-frame\) (\d+)%, transparent\);/u,
   );
+  /** How much of the light (`--press-light`) a row and a tab under the pointer take (theme.css
+   * `data-lit`). */
+  const LIT_SHARE: Readonly<Record<keyof typeof ROWS, number>> = {
+    side: shareIn(
+      '../styles/theme.css',
+      /\.row-press\[data-lit\]:hover:not\([^)]*\) \{\s*--press-glow: color-mix\(in srgb, var\(--press-tone\) (\d+)%/u,
+    ),
+    tabs: shareIn(
+      '../styles/theme.css',
+      /\.tab\[data-tab-id\]\[data-lit\]:hover:not\([^)]*\)::before \{\s*--press-glow: color-mix\(in srgb, var\(--press-tone\) (\d+)%/u,
+    ),
+  };
+  /** The light under the pointer where it is, over `ground`: the glow round the pointer, half of the
+   * plate's share of the light, and over it the core, a third of 64 % of it (theme.css `--press-lit`). */
+  function litOver(theme: Theme, share: number, ground: Rgb): Rgb {
+    const light = glassToken(theme, 'press-light');
+    const solid = parseHex(light);
+    const [tone, alpha] = solid ? [solid, 1] : translucent(theme, 'press-light');
+    return mix(mix(ground, tone, 0.5 * share * alpha), tone, 0.64 * 0.3 * share * alpha);
+  }
   /**
-   * A row on the frame at a spot: at rest, under the pointer, chosen (its plate), pressed (a share of
-   * that plate under the press's shade, theme.css `row-press`) and pressed where the light of the press
-   * is at its brightest, under the pointer.
+   * A row of `where` at a spot: at rest, under the pointer, chosen (its plate), pressed (a share of
+   * that plate under the press's shade, theme.css `row-press`) and under the pointer where its light
+   * is.
    */
-  function rowStates(theme: Theme, spot: Rgb): Record<'rest' | 'hover' | 'chosen' | 'pressed' | 'lit', Rgb> {
+  function rowStates(
+    theme: Theme,
+    spot: Rgb,
+    where: keyof typeof ROWS,
+  ): Record<'rest' | 'hover' | 'chosen' | 'pressed' | 'lit', Rgb> {
     const chosen = over(glassToken(theme, 'chosen-frame'), spot);
     const shade = glassToken(theme, 'press-shade');
     const share = mix(spot, chosen, PRESSED_SHARE);
     const pressed = shade === 'transparent' ? share : over(shade, share);
-    return {
-      rest: spot,
-      hover: over(glassToken(theme, 'hover-frame-glass'), spot),
-      chosen,
-      pressed,
-      lit: over(glassToken(theme, 'press-light'), pressed),
-    };
+    const hover = over(glassToken(theme, 'hover-frame-glass'), spot);
+    return { rest: spot, hover, chosen, pressed, lit: litOver(theme, LIT_SHARE[where], hover) };
   }
 
   it('is drawn as measured here: the light from the top left over the counter-light, its wash, the grain over all', () => {
@@ -1091,27 +1110,27 @@ describe('the drawn frame', () => {
 
   // Where its rows stand (the side bar's on its pane, the tabs on the frame): one under the pointer
   // is a faint veil (of the light in Dusk, of the ink in Fog, darker), the one chosen a plate lighter
-  // than what it stands on (the chosen segment's), one pressed a third of that plate with the light
-  // of the press over it: in Dusk never darker than what it stands on, in Fog, whose light is as white
-  // as that plate, under a shade of the ink, no lighter than under the pointer, so the light shows
-  // where the pointer is. Their words read on the worst spot of
-  // their region, the quiet ones on the plate in their own colour there (`--quiet-on-plate`); the
-  // states are told apart wherever they stand. Under the pointer, for as long as the press, the light
-  // at its brightest lifts Dusk's ground toward the words: there they keep 3:1 (Fog's light is white,
-  // under dark words).
+  // than what it stands on (the chosen segment's), one pressed a third of that plate under the
+  // press's shade: in Dusk never darker than what it stands on, in Fog under a shade of the ink, no
+  // lighter than under the pointer. Their words read on the worst spot of their region, the quiet ones
+  // on the plate in their own colour there (`--quiet-on-plate`); the states are told apart wherever
+  // they stand. Under the pointer its light, where it is, lifts the row a little, and the words keep
+  // 4.5:1 there too.
   it('keeps its rows apart and their words 4.5:1 under the pointer, chosen and pressed, for every glow', () => {
     expect(PRESSED_SHARE).toBeGreaterThan(0);
     expect(PRESSED_TAB_SHARE, 'a tab pressed takes what a row does').toBe(PRESSED_SHARE);
     expect(readFileSync(new URL('./components/shell/Tab.svelte', import.meta.url), 'utf8')).toContain(
       'background-color: var(--press-frame);',
     );
+    expect(LIT_SHARE.side).toBeGreaterThan(0);
+    expect(LIT_SHARE.tabs).toBeGreaterThan(LIT_SHARE.side);
     for (const theme of DRAWN_THEMES) {
       const t = TOKENS[theme];
       const quiet = glassToken(theme, 'quiet-on-plate');
-      for (const [where, region] of Object.entries(ROWS))
+      for (const [where, region] of Object.entries(ROWS) as [keyof typeof ROWS, Region][])
         for (const glow of glows(theme)) {
           const { lightest, darkest } = extremes(theme, rgb(glow), region);
-          const { lit, ...worst } = rowStates(theme, theme === 'dark' ? lightest : darkest);
+          const { lit, ...worst } = rowStates(theme, theme === 'dark' ? lightest : darkest, where);
           const what = `${where} (${theme}, glow ${glow})`;
           expectReadable(t.fg, worst, 4.5, `words ${what}`);
           expectReadable(
@@ -1121,9 +1140,9 @@ describe('the drawn frame', () => {
             `quiet words ${what}`,
           );
           expectReadable(quiet, { chosen: worst.chosen }, 4.5, `quiet words on the plate ${what}`);
-          expectReadable(t.fg, { lit }, 3, `words under the light of a press ${what}`);
+          expectReadable(t.fg, { lit }, 4.5, `words under the light under the pointer ${what}`);
           for (const spot of [lightest, darkest]) {
-            const rows = rowStates(theme, spot);
+            const rows = rowStates(theme, spot, where);
             if (theme === 'dark') {
               expect(contrast(rows.hover, rows.rest), `hover ${what}`).toBeGreaterThanOrEqual(1.08);
               expect(contrast(rows.chosen, rows.hover), `chosen ${what}`).toBeGreaterThanOrEqual(1.2);
@@ -1135,16 +1154,15 @@ describe('the drawn frame', () => {
               const least = where === 'side' ? 1.15 : 1.3;
               expect(contrast(rows.chosen, rows.hover), `chosen ${what}`).toBeGreaterThanOrEqual(least);
             }
-            // Pressed it is lit, in Dusk a step on the way to the chosen plate, never sunk under the
-            // frame; in Fog shaded, no lighter than under the pointer, its light well above it.
+            // Pressed, in Dusk a step on the way to the chosen plate, never sunk under the frame; in
+            // Fog shaded, no lighter than under the pointer.
             if (theme === 'dark')
               expect(luminance(rows.pressed), `pressed ${what}`).toBeGreaterThan(luminance(rows.rest));
             else
               expect(luminance(rows.pressed), `pressed ${what}`).toBeLessThanOrEqual(luminance(rows.hover));
             expect(luminance(rows.pressed), `pressed ${what}`).toBeLessThan(luminance(rows.chosen));
-            expect(luminance(rows.lit), `the light ${what}`).toBeGreaterThan(luminance(rows.pressed));
-            if (theme === 'light')
-              expect(contrast(rows.lit, rows.pressed), `the light ${what}`).toBeGreaterThanOrEqual(1.15);
+            // The light under the pointer lifts the row where it is.
+            expect(luminance(rows.lit), `the light ${what}`).toBeGreaterThan(luminance(rows.hover));
           }
         }
     }
@@ -1188,8 +1206,8 @@ describe('the drawn frame', () => {
         // list that is missing, in red.
         const rows = extremes(theme, rgb(glow), LIST);
         const lit = {
-          lightest: rowStates(theme, rows.lightest).hover,
-          darkest: rowStates(theme, rows.darkest).hover,
+          lightest: rowStates(theme, rows.lightest, 'side').hover,
+          darkest: rowStates(theme, rows.darkest, 'side').hover,
         };
         const red = SHEETS[theme]['error-text-frame'] as string;
         expectReadable(red, lit, 4.5, `${red} under the pointer (${theme}, glow ${glow})`);
