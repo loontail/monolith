@@ -263,6 +263,9 @@
   --plate: rgb(231 226 218 / 5%);
   --plate-chosen: rgb(231 226 218 / 10%);
   --hover-glass: rgb(231 226 218 / 8%);
+  /* A row of what floats, pressed (a menu's, a pick list's): a shade over the light it is lit by, a
+     step down from it, as a glass button pressed takes one. */
+  --pressed-glass: rgb(0 0 0 / 12%);
   /* What one is on, chosen on the frame (a row of the side bar or of Settings' list of pages, the
      tab on screen): a plate of the light, lighter than the frame under it, as the chosen segment is
      on its well; one under the pointer there, a faint veil of the same light. The quiet words on that
@@ -517,6 +520,7 @@
   --plate: rgb(255 255 255 / 72%);
   --plate-chosen: #ffffff;
   --hover-glass: rgb(34 27 22 / 8%);
+  --pressed-glass: rgb(34 27 22 / 8%);
   /* What one is on is a white plate here, on the frame and in an island alike, lighter than what it
      stands on (in an island nearly opaque over its frost); under the pointer on the frame a faint
      veil of the ink, darker, away from it. White on paper, a band is told by its lines: the strong
@@ -771,21 +775,24 @@
      chose becomes chosen as that light spreads into its plate, in `--motion-pick` (what the keys
      choose is chosen at once); what slides in its place (a switch's bead, a segment's plate, a
      chevron that turns) takes `--motion-move`. What floats over the app (a menu, a popover, a
-     tooltip, a dialog, a toast, the command bar) comes in `--motion-enter` from where it hangs and
-     goes in `--motion-exit`; the right column and the panel that floats come and go in
-     `--motion-panel`. What comes decelerates into place (`--ease`), what goes accelerates away
-     (`--ease-exit`). Text in an island is never faded or moved at rest: its colours change, the frost
-     over it moves. theme.css applies these; lib/motion.ts repeats the ones Svelte's transitions need,
-     and less motion ends them all at once. */
+     tooltip, a toast) comes in `--motion-enter` from where it hangs, a dialog and the command bar
+     in `--motion-dialog`, most of the way there in the first frames (`--ease-enter`); it goes in
+     `--motion-exit`, fading from its first frame (`--ease-exit`); the right column and the panel
+     that floats come and go in `--motion-panel`. What moves into its place decelerates (`--ease`).
+     Text in an island is never faded or moved at rest: its colours change, the frost over it moves.
+     theme.css applies these; lib/motion.ts repeats the ones Svelte's transitions need, and less
+     motion ends them all at once. */
   --motion-hover: 100ms;
   --motion-press: 90ms;
   --motion-pick: 220ms;
   --motion-move: 180ms;
-  --motion-enter: 180ms;
-  --motion-exit: 120ms;
+  --motion-enter: 120ms;
+  --motion-dialog: 160ms;
+  --motion-exit: 90ms;
   --motion-panel: 240ms;
   --ease: cubic-bezier(0.2, 0, 0, 1);
-  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-enter: cubic-bezier(0.1, 0.9, 0.2, 1);
+  --ease-exit: cubic-bezier(0, 0, 0.2, 1);
 
   --fs-caption: 12px;
   --fs-label: 12.5px;

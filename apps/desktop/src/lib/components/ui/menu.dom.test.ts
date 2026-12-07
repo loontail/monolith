@@ -4,6 +4,7 @@ import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { $, all, cleanup, click, focused, press, settle, show, trusted } from './dom';
 import Menus from './fixtures/Menus.svelte';
+import { menuPanel, menuRow } from './menu/look';
 import { SUB_OPEN_DELAY } from './menu/place';
 import TipLayer from './TipLayer.svelte';
 
@@ -210,6 +211,25 @@ describe('a menu of actions', () => {
     await click(row('Find in page'));
     expect(seen).toEqual(['find']);
     expect(all('[role="menu"]')).toEqual([]);
+  });
+
+  it('runs a row once: the second click of a quick double one lands on a menu that is going', async () => {
+    show(Menus, { log });
+    await click('#action');
+    const find = row('Find in page');
+    // Both clicks before the menu has gone from the page.
+    find.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    find.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 2 }));
+    await settle();
+    expect(seen).toEqual(['find']);
+  });
+
+  it('takes no click while it goes, and shades a row at once while it is pressed', () => {
+    // What is going lets the pointer through to what is under it, over bits-ui's own style.
+    expect(menuPanel).toContain('data-[state=closed]:pointer-events-none!');
+    expect(menuRow()).toContain(
+      '[&[data-highlighted]:active:not([data-why],[data-disabled],[aria-disabled=true])]:[--veil:var(--row-pressed,var(--pressed))]',
+    );
   });
 
   it("says whether the user's own pointer or key chose a row, and not of a script's click", async () => {

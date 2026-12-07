@@ -6,7 +6,7 @@
   import { layerPlace, setFloating } from '../around';
   import { otherPress } from '../other-press';
   import type { MenuContentProps } from '../types';
-  import { menuPanel } from './look';
+  import { instantMenus, menuPanel } from './look';
   import { heightOfPicks, PANEL_RADIUS, WINDOW_GAP } from './place';
   import { menuAround } from './state';
   import { typeahead } from './typeahead';
@@ -139,6 +139,7 @@
     class={cn(menuPanel, 'origin-(--bits-dropdown-menu-content-transform-origin)', className)}
     style={box}
     data-overlay="menu"
+    data-instant={instantMenus() || undefined}
     data-quiet={quiet || undefined}
     data-own-esc
     {@attach overlay('menu', PANEL_RADIUS, menu.close)}

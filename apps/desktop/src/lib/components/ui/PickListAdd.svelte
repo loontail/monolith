@@ -6,12 +6,12 @@
   // the frost's, so there it is the list's last row and scrolls with the rest. Several in a row stand
   // under one line. One that cannot be had now is disabled, with the reason as its tooltip, which a
   // click on it shows at once. The line and the row are a menu's: the line is the option's (under
-  // glass the rim's, ending on the panel's ring), the light its inner box's.
+  // glass the rim's, ending on the panel's ring), the light and the press its inner box's.
   import { cn } from '$lib/utils';
   import CutText from './CutText.svelte';
   import { Plus } from './icons';
   import { pickOf } from './pick.svelte';
-  import { rowBox } from './menu/look';
+  import { rowBox, rowPressed } from './menu/look';
   import { flashWhy, tipProps } from './tip';
   import type { PickAddProps } from './types';
 
@@ -78,6 +78,7 @@
       control.highlight === 'first'
         ? 'group-aria-selected:bg-hover'
         : 'group-hover:bg-hover group-aria-selected:bg-selected',
+      !disabled && rowPressed.inner,
     )}
   >
     {#if lead}

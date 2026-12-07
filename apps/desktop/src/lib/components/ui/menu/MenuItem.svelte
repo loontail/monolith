@@ -19,7 +19,7 @@
     ...content
   }: MenuItemProps = $props();
 
-  menuOf('Item');
+  const menu = menuOf('Item');
 
   /** The user's own click, release or key chose it, this moment. A key, and a release after a
    * press elsewhere, become a click the menu makes, which no browser calls the user's. */
@@ -34,8 +34,9 @@
   function select(e: Event) {
     const user = { isTrusted: chosen, detail: 1 };
     chosen = false;
-    // Off or at work: the menu stays, nothing runs.
-    if (why || busy) e.preventDefault();
+    // Off or at work: the menu stays, nothing runs. A menu already on its way out picks nothing more
+    // (a second click of a quick double one).
+    if (why || busy || !menu.open) e.preventDefault();
     else onselect(e, user);
   }
 </script>

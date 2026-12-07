@@ -25,7 +25,7 @@
   import { i18n } from '$lib/i18n/index.svelte';
   import { layout } from '$lib/stores';
   import { ISLAND_GAP } from '$lib/layout/island.svelte';
-  import { easeExit, panelOutMs } from '$lib/motion';
+  import { easeAway, panelOutMs } from '$lib/motion';
   import { PANEL_WIDTH } from '$lib/stores/layout.svelte';
   import { cn } from '$lib/utils';
   import { cycleGit } from '../git/cycle';
@@ -58,7 +58,7 @@
   function slideOut(_: Element, { floating }: { floating: boolean }): TransitionConfig {
     return {
       duration: floating ? panelOutMs() : 0,
-      easing: easeExit,
+      easing: easeAway,
       css: (_t, u) => `translate: calc(${u} * (100% + 8px)) 0`,
     };
   }

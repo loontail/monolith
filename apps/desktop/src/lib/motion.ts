@@ -7,8 +7,8 @@ import { prefersReducedMotion } from 'svelte/motion';
 
 /** Overlays and rows come in this time, and go in the shorter one: styles/tokens.css's
  * `--motion-enter` and `--motion-exit`. */
-const IN_MS = 180;
-const OUT_MS = 120;
+const IN_MS = 120;
+const OUT_MS = 90;
 /** What moves to its new place takes this time (`--motion-move`). */
 const MOVE_MS = 180;
 /** The column that floats goes in this time: three quarters of the `--motion-panel` it comes in. */
@@ -43,11 +43,13 @@ export function bezier(x1: number, y1: number, x2: number, y2: number): (t: numb
   };
 }
 
-/** What comes decelerates into place, what goes accelerates away: tokens.css's `--ease` and
- * `--ease-exit`. */
+/** What moves into its place decelerates, what fades out goes from its first frame: tokens.css's
+ * `--ease` and `--ease-exit`. */
 export const ease = bezier(0.2, 0, 0, 1);
-export const easeExit = bezier(0.4, 0, 1, 1);
+export const easeExit = bezier(0, 0, 0.2, 1);
 /** `--ease-exit` for a Web Animation of the app's own. */
-export const EASE_EXIT = 'cubic-bezier(0.4, 0, 1, 1)';
+export const EASE_EXIT = 'cubic-bezier(0, 0, 0.2, 1)';
+/** What slides away out of sight (the panel that floats) accelerates as it goes. */
+export const easeAway = bezier(0.4, 0, 1, 1);
 /** How the app scrolls something into view. */
 export const scrollBehavior = (): ScrollBehavior => (still() ? 'instant' : 'smooth');

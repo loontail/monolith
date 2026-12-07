@@ -4,7 +4,8 @@
   // the whole time, `scrim-fade`): a card with its title, a line under it that says what it is about,
   // and a close mark in the corner; the content, labels over their fields; at the foot Cancel, then
   // the action. The parent decides when it closes: Esc, a click outside and the close mark ask for it
-  // (`onclose`), and none of them does while it is `busy`. The buttons are the caller's; with
+  // (`onclose`), and none of them does while it is `busy`. It comes in `--motion-dialog`; going, it
+  // takes no click, and one meant for the app under it reaches the app. The buttons are the caller's; with
   // `settleMs` the action takes a single click of the user, and only once the dialog was on screen
   // that long (`gate.armed`, `gate.takes(event)`). Where what it asks about arrives or changes while
   // it is open, the caller names it (`settleOn`), and the action settles again from there. Menus and
@@ -59,8 +60,8 @@
   const panel = tv({
     base: [
       'flex max-w-full flex-col rounded-xl border border-line surface-card text-base wrap-anywhere text-fg shadow-window outline-none frost',
-      'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.97]',
-      'data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98]',
+      'data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-[0.97] data-[state=open]:[--tw-animation-duration:var(--motion-dialog)]',
+      'data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-[0.98] data-[state=closed]:pointer-events-none!',
     ],
     variants: {
       size: {
