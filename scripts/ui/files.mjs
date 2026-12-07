@@ -2,6 +2,7 @@
 // and the chat's previews of files (rich cards, path links, a local image,
 // the path menu and the `@` picker). The viewers' own scenes are viewers.mjs.
 
+import { offCorners } from '../lib/corners.mjs';
 import { chatBox, findInChat, mock, openStep, openWork, pause, ref, showWhole, step } from './lib.mjs';
 
 // ---- The Files panel ----
@@ -40,6 +41,8 @@ const DRAWN = [
 const SCREEN = 'ref,open:done,tabs:git=atlas+chat,panel:files';
 const FILE = 'ref,open:done,tabs:git=atlas+file=atlas/crates/runtime/src/session.rs,lang-problems';
 
+/** What stands in the panel's corners is concentric with them (scripts/lib/corners.mjs). */
+const roundIn = async (page) => same('the corners in the panel', await offCorners(page, PANEL), []);
 const row = (page, path) => page.locator(`${PANEL} [data-file-row="${path}"]`);
 /** The chat's media viewer at the first page of the PDF its Read took. */
 const openMedia = async (page) => {
@@ -214,12 +217,14 @@ export const scenes = {
   'files-compress': mock(SCREEN, async (page) => {
     await compressMenu(page);
   }),
-  'files-compressed': mock(SCREEN, async (page) => {
+  // Its card 8 px into the panel's corner: the panel's radius less that.
+  'files-compressed': checked('files-compressed', SCREEN, async (page) => {
     await compressMenu(page);
     await page.locator('[data-compress="zip"]').click();
     await page.locator(`${PANEL} [data-archive-card="done"]`).waitFor({ timeout: 10_000 });
     await row(page, 'crates/runtime.zip').waitFor({ timeout: 5000 });
     await pause(page, 500);
+    await roundIn(page);
   }),
   // Compress with a password: a zip or a 7z (its names hidden too), the password typed twice.
   'files-compress-locked': mock(SCREEN, async (page) => {
@@ -257,10 +262,13 @@ export const scenes = {
     await dragRow(page, 'README.md', 'crates/bridge');
     await pause(page, 300);
   }),
-  'files-move-top': mock(SCREEN, async (page) => {
+  // The top folder ringed as far from the panel's foot as from its sides, round as its corners.
+  'files-move-top': checked('files-move-top', SCREEN, async (page) => {
     await unfold(page, ['crates', 'crates/bridge']);
     await dragRow(page, 'crates/bridge/Cargo.toml', 'README.md');
     await pause(page, 300);
+    await page.locator(`${PANEL} [data-drop-top]`).waitFor();
+    await roundIn(page);
   }),
   'files-clash': mock(SCREEN, async (page) => {
     await unfold(page, ['crates', 'crates/bridge']);
