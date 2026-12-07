@@ -523,7 +523,9 @@ export interface FieldToggleProps extends RootButton {
   pressed?: boolean;
   label: string;
   /** What it shows: "Aa". */
-  text: string;
+  text?: string;
+  /** What it shows instead of `text`: the icon of case, of a regular expression. */
+  icon?: IconComponent;
   keys?: readonly string[];
   onchange?: (pressed: boolean) => void;
 }
@@ -1055,9 +1057,20 @@ export interface PopoverHeadProps {
   right?: Snippet;
 }
 
-export interface PopoverActionProps extends Omit<PressableProps, 'children' | 'class' | 'inset' | 'title'> {
+export interface PopoverActionProps extends Omit<
+  PressableProps,
+  'children' | 'class' | 'inset' | 'title' | 'pressed'
+> {
   label: string;
   icon?: IconComponent;
+  /** What it is set to, at its end in the text's colour (a filter's "Kim"); '' or none: nothing. */
+  value?: string;
+  /** The chevron of a next step while nothing is set: it opens a popover of its own beside it. */
+  more?: boolean;
+  /** A toggle: on or off, its switch at its end (`aria-pressed`). */
+  on?: boolean;
+  /** A × at its end while it is set, lit with the row, that takes that out: its name, its click, its marks. */
+  clear?: { label: string; onclick: () => void } & { [mark: `data-${string}`]: string | true | undefined };
 }
 
 // ---- Pick lists ----
