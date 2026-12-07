@@ -1422,8 +1422,8 @@ describe('where Find takes the graph', () => {
   /** The id of the row whose message says `text`. */
   const idOf = (text: string) => repo.graph.commits.find((c) => c.subject.startsWith(text))?.id;
   /**
-   * Find's window `high` px high: the room over the rows, the whole rows it covers with its 4 px
-   * over it and the least 8 under it.
+   * Find's window `high` px high: the whole rows it covers with its 4 px over it and the least 8
+   * under it.
    */
   function windowOf(high: number): number {
     const offset = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
@@ -1487,25 +1487,27 @@ describe('where Find takes the graph', () => {
     repo.find.follow([]);
   });
 
-  it('floats over the rows, which stay where they are as it comes and goes, the chosen one under it too', async () => {
-    // A row high: two rows of room over the rows while it stands.
-    const room = windowOf(32);
-    expect(room).toBe(2 * 32);
+  it('floats over the rows and changes nothing of the table as it comes and goes', async () => {
+    windowOf(32);
     const box = await graphOf(10);
     const rowOf = (id: string | undefined) =>
       all('[data-git-rows] [data-git-row]').findIndex((r) => r.dataset.gitRow === id);
     const list = () => $('[data-git-rows] > div');
     const rows = () => $('[data-git-rows] > div > div:last-child');
     const height = list().style.height;
-    // The fifth commit chosen, below where it comes; then the newest, under it: the list scrolls by
-    // the room it gives, and no row moves.
+    // The fifth commit chosen, then the newest, under it: no room over the rows, no scroll, the list
+    // as tall as before (the user: Find is a popup and does not change the table).
     for (const id of [repo.graph.commits[4]?.id, repo.graph.commits[0]?.id]) {
       repo.select({ kind: 'commit', id: id ?? '' });
       await settle();
       repo.find.open();
       await settle();
-      expect([box.scrollTop, rows().style.top, rowOf(id) >= 0]).toEqual([room, `${room}px`, true]);
-      expect(list().style.height).toBe(`${parseFloat(height) + room}px`);
+      expect([box.scrollTop, rows().style.top, list().style.height, rowOf(id) >= 0]).toEqual([
+        0,
+        '0px',
+        height,
+        true,
+      ]);
       expect(box.hasAttribute('data-no-scroll-bar')).toBe(false);
       repo.find.close();
       await settle();
@@ -1519,51 +1521,39 @@ describe('where Find takes the graph', () => {
     // happy-dom's wheel takes no keys.
     Object.defineProperty(zoom, 'ctrlKey', { value: true });
     plate.dispatchEvent(zoom);
-    expect(box.scrollTop).toBe(room);
+    expect(box.scrollTop).toBe(0);
     plate.dispatchEvent(new WheelEvent('wheel', { deltaY: 40, bubbles: true }));
-    expect(box.scrollTop).toBe(room + 40);
+    expect(box.scrollTop).toBe(40);
   });
 
-  it('has no scroll bar while the rows all fit under its window, the room over them its only scroll', async () => {
-    windowOf(32);
-    const box = await graphOf(60);
-    expect(repo.graph.commits.length + 1).toBeLessThan(60);
-    expect(box.hasAttribute('data-no-scroll-bar')).toBe(false);
-    repo.find.open();
-    await settle();
-    expect(box.hasAttribute('data-no-scroll-bar')).toBe(true);
-    repo.find.close();
-    await settle();
-    expect(box.hasAttribute('data-no-scroll-bar')).toBe(false);
-  });
-
-  it('brings a row it keeps to the first whole row under its window, the first rows too', async () => {
-    const room = windowOf(32);
+  it('brings a row it keeps to the first whole row under its window, but the first rows', async () => {
+    const cover = windowOf(32);
+    expect(cover).toBe(2 * 32);
     // Six rows on screen from the fourth: Kim's newest, the fifth row, stands under the window.
     const box = await graphOf(6, 3 * 32);
     repo.find.open(false);
     await settle();
-    expect(box.scrollTop).toBe(3 * 32 + room);
+    expect(box.scrollTop).toBe(3 * 32);
     await search('Kim', 'k.kim@work.example');
     expect(repo.selection).toEqual({ kind: 'commit', id: idOf('Stage by hunk') });
-    // The list scrolls by whole rows: the fifth row is the third from the heads' line.
-    expect(box.scrollTop).toBe(4 * 32);
-    // The next one Find keeps is in the room under it: nothing moves.
+    // The list scrolls by whole rows: the fifth row is the first under the window's two.
+    expect(box.scrollTop).toBe(2 * 32);
+    // The next one Find keeps is in view under it: nothing moves.
     repo.find.step(1);
     await settle();
     expect([repo.selection, box.scrollTop]).toEqual([
       { kind: 'commit', id: idOf('Commit box keeps') },
-      4 * 32,
+      2 * 32,
     ]);
-    // At the top, Sam's newest, the second row under it, comes down out of it into the room above
-    // the rows.
+    // At the top, Sam's newest, the second row, stays under the window: the list has no room above
+    // its first row to bring it down into.
     repo.find.close();
     await settle();
     box.scrollTop = 0;
     box.dispatchEvent(new Event('scroll'));
     await settle();
     await search('Sam', 'sam@home.example');
-    expect([repo.selection, box.scrollTop]).toEqual([{ kind: 'commit', id: idOf('Clamp terminal') }, 32]);
+    expect([repo.selection, box.scrollTop]).toEqual([{ kind: 'commit', id: idOf('Clamp terminal') }, 0]);
     // Where the rows stood off a whole row, a step settles them on the nearest one that keeps it.
     box.scrollTop = 32 + 10;
     box.dispatchEvent(new Event('scroll'));
