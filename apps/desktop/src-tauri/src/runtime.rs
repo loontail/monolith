@@ -337,8 +337,16 @@ impl Runtime {
             account_events: Default::default(),
             continue_edits: Mutex::new(()),
         });
-        // Moves to another account the last run left half done.
+        // Moves to another account the last run left half done; then, off the start, the copies
+        // their forks no longer need.
         crate::sessions::continue_in::recover(&rt);
+        let later = Arc::clone(&rt);
+        if let Err(e) = std::thread::Builder::new()
+            .name("move-copies".into())
+            .spawn(move || crate::sessions::continue_in::release_all(&later))
+        {
+            tracing::warn!(error = %e, "cannot look at the copies of moved chats");
+        }
         rt
     }
 

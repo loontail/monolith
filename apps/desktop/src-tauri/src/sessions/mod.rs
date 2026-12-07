@@ -343,6 +343,10 @@ async fn pump(rt: Arc<Runtime>, live: Arc<LiveSession>, mut events: EventStream)
         if stored.iter().any(|e| e.kind == EventKind::TurnFailed && e.payload["subtype"] == "continueFailed") {
             continue_in::undo_refused(&rt, &live.id);
         }
+        // A moved chat's copy goes once the CLI's fork carries the conversation.
+        if stored.iter().any(|e| e.kind == EventKind::TurnCompleted) {
+            continue_in::release_after_turn(&rt, &live.id);
+        }
     }
     live.pumped.send_replace(true);
     tracing::debug!(session = %live.id, "chat pipeline ended");

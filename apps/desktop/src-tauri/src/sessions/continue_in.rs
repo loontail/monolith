@@ -18,8 +18,10 @@
 //!   at once; the failed turn's line offers the hand-off to that account.
 //! - A crash record (`move.pending.<session>`) is written before each step and names what will be
 //!   or was done (the files a copy is about to write among it); the start of the next run finishes
-//!   or undoes what it finds. What was copied stays in `move.staged.<session>` until the chat is
-//!   deleted (`STAGED_COPY_SELF_CONTAINED` decides whether it may go once the CLI took the move).
+//!   or undoes what it finds. What was copied stays in `move.staged.<session>` with the fork the
+//!   CLI made of it, and goes once that fork's own transcript carries the conversation
+//!   ([`release_copies`], after a turn of the chat and at the next start): until then, or for a
+//!   fork that never does, it stays until the chat is deleted.
 //! - An undo is all or nothing: everything is checked first, the pictures go back (the one step
 //!   that can be refused, while a picture is open), then the row with its event, then the rest
 //!   from the record, which the next start replays when a run dies in between. A move whose source
@@ -32,7 +34,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use monolith_adapter_claude::stage::{self, Planned, STAGED_COPY_SELF_CONTAINED, StageError, Staged};
+use monolith_adapter_claude::stage::{self, ForkHolds, Planned, StageError, Staged};
 use monolith_adapter_claude::structured::UserAction;
 use monolith_core::{AccountMove, MoveState, Moving, PlanKind, PolicyEffect};
 use sha2::{Digest, Sha256};
@@ -186,6 +188,12 @@ pub(crate) struct MoveRecord {
 pub(crate) struct StagedCopy {
     pub profile: ProfileId,
     pub staged: Staged,
+    /// The conversation copied, and the CLI's fork of it there: while both are known, the copy
+    /// goes once the fork carries the conversation ([`release_copies`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fork: Option<String>,
 }
 
 fn record_key(id: &SessionId) -> String {
@@ -242,7 +250,7 @@ pub(crate) fn forget_chat(rt: &Runtime, id: &SessionId) {
             stage::discard(config_of(rt, &record.from).as_deref(), &dir, planned);
         }
         if let Some(staged) = record.staged {
-            copies.push(StagedCopy { profile: record.to, staged });
+            copies.push(StagedCopy { profile: record.to, staged, source: None, fork: None });
         }
     }
     for copy in copies {
@@ -257,33 +265,103 @@ pub(crate) fn forget_chat(rt: &Runtime, id: &SessionId) {
     }
 }
 
-/// The CLI took the move: its record's copy is kept with the chat (or goes, once a fork is known
-/// to resume without it), and the record goes.
-fn settle_done(rt: &Runtime, id: &SessionId, self_contained: bool) {
+/// The CLI took the move with its fork `fork`: its record's copy is kept with the chat until the
+/// fork carries the conversation ([`release_copies`]), and the record goes.
+fn settle_done(rt: &Runtime, id: &SessionId, fork: Option<String>) {
     let Some(record) = load_record(rt, id) else { return };
-    keep_what_stays(rt, id, record, self_contained);
+    keep_what_stays(rt, id, record, fork);
     if let Err(e) = rt.store.setting_delete(&record_key(id)) {
         tracing::warn!(error = %e, "cannot drop a settled move's record");
     }
 }
 
 /// A move that stays (the CLI took it, or it can no longer be taken back): its copy is kept with
-/// the chat (or goes, once a fork is known to resume without it); what a copy cut short left goes.
-fn keep_what_stays(rt: &Runtime, id: &SessionId, record: MoveRecord, self_contained: bool) {
+/// the chat, with the CLI's fork of it when known (`fork`); what a copy cut short left goes.
+fn keep_what_stays(rt: &Runtime, id: &SessionId, record: MoveRecord, fork: Option<String>) {
     if let Some(planned) = &record.planned
         && let Some(dir) = config_of(rt, &record.to)
     {
         stage::discard(config_of(rt, &record.from).as_deref(), &dir, planned);
     }
     if let Some(staged) = record.staged {
-        if self_contained {
-            if let Some(dir) = config_of(rt, &record.to) {
-                stage::unstage(&dir, &staged);
+        let fork = fork.filter(|_| record.source.is_some());
+        keep_copy(rt, id, StagedCopy { profile: record.to.clone(), staged, source: record.source, fork });
+    }
+}
+
+/// Removes the chat's copies whose fork carries the conversation by now ([`stage::fork_holds`]);
+/// a copy whose fork never will is not asked again. A copy stays while a branch still to be
+/// launched forks its conversation in that account. Blocking: it reads the transcripts.
+pub(crate) fn release_copies(rt: &Runtime, id: &SessionId) {
+    let copies = load_copies(rt, id);
+    let mut gone = Vec::new();
+    let mut settled = Vec::new();
+    for copy in copies.iter().filter(|c| c.fork.is_some()) {
+        let (Some(source), Some(fork), Some(dir)) = (&copy.source, &copy.fork, config_of(rt, &copy.profile)) else {
+            continue;
+        };
+        if branch_forks(rt, id, &copy.profile, source) {
+            continue;
+        }
+        match stage::fork_holds(&dir, &copy.staged, source, fork) {
+            ForkHolds::Yes => {
+                let report = stage::unstage(&dir, &copy.staged);
+                tracing::info!(session = %id, removed = report.removed, kept = report.kept.len(), "a copy its fork no longer needs went");
+                if report.kept.is_empty() { gone.push(copy.clone()) } else { settled.push(copy.clone()) }
             }
-        } else {
-            keep_copy(rt, id, StagedCopy { profile: record.to.clone(), staged });
+            ForkHolds::No => settled.push(copy.clone()),
+            ForkHolds::NotYet => {}
         }
     }
+    if gone.is_empty() && settled.is_empty() {
+        return;
+    }
+    let _edit = editing(rt);
+    let mut now = load_copies(rt, id);
+    now.retain(|c| !gone.contains(c));
+    for c in now.iter_mut().filter(|c| settled.contains(c)) {
+        c.fork = None;
+    }
+    let saved = if now.is_empty() {
+        rt.store.setting_delete(&copies_key(id)).map(drop).map_err(|e| e.to_string())
+    } else {
+        serde_json::to_value(&now)
+            .map_err(|e| e.to_string())
+            .and_then(|v| rt.store.setting_set(&copies_key(id), &v).map(drop).map_err(|e| e.to_string()))
+    };
+    if let Err(e) = saved {
+        tracing::warn!(error = %e, "cannot keep which copies of a chat went");
+    }
+}
+
+/// After a completed turn of the chat: its copies whose fork may carry the conversation by now are
+/// looked at off the chat's pipeline.
+pub(super) fn release_after_turn(rt: &Arc<Runtime>, id: &SessionId) {
+    if !load_copies(rt, id).iter().any(|c| c.fork.is_some()) {
+        return;
+    }
+    let (rt, id) = (Arc::clone(rt), id.clone());
+    tauri::async_runtime::spawn_blocking(move || release_copies(&rt, &id));
+}
+
+/// At start: every chat's copies whose fork may carry the conversation by now (a run that ended
+/// before the chat's turn did). Blocking.
+pub(crate) fn release_all(rt: &Runtime) {
+    let Ok(keys) = rt.db().and_then(|db| Ok(db.setting_keys("move.staged.")?)) else { return };
+    for key in keys {
+        release_copies(rt, &SessionId::new(key.trim_start_matches("move.staged.")));
+    }
+}
+
+/// Whether another chat in `profile`, a branch not launched yet, forks `source` there.
+fn branch_forks(rt: &Runtime, id: &SessionId, profile: &ProfileId, source: &str) -> bool {
+    let filter =
+        monolith_store::SessionFilter { profile_id: Some(profile.clone()), project_id: None, include_archived: true };
+    let Ok(rows) = rt.db().and_then(|db| Ok(db.list_sessions(&filter)?)) else { return true };
+    rows.iter().any(|r| {
+        &r.session.id != id
+            && r.session.pending_fork().is_some_and(|f| f.parent_vendor_session.eq_ignore_ascii_case(source))
+    })
 }
 
 // ---------------------------------------------------------------------------------------
@@ -344,7 +422,11 @@ fn put_back(rt: &Runtime, id: &SessionId, record: &MoveRecord) {
             let report = stage::unstage(&dir, staged);
             if !report.kept.is_empty() {
                 // The CLI wrote to the copy: it is its own now, and goes with the chat.
-                keep_copy(rt, id, StagedCopy { profile: record.to.clone(), staged: staged.clone() });
+                keep_copy(
+                    rt,
+                    id,
+                    StagedCopy { profile: record.to.clone(), staged: staged.clone(), source: None, fork: None },
+                );
             }
         }
         if let Some(planned) = &record.planned {
@@ -867,7 +949,7 @@ fn do_move(
         } else {
             // A move before this one that could not be taken back (its source went, or a message
             // followed it): what it copied stays with the chat.
-            keep_what_stays(rt, &id, earlier, false);
+            keep_what_stays(rt, &id, earlier, None);
         }
     }
     let options = load_options(rt, &id);
@@ -1202,7 +1284,7 @@ pub(super) fn note_move_event(
     m.state = if failed { MoveState::Failed } else { MoveState::Done };
     db.upsert_session(&s)?;
     if took {
-        settle_done(rt, id, STAGED_COPY_SELF_CONTAINED);
+        settle_done(rt, id, e.payload["vendorSessionId"].as_str().map(str::to_string));
     }
     Ok(failed)
 }
@@ -1283,7 +1365,7 @@ pub(crate) fn recover(rt: &Runtime) {
                 tracing::info!(session = %id, "a move cut short by the last run was taken back");
             }
             Some(s) if s.profile_id == record.to && s.moves.last().is_some_and(|m| m.state == MoveState::Done) => {
-                settle_done(rt, &id, STAGED_COPY_SELF_CONTAINED);
+                settle_done(rt, &id, s.current_vendor_session().map(|v| v.vendor_session_id.clone()));
             }
             Some(_) => {}
         }
@@ -1882,6 +1964,94 @@ mod tests {
         };
         assert_eq!(w.copies(&w.personal), own(&[&f1, &f3]));
         assert_eq!(w.copies(&w.work), own(&[V1, &f2]));
+    }
+
+    /// A transcript line of a message.
+    fn line(kind: &str, uuid: &str, parent: Option<&str>) -> String {
+        serde_json::json!({ "type": kind, "uuid": uuid, "parentUuid": parent, "message": { "content": "x" } })
+            .to_string()
+            + "\n"
+    }
+
+    /// A chat of the personal account whose conversation has messages, moved to work and taken
+    /// there by the CLI under the id Monolith assigned: that id.
+    fn moved_and_taken(w: &World) -> String {
+        let id = SessionId::new("s1");
+        w.chat("s1", &w.personal, V1, true);
+        transcript(&w.personal, V1, &[line("user", "u-1", None), line("assistant", "a-1", Some("u-1"))].concat());
+        w.continue_to("s1", &w.work).unwrap();
+        let assigned = w.session("s1").assigned_vendor().unwrap().to_string();
+        let took = Event::new(
+            id.clone(),
+            Timestamp(10),
+            EventKind::VendorSessionStarted,
+            monolith_core::EventSource::Stream,
+            serde_json::json!({ "vendorSessionId": assigned }),
+        );
+        note_move_event(&w.rt, w.rt.db().unwrap(), &id, &took).unwrap();
+        let copies = load_copies(&w.rt, &id);
+        assert_eq!(copies.len(), 1);
+        assert_eq!((copies[0].source.as_deref(), copies[0].fork.as_deref()), (Some(V1), Some(assigned.as_str())));
+        assigned
+    }
+
+    /// The copy goes once the CLI's fork carries the conversation in its own transcript, the
+    /// source's stays; a branch still to be launched from the conversation there keeps it.
+    #[test]
+    fn a_copy_goes_once_the_fork_carries_the_conversation() {
+        let w = world();
+        let id = SessionId::new("s1");
+        let fork = moved_and_taken(&w);
+        let source = w.personal.home_dir.as_ref().unwrap().join("projects").join("C--proj").join(format!("{V1}.jsonl"));
+        let before = hash(&source);
+        // No fork transcript yet: asked again later.
+        release_copies(&w.rt, &id);
+        assert_eq!(load_copies(&w.rt, &id)[0].fork.as_deref(), Some(fork.as_str()));
+        let history = [line("user", "u-1", None), line("assistant", "a-1", Some("u-1"))].concat();
+        transcript(&w.work, &fork, &(history + &line("user", "u-2", Some("a-1"))));
+        // A branch of the moved chat, not launched yet, forks the copied conversation.
+        let mut branch = w.chat("b1", &w.work, "7d1e2f30-4a5b-4c6d-8e7f-90a1b2c3d4e5", false);
+        branch.fork = Some(monolith_core::ForkOrigin {
+            parent: id.clone(),
+            parent_profile: w.work.id.clone(),
+            parent_vendor_session: V1.into(),
+            fork_point_seq: 2,
+            resume_at: None,
+            parent_title: "Fix flaky migration".into(),
+            kind: ForkKind::Branch,
+            at: Timestamp(3),
+            failed: false,
+        });
+        w.rt.db().unwrap().upsert_session(&branch).unwrap();
+        release_copies(&w.rt, &id);
+        assert!(w.copies(&w.work).contains(&format!("C--proj/{V1}.jsonl")), "the branch still needs it");
+        w.rt.db().unwrap().delete_session(&branch.id).unwrap();
+        release_copies(&w.rt, &id);
+        assert_eq!(
+            w.copies(&w.work),
+            vec![format!("C--proj/{fork}.jsonl"), format!("C--proj/{fork}/subagents/agent-1.jsonl")],
+            "only the fork's own files are left"
+        );
+        assert!(load_copies(&w.rt, &id).is_empty());
+        assert_eq!(hash(&source), before, "the source is as it was");
+    }
+
+    /// A fork that only points at the conversation never carries it: the copy stays with the chat,
+    /// is not asked about again, and goes with the chat.
+    #[test]
+    fn a_copy_stays_while_its_fork_does_not_carry_the_conversation() {
+        let w = world();
+        let id = SessionId::new("s1");
+        let fork = moved_and_taken(&w);
+        transcript(&w.work, &fork, &line("user", "u-2", Some("a-1")));
+        release_copies(&w.rt, &id);
+        let copies = load_copies(&w.rt, &id);
+        assert_eq!((copies.len(), copies[0].fork.as_deref()), (1, None));
+        assert!(w.copies(&w.work).contains(&format!("C--proj/{V1}.jsonl")));
+        release_all(&w.rt);
+        assert!(w.copies(&w.work).contains(&format!("C--proj/{V1}.jsonl")));
+        forget_chat(&w.rt, &id);
+        assert!(!w.copies(&w.work).contains(&format!("C--proj/{V1}.jsonl")));
     }
 
     /// A picture of the chat open in another program holds its folder: the move and its undo

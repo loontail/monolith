@@ -12,14 +12,17 @@
 //!
 //! Rules: regular files only and no reparse point in any component; every file is read through a
 //! handle opened on the name itself (a link is never followed) that names a file with one name
-//! only, so a hard link to an account's credentials is refused like any link; at most 512 MiB for
-//! the transcript and [`MAX_SIDE_BYTES`] and [`MAX_SIDE_FILES`] files for the side folders,
-//! [`MAX_DEPTH`] levels deep; each file goes through a temporary name in its target folder,
-//! flushed, then linked to its name without replacing anything. A target file that is there already with the same bytes counts as staged
-//! (and is not this staging's to remove); with other bytes it is a conflict. Each source file is
-//! hashed while it is copied and again after: a writer meanwhile refuses the copy
-//! (`sourceBusy`). Whatever a failed staging made is removed again. [`unstage`] removes only the
-//! files a staging made, and only while they are unchanged.
+//! only, so a hard link to an account's credentials is refused like any link. No size, count or
+//! depth is capped: a copy only has to leave [`KEEP_FREE`] on the target's volume, checked before
+//! each file. Each file goes through a temporary name in its target folder, flushed, then linked
+//! to its name without replacing anything. A target file that is there already with the same
+//! bytes counts as staged (and is not this staging's to remove); with other bytes it is a
+//! conflict. Each source file is hashed while it is copied and again after: a writer meanwhile
+//! refuses the copy (`sourceBusy`). Whatever a failed staging made is removed again. [`unstage`]
+//! removes only the files a staging made, and only while they are unchanged.
+//!
+//! The copy is needed until the CLI forked it: [`fork_holds`] tells when the fork's own transcript
+//! carries the conversation, and the copy can go.
 //!
 //! Before it writes anything a staging says what it will write ([`Planned`], given to the caller
 //! of [`stage_recorded`] to keep): what a run that died during the copy left in the target is
@@ -33,27 +36,17 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::detect::is_reparse_point;
-use crate::platform::{OpenedFile, open_plain_file};
+use crate::platform::{self, OpenedFile, open_plain_file};
 use crate::profiles::is_protected_entry;
 use crate::vendor;
 
-/// The largest transcript a move copies.
-pub const MAX_TRANSCRIPT_BYTES: u64 = 512 << 20;
-/// What the side folders of one conversation may hold in all. A workflow's agents keep a
-/// transcript each, often tens of MiB: a dozen runs make well over a GiB.
-pub const MAX_SIDE_BYTES: u64 = 16 << 30;
-pub const MAX_SIDE_FILES: usize = 50_000;
-/// How deep below `<id>\` a side file may be (`<id>\tool-results\a\b` is 3): the CLI's own cap on
-/// an agent's transcript, `subagents\` and up to four folders (a workflow's agents write
-/// `subagents\workflows\<run>\agent-<agent>.jsonl`).
-pub const MAX_DEPTH: usize = 6;
+/// What a copy leaves free on the target's volume: a move never fills the disk the CLI and the
+/// rest of the system write to.
+pub const KEEP_FREE: u64 = 1 << 30;
 /// The folders beside a transcript that belong to it.
 const SIDE_FOLDERS: [&str; 2] = ["subagents", "tool-results"];
 /// How the temporary file of a copy under way starts (`<prefix><pid>-<n>.tmp`).
 const TEMP_PREFIX: &str = ".monolith-stage-";
-/// Whether a fork's transcript resumes without the file it was forked from (not verified yet).
-/// Until then a staged copy stays as long as its chat.
-pub const STAGED_COPY_SELF_CONTAINED: bool = false;
 
 /// Why no single transcript was found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -81,8 +74,9 @@ pub enum StageError {
     NotFile(String),
     #[error("{0} is a name Monolith never copies")]
     Protected(String),
+    /// A copy would leave less than [`KEEP_FREE`] on the target's volume.
     #[error("{0}")]
-    TooLarge(String),
+    NoSpace(String),
     #[error("{0} is there already with other contents")]
     Conflict(String),
     #[error("{0}")]
@@ -247,8 +241,8 @@ pub fn find_transcript(config: &Path, id: &str) -> Result<PathBuf, FindError> {
 }
 
 /// The side files of a conversation (`<id>\subagents\**`, `<id>\tool-results\**`), as paths
-/// relative to `folder` with their sizes, within the caps.
-fn side_files(folder: &Path, id: &str) -> Result<Vec<(PathBuf, u64)>, StageError> {
+/// relative to `folder`. No link is followed (one refuses the staging), so the walk ends.
+fn side_files(folder: &Path, id: &str) -> Result<Vec<PathBuf>, StageError> {
     let own = folder.join(id);
     match link_at(&own).map_err(|e| StageError::Io(e.to_string()))? {
         None => return Ok(Vec::new()),
@@ -256,7 +250,6 @@ fn side_files(folder: &Path, id: &str) -> Result<Vec<(PathBuf, u64)>, StageError
         Some(false) => plain_dir(&own)?,
     }
     let mut out = Vec::new();
-    let mut total = 0u64;
     for side in SIDE_FOLDERS {
         let root = own.join(side);
         match link_at(&root).map_err(|e| StageError::Io(e.to_string()))? {
@@ -264,9 +257,8 @@ fn side_files(folder: &Path, id: &str) -> Result<Vec<(PathBuf, u64)>, StageError
             Some(true) => return Err(StageError::Link(display(&root))),
             Some(false) => plain_dir(&root)?,
         }
-        // (folder, how deep below `<id>\` its entries are)
-        let mut stack = vec![(root, 2usize)];
-        while let Some((dir, depth)) = stack.pop() {
+        let mut stack = vec![root];
+        while let Some(dir) = stack.pop() {
             let read = std::fs::read_dir(&dir).map_err(|e| StageError::Io(format!("{}: {e}", display(&dir))))?;
             for entry in read {
                 let path = entry.map_err(|e| StageError::Io(e.to_string()))?.path();
@@ -275,28 +267,9 @@ fn side_files(folder: &Path, id: &str) -> Result<Vec<(PathBuf, u64)>, StageError
                     return Err(StageError::Link(display(&path)));
                 }
                 if m.is_dir() {
-                    if depth >= MAX_DEPTH {
-                        return Err(StageError::TooLarge(format!(
-                            "{} is deeper than {MAX_DEPTH} levels",
-                            display(&path)
-                        )));
-                    }
-                    stack.push((path, depth + 1));
+                    stack.push(path);
                 } else if m.is_file() {
-                    total += m.len();
-                    if out.len() >= MAX_SIDE_FILES {
-                        return Err(StageError::TooLarge(format!(
-                            "the conversation's side folders hold more than {MAX_SIDE_FILES} files"
-                        )));
-                    }
-                    if total > MAX_SIDE_BYTES {
-                        return Err(StageError::TooLarge(format!(
-                            "the conversation's side folders hold more than {} GiB",
-                            MAX_SIDE_BYTES >> 30
-                        )));
-                    }
-                    let rel = path.strip_prefix(folder).map_err(|e| StageError::Io(e.to_string()))?.to_path_buf();
-                    out.push((rel, m.len()));
+                    out.push(path.strip_prefix(folder).map_err(|e| StageError::Io(e.to_string()))?.to_path_buf());
                 } else {
                     return Err(StageError::NotFile(display(&path)));
                 }
@@ -318,15 +291,32 @@ fn rel_text(rel: &Path) -> Result<String, StageError> {
     Ok(parts.join("/"))
 }
 
-/// Copies `src` to a new file `dst` (temporary name, flush, a link to the name that replaces
-/// nothing). Returns the hash and size of what was read.
-fn copy_new(src: &Path, dst: &Path) -> Result<(String, u64), StageError> {
+/// Refuses a copy of `bytes` into `dir` that would leave less than [`KEEP_FREE`] on its volume
+/// (`room`: what the volume of a folder has free). A volume that cannot say lets the copy try: a
+/// full disk fails it, and it is removed again.
+fn ensure_room(room: Room, dir: &Path, bytes: u64) -> Result<(), StageError> {
+    match room(dir) {
+        Ok(free) if free < bytes.saturating_add(KEEP_FREE) => Err(StageError::NoSpace(format!(
+            "not enough free space on the disk: the copy takes {} MiB and {} GiB stays free, {} MiB are free",
+            bytes.div_ceil(1 << 20),
+            KEEP_FREE >> 30,
+            free >> 20
+        ))),
+        _ => Ok(()),
+    }
+}
+
+/// What the volume of a folder has free: the system's answer, or a test's.
+type Room = fn(&Path) -> std::io::Result<u64>;
+
+/// Copies what `input` (the opened `src`) reads to a new file `dst` (temporary name, flush, a link
+/// to the name that replaces nothing). Returns the hash and size of what was read.
+fn copy_new(mut input: std::fs::File, src: &Path, dst: &Path) -> Result<(String, u64), StageError> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let dir = dst.parent().ok_or_else(|| StageError::Io(format!("{} has no folder", display(dst))))?;
     let tmp = dir.join(format!("{TEMP_PREFIX}{}-{}.tmp", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
     let io = |e: std::io::Error| StageError::Io(format!("{}: {e}", display(dst)));
     let result = (|| {
-        let (mut input, _) = open_plain(src)?;
         let mut output = std::fs::OpenOptions::new().write(true).create_new(true).open(&tmp).map_err(io)?;
         let mut hasher = Sha256::new();
         let mut bytes = 0u64;
@@ -382,11 +372,11 @@ fn make_dirs(base: &Path, rel: &[String], made: &mut Vec<String>) -> Result<Path
 }
 
 /// The files of conversation `id` in the `source` account's config folder, checked (module docs):
-/// its folder below `projects\`, that folder's path, and each file below it with its size.
+/// its folder below `projects\`, that folder's path, and each file below it.
 struct Survey {
     folder: String,
     folder_path: PathBuf,
-    files: Vec<(PathBuf, u64)>,
+    files: Vec<PathBuf>,
 }
 
 fn survey(source: &Path, id: &str) -> Result<Survey, StageError> {
@@ -394,14 +384,10 @@ fn survey(source: &Path, id: &str) -> Result<Survey, StageError> {
     let folder_path = transcript.parent().ok_or(StageError::Find(FindError::None))?.to_path_buf();
     let folder =
         folder_path.file_name().map(|n| n.to_string_lossy().into_owned()).ok_or(StageError::Find(FindError::None))?;
-    let size = plain_file(&transcript)?;
-    if size > MAX_TRANSCRIPT_BYTES {
-        return Err(StageError::TooLarge("the transcript is larger than 512 MiB".into()));
-    }
-    let mut files: Vec<(PathBuf, u64)> = vec![(PathBuf::from(format!("{id}.jsonl")), size)];
+    let mut files = vec![PathBuf::from(format!("{id}.jsonl"))];
     files.extend(side_files(&folder_path, id)?);
     // Never a credential file name (hard constraint 2), wherever it is.
-    for (rel, _) in &files {
+    for rel in &files {
         let below_config = Path::new("projects").join(&folder).join(rel);
         if is_protected_entry(&below_config) {
             return Err(StageError::Protected(display(rel)));
@@ -423,7 +409,7 @@ fn target_parts(folder: &str, rel: &Path) -> Result<(Vec<String>, String), Stage
 fn plan_of(survey: &Survey, target: &Path) -> Result<Planned, StageError> {
     let missing = |path: &Path| link_at(path).map(|l| l.is_none()).map_err(|e| StageError::Io(e.to_string()));
     let mut planned = Planned { folder: survey.folder.clone(), files: Vec::new(), dirs: Vec::new() };
-    for (rel, _) in &survey.files {
+    for rel in &survey.files {
         let (dirs, name) = target_parts(&survey.folder, rel)?;
         let mut dir = target.to_path_buf();
         let mut below = String::new();
@@ -456,6 +442,16 @@ pub fn stage_recorded(
     id: &str,
     record: impl FnOnce(&Planned) -> Result<(), StageError>,
 ) -> Result<Staged, StageError> {
+    stage_with(platform::available_space, source, target, id, record)
+}
+
+fn stage_with(
+    room: Room,
+    source: &Path,
+    target: &Path,
+    id: &str,
+    record: impl FnOnce(&Planned) -> Result<(), StageError>,
+) -> Result<Staged, StageError> {
     let id = vendor::session_id(id).ok_or(StageError::Find(FindError::None))?;
     let survey = survey(source, &id)?;
     plain_dir(target)?;
@@ -463,7 +459,7 @@ pub fn stage_recorded(
     let Survey { folder, folder_path, files } = survey;
     let mut staged = Staged { folder: folder.clone(), files: Vec::new(), dirs: Vec::new() };
     let result = (|| -> Result<(), StageError> {
-        for (rel, _) in &files {
+        for rel in &files {
             let text = rel_text(rel)?;
             let (dirs, name) = target_parts(&folder, rel)?;
             let dst_dir = make_dirs(target, &dirs, &mut staged.dirs)?;
@@ -480,7 +476,9 @@ pub fn stage_recorded(
                     StagedFile { rel: text, sha256: there, bytes, created: false }
                 }
                 None => {
-                    let (sha256, bytes) = copy_new(&src, &dst)?;
+                    let (input, len) = open_plain(&src)?;
+                    ensure_room(room, &dst_dir, len)?;
+                    let (sha256, bytes) = copy_new(input, &src, &dst)?;
                     let file = StagedFile { rel: text, sha256, bytes, created: true };
                     // Recorded before the check, so a writer's copy is removed with the rest.
                     staged.files.push(file.clone());
@@ -587,6 +585,66 @@ pub fn discard(source: Option<&Path>, target: &Path, planned: &Planned) -> Unsta
     }
     remove_empty(target, &planned.dirs);
     report
+}
+
+/// Whether the fork `fork` of conversation `source` carries that conversation in its own transcript
+/// in `target`, so the copy `staged` made there is needed no more.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ForkHolds {
+    /// The fork's transcript has the copy's newest message as an entry of its own.
+    Yes,
+    /// It has messages of its own but not that one (or the copy's transcript is gone or
+    /// changed): it never will, the copy stays.
+    No,
+    /// The fork has written no message yet: ask again later.
+    NotYet,
+}
+
+/// One entry of a transcript as far as [`fork_holds`] reads it.
+#[derive(Deserialize)]
+struct Entry {
+    #[serde(rename = "type")]
+    kind: Option<String>,
+    uuid: Option<String>,
+}
+
+/// The entries of a transcript that are messages (`user`, `assistant`), by their uuid, in order.
+fn message_uuids(path: &Path) -> Result<Vec<String>, StageError> {
+    use std::io::BufRead;
+    let (file, _) = open_plain(path)?;
+    let mut out = Vec::new();
+    for line in std::io::BufReader::new(file).lines() {
+        let line = line.map_err(|e| StageError::Io(format!("{}: {e}", display(path))))?;
+        if !line.contains("\"uuid\"") {
+            continue;
+        }
+        if let Ok(Entry { kind: Some(kind), uuid: Some(uuid) }) = serde_json::from_str::<Entry>(&line)
+            && (kind == "user" || kind == "assistant")
+        {
+            out.push(uuid);
+        }
+    }
+    Ok(out)
+}
+
+/// Whether the fork `fork` of `source` holds the conversation (see [`ForkHolds`]): its transcript
+/// in `target` (beside the copy, or in another folder below `projects\`) has the newest message
+/// of the copy `staged` made as an entry of its own, not just as the parent of its first. Nothing
+/// is written.
+pub fn fork_holds(target: &Path, staged: &Staged, source: &str, fork: &str) -> ForkHolds {
+    let Some(copy) = staged.transcript(source) else { return ForkHolds::No };
+    let Ok(fork_path) = find_transcript(target, fork) else { return ForkHolds::NotYet };
+    let copy_path = vendor::projects_dir(target).join(&staged.folder).join(&copy.rel);
+    if !same_bytes(&copy_path, &copy.sha256) {
+        return ForkHolds::No;
+    }
+    let Some(newest) = message_uuids(&copy_path).ok().and_then(|mut u| u.pop()) else { return ForkHolds::No };
+    match message_uuids(&fork_path) {
+        Ok(own) if own.contains(&newest) => ForkHolds::Yes,
+        Ok(own) if own.is_empty() => ForkHolds::NotYet,
+        Ok(_) => ForkHolds::No,
+        Err(_) => ForkHolds::NotYet,
+    }
 }
 
 /// Whether the copy `staged` made for conversation `id` is still the one in `target`, and the
@@ -820,24 +878,86 @@ mod tests {
     }
 
     #[test]
-    fn protected_names_caps_and_depth_refuse_the_copy() {
+    fn a_protected_name_anywhere_refuses_and_any_depth_or_count_comes_along() {
         let w = world();
         let folder = conversation(&w.a);
-        write(&folder.join(ID).join("tool-results").join(".credentials.json"), "canary");
+        let deep = ["a", "b", "c", "d", "e", "f", "g", "h"]
+            .iter()
+            .fold(folder.join(ID).join("tool-results"), |p, n| p.join(n));
+        write(&deep.join(".credentials.json"), "canary");
         let err = stage(&w.a, &w.b, ID).unwrap_err();
         assert!(matches!(err, StageError::Protected(_)), "{err}");
         assert!(tree(&w.b).is_empty(), "nothing was written");
-        std::fs::remove_file(folder.join(ID).join("tool-results").join(".credentials.json")).unwrap();
+        std::fs::remove_file(deep.join(".credentials.json")).unwrap();
 
-        let deepest = ["a", "b", "c", "d"].iter().fold(folder.join(ID).join("tool-results"), |p, n| p.join(n));
-        write(&deepest.join("e").join("deep.txt"), "x");
-        let err = stage(&w.a, &w.b, ID).unwrap_err();
-        assert!(matches!(err, StageError::TooLarge(_)), "{err}");
-        assert!(tree(&w.b).is_empty(), "nothing was written");
-        std::fs::remove_dir_all(deepest.join("e")).unwrap();
-        write(&deepest.join("deep.txt"), "x");
+        // No depth and no count is capped.
+        write(&deep.join("deep.txt"), "x");
+        for n in 0..300 {
+            write(&folder.join(ID).join("subagents").join(format!("agent-w{n}.jsonl")), "{}\n");
+        }
         let staged = stage(&w.a, &w.b, ID).unwrap();
-        assert!(staged.files.iter().any(|f| f.rel == format!("{ID}/tool-results/a/b/c/d/deep.txt")));
+        assert!(staged.files.iter().any(|f| f.rel == format!("{ID}/tool-results/a/b/c/d/e/f/g/h/deep.txt")));
+        assert_eq!(staged.files.len(), 1 + 1 + 1 + 300 + 1, "the transcript, agent-1, out.txt, 300 agents, deep.txt");
+        assert_eq!(unstage(&w.b, &staged).removed, staged.files.len());
+        assert!(tree(&w.b).is_empty());
+    }
+
+    /// A copy leaves [`KEEP_FREE`] on the disk, checked before each file, or nothing is left.
+    #[test]
+    fn a_copy_leaves_room_on_the_disk() {
+        let w = world();
+        conversation(&w.a);
+        let err = stage_with(|_| Ok(KEEP_FREE), &w.a, &w.b, ID, |_| Ok(())).unwrap_err();
+        assert!(matches!(err, StageError::NoSpace(_)), "{err}");
+        assert_eq!(err.code(), "stageFailed");
+        assert!(err.to_string().contains("not enough free space"), "{err}");
+        assert!(tree(&w.b).is_empty(), "nothing was written");
+        // Room for the transcript only: what was copied goes again.
+        let tight: Room = |dir| Ok(if dir.ends_with("C--proj") { KEEP_FREE + 1024 } else { KEEP_FREE });
+        assert!(matches!(stage_with(tight, &w.a, &w.b, ID, |_| Ok(())).unwrap_err(), StageError::NoSpace(_)));
+        assert!(tree(&w.b).is_empty());
+        // A volume that cannot say lets the copy try.
+        let unknown: Room = |_| Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "no answer"));
+        assert_eq!(stage_with(unknown, &w.a, &w.b, ID, |_| Ok(())).unwrap().files.len(), 3);
+    }
+
+    /// A transcript line of a message: `{"type":…,"uuid":…,"parentUuid":…}`.
+    fn message(kind: &str, uuid: &str, parent: Option<&str>) -> String {
+        serde_json::json!({ "type": kind, "uuid": uuid, "parentUuid": parent, "message": { "content": "x" } })
+            .to_string()
+            + "\n"
+    }
+
+    const FORK: &str = "5a1f0c3e-7b2d-4e8f-9a6c-1d2e3f405162";
+
+    /// The fork's own transcript tells when the copy is needed no more: once it has the copy's
+    /// newest message as an entry of its own.
+    #[test]
+    fn a_fork_that_carries_the_conversation_holds_it() {
+        let w = world();
+        let folder = w.a.join("projects").join("C--proj");
+        let history = [message("user", "u-1", None), message("assistant", "a-1", Some("u-1"))].concat();
+        // The newest message counts, not a title or summary written after it.
+        write(
+            &folder.join(format!("{ID}.jsonl")),
+            &(history.clone() + "{\"type\":\"custom-title\",\"customTitle\":\"t\"}\n"),
+        );
+        let staged = stage(&w.a, &w.b, ID).unwrap();
+        let fork = w.b.join("projects").join("C--proj").join(format!("{FORK}.jsonl"));
+        assert_eq!(fork_holds(&w.b, &staged, ID, FORK), ForkHolds::NotYet, "no fork yet");
+        write(&fork, "{\"type\":\"summary\"}\n");
+        assert_eq!(fork_holds(&w.b, &staged, ID, FORK), ForkHolds::NotYet, "no message of its own yet");
+        // A fork that only points at the copy's newest message as its parent does not hold it.
+        write(&fork, &message("user", "u-2", Some("a-1")));
+        assert_eq!(fork_holds(&w.b, &staged, ID, FORK), ForkHolds::No);
+        // One that wrote the conversation into its own transcript does.
+        write(&fork, &(history.clone() + &message("user", "u-2", Some("a-1"))));
+        assert_eq!(fork_holds(&w.b, &staged, ID, FORK), ForkHolds::Yes);
+        // Not for another conversation's copy, nor for a copy the CLI wrote to since.
+        assert_eq!(fork_holds(&w.b, &staged, FORK, ID), ForkHolds::No);
+        let copy = w.b.join("projects").join("C--proj").join(format!("{ID}.jsonl"));
+        std::fs::write(&copy, history + &message("user", "u-9", Some("a-1"))).unwrap();
+        assert_eq!(fork_holds(&w.b, &staged, ID, FORK), ForkHolds::No);
     }
 
     /// A workflow's agents keep their transcripts a run's folder down in `subagents\`.

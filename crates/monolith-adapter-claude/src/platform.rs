@@ -1,6 +1,6 @@
 //! OS helpers: the protected folders of Monolith's data, a file opened as itself (no link
-//! followed, one name only) and where an open file really is; on Windows also the
-//! `CREATE_UNICODE_ENVIRONMENT` block and argument quoting.
+//! followed, one name only), where an open file really is and the free space of a volume; on
+//! Windows also the `CREATE_UNICODE_ENVIRONMENT` block and argument quoting.
 //!
 //! Protected folder, Windows (the dev scripts apply it too: scripts/lib/windows.mjs
 //! ensureProtectedDacl): exactly two allow entries, the current user's SID and SYSTEM, each
@@ -120,6 +120,11 @@ pub fn open_plain_file(path: &Path) -> io::Result<OpenedFile> {
 /// open may have been swapped since; this cannot.
 pub fn final_path(file: &std::fs::File) -> io::Result<std::path::PathBuf> {
     imp::final_path(file)
+}
+
+/// The bytes this user may still write to the volume that holds `dir` (quotas count).
+pub fn available_space(dir: &Path) -> io::Result<u64> {
+    imp::available_space(dir)
 }
 
 /// Quotes one argument the way the OS's own command line reads it back: CommandLineToArgvW / the
@@ -422,6 +427,16 @@ mod imp {
         Ok(OpenedFile::Plain { file, len })
     }
 
+    pub fn available_space(dir: &Path) -> io::Result<u64> {
+        use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+
+        let name = wide(dir);
+        let mut free = 0u64;
+        // SAFETY: `name` is NUL-terminated and `free` is a valid out pointer for the call.
+        unsafe { GetDiskFreeSpaceExW(PCWSTR(name.as_ptr()), Some(&mut free), None, None) }.map_err(os_err)?;
+        Ok(free)
+    }
+
     pub fn final_path(file: &std::fs::File) -> io::Result<std::path::PathBuf> {
         use std::os::windows::ffi::OsStringExt;
         use std::os::windows::io::AsRawHandle;
@@ -533,6 +548,22 @@ mod imp {
         Ok(OpenedFile::Plain { len: meta.len(), file })
     }
 
+    // `fsblkcnt_t` and `c_ulong` are 32 bits wide on some systems and 64 on others: the
+    // conversions widen where needed and are no-ops elsewhere.
+    #[allow(clippy::useless_conversion)]
+    pub fn available_space(dir: &Path) -> io::Result<u64> {
+        let name = std::ffi::CString::new(dir.as_os_str().as_encoded_bytes())
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidInput, "a path with a NUL byte"))?;
+        // SAFETY: an all-zero `statvfs` is a valid value of the plain C struct.
+        let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
+        // SAFETY: `name` is NUL-terminated and `stat` is a valid out pointer for the call.
+        if unsafe { libc::statvfs(name.as_ptr(), &mut stat) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // The blocks an unprivileged user may still take, in fragments (the unit of f_bavail).
+        Ok(u64::from(stat.f_bavail).saturating_mul(u64::from(stat.f_frsize)))
+    }
+
     /// The kernel's own name of the descriptor (`F_GETPATH`), links resolved.
     #[cfg(target_os = "macos")]
     pub fn final_path(file: &std::fs::File) -> io::Result<std::path::PathBuf> {
@@ -589,6 +620,9 @@ mod imp {
         Err(unsupported())
     }
     pub fn open_plain_file(_: &Path) -> io::Result<OpenedFile> {
+        Err(unsupported())
+    }
+    pub fn available_space(_: &Path) -> io::Result<u64> {
         Err(unsupported())
     }
     pub fn final_path(_: &std::fs::File) -> io::Result<std::path::PathBuf> {
@@ -700,6 +734,13 @@ mod tests {
         std::fs::hard_link(&file, &second).unwrap();
         assert!(matches!(open_plain_file(&file).unwrap(), OpenedFile::HardLinked));
         assert!(open_plain_file(&tmp.path().join("missing")).is_err());
+    }
+
+    #[test]
+    fn the_free_space_of_a_volume_is_read() {
+        let tmp = tempfile::tempdir().unwrap();
+        assert!(available_space(tmp.path()).unwrap() > 0);
+        assert!(available_space(&tmp.path().join("missing")).is_err());
     }
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
