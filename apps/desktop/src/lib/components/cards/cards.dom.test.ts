@@ -152,6 +152,30 @@ describe('the keys of a card', { timeout: 20_000 }, () => {
     expect(answers().map((a) => a.optionId)).toEqual(['allow-once']);
   });
 
+  it('show their wait: the buttons that wait come in over it, each time it settles', async () => {
+    const animate = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, 'animate', { value: animate, configurable: true });
+    try {
+      open(permissionCard('s1', NOW));
+      show(Dock, { id: 's1' });
+      await settle();
+      const timed = () =>
+        animate.mock.contexts.map((el) => (el as HTMLElement).hasAttribute('data-card-allow'));
+      expect(timed()).toContain(true);
+      expect(animate.mock.calls[0]?.[1]).toMatchObject({ duration: 700 });
+      await settled();
+      animate.mockClear();
+      window.dispatchEvent(new Event('focus'));
+      await settle();
+      expect(timed()).toContain(true);
+      // The gate is as it was: nothing taken meanwhile.
+      await trusted('[data-card-allow]');
+      expect(answer).not.toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+    }
+  });
+
   it('take no held key: a press that began before the card could take one answers nothing', async () => {
     open(permissionCard('s1', NOW));
     show(Dock, { id: 's1' });
