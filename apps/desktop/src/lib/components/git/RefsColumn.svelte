@@ -316,7 +316,8 @@
     <RefsCreate {projectId} {repo} />
   </Bar>
   <!-- Its groups are sections on its ground, 6 px from its sides and under its head, a line between
-       two (theme.css), the last 6 over its foot. -->
+       two (theme.css), the last 6 over its foot. The list's ring, while no row has it, is round in the
+       island's corners: its 14 less those 6 (`nested-1.5`). -->
   <div
     class="flex min-h-0 flex-1 scroll-pt-[calc(var(--head-room)+6px)] flex-col overflow-y-auto px-1.5 pt-[calc(var(--head-room)+6px)] pb-1.5"
     data-git-refs-scroll
@@ -345,7 +346,7 @@
               aria-activedescendant={idOf(rows[at])}
               data-row-ring
               data-panel-drives
-              class="refs flex shrink-0 flex-col gap-2"
+              class="refs flex shrink-0 flex-col gap-2 rounded-nested nested-1.5"
               {onkeydown}
               {oncontextmenucapture}
             >
