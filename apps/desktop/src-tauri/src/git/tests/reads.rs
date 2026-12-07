@@ -401,6 +401,11 @@ fn refs_come_with_worktrees_and_stashes() {
     f.git(&f.repo, &["tag", "v0.9"]);
     f.git(&f.repo, &["tag", "-a", "-m", "one", "v0.10"]);
     f.git(&f.repo, &["branch", "topic"]);
+    f.git(&f.repo, &["branch", "old"]);
+    for to in ["old", "topic", "main"] {
+        f.git(&f.repo, &["switch", "-q", to]);
+    }
+    f.git(&f.repo, &["branch", "-D", "old"]);
     let ext = f.tmp.path().join("ext");
     f.git(&f.repo, &["worktree", "add", "-q", "-b", "side", ext.to_str().unwrap()]);
     let gone = f.tmp.path().join("gone");
@@ -427,6 +432,7 @@ fn refs_come_with_worktrees_and_stashes() {
     tags.sort();
     assert_eq!(tags, [("v0.10", true, first.as_str()), ("v0.9", false, first.as_str())]);
     assert_eq!(r.default_branch.as_deref(), Some("main"));
+    assert_eq!(r.recent, ["main", "topic"], "checked out last, of the branches still here");
     let kinds: Vec<(TipKind, &str)> = r.tips.iter().map(|t| (t.kind, t.name.as_str())).collect();
     assert_eq!(kinds[0], (TipKind::Head, "main"));
     assert!(kinds.contains(&(TipKind::Worktree, "side")) && kinds.contains(&(TipKind::Local, "topic")));

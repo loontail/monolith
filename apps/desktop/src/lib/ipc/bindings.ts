@@ -8094,6 +8094,8 @@ export type RefsView_Deserialize = {
 	stashes: StashRef_Deserialize[],
 	/**  The branch work goes into. */
 	defaultBranch?: string | null,
+	/**  Local branches checked out here last, newest first, as HEAD's reflog says; eight at most. */
+	recent: string[],
 	tips: Tip[],
 };
 
@@ -8107,6 +8109,8 @@ export type RefsView_Serialize = {
 	stashes: StashRef_Serialize[],
 	/**  The branch work goes into. */
 	defaultBranch: string | null,
+	/**  Local branches checked out here last, newest first, as HEAD's reflog says; eight at most. */
+	recent: string[],
 	tips: Tip[],
 };
 

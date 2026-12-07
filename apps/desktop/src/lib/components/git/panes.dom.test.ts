@@ -4,7 +4,7 @@
 // gone.
 
 import type { Component } from 'svelte';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { installDevMocks } from '$lib/dev/mocks';
 import { ATLAS } from '$lib/dev/mocks/reference';
 import { git } from '$lib/git';
@@ -16,7 +16,7 @@ import MenuOf from './BranchMenu.svelte';
 import FilesOf from './FileList.svelte';
 import ColumnOf from './CommitColumn.svelte';
 import ActionsOf from './panel/ChangesActions.svelte';
-import RefsOf from './RefsColumn.svelte';
+import RefsOf from './RefsList.svelte';
 import PaneOf from './WorkingPane.svelte';
 
 type View = Component<Record<string, unknown>>;
@@ -24,7 +24,7 @@ const BranchMenu = MenuOf as unknown as View;
 const ChangesActions = ActionsOf as unknown as View;
 const CommitColumn = ColumnOf as unknown as View;
 const FileList = FilesOf as unknown as View;
-const RefsColumn = RefsOf as unknown as View;
+const RefsList = RefsOf as unknown as View;
 const WorkingPane = PaneOf as unknown as View;
 
 /** The reference's atlas, under the mocks' `flags`. */
@@ -69,7 +69,7 @@ describe('the groups of the refs', () => {
   async function many(): Promise<RepoState> {
     const repo = await atlas('ref,git-refs-many');
     await repo.needRefs();
-    show(RefsColumn, { projectId: ATLAS, repo });
+    show(RefsList, { projectId: ATLAS, repo });
     await settle();
     return repo;
   }
@@ -156,7 +156,13 @@ describe('the branch popup', () => {
       ) ?? 0;
     show(BranchMenu, { repo, mode: 'switch', open: true, onpick: () => {} });
     await settle();
-    expect(drawn()).toEqual({ local: 40, remote: 0 });
+    // The branches checked out last first, HEAD's among them, then the first rows of the rest.
+    const recent = all('[data-git-branches] [role="group"][aria-labelledby]')[0];
+    expect(recent?.textContent).toContain('Recent');
+    expect(
+      [...(recent?.querySelectorAll<HTMLElement>('[data-pick-row]') ?? [])].map((r) => r.dataset.value),
+    ).toEqual(['local main', 'local task/usage-ring', 'local task/git-hunks', 'local task/portability']);
+    expect(drawn()).toEqual({ local: 4 + 40, remote: 0 });
     for (let i = 0; i < 20 && document.querySelector('[data-git-branches-more]'); i++) {
       near();
       await settle();
@@ -165,6 +171,42 @@ describe('the branch popup', () => {
     expect(drawn()).toEqual({ local: locals, remote: remotes });
     expect(locals + remotes).toBeGreaterThan(300);
     expect(all('[data-git-branches-more]')).toHaveLength(0);
+  });
+
+  it('has the menu of each branch at its ›, by → and the menu key; a pick in it closes the list', async () => {
+    const repo = await atlas();
+    await repo.needRefs();
+    onTestFinished(() => {
+      repo.focus = null;
+    });
+    show(BranchMenu, { repo, mode: 'switch', projectId: ATLAS, open: true, onpick: () => {} });
+    await settle();
+    // The + of what can be made beside the field.
+    expect(document.querySelector('[data-git-branches] [data-git-refs-create]')).not.toBeNull();
+    const rows = all('[data-git-branches] [data-pick-row]');
+    const more = rows[1]?.querySelector<HTMLElement>('[data-git-branch-more]');
+    if (!more) throw new Error('no ›');
+    more.click();
+    await settle();
+    const items = () =>
+      all('[data-overlay="menu"] [role^="menuitem"]').map((i) => i.textContent?.trim() ?? '');
+    // The branch's own menu, as the refs have it: not the one HEAD's has.
+    expect(items().some((item) => item.startsWith('Check out'))).toBe(true);
+    // A click on › picks nothing: the list stays.
+    expect(document.querySelector('[data-git-branches]')).not.toBeNull();
+    await press('Escape');
+    // The keys: → at the end of what is typed opens the menu of the row they are at.
+    const field = $('[data-git-branches] input') as HTMLInputElement;
+    field.focus();
+    await press('ArrowRight');
+    await vi.waitFor(() => expect(items()).toContain('Solo'));
+    const solo = all('[data-overlay="menu"] [role^="menuitem"]').find(
+      (i) => i.textContent?.trim() === 'Solo',
+    );
+    if (!solo) throw new Error('no Solo');
+    await click(solo);
+    await vi.waitFor(() => expect(document.querySelector('[data-git-branches]')).toBeNull());
+    expect(repo.focus).toEqual({ mode: 'solo', names: ['local main'] });
   });
 });
 

@@ -26,7 +26,7 @@ import { chat } from '$lib/testing';
 import { $, all, click, cleanup, press, settle, show } from '../ui/dom';
 import RowOf from './GraphRow.svelte';
 import GraphOf from './GraphView.svelte';
-import RefsOf from './RefsColumn.svelte';
+import RefsOf from './RefsList.svelte';
 import PaneOf from './WorkingPane.svelte';
 import UpstreamOf from './dialogs/UpstreamDialog.svelte';
 import ToolbarOf from './GitToolbar.svelte';
@@ -36,7 +36,7 @@ import StatusOf from './OpStatus.svelte';
 type View = Component<Record<string, unknown>>;
 const GraphRow = RowOf as unknown as View;
 const GraphView = GraphOf as unknown as View;
-const RefsColumn = RefsOf as unknown as View;
+const RefsList = RefsOf as unknown as View;
 const WorkingPane = PaneOf as unknown as View;
 const UpstreamDialog = UpstreamOf as unknown as View;
 const GitToolbar = ToolbarOf as unknown as View;
@@ -77,7 +77,7 @@ describe('a branch checked out in another worktree', () => {
       app.sessions = before;
     });
     app.sessions = [chat('c1', ATLAS, { status: { state: 'working' } }, 0, { projectPath: path })];
-    show(RefsColumn, { projectId: ATLAS, repo });
+    show(RefsList, { projectId: ATLAS, repo });
     await settle();
     const rings = (key: string) =>
       all('[data-ref-row]')
@@ -157,7 +157,7 @@ describe('a branch checked out in a worktree whose folder is gone', () => {
     await atlas.refresh();
     await atlas.needRefs();
     atlas.failure = null;
-    show(RefsColumn, { projectId: ATLAS, repo: atlas });
+    show(RefsList, { projectId: ATLAS, repo: atlas });
     show(OpStatusView, { projectId: ATLAS, repo: atlas, look: 'card' });
     await settle();
     const row = () => $('[data-ref-row="local task/portability"]');
@@ -191,7 +191,7 @@ describe('a remote branch', () => {
     await repo.needRefs();
     const main = repo.refs?.locals.find((b) => b.name === 'main');
     expect([main?.ahead, (main?.behind ?? 0) > 0]).toEqual([0, true]);
-    show(RefsColumn, { projectId: ATLAS, repo });
+    show(RefsList, { projectId: ATLAS, repo });
     show(OpStatusView, { projectId: ATLAS, repo, look: 'card' });
     await settle();
     $('[data-ref-row="remote origin/main"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
@@ -219,7 +219,7 @@ describe('a branch that is not checked out', () => {
   it('is pulled, pushed or published, and given an upstream or none, from its menu', async () => {
     onTestFinished(repo.look('tab'));
     await repo.needRefs();
-    show(RefsColumn, { projectId: ATLAS, repo });
+    show(RefsList, { projectId: ATLAS, repo });
     await settle();
     // It follows origin and is at one with it: Pull, what it follows; nothing to push.
     const ring = await menuOf('local task/usage-ring');
@@ -295,9 +295,9 @@ describe('Esc', () => {
     expect(document.activeElement).toBe(rows[0]);
   });
 
-  it('clears the refs’ filter, then goes back to the list, its ring showing after a click too', async () => {
+  it('clears the refs’ filter, then leaves it to the popover, which closes; the arrow down shows the list’s ring', async () => {
     await repo.needRefs();
-    show(RefsColumn, { projectId: ATLAS, repo });
+    show(RefsList, { projectId: ATLAS, repo });
     await settle();
     const root = document.documentElement;
     root.removeAttribute('data-keys');
@@ -305,13 +305,13 @@ describe('Esc', () => {
     field.value = 'mai';
     field.dispatchEvent(new Event('input', { bubbles: true }));
     field.focus();
-    await press('Escape');
-    expect([field.value, document.activeElement, root.hasAttribute('data-keys')]).toEqual(['', field, false]);
-    await press('Escape');
-    expect([document.activeElement?.getAttribute('role'), root.hasAttribute('data-keys')]).toEqual([
-      'listbox',
-      true,
-    ]);
+    const first = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    field.dispatchEvent(first);
+    await settle();
+    expect([field.value, document.activeElement, first.defaultPrevented]).toEqual(['', field, true]);
+    const second = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    field.dispatchEvent(second);
+    expect(second.defaultPrevented).toBe(false);
     // The arrow down from the field into the list too.
     root.removeAttribute('data-keys');
     field.focus();
@@ -808,7 +808,7 @@ describe('a pill of several names', () => {
 
   it('nor does a row of the refs', async () => {
     await repo.needRefs();
-    show(RefsColumn, { projectId: ATLAS, repo });
+    show(RefsList, { projectId: ATLAS, repo });
     await settle();
     expect($('[data-ref-row="local main"]').classList.contains('select-none')).toBe(true);
   });
@@ -1158,6 +1158,7 @@ describe("the graph's island", () => {
       'pop',
       'undo',
       'redo',
+      'filters',
       'find',
     ]);
   });

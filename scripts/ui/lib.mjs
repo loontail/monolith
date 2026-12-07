@@ -98,14 +98,27 @@ export const openSearch = async (page, text = '') => {
   await pause(page);
 };
 /**
- * Search's "Check out a branch" in the Git tab: the branches' list opens under the refs' filter's box,
- * which this gives back (what the list hangs from).
+ * Search's "Check out a branch" in the Git tab: the branch menu opens under the branch's step of the
+ * graph's head, which this gives back (what the list hangs from).
  */
 export const openBranches = async (page) => {
   await openSearch(page, 'Check out a branch');
   await page.keyboard.press('Enter');
   await page.locator('[data-git-branches]').waitFor();
-  return page.locator('[data-git-tab] [data-git-refs] [data-field-box]');
+  return page.locator('[data-git-tab] [data-git-toolbar] [data-git-branch]');
+};
+/**
+ * The refs of the Git tab, in the graph head's Filters popover: opened where they are not, and
+ * given back. The pointer leaves the tool, which a picture shows latched.
+ */
+export const openRefs = async (page) => {
+  const refs = page.locator('[data-git-refs-pop] [data-git-refs]');
+  if (!(await refs.isVisible())) {
+    await page.locator('[data-git-tab] [data-git-tool="filters"]').click();
+    await refs.waitFor();
+    await page.waitForTimeout(250);
+  }
+  return refs;
 };
 export const openSettings = async (page, section) => {
   // Once the window is there it hears keys.

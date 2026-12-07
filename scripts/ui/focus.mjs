@@ -6,7 +6,7 @@
 // inside the panel; a name or value edited in place looks as its text did, and a press beside it
 // keeps the edit. Each fails the run when it does not hold.
 
-import { checked, chatBox, findInChat, openPanel, pause, same } from './lib.mjs';
+import { checked, chatBox, findInChat, openPanel, openRefs, pause, same } from './lib.mjs';
 
 const CHAT = 'ref,open:done,tabs:git=atlas+chat';
 
@@ -108,6 +108,8 @@ export const scenes = {
   'look-lists': checked('look-lists', 'ref,open:working,tabs:git=atlas', async (page) => {
     await page.locator('[data-git-tab]').waitFor({ timeout: 10_000 });
     await pause(page, 700);
+    // The refs, in the head's Filters.
+    await openRefs(page);
     const ref = page.locator('[data-ref-row]').first();
     await ref.waitFor();
     await ref.click();
@@ -127,6 +129,8 @@ export const scenes = {
     });
     same('the refs from the keys: the list, its ring, the row’s', refs, ['listbox', 'none', focus]);
     // The list of commits has the focus itself; its cursor is the selected row, only lit.
+    await page.keyboard.press('Escape');
+    await pause(page, 200);
     await page.locator('[data-git-rows]').focus();
     await page.keyboard.press('ArrowDown');
     await pause(page, 200);

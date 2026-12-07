@@ -316,6 +316,8 @@ describe('the column’s buttons', () => {
 describe('the refs', () => {
   it('a click on a branch shows its commit in Commit details; the arrows only select', async () => {
     await opened(null);
+    // In the head's Filters, which stays open as its rows are chosen.
+    await click('[data-git-tool="filters"]');
     const list = $('[data-git-refs] [role="listbox"]');
     const main = $('[data-git-refs] [data-ref-row="local main"]');
     await click(main);
@@ -423,16 +425,12 @@ describe('the keys', () => {
     expect(pane()).toBeNull();
   });
 
-  it('a floating column open over the tab has its place beside the graph, the refs giving way', async () => {
-    // 900 x 560 with the side bar: the refs and the graph while the column is closed.
+  it('a floating column open over the tab has its place beside the graph', async () => {
+    // 900 x 560 with the side bar: the graph alone while the column is closed.
     layout.contentWidth = 644;
     await opened(null);
     const tab = $('[data-git-tab]');
-    expect([layout.floats, tab.style.paddingRight, islands.main]).toEqual([
-      true,
-      '',
-      { left: 208, right: 0 },
-    ]);
+    expect([layout.floats, tab.style.paddingRight, islands.main]).toEqual([true, '', { left: 0, right: 0 }]);
     await click(row(commits()[0] ?? ''));
     // The column leaves the graph its 272 and the frame's 8: 364 wide, the tab 372 short of its right.
     expect([pane(), tab.style.paddingRight, islands.main]).toEqual([
@@ -448,7 +446,7 @@ describe('the keys', () => {
     await settle();
     expect(tab.style.paddingRight).toBe('372px');
     await click('#outside');
-    expect([pane(), tab.style.paddingRight, islands.main]).toEqual([null, '', { left: 208, right: 0 }]);
+    expect([pane(), tab.style.paddingRight, islands.main]).toEqual([null, '', { left: 0, right: 0 }]);
   });
 
   it('Esc in the column goes to a file standing in the graph’s place, and there back to the graph', async () => {
@@ -464,20 +462,15 @@ describe('the keys', () => {
     expect([repo.centre, document.activeElement]).toEqual([null, rows()]);
   });
 
-  it('F6 goes round the refs, the graph and the column, from the column too; Esc there to the graph', async () => {
+  it('F6 goes round the graph and the column, from the column too; Esc there to the graph', async () => {
     await opened('changes');
     await click(row(commits()[0] ?? ''));
-    const refs = $('[data-git-refs] [role="listbox"]');
     const inColumn = () => document.activeElement?.closest('aside[data-panel="commit"]') != null;
     rows().focus();
     await press('F6');
     expect(inColumn()).toBe(true);
     await press('F6');
-    expect(document.activeElement).toBe(refs);
-    await press('F6');
     expect(document.activeElement).toBe(rows());
-    await press('F6', { shiftKey: true });
-    expect(document.activeElement).toBe(refs);
     await press('F6', { shiftKey: true });
     expect(inColumn()).toBe(true);
     await press('F6', { shiftKey: true });

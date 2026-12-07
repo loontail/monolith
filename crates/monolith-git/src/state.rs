@@ -63,6 +63,8 @@ const MAX_STATE: u64 = 64 << 10;
 const REFLOG_TAIL: u64 = 64 << 10;
 const REBASE_TAIL: u64 = 2 << 20;
 const REBASE_ENTRIES: u32 = 10_000;
+/// Entries looked through for the branches checked out last, where the reflog is a table.
+const RECENT_ENTRIES: u32 = 500;
 /// The longest message handed on, in bytes; a longer one is not edited here.
 const MAX_MESSAGE: usize = 64 << 10;
 /// The longest subject handed on, in characters.
@@ -358,6 +360,14 @@ impl Git {
         self.reflog(roots, REFLOG_TAIL, 20)
     }
 
+    /// The names HEAD was moved to and from by a checkout or a switch ("checkout: moving from main
+    /// to topic"), newest first, each once, as HEAD's reflog says: branches, and the commits a
+    /// detached HEAD was at.
+    pub fn recent_checkouts(&self, roots: &RepoRoots) -> Result<Vec<String>, GitError> {
+        let lines = self.reflog(roots, REFLOG_TAIL, RECENT_ENTRIES)?;
+        Ok(moved_between(lines.iter().map(|l| l.message.as_str())))
+    }
+
     /// The lines of HEAD's reflog, newest first: those in its last `bytes`, or `entries` of them
     /// where it is a table.
     fn reflog(&self, roots: &RepoRoots, bytes: u64, entries: u32) -> Result<Vec<ReflogLine>, GitError> {
@@ -409,6 +419,24 @@ fn rebase_step(message: &str) -> Option<&str> {
     let head = message.split_once(": ").map_or(message, |(head, _)| head);
     let (action, step) = head.strip_suffix(')')?.rsplit_once(" (")?;
     matches!(action.split(' ').next(), Some("rebase" | "pull")).then_some(step)
+}
+
+/// The names checkouts moved HEAD between, newest first, each once: the one moved to before the
+/// one moved from.
+fn moved_between<'a>(messages: impl Iterator<Item = &'a str>) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for message in messages {
+        // A name has no spaces: what stands before " to " is the one HEAD left.
+        let Some((from, to)) = message.strip_prefix("checkout: moving from ").and_then(|m| m.split_once(" to ")) else {
+            continue;
+        };
+        for name in [to.trim_end(), from] {
+            if !name.is_empty() && !name.contains(' ') && !names.iter().any(|n| n == name) {
+                names.push(name.to_string());
+            }
+        }
+    }
+    names
 }
 
 /// `<before> <after> <who> <time> <zone>\t<message>`.
@@ -691,5 +719,29 @@ mod tests {
             assert_eq!(merged_name(subject).as_deref(), name, "{subject}");
         }
         assert_eq!(reflog_line("nonsense"), None);
+    }
+
+    #[test]
+    fn checkouts_name_the_branches_moved_between_newest_first() {
+        let messages = [
+            "checkout: moving from topic to main",
+            "commit: work",
+            "checkout: moving from main to topic",
+            "checkout: moving from 1a2b3c4 to fix",
+            "checkout: moving from fix to",
+            "rebase (finish): returning to refs/heads/topic",
+        ];
+        assert_eq!(moved_between(messages.into_iter()), ["main", "topic", "fix", "1a2b3c4"]);
+
+        let Some(git) = git() else { return };
+        let tmp = crate::testing::tempdir();
+        let repo = init_repo(&git, &tmp.path().join("repo"));
+        for branch in ["a", "b"] {
+            git_ok(&git, &repo, &["branch", branch]);
+        }
+        for to in ["a", "main", "b"] {
+            git_ok(&git, &repo, &["switch", "-q", to]);
+        }
+        assert_eq!(git.recent_checkouts(&roots(&git, &repo)).unwrap(), ["b", "main", "a"]);
     }
 }

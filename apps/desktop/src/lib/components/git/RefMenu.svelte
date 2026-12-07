@@ -1,6 +1,7 @@
 <script lang="ts">
-  // The menu of a row of the refs, or of a name at a commit of the graph (`at`: that commit; its
-  // popovers hang at the graph's row, and the refs' keys are not said). Each row has its mark; its
+  // The menu of a row of the refs, of a branch of the branch menu (its ›; the refs' keys are not said),
+  // or of a name at a commit of the graph (`at`: that commit; its popovers hang at the graph's row,
+  // and the refs' keys are not said). Each row has its mark; its
   // groups go from going there, bringing it together with HEAD's branch and its remote, to starting
   // something at it, its name, and what deletes it last, in red. What does not apply is left out; a
   // branch HEAD's branch can be fast-forwarded to offers that instead of Merge and Rebase. A local
@@ -66,9 +67,11 @@
     branch?: Snippet;
     /** Solo and Hide are offered: not again in a worktree's submenu of its branch. */
     focusable?: boolean;
+    /** The refs' keys are said: not where its row is no row of theirs (the branch menu's). */
+    keyed?: boolean;
   }
 
-  let { projectId, repo, row, at, branch: branchRows, focusable = true }: Props = $props();
+  let { projectId, repo, row, at, branch: branchRows, focusable = true, keyed = true }: Props = $props();
   const t = i18n.t;
 
   let head = $derived(repo.detail?.brief.head ?? null);
@@ -78,7 +81,7 @@
   let remotes = $derived(repo.detail?.remotes ?? []);
   let pushTo = $derived(repo.detail?.push?.remote ?? remotes[0]?.name);
   /** The keys the refs' list has for a row; the graph has none of them. */
-  const key = (keys: string) => (at === undefined ? keys : undefined);
+  const key = (keys: string) => (at === undefined && keyed ? keys : undefined);
 
   /** HEAD's branch is behind `oid` and can move there: a merge of it is a fast-forward. */
   function ahead(oid: string): boolean {

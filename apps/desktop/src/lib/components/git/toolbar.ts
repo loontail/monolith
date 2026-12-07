@@ -1,5 +1,6 @@
 // The tools of the graph's head in the Git tab: in groups, the sync tools (Fetch, Pull, Push, or
-// Publish), what makes (Branch, Stash, Pop) and the history (Undo, Redo), then Find at its end. What
+// Publish), what makes (Branch, Stash, Pop) and the history (Undo, Redo), then Filters and Find at
+// its end. What
 // each is drawn with, what it waits for, what it runs, which say their names in how much room
 // (`tiers`), and the keys of a toolbar: one Tab stop, the arrows from tool to tool.
 
@@ -21,7 +22,7 @@ import type { RepoState } from '$lib/git/repo.svelte';
 import type { Tool } from '$lib/git/tools';
 import { gitUi } from '$lib/git/ui.svelte';
 import type { MessageKey } from '$lib/i18n/index.svelte';
-import { capsOf, type Chord } from '$lib/keys/chord';
+import { capsOf, chordOf, type Chord } from '$lib/keys/chord';
 
 export const ICONS = {
   undo: Undo2,
@@ -56,8 +57,8 @@ export const HISTORY: readonly Tool[] = ['undo', 'redo'];
 
 /**
  * How short of room the head is, 0 to 6: the more, the fewer tools say their names. At 0 every one
- * does; at 1 Fetch, Undo, Redo and Find are icons; at 2 Pull, Push and Branch too, Stash and Pop
- * keep theirs (their icons say the least); at 3 every one is an icon but the one that is due; at 4
+ * does; at 1 Fetch, Undo, Redo, Filters and Find are icons; at 2 Pull, Push and Branch too, Stash
+ * and Pop keep theirs (their icons say the least); at 3 every one is an icon but the one that is due; at 4
  * that one is its icon and its count. Past that the head folds tools into its menu (`folded`): at 5
  * Branch, Stash, Pop, Undo and Redo, at 6 the sync tools that are not due as well.
  */
@@ -65,12 +66,13 @@ export type Tier = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 export const LAST_TIER: Tier = 6;
 
 /** Whether a tool says its name at `tier`; `due`: it is the sync action that is due. */
-export function named(tool: Tool | 'find', tier: Tier, due: boolean): boolean {
+export function named(tool: Tool | 'filters' | 'find', tier: Tier, due: boolean): boolean {
   if (due) return tier < 4;
   switch (tool) {
     case 'fetch':
     case 'undo':
     case 'redo':
+    case 'filters':
     case 'find':
       return tier === 0;
     case 'pull':
@@ -164,6 +166,25 @@ const CHORDS: Partial<Record<Tool, Chord>> = {
 export function capsOfTool(tool: Tool): string[] | undefined {
   const chord = CHORDS[tool];
   return chord ? capsOf(chord) : undefined;
+}
+
+/**
+ * The Git tab's keys of the head's two lists, outside a text field: the branch's menu (Alt+B) and
+ * the refs, Filters (Alt+F). Alt, ⌥ on macOS: ⌥⌘B is the right side's there.
+ */
+export const BRANCHES_CHORD: Chord = { ctrl: false, alt: true, shift: false, code: 'KeyB' };
+export const FILTERS_CHORD: Chord = { ctrl: false, alt: true, shift: false, code: 'KeyF' };
+
+/** Whether a key press is `chord`. */
+export function pressed(event: KeyboardEvent, chord: Chord): boolean {
+  const c = chordOf(event);
+  return (
+    c !== null &&
+    c.ctrl === chord.ctrl &&
+    c.alt === chord.alt &&
+    c.shift === chord.shift &&
+    c.code === chord.code
+  );
 }
 
 /** The caps of the primary modifier (Ctrl, ⌘ on macOS) with a key (`KeyF`, `Enter`). */

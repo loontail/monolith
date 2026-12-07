@@ -3,7 +3,7 @@
 
 import { tick } from 'svelte';
 import type { IconComponent } from '$lib/components/ui';
-// The icons are the toolbar's and the refs column's, so a command looks like the control it stands for.
+// The icons are the toolbar's and the refs', so a command looks like the control it stands for.
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -12,6 +12,7 @@ import {
   FolderDown,
   Git,
   GitCommitHorizontal,
+  ListFilter,
   Pop,
   Redo2,
   RotateCw,
@@ -137,6 +138,19 @@ export const GIT_COMMANDS: readonly GitCommand[] = [
       if (!at) return;
       openRepo(at.projectId, at.repo);
       gitUi.branches = at.repo.id;
+    },
+  },
+  {
+    id: 'git-refs',
+    label: 'git.command.refs',
+    icon: ListFilter,
+    words: 'git filters branches tags stashes worktrees pull requests solo hide',
+    shown: () => shown() !== null,
+    run: () => {
+      const at = shown();
+      if (!at) return;
+      openRepo(at.projectId, at.repo);
+      gitUi.refs = at.repo.id;
     },
   },
   tool(

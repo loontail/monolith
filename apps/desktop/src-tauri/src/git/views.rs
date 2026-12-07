@@ -521,6 +521,8 @@ pub struct RefsView {
     pub stashes: Vec<StashRef>,
     /// The branch work goes into.
     pub default_branch: Option<String>,
+    /// Local branches checked out here last, newest first, as HEAD's reflog says; eight at most.
+    pub recent: Vec<String>,
     pub tips: Vec<Tip>,
 }
 

@@ -1,5 +1,5 @@
-// What is open in the Git views besides their content: the branch menu, the New branch popover, and
-// which box was asked to take the focus. One of each, wherever the click was.
+// What is open in the Git views besides their content: the branch menu, the refs (Filters), the New
+// branch popover, and which box was asked to take the focus. One of each, wherever the click was.
 
 import { settings } from '$lib/stores';
 import type { RepoState } from './repo.svelte';
@@ -16,14 +16,20 @@ export interface NewBranch {
 
 /**
  * The row a menu was opened on, where a popover its choice opens hangs (`data-ref-row`,
- * `data-git-row`); without it the Branch tool.
+ * `data-git-row`); without it the Branch tool, and where that is in the head's ⋯ the head's branch
+ * (the branch menu's rows are no rows of the refs, and the refs' popover may be closed).
  */
 export function rowAnchor(attribute: 'refRow' | 'gitRow', value: string): HTMLElement | null {
   const all = document.querySelectorAll<HTMLElement>(
-    '[data-ref-row], [data-git-row], [data-git-tool="branch"]',
+    '[data-ref-row], [data-git-row], [data-git-tool="branch"], [data-git-toolbar] [data-git-branch]',
   );
   const seen = [...all].filter((el) => !el.closest('[inert]'));
-  return seen.find((el) => el.dataset[attribute] === value) ?? seen.find((el) => el.dataset.gitTool) ?? null;
+  return (
+    seen.find((el) => el.dataset[attribute] === value) ??
+    seen.find((el) => el.dataset.gitTool) ??
+    seen.find((el) => el.dataset.gitBranch !== undefined) ??
+    null
+  );
 }
 
 /** The branch a commit is picked onto. */
@@ -36,6 +42,8 @@ export interface PickOnto {
 export class GitUi {
   /** The checkout whose branch menu is open in the Git tab. */
   branches = $state<string | null>(null);
+  /** The checkout whose refs (the head's Filters) are open in the Git tab. */
+  refs = $state<string | null>(null);
   newBranch = $state.raw<NewBranch | null>(null);
   onto = $state.raw<PickOnto | null>(null);
   /** The checkout whose message box takes the focus as soon as it is there. */
