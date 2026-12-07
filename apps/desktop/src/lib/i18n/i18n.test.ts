@@ -48,8 +48,14 @@ describe('the words of macOS', () => {
       expect(placeholders(value), key).toEqual(placeholders(en[key as keyof typeof en]));
       expect(value.trim(), key).toBe(value);
       expect(/<[a-z/]/i.test(value), key).toBe(false);
-      expect(value, key).not.toMatch(/Windows|Explorer|Recycle Bin/);
+      expect(value, key).not.toMatch(/Windows|Explorer|Recycle Bin|\btray\b/);
     }
+  });
+
+  it('name the menu bar wherever Windows has the tray', () => {
+    const tray = Object.keys(en).filter((key) => /\btray\b/i.test(en[key as keyof typeof en]));
+    expect(tray.length).toBeGreaterThan(0);
+    for (const key of tray) expect(MAC_WORDS[key as keyof typeof en], key).toMatch(/menu bar/);
   });
 
   it('are read on macOS only', () => {
