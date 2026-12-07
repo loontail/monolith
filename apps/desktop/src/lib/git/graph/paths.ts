@@ -34,15 +34,23 @@ const REFS_INITIAL = 140;
 const REFS_MOST = 240;
 /** What the names' cell adds round them, px: its padding (6 and 8) and a hair. */
 const REFS_PAD = 16;
+/**
+ * The Branch or tag column's least, px: a first pill keeps its marks and the first letters of its
+ * name (HEAD's its check, "m…" and its computer, a worktree's "tas…" and its two marks) in the
+ * cell's padding (6 and 8), as beside Commit details in a 900 px window.
+ */
+export const REFS_LEAST = 88;
 
 /**
  * The columns of a graph: the names, the lanes, the message, who, when. Who stands only in a table
  * that keeps the message its room beside it. Too narrow, the names narrow to a few letters first
- * (HEAD's pill keeps its mark, "main" and where it is), then who goes, then when, then the lanes narrow (they scroll in their column), the names to their least last.
+ * (HEAD's pill keeps its mark, "main" and where it is), then who goes, then when, then the lanes
+ * narrow (they scroll in their column), the names to their least last, where a pill keeps the
+ * first letters of its name; narrower still, the message gives the rest.
  * When is as wide as its widest age ("59 min") and goes whole rather than cut it.
  */
 export const GRAPH_COLUMNS: readonly ColumnSpec[] = [
-  { id: 'refs', min: 56, max: 360, initial: REFS_INITIAL, give: 4, keep: 112 },
+  { id: 'refs', min: REFS_LEAST, max: 360, initial: REFS_INITIAL, give: 4, keep: 112 },
   { id: 'graph', min: 56, max: 2400, initial: lanesWidth(3), give: 3 },
   { id: 'message', min: 190, max: 1e5, initial: 190, fill: true },
   { id: 'author', min: 96, max: 240, initial: 140, give: 1, drop: true, from: 980 },
