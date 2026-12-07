@@ -117,6 +117,7 @@
       running: working,
       open: view.open,
       card: (requestId) => session.cards.find((c) => c.request.id === requestId),
+      toolCard: (toolUseId) => session.parts.cards.byTool[toolUseId],
       confirmed: ({ request }) => {
         const asked = elicitationPayload(request).elicitationId;
         return asked !== null && session.parts.cards.completed.has(asked);

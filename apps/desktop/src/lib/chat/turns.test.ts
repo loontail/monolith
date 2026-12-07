@@ -353,6 +353,31 @@ describe('a finished turn', () => {
     expect(works(rows(t))[0]).toMatchObject({ failed: 1, denied: 1 });
   });
 
+  it('counts a call the user denied on its card as denied, as its step says, not as failed', () => {
+    const t = timeline(
+      user('go'),
+      ev('toolCallStarted', { toolUseId: 'b1', name: 'Bash', kind: 'bash', input: { command: 'rm x' } }),
+      ev('toolCallFailed', { toolUseId: 'b1', error: 'The user doesn’t want to proceed with this tool use.' }),
+      text('m1', 'Stopped there.'),
+      done(),
+    );
+    const denied = {
+      request: {
+        id: 'c1',
+        kind: { type: 'permission' },
+        options: [{ id: 'deny', label: 'Deny', kind: 'deny', scope: null, detail: null, scopes: [] }],
+      },
+      status: 'answered',
+      answeredWith: 'deny',
+      error: null,
+    } as unknown as CardEntry;
+    expect(works(rows(t))[0]).toMatchObject({ failed: 1, denied: 0 });
+    expect(works(rows(t, { toolCard: (id) => (id === 'b1' ? denied : undefined) }))[0]).toMatchObject({
+      failed: 0,
+      denied: 1,
+    });
+  });
+
   it('ends a stopped turn with "Stopped", under the work that holds the call it cut', () => {
     const t = timeline(
       user('go'),

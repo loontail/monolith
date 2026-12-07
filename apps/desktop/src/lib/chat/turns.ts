@@ -12,7 +12,7 @@ import type { TokenUsage, TurnOrigin } from './events';
 import { formatTook } from './format';
 import type { LiveState } from './live';
 import { recordOf, type CardRecord } from './records';
-import { isQuiet, isThought, stepOf, type Step } from './steps';
+import { isQuiet, isThought, stepAnswer, stepOf, type Step } from './steps';
 import type {
   AccountMoveItem,
   ChatItem,
@@ -146,6 +146,8 @@ export interface TurnFacts {
   /** Keys of what the user opened. */
   open: { has(key: string): boolean };
   card(requestId: string): CardEntry | undefined;
+  /** The card that asked about a call, by the call's tool use id. */
+  toolCard?(toolUseId: string): CardEntry | undefined;
   /** An MCP server confirmed the page this card asked for. */
   confirmed(entry: CardEntry): boolean;
   live(): LiveState | null;
@@ -320,9 +322,14 @@ function startOf(turn: ViewTurn): number | null {
   return null;
 }
 
-/** A step that failed, and one that was denied. */
-function failedOf(step: Step): 'failed' | 'denied' | null {
-  if (step.kind === 'denial' || (step.kind === 'call' && step.item.denial)) return 'denied';
+/**
+ * A step that failed, and one that was denied: by the CLI, or by the user on its card (its step says
+ * "denied", so the line counts it so too, not as a failure).
+ */
+function failedOf(step: Step, f: TurnFacts): 'failed' | 'denied' | null {
+  if (step.kind === 'denial') return 'denied';
+  if (step.kind === 'call' && (step.item.denial || stepAnswer(f.toolCard?.(step.item.key)) === 'deny'))
+    return 'denied';
   return step.item.phase === 'failed' ? 'failed' : null;
 }
 
@@ -395,7 +402,7 @@ export function turnRows(turn: ViewTurn, f: TurnFacts): ViewRow[] {
     let failed = 0;
     let denied = 0;
     for (const m of members) {
-      const bad = m.kind === 'step' ? failedOf(m.step) : null;
+      const bad = m.kind === 'step' ? failedOf(m.step, f) : null;
       if (bad === 'failed') failed++;
       else if (bad === 'denied') denied++;
     }
