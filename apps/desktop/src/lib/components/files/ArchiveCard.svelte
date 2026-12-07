@@ -10,7 +10,16 @@
   import type { SkipReason } from '$lib/ipc/bindings';
   import { archiveOps, type Card } from '$lib/workspace/archiveOps.svelte';
 
-  let { card, onopen }: { card: Card; onopen?: (path: string) => void } = $props();
+  let {
+    card,
+    onopen,
+    class: className,
+  }: {
+    card: Card;
+    onopen?: (path: string) => void;
+    /** Its place's look of the card: its radius where it stands in a corner. */
+    class?: string;
+  } = $props();
   const t = i18n.t;
 
   const files = (n: number) => (n === 1 ? t('files.archive.filesOne') : t('files.archive.files', { n }));
@@ -89,6 +98,7 @@
 
 {#if card.kind === 'running'}
   <StatusCard
+    class={className}
     {title}
     figure={percent === null ? undefined : `${Math.floor(percent)} %`}
     progress={percent}
@@ -117,6 +127,7 @@
 {:else if card.kind === 'done'}
   {@const done = card.done}
   <StatusCard
+    class={className}
     {title}
     icon={CircleCheck}
     tone="ok"
@@ -137,6 +148,7 @@
   </StatusCard>
 {:else if card.kind === 'failed'}
   <StatusCard
+    class={className}
     {title}
     icon={CircleAlert}
     tone={card.code === 'stopped' ? 'fg' : 'error'}
@@ -151,6 +163,7 @@
 {:else}
   {@const u = card.undone}
   <StatusCard
+    class={className}
     {title}
     icon={CircleCheck}
     tone="ok"

@@ -323,8 +323,11 @@
   {/if}
   {#if place && archiveOps.card && shownAt(archiveOps.card, { kind: 'files', base: place.root.path })}
     {@const root = place}
+    <!-- 8 px into the panel's corner: the card's radius is the panel's less that (its own corner is
+         the island's), one curve with the panel's. -->
     <div class="absolute inset-x-2 bottom-2 z-float">
       <ArchiveCard
+        class="rounded-nested"
         card={archiveOps.card}
         onopen={(path) => openFile({ scope: root.scope, base: root.root.path, path }, null)}
       />
