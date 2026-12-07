@@ -111,7 +111,7 @@ export function pathTurns(os: Os): PathTurns {
   };
 }
 
-/** A plain object or an array: data to turn, not something with a behaviour of its own. */
+/** A plain object: data to turn, not something with a behaviour of its own (a Map, bytes). */
 const plain = (v: object): boolean => {
   const proto: unknown = Object.getPrototypeOf(v);
   return proto === Object.prototype || proto === null;
