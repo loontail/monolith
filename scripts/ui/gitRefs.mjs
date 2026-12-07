@@ -149,6 +149,22 @@ export const scenes = {
     console.log(`ui-snapshot: git-refs-head-cut: ${JSON.stringify({ words, ellipsis })}`);
     if (words !== ellipsis) throw new Error(`the ellipsis is ${ellipsis}, the words ${words}`);
   }),
+  // In the smallest window a branch's menu of a right click stands whole, moved up to fit: its last
+  // rows (Rename, Copy name, Delete) are not hidden under its edge.
+  "git-refs-menu-narrow": checked("git-refs-menu-narrow", `${TABS},narrow`, async (page) => {
+    await ready(page);
+    await page.locator('[data-ref-row="local task/usage-ring"]').click({ button: "right" });
+    const menu = page.locator('[role="menu"]');
+    await menu.waitFor();
+    await pause(page, 400);
+    const fit = await menu.evaluate((el) => ({
+      whole: el.scrollHeight <= el.clientHeight + 1,
+      inside: el.getBoundingClientRect().bottom <= innerHeight && el.getBoundingClientRect().top >= 0,
+    }));
+    console.log(`ui-snapshot: git-refs-menu-narrow: ${JSON.stringify(fit)}`);
+    if (!fit.whole || !fit.inside) throw new Error(`the menu is cut: ${JSON.stringify(fit)}`);
+    if (!(await page.getByRole("menuitem", { name: /^Delete/ }).isVisible())) throw new Error("no Delete in sight");
+  }),
   "git-refs-menu": checked("git-refs-menu", TABS, async (page) => {
     await ready(page);
     await menuOn(page, "refs/heads/task/usage-ring");
