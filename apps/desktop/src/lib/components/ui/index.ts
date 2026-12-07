@@ -143,6 +143,7 @@ export { scrollStop } from './scroll';
 export { scrollEdge, sideScroll } from './scrollEdge';
 export { scrollFade } from './scrollFade';
 export { focusInstead } from './focus';
+export { choosesOnPress, choseOnPress, pressOpen, pressPick, sameChoice } from './press-pick';
 export { fullText } from './text';
 export { inlinePlace } from './inline';
 export type * from './types';

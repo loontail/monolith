@@ -9,9 +9,10 @@
   // runs from side to side of its pane (`band-chosen`: under glass the chosen plate over the pane's
   // frost, a line along its top and foot), and nothing more: no colour of its own; the count of the
   // other names and a grey pill take a firmer edge there. One under the pointer has the veil of the
-  // pane's other lists (`row-hover`).
+  // pane's other lists (`row-hover`). The mouse selects it as its button goes down, as a list's row
+  // is selected (`press-pick.ts`); Ctrl and Shift, a touch and a pill on the click.
   import type { HTMLAttributes } from 'svelte/elements';
-  import { CutParts, CutText, Tip } from '$lib/components/ui';
+  import { CutParts, CutText, pressPick, Tip } from '$lib/components/ui';
   import { TriangleAlert } from '$lib/components/ui/icons';
   import { fullTime, shortAge } from '$lib/age';
   import { piecesOf } from '$lib/git/find';
@@ -137,11 +138,12 @@
   tabindex="-1"
   aria-selected={selected}
   class={cn(
-    // A click selects it, a double click on a pill checks out: neither selects its words.
-    'row flex h-8 min-w-0 items-center text-row select-none',
+    // A click selects it, a double click on a pill checks out: neither selects its words. Pressed, it
+    // is pressed as every row of a list is; not while a pill in it is.
+    'row flex h-8 min-w-0 items-center text-row select-none row-press',
     selected ? 'band-chosen' : 'row-hover',
   )}
-  {onclick}
+  {...pressPick(onclick)}
   data-git-row={commit?.id ?? 'work'}
   data-git-off={off ? '' : undefined}
   data-git-stash-row={commit?.stash ? '' : undefined}
@@ -245,7 +247,11 @@
   .row {
     --row-veil: transparent;
     position: relative;
-    transition-property: color, background-color, border-color, box-shadow, --row-veil;
+    /* What every row fades (theme.css, what answers the pointer), its press's light and veils too,
+       and its own veil. */
+    transition-property:
+      color, background-color, border-color, text-decoration-color, box-shadow, --veil, --veil-under,
+      --press-glow, --row-veil;
   }
   .row:hover {
     --row-veil: var(--hover);

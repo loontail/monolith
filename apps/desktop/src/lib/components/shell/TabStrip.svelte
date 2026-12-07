@@ -10,13 +10,22 @@
   // the strip gives way first, down to its least width (the head's 120 px on screen, else 88 and the
   // document on screen at 112, "+N", the +): no tab on screen is left with a letter or two of its
   // name. No tab is wider than what it shows (Tab), on screen as behind another.
-  // "+N" says how many are out of view and lists all documents; the + menu comes last. A drag moves a
-  // document, a middle click closes it, a right click opens its menu; one tab stop, the arrows move
-  // along the whole strip. The document on screen keeps its width and stays in view with its room;
-  // where the room is narrower than it, it is as wide as the room. A tab under a fade shows no close
-  // mark.
+  // "+N" says how many are out of view and lists all documents; the + menu comes last. The mouse goes
+  // to a tab as its button goes down (`press-pick.ts`; a touch and the keys on the click), a drag past
+  // a few px moves a document, a middle click closes it, a right click opens its menu; one tab stop,
+  // the arrows move along the whole strip. The document on screen keeps its width and stays in view
+  // with its room; where the room is narrower than it, it is as wide as the room. A tab under a fade
+  // shows no close mark.
   import { tick, untrack } from 'svelte';
-  import { ChipButton, ContextMenu, CutText, Menu } from '$lib/components/ui';
+  import {
+    ChipButton,
+    choosesOnPress,
+    choseOnPress,
+    ContextMenu,
+    CutText,
+    Menu,
+    sameChoice,
+  } from '$lib/components/ui';
   import { tabRename } from '$lib/chat/titleEdit.svelte';
   import { ArrowRightToLine, ChevronDown, Copy, ListX, X } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';
@@ -281,9 +290,18 @@
 
   // ---- The pointer ----
 
+  /** A tab's own element, while it is a tab (not while the head is renamed in it). */
+  function tabElementOf(target: EventTarget | null): HTMLElement | null {
+    if (!(target instanceof Element)) return null;
+    return target.closest<HTMLElement>('[data-tab-id][role="tab"]');
+  }
+
+  /** The click that ends a press that went to the tab already does nothing more; a key's does. */
   function onclick(event: MouseEvent): void {
     const tab = tabOf(event.target);
-    if (tab) activate(tab);
+    const el = tabElementOf(event.target);
+    if (!tab || (el && sameChoice(event, el))) return;
+    activate(tab);
   }
 
   /** The user goes to a tab; a file's text takes the focus. */
@@ -308,11 +326,22 @@
 
   function onpointerdown(event: PointerEvent): void {
     const tab = tabOf(event.target);
+    if (!tab) return;
     // The head stays first, a temporary tab last.
-    if (event.button !== 0 || !tab || tab === head || tab.kind === 'inbox' || !layout.closable(tab.id))
-      return;
-    if (event.target instanceof Element && event.target.closest('[data-tab-close]')) return;
-    drag = { id: tab.id, x: event.clientX, moved: false };
+    const moves =
+      event.button === 0 &&
+      tab !== head &&
+      tab.kind !== 'inbox' &&
+      layout.closable(tab.id) &&
+      !(event.target instanceof Element && event.target.closest('[data-tab-close]'));
+    if (moves) drag = { id: tab.id, x: event.clientX, moved: false };
+    // The press goes to the tab as the button goes down, as in a browser; dragged past the threshold
+    // it moves the tab it went to. Not a press on its close mark, nor one with a key held.
+    const el = tabElementOf(event.target);
+    if (el && choosesOnPress(event, el)) {
+      choseOnPress(event, el);
+      activate(tab);
+    }
   }
 
   function onpointermove(event: PointerEvent): void {

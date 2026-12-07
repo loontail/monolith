@@ -3,11 +3,15 @@
   // the row that makes another one. With `menu` it is a row of the list that opens over a page too
   // narrow for both, drawn as every menu's row: inside the panel, the chosen one checked at the
   // right, lit by its ground alone under the pointer and under the keys; the row that adds is muted
-  // until it is lit, under a line where rows stand before it (`line`).
+  // until it is lit, under a line where rows stand before it (`line`). A thing of the list (it says
+  // whether it is the chosen one, `selected`) is chosen as the mouse's button goes down, as a tab is
+  // (`press-pick.ts`; a touch and the keys on the click); the row that adds and a menu's rows act on
+  // the click.
   import { cn } from '$lib/utils';
   import CutText from './CutText.svelte';
   import { Check, Plus } from './icons';
   import { menuLine, menuLines, menuSecond, rowBox } from './menu/look';
+  import { pressPick } from './press-pick';
   import Pressable from './Pressable.svelte';
   import Spinner from './Spinner.svelte';
   import StateMark from './StateMark.svelte';
@@ -25,7 +29,7 @@
     label,
     detail,
     trailing,
-    selected = false,
+    selected,
     add = false,
     busy = false,
     menu = false,
@@ -33,8 +37,12 @@
     lead,
     tone = 'nav',
     class: className,
+    onclick,
     ...rest
   }: MasterRowProps = $props();
+
+  /** A thing of the list is chosen on the press. */
+  let handlers = $derived(selected === undefined || add || menu ? { onclick } : pressPick(onclick));
 
   const LIST_TONE = { nav: 'text-nav', error: 'text-error', faint: 'text-faint', muted: 'text-muted' };
   const MENU_TONE = { nav: 'text-fg', error: 'text-error', faint: 'text-faint', muted: 'text-muted' };
@@ -67,6 +75,7 @@
   )}
   data-menu-row={menu || undefined}
   {...rest}
+  {...handlers}
 >
   {#if add}
     <!-- The plus is muted, its words are the list's; in a menu the row is muted as a whole. -->

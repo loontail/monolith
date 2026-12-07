@@ -431,6 +431,27 @@ describe('the graph pane’s head', () => {
     branch.click();
     await settle();
     expect(gitUi.branches).toBeNull();
+    // The mouse opens it as its button goes down, as the repository's menu beside it, the step
+    // taking the focus first; the click of that press does nothing more, the next press closes it.
+    const down = () =>
+      new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' });
+    const clickOf = () => new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 });
+    branch.dispatchEvent(down());
+    await settle();
+    expect([gitUi.branches, document.activeElement]).toEqual([repo.id, branch]);
+    branch.dispatchEvent(clickOf());
+    await settle();
+    expect(gitUi.branches).toBe(repo.id);
+    branch.dispatchEvent(down());
+    branch.dispatchEvent(clickOf());
+    await settle();
+    expect(gitUi.branches).toBeNull();
+    // ArrowDown opens it from the keys.
+    branch.focus();
+    await press('ArrowDown');
+    expect(gitUi.branches).toBe(repo.id);
+    gitUi.branches = null;
+    await settle();
   });
 
   it('has the repository’s menu: the project’s repositories, its worktrees and New worktree…', async () => {

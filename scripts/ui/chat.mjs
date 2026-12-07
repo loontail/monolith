@@ -75,8 +75,8 @@ const words = (locator) => locator.evaluate((el) => el.innerText.replace(/\s+/gu
 
 /**
  * How each step of the opened work shows what shows only under the pointer and the keys: its
- * figures, its chevron, an agent's Open; [data-step, '1' or '0' for each] per step: '1' where it
- * stands in the line and is seen, '0' where it is tucked out of the line (it takes no room).
+ * figures, its chevron, an agent's Open; [data-step, '1' or '0' for each] per step: '1' where it is
+ * seen, '0' where it is unseen in the room it keeps.
  */
 const quietParts = (page) =>
   page.locator(`${LOG} [data-step]`).evaluateAll((steps) =>
@@ -87,8 +87,7 @@ const quietParts = (page) =>
         row.querySelector('[data-step-agent]'),
         row.querySelector('[data-step-chevron]'),
       ].filter(Boolean);
-      const shown = (el) =>
-        getComputedStyle(el).position !== 'absolute' && getComputedStyle(el).clipPath === 'none' ? '1' : '0';
+      const shown = (el) => (getComputedStyle(el).opacity !== '0' ? '1' : '0');
       return [s.getAttribute('data-step'), parts.map(shown)];
     }),
   );
@@ -245,24 +244,27 @@ export const scenes = {
     await pause(page, 400);
     for (const [kind, shown] of await quietParts(page))
       if (shown.some((o) => o !== '0')) throw new Error(`the ${kind} step shows its figures at rest (${shown})`);
-    // A thought's time and Copy take no line at rest: no empty band under its text.
+    // A thought's time and Copy are unseen at rest, on the line of 24 px under its text that they keep,
+    // so nothing under the thought moves as the pointer comes.
     const times = await page.locator(`${LOG} [data-thought] [data-message-meta]`).evaluateAll((els) =>
       els.map((el) => {
         for (let at = el; at && !at.matches('[data-thought]'); at = at.parentElement)
-          if (getComputedStyle(at).clipPath !== 'none') return '0';
+          if (getComputedStyle(at).opacity === '0') return '0';
         return '1';
       }),
     );
     if (times.some((o) => o !== '0')) throw new Error(`a thought shows its time at rest (${times})`);
     const bands = await page
       .locator(`${LOG} [data-thought="done"] [data-message-foot]`)
-      .evaluateAll((els) => els.map((el) => getComputedStyle(el).position));
-    if (bands.some((p) => p !== 'absolute')) throw new Error(`a thought keeps a line under it at rest (${bands})`);
+      .evaluateAll((els) => els.map((el) => [getComputedStyle(el).position, el.getBoundingClientRect().height]));
+    if (bands.some(([p, h]) => p !== 'static' || Math.abs(h - 24) > 0.5))
+      throw new Error(`a thought keeps no line of 24 px under it at rest (${JSON.stringify(bands)})`);
     same('success marks', await page.locator(`${LOG} [data-step] .lucide-circle-check`).count(), 0);
   }),
   // A read under the pointer: its Open file arrow beside its path, what came of it ("212 lines") right
-  // before its chevron as on every row; at rest none of them takes room in the row, the other rows'
-  // stay tucked. The keys bring a row's figures as the pointer does.
+  // before its chevron as on every row; at rest they keep their room unseen, so nothing in the row
+  // moves or is cut again as the pointer comes; the other rows' stay unseen. The keys bring a row's
+  // figures as the pointer does.
   'chat-step-hover': checked('chat-step-hover', 'ref,worklog,open:done', async (page) => {
     await pause(page, 900);
     await scrollChat(page, 1);
@@ -279,14 +281,15 @@ export const scenes = {
         });
       });
     const before = await layout();
-    // At rest its figures take no room; the sign and the path stand where they stand under the pointer.
-    same('the figures at rest', before[2]?.[1] ?? 0, 1);
+    // At rest its figures keep their room; the sign, the path and the figures stand where they stand,
+    // as wide, under the pointer.
+    if ((before[2]?.[1] ?? 0) < 20) throw new Error(`the figures keep ${before[2]?.[1]} px at rest`);
     await read.locator('[data-step-row]').hover();
     await pause(page, 300);
     const shown = (await quietParts(page)).map(([kind, o]) => `${kind} ${o.join(' ')}`);
     same('what shows under the pointer', shown.slice(0, 2), ['read 1 1', 'read 0 0']);
     const after = await layout();
-    same('the sign and the path stay', after.slice(0, 2).map(([x]) => x), before.slice(0, 2).map(([x]) => x));
+    same('the sign, the path and the figures stay', after, before);
     same('the row’s height stays', after.map(([, , h]) => h), before.map(([, , h]) => h));
     const box = async (css) => (await read.locator(css).first().boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
     const facts = await box('[data-step-facts]');
@@ -360,10 +363,9 @@ export const scenes = {
     const meta = (await thought.locator('[data-message-meta]').textContent())?.trim() ?? '';
     if (!/^\d+s · ≈[\d,.]+k? tokens$/u.test(meta)) throw new Error(`the thought says "${meta}"`);
   }),
-  // The pointer makes no row taller but the one under it, and that one only by what shows there (a
-  // thought's line of its time and Copy): over each row of the opened work and each message (the
-  // buttons under them are made on the way), every other row in view keeps its height, and away
-  // from them all have theirs again.
+  // The pointer makes no row taller, not even the one under it (a thought's line of its time and Copy
+  // is there at rest, unseen): over each row of the opened work and each message (the buttons under
+  // them are made on the way), every row in view keeps its height, and away from them too.
   'chat-hover-still': checked('chat-hover-still', 'ref,worklog,open:done', async (page) => {
     await pause(page, 900);
     await scrollChat(page, 1);
@@ -385,14 +387,11 @@ export const scenes = {
       await page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height / 2, 12));
       await pause(page, 120);
       hovered++;
-      // What shows under the pointer takes its room then (a thought's time and Copy, a line of 24
-      // px under it): only the row under the pointer may grow, by no more than that line.
-      const own = await over.nth(i).evaluate((el) => el.closest('[data-key]')?.getAttribute('data-key') ?? null);
+      // What shows under the pointer stands in the room it kept: no row grows.
       for (const [key, height] of await heights()) {
         const was = before.get(key);
         if (was === undefined) continue;
-        const grew = height - was;
-        if (key === own ? grew < -0.5 || grew > 24.5 : Math.abs(grew) > 0.5)
+        if (Math.abs(height - was) > 0.5)
           throw new Error(`the pointer over row ${i} made ${key} ${height} px high, ${was} before`);
       }
     }

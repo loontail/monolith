@@ -363,9 +363,9 @@ describe('a step on the line of work', () => {
     expect(textOf(row(t.get('r1'), true))).toContain('84 code 0');
   });
 
-  const REVEAL = ['tucked', 'group-hover/step:untucked', 'keys:group-focus-within/step:untucked'];
+  const REVEAL = ['opacity-0', 'group-hover/step:opacity-100', 'keys:group-focus-within/step:opacity-100'];
 
-  it('a step’s figures and chevron show under the pointer and the keys, taking no room at rest, and name its toggle', () => {
+  it('a step’s figures and chevron show under the pointer and the keys, keeping their room at rest, and name its toggle', () => {
     const t = timeline(
       bash('b1', 'cargo test -p runtime', 39_000),
       ev(
@@ -376,8 +376,10 @@ describe('a step on the line of work', () => {
     );
     const html = row(t.get('b1'));
     for (const cls of REVEAL) expect(classOf(html, 'data-step-facts').split(' ')).toContain(cls);
-    // Tucked out of the line, not taken out: a screen reader still has its words, the keys reach it.
-    expect(classOf(html, 'data-step-facts')).not.toMatch(/\b(hidden|invisible|opacity-0)\b/u);
+    // Unseen in its place, not taken out of the line or the page: what stands before it is cut as it
+    // is under the pointer, a screen reader still has its words, the keys reach it. Its words are under
+    // the row's press, so a click on them opens the row.
+    expect(classOf(html, 'data-step-facts')).not.toMatch(/\b(hidden|invisible|tucked|absolute|relative)\b/u);
     for (const cls of REVEAL) expect(classOf(html, 'data-step-chevron').split(' ')).toContain(cls);
     expect(html).toMatch(/data-step-chevron[^>]*>(?:\s|<!--[^>]*-->)*<svg[^>]*lucide-chevron-right/u);
     // The toggle is named by the step's words and its figures.
@@ -413,6 +415,8 @@ describe('a step on the line of work', () => {
     );
     const done = row(agent.get('a1'));
     for (const cls of REVEAL) expect(classOf(done, 'data-step-agent')).toContain(cls);
+    // A button of its own over the row's press.
+    expect(classOf(done, 'data-step-agent').split(' ')).toContain('relative');
     expect(done).not.toContain('lucide-circle-check');
     expect(done).not.toContain('text-ok');
   });
@@ -452,16 +456,23 @@ describe('a thought, a text and an answer', () => {
     // Without words it is one row that says so, and still what it took.
     const bare = render(ThoughtStep, { props: { item: thought('', 410), ...on } }).body;
     expect(textOf(bare)).toBe('Thought text not shown 9s · ≈410 tokens');
-    // What it took and Copy show under the pointer and the keys, and take no room until then: no
-    // empty line under the thought at rest. The turn's line says the sum.
+    // What it took and Copy show under the pointer and the keys, on a line that keeps its room unseen
+    // at rest, so nothing under the thought moves as the pointer passes. The turn's line says the sum.
     const foot = classOf(html, 'data-message-foot').split(' ');
-    for (const cls of ['tucked', 'group-hover/message:untucked', 'keys:group-focus-within/message:untucked'])
+    for (const cls of [
+      'h-6',
+      'opacity-0',
+      'group-hover/message:opacity-100',
+      'keys:group-focus-within/message:opacity-100',
+    ])
       expect(foot).toContain(cls);
-    // Inside the tucked line nothing hides again.
+    expect(foot).not.toContain('tucked');
+    // Inside the unseen line nothing hides again.
     expect(classOf(html, 'data-message-meta')).not.toMatch(/\b(tucked|opacity-0)\b/u);
     expect(classOf(html, 'data-message-actions')).not.toMatch(/\b(tucked|opacity-0)\b/u);
     const meta = classOf(bare, 'data-message-meta').split(' ');
-    for (const cls of ['tucked', 'group-hover/step:untucked']) expect(meta).toContain(cls);
+    for (const cls of ['opacity-0', 'group-hover/step:opacity-100']) expect(meta).toContain(cls);
+    expect(meta).not.toContain('tucked');
   });
 
   it('a thought that streams keeps its own sign: the turn’s line has the spinner', () => {

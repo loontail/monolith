@@ -2,8 +2,8 @@
   // One row of the refs: its name (the branch checked out bold, a check after it), and at the right
   // how many commits there are to push or pull, where it is checked out (the chats that work there,
   // as beside its pill in the graph), how a pull request stands, or how old a stash is; a branch in
-  // Solo or hidden in the graph has that mark last.
-  import { CutText, Spinner, Tip } from '$lib/components/ui';
+  // Solo or hidden in the graph has that mark last. The mouse selects a ref as its button goes down.
+  import { CutText, pressPick, Spinner, Tip } from '$lib/components/ui';
   import { Check, EyeOff, Focus, FolderGit2, Lock, Plus } from '$lib/components/ui/icons';
   import { fullTime, shortAge } from '$lib/age';
   import { visibleText } from '$lib/cards/visibleText';
@@ -50,6 +50,20 @@
   const t = i18n.t;
 
   let current = $derived((row.kind === 'local' && row.branch.current) || row.kind === 'unborn');
+  /** The rows that do something (RefsList's `acts`), and the one that waits for the requests. */
+  const ACTS: ReadonlySet<RefRow['kind']> = new Set([
+    'pr',
+    'addRemote',
+    'prsFailed',
+    'prsSignIn',
+    'prsLoading',
+  ]);
+  /**
+   * A ref is selected as the mouse's button goes down, as a list's row is (`press-pick.ts`; a touch
+   * and the keys on the click); a row that does something (opens a pull request, a dialog, a sign-in,
+   * reads the requests again) does it on the click, as a button does.
+   */
+  let handlers = $derived(ACTS.has(row.kind) ? { onclick } : pressPick(onclick));
   /** It says why the pull requests are not there. */
   let warns = $derived(row.kind === 'prsFailed' || row.kind === 'prsSignIn');
   let state = $derived(row.kind === 'pr' ? PR_STATES[row.pr.state] : null);
@@ -60,7 +74,7 @@
   });
 </script>
 
-<!-- svelte-ignore a11y_click_events_have_key_events (its list has the keys) -->
+<!-- Its list has the keys. -->
 <div
   {id}
   role="option"
@@ -80,7 +94,7 @@
     // Alone in its group, as every spinner of a card stands: in the middle.
     row.kind === 'prsLoading' && 'justify-center text-faint',
   )}
-  {onclick}
+  {...handlers}
   {ondblclick}
   data-ref-row={row.key}
   data-ref-current={current ? '' : undefined}

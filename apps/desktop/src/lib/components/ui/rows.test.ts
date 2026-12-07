@@ -142,18 +142,56 @@ describe('a row', () => {
     expect(show(ItemRow, { title: 'One', mark: 'done', onclick: nothing })).not.toContain('spinner');
   });
 
-  it('keeps a file’s counts at its edge while its only buttons are out of sight', () => {
+  it('of a changed file is pressed as every row of a list is, and holds its body as a button of its own', () => {
+    const html = show(FileRow, { status: 'M', name: 'a.rs', added: 1, onclick: nothing });
+    expect(classes(html)).toContain('row-press');
+    expect(tag(html, 'data-row-open')['']).toBe('button');
+  });
+
+  it('keeps a file’s counts at its edge, its extra buttons over them under the pointer, nothing moving', () => {
     const edit = { label: 'Edit', icon: Plus, onclick: nothing };
     const plain = show(FileRow, { status: 'M', name: 'a.rs', added: 1, onclick: nothing });
     const hidden = show(FileRow, { status: 'M', name: 'a.rs', added: 1, extra: edit, onclick: nothing });
     const shown = show(FileRow, { status: 'M', name: 'a.rs', added: 1, action: edit, onclick: nothing });
+    const both = show(FileRow, {
+      status: 'M',
+      name: 'a.rs',
+      added: 1,
+      action: edit,
+      extra: edit,
+      onclick: nothing,
+    });
     expect(classes(plain, '<button')).toContain('pr-[var(--row-x,13px)]');
-    // At rest as the plain row; the room before its button comes with the button.
+    // As the plain row at rest and under the pointer: no room comes or goes.
+    for (const html of [hidden, both])
+      expect(
+        classes(html, '<button').filter((c) => /(^|:)(w|pr|pl|px)-/u.test(c) && c.includes('hover')),
+      ).toEqual([]);
     expect(classes(hidden, '<button')).toContain('pr-[var(--row-x,13px)]');
-    expect(classes(hidden, '<button')).toContain('group-hover/row:pr-1');
     expect(classes(hidden)).not.toContain('pr-1');
     expect(classes(shown, '<button')).toContain('pr-1');
     expect(classes(shown)).toContain('pr-1');
+    // The extra buttons stand over the counts' place, before the action, seen under the pointer and
+    // the keys; the counts keep the buttons' room and give way to them unseen.
+    for (const [html, end] of [
+      [hidden, 'right-1'],
+      [both, 'right-[34px]'],
+    ] as const) {
+      const over = classes(html, 'absolute');
+      expect(over).toEqual(
+        expect.arrayContaining(['absolute', end, 'opacity-0', 'group-hover/row:opacity-100']),
+      );
+      expect(over).toContain('group-has-focus-visible/row:opacity-100');
+      expect(classes(html, 'data-row-counts')).toEqual(
+        expect.arrayContaining([
+          'text-right',
+          'group-hover/row:opacity-0',
+          'group-has-focus-visible/row:opacity-0',
+        ]),
+      );
+      expect(tag(html, 'data-row-counts').style).toBe('min-width: 16px;');
+    }
+    expect(classes(plain, 'data-row-counts')).not.toContain('group-hover/row:opacity-0');
   });
 
   it('shows names as text, whatever they are', () => {

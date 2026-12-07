@@ -102,6 +102,34 @@ describe('a click on the graph', () => {
     }
   });
 
+  it('selects a commit as the mouse’s button goes down; the click of that press selects nothing more', async () => {
+    await opened(null);
+    const [first, second] = commits();
+    const picked = vi.spyOn(repo, 'select');
+    const down = new PointerEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      pointerType: 'mouse',
+    });
+    row(first ?? '').dispatchEvent(down);
+    await settle();
+    expect([repo.selection, pane(), down.defaultPrevented]).toEqual([
+      { kind: 'commit', id: first },
+      'commit',
+      true,
+    ]);
+    // The list's row takes the focus, as the press would have given it.
+    expect(document.activeElement).toBe(row(first ?? ''));
+    row(first ?? '').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    await settle();
+    expect(picked).toHaveBeenCalledTimes(1);
+    // With Ctrl, on the click: several.
+    await click(row(second ?? ''), { ctrlKey: true });
+    expect(repo.selection.kind).toBe('commits');
+    picked.mockRestore();
+  });
+
   it('on several commits or a stash shows Commit details too', async () => {
     await opened(null);
     const [first, second] = commits();

@@ -7,6 +7,7 @@ import { $, all, cleanup, click, press, settle, show } from '$lib/components/ui/
 import { targetId, type TabRef, type TabTarget } from '$lib/layout/strip';
 import { app, layout, sessions, ui } from '$lib/stores';
 import { chat, project } from '$lib/testing';
+import { editorFocus } from '$lib/workspace/editorFocus.svelte';
 import { files } from '$lib/workspace/files';
 import TabStrip from './TabStrip.svelte';
 
@@ -252,6 +253,61 @@ describe('a tab', () => {
     await click(tab(b));
     expect(active()).toBe(b);
     expect(ids()).toEqual(['chat', 'git:p1', A, b]);
+  });
+
+  it('is gone to as the mouse’s button goes down, the keys on the tab, and its click does nothing more', async () => {
+    const went = vi.spyOn(layout, 'activate');
+    const pointer = (type: string, more: PointerEventInit = {}) =>
+      new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse', ...more });
+    const down = pointer('pointerdown');
+    tab('git:p1').dispatchEvent(down);
+    await settle();
+    expect(active()).toBe('git:p1');
+    expect(focused()).toBe('git:p1');
+    expect(down.defaultPrevented).toBe(true);
+    tab('git:p1').dispatchEvent(pointer('pointerup'));
+    tab('git:p1').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    await settle();
+    expect(went).toHaveBeenCalledTimes(1);
+    // A file's text takes the keys once it shows, as after a click.
+    await click(tab(A));
+    expect(active()).toBe(A);
+    expect(editorFocus.take(A)).toBe(true);
+    // Its close mark, a key held and a touch go on the click.
+    went.mockClear();
+    const close = tab('git:p1').querySelector('[data-tab-close]') as HTMLElement;
+    close.dispatchEvent(pointer('pointerdown'));
+    tab('git:p1').dispatchEvent(pointer('pointerdown', { ctrlKey: true }));
+    tab('git:p1').dispatchEvent(pointer('pointerdown', { pointerType: 'touch' }));
+    await settle();
+    expect(went).not.toHaveBeenCalled();
+    tab('git:p1').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    await settle();
+    expect(active()).toBe('git:p1');
+    went.mockRestore();
+  });
+
+  it('pressed and dragged moves the tab it went to', async () => {
+    const pointer = (type: string, x: number, buttons: number) =>
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        buttons,
+        pointerType: 'mouse',
+        isPrimary: true,
+        clientX: x,
+        clientY: 20,
+      });
+    tab(A).dispatchEvent(pointer('pointerdown', 300, 1));
+    await settle();
+    expect(active()).toBe(A);
+    tab(A).dispatchEvent(pointer('pointermove', 330, 1));
+    await settle();
+    expect(all('[data-dragging]').map((el) => el.dataset.tabId)).toEqual([A]);
+    tab(A).dispatchEvent(pointer('pointerup', 330, 0));
+    await settle();
+    expect(all('[data-dragging]')).toHaveLength(0);
   });
 
   it('of the chat renames it in place: a double click or F2, Enter saves, Esc keeps, the keys go back', async () => {

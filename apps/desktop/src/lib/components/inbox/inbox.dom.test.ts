@@ -239,15 +239,16 @@ describe('the Inbox', () => {
     expect(calls).toEqual([]);
   });
 
-  it('shows a row’s account letter, with its room, only under the pointer or the keys, its name kept', async () => {
+  it('shows a row’s account letter only under the pointer or the keys, in a room it keeps, its name kept', async () => {
     await inbox();
     const row = $('[data-inbox-row]');
     const account = $('[data-inbox-row] [data-inbox-account]');
-    // At rest out of the line and unseen, but read out: the row's name still says the account.
-    expect(account.className).toMatch(/(?:^|\s)tucked(?:\s|$)/);
-    expect(account.className).toContain('group-hover/inbox:untucked');
-    expect(account.className).toContain('group-focus-visible/inbox:untucked');
-    expect(account.className).not.toMatch(/(?:^|\s)(?:invisible|hidden|opacity-0)(?:\s|$)/);
+    // At rest in its place and unseen, so nothing in the row moves as the pointer comes, but read out:
+    // the row's name still says the account.
+    expect(account.className).toMatch(/(?:^|\s)opacity-0(?:\s|$)/);
+    expect(account.className).toContain('group-hover/inbox:opacity-100');
+    expect(account.className).toContain('group-focus-visible/inbox:opacity-100');
+    expect(account.className).not.toMatch(/(?:^|\s)(?:invisible|hidden|tucked|absolute)(?:\s|$)/);
     expect(row.className).toContain('group/inbox');
     expect(account.querySelector('[role="img"]')?.getAttribute('aria-label')).toBeTruthy();
     expect(all('[data-inbox-account]')).toHaveLength(
@@ -301,6 +302,28 @@ describe('the Inbox', () => {
     app.sessions = [chat('calm', 'p1', {}, 5)];
     await settle();
     expect(all('[data-inbox-group]').map((el) => el.dataset.inboxGroup)).toEqual(['needsYou', 'running']);
+  });
+
+  it('opens a row’s chat as the mouse’s button goes down; its click opens nothing more, a key’s does', async () => {
+    const ids = await inbox();
+    const opened = vi.spyOn(ui, 'openChat');
+    const row = $(`[data-inbox-run="${ids.turn}"]`);
+    const down = new PointerEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      pointerType: 'mouse',
+    });
+    row.dispatchEvent(down);
+    await settle();
+    expect([layout.chatId, down.defaultPrevented]).toEqual([ids.turn, true]);
+    row.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    await settle();
+    expect(opened).toHaveBeenCalledTimes(1);
+    row.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 0 }));
+    await settle();
+    expect(opened).toHaveBeenCalledTimes(2);
+    opened.mockRestore();
   });
 
   it('opens the chat of an agent with that agent in the Agents panel', async () => {

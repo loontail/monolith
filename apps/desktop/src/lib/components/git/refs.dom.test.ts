@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { installDevMocks } from '$lib/dev/mocks';
 import { ATLAS } from '$lib/dev/mocks/reference';
 import { DAY } from '$lib/age';
-import { git } from '$lib/git';
+import { git, gitDialogs } from '$lib/git';
 import type { RepoState } from '$lib/git/repo.svelte';
 import { $, all, cleanup, settle, show } from '../ui/dom';
 import RefsOf from './RefsList.svelte';
@@ -86,6 +86,40 @@ describe('the refs’ groups', () => {
     await refsOf('ref,git-prs:signin');
     await vi.waitFor(() => expect(all('[data-ref-group="prs"] [data-ref-row="prsSignIn"]')).toHaveLength(1));
     expect(count('prs')).toBeNull();
+  });
+});
+
+describe('a row pressed with the mouse', () => {
+  const down = () =>
+    new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, pointerType: 'mouse' });
+  const clickOf = (detail: number) => new MouseEvent('click', { bubbles: true, cancelable: true, detail });
+
+  it('selects its ref as the button goes down; its click selects nothing more', async () => {
+    const repo = await refsOf('ref');
+    const row = all('[data-ref-group="local"] [data-ref-row]').find(
+      (r) => !r.hasAttribute('data-ref-current'),
+    );
+    if (!row) throw new Error('no branch but the one checked out');
+    const shown = vi.spyOn(repo, 'show');
+    row.dispatchEvent(down());
+    await settle();
+    expect(repo.ref).toBe(row.dataset.refRow);
+    expect(row.getAttribute('aria-selected')).toBe('true');
+    row.dispatchEvent(clickOf(1));
+    await settle();
+    expect(shown).toHaveBeenCalledTimes(1);
+  });
+
+  it('that does something does it on the click, as a button does', async () => {
+    await refsOf('ref,git-local');
+    const opened = vi.spyOn(gitDialogs, 'open').mockImplementation(() => {});
+    const row = $('[data-ref-row="addRemote"]');
+    row.dispatchEvent(down());
+    await settle();
+    expect(opened).not.toHaveBeenCalled();
+    row.dispatchEvent(clickOf(1));
+    await settle();
+    expect(opened).toHaveBeenCalledTimes(1);
   });
 });
 
