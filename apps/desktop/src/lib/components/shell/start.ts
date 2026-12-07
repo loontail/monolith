@@ -1,9 +1,10 @@
 // What the window reads when it starts: the core's facts, the cards,
 // the chats that still run after a reload, the unsaved text kept from last time, the latest chats of
-// the project in view while the user does nothing yet (warm.ts), and how its tabs follow the lists.
-// Reads only.
+// the project in view while the user does nothing yet (warm.ts), how its tabs follow the lists, and,
+// once it has settled, the parts a first click would wait for. Reads only.
 
 import { untrack } from 'svelte';
+import { whenIdle } from '$lib/git/blames.svelte';
 import { gitProfiles } from '$lib/git-profiles';
 import {
   accounts,
@@ -16,10 +17,13 @@ import {
   limits,
   link,
   sessions,
+  ui,
   updates,
 } from '$lib/stores';
 import { quitFlow } from '$lib/quit';
 import { drafts } from '$lib/workspace/files';
+import { entryOf } from '../settings/sections';
+import { fileIcons } from '../ui/icons/files/load.svelte';
 import { warmChats } from './warm';
 
 /**
@@ -90,4 +94,51 @@ export async function start(): Promise<void> {
   await sessions.attachRunning(app.sessions, layout.chatId);
   // Until the user acts, the latest chats of the project in view are read ahead.
   warmChats();
+  readAhead();
+}
+
+/** How long after the start the parts a click brings are read ahead, ms. */
+export const AHEAD_AFTER_MS = 2_000;
+
+/**
+ * The parts of the app that load at their first use (none of them is in the start: startLoad.test),
+ * the likeliest first: the colours of a chat's code, the file-type icons, the Settings page that
+ * opens first, the terminal, the editor, Git's diff with its colours, formulas. Without them read
+ * ahead, the first terminal opened is an empty band for a moment, a file's tab stands without its
+ * editor, a code block shows plain before its colours come.
+ */
+export const AHEAD: readonly (() => unknown)[] = [
+  () => import('$lib/chat/highlight'),
+  () => fileIcons(),
+  () => entryOf(ui.settings.section).view(),
+  () => import('../terminal/TerminalPanel.svelte'),
+  () => import('../file/FileEdit.svelte'),
+  () => import('$lib/git/diff/load').then(({ loadSyntax }) => loadSyntax()),
+  () => import('../git/DiffView.svelte'),
+  () => import('$lib/katex'),
+];
+
+/**
+ * Reads `parts` ahead once the window has settled (`AHEAD_AFTER_MS`), each in an idle moment of its
+ * own after the last one came, so neither the first frames nor a click wait for them; one that does
+ * not load is asked for again where it is used, and says so there. Returns what stops it.
+ */
+export function readAhead(parts: readonly (() => unknown)[] = AHEAD, idle = whenIdle): () => void {
+  let stop = () => {};
+  let stopped = false;
+  const next = (at: number, delay: number): void => {
+    const part = parts[at];
+    if (stopped || !part) return;
+    stop = idle(() => {
+      void Promise.resolve()
+        .then(part)
+        .catch(() => {})
+        .finally(() => next(at + 1, 0));
+    }, delay);
+  };
+  next(0, AHEAD_AFTER_MS);
+  return () => {
+    stopped = true;
+    stop();
+  };
 }
