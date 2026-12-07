@@ -19,8 +19,9 @@ const COUNTS = {
     of: '[data-measure="git-file"]',
     right: 38,
   },
+  // The row's own first cell: an extra action (Edit) stands over the row's end in a cell of its own.
   'a file’s button': {
-    at: '[data-git-pane] [data-measure="git-file"] [role="gridcell"]:first-child > button',
+    at: '[data-git-pane] [data-measure="git-file"] > [role="gridcell"]:first-child > button',
     pad: '0px 4px 0px 8px',
   },
 };
