@@ -109,10 +109,11 @@ describe('a pick list with its own field', () => {
     const field = $('[role="combobox"]');
     const list = document.getElementById(field.getAttribute('aria-controls') ?? '');
     expect(list?.getAttribute('role')).toBe('listbox');
-    // A list box holds options only, the part of it that scrolls being none: the words are one that
-    // cannot be chosen.
+    // A list box holds options and groups of them only: the part of it that scrolls, which takes the
+    // focus (not a stop of Tab), is a group (none would be dropped from a box that can take the
+    // focus), and the words are an option that cannot be chosen.
     const scroll = list?.querySelector(':scope > [data-pick-scroll]');
-    expect(scroll?.getAttribute('role')).toBe('none');
+    expect([scroll?.getAttribute('role'), scroll?.getAttribute('tabindex')]).toEqual(['group', '-1']);
     const owned = [...(scroll?.children ?? []), ...[...(list?.children ?? [])].filter((el) => el !== scroll)];
     expect(owned.map((el) => el.getAttribute('role'))).toEqual(['option', 'option']);
     const words = list?.querySelector('[aria-live]');
