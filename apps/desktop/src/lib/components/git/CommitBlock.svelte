@@ -28,7 +28,7 @@
   import { gitUi } from '$lib/git/ui.svelte';
   import { doneText, runText } from '$lib/git/words';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { KEYS_ATTRIBUTE } from '$lib/keys/modality';
+  import { keysMoveFocus } from '$lib/keys/modality';
   import { isMac } from '$lib/platform';
   import IdentityPicker from '../git-profiles/IdentityPicker.svelte';
   import { keepsClear } from '../shell/notices';
@@ -132,7 +132,7 @@
    * Esc leaves the field for the pane's files, on the row Tab comes back to; without files for the
    * graph of the Git tab on screen (the window stands beside it), else for the next control of the
    * block. The focus never falls to the page. A key moved it: its ring shows where it went, also
-   * after a click into the field (`lib/keys/modality.ts` counts Tab and the arrows only).
+   * after a click into the field.
    */
   function leave(field: HTMLElement) {
     const pane = field.closest('[data-git-pane]');
@@ -148,7 +148,7 @@
       field.blur();
       return;
     }
-    document.documentElement.toggleAttribute(KEYS_ATTRIBUTE, true);
+    keysMoveFocus();
     to.focus();
   }
 

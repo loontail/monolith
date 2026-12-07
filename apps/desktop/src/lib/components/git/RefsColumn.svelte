@@ -29,6 +29,7 @@
   import type { RepoState } from '$lib/git/repo.svelte';
   import { focusKeyOf } from '$lib/git/solo';
   import { i18n, type MessageKey } from '$lib/i18n/index.svelte';
+  import { keysMoveFocus } from '$lib/keys/modality';
   import { app, layout } from '$lib/stores';
   import RefMenu from './RefMenu.svelte';
   import RefRow from './RefRow.svelte';
@@ -252,12 +253,16 @@
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
-      // Cleared, the next Esc goes back to the list, on the row it was at.
+      // Cleared, the next Esc goes back to the list, on the row it was at. These keys move the focus
+      // out of a field: its ring shows where it went, after a click into the field too.
       if (filter !== '') filter = '';
-      else if (list) list.focus();
-      else event.currentTarget.blur();
+      else if (list) {
+        keysMoveFocus();
+        list.focus();
+      } else event.currentTarget.blur();
     } else if (event.key === 'ArrowDown' && rows.length > 0) {
       event.preventDefault();
+      keysMoveFocus();
       list?.focus();
       void go(0);
     } else if (event.key === 'Enter' && rows[0]) {

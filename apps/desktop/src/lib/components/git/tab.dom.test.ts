@@ -295,18 +295,32 @@ describe('Esc', () => {
     expect(document.activeElement).toBe(rows[0]);
   });
 
-  it('clears the refs’ filter, then goes back to the list', async () => {
+  it('clears the refs’ filter, then goes back to the list, its ring showing after a click too', async () => {
     await repo.needRefs();
     show(RefsColumn, { projectId: ATLAS, repo });
     await settle();
+    const root = document.documentElement;
+    root.removeAttribute('data-keys');
     const field = $('[data-git-refs] input') as HTMLInputElement;
     field.value = 'mai';
     field.dispatchEvent(new Event('input', { bubbles: true }));
     field.focus();
     await press('Escape');
-    expect([field.value, document.activeElement]).toEqual(['', field]);
+    expect([field.value, document.activeElement, root.hasAttribute('data-keys')]).toEqual(['', field, false]);
     await press('Escape');
-    expect(document.activeElement?.getAttribute('role')).toBe('listbox');
+    expect([document.activeElement?.getAttribute('role'), root.hasAttribute('data-keys')]).toEqual([
+      'listbox',
+      true,
+    ]);
+    // The arrow down from the field into the list too.
+    root.removeAttribute('data-keys');
+    field.focus();
+    await press('ArrowDown');
+    expect([document.activeElement?.getAttribute('role'), root.hasAttribute('data-keys')]).toEqual([
+      'listbox',
+      true,
+    ]);
+    root.removeAttribute('data-keys');
   });
 });
 
