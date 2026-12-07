@@ -143,6 +143,7 @@ describe('the group of pull requests', () => {
     worktrees: [],
     stashes: [],
     defaultBranch: 'main',
+    recent: [],
     tips: [],
   };
   const list = (state: PrList['state']): PrList => ({

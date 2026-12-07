@@ -63,6 +63,7 @@ const REFS = (): RefsView => ({
   ],
   stashes: [],
   defaultBranch: 'main',
+  recent: [],
   tips: [],
 });
 const local = (name: string, kind: Tip['kind'] = 'local'): Tip => ({

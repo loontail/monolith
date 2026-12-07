@@ -512,9 +512,12 @@ pub(super) fn refs(rt: &Runtime, view: &GitView, o: &Opened) -> Result<RefsView,
     let mut refs = None;
     let mut worktrees = None;
     let mut stashes = None;
+    let mut checkouts = None;
     std::thread::scope(|s| {
         s.spawn(|| worktrees = Some(git.worktree_list(checkout)));
         s.spawn(|| stashes = Some(git.stashes(&checkout.roots)));
+        // Which branches were checked out last only orders a few of them: unread, none.
+        s.spawn(|| checkouts = Some(git.recent_checkouts(&checkout.roots).unwrap_or_default()));
         refs = Some(git.refs_read(checkout));
     });
     let lost = || GitError::Invalid("a read of the refs failed".into());
@@ -540,6 +543,12 @@ pub(super) fn refs(rt: &Runtime, view: &GitView, o: &Opened) -> Result<RefsView,
             }
         }
     }
+    let recent: Vec<String> = checkouts
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|name| refs.locals.iter().any(|b| &b.name == name))
+        .take(RECENT_BRANCHES)
+        .collect();
     let elsewhere = |w: &Option<PathBuf>| w.as_ref().filter(|p| !same_path(p, here)).cloned();
     for b in refs.locals.iter().filter(|b| !b.current) {
         let kind = if elsewhere(&b.worktree).is_some() { TipKind::Worktree } else { TipKind::Local };
@@ -607,9 +616,13 @@ pub(super) fn refs(rt: &Runtime, view: &GitView, o: &Opened) -> Result<RefsView,
             })
             .collect(),
         default_branch: refs.default_branch,
+        recent,
         tips,
     })
 }
+
+/// How many of the branches checked out last the refs name.
+const RECENT_BRANCHES: usize = 8;
 
 fn worktree_refs(
     rt: &Runtime,

@@ -137,6 +137,14 @@ interface Content {
   pending: string | null;
   /** Commits of the upstream the branch does not have. */
   behind: number;
+  /** The branches checked out last, newest first, as HEAD's reflog would say. */
+  checkouts?: string[];
+}
+
+/** HEAD's branch moves to `name`: it is the one checked out last, the one it left before it. */
+function checkedOut(c: Content, name: string): void {
+  const left = c.branch;
+  c.checkouts = [...new Set([name, ...(left === null ? [] : [left]), ...(c.checkouts ?? [])])];
 }
 
 interface Step {
@@ -535,6 +543,7 @@ function atlas(now: number): Repo {
       op: null,
       pending: null,
       behind: 0,
+      checkouts: ['main', 'task/usage-ring', 'task/git-hunks', 'task/portability'],
     },
     undo: [],
     redo: [],
@@ -1366,6 +1375,7 @@ class MockGit {
       ],
       stashes: c.stashes.map((s) => s.ref),
       defaultBranch: 'main',
+      recent: (c.checkouts ?? []).filter((name) => c.locals.some((b) => b.name === name)).slice(0, 8),
       tips,
     };
   }
@@ -1709,6 +1719,7 @@ class MockGit {
         said(false, true);
       } else said(false, false, ahead, behind, follows);
     }
+    checkedOut(c, name);
     c.branch = name;
     c.head = local.oid;
     if (switched) return { kind: 'switch', label: name };
@@ -1960,6 +1971,7 @@ class MockGit {
         const { to } = op;
         if (to.kind === 'remote') return this.#tracking(c, to.remote, to.name);
         if (to.kind === 'local') {
+          checkedOut(c, to.name);
           c.branch = to.name;
           c.head = c.locals.find((b) => b.name === to.name)?.oid ?? c.head;
         } else {
@@ -1972,6 +1984,7 @@ class MockGit {
       case 'branchCreate':
         c.locals.push({ name: op.name, oid: op.start ?? c.head ?? '', upstream: null, worktree: null });
         if (op.switch) {
+          checkedOut(c, op.name);
           c.branch = op.name;
           c.head = op.start ?? c.head;
         }

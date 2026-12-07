@@ -140,6 +140,7 @@ export const refsView = (over: Partial<RefsView> = {}): RefsView => ({
   worktrees: [],
   stashes: [],
   defaultBranch: 'main',
+  recent: [],
   tips: [{ oid: OID, kind: 'head', name: 'main', full: 'refs/heads/main' }],
   ...over,
 });
