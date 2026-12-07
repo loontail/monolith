@@ -1,6 +1,7 @@
 <script lang="ts" generics="T extends { key: string }">
   // A windowed list for long chats: only the rows near the
-  // viewport are in the page. Rows are measured as they render (ResizeObserver). Whatever changes,
+  // viewport are in the page, from the first draw on: the rows where the view starts (its end, or
+  // the row it was left at). Rows are measured as they render (ResizeObserver). Whatever changes,
   // rows that fold or open, rows that come, measured heights: what is read keeps its place. While
   // the view is at the end, new content keeps it there; scrolling up (wheel, keys, the scrollbar)
   // lets go until the end is reached again. With `edge`, while it is scrolled the head of its pane
@@ -55,7 +56,6 @@
   } = $props();
 
   let scroller: HTMLDivElement | undefined = $state();
-  let scrollTop = $state(0);
   let viewport = $state(800);
   // Measured heights by row key; `version` makes the layout follow them (one bump per
   // batch of measurements, not one per row).
@@ -83,6 +83,14 @@
     return rowTops(rows.map(heightOf));
   });
   let total = $derived(tops[tops.length - 1] ?? 0);
+  /**
+   * Where the view is scrolled, as the rows in the page follow it. Before the list is in the page it
+   * is where the view will start, at `start`'s row or at the end, so the first rows drawn are those
+   * it shows and none is drawn only to give way.
+   */
+  let scrollTop = $state(
+    untrack(() => (start ? anchorTop([start], index, tops) : null) ?? Math.max(0, total - viewport)),
+  );
   /** The rows in the page, [start, end): the same while its ends are, so they are not gone over again. */
   let inPage: readonly [number, number] = [0, 0];
   let range = $derived.by(() => {

@@ -24,6 +24,7 @@ import { AppStore } from './app.svelte';
 import { AttentionStore } from './attention.svelte';
 import { ChatActionsStore } from './chatActions.svelte';
 import { ContinueStore, handOffOptions } from './continue.svelte';
+import { startedRow } from './home.svelte';
 import { KeymapStore, layoutLabels } from './keymap.svelte';
 import { LayoutStore } from './layout.svelte';
 import { LineageStore } from './lineage.svelte';
@@ -88,6 +89,14 @@ export const sessions = new SessionsStore(runtime, {
   resultArrived: (id) => ui.resultArrived(id),
   ownSetup: (profileId, call) => ownSetup.run(profileId, call),
   started: () => void accounts.reload(),
+  listed: (id, request) =>
+    app.provisional(
+      startedRow(id, request, {
+        profile: accounts.view(request.profileId)?.profile ?? null,
+        projectPath: app.project(request.projectId)?.path ?? '',
+        sourceTitle: request.handoffFrom ? app.chat(request.handoffFrom)?.session.title : null,
+      }),
+    ),
   setupDue: (worktreeId, projectId) => {
     worktrees.setupDue(worktreeId, projectId);
     // What opens it is the terminal's, which loads at its first use: it opens the setup as it loads.

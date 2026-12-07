@@ -56,7 +56,7 @@ import { BypassStore, SessionBypass } from './bypass.svelte';
 import { CardsStore, SessionCards, type CardEntry } from './cards.svelte';
 import { ContextStore, SessionContext } from './context.svelte';
 import { ExtensionsStore, SessionExtensions } from './extensions.svelte';
-import { HomeStore, type StartRequest } from './home.svelte';
+import { HomeStore, titleFrom, type StartRequest } from './home.svelte';
 import { OptionsStore, SessionOptions } from './options.svelte';
 import { UsageStore } from './usage.svelte';
 import { SessionView } from './view.svelte';
@@ -107,6 +107,11 @@ export class LiveSession {
   replaying = false;
   /** Its stored events were read: what the view shows is all there is. */
   loaded = $state(false);
+  /**
+   * Its dock knows whether a card stands in the composer's place: no replay rebuilt its cards, or the
+   * runtime said after it which of them are still open (`CardsStore.settle`).
+   */
+  cardsKnown = $state(true);
   /** The highest stored `seq` seen (a re-attach asks for what came after it). */
   lastSeq = 0;
   /**
@@ -259,6 +264,11 @@ export interface SessionHooks {
   titleOf?(id: SessionId): string;
   /** A new chat started and its first message went out. */
   started?(): void;
+  /**
+   * A chat just started from `request` and the list does not have it yet: it stands in the list
+   * until the list is read again, so its view shows at once.
+   */
+  listed?(id: SessionId, request: StartRequest): void;
   /** A live turn finished with an answer (the sidebar marks it until the chat is opened). */
   resultArrived?(id: SessionId): void;
   /**
@@ -547,6 +557,8 @@ export class SessionsStore {
     const session = this.#ensure(id);
     if (session.attached || !this.available) return;
     session.attached = true;
+    // The replay rebuilds its cards: which are open is known once the runtime said after it.
+    session.cardsKnown = false;
     // The chips show the stored options at once, before a long replay ends.
     void this.options.loadStored(session);
     // A runtime that ends its replay with `replayDone` gets the replay's meaning applied
@@ -559,6 +571,7 @@ export class SessionsStore {
     if (result.status === 'error') {
       session.attached = false;
       session.replaying = false;
+      session.cardsKnown = true;
       session.attachError = result.error;
       return;
     }
@@ -566,9 +579,16 @@ export class SessionsStore {
     if (marker) return;
     session.running = result.data;
     session.loaded = true;
-    // The replay rebuilt every card of the chat's history; the open ones come back below.
-    this.cards.closeOpen(session, 'sessionEnded', true);
-    await this.refreshCards(id);
+    // The replay rebuilt every card of the chat's history; those the runtime has open stay.
+    await this.cards.settle(session);
+  }
+
+  /**
+   * The user is about to open a chat (a press on its row, a row of Search highlighted a moment): its
+   * stored events are read now, so it is there when it opens. Reads only; nothing reaches the CLI.
+   */
+  readAhead(id: SessionId): void {
+    if (this.available && this.live.get(id)?.attached !== true) void this.open(id);
   }
 
   /**
@@ -615,9 +635,8 @@ export class SessionsStore {
       (session.state === 'starting' || session.state === 'working' || session.state === 'needsYou')
     )
       this.#setState(session, 'exited', null, e.ts);
-    // The replay rebuilt every card of the chat's history; the open ones come back below.
-    this.cards.closeOpen(session, 'sessionEnded');
-    void this.refreshCards(session.id);
+    // The replay rebuilt every card of the chat's history; those the runtime has open stay.
+    void this.cards.settle(session);
   }
 
   /** Enter in the composer: the draft and its attachments go to the CLI. */
@@ -1313,15 +1332,8 @@ export class SessionsStore {
    */
   #untitled(session: LiveSession, text: string): void {
     if (session.title || (this.#hooks.titleOf?.(session.id) ?? 'x') !== '') return;
-    const line =
-      text
-        .split(/\r?\n/u)
-        .find((l) => l.trim() !== '')
-        ?.trim() ?? '';
-    if (!line) return;
-    // As the core cuts it (sessions/lifecycle.rs `title_from`).
-    const chars = [...line.replace(/\p{Cc}/gu, '')];
-    const title = chars.slice(0, 80).join('') + ([...line].length > 80 ? '…' : '');
+    const title = titleFrom(text);
+    if (!title) return;
     session.title = title;
     this.#hooks.patchSession(session.id, { title });
   }

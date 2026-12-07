@@ -202,8 +202,10 @@ export const scenes = {
     same('loaders once the other is read', await loaders(page), []);
   }),
 
-  // Another chat: the chat that shows stays, its Agents panel too, a line along its top, until the
-  // other's stored events are read; then the other whole. A chat read before shows at once.
+  // Another chat: its head names it at once; the chat that shows stays, its Agents panel too, faded
+  // back past a moment, a line along its top, until the other's stored events are read; then the
+  // other whole, with what was typed meanwhile in its composer. A chat read before comes a frame
+  // after the click, which paints first.
   'loaders:chat': checked('loaders:chat', `${CHAT},panel:agents`, async (page, { shot }) => {
     const view = () => page.locator('[data-chat-view]').getAttribute('data-chat-view');
     await page.locator('[data-chat-view="working"] [data-composer]').waitFor({ timeout: 20_000 });
@@ -224,16 +226,22 @@ export const scenes = {
       requestAnimationFrame(look);
     });
     await page.locator('[data-chat-row="sketch"]').click();
-    await pause(page, 300);
+    // Typed at once, before the chat is there: it waits in its draft.
+    await page.keyboard.type('next');
+    // Past its moment the chat that stays fades back (and is then left to fade).
+    await page.locator('[data-chat-held].faded').waitFor({ timeout: 5_000 });
+    await pause(page, 250);
     same('loaders while the chat is read', await loaders(page), []);
     same(
       'the chat and its panel while the other is read',
       {
+        head: await page.locator('[data-chat-head]').getAttribute('data-chat-head'),
         chat: await view(),
+        faded: await page.locator('[data-chat-held]').evaluate((el) => getComputedStyle(el).opacity),
         agents: await page.locator('[data-agents]').getAttribute('data-agents'),
         line: await page.locator('[data-chat-tab][data-steady="pending"]').count(),
       },
-      { chat: 'working', agents: 'working', line: 1 },
+      { head: 'sketch', chat: 'working', faded: '0.6', agents: 'working', line: 1 },
     );
     await shot('loaders-chat-reading');
     await page.locator('[data-chat-view="sketch"]').waitFor({ timeout: 10_000 });
@@ -244,7 +252,15 @@ export const scenes = {
       (await page.evaluate(() => window.__arrival)).filter((f) => !f.rows || !f.end),
       [],
     );
-    // Back: at once, its rows in the first frame, at its end.
+    same(
+      'what was typed meanwhile, the caret after it',
+      await page.evaluate(() => {
+        const box = document.querySelector('[data-chat-view="sketch"] [data-composer] textarea');
+        return box ? [box.value, box === document.activeElement, box.selectionStart] : null;
+      }),
+      ['next', true, 4],
+    );
+    // Back: a frame after the click, which paints first; its rows in its first frame, at its end.
     await page.locator('[data-chat-row="working"]').click();
     const frames = await page.evaluate(
       () =>
@@ -263,9 +279,11 @@ export const scenes = {
           requestAnimationFrame(look);
         }),
     );
+    const from = frames.findIndex((f) => f.chat === 'working');
+    same('the frame a chat read before comes in', from >= 0 && from <= 2, true);
     same(
       'the frames of a chat read before',
-      frames.filter((f) => f.chat !== 'working' || !f.rows || !f.end),
+      frames.slice(from).filter((f) => f.chat !== 'working' || !f.rows || !f.end),
       [],
     );
   }),

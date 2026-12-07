@@ -1492,18 +1492,21 @@ export const scenes = {
     same("it is drawn", first.equals(bare), false);
     await page.emulateMedia({ reducedMotion: null });
   }),
-  // Send: the chat comes in New chat's place; its composer comes down from the card's place to the
-  // foot (a short move) as the conversation fades in.
+  // Send: the chat comes in New chat's place as soon as it exists, the message in it, before its CLI
+  // answered; its composer comes down from the card's place to the foot (a short move) as the
+  // conversation fades in.
   "new-handoff": checked("new-handoff", NEW_CHAT, async (page, { shot }) => {
     await homeBox(page).click();
     await page.keyboard.type("Map the session runtime");
     await page.keyboard.press("Enter");
-    // Looked at in the frame the chat comes in: the move is short.
-    const moving = await page.evaluate(
+    // Looked at in the frame the chat's dock comes in (a frame after New chat went: the click paints
+    // first): the move is short, and the message is there.
+    const coming = await page.evaluate(
       () =>
         new Promise((done) => {
           const look = () => {
-            if (document.querySelector("[data-new-chat]"))
+            const chat = document.querySelector('[data-center-view="chat"]:not([inert])');
+            if (document.querySelector("[data-new-chat]") || !chat?.querySelector("[data-dock]"))
               return requestAnimationFrame(look);
             const moves = document.getAnimations().filter((a) => {
               const [first] = a.effect?.getKeyframes?.() ?? [];
@@ -1512,13 +1515,17 @@ export const scenes = {
                 String(first?.transform).startsWith("translate")
               );
             });
-            done(moves.length);
+            const log = chat.querySelector('[role="log"]');
+            done({
+              moves: moves.length,
+              said: log?.textContent?.includes("Map the session runtime") ?? false,
+            });
           };
           look();
         }),
     );
     await shot("new-handoff-moving");
-    same("the composer comes down", moving, 1);
+    same("the composer comes down, under the message", coming, { moves: 1, said: true });
     await pause(page, 700);
     const dock = await page
       .locator('[data-center-view="chat"]:visible [data-dock]')

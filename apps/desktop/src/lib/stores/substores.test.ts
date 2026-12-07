@@ -2,11 +2,17 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Value } from '$lib/ipc/client';
 import { notConnected } from '$lib/runtime';
 import type { EventsHandler, Runtime } from '$lib/runtime/ports';
-import type { InteractionRequest, Result, SessionEvent } from '$lib/runtime/types';
+import {
+  BYPASS_MODE,
+  DEFAULT_OPTIONS,
+  type InteractionRequest,
+  type Result,
+  type SessionEvent,
+} from '$lib/runtime/types';
 import { ActivityStore } from './activity.svelte';
 import { CardsStore } from './cards.svelte';
 import { ExtensionsStore } from './extensions.svelte';
-import { HomeStore } from './home.svelte';
+import { HomeStore, startedRow, titleFrom, type StartRequest } from './home.svelte';
 import { OptionsStore } from './options.svelte';
 import { SessionsStore } from './sessions.svelte';
 
@@ -173,6 +179,47 @@ describe('New chat’s draft', () => {
     // Nothing at all: nothing starts.
     expect(home.sendable).toBe(false);
     expect(await home.startDraft('p1', 'a1', 'default')).toBeNull();
+  });
+
+  it('lists the chat it starts at once, named as the core names it from its first message', () => {
+    const asked: StartRequest = {
+      projectId: 'p1',
+      profileId: 'a1',
+      options: { ...DEFAULT_OPTIONS, permissionMode: BYPASS_MODE },
+      text: '\n  fix the build\u0007 \nand the tests',
+      attachments: [],
+      worktreeId: 'w1',
+      bypass: true,
+    };
+    const profile = { providerId: 'claude', label: 'Work', color: '#4f9fd5' };
+    const row = startedRow('n1', asked, { profile, projectPath: 'C:\\src\\p1' }, 5);
+    expect(row).toMatchObject({
+      session: {
+        id: 'n1',
+        profileId: 'a1',
+        projectId: 'p1',
+        worktreeId: 'w1',
+        title: 'fix the build',
+        status: { state: 'starting' },
+        createdAt: 5,
+        archived: false,
+      },
+      projectPath: 'C:\\src\\p1',
+      profileLabel: 'Work',
+      lastEventAt: 5,
+      openInteractions: 0,
+      bypass: true,
+    });
+    expect(titleFrom(`${'a'.repeat(81)}\nb`)).toBe(`${'a'.repeat(80)}…`);
+    expect(titleFrom('   ')).toBe('');
+    // A hand-off goes on under its source's name, whatever its summary says first.
+    const handOff = { ...asked, handoffFrom: 's0', bypass: false };
+    const named = startedRow('n2', handOff, { profile, projectPath: '', sourceTitle: 'Clamp resize' });
+    expect([named.session.title, named.session.parentSessionId, named.bypass]).toEqual([
+      'Clamp resize',
+      's0',
+      false,
+    ]);
   });
 
   it('a refused start keeps the text and the files, and says why', async () => {

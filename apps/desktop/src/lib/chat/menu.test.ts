@@ -228,6 +228,7 @@ describe('an archived chat takes no message', () => {
       '../components/file/EditorMenu.svelte',
       '../components/files/FileTree.svelte',
       '../components/files/ResultList.svelte',
+      '../components/shell/focus.ts',
     ]);
     for (const file of writers) expect(SOURCES[file], file).toMatch(/session\.archived/u);
     const dock = SOURCES['../components/chat/dock/ChatDock.svelte'] ?? '';

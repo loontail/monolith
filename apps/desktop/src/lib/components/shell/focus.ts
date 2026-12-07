@@ -1,11 +1,12 @@
 // Where the keyboard goes after Search, a row of the side bar or a key opened something:
 // into the tab it opened, once that shows and no dialog is
-// over it.
+// over it. What the user types while it comes (a chat whose events are still read, New chat being
+// made) is not lost: it goes into the draft that tab's composer shows, the caret after it.
 
 import { tick } from 'svelte';
 import { modalOpen } from '$lib/keys/modal';
 import type { TabKind, TabRef } from '$lib/layout/strip';
-import { layout } from '$lib/stores';
+import { app, layout, sessions } from '$lib/stores';
 
 /**
  * What takes the keys in a view of this kind; in the others the tab in the strip takes the focus. A
@@ -17,9 +18,8 @@ const KEYS: Partial<Record<TabKind, string>> = {
   new: '[data-composer] textarea',
   file: '.cm-content',
 };
-/** How often it looks, and how often at most: a view may still load its editor (10 s). */
-const LOOK_MS = 50;
-const LOOKS = 200;
+/** How long it looks at most, a frame at a time: a view may still load its editor, ms. */
+const LOOK_MS = 10_000;
 
 /** Nothing has the focus: the page has it, or what is gone, closing or behind another view. */
 function lost(): boolean {
@@ -45,34 +45,98 @@ function showing(view: HTMLElement, tab: TabRef): HTMLElement | null {
 }
 
 /**
+ * The draft a tab's composer shows (a chat's, New chat's); null: a tab without one, and an archived
+ * chat, which takes no message (its bar stands in its composer's place).
+ */
+function draftOf(tab: TabRef): { text: string; set: (text: string) => void } | null {
+  const chat = tab.kind === 'chat' ? tab.chatId : null;
+  if (chat) {
+    if (app.chat(chat)?.session.archived === true) return null;
+    return { text: sessions.get(chat)?.draft ?? '', set: (text) => sessions.editDraft(chat, text) };
+  }
+  if (tab.kind !== 'new') return null;
+  return { text: sessions.home.draft, set: (text) => sessions.home.editDraft(text) };
+}
+
+/**
+ * The character a key types, with nothing held that makes it a command (AltGr, which a layout types
+ * characters with, holds Ctrl and Alt on Windows); null: none.
+ */
+function typed(event: KeyboardEvent): string | null {
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return null;
+  const altGr = event.ctrlKey && event.altKey && event.getModifierState?.('AltGraph') === true;
+  if (event.metaKey || ((event.ctrlKey || event.altKey) && !altGr)) return null;
+  return [...event.key].length === 1 ? event.key : null;
+}
+
+/** The look on its way: a newer one takes its place, as the user's newer move decides. */
+let looking: (() => void) | null = null;
+
+/**
  * The focus goes into tab `id`: to its composer or its editor as soon as it is there, else to its tab
- * in the strip. It first lets the update in flight draw what was just opened, then waits while a
- * dialog is open or the view loads, and leaves the focus where it is once something has it. Returns
- * the cancel.
+ * in the strip. It first lets the update in flight draw what was just opened, then looks at each frame
+ * while a dialog is open or the view loads, and leaves the focus where it is once something has it.
+ * Meanwhile what the user types with the focus nowhere goes into the tab's draft, and Backspace takes
+ * it back; the caret comes after it. Returns the cancel.
  */
 export function focusInto(id: string): () => void {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let left = LOOKS;
+  looking?.();
+  let frame = 0;
   let cancelled = false;
+  const until = performance.now() + LOOK_MS;
+  /** What was typed into the draft meanwhile, a character each. */
+  const kept: string[] = [];
+  const onkeydown = (event: KeyboardEvent): void => {
+    const tab = layout.tabs.find((other) => other.id === id);
+    // A dialog over the window keeps what is typed from the view under it.
+    const draft = tab && lost() && !modalOpen() ? draftOf(tab) : null;
+    if (!draft) return;
+    const char = typed(event);
+    const last = kept.at(-1);
+    if (char !== null) {
+      kept.push(char);
+      draft.set(draft.text + char);
+    } else if (event.key === 'Backspace' && last !== undefined && draft.text.endsWith(last)) {
+      kept.pop();
+      draft.set(draft.text.slice(0, -last.length));
+    } else return;
+    event.preventDefault();
+  };
+  const stop = (): void => {
+    cancelled = true;
+    cancelAnimationFrame(frame);
+    window.removeEventListener('keydown', onkeydown);
+    if (looking === stop) looking = null;
+  };
+  looking = stop;
+  // After the window's own keys (registered before it), which a chord of theirs keeps from it.
+  window.addEventListener('keydown', onkeydown);
   const look = (): void => {
     const tab = layout.tabs.find((other) => other.id === id);
-    if (cancelled || !tab || !lost()) return;
+    if (cancelled) return;
+    if (!tab || !lost()) return stop();
     const view = modalOpen()
       ? null
       : document.querySelector<HTMLElement>(`[data-tab-view="${CSS.escape(id)}"]:not([inert])`);
     const keys = KEYS[tab.kind];
     const into = view && (keys ? showing(view, tab)?.querySelector<HTMLElement>(keys) : stripTab(id));
     into?.focus({ preventScroll: true });
-    if (into && document.activeElement === into) return;
-    if (left-- > 0) timer = setTimeout(look, LOOK_MS);
+    if (into && document.activeElement === into) {
+      // What was typed meanwhile is before the caret.
+      if (kept.length > 0 && into instanceof HTMLTextAreaElement)
+        into.setSelectionRange(into.value.length, into.value.length);
+      return stop();
+    }
+    if (performance.now() < until) {
+      frame = requestAnimationFrame(look);
+      return;
+    }
+    stop();
     // What never came: its tab says where the user is.
-    else if (view) stripTab(id)?.focus({ preventScroll: true });
+    if (view) stripTab(id)?.focus({ preventScroll: true });
   };
   void tick().then(look);
-  return () => {
-    cancelled = true;
-    clearTimeout(timer);
-  };
+  return stop;
 }
 
 /**

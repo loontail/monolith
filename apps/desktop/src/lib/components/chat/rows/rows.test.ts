@@ -592,7 +592,7 @@ describe('a chat switch (CU-11)', () => {
   it('mounts a fresh chat view per chat, so scroll, row heights and the composer start over', () => {
     const view = source['../../shell/views/ChatTab.svelte'] ?? '';
     const own = /\{#key chat\.session\.id\}([\s\S]*?)\{\/key\}/u.exec(view)?.[1] ?? '';
-    expect(own).toContain('<ChatView {chat} {visible} />');
+    expect(own).toMatch(/<ChatView \{chat\} visible=\{visible && [^}]*\} \/>/u);
     // A drag over the box and a pending paste are the prompt box's own state: a remount clears
     // them. A refused file is the chat's own notice (its view), not the box's.
     expect(source['../../composer/PromptBox.svelte']).toMatch(/let dragging = \$state/u);
