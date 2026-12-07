@@ -166,12 +166,94 @@ describe('the world of the approved picture', () => {
       {
         jsonrpc: '2.0',
         id: 1,
-        result: { capabilities: { textDocumentSync: 1, referencesProvider: true, hoverProvider: false } },
+        result: {
+          capabilities: {
+            textDocumentSync: 1,
+            referencesProvider: true,
+            hoverProvider: true,
+            // rust-analyzer's.
+            completionProvider: { triggerCharacters: [':', '.', "'", '('] },
+          },
+        },
       },
     ]);
     expect(await hostPort().start('python', atlas, vi.fn(), vi.fn())).toMatchObject({
       error: { code: 'notInstalled' },
     });
+  });
+
+  it('hovers and completes a Rust file’s items as rust-analyzer answers them', async () => {
+    await open();
+    const replies: { id?: number; result?: unknown }[] = [];
+    const started = await hostPort().start(
+      'rust',
+      { projectId: ATLAS, worktreeId: null },
+      (body) => replies.push(JSON.parse(new TextDecoder().decode(body))),
+      () => undefined,
+    );
+    const id = started.status === 'ok' ? started.data.hostId : '';
+    const uri = 'file:///C:/src/atlas/crates/runtime/src/session.rs';
+    const text = [
+      '/// What a console without a window gets.',
+      'const FALLBACK: (u16, u16) = (80, 24);',
+      '',
+      '/// A size inside the runtime limits.',
+      'pub fn size_for(cols: u16, rows: u16) -> (u16, u16) {',
+      '    si',
+      '}',
+    ].join('\n');
+    const ask = async (n: number, method: string, params: unknown) => {
+      await hostPort().send(id, JSON.stringify({ jsonrpc: '2.0', id: n, method, params }));
+      return replies.find((r) => r.id === n)?.result;
+    };
+    await hostPort().send(
+      id,
+      JSON.stringify({
+        jsonrpc: '2.0',
+        method: 'textDocument/didOpen',
+        params: { textDocument: { uri, languageId: 'rust', version: 1, text } },
+      }),
+    );
+    // Its module, its signature, a rule and its docs, over the word.
+    expect(
+      await ask(2, 'textDocument/hover', { textDocument: { uri }, position: { line: 1, character: 8 } }),
+    ).toEqual({
+      contents: {
+        kind: 'markdown',
+        value: [
+          '```rust\natlas_runtime::session\n```',
+          '```rust\nconst FALLBACK: (u16, u16) = (80, 24)\n```',
+          '---',
+          'What a console without a window gets.',
+        ].join('\n\n'),
+      },
+      range: { start: { line: 1, character: 6 }, end: { line: 1, character: 14 } },
+    });
+    // Nothing over a word that declares nothing.
+    expect(
+      await ask(3, 'textDocument/hover', { textDocument: { uri }, position: { line: 4, character: 18 } }),
+    ).toBe(null);
+    // "si": the function, as a snippet of its parameters that replaces what was typed.
+    const listed = (await ask(4, 'textDocument/completion', {
+      textDocument: { uri },
+      position: { line: 5, character: 6 },
+    })) as { isIncomplete: boolean; items: Record<string, unknown>[] };
+    expect(listed.isIncomplete).toBe(true);
+    expect(listed.items).toEqual([
+      {
+        label: 'size_for(…)',
+        kind: 3,
+        detail: 'fn(u16, u16) -> (u16, u16)',
+        documentation: { kind: 'markdown', value: 'A size inside the runtime limits.' },
+        sortText: 'ffffffef',
+        filterText: 'size_for',
+        textEdit: {
+          range: { start: { line: 5, character: 4 }, end: { line: 5, character: 6 } },
+          newText: 'size_for(${1:cols}, ${2:rows})$0',
+        },
+        insertTextFormat: 2,
+      },
+    ]);
   });
 
   it('has the repositories its Git tabs draw: atlas, and billing-api of its own (tabs)', async () => {

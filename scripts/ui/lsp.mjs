@@ -4,7 +4,7 @@
 // without trust and a program inside the folder each have their strip; problems and references fill
 // the Files panel's lists.
 
-import { clickAfterWord, mock, pause } from "./lib.mjs";
+import { clickAfterWord, hoverWord, mock, pause } from "./lib.mjs";
 
 const FILE = "ref,open:working,tabs:file=atlas/crates/runtime/src/session.rs";
 
@@ -86,6 +86,39 @@ export const scenes = {
       .first()
       .waitFor({ timeout: 10_000 });
     await pause(page, 400);
+  }),
+  // Over an item's name the server's hover: its module, its signature, a rule and its docs.
+  ...both("lsp-hover", "", async (page) => {
+    await editor(page);
+    await page
+      .locator('[data-file-edit][data-lsp="running"]')
+      .waitFor({ timeout: 15_000 });
+    await hoverWord(page, "FALLBACK");
+    const card = page.locator(".cm-tooltip .cm-lsp-hover");
+    await card.waitFor({ timeout: 5000 });
+    await pause(page, 400);
+    const words = await card.innerText();
+    for (const want of ["atlas_runtime::session", "const FALLBACK: (u16, u16) = (80, 24)", "What a console without a window gets."])
+      if (!words.includes(want)) throw new Error(`the hover has no ${want}: ${words}`);
+  }),
+  // As one types, the server's completions: a function with its parameters' types, its docs beside
+  // it; picked, its parameters to fill in.
+  ...both("lsp-completion", "", async (page) => {
+    await editor(page);
+    await page
+      .locator('[data-file-edit][data-lsp="running"]')
+      .waitFor({ timeout: 15_000 });
+    await clickAfterWord(page, "FALLBACK", 2);
+    await page.keyboard.press("End");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("size", { delay: 60 });
+    const list = page.locator(".cm-tooltip-autocomplete");
+    await list.waitFor({ timeout: 5000 });
+    await page.locator(".cm-completionInfo").waitFor({ timeout: 5000 });
+    await pause(page, 400);
+    const words = await list.innerText();
+    for (const want of ["size_for(…)", "fn(u16, u16) -> (u16, u16)"])
+      if (!words.includes(want)) throw new Error(`the list has no ${want}: ${words}`);
   }),
   ...both("lsp-references", "", async (page) => {
     await editor(page);
