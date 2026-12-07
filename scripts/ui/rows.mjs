@@ -19,7 +19,7 @@
 // within about 100 ms, and the two never dip together.
 
 import { writeFile } from 'node:fs/promises';
-import { checked, pause } from './lib.mjs';
+import { checked, openRefs, pause } from './lib.mjs';
 
 /** A project's glow, in Dusk and in Fog. */
 const GLOWS = { orchid: ['#913991', '#ffe2ed'], stone: ['#6c6156', '#edebe6'] };
@@ -211,9 +211,13 @@ const PLACES = {
   git: [
     'open:working,tabs:git=atlas,column:changes',
     async (page) => {
-      await hover(page, '[data-ref-row]:not([data-ref-current])', 1);
-      await force(page, '[data-ref-row]:not([data-ref-current])', ['hover', 'active'], 3);
-      return { x: 240, y: 36, width: 640, height: 520 };
+      // The branches are listed in Filters' popover.
+      const refs = await openRefs(page);
+      const row = '[data-git-refs-pop] [data-ref-row]:not([data-ref-current])';
+      await hover(page, row, 1);
+      await force(page, row, ['hover', 'active'], 3);
+      const b = await refs.boundingBox();
+      return { x: b.x - 8, y: b.y - 8, width: b.width + 16, height: Math.min(b.height + 16, 520) };
     },
   ],
   graph: [
