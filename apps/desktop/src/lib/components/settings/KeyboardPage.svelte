@@ -4,7 +4,8 @@
   // ones; "Reset" is the one way back to the defaults, and "Shortcuts reset" with Undo stands under the
   // title until the next change, inside the window, where the keyboard reaches it. The keymap decides
   // what may be bound and stores it (stores/keymap.svelte.ts). A control that goes away hands the focus
-  // on: Reset to Undo, Undo back to Reset, Replace and Cancel to their row's keys.
+  // on: Reset to Undo, Undo back to Reset, Replace and Cancel to their row's keys. Esc while a row asks
+  // Replace or Cancel is its Cancel, not the window's close.
   import { tick } from 'svelte';
   import { Button, CardList, KeysText, Notice, SettingRow } from '$lib/components/ui';
   import { Info } from '$lib/components/ui/icons';
@@ -97,6 +98,15 @@
     void toKeys(id);
   }
 
+  /** Esc in a row that asks Replace or Cancel is its Cancel: the question goes, the window stays. */
+  function escAsks(id: BindableId, event: KeyboardEvent): void {
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    if (refused?.id !== id || !('by' in refused)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    cancel();
+  }
+
   async function reset(): Promise<void> {
     const before = keymap.overrides;
     refused = null;
@@ -180,6 +190,7 @@
           detailTone={said.tone}
           data-setting-row="key-{action.id}"
           data-measure="setting-row"
+          onkeydown={(event: KeyboardEvent) => escAsks(action.id, event)}
         >
           {#if refused?.id === action.id && 'by' in refused}
             <Button variant="ghost" size="sm" onclick={replace}>{t('settings.keys.replace')}</Button>

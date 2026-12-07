@@ -654,6 +654,22 @@ describe('Keyboard', () => {
     expect(row('key-search').contains(document.activeElement)).toBe(true);
   });
 
+  it('Esc while it asks is Cancel: the window stays open', async () => {
+    await page('keyboard');
+    await record('search');
+    await press('`', { code: 'Backquote', ctrlKey: true });
+    expect(row('key-search').textContent).toContain('Used by Terminal');
+    const esc = await press('Escape');
+    expect(esc.defaultPrevented).toBe(true);
+    expect(isOpen()).toBe(true);
+    expect(row('key-search').textContent).not.toContain('Used by');
+    expect([caps('search'), caps('terminal')]).toEqual(['Ctrl K', 'Ctrl `']);
+    expect(row('key-search').contains(document.activeElement)).toBe(true);
+    // Asked nothing, Esc is the window's again.
+    await press('Escape');
+    expect(isOpen()).toBe(false);
+  });
+
   it('refuses a bare key and what the system keeps, and goes on recording', async () => {
     await page('keyboard');
     await record('search');
