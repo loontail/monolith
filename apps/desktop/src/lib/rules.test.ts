@@ -450,9 +450,10 @@ describe('names from before the redesign', () => {
     );
     const unknown = read.filter((r) => {
       const name = r.split(': ')[1] as string;
-      // Tailwind's and bits-ui's own, the numbered ones that are built from a number, and the widths
-      // of a table's columns, built from their ids (`ColumnWidths`).
-      return !defined.has(name) && !/^(?:tw-|bits-|lane-|ansi-|blame-heat-|col-)/.test(name);
+      // Tailwind's and bits-ui's own (`--spacing` too, the scale's step a functional utility
+      // multiplies), the numbered ones that are built from a number, and the widths of a table's
+      // columns, built from their ids (`ColumnWidths`).
+      return !defined.has(name) && !/^(?:tw-|bits-|lane-|ansi-|blame-heat-|col-|spacing$)/.test(name);
     });
     expect(unknown).toEqual([]);
   });
@@ -489,9 +490,12 @@ describe('what the styles define', () => {
       .map((f) => f.text)
       .join('\n');
     const utilities = [...style('theme.css').matchAll(/@utility ([a-z-]+)/g)].map((m) => m[1] as string);
-    expect(utilities.filter((u) => !new RegExp(String.raw`(?<![\w-])${u}(?![\w-])`).test(classes))).toEqual(
-      [],
-    );
+    // A functional one (`@utility corner-*`: its name ends in a dash) is used with a value after it.
+    const used = (u: string) =>
+      new RegExp(
+        u.endsWith('-') ? String.raw`(?<![\w-])${u}[\w[]` : String.raw`(?<![\w-])${u}(?![\w-])`,
+      ).test(classes);
+    expect(utilities.filter((u) => !used(u))).toEqual([]);
   });
 });
 
