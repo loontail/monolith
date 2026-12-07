@@ -1671,8 +1671,8 @@ export const scenes = {
         const cs = getComputedStyle(el);
         return [cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius];
       });
-    same('the island’s corners', await corners('[data-panel]'), ['12px', '12px', '12px', '12px']);
-    same('the main island’s right corners', (await corners(MAIN)).slice(1, 3), ['12px', '12px']);
+    same('the island’s corners', await corners('[data-panel]'), ['14px', '14px', '14px', '14px']);
+    same('the main island’s right corners', (await corners(MAIN)).slice(1, 3), ['14px', '14px']);
     same('no line of its own', await page.locator('[data-panel]').evaluate((el) => getComputedStyle(el).borderLeftWidth), '0px');
     // Fog: the island has its ring, under glass its rim inside its own edge, a step darker than its
     // ground (and lighter than the frame beside it).
