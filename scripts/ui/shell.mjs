@@ -678,7 +678,7 @@ export const scenes = {
     await pause(page, 300);
     const pinned = () =>
       page
-        .locator('[data-project-switch] [role="group"]')
+        .locator('[data-project-switch] [role="group"][aria-labelledby]')
         .first()
         .locator('[data-pick-row]')
         .evaluateAll((all) => all.map((el) => el.dataset.value));

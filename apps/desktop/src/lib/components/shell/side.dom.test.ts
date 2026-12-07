@@ -211,9 +211,11 @@ describe('the switcher', () => {
     await settle();
     await click(head());
     const labels = () =>
-      [...document.querySelectorAll<HTMLElement>('[data-project-switch] [role="group"] > :first-child')].map(
-        (el) => el.textContent?.trim(),
-      );
+      [
+        ...document.querySelectorAll<HTMLElement>(
+          '[data-project-switch] [role="group"][aria-labelledby] > :first-child',
+        ),
+      ].map((el) => el.textContent?.trim());
     // Without a pinned one, no group says "Recent"; no row has buttons of its own.
     expect([labels(), rows()]).toEqual([[], ['p1', 'p2', 'p3', 'add-project', 'new-folder', 'clone']]);
     expect(document.querySelectorAll('[data-project-switch] [data-pick-row] button')).toHaveLength(0);
@@ -221,7 +223,9 @@ describe('the switcher', () => {
     await projectMeta.pin(app.projects, 'p1', true);
     await click(head());
     const groups = () =>
-      [...document.querySelectorAll<HTMLElement>('[data-project-switch] [role="group"]')].map((group) =>
+      [
+        ...document.querySelectorAll<HTMLElement>('[data-project-switch] [role="group"][aria-labelledby]'),
+      ].map((group) =>
         [...group.querySelectorAll<HTMLElement>('[data-pick-row]')].map((el) => el.dataset.value),
       );
     expect([labels(), groups()]).toEqual([
