@@ -162,7 +162,8 @@ export interface IconButtonProps extends Omit<PressableProps, 'inset' | 'pressed
   keys?: readonly string[];
   icon: IconComponent;
   iconSize?: number;
-  size?: 'xs' | 'sm' | 'md' | 'lg';
+  /** `pop`: beside a popover's field, as high and as round (34, 6). */
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'pop';
   /**
    * `toggle`: a ghost one with a ground while it is `active`; `danger`: a ghost one that loses
    * something, red under the pointer.
@@ -1644,12 +1645,17 @@ export interface CrumbProps extends Root {
   sep?: '/' | '›';
   /** Its name, cut at its end where the row is short of room. */
   text: string;
-  /** Plain words in the text's colour: the step a path ends on. Else, and a link always, quiet. */
+  /**
+   * The step a path ends on: plain words in the text's colour, a link in it and bold (Git's branch).
+   * Else quiet.
+   */
   current?: boolean;
   /** Before its name: a worktree's sign. */
   icon?: IconComponent;
   /** It opens a picker, whose trigger's props it takes: a chevron after its name. */
   chevron?: boolean;
+  /** Its icon alone, short of room, without its chevron: its name is its label's and its tooltip's. */
+  bare?: boolean;
 }
 
 export interface TabsProps<V extends string> extends Root {

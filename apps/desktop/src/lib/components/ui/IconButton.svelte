@@ -14,6 +14,7 @@
         sm: 'size-[26px] rounded-sm',
         md: 'size-[30px] rounded-md',
         lg: 'size-8 rounded-md',
+        pop: 'size-[34px] rounded-sm',
       },
       variant: {
         ghost: 'text-muted over:bg-hover over:text-fg down:veil-pressed aria-expanded:text-fg',
@@ -60,7 +61,7 @@
     defaultVariants: { size: 'md', variant: 'ghost', steady: false, flat: false },
   });
 
-  const ICON = { xs: 14, sm: 16, md: 16, lg: 16 } as const;
+  const ICON = { xs: 14, sm: 16, md: 16, lg: 16, pop: 16 } as const;
 </script>
 
 <script lang="ts">

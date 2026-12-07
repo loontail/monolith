@@ -6,9 +6,11 @@
   // it (crumbs.ts), so it stands as far from the one as from the other (scripts/ui/crumbs.mjs
   // measures it where it shows). A step that does something (an `onclick`, or a picker's
   // `chevron` with its trigger's props) is a quiet link: its words in the quiet colour, in the text's
-  // with an underline under the pointer, pressed and while what it opens is open; no plate, so nothing
+  // with an underline under the pointer, pressed and while what it opens is open (the step the path
+  // stands on, `current`, in the text's colour and bold at rest: Git's branch); no plate, so nothing
   // round the words moves; its focus ring round them, and a press within 24 px of height. A chevron
-  // only where it opens a picker. Its words are of the row's size, on the row's baseline.
+  // only where it opens a picker. Its words are of the row's size, on the row's baseline; short of
+  // room (`bare`) a step with an icon is that icon alone, no chevron.
   import { cn } from '$lib/utils';
   import CutText from './CutText.svelte';
   import { ChevronDown, ChevronRight } from './icons';
@@ -22,6 +24,7 @@
     current = false,
     icon: Icon,
     chevron = false,
+    bare = false,
     onclick,
     class: className,
     ...rest
@@ -44,13 +47,14 @@
     {...rest}
     {onclick}
     class={cn(
-      'relative hit-area inline-flex min-w-0 items-baseline gap-1 rounded-xs text-muted decoration-1 underline-offset-2 transition-colors over:text-fg over:underline down:text-fg aria-expanded:text-fg aria-expanded:underline',
+      'relative hit-area inline-flex min-w-0 items-baseline gap-1 rounded-xs decoration-1 underline-offset-2 transition-colors over:text-fg over:underline down:text-fg aria-expanded:text-fg aria-expanded:underline',
+      current ? 'font-semibold text-fg' : 'text-muted',
       className,
     )}
     data-crumb="link"
   >
     {@render words()}
-    {#if chevron}<ChevronDown size={12} class="shrink-0 self-center" />{/if}
+    {#if chevron && !(bare && Icon)}<ChevronDown size={12} class="shrink-0 self-center" />{/if}
   </Pressable>
 {:else}
   <span
@@ -64,5 +68,5 @@
 
 {#snippet words()}
   {#if Icon}<Icon size={14} class="shrink-0 self-center" />{/if}
-  <CutText {text} />
+  {#if !bare || !Icon}<CutText {text} />{/if}
 {/snippet}
