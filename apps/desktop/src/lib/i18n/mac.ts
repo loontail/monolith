@@ -32,6 +32,8 @@ export const MAC_WORDS: Readonly<Partial<Record<MessageKey, string>>> = {
   'lifetime.autostart.offInWindows': 'Turned off in System Settings',
   'lifetime.autostart.refused': 'macOS refused: {reason}',
   'lifetime.openWindowsSettings': 'Open System Settings',
+  // A Mac has no tray: the icon stands in the menu bar.
+  'lifetime.keepInTray': 'Keep working in the menu bar',
   'notify.offInWindows': 'Notifications are off for Monolith in System Settings',
   'lifecycle.showInExplorer': 'Show in Finder',
   'paths.menu.explorer': 'Show in Finder',

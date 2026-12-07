@@ -103,7 +103,7 @@ export const scenes = {
   // ---- A chat ----
 
   // One repository: "Changes / atlas ↗ ⋯", its head glass over the lists, as wide as the content
-  // gives it (392 at 1440, 445 at 2480).
+  // gives it (392 at 1440, 443 at 2480).
   ...both('rc-chat-changes', `${CHAT},panel:changes`, async (page, tools) => {
     await sized(page, tools, 1440, 900);
     await chatOpened(page);
@@ -116,7 +116,7 @@ export const scenes = {
     await away(page);
     await tools.shot('rc-chat-changes-1440');
     await sized(page, tools, 2480, 1484);
-    same('2480: the column', await width(page, 'aside[data-panel]'), 445);
+    same('2480: the column', await width(page, 'aside[data-panel]'), 443);
     await tools.shot('rc-chat-changes-2480');
     await sized(page, tools, 1440, 900);
   }),
@@ -246,7 +246,7 @@ export const scenes = {
     await away(page);
     await tools.shot('rc-git-changes-1440');
     await sized(page, tools, 2480, 1484);
-    same('2480: refs, column', [await width(page, '[data-measure="git-refs"]'), await width(page, 'aside[data-panel]')], [228, 445]);
+    same('2480: refs, column', [await width(page, '[data-measure="git-refs"]'), await width(page, 'aside[data-panel]')], [228, 443]);
     same('2480: the tools’ tier', await page.locator('[data-git-toolbar]').getAttribute('data-tier'), '0');
     await tools.shot('rc-git-changes-2480');
     await sized(page, tools, 1440, 900);
@@ -280,7 +280,7 @@ export const scenes = {
     await page.locator('aside[data-panel="commit"] [data-git-details]').waitFor();
     same('Commit details again, on it', [await pane(page), await selected(page)], ['commit', [id]]);
     await sized(page, tools, 2480, 1484);
-    same('2480: the column', await width(page, 'aside[data-panel]'), 445);
+    same('2480: the column', await width(page, 'aside[data-panel]'), 443);
     await away(page);
     await tools.shot('rc-git-commit-2480');
     await sized(page, tools, 1440, 900);

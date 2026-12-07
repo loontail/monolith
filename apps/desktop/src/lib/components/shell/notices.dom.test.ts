@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, all, cleanup, click, settle, show } from '$lib/components/ui/dom';
 import { overlays } from '$lib/overlays.svelte';
-import { layout, notices } from '$lib/stores';
+import { layout, notices, updates } from '$lib/stores';
 import { NOTICE_MS } from '$lib/stores/notices.svelte';
 import Settling from '../ui/fixtures/Settling.svelte';
 import Notices from './Notices.svelte';
@@ -99,6 +99,51 @@ describe('a notice', () => {
     expect(notices.items.map((n) => n.text)).toEqual(['The folder could not be opened']);
     await vi.advanceTimersByTimeAsync(100 * NOTICE_MS);
     expect(notices.items).toHaveLength(1);
+  });
+
+  it('closed from the keys, hands them to the next card’s cross, never to the page', async () => {
+    notices.push('error', 'First failed');
+    notices.push('error', 'Second failed');
+    notices.push('error', 'Third failed');
+    show(Notices, { place: 'side' });
+    await settle();
+    const cross = (text: string) =>
+      cards()
+        .find((el) => el.textContent?.includes(text))
+        ?.querySelector<HTMLElement>('button[aria-label="Close"]') ?? null;
+    // The newest closes: the one before takes its place.
+    cross('Third failed')?.focus();
+    if (cross('Third failed')) await click(cross('Third failed') as HTMLElement);
+    expect(notices.items.map((n) => n.text)).toEqual(['First failed', 'Second failed']);
+    expect(document.activeElement).toBe(cross('Second failed'));
+    // One in the middle: the next newer.
+    cross('First failed')?.focus();
+    await click(cross('First failed') as HTMLElement);
+    expect(document.activeElement).toBe(cross('Second failed'));
+    // The last one lets go of them: they are not left on a card that goes.
+    await click(cross('Second failed') as HTMLElement);
+    expect(notices.items).toEqual([]);
+    expect(document.activeElement?.closest('[data-notices]') ?? null).toBeNull();
+  });
+
+  it('closed from the keys before the update’s card, hands them to its cross', async () => {
+    notices.push('error', 'Archive failed');
+    updates.state = { kind: 'available', version: '0.2.0' };
+    try {
+      show(Notices, { place: 'side' });
+      await settle();
+      const cross = document.querySelector<HTMLElement>('[data-notice] button[aria-label="Close"]');
+      if (!cross) throw new Error('no cross');
+      cross.focus();
+      await click(cross);
+      expect(notices.items).toEqual([]);
+      const update = document.querySelector('[data-update-notice] button[aria-label="Close"]');
+      expect(update).not.toBeNull();
+      expect(document.activeElement).toBe(update);
+    } finally {
+      updates.state = { kind: 'none' };
+      updates.closed = null;
+    }
   });
 
   it('runs its action and goes', async () => {

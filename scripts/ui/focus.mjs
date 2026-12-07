@@ -292,7 +292,10 @@ export const scenes = {
     const name = page.locator(`${head} h3 [data-cut-text]`);
     await name.waitFor({ timeout: 10_000 });
     await pause(page, 400);
-    /** How the text of `el` is drawn, where it starts, and where the line under it stands. */
+    /**
+     * How the text of `el` is drawn, where it starts (inside the field's plate under glass, which
+     * stands out of the layout round it), and where the line under it stands.
+     */
     const look = (el) => {
       const s = getComputedStyle(el);
       const under = el.closest('[data-detail-head]').querySelector('[data-cut-text]:not(h3 *, input)');
@@ -301,7 +304,7 @@ export const scenes = {
         s.letterSpacing,
         s.lineHeight,
         s.color,
-        Math.round(el.getBoundingClientRect().left),
+        Math.round(el.getBoundingClientRect().left + parseFloat(s.paddingLeft) + parseFloat(s.borderLeftWidth)),
         Math.round(under?.getBoundingClientRect().top ?? -1),
       ];
     };
@@ -311,11 +314,14 @@ export const scenes = {
     await field.waitFor();
     await pause(page, 300);
     same('the name as a field: its look, its start and the line under it', await field.evaluate(look), before);
+    // Without glass no box of its own; under glass a small field's plate round the text, 5 px beside it
+    // and taken back by its margins (InlineInput).
     const box = await field.evaluate((el) => {
       const s = getComputedStyle(el);
-      return [s.backgroundColor, s.borderTopWidth, s.outlineStyle, s.paddingLeft];
+      const glass = document.documentElement.hasAttribute('data-glass');
+      return [glass || s.backgroundColor === 'rgba(0, 0, 0, 0)', s.borderTopWidth, s.outlineStyle, glass ? s.paddingLeft === '5px' && s.marginLeft === '-5px' : s.paddingLeft === '0px'];
     });
-    same('the field’s box', box, ['rgba(0, 0, 0, 0)', '0px', 'none', '0px']);
+    same('the field’s box', box, [true, '0px', 'none', true]);
     const caret = await field.evaluate((el) => [el.selectionStart, el.selectionEnd, el.value.length]);
     same('what is selected', [caret[0], caret[1]], [0, caret[2]]);
     // Its line runs on past the name: a press there keeps the edit.
