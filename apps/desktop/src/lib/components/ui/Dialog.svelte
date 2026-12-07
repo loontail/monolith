@@ -224,6 +224,7 @@
       ]}
       style={top === null ? undefined : `padding-top: ${top}px`}
       data-overlay="dialog"
+      data-command-bar={placement === 'top' || undefined}
       data-own-esc
       {@attach overlay('dialog', placement === 'top' ? RADIUS_TOP : RADIUS)}
     >

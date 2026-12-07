@@ -331,20 +331,24 @@ export const scenes = {
         throw new Error('the notices cover the menu of Settings');
     }
   }),
+  // Under the command bar they stay in the side bar, where they were: its light scrim keeps the window
+  // in sight. (Over another dialog they are lifted out of it as wide and as far in, notices.dom.test.)
   ...bothChecked('notices-dialog', 'ref,open:done,errors:2', async (page) => {
+    await page.locator('[data-notices="side"] [data-notice]').first().waitFor({ timeout: 20_000 });
+    await pause(page, 600);
+    const at = async () => Object.values(await box(page, '[data-notices="side"] [data-notice]')).map(Math.round);
+    const before = await at();
     await search(page, 'resize');
-    same('they float', await page.locator('[data-notices="floating"] [data-notice]').count(), 2);
-    await apart(page, '[data-notices="floating"]', '[data-search]');
+    same('they stay', await page.locator('[data-notices="side"] [data-notice]').count(), 2);
+    same('nowhere else', await page.locator('[data-notices="floating"] [data-notice]').count(), 0);
+    same('where they were', await at(), before);
   }),
   'notices-dialog-narrow': checked('notices-dialog-narrow', 'ref,open:done,narrow,errors:2', async (page) => {
     await search(page, 'resize');
-    const hidden = await page
-      .locator('[data-notices="floating"]')
-      .evaluate((el) => getComputedStyle(el).visibility === 'hidden');
-    if (!hidden) await apart(page, '[data-notices="floating"]', '[data-search]');
+    same('they stay', await page.locator('[data-notices="side"] [data-notice]').count(), 2);
     await press(page, 'Escape');
     await pause(page, 500);
-    same('back in the side bar', await page.locator('[data-notices="side"] [data-notice]').count(), 2);
+    same('still in the side bar', await page.locator('[data-notices="side"] [data-notice]').count(), 2);
   }),
 
   // ---- Problems ----
