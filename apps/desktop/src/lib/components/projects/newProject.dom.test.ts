@@ -101,7 +101,9 @@ describe('New folder', () => {
     await submit('[data-new-folder]');
     await until(() => create.mock.calls.length > 0);
     await settle();
-    expect(document.body.textContent).toContain('there is already something named');
+    expect(document.body.textContent).toContain('Not created: there is already something named');
+    // What it would make is not said beside why it was not made.
+    expect(document.body.textContent).not.toContain('Makes ');
     expect([projects.making?.kind, projects.added]).toEqual(['folder', null]);
   });
 });
