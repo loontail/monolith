@@ -186,6 +186,12 @@ describe('the branch popup', () => {
     const rows = all('[data-git-branches] [data-pick-row]');
     const more = rows[1]?.querySelector<HTMLElement>('[data-git-branch-more]');
     if (!more) throw new Error('no ›');
+    // It shows the hand and answers the press, as a control does, out of the list's names.
+    expect([more.hasAttribute('data-press'), more.classList.contains('down:veil-pressed')]).toEqual([
+      true,
+      true,
+    ]);
+    expect(more.getAttribute('aria-hidden')).toBe('true');
     more.click();
     await settle();
     const items = () =>

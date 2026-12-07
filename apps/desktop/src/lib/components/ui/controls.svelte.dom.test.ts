@@ -869,6 +869,10 @@ describe('fields', () => {
     expect(pressed.value).toBe(true);
     expect(button.getAttribute('aria-pressed')).toBe('true');
     expect(onclick).toHaveBeenCalledTimes(1);
+    // On, it still answers the pointer: a veil under it, a deeper one pressed, over its ground.
+    flushSync();
+    for (const cls of ['bg-selected', 'over:veil-hover', 'down:veil-pressed'])
+      expect(button.classList).toContain(cls);
   });
 
   it('a text area keeps its heights', () => {
