@@ -1,17 +1,19 @@
 <script lang="ts">
-  // A chip of Find's window: one filter, and the small menu that sets it. Empty it is its name and a
-  // chevron ("Author ⌄"); set, its name and value and a × that takes it out ("Author: Kim ×"); open,
-  // its edge in the colour of the focus. Under glass a chip of the app's (theme.css `glass-chip`), on
-  // while it is set; its border goes and the padding takes the pixel. 30 high and 8 round, as the
-  // window's other controls 2 px into its 10.
+  // A filter of Find, a row of its Filters menu, and the menu that sets it. Empty, the row is its
+  // icon, its name and the chevron of a next step ("Author ›"); set, its value at its end and a ×
+  // that takes it out ("Author  Kim ×"); open, it stays lit. Its menu opens as a submenu does, beside
+  // the Filters menu at its left, 6 px clear of its edge (as that menu is of Find's plate), its first
+  // control level with this row; where it has no room there (the calendar of Date in a narrow
+  // window), it opens where the Filters menu stands, 6 px under Find's plate and over that menu,
+  // which is there again once it closes.
   import type { Snippet } from 'svelte';
-  import { CutParts, IconButton, Popover, Pressable, Tip } from '$lib/components/ui';
-  import { ChevronDown, X } from '$lib/components/ui/icons';
+  import { Popover, Tip, type IconComponent } from '$lib/components/ui';
   import { i18n } from '$lib/i18n/index.svelte';
 
   interface Props {
     /** Its name, which its menu has too: "Author". */
     label: string;
+    icon: IconComponent;
     /** What it is set to; '' while it is not. */
     value?: string;
     /** What it does not say itself (what it filters by, the names its value leaves out); '': none. */
@@ -21,100 +23,97 @@
     open?: boolean;
     /** The ×: the filter goes. */
     onclear?: () => void;
+    /** Find's plate: where its menu opens where it has no room beside the Filters menu. */
+    plate?: HTMLElement | null;
     id: string;
     children: Snippet;
   }
 
   let {
     label,
+    icon,
     value = '',
     tip = '',
     width = 264,
     open = $bindable(false),
     onclear,
+    plate = null,
     id,
     children,
   }: Props = $props();
   const t = i18n.t;
+  const uid = $props.id();
 
   let set = $derived(value !== '');
+
+  /** Between the Filters menu's edge and its own, px: as between Find's plate and that menu. */
+  const CLEAR = 6;
+  /** From the window's edge, px: a menu's least. */
+  const WINDOW_GAP = 8;
+  /** Under Find's plate, px: where the Filters menu stands. */
+  const UNDER = 6;
+
+  let menu = $state<HTMLElement | null>(null);
+  /** Its menu has room beside the Filters menu; else it opens over it. */
+  let beside = $state(true);
+  /** How far into the Filters menu its rows stand from its left (its padding and border), px. */
+  let inset = $state(0);
+  /** How far down its menu its first control stands (a field, else a row), px: level with this row. */
+  let level = $state(0);
+
+  $effect(() => {
+    if (!open) {
+      beside = true;
+      return;
+    }
+    if (!menu) return;
+    const panel = document.getElementById(uid)?.closest<HTMLElement>('[data-find-filters]');
+    if (!panel) return;
+    const style = getComputedStyle(panel);
+    inset = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.borderLeftWidth) || 0);
+    // Measured on screen, where it may still be growing in: by its scale.
+    const box = menu.getBoundingClientRect();
+    const first = menu.querySelector<HTMLElement>('[data-field-box], [role="option"], button');
+    const scale = menu.offsetHeight > 0 ? box.height / menu.offsetHeight : 1;
+    level = first && scale > 0 ? (first.getBoundingClientRect().top - box.top) / scale : 0;
+    beside = menu.offsetWidth <= panel.getBoundingClientRect().left - CLEAR - WINDOW_GAP;
+  });
 </script>
 
 <Popover.Root bind:open>
-  <span
-    class={[
-      'chip inline-flex h-[30px] shrink-0 items-center rounded-md border text-label whitespace-nowrap transition-colors glass-chip glass:pl-px',
-      set
-        ? 'is-set border-line-strong bg-selected pr-1 text-fg glass-chip-on glass:pr-[5px]'
-        : 'border-line text-muted glass:pr-px',
-      open && 'is-open',
-    ]}
-    data-find-chip={id}
-    data-find-set={set || undefined}
+  <Popover.Trigger id={uid}>
+    {#snippet child({ props })}
+      <Tip text={tip}>
+        {#snippet children({ props: hint })}
+          <Popover.Action
+            {...props}
+            {...hint}
+            {icon}
+            {label}
+            {value}
+            more
+            clear={onclear
+              ? { label: t('git.find.drop', { what: label }), onclick: onclear, 'data-find-chip-clear': id }
+              : undefined}
+            aria-label={set ? `${label}: ${value}` : label}
+            data-find-chip={id}
+            data-find-set={set || undefined}
+          />
+        {/snippet}
+      </Tip>
+    {/snippet}
+  </Popover.Trigger>
+  <Popover.Content
+    bind:ref={menu}
+    {label}
+    width={width === 'content' ? undefined : width}
+    side={beside ? 'left' : 'bottom'}
+    align={beside ? 'start' : 'end'}
+    offset={beside ? CLEAR + inset : UNDER}
+    alignOffset={beside ? -level : 0}
+    over={beside || !plate ? undefined : () => plate.getBoundingClientRect()}
+    data-find-menu={id}
   >
-    <Popover.Trigger>
-      {#snippet child({ props })}
-        <Tip text={tip}>
-          {#snippet children({ props: hint })}
-            <!-- With the chip's pixel (its border, under glass its padding): the words 10 px in, the
-                 chevron 8 from the end and 6 from the words. -->
-            <Pressable
-              {...props}
-              {...hint}
-              class={[
-                'inline-flex h-full min-w-0 items-center gap-1.5 rounded-md',
-                set ? 'pl-[9px]' : 'pr-[7px] pl-[9px]',
-              ]}
-              aria-label={set ? `${label}: ${value}` : label}
-            >
-              <CutParts
-                parts={set
-                  ? [{ text: `${label}: ` }, { text: value, class: 'font-semibold' }]
-                  : [{ text: label }]}
-              />
-              {#if !set}<ChevronDown size={12} class="shrink-0" />{/if}
-            </Pressable>
-          {/snippet}
-        </Tip>
-      {/snippet}
-    </Popover.Trigger>
-    {#if set && onclear}
-      <!-- 5 px into the chip's 8 at its end as at its top and foot: 3 round. -->
-      <IconButton
-        label={t('git.find.drop', { what: label })}
-        icon={X}
-        size="xs"
-        iconSize={12}
-        corner="2xs"
-        class="ml-0.5"
-        onclick={onclear}
-        data-find-chip-clear
-      />
-    {/if}
-  </span>
-  <Popover.Content {label} width={width === 'content' ? undefined : width} data-find-menu={id}>
     {@render children()}
   </Popover.Content>
 </Popover.Root>
-
-<style>
-  .chip {
-    max-width: 260px;
-  }
-  .chip:not(.is-set):hover {
-    border-color: var(--line-strong);
-    color: var(--fg);
-  }
-  .chip.is-open {
-    border-color: var(--edge-focus);
-    color: var(--fg);
-  }
-  :global(:root[data-glass]) .chip.is-open {
-    box-shadow: var(--edge-focus-ring), var(--glass-seat);
-  }
-  @media (forced-colors: active) {
-    .chip.is-set {
-      border-color: Highlight;
-    }
-  }
-</style>

@@ -115,6 +115,19 @@ export function summaryOf(c: Conditions, focus: Focus | null): string {
 }
 
 /**
+ * "Kim · 7 days · task/git-hunks · Only matches": the filters that are set, as their rows in the
+ * Filters menu say them; '' while none is.
+ */
+export function filtersWords(c: Conditions, focus: Focus | null, only: boolean): string {
+  const parts: string[] = [];
+  if (c.authors.length > 0) parts.push(c.authors.map((a) => visibleText(a.name)).join(', '));
+  if (c.when.kind !== 'any') parts.push(whenChip(c.when));
+  if (focus) parts.push(branchWords(focus));
+  if (only) parts.push(t('git.find.only'));
+  return parts.join(' · ');
+}
+
+/**
  * "2 of 5": the selected commit's place among those kept; "5 found" while it is none of them; "No
  * matches"; "Reading…"; empty when Find filters nothing.
  */

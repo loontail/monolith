@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { spanUnit, spanWords, whenChip, whenWords } from './words';
+import { NO_CONDITIONS } from '$lib/git/find';
+import { soloOf } from '$lib/git/solo';
+import { filtersWords, spanUnit, spanWords, whenChip, whenWords } from './words';
 
 const NOW = new Date(2026, 10, 24, 19, 30).getTime();
 const at = (month: number, day: number, year = 2026) => new Date(year, month - 1, day).getTime();
@@ -29,5 +31,24 @@ describe('what the Date chip says', () => {
       'weeks',
       'day',
     ]);
+  });
+});
+
+describe('what the Filters button says', () => {
+  it('names each filter that is set, as its row does, and Only matches; nothing while none is', () => {
+    expect(filtersWords(NO_CONDITIONS, null, false)).toBe('');
+    // The text is the field's, not a filter.
+    expect(filtersWords({ ...NO_CONDITIONS, text: 'resize' }, null, false)).toBe('');
+    const set = {
+      ...NO_CONDITIONS,
+      authors: [
+        { key: 'kim', name: 'Kim' },
+        { key: 'sam', name: 'Sam' },
+      ],
+      when: { kind: 'last', n: 7, span: 'days' } as const,
+    };
+    expect(filtersWords(set, soloOf(null, 'local task/git-hunks', false), true)).toBe(
+      'Kim, Sam · 7 days · task/git-hunks · Only matches',
+    );
   });
 });

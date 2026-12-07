@@ -1,9 +1,10 @@
-// Find's Date chip in a DOM, over the dev mocks' long history of atlas: the menu opens with the focus
-// in From over two months of the app's own calendar (no field of the browser's); two days are a
-// range, the first leaving the filter as it was, the pointer between them a preview that To shows;
-// a typed date moves the months and Enter goes on to To; what is no date says so; the keys walk the
-// days and pick both ends; Rolling sets times that move with today and closes; Last's number moves
-// with the arrows. The clock stands on Tue Nov 24, 2026, 19:30, as the reference has it.
+// The Date row of Find's Filters in a DOM, over the dev mocks' long history of atlas: its menu
+// opens with the focus in From over two months of the app's own calendar (no field of the
+// browser's); two days are a range, the first leaving the filter as it was, the pointer between
+// them a preview that To shows; a typed date moves the months and Enter goes on to To; what is no
+// date says so; the keys walk the days and pick both ends; Rolling sets times that move with today
+// and closes; Last's number moves with the arrows. The clock stands on Tue Nov 24, 2026, 19:30, as
+// the reference has it.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,7 +22,7 @@ let repo: RepoState;
 
 const day = (month: number, date: number, year = 2026) => new Date(year, month - 1, date).getTime();
 const cell = (month: number, date: number, year = 2026) => $(`[data-day="${day(month, date, year)}"]`);
-const chip = () => $('[data-find-chip="date"] button').getAttribute('aria-label');
+const chip = () => $('button[data-find-chip="date"]').getAttribute('aria-label');
 const field = (side: 'from' | 'to') => $(`input[data-find-${side}]`) as HTMLInputElement;
 const months = () => all('[data-calendar-month]').map((m) => m.dataset.calendarMonth);
 const active = () => document.activeElement as HTMLElement | null;
@@ -35,7 +36,8 @@ async function type(side: 'from' | 'to', text: string) {
 }
 
 async function open() {
-  await click('[data-find-chip="date"] button');
+  if (document.querySelector('[data-find-filters]') === null) await click('[data-find-filters-button]');
+  await click('button[data-find-chip="date"]');
   for (let i = 0; i < 20 && document.querySelector('[data-find-when]') === null; i++) await settle();
 }
 
@@ -63,7 +65,7 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-describe("Find's Date chip", () => {
+describe("Find's Date filter", () => {
   it('opens on two months of its own calendar, the focus in From, the days without commits paler', async () => {
     await open();
     expect(active()?.hasAttribute('data-find-from')).toBe(true);

@@ -301,6 +301,8 @@ export const git = area(['git.'], {
   'git.find.only': 'Only matches',
   'git.find.onlyTip': 'Only the commits that match; each run of the others is a row that shows them again',
   'git.find.filters': 'Filters',
+  'git.find.filtersOf': 'Filters: {what}',
+  'git.find.clearFilters': 'Clear filters',
   'git.find.drop': 'Clear {what}',
   'git.find.author': 'Author',
   'git.find.findAuthor': 'Find an author',

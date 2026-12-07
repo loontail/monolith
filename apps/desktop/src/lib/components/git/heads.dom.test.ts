@@ -369,7 +369,7 @@ describe('the graph pane’s head', () => {
     ]);
   });
 
-  it('has Find’s count in a pill after it, and Find latched on while its strip shows', async () => {
+  it('has Find’s count in a pill over its icon’s corner, and Find latched on while its popup shows', async () => {
     onTestFinished(() => repo.find.close());
     show(GitToolbar, { projectId: ATLAS, repo });
     await settle();
@@ -377,13 +377,15 @@ describe('the graph pane’s head', () => {
     find.click();
     await settle();
     expect(find.getAttribute('aria-pressed')).toBe('true');
+    const box = find.className;
     repo.find.byAuthor('Kim', 'k.kim@work.example');
     await settle();
     const pill = $('[data-git-toolbar] [data-git-tool="find"] [data-git-tool-badge]');
     expect(pill.textContent?.trim()).toBe('1');
-    // After the icon and the name, inside the button: not at its corner.
-    expect(pill.previousElementSibling?.textContent).toBe('Find');
-    expect(getComputedStyle(pill).position).not.toBe('absolute');
+    // Over the icon's corner, out of the flow: the button keeps its box, the head its tools.
+    expect(pill.parentElement?.querySelector('svg')).not.toBeNull();
+    expect(pill.parentElement?.hasAttribute('data-badged')).toBe(true);
+    expect(find.className).toBe(box);
   });
 
   it('has Filters latched while the refs show, how many branches are in Solo or hidden in its pill', async () => {

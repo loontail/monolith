@@ -22,18 +22,19 @@
   // pane through, reads whole. The same edges over the rows are the pointer's (`ColumnEdges`). Lanes
   // wider than their column scroll in it, the table does not, and a row's node cut out of it stands
   // pinned at its edge. The head's lines close the list at its top, scrolled or not.
-  // Find leaves every row where it is: its window floats over the rows' top right corner, and while
-  // it stands the rows have as much room above them, so that it moves nothing and the first of them
-  // can still be scrolled out from under it, and a row brought into view comes under it, never behind
-  // it. The rows it keeps (its conditions, the branches in Solo or not hidden, its window says which)
+  // Find leaves every row where it is: its window is a popup over the rows' top right corner, and
+  // while it stands the list has room above its first row as tall as the whole rows the window
+  // covers (VS Code's room on top), which the list is scrolled by as the window comes and goes, so
+  // that no row moves. A row the keys or Find bring into view comes to the first whole row under the
+  // window, the first rows too, the rows scrolled by whole rows so that their edges stand on the
+  // heads' line. The rows it keeps (its conditions, the branches in Solo or not hidden, its window
+  // says which; a stash, whose subject is not what its words find, only where it has none)
   // look as ever, the found words of a message marked, and the rest lose their colour (`tonesOf`:
   // their lines grey, a line between kept commits whole). A branch picked in Solo brings its tip into
   // view; any other change of Find, where no kept row is in view, goes to the first one; F3 and the
   // arrows of Find go from one to the next, each selected and brought into view. Under Find's Only
   // matches only the kept commits and the uncommitted changes stand, each run of the rest one row
   // that says how many and shows them again, grey, on a click.
-  // Where Find's window would come over the chosen row, the rows step down under it. While they all
-  // fit under it, the list scrolls by the room over them alone, and shows no scroll bar for that.
   // Back from a file that stood in its place, the rows are where they were; another checkout starts
   // at its top. A click on a row, or Enter, shows what is selected in the right column, opened if it
   // was closed (Enter takes the focus there); the keys only select. The rows drive the column: a
@@ -270,11 +271,16 @@
 
   /** The rows Find keeps: what its conditions keep of what Solo or Hide does; null: no filter. */
   let kept = $derived(keptOf(lit, focused, rows));
-  /** Find keeps the row (every row while nothing filters); a run of hidden commits it does not. */
+  /**
+   * Find keeps the row (every row while nothing filters); a run of hidden commits it does not. A
+   * stash, never counted nor stepped to, not while Find has words: what they find in it is git's
+   * subject of it, not the words it shows.
+   */
   function keptAt(row: number): boolean {
     if (!kept) return true;
     if (row < lead) return kept.work;
     const commit = commitAt(row);
+    if (commit?.stash && lit && find.conditions.text.trim() !== '') return false;
     return commit !== undefined && kept.has(commit);
   }
   /**
@@ -329,7 +335,7 @@
       const stays = onRow && repo.selection.kind === 'commit' && keptAt(at);
       if (!stays) select(here);
       const row = stays ? at : here;
-      if (row >= shown.first && row <= shown.last) see(row);
+      if (row >= shown.first && row <= shown.last) see(row, false, 0, true);
     });
   });
   // A branch put in Solo brings its tip into view; any other change of the branches, where no row
@@ -351,6 +357,7 @@
    * the ones under the window too.
    */
   function inView(whole = false): { first: number; last: number } {
+    // The rows stand `over` lower in the list: its scroll is where the room under the window starts.
     const top = (box?.scrollTop ?? 0) - (whole ? over : 0);
     const room = Math.max(ROW, (box?.clientHeight ?? 0) - under - (whole ? 0 : over));
     return { first: Math.ceil(top / ROW), last: Math.floor((top + room) / ROW) - 1 };
@@ -571,22 +578,27 @@
 
   // ---- Find's window, over the rows' top ----
 
-  /** Between the rows' top and Find's window, px, as from the box's right. */
-  const FIND_TOP = 8;
-  /** The rows' width from which Find's window is the wider one, px. */
-  const FIND_WIDE = 720;
+  /** Between the rows' top (the heads' line) and Find's window, px. */
+  const FIND_TOP = 4;
+  /** Between the box's right and Find's window, px: where the head's Find ends. */
+  const FIND_SIDE = 6;
+  /** Find's window's width, px: VS Code's; over a narrower graph the graph's less 6 px each side. */
+  const FIND_WIDTH = 420;
   /**
-   * The rows' width under which Find's window has no room for its field (180) and its steps in one
-   * row, whatever its count says, px.
+   * Find's window's width under which its field has too little room for its words beside the count
+   * and Aa and .*, px: those go to its Filters menu.
    */
-  const FIND_NARROW = 400;
+  const FIND_ONE_ROW = 360;
   /** Find's window's height, px; 0 while it is not there. */
   let findHeight = $state(0);
   /**
-   * While Find's window stands over the rows' top, the room above the first row, px: the window and
-   * the air round it. The first rows can be scrolled under it, and the keys bring a row to under it.
+   * While Find's window stands over the rows' top, the room above the first row, px: the whole rows
+   * the window and the least air under it cover. A row the keys or Find bring into view comes under
+   * that, the first rows too.
    */
-  let over = $derived(find.shown && findHeight > 0 ? FIND_TOP + findHeight + CLEAR : 0);
+  let over = $derived(
+    find.shown && findHeight > 0 ? Math.ceil((FIND_TOP + findHeight + CLEAR) / ROW) * ROW : 0,
+  );
   /** The rows' height, px, and the room under them for the card. */
   let rowsHeight = $derived(Math.max(total, keptHeight) * ROW + under);
   /**
@@ -599,28 +611,22 @@
    * to show, and it has no bar (lib/scrollbars.ts).
    */
   let roomOnly = $derived(over > 0 && rowsHeight <= height);
-  // The window coming or going moves nothing: the list scrolls by the room it gives or takes. But
-  // where it would come over the chosen row (wholly in view till then), the rows step down by that
-  // room, the chosen one under it. One that was there when the rows came stands over their room from
-  // the first: the first row under it.
+  // The window coming or going moves no row: the list scrolls by the room it gives or takes. One that
+  // was there when the rows came stands over their room from the first: the first row under it.
   let overWas: number | null = untrack(() => (find.shown ? null : 0));
   $effect(() => {
     const now = over;
     untrack(() => {
       const was = overWas ?? now;
-      const by = now - was;
       if (overWas !== null || now > 0) overWas = now;
+      const by = now - was;
       if (by === 0) return;
-      // Where the chosen row stands from the box's top.
       const from = box?.scrollTop ?? scrollTop;
-      const y = was + at * ROW - from;
-      const covered = by > 0 && onRow && y >= was && y + ROW <= height - under && y < now;
       // Once the list has its new height: the rows are drawn in a part of the tree that comes after.
       void tick().then(() => {
         if (!box) return;
-        box.scrollTop = covered ? from : Math.max(0, from + by);
+        box.scrollTop = Math.max(0, from + by);
         scrollTop = box.scrollTop;
-        if (covered) see(at);
       });
     });
   });
@@ -653,9 +659,12 @@
 
   /**
    * A row comes into view, under Find's window and above the card where they are, and its node into
-   * the Graph column; `clear`: px it keeps off the edges, or it comes to the middle.
+   * the Graph column; `clear`: px it keeps off the edges, or it comes to the middle. Under Find's
+   * window the rows go by whole rows: a row's edge stands on the heads' line, and the bits of rows
+   * beside the window are their margins, no words cut; where Find went to it (`settle`, its steps
+   * and a new search) one in view already settles them so too.
    */
-  function see(row: number, middle = false, clear = 0) {
+  function see(row: number, middle = false, clear = 0, settle = middle) {
     if (!box) return;
     seeLane(row);
     // The room is what is left between Find's window and the card. The rows stand `over` lower in
@@ -663,10 +672,20 @@
     const top = row * ROW;
     const room = Math.max(ROW, box.clientHeight - under - over);
     const edge = Math.min(clear, Math.max(0, (room - ROW) / 2));
-    if (top >= box.scrollTop + edge && top + ROW <= box.scrollTop + room - edge) return;
+    const fits = (at: number) => at >= 0 && top >= at + edge && top + ROW <= at + room - edge;
+    if (fits(box.scrollTop)) {
+      // In view already: under Find's window the rows settle on the nearest whole row that keeps it.
+      if (over === 0 || !settle || box.scrollTop % ROW === 0) return;
+      const near = Math.round(box.scrollTop / ROW) * ROW;
+      const other = near > box.scrollTop ? near - ROW : near + ROW;
+      const to = [near, other].find(fits);
+      if (to !== undefined) box.scrollTop = to;
+      return;
+    }
     if (clear > 0) middle = true;
-    if (middle) box.scrollTop = Math.max(0, top - room / 2 + ROW / 2);
-    else box.scrollTop = top < box.scrollTop ? top : top + ROW - room;
+    let to = middle ? top - room / 2 + ROW / 2 : top < box.scrollTop ? top : top + ROW - room;
+    if (over > 0) to = (middle ? Math.round(to / ROW) : Math.ceil(to / ROW)) * ROW;
+    box.scrollTop = Math.max(0, to);
   }
 
   /** The lanes scroll sideways so that a row's node is in their column. */
@@ -913,8 +932,7 @@
       <FindWindow
         {projectId}
         {repo}
-        wide={columns.room >= FIND_WIDE}
-        narrow={columns.room > 0 && columns.room < FIND_NARROW}
+        narrow={columns.room > 0 && Math.min(FIND_WIDTH, columns.room - 2 * FIND_SIDE) < FIND_ONE_ROW}
         rows={box}
         bind:height={findHeight}
       />

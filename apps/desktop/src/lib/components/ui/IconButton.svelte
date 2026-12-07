@@ -11,6 +11,7 @@
     variants: {
       size: {
         xs: 'relative hit-area size-5 rounded-sm',
+        row: 'size-6 rounded-sm',
         sm: 'size-[26px] rounded-sm',
         md: 'size-[30px] rounded-md',
         lg: 'size-8 rounded-md',
@@ -23,6 +24,9 @@
         /** A switch whose on is seen at once: a ground while it is on (a status line's). */
         toggle:
           'text-muted over:bg-hover over:text-fg down:veil-pressed aria-pressed:bg-selected aria-pressed:text-fg aria-pressed:over:bg-selected',
+        /** A switch among ghosts whose plate is the pointer's: on, the chip's tint and ring under glass. */
+        switch:
+          'text-muted over:bg-hover over:text-fg down:veil-pressed aria-expanded:bg-hover aria-expanded:text-fg aria-pressed:bg-selected aria-pressed:text-fg aria-pressed:over:bg-selected',
         primary:
           'bg-primary text-on-primary over:bg-primary-hover down:veil-pressed-primary disabled:disabled-fill data-why:disabled-fill forced-colors:over:text-[HighlightText] forced-colors:forced-color-adjust-none [--spinner-forced:Canvas] [--spinner-head:var(--on-primary)] [--spinner-track:var(--on-primary-track)] glass-ink',
         /** A ghost that loses something (a stash's Drop): red under the pointer, quiet at rest. */
@@ -55,13 +59,14 @@
     },
     compoundVariants: [
       { variant: 'ghost', steady: false, class: 'aria-expanded:bg-hover' },
-      { variant: ['ghost', 'toggle'], flat: false, class: 'glass-ghost' },
+      { variant: ['ghost', 'toggle', 'switch'], flat: false, class: 'glass-ghost' },
       { variant: 'ghost', steady: false, flat: false, class: 'glass-open' },
+      { variant: 'switch', flat: false, class: 'glass-open glass-toggled' },
     ],
     defaultVariants: { size: 'md', variant: 'ghost', steady: false, flat: false },
   });
 
-  const ICON = { xs: 14, sm: 16, md: 16, lg: 16, pop: 16 } as const;
+  const ICON = { xs: 14, row: 16, sm: 16, md: 16, lg: 16, pop: 16 } as const;
 </script>
 
 <script lang="ts">

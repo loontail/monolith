@@ -1,5 +1,6 @@
 <script lang="ts">
-  // DEV ONLY: buttons in every look, size and state; the split button and Find's chips too.
+  // DEV ONLY: buttons in every look, size and state; the split button and the rows of Find's
+  // Filters too.
   import FindChip from '$lib/components/git/find/FindChip.svelte';
   import {
     AccountAvatar,
@@ -34,6 +35,7 @@
     SplitView,
     Stop,
     Trash2,
+    User,
     X,
   } from '$lib/components/ui/icons';
   import { ACCOUNTS } from './colors';
@@ -50,7 +52,7 @@
     'link',
   ];
   const SIZES: readonly NonNullable<ButtonProps['size']>[] = ['lg', 'md', 'sm', 'strip', 'chip'];
-  const ICON_SIZES: readonly NonNullable<IconButtonProps['size']>[] = ['xs', 'sm', 'md', 'lg'];
+  const ICON_SIZES: readonly NonNullable<IconButtonProps['size']>[] = ['xs', 'row', 'sm', 'md', 'lg'];
   const PRESSED = 'hover active';
 
   /** The states of a button, forced or as props. */
@@ -159,11 +161,11 @@
   {/each}
 </Row>
 
-<!-- Find's chips: empty, set, and each under the pointer. -->
-<Row name="find chips">
+<!-- The rows of Find's Filters: empty, set, and each under the pointer. -->
+<Row name="find filters">
   {#each [{ value: '' }, { value: 'Kim' }, { value: '', force: 'hover' }, { value: 'Kim', force: 'hover' }] as chip, i (i)}
-    <span class="flex" data-force={chip.force} data-force-on="[data-find-chip]">
-      <FindChip id="author-{i}" label="Author" value={chip.value} onclear={() => undefined}>
+    <span class="flex w-[232px] flex-col" data-force={chip.force} data-force-on="[data-find-chip]">
+      <FindChip id="author-{i}" icon={User} label="Author" value={chip.value} onclear={() => undefined}>
         <span>Authors</span>
       </FindChip>
     </span>
@@ -221,6 +223,7 @@
     <IconButton label="Close" icon={X} {size} busy />
     <IconButton label="Stop" icon={Stop} {size} variant="outline" />
     <IconButton label="Grid" icon={Grid3x3} {size} variant="toggle" active />
+    <IconButton label="Filters" icon={Grid3x3} {size} variant="switch" active />
     <IconButton label="Search" icon={Search} {size} variant="primary" keys={['Ctrl', 'K']} />
   </Row>
 {/each}

@@ -101,8 +101,8 @@
   let filtersFolded = $derived(tier === LAST_TIER);
   /**
    * What makes the head wider or narrower but its own width: the tool that is due, the counts, the
-   * repository picker, the branch, Find's count. Words, so that a state read again as it was is no
-   * change.
+   * repository picker, the branch; not Find's count, which stands over its icon. Words, so that a
+   * state read again as it was is no change.
    */
   let holds = $derived(
     JSON.stringify([

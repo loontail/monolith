@@ -4,10 +4,10 @@
 // shows the names at its commit whole, each a pill that acts on its name; a worktree's pill has the
 // chats in it beside it; an author stands on the lane, as their picture from the connected host or
 // their letters; a chosen row is a step off its ground, no colour of its own, and a node its column
-// cuts out stands pinned at the edge; Solo is Find's Branch chip; the graph's island has its head of
-// tools in its flow, Find a window over its rows; the toolbar's Find keeps its name while Find
-// filters; the rows Find does not keep lose their colour; under Only matches the
-// uncommitted changes stay and a run of hidden commits opens.
+// cuts out stands pinned at the edge; Solo is the Branch row of Find's Filters; the graph's island
+// has its head of tools in its flow, Find a popup over its rows that moves none of them; the toolbar's
+// Find keeps its name while Find filters; the rows Find does not keep lose their colour; under Only
+// matches the uncommitted changes stay and a run of hidden commits opens.
 
 import type { Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -42,6 +42,12 @@ const UpstreamDialog = UpstreamOf as unknown as View;
 const GitToolbar = ToolbarOf as unknown as View;
 const GitTab = TabOf as unknown as View;
 const OpStatusView = StatusOf as unknown as View;
+
+// Where things stand and what they do, not how they move: what comes and goes does at once (lib/motion).
+vi.mock('svelte/motion', async (original) => ({
+  ...(await original<typeof import('svelte/motion')>()),
+  prefersReducedMotion: { current: true },
+}));
 
 let repo: RepoState;
 
@@ -1093,10 +1099,16 @@ describe('Solo of a branch', () => {
     const order = rows().map((r) => r.dataset.gitRow);
     repo.focus = soloOf(null, 'local task/git-hunks', false);
     await settle();
-    // Find shows it: its Branch chip says which.
+    // Find shows it: its Filters are latched and say which, as their Branch row does.
     expect(repo.find.shown).toBe(true);
-    expect($('[data-find-chip="branch"]').hasAttribute('data-find-set')).toBe(true);
-    expect($('[data-find-chip="branch"] button').getAttribute('aria-label')).toBe('Branch: task/git-hunks');
+    const filters = $('[data-find-filters-button]');
+    expect([filters.getAttribute('aria-pressed'), filters.getAttribute('aria-label')]).toEqual([
+      'true',
+      'Filters: task/git-hunks',
+    ]);
+    await click('[data-find-filters-button]');
+    expect($('button[data-find-chip="branch"]').hasAttribute('data-find-set')).toBe(true);
+    expect($('button[data-find-chip="branch"]').getAttribute('aria-label')).toBe('Branch: task/git-hunks');
     // Nothing moved; the branch's own commits look as ever, main's tip and the changes are grey.
     expect(rows().map((r) => r.dataset.gitRow)).toEqual(order);
     const kept = (text: string) =>
@@ -1116,8 +1128,8 @@ describe('Solo of a branch', () => {
     $('[data-find-next]').click();
     await settle();
     expect(repo.selection).toEqual({ kind: 'commit', id: id('Commit box keeps') });
-    // The chip's × ends it.
-    $('[data-find-chip="branch"] [data-find-chip-clear]').click();
+    // Its row's × ends it.
+    $('[data-find-chip-clear="branch"]').click();
     await settle();
     expect(repo.focus).toBeNull();
     expect(all('[data-find-chip="branch"][data-find-set]')).toHaveLength(0);
@@ -1163,7 +1175,7 @@ describe("the graph's island", () => {
     ]);
   });
 
-  it('opens Find in a window of its own over the rows, the tools and the rows where they were', async () => {
+  it('opens Find in a popup of its own over the rows, the tools and the rows where they were', async () => {
     const shown = await opened();
     onTestFinished(() => shown.find.close());
     const tools = () => all('[data-git-toolbar] [data-git-tool]');
@@ -1173,11 +1185,13 @@ describe("the graph's island", () => {
     await settle();
     const plate = $('[role="search"][data-find-window]');
     // Over the rows, first in their box (Tab goes from the head to it, then to the rows), the
-    // floating plate 8 px from its top and right: nothing in the flow under the head.
+    // lifted plate 4 px under the heads' line and 6 px in from the right, round at its four
+    // corners: nothing in the flow under the head. Not measured here, it has no room over the rows.
     expect(plate.parentElement).toBe($('[data-git-rows-box]'));
     expect(plate.nextElementSibling?.contains($('[data-git-rows]'))).toBe(true);
-    expect(plate.className).toContain('absolute top-2 right-2');
-    expect(plate.className).toContain('frost-plate');
+    expect(plate.className).toContain('absolute top-1 right-1.5');
+    expect(plate.className).toMatch(/\brounded-pop\b.*\bfrost-lifted\b/u);
+    expect($('[data-git-rows] > div > div:last-child').style.top).toBe('0px');
     expect($('[data-git-toolbar]').nextElementSibling).toBe(head);
     expect(tools()).toEqual(before);
     expect($('[data-git-tool="find"]').getAttribute('aria-pressed')).toBe('true');
@@ -1211,7 +1225,7 @@ describe("the graph's island", () => {
 });
 
 describe("the toolbar's Find", () => {
-  it('keeps its name while Find filters, pressed, the count in a pill after it', async () => {
+  it('keeps its name while Find filters, pressed, the count in a pill over its icon', async () => {
     await repo.needRefs();
     const find = repo.find;
     onTestFinished(() => find.close());
@@ -1232,6 +1246,35 @@ describe("the toolbar's Find", () => {
 });
 
 describe('what Find does not keep', () => {
+  it('keeps no stash while it has words: what they find in it is git’s subject of it, not its words', async () => {
+    await repo.needRefs();
+    onTestFinished(repo.look('tab'));
+    const find = repo.find;
+    // Closed as the tab closes it: the next search is read anew.
+    onTestFinished(() => {
+      find.close();
+      find.follow([]);
+    });
+    show(GraphView, { projectId: ATLAS, repo, visible: true });
+    await settle();
+    const refs = repo.refs;
+    if (!refs) throw new Error('no refs');
+    find.set({ text: 'resize' });
+    find.follow(scopeOf(null, refs.tips, refs.locals, repo.graph.head));
+    for (let i = 0; i < 20 && find.matched === null; i++) await settle();
+    await settle();
+    const off = (text: string) =>
+      all('[data-git-rows] [data-git-row]')
+        .find((r) => r.textContent?.includes(text))
+        ?.hasAttribute('data-git-off');
+    // The commits above and below it are found; the stash between them, never counted, is grey.
+    expect([off('Clamp terminal'), off('WIP on main'), off('Add a resize test')]).toEqual([
+      false,
+      true,
+      false,
+    ]);
+  });
+
   it('loses its colour, not its density: grey and solid, a line between kept commits whole, under Only matches too', async () => {
     await repo.needRefs();
     const stop = repo.look('tab');
@@ -1378,7 +1421,10 @@ describe('where Find takes the graph', () => {
   }
   /** The id of the row whose message says `text`. */
   const idOf = (text: string) => repo.graph.commits.find((c) => c.subject.startsWith(text))?.id;
-  /** Find's window `high` px high, the air round it 8 above and 8 under: the room over the rows. */
+  /**
+   * Find's window `high` px high: the room over the rows, the whole rows it covers with its 4 px
+   * over it and the least 8 under it.
+   */
   function windowOf(high: number): number {
     const offset = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
     Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
@@ -1390,7 +1436,7 @@ describe('where Find takes the graph', () => {
     onTestFinished(() => {
       if (offset) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', offset);
     });
-    return 8 + high + 8;
+    return Math.ceil((4 + high + 8) / 32) * 32;
   }
   async function search(author: string, email: string) {
     const refs = repo.refs;
@@ -1441,52 +1487,46 @@ describe('where Find takes the graph', () => {
     repo.find.follow([]);
   });
 
-  it('opens over the rows, which stay where the chosen one is clear of it, and step down where it would cover it', async () => {
-    const over = windowOf(66);
+  it('floats over the rows, which stay where they are as it comes and goes, the chosen one under it too', async () => {
+    // A row high: two rows of room over the rows while it stands.
+    const room = windowOf(32);
+    expect(room).toBe(2 * 32);
     const box = await graphOf(10);
     const rowOf = (id: string | undefined) =>
       all('[data-git-rows] [data-git-row]').findIndex((r) => r.dataset.gitRow === id);
-    // The fifth commit chosen, below where the window comes: the list scrolls by its room.
-    const fifth = repo.graph.commits[4]?.id;
-    repo.select({ kind: 'commit', id: fifth ?? '' });
-    await settle();
-    expect(rowOf(fifth) * 32).toBeGreaterThanOrEqual(over);
-    repo.find.open();
-    await settle();
-    expect(box.scrollTop).toBe(over);
-    repo.find.close();
-    await settle();
-    expect(box.scrollTop).toBe(0);
-    // The newest commit chosen, under where it comes: the rows step down, it under the window.
-    const newest = repo.graph.commits[0]?.id;
-    repo.select({ kind: 'commit', id: newest ?? '' });
-    await settle();
-    expect(rowOf(newest) * 32).toBeLessThan(over);
-    repo.find.open();
-    await settle();
-    expect(box.scrollTop).toBe(0);
+    const list = () => $('[data-git-rows] > div');
+    const rows = () => $('[data-git-rows] > div > div:last-child');
+    const height = list().style.height;
+    // The fifth commit chosen, below where it comes; then the newest, under it: the list scrolls by
+    // the room it gives, and no row moves.
+    for (const id of [repo.graph.commits[4]?.id, repo.graph.commits[0]?.id]) {
+      repo.select({ kind: 'commit', id: id ?? '' });
+      await settle();
+      repo.find.open();
+      await settle();
+      expect([box.scrollTop, rows().style.top, rowOf(id) >= 0]).toEqual([room, `${room}px`, true]);
+      expect(list().style.height).toBe(`${parseFloat(height) + room}px`);
+      expect(box.hasAttribute('data-no-scroll-bar')).toBe(false);
+      repo.find.close();
+      await settle();
+      expect([box.scrollTop, rows().style.top, list().style.height]).toEqual([0, '0px', height]);
+    }
     // The wheel over the window scrolls the rows under it; with Ctrl it does not (the zoom).
+    repo.find.open();
+    await settle();
     const plate = $('[data-find-window]');
     const zoom = new WheelEvent('wheel', { deltaY: 40, bubbles: true });
     // happy-dom's wheel takes no keys.
     Object.defineProperty(zoom, 'ctrlKey', { value: true });
     plate.dispatchEvent(zoom);
-    expect(box.scrollTop).toBe(0);
+    expect(box.scrollTop).toBe(room);
     plate.dispatchEvent(new WheelEvent('wheel', { deltaY: 40, bubbles: true }));
-    expect(box.scrollTop).toBe(40);
+    expect(box.scrollTop).toBe(room + 40);
   });
 
   it('has no scroll bar while the rows all fit under its window, the room over them its only scroll', async () => {
-    windowOf(66);
-    // Ten rows high: the history runs on past them, a bar as ever.
-    let box = await graphOf(10);
-    repo.find.open();
-    await settle();
-    expect(box.hasAttribute('data-no-scroll-bar')).toBe(false);
-    repo.find.close();
-    await cleanup();
-    // Sixty: all of it shows, but while the window stands.
-    box = await graphOf(60);
+    windowOf(32);
+    const box = await graphOf(60);
     expect(repo.graph.commits.length + 1).toBeLessThan(60);
     expect(box.hasAttribute('data-no-scroll-bar')).toBe(false);
     repo.find.open();
@@ -1495,6 +1535,45 @@ describe('where Find takes the graph', () => {
     repo.find.close();
     await settle();
     expect(box.hasAttribute('data-no-scroll-bar')).toBe(false);
+  });
+
+  it('brings a row it keeps to the first whole row under its window, the first rows too', async () => {
+    const room = windowOf(32);
+    // Six rows on screen from the fourth: Kim's newest, the fifth row, stands under the window.
+    const box = await graphOf(6, 3 * 32);
+    repo.find.open(false);
+    await settle();
+    expect(box.scrollTop).toBe(3 * 32 + room);
+    await search('Kim', 'k.kim@work.example');
+    expect(repo.selection).toEqual({ kind: 'commit', id: idOf('Stage by hunk') });
+    // The list scrolls by whole rows: the fifth row is the third from the heads' line.
+    expect(box.scrollTop).toBe(4 * 32);
+    // The next one Find keeps is in the room under it: nothing moves.
+    repo.find.step(1);
+    await settle();
+    expect([repo.selection, box.scrollTop]).toEqual([
+      { kind: 'commit', id: idOf('Commit box keeps') },
+      4 * 32,
+    ]);
+    // At the top, Sam's newest, the second row under it, comes down out of it into the room above
+    // the rows.
+    repo.find.close();
+    await settle();
+    box.scrollTop = 0;
+    box.dispatchEvent(new Event('scroll'));
+    await settle();
+    await search('Sam', 'sam@home.example');
+    expect([repo.selection, box.scrollTop]).toEqual([{ kind: 'commit', id: idOf('Clamp terminal') }, 32]);
+    // Where the rows stood off a whole row, a step settles them on the nearest one that keeps it.
+    box.scrollTop = 32 + 10;
+    box.dispatchEvent(new Event('scroll'));
+    await settle();
+    repo.find.step(1);
+    await settle();
+    expect(box.scrollTop % 32).toBe(0);
+    // Closed as the tab closes it: the next search is read anew.
+    repo.find.close();
+    repo.find.follow([]);
   });
 
   it('stays where it is when a row Find keeps is in view, and else goes to the first one', async () => {
