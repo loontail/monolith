@@ -546,17 +546,20 @@ describe('the focus', () => {
         /(?<![\w:-])(?:group-|peer-)?focus-visible(?:\/[\w-]+)?:-?outline-(?!none|hidden)[\w-]+/g,
       ),
     ).toEqual([]);
-    // Rules: what draws an outline on `:focus-visible` says that the keys moved it.
-    const drawn = sources.flatMap(({ path, text }) =>
-      [...text.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{};]*:focus-visible[^{};]*)\{([^{}]*)\}/g)]
-        .filter(
-          (m) =>
-            /outline:(?!\s*none)/.test(m[2] as string) &&
-            (m[1] as string).replace(/:not\([^)]*\)/g, '').includes(':focus-visible') &&
-            !(m[1] as string).includes('[data-keys]'),
-        )
-        .map((m) => `${path}: ${(m[1] as string).trim()}`),
-    );
+    // Rules: what draws an outline on `:focus-visible` says that the keys moved it. Only the sources
+    // that name it are read: the pattern tried at every place of the others costs seconds.
+    const drawn = sources
+      .filter(({ text }) => text.includes(':focus-visible'))
+      .flatMap(({ path, text }) =>
+        [...text.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{};]*:focus-visible[^{};]*)\{([^{}]*)\}/g)]
+          .filter(
+            (m) =>
+              /outline:(?!\s*none)/.test(m[2] as string) &&
+              (m[1] as string).replace(/:not\([^)]*\)/g, '').includes(':focus-visible') &&
+              !(m[1] as string).includes('[data-keys]'),
+          )
+          .map((m) => `${path}: ${(m[1] as string).trim()}`),
+      );
     expect(drawn).toEqual([]);
   });
 });
