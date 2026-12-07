@@ -2280,8 +2280,10 @@
    a clear step denser than the panes' frost under it, the light on its top a sheen; its rim lit along
    its top on itself, its shadow (`shadow-pop`, `shadow-window`, `shadow-float`) after it. A row lit on
    it is lit by `--hover-glass`, a row pressed on it shaded by `--pressed-glass` (`--row-pressed`).
-   Over the live browser page, or where the engine has no backdrop filter, it is the card itself. Its
-   words are grey-smoothed on Windows: no ground under them is opaque. */
+   Seen through a hole in the live browser page (`data-over-page`, which lib/browser/pane.svelte.ts
+   sets on what floats over the page alone), or where the engine has no backdrop filter, it is the card
+   itself; through the hole it is there at once, and throws no shadow the page would cut. Its words
+   are grey-smoothed on Windows: no ground under them is opaque. */
 @utility frost {
   :root[data-glass] & {
     --fg-faint: var(--fg-muted);
@@ -2293,17 +2295,19 @@
     background-color: var(--card);
     box-shadow: var(--rim-plate), var(--tw-shadow, 0 0 transparent);
   }
-  :root[data-glass]:not([data-pane-live]) & {
+  :root[data-glass] &:not([data-over-page]) {
     background-color: var(--frost);
     background-image: linear-gradient(180deg, var(--frost-specular), transparent 30%);
     backdrop-filter: var(--frost-filter);
   }
-  :root[data-glass][data-pane-live] & {
+  :root &[data-over-page] {
     animation: none;
+  }
+  :root[data-glass] &[data-over-page] {
     box-shadow: var(--rim-plate);
   }
   @supports not (backdrop-filter: blur(1px)) {
-    :root[data-glass]:not([data-pane-live]) & {
+    :root[data-glass] &:not([data-over-page]) {
       background-color: var(--card);
     }
   }
