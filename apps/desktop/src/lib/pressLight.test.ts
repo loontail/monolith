@@ -1,17 +1,17 @@
 // The arithmetic of a press: the rubber band's pull, the room before what clips and beside other
-// controls, the give, the edges and the transform that puts them there, where the light stands and
-// how it lights the rim, the bloom as it is let go, when the press is let go, the springs.
+// controls, the give and the spring past its size, the edges and the transform that puts them there,
+// where the light stands, how round it is and how it thins out off the plate, the bloom as it is let
+// go, when the press is let go, the springs.
 
 import { describe, expect, it } from 'vitest';
 import {
   advance,
   atRest,
+  BACK,
   besideReach,
   BLOOM_MS,
   bloomAt,
   bloomOf,
-  CORE,
-  coreHeight,
   edgesOf,
   GIVE,
   GIVE_PX,
@@ -21,11 +21,15 @@ import {
   LET_GO,
   LIGHT,
   lightAt,
+  lightOf,
+  nearOf,
   ON,
+  OVER_PX,
+  overOf,
   pastCancel,
+  POP,
+  POP_KICK,
   pull,
-  RIM_FAR,
-  rimOf,
   roomIn,
   springAt,
   transformOf,
@@ -175,10 +179,12 @@ describe('the edges of a plate held', () => {
     expect(edgesOf(0, 0, 0, give, OPEN)).toEqual({ left: 0, right: 0, top: 0, bottom: 0 });
   });
 
-  it('go out a little past the plate’s size as it springs back past it', () => {
-    const edges = edgesOf(0, 0, -0.25, give, OPEN);
-    expect(edges.left).toBeCloseTo(0.5, 10);
-    expect(edges.top).toBeCloseTo(0.125, 10);
+  it('go out past the plate’s size by its spring past it, as far on a small plate as on a long one', () => {
+    const edges = edgesOf(0, 0, 0, give, OPEN, 1, [1.5, 1.2]);
+    expect(edges.left).toBeCloseTo(1.5, 10);
+    expect(edges.top).toBeCloseTo(1.2, 10);
+    // Still giving as it springs out: the two add up.
+    expect(edgesOf(0, 0, 0.5, give, OPEN, 0.5, [1.5, 1.2]).left).toBeCloseTo(-0.25, 10);
   });
 
   it('reach out on the pointer’s side, the far one only given, the other axis giving a little', () => {
@@ -245,48 +251,46 @@ describe('the light', () => {
   });
 });
 
-describe('the rim’s light', () => {
-  it('is the most on the edges the light is on or past, and none from far away', () => {
-    expect(rimOf(200, 30, -5, 15)[2]).toBe(1);
-    expect(rimOf(200, 30, 0, 15)[2]).toBe(1);
-    expect(rimOf(200, 30, 100, 15)[2]).toBe(0);
-    expect(rimOf(200, 30, 100, 15)[3]).toBe(0);
-    expect(rimOf(200, 30, 200 - RIM_FAR, 15)[3]).toBe(0);
+describe('how round the light is', () => {
+  it('is the kind’s on a plate as long as it, and a little more than a small button', () => {
+    expect(lightOf({ width: 220, height: 30 }, KINDS.row)).toBe(KINDS.row.light);
+    expect(lightOf({ width: 320, height: 32 }, KINDS.ink)).toBe(KINDS.ink.light);
+    expect(lightOf({ width: 32, height: 32 }, KINDS.button)).toBe(40);
+    expect(lightOf({ width: 120, height: 28 }, KINDS.button)).toBe(KINDS.button.light);
   });
 
-  it('lights the nearer edge more, the far one less, without a jump as the light crosses', () => {
-    const [top, bottom] = rimOf(200, 30, 100, 5);
-    expect(top).toBeGreaterThan(bottom);
-    expect(bottom).toBeGreaterThan(0);
-    const [above, below] = rimOf(200, 30, 100, 14.9);
-    const [above2, below2] = rimOf(200, 30, 100, 15.1);
-    expect(Math.abs(above - above2)).toBeLessThan(0.02);
-    expect(Math.abs(below - below2)).toBeLessThan(0.02);
-  });
-
-  it('lights the whole rim of a small button a little from its middle', () => {
-    const rim = rimOf(28, 28, 14, 14);
-    for (const side of rim) expect(side).toBeCloseTo(rim[0], 10);
-    expect(rim[0]).toBeGreaterThan(0.2);
-    expect(rim[0]).toBeLessThan(0.6);
+  it('has a wide, soft core on the main button, a narrower one elsewhere', () => {
+    expect(KINDS.ink.core).toBeGreaterThanOrEqual(0.45);
+    for (const kind of [KINDS.row, KINDS.tab, KINDS.button]) expect(kind.core).toBeLessThan(KINDS.ink.core);
   });
 });
 
-describe('the core of the light', () => {
-  it('reaches as far up and down as across, but no further than a low plate is high', () => {
-    expect(coreHeight(80, 60)).toBeCloseTo(60 * CORE, 10);
-    expect(coreHeight(30, 120)).toBe(15);
-    expect(coreHeight(28, 60)).toBe(Math.min(14, 60 * CORE));
+describe('the light dragged off the plate', () => {
+  it('is whole on the plate, thins out off it, and is gone at the cancel distance', () => {
+    expect(nearOf(BOX, 200, 65, 56)).toBe(1);
+    expect(nearOf(BOX, 300, 65, 56)).toBe(1);
+    const half = nearOf(BOX, 300 + 28, 65, 56);
+    expect(half).toBeGreaterThan(0.1);
+    expect(half).toBeLessThan(0.5);
+    expect(nearOf(BOX, 300 + 56, 65, 56)).toBe(0);
+    expect(nearOf(BOX, 300 + 200, 65, 56)).toBe(0);
+    // It thins out as the pointer goes, never back up.
+    let last = 1;
+    for (let d = 0; d <= 56; d += 4) {
+      const n = nearOf(BOX, 200, 80 + d, 56);
+      expect(n).toBeLessThanOrEqual(last);
+      last = n;
+    }
   });
 });
 
 describe('the bloom', () => {
   it('starts as round as the core of the light and ends past the plate’s farthest corner', () => {
-    const [from, to] = bloomOf({ width: 200, height: 30 }, 50, 15, 120);
-    expect(from).toBeCloseTo(26.4, 10);
+    const [from, to] = bloomOf({ width: 200, height: 30 }, 50, 15, KINDS.row);
+    expect(from).toBeCloseTo(KINDS.row.light * KINDS.row.core, 10);
     expect(to).toBeGreaterThan(Math.hypot(150, 15));
     // A small plate: it still spreads.
-    const [small, end] = bloomOf({ width: 24, height: 24 }, 12, 12, 60);
+    const [small, end] = bloomOf({ width: 24, height: 24 }, 12, 12, KINDS.button);
     expect(end).toBeGreaterThan(small);
   });
 
@@ -346,6 +350,38 @@ describe('the springs', () => {
     expect(t).toBeLessThan(1);
     expect(most).toBeGreaterThan(0.2);
     expect(most).toBeLessThan(1.6);
+  });
+
+  it('let go, comes back from its give at once, barely past it', () => {
+    const { t, most, rested } = settle(BACK, -1, 0);
+    expect(rested).toBe(true);
+    expect(t).toBeLessThan(0.5);
+    expect(most).toBeLessThan(0.03);
+  });
+
+  it('springs past its size once: up to its most in about 60 ms, a small swing back, at rest within a second', () => {
+    const s = springAt(0);
+    s.vel = POP_KICK;
+    let [most, at, least, t] = [0, 0, 0, 0];
+    for (; t < 1; t += 1 / 240) {
+      advance(s, 1 / 240, POP);
+      if (s.v > most) [most, at] = [s.v, t];
+      least = Math.min(least, s.v);
+      if (t > 0.1 && atRest(s)) break;
+    }
+    expect(most).toBeGreaterThan(0.97);
+    expect(most).toBeLessThan(1.03);
+    expect(at).toBeGreaterThan(0.045);
+    expect(at).toBeLessThan(0.08);
+    expect(least).toBeGreaterThan(-0.2);
+    expect(atRest(s)).toBe(true);
+  });
+
+  it('springs past its size by a px or so at most an edge, whatever the plate’s size', () => {
+    expect(overOf({ width: 32, height: 32 })).toEqual([1.28, 1.28]);
+    expect(overOf({ width: 600, height: 28 })).toEqual([OVER_PX[1], 1.12]);
+    expect(overOf({ width: 12, height: 12 })).toEqual([OVER_PX[0], OVER_PX[0]]);
+    expect(OVER_PX[1]).toBeLessThanOrEqual(GIVE_PX[1]);
   });
 
   it('pressed, gives at once: most of the way in 60 ms, barely past it', () => {

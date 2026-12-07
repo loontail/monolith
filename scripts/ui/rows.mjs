@@ -12,7 +12,8 @@
 // tab, button or row beside it, let go past the cancel distance (lib/pressLight.ts).
 // `rows-press-frames` (`-light` in Fog) holds the page's clocks and draws a press frame by frame
 // (a side bar row, a tab, a Git tool, the Commit button; the keys on the Git tool): it gives within its
-// box, blooms as it is let go and rests; with less motion nothing gives or blooms.
+// box, springs past its size and blooms as it is let go and rests; with less motion nothing gives or
+// blooms.
 
 import { writeFile } from 'node:fs/promises';
 import { checked, pause } from './lib.mjs';
@@ -262,8 +263,9 @@ const PLACES = {
 
 /**
  * What a press holds and how it is drawn (lib/pressLight.ts), read in the page: `data-held` and
- * `data-held-off`, the light's place and whether it is lit, the plate's box as drawn, and the inner
- * box of every ancestor that clips it.
+ * `data-held-off`, the light's place, whether it is lit and how much of it the pointer's distance
+ * leaves (`--press-near`), the plate's box as drawn, and the inner box of every ancestor that clips
+ * it.
  */
 const held = (page, selector, nth) =>
   page
@@ -310,6 +312,7 @@ const held = (page, selector, nth) =>
         off: el.hasAttribute('data-held-off'),
         x: el.style.getPropertyValue('--press-x'),
         y: el.style.getPropertyValue('--press-y'),
+        near: Number(el.style.getPropertyValue('--press-near') || 1),
         transform: el.style.transform,
         lit: lit(getComputedStyle(el)) || lit(getComputedStyle(el, '::before')),
         box: el.getBoundingClientRect().toJSON(),
@@ -372,7 +375,8 @@ const PRESSES = {
 
 /**
  * A press held and pulled toward each side within the cancel distance: lit, its light following the
- * pointer, its plate never drawn further past an ancestor that clips it than at rest, nor further than
+ * pointer and thinning out off the plate, its plate never drawn further past an ancestor that clips
+ * it than at rest, nor further than
  * halfway to a control beside it (none toward one it touches); past the cancel distance its light goes
  * out; let go, it rests again within a second. Each held one is captured pulled down
  * (`<scene>-<what>.png`) and along its row (`-side`).
@@ -428,7 +432,9 @@ const press = (name, light) =>
             const now = await held(page, selector, nth);
             const at = `pulled to ${Math.round(x - cx)},${Math.round(y - cy)}`;
             if (now.off) throw new Error(`let go ${at}, within the cancel distance`);
-            if (!now.lit) throw new Error(`not lit ${at}`);
+            // Off the plate its light thins out, but it is not gone before the cancel distance.
+            if (!(now.near > 0)) throw new Error(`not lit ${at}`);
+            if (now.near >= down.near) throw new Error(`its light does not thin out ${at}`);
             if (x !== cx && now.x === down.x) throw new Error(`the light stays where it was ${at}`);
             if (y !== cy && now.y === down.y) throw new Error(`the light stays where it was ${at}`);
             for (const clip of now.clips) {
@@ -621,8 +627,8 @@ const STEPS = {
 /**
  * Each control pressed with the clocks held: under the pointer, pressed (0, 60 and 120 ms), dragged
  * past its edge, let go (0, 60, 120, 250, 400 ms), as one strip `<scene>-<what>.png` (run with
- * `--scale=2` for the look of the light). It gives within its own box when pressed, its light blooms
- * when let go and is gone by 400 ms, and it rests after. The keys press the Git tool from its middle
+ * `--scale=2` for the look of the light). It gives within its own box when pressed, springs past its
+ * size and its light blooms when let go, the bloom gone by 400 ms, and it rests after. The keys press the Git tool from its middle
  * (`<scene>-git-tool-keys.png`): Space held lights and gives it, let go it blooms. With less motion a
  * press lights it and nothing gives or blooms.
  */
@@ -692,6 +698,14 @@ const frames = (name, light) =>
         if (!facts['down 120'].layers) throw new Error('its light is not drawn when pressed');
         if (!inside(facts['down 60']) || facts['down 60'].box.width >= rest.box.width - 0.5)
           throw new Error(`does not give within its box: ${JSON.stringify(facts['down 60'].box)}`);
+        // Let go, it springs past its size by about a px an edge, where it has the room.
+        const past = Math.max(
+          ...['up 60', 'up 120'].flatMap((f) => [
+            facts[f].box.width - rest.box.width,
+            facts[f].box.height - rest.box.height,
+          ]),
+        );
+        if (past < 1.5) throw new Error(`does not spring past its size when let go: ${past.toFixed(2)} px`);
         if (!(facts['up 60'].bloom > 0)) throw new Error('no bloom when let go');
         if (facts['up 400'].bloom !== 0) throw new Error('still blooming 400 ms after it was let go');
         await page.evaluate(() => window.__step(1000));
