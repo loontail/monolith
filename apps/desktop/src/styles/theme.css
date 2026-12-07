@@ -2150,6 +2150,17 @@
     background-image: linear-gradient(to top, var(--surface) 46px, transparent);
   }
 }
+/* Forced colours drop a gradient's paint: the ground is the system's own there, faded by a mask, so
+   no row passes under the rail's plates either. */
+@media (forced-colors: active) {
+  [data-dock-float] > [data-dock]::before {
+    background-color: Canvas;
+    mask-image: linear-gradient(to top, black 16px, transparent);
+  }
+  [data-dock-float] > [data-dock]:has([data-composer-rail])::before {
+    mask-image: linear-gradient(to top, black 46px, transparent);
+  }
+}
 /* Under glass that ground is the pane's frost, the rows fading into it by a mask: the frost covers the
    dock's whole box, whose place on the window it takes (lib/frost.ts), the mask clear above the fade's
    36 px (66 with the rail). */
