@@ -1,29 +1,26 @@
 <script lang="ts">
-  // "Git: <project>": two panes of one checkout, each an island of the window's row
-  // (layout/island.svelte.ts): the refs and the graph, 8 px of the frame between them and no line,
-  // each with its own head of one height (the refs' filter; the tools, sync ones first); or why there
-  // is none, one island. The right panel stands beside them, the row's last island, with what the
-  // graph selects (Commit details) or the uncommitted changes (Changes). The graph's is the main
-  // island: the terminal stands in its foot. The tab's own width decides (the container `git`): in a
-  // narrow one the refs are not shown, and in wide content they give the graph the width its head of
-  // tools keeps its words at (git/columns.ts). It opens at once, whatever is known, and never hides
-  // itself. The refs' edge is the frame beside them and moves. Each pane is a `[data-pane]`: what
-  // scrolls under its head ends on a line there (`scrollEdge`).
+  // "Git: <project>": the graph of one checkout, an island of the window's row
+  // (layout/island.svelte.ts), the main one (the terminal stands in its foot), under its head: where it
+  // stands (the repository and the branch, each a menu: Alt+B the branch's) and the tools, sync ones
+  // first, Filters (the refs in a popover: Alt+F) and Find at its end; or why there is none, one
+  // island. The right panel stands beside it, the row's last island, with what the graph selects
+  // (Commit details) or the uncommitted changes (Changes). The tab is the container `git`. It opens at
+  // once, whatever is known, and never hides itself. The pane is a `[data-pane]`: what scrolls under
+  // its head ends on a line there (`scrollEdge`).
   // Find opens in a window of its own over the graph's rows (Ctrl+F; F3 to the next commit it keeps;
   // GraphView), and filters it whether it shows or a file stands in its place. Another checkout picked: the one
   // that shows stays, a line along the top of the graph's island past a moment, until the other's
   // state, names and first commits are read. A file opened in the graph's place leaves the graph so until the file
   // is read.
   import { tick, untrack } from 'svelte';
-  import { Island, IslandGap, LateLine, Steady } from '$lib/components/ui';
+  import { Island, LateLine, Steady } from '$lib/components/ui';
   import { git } from '$lib/git';
   import type { LocalRef } from '$lib/git/api';
-  import { gitColumns, REFS_SHOWN } from '$lib/git/columns';
   import { dayOf } from '$lib/days';
   import { minute } from '$lib/git/minute.svelte';
   import { scopeOf } from '$lib/git/solo';
   import { headCommit, paneOf } from '$lib/git/pane';
-  import { besideColumn, closeOverView, roomOverView } from '../shell/panel';
+  import { closeOverView, roomOverView } from '../shell/panel';
   import { OnScreen } from '$lib/git/onScreen.svelte';
   import { checkOut } from '$lib/git/open';
   import { undoable } from '$lib/git/tools';
@@ -37,11 +34,11 @@
   import GraphView from './GraphView.svelte';
   import NewBranchPopover from './NewBranchPopover.svelte';
   import OpStatus from './OpStatus.svelte';
-  import RefsColumn from './RefsColumn.svelte';
+  import { BRANCHES_CHORD, FILTERS_CHORD, pressed } from './toolbar';
   import { i18n } from '$lib/i18n/index.svelte';
-  import { ISLAND_GAP, islands } from '$lib/layout/island.svelte';
+  import { islands } from '$lib/layout/island.svelte';
   import { layout } from '$lib/stores';
-  import { GIT_GRAPH_LEAST, PANES } from '$lib/stores/layout.svelte';
+  import { GIT_GRAPH_LEAST } from '$lib/stores/layout.svelte';
 
   let { tab, visible }: TabViewProps = $props();
   const t = i18n.t;
@@ -75,7 +72,7 @@
   });
   /** The column's pane of what the graph selected when it was last seen. */
   let paneSeen: 'changes' | 'commit' | null = null;
-  // A click on a row lays its pane over the right column (GraphView, RefsColumn: layout.showColumn);
+  // A click on a row lays its pane over the right column (GraphView, RefsList: layout.showColumn);
   // what the graph selects by itself (the keys, Find, a commit made, another checkout) changes the
   // column's pane only while it shows the selection's own one. Commit details never shows the
   // uncommitted changes: asked for with them selected (its command) it selects HEAD's commit, and
@@ -128,48 +125,39 @@
   /**
    * Where the right panel stands open over the tab (the content too narrow for it docked), the room
    * the tab leaves it at its right: the graph ends beside it instead of under it, its least width
-   * left (the panel is no wider there: `layout.panelSize`), and the refs give way. While the tab
-   * gives it room, a click in the tab does not close it (`data-panel-drives`): nothing of the tab is
-   * under it, and closing it would move what the click was on.
+   * left (the panel is no wider there: `layout.panelSize`). While the tab gives it room, a click in
+   * the tab does not close it (`data-panel-drives`): nothing of the tab is under it, and closing it
+   * would move what the click was on.
    */
   let under = $derived(visible ? Math.max(0, Math.min(roomOverView(), whole - GIT_GRAPH_LEAST)) : 0);
-  /** The tab's own width: what its panes have. */
-  let own = $derived(whole - under);
-  /** The refs show where the tab has room for them (as `@max-[528px]/git` hides them). */
-  let refsShown = $derived(own >= REFS_SHOWN);
-  /**
-   * The tab's width beside the column docked, whether it is open or not: the refs' own width comes
-   * from it, so opening or closing the column widens only the graph, never moves the refs' edge.
-   */
-  let beside = $derived(Math.min(own, besideColumn() || own));
-  let widths = $derived(gitColumns(own, layout.contentWidth, { refs: layout.paneWidth('gitRefs') }, beside));
-  // The graph's island is the main one, where the terminal stands, while the tab shows its panes; the
+  // The graph's island is the main one, where the terminal stands, while the tab shows the graph; the
   // right panel beside the tab is the shell's.
   $effect(() => {
     if (!visible || !repo) return;
-    return islands.claim({ left: refsShown ? widths.refs + ISLAND_GAP : 0, right: under });
+    return islands.claim({ left: 0, right: under });
   });
-  /** The edge let go where the tab would put it is not kept: the refs follow the window again. */
-  const keep = (width: number) => layout.setPaneWidth('gitRefs', width === widths.refsAuto ? null : width);
 
   let request = $derived(gitUi.newBranch && gitUi.newBranch.repo === repo ? gitUi.newBranch : null);
   let onto = $derived(gitUi.onto && gitUi.onto.repo === repo ? gitUi.onto : null);
 
-  /**
-   * "Check out a branch": the branches' list at the refs' filter, or where they are not shown at the
-   * branch's switcher in the graph's head, else at Branch.
-   */
+  /** "Check out a branch", Alt+B: the branch menu at the branch's step in the graph's head. */
   let switchAt = $state<HTMLElement | null>(null);
   $effect(() => {
     if (!visible || !root || !repo || gitUi.branches !== repo.id) {
       switchAt = null;
       return;
     }
-    const seen = (el: HTMLElement | null) => (el && el.offsetParent !== null ? el : null);
     switchAt =
-      seen(root.querySelector<HTMLElement>('[data-git-refs] [data-field-box]')) ??
-      seen(root.querySelector<HTMLElement>('[data-git-toolbar] [data-git-branch]')) ??
+      root.querySelector<HTMLElement>('[data-git-toolbar] [data-git-branch]') ??
       root.querySelector<HTMLElement>('[data-git-tool="branch"]');
+  });
+  // The tab gone from the screen takes its lists with it.
+  $effect(() => {
+    if (visible || !repo) return;
+    untrack(() => {
+      if (gitUi.refs === repo.id) gitUi.refs = null;
+      if (gitUi.branches === repo.id) gitUi.branches = null;
+    });
   });
 
   function pickBranch(branch: LocalRef) {
@@ -199,6 +187,8 @@
     else if (event.key === 'F3' && !event.ctrlKey && !event.altKey && !event.metaKey)
       repo.find.step(event.shiftKey ? -1 : 1);
     else if (inField(event)) return;
+    else if (pressed(event, BRANCHES_CHORD)) gitUi.branches = gitUi.branches === repo.id ? null : repo.id;
+    else if (pressed(event, FILTERS_CHORD)) gitUi.refs = gitUi.refs === repo.id ? null : repo.id;
     else if (event.key === 'Escape') {
       // The right column standing over the graph gives way first.
       if (!closeOverView() && !repo.back()) return;
@@ -228,7 +218,6 @@
   class="@container/git flex h-full min-h-0 flex-col"
   style:padding-right={under > 0 ? `${under}px` : undefined}
   data-panel-drives={under > 0 ? '' : undefined}
-  style:--git-refs="{widths.refs}px"
   data-git-tab={projectId}
   data-own-esc
   {onkeydown}
@@ -239,20 +228,6 @@
     <Steady of={{ value: shown, pending: onScreen.switching }} late={false}>
       {#snippet children(repo)}
         <div class="relative flex min-h-0 flex-1">
-          <RefsColumn {projectId} {repo} />
-          <IslandGap
-            class="@max-[528px]/git:hidden"
-            axis="x"
-            label={t('git.ref.width')}
-            value={widths.refs}
-            min={PANES.gitRefs.min}
-            max={widths.refsMax}
-            default={widths.refsAuto}
-            onchange={(width) => layout.setPaneWidth('gitRefs', width, false)}
-            onend={keep}
-            onreset={() => layout.setPaneWidth('gitRefs', null)}
-            data-git-edge="refs"
-          />
           <!-- The graph's island, the main one: its head of tools at its top, then the graph (Find's
                window over its rows while it is open) or a file in its place, and in its corner the card
                of what runs or ran. A file opened is laid out unseen under the graph until it is read,
@@ -313,7 +288,9 @@
       <BranchMenu
         repo={shown}
         mode="switch"
+        {projectId}
         anchor={switchAt}
+        keep={switchAt}
         bind:open={
           () => true,
           (on) => {

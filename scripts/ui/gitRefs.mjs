@@ -2,7 +2,7 @@
 // lanes, the row as it was; the menu of a branch's pill; a worktree's pill with the chat in it and
 // its menu, the branch's own as a submenu.
 
-import { checked, pause } from "./lib.mjs";
+import { checked, openRefs, pause } from "./lib.mjs";
 
 const TABS = "ref,open:working,tabs:git=atlas,git-worktree,column:changes";
 
@@ -138,6 +138,7 @@ export const scenes = {
   // not in the line's, where it would not show.
   "git-refs-head-cut": checked("git-refs-head-cut", TABS, async (page) => {
     await ready(page);
+    await openRefs(page);
     await page.locator('[data-ref-row="local task/usage-ring"]').dblclick();
     const head = pill(page, "refs/heads/task/usage-ring");
     await head.locator("[data-cut]").waitFor({ timeout: 5000 });
@@ -149,10 +150,11 @@ export const scenes = {
     console.log(`ui-snapshot: git-refs-head-cut: ${JSON.stringify({ words, ellipsis })}`);
     if (words !== ellipsis) throw new Error(`the ellipsis is ${ellipsis}, the words ${words}`);
   }),
-  // In the smallest window a branch's menu of a right click stands whole, moved up to fit: its last
-  // rows (Rename, Copy name, Delete) are not hidden under its edge.
+  // In the smallest window a branch's menu of a right click in the refs (the head's Filters) stands
+  // whole, moved up to fit: its last rows (Rename, Copy name, Delete) are not hidden under its edge.
   "git-refs-menu-narrow": checked("git-refs-menu-narrow", `${TABS},narrow`, async (page) => {
     await ready(page);
+    await openRefs(page);
     await page.locator('[data-ref-row="local task/usage-ring"]').click({ button: "right" });
     const menu = page.locator('[role="menu"]');
     await menu.waitFor();

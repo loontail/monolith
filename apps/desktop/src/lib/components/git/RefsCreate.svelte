@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The one "+" beside the refs' filter: a menu of what can be made here, each opening the window it
-  // has elsewhere. A branch from HEAD (the toolbar's popover), a worktree, a tag on the selected
+  // The one "+" beside the refs' filter (the Filters popover's, as high and round as the field): a
+  // menu of what can be made here, each opening the window it has elsewhere. A branch from HEAD (the toolbar's popover), a worktree, a tag on the selected
   // commit or else on HEAD, a remote; and, where HEAD's branch is on a connected host that has a page
   // for it, that page to open a pull request from the branch. Stashes are not made by name: none.
   import { IconButton, Menu } from '$lib/components/ui';
@@ -55,8 +55,7 @@
         bind:ref={button}
         label={t('git.ref.create')}
         icon={Plus}
-        size="lg"
-        corner="nested"
+        size="pop"
         data-git-refs-create
       />
     {/snippet}

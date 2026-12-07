@@ -2,7 +2,7 @@
 // reference has them, every state and dialog that is not drawn there, a walk with the keys, and how long
 // a large history takes.
 
-import { checked, mock, openBranches, openSearch, pause, pixel, ref } from './lib.mjs';
+import { checked, mock, openBranches, openRefs, openSearch, pause, pixel, ref } from './lib.mjs';
 
 // ---- What Git measures, as the reference does ----
 
@@ -69,22 +69,23 @@ const TOOLBAR = {
 };
 /** The head where nothing is due to sync: no button with words of that to measure. */
 const IDLE = Object.fromEntries(Object.entries(TOOLBAR).filter(([name]) => name !== 'git-due'));
-// At 1440 the refs give the graph the width its head keeps its words at: 200, the graph 568, the
-// column 392.
+// At 1440 the graph has the tab: 776 beside the column's 392. Its head's path starts on the island's
+// 16 px line.
 const COLUMNS = {
-  'git-refs': { w: 200 },
-  // The filter and its + in the card's top corners: 6 px from its sides as from its top, 32 high and
-  // the card's 14 less 6 round.
-  'git-refs-head': { w: 200, h: 44, pad: '0px 6px' },
-  'the filter': { at: '[data-git-refs] [data-pane-head] [data-field-box]', h: 32, radius: 8 },
-  'the +': { at: '[data-git-refs-create]', w: 32, h: 32, radius: 8 },
-  // Each group a section 6 px from the card's sides, its rows 2 px in: a row is the list's width less
-  // 8 a side, as high and as round as the side bar's rows.
-  'git-ref': { w: 184, h: 30, radius: 6 },
-  // Each group's icon stands where the rows' words start, and the filter's glyph: 16 px in.
-  'a group’s icon': { at: '[data-git-refs] [data-ref-group] > [id] > svg', of: '[data-git-refs]', x: 16 },
-  'the filter’s glyph': { at: '[data-git-refs] [data-pane-head] [data-field-box] svg', of: '[data-git-refs]', x: 16 },
-  'the graph’s island': { at: '[data-git-graph-island]', w: 568 },
+  'the graph’s island': { at: '[data-git-graph-island]', w: 776 },
+  'the path’s first icon': { at: '[data-git-toolbar] [data-git-repository] > svg:first-child', of: '[data-git-graph-island]', x: 16 },
+};
+// The refs in the head's Filters: a popover 320 wide and 10 round, 4 px of padding under glass; its
+// filter and + in its top corners, 34 high and its 10 less 4 round; a row the popover's width less 4
+// a side, 30 high and 6 round; each group's icon and the filter's glyph where the rows' words start,
+// 12 px in.
+const REFS = {
+  'the refs': { at: '[data-git-refs-pop]', w: 320, radius: 10, pad: '4px' },
+  'the filter': { at: '[data-git-refs-head] [data-field-box]', h: 34, radius: 6 },
+  'the +': { at: '[data-git-refs-create]', w: 34, h: 34, radius: 6 },
+  'git-ref': { w: 312, h: 30, radius: 6 },
+  'a group’s icon': { at: '[data-git-refs] [data-ref-group] > [id] > svg', of: '[data-git-refs-pop]', x: 12 },
+  'the filter’s glyph': { at: '[data-git-refs-head] [data-field-box] svg', of: '[data-git-refs-pop]', x: 12 },
 };
 // Each column pads its own content: the rows have none of their own. Over them the table's ruled
 // head, each column's name 8 px in.
@@ -237,6 +238,13 @@ const tab = (flags, run = async () => {}) =>
   mock([TABS, flags].filter(Boolean).join(','), async (page, tools) => {
     await page.locator('[data-git-tab]').waitFor({ timeout: 10_000 });
     await pause(page, 700);
+    await run(page, tools);
+  });
+/** A scene of the Git tab with its refs open, the head's Filters. */
+const refsTab = (flags, run = async () => {}) =>
+  tab(flags, async (page, tools) => {
+    await ready(page);
+    await openRefs(page);
     await run(page, tools);
   });
 /** A scene of the Changes panel. */
@@ -480,18 +488,18 @@ export const scenes = {
   'git-graph-loading': tab('git-graph-load'),
   'git-graph-failed': tab('git-graph-failed'),
   // The first load of a connected host's list: its row with a spinner, or the scene fails.
-  'git-prs-loading': tab('git-prs:loading', async (page) => {
+  'git-prs-loading': refsTab('git-prs:loading', async (page) => {
     await page.locator('[data-ref-row="prsLoading"]').waitFor({ timeout: 5000 });
   }),
-  'git-prs-error': tab('git-prs:error'),
-  'git-prs-none': tab('git-prs:none'),
-  'git-prs-signin': tab('git-prs:signin'),
-  'git-prs-scope': tab('git-prs:scope', async (page) => {
+  'git-prs-error': refsTab('git-prs:error'),
+  'git-prs-none': refsTab('git-prs:none'),
+  'git-prs-signin': refsTab('git-prs:signin'),
+  'git-prs-scope': refsTab('git-prs:scope', async (page) => {
     await page.locator('[data-ref-row="prsSignIn"]').hover();
     await pause(page, 900);
   }),
   // The row signs in to the host of the requests for the repository's profile.
-  'git-prs-signin-click': tab('git-prs:signin', async (page) => {
+  'git-prs-signin-click': refsTab('git-prs:signin', async (page) => {
     await page.locator('[data-ref-row="prsSignIn"]').click();
     const dialog = page.locator('[role="dialog"]');
     await dialog.waitFor({ timeout: 5000 });
@@ -659,9 +667,11 @@ export const scenes = {
     same('the uncommitted changes', await selected(), 'work');
     same('the graph', await page.locator('[data-git-rows]').count(), 1);
   }),
-  'git-stash-details': tab('', async (page) => {
+  'git-stash-details': refsTab('', async (page) => {
     await page.locator('[data-ref-row^="stash"]').click();
     await page.locator('[data-git-stash] [data-file-row]').first().waitFor();
+    // The refs give way to what the row showed.
+    await press(page, 'Escape');
     await pause(page, 300);
   }),
   // A stash's actions in the column's head, after its title, worded as the graph's tools: Apply a
@@ -713,10 +723,23 @@ export const scenes = {
       }),
     ]),
   ),
+  // The refs in the head's Filters: a popover under the tool, its right edge under the tool's, its
+  // filter and + in its top corners, its groups under them; in Dusk, in Fog and in the narrowest
+  // window, where it is as high as the window lets it and scrolls in itself.
+  'git-refs-open': { ...refsTab(''), sizes: REFS },
+  'git-refs-open-light': { ...refsTab('theme:light'), sizes: REFS },
+  'git-refs-open-narrow': refsTab('narrow', async (page) => {
+    const [pop, filters] = await Promise.all(
+      ['[data-git-refs-pop]', '[data-git-tool="filters"]'].map((s) => page.locator(s).boundingBox()),
+    );
+    same('its right edge under the tool’s', Math.round(pop.x + pop.width), Math.round(filters.x + filters.width));
+    same('inside the window', pop.y + pop.height <= 560 - 8, true);
+    const scroller = page.locator('[data-git-refs] [data-menu-scroll]');
+    same('it scrolls in itself', await scroller.evaluate((el) => el.scrollHeight > el.clientHeight), true);
+  }),
   // Long lists of refs: every group's rows are so high at most and scroll on their own; they draw
   // their first rows, and more as their end comes into sight.
-  'git-refs-many': tab('git-refs-many', async (page) => {
-    await ready(page);
+  'git-refs-many': refsTab('git-refs-many', async (page) => {
     const rowsOf = (id) => page.locator(`[data-ref-rows="${id}"]`);
     const facts = (id) =>
       rowsOf(id).evaluate((el) => ({
@@ -735,7 +758,7 @@ export const scenes = {
     same('the last tag is seen', await page.locator('[data-ref-row="tag v0.3.399"]').isVisible(), true);
     await page.getByText('More tags are not listed').waitFor();
     await rowsOf('local').evaluate((el) => (el.scrollTop = 0));
-    await page.locator('[data-git-refs]').evaluate((el) => (el.scrollTop = 0));
+    await page.locator('[data-git-refs] [data-menu-scroll]').evaluate((el) => (el.scrollTop = 0));
     await pause(page, 300);
   }),
   // A long card of changes scrolls on its own while Staged stands under it, which stays in sight.
@@ -760,7 +783,8 @@ export const scenes = {
     const menu = page.locator('[data-git-branches]');
     await menu.locator('[data-pick-row]').first().waitFor();
     const rows = () => menu.locator('[data-pick-row]').count();
-    same('at first', await rows(), 40);
+    // The four checked out last, then the first 40 of the rest.
+    same('at first', await rows(), 4 + 40);
     // What scrolls in the list box: the row that makes a branch stands under it.
     const list = menu.locator('[role="listbox"] [data-pick-scroll]');
     await list.evaluate((el) => (el.scrollTop = el.scrollHeight));
@@ -770,24 +794,23 @@ export const scenes = {
     same('still scrolled', (await list.evaluate((el) => el.scrollTop)) > 300, true);
     await shot('git-branches-many-1-more');
   }),
-  'git-filter': tab('', async (page) => {
+  'git-filter': refsTab('', async (page) => {
     await page.getByPlaceholder('Filter').fill('usage');
     await pause(page, 300);
   }),
-  'git-filter-nothing': tab('', async (page) => {
+  'git-filter-nothing': refsTab('', async (page) => {
     await page.getByPlaceholder('Filter').fill('no such ref');
     await pause(page, 300);
   }),
-  // The edges of the refs and of the right column move, each pane's head with it, and are kept.
+  // The edge of the right column moves, its head with it, and is kept.
   'git-resize': tab('', async (page) => {
-    // The reference's window: the refs and the column as the content gives them are 200 and 392 px.
+    // The reference's window: the column as the content gives it is 392 px.
     await page.setViewportSize({ width: 1440, height: 900 });
     await ready(page);
     await pause(page, 300);
     const width = (selector) =>
       page.locator(selector).first().evaluate((el) => Math.round(el.getBoundingClientRect().width));
     const edges = {
-      refs: page.locator('[data-git-edge="refs"]'),
       column: page.getByRole('separator', { name: 'Width of the panel', exact: true }),
     };
     const drag = async (edge, dx) => {
@@ -799,33 +822,27 @@ export const scenes = {
       await page.mouse.up();
       await pause(page, 400);
     };
-    await drag('refs', 100);
     await drag('column', -80);
-    same('the refs', await width('[data-measure="git-refs"]'), 300);
     same('the column', await width('aside[data-panel]'), 472);
-    same('the refs’ head', await width('[data-measure="git-refs-head"]'), 300);
+    same('the graph beside it', await width('[data-git-graph-island]'), 776 - 80);
     // An island has no line of its own: its head is as wide as it.
     same('the column’s head', await width('aside[data-panel] [data-measure="panel-header"]'), 472);
     const kept = await page.evaluate(() => {
       const layout = JSON.parse(localStorage.getItem('monolith.layout') ?? 'null');
       return [layout?.panes, layout?.panelWidth];
     });
-    same('kept', kept, [{ gitRefs: 300 }, 472]);
-    // The graph keeps its room: the refs go no further than it leaves (each column an island of
-    // its own, 8 px of the frame between).
-    await drag('refs', 400);
-    same('the graph at its least', await width('[data-git-graph-island]'), 360);
+    same('kept', kept[1], 472);
     // A double click puts an edge back where the window has it.
     await edges.column.dblclick();
     await pause(page, 400);
     same('the column put back', await width('aside[data-panel]'), 392);
-    // A wide window gives the column a fifth of its content: 445 of the 2224 px at 2480, beside a
+    // A wide window gives the column a fifth of its content: 443 of the 2216 px at 2480, beside a
     // chat as beside Git.
     await page.setViewportSize({ width: 2480, height: 1484 });
     await pause(page, 400);
-    same('the content at 2480', await width('[data-measure="main"]') + 8 + (await width('aside[data-panel]')), 2224);
-    same('the column of a wide window', await width('aside[data-panel]'), 445);
-    same('its head', await width('aside[data-panel] [data-measure="panel-header"]'), 445);
+    same('the content at 2480', await width('[data-measure="main"]') + 8 + (await width('aside[data-panel]')), 2216);
+    same('the column of a wide window', await width('aside[data-panel]'), 443);
+    same('its head', await width('aside[data-panel] [data-measure="panel-header"]'), 443);
   }),
   // The edge between the two sides of a split diff moves and is kept; a double click puts it back.
   'git-diff-split-edge': tab('', async (page, { shot }) => {
@@ -1283,7 +1300,7 @@ export const scenes = {
     await pause(page, 500);
     same('remote ones too', (await menu.locator('[data-pick-row][data-value^="remote "]').count()) > 0, true);
     same('the chip', await chipLabel(page, 'branch'), 'Branch: task/git-hunks');
-    same('the marks of Solo among the refs', await page.locator('[data-ref-focus="solo"]').count(), 2);
+    same('Filters says how many are in Solo', await words(page, '[data-git-tool="filters"] [data-git-tool-badge]'), '1');
     same(
       'the graph at its tip',
       await page.locator('[data-git-row][aria-selected="true"] [data-git-subject]').textContent(),
@@ -1475,26 +1492,23 @@ export const scenes = {
     await pause(page, 500);
     same('Kim', await chipLabel(page, 'author'), 'Author: Kim');
   }),
-  'git-find-refs': tab('', async (page) => {
-    await settled(page);
+  'git-find-refs': refsTab('', async (page) => {
     await page.locator('[data-git-refs] input').fill('resize');
     await page.locator('[data-find-search-commits]').waitFor();
     await pause(page, 200);
   }),
-  'git-find-refs-chosen': tab('', async (page) => {
-    await settled(page);
+  'git-find-refs-chosen': refsTab('', async (page) => {
     await page.locator('[data-git-refs] input').fill('resize');
     await press(page, 'Enter');
     await page.locator('[data-find-window]').waitFor();
     await pause(page, 600);
     same('the text', await page.locator('input[data-find-text]').inputValue(), 'resize');
   }),
-  // Each pane owns its head, 44 each side by side: the refs' filter, the graph's tools, and beside the
-  // tab the right column's, Commit details' with a commit clicked; their tops on one line and their
-  // words and icons on one middle. The graph's
-  // stands in its island's flow at its top, across it: no plate, no rim, no frost, and no line at rest
-  // (none of them has one); what is under it starts at its foot. The two splits run from the top of
-  // the tab to its foot, no head across them.
+  // Each pane owns its head, 44 each side by side: the graph's path and tools, and beside the tab the
+  // right column's, Commit details' with a commit clicked; their tops on one line and their words and
+  // icons on one middle. The graph's stands in its island's flow at its top, across it: no plate, no
+  // rim, no frost, and no line at rest (none of them has one); what is under it starts at its foot.
+  // The split runs from the top of the tab to its foot, no head across it.
   'git-heads': tab('', async (page) => {
     await settled(page);
     await row(page, 1).click();
@@ -1502,9 +1516,9 @@ export const scenes = {
     await pause(page, 300);
     const box = (selector) => page.locator(selector).first().boundingBox();
     const heads = await Promise.all(
-      ['[data-measure="git-refs-head"]', '[data-git-toolbar]', 'aside[data-panel] [data-git-column-head]'].map(box),
+      ['[data-git-toolbar]', 'aside[data-panel] [data-git-column-head]'].map(box),
     );
-    same('one height', heads.map((h) => Math.round(h.height)), [44, 44, 44]);
+    same('one height', heads.map((h) => Math.round(h.height)), [44, 44]);
     same('one top', new Set(heads.map((h) => Math.round(h.y))).size, 1);
     const middle = Math.round(heads[0].y + 22);
     const mid = async (selector) => {
@@ -1514,14 +1528,14 @@ export const scenes = {
     same(
       'one middle',
       [
-        await mid('[data-git-refs] [data-pane-head] input'),
+        await mid('[data-git-toolbar] [data-git-branch] [data-cut-text]'),
         await mid('[data-git-toolbar] [data-git-tool="fetch"]'),
         await mid('[data-git-toolbar] [data-git-due]'),
         await mid('[data-git-column-head] [data-cut-text]'),
       ],
       [middle, middle, middle, middle],
     );
-    const tools = heads[1];
+    const tools = heads[0];
     const island = await box('[data-git-graph-island]');
     same(
       'the tools at the island’s top, across it',
@@ -1537,7 +1551,7 @@ export const scenes = {
     same('what is under it from its foot', Math.round(under.y), Math.round(tools.y + tools.height));
     const tab = await box('[data-git-tab]');
     for (const [name, selector] of [
-      ['the refs', '[data-measure="git-refs"]'],
+      ['the graph', '[data-git-graph-island]'],
       ['the right column', 'aside[data-panel]'],
     ]) {
       const pane = await box(selector);
@@ -1549,24 +1563,23 @@ export const scenes = {
       .evaluateAll((all) => all.map((el) => getComputedStyle(el).boxShadow));
     same('no lines at rest', lines.every((l) => l === 'none'), true);
   }),
-  // Where the tab is under 528 px the refs hide: the branch's switcher leads the graph's head, 8 px in,
-  // its name alone (Pull and Push carry the counts), and opens the list of branches under it (shot
-  // `git-narrow-branches`). At 900 x 560 the tab has the refs while the right column is closed; the
-  // column floats open beside the graph, which gives it room, and the refs give way.
+  // At 900 x 560 the graph has the whole tab, its head the same path, the repository and the branch,
+  // the branch its name alone (Pull and Push carry the counts), which opens the branch menu under it
+  // (shot `git-narrow-branches`); the column floats open beside the graph, which gives it room.
   'git-narrow': mock(`${TABS},narrow`, async (page, tools) => {
     await pause(page, 1200);
     const branch = page.locator('[data-git-toolbar] [data-git-branch]');
-    same('the refs while the column is closed', await page.locator('[data-git-refs]').isVisible(), true);
-    same('no switcher then', await branch.isVisible(), false);
+    same('no refs beside the graph', await page.locator('[data-git-tab] [data-git-refs]').count(), 0);
+    same('the branch’s step', await branch.isVisible(), true);
     await page.locator('[data-panel-button="changes"]').click();
     await page.locator('aside[data-panel="changes"][data-panel-floating]').waitFor();
     await pause(page, 400);
-    same('the refs are hidden', await page.locator('[data-git-refs]').isVisible(), false);
-    same('the switcher shows', await branch.isVisible(), true);
+    same('it still shows', await branch.isVisible(), true);
     same('it says', await words(page, '[data-git-toolbar] [data-git-branch]'), 'main');
     same('Push carries the count', await count(page, 'push'), '2');
     const head = await page.locator('[data-git-toolbar]').boundingBox();
-    same('it leads the head', Math.round((await branch.boundingBox()).x - head.x), 6);
+    const path = await page.locator('[data-git-toolbar] [data-git-repository] > svg:first-child').boundingBox();
+    same('the path leads the head, on the island’s 16 px line', Math.round(path.x - head.x), 16);
     await branch.click();
     await page.locator('[data-git-branches]').first().waitFor();
     await pause(page, 300);
@@ -1575,8 +1588,9 @@ export const scenes = {
     await pause(page, 300);
   }),
   // Narrow, with a repository to choose as well: the repository first by its icon (its name in its
-  // tooltip), the branch keeps the words, the counts are Push's and Pull's, and nothing runs past the
-  // head's end. At a window of 1000 the branch's whole name shows.
+  // tooltip), the branch keeps the words, the counts are Push's and Pull's, Filters folded into the ⋯
+  // where the head is shortest, and nothing runs past the head's end. At a window of 1000 the
+  // branch's whole name shows.
   ...Object.fromEntries(
     [
       ['git-narrow-repos', 'narrow'],
@@ -1752,9 +1766,12 @@ export const scenes = {
     // A stash among the lines, picked among the names: its row and node come into view, in the first
     // lane free right of the commit it was made on (no line steps aside for it).
     await row(page, 1).click();
+    await openRefs(page);
     await page.locator('[data-ref-row^="stash"]').first().click();
     const stash = page.locator('[data-git-stash-row][aria-selected="true"]');
     await stash.waitFor();
+    // The refs give way to the graph they moved.
+    await press(page, 'Escape');
     await pause(page, 400);
     same('the stash’s node in the column', await inView(stash), true);
     // Its commit, on the first lane, is cut out of the column: it stands pinned at the left edge.
@@ -1809,14 +1826,14 @@ export const scenes = {
     same('the lanes at 1520', await columnWidth('graph'), Math.min(208, Math.round(0.3 * table)));
     same('When at 1520', await columnWidth('when'), 64);
     // Narrower, the names keep a few letters: HEAD's pill shows its check, "main" and where it is;
-    // When goes whole.
-    await page.setViewportSize({ width: 1280, height: 820 });
+    // When goes whole. The narrowest window the column docks in: the table 444.
+    await page.setViewportSize({ width: 1100, height: 820 });
     await pause(page, 400);
     const pill = page.locator('[data-git-rows] [data-ref="head"]').first();
     const headName = () =>
       pill.locator('[data-cut-text]').evaluate((el) => Math.round(el.getBoundingClientRect().width));
-    same('the names at 1280', (await columnWidth('refs')) >= 112, true);
-    same('the lanes at 1280', (await columnWidth('graph')) >= 56, true);
+    same('the names at 1100', (await columnWidth('refs')) >= 112, true);
+    same('the lanes at 1100', (await columnWidth('graph')) >= 56, true);
     same('When gone, not cut', await columnWidth('when'), 0);
     same('HEAD’s name shown', (await headName()) >= 24, true);
     await shot('narrower');
@@ -1954,7 +1971,7 @@ export const scenes = {
   // ---- Failures, questions, dialogs ----
   // A branch checked out in a worktree whose folder is gone: Enter on it checks it out here, git
   // refuses, and the card says why and offers to forget that worktree. Never nothing.
-  'git-checkout-gone': tab('git-worktree-gone', async (page) => {
+  'git-checkout-gone': refsTab('git-worktree-gone', async (page) => {
     await page.locator('[data-ref-row="local task/portability"]').click();
     await page.keyboard.press('Enter');
     const card = page.locator('[data-git-card] [data-git-strip="failed"]');
@@ -1988,6 +2005,7 @@ export const scenes = {
   'git-need-overwritten': checked('git-need-overwritten', `${TABS},git-need:overwritten`, async (page) => {
     await page.locator('[data-git-tab]').waitFor({ timeout: 10_000 });
     await pause(page, 700);
+    await openRefs(page);
     await page.locator('[data-ref-row="local task/usage-ring"]').dblclick();
     await page.locator('[data-overwritten]').waitFor({ timeout: 5000 });
     await pause(page, 600);
@@ -1995,7 +2013,7 @@ export const scenes = {
     same('the rest', (await page.locator('[data-few-more]').innerText()).trim(), '37 more');
     same('Enter', await page.evaluate(() => document.activeElement?.hasAttribute('data-stash')), true);
   }),
-  'git-need-overwritten-more': tab('git-need:overwritten', async (page) => {
+  'git-need-overwritten-more': refsTab('git-need:overwritten', async (page) => {
     await page.locator('[data-ref-row="local task/usage-ring"]').dblclick();
     await page.locator('[data-few-more]').click();
     await pause(page, 400);
@@ -2013,12 +2031,26 @@ export const scenes = {
     await page.locator('[data-git-output]').waitFor();
     await pause(page, 300);
   }),
-  // Where the refs show, the graph's head has no branch of its own: Search's "Check out a branch"
-  // opens the list at the refs.
+  // Search's "Check out a branch" opens the branch menu at the branch's step of the graph's head: the
+  // branches checked out last first, the + of what can be made beside its field.
   'git-branch-menu': tab('', async (page) => {
     await checkOut(page);
-    same('no Branch in the head', await page.locator('[data-git-toolbar] [data-git-branch]').isVisible(), false);
+    same('at the branch’s step', await page.locator('[data-git-toolbar] [data-git-branch]').getAttribute('aria-expanded'), 'true');
+    same('Recent first', await words(page, '[data-git-branches] [role="group"] [id]'), 'Recent');
+    same('the +', await page.locator('[data-git-branches] [data-git-refs-create]').count(), 1);
     await pause(page, 400);
+  }),
+  // A branch's › opens its menu beside it, as a submenu stands.
+  'git-branch-menu-row': tab('', async (page) => {
+    await checkOut(page);
+    await page.locator('[data-git-branches] [data-pick-row]').nth(1).locator('[data-git-branch-more]').click();
+    await page.locator('[data-overlay="menu"]').waitFor();
+    await pause(page, 300);
+    same('its menu', await page.getByRole('menuitem', { name: /^Check out/u }).count(), 1);
+    const [row, menu] = await Promise.all(
+      ['[data-git-branches] [data-pick-row] >> nth=1', '[data-overlay="menu"]'].map((s) => page.locator(s).boundingBox()),
+    );
+    same('beside the row', menu.x >= row.x + row.width, true);
   }),
   'git-branch-create': tab('', async (page) => {
     await checkOut(page);
@@ -2065,13 +2097,14 @@ export const scenes = {
     same('the changes stay', stays, '4 changed files stay where they are');
     await shot('git-new-branch-stay-1-picked');
     await page.locator('[data-git-new-branch]').getByRole('button', { name: 'Create' }).click();
+    await pause(page, 400);
+    await openRefs(page);
     await page.locator('[data-ref-row="local later"]').waitFor();
     await pause(page, 400);
-    same('HEAD stayed', (await page.locator('[data-git-tab] [data-ref-current]').innerText()).includes('main'), true);
+    same('HEAD stayed', (await page.locator('[data-git-refs] [data-ref-current]').innerText()).includes('main'), true);
   }),
   // The one "+" beside the refs' filter: everything that can be made here.
-  'git-refs-create': tab('', async (page) => {
-    await ready(page);
+  'git-refs-create': refsTab('', async (page) => {
     await page.locator('[data-git-refs-create]').click();
     await page.getByRole('menuitem', { name: 'New branch…' }).waitFor();
     await pause(page, 300);
@@ -2093,11 +2126,10 @@ export const scenes = {
   }),
   'git-menu-commit': tab('', (page) => menuOf(page, row(page, 3))),
   'git-menu-work': tab('', (page) => menuOf(page, row(page, 0))),
-  'git-menu-local': tab('', (page) => menuOf(page, page.locator('[data-ref-row="local task/git-hunks"]'))),
+  'git-menu-local': refsTab('', (page) => menuOf(page, page.locator('[data-ref-row="local task/git-hunks"]'))),
   // A branch checked out in another worktree, as git has it: its pill in the graph is a worktree's,
   // its row says where it is, and its menu opens that worktree instead of switching to it.
-  'git-worktree-branch': tab('', async (page) => {
-    await ready(page);
+  'git-worktree-branch': refsTab('', async (page) => {
     const pill = page.locator('[data-git-row]', { hasText: 'Stage by hunk' }).locator('[data-ref]').first();
     same('the pill', [await pill.getAttribute('data-ref'), (await pill.textContent())?.trim()], [
       'worktree',
@@ -2249,7 +2281,7 @@ export const scenes = {
     same('the hand, a veil, no tooltip', look, ['pointer', true, false]);
   }),
   // In Solo nothing moves: what the branch does not reach is grey, Find's Branch chip says which.
-  'git-solo': tab('', async (page) => {
+  'git-solo': refsTab('', async (page) => {
     await ready(page);
     await menuOf(page, page.locator('[data-ref-row="local task/git-hunks"]'));
     await choose(page, 'Solo');
@@ -2260,7 +2292,7 @@ export const scenes = {
     await pause(page, 300);
   }),
   // In Hide what only the hidden branch reaches is grey, the rest as ever.
-  'git-hide': tab('', async (page) => {
+  'git-hide': refsTab('', async (page) => {
     await ready(page);
     await menuOf(page, page.locator('[data-ref-row="local task/git-hunks"]'));
     await choose(page, 'Hide');
@@ -2268,15 +2300,15 @@ export const scenes = {
     same('grey', (await page.locator('[data-git-row][data-git-off]').count()) > 0, true);
     await pause(page, 300);
   }),
-  'git-menu-remote': tab('', (page) => menuOf(page, page.locator('[data-ref-row="remote origin/main"]'))),
-  'git-menu-remotes': tab('', (page) =>
+  'git-menu-remote': refsTab('', (page) => menuOf(page, page.locator('[data-ref-row="remote origin/main"]'))),
+  'git-menu-remotes': refsTab('', (page) =>
     menuOf(page, page.locator('[data-ref-group="remote"] > :first-child')),
   ),
-  'git-menu-pr': tab('', (page) => menuOf(page, page.locator('[data-ref-row^="pr"]').first())),
-  'git-menu-worktree': tab('', (page) => menuOf(page, page.locator('[data-ref-row^="worktree"]').first())),
+  'git-menu-pr': refsTab('', (page) => menuOf(page, page.locator('[data-ref-row^="pr"]').first())),
+  'git-menu-worktree': refsTab('', (page) => menuOf(page, page.locator('[data-ref-row^="worktree"]').first())),
   // A stash made on a commit no name reaches any more stands on that commit; picked among the names,
   // the graph goes to it.
-  'git-stash-orphan': tab('git-stash-orphan', async (page) => {
+  'git-stash-orphan': refsTab('git-stash-orphan', async (page) => {
     await ready(page);
     await page.locator('[data-ref-row^="stash"]', { hasText: 'spike/renderer' }).click();
     await page.locator('[data-git-stash] [data-file-row]').first().waitFor();
@@ -2311,8 +2343,8 @@ export const scenes = {
     );
     same('each ring in its line’s colour', rings, true);
   }),
-  'git-menu-stash': tab('', (page) => menuOf(page, page.locator('[data-ref-row^="stash"]'))),
-  'git-menu-tag': tab('', (page) => menuOf(page, page.locator('[data-ref-row^="tag"]'))),
+  'git-menu-stash': refsTab('', (page) => menuOf(page, page.locator('[data-ref-row^="stash"]'))),
+  'git-menu-tag': refsTab('', (page) => menuOf(page, page.locator('[data-ref-row^="tag"]'))),
   'git-menu-file': tab('', (page) => menuOf(page, fileRow(page, 'tab', 'session.rs'))),
   'git-menu-new-file': tab('', (page) => menuOf(page, fileRow(page, 'tab', 'resize.rs'))),
   'git-menu-ignore': tab('', async (page) => {
@@ -2357,7 +2389,7 @@ export const scenes = {
   // The first tab's words and the foot's link start where the content does, 20 px inside the
   // dialog's 1 px edge; the row of tabs and its line reach the edges.
   'git-dialog-add-remote': {
-    ...tab('git-local', async (page) => {
+    ...refsTab('git-local', async (page) => {
       await page.locator('[data-ref-row="addRemote"]').click();
       await page.locator('[data-remote-repo]').first().waitFor({ timeout: 5000 });
       await pause(page, 400);
@@ -2370,7 +2402,7 @@ export const scenes = {
   },
   // Add a remote from the Remote group's menu: the parent of the fork origin is is suggested, and
   // stands chosen as upstream; sreed/atlas is origin already.
-  'git-dialog-add-remote-pick': tab('', async (page) => {
+  'git-dialog-add-remote-pick': refsTab('', async (page) => {
     await addRemote(page);
     await page.locator('input[data-remote-search]').fill('atlas');
     await pause(page, 300);
@@ -2378,21 +2410,21 @@ export const scenes = {
     same('the name of the fork’s parent', name, 'upstream');
   }),
   // The integrations and their owners beside the search, in one menu.
-  'git-dialog-add-remote-sources': tab('', async (page) => {
+  'git-dialog-add-remote-sources': refsTab('', async (page) => {
     await addRemote(page);
     await page.locator('[data-remote-sources]').click();
     await page.locator('[role="menu"]').waitFor();
     await pause(page, 300);
   }),
   // The foot's line opened: the kind of address, the address, and the fetch after adding.
-  'git-dialog-add-remote-options': tab('', async (page) => {
+  'git-dialog-add-remote-options': refsTab('', async (page) => {
     await addRemote(page);
     await page.locator('[data-remote-options]').click();
     await page.locator('[data-remote-address]').waitFor();
     await pause(page, 300);
   }),
   // New repository for loontail-labs, the owner the list shows, which the host refuses.
-  'git-dialog-add-remote-create': tab('git-error:cannotCreate', async (page) => {
+  'git-dialog-add-remote-create': refsTab('git-error:cannotCreate', async (page) => {
     await addRemote(page);
     await page.locator('[data-remote-sources]').click();
     await page.getByRole('menuitemradio').filter({ hasText: 'loontail-labs' }).click();
@@ -2402,14 +2434,14 @@ export const scenes = {
     await page.locator('[data-remote-form] [role="alert"]').waitFor({ timeout: 5000 });
     await pause(page, 300);
   }),
-  'git-dialog-add-remote-expired': tab('', async (page) => {
+  'git-dialog-add-remote-expired': refsTab('', async (page) => {
     await addRemote(page);
     await page.locator('[data-remote-sources]').click();
     await page.getByRole('menuitemradio').filter({ hasText: 'The sign-in has expired' }).click();
     await page.locator('[data-remote-state="signedOut"]').waitFor();
     await pause(page, 300);
   }),
-  'git-dialog-add-remote-address': tab('', async (page) => {
+  'git-dialog-add-remote-address': refsTab('', async (page) => {
     await addRemote(page);
     await page.getByRole('tab', { name: 'By address' }).click();
     await page.locator('[data-remote-address-pane] [data-git-address]').fill('git@git.example.org:infra/atlas.git');
@@ -2417,7 +2449,7 @@ export const scenes = {
     await page.locator('[data-remote-access="failed"]').waitFor({ timeout: 5000 });
     await pause(page, 300);
   }),
-  'git-dialog-add-remote-failed': tab('git-remotes:failed', async (page) => {
+  'git-dialog-add-remote-failed': refsTab('git-remotes:failed', async (page) => {
     await addRemote(page);
     const skipped = page.locator('[data-remote-skipped="h-personal-gitlab"]');
     await skipped.waitFor({ timeout: 5000 });
@@ -2433,23 +2465,23 @@ export const scenes = {
     same('the push is ticked', await page.locator('[data-remote-push] [aria-checked="true"], [data-remote-push][aria-checked="true"]').count(), 1);
     same('it publishes', (await page.locator('[data-remote-submit]').textContent())?.trim(), 'Publish');
   }),
-  'git-dialog-address': tab('', async (page) => {
+  'git-dialog-address': refsTab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-group="remote"] > :first-child'));
     await choose(page, 'Edit address');
     await page.locator('[data-git-address]').fill('https://me:secret@github.com/sreed/atlas');
     await pause(page, 200);
   }),
-  'git-dialog-remove-remote': tab('', async (page) => {
+  'git-dialog-remove-remote': refsTab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-group="remote"] > :first-child'));
     await choose(page, 'Remove');
   }),
-  'git-dialog-rename': tab('', async (page) => {
+  'git-dialog-rename': refsTab('', async (page) => {
     await page.locator('[data-ref-row="local task/git-hunks"]').click();
     await press(page, 'F2');
     await pause(page, 300);
   }),
   // Delete branch asks once: the core's question, which names commits only when some would go.
-  'git-dialog-delete': tab('', async (page) => {
+  'git-dialog-delete': refsTab('', async (page) => {
     await page.locator('[data-ref-row="local task/portability"]').click();
     await press(page, 'Delete');
     await page.locator('[role="alertdialog"]').waitFor();
@@ -2457,14 +2489,14 @@ export const scenes = {
     same('one dialog', await page.locator('[role="alertdialog"]').count(), 1);
     same('no lost commits', await page.getByText('These commits are only on this branch.').count(), 0);
   }),
-  'git-dialog-unmerged': tab('', async (page) => {
+  'git-dialog-unmerged': refsTab('', async (page) => {
     await page.locator('[data-ref-row="local task/git-hunks"]').click();
     await press(page, 'Delete');
     await page.getByText('These commits are only on this branch.').waitFor();
     await pause(page, 300);
     same('one dialog', await page.locator('[role="alertdialog"]').count(), 1);
   }),
-  'git-delete-branch': tab('', async (page) => {
+  'git-delete-branch': refsTab('', async (page) => {
     await page.locator('[data-ref-row="local task/portability"]').click();
     await press(page, 'Delete');
     await page.locator('[role="alertdialog"]').getByRole('button', { name: 'Delete' }).click();
@@ -2480,11 +2512,11 @@ export const scenes = {
     await menuOf(page, row(page, 0));
     await choose(page, 'Stash with a message');
   }),
-  'git-dialog-rename-stash': tab('', async (page) => {
+  'git-dialog-rename-stash': refsTab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-row^="stash"]'));
     await choose(page, 'Rename');
   }),
-  'git-dialog-drop': tab('', async (page) => {
+  'git-dialog-drop': refsTab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-row^="stash"]'));
     await choose(page, 'Drop');
   }),
@@ -2492,7 +2524,7 @@ export const scenes = {
     await menuOf(page, row(page, 3));
     await choose(page, 'Tag here');
   }),
-  'git-dialog-delete-tag': tab('', async (page) => {
+  'git-dialog-delete-tag': refsTab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-row^="tag"]'));
     await choose(page, 'Delete');
   }),
@@ -2642,13 +2674,13 @@ export const scenes = {
     ]),
   ),
   // A branch that is not checked out and follows origin: Pull, what it follows, and that taken away.
-  'git-menu-local-other': tab('', async (page) => {
+  'git-menu-local-other': refsTab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-row="local task/usage-ring"]'));
     for (const name of ['Pull', 'Set upstream…', 'Unset upstream'])
       same(name, await page.getByRole('menuitem', { name, exact: true }).count(), 1);
   }),
   // What a branch follows: the remotes' branches, found by what is typed, the one it follows marked.
-  'git-dialog-upstream': tab('', async (page) => {
+  'git-dialog-upstream': refsTab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-row="local task/usage-ring"]'));
     await choose(page, 'Set upstream…');
     const list = page.locator('[role="dialog"] [data-pick-row]');
@@ -2791,13 +2823,13 @@ export const scenes = {
     await page.getByText('There is already a repository with this name').waitFor({ timeout: 5000 });
     await pause(page, 400);
     same('the next name', (await page.locator('[data-remote-free-name]').textContent())?.trim(), 'Use atlas-2');
-  }),  'git-dialog-worktree': tab('', async (page) => {
+  }),  'git-dialog-worktree': refsTab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-row="local task/usage-ring"]'));
     await choose(page, 'New worktree');
     await pause(page, 600);
   }),
   // Without a name Create says what it waits for in its tooltip; the foot has no words of it.
-  'git-dialog-worktree-empty': tab('', async (page) => {
+  'git-dialog-worktree-empty': refsTab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-row="local task/usage-ring"]'));
     await choose(page, 'New worktree');
     await page.locator('[data-worktree-branch]').fill('');
@@ -2808,7 +2840,7 @@ export const scenes = {
     await pause(page, 700);
   }),
   // An existing branch, and the new chat in it ticked (Git offers it; New chat starts in it anyway).
-  'git-dialog-worktree-existing': tab('', async (page) => {
+  'git-dialog-worktree-existing': refsTab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-row="local task/usage-ring"]'));
     await choose(page, 'New worktree');
     await page.getByRole('radio', { name: 'Existing branch' }).click();
@@ -2816,7 +2848,7 @@ export const scenes = {
     await pause(page, 400);
   }),
   // New chat on a Monolith worktree's row: New chat with that worktree picked on its branch plate.
-  'git-worktree-new-chat': tab('git-worktree,worktree', async (page) => {
+  'git-worktree-new-chat': refsTab('git-worktree,worktree', async (page) => {
     await menuOf(page, page.locator('[data-ref-row^="worktree"][data-ref-row$="git-hunks"]'));
     await choose(page, 'New chat here');
     await page.locator('[data-new-chat]').waitFor();
@@ -2829,6 +2861,7 @@ export const scenes = {
     async (page) => {
       await page.locator('[data-git-tab]').waitFor({ timeout: 10_000 });
       await pause(page, 700);
+      await openRefs(page);
       await menuOf(page, page.locator('[data-ref-row^="worktree"][data-ref-row$="git-hunks"]'));
       await choose(page, 'New chat here');
       await page.locator('[data-new-chat]').waitFor();
@@ -2846,14 +2879,14 @@ export const scenes = {
       same('the checkout', (await repository.textContent())?.trim(), 'git-hunks');
     },
   ),
-  'git-dialog-remove-worktree': tab('', async (page) => {
+  'git-dialog-remove-worktree': refsTab('', async (page) => {
     await menuOf(page, page.locator('[data-ref-row^="worktree"][data-ref-row$="portability"]'));
     await choose(page, 'Remove');
     await page.locator('[data-worktree-check]').first().waitFor();
     await pause(page, 300);
   }),
   // A worktree Monolith did not make: the core asks with its checks, and the click answers them.
-  'git-remove-worktree': tab('', async (page) => {
+  'git-remove-worktree': refsTab('', async (page) => {
     const rows = page.locator('[data-ref-row^="worktree"]');
     same('two worktrees', await rows.count(), 2);
     await menuOf(page, page.locator('[data-ref-row^="worktree"][data-ref-row$="git-hunks"]'));
@@ -2863,6 +2896,7 @@ export const scenes = {
     await page.getByRole('button', { name: 'Remove', exact: true }).click();
     await page.locator('[data-worktree-remove]').waitFor({ state: 'detached', timeout: 5000 });
     await pause(page, 500);
+    await openRefs(page);
     same('one worktree left', await rows.count(), 1);
   }),
 
@@ -2909,11 +2943,15 @@ export const scenes = {
     await page.locator('[data-git-new-branch] input').fill('scene/new');
     await press(page, 'Enter');
     await pause(page, 500);
-    same('the branch', (await texts('[data-git-tab] [data-ref-current]'))[0].includes('scene/new'), true);
-    // Stash and Pop.
+    await openRefs(page);
+    same('the branch', (await texts('[data-git-refs] [data-ref-current]'))[0].includes('scene/new'), true);
+    // Stash and Pop. A double click checks out, and the refs give way.
     await page.locator('[data-ref-row="local main"]').dblclick();
     await pause(page, 500);
-    same('back on main', (await texts('[data-git-tab] [data-ref-current]'))[0].includes('main'), true);
+    same('the refs closed', await page.locator('[data-git-refs-pop]').count(), 0);
+    await openRefs(page);
+    same('back on main', (await texts('[data-git-refs] [data-ref-current]'))[0].includes('main'), true);
+    await press(page, 'Escape');
     await tool(page, 'pop').click();
     await pause(page, 500);
     // Double-click picked the branch's commit: its changes show on the first row.
@@ -2963,23 +3001,31 @@ export const scenes = {
     same('Esc goes back to the rows', [await selected(), await focus()], [last, 'gitGraph']);
     await press(page, 'Escape');
     same('Esc goes to the first row', [await selected(), await focus()], ['work', 'gitGraph']);
-    // F6 goes round the refs, the graph and the column, from the column too; Shift+F6 back.
+    // F6 goes round the graph and the column, from the column too; Shift+F6 back.
     await press(page, 'F6');
     same('F6', await focus(), 'gitColumn');
     await press(page, 'F6');
-    same('F6 in the column goes on to the refs', await focus(), 'gitRefs');
+    same('F6 in the column goes on to the graph', await focus(), 'gitGraph');
     await press(page, 'Shift+F6');
-    same('Shift+F6 in the refs to the column', await focus(), 'gitColumn');
+    same('Shift+F6 in the graph to the column', await focus(), 'gitColumn');
     await press(page, 'Shift+F6');
     same('Shift+F6 in the column to the graph', await focus(), 'gitGraph');
-    await press(page, 'Shift+F6');
-    same('Shift+F6 to the refs', await focus(), 'gitRefs');
+    // Alt+F: the refs, their filter with the focus; ↓ goes into them, the graph following.
+    await press(page, 'Alt+KeyF');
+    await page.locator('[data-git-refs-pop]').waitFor();
+    same('the filter has the focus', await page.evaluate(() => document.activeElement?.tagName), 'INPUT');
     await press(page, 'ArrowDown', 'ArrowDown');
     same('a ref selects its commit', (await selected()).length, 40);
     await page.keyboard.type('tag');
     same('typing filters', await page.getByPlaceholder('Filter').inputValue(), 'tag');
+    // Esc clears the filter, then closes the refs; the focus goes back to the graph.
     await press(page, 'Escape', 'Escape');
-    await page.keyboard.press('Shift+F6');
+    same('the refs closed', await page.locator('[data-git-refs-pop]').count(), 0);
+    // Alt+B: the branch menu at the branch's step.
+    await page.locator('[data-git-rows]').focus();
+    await press(page, 'Alt+KeyB');
+    await page.locator('[data-git-branches]').waitFor();
+    await press(page, 'Escape');
     // The files of the first row: Space stages, Enter shows the diff, Esc goes back.
     await row(page, 0).click();
     const first = fileRow(page, 'tab', 'session.rs').locator('button').first();
@@ -3001,8 +3047,8 @@ export const scenes = {
     await press(page, 'Escape');
     same('back to the graph', await page.locator('[data-git-rows]').count(), 1);
     // The graph's head is one Tab stop, the arrows from tool to tool, Home and End to its ends: Fetch
-    // first, Find last. Before it the refs (where the head has no repository to pick); after it the
-    // edges of the columns, each once, then the rows, then the right column's edge and the column.
+    // first, Find last. Before it the branch's step of its path; after it the edges of the columns,
+    // each once, then the rows, then the right column's edge and the column.
     await tool(page, 'fetch').focus();
     await press(page, 'ArrowRight');
     same('the next tool', await focus(), 'pull');
@@ -3012,9 +3058,9 @@ export const scenes = {
     same('the first tool', await focus(), 'fetch');
     await press(page, 'Shift+Tab');
     same(
-      'before it, the refs’ edge',
-      await page.evaluate(() => document.activeElement?.closest('[data-git-edge]')?.getAttribute('data-git-edge')),
-      'refs',
+      'before it, the branch’s step',
+      await page.evaluate(() => document.activeElement?.hasAttribute('data-git-branch')),
+      true,
     );
     await press(page, 'Tab');
     same('back on its tool', await focus(), 'fetch');

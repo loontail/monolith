@@ -1,7 +1,7 @@
-// The refs of a checkout in a DOM: each group a section, a line between two, how many it holds beside
-// its name ("401+" where git lists no more tags), none beside a group that holds only a row of how it
-// stands (Add a remote, the pull requests loading), and a long group fading where it has more than it
-// shows.
+// The refs of a checkout in a DOM (the Git head's Filters popover): each group under its head, a
+// menu's line between two, how many it holds beside its name ("401+" where git lists no more tags),
+// none beside a group that holds only a row of how it stands (Add a remote, the pull requests
+// loading), and a long group fading where it has more than it shows.
 
 import type { Component } from 'svelte';
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -9,10 +9,10 @@ import { installDevMocks } from '$lib/dev/mocks';
 import { ATLAS } from '$lib/dev/mocks/reference';
 import { git } from '$lib/git';
 import type { RepoState } from '$lib/git/repo.svelte';
-import { $, AFTER_SECTION, all, cleanup, settle, show } from '../ui/dom';
-import RefsOf from './RefsColumn.svelte';
+import { $, all, cleanup, settle, show } from '../ui/dom';
+import RefsOf from './RefsList.svelte';
 
-const RefsColumn = RefsOf as unknown as Component<Record<string, unknown>>;
+const RefsList = RefsOf as unknown as Component<Record<string, unknown>>;
 
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -29,7 +29,7 @@ async function refsOf(flags: string): Promise<RepoState> {
   onTestFinished(repo.look('tab'));
   await repo.refresh(true);
   await repo.needRefs();
-  show(RefsColumn, { projectId: ATLAS, repo });
+  show(RefsList, { projectId: ATLAS, repo });
   await vi.waitFor(() => expect(all('[data-ref-group]').length).toBeGreaterThan(1));
   await settle();
   return repo;
@@ -38,11 +38,14 @@ const count = (group: string) =>
   document.querySelector(`[data-ref-group="${group}"] [data-ref-count]`)?.textContent?.trim() ?? null;
 
 describe('the refs’ groups', () => {
-  it('are sections, a line between two, each with how many it holds beside its name', async () => {
+  it('are groups under their heads, a menu’s line between two, each with how many it holds beside its name', async () => {
     const repo = await refsOf('ref');
     const groups = all('[data-ref-group]');
-    expect(groups.every((g) => g.hasAttribute('data-group-section'))).toBe(true);
-    expect(groups.map((g) => g.matches(AFTER_SECTION))).toEqual(groups.map((_, i) => i > 0));
+    // A line before every group but the first, from the popover’s one edge to the other.
+    expect(groups.map((g) => g.previousElementSibling?.hasAttribute('data-ref-line') ?? false)).toEqual(
+      groups.map((_, i) => i > 0),
+    );
+    expect($('[data-ref-line]').className).toContain('-mx-1.5');
     expect(count('local')).toBe(String(repo.refs?.locals.length));
     expect(count('remote')).toBe(String(repo.refs?.remotes.flatMap((r) => r.branches).length));
     expect(count('tags')).toBe(String(repo.refs?.tags.length));

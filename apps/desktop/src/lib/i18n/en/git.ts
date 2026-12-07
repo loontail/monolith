@@ -136,6 +136,7 @@ export const git = area(['git.'], {
 
   // Search's commands besides the tools'.
   'git.command.checkOut': 'Check out a branch',
+  'git.command.refs': 'Filter branches and tags',
   'git.command.clone': 'Clone',
 
   // The toolbar.
@@ -150,6 +151,8 @@ export const git = area(['git.'], {
   'git.tool.branch': 'Branch',
   'git.tool.stash': 'Stash',
   'git.tool.pop': 'Pop',
+  'git.tool.filters': 'Filters',
+  'git.tool.filtersTip': 'Branches, pull requests, worktrees, stashes and tags',
   'git.tool.more': 'More tools',
   'git.tool.undoOf': 'Undo {what}',
   'git.tool.redoOf': 'Redo {what}',
@@ -225,7 +228,6 @@ export const git = area(['git.'], {
   /** How many tags a group holds where Git lists no more of them. */
   'git.ref.countMore': '{n}+',
   'git.ref.list': 'Branches, worktrees, stashes and tags',
-  'git.ref.width': 'Width of the refs',
   'git.column.more': 'More actions',
   'git.ref.gone': 'gone',
   'git.ref.ahead': 'Something to push',
@@ -798,6 +800,7 @@ export const git = area(['git.'], {
   'git.pick.field': 'Find or create a branch',
   'git.pick.fieldOnly': 'Find a branch',
   'git.pick.create': 'Create “{name}”',
+  'git.pick.recent': 'Recent',
   'git.pick.onto': 'Cherry-pick onto',
   'git.dialog.create': 'Create',
   'git.dialog.newBranch': 'New branch',

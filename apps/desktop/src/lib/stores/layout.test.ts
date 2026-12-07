@@ -1363,10 +1363,10 @@ describe('storage', () => {
   it('keeps the widths the user gave the parts of views, in their bounds, until one is put back', () => {
     const storage = memory();
     const { store } = make(storage);
-    expect(store.paneWidth('gitRefs')).toBeNull();
-    store.setPaneWidth('gitRefs', 300.4);
+    expect(store.paneWidth('settingsList')).toBeNull();
+    store.setPaneWidth('settingsList', 300.4);
     store.setPaneWidth('settingsMenu', 9000);
-    expect([store.paneWidth('gitRefs'), store.paneWidth('settingsMenu')]).toEqual([
+    expect([store.paneWidth('settingsList'), store.paneWidth('settingsMenu')]).toEqual([
       300,
       PANES.settingsMenu.max,
     ]);
@@ -1375,10 +1375,10 @@ describe('storage', () => {
     store.setPaneWidth('settingsMenu', null);
     store.flush();
     const again = new LayoutStore({ storage });
-    expect(again.panes).toEqual({ gitRefs: 300 });
-    // What is not a part (the Git tab's commit column is none any more), or not a width, is left
-    // out; what is out of bounds comes back in them.
-    const junk = '{"panes":{"gitRefs":"wide","settingsMenu":20,"gitColumn":300,"todos":300}}';
+    expect(again.panes).toEqual({ settingsList: 300 });
+    // What is not a part (the Git tab's commit column and its refs are none any more), or not a
+    // width, is left out; what is out of bounds comes back in them.
+    const junk = '{"panes":{"settingsList":"wide","settingsMenu":20,"gitColumn":300,"gitRefs":300}}';
     expect(make(memory({ [LAYOUT_KEY]: junk })).store.panes).toEqual({
       settingsMenu: PANES.settingsMenu.min,
     });
@@ -1417,7 +1417,7 @@ describe('storage', () => {
     store.openPanel('context', { page: 'log' });
     store.setPanelWidth(500);
     store.setTerminalHeight(300);
-    store.setPaneWidth('gitRefs', 300);
+    store.setPaneWidth('settingsList', 300);
     store.toggleTerminal();
     store.setSplit(true);
     store.flush();

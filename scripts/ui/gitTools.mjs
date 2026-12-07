@@ -1,10 +1,11 @@
-// Scenes of the Git tab's tools: the graph's head, 44 px at the top of its island, in its flow, every
-// tool in it in groups parted by air (Fetch Pull Push | Branch Stash Pop | Undo Redo | Find). How many
-// say their names is measured by the head's room (`data-tier`, 0 to 6), beside the right column open
-// on Changes: at 2480 every one, at 1440 all but Fetch, Undo, Redo and Find, at 1280 the due one
-// alone, at 1120 (the refs gone, the branch's switcher in the head) the due one by its count; in the
-// smallest window, the column floating open beside the graph, the tools it has no room for are in
-// its menu; nothing ever runs past the head's end. Find opens a window over the rows; Push with nothing to push
+// Scenes of the Git tab's tools: the graph's head, 44 px at the top of its island, in its flow, after
+// its path (the repository and the branch) every tool in it in groups parted by air (Fetch Pull Push |
+// Branch Stash Pop | Undo Redo | Filters Find). How many say their names is measured by the head's
+// room (`data-tier`, 0 to 6), beside the right column open on Changes: at 2480 every one, at 1440 all
+// but Fetch, Undo, Redo, Filters and Find, at 1280 the due one alone, at 1120 the due one by its
+// count, what makes and the history in the head's menu; in the smallest window, the column floating
+// open beside the graph, the tools it has no room for are in its menu; nothing ever runs past the
+// head's end. Find opens a window over the rows; Push with nothing to push
 // is a tool that acts; the due one is quieter while a Commit can run. Each in Dusk and in Fog.
 
 import { mock, pause, same } from './lib.mjs';
@@ -55,7 +56,7 @@ const WIDTHS = [
   [2480, 1484, 0],
   [1440, 900, 1],
   [1280, 800, 3],
-  [1120, 800, 4],
+  [1120, 800, 5],
 ];
 
 export const scenes = {
@@ -73,9 +74,8 @@ export const scenes = {
         same(`${width}: only the due one has words`, Object.entries(now).filter(([, w]) => w !== '').map(([t]) => t), ['push']);
       await tools.shot(`git-tools-tiers-${width}`);
     }
-    // The smallest window: the column floats there, closed, the refs beside the graph; open, the tab
-    // gives it room, the refs give way, and what has no room is in the head's menu, the due one and
-    // Find stay.
+    // The smallest window: the column floats there, closed; open, the tab gives it room, and what has
+    // no room is in the head's menu, the due one and Find stay.
     same('900: the column closed', (await sized(page, tools, 900, 560)) <= 3, true);
     await page.locator('[data-panel-button="changes"]').click();
     await pause(page, 600);

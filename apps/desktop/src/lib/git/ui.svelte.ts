@@ -1,5 +1,5 @@
-// What is open in the Git views besides their content: the branch menu, the New branch popover, and
-// which box was asked to take the focus. One of each, wherever the click was.
+// What is open in the Git views besides their content: the branch menu, the refs (Filters), the New
+// branch popover, and which box was asked to take the focus. One of each, wherever the click was.
 
 import { settings } from '$lib/stores';
 import type { RepoState } from './repo.svelte';
@@ -36,6 +36,8 @@ export interface PickOnto {
 export class GitUi {
   /** The checkout whose branch menu is open in the Git tab. */
   branches = $state<string | null>(null);
+  /** The checkout whose refs (the head's Filters) are open in the Git tab. */
+  refs = $state<string | null>(null);
   newBranch = $state.raw<NewBranch | null>(null);
   onto = $state.raw<PickOnto | null>(null);
   /** The checkout whose message box takes the focus as soon as it is there. */

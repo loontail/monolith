@@ -1,22 +1,23 @@
 <script lang="ts">
-  // The refs of a checkout: a filter over groups of branches, pull requests, worktrees, stashes and
-  // tags, each under its heading. An island card of its own, as the Files panel: its filter a glass
-  // head over the groups that scroll under it, opaque at rest and frost once they have scrolled. A
-  // click selects, the graph goes there and the right column shows it (the arrows only select); a
-  // double click or Enter does what the row is for. A group
-  // is so high at most and scrolls on its own; it draws its first rows, and more as its end comes into
-  // sight or the keys go there. A filter no name matches offers to search the commits for it (Find).
+  // The refs of a checkout, in the Git head's Filters popover: a filter and its + over groups of
+  // branches, pull requests, worktrees, stashes and tags, each under its heading with how many it
+  // holds, a menu's line between two, scrolling in the popover. A click selects, the graph goes there
+  // and the right column shows it (the arrows only select), and the popover stays; a double click or
+  // Enter does what the row is for, and what goes on elsewhere (a checkout, a page, a dialog, Find)
+  // closes it (`ondone`). A group is so high at most and scrolls on its own; it draws its first rows,
+  // and more as its end comes into sight or the keys go there. A filter no name matches offers to
+  // search the commits for it (Find). Esc clears the filter, then closes the popover.
   import { tick } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import {
-    Bar,
     ContextMenu,
     CutText,
+    Divider,
     ErrorState,
     type IconComponent,
     LoadingState,
+    Menu,
     Pressable,
-    scrollEdge,
     scrollFade,
     SearchField,
   } from '$lib/components/ui';
@@ -35,7 +36,14 @@
   import RefsCreate from './RefsCreate.svelte';
   import RemoteMenu from './RemoteMenu.svelte';
 
-  let { projectId, repo }: { projectId: string; repo: RepoState } = $props();
+  interface Props {
+    projectId: string;
+    repo: RepoState;
+    /** What a row was for goes on elsewhere (a checkout, a page, a dialog, Find): the popover closes. */
+    ondone?: () => void;
+  }
+
+  let { projectId, repo, ondone }: Props = $props();
   const t = i18n.t;
   const uid = $props.id();
 
@@ -166,10 +174,11 @@
     if (row.kind === 'prsLoading') return;
     if (!acts(row)) return select(row, true);
     cursor = row.key;
+    if (row.kind === 'prsFailed') return void repo.refresh(true);
     if (row.kind === 'pr') openPr(projectId, repo.detail?.remotes ?? [], row.pr);
     else if (row.kind === 'addRemote') gitDialogs.open({ kind: 'addRemote', repo });
-    else if (row.kind === 'prsFailed') void repo.refresh(true);
     else if (row.kind === 'prsSignIn') signIn(row.scope);
+    ondone?.();
   }
 
   /**
@@ -197,9 +206,10 @@
 
   /** What the row is for. */
   function act(row: Row) {
-    if (row.kind === 'local' || row.kind === 'remote' || row.kind === 'worktree')
+    if (row.kind === 'local' || row.kind === 'remote' || row.kind === 'worktree') {
       openRef(projectId, repo, row);
-    else press(row);
+      ondone?.();
+    } else press(row);
   }
 
   function remove(row: Row) {
@@ -246,16 +256,16 @@
     if (text === '') return;
     repo.centre = null;
     repo.find.searchText(text);
+    ondone?.();
   }
 
   function onfilterkey(event: KeyboardEvent & { currentTarget: HTMLInputElement }) {
     if (event.key === 'Escape') {
+      // Cleared, the next Esc closes the popover.
+      if (filter === '') return;
       event.preventDefault();
       event.stopPropagation();
-      // Cleared, the next Esc goes back to the list, on the row it was at.
-      if (filter !== '') filter = '';
-      else if (list) list.focus();
-      else event.currentTarget.blur();
+      filter = '';
     } else if (event.key === 'ArrowDown' && rows.length > 0) {
       event.preventDefault();
       list?.focus();
@@ -289,38 +299,28 @@
   }
 </script>
 
-<!-- An island, a pane: its filter is its glass head, over the groups that scroll under it. -->
-<div
-  class="relative flex min-h-0 w-(--git-refs,228px) shrink-0 flex-col overflow-hidden surface-sheet @max-[528px]/git:hidden"
-  data-measure="git-refs"
-  data-git-refs
-  data-island
-  data-pane
->
-  <Bar inset="browser" gap={8} over data-measure="git-refs-head">
+<!-- Its filter and + at its top, in the popover's padding; the groups scroll under them, the popover's
+     padding taken into the scroller's box, so a line between two runs from its one edge to the other,
+     and its rows stand in the popover's padding as a menu's do. -->
+<div class="flex min-h-0 flex-1 flex-col" data-git-refs>
+  <div class="mb-1.5 flex shrink-0 items-center gap-1.5" data-git-refs-head>
     <SearchField
       bind:ref={field}
       bind:value={filter}
       placeholder={t('git.ref.filter')}
-      size="head"
+      size="pop"
       lead={14}
-      inset={10}
+      gap={8}
       class="min-w-0 flex-1"
       onkeydown={onfilterkey}
     />
     <RefsCreate {projectId} {repo} />
-  </Bar>
-  <!-- Its groups are sections on its ground, 6 px from its sides and under its head, a line between
-       two (theme.css), the last 6 over its foot. -->
-  <div
-    class="flex min-h-0 flex-1 scroll-pt-[calc(var(--head-room)+6px)] flex-col overflow-y-auto px-1.5 pt-[calc(var(--head-room)+6px)] pb-1.5"
-    data-git-refs-scroll
-    {@attach scrollEdge}
-  >
+  </div>
+  <Menu.Scroll>
     {#if repo.refs === null && !repo.refsError}
       <LoadingState />
     {:else if repo.refs === null}
-      <div class="mx-2.5 pt-1.5">
+      <div class="px-2 py-1.5">
         <ErrorState
           scale="row"
           text={repo.refsError?.message}
@@ -340,20 +340,25 @@
               aria-activedescendant={idOf(rows[at])}
               data-row-ring
               data-panel-drives
-              class="refs flex shrink-0 flex-col gap-2"
+              class="refs flex shrink-0 flex-col rounded-sm"
               {onkeydown}
               {oncontextmenucapture}
             >
-              {#each drawn as { group, count, rows: shown, all } (group.id)}
+              {#each drawn as { group, count, rows: shown, all }, i (group.id)}
                 {@const Icon = ICONS[group.id]}
                 {@const counted = figureOf(group)}
-                <!-- A section: its head over its rows, 30 high, its icon over the rows' words, 16 px in
-                     from the island, its name 8 after it, how many 8 after that. -->
+                <!-- A menu's line: from the popover's one edge to the other (under glass inside its rim). -->
+                {#if i > 0}<Divider
+                    class="-mx-1.5 my-[5px] w-auto glass:-mx-[3px]"
+                    aria-hidden="true"
+                    data-ref-line
+                  />{/if}
+                <!-- A group: its head over its rows, 30 high, its icon over the rows' words, its name 8
+                     after it, how many 8 after that. -->
                 <div
                   role="group"
                   aria-labelledby="{uid}-{group.id}"
-                  class="group-section"
-                  data-group-section
+                  class="flex flex-col"
                   data-ref-group={group.id}
                 >
                   <div
@@ -369,8 +374,7 @@
                     {/if}
                   </div>
                   <!-- Its rows 2 px under its head, 2 apart; a long one shows eight and half of the
-                       ninth and scrolls on its own, fading out where it has more, short of the line
-                       under it. -->
+                       ninth and scrolls on its own, fading out where it has more. -->
                   <div
                     class="mt-0.5 grid max-h-[271px] grid-cols-[minmax(0,1fr)] gap-0.5 overflow-y-auto"
                     data-ref-rows={group.id}
@@ -415,27 +419,25 @@
       </ContextMenu.Root>
       <!-- Under the list box, which holds options only. -->
       {#if groups.length === 0}
-        <p class="mx-2.5 pt-1.5 text-row text-faint" role="status">{t('git.ref.nothing')}</p>
+        <p class="px-2 py-1.5 text-row text-faint" role="status">{t('git.ref.nothing')}</p>
         {#if filter.trim() !== ''}
-          <div class="mt-2">
-            <Pressable
-              class="flex w-full items-center gap-2 rounded-sm px-2.5 py-1 text-left text-row over:bg-hover"
-              onclick={searchCommits}
-              data-find-search-commits
-            >
-              <Search size={14} class="shrink-0 text-muted" />
-              <span class="grid min-w-0 flex-1">
-                <CutText text={t('git.find.searchCommits')} />
-                <CutText
-                  text={t('git.find.searchCommitsFor', { text: visibleText(filter.trim()) })}
-                  tip
-                  class="text-label text-faint"
-                />
-              </span>
-            </Pressable>
-          </div>
+          <Pressable
+            class="flex w-full items-center gap-2 rounded-sm px-2 py-1 text-left text-row over:bg-hover"
+            onclick={searchCommits}
+            data-find-search-commits
+          >
+            <Search size={14} class="shrink-0 text-muted" />
+            <span class="grid min-w-0 flex-1">
+              <CutText text={t('git.find.searchCommits')} />
+              <CutText
+                text={t('git.find.searchCommitsFor', { text: visibleText(filter.trim()) })}
+                tip
+                class="text-label text-faint"
+              />
+            </span>
+          </Pressable>
         {/if}
       {/if}
     {/if}
-  </div>
+  </Menu.Scroll>
 </div>

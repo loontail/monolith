@@ -1,5 +1,6 @@
 // Scenes of the heads' paths (`Crumbs` and `Crumb`, components/ui): "Changes / atlas" beside a chat
-// and in Git, its picker where there is a choice and a worktree's, "Context / Loaded", a file's
+// and in Git, its picker where there is a choice and a worktree's, the Git graph's "atlas / main",
+// "Context / Loaded", a file's
 // folders in its tab and in Git's centre, and an archive's entry. In each the separator stands as far
 // from the ink of the words before it as from the ink of those after it, within 1 px, read off a
 // picture of the row; every name is of the title's size and on its baseline; a step that is a link
@@ -272,6 +273,23 @@ export const scenes = {
     await chatOpened(page);
     await rowChecks(page, panelRow('changes'), { title: TITLE('changes'), seps: 1 });
     await shot('rest');
+  }),
+  // The Git graph's head: "atlas / main", the repository a quiet link to its menu, the branch the
+  // step the path stands on, in the text's colour and bold, a link to the branch menu.
+  ...both('crumbs-git-head', GIT, async (page, { resize, shot }) => {
+    // The reference's window: room for the repository's name.
+    await resize(1440, 900);
+    await page.locator('[data-git-rows] [data-git-row]').nth(3).waitFor({ timeout: 10_000 });
+    await pause(page, 400);
+    await rowChecks(page, '[data-git-toolbar] [data-git-where]', { seps: 1 });
+    await shot('rest');
+    await linkChecks(page, shot, 'repository', '[data-git-toolbar] [data-git-repository]');
+    const branch = page.locator('[data-git-toolbar] [data-git-branch]');
+    await branch.hover();
+    await pause(page, 300);
+    const over = await lookOf(branch);
+    same('the branch underlined under the pointer, no plate', [over.line, over.plate], ['underline', false]);
+    await away(page);
   }),
   // "Context / Loaded": the page a picker of the panel's pages.
   ...both('crumbs-context', 'demo,ext,open:m1,panel:context=loaded', async (page, { shot }) => {

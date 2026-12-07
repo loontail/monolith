@@ -1,32 +1,41 @@
 <script lang="ts">
   // The graph pane's head: 44 px at the top of the graph's island, in its flow, over the graph or a
-  // file in its place. First where it stands: the repository or worktree it shows, where there is a
-  // choice, and where the window leaves no room for the refs, the branch that is checked out (its
-  // switcher; its counts are Pull's and Push's). Then the tools, one toolbar in groups parted by air:
-  // the sync tools (Fetch, Pull, Push, or Publish without a remote), what makes (Branch, Stash, Pop),
-  // the history (Undo, Redo), and at its end Find, latched on while its window shows over the graph,
+  // file in its place. First where it stands, a path of two steps (`Crumbs`): the repository or
+  // worktree it shows, a picker of the project's repositories and that repository's worktrees with
+  // New worktree…, then the branch that is checked out, which opens the branch menu (`BranchMenu`,
+  // anchored by GitTab; Alt+B). Then the tools, one toolbar in groups parted by air: the sync tools
+  // (Fetch, Pull, Push, or Publish without a remote), what makes (Branch, Stash, Pop), the history
+  // (Undo, Redo), and at its end Filters (the refs in a popover, `RefsFilters`; how many branches are
+  // in Solo or hidden in a pill after it) and Find, latched on while its window shows over the graph,
   // how many kinds of condition filter in a pill after it. Each says its name as far as the head has
-  // room (`tiers`), and what it has no room for at all is in a menu (⋯) before Find; the sync action
-  // that is due says it longest, filled, or quieter while the commit column shows a main button of
-  // its own that can run, so that one main button shows; Pull and Push keep their counts when not due. Where both the repository and the branch stand, the branch keeps the
-  // words (five letters at least): the repository is a folder's icon alone, its name in its tooltip.
-  import { Bar, CutText, IconButton, Menu, Pressable, Tip } from '$lib/components/ui';
-  import { Branch, ChevronDown, Ellipsis, Folder, FolderGit2, Git, Search } from '$lib/components/ui/icons';
+  // room (`tiers`), and what it has no room for at all is in a menu (⋯) before Filters (at the
+  // shortest Filters too); the sync
+  // action that is due says it longest, filled, or quieter while the commit column shows a main
+  // button of its own that can run, so that one main button shows; Pull and Push keep their counts
+  // when not due. Short of room the repository's name goes first: the step is its icon alone, its
+  // name in its tooltip; the branch keeps about four letters of its own.
+  import { Bar, Crumb, Crumbs, IconButton, Menu, Tip } from '$lib/components/ui';
+  import { Branch, Ellipsis, Folder, FolderGit2, Git, ListFilter, Search } from '$lib/components/ui/icons';
   import { visibleText } from '$lib/cards/visibleText';
   import { git } from '$lib/git';
+  import { openWorktree } from '$lib/git/open';
   import type { RepoState } from '$lib/git/repo.svelte';
   import { dueOf, toolsOf, type Tool } from '$lib/git/tools';
   import { kindsOf } from '$lib/git/find';
   import { summaryOf } from './find/words';
   import { gitUi } from '$lib/git/ui.svelte';
   import { i18n } from '$lib/i18n/index.svelte';
+  import { capsOf } from '$lib/keys/chord';
   import { layout } from '$lib/stores';
   import { cn } from '$lib/utils';
   import { columnMainCanRun } from './mainAction';
+  import RefsFilters from './RefsFilters.svelte';
   import RepoMenu from './RepoMenu.svelte';
   import ToolButton from './ToolButton.svelte';
   import {
+    BRANCHES_CHORD,
     cancelOf,
+    FILTERS_CHORD,
     capsOfTool,
     folded,
     GROUP_GAP,
@@ -35,6 +44,7 @@
     ICONS,
     keysOf,
     LABELS,
+    LAST_TIER,
     MAKE,
     named,
     pressTool,
@@ -53,9 +63,9 @@
 
   /** The checkout on screen, as it is listed: while another is read, the one that still shows. */
   let view = $derived(repo?.view ?? git.view(projectId, 'tab'));
-  let several = $derived(git.repositories(projectId).length > 1);
   let worktree = $derived(view?.kind === 'worktree');
   let name = $derived(view ? git.nameOf(projectId, view) : '');
+  let branch = $derived(visibleText(repo?.head?.label ?? ''));
 
   let detail = $derived(repo?.detail ?? null);
   let tools = $derived(repo ? toolsOf({ name, detail, refs: repo.refs, pull: gitUi.pull }) : null);
@@ -87,6 +97,8 @@
   /** The tools the head has no room for, in its menu at the toolbar's end. */
   let menu = $derived(folded(tier, groups[0] ?? SYNC, due?.tool ?? null));
   let more = $state<HTMLButtonElement | null>(null);
+  /** At its shortest the head has Filters in its menu too. */
+  let filtersFolded = $derived(tier === LAST_TIER);
   /**
    * What makes the head wider or narrower but its own width: the tool that is due, the counts, the
    * repository picker, the branch, Find's count. Words, so that a state read again as it was is no
@@ -95,7 +107,7 @@
   let holds = $derived(
     JSON.stringify([
       [due?.tool, due?.n, look, groups[0]?.[0], countOf('pull')?.n, countOf('push')?.n],
-      [several || worktree, name, repo?.head?.label, filtered, repo === null],
+      [worktree, name, repo?.head?.label, filtered, repo?.focus?.names.length, repo === null],
     ]),
   );
   /** The head is measured again whenever what it holds changes (and whenever its own width does). */
@@ -120,76 +132,72 @@
     repo.find.toggle();
   }
 
-  /** The branches' list opens at the switcher (`GitTab` anchors it). */
+  /** The branch menu opens at the branch's step (`GitTab` anchors it). */
   function branches() {
     if (repo) gitUi.branches = gitUi.branches === repo.id ? null : repo.id;
+  }
+
+  let kind = $derived(worktree ? t('git.worktree') : t('git.repository'));
+
+  function newWorktree() {
+    if (repo)
+      git.newWorktree({ projectId, repoId: repo.id, oncreated: (made) => openWorktree(projectId, made) });
   }
 </script>
 
 <Bar inset="tools" gap={GROUP_GAP} data-measure="git-toolbar" data-git-toolbar data-tier={tier} {@attach fit}>
-  <!-- Where the head stands: the repository and, narrow, the branch, side by side as one group (wide,
-       the repository alone, straight in the head's row). -->
-  <span
-    class="contents @max-[528px]/git:flex @max-[528px]/git:min-w-0 @max-[528px]/git:shrink @max-[528px]/git:items-center @max-[528px]/git:gap-0.5"
-    data-git-where
-  >
-    {#if several || worktree}
-      {@const kind = worktree ? t('git.worktree') : t('git.repository')}
-      <!-- Short of room, its icon alone; its name in its tooltip. -->
-      {@const alone = repo !== null && bare}
-      <RepoMenu {projectId} where="tab" offset={6} alignOffset={0}>
-        {#snippet trigger({ props })}
-          <Tip text="{kind}: {visibleText(name)}">
-            {#snippet children({ props: tip })}
-              <Pressable
-                {...props}
-                {...tip}
-                class={[
-                  'flex h-8 min-w-0 shrink items-center gap-1.5 rounded-nested px-2 text-muted over:bg-hover over:text-fg aria-expanded:bg-hover aria-expanded:text-fg @max-[528px]/git:px-[7px] glass-ghost glass-open',
-                  alone && 'px-[7px]',
-                ]}
-                aria-label="{kind}: {name}"
-                data-git-repository
-              >
-                {#if worktree}<FolderGit2 size={16} class="shrink-0" />{:else if repo}
-                  <!-- Beside the branch's switcher a folder: Git's sign would read as a second branch. -->
-                  <Git size={16} class="shrink-0 @max-[528px]/git:hidden" />
-                  <Folder size={16} class="hidden shrink-0 @max-[528px]/git:block" />
-                {:else}<Git size={16} class="shrink-0" />{/if}
-                <!-- Beside the branch's switcher, only while the refs are hidden, the icon says it, and
-                   gives the branch its room: no name, no chevron. -->
-                <CutText
-                  text={visibleText(name)}
-                  tip
-                  class={cn('max-w-[200px] text-fg', repo && '@max-[528px]/git:hidden', alone && 'hidden')}
-                />
-                <ChevronDown
-                  size={12}
-                  class={cn('shrink-0', repo && '@max-[528px]/git:hidden', alone && 'hidden')}
-                />
-              </Pressable>
-            {/snippet}
-          </Tip>
-        {/snippet}
-      </RepoMenu>
-    {/if}
+  <!-- Where the head stands, its words on the island's 16 px line: the repository, a quiet link that
+       gives way first, down to its icon (Git's sign where nothing can be read), then the branch, in
+       the text's colour and bold as the branch checked out is everywhere, down to about five
+       letters. -->
+  <Crumbs class="ml-2.5 shrink" data-git-where>
+    <RepoMenu
+      {projectId}
+      where="tab"
+      worktrees={repo?.refs?.worktrees ?? []}
+      onnewworktree={repo?.detail?.brief.head.oid ? newWorktree : undefined}
+      offset={6}
+      alignOffset={0}
+    >
+      {#snippet trigger({ props })}
+        <Tip text="{kind}: {visibleText(name)}">
+          {#snippet children({ props: tip })}
+            <Crumb
+              {...props}
+              {...tip}
+              text={visibleText(name)}
+              icon={worktree ? FolderGit2 : repo ? Folder : Git}
+              chevron
+              bare={repo !== null && bare}
+              class={cn('max-w-[200px] shrink-[999]', !(repo !== null && bare) && 'min-w-[62px]')}
+              aria-label="{kind}: {name}"
+              data-git-repository
+            />
+          {/snippet}
+        </Tip>
+      {/snippet}
+    </RepoMenu>
     {#if repo}
-      <!-- Only while the refs are hidden: then nothing else in the tab switches the branch. -->
-      <Pressable
-        class="hidden h-8 max-w-[220px] min-w-[80px] shrink items-center gap-1.5 rounded-nested pr-1.5 pl-2 over:bg-hover aria-expanded:bg-hover @max-[528px]/git:flex glass-ghost glass-open"
-        aria-haspopup="dialog"
-        aria-expanded={gitUi.branches === repo.id}
-        aria-label="{t('git.branch')}: {visibleText(repo.head?.label ?? '')}"
-        onclick={branches}
-        data-git-branch
-      >
-        <Branch size={16} class="shrink-0 text-muted" />
-        <!-- The button keeps room for about five letters of it before anything else gives way. -->
-        <CutText text={visibleText(repo.head?.label ?? '')} tip class="font-semibold" />
-        <ChevronDown size={12} class="shrink-0 text-muted" />
-      </Pressable>
+      <Tip text="{t('git.branch')}: {branch}" keys={capsOf(BRANCHES_CHORD)}>
+        {#snippet children({ props: tip })}
+          <Crumb
+            {...tip}
+            sep="/"
+            text={branch}
+            icon={Branch}
+            chevron
+            current
+            onclick={branches}
+            class="max-w-[240px] min-w-[60px]"
+            aria-haspopup="dialog"
+            aria-expanded={gitUi.branches === repo.id}
+            aria-label="{t('git.branch')}: {branch}"
+            data-git-branch
+          />
+        {/snippet}
+      </Tip>
     {/if}
-  </span>
+  </Crumbs>
   {#if repo}
     <!-- One Tab stop: the arrows go from tool to tool, Find the last. -->
     <div
@@ -276,10 +284,27 @@
                 {t(LABELS[tool])}
               </Menu.Item>
             {/each}
+            {#if filtersFolded}
+              <Menu.Divider />
+              <Menu.Item
+                icon={ListFilter}
+                keys={capsOf(FILTERS_CHORD).join(' ')}
+                onselect={() => (gitUi.refs = repo.id)}
+              >
+                {t('git.tool.filters')}
+              </Menu.Item>
+            {/if}
           </Menu.Content>
         </Menu.Root>
       {/if}
-      <span class="ml-auto flex shrink-0 items-center" data-git-tools="find">
+      <!-- What the graph shows: the refs (Solo, Hide) and Find, one group at the head's end. -->
+      <span class="ml-auto flex shrink-0 items-center gap-0.5" data-git-tools="find">
+        <RefsFilters
+          {projectId}
+          {repo}
+          words={named('filters', tier, false)}
+          folded={filtersFolded ? more : null}
+        />
         <ToolButton
           id="find"
           icon={Search}
