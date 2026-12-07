@@ -104,7 +104,13 @@
 {#if blocked}
   {@render blocked()}
 {:else}
-  <div class="min-h-0 flex-1 overflow-y-auto rounded-md border border-line pb-1.5" data-remote-list>
+  <!-- Its rows stand 6 px in from its border, as its notices do, its foot 6 under the last; a picked
+       one is a plate round in its corners, its 8 less those 6 (`nested-1.5`). The rows' words stay
+       on the heads' line, 11 px in. -->
+  <div
+    class="min-h-0 flex-1 overflow-y-auto rounded-md border border-line pb-1.5 corner-md nested-1.5"
+    data-remote-list
+  >
     {#if suggested}
       <div class="px-[11px] pt-2.5 pb-1 text-caption text-faint">{t('git.addRemote.suggested')}</div>
       {@render row(
@@ -199,8 +205,8 @@
         : t('git.addRemote.where', { login: visibleText(word(listed)), host: listed.host.name }))}
   <Pressable
     class={cn(
-      'flex min-h-[44px] w-full min-w-0 items-center gap-[9px] px-[11px] py-[5px] text-left text-row focus-inset row-press',
-      on ? 'band-chosen' : remote === null && 'over:bg-hover',
+      'mx-1.5 flex min-h-[44px] w-[calc(100%-12px)] min-w-0 items-center gap-[9px] rounded-nested px-[5px] py-[5px] text-left text-row first:mt-1.5 focus-inset row-press',
+      on ? 'row-chosen' : remote === null && 'over:bg-hover',
     )}
     pressed={on}
     why={remote === null ? undefined : t('git.addRemote.already', { remote: visibleText(remote) })}

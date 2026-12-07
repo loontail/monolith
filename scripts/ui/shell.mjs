@@ -601,6 +601,23 @@ export const scenes = {
   'side-clone': checked('side-clone', 'ref,open:done', async (page, { shot }) => {
     await openClone(page);
     await pickRepo(page, 'h-personal-github:atlas-dev/atlas-docs');
+    // The picked row is a plate 6 px in from the list's border on each side, round in its corners:
+    // the list's radius less those 6, never under the least (3).
+    same(
+      'the picked row in the list',
+      await page.locator('[data-remote-list]').evaluate((list) => {
+        const row = list.querySelector('[data-remote-repo][aria-pressed="true"]');
+        if (!row) return null;
+        const [l, r] = [list.getBoundingClientRect(), row.getBoundingClientRect()];
+        const border = parseFloat(getComputedStyle(list).borderLeftWidth);
+        const radius = (el) => parseFloat(getComputedStyle(el).borderTopLeftRadius);
+        return {
+          inset: [Math.round(r.left - l.left - border), Math.round(l.right - border - r.right)],
+          round: radius(row) === Math.max(3, radius(list) - 6),
+        };
+      }),
+      { inset: [6, 6], round: true },
+    );
     same('the name', await page.locator('[data-clone-name]').inputValue(), 'atlas-docs');
     same('where it goes', await page.locator('[data-clone-into]').innerText(), 'C:\\src\\atlas-docs');
     same('Clone', await page.locator('[data-clone-do]').isDisabled(), false);
