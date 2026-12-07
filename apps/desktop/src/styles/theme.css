@@ -1044,9 +1044,10 @@
    section's head while rows scrolled away above, its foot while more are below, short of the line
    under it. At an end there is no fade: the last row stands 2 px above the section's foot, which says
    it is the end. The keys never park a row under a fade. Its scroll bar is drawn on the overlay,
-   which the mask does not touch. */
+   which the mask does not touch. A short one (a row or two in sight: Changes' lists in the narrowest
+   window) fades a quarter of its height at most, so the one row it shows does not look off. */
 [data-fade] {
-  scroll-padding-block: 20px 28px;
+  scroll-padding-block: min(20px, 25%) min(28px, 25%);
   &:is([data-more-above], [data-more-below]) {
     mask-image: linear-gradient(
       to bottom,
@@ -1057,10 +1058,10 @@
     );
   }
   &[data-more-above] {
-    --fade-top: 20px;
+    --fade-top: min(20px, 25%);
   }
   &[data-more-below] {
-    --fade-bottom: 28px;
+    --fade-bottom: min(28px, 25%);
   }
 }
 
