@@ -52,9 +52,11 @@ export interface CardDraft {
 
 /**
  * How long a chat's view waits for the runtime to say which of its cards are open, ms: past it the
- * chat shows its cards as its events left them, and the answer corrects them in place.
+ * chat shows its cards as its events left them, and the answer corrects them in place. Shorter than
+ * the moment after which a view shows its wait (LoadingState's `LATE_MS`), so no spinner comes and
+ * goes meanwhile.
  */
-export const ANSWER_WAIT_MS = 250;
+export const ANSWER_WAIT_MS = 150;
 
 /** A card that waits, or whose answer is on its way: what a chat's end closes. */
 const closing = (c: CardEntry): boolean =>

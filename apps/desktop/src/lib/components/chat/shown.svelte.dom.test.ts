@@ -19,6 +19,7 @@ import ContextOf from '../context/ContextView.svelte';
 import type { PanelContext } from '../shell/registry';
 import TabOf from '../shell/views/ChatTab.svelte';
 import { $ as one, all, cleanup, settle, show } from '../ui/dom';
+import { CARD_FIRST_MS } from './shown.svelte';
 
 type View = Component<Record<string, unknown>>;
 const ChatTab = TabOf as unknown as View;
@@ -248,6 +249,52 @@ describe('another chat', () => {
     } finally {
       watch.disconnect();
       useRuntime(now);
+    }
+  });
+
+  it('shows a chat that waits on a card the window knows with its card, before its events are read', async () => {
+    const seen: string[] = [];
+    const watch = new MutationObserver(() => {
+      const view = document.querySelector(`[data-chat-view="${CHAT.decide}"]`);
+      const has = view?.querySelector('[data-dock] [data-decision]')
+        ? 'card'
+        : view?.querySelector('[data-composer]')
+          ? 'composer'
+          : null;
+      if (has && seen.at(-1) !== has) seen.push(has);
+    });
+    // New chat on screen, the chat kept behind it (nothing held); then a chat on screen, held.
+    for (const visible of [false, true]) {
+      for (const id of [...sessions.live.keys()]) sessions.forget(id);
+      seen.length = 0;
+      await read(CHAT.done);
+      // The window read which cards are open when it started.
+      await sessions.refreshCards(null);
+      expect(sessions.get(CHAT.decide)?.openCards.length).toBeGreaterThan(0);
+      const props = $state({ tab: tab(CHAT.done), visible });
+      show(ChatTab, props);
+      await settle();
+      const slow = gate();
+      watch.observe(document.body, { childList: true, subtree: true });
+      try {
+        props.tab = tab(CHAT.decide);
+        props.visible = true;
+        await settle();
+        expect(all(`[data-chat-view="${CHAT.decide}"]`)).toHaveLength(0);
+        await new Promise((done) => setTimeout(done, CARD_FIRST_MS));
+        await settle();
+        // Its card, its conversation still on its way.
+        expect([one('[data-chat-view]').dataset.chatView, sessions.get(CHAT.decide)?.loaded]).toEqual([
+          CHAT.decide,
+          false,
+        ]);
+        expect([slow.waiting, all('[data-chat-held]').length, seen]).toEqual([1, 0, ['card']]);
+        await slow.open();
+        expect([sessions.get(CHAT.decide)?.loaded, seen]).toEqual([true, ['card']]);
+      } finally {
+        watch.disconnect();
+        await cleanup();
+      }
     }
   });
 
