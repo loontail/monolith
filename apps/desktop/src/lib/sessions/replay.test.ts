@@ -202,6 +202,40 @@ describe('the replay marker (CU-04)', () => {
     expect(counts).toEqual([1]);
   });
 
+  it('tells the cards the runtime said are open from those only the replay rebuilt', async () => {
+    const { rt, emit } = runtime(async (onEvents) => {
+      onEvents(deadRun());
+      onEvents([marker(true)]);
+      return ok(true);
+    });
+    let answer: (open: InteractionRequest[]) => void = () => {};
+    rt.interactions.open = vi
+      .fn<Runtime['interactions']['open']>()
+      // The window's read of every open card, at its start.
+      .mockResolvedValueOnce(ok([{ ...card, id: 'r0' }]))
+      .mockImplementation(
+        () => new Promise<Result<InteractionRequest[]>>((done) => (answer = (open) => done(ok(open)))),
+      );
+    const store = new SessionsStore(() => rt, hooks(), noFrames);
+    await store.refreshCards(null);
+    await store.open('s1');
+    const said = () => store.get('s1')?.cards.map((c) => [c.request.id, c.live === true]);
+    // r1 only the replay rebuilt: the runtime has not said yet whether it is open.
+    expect(said()).toEqual([
+      ['r0', true],
+      ['r1', false],
+    ]);
+    // A card the runtime opens as it comes.
+    emit([ev('interactionOpened', { request: { ...card, id: 'r2' } as unknown as Value })]);
+    answer([{ ...card, id: 'r0' }, card, { ...card, id: 'r2' }]);
+    await settle();
+    expect(said()).toEqual([
+      ['r0', true],
+      ['r1', true],
+      ['r2', true],
+    ]);
+  });
+
   it('closes only the cards of the replay the runtime does not have, not one that opened since', async () => {
     const { rt, emit } = runtime(async (onEvents) => {
       onEvents(deadRun());

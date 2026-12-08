@@ -3,12 +3,13 @@
 // after it (`afterPaint`), so the press and the row it chose are on screen at once however long the
 // chat's view takes to make. Another chat picked leaves the one that shows on screen, as it was, until
 // the other's stored events are read and its open cards are known, and then shows the other whole, in
-// one step; one that waits for the user on a card the window knows shows with that card once it was
-// asked `CARD_FIRST_MS` ago, its conversation coming as it is read. All of them read the same state:
-// one frame and one wait for each chat asked, whichever views ask it (`painted`, `waited`), so they
-// turn together, in the same frame. A view that was off screen (the chat kept behind New chat) holds
-// none of that: what it kept was not on screen. Where no chat is held, the one asked for shows at once
-// and says itself that it reads (`fresh`), or the view shows its own wait instead.
+// one step; one that waits for the user on a card the window knows from the runtime (not one the read
+// rebuilt) shows with that card once it was asked `CARD_FIRST_MS` ago, its conversation coming as it
+// is read. All of them read the same state: one frame and one wait for each chat asked, whichever
+// views ask it (`painted`, `waited`), so they turn together, in the same frame. A view that was off
+// screen (the chat kept behind New chat) holds none of that: what it kept was not on screen. Where no
+// chat is held, the one asked for shows at once and says itself that it reads (`fresh`), or the view
+// shows its own wait instead.
 
 import { untrack } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
@@ -65,10 +66,12 @@ function ask(id: SessionId): () => void {
 
 /**
  * Chat `id` may come: it is ready (`chatReady`), or it waits for the user on a card the window knows
- * and was asked `CARD_FIRST_MS` ago: its card shows, and its conversation comes as it is read.
+ * from the runtime (`CardEntry.live`: not one the read of its events rebuilt, which a later part of
+ * that read may close) and was asked `CARD_FIRST_MS` ago: its card shows, and its conversation comes
+ * as it is read.
  */
 function mayCome(id: SessionId): boolean {
-  return chatReady(id) || (waited.has(id) && (sessions.get(id)?.openCards.length ?? 0) > 0);
+  return chatReady(id) || (waited.has(id) && (sessions.get(id)?.openCards.some((c) => c.live) ?? false));
 }
 
 /**

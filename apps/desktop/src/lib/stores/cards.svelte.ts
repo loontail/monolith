@@ -28,6 +28,12 @@ export interface CardEntry {
    * placeholder that the close event replaces.
    */
   closedByAnswer?: boolean;
+  /**
+   * The runtime said the card is open: its list of open cards (`refresh`, `settle`), or its event as
+   * it came, not one a replay of stored events rebuilt (a later part of the replay may close that
+   * one). A chat that waits on such a card may show with it before its events are read (`ShownChat`).
+   */
+  live?: boolean;
 }
 
 /**
@@ -252,9 +258,16 @@ export class CardsStore implements SessionPart {
     const known = session.cards.find((c) => c.request.id === request.id);
     if (known) {
       // Re-attached: the replay closed it, the runtime says it is still open.
-      if (known.status === 'sessionEnded') this.set(session.id, request.id, { status: 'open', request });
+      if (known.status === 'sessionEnded')
+        this.set(session.id, request.id, { status: 'open', request, live: true });
+      // One the replay rebuilt, which the runtime says is open: the count stays as it is.
+      else if (!known.live)
+        session.cards = session.cards.map((c) => (c === known ? { ...c, live: true } : c));
     } else {
-      session.cards = [...session.cards, { request, status: 'open', answeredWith: null, error: null }];
+      session.cards = [
+        ...session.cards,
+        { request, status: 'open', answeredWith: null, error: null, live: true },
+      ];
       this.syncCount(session);
     }
     // Its place in the conversation comes from the replay; one the replay lacks goes last.
@@ -292,7 +305,13 @@ export class CardsStore implements SessionPart {
         if (!known) {
           session.cards = [
             ...session.cards,
-            { request: event.request, status: 'open', answeredWith: null, error: null },
+            {
+              request: event.request,
+              status: 'open',
+              answeredWith: null,
+              error: null,
+              live: !session.replaying,
+            },
           ];
           this.syncCount(session);
         }
