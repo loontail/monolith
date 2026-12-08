@@ -8,7 +8,7 @@ import {
   advance,
   atRest,
   KINDS,
-  LAYER_MS,
+  BACK_MS,
   LIGHT,
   lightAt,
   lightOf,
@@ -72,8 +72,8 @@ describe('how long a press is held, and stays a layer of its own', () => {
   });
 
   it('stays a layer of its own till it is back, and a few frames more', () => {
-    expect(LAYER_MS).toBeGreaterThanOrEqual(PRESS_OUT_MS + 2 * 16);
-    expect(LAYER_MS).toBeLessThanOrEqual(PRESS_OUT_MS + 100);
+    expect(BACK_MS).toBeGreaterThanOrEqual(PRESS_OUT_MS + 2 * 16);
+    expect(BACK_MS).toBeLessThanOrEqual(PRESS_OUT_MS + 100);
   });
 });
 

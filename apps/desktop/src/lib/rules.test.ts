@@ -216,7 +216,7 @@ describe('the base rules', () => {
     expect(theme).not.toMatch(/--press-(?:bloom|focus|near)\b/);
   });
 
-  it('press a plate into itself in one rule: by its size, its words a layer of their own, its colours at once', () => {
+  it('press a plate into itself in one rule: by its size, drawn where it stands with no layer, its colours at once', () => {
     const tokens = readFileSync(join(src, 'styles', 'tokens.css'), 'utf8');
     const utilities = [...theme.matchAll(/@utility ([\w-]+) \{([\s\S]*?)\n\}/g)].map(([, name, body]) => ({
       name: name as string,
@@ -225,7 +225,7 @@ describe('the base rules', () => {
     const rules = ruleChains(theme);
     const list = (value: string) => value.split(',').map((s) => s.trim());
     // What a press goes into is lib/pressLight.ts's, and one rule says what moves on each of them.
-    const own = rules.find(({ body }) => /transition-property:\s*scale,/.test(body));
+    const own = rules.find(({ body }) => /transition-property:\s*--press-s,/.test(body));
     const selector = own?.chain.at(-1) ?? '';
     const pressed = list(PRESSED);
     expect(list(/^:root\[data-glass\]\s*:is\(([^)]*)\)$/u.exec(selector)?.[1] ?? '')).toEqual(pressed);
@@ -234,7 +234,7 @@ describe('the base rules', () => {
     const times = list(/transition-duration:([^;]*);/.exec(body)?.[1] ?? '');
     expect(moves).toEqual(
       expect.arrayContaining([
-        'scale',
+        '--press-s',
         'background-color',
         'box-shadow',
         '--veil',
@@ -252,18 +252,19 @@ describe('the base rules', () => {
       expect(utilities.find((u) => u.name === name)?.body ?? '', `${name}`).not.toMatch(
         /transition-property:/,
       );
-    // Held, by its size, in its time; back in another; a layer of its own till it is back; colours at once.
-    const held = rules.find(({ body }) => /scale: var\(--press-s\);/.test(body));
+    // Held, by its size, in its time; back in another; eased by `--press-s` itself, which every
+    // plate is drawn at, never in a layer, and a hair under one at rest, so the engine draws what it
+    // holds on the same pixels pressed or not; colours at once.
+    const held = rules.find(({ body }) => /--press-s: var\(--press-depth\);/.test(body));
     expect(held?.chain.at(-1)).toBe(
-      ':root[data-glass] [data-held][data-press-layer]:not([data-held-off], [data-dragging])',
+      ':root[data-glass] [data-held][data-press-in]:not([data-held-off], [data-dragging])',
     );
+    expect(body).toMatch(/(^|[;\s])scale: var\(--press-s\);/);
     expect(held?.body).toContain('--scale-time: var(--motion-press-in);');
     expect(body).toContain('--scale-time: var(--motion-press-out);');
-    expect(
-      rules.filter(({ body }) => /will-change: transform;/.test(body)).map(({ chain }) => chain.at(-1)),
-    ).toEqual([':root[data-glass] [data-press-layer]']);
+    expect(rules.filter(({ body }) => /will-change: transform;/.test(body))).toEqual([]);
     expect(theme).toMatch(
-      /@property --press-s \{\s*syntax: '<number>';\s*inherits: false;\s*initial-value: 1;/,
+      /@property --press-s \{\s*syntax: '<number>';\s*inherits: false;\s*initial-value: 0\.99999;/,
     );
     expect(tokens).toMatch(/--motion-press: 0ms;/);
     // Nothing else moves or scales what is pressed: no transform on a press, no scale elsewhere.

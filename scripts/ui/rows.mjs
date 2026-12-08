@@ -270,7 +270,7 @@ const PLACES = {
 
 /**
  * What a press holds and how it is drawn (lib/pressLight.ts), read in the page: `data-held`,
- * `data-held-off` and `data-press-layer`, the scale it is drawn at and the one the press asked for
+ * `data-held-off` and `data-press-in`, the scale it is drawn at and the one the press asked for
  * (`--press-s`), whether it is a layer of its own, whether a light is on it, its box as drawn and as
  * laid out, its colours (its own and its `::before`'s), and what was written on its transform.
  */
@@ -312,7 +312,7 @@ const held = (page, selector, nth) =>
       return {
         held: el.hasAttribute('data-held'),
         off: el.hasAttribute('data-held-off'),
-        layer: el.hasAttribute('data-press-layer'),
+        layer: el.hasAttribute('data-press-in'),
         asked: Number(el.style.getPropertyValue('--press-s') || 1),
         scale: own.scale === 'none' ? 1 : Number(own.scale.split(' ')[0]),
         willChange: own.willChange,
