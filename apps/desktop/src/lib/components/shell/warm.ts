@@ -15,14 +15,17 @@ const GAP_MS = 300;
 /** What the user does that ends it. */
 const ACTS = ['pointerdown', 'keydown', 'wheel'] as const;
 
-/** The latest chat of the project in view whose events are not read yet; null: none. */
-function nextChat(): string | null {
+/**
+ * The latest chat of the project in view whose events are not read yet, and not `tried` already (one
+ * whose events could not be read is not read again: the next one is); null: none.
+ */
+function nextChat(tried: ReadonlySet<string>): string | null {
   const project = layout.projectId;
   if (project === null) return null;
   let next: { id: string; at: number } | null = null;
   for (const chat of app.sessions) {
     const { id, projectId, archived } = chat.session;
-    if (projectId !== project || archived || sessions.get(id)?.attached === true) continue;
+    if (projectId !== project || archived || tried.has(id) || sessions.get(id)?.attached === true) continue;
     const at = lastActivity(chat);
     if (next === null || at > next.at) next = { id, at };
   }
@@ -32,6 +35,8 @@ function nextChat(): string | null {
 /** Reads the latest chats ahead until the user acts; the function returned ends it. */
 export function warmChats({ after = AFTER_MS, gap = GAP_MS } = {}): () => void {
   let left = WARM_CHATS;
+  /** The chats read already, or whose read failed. */
+  const tried = new Set<string>();
   let ended = false;
   let wait = (): void => {};
   const end = (): void => {
@@ -42,9 +47,10 @@ export function warmChats({ after = AFTER_MS, gap = GAP_MS } = {}): () => void {
   };
   for (const type of ACTS) window.addEventListener(type, end, { capture: true, passive: true });
   const step = async (): Promise<void> => {
-    const id = ended || left <= 0 || !sessions.available ? null : nextChat();
+    const id = ended || left <= 0 || !sessions.available ? null : nextChat(tried);
     if (id === null) return end();
     left--;
+    tried.add(id);
     await sessions.open(id);
     if (!ended) wait = whenIdle(() => void step(), gap);
   };

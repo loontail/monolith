@@ -4,6 +4,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installDevMocks } from '$lib/dev/mocks';
 import { CHAT } from '$lib/dev/mocks/reference';
+import { runtime, useRuntime } from '$lib/runtime';
+import type { Runtime } from '$lib/runtime/ports';
 import { app, layout, sessions } from '$lib/stores';
 import { WARM_CHATS, warmChats } from './warm';
 
@@ -31,6 +33,26 @@ describe('reading the latest chats ahead', () => {
     await later(50);
     // The project's own, the latest first; another project's chats and the oldest are not.
     expect(read()).toEqual([CHAT.working, CHAT.decide, CHAT.done, CHAT.limit]);
+  });
+
+  it('tries a chat whose events cannot be read once, and reads the next ones instead', async () => {
+    const now = runtime();
+    const failed: string[] = [];
+    const attachEvents: Runtime['sessions']['attachEvents'] = async (id, ...rest) => {
+      if (id !== CHAT.working) return now.sessions.attachEvents(id, ...rest);
+      failed.push(id);
+      throw new Error('the disk is busy');
+    };
+    useRuntime({ ...now, sessions: { ...now.sessions, attachEvents } });
+    try {
+      end = warmChats({ after: 0, gap: 0 });
+      await vi.waitFor(() => expect(read()).toHaveLength(WARM_CHATS - 1));
+      await later(50);
+      expect([failed, read()]).toEqual([[CHAT.working], [CHAT.decide, CHAT.done, CHAT.limit]]);
+      expect(sessions.get(CHAT.working)?.attachError).not.toBeNull();
+    } finally {
+      useRuntime(now);
+    }
   });
 
   it('reads nothing once the user acted', async () => {
