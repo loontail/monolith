@@ -1,7 +1,8 @@
 <script lang="ts">
   // A changed file: Git's letter, its type's icon, its name and folder, the lines it gained and lost,
   // and one action; `extra` ones before it show on the row that is pointed at or that the keys are
-  // on, over its counts, which give way to them unseen: nothing in the row moves or is cut again. Its
+  // on, over its end, where its counts give way to them unseen and its words fade out before them:
+  // nothing in the row moves or is cut again. At rest they take no room and are clipped away. Its
   // button is named by what it shows. In a list whose rows are selected (`grid`) the row is a grid's
   // `row` that says whether it is selected and carries the full name, and the button and the actions
   // each stand in a `gridcell`: a list box's option cannot hold buttons.
@@ -44,23 +45,30 @@
   /**
    * The extra actions show only while the pointer is on the row or the keys brought the focus into
    * it, over its end, right before its action (4 px from the row's end where it has none), as they
-   * would stand in the line: what is under them, the counts, gives way unseen. Unseen they are there,
-   * so Tab reaches them and a screen reader reads them.
+   * would stand in the line: the counts under them give way unseen, the words fade out before them.
+   * At rest they are clipped away whole (never only made clear, which would draw them in a layer of
+   * their own over one under them); they are there, so Tab reaches them and a screen reader reads
+   * them.
    */
-  const SHOWN = 'opacity-0 group-hover/row:opacity-100 group-has-focus-visible/row:opacity-100';
+  const SHOWN =
+    '[clip-path:inset(50%)] group-hover/row:[clip-path:none] group-has-focus-visible/row:[clip-path:none]';
   /** The counts, while the extra actions stand over them. */
   const UNDER = 'group-hover/row:opacity-0 group-has-focus-visible/row:opacity-0';
+  /** Its words and counts while the extra actions stand over their end: they fade out before them. */
+  const FADE = 'group-hover/row:fade-under group-has-focus-visible/row:fade-under';
   /**
-   * The room the counts keep while there are extra actions, px: the words before them end where the
-   * actions start (the counts end 4 px further in than the actions do, after a gap of 10).
+   * Its counts end where its words start from the other side (`--end`): a card's 14, its border's
+   * pixel in (none under glass), or the 8 of a card that is no card (a panel's, `--row-x`).
    */
-  let under = $derived(extras.length * BUTTON_PX - 14);
-  /**
-   * Its counts end where its words start from the other side: a card's 14, its border's pixel in
-   * (none under glass), or the 8 of a card that is no card (a panel's, `--row-x`).
-   */
-  const END = 'pr-[var(--row-x,13px)] glass:pr-[var(--row-x,14px)]';
+  const END = '[--end:var(--row-x,13px)] glass:[--end:var(--row-x,14px)] pr-(--end)';
   let pad = $derived(action ? { row: 'pr-1', open: 'pr-1' } : { row: '', open: END });
+  /**
+   * How far the extra actions reach over the end of its words and counts, which ends 4 px before its
+   * action (`pr-1`), or `--end` before the row's end, from where they stand 4 px in.
+   */
+  let over = $derived(
+    action ? `${extras.length * BUTTON_PX - 4}px` : `calc(${extras.length * BUTTON_PX + 4}px - var(--end))`,
+  );
   /** Lines gained or lost to say. */
   let counted = $derived(!binary && !!(added || removed));
 </script>
@@ -79,32 +87,33 @@
   >
     <StatusLetter {status} {from} to={name} />
     <FileTypeIcon {name} />
-    <span class="flex min-w-0 flex-1 items-baseline gap-[7px]">
-      <!-- The folder takes only what the name leaves: it gives way first, by whole names from its
-           start, the name once it is gone. Cut, it stands right after the name ("…/chat/dock"). -->
-      <CutText text={name} tip class="flex-[0_1_auto]" />
-      {#if path}<CutText
-          text={path}
-          at="start"
-          align="start"
-          tip
-          class="flex-[1_1_0%] text-label text-muted"
-        />{/if}
-    </span>
-    {#if counted || extras.length > 0}
-      <!-- With extra actions it keeps their room, at the line's end, so they never stand over words. -->
-      <span
-        class={cn(
-          'shrink-0 text-label whitespace-nowrap tabular-nums',
-          extras.length > 0 && ['text-right', UNDER],
-        )}
-        style:min-width={extras.length > 0 ? `${under}px` : undefined}
-        data-row-counts
-      >
-        {#if counted && added}<span class="text-change-add">+{added}</span>{/if}
-        {#if counted && removed}<span class="text-change-del">−{removed}</span>{/if}
+    <!-- Its words and counts, to the end of its room: the extra actions stand over that end. -->
+    <span
+      class={cn('flex min-w-0 flex-1 items-center gap-2.5', extras.length > 0 && FADE)}
+      style:--over={extras.length > 0 ? over : undefined}
+    >
+      <span class="flex min-w-0 flex-1 items-baseline gap-[7px]">
+        <!-- The folder takes only what the name leaves: it gives way first, by whole names from its
+             start, the name once it is gone. Cut, it stands right after the name ("…/chat/dock"). -->
+        <CutText text={name} tip class="flex-[0_1_auto]" />
+        {#if path}<CutText
+            text={path}
+            at="start"
+            align="start"
+            tip
+            class="flex-[1_1_0%] text-label text-muted"
+          />{/if}
       </span>
-    {/if}
+      {#if counted}
+        <span
+          class={cn('shrink-0 text-label whitespace-nowrap tabular-nums', extras.length > 0 && UNDER)}
+          data-row-counts
+        >
+          {#if added}<span class="text-change-add">+{added}</span>{/if}
+          {#if removed}<span class="text-change-del">−{removed}</span>{/if}
+        </span>
+      {/if}
+    </span>
   </Pressable>
 {/snippet}
 

@@ -148,7 +148,7 @@ describe('a row', () => {
     expect(tag(html, 'data-row-open')['']).toBe('button');
   });
 
-  it('keeps a file’s counts at its edge, its extra buttons over them under the pointer, nothing moving', () => {
+  it('keeps a file’s counts at its edge, its extra buttons over its end under the pointer, nothing moving', () => {
     const edit = { label: 'Edit', icon: Plus, onclick: nothing };
     const plain = show(FileRow, { status: 'M', name: 'a.rs', added: 1, onclick: nothing });
     const hidden = show(FileRow, { status: 'M', name: 'a.rs', added: 1, extra: edit, onclick: nothing });
@@ -161,37 +161,50 @@ describe('a row', () => {
       extra: edit,
       onclick: nothing,
     });
-    expect(classes(plain, '<button')).toContain('pr-[var(--row-x,13px)]');
+    const end = ['[--end:var(--row-x,13px)]', 'glass:[--end:var(--row-x,14px)]', 'pr-(--end)'];
+    expect(classes(plain, '<button')).toEqual(expect.arrayContaining(end));
     // As the plain row at rest and under the pointer: no room comes or goes.
     for (const html of [hidden, both])
       expect(
         classes(html, '<button').filter((c) => /(^|:)(w|pr|pl|px)-/u.test(c) && c.includes('hover')),
       ).toEqual([]);
-    expect(classes(hidden, '<button')).toContain('pr-[var(--row-x,13px)]');
+    expect(classes(hidden, '<button')).toEqual(expect.arrayContaining(end));
     expect(classes(hidden)).not.toContain('pr-1');
     expect(classes(shown, '<button')).toContain('pr-1');
     expect(classes(shown)).toContain('pr-1');
-    // The extra buttons stand over the counts' place, before the action, seen under the pointer and
-    // the keys; the counts keep the buttons' room and give way to them unseen.
-    for (const [html, end] of [
-      [hidden, 'right-1'],
-      [both, 'right-[34px]'],
+    // The extra buttons stand over the row's end, before the action, seen under the pointer and the
+    // keys and clipped away whole at rest (never only made clear); the counts take no room of theirs
+    // and give way to them unseen, the words fade out before them, from as far as they reach.
+    for (const [html, at, over] of [
+      [hidden, 'right-1', '--over: calc(34px - var(--end));'],
+      [both, 'right-[34px]', '--over: 26px;'],
     ] as const) {
-      const over = classes(html, 'absolute');
-      expect(over).toEqual(
-        expect.arrayContaining(['absolute', end, 'opacity-0', 'group-hover/row:opacity-100']),
-      );
-      expect(over).toContain('group-has-focus-visible/row:opacity-100');
-      expect(classes(html, 'data-row-counts')).toEqual(
+      const extras = classes(html, 'absolute');
+      expect(extras).toEqual(
         expect.arrayContaining([
-          'text-right',
-          'group-hover/row:opacity-0',
-          'group-has-focus-visible/row:opacity-0',
+          'absolute',
+          at,
+          '[clip-path:inset(50%)]',
+          'group-hover/row:[clip-path:none]',
+          'group-has-focus-visible/row:[clip-path:none]',
         ]),
       );
-      expect(tag(html, 'data-row-counts').style).toBe('min-width: 16px;');
+      expect(extras).not.toContain('opacity-0');
+      expect(classes(html, 'data-row-counts')).toEqual(
+        expect.arrayContaining(['group-hover/row:opacity-0', 'group-has-focus-visible/row:opacity-0']),
+      );
+      expect(classes(html, 'data-row-counts')).not.toContain('text-right');
+      expect(tag(html, 'data-row-counts').style).toBeUndefined();
+      expect(classes(html, 'fade-under')).toEqual(
+        expect.arrayContaining(['group-hover/row:fade-under', 'group-has-focus-visible/row:fade-under']),
+      );
+      expect(tag(html, 'fade-under').style).toBe(over);
     }
     expect(classes(plain, 'data-row-counts')).not.toContain('group-hover/row:opacity-0');
+    expect(plain).not.toContain('fade-under');
+    // A row with nothing to count has no counts, as without extra buttons.
+    const bare = show(FileRow, { status: 'A', name: 'a.png', binary: true, extra: edit, onclick: nothing });
+    expect(bare).not.toContain('data-row-counts');
   });
 
   it('shows names as text, whatever they are', () => {
@@ -387,12 +400,12 @@ describe('a changed file', () => {
   it('without an action has its counts as far from the edge as the letter', () => {
     const plain = show(FileRow, { status: 'M', name: 'a.rs', added: 3, onclick: nothing });
     expect(classes(plain, '<button')).toEqual(
-      expect.arrayContaining(['pl-[var(--row-x,13px)]', 'pr-[var(--row-x,13px)]']),
+      expect.arrayContaining(['pl-[var(--row-x,13px)]', '[--end:var(--row-x,13px)]', 'pr-(--end)']),
     );
     expect(classes(plain)).not.toContain('pr-1');
     const action = { label: 'Stage', icon: Plus, onclick: nothing };
     const acts = show(FileRow, { status: 'M', name: 'a.rs', added: 3, action, onclick: nothing });
-    expect(classes(acts, '<button')).not.toContain('pr-[var(--row-x,13px)]');
+    expect(classes(acts, '<button')).not.toContain('pr-(--end)');
     expect(classes(acts)).toContain('pr-1');
   });
 });
