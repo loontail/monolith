@@ -1,7 +1,8 @@
 // Another chat picked: the chat's column and the Agents and Context panels keep the chat that shows,
 // as it was, while the other's stored events are read and its cards are known, and then show the
-// other in one step, a frame after the click at the soonest. The head names the other at once; the
-// chat that stands in for it fades back past a moment; a chat kept off screen stands in for none.
+// other in one step, all in the same frame, a frame after the click at the soonest. The head names
+// the other at once; the chat that stands in for it fades back past a moment; a chat kept off screen
+// stands in for none.
 
 import { flushSync, type Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -197,6 +198,41 @@ describe('another chat', () => {
     } finally {
       watch.disconnect();
       useRuntime(now);
+    }
+  });
+
+  it('turns the chat’s column and its Agents panel to another chat in the same frame', async () => {
+    await read(CHAT.done);
+    await read(CHAT.sketch);
+    const props = $state({ tab: tab(CHAT.done), visible: true });
+    const context = $state<PanelContext>({
+      projectId: null,
+      chat: item(CHAT.done),
+      session: sessions.get(CHAT.done) ?? null,
+    });
+    show(ChatTab, props);
+    show(AgentsPanel, { context });
+    await settle();
+    const now = () => [
+      document.querySelector<HTMLElement>('[data-chat-view]')?.dataset.chatView,
+      document.querySelector<HTMLElement>('[data-agents]')?.dataset.agents,
+    ];
+    expect(now()).toEqual([CHAT.done, CHAT.done]);
+    // What each change of the page leaves on it.
+    const seen: (string | undefined)[][] = [];
+    const watch = new MutationObserver(() => seen.push(now()));
+    watch.observe(document.body, { childList: true, subtree: true, attributes: true });
+    try {
+      for (const id of [CHAT.sketch, CHAT.done, CHAT.sketch]) {
+        props.tab = tab(id);
+        context.chat = item(id);
+        context.session = sessions.get(id) ?? null;
+        await settle();
+        expect(now()).toEqual([id, id]);
+      }
+      expect(seen.filter(([chat, agents]) => chat !== agents)).toEqual([]);
+    } finally {
+      watch.disconnect();
     }
   });
 

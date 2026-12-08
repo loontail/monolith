@@ -3,16 +3,46 @@
 // after it (`afterPaint`), so the press and the row it chose are on screen at once however long the
 // chat's view takes to make. Another chat picked leaves the one that shows on screen, as it was, until
 // the other's stored events are read and its open cards are known, and then shows the other whole, in
-// one step. All of them read the same state, so they turn together. A view that was off screen (the
-// chat kept behind New chat) holds none of that: what it kept was not on screen. Where no chat is
-// held, the one asked for shows at once and says itself that it reads (`fresh`), or the view shows
-// its own wait instead.
+// one step. All of them read the same state: one frame waited for each chat asked, whichever views ask
+// it (`painted`), so they turn together, in the same frame. A view that was off screen (the chat kept
+// behind New chat) holds none of that: what it kept was not on screen. Where no chat is held, the one
+// asked for shows at once and says itself that it reads (`fresh`), or the view shows its own wait
+// instead.
 
 import { untrack } from 'svelte';
+import { SvelteSet } from 'svelte/reactivity';
 import { afterPaint } from '$lib/afterPaint';
 import { Held, type SteadyOf } from '$lib/components/ui/hold.svelte';
 import type { SessionId } from '$lib/runtime/types';
 import { sessions } from '$lib/stores';
+
+/** The chats whose ask was on screen for a frame: only they may come, in every view that asks them. */
+const painted = new SvelteSet<SessionId>();
+/** The chats asked for, each with the views that ask it and the frame they wait for together. */
+// A plain map, not state: nothing reads it reactively.
+// eslint-disable-next-line svelte/prefer-svelte-reactivity
+const asks = new Map<SessionId, { views: number; cancel: () => void }>();
+
+/**
+ * A view asks for chat `id`: it comes a frame after the first view asked it, in all of them at once,
+ * and stays painted while any of them asks it; asked again after that, it waits a frame again.
+ * Returns the view's end of its ask.
+ */
+function ask(id: SessionId): () => void {
+  let made = asks.get(id);
+  if (made === undefined) {
+    made = { views: 0, cancel: afterPaint(() => painted.add(id)) };
+    asks.set(id, made);
+  }
+  const own = made;
+  own.views++;
+  return () => {
+    if (--own.views > 0) return;
+    asks.delete(id);
+    own.cancel();
+    painted.delete(id);
+  };
+}
 
 /**
  * A chat's stored events were read and the runtime said which of its cards are open, or its events
@@ -40,8 +70,8 @@ export interface ShownOptions {
  */
 export class ShownChat<C extends ChatOf> implements SteadyOf<{ chat: C | null }> {
   readonly #asked: () => C | null;
-  /** The chat whose ask was on screen for a frame (null: none): only it may come. */
-  #through = $state<SessionId | null>(null);
+  /** The id of the chat asked for (null: none): it changes with the chat, not with its list item. */
+  readonly #id: SessionId | null = $derived.by(() => this.#asked()?.session.id ?? null);
   /** The view was off screen since what it shows came: it holds nothing the user saw. */
   #behind = $state(false);
   readonly #held: Held<{ chat: C | null }>;
@@ -53,17 +83,16 @@ export class ShownChat<C extends ChatOf> implements SteadyOf<{ chat: C | null }>
       const chat = asked();
       if (chat === null) return { chat: null };
       const id = chat.session.id;
-      return this.#through === id && chatReady(id) ? { chat } : null;
+      return painted.has(id) && chatReady(id) ? { chat } : null;
     });
     $effect(() => {
       const id = asked()?.session.id;
       if (id !== undefined) untrack(() => void sessions.open(id));
     });
-    // The frame of the click first.
+    // The frame of the click first, the same one for every view that asks the chat.
     $effect(() => {
-      const id = asked()?.session.id ?? null;
-      if (id === untrack(() => this.#through)) return;
-      return afterPaint(() => (this.#through = id));
+      const id = this.#id;
+      if (id !== null) return ask(id);
     });
     // Before the view draws: hidden, it holds nothing on screen; on screen with the asked chat, it does.
     $effect.pre(() => {
