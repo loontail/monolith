@@ -27,7 +27,7 @@ export const mergeTheme = EditorView.theme({
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    cursor: 'pointer',
+    cursor: 'default',
   },
   '.cm-pickBox': {
     display: 'grid',

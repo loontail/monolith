@@ -365,7 +365,7 @@
 {/snippet}
 
 <!-- A branch's ›: its menu beside it. The keys reach it by → and the menu key. To the pointer it is a
-     control (`data-press`: the hand, and a veil as it is pressed), to a screen reader none. -->
+     control (`data-press`: the arrow, and a veil as it is pressed), to a screen reader none. -->
 {#snippet more()}
   <span
     class="-mr-1 grid size-5 shrink-0 place-items-center rounded-xs text-faint over:bg-hover over:text-fg down:veil-pressed"

@@ -211,7 +211,7 @@ export const editorTheme = EditorView.theme({
     height: '100%',
     color: 'var(--fg-muted)',
     opacity: '0',
-    cursor: 'pointer',
+    cursor: 'default',
   },
   '.cm-foldMark svg': {
     display: 'block',

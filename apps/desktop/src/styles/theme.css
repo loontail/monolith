@@ -711,15 +711,15 @@
     user-select: none;
   }
 
-  /* What a click does something on shows the hand: a button, a link, a row of a menu, a list, a
-     tree or a tab strip, a check box, a radio and a switch and the label that holds one, and an
-     element that is pressed without a role of its own (`data-press`). A text field keeps the caret;
-     what is disabled the arrow. A resize handle, a drag area or a stage says its own with a
+  /* What a click does something on shows the arrow, as the controls of Windows and macOS do: a
+     button, a row of a menu, a list, a tree or a tab strip, a check box, a radio and a switch and the
+     label that holds one, and an element that is pressed without a role of its own (`data-press`);
+     its words never show the caret. The hand is a link's alone (below). A text field keeps the
+     caret; what is disabled the arrow. A resize handle, a drag area or a stage says its own with a
      `cursor-*` utility, which wins over this layer. */
   :where(
     button,
     summary,
-    a[href],
     select,
     input:is(
       [type='checkbox'],
@@ -737,7 +737,6 @@
       [role='switch']
     ),
     [role='button'],
-    [role='link'],
     [role='tab'],
     [role='menuitem'],
     [role='menuitemcheckbox'],
@@ -749,6 +748,13 @@
     [role='switch'],
     [data-press]
   ) {
+    cursor: default;
+  }
+
+  /* A link shows the hand, wherever it stands: `a[href]`, `[role='link']`, words drawn as one (the
+     `link` utility: the inline Markdown link, a URL a tool printed, a link-styled button) and a path
+     that opens its file (`data-path-link`, `.md-path`, `.path-link`). */
+  :where(a[href], [role='link'], .link, [data-path-link], .md-path, .path-link) {
     cursor: pointer;
   }
 
@@ -773,7 +779,7 @@
     cursor: default;
   }
 
-  /* What answers the pointer (what shows the hand, and a row lit under it) changes its colours, veils,
+  /* What answers the pointer (a control, a link, and a row lit under it) changes its colours, veils,
      the light under the pointer and its shadows over `--motion-hover`, pressed at once
      (`--motion-press`, below). A utility that says what moves (`transition-colors`) keeps that list,
      in these times; what a press goes into says its own (below). Its veils' layers stand at rest too,

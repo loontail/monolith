@@ -44,7 +44,7 @@
   tabindex="-1"
   aria-selected="false"
   aria-label={t('git.graph.hiddenRun', { n: count.toLocaleString('en') })}
-  class="run flex h-8 min-w-0 cursor-pointer items-center text-label text-faint select-none row-hover row-press"
+  class="run flex h-8 min-w-0 items-center text-label text-faint select-none row-hover row-press"
   onclick={onshow}
   data-git-gap={count}
 >
