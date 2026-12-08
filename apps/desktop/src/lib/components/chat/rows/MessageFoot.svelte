@@ -10,10 +10,10 @@
   // with its buttons, under the pointer and while the keys are on the message itself or on a button.
   // A line with nothing to show at rest (quiet facts, or none, and buttons that wait for the pointer)
   // is no line at all: under the pointer and the keys it stands over the message's last line, at its
-  // end, and the words it stands over fade out before it (its width is `over`, their `fade-under`'s
-  // `--over`), so the message never grows and nothing under it moves; a press on its facts reaches
-  // the words under them. Until then what waits for the pointer is clipped away: a screen reader
-  // still reads it, the keys reach it and show it.
+  // end, and the words it stands over fade out before it where they reach it (its width is `over`,
+  // their `fade-under`'s `--over`), so the message never grows and nothing under it moves; a press on
+  // its facts reaches the words under them. Until then what waits for the pointer is clipped away: a
+  // screen reader still reads it, the keys reach it and show it.
   import { CopyButton, CutText, IconButton } from '$lib/components/ui';
   import { GitFork } from '$lib/components/ui/icons';
   import { i18n } from '$lib/i18n/index.svelte';

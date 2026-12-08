@@ -9,6 +9,7 @@ import {
   framesP95,
   framesWhile,
   longestFrame,
+  measureWords,
   mock,
   chatMenuItem,
   openChatMenu,
@@ -285,12 +286,25 @@ export const scenes = {
       throw new Error('the first thought is not in view');
     await page.mouse.move(box.x + 8, box.y + 6);
     await pause(page, 300);
+    // The words of its last line fade out before them where they reach the fade, 20 px before them:
+    // this one ends before it and keeps its sharpness (a mask takes it; chat-thought-link has one
+    // that reaches).
+    await measureWords(page);
     const shown = await thought.evaluate((el) => {
       const foot = el.querySelector('[data-message-foot]');
       const last = el.querySelector('[data-thought-text] .md > :last-child');
-      return [getComputedStyle(foot).clipPath, getComputedStyle(last).maskImage !== 'none'];
+      const [f, b] = [foot, last].map((e) => e.getBoundingClientRect());
+      return {
+        foot: getComputedStyle(foot).clipPath,
+        reaches: window.__wordsEnd(last, b.bottom - f.height) > b.right - f.width - 20,
+        fades: getComputedStyle(last).maskImage !== 'none',
+      };
     });
-    same('a thought’s foot under the pointer, and the words under it fading', shown, ['none', true]);
+    same('a thought’s foot under the pointer, and the words under it', shown, {
+      foot: 'none',
+      reaches: false,
+      fades: false,
+    });
     same('where it stands: at its last line’s end', (await feet())[0], {
       position: 'absolute',
       band: 0,
@@ -302,9 +316,10 @@ export const scenes = {
     same('success marks', await page.locator(`${LOG} [data-step] .lucide-circle-check`).count(), 0);
   }),
   // A read under the pointer: its Open file arrow, what came of it ("212 lines") right before its
-  // chevron as on every row, together over the end of its words, which fade out before them; at rest
-  // they take no room and are clipped away, so nothing in the row moves or is cut again as the pointer
-  // comes; the other rows' stay clipped away. The keys bring a row's figures as the pointer does.
+  // chevron as on every row, together over the end of its words, which fade out before them where
+  // they reach them; at rest they take no room and are clipped away, so nothing in the row moves or is
+  // cut again as the pointer comes; the other rows' stay clipped away. The keys bring a row's figures
+  // as the pointer does.
   'chat-step-hover': checked('chat-step-hover', 'ref,worklog,open:done', async (page) => {
     await pause(page, 900);
     await scrollChat(page, 1);
@@ -338,20 +353,38 @@ export const scenes = {
     const file = await box('[data-step-file]');
     const target = await box('[data-step-target]');
     if (!(file.x > target.x && file.x < facts.x)) throw new Error('the arrow does not stand before the facts');
-    // They stand at the row's end, right after its words' room, whose end fades out before them.
-    same(
-      'over the words’ end, which fade',
-      await read.locator('[data-step-row]').evaluate((row) => {
+    // They stand at the row's end, right after its words' room, whose end fades out before them where
+    // the words reach the fade, 20 px before them: these end before it and keep their sharpness (a
+    // mask takes it).
+    await measureWords(page);
+    const fading = () =>
+      read.locator('[data-step-row]').evaluate((row) => {
         const words = row.querySelector('[data-step-words]');
         const over = row.querySelector('[data-step-over]').getBoundingClientRect();
         return [
           Math.round(over.left - words.getBoundingClientRect().right),
           Math.round(row.getBoundingClientRect().right - over.right),
+          window.__wordsEnd(words) > over.left - 20,
           getComputedStyle(words).maskImage !== 'none',
         ];
-      }),
-      [0, 6, true],
-    );
+      });
+    same('over the words’ end, which reach no fade', await fading(), [0, 6, false, false]);
+    // Words that grow under the pointer up to them fade out before them.
+    const retext = (text) =>
+      read.locator('[data-step-target]').evaluate((el, to) => {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        let node = walker.nextNode();
+        while (node && !node.data.trim()) node = walker.nextNode();
+        const was = node.data;
+        node.data = to ?? `${'crates/runtime/src/'.repeat(8)}session.rs`;
+        return was;
+      }, text);
+    const path = await retext(null);
+    await pause(page, 100);
+    same('over the words’ end, which reach the fade', await fading(), [0, 6, true, true]);
+    await retext(path);
+    await pause(page, 100);
+    same('over the words’ end, short again', await fading(), [0, 6, false, false]);
     // What the pointer lights starts after the sign, where the line runs.
     const lit = await box('[data-step-toggle]');
     const sign = await box('[data-step-sign]');
@@ -477,7 +510,9 @@ export const scenes = {
       return right - left < 4 ? null : { x: (left + right) / 2, y: link.top + link.height / 2 };
     });
     if (!spot) throw new Error('the thought’s time does not stand over the path');
-    same('under the pointer', (await state()).foot, true);
+    // The line runs to the thought's end: its words fade out before the time.
+    const pointed = await state();
+    same('under the pointer', [pointed.foot, pointed.fades], [true, true]);
     same(
       'what stands under the pointer where the time is over the path',
       await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.hasAttribute('data-scene-link') ?? false, spot),

@@ -174,7 +174,9 @@ describe('a row', () => {
     expect(classes(shown)).toContain('pr-1');
     // The extra buttons stand over the row's end, before the action, seen under the pointer and the
     // keys and clipped away whole at rest (never only made clear); the counts take no room of theirs
-    // and give way to them unseen, the words fade out before them, from as far as they reach.
+    // and give way to them unseen, the words fade out before them, from as far as they reach, unless
+    // they end before the fade (`data-over-clear`, fadeUnder.dom.test.ts): then they keep their
+    // sharpness, which a mask takes.
     for (const [html, at, over] of [
       [hidden, 'right-1', '--over: calc(34px - var(--end));'],
       [both, 'right-[34px]', '--over: 26px;'],
@@ -196,9 +198,20 @@ describe('a row', () => {
       expect(classes(html, 'data-row-counts')).not.toContain('text-right');
       expect(tag(html, 'data-row-counts').style).toBeUndefined();
       expect(classes(html, 'fade-under')).toEqual(
-        expect.arrayContaining(['group-hover/row:fade-under', 'group-has-focus-visible/row:fade-under']),
+        expect.arrayContaining([
+          'not-data-over-clear:group-hover/row:fade-under',
+          'not-data-over-clear:group-has-focus-visible/row:fade-under',
+        ]),
       );
+      expect(
+        classes(html, 'fade-under').filter(
+          (c) => c.includes('fade-under') && !c.startsWith('not-data-over-clear:'),
+        ),
+      ).toEqual([]);
       expect(tag(html, 'fade-under').style).toBe(over);
+      // What is measured: the name and the folder in it, not the counts that give way.
+      expect(tag(html, 'data-row-words')['data-row-words']).toBe('');
+      expect(tag(html, 'fade-under')['data-row-words']).toBeUndefined();
     }
     expect(classes(plain, 'data-row-counts')).not.toContain('group-hover/row:opacity-0');
     expect(plain).not.toContain('fade-under');

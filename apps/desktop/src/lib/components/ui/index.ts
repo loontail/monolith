@@ -102,6 +102,7 @@ export { default as PageRow } from './PageRow.svelte';
 export { default as SettingRow } from './SettingRow.svelte';
 export { default as TreeLines } from './TreeLines.svelte';
 export { default as TreeRow } from './TreeRow.svelte';
+export { FADE_PX, fadeUnder, type Over } from './fadeUnder';
 
 export { default as Bar } from './Bar.svelte';
 export { default as Crumb } from './Crumb.svelte';

@@ -607,3 +607,37 @@ export const clickAfterWord = async (page, word, shift = -1) => {
   await page.mouse.click(p.x, p.y);
   await pause(page, 200);
 };
+
+/**
+ * Puts `__wordsEnd(el, below)` in the page: how far right the words in `el` show, client px, their
+ * text's line boxes as far as what clips them lets them show and a cut text's to its box's end
+ * (below `below` alone), -Infinity where none show. What a row shows over its end under the pointer
+ * fades its words only where they reach the fade, 20 px before it (`data-over-clear` where they end
+ * before it): a mask draws them without the screen's subpixel smoothing.
+ */
+export const measureWords = (page) =>
+  page.evaluate(() => {
+    window.__wordsEnd = (el, below = -Infinity) => {
+      let end = -Infinity;
+      const range = document.createRange();
+      const walk = (node, clip) => {
+        for (const kid of node.childNodes) {
+          if (kid.nodeType === Node.TEXT_NODE) {
+            if (!kid.nodeValue.trim()) continue;
+            range.selectNodeContents(kid);
+            for (const r of range.getClientRects())
+              if (r.width > 0 && r.bottom > below + 0.5) end = Math.max(end, Math.min(r.right, clip));
+          } else if (kid.nodeType === Node.ELEMENT_NODE) {
+            const style = getComputedStyle(kid);
+            if (style.opacity === '0' || style.display === 'none' || style.clipPath !== 'none') continue;
+            const box = kid.getBoundingClientRect();
+            if (kid.hasAttribute('data-cut')) {
+              if (box.bottom > below + 0.5) end = Math.max(end, Math.min(box.right, clip));
+            } else walk(kid, style.overflowX === 'visible' ? clip : Math.min(clip, box.right));
+          }
+        }
+      };
+      walk(el, Infinity);
+      return end;
+    };
+  });

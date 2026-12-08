@@ -7,9 +7,10 @@
 // ArrowDown opens one, and Esc gives the focus back to what opened it. Under the pointer a chat's
 // tile, a changed file of the Changes panel (`picks-hover-still`) and a row of the Inbox
 // (`picks-hover-inbox`) show their account, ⋯ and Edit over what they hold, which keeps its place,
-// its size and its cut: their words, their counts and the rows themselves stand as at rest.
+// its size and its cut: their words, their counts and the rows themselves stand as at rest; words
+// that reach what stands there fade out before it, and words that end before it keep their sharpness.
 
-import { checked, pause, same } from './lib.mjs';
+import { checked, measureWords, pause, same } from './lib.mjs';
 
 /** The state attribute `attr` of the `nth` element `selector` finds, read in the page. */
 const state = (page, selector, attr, nth = 0) => page.locator(selector).nth(nth).getAttribute(attr);
@@ -260,23 +261,37 @@ export const scenes = {
         await shot(`picks-hover-still-tile-${tile.includes(':not') ? 'plain' : 'marked'}`);
         same(`the tile under the pointer (${tile})`, await boxes(page, tile, parts), rest);
         same(`the account under the pointer (${tile})`, await shows(page, tile, '[data-chat-account]'), 'seen');
-        // Its end fades under them, from as far as they reach over it.
+        const menu = await page.locator('[data-side-list] [data-chat-actions] [data-chat-menu]').count();
+        same(`⋯ under the pointer (${tile})`, menu, 1);
+      }
+      // Every tile's title fades under them where it reaches the fade, 20 px before ⋯; one that ends
+      // before it keeps its sharpness (a mask takes it). The reference has both.
+      await measureWords(page);
+      const tiles = '[data-side-list] [data-chat-tile]';
+      const reached = [];
+      for (let nth = 0; nth < (await page.locator(tiles).count()); nth++) {
+        await page.mouse.move(2, 2);
+        await pause(page, 150);
+        await hover(page, tiles, nth);
         const fade = await page
-          .locator(tile)
-          .first()
+          .locator(tiles)
+          .nth(nth)
           .evaluate((row) => {
             const title = row.querySelector('[data-tile-title]');
             const menu = document.querySelector('[data-side-list] [data-chat-actions]');
             if (!title || !menu) return null;
             const image = getComputedStyle(title).maskImage || getComputedStyle(title).webkitMaskImage;
-            return (
-              image !== 'none' && title.getBoundingClientRect().right > menu.getBoundingClientRect().left
-            );
+            return {
+              reaches: window.__wordsEnd(title) > menu.getBoundingClientRect().left - 20,
+              fades: image !== 'none',
+            };
           });
-        same(`the title fades under ⋯ (${tile})`, fade, true);
-        const menu = await page.locator('[data-side-list] [data-chat-actions] [data-chat-menu]').count();
-        same(`⋯ under the pointer (${tile})`, menu, 1);
+        if (!fade) throw new Error(`tile ${nth}: no title or no ⋯ under the pointer`);
+        same(`tile ${nth}: the title fades under ⋯ where it reaches it`, fade.fades, fade.reaches);
+        reached.push(fade.reaches);
       }
+      const both = [reached.includes(true), reached.includes(false)];
+      same('titles that reach ⋯, and titles that end before it', both, [true, true]);
       // A changed file of the Changes panel: its Edit over its end, where its counts give way to it
       // unseen and its words fade out before it; its name, its folder and its counts where they were.
       const file = '[data-panel] [data-file-row]:has([data-row-extra]):has([data-row-counts])';
@@ -291,16 +306,22 @@ export const scenes = {
       same('the file under the pointer', await boxes(page, file, inFile), rest);
       same('Edit under the pointer', await shows(page, file, '[data-row-extras]'), 'seen');
       same('the counts under the pointer', await shows(page, file, '[data-row-counts]'), 'clear');
+      // Its words fade out before Edit where they reach the fade; these end before it, so they keep
+      // their sharpness (a mask takes it).
       same(
-        'its words fade out before Edit',
+        'its words fade out before Edit only where they reach it',
         await page
           .locator(file)
           .first()
           .evaluate((row) => {
             const words = row.querySelector('[data-row-counts]').parentElement;
-            return getComputedStyle(words).maskImage !== 'none';
+            const edit = row.querySelector('[data-row-extras]').getBoundingClientRect();
+            return {
+              reaches: window.__wordsEnd(row.querySelector('[data-row-words]')) > edit.left - 20,
+              fades: getComputedStyle(words).maskImage !== 'none',
+            };
           }),
-        true,
+        { reaches: false, fades: false },
       );
       await page.mouse.move(2, 2);
       await pause(page, 200);
@@ -310,7 +331,7 @@ export const scenes = {
   'picks-hover-inbox': checked('picks-hover-inbox', 'ref,open:working,tabs:git=atlas+inbox', async (page) => {
     await pause(page, 900);
     // A working chat's row: the account over its tokens at its end, which go unseen; and a row whose
-    // words reach its end: they fade out before the account.
+    // words run to its end: they would fade out before the account where they reached it.
     for (const [row, under] of [
       ['[data-inbox] [data-inbox-run]:has([data-value]:not(:empty))', 'value'],
       ['[data-inbox] [data-inbox-row]', 'words'],
@@ -324,6 +345,7 @@ export const scenes = {
       await hover(page, row);
       same(`the row under the pointer (${under})`, await boxes(page, row, parts), rest);
       same(`the account under the pointer (${under})`, await shows(page, row, '[data-inbox-account]'), 'seen');
+      await measureWords(page);
       const end = await page
         .locator(row)
         .first()
@@ -335,13 +357,18 @@ export const scenes = {
             // It stands at the row's end, where the row's words or value end at rest.
             at: Math.round((value ?? words).getBoundingClientRect().right - account.right),
             value: value ? getComputedStyle(value).opacity : null,
+            // The words fade out before it where they reach the fade, 20 px before it; these end
+            // before it, so they keep their sharpness (a mask takes it).
+            reaches: window.__wordsEnd(words) > account.left - 20,
             fades: getComputedStyle(words).maskImage !== 'none',
           };
         });
       same(
         `what gives way to it (${under})`,
         end,
-        under === 'value' ? { at: 0, value: '0', fades: false } : { at: 0, value: null, fades: true },
+        under === 'value'
+          ? { at: 0, value: '0', reaches: false, fades: false }
+          : { at: 0, value: null, reaches: false, fades: false },
       );
     }
   }),

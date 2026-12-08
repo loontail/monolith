@@ -262,17 +262,26 @@ describe('the Inbox', () => {
       all('[data-inbox-row], [data-inbox-run], [data-inbox-chat]').length,
     );
     // What stands where it shows gives way: the words fade out before it, from as far as it reaches
-    // over them (a working chat's tokens go unseen under it: the scene picks-hover-inbox).
-    expect(row.className).toContain('hover:[&_[data-item-text]]:fade-under');
-    expect(row.className).toContain('focus-visible:[&_[data-item-text]]:fade-under');
-    expect(row.className).toContain('[--over:20px]');
+    // over them, unless they end before the fade (`data-over-clear`: a mask takes their sharpness);
+    // a working chat's tokens go unseen under it (the scene picks-hover-inbox).
+    const FADES = [
+      'hover:[&_[data-item-text]:not([data-over-clear])]:fade-under',
+      'focus-visible:[&_[data-item-text]:not([data-over-clear])]:fade-under',
+    ];
+    for (const cls of [...FADES, '[--over:20px]']) expect(row.className.split(' ')).toContain(cls);
+    expect(row.className).not.toContain('[&_[data-item-text]]:fade-under');
     expect(row.querySelector('[data-item-text]')).not.toBeNull();
     // A working chat with no tokens yet: its words end at the empty value's gap, 10 px under it.
     const run = $(`[data-inbox-run="${ids.agents}"]`);
     expect(run.querySelector('[data-value]')?.textContent).toBe('');
-    expect(run.className).toContain('[--over:10px]');
-    expect(run.className).toContain('hover:[&_[data-item-text]]:fade-under');
+    for (const cls of [...FADES, '[--over:10px]']) expect(run.className.split(' ')).toContain(cls);
     expect(run.className).not.toContain('[data-value]]:opacity-0');
+    // The pointer and the keys read whether the words reach the fade; the mark goes with them.
+    const words = row.querySelector('[data-item-text]');
+    row.dispatchEvent(new PointerEvent('pointerenter'));
+    expect(words?.hasAttribute('data-over-clear')).toBe(true);
+    row.dispatchEvent(new PointerEvent('pointerleave'));
+    expect(words?.hasAttribute('data-over-clear')).toBe(false);
   });
 
   it('lists what stopped and what finished unread, the most recent first; a row opens its chat', async () => {

@@ -663,7 +663,8 @@
    words fade out before it, over 16 px and 4 px clear of it, with `fade-under` behind the same
    variants on the element whose end it covers: `--over` is how far from that end it reaches (0 by
    default: it stands right after the element), `--over-h` how high it is from the element's foot
-   (all of it unless said). */
+   (all of it unless said). A mask draws its text without the screen's subpixel smoothing, so the
+   fade also waits for words that reach it (`not-data-over-clear:`, set by fadeUnder.ts). */
 @utility fade-under {
   mask-image:
     linear-gradient(black, black),

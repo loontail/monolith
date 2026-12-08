@@ -5,8 +5,8 @@
   // row per chat whose mark is working, in the side bar's order, with its tokens and the agents that
   // work for it; a click opens the chat, or the chat with that agent in the Agents panel. Every chat's
   // row ends with its account, whose letter shows under the pointer or the keys over the row's end,
-  // where what stands gives way (its tokens unseen, its words fading out before it); at rest it takes
-  // no room and is clipped away, still read out. "Stop all"
+  // where what stands gives way (its tokens unseen, its words fading out before it where they reach
+  // it); at rest it takes no room and is clipped away, still read out. "Stop all"
   // asks first and ends every listed turn and agent; background commands and schedules run on. Both
   // groups always show. Then, while they have chats, "Stopped" (failed, cut, stopped at a limit: what
   // stopped it, and the project) and "Finished, not read" (an answer the user has not opened yet),
@@ -35,6 +35,8 @@
     CardList,
     EmptyState,
     ErrorState,
+    FADE_PX,
+    fadeUnder,
     ItemRow,
     KidList,
     KidRow,
@@ -60,10 +62,11 @@
   /**
    * A row's words under its account's letter, while it shows over the row's end (under the pointer,
    * with the keys on the row): they fade out before it, `--over` from their end (the letter's 20 px
-   * where they reach the row's end).
+   * where they reach the row's end), unless they end before the fade starts (`data-over-clear`, as
+   * the pointer or the keys come to the row): then they stay as sharp as at rest.
    */
   const WORDS_UNDER =
-    '[--over:20px] hover:[&_[data-item-text]]:fade-under focus-visible:[&_[data-item-text]]:fade-under';
+    '[--over:20px] hover:[&_[data-item-text]:not([data-over-clear])]:fade-under focus-visible:[&_[data-item-text]:not([data-over-clear])]:fade-under';
   /** A row's tokens under the letter, at the row's end: unseen while it shows. */
   const VALUE_UNDER = 'hover:[&_[data-value]]:opacity-0 focus-visible:[&_[data-value]]:opacity-0';
   /**
@@ -73,7 +76,14 @@
   const runUnder = (value: string): string =>
     value
       ? VALUE_UNDER
-      : '[--over:10px] hover:[&_[data-item-text]]:fade-under focus-visible:[&_[data-item-text]]:fade-under';
+      : '[--over:10px] hover:[&_[data-item-text]:not([data-over-clear])]:fade-under focus-visible:[&_[data-item-text]:not([data-over-clear])]:fade-under';
+  /** Whether a row's words end before their fade under the letter (`fadeUnder`). */
+  const fades = fadeUnder((row) => {
+    const mark = row.querySelector<HTMLElement>('[data-item-text]');
+    const over = row.querySelector('[data-inbox-account]');
+    if (!mark || !over) return null;
+    return { mark, limit: over.getBoundingClientRect().left - FADE_PX, over };
+  });
 
   /** The lists are read: what they say is so. */
   let read = $derived(app.loaded && app.chatsRead);
@@ -273,6 +283,7 @@
             {...pressPick(() => openWaiting(row))}
             class="group/inbox {WORDS_UNDER}"
             data-inbox-row={row.chat.session.id}
+            {@attach fades}
           >
             {#snippet title()}<Tip text={line.full === line.text ? '' : visibleText(line.full)} lines>
                 {#snippet children({ props })}<span {...props}>
@@ -314,6 +325,7 @@
             {...pressPick(() => ui.openChat(chatId, row.chat.session.projectId))}
             class="group/inbox {runUnder(tokens)}"
             data-inbox-run={chatId}
+            {@attach !tokens && fades}
           >
             {#snippet trailing()}{@render account(row.chat)}{/snippet}
           </ItemRow>
@@ -384,6 +396,7 @@
     {...pressPick(() => ui.openChat(chat.session.id, chat.session.projectId))}
     class="group/inbox {WORDS_UNDER}"
     data-inbox-chat={chat.session.id}
+    {@attach fades}
   >
     {#snippet trailing()}{@render account(chat)}{/snippet}
   </ItemRow>
