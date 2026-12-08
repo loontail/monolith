@@ -6,7 +6,10 @@
 // stays through the frame of a press (`kept-press-frame`): the Git tab, the Inbox's row and a page of
 // Settings, pressed (and Git from the Inbox, whose tab goes as it is left), are chosen in the first
 // frame after the press, the view that showed still there in it as it stood, and the view they chose
-// comes in a frame after it, never one with none.
+// comes in a frame after it, never one with none. The keys in the view that stays (`kept-press-keys`)
+// go on as from a view that went at once: Ctrl+PageDown from the chat's composer puts them on the Git
+// tab, and the side bar's Inbox pressed from the composer takes them on its row, as a press gives
+// them to a button.
 
 import { checked, pause, same } from './lib.mjs';
 
@@ -201,6 +204,39 @@ export const scenes = {
       blank: 0,
       stood: page0,
     });
+  }),
+
+  // The composer has the keys while a key or a press chooses another tab: they go where they would
+  // go from a view that went at once, never to the page.
+  'kept-press-keys': checked('kept-press-keys', 'ref,open:working,tabs:git=atlas+chat', async (page) => {
+    await page.locator('[data-tab-strip] [role="tab"]').first().waitFor({ timeout: 20_000 });
+    await pause(page, 1500);
+    const composer = page.locator('[data-tab-view="chat"] [data-composer] textarea');
+    /** What has the keys, by the attribute that names it. */
+    const keys = () =>
+      page.evaluate(() => {
+        const el = document.activeElement;
+        if (!el || el === document.body) return 'the page';
+        const name = ['data-tab-id', 'data-side-row', 'aria-label'].find((a) => el.hasAttribute(a));
+        return name ? `${name}=${el.getAttribute(name)}` : el.tagName.toLowerCase();
+      });
+    await composer.click();
+    await page.keyboard.type('half a');
+    same('the composer has the keys', await keys(), 'aria-label=Message');
+    await page.keyboard.press('Control+PageDown');
+    await pause(page, 600);
+    same('Ctrl+PageDown from the composer', await keys(), 'data-tab-id=git:atlas');
+    await page.locator('[data-tab-strip] [data-tab-kind="chat"]').click();
+    await pause(page, 600);
+    await composer.click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' thought');
+    await page.locator('[data-side-row="inbox"]').click();
+    await pause(page, 600);
+    same('the Inbox pressed from the composer', await keys(), 'data-side-row=inbox');
+    await page.locator('[data-tab-strip] [data-tab-kind="chat"]').click();
+    await pause(page, 600);
+    same('the draft as it was typed', await composer.inputValue(), 'half a thought');
   }),
 
   // A long chat read halfway, Git shown over it, the window resized meanwhile, the chat shown again.

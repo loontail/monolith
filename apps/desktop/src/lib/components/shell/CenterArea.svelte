@@ -13,7 +13,11 @@
   // meanwhile). So a view that takes tens of milliseconds to make or to lay out again (Git, the Inbox,
   // a file) never holds back the frame of the press. A chat's and New chat's views come at once (each
   // makes what costs after its own frame), so do a page's and the view after one (the chat stands
-  // beside a page), and any view where the one that showed is no tab of the set any more.
+  // beside a page), and any view where the one that showed is no tab of the set any more. The view
+  // that stays is on its way out (`data-tab-leaving`): the keys in it go to the tab that came
+  // (shell/focus.ts), as they go from a view made inert. It is not made inert itself: a viewer in it
+  // (a PDF, an HTML file) would give its frame back and leave a blank place through that frame
+  // (ViewerFrame).
   import { untrack } from 'svelte';
   import { afterPaint } from '$lib/afterPaint';
   import { chatWidth } from '$lib/browser/split';
@@ -117,6 +121,8 @@
 
   /** On screen: the active tab (or the one that stays through a press's frame), and the chat beside a page. */
   const visible = (tab: TabRef): boolean => tab.id === shown.id || (tab.kind === 'chat' && layout.beside);
+  /** The view that stays through the frame of a press that chose another tab: on its way out. */
+  const leaving = (tab: TabRef): boolean => tab.id === shown.id && shown.id !== layout.active.id;
   /** The chat beside a page: an island as high as the row, beside the page's. */
   const besidePage = (tab: TabRef): boolean => layout.beside && tab.kind === 'chat';
 
@@ -149,6 +155,7 @@
         aria-label={tabLabel(tab)}
         data-center-view={tab.kind}
         data-tab-view={tab.id}
+        data-tab-leaving={on && leaving(tab) ? '' : undefined}
       >
         <View {tab} visible={on} />
       </div>
@@ -167,6 +174,7 @@
         aria-label={tabLabel(tab)}
         data-center-view={tab.kind}
         data-tab-view={tab.id}
+        data-tab-leaving={on && leaving(tab) ? '' : undefined}
       >
         <View {tab} visible={on} />
       </Island>

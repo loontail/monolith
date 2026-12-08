@@ -7,10 +7,13 @@
 import { flushSync, type Component } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installDevMocks } from '$lib/dev/mocks';
+import { permissionCard } from '$lib/dev/mocks/cards';
 import { CHAT } from '$lib/dev/mocks/reference';
+import type { Value } from '$lib/ipc/client';
 import type { TabRef } from '$lib/layout/strip';
 import { runtime, useRuntime } from '$lib/runtime';
 import type { Runtime } from '$lib/runtime/ports';
+import type { InteractionRequest, SessionEvent } from '$lib/runtime/types';
 import { app, sessions } from '$lib/stores';
 import { ANSWER_WAIT_MS } from '$lib/stores/cards.svelte';
 import AgentsOf from '../agents/AgentsPanel.svelte';
@@ -47,6 +50,45 @@ function gate() {
       await settle();
     },
   };
+}
+
+/**
+ * Chat `id`'s stored events come in two parts, as a long chat's do: the first opens `card`, the second
+ * (once `more` lets it through) closes it and ends the read.
+ */
+function twoParts(id: string, card: InteractionRequest) {
+  const now = runtime();
+  let more = () => {};
+  const later = new Promise<void>((done) => (more = done));
+  const event = (seq: number, kind: string, payload: Record<string, Value>): SessionEvent => ({
+    seq,
+    ts: Date.now(),
+    sessionId: id,
+    turnId: null,
+    itemId: null,
+    kind: { type: 'other', value: kind },
+    payload,
+    source: 'stream',
+    raw: null,
+  });
+  const attachEvents: Runtime['sessions']['attachEvents'] = async (sessionId, after, onEvents) => {
+    if (sessionId !== id) return now.sessions.attachEvents(sessionId, after, onEvents);
+    const parts: SessionEvent[][] = [];
+    let through = false;
+    const result = await now.sessions.attachEvents(sessionId, after, (batch) =>
+      through ? onEvents(batch) : void parts.push(batch),
+    );
+    const [stored = [], ...rest] = parts;
+    const last = stored.at(-1)?.seq ?? after;
+    onEvents([...stored, event(last + 1, 'interactionOpened', { request: card as unknown as Value })]);
+    await later;
+    onEvents([event(last + 2, 'interactionClosed', { requestId: card.id, reason: 'completed' })]);
+    for (const batch of rest) onEvents(batch);
+    through = true;
+    return result;
+  };
+  useRuntime({ ...now, sessions: { ...now.sessions, attachEvents } });
+  return { more };
 }
 
 const loaders = () => all('[data-state-view="loading"]').length;
@@ -295,6 +337,45 @@ describe('another chat', () => {
         watch.disconnect();
         await cleanup();
       }
+    }
+  });
+
+  it('waits for the whole read of a chat whose card only its read opened, which a later part closes', async () => {
+    await read(CHAT.done);
+    // The window read which cards are open when it started: none of this chat's.
+    await sessions.refreshCards(null);
+    expect(sessions.get(CHAT.sketch)?.openCards ?? []).toEqual([]);
+    const props = $state({ tab: tab(CHAT.done), visible: true });
+    show(ChatTab, props);
+    await settle();
+    const now = runtime();
+    const read2 = twoParts(CHAT.sketch, { ...permissionCard(CHAT.sketch, Date.now()), id: 'replayed' });
+    const seen: string[] = [];
+    const watch = new MutationObserver(() => {
+      const view = document.querySelector(`[data-chat-view="${CHAT.sketch}"]`);
+      const has = view?.querySelector('[data-dock] [data-decision]')
+        ? 'card'
+        : view?.querySelector('[data-composer]')
+          ? 'composer'
+          : null;
+      if (has && seen.at(-1) !== has) seen.push(has);
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+    try {
+      props.tab = tab(CHAT.sketch);
+      await settle();
+      // The first part of the read opened a card; past `CARD_FIRST_MS` the chat that showed stays.
+      expect(sessions.get(CHAT.sketch)?.openCards.map((c) => c.request.id)).toEqual(['replayed']);
+      await new Promise((done) => setTimeout(done, CARD_FIRST_MS));
+      await settle();
+      expect([one('[data-chat-view]').dataset.chatView, seen]).toEqual([CHAT.done, []]);
+      // The rest of the read closes it: the chat comes whole, with its composer, never the card.
+      read2.more();
+      await settle();
+      expect([one('[data-chat-view]').dataset.chatView, seen]).toEqual([CHAT.sketch, ['composer']]);
+    } finally {
+      watch.disconnect();
+      useRuntime(now);
     }
   });
 

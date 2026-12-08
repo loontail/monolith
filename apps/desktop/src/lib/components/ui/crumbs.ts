@@ -5,10 +5,12 @@
 // moves and no width changes, so the row's widths stay what layout gives them). The ink is measured:
 // a text's first or last glyph in its own font (a canvas's measure of the glyph, where the page lays
 // it out), a cut text's ellipsis, an icon's drawing with its line. Measured again when the row or one
-// of its parts changes its size or its words, and when fonts load. Where nothing measures (no
-// ResizeObserver, no canvas) the separators stay in the middle of their room.
+// of its parts changes its size or its words, and when fonts load; each time from where the glyph
+// stands without its move, so where it ends depends on the row as it is, not on what was measured
+// before. Where nothing measures (no ResizeObserver, no canvas) the separators stay in the middle of
+// their room.
 
-/** A difference smaller than this, px, leaves the separator where it is. */
+/** A move smaller than this, px, leaves the separator in the middle of its room. */
 const SAME = 0.05;
 
 const SHAPES = 'path, line, polyline, polygon, rect, circle, ellipse';
@@ -103,6 +105,20 @@ export function shiftOf(before: number, own: readonly [number, number], after: n
   return (after - own[1] - (own[0] - before)) / 2;
 }
 
+/**
+ * The `translate` of a separator whose ink was measured at `own` while it stood `now` px moved: its
+ * move from where it stands without one ('' none), the same whatever moved it before.
+ */
+export function translateOf(
+  before: number,
+  own: readonly [number, number],
+  after: number,
+  now: number,
+): string {
+  const shift = shiftOf(before, [own[0] - now, own[1] - now], after);
+  return Math.abs(shift) < SAME ? '' : `${shift.toFixed(2)}px`;
+}
+
 /** Each separator of `row` as far from the ink before it as from the ink after it. */
 function centre(row: HTMLElement): void {
   for (const sep of row.querySelectorAll<HTMLElement>(':scope > [data-crumb-sep]')) {
@@ -112,10 +128,9 @@ function centre(row: HTMLElement): void {
     const after = inkEdge(next, 'start');
     const own = [inkEdge(sep, 'start'), inkEdge(sep, 'end')] as const;
     if (before === null || after === null || own[0] === null || own[1] === null) continue;
-    const shift = shiftOf(before, [own[0], own[1]], after);
-    if (Math.abs(shift) < SAME) continue;
     const now = Number.parseFloat(sep.style.translate) || 0;
-    sep.style.translate = `${(now + shift).toFixed(2)}px`;
+    const to = translateOf(before, [own[0], own[1]], after, now);
+    if (sep.style.translate !== to) sep.style.translate = to;
   }
 }
 

@@ -23,8 +23,10 @@
 <script lang="ts">
   // A place to go to: the rows of the side bar and of the settings menu. One that can be the chosen
   // place (it says whether it is, `selected`: New chat, Inbox, a page of Settings) is chosen as the
-  // mouse's button goes down, as a tab is (`press-pick.ts`; a touch and the keys on the click); one
-  // that only does something (Search, Add project, Settings) does it on the click, as a button does.
+  // mouse's button goes down, as a tab is (`press-pick.ts`; a touch and the keys on the click), and
+  // takes the keys with that press, as a button takes them from the platform's: they stay on it
+  // unless what it opens takes them (New chat's composer); one that only does something (Search, Add
+  // project, Settings) does it on the click, as a button does.
   // Its keys are no part of the row: its tooltip says its name and them, and a screen reader hears
   // them (`aria-keyshortcuts`). What ends it (a count) ends 8 px in, where the chats' marks and the
   // switcher's sign end.
@@ -61,8 +63,8 @@
   }: NavRowProps = $props();
 
   let caps = $derived(keys?.split(' '));
-  /** A place that can be the chosen one is chosen on the press. */
-  let handlers = $derived(selected === undefined ? { onclick } : pressPick(onclick));
+  /** A place that can be the chosen one is chosen on the press, which gives it the keys. */
+  let handlers = $derived(selected === undefined ? { onclick } : pressPick(onclick, true));
 </script>
 
 <Pressable

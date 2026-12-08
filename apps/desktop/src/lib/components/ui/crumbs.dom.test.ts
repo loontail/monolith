@@ -4,7 +4,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest';
 import { $, all, cleanup, click, show } from './dom';
-import { shiftOf } from './crumbs';
+import { shiftOf, translateOf } from './crumbs';
 import Paths from './fixtures/Paths.svelte';
 
 let seen: string[] = [];
@@ -64,5 +64,17 @@ describe('a separator between the ink of its neighbours', () => {
     // 7 before, 5 after: a pixel to the left.
     expect(shiftOf(10, [17, 21], 26)).toBe(-1);
     expect(shiftOf(10, [16, 20], 26)).toBe(0);
+  });
+
+  it('lands where the row puts it, whatever moved it before', () => {
+    // 6.5 px before its ink, 7 after: a quarter of a pixel to the right.
+    expect(translateOf(10, [16.5, 20], 27, 0)).toBe('0.25px');
+    // Measured again while an earlier measure (of fonts still loading) had moved it, or where it goes.
+    expect(translateOf(10, [16.79, 20.29], 27, 0.29)).toBe('0.25px');
+    expect(translateOf(10, [14.5, 18], 27, -2)).toBe('0.25px');
+    expect(translateOf(10, [16.75, 20.25], 27, 0.25)).toBe('0.25px');
+    // Less than a twentieth of a pixel: none, also where it was moved before.
+    expect(translateOf(10, [16, 20], 26.08, 0)).toBe('');
+    expect(translateOf(10, [16.3, 20.3], 26.08, 0.3)).toBe('');
   });
 });

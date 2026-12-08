@@ -9,9 +9,10 @@
 // The press that chooses is its own: the platform does not move the focus after the choice
 // (`preventDefault`), which would take it back from where the choice put it (a chat's composer, a
 // file's text). The row of a list whose keys move the focus along it (a tab, an option, a tree's row,
-// a grid's row) takes the focus first, as the press would have given it; a button leaves the focus
-// where it is, for what it opens to place. What opens a popover takes it before the popover opens,
-// so the popover gives it back there.
+// a grid's row) takes the focus first, as the press would have given it, and so does a row that asks
+// to (`pressPick`'s `focus`: a place of the side bar, which keeps it unless what it opens takes it);
+// another button leaves the focus where it is, for what it opens to place. What opens a popover
+// takes it before the popover opens, so the popover gives it back there.
 
 /** What inside a row is a control of its own: a press there is that control's, not the row's. */
 const INNER =
@@ -42,10 +43,13 @@ let chosen: Element | null = null;
 if (typeof document !== 'undefined')
   document.addEventListener('pointerdown', () => (chosen = null), { capture: true, passive: true });
 
-/** `event`, a press on `el`, chose it: the focus stays the choice's (a list's row takes it first). */
-export function choseOnPress(event: PointerEvent, el: HTMLElement): void {
+/**
+ * `event`, a press on `el`, chose it: the focus stays the choice's (a list's row takes it first, and
+ * `el` with `focus`).
+ */
+export function choseOnPress(event: PointerEvent, el: HTMLElement, focus = false): void {
   event.preventDefault();
-  if (el.matches(ITEM)) el.focus({ preventScroll: true });
+  if (focus || el.matches(ITEM)) el.focus({ preventScroll: true });
   chosen = el;
 }
 
@@ -56,8 +60,15 @@ export function sameChoice(event: MouseEvent, el: Element): boolean {
   return same;
 }
 
-/** A row's handlers: `act` as the press chooses the row, and on a click that no press chose before. */
-export function pressPick(act: (event: MouseEvent) => void): {
+/**
+ * A row's handlers: `act` as the press chooses the row, and on a click that no press chose before.
+ * With `focus` the row takes the focus as the press chooses it, as a button takes it from a press of
+ * the platform's, before `act`, which may place it elsewhere.
+ */
+export function pressPick(
+  act: (event: MouseEvent) => void,
+  focus = false,
+): {
   onpointerdown: (event: PointerEvent) => void;
   onclick: (event: MouseEvent) => void;
 } {
@@ -65,7 +76,7 @@ export function pressPick(act: (event: MouseEvent) => void): {
     onpointerdown(event) {
       const el = event.currentTarget;
       if (!(el instanceof HTMLElement) || !choosesOnPress(event, el)) return;
-      choseOnPress(event, el);
+      choseOnPress(event, el, focus);
       act(event);
     },
     onclick(event) {

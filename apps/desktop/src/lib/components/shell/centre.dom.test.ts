@@ -1,7 +1,7 @@
 // The centre when the chats and projects come late: a window whose
 // lists did not load has its tabs; when "Try again" brings them, the tabs come back as they were left
 // in the same update, so the view on screen stays the same one, with its focus. A tab a press chose
-// shows its view after the frame of the press, the one that showed staying through it.
+// shows its view after the frame of the press, the one that showed staying through it, on its way out.
 
 import { flushSync } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -69,18 +69,19 @@ describe('a tab chosen', () => {
     expect(view.hasAttribute('inert')).toBe(false);
     layout.showInbox();
     flushSync();
-    // The frame of the press: the chat still shows as it was, the Inbox is not made yet.
+    // The frame of the press: the chat still shows as it was, on its way out (the keys leave it), and
+    // the Inbox is not made yet.
     expect(layout.active.kind).toBe('inbox');
-    expect(view.hasAttribute('inert')).toBe(false);
+    expect([view.hasAttribute('inert'), view.hasAttribute('data-tab-leaving')]).toEqual([false, true]);
     expect(all('[data-inbox]')).toHaveLength(0);
     await settle();
     expect($('[data-tab-view="inbox"]').hasAttribute('inert')).toBe(false);
     expect(all('[data-inbox]')).toHaveLength(1);
-    expect(view.hasAttribute('inert')).toBe(true);
+    expect([view.hasAttribute('inert'), all('[data-tab-leaving]')]).toEqual([true, []]);
     // A chat's view comes at once: what costs in it comes after its own frame.
     ui.openChat('a', 'p1');
     flushSync();
-    expect(view.hasAttribute('inert')).toBe(false);
+    expect([view.hasAttribute('inert'), all('[data-tab-leaving]')]).toEqual([false, []]);
     await cleanup();
     sessions.live.delete('a');
   });

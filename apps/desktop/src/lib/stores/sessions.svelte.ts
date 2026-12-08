@@ -308,15 +308,18 @@ const BACK_GAP = '\n\n';
 
 /**
  * A refused message goes back into the composer: the draft, or before what was typed while it was on
- * its way (New chat's first message too, whose chat takes keys as soon as it shows).
+ * its way (New chat's first message too, whose chat takes keys as soon as it shows). One of files
+ * alone has no words to put back: the draft stays as it is, with no gap before it.
  */
 function putBack(session: LiveSession, text: string): void {
+  if (text.trim() === '') return;
   const typed = session.draft.trimStart();
   session.draft = typed === '' ? text : `${text}${BACK_GAP}${typed}`;
 }
 
 /** The draft without the message `putBack` put before it; null: it is not there as it was put. */
 function withoutPutBack(draft: string, text: string): string | null {
+  if (text.trim() === '') return null;
   if (draft === text) return '';
   return draft.startsWith(`${text}${BACK_GAP}`) ? draft.slice(text.length + BACK_GAP.length) : null;
 }
@@ -365,7 +368,8 @@ export class SessionsStore {
       setState: (session, state, reason, ts) => this.#setState(session, state, reason, ts),
       action: (session, action, run) => this.#action(session, action, run),
       control: (session, action, run) => this.#control(session, action, run),
-      send: (session, text, attachments) => this.#send(session, text, attachments),
+      send: (session, text, attachments, via = 'send') =>
+        this.#send(session, text, attachments, via === 'command' ? 'retry' : 'send'),
       askTrust: (projectId, then, resume, sessionId, worktreeId) =>
         this.#askTrust(projectId, then, resume, sessionId, worktreeId),
       onEvents: (batch) => this.#onEvents(batch),
@@ -671,11 +675,13 @@ export class SessionsStore {
   }
 
   /**
-   * Sends one message: the composer's draft or New chat's first message (`send`), the user's last
-   * message again (`retry`, which never touches the draft), or a text the user typed elsewhere
-   * (`kept`: a plan card's feedback, which has no other place; one that cannot go is kept in the
-   * draft). A refusal that needs the folder's trust opens the trust gate, which continues exactly
-   * this send on "Trust": the same text, with the same files.
+   * Sends one message: what the user wrote for it, the composer's draft, New chat's first message or
+   * a fork's (`send`, which goes back before what was typed meanwhile); the user's last message again,
+   * a session command or a message the app wrote for the user's click ("Cancel this schedule")
+   * (`retry`, which never touches the draft but to fill an empty box); or a text the user typed
+   * elsewhere (`kept`: a plan card's feedback, which has no other place; one that cannot go is kept
+   * in the draft). A refusal that needs the folder's trust opens the trust gate, which continues
+   * exactly this send on "Trust": the same text, with the same files.
    */
   async #send(
     session: LiveSession,

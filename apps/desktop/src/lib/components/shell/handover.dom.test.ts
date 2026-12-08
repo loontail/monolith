@@ -1,9 +1,11 @@
 // The keys in the window's own parts: a chat picked in the side
 // bar while another chat shows takes them in its new column, never in the one on its way out; a chat
 // switched while its composer or its tab's title field has them reads nothing of that view as it goes, and
-// a title edit saved then is that chat's; and the terminal hidden hands them into the tab on screen
-// when the composer cannot take them.
+// a title edit saved then is that chat's; the terminal hidden hands them into the tab on screen
+// when the composer cannot take them; and a tab chosen by a key hands them on from the view that stays
+// through the frame of the press, while a place of the side bar takes them with its press.
 
+import { flushSync } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $, cleanup, click, settle, show } from '$lib/components/ui/dom';
 import { permissionCard } from '$lib/dev/mocks/cards';
@@ -14,6 +16,8 @@ import { LiveSession } from '$lib/stores/sessions.svelte';
 import { shellPanel } from '$lib/terminal';
 import { shellPort, useShellPort, type ShellPort } from '$lib/terminal/shells';
 import { chat, project } from '$lib/testing';
+import { runAction } from './actions';
+import shellSource from './AppShell.svelte?raw';
 import Centre from './fixtures/Centre.svelte';
 import { trackKeys } from './focus';
 import SideBar from './SideBar.svelte';
@@ -279,5 +283,50 @@ describe('the terminal hidden', { timeout: 20_000 }, () => {
     layout.setTerminal(false);
     await looked();
     expect(document.activeElement).toBe($('[data-chat-view="b"] [data-dock] [data-decision]'));
+  });
+});
+
+describe('a tab chosen while the composer has the keys', { timeout: 20_000 }, () => {
+  const stripTab = () => $(`[data-tab-strip] [role="tab"][data-tab-id="${layout.active.id}"]`);
+
+  it('hands them to the tab a key chose, though the view that showed stays through its frame', async () => {
+    ui.openChat('a', 'p1');
+    layout.openGit('p1');
+    ui.openChat('a', 'p1');
+    show(TabStrip, {});
+    show(Centre, { keys: true });
+    await settle();
+    composerOf('a')?.focus();
+    expect(document.activeElement).toBe(composerOf('a'));
+    // Ctrl+PageDown: Git, the next tab of the strip, whose view comes a frame after the key's.
+    runAction('nextTab');
+    flushSync();
+    const view = $('[data-tab-view="chat"]');
+    expect([layout.active.kind, view.hasAttribute('inert'), view.hasAttribute('data-tab-leaving')]).toEqual([
+      'git',
+      false,
+      true,
+    ]);
+    // The chat on its way out has them no more: nothing typed now goes to it.
+    expect(document.activeElement).toBe(document.body);
+    await looked();
+    expect([view.hasAttribute('inert'), view.hasAttribute('data-tab-leaving')]).toEqual([true, false]);
+    expect(document.activeElement).toBe(stripTab());
+  });
+
+  it('leaves them on the side bar’s Inbox, which the press gave them, as on any button', async () => {
+    ui.openChat('a', 'p1');
+    show(SideBar, {});
+    show(TabStrip, {});
+    show(Centre, { keys: true });
+    await settle();
+    composerOf('a')?.focus();
+    await click('[data-side-row="inbox"]');
+    await looked();
+    expect([layout.active.kind, document.activeElement]).toEqual(['inbox', $('[data-side-row="inbox"]')]);
+  });
+
+  it('follow the tab on screen as the window has them', () => {
+    expect(shellSource).toContain('followTab(id)');
   });
 });
