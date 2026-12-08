@@ -244,7 +244,7 @@
   {@const letter = absolute === null || marks.empty ? null : marks.letter(absolute)}
   <Pressable
     inset
-    class="flex h-7 w-full items-center gap-[9px] rounded-sm pr-2.5 pl-2.5 text-left text-row text-nav over:bg-hover"
+    class="flex h-7 w-full items-center gap-[9px] rounded-sm pr-2.5 pl-2.5 text-left text-row text-fg over:bg-hover"
     aria-expanded={open}
     onclick={() => (folded[key] = open)}
   >
@@ -301,7 +301,7 @@
                           <Pressable
                             {...tip}
                             inset
-                            class="flex min-h-7 w-full items-start gap-[9px] rounded-sm py-1 pr-2.5 pl-[33px] text-left text-row text-nav over:bg-hover"
+                            class="flex min-h-7 w-full items-start gap-[9px] rounded-sm py-1 pr-2.5 pl-[33px] text-left text-row text-fg over:bg-hover"
                             onclick={() => void openProblem(file, item)}
                             oncontextmenu={() => (menuFor = { file, item })}
                             data-problem={item.severity}
@@ -388,7 +388,7 @@
               {@const text = lineText(group.key, item)}
               <Pressable
                 inset
-                class="flex h-6 w-full items-center gap-2.5 rounded-sm pr-2.5 pl-2.5 text-left font-mono text-code whitespace-pre text-nav over:bg-hover"
+                class="flex h-6 w-full items-center gap-2.5 rounded-sm pr-2.5 pl-2.5 text-left font-mono text-code whitespace-pre text-fg over:bg-hover"
                 onclick={() => openReference(item, false)}
                 ondblclick={() => openReference(item, true)}
                 data-reference={item.line}

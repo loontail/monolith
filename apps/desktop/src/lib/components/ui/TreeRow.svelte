@@ -58,9 +58,9 @@
   let folder = $derived(kind === 'folder');
   let Icon = $derived(icon);
   let color = $derived(
-    status && !plain ? NAME[status] : ignored ? 'text-faint' : selected ? 'text-fg' : 'text-nav',
+    status && !plain ? NAME[status] : ignored ? (selected ? 'text-muted' : 'text-faint') : 'text-fg',
   );
-  let marks = $derived(ignored ? 'text-faint' : 'text-nav');
+  let marks = $derived(ignored ? 'text-faint' : 'text-fg');
 </script>
 
 <div

@@ -158,7 +158,7 @@
   </div>
 {:else if row.kind === 'name'}
   {@const parts = splitPath(row.item.path)}
-  <div class="flex h-7 items-center gap-[9px] pr-2.5 pl-2.5 text-row text-nav" data-find-name={row.item.path}>
+  <div class="flex h-7 items-center gap-[9px] pr-2.5 pl-2.5 text-row text-fg" data-find-name={row.item.path}>
     <FileTypeIcon name={parts.name} />
     <CutParts
       parts={nameParts(parts.name, row.item.positions, parts.dir.length).map((part) => ({
@@ -174,7 +174,7 @@
   <div class="flex h-7 items-center pl-[34px] text-row text-muted" data-find-more>{t('find.more')}</div>
 {:else if row.kind === 'file'}
   {@const parts = splitPath(row.file.path)}
-  <div class="flex h-7 items-center gap-[9px] pr-1.5 pl-2.5 text-row text-nav" data-find-file={row.file.path}>
+  <div class="flex h-7 items-center gap-[9px] pr-1.5 pl-2.5 text-row text-fg" data-find-file={row.file.path}>
     <ChevronRight size={14} class="shrink-0 text-muted chevron-turn" data-open={row.open || undefined} />
     <FileTypeIcon name={parts.name} />
     <CutText text={visibleText(parts.name)} tip class="text-fg" />
@@ -191,7 +191,7 @@
   <div
     class={cn(
       'flex h-6 items-center gap-2.5 pr-1.5 pl-2.5 font-mono text-code whitespace-pre',
-      context ? 'text-faint' : 'text-nav',
+      context ? 'text-faint' : 'text-fg',
     )}
     data-find-line={context ? undefined : row.line.line}
     data-find-context={context ? row.line.line : undefined}

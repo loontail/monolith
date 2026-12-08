@@ -69,11 +69,13 @@
      stone, clearly seen on every ground and on the frame (over a field's edge by far), half the
      text's contrast or less, so the ring is seen and the words are read. */
   --focus: #a19c94;
+  /* Three tones of words, the same wherever they stand, a clear step apart: the text (names, what is
+     read), the secondary (what tells about it) and the faintest that read (4.5:1 on an island at rest
+     and under the pointer; where the frame's glow, a chosen plate or the frost over a page takes that
+     from it, what is said there is in the secondary). */
   --fg: #e7e2da;
-  --fg-nav: #cfcbc3;
-  --fg-muted: #c2bdb5;
-  /* The faintest words that read: 4.5:1 on every ground, on the frame and under the pointer there. */
-  --fg-faint: #a7a39b;
+  --fg-muted: #c6c1b9;
+  --fg-faint: #a9a59d;
   /* What cannot be used now: its words and icons (about 2.5:1 on its fill, under any text that
      reads), and the ground of a button that has one, a step off the card's, so the button is seen as
      one and not taken for one that acts. */
@@ -105,7 +107,7 @@
   --ok-fill: #4bbe7c;
   --edge-ok: transparent;
   --ok-soft: #193021;
-  --error-text: #ee8473;
+  --error-text: #f08777;
   --error-fill: #f67b69;
   --error-soft: #3c221e;
   /* What tells without asking: a help, a review that is under way, work that runs. The one blue. */
@@ -117,7 +119,7 @@
      the letters' and the dots' alike), A, D and the counts of lines added and removed. */
   --change-mod: #bdb35a;
   --change-add: #62c78a;
-  --change-del: #ee8473;
+  --change-del: #f08777;
   /* A diff's rows, and the words that changed in them (the text on those is --fg). */
   --diff-add: #12301e;
   --diff-del: #3e1f1a;
@@ -248,14 +250,20 @@
   --well-shade: rgb(0 0 0 / 45%);
   /* The light under the pointer, where it is (theme.css `--press-glow`, of which a plate under the
      pointer takes a share): the text's own; on the main button's light ink a white one, which only
-     lifts its dark words. */
+     lifts its dark words. A tab and a row of a list take a faint share of it (`--lit-tab`,
+     `--lit-row`), which lifts their veil a little where the pointer is. */
   --press-light: rgb(231 226 218 / 34%);
   --press-light-ink: rgb(255 255 255 / 90%);
-  /* What a plate pressed lays over it (`--press-shade`, a row and a tab over a share of the chosen
-     plate): a shade a step down from under the pointer, as it goes into itself; the main button's
-     light ink a warm shade of the ink (`--press-shade-ink`). A ghost under the pointer lays nothing
-     (`--hover-shade`). */
+  --lit-tab: 10%;
+  --lit-row: 8%;
+  /* What a plate pressed lays over it (`--press-shade`; a row and a tab over a faint veil of their
+     own, `--press-fill`): a shade a step down from under the pointer, as it goes into itself; over
+     the chosen plate a press puts a row or a tab on, a fainter one (`--press-shade-chosen`), so the
+     plate is a step up from under the pointer; the main button's light ink a warm shade of the ink
+     (`--press-shade-ink`). A ghost under the pointer lays nothing (`--hover-shade`). */
+  --press-fill: rgb(231 226 218 / 4%);
   --press-shade: rgb(0 0 0 / 12%);
+  --press-shade-chosen: rgb(0 0 0 / 4%);
   --press-shade-ink: rgb(60 40 20 / 12%);
   --hover-shade: transparent;
   /* The ring of a well inside the frost, which may stand over paper or a picture, and under the
@@ -264,24 +272,27 @@
   --edge-frost-focus: var(--focus);
   --plate: rgb(231 226 218 / 5%);
   --plate-chosen: rgb(231 226 218 / 10%);
-  --hover-glass: rgb(231 226 218 / 8%);
+  /* What answers the pointer, one step from rest wherever it stands (about 3.5 to 4 ΔE00): a row of
+     what floats under it (`--hover-glass`), a row of the frame and a tab (`--hover-frame-glass`), a
+     row of an island (`--hover-row`), each a veil of the light as strong as its ground asks for. */
+  --hover-glass: rgb(231 226 218 / 6.5%);
   /* A row of what floats, pressed (a menu's, a pick list's): a shade over the light it is lit by, a
      step down from it, as a glass button pressed takes one. */
-  --pressed-glass: rgb(0 0 0 / 12%);
+  --pressed-glass: rgb(0 0 0 / 16%);
   /* What one is on, chosen on the frame (a row of the side bar or of Settings' list of pages, the
      tab on screen): a plate of the light, lighter than the frame under it, as the chosen segment is
-     on its well; one under the pointer there, a faint veil of the same light. The quiet words on that
-     plate: the text's own, as the frame's glow lights the plate under them. */
-  --chosen-frame: rgb(231 226 218 / 12%);
-  --hover-frame-glass: rgb(231 226 218 / 3.5%);
-  --quiet-on-plate: var(--fg);
+     on its well, a clear step over one under the pointer there, a veil of the same light. The frame's
+     glow lights that plate: what is said on it is said in the text's tone. */
+  --chosen-frame: rgb(231 226 218 / 14%);
+  --hover-frame-glass: rgb(231 226 218 / 6.25%);
   /* What one is on, chosen in an island: a plate of the light over the frost of the pane, with the
-     plate's ring and drop. The line along the top and foot of one that runs from side to side (a
-     band): the rim. A row of an island under the pointer: a faint veil of the light, far under the
-     chosen plate, never a dimmer copy of it. */
+     plate's ring (`--chosen-ring`, the rim) and drop. The line along the top and foot of one that
+     runs from side to side (a band): the rim. A row of an island under the pointer: a veil of the
+     light, a clear step under the chosen plate, never a dimmer copy of it. */
   --chosen-fill: rgb(231 226 218 / 12%);
+  --chosen-ring: var(--rim);
   --band-rule: var(--rim);
-  --hover-row: rgb(231 226 218 / 5%);
+  --hover-row: rgb(231 226 218 / 6%);
   /* A button that is off under glass: half a plate, never lighter than one that acts, as lighter is
      raised here. */
   --plate-off: rgb(231 226 218 / 2.5%);
@@ -364,7 +375,6 @@
   --edge-focus: #99948f;
   --focus: #5d5650;
   --fg: #221b16;
-  --fg-nav: #3a332e;
   --fg-muted: #4e4641;
   --fg-faint: #635b55;
   --fg-disabled: #95908c;
@@ -449,7 +459,7 @@
   --lane-7-soft: #dbe6dd;
   --lane-8-soft: #eae1e7;
   --lane-9-soft: #efe2d5;
-  --lane-off: #a9a7a5;
+  --lane-off: #a2a09e;
   --on-lane: #ffffff;
 
   --ref-head: #007272;
@@ -505,12 +515,18 @@
   --well: rgb(34 27 22 / 5%);
   --well-shade: rgb(60 40 20 / 12%);
   /* The light under the pointer: a warm white, as the plate it lies on; on the main button's dark ink
-     a faint one, under which its white words keep 4.5:1. */
+     a faint one, under which its white words keep 4.5:1. On a tab and a row, so faint a share that
+     their veil of the ink stays a step from rest where the pointer is. */
   --press-light: #fffaf4;
   --press-light-ink: rgb(255 240 226 / 26%);
+  --lit-tab: 12%;
+  --lit-row: 10%;
   /* A row, a tab or a glass button is about as white as that light: pressed, it takes a shade of the
-     ink, no lighter than under the pointer. The dark ink is shaded by itself. */
+     ink, no lighter than under the pointer (a row and a tab over a faint veil of the ink); the white
+     plate a press puts a row or a tab on, a faint one. The dark ink is shaded by itself. */
+  --press-fill: rgb(34 27 22 / 4%);
   --press-shade: rgb(34 27 22 / 11%);
+  --press-shade-chosen: rgb(34 27 22 / 5%);
   --press-shade-ink: transparent;
   /* A ghost under the pointer, whose plate is as white: a third of that shade, so the light there is
      seen where the pointer is. */
@@ -523,16 +539,16 @@
   --hover-glass: rgb(34 27 22 / 8%);
   --pressed-glass: rgb(34 27 22 / 8%);
   /* What one is on is a white plate here, on the frame and in an island alike, lighter than what it
-     stands on (in an island nearly opaque over its frost); under the pointer on the frame a faint
-     veil of the ink, darker, away from it. White on paper, a band is told by its lines: the strong
-     line's, as the rim would be lost on it. Under the pointer in an island, a fainter veil of the
-     ink: the white band stays the stronger of the two. */
+     stands on (in an island nearly opaque over its frost); under the pointer a veil of the ink,
+     darker, away from it, as far from rest as in Dusk. White on paper, a plate in an island is ringed
+     and a band ruled by the strong line (`--chosen-ring`, `--band-rule`), as the rim would be lost
+     on it. */
   --chosen-frame: #ffffff;
-  --hover-frame-glass: rgb(34 27 22 / 5%);
-  --quiet-on-plate: var(--fg-muted);
+  --hover-frame-glass: rgb(34 27 22 / 8.5%);
   --chosen-fill: rgb(255 255 255 / 90%);
+  --chosen-ring: var(--line-strong);
   --band-rule: var(--line-strong);
-  --hover-row: rgb(34 27 22 / 4%);
+  --hover-row: rgb(34 27 22 / 8.5%);
   /* Here a plate is white: the ground of what is off, a grey under it, is the step down already. */
   --plate-off: var(--fill-disabled);
   /* A white plate has no sheen to show. */
@@ -626,14 +642,13 @@
   --well-blend: normal, soft-light, normal, normal, normal;
   --well-size: auto, var(--drawing-size);
   --well-repeat: repeat, var(--drawing-repeat);
-  /* Glass: a row chosen on the frame, the chosen plate (`--chosen-frame`); a tab pressed there, a
-     third of that plate under the press's shade (a row pressed takes the same of its own). */
+  /* Glass: a row chosen on the frame, the chosen plate (`--chosen-frame`). */
   --selected-frame-glass: var(--chosen-frame);
-  --press-frame: color-mix(in srgb, var(--chosen-frame) 33%, transparent);
-  /* Glass: the edge of what one is on, the chosen segment's: a ring lit along its top and a short
-     shadow under it; of a row that runs from side to side of its list (a band), its light and a line
-     along its top and foot alone (`--band-rule`), no line down its sides. */
-  --chosen-edge: var(--rim-plate), 0 1px 3px var(--rim-drop);
+  /* Glass: the edge of what one is on, the chosen segment's: a ring (`--chosen-ring`) lit along its
+     top and a short shadow under it; of a row that runs from side to side of its list (a band), its
+     light and a line along its top and foot alone (`--band-rule`), no line down its sides. */
+  --chosen-edge:
+    var(--lit-over), inset 0 0 0 1px var(--chosen-ring), var(--lit-under), 0 1px 3px var(--rim-drop);
   --band-edge:
     var(--lit-over), inset 0 1px 0 var(--band-rule), var(--lit-under), inset 0 -1px 0 var(--band-rule);
   /* Glass: the plate of a field that is off (a select's button, a name while it is saved): half. */

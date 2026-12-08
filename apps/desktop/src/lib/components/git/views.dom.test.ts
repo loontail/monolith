@@ -179,7 +179,7 @@ describe('a diff (2.4, 2.7)', () => {
     const rows = () => Number($('[data-git-diff-rows]').dataset.gitDiffRows);
     const before = rows();
     // The option is the control: nothing that takes a press stands inside it. The pointer's bar shows
-    // the hand and answers the press, as a control does.
+    // the arrow and answers the press, as a control does.
     expect(all('[role="option"] button, [role="option"] [role="button"]')).toEqual([]);
     expect(
       folds.every((f) => f.hasAttribute('data-press') && f.classList.contains('down:veil-pressed')),

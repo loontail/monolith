@@ -4,9 +4,9 @@
 // saturated project's glow (orchid) and a pale one (stone), in Dusk (`rows-states`) and Fog
 // (`rows-states-light`). Each picture is a crop at the scale of the run (`--scale=2` for the look of a
 // row's edge), named `<scene>-<glow>-<place>.png`. On the side bar the tones of a row's padding are
-// read back from the screen: under the pointer a step from rest, chosen a step more, pressed (a share
-// of the chosen plate under the press's shade) a step down from under the pointer, the words 4.5:1
-// on each.
+// read back from the screen: under the pointer one even step from rest (1.12:1 and more), chosen a
+// step more, pressed (a faint veil under the press's shade) a step down from under the pointer, the
+// words 4.5:1 on each.
 // `rows-press` (`-light` in Fog) presses rows, tabs and glass buttons with the mouse and pulls each
 // toward its sides: held, a layer of its own, gone into itself by the scale its size asks for within
 // its own box, the same however it is pulled, no light on it, back past the cancel distance, and
@@ -136,7 +136,7 @@ const PLACES = {
         if (contrast(fg, v) < 4.5) problems.push(`the words on a row ${k}: ${contrast(fg, v).toFixed(2)}`);
       const step = (a, b) => contrast(tones[a], tones[b]);
       const darker = (a, b) => luminance(tones[a]) < luminance(tones[b]);
-      if (step('hover', 'rest') < 1.05) problems.push(`hover/rest ${step('hover', 'rest').toFixed(3)}`);
+      if (step('hover', 'rest') < 1.12) problems.push(`hover/rest ${step('hover', 'rest').toFixed(3)}`);
       if (step('chosen', 'hover') < (light ? 1.25 : 1.15))
         problems.push(`chosen/hover ${step('chosen', 'hover').toFixed(3)}`);
       if (!darker('pressed', 'hover')) problems.push('a row pressed is no step down from one under the pointer');

@@ -64,7 +64,7 @@
              corner on the first and the last row, 4 round (no more than the card's 10 less 5). -->
         <div class="flex h-9 items-center gap-3 pr-1 pl-[13px] glass:mx-px" data-queue-row>
           <Clock size={16} class="shrink-0 text-faint" />
-          <span class="-ml-0.5 shrink-0 text-caption text-faint">{t('queue.queued')}</span>
+          <span class="-ml-0.5 shrink-0 text-caption text-muted">{t('queue.queued')}</span>
           <VisibleCut text={item.text} class="flex-1 select-text" />
           {#if item.attachments.length > 0}<Paperclip size={14} class="shrink-0 text-muted" />{/if}
           {#if acts(item)}

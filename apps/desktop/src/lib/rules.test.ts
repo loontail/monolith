@@ -116,6 +116,45 @@ describe('colours', () => {
 describe('the base rules', () => {
   const theme = readFileSync(join(src, 'styles', 'theme.css'), 'utf8');
 
+  it('show the arrow over what a click does something on and the hand over a link alone', () => {
+    const rule = (cursor: string) =>
+      (new RegExp(String.raw`:where\(([^{]*)\)\s*\{\s*cursor: ${cursor};`, 'u').exec(theme)?.[1] ?? '')
+        .split(/,(?![^(]*\))/u)
+        .map((s) => s.trim())
+        .filter(Boolean);
+    const arrow = rule('default');
+    for (const control of [
+      'button',
+      'summary',
+      'select',
+      "[role='button']",
+      "[role='tab']",
+      "[role='menuitem']",
+      "[role='option']",
+      "[role='treeitem']",
+      "[role='switch']",
+      '[data-press]',
+    ])
+      expect(arrow, control).toContain(control);
+    expect(arrow.some((s) => /a\[href\]|role='link'/u.test(s))).toBe(false);
+    expect(rule('pointer')).toEqual([
+      'a[href]',
+      "[role='link']",
+      '.link',
+      '[data-path-link]',
+      '.md-path',
+      '.path-link',
+    ]);
+    // A text field keeps the caret, what is off the arrow, after both.
+    expect(theme.indexOf('cursor: text;')).toBeGreaterThan(theme.indexOf('cursor: pointer;'));
+    expect(theme).toMatch(/:is\(:disabled, \[aria-disabled='true'\]\) \{\s*cursor: default;/u);
+    // No control brings the hand back by a class or a style of its own; a path link's look keeps it.
+    const own = [...sources, ...walk(viewers, /\.(svelte|ts|css|html)$/)].filter(
+      (f) => f.path !== 'styles/theme.css' && f.path !== 'styles/prose.css',
+    );
+    expect(hits(own, /(?<![\w-])cursor-pointer(?![\w-])|cursor:\s*['"]?pointer/g)).toEqual([]);
+  });
+
   it('give placeholders and native controls the tokens, so no field or box needs a class for it', () => {
     expect(theme).toMatch(/::placeholder {[^}]*color: var\(--fg-faint\);[^}]*opacity: 1;/);
     expect(theme).toMatch(/:root {[^}]*accent-color: var\(--primary\);/);

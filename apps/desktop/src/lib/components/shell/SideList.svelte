@@ -163,7 +163,7 @@
                     data-side-row={row.id}
                   >
                     {#snippet trailing()}
-                      <span class="shrink-0 text-caption text-faint tabular-nums">{row.count}</span>
+                      <span class="shrink-0 text-caption text-muted tabular-nums">{row.count}</span>
                     {/snippet}
                   </NavRow>
                 {:else if row.kind === 'label'}

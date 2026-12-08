@@ -227,7 +227,7 @@
                       {#snippet children({ props })}
                         <span
                           {...props}
-                          class="grid h-11 place-items-center rounded-xs text-page text-nav over:bg-hover"
+                          class="grid h-11 place-items-center rounded-xs text-page text-fg over:bg-hover"
                           style:font-family={`"${family}"`}
                           style:font-variation-settings={variation}
                         >
@@ -251,7 +251,7 @@
               <dl class="grid grid-cols-[150px_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-base">
                 {#each details as [name, value] (name)}
                   <dt class="text-faint">{name}</dt>
-                  <dd class="wrap-anywhere whitespace-pre-wrap text-nav select-text">{value}</dd>
+                  <dd class="wrap-anywhere whitespace-pre-wrap text-fg select-text">{value}</dd>
                 {/each}
               </dl>
             {/if}

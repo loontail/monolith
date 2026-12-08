@@ -195,7 +195,7 @@
                     class={cn(
                       'w-[2.4ch] rounded-xs text-center',
                       k === 8 && 'ml-[1ch]',
-                      b === null || b === 0 ? 'text-faint' : 'text-nav',
+                      b === null || b === 0 ? 'text-faint' : 'text-fg',
                       selected === offset + k && 'bg-selected text-fg',
                     )}
                   >
@@ -269,7 +269,7 @@
           <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 px-4 font-mono text-code">
             {#each readings as r (r.label)}
               <dt class="text-faint">{r.label}</dt>
-              <dd class="wrap-anywhere text-nav select-text">{r.value}</dd>
+              <dd class="wrap-anywhere text-fg select-text">{r.value}</dd>
             {/each}
           </dl>
         {/if}

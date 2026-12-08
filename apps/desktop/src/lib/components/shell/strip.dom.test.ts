@@ -232,7 +232,9 @@ describe('a tab', () => {
     await settle();
     expect(tab('chat').dataset.tabMark).toBe('limit');
     expect(tab('chat').querySelector('svg.lucide-clock')).not.toBeNull();
-    expect(tab('chat').querySelector('[data-mark="limit"]')?.classList).toContain('text-faint');
+    // Quiet: the secondary tone on the frame, the text's own on the tab on screen.
+    const clock = tab('chat').querySelector('[data-mark="limit"]')?.classList;
+    expect(clock?.contains(tab('chat').hasAttribute('data-on') ? 'text-fg' : 'text-muted')).toBe(true);
     expect(tab('chat').querySelector('[data-mark="failed"]')).toBeNull();
     expect(tab('chat').getAttribute('aria-label')).toMatch(/^Map the runtime, Stopped at its limit until /u);
     // A failure since is a failure: red again.

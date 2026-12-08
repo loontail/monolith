@@ -14,7 +14,7 @@
       // A pill that does something when clicked: under the pointer a veil twice a row's, so it shows
       // over the row's own, and a deeper one pressed (`.live`); an outlined one's edge firms up too.
       live: {
-        true: 'live cursor-pointer',
+        true: 'live',
       },
     },
     compoundVariants: [{ live: true, kind: ['remote', 'tag'], class: 'over:border-edge' }],

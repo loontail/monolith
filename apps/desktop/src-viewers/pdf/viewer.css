@@ -59,7 +59,6 @@ body.with-thumbs #viewerContainer {
   color: var(--fg-muted);
   font: inherit;
   font-size: 12.5px;
-  cursor: pointer;
 }
 
 .thumb canvas {

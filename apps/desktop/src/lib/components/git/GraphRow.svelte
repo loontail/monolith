@@ -215,7 +215,10 @@
           <CutText
             {...props}
             text={shortAge(commit.at, minute.now)}
-            class={cn('px-2 text-right tabular-nums', off ? 'text-disabled' : 'text-faint')}
+            class={cn(
+              'px-2 text-right tabular-nums',
+              off ? 'text-disabled' : selected ? 'text-muted' : 'text-faint',
+            )}
           />
         {/snippet}
       </Tip>
@@ -235,7 +238,10 @@
     </span>
     <span class="shrink-0" style:width="var(--col-author)" data-git-author-cell></span>
     <span class="shrink-0 overflow-hidden" style:width="var(--col-when)" data-git-when-cell>
-      <CutText text={t('git.age.now')} class={cn('px-2 text-right', off ? 'text-disabled' : 'text-faint')} />
+      <CutText
+        text={t('git.age.now')}
+        class={cn('px-2 text-right', off ? 'text-disabled' : selected ? 'text-muted' : 'text-faint')}
+      />
     </span>
   {/if}
 </div>

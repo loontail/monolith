@@ -5,7 +5,7 @@
     base: 'flex w-full min-w-0 items-center rounded-sm pr-2 pl-2.5 text-left row-press',
     variants: {
       size: { nav: 'h-[30px] gap-2.5', master: 'h-12 gap-[11px]', add: 'h-10 gap-[11px]' },
-      tone: { nav: 'text-nav', muted: 'text-muted', faint: 'text-faint', error: 'text-error' },
+      tone: { fg: 'text-fg', muted: 'text-muted', faint: 'text-faint', error: 'text-error' },
       selected: {
         true: 'row-chosen text-fg',
         false: 'over:bg-hover over:text-fg',
@@ -53,7 +53,7 @@
     count,
     selected,
     indent,
-    tone = 'nav',
+    tone = 'fg',
     corner,
     class: className,
     onclick,

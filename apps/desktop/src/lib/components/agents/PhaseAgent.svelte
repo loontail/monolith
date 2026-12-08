@@ -50,7 +50,7 @@
   let root = $derived(
     cn(
       'relative grid min-w-0 pr-(--row-side) text-row [--row-side:var(--row-x,13px)] glass:[--row-side:var(--row-x,14px)]',
-      tone === 'quiet' ? 'text-muted' : 'text-nav',
+      tone === 'quiet' ? 'text-muted' : 'text-fg',
     ),
   );
   let pad = $derived(

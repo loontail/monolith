@@ -7,7 +7,7 @@
     label: string;
     detail?: string;
     icon?: IconComponent;
-    tone?: 'nav' | 'muted' | 'faint' | 'error';
+    tone?: 'fg' | 'muted' | 'faint' | 'error';
   }
 
   /** The width of the page from which the list stands beside it, px. */

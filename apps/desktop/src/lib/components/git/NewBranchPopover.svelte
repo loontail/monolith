@@ -156,7 +156,7 @@
             text={visibleText(fromNow.label)}
             class={cn(fromNow.kind === 'commit' && 'font-mono text-code')}
           />
-          {#if fromNow.kind === 'head'}<span class="shrink-0 text-faint">HEAD</span>{/if}
+          {#if fromNow.kind === 'head'}<span class="shrink-0 text-muted">HEAD</span>{/if}
           <span class="flex-1"></span>
           <ChevronDown size={12} class="shrink-0" />
         </Button>
@@ -164,7 +164,7 @@
       <div class="flex items-start gap-2.5 border-t border-line pt-2.5">
         <Checkbox size="sm" bind:checked={switchTo} class="flex-1" data-git-new-branch-switch>
           {t('git.newBranch.switch')}
-          {#if fate}<span class="block text-caption text-faint">{fate}</span>{/if}
+          {#if fate}<span class="block text-caption text-muted">{fate}</span>{/if}
         </Checkbox>
         <Button type="submit" variant="primary" size="sm" disabled={name === '' || error !== null}>
           {t('git.dialog.create')}

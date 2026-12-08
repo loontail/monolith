@@ -290,7 +290,7 @@
     {@attach open ? overlay('tooltip', RADIUS) : undefined}
   >
     <span class={['min-w-0', tip.lines && 'whitespace-pre-line']}>{tip.text}</span>
-    {#if tip.note}<span class="shrink-0 text-faint">{tip.note}</span>{/if}
+    {#if tip.note}<span class="shrink-0 text-muted">{tip.note}</span>{/if}
     <!-- Its caps are as high as its line: it keeps a line's height. -->
     {#if tip.keys.length > 0}<Keys keys={tip.keys} size="xs" />{/if}
   </div>

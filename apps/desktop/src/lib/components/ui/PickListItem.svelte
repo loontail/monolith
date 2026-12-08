@@ -110,14 +110,14 @@
         <CutText text={visibleText(label)} tip class={mono ? 'font-mono text-code' : undefined} />
       {/if}
       {#if hint || detail || path}<span class="flex min-w-0 flex-1 gap-1 overflow-hidden">
-          {#if hint}<CutText text={visibleText(hint)} tip class="text-faint" />{/if}
+          {#if hint}<CutText text={visibleText(hint)} tip class="text-muted" />{/if}
           {#if detail}<CutText text={visibleText(detail)} tip class="text-muted" />{/if}
           {#if path}<CutText
               text={visibleText(path)}
               tip
               at="start"
               align="start"
-              class="flex-[1_1_0%] text-faint"
+              class="flex-[1_1_0%] text-muted"
             />{/if}
         </span>{/if}
     </span>
@@ -130,7 +130,7 @@
       <CutParts parts={sub} tip class={cn('text-muted', menuSecond)} />
     {/if}
   </span>
-  {#if right}<span class="flex shrink-0 items-center gap-2 text-label text-faint">
+  {#if right}<span class="flex shrink-0 items-center gap-2 text-label text-muted">
       {@render right()}
     </span>{/if}
   {#if more}<ChevronRight size={14} class="shrink-0 text-faint" />{/if}

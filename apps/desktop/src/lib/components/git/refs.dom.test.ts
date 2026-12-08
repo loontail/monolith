@@ -139,6 +139,6 @@ describe('a stash’s row', () => {
     ]);
     const ages = rows.map((r) => r.querySelector<HTMLElement>('[data-ref-age]'));
     expect(ages.map((a) => a?.textContent?.trim())).toEqual(['2 h', '3 d']);
-    expect(ages.every((a) => a?.classList.contains('text-faint'))).toBe(true);
+    expect(ages.every((a) => a?.classList.contains('text-muted'))).toBe(true);
   });
 });
