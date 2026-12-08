@@ -45,7 +45,8 @@ function ask(id: SessionId): () => void {
 }
 
 /**
- * A chat's stored events were read and the runtime said which of its cards are open, or its events
+ * A chat's stored events were read and the runtime said which of its cards are open (or was late to
+ * say: the cards show as the events left them, and its answer corrects them in place), or its events
  * could not be read: its view has what it shows of it, its dock the card that waits.
  */
 export function chatReady(id: SessionId): boolean {

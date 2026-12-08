@@ -50,8 +50,11 @@ export interface CardDraft {
   feedback: string;
 }
 
-/** How long a chat's view waits for the runtime to say which of its cards are open, ms. */
-export const ANSWER_WAIT_MS = 1000;
+/**
+ * How long a chat's view waits for the runtime to say which of its cards are open, ms: past it the
+ * chat shows its cards as its events left them, and the answer corrects them in place.
+ */
+export const ANSWER_WAIT_MS = 250;
 
 /** A card that waits, or whose answer is on its way: what a chat's end closes. */
 const closing = (c: CardEntry): boolean =>
@@ -212,34 +215,27 @@ export class CardsStore implements SessionPart {
    * left open, the ones the runtime has open stay open and the others close, in one step once it
    * answered (a card that waits is never closed and opened again, so its chat never shows the
    * composer for a moment in its place). Then its dock knows its card (`cardsKnown`). An answer later
-   * than `ANSWER_WAIT_MS` closes them first, and the open ones come back when it comes. A card that
-   * opened since the replay ended stays as its events leave it.
+   * than `ANSWER_WAIT_MS` lets the chat show first, with its cards as the replay left them, and
+   * corrects them in place when it comes. A card that opened since the replay ended stays as its
+   * events leave it.
    */
   async settle(session: LiveSession): Promise<void> {
     const replayed = session.cards.filter(closing).map((c) => c.request.id);
-    let closed = false;
-    const close = (open: readonly string[]): void => {
-      if (closed) return;
-      closed = true;
-      // One the runtime has open and that waits as it did stays; any other the replay left closes.
-      const stays = (c: CardEntry) =>
-        open.includes(c.request.id) && (c.status === 'open' || c.status === 'sending');
-      const ending = session.cards.filter((c) => replayed.includes(c.request.id) && !stays(c));
-      this.closeOpen(
-        session,
-        'sessionEnded',
-        true,
-        ending.map((c) => c.request.id),
-      );
-    };
-    const late = setTimeout(() => {
-      close([]);
-      this.#known(session);
-    }, ANSWER_WAIT_MS);
+    const late = setTimeout(() => (session.cardsKnown = true), ANSWER_WAIT_MS);
     const result = await call(() => this.#ctx.rt().interactions.open(session.id));
     clearTimeout(late);
     const open = result.status === 'ok' ? result.data : [];
-    close(open.map((request) => request.id));
+    const ids = open.map((request) => request.id);
+    // One the runtime has open and that waits as it did stays; any other the replay left closes.
+    const stays = (c: CardEntry) =>
+      ids.includes(c.request.id) && (c.status === 'open' || c.status === 'sending');
+    const ending = session.cards.filter((c) => replayed.includes(c.request.id) && !stays(c));
+    this.closeOpen(
+      session,
+      'sessionEnded',
+      true,
+      ending.map((c) => c.request.id),
+    );
     for (const request of open) this.#open(request);
     this.#known(session);
   }

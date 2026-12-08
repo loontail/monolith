@@ -12,6 +12,7 @@ import type { TabRef } from '$lib/layout/strip';
 import { runtime, useRuntime } from '$lib/runtime';
 import type { Runtime } from '$lib/runtime/ports';
 import { app, sessions } from '$lib/stores';
+import { ANSWER_WAIT_MS } from '$lib/stores/cards.svelte';
 import AgentsOf from '../agents/AgentsPanel.svelte';
 import StopAllOf from '../agents/AgentsStopAll.svelte';
 import ContextOf from '../context/ContextView.svelte';
@@ -200,6 +201,49 @@ describe('another chat', () => {
       answer();
       await settle();
       expect(one('[data-chat-view]').dataset.chatView).toBe(CHAT.decide);
+      expect(seen).toEqual(['card']);
+    } finally {
+      watch.disconnect();
+      useRuntime(now);
+    }
+  });
+
+  it('shows a chat that waits for the user on its card once the runtime is late to say which are open', async () => {
+    await read(CHAT.done);
+    const props = $state({ tab: tab(CHAT.done), visible: true });
+    show(ChatTab, props);
+    await settle();
+    const now = runtime();
+    let answer = () => {};
+    const open: Runtime['interactions']['open'] = async (...args) => {
+      await new Promise<void>((done) => (answer = done));
+      return now.interactions.open(...args);
+    };
+    useRuntime({ ...now, interactions: { ...now.interactions, open } });
+    const seen: string[] = [];
+    const watch = new MutationObserver(() => {
+      const view = document.querySelector(`[data-chat-view="${CHAT.decide}"]`);
+      const has = view?.querySelector('[data-dock] [data-decision]')
+        ? 'card'
+        : view?.querySelector('[data-composer]')
+          ? 'composer'
+          : null;
+      if (has && seen.at(-1) !== has) seen.push(has);
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+    try {
+      props.tab = tab(CHAT.decide);
+      await settle();
+      expect(one('[data-chat-view]').dataset.chatView).toBe(CHAT.done);
+      // Past its moment the chat comes with its card as its events left it; the answer keeps it.
+      await new Promise((done) => setTimeout(done, ANSWER_WAIT_MS));
+      await settle();
+      expect([one('[data-chat-view]').dataset.chatView, sessions.get(CHAT.decide)?.cardsKnown]).toEqual([
+        CHAT.decide,
+        true,
+      ]);
+      answer();
+      await settle();
       expect(seen).toEqual(['card']);
     } finally {
       watch.disconnect();

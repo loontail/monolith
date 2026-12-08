@@ -108,8 +108,9 @@ export class LiveSession {
   /** Its stored events were read: what the view shows is all there is. */
   loaded = $state(false);
   /**
-   * Its dock knows whether a card stands in the composer's place: no replay rebuilt its cards, or the
-   * runtime said after it which of them are still open (`CardsStore.settle`).
+   * Its dock knows whether a card stands in the composer's place: no replay rebuilt its cards, the
+   * runtime said after it which of them are still open, or it is late to say, and the cards stand as
+   * the replay left them until it does (`CardsStore.settle`, `ANSWER_WAIT_MS`).
    */
   cardsKnown = $state(true);
   /** The highest stored `seq` seen (a re-attach asks for what came after it). */
