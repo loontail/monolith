@@ -363,9 +363,14 @@ describe('a step on the line of work', () => {
     expect(textOf(row(t.get('r1'), true))).toContain('84 code 0');
   });
 
-  const REVEAL = ['opacity-0', 'group-hover/step:opacity-100', 'keys:group-focus-within/step:opacity-100'];
+  const REVEAL = [
+    '[clip-path:inset(50%)]',
+    'group-hover/step:[clip-path:none]',
+    'keys:group-focus-within/step:[clip-path:none]',
+  ];
+  const FADE = ['group-hover/step:fade-under', 'keys:group-focus-within/step:fade-under'];
 
-  it('a step’s figures and chevron show under the pointer and the keys, keeping their room at rest, and name its toggle', () => {
+  it('a step’s figures and chevron show under the pointer and the keys over its words’ end, clipped away at rest, and name its toggle', () => {
     const t = timeline(
       bash('b1', 'cargo test -p runtime', 39_000),
       ev(
@@ -375,12 +380,23 @@ describe('a step on the line of work', () => {
       ),
     );
     const html = row(t.get('b1'));
-    for (const cls of REVEAL) expect(classOf(html, 'data-step-facts').split(' ')).toContain(cls);
-    // Unseen in its place, not taken out of the line or the page: what stands before it is cut as it
-    // is under the pointer, a screen reader still has its words, the keys reach it. Its words are under
-    // the row's press, so a click on them opens the row.
-    expect(classOf(html, 'data-step-facts')).not.toMatch(/\b(hidden|invisible|tucked|absolute|relative)\b/u);
-    for (const cls of REVEAL) expect(classOf(html, 'data-step-chevron').split(' ')).toContain(cls);
+    // They stand together over the end of the line's words, in a cell of their own: no part of the
+    // line, so nothing in it moves or is cut again as they come. At rest they are clipped away whole
+    // (never only made clear), still read out, reached by the keys.
+    const over = classOf(html, 'data-step-over').split(' ');
+    for (const cls of [...REVEAL, 'col-start-2', 'row-start-1']) expect(over).toContain(cls);
+    expect(over).not.toContain('opacity-0');
+    expect(html).toMatch(/data-step-over[^>]*>[\s\S]*data-step-facts[\s\S]*data-step-chevron/u);
+    // The words fade out before them while they show; the words' cell is as wide as the line's room
+    // and, as the row opens, takes no click: a click on the words opens the row.
+    const words =
+      /<span class="([^"]*)"[^>]*>\s*<span class="flex w-\[100cqw\]/u.exec(html)?.[1].split(' ') ?? [];
+    for (const cls of [...FADE, 'col-start-1', 'pointer-events-none']) expect(words).toContain(cls);
+    // Its figures are words under the row's press, so a click on them opens the row.
+    expect(classOf(html, 'data-step-facts')).not.toMatch(
+      /\b(hidden|invisible|tucked|absolute|relative|opacity-0)\b/u,
+    );
+    expect(classOf(html, 'data-step-chevron')).not.toMatch(/\b(opacity-0|relative)\b|clip-path/u);
     expect(html).toMatch(/data-step-chevron[^>]*>(?:\s|<!--[^>]*-->)*<svg[^>]*lucide-chevron-right/u);
     // The toggle is named by the step's words and its figures.
     const id = /id="([^"]+)-facts"/u.exec(html)?.[1] ?? '';
@@ -414,7 +430,8 @@ describe('a step on the line of work', () => {
       ev('subagentStopped', { toolUseId: 'a1', agentType: 'Explore', description: '' }),
     );
     const done = row(agent.get('a1'));
-    for (const cls of REVEAL) expect(classOf(done, 'data-step-agent')).toContain(cls);
+    expect(done).toMatch(/data-step-over[^>]*>[\s\S]*data-step-agent/u);
+    expect(classOf(done, 'data-step-agent')).not.toMatch(/\bopacity-0\b|clip-path/u);
     // A button of its own over the row's press.
     expect(classOf(done, 'data-step-agent').split(' ')).toContain('relative');
     expect(done).not.toContain('lucide-circle-check');
